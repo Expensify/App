@@ -756,6 +756,13 @@ const translations: TranslationDeepObject<typeof en> = {
             yourCardHasBeenFrozen: 'Hemos congelado tu tarjeta',
             weFrozeYourCard:
                 'Hemos congelado tu tarjeta para evitar más cargos. Contacta con <concierge-link>Concierge</concierge-link> si te preocupa que los datos de tu tarjeta hayan caído en manos de terceros.',
+            terminateCard: 'Cancela la tarjeta',
+            ifYouDoNotReviewWeWillTerminateCard: 'Si no revisas esta transacción, cancelaremos tu tarjeta y tendrás que solicitar una de sustitución.',
+            cardTerminated: 'Tarjeta cancelada',
+            yourCardHasBeenTerminated: 'Hemos cancelado tu tarjeta',
+            weTerminatedYourCard:
+                'Hemos cancelado tu tarjeta para proteger tu cuenta. Puedes solicitar una de sustitución en cualquier momento o <concierge-link>contactar con Concierge</concierge-link> si crees que se trata de un fraude.',
+            goToCardDetails: 'Ve a los detalles de la tarjeta',
         },
         unsupportedDevice: {
             unsupportedDevice: 'Dispositivo no compatible',
