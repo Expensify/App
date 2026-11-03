@@ -11978,6 +11978,10 @@ ${reportName}`,
                 reimbursementHeld: '在我们的合作伙伴完成审核期间，付款已暂时搁置。请留意后续更新。与 <concierge-link>Concierge</concierge-link> 聊天。',
                 reimbursementReleased: ({expectedDate}: {expectedDate: string}) => `付款已发出，预计在 ${expectedDate} 前到账。`,
                 reimbursementReleasedWithoutDate: '付款已释放。',
+                actionableCardFraudTransactionApproval: (amount: string, merchant: string | undefined) => {
+                    const details = [merchant, amount ? `(${amount})` : ''].filter((s) => !!s?.length).join(' ');
+                    return `${details ? `来自 ${details} 的` : '一笔'}交易因涉嫌欺诈已被拒绝。`;
+                },
             },
             error: {
                 invalidCredentials: '凭证无效，请检查您的连接配置。',
