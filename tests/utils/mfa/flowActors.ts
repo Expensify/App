@@ -54,6 +54,8 @@ function createFlowContext(overrides: Partial<MfaContext> = {}): MfaContext {
         challengeRetries: 0,
         resendAttempts: 0,
         hasRetriedUnconfirmed: false,
+        resendReasons: [],
+        userRetries: 0,
         ...overrides,
     };
 }

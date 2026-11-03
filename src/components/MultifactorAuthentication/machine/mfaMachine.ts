@@ -18,7 +18,7 @@ import SCREENS from '@src/SCREENS';
 import {CONST as COMMON_CONST} from 'expensify-common';
 import {and, assign, not, or, setup, stateIn} from 'xstate';
 
-import type {CancelScenarioInput, MfaContext, MfaEvent, RecoverableStep} from './types';
+import type {CancelScenarioInput, MfaContext, MfaEvent, RecoverableStep, ResendReason} from './types';
 
 import createActors from './mfaActors';
 
@@ -150,8 +150,19 @@ function isInFlightCancelUnconfirmed({context}: {context: MfaContext}) {
     return getInFlightCancelOutcome(context).error?.reason === CONST.MULTIFACTOR_AUTHENTICATION.REASON.LOCAL_ERRORS.NO_RESPONSE;
 }
 
+function hasResendLeft({context}: {context: MfaContext}) {
+    return context.resendAttempts < CONST.MULTIFACTOR_AUTHENTICATION.MAX_RESENDS;
+}
+
 function isIdempotentScenario({context}: {context: MfaContext}) {
     return !!context.scenario && 'idempotent' in context.scenario && !!context.scenario.idempotent;
+}
+
+function getResendActions(reason: ResendReason) {
+    return [
+        {type: 'countResend', params: {reason}},
+        {type: 'addResendBreadcrumb', params: {reason}},
+    ] as const;
 }
 
 // Which prompt variant the screen renders is a device property, resolved once per platform.
@@ -184,6 +195,8 @@ const DEFAULT_CONTEXT: MfaContext = {
     challengeRetries: 0,
     resendAttempts: 0,
     hasRetriedUnconfirmed: false,
+    resendReasons: [],
+    userRetries: 0,
 };
 
 /**
@@ -211,6 +224,7 @@ const MFAMachine = setup({
         isModalHiddenOnSuccess: ({context}) => isModalHiddenOnSuccess(context),
         hasRegistrationChallenge: ({context}) => context.registrationChallenge !== undefined,
         hasResent: ({context}) => context.resendAttempts > 0,
+        hasResendLeft,
         isCancelConfirmVisible: stateIn(CANCEL_CONFIRM_VISIBLE_TARGET),
         // Back asks for confirmation until the outcome. From there it closes the modal right away. While the
         // cancel itself runs (`cancelling`, or `cancellingInFlight` next to the scenario action), there is nothing left to ask.
@@ -257,7 +271,7 @@ const MFAMachine = setup({
         canResend: ({context}, {result}: {result: MFAResult}) =>
             !result.success &&
             result.error.reason === CONST.MULTIFACTOR_AUTHENTICATION.REASON.LOCAL_ERRORS.NO_RESPONSE &&
-            context.resendAttempts < CONST.MULTIFACTOR_AUTHENTICATION.MAX_RESENDS &&
+            hasResendLeft({context}) &&
             isIdempotentScenario({context}),
         // A retry that failed before its request went out says nothing new about the first one, whose result is still unknown.
         canReturnToUnconfirmed: ({context}, {result}: {result: MFAResult}) => !result.success && context.hasRetriedUnconfirmed,
@@ -344,11 +358,17 @@ const MFAMachine = setup({
         addChallengeRetryBreadcrumb: ({context}) => {
             addMFABreadcrumb('Authorization challenge lost, requesting it again', {scenario: context.scenarioName}, 'warning');
         },
-        countResend: assign({resendAttempts: ({context}) => context.resendAttempts + 1}),
-        addResendBreadcrumb: ({context}) => {
-            addMFABreadcrumb('Scenario action answer lost, re-sending it', {scenario: context.scenarioName}, 'warning');
+        countResend: assign(({context}, {reason}: {reason: ResendReason}) => ({
+            resendAttempts: context.resendAttempts + 1,
+            resendReasons: [...context.resendReasons, reason],
+        })),
+        addResendBreadcrumb: ({context}, {reason}: {reason: ResendReason}) => {
+            addMFABreadcrumb('Scenario action answer lost, re-sending it', {scenario: context.scenarioName, reason}, 'warning');
         },
-        startUserRetry: assign({signedChallenge: undefined, hasRetriedUnconfirmed: true}),
+        startUserRetry: assign({signedChallenge: undefined, hasRetriedUnconfirmed: true, userRetries: ({context}) => context.userRetries + 1}),
+        addUserRetryBreadcrumb: ({context}) => {
+            addMFABreadcrumb('Trying the scenario action again with a fresh challenge', {scenario: context.scenarioName, userRetries: context.userRetries});
+        },
         addUnconfirmedBreadcrumb: ({context}) => {
             addMFABreadcrumb('Scenario action result unconfirmed', {scenario: context.scenarioName, isCancelConfirmed: context.isCancelConfirmed}, 'warning');
         },
@@ -379,6 +399,8 @@ const MFAMachine = setup({
         // Escape can't leave either state.
         cancelTimeout: CONST.MULTIFACTOR_AUTHENTICATION.CANCEL_TIMEOUT_MS,
         retryDelay: CONST.MULTIFACTOR_AUTHENTICATION.RETRY_DELAY_MS,
+        // How long the scenario action waits for its answer before it counts as lost.
+        requestTimeout: CONST.MULTIFACTOR_AUTHENTICATION.REQUEST_TIMEOUT_MS,
     },
 }).createMachine({
     id: 'mfa',
@@ -759,7 +781,7 @@ const MFAMachine = setup({
                                                     {
                                                         guard: {type: 'canResend', params: ({event}) => ({result: event.output})},
                                                         target: MFA_STATE.RESEND_PENDING,
-                                                        actions: ['countResend', 'addResendBreadcrumb'],
+                                                        actions: getResendActions(CONST.MULTIFACTOR_AUTHENTICATION.RESEND_REASON.NO_RESPONSE),
                                                     },
                                                     {guard: {type: 'isUnconfirmedResult', params: ({event}) => ({result: event.output})}, target: MFA_STATE.DECISION_UNCONFIRMED},
                                                     {
@@ -786,7 +808,20 @@ const MFAMachine = setup({
                                                 ],
                                             },
                                             states: {
-                                                [MFA_STATE.AWAITING_RESULT]: {},
+                                                // A hung request counts as lost. Leaving for the re-send stops the request, so its late answer is ignored.
+                                                // The timer lives here, not on the parent, so `cancellingInFlight` waits on `cancelTimeout` alone.
+                                                [MFA_STATE.AWAITING_RESULT]: {
+                                                    after: {
+                                                        requestTimeout: [
+                                                            {
+                                                                guard: 'hasResendLeft',
+                                                                target: RESEND_PENDING_TARGET,
+                                                                actions: getResendActions(CONST.MULTIFACTOR_AUTHENTICATION.RESEND_REASON.TIMEOUT),
+                                                            },
+                                                            {target: DECISION_UNCONFIRMED_TARGET},
+                                                        ],
+                                                    },
+                                                },
                                                 // The request already sent can't be taken back, so the cancel races it and `getInFlightCancelOutcome`
                                                 // picks the result. The abort lets an action skip local work it has not started yet; such an action
                                                 // then fails with CANCELED, so the race never ends in a success the user cancelled.
@@ -841,7 +876,7 @@ const MFAMachine = setup({
                                                 RETRY_WITH_NEW_CHALLENGE: {
                                                     guard: 'canRetryUnconfirmed',
                                                     target: MFA_STATE.WAITING_TO_SIGN,
-                                                    actions: 'startUserRetry',
+                                                    actions: ['startUserRetry', 'addUserRetryBreadcrumb'],
                                                 },
                                             },
                                         },
@@ -895,6 +930,9 @@ const MFAMachine = setup({
                                                 isCancelConfirmed: context.isCancelConfirmed,
                                                 recoveryAttempts: context.recoveryAttempts,
                                                 recoveredFrom: context.recoveredFrom,
+                                                challengeRetries: context.challengeRetries,
+                                                resendReasons: context.resendReasons,
+                                                userRetries: context.userRetries,
                                             };
                                         },
                                         onDone: [
