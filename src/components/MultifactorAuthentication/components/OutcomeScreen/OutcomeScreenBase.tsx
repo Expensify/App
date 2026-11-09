@@ -47,7 +47,14 @@ type OutcomeScreenBaseProps = {
     titleStyle?: StyleProp<TextStyle>;
 };
 
-function HTMLSubtitle({htmlString = '', style}: {htmlString?: string; style?: ViewStyle}) {
+type HTMLSubtitleProps = {
+    /** Subtitle markup, may contain links */
+    htmlString?: string;
+
+    style?: ViewStyle;
+};
+
+function HTMLSubtitle({htmlString = '', style}: HTMLSubtitleProps) {
     const styles = useThemeStyles();
     const accountIDToName = useMentionedAccountIDToNameMap(htmlString);
 
