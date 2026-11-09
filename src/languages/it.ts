@@ -12493,8 +12493,7 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
                 reimbursementReleased: ({expectedDate}: {expectedDate: string}) => `Pagamento effettuato, i fondi dovrebbero arrivare entro il ${expectedDate}.`,
                 reimbursementReleasedWithoutDate: 'Pagamento effettuato.',
                 actionableCardFraudTransactionApproval: (amount: string, merchant: string | undefined) => {
-                    const details = [merchant, amount ? `(${amount})` : ''].filter((s) => !!s?.length).join(' ');
-                    return `Una transazione${details ? ` da ${details}` : ''} è stata rifiutata per sospetta frode.`;
+                    return `Una transazione${merchant ? ` presso ${merchant}` : ''}${amount ? ` (${amount})` : ''} è stata rifiutata per sospetta frode.`;
                 },
             },
             error: {

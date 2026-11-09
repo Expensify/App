@@ -12470,8 +12470,7 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
                 reimbursementReleased: ({expectedDate}: {expectedDate: string}) => `Betaling vrijgegeven, het geld wordt verwacht uiterlijk ${expectedDate}.`,
                 reimbursementReleasedWithoutDate: 'Betaling vrijgegeven.',
                 actionableCardFraudTransactionApproval: (amount: string, merchant: string | undefined) => {
-                    const details = [merchant, amount ? `(${amount})` : ''].filter((s) => !!s?.length).join(' ');
-                    return `Een transactie${details ? ` van ${details}` : ''} is geweigerd vanwege vermoedelijke fraude.`;
+                    return `Een transactie${merchant ? ` van ${merchant}` : ''}${amount ? ` (${amount})` : ''} is geweigerd vanwege vermoedelijke fraude.`;
                 },
             },
             error: {
