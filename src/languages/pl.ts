@@ -12580,7 +12580,7 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
                 reimbursementReleased: ({expectedDate}: {expectedDate: string}) => `Płatność została zwolniona, środki powinny dotrzeć do ${expectedDate}.`,
                 reimbursementReleasedWithoutDate: 'Płatność została zwolniona.',
                 actionableCardFraudTransactionApproval: (amount: string, merchant: string | undefined) => {
-                    return `Transakcja${merchant ? ` w ${merchant}` : ''}${amount ? ` (${amount})` : ''} została odrzucona z powodu podejrzenia oszustwa.`;
+                    return `Transakcja${merchant ? ` u sprzedawcy ${merchant}` : ''}${amount ? ` (${amount})` : ''} została odrzucona z powodu podejrzenia oszustwa.`;
                 },
             },
             error: {

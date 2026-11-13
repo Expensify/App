@@ -12304,8 +12304,7 @@ ${reportName}`,
                 reimbursementReleased: ({expectedDate}: {expectedDate: string}) => `支払いは送金されました。資金は${expectedDate}までに到着する見込みです。`,
                 reimbursementReleasedWithoutDate: '支払いが実行されました。',
                 actionableCardFraudTransactionApproval: (amount: string, merchant: string | undefined) => {
-                    const details = [merchant, amount ? `(${amount})` : ''].filter((s) => !!s?.length).join(' ');
-                    return `${details ? `${details} の` : ''}取引が不正の疑いにより拒否されました。`;
+                    return `取引${merchant ? `（加盟店：${merchant}）` : ''}${amount ? `（${amount}）` : ''}は不正利用の疑いがあるため、承認が拒否されました。`;
                 },
             },
             error: {

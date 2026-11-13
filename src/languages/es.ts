@@ -12302,7 +12302,7 @@ ${reportName}`,
                     return `Abra la aplicación móvil de Expensify para revisar su transacción de${amountAndMerchantText ? ` ${amountAndMerchantText}` : ''}`;
                 },
                 actionableCardFraudTransactionApproval: (amount: string, merchant: string | undefined) => {
-                    return `Se ha rechazado una transacción${merchant ? ` de ${merchant}` : ''}${amount ? ` (${amount})` : ''} por sospecha de fraude.`;
+                    return `Una transacción${merchant ? ` en ${merchant}` : ''}${amount ? ` (${amount})` : ''} ha sido rechazada por sospecha de fraude.`;
                 },
                 integrationSyncFailed: (label, errorMessage, workspaceAccountingLink) =>
                     `hubo un problema al sincronizar con ${label}${errorMessage ? ` ("${errorMessage}")` : ''}. Por favor, soluciona el problema en la <a href="${workspaceAccountingLink}">configuración del espacio de trabajo</a>.`,

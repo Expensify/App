@@ -12473,7 +12473,7 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
                 reimbursementReleased: ({expectedDate}: {expectedDate: string}) => `Pagamento liberado; os fundos devem chegar até ${expectedDate}.`,
                 reimbursementReleasedWithoutDate: 'Pagamento liberado.',
                 actionableCardFraudTransactionApproval: (amount: string, merchant: string | undefined) => {
-                    return `Uma transação${merchant ? ` de ${merchant}` : ''}${amount ? ` (${amount})` : ''} foi recusada por suspeita de fraude.`;
+                    return `Uma transação${merchant ? ` em ${merchant}` : ''}${amount ? ` (${amount})` : ''} foi recusada por suspeita de fraude.`;
                 },
             },
             error: {

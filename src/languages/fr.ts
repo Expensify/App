@@ -12588,7 +12588,7 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
                 reimbursementReleased: ({expectedDate}: {expectedDate: string}) => `Paiement effectué, les fonds devraient arriver d’ici le ${expectedDate}.`,
                 reimbursementReleasedWithoutDate: 'Paiement effectué.',
                 actionableCardFraudTransactionApproval: (amount: string, merchant: string | undefined) => {
-                    return `Une transaction${merchant ? ` de ${merchant}` : ''}${amount ? ` (${amount})` : ''} a été refusée pour suspicion de fraude.`;
+                    return `Une transaction${merchant ? ` auprès de ${merchant}` : ''}${amount ? ` (${amount})` : ''} a été refusée pour suspicion de fraude.`;
                 },
             },
             error: {

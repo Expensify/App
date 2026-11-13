@@ -11979,7 +11979,7 @@ ${reportName}`,
                 reimbursementReleased: ({expectedDate}: {expectedDate: string}) => `付款已发出，预计在 ${expectedDate} 前到账。`,
                 reimbursementReleasedWithoutDate: '付款已释放。',
                 actionableCardFraudTransactionApproval: (amount: string, merchant: string | undefined) => {
-                    return `${merchant ? `来自 ${merchant} 的` : '一笔'}${amount ? `金额为 ${amount} 的` : ''}交易因涉嫌欺诈已被拒绝。`;
+                    return `一笔${merchant ? `来自 ${merchant} 的` : ''}交易${amount ? `（${amount}）` : ''}因涉嫌欺诈而被拒绝。`;
                 },
             },
             error: {
