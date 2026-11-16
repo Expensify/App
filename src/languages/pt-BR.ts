@@ -5488,6 +5488,7 @@ ${amount} para ${merchant} - ${date}`,
             deadline: {
                 softApproval: (time: string) => `Será aprovado automaticamente em ${time}. Cancelamento gratuito até lá.`,
                 hardApproval: (time: string) => `Cancela automaticamente em ${time} se não for aprovado.`,
+                passed: 'O prazo de aprovação expirou.',
             },
             genericError: 'Não foi possível atualizar esta reserva. Tente novamente.',
         },
@@ -5495,6 +5496,11 @@ ${amount} para ${merchant} - ${date}`,
             one: `${count} reserva`,
             other: `${count} reservas`,
         }),
+        flightBooking: {
+            roundTrip: 'Ida e volta',
+            oneWay: 'Só ida',
+            multiCity: 'Várias cidades',
+        },
     },
     workspace: {
         common: {

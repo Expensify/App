@@ -82,6 +82,11 @@ function getTripStatusFromBookings(tripData: TripRoomData, now: Date = new Date(
     return hasEnded ? CONST.SEARCH.TRIP_STATUS.DONE : CONST.SEARCH.TRIP_STATUS.UPCOMING;
 }
 
+/** Whether any booking in the trip still waits for a decision, so deadline lines need to count down */
+function hasOutstandingBooking(tripData: TripRoomData): boolean {
+    return Object.values(tripData?.bookingApprovalState ?? {}).some((booking) => booking.status === CONST.TRAVEL.BOOKING_APPROVAL.STATUS.OUTSTANDING);
+}
+
 /** The outstanding booking whose deadline comes first, which is the one trip-level places show */
 function getEarliestOutstandingBooking(tripData: TripRoomData, now: Date = new Date()): BookingApproval | undefined {
     let earliestBooking: BookingApproval | undefined;
@@ -163,5 +168,16 @@ function getBookingStatusBadge(translate: LocalizedTranslate, badgeColors: Theme
     return {text: translate(`travel.approval.status.${booking.status}`), backgroundColor: colors.backgroundColor, textColor: colors.textColor};
 }
 
-export {canApproveAnyBooking, canApproveBooking, getBookingDeadlineDate, getBookingStatusBadge, getEarliestOutstandingBooking, getTripDeadlineText, getTripStatusFromBookings};
+export {
+    canApproveAnyBooking,
+    canApproveBooking,
+    getBookingDeadlineDate,
+    getBookingDeadlineText,
+    getBookingStatusBadge,
+    getEarliestOutstandingBooking,
+    getTripDeadlineText,
+    getTripStatusFromBookings,
+    hasOutstandingBooking,
+    isBookingDeadlinePassed,
+};
 export type {TripRoomData};

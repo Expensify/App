@@ -83,6 +83,7 @@ import {
     isOneOnOneChat,
     isOneTransactionThread,
     isOpenTaskReport,
+    isTripRoom,
     isPolicyExpenseChat as isPolicyExpenseChatReportUtils,
     isSelfDM as isSelfDMReportUtils,
     isSupportTicket,
@@ -116,6 +117,7 @@ import React from 'react';
 import {Keyboard, View} from 'react-native';
 
 import {useConciergeChatHistoryActions} from './ConciergeChatHistoryContext';
+import TripRoomDeadline from './TripRoomDeadline';
 
 type HeaderViewProps = {
     /** Toggles the navigationMenu open and closed */
@@ -615,6 +617,7 @@ function HeaderView({onNavigationMenuButtonClicked, reportID}: HeaderViewProps) 
                         </View>
                     </View>
                 )}
+                {!!report && isTripRoom(report) && <TripRoomDeadline reportID={report.reportID} />}
                 <HeaderLoadingBar />
             </View>
             {shouldShowEarlyDiscountBanner && (

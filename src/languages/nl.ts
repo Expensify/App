@@ -5483,6 +5483,7 @@ ${amount} voor ${merchant} - ${date}`,
             deadline: {
                 softApproval: (time: string) => `Wordt automatisch goedgekeurd over ${time}. Gratis annuleren tot die tijd.`,
                 hardApproval: (time: string) => `Wordt automatisch geannuleerd over ${time} als deze niet is goedgekeurd.`,
+                passed: 'De goedkeuringsdeadline is verstreken.',
             },
             genericError: 'Deze boeking kon niet worden bijgewerkt. Probeer het opnieuw.',
         },
@@ -5490,6 +5491,11 @@ ${amount} voor ${merchant} - ${date}`,
             one: '1 boeking',
             other: `${count} boekingen`,
         }),
+        flightBooking: {
+            roundTrip: 'Retourvlucht',
+            oneWay: 'Enkele reis',
+            multiCity: 'Multi-stad',
+        },
     },
     workspace: {
         common: {

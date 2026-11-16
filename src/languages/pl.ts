@@ -5528,6 +5528,7 @@ ${amount} dla ${merchant} - ${date}`,
             deadline: {
                 softApproval: (time: string) => `Zostanie automatycznie zatwierdzone za ${time}. Do tego czasu możesz bezpłatnie anulować.`,
                 hardApproval: (time: string) => `Automatycznie anuluje się za ${time}, jeśli nie zostanie zatwierdzone.`,
+                passed: 'Termin zatwierdzenia minął.',
             },
             genericError: 'Nie udało się zaktualizować tej rezerwacji. Spróbuj ponownie.',
         },
@@ -5537,6 +5538,11 @@ ${amount} dla ${merchant} - ${date}`,
             many: `${count} rezerwacji`,
             other: `${count} rezerwacji`,
         }),
+        flightBooking: {
+            roundTrip: 'Podróż w obie strony',
+            oneWay: 'W jedną stronę',
+            multiCity: 'Wieloodcinkowa',
+        },
     },
     workspace: {
         common: {

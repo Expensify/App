@@ -3,6 +3,7 @@ import DateUtils from '@libs/DateUtils';
 import {
     formatTransitLocationLabel,
     getAirReservations,
+    getBookingDescription,
     getPNRReservationDataFromTripReport,
     getReservationDetailsFromSequence,
     getReservationsFromTripReport,
@@ -11,6 +12,7 @@ import {
 import type {ReservationData} from '@libs/TripReservationUtils';
 
 import CONST from '@src/CONST';
+import IntlStore from '@src/languages/IntlStore';
 import type {ReportNameValuePairs} from '@src/types/onyx';
 import type {Reservation} from '@src/types/onyx/Transaction';
 import type {HotelPnr, Pnr, RailPnr, TripData} from '@src/types/onyx/TripData';
@@ -20,6 +22,7 @@ import unset from 'lodash/unset';
 
 import {airReservationPnrData, airReservationTravelers} from '../data/TripAirReservationData';
 import {createRandomReport} from '../utils/collections/reports';
+import {translateLocal} from '../utils/TestHelper';
 
 const basicTripData: TripData = {
     pnrs: [],
@@ -2318,6 +2321,21 @@ describe('TripReservationUtils', () => {
             expect(result.at(1)?.reservation.legId).toBe(1);
         });
 
+        it('should build the flights from the booked legs when the booking is not ticketed yet', () => {
+            // Given a flight waiting for approval, which Spotnana books without tickets
+            const pnr = cloneDeep(airReservationPnrData);
+            for (const traveler of asDefined(pnr.data.airPnr).travelerInfos) {
+                Reflect.deleteProperty(traveler, 'tickets');
+                Reflect.deleteProperty(traveler, 'lastConfirmedTickets');
+            }
+
+            // When the reservations are extracted
+            const result = getAirReservations(pnr, airReservationTravelers);
+
+            // Then each leg still gets its flight, the same as once the booking is ticketed
+            expect(result).toEqual(getAirReservations(airReservationPnrData, airReservationTravelers));
+        });
+
         it('should correctly extract the seat number from the seats array', () => {
             const result = getAirReservations(airReservationPnrData, airReservationTravelers);
 
@@ -2791,8 +2809,8 @@ describe('TripReservationUtils', () => {
     describe('optional booking information', () => {
         it.each<{pnr: Pnr; field: string; reservationCount: number; expectedDetails: Record<string, unknown>}>([
             {pnr: airPnrDirect, field: 'airPnr.travelerInfos.0.userId', reservationCount: 7, expectedDetails: {travelerPersonalInfo: {name: '', email: ''}}},
-            {pnr: airPnrDirect, field: 'airPnr.travelerInfos.0.tickets', reservationCount: 6, expectedDetails: {}},
-            {pnr: airPnrDirect, field: 'airPnr.travelerInfos.0.tickets.0.flightCoupons', reservationCount: 6, expectedDetails: {}},
+            {pnr: airPnrDirect, field: 'airPnr.travelerInfos.0.tickets', reservationCount: 7, expectedDetails: {}},
+            {pnr: airPnrDirect, field: 'airPnr.travelerInfos.0.tickets.0.flightCoupons', reservationCount: 7, expectedDetails: {}},
             {pnr: airPnrDirect, field: 'airPnr.legs.0.flights.0.duration.iso8601', reservationCount: 7, expectedDetails: {duration: 0}},
             {pnr: hotelPnrWithTraveler, field: 'hotelPnr.travelerInfos', reservationCount: 7, expectedDetails: {travelerPersonalInfo: {name: '', email: ''}}},
             {pnr: hotelPnrWithTraveler, field: 'hotelPnr.travelerInfos.0.userId', reservationCount: 7, expectedDetails: {travelerPersonalInfo: {name: '', email: ''}}},
@@ -2841,6 +2859,29 @@ describe('TripReservationUtils', () => {
 
             // Then the last known flight remains available without changing its details
             expect(result).toEqual(getReservationsFromTripReport(report, {tripData: {tripID: 'trip123', payload: {...basicTripData, pnrs: [airPnrDirect]}}}));
+        });
+    });
+
+    describe('getBookingDescription', () => {
+        beforeAll(() => IntlStore.load(CONST.LOCALES.EN));
+
+        const toReservationData = (reservations: ReturnType<typeof getAirReservations>): ReservationData[] =>
+            reservations.map(({reservation, reservationIndex}, sequenceIndex) => ({reservation, transactionID: '0', reportID: undefined, reservationIndex, sequenceIndex}));
+
+        it('labels a flight that flies back to where it started as a round trip, counting the booking once', () => {
+            // Given a booking flying DEN → SFO and back
+            const reservations = toReservationData(getAirReservations(airReservationPnrData, airReservationTravelers));
+
+            // When the card describes it, Then it's one round trip rather than two trips
+            expect(getBookingDescription(translateLocal, reservations)).toBe('Round trip');
+        });
+
+        it('labels a single-leg flight as one way', () => {
+            // Given a booking with only the outbound leg
+            const reservations = toReservationData(getAirReservations(airReservationPnrData, airReservationTravelers)).filter(({reservation}) => reservation.legId === 0);
+
+            // When the card describes it, Then it's one way
+            expect(getBookingDescription(translateLocal, reservations)).toBe('One way');
         });
     });
 

@@ -6,6 +6,7 @@ import {
     getEarliestOutstandingBooking,
     getTripDeadlineText,
     getTripStatusFromBookings,
+    hasOutstandingBooking,
 } from '@libs/TravelApprovalUtils';
 
 import type {ThemeColors} from '@styles/theme/types';
@@ -108,6 +109,20 @@ describe('TravelApprovalUtils', () => {
             // Then they can't act, since there's nothing to decide on
             expect(canApproveBooking(tripData, HOTEL_PNR_ID, APPROVER_ACCOUNT_ID, NOW)).toBe(false);
             expect(canApproveBooking(undefined, HOTEL_PNR_ID, APPROVER_ACCOUNT_ID, NOW)).toBe(false);
+        });
+    });
+
+    describe('hasOutstandingBooking', () => {
+        it('is true only while a booking in the trip still waits for a decision', () => {
+            // Given a trip with an outstanding booking, one where every booking is decided, and one without approval data
+            const waitingTrip = buildTripData({[HOTEL_PNR_ID]: buildBooking({status: CONST.TRAVEL.BOOKING_APPROVAL.STATUS.APPROVED}), [FLIGHT_PNR_ID]: buildBooking()});
+            const decidedTrip = buildTripData({[HOTEL_PNR_ID]: buildBooking({status: CONST.TRAVEL.BOOKING_APPROVAL.STATUS.APPROVED})});
+
+            // When we check whether deadline lines need to count down
+            // Then only the trip with a booking still waiting does
+            expect(hasOutstandingBooking(waitingTrip)).toBe(true);
+            expect(hasOutstandingBooking(decidedTrip)).toBe(false);
+            expect(hasOutstandingBooking(undefined)).toBe(false);
         });
     });
 
