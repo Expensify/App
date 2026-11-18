@@ -54,7 +54,7 @@ function KeypadAmountLayout({children, actions, footer, testID, onEmptyAreaPress
     const footerStyle = useBottomSafeSafeAreaPaddingStyle({
         // In landscape the footer sits outside the scroll view, so it handles the bottom safe area itself
         addBottomSafeAreaPadding: isTwoColumn && addBottomSafeAreaPadding,
-        style: [styles.w100, styles.alignItemsCenter, styles.ph5, canUseTouchScreen && !isTwoColumn && styles.mt5, ownsBottomSpacing && styles.pb5],
+        style: [styles.w100, styles.alignItemsCenter, styles.ph5, canUseTouchScreen && styles.mt5, ownsBottomSpacing && styles.pb5],
     });
 
     const handleMouseDown = (event: MouseEvent<Element>) => {
