@@ -84,7 +84,12 @@ function DynamicTripDetailsPage({route}: DynamicTripDetailsPageProps) {
 
     const tripID = parentReportNameValuePairs?.tripData?.tripID;
     // If pnr is not passed and transaction is present, we want to use transaction to get the trip reservations as the provided sequenceIndex now refers to the position of trip reservation in transaction's reservation list
-    const tripReservations = getReservationsFromTripReport(!Number(pnr) && transaction ? undefined : parentReport, parentReportNameValuePairs, transaction ? [transaction] : []);
+    const tripReservations = getReservationsFromTripReport(
+        !Number(pnr) && transaction ? undefined : parentReport,
+        parentReportNameValuePairs,
+        transaction ? [transaction] : [],
+        isBetaEnabled(CONST.BETAS.TRAVEL_APPROVAL),
+    );
 
     const {reservation, previousConnectingFlight, reservationType, reservationIcon, isCancelled} = getReservationDetailsFromSequence(icons, tripReservations, Number(sequenceIndex));
     const travelerEmail = reservation?.travelerPersonalInfo?.email;

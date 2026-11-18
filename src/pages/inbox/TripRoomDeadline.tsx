@@ -16,8 +16,6 @@ import type {OnyxEntry} from 'react-native-onyx';
 
 import React from 'react';
 
-/** The deadline line under a trip room's header, shown while one of its bookings waits for approval */
-
 type TripRoomDeadlineProps = {
     /** The trip room whose earliest booking deadline is shown */
     reportID: string;
@@ -25,6 +23,7 @@ type TripRoomDeadlineProps = {
 
 const tripDataSelector = (reportNameValuePairs: OnyxEntry<ReportNameValuePairs>) => reportNameValuePairs?.tripData;
 
+/** The deadline line under a trip room's header, shown while one of its bookings waits for approval */
 function TripRoomDeadline({reportID}: TripRoomDeadlineProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();

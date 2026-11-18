@@ -213,8 +213,11 @@ function BookingSection({reservations, pnrID, totalFareAmount, currency, tripRoo
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const {isBetaEnabled} = usePermissions();
     const isTravelApprovalEnabled = isBetaEnabled(CONST.BETAS.TRAVEL_APPROVAL);
-    const isOutstanding = bookingApproval?.status === CONST.TRAVEL.BOOKING_APPROVAL.STATUS.OUTSTANDING;
-    const now = useTravelApprovalNow(isTravelApprovalEnabled && isOutstanding);
+    // Only soft and hard approvals wait on a deadline, a passive one goes ahead without a decision
+    const isAwaitingDeadline =
+        bookingApproval?.status === CONST.TRAVEL.BOOKING_APPROVAL.STATUS.OUTSTANDING &&
+        (bookingApproval.approvalType === CONST.TRAVEL.BOOKING_APPROVAL.TYPE.SOFT || bookingApproval.approvalType === CONST.TRAVEL.BOOKING_APPROVAL.TYPE.HARD);
+    const now = useTravelApprovalNow(isTravelApprovalEnabled && isAwaitingDeadline);
 
     const amount = convertToDisplayString(totalFareAmount, currency);
     let bookingDescription = getBookingDescription(translate, reservations);
@@ -229,7 +232,7 @@ function BookingSection({reservations, pnrID, totalFareAmount, currency, tripRoo
     let deadlineText: string | undefined;
     if (isTravelApprovalEnabled) {
         deadlineText =
-            isOutstanding && isBookingDeadlinePassed(bookingApproval, now) ? translate('travel.approval.deadline.passed') : getBookingDeadlineText(translate, bookingApproval, now);
+            isAwaitingDeadline && isBookingDeadlinePassed(bookingApproval, now) ? translate('travel.approval.deadline.passed') : getBookingDeadlineText(translate, bookingApproval, now);
     }
 
     return (
@@ -290,6 +293,7 @@ type TripDetailsViewProps = {
 function TripDetailsView({tripRoomReport, shouldShowHorizontalRule, tripTransactions}: TripDetailsViewProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
+    const {isBetaEnabled} = usePermissions();
 
     const [reportNameValuePairs] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${tripRoomReport?.reportID}`);
     const tripData = reportNameValuePairs?.tripData;
@@ -298,7 +302,7 @@ function TripDetailsView({tripRoomReport, shouldShowHorizontalRule, tripTransact
         return null;
     }
 
-    const reservationsData = getPNRReservationDataFromTripReport(tripRoomReport, reportNameValuePairs, tripTransactions);
+    const reservationsData = getPNRReservationDataFromTripReport(tripRoomReport, reportNameValuePairs, tripTransactions, isBetaEnabled(CONST.BETAS.TRAVEL_APPROVAL));
 
     return (
         <View style={[styles.flex1, styles.ph5]}>

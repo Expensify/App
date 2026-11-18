@@ -150,7 +150,7 @@ function findTravelerInfo(travelers: PnrTraveler[], userId: string | undefined) 
     return travelers.find((travelerData) => travelerData.userId.id === userId)?.personalInfo;
 }
 
-function getAirReservations(pnr: Pnr, travelers: PnrTraveler[]): ReservationItem[] {
+function getAirReservations(pnr: Pnr, travelers: PnrTraveler[], shouldBuildFromLegs = false): ReservationItem[] {
     const reservationList: ReservationItem[] = [];
 
     if (!pnr.data.airPnr) {
@@ -162,13 +162,13 @@ function getAirReservations(pnr: Pnr, travelers: PnrTraveler[]): ReservationItem
     const airports = pnr.data.additionalMetadata?.airportInfo ?? [];
 
     // A flight waiting for approval isn't ticketed yet, so its card comes from the booked legs instead
-    const bookedFlights = (pnrData.legs ?? []).flatMap((leg, legIdx) => leg.flights.map((_, flightIdx) => ({legIdx, flightIdx})));
+    const bookedFlights = shouldBuildFromLegs ? (pnrData.legs ?? []).flatMap((leg, legIdx) => leg.flights.map((_, flightIdx) => ({legIdx, flightIdx}))) : [];
 
     for (const travelerInfo of pnrData.travelerInfos) {
         const tickets = travelerInfo.tickets ?? [];
         const ticketSource = tickets.some((t) => (t.flightCoupons?.length ?? 0) > 0) ? tickets : (travelerInfo.lastConfirmedTickets ?? tickets);
         const ticketFlights = ticketSource.map((ticket) => ticket.flightCoupons ?? []).filter((flightCoupons) => flightCoupons.length > 0);
-        for (const flightCoupons of ticketFlights.length > 0 ? ticketFlights : [bookedFlights]) {
+        for (const flightCoupons of ticketFlights.length > 0 || bookedFlights.length === 0 ? ticketFlights : [bookedFlights]) {
             for (const [index, flightDetails] of [...flightCoupons].sort((a, b) => a.legIdx - b.legIdx).entries()) {
                 const legIdx = flightDetails.legIdx;
                 const flightIdx = flightDetails.flightIdx;
@@ -464,7 +464,7 @@ function isPnrCancelled(pnr: Pnr): boolean {
     return false;
 }
 
-function getReservationsFromSpotnanaPayload(reportID: string, tripData?: TripData): ReservationData[] {
+function getReservationsFromSpotnanaPayload(reportID: string, tripData?: TripData, outstandingPnrIDs: string[] = []): ReservationData[] {
     if (!tripData?.pnrs) {
         return [];
     }
@@ -475,7 +475,7 @@ function getReservationsFromSpotnanaPayload(reportID: string, tripData?: TripDat
             const pnrCancelled = isPnrCancelled(pnr);
 
             const reservationList: ReservationItem[] = [
-                ...getAirReservations(pnr, travelers),
+                ...getAirReservations(pnr, travelers, outstandingPnrIDs.includes(pnr.pnrId)),
                 ...getHotelReservations(pnr, travelers),
                 ...getCarReservations(pnr, travelers),
                 ...getRailReservations(pnr, travelers),
@@ -496,9 +496,17 @@ function getReservationsFromSpotnanaPayload(reportID: string, tripData?: TripDat
     return reservations.sort((a, b) => new Date(a.reservation.start.date).getTime() - new Date(b.reservation.start.date).getTime());
 }
 
-function getReservationsFromTripReport(tripReport?: Report, reportNameValuePairs?: ReportNameValuePairs, transactions?: Transaction[]): ReservationData[] {
+/**
+ * With travel approval on, flights still waiting for approval are listed too, built from their legs since they have no tickets yet.
+ * Other flights without tickets, like a declined payment, stay hidden.
+ */
+function getReservationsFromTripReport(tripReport?: Report, reportNameValuePairs?: ReportNameValuePairs, transactions?: Transaction[], isTravelApprovalEnabled = false): ReservationData[] {
     if (tripReport && reportNameValuePairs?.tripData?.payload) {
-        return getReservationsFromSpotnanaPayload(tripReport.reportID, reportNameValuePairs.tripData.payload);
+        const bookingApprovalState = reportNameValuePairs.tripData.bookingApprovalState ?? {};
+        const outstandingPnrIDs = isTravelApprovalEnabled
+            ? Object.keys(bookingApprovalState).filter((pnrID) => bookingApprovalState[pnrID]?.status === CONST.TRAVEL.BOOKING_APPROVAL.STATUS.OUTSTANDING)
+            : [];
+        return getReservationsFromSpotnanaPayload(tripReport.reportID, reportNameValuePairs.tripData.payload, outstandingPnrIDs);
     }
     if (transactions) {
         return getReservationsFromTripTransactions(transactions);
@@ -515,8 +523,13 @@ function formatTransitLocationLabel(reservationTimeDetails: ReservationTimeDetai
     return longName ? `${longName} (${shortName})` : `(${shortName})`;
 }
 
-function getPNRReservationDataFromTripReport(tripReport?: Report, reportNameValuePairs?: ReportNameValuePairs, transactions?: Transaction[]): ReservationPNRData[] {
-    const reservations = getReservationsFromTripReport(tripReport, reportNameValuePairs, transactions);
+function getPNRReservationDataFromTripReport(
+    tripReport?: Report,
+    reportNameValuePairs?: ReportNameValuePairs,
+    transactions?: Transaction[],
+    isTravelApprovalEnabled = false,
+): ReservationPNRData[] {
+    const reservations = getReservationsFromTripReport(tripReport, reportNameValuePairs, transactions, isTravelApprovalEnabled);
     if (reservations.length === 0) {
         return [];
     }

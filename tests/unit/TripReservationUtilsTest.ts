@@ -2329,11 +2329,26 @@ describe('TripReservationUtils', () => {
                 Reflect.deleteProperty(traveler, 'lastConfirmedTickets');
             }
 
-            // When the reservations are extracted
-            const result = getAirReservations(pnr, airReservationTravelers);
+            // When the reservations are extracted for a booking that waits for approval
+            const result = getAirReservations(pnr, airReservationTravelers, true);
 
             // Then each leg still gets its flight, the same as once the booking is ticketed
             expect(result).toEqual(getAirReservations(airReservationPnrData, airReservationTravelers));
+        });
+
+        it('should not build flights from the legs when the booking without tickets is not waiting for approval', () => {
+            // Given a flight with no tickets that isn't waiting for approval, like one whose payment was declined
+            const pnr = cloneDeep(airReservationPnrData);
+            for (const traveler of asDefined(pnr.data.airPnr).travelerInfos) {
+                Reflect.deleteProperty(traveler, 'tickets');
+                Reflect.deleteProperty(traveler, 'lastConfirmedTickets');
+            }
+
+            // When the reservations are extracted
+            const result = getAirReservations(pnr, airReservationTravelers);
+
+            // Then it gets no flight card, since it will never be ticketed
+            expect(result).toHaveLength(0);
         });
 
         it('should correctly extract the seat number from the seats array', () => {
@@ -2503,6 +2518,33 @@ describe('TripReservationUtils', () => {
             const reportNameValuePairs: ReportNameValuePairs = {};
             const result = getReservationsFromTripReport(report, reportNameValuePairs, []);
             expect(result).toEqual([]);
+        });
+
+        it.each([
+            {case: 'travel approval is on and the flight waits for approval', isTravelApprovalEnabled: true, status: CONST.TRAVEL.BOOKING_APPROVAL.STATUS.OUTSTANDING, flightCount: 1},
+            {case: 'travel approval is off', isTravelApprovalEnabled: false, status: CONST.TRAVEL.BOOKING_APPROVAL.STATUS.OUTSTANDING, flightCount: 0},
+            {case: 'the flight no longer waits for approval', isTravelApprovalEnabled: true, status: CONST.TRAVEL.BOOKING_APPROVAL.STATUS.REJECTED, flightCount: 0},
+        ])('should list a flight without tickets only when $case', ({isTravelApprovalEnabled, status, flightCount}) => {
+            // Given a direct flight that has no tickets yet
+            const flightPnr = cloneDeep(airPnrDirect);
+            for (const traveler of asDefined(flightPnr.data.airPnr).travelerInfos) {
+                Reflect.deleteProperty(traveler, 'tickets');
+                Reflect.deleteProperty(traveler, 'lastConfirmedTickets');
+            }
+            const report = createRandomReport(1, undefined);
+            const reportNameValuePairs: ReportNameValuePairs = {
+                tripData: {
+                    tripID: 'trip123',
+                    payload: {...basicTripData, pnrs: [flightPnr]},
+                    bookingApprovalState: {[flightPnr.pnrId]: {status, approvalType: CONST.TRAVEL.BOOKING_APPROVAL.TYPE.SOFT, approvalID: 'approval', approverAccountIDs: [1]}},
+                },
+            };
+
+            // When the trip's reservations are read
+            const result = getReservationsFromTripReport(report, reportNameValuePairs, [], isTravelApprovalEnabled);
+
+            // Then the flight is built from its legs only while it waits for approval with the beta on
+            expect(result).toHaveLength(flightCount);
         });
 
         it('should return reservations from tripPayload', () => {
@@ -2809,8 +2851,8 @@ describe('TripReservationUtils', () => {
     describe('optional booking information', () => {
         it.each<{pnr: Pnr; field: string; reservationCount: number; expectedDetails: Record<string, unknown>}>([
             {pnr: airPnrDirect, field: 'airPnr.travelerInfos.0.userId', reservationCount: 7, expectedDetails: {travelerPersonalInfo: {name: '', email: ''}}},
-            {pnr: airPnrDirect, field: 'airPnr.travelerInfos.0.tickets', reservationCount: 7, expectedDetails: {}},
-            {pnr: airPnrDirect, field: 'airPnr.travelerInfos.0.tickets.0.flightCoupons', reservationCount: 7, expectedDetails: {}},
+            {pnr: airPnrDirect, field: 'airPnr.travelerInfos.0.tickets', reservationCount: 6, expectedDetails: {}},
+            {pnr: airPnrDirect, field: 'airPnr.travelerInfos.0.tickets.0.flightCoupons', reservationCount: 6, expectedDetails: {}},
             {pnr: airPnrDirect, field: 'airPnr.legs.0.flights.0.duration.iso8601', reservationCount: 7, expectedDetails: {duration: 0}},
             {pnr: hotelPnrWithTraveler, field: 'hotelPnr.travelerInfos', reservationCount: 7, expectedDetails: {travelerPersonalInfo: {name: '', email: ''}}},
             {pnr: hotelPnrWithTraveler, field: 'hotelPnr.travelerInfos.0.userId', reservationCount: 7, expectedDetails: {travelerPersonalInfo: {name: '', email: ''}}},

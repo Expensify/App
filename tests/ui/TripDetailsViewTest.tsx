@@ -122,6 +122,19 @@ describe('TripDetailsView', () => {
         expect(screen.queryByText(/Auto-approves in/)).not.toBeOnTheScreen();
     });
 
+    it('says nothing about the deadline of a passive approval, even after it passes', async () => {
+        // Given a passive approval whose deadline went by an hour ago, which never needed a decision
+        await setUpTrip([CONST.BETAS.TRAVEL_APPROVAL], {...buildOutstandingBooking('2026-11-16T11:00:00'), approvalType: CONST.TRAVEL.BOOKING_APPROVAL.TYPE.PASSIVE});
+
+        // When the trip room shows its booking cards
+        renderTripDetails();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then no deadline line shows, since there was no deadline to miss
+        expect(screen.queryByText('The approval deadline has passed.')).not.toBeOnTheScreen();
+        expect(screen.queryByText(/Auto-approves in/)).not.toBeOnTheScreen();
+    });
+
     it('keeps counting flight legs without travel approval', async () => {
         // Given the same booking for a user without the travel approval beta
         await setUpTrip([], buildOutstandingBooking('2026-11-16T14:00:00'));
