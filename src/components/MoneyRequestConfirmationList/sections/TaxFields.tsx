@@ -1,10 +1,10 @@
+import type {AmountEditingRef} from '@components/AmountEditingController';
+import AmountFormField from '@components/AmountFormField';
 import DropdownField from '@components/DropdownField';
 import DropdownFieldRow from '@components/DropdownFieldRow';
 import MenuItem from '@components/MenuItem';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import {useConfirmationFields} from '@components/MoneyRequestConfirmationFields/context';
-import NumberWithSymbolForm from '@components/NumberWithSymbolForm';
-import type {NumberWithSymbolFormRef} from '@components/NumberWithSymbolForm';
 import {SELECTION_LIST_POPOVER_HEADER_HEIGHT} from '@components/SelectionListPopoverHeader';
 
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
@@ -65,7 +65,7 @@ function TaxFields({policy, policyForMovingExpenses, iouCurrencyCode, canModifyT
     const {translate, preferredLocale} = useLocalize();
     const {convertToDisplayString, getCurrencyDecimals, getCurrencySymbol} = useCurrencyListActions();
     const {isEditingSplitBill, setEmptyTaxAmountTransactionID, fieldViewRefs} = useConfirmationFields();
-    const numberFormRef = useRef<NumberWithSymbolFormRef | null>(null);
+    const numberFormRef = useRef<AmountEditingRef>(null);
 
     const taxSlice = useTransactionSelector(transactionID, taxSliceSelector);
     const {baseTransaction} = useSplitDraftBaseTransaction(transactionID);
@@ -243,21 +243,22 @@ function TaxFields({policy, policyForMovingExpenses, iouCurrencyCode, canModifyT
                     ref={fieldViewRefs?.taxAmount}
                     style={[styles.mh4, styles.mv2]}
                 >
-                    <NumberWithSymbolForm
-                        numberFormRef={numberFormRef}
+                    <AmountFormField
+                        ref={numberFormRef}
                         key={taxAmountInputKey}
-                        displayAsTextInput
-                        autoFocus={false}
                         value={taxAmountInput}
                         decimals={decimals}
-                        currency={effectiveCurrency}
-                        symbol={getLocalizedCurrencySymbol(preferredLocale, effectiveCurrency) ?? ''}
-                        label={translate('iou.taxAmount')}
                         errorText={taxAmountErrorText}
                         onInputChange={handleTaxAmountChange}
-                        shouldShowBigNumberPad={false}
-                        disabled={didConfirm}
-                    />
+                    >
+                        <AmountFormField.Input
+                            label={translate('iou.taxAmount')}
+                            accessibilityLabel={translate('iou.taxAmount')}
+                            prefixCharacter={getLocalizedCurrencySymbol(preferredLocale, effectiveCurrency) ?? ''}
+                            submitBehavior="blurAndSubmit"
+                            disabled={didConfirm}
+                        />
+                    </AmountFormField>
                 </View>
             ) : (
                 readOnlyTaxAmountRow

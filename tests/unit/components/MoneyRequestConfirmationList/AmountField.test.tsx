@@ -1,9 +1,9 @@
 import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
+import type AmountCurrencyPickerButton from '@components/AmountActionButtons/AmountCurrencyPickerButton';
 import ConfirmationFieldsProvider from '@components/MoneyRequestConfirmationFields/Provider';
 import AmountField from '@components/MoneyRequestConfirmationList/sections/AmountField';
 import ExpenseFormLayoutContext from '@components/MoneyRequestConfirmationList/sections/ExpenseFormLayoutContext';
-import type {NumberWithSymbolFormProps} from '@components/NumberWithSymbolForm';
 
 import {setMoneyRequestAmount, setMoneyRequestCurrency, setDraftHasUserEdits} from '@libs/actions/IOU/MoneyRequest';
 
@@ -20,32 +20,22 @@ import type {View} from 'react-native';
 
 import React, {createRef} from 'react';
 
+type AmountCurrencyPickerButtonProps = React.ComponentProps<typeof AmountCurrencyPickerButton>;
+
 const mockFocusAmountInput = jest.fn();
 let mockIsScreenFocused = true;
 let mockCanUseTouchScreen = true;
 let mockCurrentRouteName: string | undefined;
 let mockOnScreenBlur: (() => void) | undefined;
-let mockCurrencyButtonRef: NumberWithSymbolFormProps['currencyButtonRef'];
+let mockCurrencyButtonRef: AmountCurrencyPickerButtonProps['ref'];
 let mockLauncherRef: React.ComponentProps<typeof IOURequestStepCurrencyModal>['launcherRef'];
 let mockOnyxValues: Record<string, unknown> = {};
-jest.mock('@components/NumberWithSymbolForm', () => {
+jest.mock('@components/AmountFormField', () => {
     const {Pressable, Text} =
         jest.requireActual<Record<'Pressable' | 'Text', React.ComponentType<{children?: React.ReactNode; onPress?: () => void; accessibilityRole?: 'button'}>>>('react-native');
     const {useImperativeHandle} = jest.requireActual<typeof React>('react');
-    return ({
-        onInputChange,
-        errorText,
-        currencyButtonRef,
-        ref,
-    }: {
-        onInputChange: (amount: string) => void;
-        errorText?: string;
-        currencyButtonRef?: NumberWithSymbolFormProps['currencyButtonRef'];
-        ref?: React.Ref<{focus: () => void}>;
-    }) => {
-        useImperativeHandle(ref, () => ({focus: mockFocusAmountInput}));
-        mockCurrencyButtonRef = currencyButtonRef;
-        return (
+    const AmountFormFieldMock = Object.assign(
+        ({onInputChange, errorText, children}: {onInputChange: (amount: string) => void; errorText?: string; children?: React.ReactNode}) => (
             <>
                 {!!errorText && <Text>{errorText}</Text>}
                 <Pressable
@@ -72,9 +62,26 @@ jest.mock('@components/NumberWithSymbolForm', () => {
                 >
                     <Text>Clear amount</Text>
                 </Pressable>
+                {children}
             </>
-        );
-    };
+        ),
+        {
+            Input: ({ref, children}: {ref?: React.Ref<{focus: () => void}>; children?: React.ReactNode}) => {
+                useImperativeHandle(ref, () => ({focus: mockFocusAmountInput}));
+                return children;
+            },
+            SignFlipButton: () => <Text>Flip sign</Text>,
+            CurrencyPickerButton: ({ref}: {ref?: AmountCurrencyPickerButtonProps['ref']}) => {
+                mockCurrencyButtonRef = ref;
+                return <Text>Pick currency</Text>;
+            },
+        },
+    );
+    return {__esModule: true, default: AmountFormFieldMock};
+});
+jest.mock('@components/MoneyRequestConfirmationList/sections/AutomaticFieldHint', () => {
+    const {Text} = jest.requireActual<Record<'Text', React.ComponentType<{children?: React.ReactNode}>>>('react-native');
+    return () => <Text>Automatic hint</Text>;
 });
 jest.mock('@pages/iou/request/step/IOURequestStepCurrencyModal', () => {
     const {Pressable, Text} =
@@ -441,6 +448,53 @@ describe('AmountField currency picker focus return', () => {
         // focus to that button instead of dropping the user at the top of the form
         expect(mockLauncherRef).toBeDefined();
         expect(mockLauncherRef).toBe(mockCurrencyButtonRef);
+    });
+});
+
+describe('AmountField trailing accessories', () => {
+    beforeEach(() => {
+        mockTransactionSlice = {transactionID: '1', amount: 0, currency: 'USD', isAmountMissing: false};
+    });
+
+    it('shows the Automatic hint instead of the buttons while SmartScan is still filling the amount in', () => {
+        // Given a scan expense whose amount the user has not touched, so SmartScan is still the one filling it in
+        // When the amount field renders
+        render(
+            <ConfirmationFieldsProvider
+                transactionID="1"
+                reportID="2"
+                action={CONST.IOU.ACTION.CREATE}
+                iouType={CONST.IOU.TYPE.SUBMIT}
+                canEnterScanFieldsManually
+            >
+                <AmountField {...amountFieldProps} />
+            </ConfirmationFieldsProvider>,
+        );
+
+        // Then the hint takes the right-hand side alone, since the hint and the buttons share that space
+        expect(screen.getByText('Automatic hint')).toBeOnTheScreen();
+        expect(screen.queryByText('Flip sign')).not.toBeOnTheScreen();
+        expect(screen.queryByText('Pick currency')).not.toBeOnTheScreen();
+    });
+
+    it('shows the flip and currency buttons instead of the hint on a manual expense', () => {
+        // Given a manual expense, where nothing is left for SmartScan to fill in
+        // When the amount field renders
+        render(
+            <ConfirmationFieldsProvider
+                transactionID="1"
+                reportID="2"
+                action={CONST.IOU.ACTION.CREATE}
+                iouType={CONST.IOU.TYPE.SUBMIT}
+            >
+                <AmountField {...amountFieldProps} />
+            </ConfirmationFieldsProvider>,
+        );
+
+        // Then the buttons take the right-hand side and the hint is gone
+        expect(screen.getByText('Flip sign')).toBeOnTheScreen();
+        expect(screen.getByText('Pick currency')).toBeOnTheScreen();
+        expect(screen.queryByText('Automatic hint')).not.toBeOnTheScreen();
     });
 });
 

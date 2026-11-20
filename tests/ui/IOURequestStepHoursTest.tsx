@@ -151,17 +151,20 @@ describe('IOURequestStepHours', () => {
                 });
             });
 
+            // Given a draft time expense that has no hours entered yet
+            // When the hours step renders
             renderComponent();
 
             await waitForBatchedUpdatesWithAct();
 
-            // Verify the hours input (NumberWithSymbolForm) rendered with its "hrs" symbol
+            // Then the KeypadAmountEditor shows the "hrs" unit suffix, since hours are not a currency and need a unit next to the number
             expect(screen.getByText('hrs')).toBeDefined();
-            // Verify the Next button is present
+            // And the Next button is present, since it is the only way to move on from the step
             expect(screen.getByText(/next/i)).toBeDefined();
         });
 
         it('should display existing hours from transaction', async () => {
+            // Given a draft time expense that already has hours saved on it
             const existingHours = 999;
 
             await act(async () => {
@@ -177,11 +180,12 @@ describe('IOURequestStepHours', () => {
                 });
             });
 
+            // When the hours step renders
             renderComponent();
 
             await waitForBatchedUpdatesWithAct();
 
-            // NumberWithSymbolForm should prefill the input with existing hours value
+            // Then the KeypadAmountEditor input is seeded with the saved hours, so editing starts from the current value instead of an empty field
             expect(screen.getByDisplayValue(String(existingHours))).toBeDefined();
         });
     });
@@ -213,6 +217,40 @@ describe('IOURequestStepHours', () => {
             });
 
             expect(setMoneyRequestAmountSpy).not.toHaveBeenCalled();
+        });
+
+        it('should clear the zero hours error once the user types a new value', async () => {
+            // Given a draft time expense with no hours
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${TRANSACTION_ID}`, {
+                    transactionID: TRANSACTION_ID,
+                    reportID: REPORT_ID,
+                    comment: {
+                        units: {
+                            rate: 5000,
+                        },
+                    },
+                });
+            });
+
+            renderComponent();
+
+            await waitForBatchedUpdatesWithAct();
+
+            // Where pressing Next has already surfaced the validation error
+            fireEvent.press(screen.getByText(/next|save/i));
+
+            await waitFor(() => {
+                expect(screen.getByText(/greater than zero/i)).toBeDefined();
+            });
+
+            // When the user types hours into the input
+            fireEvent.changeText(screen.getByLabelText('Hours'), '3');
+
+            // Then the error disappears, since onInputChange resets it as soon as the value being validated changes
+            await waitFor(() => {
+                expect(screen.queryByText(/greater than zero/i)).toBeNull();
+            });
         });
 
         it('should accept valid hours', async () => {

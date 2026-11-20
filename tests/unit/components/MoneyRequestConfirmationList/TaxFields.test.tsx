@@ -36,10 +36,16 @@ jest.mock('@hooks/useCurrencyList', () => ({
 }));
 // The tax amount input beside the row is its own component with its own tests, so here it only records the error it is given.
 let mockTaxAmountErrorText: string | undefined;
-jest.mock('@components/NumberWithSymbolForm', () => ({errorText}: {errorText?: string}) => {
-    mockTaxAmountErrorText = errorText;
-    return null;
-});
+jest.mock('@components/AmountFormField', () => ({
+    __esModule: true,
+    default: Object.assign(
+        ({errorText}: {errorText?: string}) => {
+            mockTaxAmountErrorText = errorText;
+            return null;
+        },
+        {Input: () => null},
+    ),
+}));
 
 // Records what the row decided and renders its list straight away, so each test can read both without pressing anything.
 let mockShouldOpenInDropdown: boolean | undefined;
