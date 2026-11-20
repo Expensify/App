@@ -1,8 +1,3 @@
-/**
- * Hooks that make an element nested in a Search list row, such as an open group's expense or its "Show more" link, a
- * place the arrow keys can stop. The element registers with the list, which then scrolls it into view and runs its
- * action on Enter, and it takes the list's focus when the user clicks or tabs to it.
- */
 import useIsSearchRowFocused from '@components/Search/hooks/useIsSearchRowFocused';
 import {useSearchListFocusTargetContext} from '@components/Search/SearchList/BaseSearchList/SearchListFocusTargetContext';
 import type {ExtendedTargetedEvent} from '@components/SelectionList/ListItem/types';

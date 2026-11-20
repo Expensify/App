@@ -168,8 +168,6 @@ function ExpenseGroupedSearchView({
     // Only the split layout renders children as their own rows.
     useOpenGroupsForShiftRange(shouldSplit ? expandedGroups : NO_OPEN_GROUPS);
 
-    // While the page it asked for loads, the spinner replaces the "Show more" that Enter was pressed on. Its focus stop
-    // stays until the page arrives, so focus can move on to the first expense the page added.
     const [pendingShowMore, setPendingShowMore] = useState<PendingShowMore>();
     if (pendingShowMore && isPendingShowMoreSettled(pendingShowMore, data, expandedGroups, isOffline)) {
         setPendingShowMore(undefined);
