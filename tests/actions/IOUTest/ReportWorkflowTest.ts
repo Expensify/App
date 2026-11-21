@@ -2661,6 +2661,117 @@ describe('actions/IOU/ReportWorkflow', () => {
             expect(optimisticParentReport?.iouReportID).toBeUndefined();
         });
 
+        it('keeps the workspace chat outstanding when the submitter still has an empty report', async () => {
+            // Given an expense about to be submitted, and a separate empty report the submitter still has to add to
+            const policyID = '1';
+            const workspaceChatReportID = '2';
+            const expenseReportID = '1';
+            const emptyReportID = '3';
+            const submitterAccountID = 100;
+            const approverAccountID = 101;
+            const submitterEmail = 'submitter@example.com';
+            const approverEmail = 'approver@example.com';
+
+            const personalDetailsByLogins: PersonalDetailsByLogin = {
+                [submitterEmail]: {accountID: submitterAccountID, login: submitterEmail},
+                [approverEmail]: {accountID: approverAccountID, login: approverEmail},
+            };
+
+            const policy: Policy = {
+                ...createRandomPolicy(Number(policyID)),
+                id: policyID,
+                type: CONST.POLICY.TYPE.TEAM,
+                role: CONST.POLICY.ROLE.USER,
+                approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
+                approver: approverEmail,
+                owner: approverEmail,
+                harvesting: {enabled: false},
+                employeeList: {
+                    [submitterEmail]: {
+                        email: submitterEmail,
+                        submitsTo: approverEmail,
+                    },
+                },
+            };
+            const parentReport: Report = {
+                ...createRandomReport(Number(workspaceChatReportID), undefined),
+                reportID: workspaceChatReportID,
+                type: CONST.REPORT.TYPE.CHAT,
+                chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT,
+                policyID,
+                ownerAccountID: submitterAccountID,
+                iouReportID: emptyReportID,
+                hasOutstandingChildRequest: true,
+            };
+            const emptyReport: Report = {
+                ...createRandomReport(Number(emptyReportID), undefined),
+                reportID: emptyReportID,
+                type: CONST.REPORT.TYPE.EXPENSE,
+                policyID,
+                ownerAccountID: submitterAccountID,
+                parentReportID: workspaceChatReportID,
+                chatReportID: workspaceChatReportID,
+                stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+            };
+            const emptyReportPreview: ReportAction = {
+                ...createRandomReportAction(3),
+                actionName: CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW,
+                childReportID: emptyReportID,
+                // eslint-disable-next-line @typescript-eslint/no-deprecated -- hasOutstandingChildRequest reads linkedReportID from the stored preview action.
+                originalMessage: {linkedReportID: emptyReportID},
+            };
+            const expenseReport: Report = {
+                ...createRandomReport(Number(expenseReportID), undefined),
+                reportID: expenseReportID,
+                policyID,
+                parentReportID: workspaceChatReportID,
+                chatReportID: workspaceChatReportID,
+                type: CONST.REPORT.TYPE.EXPENSE,
+                ownerAccountID: submitterAccountID,
+                managerID: approverAccountID,
+                stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+                total: 1000,
+                currency: CONST.CURRENCY.USD,
+            };
+
+            await Onyx.merge(ONYXKEYS.SESSION, {accountID: submitterAccountID, email: submitterEmail});
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, policy);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${workspaceChatReportID}`, parentReport);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${emptyReportID}`, emptyReport);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${workspaceChatReportID}`, {[emptyReportPreview.reportActionID]: emptyReportPreview});
+            await waitForBatchedUpdates();
+
+            // When the submitter submits the expense while offline, so only the optimistic parent update is applied
+            mockFetch?.pause?.();
+            const expenseReportTransactions = await getReportTransactionsFromOnyx(expenseReport.reportID);
+            submitReport({
+                rules: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                submitterLogin: submitterEmail,
+                personalDetailsByLogins,
+                expenseReport,
+                expenseReportTransactions,
+                policy,
+                currentUserAccountIDParam: submitterAccountID,
+                currentUserEmailParam: submitterEmail,
+                hasViolations: false,
+                isASAPSubmitBetaEnabled: false,
+                userBillingGracePeriodEnds: undefined,
+                amountOwed: 0,
+                ownerBillingGracePeriodEnd: undefined,
+                delegateEmail: undefined,
+                delegateAccountID: undefined,
+                isTrackIntentUser: false,
+            });
+            await waitForBatchedUpdates();
+
+            // Then the empty report keeps the chat flagged, so the Add chip is not cleared with the submitted expense
+            const optimisticParentReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${workspaceChatReportID}`);
+            expect(optimisticParentReport?.hasOutstandingChildRequest).toBe(true);
+        });
+
         it('recomputes the submit approver for a retracted forwarded report', async () => {
             // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Inspecting API.write calls to verify submit payload and optimistic data.
             const apiWriteSpy = jest.spyOn(API, 'write').mockImplementation(() => Promise.resolve());

@@ -15738,6 +15738,29 @@ describe('ReportUtils', () => {
                 expect(result?.actionBadge).toBe(CONST.REPORT.ACTION_BADGE.ADD);
             });
 
+            it('should keep the ADD badge when submit has cleared the chat outstanding flag', async () => {
+                // Given the submitter submitted another expense, which clears the chat flag, and only this empty report remains
+                const workspaceChat = await setUpEmptyReport(CONST.POLICY.ROLE.USER, {
+                    workspaceChatOverrides: {hasOutstandingChildRequest: false, iouReportID: undefined},
+                });
+
+                // When attention is derived for that chat
+                const result = getReasonAndReportActionThatRequiresAttention({
+                    optionOrReport: workspaceChat,
+                    currentUserLogin: currentUserEmail,
+                    currentUserAccountID,
+                    transactionViolations: undefined,
+                    reportMetadata: undefined,
+                    isReportArchived: false,
+                });
+
+                // Then the empty report still shows Add, because submit must not hide the only report the submitter can act on
+                expect(requiresAttentionFromCurrentUser(workspaceChat, currentUserEmail, currentUserAccountID, undefined)).toBe(true);
+                expect(result?.reason).toBe(CONST.REQUIRES_ATTENTION_REASONS.HAS_CHILD_REPORT_AWAITING_ACTION);
+                expect(result?.reportAction?.reportActionID).toBe(previewAction.reportActionID);
+                expect(result?.actionBadge).toBe(CONST.REPORT.ACTION_BADGE.ADD);
+            });
+
             it('should not return the ADD badge when the current user is approve-only', async () => {
                 // Given the same empty report, but the current user is an approve-only member who can't add expenses
                 const workspaceChat = await setUpEmptyReport(CONST.POLICY.ROLE.APPROVE_ONLY);

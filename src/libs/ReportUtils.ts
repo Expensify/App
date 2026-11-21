@@ -3336,6 +3336,30 @@ function shouldShowAddExpenseAction({
 }
 
 /**
+ * An empty open report the current user can add to. Submit clears the chat's outstanding-child flag when the current
+ * user is not the next approver, so this check cannot depend on that flag. Harvesting never treats an empty report as a to-do.
+ */
+function isEmptyOpenReportAwaitingExpense({
+    iouReport,
+    policy,
+    reportTransactions,
+    isChatReportArchived,
+    currentUserAccountID,
+}: {
+    iouReport: OnyxEntry<Report>;
+    policy: OnyxEntry<Policy>;
+    reportTransactions: Transaction[];
+    isChatReportArchived: boolean;
+    currentUserAccountID: number;
+}): boolean {
+    return (
+        !policy?.harvesting?.enabled &&
+        isOpenExpenseReport(iouReport) &&
+        shouldShowAddExpenseAction({report: iouReport, reportTransactions, isChatReportArchived, rules: undefined, policy, currentUserAccountID})
+    );
+}
+
+/**
  * Checks whether the supplied report supports deleting more transactions from it.
  * Return true if:
  * - report is a non-settled IOU
@@ -3684,15 +3708,18 @@ function getBadgeFromIOUReport({
     if (isWaitingSubmitFromCurrentUser) {
         return CONST.REPORT.ACTION_BADGE.SUBMIT;
     }
-    // An empty open report can't be submitted yet, so point the user at adding an expense. This matches the report's "Add expense" button.
-    // Only label a chat that is already flagged as needing attention, so this never adds a green dot on its own.
-    // With harvesting on, an empty report never sets that flag (see getOutstandingChildRequest), so any dot was caused by another report.
+    // An empty open report can't be submitted yet, so point the user at adding an expense. This matches the report's Add expense button.
+    // Submit clears the chat flag when the current user is not the next approver, even when this empty report is still here.
+    // With harvesting on, an empty report is not a to-do, so a dot caused by another report stays unlabeled.
     // Rules only matter for processing reports, and this only runs for open ones, so none are passed.
     if (
-        chatReport?.hasOutstandingChildRequest === true &&
-        !policy?.harvesting?.enabled &&
-        isOpenExpenseReport(iouReport) &&
-        shouldShowAddExpenseAction({report: iouReport, reportTransactions, isChatReportArchived, rules: undefined, policy, currentUserAccountID})
+        isEmptyOpenReportAwaitingExpense({
+            iouReport,
+            policy,
+            reportTransactions,
+            isChatReportArchived,
+            currentUserAccountID,
+        })
     ) {
         return CONST.REPORT.ACTION_BADGE.ADD;
     }
@@ -3912,7 +3939,14 @@ function hasOutstandingChildRequest(
                 // canSubmitAndIsAwaitingForCurrentUser falls back to the personal details store until then. See https://github.com/Expensify/App/issues/66413.
                 undefined,
                 getAllReportActions(iouReportID),
-            )
+            ) ||
+            isEmptyOpenReportAwaitingExpense({
+                iouReport,
+                policy,
+                reportTransactions: transactions,
+                isChatReportArchived,
+                currentUserAccountID: currentUserAccountIDParam,
+            })
         );
     });
 }
@@ -5450,8 +5484,8 @@ function getReasonAndReportActionThatRequiresAttention({
         allReportActionsParam: allReportActionsParam ?? allReportActions,
         reportsTransactions,
     });
-    // Add only labels a green dot the chat would show anyway, so it must not change whether the dot shows. Run the checks
-    // below as if no candidate was found, exactly like before Add existed.
+    // Add is not a pay, approve, or submit candidate, so the pending and held checks below still use the chat's own outstanding child.
+    // It still keeps the dot: submit clears that flag when the current user is not the next approver, and an empty report would otherwise vanish.
     const dotCandidateAction = actionBadge === CONST.REPORT.ACTION_BADGE.ADD ? undefined : iouReportActionToApproveOrPay;
     // Fall back to the chat's outstanding child so the pending-only check still runs when no badge action was found.
     const iouReportID = getIOUReportIDFromReportActionPreview(dotCandidateAction) ?? optionOrReport.iouReportID;
@@ -5479,7 +5513,9 @@ function getReasonAndReportActionThatRequiresAttention({
         iouReport?.ownerAccountID === currentUserAccountID &&
         !canCreateExpensesOnPolicy(resolvePolicy(iouReport?.policyID), currentUserLogin);
     const hasValidIOUAction =
-        ((optionOrReport.hasOutstandingChildRequest === true && !hasStaleChildRequest && !isBareOutstandingChildIgnorable) || dotCandidateAction?.reportActionID) &&
+        ((optionOrReport.hasOutstandingChildRequest === true && !hasStaleChildRequest && !isBareOutstandingChildIgnorable) ||
+            !!dotCandidateAction?.reportActionID ||
+            actionBadge === CONST.REPORT.ACTION_BADGE.ADD) &&
         !hasOnlyPendingTransactions &&
         !isFallbackReportExcludedForHeldExpenses;
 
