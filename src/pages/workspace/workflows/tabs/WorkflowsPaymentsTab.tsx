@@ -101,8 +101,6 @@ function WorkflowsPaymentsTab({policyID}: WorkflowsPaymentsTabProps) {
     const {showLockedAccountModal} = useLockedAccountActions();
 
     const isSubmitPolicyWorkspace = isSubmitPolicy(policy);
-    const isMismatchedReimbursementCurrencyBetaEnabled = isBetaEnabled(CONST.BETAS.MISMATCHED_REIMBURSEMENT_CURRENCY);
-    const hasValidExistingAccounts = getEligibleExistingBusinessBankAccounts(bankAccountList, policy?.outputCurrency, true, undefined, isMismatchedReimbursementCurrencyBetaEnabled).length > 0;
 
     const policyReimburserEmail = policy?.achAccount?.reimburser ?? policy?.owner;
     const displayNameForAuthorizedPayer = usePersonalDetailByLogin(policyReimburserEmail, (details) =>
@@ -199,7 +197,7 @@ function WorkflowsPaymentsTab({policyID}: WorkflowsPaymentsTabProps) {
                 showAddBankAccountPermissionModal();
                 return;
             }
-            if (isMismatchedReimbursementCurrencyBetaEnabled && hasValidExistingAccounts) {
+            if (isBetaEnabled(CONST.BETAS.MISMATCHED_REIMBURSEMENT_CURRENCY) && hasValidExistingAccounts) {
                 Navigation.navigate(ROUTES.BANK_ACCOUNT_CONNECT_EXISTING_BUSINESS_BANK_ACCOUNT.getRoute(policyID, workflowsBackTo));
                 return;
             }
