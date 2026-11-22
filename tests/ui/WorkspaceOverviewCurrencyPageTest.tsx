@@ -7,6 +7,8 @@ import type * as CardUtils from '@libs/CardUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import type * as PolicyPaymentsUtils from '@libs/PolicyUtils/payments';
 
+import {setWorkspaceCurrencyConversionFeesPreference} from '@userActions/Policy/Policy';
+
 import {WorkspaceOverviewCurrencyPage} from '@pages/workspace/WorkspaceOverviewCurrencyPage';
 import type {WorkspaceOverviewCurrencyPageProps} from '@pages/workspace/WorkspaceOverviewCurrencyPage';
 
@@ -51,7 +53,7 @@ jest.mock('@components/CurrencySelectionList', () => {
     const {Pressable, Text} = jest.requireActual<typeof ReactNative>('react-native');
     return ({onSelect}: {onSelect: (item: CurrencyListItem) => void}) => (
         <>
-            {['USD', 'GBP', 'EUR', 'AUD', 'HKD'].map((currencyCode) => (
+            {['USD', 'GBP', 'EUR', 'AUD', 'HKD', 'NOK'].map((currencyCode) => (
                 <Pressable
                     key={currencyCode}
                     testID={`currency-${currencyCode}`}
@@ -137,6 +139,7 @@ jest.mock('@userActions/FormActions', () => ({clearDraftValues: jest.fn()}));
 jest.mock('@userActions/Policy/Policy', () => ({
     isCurrencySupportedForGlobalReimbursement: () => false,
     updateGeneralSettings: jest.fn(),
+    setWorkspaceCurrencyConversionFeesPreference: jest.fn(),
 }));
 jest.mock('@userActions/ReimbursementAccount', () => ({
     navigateToBankAccountRoute: jest.fn(),
@@ -292,5 +295,60 @@ describe('WorkspaceOverviewCurrencyPage', () => {
         // Then the page closes back to the Connections page, the same page a reload keeps under it
         expect(mockNavigate).not.toHaveBeenCalled();
         expect(Navigation.goBack).toHaveBeenCalledWith(mockDynamicBackPath);
+    });
+
+    describe('with an EUR VBA linked to the workspace', () => {
+        const policyWithEurVBA = createMock<Policy>({
+            ...mockPolicy,
+            outputCurrency: CONST.CURRENCY.EUR,
+            achAccount: {bankAccountID: 1, state: CONST.BANK_ACCOUNT.STATE.OPEN, bankCurrency: CONST.CURRENCY.EUR},
+        });
+
+        it('sets company-paid FX when the beta is on and the new currency differs from the VBA currency', () => {
+            // Given the beta is on and an open EUR VBA is linked to the workspace
+            mockIsBetaEnabled = true;
+            renderPage(false, SCREENS.WORKSPACE.CURRENCY, policyWithEurVBA);
+
+            // When the admin changes the workspace currency to NOK
+            fireEvent.press(screen.getByTestId('currency-NOK'));
+
+            // Then the workspace pays the conversion fees
+            expect(setWorkspaceCurrencyConversionFeesPreference).toHaveBeenCalledWith(POLICY_ID, true, undefined);
+        });
+
+        it('does not change FX when the new currency matches the VBA currency', () => {
+            // Given the beta is on and an open EUR VBA is linked to a NOK workspace
+            mockIsBetaEnabled = true;
+            renderPage(false, SCREENS.WORKSPACE.CURRENCY, createMock<Policy>({...policyWithEurVBA, outputCurrency: 'NOK'}));
+
+            // When the admin changes the workspace currency back to EUR
+            fireEvent.press(screen.getByTestId(`currency-${CONST.CURRENCY.EUR}`));
+
+            // Then FX stays as it is
+            expect(setWorkspaceCurrencyConversionFeesPreference).not.toHaveBeenCalled();
+        });
+
+        it('does not change FX when the company already pays', () => {
+            // Given the beta is on and the company already pays the conversion fees
+            mockIsBetaEnabled = true;
+            renderPage(false, SCREENS.WORKSPACE.CURRENCY, createMock<Policy>({...policyWithEurVBA, globalReimbursementFXPreferCompany: true}));
+
+            // When the admin changes the workspace currency to NOK
+            fireEvent.press(screen.getByTestId('currency-NOK'));
+
+            // Then no extra request is sent
+            expect(setWorkspaceCurrencyConversionFeesPreference).not.toHaveBeenCalled();
+        });
+
+        it('does not change FX when the beta is off', () => {
+            // Given the beta is off and an open EUR VBA is linked to the workspace
+            renderPage(false, SCREENS.WORKSPACE.CURRENCY, policyWithEurVBA);
+
+            // When the admin changes the workspace currency to NOK
+            fireEvent.press(screen.getByTestId('currency-NOK'));
+
+            // Then behavior stays the same as before the beta
+            expect(setWorkspaceCurrencyConversionFeesPreference).not.toHaveBeenCalled();
+        });
     });
 });

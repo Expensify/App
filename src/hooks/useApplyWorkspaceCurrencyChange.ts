@@ -1,10 +1,11 @@
+import {canUseMismatchedCurrencyPolicyBankAccount} from '@libs/BankAccountUtils';
 import {getExpensifyCardEnrollmentRoute, isCurrencySupportedForECards} from '@libs/CardUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import {getEligibleExistingBusinessBankAccounts} from '@libs/WorkflowUtils';
 
 import {clearCorpayBankAccountFields} from '@userActions/BankAccounts';
 import {clearDraftValues} from '@userActions/FormActions';
-import {isCurrencySupportedForGlobalReimbursement, updateGeneralSettings} from '@userActions/Policy/Policy';
+import {isCurrencySupportedForGlobalReimbursement, setWorkspaceCurrencyConversionFeesPreference, updateGeneralSettings} from '@userActions/Policy/Policy';
 import {navigateToBankAccountRoute} from '@userActions/ReimbursementAccount';
 
 import CONST from '@src/CONST';
@@ -17,6 +18,7 @@ import type {OnyxEntry} from 'react-native-onyx';
 
 import Onyx from 'react-native-onyx';
 
+import usePermissions from './usePermissions';
 import useReviewWorkspaceSettingsTaskCompletion from './useReviewWorkspaceSettingsTaskCompletion';
 
 type ApplyWorkspaceCurrencyChangeOptions = {
@@ -35,6 +37,7 @@ type ApplyWorkspaceCurrencyChangeOptions = {
  * and re-enables government rate auto-update when a country was chosen for a shared (EUR) currency.
  */
 function useApplyWorkspaceCurrencyChange(policy: OnyxEntry<Policy>) {
+    const {isBetaEnabled} = usePermissions();
     const getReviewWorkspaceSettingsTaskCompletion = useReviewWorkspaceSettingsTaskCompletion();
 
     return async (
@@ -55,6 +58,13 @@ function useApplyWorkspaceCurrencyChange(policy: OnyxEntry<Policy>) {
             governmentRateCountry,
             governmentMileageRates: governmentMileageRates ?? [],
         });
+        if (
+            canUseMismatchedCurrencyPolicyBankAccount(policy.achAccount, isBetaEnabled(CONST.BETAS.MISMATCHED_REIMBURSEMENT_CURRENCY)) &&
+            currencyCode !== policy.achAccount?.bankCurrency &&
+            !policy.globalReimbursementFXPreferCompany
+        ) {
+            setWorkspaceCurrencyConversionFeesPreference(policy.id, true, policy.globalReimbursementFXPreferCompany);
+        }
         clearCorpayBankAccountFields();
 
         const isUkEuCurrencySupported = isCurrencySupportedForECards(currencyCode);
