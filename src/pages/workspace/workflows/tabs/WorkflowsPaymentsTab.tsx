@@ -101,7 +101,8 @@ function WorkflowsPaymentsTab({policyID}: WorkflowsPaymentsTabProps) {
     const {showLockedAccountModal} = useLockedAccountActions();
 
     const isSubmitPolicyWorkspace = isSubmitPolicy(policy);
-    const hasValidExistingAccounts = getEligibleExistingBusinessBankAccounts(bankAccountList, policy?.outputCurrency, true).length > 0;
+    const isMismatchedReimbursementCurrencyBetaEnabled = isBetaEnabled(CONST.BETAS.MISMATCHED_REIMBURSEMENT_CURRENCY);
+    const hasValidExistingAccounts = getEligibleExistingBusinessBankAccounts(bankAccountList, policy?.outputCurrency, true, undefined, isMismatchedReimbursementCurrencyBetaEnabled).length > 0;
 
     const policyReimburserEmail = policy?.achAccount?.reimburser ?? policy?.owner;
     const displayNameForAuthorizedPayer = usePersonalDetailByLogin(policyReimburserEmail, (details) =>
@@ -198,6 +199,10 @@ function WorkflowsPaymentsTab({policyID}: WorkflowsPaymentsTabProps) {
                 showAddBankAccountPermissionModal();
                 return;
             }
+            if (isMismatchedReimbursementCurrencyBetaEnabled && hasValidExistingAccounts) {
+                Navigation.navigate(ROUTES.BANK_ACCOUNT_CONNECT_EXISTING_BUSINESS_BANK_ACCOUNT.getRoute(policyID, workflowsBackTo));
+                return;
+            }
             showConfirmModal({
                 title: translate('workspace.bankAccount.workspaceCurrencyNotSupported'),
                 prompt: updateWorkspaceCurrencyPrompt,
@@ -253,7 +258,7 @@ function WorkflowsPaymentsTab({policyID}: WorkflowsPaymentsTabProps) {
             return;
         }
 
-        const hasOtherEligibleExistingAccounts = getEligibleExistingBusinessBankAccounts(bankAccountList, policy?.outputCurrency, true, bankAccountID).length > 0;
+        const hasOtherEligibleExistingAccounts = getEligibleExistingBusinessBankAccounts(bankAccountList, policy?.outputCurrency, true, bankAccountID, isMismatchedReimbursementCurrencyBetaEnabled).length > 0;
         // A non-reimburser can't edit or unlock the workspace's connected account, so if they have another
         // eligible existing account and no setup in progress, let them link it (change the workspace's account).
         if (!isUserReimburser && hasOtherEligibleExistingAccounts && !shouldShowContinueModal) {
