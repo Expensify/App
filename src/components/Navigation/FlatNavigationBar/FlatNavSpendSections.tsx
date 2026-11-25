@@ -1,0 +1,101 @@
+import useSignedInLinkRoute from '@components/Navigation/NavigationTabBar/useSignedInLinkRoute';
+
+import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
+import useLocalize from '@hooks/useLocalize';
+import useSingleExecution from '@hooks/useSingleExecution';
+
+import FLAT_NAV from '@libs/Navigation/FlatNav/FLAT_NAV';
+import {doesRouteOpenPreloadedSearch, FLAT_NAV_SECTION_DEFINITIONS, shouldShowFlatNavSectionSubnav} from '@libs/Navigation/FlatNav/FlatNavUtils';
+import type {FlatNavSectionID} from '@libs/Navigation/FlatNav/types';
+import useActiveFlatNavItem from '@libs/Navigation/FlatNav/useActiveFlatNavItem';
+import useFlatNavNavigation from '@libs/Navigation/FlatNav/useFlatNavNavigation';
+import useFlatNavSectionRows from '@libs/Navigation/FlatNav/useFlatNavSectionRows';
+import {getIdlePreloadedSearchQuery, setIsSearchTabHovered} from '@libs/Navigation/helpers/searchTabPreloadStore';
+
+import CONST from '@src/CONST';
+import type {SentryLabel} from '@src/types/utils/SentryLabel';
+
+import React, {Fragment} from 'react';
+
+import FlatNavCannedSectionSubnav from './FlatNavCannedSectionSubnav';
+import FlatNavItem from './FlatNavItem';
+import FlatNavSavedSectionSubnav from './FlatNavSavedSectionSubnav';
+import useFlatNavSectionPress from './useFlatNavSectionPress';
+
+type FlatNavSpendSectionsProps = {
+    /** Whether the Search page is the one on screen */
+    isSearchSelected: boolean;
+
+    /** Whether the bar is drawn as an icon rail, which has no room for the subnav */
+    isVisuallyCollapsed: boolean;
+};
+
+const FLAT_NAV_SECTION_ICON_NAMES = FLAT_NAV_SECTION_DEFINITIONS.map((definition) => definition.iconName);
+
+const SECTION_SENTRY_LABELS: Record<FlatNavSectionID, SentryLabel> = {
+    [FLAT_NAV.SECTION.EXPENSES]: CONST.SENTRY_LABEL.NAVIGATION_TAB_BAR.FLAT_NAV_SECTION.EXPENSES,
+    [FLAT_NAV.SECTION.REPORTS]: CONST.SENTRY_LABEL.NAVIGATION_TAB_BAR.FLAT_NAV_SECTION.REPORTS,
+    [FLAT_NAV.SECTION.ACCOUNTING]: CONST.SENTRY_LABEL.NAVIGATION_TAB_BAR.FLAT_NAV_SECTION.ACCOUNTING,
+    [FLAT_NAV.SECTION.TRAVEL]: CONST.SENTRY_LABEL.NAVIGATION_TAB_BAR.FLAT_NAV_SECTION.TRAVEL,
+    [FLAT_NAV.SECTION.SAVED]: CONST.SENTRY_LABEL.NAVIGATION_TAB_BAR.FLAT_NAV_SECTION.SAVED,
+};
+
+/**
+ * The sections the Spend row was split into. Only the active section's subnav computes to-do counts and saved search
+ * titles, because both read a lot of Onyx.
+ */
+function FlatNavSpendSections({isSearchSelected, isVisuallyCollapsed}: FlatNavSpendSectionsProps) {
+    const {translate} = useLocalize();
+    const {singleExecution} = useSingleExecution();
+    const icons = useMemoizedLazyExpensifyIcons(FLAT_NAV_SECTION_ICON_NAMES);
+    const sections = useFlatNavSectionRows(isSearchSelected);
+    const activeItem = useActiveFlatNavItem(sections, isSearchSelected);
+    const {navigateToItem, getSectionRoute} = useFlatNavNavigation();
+    const getSignedInLinkRoute = useSignedInLinkRoute();
+    const pressSection = useFlatNavSectionPress({isSearchSelected, activeItem});
+
+    const highlightedSectionID = activeItem?.sectionID ?? (isSearchSelected ? FLAT_NAV.SECTION.EXPENSES : undefined);
+
+    return (
+        <>
+            {sections.map((section) => {
+                const isActiveSection = highlightedSectionID === section.id;
+                const shouldShowSubnav = isActiveSection && shouldShowFlatNavSectionSubnav(section);
+                const sectionRoute = getSectionRoute(section);
+                return (
+                    <Fragment key={section.id}>
+                        <FlatNavItem
+                            isCollapsed={isVisuallyCollapsed}
+                            label={translate(section.translationPath)}
+                            icon={icons[section.iconName]}
+                            isSelected={isActiveSection}
+                            sentryLabel={SECTION_SENTRY_LABELS[section.id]}
+                            onPress={singleExecution(() => pressSection(section))}
+                            linkRoute={sectionRoute ? getSignedInLinkRoute(sectionRoute) : undefined}
+                            // Only a row that opens the preloaded search may unfreeze the preloaded tab.
+                            onHoverIn={() => setIsSearchTabHovered(doesRouteOpenPreloadedSearch(sectionRoute, getIdlePreloadedSearchQuery()))}
+                            onHoverOut={() => setIsSearchTabHovered(false)}
+                        />
+                        {shouldShowSubnav &&
+                            (section.id === FLAT_NAV.SECTION.SAVED ? (
+                                <FlatNavSavedSectionSubnav
+                                    activeItemKey={activeItem?.itemKey}
+                                    isVisible={!isVisuallyCollapsed}
+                                    onItemPress={singleExecution(navigateToItem)}
+                                />
+                            ) : (
+                                <FlatNavCannedSectionSubnav
+                                    section={section}
+                                    activeItemKey={activeItem?.itemKey}
+                                    isVisible={!isVisuallyCollapsed}
+                                    onItemPress={singleExecution(navigateToItem)}
+                                />
+                            ))}
+                    </Fragment>
+                );
+            })}
+        </>
+    );
+}
+
+export default FlatNavSpendSections;

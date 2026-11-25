@@ -42,17 +42,31 @@ function navigateToSearch({query, searchKey, name}: {query: string; searchKey?: 
     Navigation.navigate(ROUTES.SEARCH_ROOT.getRoute({query, name, searchKey}));
 }
 
-/** Opens a flat nav item on the query the user last left it with. */
-function navigateToFlatNavItem(item: FlatNavItem, searchFilters: OnyxEntry<SearchFilters>, clearSelectedTransactions: () => void) {
+/** The route of a flat nav item: its search on the query the user last left it with. */
+function getFlatNavItemRoute(item: FlatNavItem, searchFilters: OnyxEntry<SearchFilters>): Route {
     const lastSearchQuery = getLastSearchQuery(searchFilters, item.key);
 
     if (item.type === FLAT_NAV.ITEM_TYPE.CANNED_SEARCH) {
-        navigateToCannedSpendSearch(item.key, item.searchQuery, lastSearchQuery, clearSelectedTransactions);
-        return;
+        return getCannedSpendSearchRoute(item.key, item.searchQuery, lastSearchQuery);
     }
+    return ROUTES.SEARCH_ROOT.getRoute({
+        query: normalizeDatePresetsInQuery(getValidLastQuery(lastSearchQuery, item.query, item.key)),
+        name: item.name,
+        searchKey: item.key,
+    });
+}
 
+/** Lets a section row be opened in a new browser tab. Undefined when the section has no item that can be opened. */
+function getFlatNavSectionRoute(section: FlatNavSection, searchFilters: OnyxEntry<SearchFilters>): Route | undefined {
+    const defaultItem = getFlatNavSectionDefaultItem(section);
+    return defaultItem ? getFlatNavItemRoute(defaultItem, searchFilters) : undefined;
+}
+
+/** Opens a flat nav item on the query the user last left it with. */
+function navigateToFlatNavItem(item: FlatNavItem, searchFilters: OnyxEntry<SearchFilters>, clearSelectedTransactions: () => void) {
     clearSelectedTransactions();
-    navigateToSearch({query: normalizeDatePresetsInQuery(getValidLastQuery(lastSearchQuery, item.query, item.key)), name: item.name, searchKey: item.key});
+    setSearchContext(false);
+    Navigation.navigate(getFlatNavItemRoute(item, searchFilters));
 }
 
 /** Opens the item a section lands on. Does nothing when the section has no item that can be opened. */
@@ -65,5 +79,5 @@ function navigateToFlatNavSection(section: FlatNavSection, searchFilters: OnyxEn
 }
 
 export default navigateToCannedSpendSearch;
-export {getCannedSpendSearchRoute, navigateToFlatNavItem, navigateToFlatNavSection, navigateToSearch, navigateToSpendTab};
+export {getCannedSpendSearchRoute, getFlatNavSectionRoute, navigateToFlatNavItem, navigateToFlatNavSection, navigateToSearch, navigateToSpendTab};
 export type {SpendTabSearchKey};

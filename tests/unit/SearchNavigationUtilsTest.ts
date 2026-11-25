@@ -4,7 +4,7 @@ import type {FlatNavCannedSearchItem, FlatNavSavedSearchItem, FlatNavSection} fr
 import Navigation from '@libs/Navigation/Navigation';
 import {savedSearchIDToSearchKey} from '@libs/SearchKeyUtils';
 import type {SpendTabSearchKey} from '@libs/SearchNavigationUtils';
-import navigateToCannedSpendSearch, {navigateToFlatNavItem, navigateToFlatNavSection, navigateToSearch, navigateToSpendTab} from '@libs/SearchNavigationUtils';
+import navigateToCannedSpendSearch, {getFlatNavSectionRoute, navigateToFlatNavItem, navigateToFlatNavSection, navigateToSearch, navigateToSpendTab} from '@libs/SearchNavigationUtils';
 import {buildCannedSearchQuery} from '@libs/SearchQueryUtils';
 
 import CONST from '@src/CONST';
@@ -33,7 +33,6 @@ const expensesItem: FlatNavCannedSearchItem = {
     key: SEARCH_KEYS.EXPENSES,
     sectionID: FLAT_NAV.SECTION.EXPENSES,
     translationPath: 'search.tabs.expenses',
-    spendColumnTranslationPath: 'search.tabs.expenses',
     iconName: 'Receipt',
     searchQuery: EXPENSES_QUERY,
 };
@@ -262,6 +261,37 @@ describe('SearchNavigationUtils', () => {
             // Then navigation is aborted because the section has no item to open
             expect(Navigation.navigate).not.toHaveBeenCalled();
             expect(clearSelectedTransactions).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('getFlatNavSectionRoute', () => {
+        it('should give the route the section row opens, so the row links to the same search it navigates to', () => {
+            // Given a Saved section whose first saved search is pending delete, and a last query left on the second
+            const lastQuery = 'type:expense merchant:Starbucks category:Coffee';
+            const searchFilters: SearchFilters = {[SAVED_SEARCH_KEY]: {query: lastQuery, timestamp: FILTER_TIMESTAMP}};
+            const section: FlatNavSection = {
+                id: FLAT_NAV.SECTION.SAVED,
+                translationPath: 'search.savedSearchesMenuItemTitle',
+                iconName: 'Bookmark',
+                items: [createSavedSearchItem({savedSearchID: '1', key: savedSearchIDToSearchKey('1'), isDisabled: true}), createSavedSearchItem()],
+            };
+
+            // When the row asks for its link and is then pressed
+            const route = getFlatNavSectionRoute(section, searchFilters);
+            navigateToFlatNavSection(section, searchFilters, clearSelectedTransactions);
+
+            // Then the link is the route the press opens: the first item that can be opened, on its last query
+            expect(route).toBe(ROUTES.SEARCH_ROOT.getRoute({query: lastQuery, name: 'Coffee', searchKey: SAVED_SEARCH_KEY}));
+            expect(Navigation.navigate).toHaveBeenCalledWith(route);
+        });
+
+        it('should give no route when the section has no item', () => {
+            // Given an empty section
+            const section: FlatNavSection = {id: FLAT_NAV.SECTION.EXPENSES, translationPath: 'search.tabs.expenses', iconName: 'Receipt', items: []};
+
+            // When we ask for its route
+            // Then there is none, so the row is not a link to nowhere
+            expect(getFlatNavSectionRoute(section, undefined)).toBeUndefined();
         });
     });
 });

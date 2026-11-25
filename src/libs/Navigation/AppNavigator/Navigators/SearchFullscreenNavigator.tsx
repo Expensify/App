@@ -4,7 +4,7 @@ import useShouldMountPreloadedTabContent from '@hooks/useShouldMountPreloadedTab
 
 import useSplitNavigatorScreenOptions from '@libs/Navigation/AppNavigator/useSplitNavigatorScreenOptions';
 import {
-    clearIdlePreloadedSearchTabRouteKey,
+    clearIdlePreloadedSearchTabRoute,
     clearSearchTabContentReady,
     getIsSearchTabHovered,
     isIdlePreloadedSearchTabRoute,
@@ -67,14 +67,14 @@ function SearchFullscreenNavigator({route}: PlatformStackScreenProps<TabNavigato
             return;
         }
         clearSearchTabContentReady();
-        clearIdlePreloadedSearchTabRouteKey();
+        clearIdlePreloadedSearchTabRoute();
     }, [isInPreloadedTab]);
 
     // Unmounted before its first content was on screen, e.g. on sign out, nothing else would end the preload span.
     useEffect(
         () => () => {
             clearSearchTabContentReady();
-            clearIdlePreloadedSearchTabRouteKey();
+            clearIdlePreloadedSearchTabRoute();
             cancelSpan(CONST.TELEMETRY.SPAN_PRELOAD_SEARCH_TAB);
         },
         [route.key],

@@ -2,13 +2,14 @@ import {fireEvent, render, screen} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
-import FlatNavSubnav from '@components/Navigation/FlatNavigationBar/FlatNavSubnav';
+import FlatNavSectionSubnav from '@components/Navigation/FlatNavigationBar/FlatNavSectionSubnav';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import type {PopoverMenuItem} from '@components/PopoverMenu';
 
 import FLAT_NAV from '@libs/Navigation/FlatNav/FLAT_NAV';
-import type {ActiveFlatNavItem, FlatNavCannedSearchItem, FlatNavItem, FlatNavSavedSearchItem, FlatNavSubnavGroup} from '@libs/Navigation/FlatNav/types';
+import type {FlatNavCannedSearchItem, FlatNavItem, FlatNavSavedSearchItem} from '@libs/Navigation/FlatNav/types';
+import type {SearchKey} from '@libs/SearchKeyUtils';
 import {savedSearchIDToSearchKey} from '@libs/SearchKeyUtils';
 
 import variables from '@styles/variables';
@@ -53,7 +54,6 @@ function createCannedItem(key: FlatNavCannedSearchItem['key'], sectionID: FlatNa
         key,
         sectionID,
         translationPath: 'search.tabs.expenses',
-        spendColumnTranslationPath: 'search.tabs.expenses',
         iconName: 'Receipt',
         searchQuery: `type:expense ${key}`,
         ...overrides,
@@ -79,42 +79,21 @@ const REPORTS_ITEM = createCannedItem(SEARCH_KEYS.REPORTS, FLAT_NAV.SECTION.REPO
 const APPROVE_ITEM = createCannedItem(SEARCH_KEYS.APPROVE, FLAT_NAV.SECTION.REPORTS, {translationPath: 'common.approve', badgeText: '2'});
 const EXPENSES_ITEM = createCannedItem(SEARCH_KEYS.EXPENSES, FLAT_NAV.SECTION.EXPENSES);
 
-const EXPENSE_REPORTS_GROUP: FlatNavSubnavGroup = {
-    id: FLAT_NAV.SUBNAV_GROUP.EXPENSE_REPORTS,
-    translationPath: 'search.tabs.expenseReports',
-    items: [EXPENSES_ITEM, REPORTS_ITEM, APPROVE_ITEM],
-};
-
-const ACTIVE_REPORTS: ActiveFlatNavItem = {
-    sectionID: FLAT_NAV.SECTION.REPORTS,
-    itemKey: SEARCH_KEYS.REPORTS,
-};
-const ACTIVE_APPROVE: ActiveFlatNavItem = {
-    sectionID: FLAT_NAV.SECTION.REPORTS,
-    itemKey: SEARCH_KEYS.APPROVE,
-};
-
-function createSavedGroup(items: FlatNavSavedSearchItem[]): FlatNavSubnavGroup {
-    return {
-        id: FLAT_NAV.SUBNAV_GROUP.SAVED,
-        translationPath: 'search.savedSearchesMenuItemTitle',
-        items,
-    };
-}
+const ITEMS: FlatNavItem[] = [EXPENSES_ITEM, REPORTS_ITEM, APPROVE_ITEM];
 
 type RenderSubnavParams = {
-    groups?: FlatNavSubnavGroup[];
-    activeItem?: ActiveFlatNavItem;
+    items?: FlatNavItem[];
+    activeItemKey?: SearchKey;
     isVisible?: boolean;
     onItemPress?: (item: FlatNavItem) => void;
 };
 
-function SubnavUnderTest({groups = [EXPENSE_REPORTS_GROUP], activeItem, isVisible = true, onItemPress = jest.fn()}: RenderSubnavParams) {
+function SubnavUnderTest({items = ITEMS, activeItemKey, isVisible = true, onItemPress = jest.fn()}: RenderSubnavParams) {
     return (
         <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
-            <FlatNavSubnav
-                groups={groups}
-                activeItem={activeItem}
+            <FlatNavSectionSubnav
+                items={items}
+                activeItemKey={activeItemKey}
                 isVisible={isVisible}
                 onItemPress={onItemPress}
             />
@@ -126,7 +105,7 @@ function getRow(name: string) {
     return screen.getByRole(CONST.ROLE.TAB, {name});
 }
 
-describe('FlatNavSubnav', () => {
+describe('FlatNavSectionSubnav', () => {
     beforeAll(() => {
         Onyx.init({keys: ONYXKEYS});
     });
@@ -138,19 +117,13 @@ describe('FlatNavSubnav', () => {
         await waitForBatchedUpdatesWithAct();
     });
 
-    it('should list every search under a static header', async () => {
-        // Given a group with its searches
+    it('should list every search of the section', async () => {
+        // Given the searches of a section
         // When the subnav renders
         render(<SubnavUnderTest />);
         await waitForBatchedUpdatesWithAct();
 
-        // Then the header and every search are there, and the header is a label rather than something to press
-        expect(
-            screen.getByRole(CONST.ROLE.HEADER, {
-                name: translateLocal('search.tabs.expenseReports'),
-            }),
-        ).toBeOnTheScreen();
-        expect(screen.queryByRole(CONST.ROLE.BUTTON)).toBeNull();
+        // Then every search has a row
         expect(getRow(translateLocal('search.tabs.expenses'))).toBeOnTheScreen();
         expect(getRow(translateLocal('search.tabs.reports'))).toBeOnTheScreen();
         expect(getRow(translateLocal('common.approve'))).toBeOnTheScreen();
@@ -168,23 +141,23 @@ describe('FlatNavSubnav', () => {
 
     it('should select the row of the active item and follow it as the active item changes', async () => {
         // Given the subnav rendered with the reports search active
-        const {rerender} = render(<SubnavUnderTest activeItem={ACTIVE_REPORTS} />);
+        const {rerender} = render(<SubnavUnderTest activeItemKey={SEARCH_KEYS.REPORTS} />);
         await waitForBatchedUpdatesWithAct();
         expect(getRow(translateLocal('search.tabs.reports')).props.accessibilityState).toMatchObject({selected: true});
         expect(getRow(translateLocal('common.approve')).props.accessibilityState).toMatchObject({selected: false});
 
         // When the active search changes to approve
-        rerender(<SubnavUnderTest activeItem={ACTIVE_APPROVE} />);
+        rerender(<SubnavUnderTest activeItemKey={SEARCH_KEYS.APPROVE} />);
 
         // Then the selection moves with it, since the bar has no state of its own for it
         expect(getRow(translateLocal('search.tabs.reports')).props.accessibilityState).toMatchObject({selected: false});
         expect(getRow(translateLocal('common.approve')).props.accessibilityState).toMatchObject({selected: true});
     });
 
-    it('should select no row when no group holds the current search', async () => {
-        // Given a current search that belongs to none of the groups, such as an ad hoc query
+    it('should select no row when the section does not hold the current search', async () => {
+        // Given a current search that belongs to no row of the section, such as a deleted saved search
         // When the subnav renders without an active item
-        render(<SubnavUnderTest activeItem={undefined} />);
+        render(<SubnavUnderTest activeItemKey={undefined} />);
         await waitForBatchedUpdatesWithAct();
 
         // Then no row is selected
@@ -193,20 +166,20 @@ describe('FlatNavSubnav', () => {
     });
 
     it('should point the marker at the active row', async () => {
-        // Given Reports is active, the second row under the first header
+        // Given Reports is active, the second row
         // When the subnav renders
-        render(<SubnavUnderTest activeItem={ACTIVE_REPORTS} />);
+        render(<SubnavUnderTest activeItemKey={SEARCH_KEYS.REPORTS} />);
         await waitForBatchedUpdatesWithAct();
 
-        // Then the marker sits below the header and the Expenses row, centred on the Reports row
-        const {flatNavigationBarSubnavHeaderHeight: headerHeight, flatNavigationBarSubnavItemHeight: itemHeight, flatNavigationBarSubnavMarkerHeight: markerHeight} = variables;
-        expect(mockSubnavMarker).toHaveBeenLastCalledWith({top: headerHeight + itemHeight + (itemHeight - markerHeight) / 2});
+        // Then the marker sits below the Expenses row, centred on the Reports row
+        const {flatNavigationBarSubnavItemHeight: itemHeight, flatNavigationBarSubnavMarkerHeight: markerHeight} = variables;
+        expect(mockSubnavMarker).toHaveBeenLastCalledWith({top: itemHeight + (itemHeight - markerHeight) / 2});
     });
 
     it('should give the marker no position when no row is active', async () => {
-        // Given a current search that belongs to none of the groups
+        // Given a current search that has no row in the section
         // When the subnav renders without an active item
-        render(<SubnavUnderTest activeItem={undefined} />);
+        render(<SubnavUnderTest activeItemKey={undefined} />);
         await waitForBatchedUpdatesWithAct();
 
         // Then the marker has nowhere to point, which fades it out
@@ -228,11 +201,11 @@ describe('FlatNavSubnav', () => {
     });
 
     it('should render a saved search with a menu to rename, share and delete it', async () => {
-        // Given a group with a saved search
+        // Given a saved search
         const savedItem = createSavedItem('1');
 
         // When the subnav renders
-        render(<SubnavUnderTest groups={[createSavedGroup([savedItem])]} />);
+        render(<SubnavUnderTest items={[savedItem]} />);
         await waitForBatchedUpdatesWithAct();
 
         // Then the row shows its title and its menu offers every action
@@ -248,7 +221,7 @@ describe('FlatNavSubnav', () => {
         const onItemPress = jest.fn();
         render(
             <SubnavUnderTest
-                groups={[createSavedGroup([savedItem])]}
+                items={[savedItem]}
                 onItemPress={onItemPress}
             />,
         );
@@ -266,13 +239,32 @@ describe('FlatNavSubnav', () => {
         const savedItem = createSavedItem('1', {title: 'Very long saved search title that needs to be truncated within its row'});
 
         // When the subnav renders
-        render(<SubnavUnderTest groups={[createSavedGroup([savedItem])]} />);
+        render(<SubnavUnderTest items={[savedItem]} />);
         await waitForBatchedUpdatesWithAct();
 
         // Then the pressable wrapper is constrained to flex1 so the long title truncates within the row, and the three-dot menu drawn over the row's end is still rendered
         const row = getRow(savedItem.title);
         expect(StyleSheet.flatten(row.parent?.props.style)).toMatchObject({flex: 1});
         expect(screen.getByText(`menu:${translateLocal('common.rename')}`)).toBeOnTheScreen();
+    });
+
+    it('should drop a saved search that is pending delete while online and not count it for the marker', async () => {
+        // Given an online user with a saved search pending delete above the active one
+        const pendingDeleteItem = createSavedItem('1', {isDisabled: true, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE});
+
+        // When the subnav renders
+        render(
+            <SubnavUnderTest
+                items={[pendingDeleteItem, createSavedItem('2')]}
+                activeItemKey={savedSearchIDToSearchKey('2')}
+            />,
+        );
+        await waitForBatchedUpdatesWithAct();
+
+        // Then its row is gone, as in the Spend column, and the marker sits on the first row on screen
+        const {flatNavigationBarSubnavItemHeight: itemHeight, flatNavigationBarSubnavMarkerHeight: markerHeight} = variables;
+        expect(screen.queryByRole(CONST.ROLE.TAB, {name: pendingDeleteItem.title})).toBeNull();
+        expect(mockSubnavMarker).toHaveBeenLastCalledWith({top: (itemHeight - markerHeight) / 2});
     });
 
     it('should show a saved search that is pending delete as disabled while offline', async () => {
@@ -282,7 +274,7 @@ describe('FlatNavSubnav', () => {
         const onItemPress = jest.fn();
         render(
             <SubnavUnderTest
-                groups={[createSavedGroup([savedItem])]}
+                items={[savedItem]}
                 onItemPress={onItemPress}
             />,
         );
@@ -304,7 +296,7 @@ describe('FlatNavSubnav', () => {
         const savedItem = createSavedItem('1', {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD});
 
         // When the subnav renders
-        render(<SubnavUnderTest groups={[createSavedGroup([savedItem])]} />);
+        render(<SubnavUnderTest items={[savedItem]} />);
         await waitForBatchedUpdatesWithAct();
 
         // Then the row gets the pending add feedback, as in the Spend column, while it can still be opened

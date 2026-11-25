@@ -231,6 +231,13 @@ const SENTRY_LABEL = {
             INSIGHTS: 'NavigationTabBar-MoreMenu-Insights',
             WORKSPACES: 'NavigationTabBar-MoreMenu-Workspaces',
         },
+        FLAT_NAV_SECTION: {
+            EXPENSES: 'NavigationTabBar-FlatNavSection-Expenses',
+            REPORTS: 'NavigationTabBar-FlatNavSection-Reports',
+            ACCOUNTING: 'NavigationTabBar-FlatNavSection-Accounting',
+            TRAVEL: 'NavigationTabBar-FlatNavSection-Travel',
+            SAVED: 'NavigationTabBar-FlatNavSection-Saved',
+        },
     },
     FAB_MENU: {
         CREATE_EXPENSE: 'FABMenu-CreateExpense',
