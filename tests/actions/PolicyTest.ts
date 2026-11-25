@@ -14,6 +14,7 @@ import OnyxUpdateManager from '@src/libs/actions/OnyxUpdateManager';
 import {setWorkspaceDistanceAutoUpdate} from '@src/libs/actions/Policy/DistanceRate';
 import {askToJoinPolicy, joinAccessiblePolicy} from '@src/libs/actions/Policy/Member';
 import * as Policy from '@src/libs/actions/Policy/Policy';
+import {getDefaultOnboardingFeaturesMap} from '@src/libs/actions/Welcome/OnboardingFeatures';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {
     BankAccountList,
@@ -1636,6 +1637,50 @@ describe('actions/Policy', () => {
             );
 
             apiWriteSpy.mockRestore();
+        });
+
+        it.each([
+            {selection: 'selected', isHRSelected: true, expectedType: CONST.POLICY.TYPE.CORPORATE},
+            {selection: 'not selected', isHRSelected: false, expectedType: CONST.POLICY.TYPE.TEAM},
+        ])('should send isHREnabled $isHRSelected and create a $expectedType workspace when HR is $selection in onboarding', async ({isHRSelected, expectedType}) => {
+            await Onyx.set(ONYXKEYS.SESSION, {email: ESH_EMAIL, accountID: ESH_ACCOUNT_ID});
+            await waitForBatchedUpdates();
+
+            const apiWriteSpy = jest.spyOn(APIModule, 'write').mockImplementation(() => Promise.resolve());
+
+            // Given the onboarding features map, built from the onboarding feature list, with HR selected or left alone
+            const featuresMap = getDefaultOnboardingFeaturesMap().map((feature) => (feature.id === CONST.POLICY.MORE_FEATURES.IS_HR_ENABLED ? {...feature, enabled: isHRSelected} : feature));
+
+            try {
+                // When onboarding creates the workspace with that map
+                Policy.createWorkspace({
+                    conciergeChat: undefined,
+                    policyOwner: undefined,
+                    makeMeAdmin: true,
+                    policyName: WORKSPACE_NAME,
+                    policyID: Policy.generatePolicyID(),
+                    engagementChoice: CONST.ONBOARDING_CHOICES.MANAGE_TEAM,
+                    currency: 'USD',
+                    featuresMap,
+                    introSelected: {choice: CONST.ONBOARDING_CHOICES.MANAGE_TEAM},
+                    currentUserAccountIDParam: ESH_ACCOUNT_ID,
+                    currentUserEmailParam: ESH_EMAIL,
+                    isSelfTourViewed: false,
+                    hasActiveAdminPolicies: false,
+                    hasOwnedPaidPolicy: false,
+                    activePolicy: undefined,
+                    delegateAccountID: undefined,
+                });
+                await waitForBatchedUpdates();
+
+                // Then HR is sent to the backend in the features list, and only selecting it creates a Control workspace, because HR is Control-only
+                const apiCallArgs = apiWriteSpy.mock.calls.find((call) => call.at(0) === WRITE_COMMANDS.CREATE_WORKSPACE);
+                const params = requireRecord(requireCallArgument(apiCallArgs, 1));
+                expect(params.type).toBe(expectedType);
+                expect(parseJSONRecord(params.features, 'features')[CONST.POLICY.MORE_FEATURES.IS_HR_ENABLED]).toBe(isHRSelected);
+            } finally {
+                apiWriteSpy.mockRestore();
+            }
         });
 
         it('should pass isSelfTourViewed as true when creating workspace with selfTourViewed flag', async () => {
