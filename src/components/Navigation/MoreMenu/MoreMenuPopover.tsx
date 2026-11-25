@@ -54,6 +54,9 @@ type MoreMenuPopoverProps = {
     isVisible: boolean;
     onClose: () => void;
 
+    /** Called when the user picks an entry, in place of onClose: the menu closes and the entry opens */
+    onItemPicked: () => void;
+
     /** The opacity of the card, which the opener fades out with the native driver as soon as the menu closes */
     opacity: NativeDrivenAnimated.Value;
 
@@ -68,7 +71,7 @@ const SENTRY_LABELS: Record<MoreMenuItem['id'], SentryLabel> = {
     [MORE_MENU.ITEM.WORKSPACES]: CONST.SENTRY_LABEL.NAVIGATION_TAB_BAR.MORE_MENU.WORKSPACES,
 };
 
-function MoreMenuPopover({isVisible, onClose, opacity, focusedTabRouteName}: MoreMenuPopoverProps) {
+function MoreMenuPopover({isVisible, onClose, onItemPicked, opacity, focusedTabRouteName}: MoreMenuPopoverProps) {
     const {translate} = useLocalize();
     const theme = useTheme();
     const styles = useThemeStyles();
@@ -113,7 +116,7 @@ function MoreMenuPopover({isVisible, onClose, opacity, focusedTabRouteName}: Mor
     const [focusedIndex, setFocusedIndex] = useArrowKeyFocusManager({initialFocusedIndex: -1, maxIndex: items.length - 1, isActive: isVisible});
 
     const selectItem = (item: MoreMenuItem) => {
-        onClose();
+        onItemPicked();
         openItem(item);
     };
 

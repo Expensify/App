@@ -73,12 +73,14 @@ const ROW_KEYS = {
 } as Record<string, string>;
 
 const onClose = jest.fn();
+const onItemPicked = jest.fn();
 
 function renderMenu(isVisible: boolean, focusedTabRouteName: string) {
     render(
         <MoreMenuPopover
             isVisible={isVisible}
             onClose={onClose}
+            onItemPicked={onItemPicked}
             opacity={new Animated.Value(1)}
             focusedTabRouteName={focusedTabRouteName}
         />,
@@ -177,8 +179,9 @@ describe('MoreMenuPopover', () => {
         expect(startNavigateToReportsTabSpans).toHaveBeenCalledTimes(1);
         expect(mockNavigateToInsights).toHaveBeenCalledTimes(1);
         expect(mockNavigateToWorkspaces).toHaveBeenCalledTimes(1);
-        // And each press closes the menu, so it does not cover the screen the row opens
-        expect(onClose).toHaveBeenCalledTimes(3);
+        // And each press reports the pick, which closes the menu so it does not cover the screen the row opens
+        expect(onItemPicked).toHaveBeenCalledTimes(3);
+        expect(onClose).not.toHaveBeenCalled();
     });
 
     it('closes on a tap outside the card, and takes no touches or screen reader focus while closing', () => {

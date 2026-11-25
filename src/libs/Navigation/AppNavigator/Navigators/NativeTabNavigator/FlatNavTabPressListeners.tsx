@@ -20,17 +20,17 @@ import SCREENS from '@src/SCREENS';
 import {lastExpensesSearchQuerySelector, lastReportsSearchQuerySelector} from '@src/selectors/SearchFilters';
 
 import {authTokenTypeSelector} from '@selectors/Session';
-import React, {useEffect, useRef, useState} from 'react';
+import React, {useContext, useEffect, useRef, useState} from 'react';
 // Animated comes from 'react-native' for its native driver. A Reanimated shared value updates the view through a commit
 // per frame, which Reanimated pauses while React commits, so the fade stalled while the tab a bar press opens rendered.
 // eslint-disable-next-line no-restricted-imports
 import {Animated} from 'react-native';
 
+import type {MoreMenuState} from './MoreMenuStateContext';
 import type {NativeTabLayoutProps} from './NativeTabLayout';
 
+import MoreMenuStateContext from './MoreMenuStateContext';
 import {findSearchTabRoute, getSearchTabSearchKey} from './nativeTabItemUtils';
-
-type MoreMenuState = 'closed' | 'open' | 'closing';
 
 /** The items whose press this component handles itself. */
 const FLAT_NAV_PRESS_HANDLED_ROUTE_NAMES = new Set<string>([SCREENS.NATIVE_TAB_ITEM.EXPENSES, SCREENS.NATIVE_TAB_ITEM.REPORTS, SCREENS.NATIVE_TAB_ITEM.MORE]);
@@ -41,7 +41,7 @@ function FlatNavTabPressListeners({state, descriptors}: Pick<NativeTabLayoutProp
     const [lastReportsSearchQuery] = useOnyx(ONYXKEYS.SEARCH_FILTERS, {selector: lastReportsSearchQuerySelector});
     const {clearSelectedTransactions} = useSearchSelectionActions();
     // The menu is mounted only while it is open or closing, so its data is not read the rest of the time.
-    const [moreMenuState, setMoreMenuState] = useState<MoreMenuState>('closed');
+    const [moreMenuState, setMoreMenuState] = useContext(MoreMenuStateContext);
     // Each opening gets a value of its own. A menu opened again while it fades out is drawn afresh and plays its entrance
     // again, and the end of the stopped fade, which native reports later, lands on the value of the old menu.
     const [moreMenuOpacity, setMoreMenuOpacity] = useState(() => new Animated.Value(1));
@@ -124,7 +124,7 @@ function FlatNavTabPressListeners({state, descriptors}: Pick<NativeTabLayoutProp
 
     // The fade starts before the state changes: a bar press renders the tab it opens at the end of the press, together
     // with this state, and the native driver starts the fade on the UI thread without waiting for that render.
-    const closeMoreMenu = () => {
+    const fadeOutMoreMenu = (closingState: Extract<MoreMenuState, 'closing' | 'closingAfterPick'>) => {
         if (moreMenuState !== 'open') {
             return;
         }
@@ -133,10 +133,11 @@ function FlatNavTabPressListeners({state, descriptors}: Pick<NativeTabLayoutProp
                 return;
             }
             // The end of a finished fade can arrive after the menu was opened again, so it unmounts only a closing menu.
-            setMoreMenuState((previousState) => (previousState === 'closing' ? 'closed' : previousState));
+            setMoreMenuState((previousState) => (previousState === 'open' ? previousState : 'closed'));
         });
-        setMoreMenuState('closing');
+        setMoreMenuState(closingState);
     };
+    const closeMoreMenu = () => fadeOutMoreMenu('closing');
 
     // The menu leaves the bar in view, so a tap on any other item closes it while the item does what it always does, and a
     // tap on More closes it as well.
@@ -189,6 +190,7 @@ function FlatNavTabPressListeners({state, descriptors}: Pick<NativeTabLayoutProp
             key={moreMenuOpeningCount}
             isVisible={moreMenuState === 'open'}
             onClose={closeMoreMenu}
+            onItemPicked={() => fadeOutMoreMenu('closingAfterPick')}
             opacity={moreMenuOpacity}
             focusedTabRouteName={moreMenuFocusedTabRouteName}
         />
