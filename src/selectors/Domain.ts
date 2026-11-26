@@ -1,6 +1,6 @@
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {CardFeeds, Domain, DomainErrors, DomainPendingActions, DomainSecurityGroup, DomainSettings, SamlMetadata} from '@src/types/onyx';
+import type {CardFeeds, Domain, DomainAccountMergeRequestSummary, DomainErrors, DomainPendingActions, DomainSecurityGroup, DomainSettings, SamlMetadata} from '@src/types/onyx';
 import type {SecurityGroupKey, UserSecurityGroupData} from '@src/types/onyx/Domain';
 import type {DomainSecurityGroupErrors} from '@src/types/onyx/DomainErrors';
 import type {DomainSecurityGroupPendingActions} from '@src/types/onyx/DomainPendingActions';
@@ -300,6 +300,35 @@ function getPendingDomainAdminRequests(
     return count > 0 ? {count, domainAccountIDs} : EMPTY_PENDING_DOMAIN_ADMIN_REQUESTS;
 }
 
+type PendingAccountMergeApprovals = {
+    /** Total pending account merge requests the current user can approve across every domain they administer */
+    count: number;
+    /** accountIDs of the domains that contributed at least one pending request, for navigation and GBR indicators */
+    domainAccountIDs: number[];
+};
+
+const EMPTY_PENDING_ACCOUNT_MERGE_APPROVALS: PendingAccountMergeApprovals = {count: 0, domainAccountIDs: []};
+
+/** Sums the authorized merge-approval counts from the Home summary and collects the domains that still have pending work. */
+function getPendingAccountMergeApprovals(summary: OnyxEntry<DomainAccountMergeRequestSummary>): PendingAccountMergeApprovals {
+    const countByDomainAccountID = summary?.pendingApprovalCountByDomainAccountID;
+    if (!countByDomainAccountID) {
+        return EMPTY_PENDING_ACCOUNT_MERGE_APPROVALS;
+    }
+
+    let count = 0;
+    const domainAccountIDs: number[] = [];
+    for (const [domainAccountID, pendingCount] of Object.entries(countByDomainAccountID)) {
+        if (pendingCount <= 0) {
+            continue;
+        }
+        count += pendingCount;
+        domainAccountIDs.push(Number(domainAccountID));
+    }
+
+    return count > 0 ? {count, domainAccountIDs} : EMPTY_PENDING_ACCOUNT_MERGE_APPROVALS;
+}
+
 /** Creates a selector that extracts the pending action for a security group's setting */
 function domainSecurityGroupSettingPendingActionSelector(settingName: keyof DomainSecurityGroupPendingActions, groupID?: string) {
     return (domainPendingActions: OnyxEntry<DomainPendingActions>) => {
@@ -347,6 +376,7 @@ export {
     pendingAdminRequesterAccountIDsSelector,
     adminshipRequesterPendingActionSelector,
     getPendingDomainAdminRequests,
+    getPendingAccountMergeApprovals,
     selectGroupByID,
     domainSecurityGroupSettingPendingActionSelector,
     domainSecurityGroupSettingErrorsSelector,

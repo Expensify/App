@@ -1174,6 +1174,10 @@ const translations: TranslationDeepObject<typeof en> = {
                 one: 'Revisa 1 solicitud de administrador de dominio',
                 other: `Revisa ${count} solicitudes de administrador de dominio`,
             }),
+            approveAccountMergeRequests: ({count}: {count: number}) => ({
+                one: 'Aprueba 1 solicitud de fusión de cuenta',
+                other: `Aprueba ${count} solicitudes de fusión de cuenta`,
+            }),
         },
         gettingStartedSection: {
             title: 'Primeros pasos',

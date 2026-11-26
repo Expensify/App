@@ -10,6 +10,7 @@ import {
     adminAccountIDsSelector,
     adminPendingActionSelector,
     adminshipRequesterPendingActionSelector,
+    getPendingAccountMergeApprovals,
     getPendingDomainAdminRequests,
     defaultSecurityGroupIDSelector,
     domainEmailSelector,
@@ -1100,6 +1101,28 @@ describe('domainSelectors', () => {
                 g2: makeGroup(true, 'pB'),
             });
             expect(selectRestrictedPrimaryPolicyID('g2')(domain)).toBe('pB');
+        });
+    });
+
+    describe('getPendingAccountMergeApprovals', () => {
+        it('returns an empty result when the summary is missing', () => {
+            expect(getPendingAccountMergeApprovals(undefined)).toEqual({count: 0, domainAccountIDs: []});
+        });
+
+        it('returns an empty result when no domain has approvable requests', () => {
+            expect(getPendingAccountMergeApprovals({pendingApprovalCountByDomainAccountID: {}})).toEqual({count: 0, domainAccountIDs: []});
+        });
+
+        it('sums a single domain count', () => {
+            expect(getPendingAccountMergeApprovals({pendingApprovalCountByDomainAccountID: {'1': 2}})).toEqual({count: 2, domainAccountIDs: [1]});
+        });
+
+        it('sums counts across domains and lists each affected domain once', () => {
+            expect(getPendingAccountMergeApprovals({pendingApprovalCountByDomainAccountID: {'1': 2, '2': 1}})).toEqual({count: 3, domainAccountIDs: [1, 2]});
+        });
+
+        it('ignores non-positive counts', () => {
+            expect(getPendingAccountMergeApprovals({pendingApprovalCountByDomainAccountID: {'1': 0, '2': 1}})).toEqual({count: 1, domainAccountIDs: [2]});
         });
     });
 });
