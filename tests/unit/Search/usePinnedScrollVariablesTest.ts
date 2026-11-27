@@ -8,6 +8,7 @@ import {
     PINNED_LEFT_EDGE_VARIABLE,
     PINNED_LEFT_LEAD_VARIABLE,
     PINNED_LINE_WIDTH_VARIABLE,
+    PINNED_LINE_WRAP_VARIABLE,
     PINNED_START_EDGE_OPACITY_VARIABLE,
     PINNED_START_WIDTH_VARIABLE,
     PINNED_TABLE_SCROLLER_DATA_SET,
@@ -195,7 +196,9 @@ describe('usePinnedScrollVariables', () => {
         // fits
         const regionEnd = HEADINGS_START + DATE_WIDTH + COLUMN_GAP + MERCHANT_WIDTH + COLUMN_GAP;
         expect(readVariable(overflowing.container, PINNED_LINE_WIDTH_VARIABLE)).toBe(`${regionEnd - ROW_EDGE}px`);
+        expect(readVariable(overflowing.container, PINNED_LINE_WRAP_VARIABLE)).toBe('nowrap');
         expect(readVariable(fitting.container, PINNED_LINE_WIDTH_VARIABLE)).toBe('');
+        expect(readVariable(fitting.container, PINNED_LINE_WRAP_VARIABLE)).toBe('');
     });
 
     it('measures the same offsets while the table is scrolled, since it only measures boxes that never stick', () => {

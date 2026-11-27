@@ -17,6 +17,9 @@ const PINNED_START_WIDTH_VARIABLE = '--table-pinned-start-width';
 /** The pinned region's width, written only while the table overflows. A row's error line is cut to it. */
 const PINNED_LINE_WIDTH_VARIABLE = '--table-pinned-line-width';
 
+/** `nowrap` alongside the line width, so the text truncates instead of wrapping under the pins. */
+const PINNED_LINE_WRAP_VARIABLE = '--table-pinned-line-wrap';
+
 /** `1` while columns are beneath the pinned region, which shows its divider, `0` otherwise. */
 const PINNED_START_EDGE_OPACITY_VARIABLE = '--table-pinned-start-edge-opacity';
 
@@ -39,6 +42,7 @@ export {
     getPinnedLeftVariable,
     PINNED_START_WIDTH_VARIABLE,
     PINNED_LINE_WIDTH_VARIABLE,
+    PINNED_LINE_WRAP_VARIABLE,
     PINNED_START_EDGE_OPACITY_VARIABLE,
     STICKY_HEADER_HEIGHT_VARIABLE,
     PINNED_TABLE_SCROLLER_DATA_SET,

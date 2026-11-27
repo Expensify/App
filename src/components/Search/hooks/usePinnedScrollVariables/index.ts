@@ -6,6 +6,7 @@ import {
     PINNED_LEFT_EDGE_VARIABLE,
     PINNED_LEFT_LEAD_VARIABLE,
     PINNED_LINE_WIDTH_VARIABLE,
+    PINNED_LINE_WRAP_VARIABLE,
     PINNED_START_EDGE_OPACITY_VARIABLE,
     PINNED_START_WIDTH_VARIABLE,
     STICKY_HEADER_HEIGHT_VARIABLE,
@@ -62,8 +63,10 @@ function writePinnedLayoutVariables(container: HTMLElement, scroller: HTMLElemen
     // A table that fits has nothing passing beneath the pins, so the line keeps its full width.
     if (scroller.scrollWidth > scroller.clientWidth) {
         container.style.setProperty(PINNED_LINE_WIDTH_VARIABLE, `${left - edge}px`);
+        container.style.setProperty(PINNED_LINE_WRAP_VARIABLE, 'nowrap');
     } else {
         container.style.removeProperty(PINNED_LINE_WIDTH_VARIABLE);
+        container.style.removeProperty(PINNED_LINE_WRAP_VARIABLE);
     }
 }
 
