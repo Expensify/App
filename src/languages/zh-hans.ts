@@ -12568,6 +12568,7 @@ ${reportName}`,
         conciergeWillSend: 'Concierge 将很快把文件发送给你。',
         currentView: '当前视图',
         currentViewGroupsOnly: '当前视图（仅分组）',
+        expensifyCardSettlements: 'Expensify Card Settlements',
     },
     exportDownload: {
         preparingTitle: 'Preparing download...',

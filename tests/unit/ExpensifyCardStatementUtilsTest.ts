@@ -1,4 +1,9 @@
-import {getExpensifyCardStatementParamsFromFeed, getExpensifyCardStatementSelection, isExpensifyCardStatementSearch} from '@libs/ExpensifyCardStatementUtils';
+import {
+    getExpensifyCardSettlementsCSVParams,
+    getExpensifyCardStatementParamsFromFeed,
+    getExpensifyCardStatementSelection,
+    isExpensifyCardStatementSearch,
+} from '@libs/ExpensifyCardStatementUtils';
 
 import type {QueryFilter, SearchQueryJSON, SelectedTransactions} from '@src/components/Search/types';
 import CONST from '@src/CONST';
@@ -352,6 +357,81 @@ describe('ExpensifyCardStatementUtils', () => {
         // Then it is exported on its own as the feed it was paid through
         expect(selection?.hasMultipleFeeds).toBe(false);
         expect(selection?.feeds).toEqual([{policyID: undefined, feedCountry: 'US', fundID: 1, entryIDs: [789], canExportStatement: true}]);
+    });
+
+    it('builds settlement export params from a cash back only selection', () => {
+        // Given only a cash back credit is selected
+        const cashBackKey = `${CONST.SEARCH.GROUP_PREFIX}789`;
+        const selectedTransactions: SelectedTransactions = {[cashBackKey]: makeSelectedTransaction()};
+        const searchData = makeSearchData({
+            [cashBackKey]: makeSettlementGroup({entryID: 789, count: 0, total: -2500, isCashBack: true, fundID: undefined, domainAccountID: 1}),
+        });
+
+        // Then the params the CSV settlement export forwards carry the credit's entry ID and feed scope, so a cash back
+        // only feed exports even though it has no expense children.
+        expect(getStatementParamsForExport(expensifyCardStatementQueryJSON, selectedTransactions, searchData)).toEqual({policyID: undefined, feedCountry: 'US', entryIDs: [789]});
+    });
+
+    describe('getExpensifyCardSettlementsCSVParams', () => {
+        function buildSelection(queryJSON: SearchQueryJSON, selectedTransactions: SelectedTransactions, searchData: SearchResultDataType) {
+            return getExpensifyCardStatementSelection(queryJSON, selectedTransactions, searchData);
+        }
+
+        it('forwards the strict settlement mode, entry IDs and feed scope for a single eligible feed', () => {
+            const groupKey = `${CONST.SEARCH.GROUP_PREFIX}123`;
+            const selection = buildSelection(scopedQueryJSON, makeSettlementSelection(groupKey, 1), makeSearchData({[groupKey]: makeSettlementGroup({entryID: 123})}));
+
+            const parameters = getExpensifyCardSettlementsCSVParams(selection, false, 'jsonQuery', 'Expensify Card Settlements');
+
+            // The request carries no generated columns and no column labels, so it is independent of the visible columns.
+            expect(parameters).toEqual({
+                jsonQuery: 'jsonQuery',
+                reportIDList: [],
+                transactionIDList: [],
+                isBasicExport: false,
+                exportColumnLabels: '{}',
+                exportName: 'Expensify Card Settlements',
+                exportMode: CONST.EXPORT_MODE.EXPENSIFY_CARD_SETTLEMENTS,
+                entryIDs: [123],
+                feedCountry: 'US',
+                policyID: 'policy1',
+            });
+        });
+
+        it('exports a cash back only feed', () => {
+            const cashBackKey = `${CONST.SEARCH.GROUP_PREFIX}789`;
+            const selection = buildSelection(
+                expensifyCardStatementQueryJSON,
+                {[cashBackKey]: makeSelectedTransaction()},
+                makeSearchData({[cashBackKey]: makeSettlementGroup({entryID: 789, count: 0, total: -2500, isCashBack: true, fundID: undefined, domainAccountID: 1})}),
+            );
+
+            const parameters = getExpensifyCardSettlementsCSVParams(selection, false, 'jsonQuery', 'Expensify Card Settlements');
+            expect(parameters).toEqual(expect.objectContaining({exportMode: CONST.EXPORT_MODE.EXPENSIFY_CARD_SETTLEMENTS, entryIDs: [789]}));
+        });
+
+        it('returns undefined for an all-matching selection', () => {
+            const groupKey = `${CONST.SEARCH.GROUP_PREFIX}123`;
+            const selection = buildSelection(expensifyCardStatementQueryJSON, makeSettlementSelection(groupKey, 1), makeSearchData({[groupKey]: makeSettlementGroup({entryID: 123})}));
+
+            expect(getExpensifyCardSettlementsCSVParams(selection, true, 'jsonQuery', 'Expensify Card Settlements')).toBeUndefined();
+        });
+
+        it('returns undefined when the selection spans multiple feeds', () => {
+            const firstGroupKey = `${CONST.SEARCH.GROUP_PREFIX}123`;
+            const secondGroupKey = `${CONST.SEARCH.GROUP_PREFIX}456`;
+            const selection = buildSelection(
+                expensifyCardStatementQueryJSON,
+                {...makeSettlementSelection(firstGroupKey, 1), ...makeSettlementSelection(secondGroupKey, 1)},
+                makeSearchData({[firstGroupKey]: makeSettlementGroup({entryID: 123, fundID: 1}), [secondGroupKey]: makeSettlementGroup({entryID: 456, fundID: 2})}),
+            );
+
+            expect(getExpensifyCardSettlementsCSVParams(selection, false, 'jsonQuery', 'Expensify Card Settlements')).toBeUndefined();
+        });
+
+        it('returns undefined when there is no selection', () => {
+            expect(getExpensifyCardSettlementsCSVParams(undefined, false, 'jsonQuery', 'Expensify Card Settlements')).toBeUndefined();
+        });
     });
 
     it('flags multiple feeds when a cash back credit was paid through a different feed than the selected settlement', () => {

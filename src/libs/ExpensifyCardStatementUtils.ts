@@ -1,9 +1,10 @@
 import type {LocalizedTranslate} from '@components/LocaleContextProvider';
-import type {SearchQueryJSON, SelectedTransactions} from '@components/Search/types';
+import type {SearchQueryJSON, SearchQueryString, SelectedTransactions} from '@components/Search/types';
 
 import CONST from '@src/CONST';
 import type {SearchResultDataType, SearchWithdrawalIDGroup} from '@src/types/onyx/SearchResults';
 
+import type ExportSearchItemsToCSVParams from './API/parameters/ExportSearchItemsToCSVParams';
 import type EnvironmentType from './Environment/getEnvironment/types';
 
 import addEncryptedAuthTokenToURL from './addEncryptedAuthTokenToURL';
@@ -271,6 +272,36 @@ function getExpensifyCardStatementParamsFromFeed(feed: ExpensifyCardStatementFee
     };
 }
 
+function getExpensifyCardSettlementsCSVParams(
+    selection: ExpensifyCardStatementSelection | undefined,
+    areAllMatchingItemsSelected: boolean,
+    jsonQuery: SearchQueryString,
+    exportName: string,
+): ExportSearchItemsToCSVParams | undefined {
+    if (areAllMatchingItemsSelected || !selection || selection.hasMultipleFeeds) {
+        return undefined;
+    }
+
+    const feed = selection.feeds.at(0);
+    if (!feed) {
+        return undefined;
+    }
+
+    const {entryIDs, feedCountry, policyID} = getExpensifyCardStatementParamsFromFeed(feed);
+    return {
+        jsonQuery,
+        reportIDList: [],
+        transactionIDList: [],
+        isBasicExport: false,
+        exportColumnLabels: '{}',
+        exportName,
+        exportMode: CONST.EXPORT_MODE.EXPENSIFY_CARD_SETTLEMENTS,
+        entryIDs,
+        feedCountry,
+        policyID,
+    };
+}
+
 function downloadExpensifyCardStatementPDF(
     translate: LocalizedTranslate,
     fileName: string,
@@ -291,4 +322,4 @@ function downloadExpensifyCardStatementPDF(
 }
 
 export type {ExpensifyCardStatementParams};
-export {downloadExpensifyCardStatementPDF, getExpensifyCardStatementParamsFromFeed, getExpensifyCardStatementSelection, isExpensifyCardStatementSearch};
+export {downloadExpensifyCardStatementPDF, getExpensifyCardSettlementsCSVParams, getExpensifyCardStatementParamsFromFeed, getExpensifyCardStatementSelection, isExpensifyCardStatementSearch};

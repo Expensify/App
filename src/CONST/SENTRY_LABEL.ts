@@ -880,6 +880,7 @@ const SENTRY_LABEL = {
             MARK_AS_EXPORTED: 'Search-BulkExportMenu-MarkAsExported',
             CURRENT_VIEW: 'Search-BulkExportMenu-CurrentView',
             CURRENT_VIEW_GROUPS_ONLY: 'Search-BulkExportMenu-CurrentViewGroupsOnly',
+            EXPENSIFY_CARD_SETTLEMENTS: 'Search-BulkExportMenu-ExpensifyCardSettlements',
             TEMPLATE: 'Search-BulkExportMenu-Template',
             BASIC_EXPORT: 'Search-BulkExportMenu-BasicExport',
         },

@@ -57,7 +57,7 @@ import {shouldConfirmWiseQuoteBeforePaying, shouldGetWiseQuote} from '@libs/Bank
 import {canResolveTransactionCard} from '@libs/CardUtils';
 import {getConnectionCompanyID} from '@libs/CopyPolicySettingsUtils';
 import deferModalPresentationAfterPopoverDismiss from '@libs/deferModalPresentationAfterPopoverDismiss';
-import {getExpensifyCardStatementParamsFromFeed, getExpensifyCardStatementSelection} from '@libs/ExpensifyCardStatementUtils';
+import {getExpensifyCardSettlementsCSVParams, getExpensifyCardStatementParamsFromFeed, getExpensifyCardStatementSelection} from '@libs/ExpensifyCardStatementUtils';
 import formatReportNamesAsBulletList from '@libs/formatReportNamesAsBulletList';
 import getSearchTimeGroupingDateKey from '@libs/getSearchTimeGroupingDateKey';
 import getSelectedTransactionOwnerAccountID from '@libs/getSelectedTransactionOwnerAccountID';
@@ -1133,6 +1133,48 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
         showDownloadErrorModal,
         showExpensifyCardStatementPDFDownloadModal,
         closeExpensifyCardStatementPDFDownloadModal,
+        clearSelectedTransactions,
+    ]);
+
+    const exportExpensifyCardSettlementsCSV = useCallback(async () => {
+        if (isOffline) {
+            showOfflineModal();
+            return;
+        }
+        // The menu snapshots its items, so re-read the latest selection. A multi-feed selection has no single scope.
+        const selection = expensifyCardStatementSelectionRef.current;
+        if (selection?.hasMultipleFeeds) {
+            showExpensifyCardStatementMultiFeedAlert();
+            return;
+        }
+        const jsonQuery = queryJSON ? serializeQueryJSONForBackend({...queryJSON, searchKey: currentSearchKey}) : (JSON.stringify(queryJSON) ?? '');
+        const parameters = getExpensifyCardSettlementsCSVParams(selection, areAllMatchingItemsSelected, jsonQuery, translate('export.expensifyCardSettlements'));
+        if (!parameters) {
+            return;
+        }
+        let didFail = false;
+        await exportSearchItemsToCSV(
+            parameters,
+            () => {
+                didFail = true;
+                showDownloadErrorModal();
+            },
+            translate,
+            allReportsTransactionsAndViolations,
+        );
+        if (!didFail) {
+            clearSelectedTransactions(undefined, true);
+        }
+    }, [
+        isOffline,
+        showOfflineModal,
+        showExpensifyCardStatementMultiFeedAlert,
+        showDownloadErrorModal,
+        translate,
+        areAllMatchingItemsSelected,
+        queryJSON,
+        currentSearchKey,
+        allReportsTransactionsAndViolations,
         clearSelectedTransactions,
     ]);
     const firstTransactionID = selectedTransactionsKeys.at(0);
@@ -2745,6 +2787,21 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                 addSeparatorBefore: true,
             });
 
+            // The settlement CSV is a strict whole-settlement export, offered only for an explicit selection of eligible settlements.
+            if (expensifyCardStatementSelection && !areAllMatchingItemsSelected) {
+                exportOptions.push({
+                    text: translate('export.expensifyCardSettlements'),
+                    value: CONST.SEARCH.BULK_ACTION_TYPES.EXPORT,
+                    sentryLabel: CONST.SENTRY_LABEL.SEARCH.BULK_EXPORT_MENU.EXPENSIFY_CARD_SETTLEMENTS,
+                    icon: expensifyIcons.Table,
+                    onSelected: () => {
+                        exportExpensifyCardSettlementsCSV();
+                    },
+                    shouldCloseModalOnSelect: true,
+                    shouldCallAfterModalHide: true,
+                });
+            }
+
             if (isGroupedSearch) {
                 exportOptions.push({
                     text: translate('export.currentViewGroupsOnly'),
@@ -3881,6 +3938,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
         defaultExpensePolicy,
         expensifyCardStatementSelection,
         exportExpensifyCardStatementPDF,
+        exportExpensifyCardSettlementsCSV,
         personalDetails,
         selfDMReportID,
         splitEffectivePolicy,

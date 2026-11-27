@@ -13518,6 +13518,7 @@ const translations = {
         basicExport: 'Basic export',
         currentView: 'Current view',
         currentViewGroupsOnly: 'Current view (groups only)',
+        expensifyCardSettlements: 'Expensify Card Settlements',
         reportLevelExport: 'All Data - report level',
         expenseLevelExport: 'All Data - expense level',
         multipleTaxExport: 'Canadian Multiple Tax Export',

@@ -707,6 +707,9 @@ const CONST = {
             RECEIPTS: 'receipts',
         },
     },
+    EXPORT_MODE: {
+        EXPENSIFY_CARD_SETTLEMENTS: 'expensifyCardSettlements',
+    },
     BULK_ACTION: {
         STATE: {
             RUNNING: 'running',
