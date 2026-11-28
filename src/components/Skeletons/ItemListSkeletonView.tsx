@@ -76,7 +76,7 @@ function ItemListSkeletonView({
             <SkeletonLoader
                 speed={speed}
                 key={`skeletonContainer${i}`}
-                animate={shouldAnimate}
+                shouldAnimate={shouldAnimate}
                 height={itemViewHeight}
                 backgroundColor={theme.skeletonLHNIn}
                 foregroundColor={theme.skeletonLHNOut}

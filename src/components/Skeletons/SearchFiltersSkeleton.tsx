@@ -1,5 +1,4 @@
-import SkeletonRect from '@components/SkeletonRect';
-import SkeletonViewContentLoader from '@components/SkeletonViewContentLoader';
+import SkeletonLoader from '@components/SkeletonLoader';
 
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -30,42 +29,46 @@ function SearchFiltersSkeleton({shouldAnimate = true, itemCount = 5, width = 84,
 
     return (
         <View>
-            <SkeletonViewContentLoader
-                animate={shouldAnimate}
+            <SkeletonLoader
+                shouldAnimate={shouldAnimate}
                 width={width}
                 height={height}
                 backgroundColor={theme.skeletonLHNIn}
                 foregroundColor={theme.skeletonLHNOut}
+                // Pills intentionally extend beyond the first pill's canvas into the filter row.
+                style={styles.overflowVisible}
             >
                 {skeletonCount.map((_, index) => (
-                    <SkeletonRect
+                    <SkeletonLoader.Rect
                         // eslint-disable-next-line react/no-array-index-key
                         key={index}
-                        transform={[{translateX: index * 90}]}
+                        x={index * 90}
                         borderRadius={14}
                         width={width}
                         height={height}
                     />
                 ))}
-            </SkeletonViewContentLoader>
+            </SkeletonLoader>
 
             <View style={[styles.pAbsolute, styles.w100]}>
-                <SkeletonViewContentLoader
-                    animate={shouldAnimate}
+                <SkeletonLoader
+                    shouldAnimate={shouldAnimate}
                     height={28}
                     backgroundColor={theme.hoverComponentBG}
                     foregroundColor={theme.buttonHoveredBG}
+                    style={styles.overflowVisible}
                 >
                     {skeletonCount.map((_, index) => (
-                        <SkeletonRect
+                        <SkeletonLoader.Rect
                             // eslint-disable-next-line react/no-array-index-key
                             key={index}
-                            transform={[{translateX: 12 + index * 90}, {translateY: 10}]}
+                            x={12 + index * 90}
+                            y={10}
                             width={width * PILL_WIDTH_RATIO}
                             height={height * PILL_HEIGHT_RATIO}
                         />
                     ))}
-                </SkeletonViewContentLoader>
+                </SkeletonLoader>
             </View>
         </View>
     );

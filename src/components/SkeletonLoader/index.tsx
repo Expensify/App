@@ -14,11 +14,13 @@ import type {SkeletonLoaderProps} from './types';
 
 import {DEFAULT_SPEED_SECONDS, getSkeletonAnimation} from './animations';
 import SkeletonContext from './SkeletonContext';
+import SkeletonViewCircle from './SkeletonViewCircle';
+import SkeletonViewRect from './SkeletonViewRect';
 
-function SkeletonLoader({children, width, height, style, backgroundColor, foregroundColor, animate = true, speed = DEFAULT_SPEED_SECONDS, testID}: SkeletonLoaderProps) {
+function SkeletonLoader({children, width, height, style, backgroundColor, foregroundColor, shouldAnimate = true, speed = DEFAULT_SPEED_SECONDS, testID}: SkeletonLoaderProps) {
     const styles = useThemeStyles();
     const isReducedMotionEnabled = Accessibility.useReducedMotion();
-    const isAnimating = animate && !isReducedMotionEnabled && speed > 0 && Number.isFinite(speed);
+    const isAnimating = shouldAnimate && !isReducedMotionEnabled && speed > 0 && Number.isFinite(speed);
     const context = {backgroundColor, foregroundColor, isForegroundLayer: false};
 
     return (
@@ -28,6 +30,7 @@ function SkeletonLoader({children, width, height, style, backgroundColor, foregr
             aria-hidden
             style={[styles.pRelative, styles.overflowHidden, {width, height}, style, styles.pointerEventsNone]}
         >
+            {/* Keep a static base beneath the pulsing copy so fading reveals the base color, not the page behind it. */}
             <SkeletonContext.Provider value={context}>{children}</SkeletonContext.Provider>
             {isAnimating && (
                 <Animated.View
@@ -41,5 +44,7 @@ function SkeletonLoader({children, width, height, style, backgroundColor, foregr
     );
 }
 
+SkeletonLoader.Rect = SkeletonViewRect;
+SkeletonLoader.Circle = SkeletonViewCircle;
+
 export default SkeletonLoader;
-export {default as SkeletonViewRect} from './SkeletonViewRect';

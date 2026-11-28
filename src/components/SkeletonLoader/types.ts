@@ -9,7 +9,7 @@ type SkeletonLoaderProps = {
     style?: StyleProp<ViewStyle>;
     backgroundColor: string;
     foregroundColor: string;
-    animate?: boolean;
+    shouldAnimate?: boolean;
     /** Seconds, matching the legacy content loader. */
     speed?: number;
     testID?: string;
@@ -27,4 +27,8 @@ type SkeletonViewRectProps = {
     testID?: string;
 };
 
-export type {SkeletonLoaderProps, SkeletonViewRectProps};
+type SkeletonViewCircleProps = Pick<SkeletonViewRectProps, 'x' | 'y' | 'testID'> & {
+    diameter: number;
+};
+
+export type {SkeletonLoaderProps, SkeletonViewRectProps, SkeletonViewCircleProps};

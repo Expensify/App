@@ -1,5 +1,4 @@
-import SkeletonRect from '@components/SkeletonRect';
-import SkeletonViewContentLoader from '@components/SkeletonViewContentLoader';
+import SkeletonLoader from '@components/SkeletonLoader';
 
 import useTheme from '@hooks/useTheme';
 
@@ -14,18 +13,18 @@ function CardIconSkeleton({width, height}: CardIconSkeletonProps) {
     const theme = useTheme();
 
     return (
-        <SkeletonViewContentLoader
-            animate
+        <SkeletonLoader
+            shouldAnimate
             height={height}
             width={width}
             backgroundColor={theme.skeletonLHNIn}
             foregroundColor={theme.skeletonLHNOut}
         >
-            <SkeletonRect
+            <SkeletonLoader.Rect
                 width={width}
                 height={height}
             />
-        </SkeletonViewContentLoader>
+        </SkeletonLoader>
     );
 }
 

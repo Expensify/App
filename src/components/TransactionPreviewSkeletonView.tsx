@@ -8,8 +8,7 @@ import type {DimensionValue} from 'react-native';
 import React from 'react';
 import {View} from 'react-native';
 
-import SkeletonRect from './SkeletonRect';
-import SkeletonViewContentLoader from './SkeletonViewContentLoader';
+import SkeletonLoader from './SkeletonLoader';
 
 type TransactionPreviewSkeletonViewProps = {
     transactionPreviewWidth: DimensionValue;
@@ -25,43 +24,43 @@ function TransactionPreviewSkeletonView({transactionPreviewWidth}: TransactionPr
 
     return (
         <View style={[styles.p4, styles.mtn1, styles.justifyContentBetween, {width: transactionPreviewWidth}]}>
-            <SkeletonViewContentLoader
+            <SkeletonLoader
                 testID="TransactionPreviewSkeletonView"
-                animate
+                shouldAnimate
                 width={widthOfTheLeftSkeleton}
                 height={height}
                 backgroundColor={theme.skeletonLHNIn}
                 foregroundColor={theme.skeletonLHNOut}
             >
-                <SkeletonRect
-                    transform={[{translateY: 4}]}
-                    width="64"
-                    height="8"
+                <SkeletonLoader.Rect
+                    y={4}
+                    width={64}
+                    height={8}
                 />
-                <SkeletonRect
-                    transform={[{translateY: 24}]}
+                <SkeletonLoader.Rect
+                    y={24}
                     width={widthOfTheLeftSkeleton}
-                    height="20"
+                    height={20}
                 />
-                <SkeletonRect
-                    transform={[{translateY: 54.75}]}
-                    width="80"
-                    height="7"
+                <SkeletonLoader.Rect
+                    y={54.75}
+                    width={80}
+                    height={7}
                 />
-            </SkeletonViewContentLoader>
+            </SkeletonLoader>
             <View style={[styles.r0, styles.b0, styles.p4, styles.mtn1, styles.pAbsolute]}>
-                <SkeletonViewContentLoader
+                <SkeletonLoader
                     width={widthOfTheRightSkeleton}
                     height={height}
                     foregroundColor={theme.skeletonLHNOut}
                     backgroundColor={theme.skeletonLHNIn}
                 >
-                    <SkeletonRect
-                        transform={[{translateY: 24}]}
+                    <SkeletonLoader.Rect
+                        y={24}
                         width={widthOfTheRightSkeleton}
-                        height="20"
+                        height={20}
                     />
-                </SkeletonViewContentLoader>
+                </SkeletonLoader>
             </View>
         </View>
     );

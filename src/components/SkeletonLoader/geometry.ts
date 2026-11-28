@@ -1,4 +1,4 @@
-/** Size and corner radius helpers shared by View and legacy SVG skeleton rects. */
+/** Size and corner radius helpers for View skeleton shapes. */
 import type {DimensionValue} from 'react-native';
 
 import type {SkeletonViewRectProps} from './types';
@@ -15,8 +15,7 @@ function resolveSkeletonDimension(value: SkeletonViewRectProps['width']): Dimens
     return Number.isFinite(value) ? Math.max(0, value) : 0;
 }
 
-function getSkeletonRadius(height: number | string | undefined): number {
-    // Legacy SVG SkeletonRect callers still pass numeric strings and percentages.
+function getSkeletonRadius(height: SkeletonViewRectProps['height']): number {
     return Number.parseFloat(String(height)) <= SMALL_BAR_HEIGHT ? SMALL_RADIUS : LARGE_RADIUS;
 }
 

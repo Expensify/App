@@ -1,26 +1,31 @@
 import {fireEvent, render, screen, within} from '@testing-library/react-native';
 
 import OptionsListSkeletonView from '@components/OptionsListSkeletonView';
-import SkeletonLoader, {SkeletonViewRect} from '@components/SkeletonLoader';
+import SkeletonViewLines from '@components/ReportActionsSkeletonView/SkeletonViewLines';
+import SkeletonLoader from '@components/SkeletonLoader';
 import {getSkeletonRadius, resolveSkeletonDimension} from '@components/SkeletonLoader/geometry';
-import SkeletonRect from '@components/SkeletonRect';
 import ItemListSkeletonView from '@components/Skeletons/ItemListSkeletonView';
+import SearchFiltersSkeleton from '@components/Skeletons/SearchFiltersSkeleton';
+import SkeletonTextLine from '@components/Skeletons/SkeletonTextLine';
 
 import Accessibility from '@libs/Accessibility';
 
+import {lineHeightScale} from '@styles/typography';
+
 import React from 'react';
 import {StyleSheet, View} from 'react-native';
-import {Rect} from 'react-native-svg';
 
 jest.mock('@hooks/useThemeStyles', () => () => ({
     pAbsolute: {position: 'absolute'},
     pRelative: {position: 'relative'},
     overflowHidden: {overflow: 'hidden'},
+    overflowVisible: {overflow: 'visible'},
+    w100: {width: '100%'},
     mr5: {marginRight: 20},
     flex1: {flex: 1},
     pointerEventsNone: {pointerEvents: 'none'},
 }));
-jest.mock('@hooks/useTheme', () => () => ({skeletonLHNIn: '#111111', skeletonLHNOut: '#333333'}));
+jest.mock('@hooks/useTheme', () => () => ({skeletonLHNIn: '#111111', skeletonLHNOut: '#333333', hoverComponentBG: '#444444', buttonHoveredBG: '#555555'}));
 jest.mock('@libs/Accessibility', () => ({useReducedMotion: jest.fn(() => false)}));
 
 const palette = {backgroundColor: '#111111', foregroundColor: '#333333'};
@@ -33,18 +38,18 @@ function getStyle(testID: string): unknown {
 function Shapes() {
     return (
         <>
-            <SkeletonViewRect
+            <SkeletonLoader.Rect
                 testID="bar"
                 x={72}
                 y={12.5}
                 width="100%"
                 height={8}
             />
-            <SkeletonViewRect
+            <SkeletonLoader.Circle
                 testID="circle"
-                width={40}
-                height={40}
-                borderRadius={20}
+                x={8}
+                y={4}
+                diameter={40}
             />
         </>
     );
@@ -69,7 +74,7 @@ describe('SkeletonLoader', () => {
         const bar = getStyle('bar');
         // Then percentages do not shrink to the remaining width, and clipping stays explicit.
         expect(bar).toMatchObject({left: 72, top: 12.5, width: '100%', height: 8, borderRadius: 2, overflow: 'hidden'});
-        expect(getStyle('circle')).toMatchObject({width: 40, height: 40, borderRadius: 20});
+        expect(getStyle('circle')).toMatchObject({left: 8, top: 4, width: 40, height: 40, borderRadius: 20});
         expect(getStyle('loader')).toMatchObject({overflow: 'hidden', height: 64});
     });
 
@@ -95,10 +100,10 @@ describe('SkeletonLoader', () => {
 
     it('removes animation immediately for static mode and live reduced-motion changes', () => {
         // Given an animated loader with a non-default speed.
-        const loader = (animate: boolean) => (
+        const loader = (shouldAnimate: boolean) => (
             <SkeletonLoader
                 {...palette}
-                animate={animate}
+                shouldAnimate={shouldAnimate}
                 speed={3}
                 width={200}
                 height={64}
@@ -134,7 +139,7 @@ describe('SkeletonLoader', () => {
         );
         // When it renders both color layers.
         const pulseStyle = getStyle('loader-pulse');
-        const foregroundShapes = within(screen.getByTestId('loader-pulse', {includeHiddenElements: true})).UNSAFE_getAllByType(SkeletonViewRect);
+        const foregroundShapes = within(screen.getByTestId('loader-pulse', {includeHiddenElements: true})).UNSAFE_getAllByType(SkeletonLoader.Rect);
         // Then only the foreground group animates and shape identifiers remain unique.
         expect(screen.getAllByTestId('bar', {includeHiddenElements: true})).toHaveLength(1);
         expect(getStyle('bar')).not.toHaveProperty('animationName');
@@ -167,20 +172,6 @@ describe('SkeletonLoader', () => {
         expect(screen.queryByTestId('loader-pulse', {includeHiddenElements: true})).toBeNull();
     });
 
-    it('keeps the legacy rectangle available for unrelated SVG loaders', () => {
-        // Given an unmigrated SVG consumer.
-        const view = render(
-            <SkeletonRect
-                width={100}
-                height={8}
-            />,
-        );
-        // When rendering the unchanged default export.
-        const rectangles = view.UNSAFE_getAllByType(Rect);
-        // Then SVG geometry is retained, including the shared rounding rules.
-        expect(rectangles.some((rect) => rect.props.width === 100 && rect.props.rx === 2)).toBe(true);
-    });
-
     it('renders list callbacks as Views while retaining layout and single-row opacity', () => {
         // Given a fixed-count list using the sole geometry callback.
         const onLayout = jest.fn();
@@ -199,7 +190,7 @@ describe('SkeletonLoader', () => {
         // Then row fading never divides by zero and height reservation remains intact.
         expect(StyleSheet.flatten(loader.props.style)).toMatchObject({opacity: 1, minHeight: 64, marginRight: 20});
         expect(screen.getByTestId('bar', {includeHiddenElements: true})).toBeTruthy();
-        expect(view.UNSAFE_getAllByType(SkeletonViewRect)).toHaveLength(2);
+        expect(view.UNSAFE_getAllByType(SkeletonLoader.Rect)).toHaveLength(2);
     });
 
     it('fills the available list height and forwards the layout callback', () => {
@@ -222,15 +213,15 @@ describe('SkeletonLoader', () => {
 
     it.each([undefined, '100%'] as const)('lays out percentage shapes without measurement with canvas width %s', (width) => {
         // Given a responsive loader with no numeric canvas dimensions.
-        const loader = (animate: boolean) => (
+        const loader = (shouldAnimate: boolean) => (
             <SkeletonLoader
                 {...palette}
                 width={width}
                 height="100%"
-                animate={animate}
+                shouldAnimate={shouldAnimate}
                 testID="loader"
             >
-                <SkeletonViewRect
+                <SkeletonLoader.Rect
                     testID="responsive"
                     x={12.5}
                     width="100%"
@@ -255,11 +246,11 @@ describe('SkeletonLoader', () => {
     it.each(['disabled', 'reduced-motion'])('starts pulse after initially %s motion is enabled without a resize', (mode) => {
         // Given a responsive loader with motion initially off.
         jest.mocked(Accessibility.useReducedMotion).mockReturnValue(mode === 'reduced-motion');
-        const loader = (animate: boolean) => (
+        const loader = (shouldAnimate: boolean) => (
             <SkeletonLoader
                 {...palette}
                 height={64}
-                animate={animate}
+                shouldAnimate={shouldAnimate}
                 testID="loader"
             >
                 <Shapes />
@@ -277,11 +268,11 @@ describe('SkeletonLoader', () => {
 
     it('preserves base geometry through resize and motion changes', () => {
         // Given mounted geometry inside a responsive loader.
-        const loader = (animate: boolean, speed = 1.2, width = 200) => (
+        const loader = (shouldAnimate: boolean, speed = 1.2, width = 200) => (
             <SkeletonLoader
                 {...palette}
                 height={64}
-                animate={animate}
+                shouldAnimate={shouldAnimate}
                 speed={speed}
                 testID="loader"
                 width={width}
@@ -323,7 +314,7 @@ describe('SkeletonLoader', () => {
         expect(screen.queryByTestId('bar')).toBeNull();
     });
 
-    it('migrates real options-list geometry, including circles and percentages, without SVG descendants', () => {
+    it('renders real options-list geometry with compound circles and percentage bars', () => {
         // Given the real options-list caller rather than a synthetic opt-in callback.
         const view = render(
             <OptionsListSkeletonView
@@ -332,12 +323,64 @@ describe('SkeletonLoader', () => {
             />,
         );
         // When its row callbacks are rendered by the single View loader path.
-        const rectangles = view.UNSAFE_getAllByType(SkeletonViewRect);
-        // Then every row has View geometry and no legacy SVG rectangles.
+        const rectangles = view.UNSAFE_getAllByType(SkeletonLoader.Rect);
+        // Then every row uses a circle and View geometry.
         expect(view.UNSAFE_getAllByType(SkeletonLoader)).toHaveLength(3);
-        expect(view.UNSAFE_queryAllByType(Rect)).toHaveLength(0);
+        expect(view.UNSAFE_getAllByType(SkeletonLoader.Circle)).toHaveLength(3);
         expect(rectangles[0].props).toMatchObject({x: 20, y: 12, width: 40, height: 40, borderRadius: 20});
         expect(rectangles.filter((rect) => rect.props.y === 38).map((rect): unknown => rect.props.width)).toEqual(['100%', '50%', '25%']);
+    });
+
+    it('keeps the chat full-width bar translated and clipped at the canvas edge', () => {
+        // Given the real chat skeleton with three lines.
+        const view = render(
+            <SkeletonViewLines
+                numberOfRows={3}
+                shouldAnimate={false}
+            />,
+        );
+        // When the loader renders its circle and bars without animation.
+        const bar = view.UNSAFE_getAllByType(SkeletonLoader.Rect).find((rect) => rect.props.y === 31);
+        const canvas = view.UNSAFE_getAllByType(View)[0];
+        // Then 100% remains the whole canvas width before the 72px offset, and overflow is clipped.
+        expect(bar?.props).toMatchObject({x: 72, y: 31, width: '100%', height: 8});
+        expect(StyleSheet.flatten(canvas.props.style)).toMatchObject({overflow: 'hidden', marginRight: 20});
+        expect(view.UNSAFE_getByType(SkeletonLoader.Circle).props).toMatchObject({x: 20, y: 6, diameter: 40});
+    });
+
+    it('preserves filter pills outside the base canvas and the independently colored overlay', () => {
+        // Given five filter placeholders overlaid with their text bars.
+        const view = render(<SearchFiltersSkeleton shouldAnimate={false} />);
+        // When both independently colored loaders render their geometry.
+        const loaders = view.UNSAFE_getAllByType(SkeletonLoader);
+        const pills = within(loaders[0]).UNSAFE_getAllByType(SkeletonLoader.Rect);
+        const bars = within(loaders[1]).UNSAFE_getAllByType(SkeletonLoader.Rect);
+        const baseCanvas = within(loaders[0]).UNSAFE_getAllByType(View)[0];
+        const overlayCanvas = within(loaders[1]).UNSAFE_getAllByType(View)[0];
+        // Then the last pill extends past the 84px canvas, while the overlay keeps its own offsets and colors.
+        expect(loaders).toHaveLength(2);
+        expect(loaders[0].props).toMatchObject({width: 84, height: 28, ...palette});
+        expect(StyleSheet.flatten(baseCanvas.props.style)).toMatchObject({overflow: 'visible'});
+        expect(StyleSheet.flatten(overlayCanvas.props.style)).toMatchObject({overflow: 'visible'});
+        expect(pills).toHaveLength(5);
+        expect(pills[4].props).toMatchObject({x: 360, width: 84, height: 28, borderRadius: 14});
+        expect(loaders[1].props).toMatchObject({height: 28, backgroundColor: '#444444', foregroundColor: '#555555'});
+        expect(bars[4].props).toMatchObject({x: 372, y: 10, width: 60, height: 8});
+    });
+
+    it('gives text lines intrinsic canvas width even in a content-sized parent', () => {
+        // Given a text placeholder in a parent without a stretching width, such as the Concierge overlay.
+        const view = render(
+            <SkeletonTextLine
+                barWidth={200}
+                lineHeight={lineHeightScale.text}
+            />,
+        );
+        // When the loader reserves the line box around its absolute shapes.
+        const loader = view.UNSAFE_getByType(SkeletonLoader);
+        // Then its width does not collapse and the 12px bar stays vertically centered.
+        expect(loader.props).toMatchObject({width: 200, height: lineHeightScale.text});
+        expect(view.UNSAFE_getAllByType(SkeletonLoader.Rect)[0].props).toMatchObject({y: (lineHeightScale.text - 12) / 2, width: 200, height: 12});
     });
 });
 
@@ -345,17 +388,14 @@ describe('SkeletonLoader geometry', () => {
     it.each([
         [8, 2],
         [9, 4],
-        ['8', 2],
-        ['9', 4],
         ['50%', 4],
         [NaN, 4],
         [-1, 2],
-        [undefined, 4],
-    ] as const)('uses radius %s → %s for View and legacy SVG heights', (height, expectedRadius) => {
-        // Given a bar height, including legacy SVG strings and missing or invalid values.
+    ] as const)('uses radius %s → %s for View heights', (height, expectedRadius) => {
+        // Given a numeric or percentage bar height, including invalid values.
         // When choosing the shared corner radius.
         const radius = getSkeletonRadius(height);
-        // Then the small-bar boundary remains at 8, preserving legacy rounding.
+        // Then the small-bar boundary remains at 8.
         expect(radius).toBe(expectedRadius);
     });
 

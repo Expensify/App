@@ -1,7 +1,8 @@
-import {render} from '@testing-library/react-native';
+import {fireEvent, render} from '@testing-library/react-native';
 
 import AccountSwitcherSkeletonView from '@components/AccountSwitcherSkeletonView';
 import ComposeProviders from '@components/ComposeProviders';
+import SkeletonLoader from '@components/SkeletonLoader';
 import ThemeProvider from '@components/ThemeProvider';
 import ThemeStylesProvider from '@components/ThemeStylesContextProvider';
 
@@ -13,7 +14,7 @@ import {defaultTheme} from '@src/styles/theme';
 import createStyleUtils from '@src/styles/utils';
 
 import React from 'react';
-import {Rect} from 'react-native-svg';
+import {View} from 'react-native';
 
 const styles = createThemeStyles(defaultTheme);
 const {getAvatarSize} = createStyleUtils(defaultTheme, styles);
@@ -75,7 +76,7 @@ function getSwitchButtonRectProps(): Record<string, unknown> {
         </ComposeProviders>,
     );
 
-    const buttonRect = view.UNSAFE_getAllByType(Rect).find((rect) => rect.props.height === variables.componentSizeSmall);
+    const buttonRect = view.UNSAFE_getAllByType(SkeletonLoader.Rect).find((rect) => rect.props.height === variables.componentSizeSmall);
 
     if (!buttonRect) {
         throw new Error('Expected the skeleton to render a rect at the button height');
@@ -86,24 +87,74 @@ function getSwitchButtonRectProps(): Record<string, unknown> {
 
 describe('AccountSwitcherSkeletonView', () => {
     it('reserves the avatar, name and login lines for the stacked layout', () => {
+        // Given a stacked header before its width is measured.
         const expectedHeight = getAvatarSize(CONST.AVATAR_SIZE.XXXX_LARGE) + styles.gap3.gap + variables.lineHeightSizeH1 + styles.gap1.gap + variables.lineHeightNormal;
-
-        expect(getReservedStackedHeight(false)).toBe(expectedHeight);
+        // When the skeleton reserves its initial space.
+        const height = getReservedStackedHeight(false);
+        // Then it matches the avatar and both text line boxes.
+        expect(height).toBe(expectedHeight);
     });
 
     it('also reserves the "Switch accounts" button row when the header will render one', () => {
+        // Given stacked headers with and without the switch button.
+        // When their initial reserved heights are compared.
         const heightWithoutButton = getReservedStackedHeight(false);
         const heightWithButton = getReservedStackedHeight(true);
 
+        // Then the extra space matches the button row and its gap.
         expect(heightWithButton - heightWithoutButton).toBe(styles.gap4.gap + variables.componentSizeSmall);
     });
 
     it('draws the "Switch accounts" button as a pill rather than an ellipse', () => {
-        const {rx, ry} = getSwitchButtonRectProps();
+        // Given a measured stacked header with its switch button.
+        // When the View button geometry is rendered.
+        const {width, height, borderRadius} = getSwitchButtonRectProps();
+        // Then it uses the real button radius token, which Views clamp to a pill.
+        expect(width).toBe(96);
+        expect(height).toBe(variables.componentSizeSmall);
+        expect(borderRadius).toBe(variables.buttonBorderRadius);
+    });
 
-        // SVG clamps rx and ry independently, so anything above half the height rounds the rect into an
-        // ellipse instead of the pill the button renders as.
-        expect(rx).toBe(variables.componentSizeSmall / 2);
-        expect(ry).toBe(variables.componentSizeSmall / 2);
+    it('centers stacked geometry after measuring the container', () => {
+        // Given an unmeasured stacked header, including the switch button.
+        const view = render(
+            <ComposeProviders components={[ThemeProviderWithLight, ThemeStylesProvider]}>
+                <AccountSwitcherSkeletonView
+                    shouldAnimate={false}
+                    avatarSize={CONST.AVATAR_SIZE.XXXX_LARGE}
+                    shouldStackHeader
+                    shouldShowSwitchButton
+                />
+            </ComposeProviders>,
+        );
+        // When the container reports its width.
+        fireEvent(view.UNSAFE_getAllByType(View)[0], 'layout', {nativeEvent: {layout: {width: 320, height: 240, x: 0, y: 0}}});
+        const circle = view.UNSAFE_getByType(SkeletonLoader.Circle);
+        const bars = view.UNSAFE_getAllByType(SkeletonLoader.Rect);
+        const size = getAvatarSize(CONST.AVATAR_SIZE.XXXX_LARGE);
+        // Then avatar, text and button retain their centered geometry rather than SVG transforms.
+        expect(circle.props).toMatchObject({x: (320 - size) / 2, y: 0, diameter: size});
+        expect(bars[1].props).toMatchObject({x: (320 - 320 * 0.45) / 2, width: 320 * 0.45});
+        expect(bars[2].props).toMatchObject({x: (320 - 320 * 0.55) / 2, width: 320 * 0.55});
+        expect(bars[3].props).toMatchObject({x: (320 - 96) / 2, width: 96});
+    });
+
+    it('keeps the horizontal avatar and whole-canvas percentage bars aligned', () => {
+        // Given a horizontal account header at a fixed width.
+        const view = render(
+            <ComposeProviders components={[ThemeProviderWithLight, ThemeStylesProvider]}>
+                <AccountSwitcherSkeletonView
+                    shouldAnimate={false}
+                    width={320}
+                />
+            </ComposeProviders>,
+        );
+        // When its circle and text bars are rendered.
+        const size = getAvatarSize(CONST.AVATAR_SIZE.DEFAULT);
+        const bars = view.UNSAFE_getAllByType(SkeletonLoader.Rect);
+        // Then the bars keep the original offsets and percentages relative to the entire loader.
+        expect(view.UNSAFE_getByType(SkeletonLoader.Circle).props).toMatchObject({x: 0, y: 0, diameter: size});
+        expect(bars[1].props).toMatchObject({x: size + styles.gap3.gap, y: 6, width: '45%', height: 8});
+        expect(bars[2].props).toMatchObject({x: size + styles.gap3.gap, y: 26, width: '55%', height: 8});
     });
 });

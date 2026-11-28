@@ -486,17 +486,20 @@ describe('MoneyRequestReportPreview', () => {
     });
 
     it('renders a skeleton if the transaction is empty', async () => {
+        // Given a measured report preview with two transactions.
         renderPage({});
         await waitForBatchedUpdatesWithAct();
         setCurrentWidth();
 
+        // When both transactions become empty while their data loads.
         await act(async () => {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${mockTransaction.transactionID}`, {} as OnyxMergeInput<`transactions_${string}`>);
             await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${mockSecondTransactionID}`, {} as OnyxMergeInput<`transactions_${string}`>);
         });
         await waitForBatchedUpdatesWithAct();
 
-        expect(screen.getAllByTestId('TransactionPreviewSkeletonView')).toHaveLength(2);
+        // Then each transaction shows decorative skeleton geometry, hidden from accessibility.
+        expect(screen.getAllByTestId('TransactionPreviewSkeletonView', {includeHiddenElements: true})).toHaveLength(2);
     });
 
     it('renders the empty placeholder immediately without waiting for width', async () => {
