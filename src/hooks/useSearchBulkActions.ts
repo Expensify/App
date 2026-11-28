@@ -3341,6 +3341,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
             const isAllMatchingSelectionMovable = isEmptyObject(excludedTransactions) && (!hasUnloadedMatchingExpenses || isUnreportedOnlyQuery);
 
             // Unapprove is a report action too, so show it when any loaded report qualifies and let the backend skip the rest.
+            // The backend job needs a connection, so this option is hidden offline.
             const shouldShowUnapproveOptionForAllMatchingItems = !isOffline && isExpenseReportType && selectedReports.some(canUnapproveSelectedReport);
 
             const allMatchingOptions: Array<DropdownOption<SearchHeaderOptionValue>> = [];
@@ -3475,8 +3476,8 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
         }
 
         // Unapprove only applies to whole reports, so every selected expense must belong to a selected report and every report must pass the More menu rule.
-        const shouldShowUnapproveOption =
-            !isOffline && isExpenseReportType && areSelectedTransactionsIncludedInReports && selectedReports.length > 0 && selectedReports.every(canUnapproveSelectedReport);
+        // Each report is unapproved with its own queued request, so this stays available offline like the report's More menu.
+        const shouldShowUnapproveOption = isExpenseReportType && areSelectedTransactionsIncludedInReports && selectedReports.length > 0 && selectedReports.every(canUnapproveSelectedReport);
 
         if (shouldShowUnapproveOption) {
             options.push(unapproveButtonOption);
