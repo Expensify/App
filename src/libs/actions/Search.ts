@@ -1389,6 +1389,11 @@ function isFirstPageSearchInFlight(queryJSON: Readonly<SearchQueryJSON>, shouldC
     return !isMissingTotals && !hasDifferentFooterTotal && !hasDifferentTripRooms;
 }
 
+/** True while a request for this page of the query is running, so a `loading` state a reload left behind isn't mistaken for one. */
+function isSearchPageInFlight(hash: number | undefined, offset: number) {
+    return inFlightSearchRequests.has(`${hash}_${offset}`);
+}
+
 // Search mounts only after the page's request has finished, so the map above no longer holds it.
 // One slot, not a set: a new query replaces the old token, so a token left behind by an abandoned query cannot skip a later refresh of it.
 let pageRequestedSearch: {hash: number; shouldCalculateTotals: boolean} | undefined;
@@ -3054,6 +3059,7 @@ export {
     resolveSearchPayPaymentMethod,
     markPageRequestedSearch,
     isFirstPageSearchInFlight,
+    isSearchPageInFlight,
     consumePageRequestedSearch,
     clearPageRequestedSearch,
 };

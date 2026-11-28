@@ -14,7 +14,7 @@ import {startSpan} from '@libs/telemetry/activeSpans';
 
 import Navigation from '@navigation/Navigation';
 
-import {search} from '@userActions/Search';
+import {isSearchPageInFlight, search} from '@userActions/Search';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -23,6 +23,7 @@ import type LastSearchParams from '@src/types/onyx/ReportNavigation';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
+import {useIsFocused} from '@react-navigation/native';
 import React, {startTransition, useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
 
@@ -42,9 +43,12 @@ type MoneyRequestReportNavigationStandaloneProps = {
     onReportsChange: (updater: (previousReports: Array<string | undefined>) => Array<string | undefined>) => void;
 };
 
+/** A Next press on the last loaded report that requested the next page, so the report after it opens once that page lands */
 type NextPageWait = {
+    /** The report the press was made on. Any other report means the user moved on and the wait no longer applies. */
     reportID: string;
 
+    /** Whether the requested page was seen loading, so its end can be told apart from the moment before it started */
     hasRequestStarted: boolean;
 };
 
@@ -91,8 +95,8 @@ const selectSnapshotPaging = (snapshot: OnyxEntry<SearchResults>): SnapshotPagin
     hasMoreResults: !!snapshot?.search?.hasMoreResults,
     offset: snapshot?.search?.offset ?? 0,
     isPending: isSearchPending(snapshot),
-    // Live results drop `errors`, so the response code is the only failure signal both kinds of search keep
-    didFail: typeof snapshot?.search?.responseJsonCode === 'number',
+    // `errors` is written before the request settles, while the response code is only merged after it
+    didFail: typeof snapshot?.search?.responseJsonCode === 'number' || Object.keys(snapshot?.errors ?? {}).length > 0,
 });
 
 /**
@@ -119,8 +123,8 @@ const isSameReportList = (a: Array<string | undefined>, b: Array<string | undefi
 
 /**
  * Puts the open report back into a live list that dropped it, right after the report that came before it in the
- * last list that held it. When the live list holds none of the reports past the open one (or before it, when it was the last
- * one), the last list is returned instead.
+ * last list that held it. When the live list holds none of the reports past the open one (or not the one right before it,
+ * when it was the last one), the last list is returned instead.
  */
 const keepReportInPlace = (liveReports: Array<string | undefined>, previousReports: Array<string | undefined>, reportID: string | undefined): Array<string | undefined> => {
     const previousIndex = previousReports.indexOf(reportID);
@@ -131,7 +135,7 @@ const keepReportInPlace = (liveReports: Array<string | undefined>, previousRepor
     // Neither one reaches the open report, and placing the open report in them would end the list there.
     const liveReportIDs = new Set(liveReports);
     const isLastReport = previousIndex === previousReports.length - 1;
-    const reportsToMatch = isLastReport ? previousReports.slice(0, previousIndex) : previousReports.slice(previousIndex + 1);
+    const reportsToMatch = isLastReport ? previousReports.slice(previousIndex - 1, previousIndex) : previousReports.slice(previousIndex + 1);
     if (!reportsToMatch.some((id) => liveReportIDs.has(id))) {
         return previousReports;
     }
@@ -190,6 +194,7 @@ function MoneyRequestReportNavigationStandalone({onReportsChange}: MoneyRequestR
 
 function MoneyRequestReportNavigationContent({reportID, shouldDisplayNarrowVersion, contextReports}: MoneyRequestReportNavigationContentProps) {
     const styles = useThemeStyles();
+    const isFocused = useIsFocused();
     const {isOffline} = useNetwork();
     const {shouldUseLiveData} = useSearchResultsContext();
 
@@ -201,12 +206,7 @@ function MoneyRequestReportNavigationContent({reportID, shouldDisplayNarrowVersi
     const saveSession = useSaveMoneyRequestReportNavigationSession();
     const shouldReturnTripRooms = useShouldReturnTripRooms(lastSearchQuery?.queryJSON?.type);
     const [paging = EMPTY_PAGING] = useOnyx(`${ONYXKEYS.COLLECTION.SNAPSHOT}${queryHash}`, {selector: selectSnapshotPaging});
-    // Other searches on this query, like a refetch carrying the Search list's offset, also mark the snapshot pending,
-    // so only the page this component asked for holds Next back
-    const [requestedPageOffset, setRequestedPageOffset] = useState<number | undefined>(session?.requestedPageOffset);
-    const isOwnPageRequestPending = paging.isPending && paging.offset === requestedPageOffset;
     const isFirstPageRefreshing = paging.isPending && paging.offset === 0;
-    const isSearchLoading = paging.isLoading || isOwnPageRequestPending;
 
     const hasUnconfirmedPage = paging.isPending || paging.didFail;
     const {answeredOffset: answeredLiveOffset, confirmedOffset: confirmedSnapshotOffset} = useLiveRowLimit(paging.offset, hasUnconfirmedPage, session?.answeredLiveOffset);
@@ -218,6 +218,10 @@ function MoneyRequestReportNavigationContent({reportID, shouldDisplayNarrowVersi
     }
     // A refresh rewinds the offset of a to-do search while its loaded rows stay in Onyx, so it pages on from the pages that answered
     const nextPageOffset = (shouldUseLiveData ? answeredLiveOffset : settledSnapshotOffset) + CONST.SEARCH.RESULTS_PAGE_SIZE;
+    // Other searches on this query, like a refetch carrying the Search list's offset, also mark the snapshot pending,
+    // so only a running request for the page Next would ask for holds it back
+    const isNextPageRequestPending = paging.isPending && paging.offset === nextPageOffset && isSearchPageInFlight(queryHash, nextPageOffset);
+    const isSearchLoading = paging.isLoading || isNextPageRequestPending;
 
     // Fast path: use the pre-computed IDs from the search context when they are usable and no page is in
     // flight. Otherwise fall back to the standalone list, which is produced by the child below that mounts
@@ -246,27 +250,30 @@ function MoneyRequestReportNavigationContent({reportID, shouldDisplayNarrowVersi
 
     // A first page response that lands after the next page would replace the snapshot and drop that page, and offline the
     // request could only fail
-    const canRequestNextPage = paging.hasMoreResults && !isOwnPageRequestPending && !isFirstPageRefreshing && !isOffline;
+    const canRequestNextPage = paging.hasMoreResults && !isNextPageRequestPending && !isFirstPageRefreshing && !isOffline;
     const hideNextButton = !canRequestNextPage && currentIndex === effectiveAllReports.length - 1;
     const hidePrevButton = currentIndex === 0;
     const shouldDisplayNavigationArrows = effectiveAllReports.length > 1 && currentIndex !== -1 && !!lastSearchQuery?.queryJSON;
 
     const [nextPageWait, setNextPageWait] = useState<NextPageWait>();
+    if (nextPageWait && !isFocused) {
+        setNextPageWait(undefined);
+    }
     const isWaitingForNextPage = !!reportID && nextPageWait?.reportID === reportID;
-    if (isWaitingForNextPage && isOwnPageRequestPending && !nextPageWait.hasRequestStarted) {
+    if (isWaitingForNextPage && isNextPageRequestPending && !nextPageWait.hasRequestStarted) {
         setNextPageWait({reportID: nextPageWait.reportID, hasRequestStarted: true});
     }
-    if (isWaitingForNextPage && nextPageWait.hasRequestStarted && !isOwnPageRequestPending && paging.didFail && paging.offset === requestedPageOffset) {
+    if (isWaitingForNextPage && nextPageWait.hasRequestStarted && !isNextPageRequestPending && !nextReportID) {
         setNextPageWait(undefined);
     }
     const answeredNextPageWaitRef = useRef<NextPageWait | undefined>(undefined);
 
-    const goToReportId = (reportId: string | undefined, pageOffset = requestedPageOffset) => {
+    const goToReportId = (reportId: string | undefined) => {
         if (!reportId) {
             return;
         }
         if (queryHash !== undefined) {
-            saveSession({queryHash, reports: effectiveAllReports, requestedPageOffset: pageOffset, answeredLiveOffset, settledSnapshotOffset});
+            saveSession({queryHash, reports: effectiveAllReports, answeredLiveOffset, settledSnapshotOffset});
         }
         startSpan(`${CONST.TELEMETRY.SPAN_OPEN_REPORT}_${reportId}`, {
             name: 'ReportNavigation',
@@ -287,13 +294,11 @@ function MoneyRequestReportNavigationContent({reportID, shouldDisplayNarrowVersi
         }
         const threshold = Math.min(effectiveAllReports.length * 0.75, effectiveAllReports.length - 2);
         const shouldRequestNextPage = currentIndex + 1 >= threshold && canRequestNextPage;
-        const pageOffset = shouldRequestNextPage ? nextPageOffset : requestedPageOffset;
 
         if (shouldRequestNextPage) {
             const queryJSON = lastSearchQuery.queryJSON;
             const searchKey = lastSearchQuery.searchKey;
             const offset = nextPageOffset;
-            setRequestedPageOffset(offset);
             // Each Next press queues an OpenReport write, so waiting for writes would hold the page back. A refetch for an
             // expense created meanwhile returns early while `isLoading` is set and is never retried, so the request leaves it unset.
             requestAnimationFrame(() => {
@@ -316,7 +321,7 @@ function MoneyRequestReportNavigationContent({reportID, shouldDisplayNarrowVersi
             }
             return;
         }
-        goToReportId(nextReportID, pageOffset);
+        goToReportId(nextReportID);
     };
 
     const goToPrevReport = () => {
@@ -363,7 +368,7 @@ function MoneyRequestReportNavigationContent({reportID, shouldDisplayNarrowVersi
 }
 
 function MoneyRequestReportNavigation({reportID, shouldDisplayNarrowVersion}: MoneyRequestReportNavigationProps) {
-    // Guard: only mount inner tree when the snapshot, the live list or the saved session confirms the report among multiple expense reports
+    // Guard: only mount inner tree when the snapshot or the saved session confirms the report among multiple expense reports
     const [isExpenseReportSearch] = useOnyx(ONYXKEYS.REPORT_NAVIGATION_LAST_SEARCH_QUERY, {selector: selectIsExpenseReportSearch});
     const [hash] = useOnyx(ONYXKEYS.REPORT_NAVIGATION_LAST_SEARCH_QUERY, {
         selector: selectQueryHash,
@@ -378,9 +383,8 @@ function MoneyRequestReportNavigation({reportID, shouldDisplayNarrowVersion}: Mo
     const contextReports = useFilterPendingDeleteReports(sortedReportIDs).filter(isNavigableReportID);
 
     const session = useMoneyRequestReportNavigationSession(hash);
-    const isReportInContextList = !!reportID && contextReports.length > 1 && contextReports.includes(reportID);
     const isReportInSession = !!reportID && !!session?.reports.includes(reportID);
-    const isLiveGuardSatisfied = isExpenseReportSearch && ((snapshotGuard.hasMultiple && snapshotGuard.includesReport) || isReportInContextList || isReportInSession);
+    const isLiveGuardSatisfied = isExpenseReportSearch && ((snapshotGuard.hasMultiple && snapshotGuard.includesReport) || isReportInSession);
 
     // Once the live snapshot has satisfied the guard during this mount, keep the inner component
     // mounted even if the guard later flips false (e.g. the current report is removed from the
