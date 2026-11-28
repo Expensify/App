@@ -112,6 +112,36 @@ describe('Native AddToWalletButton', () => {
         expect(screen.queryByText('Loading wallet')).toBeNull();
     });
 
+    it.each([true, false])('collects missing details before unsigned US enrollment (virtual: %s)', async (isVirtual) => {
+        // Given a US Expensify card and an incomplete private profile.
+        jest.mocked(areAddressAndPersonalDetailsMissing).mockReturnValue(true);
+        jest.mocked(handleAddCardToWallet).mockResolvedValue('success');
+        const usCard = {...card, nameValuePairs: {feedCountry: CONST.COUNTRY.US, isVirtual}};
+        const {unmount} = render(
+            <AddToWalletButton
+                card={usCard}
+                cardHolderName="Jane"
+                cardDescription="Card"
+            />,
+        );
+
+        // When the badge is pressed, provisioning must wait for confirmed details.
+        fireEvent.press(screen.getByText('Add to wallet'));
+        expect(beginWalletEnrollment).toHaveBeenCalledWith('123', expect.any(Function));
+        expect(Navigation.navigate).toHaveBeenCalledWith('missing-personal-details/123?walletEnrollmentID=attempt');
+        expect(handleAddCardToWallet).not.toHaveBeenCalled();
+        expect(mockExecuteScenario).not.toHaveBeenCalled();
+
+        // Then successful collection resumes unsigned provisioning, not UK/EU MFA or collection again.
+        jest.mocked(beginWalletEnrollment).mock.calls.at(-1)?.[1]();
+        await waitFor(() => expect(getPaymentMethods).toHaveBeenCalledTimes(1));
+        expect(handleAddCardToWallet).toHaveBeenCalledWith(usCard, 'Jane', 'Card');
+        expect(beginWalletEnrollment).toHaveBeenCalledTimes(1);
+        expect(mockExecuteScenario).not.toHaveBeenCalled();
+        unmount();
+        expect(cancelWalletEnrollment).toHaveBeenCalledWith('attempt');
+    });
+
     it.each([createMock<Card>({...card, nameValuePairs: {feedCountry: CONST.COUNTRY.US}}), createMock<Card>({...card, bank: CONST.PERSONAL_CARDS.BANK_NAME.CHASE})])(
         'keeps unsigned provisioning for cards outside the UK/EU program',
         async (legacyCard) => {

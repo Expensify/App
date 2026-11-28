@@ -5,7 +5,7 @@ import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {getPaymentMethods} from '@libs/actions/PaymentMethods';
-import {isUkEuExpensifyCard} from '@libs/CardUtils';
+import {isExpensifyCard, isUkEuExpensifyCard} from '@libs/CardUtils';
 import getPlatform from '@libs/getPlatform';
 import Log from '@libs/Log';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
@@ -40,17 +40,8 @@ function AddToWalletButton({card, cardHolderName, cardDescription, style}: AddTo
 
     useEffect(() => () => cancelWalletEnrollment(enrollmentIDRef.current), [card.cardID]);
 
-    const handleOnPress = () => {
+    const enrollCard = () => {
         if (isUkEuExpensifyCard(card)) {
-            if (areDetailsMissing) {
-                const cardID = String(card.cardID);
-                const enrollmentID = beginWalletEnrollment(cardID, () => {
-                    executeScenario(CONST.MULTIFACTOR_AUTHENTICATION.SCENARIO.ADD_TO_DIGITAL_WALLET, {card, cardHolderName, cardDescription});
-                });
-                enrollmentIDRef.current = enrollmentID;
-                Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.MISSING_PERSONAL_DETAILS.getRoute(cardID, undefined, undefined, enrollmentID)));
-                return;
-            }
             executeScenario(CONST.MULTIFACTOR_AUTHENTICATION.SCENARIO.ADD_TO_DIGITAL_WALLET, {card, cardHolderName, cardDescription});
             return;
         }
@@ -77,6 +68,17 @@ function AddToWalletButton({card, cardHolderName, cardDescription, style}: AddTo
             });
     };
 
+    const startWalletEnrollment = () => {
+        if (isExpensifyCard(card) && areDetailsMissing) {
+            const cardID = String(card.cardID);
+            const enrollmentID = beginWalletEnrollment(cardID, enrollCard);
+            enrollmentIDRef.current = enrollmentID;
+            Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.MISSING_PERSONAL_DETAILS.getRoute(cardID, undefined, undefined, enrollmentID)));
+            return;
+        }
+        enrollCard();
+    };
+
     if (!isWalletAvailable || isInWallet == null || isInWallet || !isCardAvailable) {
         return null;
     }
@@ -97,7 +99,7 @@ function AddToWalletButton({card, cardHolderName, cardDescription, style}: AddTo
             style={[styles.addToWalletButtonStyles, style]}
             buttonType="badge"
             buttonStyle="blackOutline"
-            onPress={handleOnPress}
+            onPress={startWalletEnrollment}
         />
     );
 }
