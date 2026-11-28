@@ -218,9 +218,7 @@ function DeleteWorkspaceFlow({policyID, onDismiss, onDeleteComplete}: DeleteWork
                 return;
             }
 
-            // The confirmation can stay open while the connection drops or comes back, so read the connection when Delete is pressed instead of using the value from when it opened.
             const isOfflineOnConfirm = getIsOffline();
-            // While offline we can't get the real rejection reason from the backend, so if we already know locally that the workspace has active Expensify Cards or Consolidated Travel Billing, block the delete up front instead of queuing one that will fail on reconnect.
             const hasDeleteWorkspaceBlockedError = isDeleteBlocked && isOfflineOnConfirm;
 
             deleteWorkspace({
