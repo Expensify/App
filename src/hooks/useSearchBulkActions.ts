@@ -3473,8 +3473,9 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
             options.push(approveButtonOption);
         }
 
-        // Unapprove only applies to whole reports, so it needs a report selection where every report passes the More menu rule.
-        const shouldShowUnapproveOption = !isOffline && isExpenseReportType && selectedReports.length > 0 && selectedReports.every(canUnapproveSelectedReport);
+        // Unapprove only applies to whole reports, so every selected expense must belong to a selected report and every report must pass the More menu rule.
+        const shouldShowUnapproveOption =
+            !isOffline && isExpenseReportType && areSelectedTransactionsIncludedInReports && selectedReports.length > 0 && selectedReports.every(canUnapproveSelectedReport);
 
         if (shouldShowUnapproveOption) {
             options.push(unapproveButtonOption);
