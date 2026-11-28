@@ -41,8 +41,8 @@ function AddTaxRateToMatchPage({route}: AddTaxRateToMatchPageProps) {
     // A selection made before the rate's code was changed still holds the old key, which the rate no longer answers
     // to. The picker works in current keys throughout, so the rate can be selected and cleared like any other one
     // and saving the rule moves it onto the key the rate has now.
-    const selectedTaxRateKeys = selectedTaxRates.map((taxRateKey) => resolveCurrentTaxCode(policy, taxRateKey));
-    const selectedTaxRateKeySet = new Set(selectedTaxRateKeys);
+    const resolveTaxRateKey = (taxRateKey: string) => resolveCurrentTaxCode(policy, taxRateKey);
+    const selectedTaxRateKeySet = new Set(selectedTaxRates.map(resolveTaxRateKey));
     const taxRateItems: RuleConditionItem[] = Object.entries(policy?.taxRates?.taxes ?? {})
         .filter(([taxRateKey, taxRate]) => selectedTaxRateKeySet.has(taxRateKey) || isSelectableTaxRate(taxRate))
         .map(([taxRateKey]) => ({
@@ -58,7 +58,7 @@ function AddTaxRateToMatchPage({route}: AddTaxRateToMatchPageProps) {
             sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.RULES.MERCHANT_RULE_TAX_RATE_TO_MATCH_SAVE}
             backToRoute={backToRoute}
             items={taxRateItems}
-            draftValues={selectedTaxRateKeys}
+            resolveValue={resolveTaxRateKey}
             onSave={(taxRatesToMatch) => updateDraftMerchantRule({taxRatesToMatch})}
             getFallbackItem={(taxRateKey) => ({text: getTaxRateDisplayName(policy, taxRateKey)})}
         />

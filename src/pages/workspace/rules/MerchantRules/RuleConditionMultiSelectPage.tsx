@@ -70,8 +70,11 @@ type RuleConditionMultiSelectPageProps = {
 
     items: RuleConditionItem[];
 
-    /** The values the selection starts from, for a field whose saved values need resolving before they can be ticked */
-    draftValues?: string[];
+    /**
+     * Maps a saved value onto the value it is listed under now, for a field whose values can be renamed, such as
+     * a tax rate. Defaults to listing a saved value under itself.
+     */
+    resolveValue?: (value: string) => string;
 
     onSave: (values: string[]) => void;
 
@@ -93,7 +96,7 @@ type RuleConditionMultiSelectPageProps = {
  * A rule keeps matching on a value the workspace has since dropped. Listing it is the only way to see what the
  * rule matches on and the only way to take it off, so such a value is added back rather than left out.
  */
-function RuleConditionMultiSelectPage({field, title, testID, sentryLabel, backToRoute, items, draftValues, onSave, getFallbackItem, isLoading}: RuleConditionMultiSelectPageProps) {
+function RuleConditionMultiSelectPage({field, title, testID, sentryLabel, backToRoute, items, resolveValue, onSave, getFallbackItem, isLoading}: RuleConditionMultiSelectPageProps) {
     const styles = useThemeStyles();
     const theme = useTheme();
     const {translate, localeCompare} = useLocalize();
@@ -101,7 +104,7 @@ function RuleConditionMultiSelectPage({field, title, testID, sentryLabel, backTo
 
     const [form] = useOnyx(ONYXKEYS.FORMS.MERCHANT_RULE_FORM);
 
-    const {selectedValues, initialSelectedValues, toggleValue, toggleAll} = useRuleConditionSelection(draftValues ?? form?.[field] ?? []);
+    const {selectedValues, initialSelectedValues, toggleValue, toggleAll} = useRuleConditionSelection(form?.[field] ?? [], resolveValue);
 
     const listItems: RuleConditionListItem[] = items.map(({value, text, alternateText, searchableText, icons}) => ({
         keyForList: value,
