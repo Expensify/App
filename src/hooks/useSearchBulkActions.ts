@@ -738,6 +738,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
         searchData: currentSearchResults?.data,
         currentSearchKey,
         allReports,
+        allReportActions,
         policies,
     });
     const {showWiseQuoteCarouselModal} = useWiseQuoteConfirmModal();

@@ -9,11 +9,11 @@ import {useSearchSelectionActions} from '@components/Search/SearchContext';
 import type {SearchQueryJSON, SelectedReports, SelectedTransactions} from '@components/Search/types';
 
 import {unapproveExpenseReport} from '@libs/actions/IOU/ReportWorkflow';
-import {getPolicyFromSearchSnapshot, getReportFromSearchSnapshot, getSearchUnapproveOnyxData, queueBulkUnapproveReports} from '@libs/actions/Search';
+import {getPolicyFromSearchSnapshot, getReportActionsFromSearchSnapshot, getReportFromSearchSnapshot, getSearchUnapproveOnyxData, queueBulkUnapproveReports} from '@libs/actions/Search';
 import Log from '@libs/Log';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
 import {isUnapproveAction} from '@libs/ReportSecondaryActionUtils';
-import {hasViolations as hasViolationsReportUtils} from '@libs/ReportUtils';
+import {hasViolations as hasViolationsReportUtils, isExported} from '@libs/ReportUtils';
 import type {SearchKey} from '@libs/SearchKeyUtils';
 import {getAllMatchingReportQuery, serializeQueryJSONForBackend} from '@libs/SearchQueryUtils';
 import showConfirmModalAfterMoreMenuDismiss from '@libs/showConfirmModalAfterMoreMenuDismiss';
@@ -21,7 +21,7 @@ import playSound, {SOUNDS} from '@libs/Sound';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Policy, Report} from '@src/types/onyx';
+import type {Policy, Report, ReportActions} from '@src/types/onyx';
 import type {SearchResultDataType} from '@src/types/onyx/SearchResults';
 
 import type {OnyxCollection} from 'react-native-onyx';
@@ -44,6 +44,7 @@ type UseBulkUnapproveActionParams = {
     searchData: SearchResultDataType | undefined;
     currentSearchKey: SearchKey | undefined;
     allReports: OnyxCollection<Report>;
+    allReportActions: OnyxCollection<ReportActions>;
     policies: OnyxCollection<Policy>;
 };
 
@@ -55,6 +56,7 @@ function useBulkUnapproveAction({
     searchData,
     currentSearchKey,
     allReports,
+    allReportActions,
     policies,
 }: UseBulkUnapproveActionParams) {
     const {translate} = useLocalize();
@@ -102,7 +104,9 @@ function useBulkUnapproveAction({
 
         // Unapproving an exported report can leave it out of sync with the accounting integration, so ask first.
         // Only loaded reports can be checked, so "Select all" may still include exported reports that are not on screen.
-        const exportedReportCount = uniqueReportIDs.filter((reportID) => !!getReportFromSearchSnapshot(reportID, searchData, allReports)?.isExportedToIntegration).length;
+        const exportedReportCount = uniqueReportIDs.filter((reportID) =>
+            isExported(getReportActionsFromSearchSnapshot(reportID, searchData, allReportActions), getReportFromSearchSnapshot(reportID, searchData, allReports)),
+        ).length;
         if (exportedReportCount > 0) {
             const result = await showConfirmModalAfterMoreMenuDismiss(showConfirmModal, {
                 title: translate('search.bulkActions.unapprove'),
