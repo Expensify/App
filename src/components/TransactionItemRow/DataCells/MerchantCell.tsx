@@ -32,12 +32,13 @@ function MerchantOrDescriptionCell({merchantOrDescription, shouldShowTooltip, sh
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const inputRef = useRef<ComponentRef<typeof RNTextInput> | null>(null);
+    const hasInitializedSelectionRef = useRef(false);
 
     const text = !isDescription ? merchantOrDescription : StringUtils.lineBreaksToSpaces(Parser.htmlToText(merchantOrDescription));
     const editableValue = isDescription ? Parser.htmlToMarkdown(merchantOrDescription) : merchantOrDescription;
 
-    // Normalize merchant values for save/equality checks (descriptions can keep whitespace)
-    const getNormalizedValue = (value: string) => (isDescription ? value : value.trim());
+    // Match the save action's cleanup so whitespace-only edits do not send updates.
+    const getNormalizedValue = (value: string) => (isDescription ? StringUtils.removeInvisibleCharacters(value) : value.trim());
 
     const {isEditing, localValue, setLocalValue, startEditing, save, cancelEditing} = useInlineEditState(
         canEdit,
@@ -61,8 +62,17 @@ function MerchantOrDescriptionCell({merchantOrDescription, shouldShowTooltip, sh
         inputRef.current = element as ComponentRef<typeof RNTextInput> | null;
     };
 
-    // Multiline TextInputs with autoFocus default cursor to the beginning; manually position it at the end on focus
-    const handleFocus = () => {
+    const openEditor = () => {
+        hasInitializedSelectionRef.current = false;
+        startEditing();
+    };
+
+    const initializeSelection = () => {
+        // HTML paste dispatches focus again; only opening the editor should move the caret to the end.
+        if (hasInitializedSelectionRef.current) {
+            return;
+        }
+        hasInitializedSelectionRef.current = true;
         requestAnimationFrame(() => {
             const input = inputRef.current;
             if (!input) {
@@ -85,7 +95,7 @@ function MerchantOrDescriptionCell({merchantOrDescription, shouldShowTooltip, sh
         <EditableCell
             canEdit={canEdit}
             isEditing={isEditing}
-            onStartEditing={startEditing}
+            onStartEditing={openEditor}
             editContentContainerStyle={isDescription && styles.mv2}
             editContent={
                 <TextInput
@@ -100,7 +110,7 @@ function MerchantOrDescriptionCell({merchantOrDescription, shouldShowTooltip, sh
                     onChangeText={handleChangeText}
                     onBlur={save}
                     onSubmitEditing={save}
-                    onFocus={handleFocus}
+                    onFocus={initializeSelection}
                     autoFocus
                     submitBehavior="blurAndSubmit"
                     // EditableCell is responsible for the cell's hover and focus styles (border, background).

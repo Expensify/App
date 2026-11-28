@@ -6,6 +6,8 @@ import MerchantOrDescriptionCell from '@components/TransactionItemRow/DataCells/
 
 import useKeyboardShortcut from '@hooks/useKeyboardShortcut';
 
+import {moveSelectionToEnd, scrollToBottom} from '@libs/InputUtils';
+
 import type {TextInputProps} from 'react-native';
 
 import React from 'react';
@@ -19,6 +21,7 @@ type MockNativeComponents = {
 jest.mock('@hooks/useLocalize', () => () => ({translate: (key: string) => key}));
 jest.mock('@hooks/useThemeStyles', () => () => ({}));
 jest.mock('@hooks/useKeyboardShortcut', () => jest.fn());
+jest.mock('@libs/InputUtils', () => ({moveSelectionToEnd: jest.fn(), scrollToBottom: jest.fn()}));
 jest.mock('@components/EditableCell', () => {
     const {TouchableOpacity} = jest.requireActual<MockNativeComponents>('react-native');
     return {
@@ -50,6 +53,93 @@ const markdown = 'Client dinner with *Acme Corp*\nAttendees: John, Sarah';
 const preview = 'Client dinner with Acme Corp Attendees: John, Sarah';
 
 describe('MerchantOrDescriptionCell', () => {
+    it('positions the caret only on the first focus of each editing session', () => {
+        // Given an editor with a native input ref and deferred focus positioning
+        const requestFrame = jest.spyOn(global, 'requestAnimationFrame').mockImplementation(() => 0);
+        jest.mocked(moveSelectionToEnd).mockClear();
+        jest.mocked(scrollToBottom).mockClear();
+        render(
+            <MerchantOrDescriptionCell
+                merchantOrDescription={description}
+                shouldShowTooltip={false}
+                isDescription
+                canEdit
+            />,
+            {createNodeMock: () => ({blur: jest.fn()})},
+        );
+
+        // When opening focus is followed by the synthetic focus that HTML paste dispatches
+        fireEvent.press(screen.getByText(preview));
+        const input = screen.getByLabelText('common.description');
+        fireEvent(input, 'focus');
+        fireEvent.changeText(input, `Pasted text\n${markdown}`);
+        fireEvent(input, 'focus');
+        expect(requestFrame).toHaveBeenCalledTimes(1);
+        act(() => requestFrame.mock.calls[0]?.[0](0));
+        fireEvent(input, 'focus');
+
+        // Then paste does not reposition the caret, but reopening initializes it again
+        expect(moveSelectionToEnd).toHaveBeenCalledTimes(1);
+        expect(scrollToBottom).toHaveBeenCalledTimes(1);
+        fireEvent(input, 'blur');
+        fireEvent.press(screen.getByText(preview));
+        fireEvent(screen.getByLabelText('common.description'), 'focus');
+        expect(requestFrame).toHaveBeenCalledTimes(2);
+        act(() => requestFrame.mock.calls[1]?.[0](0));
+        expect(moveSelectionToEnd).toHaveBeenCalledTimes(2);
+        expect(scrollToBottom).toHaveBeenCalledTimes(2);
+        requestFrame.mockRestore();
+    });
+
+    it.each([`${markdown}\n`, `  ${markdown}  `, markdown.replace('dinner', 'din\u200Bner')])(
+        'does not save a description changed only by removable whitespace or invisible characters: %j',
+        (value) => {
+            // Given a formatted multiline description
+            const onSave = jest.fn();
+            render(
+                <MerchantOrDescriptionCell
+                    merchantOrDescription={description}
+                    shouldShowTooltip={false}
+                    isDescription
+                    canEdit
+                    onSave={onSave}
+                />,
+            );
+
+            // When the draft only differs in characters removed by persistence cleanup
+            fireEvent.press(screen.getByText(preview));
+            fireEvent.changeText(screen.getByLabelText('common.description'), value);
+            fireEvent(screen.getByLabelText('common.description'), 'blur');
+
+            // Then no redundant update is sent
+            expect(onSave).not.toHaveBeenCalled();
+            expect(screen.getByText(preview)).toBeTruthy();
+        },
+    );
+
+    it('cleans a changed description without removing internal line breaks or Markdown', () => {
+        // Given a formatted multiline description
+        const onSave = jest.fn();
+        render(
+            <MerchantOrDescriptionCell
+                merchantOrDescription={description}
+                shouldShowTooltip={false}
+                isDescription
+                canEdit
+                onSave={onSave}
+            />,
+        );
+
+        // When a real edit includes surrounding whitespace and invisible characters
+        fireEvent.press(screen.getByText(preview));
+        fireEvent.changeText(screen.getByLabelText('common.description'), ` \u200B${markdown}!\n `);
+        fireEvent(screen.getByLabelText('common.description'), 'blur');
+
+        // Then saving uses the cleaned value and retains meaningful formatting
+        expect(onSave).toHaveBeenCalledTimes(1);
+        expect(onSave).toHaveBeenCalledWith(`${markdown}!`);
+    });
+
     it('edits and saves Markdown with line breaks while displaying plain text', () => {
         // Given a formatted, multiline description in a collapsed table cell
         const onSave = jest.fn();
