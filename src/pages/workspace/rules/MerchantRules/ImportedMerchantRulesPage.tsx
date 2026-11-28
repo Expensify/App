@@ -223,7 +223,7 @@ function parseSpreadsheetRules(
     const seenRuleKeys = new Set(
         getPolicyExpenseDefaultRules(existingRules, policy?.id)
             .filter(({rule}) => rule.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE)
-            .map(({rule}) => getExpenseDefaultFormValues(rule))
+            .map(({rule}) => getExpenseDefaultFormValues(rule, policy))
             .filter((formValues) => !!formValues)
             .map(getRuleContentKey),
     );

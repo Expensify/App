@@ -25,7 +25,7 @@ import type {ValueOf} from 'type-fest';
 
 import {rand64} from './NumberUtils';
 import Parser from './Parser';
-import {resolveCurrentTaxCode} from './PolicyUtils/tax';
+import {getMatchableTaxCodes, resolveCurrentTaxCode} from './PolicyUtils/tax';
 import {fromIndexMap, getRuleFilterLeaves, isExpenseDefaultRule, isRuleFilterComparison, isRuleFilterNode, toIndexMap} from './RuleUtils';
 
 /** The form shape the merchant rule editor round-trips a rule through. */
@@ -355,8 +355,11 @@ function getNonEmptyValues(values: string[] | undefined): string[] {
  *
  * The tree is left nested, so three conditions become `and(and(a, b), c)`. Each node only takes two children,
  * and nesting to the left keeps the order the form reads them back in.
+ *
+ * `policy` is what a tax rate condition is widened against. A caller that only asks whether the form matches on
+ * anything can leave it out.
  */
-function buildExpenseDefaultFilters(formValues: Partial<ExpenseDefaultFormValues>): RuleFilterNode | undefined {
+function buildExpenseDefaultFilters(formValues: Partial<ExpenseDefaultFormValues>, policy?: Policy): RuleFilterNode | undefined {
     const comparisons: RuleFilterComparison[] = [];
 
     const merchantToMatch = formValues.merchantToMatch?.trim();
@@ -381,7 +384,8 @@ function buildExpenseDefaultFilters(formValues: Partial<ExpenseDefaultFormValues
 
     const taxRatesToMatch = getNonEmptyValues(formValues.taxRatesToMatch);
     if (taxRatesToMatch.length > 0) {
-        comparisons.push({left: CONDITION.TAX_RATE, operator: EQUAL_TO, right: taxRatesToMatch});
+        const taxCodesToMatch = [...new Set(taxRatesToMatch.flatMap((taxRateKey) => getMatchableTaxCodes(policy, taxRateKey)))];
+        comparisons.push({left: CONDITION.TAX_RATE, operator: EQUAL_TO, right: taxCodesToMatch});
     }
 
     if (formValues.reimbursableToMatch !== undefined) {
@@ -546,11 +550,7 @@ function buildExpenseDefaultActions(formValues: Partial<ExpenseDefaultFormValues
  * Returns undefined when the form has nothing to match on or nothing to set, which the API rejects.
  */
 function buildExpenseDefaultRule(formValues: Partial<ExpenseDefaultFormValues>, policy: Policy | undefined, existingTriggers?: Rule['triggers']): BuiltExpenseDefaultRule | undefined {
-    // A rate is keyed by its code, so changing the code leaves a rule saved earlier matching on a key no rate
-    // answers to any more. Saving the rule moves it onto the key the rate has now.
-    const taxRatesToMatch = formValues.taxRatesToMatch?.map((taxRateKey) => resolveCurrentTaxCode(policy, taxRateKey));
-
-    const filters = buildExpenseDefaultFilters(taxRatesToMatch ? {...formValues, taxRatesToMatch} : formValues);
+    const filters = buildExpenseDefaultFilters(formValues, policy);
     const actions = buildExpenseDefaultActions(formValues, policy);
 
     if (!filters || Object.keys(actions).length === 0) {
@@ -619,7 +619,7 @@ type EditableConditions = Pick<
  *
  * Returns undefined when the form can't represent the leaf, which makes the whole rule read-only.
  */
-function getConditionFromLeaf(leaf: RuleFilterComparison): EditableConditions | undefined {
+function getConditionFromLeaf(leaf: RuleFilterComparison, policy: Policy | undefined): EditableConditions | undefined {
     // The backend ORs a list of values together, and stores a single value unwrapped.
     const values: string[] = [];
     for (const value of [leaf.right].flat()) {
@@ -688,7 +688,9 @@ function getConditionFromLeaf(leaf: RuleFilterComparison): EditableConditions | 
     }
 
     if (leaf.left === CONDITION.TAX_RATE) {
-        return {taxRatesToMatch: values};
+        // A rule matches on every code its rate has answered to, which is one condition the editor shows as one
+        // rate rather than as a row per code.
+        return {taxRatesToMatch: [...new Set(values.map((value) => resolveCurrentTaxCode(policy, value)))]};
     }
 
     if (leaf.left === CONDITION.SUBMITTER) {
@@ -711,14 +713,14 @@ function getConditionFromLeaf(leaf: RuleFilterComparison): EditableConditions | 
 }
 
 /** The conditions the editor can show for a rule, or undefined when its filter tree can't be represented. */
-function getEditableConditions(filters: RuleFilterNode | undefined): EditableConditions | undefined {
+function getEditableConditions(filters: RuleFilterNode | undefined, policy: Policy | undefined): EditableConditions | undefined {
     // Rules arrive from the server, so a node can be malformed even though the type says otherwise.
     if (!filters || !isRuleFilterNode(filters)) {
         return undefined;
     }
 
     if (isRuleFilterComparison(filters)) {
-        return getConditionFromLeaf(filters);
+        return getConditionFromLeaf(filters, policy);
     }
 
     // The form lists conditions that all have to match, so only an `and` tree round-trips.
@@ -726,8 +728,8 @@ function getEditableConditions(filters: RuleFilterNode | undefined): EditableCon
         return undefined;
     }
 
-    const left = getEditableConditions(filters.left);
-    const right = getEditableConditions(filters.right);
+    const left = getEditableConditions(filters.left, policy);
+    const right = getEditableConditions(filters.right, policy);
     if (!left || !right) {
         return undefined;
     }
@@ -748,13 +750,13 @@ function getEditableConditions(filters: RuleFilterNode | undefined): EditableCon
  * Callers MUST treat undefined as "show this rule read-only": rendering a partial form and saving it back
  * would silently drop everything the form couldn't represent.
  */
-function getExpenseDefaultFormValues(rule: Rule | ExpenseDefaultRule | undefined): ExpenseDefaultFormValues | undefined {
+function getExpenseDefaultFormValues(rule: Rule | ExpenseDefaultRule | undefined, policy?: Policy): ExpenseDefaultFormValues | undefined {
     // Every trigger has to be one the editor knows about, otherwise saving the form would drop the rest.
     if (!rule || !getEditableTriggers(rule.triggers)) {
         return undefined;
     }
 
-    const conditions = getEditableConditions(rule.filters);
+    const conditions = getEditableConditions(rule.filters, policy);
     if (!conditions) {
         return undefined;
     }

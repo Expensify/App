@@ -243,13 +243,16 @@ function ExpenseDefaultRulePageBase({
 
         // An undefined result means the rule uses parts of the format this form can't show. Saving it back would
         // drop them, so the editor stays empty and the rules list keeps such rules read-only.
-        const formValues = getExpenseDefaultFormValues(existingRule);
+        const formValues = getExpenseDefaultFormValues(existingRule, policy);
         if (!formValues) {
             return;
         }
         // A rule saved before cards could be matched on, or saved from elsewhere, can carry an amount default it
         // will never apply. The editor has no row for it, so the draft drops it rather than saving it back unseen.
         setDraftMerchantRule(formValues.cardsToMatch?.length ? {...formValues, amount: ''} : formValues);
+        // `policy` only names the rule's tax rate while it is read. Seeding again every time the policy is written
+        // to would overwrite whatever the admin has typed since.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [isEditing, existingRule, initialCategoryName, initialCategoryToMatch]);
 
     // Clear the form on unmount
@@ -390,7 +393,7 @@ function ExpenseDefaultRulePageBase({
             }
 
             // A rule this form can't represent can't be a duplicate of what this form is about to save.
-            const existingFormValues = getExpenseDefaultFormValues(rule);
+            const existingFormValues = getExpenseDefaultFormValues(rule, policy);
             if (!existingFormValues) {
                 return false;
             }
