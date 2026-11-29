@@ -25792,7 +25792,7 @@ describe('ReportUtils', () => {
             };
 
             mockedPolicyUtils.isPaidGroupPolicy.mockReturnValueOnce(true);
-            expect(canEditReportTitle(report, testPolicy, currentUserAccountID, undefined, undefined, undefined)).toBe(true);
+            expect(canEditReportTitle(report, testPolicy, currentUserAccountID, undefined, undefined, undefined, undefined)).toBe(true);
         });
 
         it('returns false when title field is disabled', () => {
@@ -25808,7 +25808,7 @@ describe('ReportUtils', () => {
                 managerID: 999,
             };
 
-            expect(canEditReportTitle(report, testPolicy, currentUserAccountID, undefined, undefined, undefined)).toBe(false);
+            expect(canEditReportTitle(report, testPolicy, currentUserAccountID, undefined, undefined, undefined, undefined)).toBe(false);
         });
 
         it('returns false for non-expense reports', () => {
@@ -25821,7 +25821,7 @@ describe('ReportUtils', () => {
                 managerID: 999,
             };
 
-            expect(canEditReportTitle(report, testPolicy, currentUserAccountID, undefined, undefined, undefined)).toBe(false);
+            expect(canEditReportTitle(report, testPolicy, currentUserAccountID, undefined, undefined, undefined, undefined)).toBe(false);
         });
 
         it('returns false when policy is not a paid group policy', () => {
@@ -25835,7 +25835,7 @@ describe('ReportUtils', () => {
 
             expect(testPolicy.type).toBe(CONST.POLICY.TYPE.PERSONAL);
             mockedPolicyUtils.isPaidGroupPolicy.mockReturnValueOnce(false);
-            expect(canEditReportTitle(report, testPolicy, currentUserAccountID, undefined, undefined, undefined)).toBe(false);
+            expect(canEditReportTitle(report, testPolicy, currentUserAccountID, undefined, undefined, undefined, undefined)).toBe(false);
         });
 
         it('returns false when user is not admin, owner, approver, or report owner', () => {
@@ -25847,7 +25847,7 @@ describe('ReportUtils', () => {
                 managerID: 999,
             };
 
-            expect(canEditReportTitle(report, testPolicy, currentUserAccountID, undefined, undefined, undefined)).toBe(false);
+            expect(canEditReportTitle(report, testPolicy, currentUserAccountID, undefined, undefined, undefined, undefined)).toBe(false);
         });
 
         it('returns true when policy has custom fields but no title field (uses fallback)', () => {
@@ -25878,7 +25878,7 @@ describe('ReportUtils', () => {
             };
 
             mockedPolicyUtils.isPaidGroupPolicy.mockReturnValueOnce(true);
-            expect(canEditReportTitle(report, testPolicy, currentUserAccountID, undefined, undefined, undefined)).toBe(true);
+            expect(canEditReportTitle(report, testPolicy, currentUserAccountID, undefined, undefined, undefined, undefined)).toBe(true);
         });
 
         it('returns true when policy has empty fieldList (uses fallback)', () => {
@@ -25894,7 +25894,7 @@ describe('ReportUtils', () => {
             };
 
             mockedPolicyUtils.isPaidGroupPolicy.mockReturnValueOnce(true);
-            expect(canEditReportTitle(report, testPolicy, currentUserAccountID, undefined, undefined, undefined)).toBe(true);
+            expect(canEditReportTitle(report, testPolicy, currentUserAccountID, undefined, undefined, undefined, undefined)).toBe(true);
         });
     });
 
@@ -25979,11 +25979,11 @@ describe('ReportUtils', () => {
 
             // When the login that submits to that same approver arrives, the report is still awaiting its first level,
             // so the submitter is not locked out of the field
-            expect(isReportFieldDisabled(report, textField, threadingPolicy, undefined, THREADING_SUBMITTER_TO_MANAGER, THREADING_MANAGER_LOGIN)).toBe(false);
+            expect(isReportFieldDisabled(report, textField, threadingPolicy, undefined, THREADING_SUBMITTER_TO_MANAGER, THREADING_MANAGER_LOGIN, undefined)).toBe(false);
 
             // Then a login that submits somewhere else flips the answer, which proves the login is read
             // rather than resolved from the personal details store inside the call
-            expect(isReportFieldDisabled(report, textField, threadingPolicy, undefined, THREADING_SUBMITTER_ELSEWHERE, THREADING_MANAGER_LOGIN)).toBe(true);
+            expect(isReportFieldDisabled(report, textField, threadingPolicy, undefined, THREADING_SUBMITTER_ELSEWHERE, THREADING_MANAGER_LOGIN, undefined)).toBe(true);
         });
 
         it('should decide canModifyHoldStatus from the reportOwnerLogin the caller passes', () => {
@@ -26007,10 +26007,14 @@ describe('ReportUtils', () => {
             const report = buildSubmittedReport();
 
             // When the owner is the current user, the admin-owner-approver check passes and only the login decides
-            expect(isReportFieldDisabledForUser(report, textField, threadingPolicy, currentUserAccountID, undefined, THREADING_SUBMITTER_TO_MANAGER, THREADING_MANAGER_LOGIN)).toBe(false);
+            expect(
+                isReportFieldDisabledForUser(report, textField, threadingPolicy, currentUserAccountID, undefined, THREADING_SUBMITTER_TO_MANAGER, THREADING_MANAGER_LOGIN, undefined),
+            ).toBe(false);
 
             // Then the same call with a login that submits elsewhere is disabled, so the forwarder is not dropping it
-            expect(isReportFieldDisabledForUser(report, textField, threadingPolicy, currentUserAccountID, undefined, THREADING_SUBMITTER_ELSEWHERE, THREADING_MANAGER_LOGIN)).toBe(true);
+            expect(isReportFieldDisabledForUser(report, textField, threadingPolicy, currentUserAccountID, undefined, THREADING_SUBMITTER_ELSEWHERE, THREADING_MANAGER_LOGIN, undefined)).toBe(
+                true,
+            );
         });
 
         it('should carry the reportManagerLogin through isReportFieldDisabledForUser', () => {
@@ -26018,12 +26022,14 @@ describe('ReportUtils', () => {
             const report = buildSubmittedReport();
 
             // When the manager login is the approver the owner submits to, the field is editable
-            expect(isReportFieldDisabledForUser(report, textField, threadingPolicy, currentUserAccountID, undefined, THREADING_SUBMITTER_TO_MANAGER, THREADING_MANAGER_LOGIN)).toBe(false);
+            expect(
+                isReportFieldDisabledForUser(report, textField, threadingPolicy, currentUserAccountID, undefined, THREADING_SUBMITTER_TO_MANAGER, THREADING_MANAGER_LOGIN, undefined),
+            ).toBe(false);
 
             // Then a manager login for another approver disables it, so the forwarder is not dropping the parameter
-            expect(isReportFieldDisabledForUser(report, textField, threadingPolicy, currentUserAccountID, undefined, THREADING_SUBMITTER_TO_MANAGER, THREADING_OTHER_APPROVER_LOGIN)).toBe(
-                true,
-            );
+            expect(
+                isReportFieldDisabledForUser(report, textField, threadingPolicy, currentUserAccountID, undefined, THREADING_SUBMITTER_TO_MANAGER, THREADING_OTHER_APPROVER_LOGIN, undefined),
+            ).toBe(true);
         });
 
         it('should carry the reportManagerLogin through canEditReportTitle', () => {
@@ -26037,10 +26043,12 @@ describe('ReportUtils', () => {
             };
 
             // When the manager login is the approver the owner submits to, the submitter can still edit the title
-            expect(canEditReportTitle(report, policyWithEditableTitle, currentUserAccountID, undefined, THREADING_SUBMITTER_TO_MANAGER, THREADING_MANAGER_LOGIN)).toBe(true);
+            expect(canEditReportTitle(report, policyWithEditableTitle, currentUserAccountID, undefined, THREADING_SUBMITTER_TO_MANAGER, THREADING_MANAGER_LOGIN, undefined)).toBe(true);
 
             // Then a manager login for another approver means the report was forwarded, so the title is locked
-            expect(canEditReportTitle(report, policyWithEditableTitle, currentUserAccountID, undefined, THREADING_SUBMITTER_TO_MANAGER, THREADING_OTHER_APPROVER_LOGIN)).toBe(false);
+            expect(canEditReportTitle(report, policyWithEditableTitle, currentUserAccountID, undefined, THREADING_SUBMITTER_TO_MANAGER, THREADING_OTHER_APPROVER_LOGIN, undefined)).toBe(
+                false,
+            );
         });
 
         it('should carry the reportManagerLogin through hasVisibleReportFieldViolations', () => {
@@ -26055,14 +26063,92 @@ describe('ReportUtils', () => {
             };
 
             // When the manager login is the approver the owner submits to, the field is editable, so its violation shows
-            expect(hasVisibleReportFieldViolations(report, policyWithEmptyField, currentUserAccountID, undefined, THREADING_SUBMITTER_TO_MANAGER, THREADING_MANAGER_LOGIN, undefined)).toBe(
-                true,
-            );
+            expect(
+                hasVisibleReportFieldViolations(report, policyWithEmptyField, currentUserAccountID, undefined, THREADING_SUBMITTER_TO_MANAGER, THREADING_MANAGER_LOGIN, undefined, undefined),
+            ).toBe(true);
 
             // Then a manager login for another approver disables the field, which hides its violation
             expect(
-                hasVisibleReportFieldViolations(report, policyWithEmptyField, currentUserAccountID, undefined, THREADING_SUBMITTER_TO_MANAGER, THREADING_OTHER_APPROVER_LOGIN, undefined),
+                hasVisibleReportFieldViolations(
+                    report,
+                    policyWithEmptyField,
+                    currentUserAccountID,
+                    undefined,
+                    THREADING_SUBMITTER_TO_MANAGER,
+                    THREADING_OTHER_APPROVER_LOGIN,
+                    undefined,
+                    undefined,
+                ),
             ).toBe(false);
+        });
+
+        describe('reportActions threading', () => {
+            const submittedAction: ReportAction = {...createRandomReportAction(608), actionName: CONST.REPORT.ACTIONS.TYPE.SUBMITTED, created: '2026-04-21 17:00:00'};
+            const forwardedAction: ReportAction = {...createRandomReportAction(609), actionName: CONST.REPORT.ACTIONS.TYPE.FORWARDED, created: '2026-04-21 17:10:00'};
+
+            afterEach(async () => {
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${buildSubmittedReport().reportID}`, null);
+                return waitForBatchedUpdates();
+            });
+
+            it('should decide isReportFieldDisabled from the reportActions the caller passes rather than the Onyx cache', async () => {
+                // Given a report the owner submitted to the approver holding it, so only a forward since that submit locks the field,
+                // and an Onyx cache that already holds such a forward
+                const report = buildSubmittedReport();
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.reportID}`, {
+                    [submittedAction.reportActionID]: submittedAction,
+                    [forwardedAction.reportActionID]: forwardedAction,
+                });
+                await waitForBatchedUpdates();
+
+                // When the caller passes only the submit
+                const isDisabledWithSubmitOnly = isReportFieldDisabled(report, textField, threadingPolicy, undefined, THREADING_SUBMITTER_TO_MANAGER, THREADING_MANAGER_LOGIN, [
+                    submittedAction,
+                ]);
+
+                // Then the field stays editable, which proves the forward in the cache is not read
+                expect(isDisabledWithSubmitOnly).toBe(false);
+                expect(
+                    isReportFieldDisabled(report, textField, threadingPolicy, undefined, THREADING_SUBMITTER_TO_MANAGER, THREADING_MANAGER_LOGIN, [submittedAction, forwardedAction]),
+                ).toBe(true);
+            });
+
+            it('should carry the reportActions through every forwarder of isReportFieldDisabled', () => {
+                // Given the same report on a policy with an editable title and an empty text field, and an empty Onyx cache so only the
+                // passed actions can show a forward. hasVisibleReportFieldViolations reaches isReportFieldDisabled through isReportFieldDisabledForUser.
+                const report = buildSubmittedReport();
+                const policyWithFields: Policy = {
+                    ...threadingPolicy,
+                    areReportFieldsEnabled: true,
+                    fieldList: {
+                        [CONST.POLICY.FIELDS.FIELD_LIST_TITLE]: {...textField, fieldID: CONST.REPORT_FIELD_TITLE_FIELD_ID},
+                        [`expensify_${textField.fieldID}`]: textField,
+                    },
+                };
+                const canEditTitleFor = (reportActions: ReportAction[]) =>
+                    canEditReportTitle(report, policyWithFields, currentUserAccountID, undefined, THREADING_SUBMITTER_TO_MANAGER, THREADING_MANAGER_LOGIN, reportActions);
+                const hasFieldViolationsFor = (reportActions: ReportAction[]) =>
+                    hasVisibleReportFieldViolations(
+                        report,
+                        policyWithFields,
+                        currentUserAccountID,
+                        undefined,
+                        THREADING_SUBMITTER_TO_MANAGER,
+                        THREADING_MANAGER_LOGIN,
+                        undefined,
+                        reportActions,
+                    );
+
+                // When the passed actions hold only the submit
+                // Then the submitter can edit the title and sees the empty field's violation
+                expect(canEditTitleFor([submittedAction])).toBe(true);
+                expect(hasFieldViolationsFor([submittedAction])).toBe(true);
+
+                // When a forward follows that submit
+                // Then the title locks and the violation hides, because both forwarders hand the actions down
+                expect(canEditTitleFor([submittedAction, forwardedAction])).toBe(false);
+                expect(hasFieldViolationsFor([submittedAction, forwardedAction])).toBe(false);
+            });
         });
     });
 
@@ -28965,7 +29051,7 @@ describe('ReportUtils', () => {
         it('should return false when policy does not have areReportFieldsEnabled enabled', () => {
             const policyWithFieldsDisabled = {...basePolicy, areReportFieldsEnabled: false};
 
-            expect(hasVisibleReportFieldViolations(expenseReport, policyWithFieldsDisabled, currentUserAccountID, undefined, undefined, undefined, undefined)).toBe(false);
+            expect(hasVisibleReportFieldViolations(expenseReport, policyWithFieldsDisabled, currentUserAccountID, undefined, undefined, undefined, undefined, undefined)).toBe(false);
         });
 
         it('should return false when the report is not an expense report or invoice report', () => {
@@ -28975,7 +29061,7 @@ describe('ReportUtils', () => {
                 policyID,
             };
 
-            expect(hasVisibleReportFieldViolations(chatReport, basePolicy, currentUserAccountID, undefined, undefined, undefined, undefined)).toBe(false);
+            expect(hasVisibleReportFieldViolations(chatReport, basePolicy, currentUserAccountID, undefined, undefined, undefined, undefined, undefined)).toBe(false);
         });
 
         it('should return true when expense report has a required field with no value', async () => {
@@ -28993,7 +29079,7 @@ describe('ReportUtils', () => {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, policyWithEmptyField);
             await waitForBatchedUpdates();
 
-            expect(hasVisibleReportFieldViolations(expenseReport, policyWithEmptyField, currentUserAccountID, undefined, undefined, undefined, undefined)).toBe(true);
+            expect(hasVisibleReportFieldViolations(expenseReport, policyWithEmptyField, currentUserAccountID, undefined, undefined, undefined, undefined, undefined)).toBe(true);
         });
 
         it('should return false when an unpaid invoice report has an empty field', async () => {
@@ -29026,7 +29112,9 @@ describe('ReportUtils', () => {
             await waitForBatchedUpdates();
 
             // Then no report-field warning is shown for the empty invoice field
-            expect(hasVisibleReportFieldViolations(unpaidInvoiceReport, policyWithEmptyInvoiceField, currentUserAccountID, undefined, undefined, undefined, undefined)).toBe(false);
+            expect(hasVisibleReportFieldViolations(unpaidInvoiceReport, policyWithEmptyInvoiceField, currentUserAccountID, undefined, undefined, undefined, undefined, undefined)).toBe(
+                false,
+            );
         });
 
         it('should return false when a paid invoice report has a required field with no value', async () => {
@@ -29056,7 +29144,7 @@ describe('ReportUtils', () => {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, policyWithEmptyInvoiceField);
             await waitForBatchedUpdates();
 
-            expect(hasVisibleReportFieldViolations(paidInvoiceReport, policyWithEmptyInvoiceField, currentUserAccountID, undefined, undefined, undefined, undefined)).toBe(false);
+            expect(hasVisibleReportFieldViolations(paidInvoiceReport, policyWithEmptyInvoiceField, currentUserAccountID, undefined, undefined, undefined, undefined, undefined)).toBe(false);
         });
 
         it('should return false when an unpaid invoice report required field has value in reportNameValuePairs', () => {
@@ -29090,9 +29178,9 @@ describe('ReportUtils', () => {
                 },
             };
 
-            expect(hasVisibleReportFieldViolations(unpaidInvoiceReport, policyWithEmptyInvoiceField, currentUserAccountID, undefined, undefined, undefined, reportNameValuePairs)).toBe(
-                false,
-            );
+            expect(
+                hasVisibleReportFieldViolations(unpaidInvoiceReport, policyWithEmptyInvoiceField, currentUserAccountID, undefined, undefined, undefined, reportNameValuePairs, undefined),
+            ).toBe(false);
         });
     });
 

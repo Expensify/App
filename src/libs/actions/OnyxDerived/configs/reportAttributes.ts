@@ -732,6 +732,7 @@ export default createOnyxDerivedValueConfig({
                     getLoginByAccountID(report.ownerAccountID, personalDetails),
                     getLoginByAccountID(report.managerID, personalDetails),
                     reportNameValuePair,
+                    reportActionsList,
                 );
 
                 let brickRoadStatus;
