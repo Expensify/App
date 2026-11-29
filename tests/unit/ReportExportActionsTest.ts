@@ -5,6 +5,7 @@ import * as API from '@libs/API';
 import {WRITE_COMMANDS} from '@libs/API/types';
 import fileDownload from '@libs/fileDownload';
 import {translate} from '@libs/Localize';
+import * as NetworkState from '@libs/NetworkState';
 
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
@@ -26,10 +27,32 @@ jest.mock('@libs/Network/enhanceParameters', () => ({
 }));
 
 const mockFileDownload = jest.mocked(fileDownload);
+let writeSpy: jest.SpiedFunction<typeof API.write>;
 
 describe('reExportFailedReports', () => {
+    beforeEach(() => {
+        writeSpy = jest.spyOn(API, 'write').mockResolvedValue(undefined);
+    });
+
     afterEach(() => {
         jest.restoreAllMocks();
+    });
+
+    it('timestamps every optimistic retry on the server clock', () => {
+        // Given a batch of failed reports and a server time earlier than the device clock
+        const reportIDs = [REPORT_ID, 'report2'];
+        const serverTime = '2026-11-29 08:00:00.000';
+        jest.spyOn(NetworkState, 'getServerAnchoredDBTime').mockReturnValue(serverTime);
+
+        // When the admin retries the batch
+        reExportFailedReports(reportIDs, CONST.POLICY.CONNECTIONS.NAME.NETSUITE, 'admins-room', 'export-failure');
+
+        // Then each start is comparable to the server outcome for its report
+        const updates = writeSpy.mock.calls.at(0)?.[2]?.optimisticData;
+        for (const reportID of reportIDs) {
+            const actions: unknown = updates?.find(({key}) => key === `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`)?.value;
+            expect(Object.values(actions && typeof actions === 'object' ? actions : {})).toEqual([expect.objectContaining({created: serverTime})]);
+        }
     });
 
     it('puts failure feedback on the workspace alert and only rolls back pending state on the expense reports', () => {
@@ -39,13 +62,12 @@ describe('reExportFailedReports', () => {
         const reportActionID = 'export-failure';
         const retryStateKey = `${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${adminsRoomReportID}`;
         const connectionName = CONST.POLICY.CONNECTIONS.NAME.NETSUITE;
-        const write = jest.spyOn(API, 'write').mockResolvedValue(undefined);
 
         // When the admin retries the export from the workspace alert
         reExportFailedReports(reportIDs, connectionName, adminsRoomReportID, reportActionID);
 
         // Then the whole batch is sent, retrying clears an earlier error, and only the workspace alert gets a new error on rejection
-        const [command, params, updates] = write.mock.calls.at(0) ?? [];
+        const [command, params, updates] = writeSpy.mock.calls.at(0) ?? [];
         expect(command).toBe(WRITE_COMMANDS.REPORT_EXPORT);
         expect(params).toMatchObject({reportIDList: reportIDs, connectionName, type: 'MANUAL'});
         expect(updates?.optimisticData).toContainEqual({

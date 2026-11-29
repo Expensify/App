@@ -7353,8 +7353,9 @@ function reExportFailedReports(reportIDs: string[], connectionName: ConnectionNa
         },
     ];
 
+    const exportStartedAt = getServerAnchoredDBTime();
     for (const reportID of reportIDs) {
-        const action = buildOptimisticExportIntegrationAction(connectionName);
+        const action = {...buildOptimisticExportIntegrationAction(connectionName), created: exportStartedAt};
         const optimisticReportActionID = action.reportActionID;
         optimisticReportActions[reportID] = optimisticReportActionID;
 
