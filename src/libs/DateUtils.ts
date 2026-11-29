@@ -212,6 +212,23 @@ const fallbackToSupportedTimezone = memoize((timezoneInput: SelectedTimezone): S
 });
 
 /**
+ * Returns a timezone the platform supports, or UTC when none is given or the platform doesn't know it under any name
+ */
+function getSupportedTimezoneOrUTC(timeZone: SelectedTimezone | undefined): SelectedTimezone {
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
+    return ((timeZone ? fallbackToSupportedTimezone(timeZone) : undefined) ?? 'UTC') as SelectedTimezone;
+}
+
+/**
+ * Returns the current date in the given timezone, or the device's current date when none is given or the platform doesn't know it.
+ * Other users' timezones can be any text, so this never throws.
+ */
+function getCurrentDateInTimezone(timeZone: SelectedTimezone | undefined): Date {
+    const supportedTimezone = timeZone ? fallbackToSupportedTimezone(timeZone) : undefined;
+    return supportedTimezone ? toZonedTime(new Date(), supportedTimezone) : new Date();
+}
+
+/**
  * Formats an ISO-formatted datetime string to local date and time string
  *
  * e.g.
@@ -221,7 +238,8 @@ const fallbackToSupportedTimezone = memoize((timezoneInput: SelectedTimezone): S
  */
 function datetimeToCalendarTime(locale: Locale | undefined, datetime: string, currentSelectedTimezone: SelectedTimezone, includeTimeZone = false, isLowercase = false): string {
     // A timezone the platform doesn't know under any name has no offset to apply, so the time is shown in UTC
-    const date = getLocalDateFromDatetime(locale, fallbackToSupportedTimezone(currentSelectedTimezone) ?? 'UTC', datetime);
+    const supportedTimezone = getSupportedTimezoneOrUTC(currentSelectedTimezone);
+    const date = getLocalDateFromDatetime(locale, supportedTimezone, datetime);
     const dateFnsLocale = IntlStore.getDateFnsLocale(locale);
     const tz = includeTimeZone ? ' [UTC]Z' : '';
     let todayAt = translateLocalize(locale, 'common.todayAt');
@@ -239,13 +257,13 @@ function datetimeToCalendarTime(locale: Locale | undefined, datetime: string, cu
         yesterdayAt = yesterdayAt.toLowerCase();
     }
 
-    if (isToday(date, currentSelectedTimezone)) {
+    if (isToday(date, supportedTimezone)) {
         return `${todayAt} ${format(date, CONST.DATE.LOCAL_TIME_FORMAT, {locale: dateFnsLocale})}${tz}`;
     }
-    if (isTomorrow(date, currentSelectedTimezone)) {
+    if (isTomorrow(date, supportedTimezone)) {
         return `${tomorrowAt} ${format(date, CONST.DATE.LOCAL_TIME_FORMAT, {locale: dateFnsLocale})}${tz}`;
     }
-    if (isYesterday(date, currentSelectedTimezone)) {
+    if (isYesterday(date, supportedTimezone)) {
         return `${yesterdayAt} ${format(date, CONST.DATE.LOCAL_TIME_FORMAT, {locale: dateFnsLocale})}${tz}`;
     }
     if (date >= startOfCurrentWeek && date <= endOfCurrentWeek) {
@@ -1447,7 +1465,7 @@ function formatDBTimeWithoutMilliseconds(timestamp: number): string {
 const normalizeDateToStartOfDay = (fromDate: string, timeZone: SelectedTimezone | undefined): string => {
     const localDate = parse(fromDate, CONST.DATE.FNS_FORMAT_STRING, new Date());
     const midnightLocal = startOfDay(localDate);
-    return formatDBTimeWithoutMilliseconds(fromZonedTime(midnightLocal, timeZone ?? 'UTC').valueOf());
+    return formatDBTimeWithoutMilliseconds(fromZonedTime(midnightLocal, getSupportedTimezoneOrUTC(timeZone)).valueOf());
 };
 
 /**
@@ -1456,7 +1474,7 @@ const normalizeDateToStartOfDay = (fromDate: string, timeZone: SelectedTimezone 
 const normalizeDateToEndOfDay = (thruDate: string, timeZone: SelectedTimezone | undefined): string => {
     const localDate = parse(thruDate, CONST.DATE.FNS_FORMAT_STRING, new Date());
     const endOfDayLocal = endOfDay(localDate);
-    return formatDBTimeWithoutMilliseconds(fromZonedTime(endOfDayLocal, timeZone ?? 'UTC').valueOf());
+    return formatDBTimeWithoutMilliseconds(fromZonedTime(endOfDayLocal, getSupportedTimezoneOrUTC(timeZone)).valueOf());
 };
 
 /**
@@ -1646,6 +1664,7 @@ const DateUtils = {
     datetimeToCalendarTime,
     startCurrentDateUpdater,
     getLocalDateFromDatetime,
+    getCurrentDateInTimezone,
     getCurrentTimezone,
     canUpdateTimezone,
     setTimezoneUpdated,

@@ -174,6 +174,31 @@ describe('DateUtils', () => {
         expect(localDate.getTime()).not.toBeNaN();
     });
 
+    it.each(['constructor', '__proto__', 'toString', 'Not/AZone'])('getCurrentDateInTimezone should fall back to the current date for the timezone %p instead of throwing', (unknownTimezone) => {
+        // Given a card assignee's timezone that the platform doesn't know
+        // When an admin opens a card page that reads the assignee's current date
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
+        const currentDate = DateUtils.getCurrentDateInTimezone(unknownTimezone as SelectedTimezone);
+
+        // Then a valid date is returned instead of a TypeError crashing the page
+        expect(currentDate.getTime()).not.toBeNaN();
+    });
+
+    it('getCurrentDateInTimezone should return the device date when no timezone is given', () => {
+        const before = Date.now();
+        const currentDate = DateUtils.getCurrentDateInTimezone(undefined);
+        expect(currentDate.getTime()).toBeGreaterThanOrEqual(before);
+        expect(currentDate.getTime()).toBeLessThanOrEqual(Date.now());
+    });
+
+    it.each(['constructor', '__proto__', 'toString'])('datetimeToCalendarTime should not throw for the timezone %p', (objectKeyTimezone) => {
+        // Given the current user's timezone matches a property every object has
+        // When a message's time is shown
+        // Then it falls back to UTC instead of throwing from the today/tomorrow/yesterday checks
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
+        expect(() => DateUtils.datetimeToCalendarTime(LOCALE, DateUtils.getDBTime(), objectKeyTimezone as SelectedTimezone)).not.toThrow();
+    });
+
     it('should return the date in calendar time when calling datetimeToCalendarTime', () => {
         const today = setMinutes(setHours(new Date(), 14), 32).toString();
         // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
@@ -1077,6 +1102,13 @@ describe('DateUtils', () => {
             const result = DateUtils.normalizeDateToStartOfDay('2024-01-15', americaNewYork);
             expect(result).toBe('2024-01-15 05:00:00');
         });
+
+        it.each(['constructor', '__proto__', 'Not/AZone'])('should fall back to UTC for the timezone %p instead of throwing', (unknownTimezone) => {
+            // Given a card assignee's timezone that the platform doesn't know, the admin's save still goes through as UTC
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
+            const result = DateUtils.normalizeDateToStartOfDay('2024-01-15', unknownTimezone as SelectedTimezone);
+            expect(result).toBe('2024-01-15 00:00:00');
+        });
     });
 
     describe('normalizeDateToEndOfDay', () => {
@@ -1109,6 +1141,13 @@ describe('DateUtils', () => {
             const americaNewYork = 'America/New_York' as SelectedTimezone;
             const result = DateUtils.normalizeDateToEndOfDay('2024-01-15', americaNewYork);
             expect(result).toBe('2024-01-16 04:59:59');
+        });
+
+        it.each(['constructor', '__proto__', 'Not/AZone'])('should fall back to UTC for the timezone %p instead of throwing', (unknownTimezone) => {
+            // Given a card assignee's timezone that the platform doesn't know, the admin's save still goes through as UTC
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
+            const result = DateUtils.normalizeDateToEndOfDay('2024-01-15', unknownTimezone as SelectedTimezone);
+            expect(result).toBe('2024-01-15 23:59:59');
         });
     });
 
