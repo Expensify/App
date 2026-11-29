@@ -8946,6 +8946,64 @@ ${reportName}`,
                 preventPayoutNonReimbursableReportsSubtitle: '不允许管理员将不予报销的报表标记为已支付。',
             },
             agentsPromoBanner: {title: '找不到需要的规则？添加代理人', subtitle: '添加复杂规则，并通过自定义代理减少人工审批。', cta: '试用一下'},
+            quickbooksOnlineRulesImport: {
+                title: '导入 QuickBooks Online 规则',
+                instructionsTitle: '从 QuickBooks Online 导出您的规则',
+                instructionsSteps: '<ol><li>在 QuickBooks Online 中，前往“会计”＞“规则”。</li><li>选择“新建规则”旁边的箭头，然后选择“导出规则”。</li><li>保存文件，然后在此上传。</li></ol>',
+                bankAccountNote: '针对一个银行账户创建的 QuickBooks Online 规则，将应用于此工作区中的每一笔报销。',
+                invalidFile: '此文件不是 QuickBooks Online 规则导出文件。请从 QuickBooks Online 导出规则，然后上传该文件。',
+                rulesFound: ({count}: {count: number}) => ({
+                    one: '我们在你的文件中找到 1 条规则。',
+                    other: `我们在您的文件中找到了 ${count} 条规则。`,
+                }),
+                rulesToImport: ({count}: {count: number}) => ({
+                    one: '将导入 1 条规则',
+                    other: `将导入 ${count} 条规则`,
+                }),
+                rulesNotImportable: ({count}: {count: number}) => ({
+                    one: '无法导入 1 条规则',
+                    other: `无法导入 ${count} 条规则`,
+                }),
+                fieldMappingTitle: '字段映射方式',
+                payee: '收款方',
+                memo: '备注',
+                class: '类别',
+                customer: '客户',
+                location: '位置',
+                tagListTag: ({tagListName}: {tagListName: string}) => `${tagListName} 标签`,
+                rulesImported: ({count}: {count: number}) => ({
+                    one: '已导入 1 条规则。',
+                    other: `已导入 ${count} 条规则。`,
+                }),
+                rulesSkipped: ({count}: {count: number}) => ({
+                    one: '已跳过 1 条规则。Expensify 规则不支持其条件或操作。',
+                    other: `已跳过 ${count} 条规则。Expensify 规则不支持其中的条件或操作。`,
+                }),
+                rulesSkippedForReportFields: ({count}: {count: number}) => ({
+                    one: '已跳过 1 条规则。它只设置此工作区中报表字段的值。',
+                    other: `已跳过 ${count} 条规则。它们只设置此工作区中报表字段的值。`,
+                }),
+                rulesImportedWithoutSomeSettings: ({count}: {count: number}) => ({
+                    one: '已导入 1 条规则，但缺少部分设置。',
+                    other: `已导入 ${count} 条规则，但缺少部分设置。`,
+                }),
+                rulesAlreadyExist: ({count}: {count: number}) => ({
+                    one: '已存在 1 条规则。',
+                    other: `已存在 ${count} 条规则。`,
+                }),
+                classNotSetOnRules: ({count}: {count: number}) => ({
+                    one: '1 条规则未设置类别。类别是此工作区中的报告字段。',
+                    other: `${count} 条规则未设置类别。类别是此工作区中的报表字段。`,
+                }),
+                customerNotSetOnRules: ({count}: {count: number}) => ({
+                    one: '有 1 条规则未设置客户。客户是此工作区中的报表字段。',
+                    other: `${count} 条规则未设置客户。客户是此工作区中的报表字段。`,
+                }),
+                locationNotSetOnRules: ({count}: {count: number}) => ({
+                    one: '1 条规则未设置地点。地点是此工作区中的报表字段。',
+                    other: `${count} 条规则未设置地点。地点是此工作区中的报表字段。`,
+                }),
+            },
             merchantRules: {
                 title: '商户',
                 subtitle: '设置商户规则，使报销费用自动使用正确的编码，并减少后期清理工作。',

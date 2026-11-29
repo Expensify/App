@@ -9302,6 +9302,65 @@ Richiedi dettagli sulle spese come ricevute e descrizioni, imposta limiti e valo
                 subtitle: 'Aggiungi regole complesse e riduci le approvazioni manuali con agenti personalizzati.',
                 cta: 'Prova ora',
             },
+            quickbooksOnlineRulesImport: {
+                title: 'Importa regole QuickBooks Online',
+                instructionsTitle: 'Esporta le tue regole da QuickBooks Online',
+                instructionsSteps:
+                    '<ol><li>In QuickBooks Online, vai su Contabilità &gt; Regole.</li><li>Seleziona la freccia accanto a Nuova regola, poi seleziona Esporta regole.</li><li>Salva il file, quindi caricalo qui.</li></ol>',
+                bankAccountNote: 'Una regola di QuickBooks Online per un conto bancario si applica a ogni spesa in questo spazio di lavoro.',
+                invalidFile: "Questo file non è un'esportazione delle regole di QuickBooks Online. Esporta le tue regole da QuickBooks Online, poi carica quel file.",
+                rulesFound: ({count}: {count: number}) => ({
+                    one: 'Abbiamo trovato 1 regola nel tuo file.',
+                    other: `Abbiamo trovato ${count} regole nel tuo file.`,
+                }),
+                rulesToImport: ({count}: {count: number}) => ({
+                    one: '1 regola verrà importata',
+                    other: `Verranno importate ${count} regole`,
+                }),
+                rulesNotImportable: ({count}: {count: number}) => ({
+                    one: '1 regola non può essere importata',
+                    other: `Impossibile importare ${count} regole`,
+                }),
+                fieldMappingTitle: 'Come corrispondono i campi',
+                payee: 'Beneficiario',
+                memo: 'Promemoria',
+                class: 'Classe',
+                customer: 'Cliente',
+                location: 'Località',
+                tagListTag: ({tagListName}: {tagListName: string}) => `Tag ${tagListName}`,
+                rulesImported: ({count}: {count: number}) => ({
+                    one: '1 regola importata.',
+                    other: `${count} regole importate.`,
+                }),
+                rulesSkipped: ({count}: {count: number}) => ({
+                    one: '1 regola ignorata. Le regole di Expensify non supportano le sue condizioni o azioni.',
+                    other: `${count} regole ignorate. Le regole di Expensify non supportano le loro condizioni o azioni.`,
+                }),
+                rulesSkippedForReportFields: ({count}: {count: number}) => ({
+                    one: '1 regola ignorata. Imposta solo valori che sono campi di report in questo workspace.',
+                    other: `${count} regole ignorate. Impostano solo valori che sono campi del report in questo workspace.`,
+                }),
+                rulesImportedWithoutSomeSettings: ({count}: {count: number}) => ({
+                    one: '1 regola importata senza alcune impostazioni.',
+                    other: `${count} regole importate senza alcune impostazioni.`,
+                }),
+                rulesAlreadyExist: ({count}: {count: number}) => ({
+                    one: '1 regola esiste già.',
+                    other: `Esistono già ${count} regole.`,
+                }),
+                classNotSetOnRules: ({count}: {count: number}) => ({
+                    one: 'Classe non impostata in 1 regola. Le classi sono campi del report in questo spazio di lavoro.',
+                    other: `Classe non impostata su ${count} regole. Le classi sono campi del report in questo spazio di lavoro.`,
+                }),
+                customerNotSetOnRules: ({count}: {count: number}) => ({
+                    one: 'Cliente non impostato in 1 regola. I clienti sono campi del resoconto in questo spazio di lavoro.',
+                    other: `Cliente non impostato in ${count} regole. I clienti sono campi del report in questo spazio di lavoro.`,
+                }),
+                locationNotSetOnRules: ({count}: {count: number}) => ({
+                    one: 'Località non impostata in 1 regola. Le località sono campi del report in questo spazio di lavoro.',
+                    other: `Località non impostata in ${count} regole. Le località sono campi del report in questo spazio di lavoro.`,
+                }),
+            },
             merchantRules: {
                 title: 'Esercente',
                 subtitle: 'Imposta le regole per l’esercente in modo che le spese arrivino già codificate correttamente e richiedano meno correzioni.',

@@ -1,4 +1,4 @@
-import {renderHook} from '@testing-library/react-native';
+import {act, renderHook} from '@testing-library/react-native';
 
 import useRulesPrefetch from '@hooks/useRulesPrefetch';
 
@@ -148,6 +148,39 @@ describe('useRulesPrefetch', () => {
 
         // Then the stale flags are cleared, so the collection is fetched again
         expect(resetRulesFetchState).toHaveBeenCalled();
+    });
+
+    it('reports its own failed fetch, and sends it again on a retry', () => {
+        // Given a screen whose fetch was sent on mount and then failed
+        const {result, rerender} = renderHook(() => useRulesPrefetch(true));
+        mockIsLoadingRules = true;
+        rerender({});
+        mockIsLoadingRules = false;
+        mockHasFetchFailed = true;
+        rerender({});
+
+        // Then the failure is reported, so the screen can offer a retry instead of waiting
+        expect(result.current.hasRulesFetchFailed).toBe(true);
+
+        // When the screen retries
+        act(() => result.current.retryRulesFetch());
+
+        // Then this screen sends the fetch itself, without clearing the shared flags that would make every other screen send its own
+        expect(mockGetRules).toHaveBeenCalledTimes(2);
+        expect(resetRulesFetchState).not.toHaveBeenCalled();
+    });
+
+    it("doesn't send the fetch again on a retry once the collection has arrived", () => {
+        // Given a session whose fetch already succeeded
+        mockHasBeenFetched = true;
+        const {result} = renderHook(() => useRulesPrefetch(true));
+
+        // When a screen retries
+        act(() => result.current.retryRulesFetch());
+
+        // Then nothing is cleared or sent, since the collection is already complete
+        expect(resetRulesFetchState).not.toHaveBeenCalled();
+        expect(mockGetRules).not.toHaveBeenCalled();
     });
 
     it('does not ask once the collection has arrived', () => {

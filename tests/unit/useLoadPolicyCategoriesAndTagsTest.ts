@@ -77,6 +77,9 @@ const hooks = [
         renderPicker: (policyID: string | undefined) => renderHook(() => useLoadPolicyCategories(policyID)),
         renderPickerOnSearch: (policyID: string) => renderHook(() => useLoadPolicyCategories(policyID), {wrapper: SearchSnapshotWrapper}),
         getIsLoading: (result: {isLoadingPolicyCategories?: boolean; isLoadingPolicyTags?: boolean}) => result.isLoadingPolicyCategories,
+        getHasFailed: (result: {hasFailedToLoadPolicyCategories?: boolean; hasFailedToLoadPolicyTags?: boolean}) => result.hasFailedToLoadPolicyCategories,
+        retry: (result: {retryLoadPolicyCategories?: () => void; retryLoadPolicyTags?: () => void}) => result.retryLoadPolicyCategories?.(),
+        loadingStateKey: `${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_CATEGORIES_LOADING_STATE}${POLICY_ID}`,
         mockRead: mockGetPolicyCategories,
     },
     {
@@ -84,11 +87,14 @@ const hooks = [
         renderPicker: (policyID: string | undefined) => renderHook(() => useLoadPolicyTags(policyID)),
         renderPickerOnSearch: (policyID: string) => renderHook(() => useLoadPolicyTags(policyID), {wrapper: SearchSnapshotWrapper}),
         getIsLoading: (result: {isLoadingPolicyCategories?: boolean; isLoadingPolicyTags?: boolean}) => result.isLoadingPolicyTags,
+        getHasFailed: (result: {hasFailedToLoadPolicyCategories?: boolean; hasFailedToLoadPolicyTags?: boolean}) => result.hasFailedToLoadPolicyTags,
+        retry: (result: {retryLoadPolicyCategories?: () => void; retryLoadPolicyTags?: () => void}) => result.retryLoadPolicyTags?.(),
+        loadingStateKey: `${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_TAGS_LOADING_STATE}${POLICY_ID}`,
         mockRead: mockOpenPolicyTagsPage,
     },
 ] as const;
 
-describe.each(hooks)('$name', ({renderPicker, renderPickerOnSearch, getIsLoading, mockRead}) => {
+describe.each(hooks)('$name', ({renderPicker, renderPickerOnSearch, getIsLoading, getHasFailed, retry, loadingStateKey, mockRead}) => {
     beforeAll(() => {
         Onyx.init({keys: ONYXKEYS});
     });
@@ -159,6 +165,74 @@ describe.each(hooks)('$name', ({renderPicker, renderPickerOnSearch, getIsLoading
         await waitFor(() => {
             expect(mockRead).toHaveBeenCalledWith(POLICY_ID);
         });
+    });
+
+    it('reports a read that settled without loading as failed until a read completes', async () => {
+        // Given an admin whose read for the workspace is in flight
+        await setCurrentUserRole(CONST.POLICY.ROLE.ADMIN);
+        const {result} = renderPicker(POLICY_ID);
+        await waitFor(() => {
+            expect(mockRead).toHaveBeenCalledWith(POLICY_ID);
+        });
+        await Onyx.merge(loadingStateKey, {isLoading: true});
+        await waitForBatchedUpdates();
+        expect(getHasFailed(result.current)).toBe(false);
+
+        // When the read fails, which clears the in-flight flag without marking the data loaded
+        await Onyx.merge(loadingStateKey, {isLoading: false});
+
+        // Then the failure is reported, since this mount doesn't send the read again and a caller waiting for it would wait for good
+        await waitFor(() => {
+            expect(getHasFailed(result.current)).toBe(true);
+        });
+
+        // When a retried read completes
+        await Onyx.merge(loadingStateKey, {isLoading: false, hasOnceLoaded: true});
+
+        // Then the failure is no longer reported
+        await waitFor(() => {
+            expect(getHasFailed(result.current)).toBe(false);
+        });
+    });
+
+    it("doesn't report a read that failed before it mounted, and sends its own", async () => {
+        // Given an admin whose read for the workspace failed earlier in the session, on another screen
+        await setCurrentUserRole(CONST.POLICY.ROLE.ADMIN);
+        await Onyx.merge(loadingStateKey, {isLoading: false});
+
+        // When a picker mounts
+        const {result} = renderPicker(POLICY_ID);
+        await waitFor(() => {
+            expect(mockRead).toHaveBeenCalledWith(POLICY_ID);
+        });
+
+        // Then the earlier failure isn't reported, since the picker's own read replaces it
+        expect(getHasFailed(result.current)).toBe(false);
+    });
+
+    it('sends the read again on a retry, even while a read whose request threw still looks in flight, and not once it has loaded', async () => {
+        // Given an admin whose read was sent and still looks in flight, as a read that threw leaves it
+        await setCurrentUserRole(CONST.POLICY.ROLE.ADMIN);
+        const {result} = renderPicker(POLICY_ID);
+        await waitFor(() => {
+            expect(mockRead).toHaveBeenCalledTimes(1);
+        });
+        await Onyx.merge(loadingStateKey, {isLoading: true});
+        await waitForBatchedUpdates();
+
+        // When the caller retries
+        act(() => retry(result.current));
+
+        // Then the read is sent again, since a read that threw never settles
+        expect(mockRead).toHaveBeenCalledTimes(2);
+
+        // When a read completes and the caller retries again
+        await Onyx.merge(loadingStateKey, {isLoading: false, hasOnceLoaded: true});
+        await waitForBatchedUpdates();
+        act(() => retry(result.current));
+
+        // Then nothing more is sent, since the data is already complete
+        expect(mockRead).toHaveBeenCalledTimes(2);
     });
 });
 
@@ -320,18 +394,43 @@ describe('useLoadPolicyTags with several pickers', () => {
 
     it('sends the read again after a reconnect cut off the one in flight', async () => {
         // Given a picker whose read was sent but never answered before the connection dropped
-        renderHook(() => useLoadPolicyTags(POLICY_ID));
+        const {result} = renderHook(() => useLoadPolicyTags(POLICY_ID));
         await waitFor(() => {
             expect(mockOpenPolicyTagsPage).toHaveBeenCalledTimes(1);
         });
+        await Onyx.merge(LOADING_STATE_KEY, {isLoading: true});
         act(() => setForceOffline(true));
 
         // When the connection comes back
         act(() => setForceOffline(false));
 
-        // Then the picker sends the read again, since the cut-off read no longer blocks it
+        // Then the picker sends the read again, since the cut-off read no longer blocks it, and keeps its skeleton up rather than reporting a failure meanwhile
         await waitFor(() => {
             expect(mockOpenPolicyTagsPage).toHaveBeenCalledTimes(2);
+        });
+        expect(result.current.hasFailedToLoadPolicyTags).toBe(false);
+        expect(result.current.isLoadingPolicyTags).toBe(true);
+    });
+
+    it('lets a later picker send the read after a retried read fails', async () => {
+        // Given a picker whose read is stuck in flight, as a read that threw leaves it, and which then retried the read
+        const {result} = renderHook(() => useLoadPolicyTags(POLICY_ID));
+        await waitFor(() => {
+            expect(mockOpenPolicyTagsPage).toHaveBeenCalledTimes(1);
+        });
+        await Onyx.merge(LOADING_STATE_KEY, {isLoading: true});
+        await waitForBatchedUpdates();
+        act(() => result.current.retryLoadPolicyTags());
+        expect(mockOpenPolicyTagsPage).toHaveBeenCalledTimes(2);
+
+        // When the retried read fails and another picker for the same policy mounts
+        await Onyx.merge(LOADING_STATE_KEY, {isLoading: false});
+        await waitForBatchedUpdates();
+        renderHook(() => useLoadPolicyTags(POLICY_ID));
+
+        // Then the new picker sends the read, since the retry left nothing that marks a read as pending for good
+        await waitFor(() => {
+            expect(mockOpenPolicyTagsPage).toHaveBeenCalledTimes(3);
         });
     });
 });

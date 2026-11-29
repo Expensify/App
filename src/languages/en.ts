@@ -10236,6 +10236,65 @@ const translations = {
                 subtitle: 'Add complex rules and reduce manual approvals with custom agents.',
                 cta: 'Try it out',
             },
+            quickbooksOnlineRulesImport: {
+                title: 'Import QuickBooks Online rules',
+                instructionsTitle: 'Export your rules from QuickBooks Online',
+                instructionsSteps:
+                    '<ol><li>In QuickBooks Online, go to Accounting > Rules.</li><li>Select the arrow next to New rule, then select Export rules.</li><li>Save the file, then upload it here.</li></ol>',
+                bankAccountNote: 'A QuickBooks Online rule for one bank account applies to every expense in this workspace.',
+                invalidFile: "This file isn't a QuickBooks Online rules export. Export your rules from QuickBooks Online, then upload that file.",
+                rulesFound: ({count}: {count: number}) => ({
+                    one: 'We found 1 rule in your file.',
+                    other: `We found ${count} rules in your file.`,
+                }),
+                rulesToImport: ({count}: {count: number}) => ({
+                    one: '1 rule will be imported',
+                    other: `${count} rules will be imported`,
+                }),
+                rulesNotImportable: ({count}: {count: number}) => ({
+                    one: "1 rule can't be imported",
+                    other: `${count} rules can't be imported`,
+                }),
+                fieldMappingTitle: 'How fields map',
+                payee: 'Payee',
+                memo: 'Memo',
+                class: 'Class',
+                customer: 'Customer',
+                location: 'Location',
+                tagListTag: ({tagListName}: {tagListName: string}) => `${tagListName} tag`,
+                rulesImported: ({count}: {count: number}) => ({
+                    one: '1 rule imported.',
+                    other: `${count} rules imported.`,
+                }),
+                rulesSkipped: ({count}: {count: number}) => ({
+                    one: "1 rule skipped. Expensify rules don't support its conditions or actions.",
+                    other: `${count} rules skipped. Expensify rules don't support their conditions or actions.`,
+                }),
+                rulesSkippedForReportFields: ({count}: {count: number}) => ({
+                    one: '1 rule skipped. It only sets values that are report fields in this workspace.',
+                    other: `${count} rules skipped. They only set values that are report fields in this workspace.`,
+                }),
+                rulesImportedWithoutSomeSettings: ({count}: {count: number}) => ({
+                    one: '1 rule imported without some settings.',
+                    other: `${count} rules imported without some settings.`,
+                }),
+                rulesAlreadyExist: ({count}: {count: number}) => ({
+                    one: '1 rule already exists.',
+                    other: `${count} rules already exist.`,
+                }),
+                classNotSetOnRules: ({count}: {count: number}) => ({
+                    one: 'Class not set on 1 rule. Classes are report fields in this workspace.',
+                    other: `Class not set on ${count} rules. Classes are report fields in this workspace.`,
+                }),
+                customerNotSetOnRules: ({count}: {count: number}) => ({
+                    one: 'Customer not set on 1 rule. Customers are report fields in this workspace.',
+                    other: `Customer not set on ${count} rules. Customers are report fields in this workspace.`,
+                }),
+                locationNotSetOnRules: ({count}: {count: number}) => ({
+                    one: 'Location not set on 1 rule. Locations are report fields in this workspace.',
+                    other: `Location not set on ${count} rules. Locations are report fields in this workspace.`,
+                }),
+            },
             merchantRules: {
                 title: 'Merchant',
                 subtitle: 'Set merchant rules so expenses arrive correctly coded and require less cleanup.',

@@ -30,7 +30,7 @@ import useOnyx from './useOnyx';
  * apart from one that failed. A screen that resolved something against no rules needs that to know a retry has
  * given it something new to resolve against.
  */
-function useRulesPrefetch(enabled = true): {areRulesLoading: boolean; haveRulesLoaded: boolean} {
+function useRulesPrefetch(enabled = true): {areRulesLoading: boolean; haveRulesLoaded: boolean; hasRulesFetchFailed: boolean; retryRulesFetch: () => void} {
     // Whether this mount has asked for the collection. A failed fetch leaves the fetched flag false, so without
     // this the hook would see a fetch as needed again the moment the in-flight flag cleared, on every render.
     const [hasAsked, setHasAsked] = useState(false);
@@ -63,7 +63,24 @@ function useRulesPrefetch(enabled = true): {areRulesLoading: boolean; haveRulesL
     // guard reading the collection would otherwise resolve against nothing. Offline there is nothing to wait for.
     // A failed fetch settles the wait rather than holding every reader of the collection for the rest of the
     // session, which is what telling it apart from a fetch still to send buys.
-    return {areRulesLoading: enabled && !isOffline && (isFlagLoading || isFetchNeeded || isAwaitingResponse || !!isLoadingRules), haveRulesLoaded: !!hasBeenFetched};
+    const areRulesLoading = enabled && !isOffline && (isFlagLoading || isFetchNeeded || isAwaitingResponse || !!isLoadingRules);
+
+    // This mount has already asked, so a retry sends the fetch itself. Clearing the shared flags instead would make every other screen that
+    // hasn't asked send its own.
+    const retryRulesFetch = () => {
+        if (!enabled || isOffline || (hasBeenFetched && !isLoadingRules)) {
+            return;
+        }
+        setHasAsked(true);
+        getRules();
+    };
+
+    return {
+        areRulesLoading,
+        haveRulesLoaded: !!hasBeenFetched,
+        hasRulesFetchFailed: enabled && !isOffline && !areRulesLoading && !hasBeenFetched && !!hasFetchFailed,
+        retryRulesFetch,
+    };
 }
 
 export default useRulesPrefetch;

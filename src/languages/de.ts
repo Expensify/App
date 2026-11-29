@@ -9359,6 +9359,65 @@ Fordern Sie Spesendetails wie Belege und Beschreibungen an, legen Sie Limits und
                 subtitle: 'Fügen Sie komplexe Regeln hinzu und reduzieren Sie manuelle Genehmigungen mit benutzerdefinierten Agenten.',
                 cta: 'Ausprobieren',
             },
+            quickbooksOnlineRulesImport: {
+                title: 'QuickBooks-Online-Regeln importieren',
+                instructionsTitle: 'Exportieren Sie Ihre Regeln aus QuickBooks Online',
+                instructionsSteps:
+                    '<ol><li>Gehen Sie in QuickBooks Online zu Buchhaltung &gt; Regeln.</li><li>Wählen Sie den Pfeil neben „Neue Regel“ und dann „Regeln exportieren“.</li><li>Speichern Sie die Datei und laden Sie sie dann hier hoch.</li></ol>',
+                bankAccountNote: 'Eine QuickBooks Online-Regel für ein Bankkonto gilt für jede Ausgabe in diesem Workspace.',
+                invalidFile: 'Diese Datei ist kein QuickBooks Online-Regel-Export. Exportieren Sie Ihre Regeln aus QuickBooks Online und laden Sie dann diese Datei hoch.',
+                rulesFound: ({count}: {count: number}) => ({
+                    one: 'Wir haben 1 Regel in Ihrer Datei gefunden.',
+                    other: `Wir haben ${count} Regeln in Ihrer Datei gefunden.`,
+                }),
+                rulesToImport: ({count}: {count: number}) => ({
+                    one: '1 Regel wird importiert',
+                    other: `${count} Regeln werden importiert`,
+                }),
+                rulesNotImportable: ({count}: {count: number}) => ({
+                    one: '1 Regel kann nicht importiert werden',
+                    other: `${count} Regeln können nicht importiert werden`,
+                }),
+                fieldMappingTitle: 'Zuordnung der Felder',
+                payee: 'Zahlungsempfänger',
+                memo: 'Notiz',
+                class: 'Klasse',
+                customer: 'Kunde',
+                location: 'Standort',
+                tagListTag: ({tagListName}: {tagListName: string}) => `${tagListName}-Tag`,
+                rulesImported: ({count}: {count: number}) => ({
+                    one: '1 Regel importiert.',
+                    other: `${count} Regeln importiert.`,
+                }),
+                rulesSkipped: ({count}: {count: number}) => ({
+                    one: '1 Regel übersprungen. Expensify-Regeln unterstützen deren Bedingungen oder Aktionen nicht.',
+                    other: `${count} Regeln übersprungen. Expensify-Regeln unterstützen ihre Bedingungen oder Aktionen nicht.`,
+                }),
+                rulesSkippedForReportFields: ({count}: {count: number}) => ({
+                    one: '1 Regel übersprungen. Sie legt nur Werte fest, die Berichtsfelder in diesem Arbeitsbereich sind.',
+                    other: `${count} Regeln übersprungen. Sie legen nur Werte fest, die in diesem Workspace Berichts­felder sind.`,
+                }),
+                rulesImportedWithoutSomeSettings: ({count}: {count: number}) => ({
+                    one: '1 Regel ohne einige Einstellungen importiert.',
+                    other: `${count} Regeln wurden ohne einige Einstellungen importiert.`,
+                }),
+                rulesAlreadyExist: ({count}: {count: number}) => ({
+                    one: '1 Regel existiert bereits.',
+                    other: `${count} Regeln existieren bereits.`,
+                }),
+                classNotSetOnRules: ({count}: {count: number}) => ({
+                    one: 'Klasse ist in 1 Regel nicht festgelegt. Klassen sind Berichts­felder in diesem Workspace.',
+                    other: `Klasse ist bei ${count} Regeln nicht festgelegt. Klassen sind Berichtsfelder in diesem Workspace.`,
+                }),
+                customerNotSetOnRules: ({count}: {count: number}) => ({
+                    one: 'Kunde ist in 1 Regel nicht festgelegt. Kunden sind Berichtsfelder in diesem Arbeitsbereich.',
+                    other: `Kunde ist in ${count} Regeln nicht festgelegt. Kunden sind Berichts­felder in diesem Arbeitsbereich.`,
+                }),
+                locationNotSetOnRules: ({count}: {count: number}) => ({
+                    one: 'Standort ist in 1 Regel nicht festgelegt. Standorte sind Berichts­felder in diesem Arbeitsbereich.',
+                    other: `Standort ist in ${count} Regeln nicht festgelegt. Standorte sind Berichts­felder in diesem Workspace.`,
+                }),
+            },
             merchantRules: {
                 title: 'Händler',
                 subtitle: 'Legen Sie Händlerregeln fest, damit Spesen korrekt codiert ankommen und weniger Nachbearbeitung erfordern.',

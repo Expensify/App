@@ -9297,6 +9297,65 @@ Exija dados de despesas como recibos e descrições, defina limites e padrões e
                 subtitle: 'Adicione regras complexas e reduza aprovações manuais com agentes personalizados.',
                 cta: 'Experimente',
             },
+            quickbooksOnlineRulesImport: {
+                title: 'Importar regras do QuickBooks Online',
+                instructionsTitle: 'Exportar suas regras do QuickBooks Online',
+                instructionsSteps:
+                    '<ol><li>No QuickBooks Online, vá em Contabilidade &gt; Regras.</li><li>Selecione a seta ao lado de Nova regra e, em seguida, selecione Exportar regras.</li><li>Salve o arquivo e depois envie-o aqui.</li></ol>',
+                bankAccountNote: 'Uma regra do QuickBooks Online para uma conta bancária se aplica a todas as despesas neste workspace.',
+                invalidFile: 'Este arquivo não é uma exportação de regras do QuickBooks Online. Exporte suas regras do QuickBooks Online e depois envie esse arquivo.',
+                rulesFound: ({count}: {count: number}) => ({
+                    one: `Encontramos ${count} regra no seu arquivo.`,
+                    other: `Encontramos ${count} regras no seu arquivo.`,
+                }),
+                rulesToImport: ({count}: {count: number}) => ({
+                    one: `${count} regra será importada`,
+                    other: `${count} regras serão importadas`,
+                }),
+                rulesNotImportable: ({count}: {count: number}) => ({
+                    one: `${count} regra não pode ser importada`,
+                    other: `${count} regras não podem ser importadas`,
+                }),
+                fieldMappingTitle: 'Como os campos são mapeados',
+                payee: 'Beneficiário',
+                memo: 'Memorando',
+                class: 'Classe',
+                customer: 'Cliente',
+                location: 'Localização',
+                tagListTag: ({tagListName}: {tagListName: string}) => `Tag ${tagListName}`,
+                rulesImported: ({count}: {count: number}) => ({
+                    one: `${count} regra importada.`,
+                    other: `${count} regras importadas.`,
+                }),
+                rulesSkipped: ({count}: {count: number}) => ({
+                    one: `${count} regra ignorada. As regras do Expensify não são compatíveis com suas condições ou ações.`,
+                    other: `${count} regras ignoradas. As regras do Expensify não são compatíveis com essas condições ou ações.`,
+                }),
+                rulesSkippedForReportFields: ({count}: {count: number}) => ({
+                    one: `${count} regra ignorada. Ela só define valores que são campos de relatório neste workspace.`,
+                    other: `${count} regras ignoradas. Elas apenas definem valores que são campos de relatório neste espaço de trabalho.`,
+                }),
+                rulesImportedWithoutSomeSettings: ({count}: {count: number}) => ({
+                    one: `${count} regra importada sem algumas configurações.`,
+                    other: `${count} regras importadas sem algumas configurações.`,
+                }),
+                rulesAlreadyExist: ({count}: {count: number}) => ({
+                    one: `${count} regra já existe.`,
+                    other: `${count} regras já existem.`,
+                }),
+                classNotSetOnRules: ({count}: {count: number}) => ({
+                    one: `Classe não definida em ${count} regra. Classes são campos de relatório neste workspace.`,
+                    other: `Classe não definida em ${count} regras. Classes são campos de relatório neste workspace.`,
+                }),
+                customerNotSetOnRules: ({count}: {count: number}) => ({
+                    one: `Cliente não definido em ${count} regra. Clientes são campos de relatório neste workspace.`,
+                    other: `Cliente não definido em ${count} regras. Clientes são campos de relatório neste espaço de trabalho.`,
+                }),
+                locationNotSetOnRules: ({count}: {count: number}) => ({
+                    one: `Local não definido em ${count} regra. Locais são campos de relatório neste workspace.`,
+                    other: `Local não definido em ${count} regras. Locais são campos de relatório neste workspace.`,
+                }),
+            },
             merchantRules: {
                 title: 'Estabelecimento',
                 subtitle: 'Defina as regras de estabelecimento para que as despesas cheguem corretamente classificadas e exijam menos retrabalho.',

@@ -4645,6 +4645,18 @@ const ROUTES = {
         route: 'workspaces/:policyID/rules/merchant-rules/imported',
         getRoute: (policyID: string) => `workspaces/${policyID}/rules/merchant-rules/imported` as const,
     },
+    RULES_QUICKBOOKS_ONLINE_IMPORT: {
+        route: 'workspaces/:policyID/rules/quickbooks-online-rules/import',
+        getRoute: (policyID: string) => `workspaces/${policyID}/rules/quickbooks-online-rules/import` as const,
+    },
+    RULES_QUICKBOOKS_ONLINE_IMPORT_UPLOAD: {
+        route: 'workspaces/:policyID/rules/quickbooks-online-rules/import/upload',
+        getRoute: (policyID: string) => `workspaces/${policyID}/rules/quickbooks-online-rules/import/upload` as const,
+    },
+    RULES_QUICKBOOKS_ONLINE_IMPORTED: {
+        route: 'workspaces/:policyID/rules/quickbooks-online-rules/imported',
+        getRoute: (policyID: string) => `workspaces/${policyID}/rules/quickbooks-online-rules/imported` as const,
+    },
     RULES_SPEND_NEW: {
         route: 'workspaces/:policyID/rules/spend-rules/new',
         getRoute: (policyID: string) => `workspaces/${policyID}/rules/spend-rules/new` as const,

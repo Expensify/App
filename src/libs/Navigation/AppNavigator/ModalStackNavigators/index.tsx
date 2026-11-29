@@ -1346,6 +1346,12 @@ const SettingsModalStackNavigator = createModalStackNavigator<SettingsNavigatorP
     [SCREENS.WORKSPACE.RULES_MERCHANT_NEW]: () => require<ReactComponentModule>('../../../../pages/workspace/rules/MerchantRules/AddMerchantRulePage').default,
     [SCREENS.WORKSPACE.RULES_MERCHANT_IMPORT]: () => require<ReactComponentModule>('../../../../pages/workspace/rules/MerchantRules/ImportMerchantRulesPage').default,
     [SCREENS.WORKSPACE.RULES_MERCHANT_IMPORTED]: () => require<ReactComponentModule>('../../../../pages/workspace/rules/MerchantRules/ImportedMerchantRulesPage').default,
+    [SCREENS.WORKSPACE.RULES_QUICKBOOKS_ONLINE_IMPORT]: () =>
+        require<ReactComponentModule>('../../../../pages/workspace/rules/QuickbooksOnlineRules/ImportQuickbooksOnlineRulesInstructionsPage').default,
+    [SCREENS.WORKSPACE.RULES_QUICKBOOKS_ONLINE_IMPORT_UPLOAD]: () =>
+        require<ReactComponentModule>('../../../../pages/workspace/rules/QuickbooksOnlineRules/ImportQuickbooksOnlineRulesPage').default,
+    [SCREENS.WORKSPACE.RULES_QUICKBOOKS_ONLINE_IMPORTED]: () =>
+        require<ReactComponentModule>('../../../../pages/workspace/rules/QuickbooksOnlineRules/ImportedQuickbooksOnlineRulesPage').default,
     [SCREENS.WORKSPACE.RULES_SPEND_NEW]: () => require<ReactComponentModule>('../../../../pages/workspace/rules/SpendRules/AddSpendRulePage').default,
     [SCREENS.WORKSPACE.RULES_REQUIRE_FIELDS_RULE_NEW]: () => require<ReactComponentModule>('../../../../pages/workspace/rules/RequireFieldsRules/AddRequireFieldsRulePage').default,
     [SCREENS.WORKSPACE.RULES_REQUIRE_FIELDS_RULE_EDIT]: () => require<ReactComponentModule>('../../../../pages/workspace/rules/RequireFieldsRules/EditRequireFieldsRulePage').default,

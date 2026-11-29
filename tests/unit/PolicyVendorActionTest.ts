@@ -4,6 +4,7 @@ import {clearVendorErrors, openPolicyVendorsPage, setPolicyVendorsEnabled} from 
 import {read, write} from '@libs/API';
 import {READ_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import Log from '@libs/Log';
+import {setForceOffline} from '@libs/NetworkState';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -27,6 +28,10 @@ const policyVendorsKey = `${ONYXKEYS.COLLECTION.POLICY_VENDORS}${policyID}` as c
 describe('PolicyVendorAction', () => {
     beforeEach(() => {
         jest.clearAllMocks();
+    });
+
+    afterEach(() => {
+        setForceOffline(false);
     });
 
     describe('setPolicyVendorsEnabled', () => {
@@ -255,11 +260,35 @@ describe('PolicyVendorAction', () => {
     });
 
     describe('openPolicyVendorsPage', () => {
-        it('dispatches OpenPolicyVendorsPage read command with policyID', () => {
+        it('dispatches OpenPolicyVendorsPage read command with policyID, tracking whether the read is loading, loaded or failed', () => {
+            // Given a policy whose vendor list hasn't been read
+            const loadingStateKey = `${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_VENDORS_LOADING_STATE}${policyID}`;
+
+            // When the vendor list is read
             openPolicyVendorsPage(policyID);
 
+            // Then the read marks itself as loading, and only a successful read marks the list as loaded, so a caller can tell a failed read from one on its way
             expect(mockRead).toHaveBeenCalledTimes(1);
-            expect(mockRead).toHaveBeenCalledWith(READ_COMMANDS.OPEN_POLICY_VENDORS_PAGE, {policyID});
+            expect(mockRead).toHaveBeenCalledWith(
+                READ_COMMANDS.OPEN_POLICY_VENDORS_PAGE,
+                {policyID},
+                {
+                    optimisticData: [{onyxMethod: Onyx.METHOD.MERGE, key: loadingStateKey, value: {isLoading: true}}],
+                    successData: [{onyxMethod: Onyx.METHOD.MERGE, key: loadingStateKey, value: {isLoading: false, hasOnceLoaded: true}}],
+                    failureData: [{onyxMethod: Onyx.METHOD.MERGE, key: loadingStateKey, value: {isLoading: false}}],
+                },
+            );
+        });
+
+        it("doesn't send the read offline", () => {
+            // Given a device that is offline
+            setForceOffline(true);
+
+            // When the vendor list is read
+            openPolicyVendorsPage(policyID);
+
+            // Then nothing is sent, since an offline read is discarded and would leave its loading state in flight for the rest of the session
+            expect(mockRead).not.toHaveBeenCalled();
         });
 
         it('logs a warning and does not call read when policyID is empty', () => {

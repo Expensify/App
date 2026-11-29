@@ -8,6 +8,7 @@ import type {SetPolicyVendorsEnabledParams} from '@libs/API/parameters';
 import {READ_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import Log from '@libs/Log';
+import {getIsOffline} from '@libs/NetworkState';
 import type {PolicyOptimisticOnyxData} from '@libs/ReportUtils';
 import {pushTransactionViolationsOnyxData} from '@libs/ReportUtils';
 
@@ -15,7 +16,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {PolicyVendor, PolicyVendors} from '@src/types/onyx';
 
-import type {OnyxEntry} from 'react-native-onyx';
+import type {OnyxEntry, OnyxUpdate} from 'react-native-onyx';
 
 import Onyx from 'react-native-onyx';
 
@@ -126,7 +127,45 @@ function openPolicyVendorsPage(policyID: string) {
         return;
     }
 
-    read(READ_COMMANDS.OPEN_POLICY_VENDORS_PAGE, {policyID});
+    // A read is discarded offline and applies neither its success nor its failure data, so it would leave the loading state in flight for the session
+    if (getIsOffline()) {
+        return;
+    }
+
+    type VendorsLoadingKey = typeof ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_VENDORS_LOADING_STATE;
+    const loadingStateKey = `${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_VENDORS_LOADING_STATE}${policyID}` as const;
+
+    const optimisticData: Array<OnyxUpdate<VendorsLoadingKey>> = [
+        {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: loadingStateKey,
+            value: {isLoading: true},
+        },
+    ];
+
+    // A failed read writes nothing to the vendors collection, so these flags are the only way a caller can tell it from one still on its way
+    const successData: Array<OnyxUpdate<VendorsLoadingKey>> = [
+        {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: loadingStateKey,
+            value: {isLoading: false, hasOnceLoaded: true},
+        },
+    ];
+
+    const failureData: Array<OnyxUpdate<VendorsLoadingKey>> = [
+        {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: loadingStateKey,
+            value: {isLoading: false},
+        },
+    ];
+
+    read(READ_COMMANDS.OPEN_POLICY_VENDORS_PAGE, {policyID}, {optimisticData, successData, failureData});
 }
 
-export {setPolicyVendorsEnabled, clearVendorErrors, openPolicyVendorsPage};
+/** Forgets a vendors read a disconnect cut off, which never settles, so it reads as unsent rather than failed. A success already in the session is kept. */
+function clearPolicyVendorsLoadingState(policyID: string) {
+    Onyx.merge(`${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_VENDORS_LOADING_STATE}${policyID}`, {isLoading: null});
+}
+
+export {setPolicyVendorsEnabled, clearVendorErrors, clearPolicyVendorsLoadingState, openPolicyVendorsPage};

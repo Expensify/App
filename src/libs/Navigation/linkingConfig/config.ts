@@ -1483,6 +1483,15 @@ const config: LinkingOptions<RootNavigatorParamList>['config'] = {
                         [SCREENS.WORKSPACE.RULES_MERCHANT_IMPORTED]: {
                             path: ROUTES.RULES_MERCHANT_IMPORTED.route,
                         },
+                        [SCREENS.WORKSPACE.RULES_QUICKBOOKS_ONLINE_IMPORT]: {
+                            path: ROUTES.RULES_QUICKBOOKS_ONLINE_IMPORT.route,
+                        },
+                        [SCREENS.WORKSPACE.RULES_QUICKBOOKS_ONLINE_IMPORT_UPLOAD]: {
+                            path: ROUTES.RULES_QUICKBOOKS_ONLINE_IMPORT_UPLOAD.route,
+                        },
+                        [SCREENS.WORKSPACE.RULES_QUICKBOOKS_ONLINE_IMPORTED]: {
+                            path: ROUTES.RULES_QUICKBOOKS_ONLINE_IMPORTED.route,
+                        },
                         [SCREENS.WORKSPACE.RULES_SPEND_NEW]: {
                             path: ROUTES.RULES_SPEND_NEW.route,
                         },

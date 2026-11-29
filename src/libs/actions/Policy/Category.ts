@@ -209,14 +209,9 @@ function getPolicyCategories(policyID: string) {
     API.read(READ_COMMANDS.GET_POLICY_CATEGORIES, params, {optimisticData, successData, failureData});
 }
 
-/**
- * Clears the in-flight flag for a policy's categories read.
- *
- * A read cut off by a disconnect never gets a response, so its `failureData` never applies and `isLoading` would stay
- * true for the rest of the session, blocking every retry. Callers clear it on reconnect.
- */
+/** Forgets a categories read a disconnect cut off, which never settles, so it reads as unsent rather than failed. A success already in the session is kept. */
 function clearPolicyCategoriesLoadingState(policyID: string) {
-    Onyx.merge(`${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_CATEGORIES_LOADING_STATE}${policyID}`, {isLoading: false});
+    Onyx.merge(`${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_CATEGORIES_LOADING_STATE}${policyID}`, {isLoading: null});
 }
 
 function setWorkspaceCategoryEnabled({

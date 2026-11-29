@@ -9,6 +9,7 @@ import type {RefObject} from 'react';
 import {useEffect, useRef} from 'react';
 
 import useCanReadPolicyFeature from './useCanReadPolicyFeature';
+import useHasSeenReadInFlight from './useHasSeenReadInFlight';
 import useNetwork from './useNetwork';
 import useOnyx from './useOnyx';
 
@@ -95,10 +96,25 @@ function useLoadPolicyTags(policyID: string | undefined) {
     // True only while the read is unsettled and there is nothing to render yet, so the picker shows a skeleton instead
     // of an empty list. The `policyID` and `canReadTags` checks mirror the effect's guard: when no read is ever
     // dispatched, the absent loading state would otherwise keep the skeleton up forever.
-    const isLoadingPolicyTags = !!policyID && canReadTags && !isOffline && !hasOnceLoaded && !hasTags && (isLoading || loadingState === undefined);
+    const isLoadingPolicyTags = !!policyID && canReadTags && !isOffline && !hasOnceLoaded && !hasTags && loadingState?.isLoading !== false;
+
+    // A read that settled without loading the tags is retried only by the next mount or reconnect, so a caller that waits for every tag list checks this to stop waiting.
+    // Only a read this caller saw in flight counts, since a new mount sends its own read in place of one that failed earlier.
+    const hasSeenReadInFlight = useHasSeenReadInFlight(policyID, isLoading);
+    const hasFailedToLoadPolicyTags = !!policyID && canReadTags && !isOffline && hasSeenReadInFlight && loadingState?.isLoading === false && !hasOnceLoaded;
+
+    // A read whose request threw stays loading for good, so a retry sends it whether or not one looks in flight
+    const retryLoadPolicyTags = () => {
+        if (!policyID || !canReadTags || isOffline || hasOnceLoaded) {
+            return;
+        }
+        // Not marked pending for other pickers: a read already stuck in flight writes no new loading state, so nothing would release the mark
+        requestedPolicyIDRef.current = policyID;
+        openPolicyTagsPage(policyID);
+    };
 
     // Only a completed read guarantees the collection holds every tag list, so callers that rely on the full list count check this
-    return {isLoadingPolicyTags, hasLoadedPolicyTags: hasOnceLoaded};
+    return {isLoadingPolicyTags, hasLoadedPolicyTags: hasOnceLoaded, hasFailedToLoadPolicyTags, retryLoadPolicyTags};
 }
 
 export default useLoadPolicyTags;

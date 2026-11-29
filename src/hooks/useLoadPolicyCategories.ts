@@ -10,6 +10,7 @@ import type {OnyxEntry} from 'react-native-onyx';
 import {useEffect, useRef} from 'react';
 
 import useCanReadPolicyFeature from './useCanReadPolicyFeature';
+import useHasSeenReadInFlight from './useHasSeenReadInFlight';
 import useNetwork from './useNetwork';
 import useOnyx from './useOnyx';
 
@@ -63,10 +64,25 @@ function useLoadPolicyCategories(policyID: string | undefined) {
     // True only while the read is unsettled and there is nothing to render yet, so the picker shows a skeleton instead
     // of an empty list. The `policyID` and `canReadCategories` checks mirror the effect's guard: when no read is ever
     // dispatched, the absent loading state would otherwise keep the skeleton up forever.
-    const isLoadingCompletePolicyCategories = !!policyID && canReadCategories && !isOffline && !hasOnceLoaded && (isLoading || loadingState === undefined);
+    const isLoadingCompletePolicyCategories = !!policyID && canReadCategories && !isOffline && !hasOnceLoaded && loadingState?.isLoading !== false;
     const isLoadingPolicyCategories = isLoadingCompletePolicyCategories && !hasCategories;
 
-    return {isLoadingPolicyCategories, isLoadingCompletePolicyCategories};
+    // A read that settled without loading the categories is retried only by the next mount or reconnect, so a caller that waits for every category checks this to stop waiting
+    // Only a read this caller saw in flight counts, since a new mount sends its own read in place of one that failed earlier
+    const hasSeenReadInFlight = useHasSeenReadInFlight(policyID, isLoading);
+    const hasFailedToLoadPolicyCategories = !!policyID && canReadCategories && !isOffline && hasSeenReadInFlight && loadingState?.isLoading === false && !hasOnceLoaded;
+
+    // A read whose request threw stays loading for good, so a retry sends it whether or not one looks in flight
+    const retryLoadPolicyCategories = () => {
+        if (!policyID || !canReadCategories || isOffline || hasOnceLoaded) {
+            return;
+        }
+        requestedPolicyIDRef.current = policyID;
+        getPolicyCategories(policyID);
+    };
+
+    // Only a completed read guarantees the collection holds every category, so callers that rely on the full list check this
+    return {isLoadingPolicyCategories, isLoadingCompletePolicyCategories, hasLoadedPolicyCategories: hasOnceLoaded, hasFailedToLoadPolicyCategories, retryLoadPolicyCategories};
 }
 
 export default useLoadPolicyCategories;

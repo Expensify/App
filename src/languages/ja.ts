@@ -9173,6 +9173,65 @@ ${reportName}`,
                 subtitle: '複雑なルールを追加し、カスタムエージェントで手動承認を減らしましょう。',
                 cta: 'お試しください',
             },
+            quickbooksOnlineRulesImport: {
+                title: 'QuickBooks Online のルールをインポート',
+                instructionsTitle: 'QuickBooks Online からルールをエクスポートします',
+                instructionsSteps:
+                    '<ol><li>QuickBooks Online で、［会計］＞［ルール］に移動します。</li><li>［新しいルール］の横にある矢印を選択し、［ルールを書き出す］を選択します。</li><li>ファイルを保存し、こちらにアップロードします。</li></ol>',
+                bankAccountNote: '1 つの銀行口座に対する QuickBooks Online のルールは、このワークスペース内のすべての経費に適用されます。',
+                invalidFile: 'このファイルは QuickBooks Online のルールエクスポートではありません。QuickBooks Online からルールをエクスポートして、そのファイルをアップロードしてください。',
+                rulesFound: ({count}: {count: number}) => ({
+                    one: 'ファイル内にルールが1件見つかりました。',
+                    other: `ファイル内に ${count} 個のルールが見つかりました。`,
+                }),
+                rulesToImport: ({count}: {count: number}) => ({
+                    one: '1 件のルールがインポートされます',
+                    other: `${count} 個のルールがインポートされます`,
+                }),
+                rulesNotImportable: ({count}: {count: number}) => ({
+                    one: '1 件のルールをインポートできません',
+                    other: `${count} 個のルールをインポートできません`,
+                }),
+                fieldMappingTitle: 'フィールドの対応方法',
+                payee: '支払先',
+                memo: 'メモ',
+                class: 'クラス',
+                customer: '顧客',
+                location: '場所',
+                tagListTag: ({tagListName}: {tagListName: string}) => `${tagListName}タグ`,
+                rulesImported: ({count}: {count: number}) => ({
+                    one: '1 件のルールをインポートしました。',
+                    other: `${count} 件のルールをインポートしました。`,
+                }),
+                rulesSkipped: ({count}: {count: number}) => ({
+                    one: '1 件のルールをスキップしました。Expensify のルールはその条件またはアクションに対応していません。',
+                    other: `${count} 件のルールをスキップしました。Expensify のルールはそれらの条件またはアクションをサポートしていません。`,
+                }),
+                rulesSkippedForReportFields: ({count}: {count: number}) => ({
+                    one: '1 件のルールをスキップしました。このワークスペースでレポートフィールドとなっている値だけを設定します。',
+                    other: `${count} 個のルールをスキップしました。このワークスペースでは、レポート項目となる値だけを設定します。`,
+                }),
+                rulesImportedWithoutSomeSettings: ({count}: {count: number}) => ({
+                    one: '一部の設定を含まずに 1 件のルールがインポートされました。',
+                    other: `一部の設定を除いて ${count} 件のルールがインポートされました。`,
+                }),
+                rulesAlreadyExist: ({count}: {count: number}) => ({
+                    one: 'ルールが 1 件すでに存在します。',
+                    other: `既に${count}件のルールが存在します。`,
+                }),
+                classNotSetOnRules: ({count}: {count: number}) => ({
+                    one: '1 つのルールにクラスが設定されていません。このワークスペースでは、クラスはレポート項目です。',
+                    other: `${count} 個のルールにクラスが設定されていません。このワークスペースでは、クラスはレポート項目として扱われます。`,
+                }),
+                customerNotSetOnRules: ({count}: {count: number}) => ({
+                    one: '1 件のルールで顧客が設定されていません。このワークスペースでは顧客はレポート項目です。',
+                    other: `${count} 件のルールで顧客が設定されていません。このワークスペースでは、顧客はレポート項目です。`,
+                }),
+                locationNotSetOnRules: ({count}: {count: number}) => ({
+                    one: '1 つのルールで所在地が設定されていません。所在地はこのワークスペースのレポート項目です。',
+                    other: `${count} 件のルールで所在地が設定されていません。所在地はこのワークスペースのレポート項目です。`,
+                }),
+            },
             merchantRules: {
                 title: '加盟店',
                 subtitle: '経費が正しくコード化され、後処理が最小限で済むように、取引先ルールを設定しましょう。',

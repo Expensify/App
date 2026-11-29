@@ -35,7 +35,7 @@ import type {OnyxUpdate} from 'react-native-onyx';
 
 import Onyx from 'react-native-onyx';
 
-/** A coding rule parsed from an imported spreadsheet row, keyed by a client-generated ruleID */
+/** A merchant rule built from an imported file, keyed by a client-generated ruleID */
 type ImportedMerchantRule = Omit<CodingRule, 'ruleID' | 'pendingAction' | 'errors'>;
 
 /** How long a `GetRules` read may stay marked in flight before the flag is treated as stale. */
@@ -248,6 +248,40 @@ function setRule(policyID: string, ruleBody: RuleBody | undefined, priority: num
 }
 
 /**
+ * Imports coding rules into the given policy in bulk, and resolves whether the server saved them.
+ * @param policyID - The ID of the policy to import the rules into
+ * @param rules - Coding rule values keyed by client-generated ruleID
+ */
+async function importMerchantRules(policyID: string, rules: Record<string, ImportedMerchantRule>): Promise<boolean> {
+    // The API rejects an empty rules object
+    if (Object.keys(rules).length === 0) {
+        return false;
+    }
+
+    const parameters: ImportMerchantRulesSpreadsheetParams = {
+        policyID,
+        rules: JSON.stringify(rules),
+    };
+
+    try {
+        // We need the server result immediately so the initiating page can show the final confirmation modal
+        // without storing transient modal state in Onyx.
+        // eslint-disable-next-line rulesdir/no-api-side-effects-method
+        const response = await API.makeRequestWithSideEffects(SIDE_EFFECT_REQUEST_COMMANDS.IMPORT_MERCHANT_RULES_SPREADSHEET, parameters);
+        if (response?.jsonCode === CONST.JSON_CODE.SUCCESS) {
+            return true;
+        }
+    } catch {
+        // A lost response is handled below, like any other failure
+    }
+
+    // The server may have saved the rules, so they're read again, and one write marks that read in flight (offline nothing is sent) so no other screen sends its own
+    Onyx.multiSet({[ONYXKEYS.RAM_ONLY_HAS_RULES_DATA_BEEN_FETCHED]: false, [ONYXKEYS.RAM_ONLY_IS_LOADING_RULES]: !getIsOffline()});
+    getRules();
+    return false;
+}
+
+/**
  * Imports coding rules parsed from a spreadsheet into the given policy in bulk
  * @param policyID - The ID of the policy to import the rules into
  * @param rules - Coding rule values keyed by client-generated ruleID
@@ -255,11 +289,6 @@ function setRule(policyID: string, ruleBody: RuleBody | undefined, priority: num
  * @param invalidVendorCount - Number of imported vendors that don't exist on the policy, reported in the confirmation modal
  */
 async function importMerchantRulesSpreadsheet(policyID: string, rules: Record<string, ImportedMerchantRule>, invalidCategoryCount = 0, invalidVendorCount = 0): Promise<ImportFinalModal> {
-    // The API rejects an empty rules object, so fail fast when the spreadsheet produced no importable rules
-    if (Object.keys(rules).length === 0) {
-        return getImportFailedFinalModal();
-    }
-
     const importFinalModal: ImportFinalModal = {
         titleKey: 'spreadsheet.importSuccessfulTitle',
         promptKey: 'spreadsheet.importMerchantRulesSuccessfulDescription',
@@ -274,20 +303,8 @@ async function importMerchantRulesSpreadsheet(policyID: string, rules: Record<st
         }),
     };
 
-    const parameters: ImportMerchantRulesSpreadsheetParams = {
-        policyID,
-        rules: JSON.stringify(rules),
-    };
-
-    try {
-        // We need the server result immediately so the initiating page can show the final confirmation modal
-        // without storing transient modal state in Onyx.
-        // eslint-disable-next-line rulesdir/no-api-side-effects-method
-        const response = await API.makeRequestWithSideEffects(SIDE_EFFECT_REQUEST_COMMANDS.IMPORT_MERCHANT_RULES_SPREADSHEET, parameters);
-        return response?.jsonCode === CONST.JSON_CODE.SUCCESS ? importFinalModal : getImportFailedFinalModal();
-    } catch {
-        return getImportFailedFinalModal();
-    }
+    const isSuccessful = await importMerchantRules(policyID, rules);
+    return isSuccessful ? importFinalModal : getImportFailedFinalModal();
 }
 
 /**
@@ -739,6 +756,7 @@ export {
     getRules,
     resetRulesFetchState,
     setRule,
+    importMerchantRules,
     importMerchantRulesSpreadsheet,
     deleteRule,
     getTransactionsMatchingRule,

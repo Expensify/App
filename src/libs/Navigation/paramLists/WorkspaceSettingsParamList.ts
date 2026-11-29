@@ -1820,6 +1820,15 @@ type WorkspaceSettingsParamList = {
     [SCREENS.WORKSPACE.RULES_MERCHANT_IMPORTED]: {
         policyID: string;
     };
+    [SCREENS.WORKSPACE.RULES_QUICKBOOKS_ONLINE_IMPORT]: {
+        policyID: string;
+    };
+    [SCREENS.WORKSPACE.RULES_QUICKBOOKS_ONLINE_IMPORT_UPLOAD]: {
+        policyID: string;
+    };
+    [SCREENS.WORKSPACE.RULES_QUICKBOOKS_ONLINE_IMPORTED]: {
+        policyID: string;
+    };
     [SCREENS.WORKSPACE.RULES_SPEND_NEW]: {
         policyID: string;
     };

@@ -1,0 +1,243 @@
+import {fireEvent, render, screen} from '@testing-library/react-native';
+
+import ComposeProviders from '@components/ComposeProviders';
+import {LocaleContextProvider} from '@components/LocaleContextProvider';
+import OnyxListItemProvider from '@components/OnyxListItemProvider';
+
+import * as Rules from '@libs/actions/Policy/Rules';
+
+import ImportedQuickbooksOnlineRulesPage from '@pages/workspace/rules/QuickbooksOnlineRules/ImportedQuickbooksOnlineRulesPage';
+import QuickbooksOnlineRulesImportSummary from '@pages/workspace/rules/QuickbooksOnlineRules/QuickbooksOnlineRulesImportSummary';
+import type useQuickbooksOnlineRulesImport from '@pages/workspace/rules/QuickbooksOnlineRules/useQuickbooksOnlineRulesImport';
+
+import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
+import SCREENS from '@src/SCREENS';
+import type {Policy} from '@src/types/onyx';
+
+import React from 'react';
+import Onyx from 'react-native-onyx';
+
+import createMock from '../utils/createMock';
+import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
+
+/** The review screen shows how a field maps only when the file sets it, since the data a mapping comes from may not have been read */
+
+const POLICY_ID = 'quickbooks-online-rules-import-page-policy';
+const ADMIN_EMAIL = 'admin@example.com';
+
+type RulesImport = ReturnType<typeof useQuickbooksOnlineRulesImport>;
+
+const mockUseQuickbooksOnlineRulesImport = jest.fn<RulesImport, [string]>();
+const mockShowConfirmModal = jest.fn(() => Promise.resolve({action: 'CONFIRM'}));
+
+jest.mock('@pages/workspace/rules/QuickbooksOnlineRules/useQuickbooksOnlineRulesImport', () => (policyID: string) => mockUseQuickbooksOnlineRulesImport(policyID));
+
+jest.mock('@hooks/useConfirmModal', () => ({
+    __esModule: true,
+    default: () => ({showConfirmModal: mockShowConfirmModal}),
+}));
+
+jest.mock('@react-navigation/native', () => {
+    // jest.requireActual returns `any` for the untyped React Navigation module
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+    const actualNav = jest.requireActual('@react-navigation/native');
+
+    // Spreading the untyped requireActual result is intentional for this navigation mock
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-return
+    return {
+        ...actualNav,
+        useNavigation: () => ({navigate: jest.fn(), goBack: jest.fn(), addListener: () => jest.fn(), isFocused: () => true}),
+        useIsFocused: () => true,
+        useFocusEffect: jest.fn(),
+        usePreventRemove: jest.fn(),
+        useRoute: () => ({key: 'test-route', name: 'Rules_Quickbooks_Online_Imported', params: {policyID: POLICY_ID}}),
+    };
+});
+
+jest.mock('@libs/Navigation/Navigation', () => ({
+    navigate: jest.fn(),
+    goBack: jest.fn(),
+    getActiveRoute: jest.fn(() => ''),
+    getActiveRouteWithoutParams: jest.fn(() => ''),
+    getTopmostReportId: jest.fn(() => undefined),
+    isNavigationReady: jest.fn(() => Promise.resolve()),
+    setNavigationActionToMicrotaskQueue: jest.fn(),
+    removeScreenFromNavigationState: jest.fn(),
+    dismissModal: jest.fn(),
+}));
+
+type RulesImportResult = NonNullable<RulesImport['result']>;
+
+/** A converted file with one rule that sets a memo */
+const RESULT: RulesImportResult = {
+    fileRuleCount: 1,
+    rules: [{filters: {left: CONST.RULES.EXPENSE_DEFAULT.FIELD.MERCHANT, operator: CONST.SEARCH.SYNTAX_OPERATORS.CONTAINS, right: 'UBER'}, comment: 'Ride'}],
+    skippedRuleCount: 0,
+    partiallyImportedRuleCount: 0,
+    duplicateRuleCount: 0,
+    reportFieldRuleCounts: {class: 0, customer: 0, location: 0},
+    reportFieldOnlyRuleCount: 0,
+    dimensionMappings: {class: {type: 'notImported'}, customer: {type: 'notImported'}, location: {type: 'notImported'}},
+};
+
+const NO_DIMENSIONS = {class: false, customer: false, location: false};
+const MEMO_OUTPUTS: RulesImport['outputs'] = {hasImportableRules: true, setsCategory: false, setsPayee: false, setsMemo: true, setsDimension: NO_DIMENSIONS, setsTag: false};
+
+/** What the mocked review hook returns: the conversion, the fields the file sets, and the network state */
+function buildRulesImport(outputs: RulesImport['outputs'], {result = RESULT, isOffline = false}: {result?: RulesImportResult; isOffline?: boolean} = {}): RulesImport {
+    return {
+        hasRulesFile: true,
+        isQuickbooksOnlineUnavailable: false,
+        result,
+        outputs,
+        isOffline,
+        canMatchPayeesToVendors: false,
+        hasFailedToLoad: false,
+        retryUnfinishedReads: jest.fn(),
+    };
+}
+
+function renderWithProviders(element: React.ReactElement) {
+    render(<ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>{element}</ComposeProviders>);
+}
+
+async function renderPage() {
+    renderWithProviders(
+        // @ts-expect-error - the page doesn't use the navigation prop in tests
+        <ImportedQuickbooksOnlineRulesPage route={{key: 'test-route', name: SCREENS.WORKSPACE.RULES_QUICKBOOKS_ONLINE_IMPORTED, params: {policyID: POLICY_ID}}} />,
+    );
+    await waitForBatchedUpdatesWithAct();
+}
+
+describe('ImportedQuickbooksOnlineRulesPage', () => {
+    beforeAll(() => {
+        Onyx.init({keys: ONYXKEYS});
+    });
+
+    beforeEach(async () => {
+        mockShowConfirmModal.mockClear();
+        await Onyx.clear();
+        await Onyx.merge(ONYXKEYS.SESSION, {email: ADMIN_EMAIL, accountID: 1});
+        await Onyx.set(
+            `${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`,
+            createMock<Policy>({
+                id: POLICY_ID,
+                name: 'Workspace',
+                type: CONST.POLICY.TYPE.CORPORATE,
+                role: CONST.POLICY.ROLE.ADMIN,
+                owner: ADMIN_EMAIL,
+                areRulesEnabled: true,
+                employeeList: {[ADMIN_EMAIL]: {email: ADMIN_EMAIL, role: CONST.POLICY.ROLE.ADMIN}},
+                outputCurrency: 'USD',
+            }),
+        );
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    it('shows how only the fields the file sets map', async () => {
+        // Given a file whose rules only set a memo, on a workspace whose tags may not have been read
+        mockUseQuickbooksOnlineRulesImport.mockReturnValue(buildRulesImport(MEMO_OUTPUTS));
+
+        // When the review screen shows the file
+        await renderPage();
+
+        // Then only the memo's mapping is shown, so no class, customer or location is reported as not imported from tag lists that weren't read
+        expect(screen.getByText('How fields map')).toBeOnTheScreen();
+        expect(screen.getByText('Memo')).toBeOnTheScreen();
+        for (const fieldName of ['Category', 'Payee', 'Class', 'Customer', 'Location']) {
+            expect(screen.queryByText(fieldName)).not.toBeOnTheScreen();
+        }
+    });
+
+    it('names where each dimension the file sets goes', async () => {
+        // Given a file whose rules set a class, a customer and a location, on a workspace that imports classes as report fields, which rules can't set,
+        // customers as a tag list, and locations not at all
+        const dimensionMappings: RulesImportResult['dimensionMappings'] = {
+            class: {type: 'reportField'},
+            customer: {type: 'tag', tagListName: 'Customers/Projects'},
+            location: {type: 'notImported'},
+        };
+        const outputs: RulesImport['outputs'] = {...MEMO_OUTPUTS, setsMemo: false, setsDimension: {class: true, customer: true, location: true}, setsTag: true};
+        mockUseQuickbooksOnlineRulesImport.mockReturnValue(buildRulesImport(outputs, {result: {...RESULT, dimensionMappings}}));
+
+        // When the review screen shows the file
+        await renderPage();
+
+        // Then classes read as report fields rather than not imported, so the review agrees with the summary's report-field note
+        expect(screen.getByText('Report fields')).toBeOnTheScreen();
+        expect(screen.getByText('Customers/Projects tag')).toBeOnTheScreen();
+        expect(screen.getByText('Not imported')).toBeOnTheScreen();
+    });
+
+    it('leaves out the field mapping when the file sets no field the import maps', async () => {
+        // Given a file whose rules only set fields the import can't map, such as a product
+        mockUseQuickbooksOnlineRulesImport.mockReturnValue(
+            buildRulesImport({hasImportableRules: true, setsCategory: false, setsPayee: false, setsMemo: false, setsDimension: NO_DIMENSIONS, setsTag: false}),
+        );
+
+        // When the review screen shows the file
+        await renderPage();
+
+        // Then there's no field mapping section to show
+        expect(screen.queryByText('How fields map')).not.toBeOnTheScreen();
+    });
+
+    it('keeps Import on offline when every rule already exists, and shows the summary without sending anything', async () => {
+        // Given an offline review of a file whose only rule already exists, so the import has nothing to send
+        const importSpy = jest.spyOn(Rules, 'importMerchantRules');
+        try {
+            mockUseQuickbooksOnlineRulesImport.mockReturnValue(buildRulesImport(MEMO_OUTPUTS, {isOffline: true, result: {...RESULT, rules: [], duplicateRuleCount: 1}}));
+
+            // When the review screen shows the file
+            await renderPage();
+
+            // Then Import stays on, since the summary needs no server
+            expect(screen.getByText('Import')).not.toBeDisabled();
+
+            // When the admin imports
+            fireEvent.press(screen.getByText('Import'));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then nothing is sent, and the summary is shown
+            expect(importSpy).not.toHaveBeenCalled();
+            expect(mockShowConfirmModal).toHaveBeenCalledWith(expect.objectContaining({title: 'Import successful'}));
+        } finally {
+            importSpy.mockRestore();
+        }
+    });
+
+    it('turns Import off offline when there are rules to send', async () => {
+        // Given an offline review of a file with a rule to create, which only the server can save
+        mockUseQuickbooksOnlineRulesImport.mockReturnValue(buildRulesImport(MEMO_OUTPUTS, {isOffline: true}));
+
+        // When the review screen shows the file
+        await renderPage();
+
+        // Then Import is off until the connection is back
+        expect(screen.getByText('Import')).toBeDisabled();
+    });
+});
+
+describe('QuickbooksOnlineRulesImportSummary', () => {
+    beforeAll(() => {
+        Onyx.init({keys: ONYXKEYS});
+    });
+
+    it('lists only the outcomes that happened', async () => {
+        // Given an import that added one rule, found two that already exist, and couldn't set a class on three because classes are report fields
+        const result: RulesImportResult = {...RESULT, duplicateRuleCount: 2, reportFieldRuleCounts: {class: 3, customer: 0, location: 0}};
+
+        // When the summary is shown
+        renderWithProviders(<QuickbooksOnlineRulesImportSummary result={result} />);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then it lists those outcomes and leaves out the ones with nothing to report
+        expect(screen.getByText('1 rule imported.')).toBeOnTheScreen();
+        expect(screen.getByText('2 rules already exist.')).toBeOnTheScreen();
+        expect(screen.getByText('Class not set on 3 rules. Classes are report fields in this workspace.')).toBeOnTheScreen();
+        expect(screen.queryByText(/skipped/)).not.toBeOnTheScreen();
+        expect(screen.queryByText(/without some settings/)).not.toBeOnTheScreen();
+        expect(screen.queryByText(/Customer not set|Location not set/)).not.toBeOnTheScreen();
+    });
+});

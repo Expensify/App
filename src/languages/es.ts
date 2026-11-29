@@ -9456,6 +9456,65 @@ ${reportName}`,
                 subtitle: 'Añade reglas complejas y reduce las aprobaciones manuales con agentes personalizados.',
                 cta: 'Pruébalo',
             },
+            quickbooksOnlineRulesImport: {
+                title: 'Importar reglas de QuickBooks Online',
+                instructionsTitle: 'Exporta tus reglas desde QuickBooks Online',
+                instructionsSteps:
+                    '<ol><li>En QuickBooks Online, ve a Contabilidad &gt; Reglas.</li><li>Selecciona la flecha junto a Nueva regla y luego selecciona Exportar reglas.</li><li>Guarda el archivo y súbelo aquí.</li></ol>',
+                bankAccountNote: 'Una regla de QuickBooks Online para una cuenta bancaria se aplica a todos los gastos de este espacio de trabajo.',
+                invalidFile: 'Este archivo no es una exportación de reglas de QuickBooks Online. Exporta tus reglas desde QuickBooks Online y luego sube ese archivo.',
+                rulesFound: ({count}: {count: number}) => ({
+                    one: 'Encontramos 1 regla en tu archivo.',
+                    other: `Encontramos ${count} reglas en tu archivo.`,
+                }),
+                rulesToImport: ({count}: {count: number}) => ({
+                    one: 'Se importará 1 regla',
+                    other: `Se importarán ${count} reglas`,
+                }),
+                rulesNotImportable: ({count}: {count: number}) => ({
+                    one: 'No se puede importar 1 regla',
+                    other: `No se pueden importar ${count} reglas`,
+                }),
+                fieldMappingTitle: 'Cómo se asignan los campos',
+                payee: 'Beneficiario',
+                memo: 'Concepto',
+                class: 'Clase',
+                customer: 'Cliente',
+                location: 'Ubicación',
+                tagListTag: ({tagListName}: {tagListName: string}) => `Etiqueta ${tagListName}`,
+                rulesImported: ({count}: {count: number}) => ({
+                    one: '1 regla importada.',
+                    other: `${count} reglas importadas.`,
+                }),
+                rulesSkipped: ({count}: {count: number}) => ({
+                    one: 'Se omitió 1 regla. Las reglas de Expensify no admiten sus condiciones o acciones.',
+                    other: `Se omitieron ${count} reglas. Las reglas de Expensify no admiten sus condiciones o acciones.`,
+                }),
+                rulesSkippedForReportFields: ({count}: {count: number}) => ({
+                    one: 'Se omitió 1 regla. Solo establece valores que son campos de informe en este espacio de trabajo.',
+                    other: `Se omitieron ${count} reglas. Solo establecen valores que son campos de informe en este espacio de trabajo.`,
+                }),
+                rulesImportedWithoutSomeSettings: ({count}: {count: number}) => ({
+                    one: '1 regla importada sin algunos ajustes.',
+                    other: `${count} reglas importadas sin algunos ajustes.`,
+                }),
+                rulesAlreadyExist: ({count}: {count: number}) => ({
+                    one: 'Ya existe 1 regla.',
+                    other: `Ya existen ${count} reglas.`,
+                }),
+                classNotSetOnRules: ({count}: {count: number}) => ({
+                    one: 'Clase no establecida en 1 regla. Las clases son campos de informe en este espacio de trabajo.',
+                    other: `Clase no establecida en ${count} reglas. Las clases son campos de informe en este espacio de trabajo.`,
+                }),
+                customerNotSetOnRules: ({count}: {count: number}) => ({
+                    one: 'Cliente no establecido en 1 regla. Los clientes son campos de informe en este espacio de trabajo.',
+                    other: `Cliente no establecido en ${count} reglas. Los clientes son campos de informe en este espacio de trabajo.`,
+                }),
+                locationNotSetOnRules: ({count}: {count: number}) => ({
+                    one: 'Ubicación no establecida en 1 regla. Las ubicaciones son campos de informe en este espacio de trabajo.',
+                    other: `Ubicación no establecida en ${count} reglas. Las ubicaciones son campos de informe en este espacio de trabajo.`,
+                }),
+            },
             merchantRules: {
                 title: 'Comerciante',
                 subtitle: 'Configura las reglas de comerciante para que los gastos lleguen correctamente codificados y requieran menos limpieza.',

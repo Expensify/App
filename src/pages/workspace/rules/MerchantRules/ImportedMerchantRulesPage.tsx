@@ -16,22 +16,21 @@ import {openPolicyCategoriesPage} from '@libs/actions/Policy/Category';
 import type {ImportedMerchantRule} from '@libs/actions/Policy/Rules';
 import {importMerchantRulesSpreadsheet} from '@libs/actions/Policy/Rules';
 import {openPolicyVendorsPage} from '@libs/actions/Policy/Vendor';
-import Tab from '@libs/actions/Tab';
-import {getDecodedCategoryName} from '@libs/CategoryUtils';
-import {getExpenseDefaultFormValues, getPolicyExpenseDefaultRules} from '@libs/ExpenseDefaultRuleUtils';
 import type {ExpenseDefaultFormValues} from '@libs/ExpenseDefaultRuleUtils';
 import {findDuplicate, generateColumnNames} from '@libs/importSpreadsheetUtils';
+import {buildImportedCategoryLookup, buildImportedVendorLookup, getExistingMerchantRuleContentKeys, getMerchantRuleContentKey} from '@libs/MerchantRuleImportUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
 import {rand64} from '@libs/NumberUtils';
 import Parser from '@libs/Parser';
-import {escapeTagName, getMatchingVendors, hasVendorFeature, isMatchingVendorListLoaded} from '@libs/PolicyUtils';
+import {escapeTagName, hasVendorFeature, isMatchingVendorListLoaded} from '@libs/PolicyUtils';
 import {trimTag} from '@libs/TagUtils';
 import {getTagArrayFromName} from '@libs/TransactionUtils';
 
 import NotFoundPage from '@pages/ErrorPage/NotFoundPage';
 import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
+import goBackToImportedMerchantRules from '@pages/workspace/rules/goBackToImportedMerchantRules';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -58,44 +57,6 @@ const ACTION_COLUMNS: string[] = [
 ];
 
 /**
- * Serializes the importable fields of a rule so identical rules can be detected. Used to skip
- * spreadsheet rows that would recreate a rule the policy already has (e.g. the same spreadsheet
- * imported twice) as well as duplicate rows within the same spreadsheet.
- */
-function getRuleContentKey(formValues: Partial<ExpenseDefaultFormValues>): string {
-    return JSON.stringify([
-        formValues.matchType ?? CONST.SEARCH.SYNTAX_OPERATORS.CONTAINS,
-        formValues.merchantToMatch?.toLowerCase() ?? '',
-        // A spreadsheet can't set these conditions, but a rule the policy already has can carry them, and a rule
-        // that matches on more than the row does is a different rule.
-        formValues.categoriesToMatch ?? [],
-        formValues.tagsToMatch ?? [],
-        formValues.currenciesToMatch ?? [],
-        formValues.taxRatesToMatch ?? [],
-        formValues.submittersToMatch ?? [],
-        formValues.merchantTypesToMatch ?? [],
-        formValues.dateToMatch ?? null,
-        formValues.dateMatchType ?? null,
-        formValues.amountToMatch ?? null,
-        formValues.amountMatchType ?? null,
-        formValues.hasToMatch ?? [],
-        formValues.hasMatchType ?? null,
-        formValues.cardsToMatch ?? [],
-        formValues.reimbursableToMatch ?? null,
-        formValues.billableToMatch ?? null,
-        formValues.merchant ?? '',
-        formValues.category ?? '',
-        formValues.tag ?? '',
-        formValues.comment ?? '',
-        formValues.amount ?? null,
-        formValues.tax ?? null,
-        formValues.reimbursable ?? null,
-        formValues.billable ?? null,
-        formValues.vendorID ?? null,
-    ]);
-}
-
-/**
  * Normalizes an imported tag cell into the encoding the manual "Add tag" flow stores.
  *
  * On a multi-level policy ":" separates levels, so the levels are trimmed and re-joined (e.g. "Parent: Child" →
@@ -118,38 +79,6 @@ function normalizeImportedTag(tag: string, hasMultipleTagLists: boolean): string
             .map((level) => level.trim())
             .join(':'),
     );
-}
-
-/**
- * Policy category names are stored HTML-encoded while spreadsheet cells are plain text, so imported cells are
- * matched against decoded names and resolved back to the stored name the rule must reference.
- */
-function buildImportedCategoryLookup(policyCategories: OnyxEntry<PolicyCategories>): Map<string, string> {
-    const lookup = new Map<string, string>();
-    for (const category of Object.values(policyCategories ?? {})) {
-        if (!category.enabled || category.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE) {
-            continue;
-        }
-        lookup.set(getDecodedCategoryName(category.name).toLowerCase(), category.name);
-    }
-    return lookup;
-}
-
-/**
- * A spreadsheet author knows vendors by name, but a rule stores the active integration's external vendorID, so
- * imported cells are matched against a trimmed, case-insensitive name lookup. A name shared by more than one
- * active vendor maps to `null` so the importer treats it as ambiguous instead of guessing which one was meant.
- */
-function buildImportedVendorLookup(policy: OnyxEntry<Policy>, policyVendors?: OnyxEntry<PolicyVendors>): Map<string, string | null> {
-    const lookup = new Map<string, string | null>();
-    for (const vendor of getMatchingVendors(policy)) {
-        if (policyVendors?.[vendor.id]?.enabled === false) {
-            continue;
-        }
-        const normalizedName = vendor.name.trim().toLowerCase();
-        lookup.set(normalizedName, lookup.has(normalizedName) ? null : vendor.id);
-    }
-    return lookup;
 }
 
 /** Parses a CSV cell into a boolean, or undefined when the cell is empty or unrecognized so the field is left unset */
@@ -218,15 +147,7 @@ function parseSpreadsheetRules(
     };
 
     // Seed the duplicate check with the policy's current rules so re-importing a spreadsheet doesn't recreate them
-    // Rules the editor can't represent are skipped here: their content key can't be computed, so they can't be
-    // matched against a spreadsheet row anyway.
-    const seenRuleKeys = new Set(
-        getPolicyExpenseDefaultRules(existingRules, policy?.id)
-            .filter(({rule}) => rule.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE)
-            .map(({rule}) => getExpenseDefaultFormValues(rule))
-            .filter((formValues) => !!formValues)
-            .map(getRuleContentKey),
-    );
+    const seenRuleKeys = getExistingMerchantRuleContentKeys(existingRules, policy?.id);
     let skippedDuplicateCount = 0;
 
     const categoryLookup = buildImportedCategoryLookup(policyCategories);
@@ -295,7 +216,7 @@ function parseSpreadsheetRules(
             created: new Date().toISOString(),
         };
 
-        const ruleKey = getRuleContentKey(formValues);
+        const ruleKey = getMerchantRuleContentKey(formValues);
         if (seenRuleKeys.has(ruleKey)) {
             skippedDuplicateCount++;
             continue;
@@ -417,9 +338,7 @@ function ImportedMerchantRulesPage({route}: ImportedMerchantRulesPageProps) {
     const closeImportPageAndModal = () => {
         setIsClosing(true);
         setIsImportingRules(false);
-        // Import can start from any tab, so land on the one holding the imported rules.
-        Tab.setSelectedTab(CONST.TAB.RULES_TAB_TYPE, CONST.TAB.RULES.EXPENSE_DEFAULTS);
-        Navigation.goBack(ROUTES.WORKSPACE_RULES.getRoute(policyID));
+        goBackToImportedMerchantRules(policyID);
     };
 
     const isVendorListReady = !isVendorFeatureAvailable || (isMatchingVendorListLoaded(policy) && (isOffline || policyVendors !== undefined));
@@ -511,4 +430,4 @@ function ImportedMerchantRulesPage({route}: ImportedMerchantRulesPageProps) {
 }
 
 export default ImportedMerchantRulesPage;
-export {buildImportedCategoryLookup, buildImportedVendorLookup, normalizeImportedTag, parseSpreadsheetRules, willImportShortCircuitLocally};
+export {normalizeImportedTag, parseSpreadsheetRules, willImportShortCircuitLocally};
