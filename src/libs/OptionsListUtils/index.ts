@@ -673,25 +673,11 @@ function getReportOption({
         pendingDeleteMemberAccountIDs,
     });
 
-    // Update text & alternateText because createOption returns workspace name only if report is owned by the user
-    if (option.isSelfDM) {
-        option.alternateText = translate('reportActionsView.yourSpace');
-    } else if (option.isInvoiceRoom) {
+    // Update text because createOption returns workspace name only if report is owned by the user
+    if (option.isInvoiceRoom) {
         option.text = getReportName(report, report?.reportID ? reportAttributesDerived?.[report.reportID]?.reportName : undefined);
-        option.alternateText = translate('workspace.common.invoices');
-    } else {
+    } else if (!option.isSelfDM) {
         option.text = getPolicyName({report, policy, unavailableTranslation: translate('workspace.common.unavailable')});
-        option.alternateText = translate('workspace.common.workspace');
-
-        if (report?.policyID) {
-            const submitToAccountID = getSubmitToAccountID(policy, report, getLoginByAccountID(report?.ownerAccountID, personalDetails), rules);
-            const submitsToAccountDetails = personalDetails?.[submitToAccountID];
-            const subtitle = submitsToAccountDetails?.displayName ?? submitsToAccountDetails?.login;
-
-            if (subtitle) {
-                option.alternateText = translate('iou.submitsTo', subtitle ?? '');
-            }
-        }
     }
     option.isDisabled = !!reportDraft;
     option.isSelected = participant.selected;

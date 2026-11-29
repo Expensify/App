@@ -1,6 +1,5 @@
 import type {ProviderProps} from '@components/MoneyRequestConfirmationFields/Provider';
 import ConfirmationFieldsProvider from '@components/MoneyRequestConfirmationFields/Provider';
-import BareUserListItem from '@components/SelectionList/ListItem/BareUserListItem';
 import SelectionListWithSections from '@components/SelectionList/SelectionListWithSections';
 import type {Section, SelectionListWithSectionsHandle} from '@components/SelectionList/SelectionListWithSections/types';
 
@@ -17,6 +16,7 @@ import type {ConfirmationFooterContentProps} from './ConfirmationFooterContent';
 import type {MoneyRequestConfirmationListItem} from './types';
 
 import ConfirmationFooterContent from './ConfirmationFooterContent';
+import ConfirmationParticipantListItem from './ConfirmationParticipantListItem';
 import ConfirmationTelemetry from './ConfirmationTelemetry';
 
 /** The expense-type flags a variant sets on `ConfirmationFieldsProvider`. Everything else is shared and comes from the hook. */
@@ -111,7 +111,7 @@ function ConfirmationListLayout({
             <SelectionListWithSections<MoneyRequestConfirmationListItem>
                 ref={listRef}
                 sections={sections}
-                ListItem={BareUserListItem}
+                ListItem={ConfirmationParticipantListItem}
                 onSelectRow={onSelectRow}
                 onDismissError={onDismissError}
                 shouldSingleExecuteRowSelect
