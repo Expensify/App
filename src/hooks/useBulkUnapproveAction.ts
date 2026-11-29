@@ -156,7 +156,7 @@ function useBulkUnapproveAction({
                 isTrackIntentUser,
                 getCurrencyDecimals,
                 rules,
-                additionalOnyxData: getSearchUnapproveOnyxData(hash, reportID, currentSearchKey),
+                additionalOnyxData: getSearchUnapproveOnyxData(hash, reportID, searchData?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`], currentSearchKey),
             });
             unapprovedReportCount += 1;
         }
