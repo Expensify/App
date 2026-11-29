@@ -57,6 +57,7 @@ import {
     getZohoBooksVendors,
     getEligibleBankAccountShareRecipientEmails,
     getExcludedUsers,
+    getExportReadyIntegration,
     getExpensifyTeamExclusions,
     getForwardsToAccount,
     getForwardsToFromRules,
@@ -9622,6 +9623,86 @@ describe('PolicyUtils', () => {
             it('ignores non-accounting connections (e.g. HR integrations)', () => {
                 const policy = createMock<Policy>({connections: {gusto: {data: {}}}});
                 expect(getConnectedIntegration(policy)).toBeUndefined();
+            });
+        });
+
+        describe('getExportReadyIntegration', () => {
+            const quickbooksOnline = {config: {realmId: 'qbo-company', autoSync: {enabled: true}}, lastSync: {isConnected: true}};
+            const netsuite = {accountID: 'netsuite-company', config: {autoSync: {enabled: true}}, verified: true};
+
+            it('uses Auth’s first export-ready connection when multiple connections qualify', () => {
+                // Given QBO appears before NetSuite in the workspace data, but both can auto-export
+                const policy = createMock<Policy>({connections: {quickbooksOnline, netsuite}});
+
+                // When selecting the destination, use Auth’s ordering
+                const integration = getExportReadyIntegration(policy);
+
+                // Then the retry goes to NetSuite
+                expect(integration).toBe(CONST.POLICY.CONNECTIONS.NAME.NETSUITE);
+            });
+
+            it.each([
+                {autoSync: {enabled: false}, accountID: netsuite.accountID},
+                {autoSync: {enabled: true, syncOnly: true}, accountID: netsuite.accountID},
+                {autoSync: {enabled: true, syncOnly: 2}, accountID: netsuite.accountID},
+                {autoSync: {enabled: true}, accountID: ''},
+            ])('ignores a connection that Auth cannot export to (%o)', ({autoSync, accountID}) => {
+                // Given the first connection cannot auto-export and QBO can
+                const policy = createMock<Policy>({connections: {netsuite: {...netsuite, accountID, config: {autoSync}}, quickbooksOnline}});
+
+                // When selecting the retry destination
+                const integration = getExportReadyIntegration(policy);
+
+                // Then use the same fallback as Auth
+                expect(integration).toBe(CONST.POLICY.CONNECTIONS.NAME.QBO);
+            });
+
+            it('does not fall through to a different ledger when Auth’s selected connection needs repair', () => {
+                // Given the preferred destination is still configured but rejected authentication
+                const policy = createMock<Policy>({connections: {netsuite: {...netsuite, lastSync: {isAuthenticationError: true}}, quickbooksOnline}});
+
+                // When selecting the retry destination
+                const integration = getExportReadyIntegration(policy);
+
+                // Then hide the retry until the intended ledger is available again
+                expect(integration).toBeUndefined();
+            });
+
+            it('does not offer a retry to a different ledger when Auth selects Count', () => {
+                // Given Count takes precedence over NetSuite, but Report_Export does not accept Count
+                const connections = {count: {config: {autoSync: {enabled: true}}, data: {workspace: {id: 'count-workspace'}}}, netsuite};
+                const policy = createMock<Policy>({connections});
+
+                // When selecting the retry destination
+                const integration = getExportReadyIntegration(policy);
+
+                // Then the retry is unavailable
+                expect(integration).toBeUndefined();
+            });
+
+            it('requires the Codat provider for QuickBooks Desktop', () => {
+                // Given both QuickBooks connections have company IDs, but Desktop uses a legacy provider
+                const quickbooksDesktop = {config: {apiProvider: 'legacy', credentials: {companyID: 'qbd-company'}, autoSync: {enabled: true}}, lastSync: {isConnected: true}};
+                const policy = createMock<Policy>({connections: {quickbooksDesktop, quickbooksOnline}});
+
+                // When selecting the retry destination
+                const integration = getExportReadyIntegration(policy);
+
+                // Then pick QuickBooks Online because Desktop is ineligible
+                expect(integration).toBe(CONST.POLICY.CONNECTIONS.NAME.QBO);
+            });
+
+            it('ignores malformed connection config in the local cache', () => {
+                // Given NetSuite has malformed cached config and QBO can still export
+                const cachedNetSuite = createMock<Connections['netsuite']>({...netsuite});
+                Object.assign(cachedNetSuite, {config: 'invalid'});
+                const policy = createMock<Policy>({connections: {netsuite: cachedNetSuite, quickbooksOnline}});
+
+                // When selecting the retry destination
+                const integration = getExportReadyIntegration(policy);
+
+                // Then the malformed config is skipped
+                expect(integration).toBe(CONST.POLICY.CONNECTIONS.NAME.QBO);
             });
         });
 
