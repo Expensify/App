@@ -118,6 +118,7 @@ function DeleteWorkspaceFlow({policyID, onDismiss, onDeleteComplete}: DeleteWork
     const hasTravelCards = Object.values(travelCardsList ?? {}).some(isCard);
     const isBlockedByExpensifyCards = hasExpensifyCardsEnabledOnWorkspace && hasExpensifyCards;
     const isBlockedByTravelBilling = hasTravelBillingEnabledOnWorkspace && hasTravelCards;
+    // Expensify Cards take priority when both blockers apply.
     let deleteWorkspaceBlockedErrorKey: DeleteWorkspaceBlockedErrorKey | undefined;
     if (isBlockedByExpensifyCards) {
         deleteWorkspaceBlockedErrorKey = 'workspace.common.deleteOpenExpensifyCardsError';
