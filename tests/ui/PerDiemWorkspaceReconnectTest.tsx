@@ -1,6 +1,10 @@
 /** Regression coverage for resolving a per diem workspace before its rates have loaded. */
 import {act, render, screen} from '@testing-library/react-native';
 
+import FullPageOfflineBlockingView from '@components/BlockingViews/FullPageOfflineBlockingView';
+import DestinationPicker from '@components/DestinationPicker';
+import WorkspaceEmptyStateSection from '@components/WorkspaceEmptyStateSection';
+
 import useNetwork from '@hooks/useNetwork';
 
 import {fetchPerDiemRates} from '@libs/actions/Policy/PerDiem';
@@ -172,6 +176,34 @@ describe('Per diem workspace reconnect', () => {
 
         // Then the missing workspace is not hidden behind an endless loader
         expect(screen.getByTestId('DynamicIOURequestStepDestination').props.shouldShowNotFoundPage).toBe(true);
+    });
+
+    it.each([false, true])('preserves unavailable-rate handling while offline is %s', async (isOffline) => {
+        // Given the selected workspace's only destination is pending deletion
+        jest.mocked(useNetwork).mockReturnValue({isOffline});
+        await act(async () =>
+            Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}workspace-1`, {
+                id: 'workspace-1',
+                arePerDiemRatesEnabled: true,
+                customUnits: {
+                    unit: {
+                        customUnitID: 'unit',
+                        name: CONST.CUSTOM_UNITS.NAME_PER_DIEM_INTERNATIONAL,
+                        rates: {destination: {customUnitRateID: 'destination', pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}},
+                    },
+                },
+            }),
+        );
+
+        // When Destination resolves that workspace through the report
+        renderDestination('workspace-1');
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the pending destination stays unavailable, retaining main's online and offline empty states
+        expect(screen.UNSAFE_queryByType(DestinationPicker)).toBeNull();
+        expect(!!screen.UNSAFE_queryByType(FullPageOfflineBlockingView)).toBe(isOffline);
+        expect(!!screen.UNSAFE_queryByType(WorkspaceEmptyStateSection)).toBe(!isOffline);
+        expect(fetchPerDiemRates).not.toHaveBeenCalled();
     });
 
     it('retries the pending workspace on reconnect and preserves its identity before navigation', async () => {
