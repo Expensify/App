@@ -5,6 +5,7 @@ import FullScreenBlockingViewContextProvider from '@components/FullScreenBlockin
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import type * as ExpenseReportSearchViewModule from '@components/Search/ExpenseReportSearchView';
+import SearchChartView from '@components/Search/SearchChartView';
 import type * as SearchContext from '@components/Search/SearchContext';
 import {SearchContextProvider} from '@components/Search/SearchContextProvider';
 import type {SearchListItem, TransactionListItemType, TransactionReportGroupListItemType} from '@components/Search/SearchList/ListItem/types';
@@ -196,6 +197,9 @@ jest.mock('@components/Search/ExpenseFlatSearchView', () => {
     }
     return {__esModule: true, default: MockExpenseFlatSearchView};
 });
+
+// The chart only needs to report the props <Search> gives it, since the charting library doesn't draw under Jest.
+jest.mock('@components/Search/SearchChartView', () => jest.fn(() => null));
 
 // Spies on the shared video player reset, keeping the rest of the playback context real.
 const mockResetVideoPlayerData = jest.fn();
@@ -391,9 +395,9 @@ async function renderPinnedExpenseTable() {
     return renderResult;
 }
 
-/** Applies a refinement to the pinned Expenses query through the filters path, without letting its results arrive, so the table holds the previous ones. */
-async function applyRefinementThatKeepsLoading(rerender: ReturnType<typeof render>['rerender'], refinement: string) {
-    const refinedQuery = SearchQueryUtils.buildSearchQueryString(SearchQueryUtils.buildSearchQueryJSON(`${PINNED_EXPENSE_QUERY} ${refinement}`));
+/** Applies a refinement through the filters path, without letting its results arrive, so the page holds the previous ones. */
+async function applyRefinementThatKeepsLoading(rerender: ReturnType<typeof render>['rerender'], refinement: string, baseQuery = PINNED_EXPENSE_QUERY) {
+    const refinedQuery = SearchQueryUtils.buildSearchQueryString(SearchQueryUtils.buildSearchQueryJSON(`${baseQuery} ${refinement}`));
     mockRenderExpenseFlatSearchView.mockClear();
     markQueryAsRefinement(refinedQuery);
     mockSearchQueryParam.mockReturnValue(refinedQuery);
@@ -404,6 +408,31 @@ async function applyRefinementThatKeepsLoading(rerender: ReturnType<typeof rende
     await act(async () => {
         jest.advanceTimersByTime(0);
     });
+    return refinedQuery;
+}
+
+const CATEGORY_CHART_QUERY = `${EXPENSE_QUERY} group-by:${CONST.SEARCH.GROUP_BY.CATEGORY} view:${CONST.SEARCH.VIEW.BAR}`;
+
+/** A loaded category chart's results for a query, with one category bar. */
+function getCategoryChartSnapshot(query: string): SearchResults {
+    const queryJSON = SearchQueryUtils.buildSearchQueryJSON(query);
+    if (!queryJSON) {
+        throw new Error(`Unparseable query: ${query}`);
+    }
+    return {
+        data: {[`${CONST.SEARCH.GROUP_PREFIX}advertising` as const]: {category: 'Advertising', count: 2, total: -10000, currency: 'USD'}},
+        search: {
+            type: CONST.SEARCH.DATA_TYPES.EXPENSE,
+            offset: 0,
+            hash: queryJSON.hash,
+            sortBy: queryJSON.sortBy,
+            sortOrder: queryJSON.sortOrder,
+            state: CONST.SEARCH.SNAPSHOT_STATE.LOADED,
+            isLoading: false,
+            hasMoreResults: false,
+            hasResults: true,
+        },
+    };
 }
 
 type TableHeaderProps = {
@@ -737,6 +766,37 @@ describe('SearchPageNarrow', () => {
         const heldHeaderProps = getTableHeaderProps(mockRenderExpenseFlatSearchView.mock.lastCall?.[0]);
         expect(heldHeaderProps?.shouldShowSorting).toBe(false);
         expect(heldHeaderProps?.children).toBeFalsy();
+    });
+
+    it('does not drill into a chart that still shows the results from before a refinement', async () => {
+        // Given the wide category bar chart with its results loaded
+        mockUseResponsiveLayout.mockReturnValue(createMock<ReturnType<typeof useResponsiveLayout>>({shouldUseNarrowLayout: false, isSmallScreenWidth: false, isLargeScreenWidth: true}));
+        mockSearchQueryParam.mockReturnValue(CATEGORY_CHART_QUERY);
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.SNAPSHOT}${SearchQueryUtils.buildSearchQueryJSON(CATEGORY_CHART_QUERY)?.hash}`, getCategoryChartSnapshot(CATEGORY_CHART_QUERY));
+        });
+        const {rerender} = renderPage(CATEGORY_CHART_QUERY);
+        await act(async () => {
+            jest.runAllTimers();
+        });
+        expect(jest.mocked(SearchChartView).mock.lastCall?.[0].shouldDrillDownOnPress).toBe(true);
+
+        // When a Draft filter is applied, whose results have not arrived yet
+        const refinedQuery = await applyRefinementThatKeepsLoading(rerender, `status:${CONST.SEARCH.STATUS.EXPENSE.DRAFTS}`, CATEGORY_CHART_QUERY);
+
+        // Then the bars of the unfiltered chart can't be pressed, because they could open a list the Draft filter leaves empty
+        expect(jest.mocked(SearchChartView).mock.lastCall?.[0].queryJSON?.hash).toBe(SearchQueryUtils.buildSearchQueryJSON(CATEGORY_CHART_QUERY)?.hash);
+        expect(jest.mocked(SearchChartView).mock.lastCall?.[0].shouldDrillDownOnPress).toBe(false);
+
+        // When the filtered results arrive
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.SNAPSHOT}${SearchQueryUtils.buildSearchQueryJSON(refinedQuery)?.hash}`, getCategoryChartSnapshot(refinedQuery));
+            jest.runAllTimers();
+        });
+
+        // Then the chart can be drilled into again, since it shows the search the user is on
+        expect(jest.mocked(SearchChartView).mock.lastCall?.[0].queryJSON?.hash).toBe(SearchQueryUtils.buildSearchQueryJSON(refinedQuery)?.hash);
+        expect(jest.mocked(SearchChartView).mock.lastCall?.[0].shouldDrillDownOnPress).toBe(true);
     });
 
     it('does not request a query again when the persisted response marks it invalid', async () => {
