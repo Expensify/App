@@ -19,7 +19,6 @@ jest.mock('@hooks/useThemeStyles', () => () => ({
     pAbsolute: {position: 'absolute'},
     pRelative: {position: 'relative'},
     overflowHidden: {overflow: 'hidden'},
-    overflowVisible: {overflow: 'visible'},
     w100: {width: '100%'},
     mr5: {marginRight: 20},
     flex1: {flex: 1},
@@ -348,7 +347,7 @@ describe('SkeletonLoader', () => {
         expect(view.UNSAFE_getByType(SkeletonLoader.Circle).props).toMatchObject({x: 20, y: 6, diameter: 40});
     });
 
-    it('preserves filter pills outside the base canvas and the independently colored overlay', () => {
+    it('reserves scrollable space for every filter pill and its independently colored overlay', () => {
         // Given five filter placeholders overlaid with their text bars.
         const view = render(<SearchFiltersSkeleton shouldAnimate={false} />);
         // When both independently colored loaders render their geometry.
@@ -357,15 +356,43 @@ describe('SkeletonLoader', () => {
         const bars = within(loaders[1]).UNSAFE_getAllByType(SkeletonLoader.Rect);
         const baseCanvas = within(loaders[0]).UNSAFE_getAllByType(View)[0];
         const overlayCanvas = within(loaders[1]).UNSAFE_getAllByType(View)[0];
-        // Then the last pill extends past the 84px canvas, while the overlay keeps its own offsets and colors.
+        const row = view.UNSAFE_getAllByType(View)[0];
+        // Then the full 444px row participates in layout instead of painting past an 84px wrapper.
         expect(loaders).toHaveLength(2);
-        expect(loaders[0].props).toMatchObject({width: 84, height: 28, ...palette});
-        expect(StyleSheet.flatten(baseCanvas.props.style)).toMatchObject({overflow: 'visible'});
-        expect(StyleSheet.flatten(overlayCanvas.props.style)).toMatchObject({overflow: 'visible'});
+        expect(StyleSheet.flatten(row.props.style)).toMatchObject({width: 444});
+        expect(loaders[0].props).toMatchObject({width: 444, height: 28, ...palette});
+        expect(StyleSheet.flatten(baseCanvas.props.style)).toMatchObject({width: 444, overflow: 'hidden'});
+        expect(StyleSheet.flatten(overlayCanvas.props.style)).toMatchObject({overflow: 'hidden'});
         expect(pills).toHaveLength(5);
-        expect(pills[4].props).toMatchObject({x: 360, width: 84, height: 28, borderRadius: 14});
+        expect(pills.find((rect) => rect.props.x === 360)?.props).toMatchObject({width: 84, height: 28, borderRadius: 14});
         expect(loaders[1].props).toMatchObject({height: 28, backgroundColor: '#444444', foregroundColor: '#555555'});
-        expect(bars[4].props).toMatchObject({x: 372, y: 10, width: 60, height: 8});
+        expect(bars.find((rect) => rect.props.x === 372)?.props).toMatchObject({y: 10, width: 60, height: 8});
+    });
+
+    it.each([
+        [0, 84, 0],
+        [1, 84, 84],
+        [3, 120, 300],
+    ])('sizes %s filter pills of width %s as a %s-wide row', (itemCount, width, expectedWidth) => {
+        // Given an empty, single-pill, or custom-width filter row.
+        const view = render(
+            <SearchFiltersSkeleton
+                shouldAnimate={false}
+                itemCount={itemCount}
+                width={width}
+            />,
+        );
+        // When the wrapper and base loader reserve their width.
+        const row = view.UNSAFE_getAllByType(View)[0];
+        const baseLoader = view.UNSAFE_getAllByType(SkeletonLoader)[0];
+        const pills = within(baseLoader).UNSAFE_queryAllByType(SkeletonLoader.Rect);
+        // Then pill count and width remain independent of the full scrollable canvas width.
+        expect(StyleSheet.flatten(row.props.style)).toMatchObject({width: expectedWidth});
+        expect(baseLoader.props.width).toBe(expectedWidth);
+        expect(pills).toHaveLength(itemCount);
+        for (const pill of pills) {
+            expect(pill.props.width).toBe(width);
+        }
     });
 
     it('gives text lines intrinsic canvas width even in a content-sized parent', () => {

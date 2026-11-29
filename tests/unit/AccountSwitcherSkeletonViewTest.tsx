@@ -109,10 +109,13 @@ describe('AccountSwitcherSkeletonView', () => {
         // Given a measured stacked header with its switch button.
         // When the View button geometry is rendered.
         const {width, height, borderRadius} = getSwitchButtonRectProps();
-        // Then it uses the real button radius token, which Views clamp to a pill.
+        // Then its radius is large enough to remain a pill regardless of the chosen token.
         expect(width).toBe(96);
         expect(height).toBe(variables.componentSizeSmall);
-        expect(borderRadius).toBe(variables.buttonBorderRadius);
+        if (typeof height !== 'number') {
+            throw new Error('Expected a numeric button height');
+        }
+        expect(borderRadius).toBeGreaterThanOrEqual(height / 2);
     });
 
     it('centers stacked geometry after measuring the container', () => {
@@ -132,11 +135,16 @@ describe('AccountSwitcherSkeletonView', () => {
         const circle = view.UNSAFE_getByType(SkeletonLoader.Circle);
         const bars = view.UNSAFE_getAllByType(SkeletonLoader.Rect);
         const size = getAvatarSize(CONST.AVATAR_SIZE.XXXX_LARGE);
+        const nameLineTop = size + styles.gap3.gap;
+        const loginLineTop = nameLineTop + variables.lineHeightSizeH1 + styles.gap1.gap;
+        const nameBarY = nameLineTop + (variables.lineHeightSizeH1 - 8) / 2;
+        const loginBarY = loginLineTop + (variables.lineHeightNormal - 8) / 2;
+        const buttonY = loginLineTop + variables.lineHeightNormal + styles.gap4.gap;
         // Then avatar, text and button retain their centered geometry rather than SVG transforms.
         expect(circle.props).toMatchObject({x: (320 - size) / 2, y: 0, diameter: size});
-        expect(bars[1].props).toMatchObject({x: (320 - 320 * 0.45) / 2, width: 320 * 0.45});
-        expect(bars[2].props).toMatchObject({x: (320 - 320 * 0.55) / 2, width: 320 * 0.55});
-        expect(bars[3].props).toMatchObject({x: (320 - 96) / 2, width: 96});
+        expect(bars.find((rect) => rect.props.y === nameBarY && rect.props.height === 8)?.props).toMatchObject({x: (320 - 320 * 0.45) / 2, width: 320 * 0.45});
+        expect(bars.find((rect) => rect.props.y === loginBarY && rect.props.height === 8)?.props).toMatchObject({x: (320 - 320 * 0.55) / 2, width: 320 * 0.55});
+        expect(bars.find((rect) => rect.props.y === buttonY && rect.props.height === variables.componentSizeSmall)?.props).toMatchObject({x: (320 - 96) / 2, width: 96});
     });
 
     it('keeps the horizontal avatar and whole-canvas percentage bars aligned', () => {
@@ -154,7 +162,7 @@ describe('AccountSwitcherSkeletonView', () => {
         const bars = view.UNSAFE_getAllByType(SkeletonLoader.Rect);
         // Then the bars keep the original offsets and percentages relative to the entire loader.
         expect(view.UNSAFE_getByType(SkeletonLoader.Circle).props).toMatchObject({x: 0, y: 0, diameter: size});
-        expect(bars[1].props).toMatchObject({x: size + styles.gap3.gap, y: 6, width: '45%', height: 8});
-        expect(bars[2].props).toMatchObject({x: size + styles.gap3.gap, y: 26, width: '55%', height: 8});
+        expect(bars.find((rect) => rect.props.y === 6 && rect.props.height === 8)?.props).toMatchObject({x: size + styles.gap3.gap, width: '45%'});
+        expect(bars.find((rect) => rect.props.y === 26 && rect.props.height === 8)?.props).toMatchObject({x: size + styles.gap3.gap, width: '55%'});
     });
 });

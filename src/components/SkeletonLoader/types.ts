@@ -10,7 +10,7 @@ type SkeletonLoaderProps = {
     backgroundColor: string;
     foregroundColor: string;
     shouldAnimate?: boolean;
-    /** Seconds, matching the legacy content loader. */
+    /** Duration of one pulse cycle, in seconds. */
     speed?: number;
     testID?: string;
 };
@@ -22,7 +22,7 @@ type SkeletonViewRectProps = {
     width: number | `${number}%`;
     /** Percentages resolve against the whole loader height. */
     height: number | `${number}%`;
-    /** Defaults to the legacy radius: 2 for heights up to 8, otherwise 4. */
+    /** Defaults to 2 for heights up to 8, otherwise 4. */
     borderRadius?: number;
     testID?: string;
 };

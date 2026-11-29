@@ -113,13 +113,13 @@ function AccountSwitcherSkeletonView({
                                 x={rectXTranslation}
                                 y={6}
                                 width="45%"
-                                height={8}
+                                height={BAR_HEIGHT}
                             />
                             <SkeletonLoader.Rect
                                 x={rectXTranslation}
                                 y={26}
                                 width="55%"
-                                height={8}
+                                height={BAR_HEIGHT}
                             />
                         </>
                     )}
