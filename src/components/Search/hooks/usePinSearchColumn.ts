@@ -7,8 +7,7 @@ import type {SearchKey} from '@libs/SearchKeyUtils';
 import type {PinnedColumns, PinnedColumnSide} from '@libs/SearchPinnedColumnsUtils';
 import {getPinnedColumns, getQueryWithPinnedColumns, setColumnPin} from '@libs/SearchPinnedColumnsUtils';
 import {isQueryARefinement, markQueryAsRefinement} from '@libs/SearchQueryRefinement';
-import {buildSearchQueryString, queryHasViolationFilter} from '@libs/SearchQueryUtils';
-import {getValidGroupBy} from '@libs/SearchUIUtils';
+import {buildSearchQueryString, queryHasViolationFilter, getValidGroupBy} from '@libs/SearchQueryUtils';
 
 import type {SearchFullscreenNavigatorParamList} from '@navigation/types';
 

@@ -17,6 +17,7 @@ import type {
     SearchFilterKey,
     SearchFooterCount,
     SearchFooterTotal,
+    SearchGroupBy,
     SearchQueryJSON,
     SearchQueryString,
     SearchSortBy,
@@ -251,6 +252,28 @@ const INSIGHTS_ONLY_GROUP_BYS = new Set<string>([CONST.SEARCH.GROUP_BY.PAID_BY, 
 
 function isGroupBySupportedBySearch(groupBy: string | undefined): boolean {
     return !groupBy || !INSIGHTS_ONLY_GROUP_BYS.has(groupBy);
+}
+
+function isSearchGroupBy(value: string): value is SearchGroupBy {
+    return VALID_GROUP_BYS.has(value);
+}
+
+function getValidGroupBy(groupBy: string | undefined): SearchGroupBy | undefined {
+    // Insights-only group-bys are treated like unknown values because Search can't group by them
+    return groupBy && isGroupBySupportedBySearch(groupBy) && isSearchGroupBy(groupBy) ? groupBy : undefined;
+}
+
+/**
+ * Whether the table on screen can still sort and edit its columns for the search the user is on. While a new search loads, the page keeps
+ * the previous results on screen. When the new search has another type, grouping or view, its table has other columns and sort options,
+ * so the column actions of the table on screen don't apply.
+ */
+function canEditShownSearchTable(shownQueryJSON: Readonly<SearchQueryJSON>, currentSearchQueryJSON: Readonly<SearchQueryJSON>): boolean {
+    return (
+        shownQueryJSON.type === currentSearchQueryJSON.type &&
+        getValidGroupBy(shownQueryJSON.groupBy) === getValidGroupBy(currentSearchQueryJSON.groupBy) &&
+        shownQueryJSON.view === currentSearchQueryJSON.view
+    );
 }
 
 // Create reverse lookup maps for O(1) performance
@@ -3798,6 +3821,8 @@ function getAllMatchingReportQuery(queryJSON: SearchQueryJSON, excludedTransacti
 }
 
 export {
+    canEditShownSearchTable,
+    getValidGroupBy,
     getAllMatchingReportQuery,
     getDateRangeDisplayValueFromFormValue,
     getRangeBoundariesFromFormValue,

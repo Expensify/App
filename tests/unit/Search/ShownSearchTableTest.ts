@@ -1,5 +1,4 @@
-import {buildSearchQueryJSON} from '@libs/SearchQueryUtils';
-import {canEditShownSearchTable, hasSameSearchResults} from '@libs/SearchUIUtils';
+import {buildSearchQueryJSON, canEditShownSearchTable} from '@libs/SearchQueryUtils';
 
 import CONST from '@src/CONST';
 
@@ -62,27 +61,5 @@ describe('canEditShownSearchTable', () => {
         // When the table checks whether its column actions apply
         // Then they don't, because switching to a line chart resets the sort so time runs forward, and a sort from the table would undo that
         expect(canEditShownSearchTable(shownQueryJSON, currentSearchQueryJSON)).toBe(false);
-    });
-});
-
-describe('hasSameSearchResults', () => {
-    it('treats a search that only changed its pins as showing the same results', () => {
-        // Given an expense search on screen while the same search with Merchant pinned is in the URL
-        const shownQueryJSON = getQueryJSON(EXPENSE_QUERY);
-        const currentSearchQueryJSON = getQueryJSON(`${EXPENSE_QUERY} ${CONST.SEARCH.SYNTAX_ROOT_KEYS.LEFT_PINNED_COLUMNS}:${CONST.SEARCH.TABLE_COLUMNS.MERCHANT}`);
-
-        // When the page checks whether the results on screen belong to the search the user is on
-        // Then they do, because pins only reorder the columns, so the chart on screen can still be drilled into
-        expect(hasSameSearchResults(shownQueryJSON, currentSearchQueryJSON)).toBe(true);
-    });
-
-    it('treats the results on screen as outdated while a new filter loads', () => {
-        // Given a category chart on screen while the same chart with a Draft filter loads
-        const shownQueryJSON = getQueryJSON(`${EXPENSE_QUERY} group-by:${CONST.SEARCH.GROUP_BY.CATEGORY} view:${CONST.SEARCH.VIEW.BAR}`);
-        const currentSearchQueryJSON = getQueryJSON(`${EXPENSE_QUERY} group-by:${CONST.SEARCH.GROUP_BY.CATEGORY} view:${CONST.SEARCH.VIEW.BAR} status:${CONST.SEARCH.STATUS.EXPENSE.DRAFTS}`);
-
-        // When the page checks whether the results on screen belong to the search the user is on
-        // Then they don't, so the chart on screen can't be drilled into until the filtered results arrive
-        expect(hasSameSearchResults(shownQueryJSON, currentSearchQueryJSON)).toBe(false);
     });
 });

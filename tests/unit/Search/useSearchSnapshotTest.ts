@@ -76,10 +76,13 @@ jest.mock('@components/Search/SearchContext', () => ({
 jest.mock('@libs/TransactionUtils', () => ({
     shouldShowAttendees: () => false,
 }));
+const mockGetValidGroupBy = jest.fn();
 jest.mock('@libs/SearchQueryUtils', () => ({
     isDefaultExpensesQuery: () => false,
     queryHasViolationFilter: () => false,
     getEffectiveSortBy: (queryJSON: {sortBy?: string} | undefined) => queryJSON?.sortBy,
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-return
+    getValidGroupBy: (...args: unknown[]) => mockGetValidGroupBy(...args),
 }));
 jest.mock('@libs/ReportUtils', () => ({
     selectFilteredReportActions: (value: unknown) => value,
@@ -91,7 +94,6 @@ jest.mock('@src/selectors/AdvancedSearchFiltersForm', () => ({
 const mockGetSections = jest.fn();
 const mockGetSortedSections = jest.fn();
 const mockGetColumnsToShow = jest.fn();
-const mockGetValidGroupBy = jest.fn();
 const mockIsSearchDataLoaded = jest.fn();
 jest.mock('@libs/SearchUIUtils', () => ({
     // eslint-disable-next-line @typescript-eslint/no-unsafe-return
@@ -100,8 +102,6 @@ jest.mock('@libs/SearchUIUtils', () => ({
     getSortedSections: (...args: unknown[]) => mockGetSortedSections(...args),
     // eslint-disable-next-line @typescript-eslint/no-unsafe-return
     getColumnsToShow: (...args: unknown[]) => mockGetColumnsToShow(...args),
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-return
-    getValidGroupBy: (...args: unknown[]) => mockGetValidGroupBy(...args),
     // eslint-disable-next-line @typescript-eslint/no-unsafe-return
     isSearchDataLoaded: (...args: unknown[]) => mockIsSearchDataLoaded(...args),
     isTransactionGroupListItemType: (item: Record<string, unknown>) => 'transactions' in item,

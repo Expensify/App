@@ -50,15 +50,12 @@ import {isCreatedTaskReportAction} from '@libs/ReportActionsUtils';
 import {isOneTransactionReport} from '@libs/ReportUtils';
 import {searchKeyToSavedSearchID} from '@libs/SearchKeyUtils';
 import {getPinnedColumnOrder, getQueryWithPinnedColumns, NO_PINNED_COLUMNS} from '@libs/SearchPinnedColumnsUtils';
-import {buildCannedSearchQuery, buildSearchQueryString, getFilterFromQuery} from '@libs/SearchQueryUtils';
+import {buildCannedSearchQuery, buildSearchQueryString, getFilterFromQuery, canEditShownSearchTable, getValidGroupBy} from '@libs/SearchQueryUtils';
 import {
     canEditSearchColumns,
-    canEditShownSearchTable,
     createAndOpenSearchTransactionThread,
     doesSearchItemMatchSort,
-    getValidGroupBy,
     getWideAmountIndicators,
-    hasSameSearchResults,
     isCashBackWithdrawalGroup,
     isCreatedDateType,
     isGroupedItemArray,
@@ -1031,7 +1028,7 @@ function Search({
     const canEditShownTable = canEditShownSearchTable(shownQueryJSON, currentSearchQueryJSON);
     // A chart that still shows the previous results can't be drilled into, because a pressed bar's range could contradict the new search,
     // like a March bar under a Last month date filter, and open an empty list.
-    const isShowingCurrentSearchResults = hasSameSearchResults(shownQueryJSON, currentSearchQueryJSON);
+    const isShowingCurrentSearchResults = shownQueryJSON.hash === currentSearchQueryJSON.hash;
     const searchQueries = {shownQueryJSON, currentSearchQueryJSON};
     const columnEditing = useSearchColumnEditing(searchQueries, columnsToShow);
     const pinSearchColumn = usePinSearchColumn(searchQueries, currentSearchKey);

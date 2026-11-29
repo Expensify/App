@@ -6,8 +6,8 @@ import {isClientTheLeader} from '@libs/ActiveClientManager';
 import isSearchTopmostFullScreenRoute from '@libs/Navigation/helpers/isSearchTopmostFullScreenRoute';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
 import type {SearchKey} from '@libs/SearchKeyUtils';
-import {shouldRefetchSearchOnReportActionChange} from '@libs/SearchQueryUtils';
-import {getValidGroupBy, isReportActionEntry} from '@libs/SearchUIUtils';
+import {shouldRefetchSearchOnReportActionChange, getValidGroupBy} from '@libs/SearchQueryUtils';
+import {isReportActionEntry} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';

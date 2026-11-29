@@ -5,8 +5,8 @@ import type {SearchColumnType, SearchCustomColumnIds, ShownAndCurrentSearchQueri
 import Navigation from '@libs/Navigation/Navigation';
 import {getCustomColumns, getRequiredSearchColumns, isColumnAvailableForViolationFilter} from '@libs/SearchColumnsUtils';
 import {getPinnedColumns, getQueryWithPinnedColumns} from '@libs/SearchPinnedColumnsUtils';
-import {buildSearchQueryString, queryHasViolationFilter} from '@libs/SearchQueryUtils';
-import {getColumnHiding, getCustomColumnDefault, getValidGroupBy, navigateToSearchWithColumns} from '@libs/SearchUIUtils';
+import {buildSearchQueryString, queryHasViolationFilter, getValidGroupBy} from '@libs/SearchQueryUtils';
+import {getColumnHiding, getCustomColumnDefault, navigateToSearchWithColumns} from '@libs/SearchUIUtils';
 
 import ROUTES from '@src/ROUTES';
 
