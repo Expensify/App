@@ -29,7 +29,7 @@ describe('canEditShownSearchTable', () => {
         const currentSearchQueryJSON = getQueryJSON(`${EXPENSE_QUERY} status:${CONST.SEARCH.STATUS.EXPENSE.DRAFTS}`);
 
         // When the table checks whether its column actions apply
-        // Then they do, because a filter keeps the same columns and sorts, and the actions build on the search with the filter
+        // Then they do, since a filter keeps the same columns and sorts
         expect(canEditShownSearchTable(shownQueryJSON, currentSearchQueryJSON)).toBe(true);
     });
 
@@ -59,7 +59,7 @@ describe('canEditShownSearchTable', () => {
         const currentSearchQueryJSON = getQueryJSON(`type:expense group-by:${CONST.SEARCH.GROUP_BY.MONTH} view:${CONST.SEARCH.VIEW.LINE}`);
 
         // When the table checks whether its column actions apply
-        // Then they don't, because switching to a line chart resets the sort so time runs forward, and a sort from the table would undo that
+        // Then they don't, since the chart has its own sort and a sort from the table would undo it
         expect(canEditShownSearchTable(shownQueryJSON, currentSearchQueryJSON)).toBe(false);
     });
 });

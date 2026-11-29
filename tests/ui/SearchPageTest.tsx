@@ -469,7 +469,7 @@ describe('SearchPageNarrow', () => {
             await Onyx.clear();
         });
         jest.clearAllMocks();
-        // The refinement mark lives in a module, so a query one test marks would otherwise still count as a refinement in the next
+        // The refinement mark is module state, so one test's mark would leak into the next
         markQueryAsRefinement('');
     });
 
@@ -727,15 +727,14 @@ describe('SearchPageNarrow', () => {
         // When a Status filter is applied through the filters UI, whose results have not arrived yet
         await applyRefinementThatKeepsLoading(rerender, `status:${CONST.SEARCH.STATUS.EXPENSE.DRAFTS}`);
 
-        // Then the table still shows the unfiltered results while the filtered ones load, with Merchant still pinned,
-        // since the pins come from the search the user is on, which the filter left them in
+        // Then the unfiltered results stay with Merchant pinned, since the pins come from the current search
         const heldRender = mockRenderExpenseFlatSearchView.mock.lastCall?.[0];
         expect(heldRender?.queryJSON.hash).toBe(expenseQueryJSON?.hash);
         expect(heldRender?.columns.at(0)).toBe(CONST.SEARCH.TABLE_COLUMNS.MERCHANT);
     });
 
     it('keeps a filter whose results are still loading when the table is sorted', async () => {
-        // Given the wide Expenses table with Merchant pinned, still showing the unfiltered results while a Draft filter loads
+        // Given the pinned Expenses table still shows the unfiltered results while a Draft filter loads
         const {rerender} = await renderPinnedExpenseTable();
         await applyRefinementThatKeepsLoading(rerender, `status:${CONST.SEARCH.STATUS.EXPENSE.DRAFTS}`);
 
@@ -744,7 +743,7 @@ describe('SearchPageNarrow', () => {
             getTableHeaderProps(mockRenderExpenseFlatSearchView.mock.lastCall?.[0])?.onSortPress(CONST.SEARCH.TABLE_COLUMNS.MERCHANT, CONST.SEARCH.SORT_ORDER.ASC);
         });
 
-        // Then the sorted search still has the Draft filter and the pin, because a sort must not undo a filter the user just applied
+        // Then the sorted search keeps the Draft filter and the pin, so sorting doesn't undo the filter
         const sortedQueryJSON = SearchQueryUtils.buildSearchQueryJSON(mockNavigationSetParams.mock.lastCall?.[0].q ?? '');
         expect(sortedQueryJSON?.sortBy).toBe(CONST.SEARCH.TABLE_COLUMNS.MERCHANT);
         expect(SearchQueryUtils.getFilterFromQuery(sortedQueryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.STATUS).value).toEqual([CONST.SEARCH.STATUS.EXPENSE.DRAFTS]);
@@ -761,8 +760,7 @@ describe('SearchPageNarrow', () => {
         // When it is grouped by category, whose results have not arrived yet
         await applyRefinementThatKeepsLoading(rerender, `group-by:${CONST.SEARCH.GROUP_BY.CATEGORY}`);
 
-        // Then the expense table still on screen offers neither sorting nor the column menu, because its columns and sorts don't apply
-        // to the grouped search the user is on
+        // Then the expense table on screen offers no sorting or menu, since they don't fit the grouped search
         const heldHeaderProps = getTableHeaderProps(mockRenderExpenseFlatSearchView.mock.lastCall?.[0]);
         expect(heldHeaderProps?.shouldShowSorting).toBe(false);
         expect(heldHeaderProps?.children).toBeFalsy();
@@ -784,7 +782,7 @@ describe('SearchPageNarrow', () => {
         // When a Draft filter is applied, whose results have not arrived yet
         const refinedQuery = await applyRefinementThatKeepsLoading(rerender, `status:${CONST.SEARCH.STATUS.EXPENSE.DRAFTS}`, CATEGORY_CHART_QUERY);
 
-        // Then the bars of the unfiltered chart can't be pressed, because they could open a list the Draft filter leaves empty
+        // Then the unfiltered bars can't be pressed, since they could open a list the Draft filter leaves empty
         expect(jest.mocked(SearchChartView).mock.lastCall?.[0].queryJSON?.hash).toBe(SearchQueryUtils.buildSearchQueryJSON(CATEGORY_CHART_QUERY)?.hash);
         expect(jest.mocked(SearchChartView).mock.lastCall?.[0].shouldDrillDownOnPress).toBe(false);
 

@@ -84,7 +84,7 @@ describe('useSearchColumnEditing', () => {
     });
 
     it('hides a column from the current search while the table still shows the results from before a filter change', () => {
-        // Given a table still showing an expense search with Merchant pinned, while the same search with a Draft filter loads
+        // Given the table shows the pinned expense search while a Draft filter loads
         const shownQueryJSON = getQueryJSON(`type:expense ${CONST.SEARCH.SYNTAX_ROOT_KEYS.LEFT_PINNED_COLUMNS}:${CONST.SEARCH.TABLE_COLUMNS.MERCHANT}`);
         const currentSearchQueryJSON = getQueryJSON(
             `type:expense status:${CONST.SEARCH.STATUS.EXPENSE.DRAFTS} ${CONST.SEARCH.SYNTAX_ROOT_KEYS.LEFT_PINNED_COLUMNS}:${CONST.SEARCH.TABLE_COLUMNS.MERCHANT}`,
@@ -94,7 +94,7 @@ describe('useSearchColumnEditing', () => {
         // When Category is hidden from its menu before the filtered results arrive
         act(() => result.current.hideColumn(CONST.SEARCH.TABLE_COLUMNS.CATEGORY));
 
-        // Then the new search keeps the Draft filter and the pin, because hiding a column must not undo the filter the user just applied
+        // Then the new search keeps the Draft filter and the pin, so hiding a column doesn't undo the filter
         const savedQueryJSON = getQueryJSON(getNavigatedRouteParams().get('q') ?? '');
         expect(getFilterFromQuery(savedQueryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.STATUS).value).toEqual([CONST.SEARCH.STATUS.EXPENSE.DRAFTS]);
         expect([savedQueryJSON.leftPinnedColumns ?? []].flat()).toEqual([CONST.SEARCH.TABLE_COLUMNS.MERCHANT]);
@@ -107,7 +107,7 @@ describe('useSearchColumnEditing', () => {
     });
 
     it('does not save the Violations column when the search that is loading dropped the violation filter', () => {
-        // Given a table still showing a search with a violation filter and its Violations column, while the same search without the filter loads
+        // Given the table shows a violation search with Violations while the search without that filter loads
         const currentSearchColumns = `${CONST.SEARCH.TABLE_COLUMNS.DATE},${CONST.SEARCH.TABLE_COLUMNS.MERCHANT},${CONST.SEARCH.TABLE_COLUMNS.CATEGORY},${CONST.SEARCH.TABLE_COLUMNS.TOTAL_AMOUNT}`;
         const shownQueryJSON = getQueryJSON(
             `type:expense has:${CONST.SEARCH.HAS_VALUES.SUBMITTED_VIOLATION} columns:${CONST.SEARCH.TABLE_COLUMNS.DATE},${CONST.SEARCH.TABLE_COLUMNS.MERCHANT},${CONST.SEARCH.TABLE_COLUMNS.CATEGORY},${CONST.SEARCH.TABLE_COLUMNS.VIOLATIONS},${CONST.SEARCH.TABLE_COLUMNS.TOTAL_AMOUNT}`,
@@ -123,10 +123,10 @@ describe('useSearchColumnEditing', () => {
             ]),
         );
 
-        // When Category is hidden from its menu before the results without the filter arrive
+        // When Category is hidden before the new results arrive
         act(() => result.current.hideColumn(CONST.SEARCH.TABLE_COLUMNS.CATEGORY));
 
-        // Then Violations isn't saved, because without a violation filter the table never shows it, the same as when the filters build the query
+        // Then Violations isn't saved, since a search without a violation filter never shows it
         expect(getSavedColumns()).toEqual([CONST.SEARCH.TABLE_COLUMNS.DATE, CONST.SEARCH.TABLE_COLUMNS.MERCHANT, CONST.SEARCH.TABLE_COLUMNS.TOTAL_AMOUNT]);
     });
 
