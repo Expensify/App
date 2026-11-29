@@ -5301,6 +5301,7 @@ ${amount}，商户：${merchant} - 日期：${date}`,
         approval: {
             status: {outstanding: '未结', approved: '已批准', rejected: '已拒绝', canceled: '已取消'},
             deadline: {softApproval: (time: string) => `将在 ${time} 后自动批准。在此之前可免费取消。`, hardApproval: (time: string) => `若未获批准，将在 ${time} 后自动取消。`},
+            genericError: '无法更新此预订。请重试。',
         },
         bookingCount: ({count}: {count: number}) => ({
             one: '1 个预订',
@@ -7443,6 +7444,9 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
             disableVendor: '停用供应商',
             disableVendors: '停用供应商',
             updateFailureMessage: '更新供应商时出错，请重试',
+            externalID: '外部 ID',
+            defaultVendorTooltipPrefix: '要停用此供应商，请更改您的',
+            accountingExportSettings: '会计导出设置',
         },
         tags: {
             tagName: '标签名称',

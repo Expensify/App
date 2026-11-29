@@ -5483,6 +5483,7 @@ ${amount} para ${merchant} - ${date}`,
                 softApproval: (time: string) => `Será aprovado automaticamente em ${time}. Cancelamento gratuito até lá.`,
                 hardApproval: (time: string) => `Cancela automaticamente em ${time} se não for aprovado.`,
             },
+            genericError: 'Não foi possível atualizar esta reserva. Tente novamente.',
         },
         bookingCount: ({count}: {count: number}) => ({
             one: `${count} reserva`,
@@ -7743,6 +7744,9 @@ _Para instruções mais detalhadas, [visite nossa central de ajuda](${CONST.NETS
             disableVendor: 'Desativar fornecedor',
             disableVendors: 'Desativar fornecedores',
             updateFailureMessage: 'Ocorreu um erro ao atualizar o fornecedor, tente novamente por favor',
+            externalID: 'ID externo',
+            defaultVendorTooltipPrefix: 'Para desativar este fornecedor, altere suas',
+            accountingExportSettings: 'configurações de exportação contábil',
         },
         tags: {
             tagName: 'Nome da tag',

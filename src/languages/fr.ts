@@ -5520,6 +5520,7 @@ ${amount} pour ${merchant} - ${date}`,
                 softApproval: (time: string) => `Approbation automatique dans ${time}. Annulation gratuite jusqu’à cette heure.`,
                 hardApproval: (time: string) => `Annulation automatique dans ${time} si non approuvé.`,
             },
+            genericError: 'Impossible de mettre à jour cette réservation. Veuillez réessayer.',
         },
         bookingCount: ({count}: {count: number}) => ({
             one: `${count} réservation`,
@@ -7813,6 +7814,9 @@ _Pour des instructions plus détaillées, [visitez notre site d’aide](${CONST.
             disableVendor: 'Désactiver le fournisseur',
             disableVendors: 'Désactiver les fournisseurs',
             updateFailureMessage: 'Une erreur s’est produite lors de la mise à jour du fournisseur, veuillez réessayer',
+            externalID: 'ID externe',
+            defaultVendorTooltipPrefix: 'Pour désactiver ce fournisseur, modifiez vos',
+            accountingExportSettings: 'paramètres d’export comptable',
         },
         tags: {
             tagName: 'Nom du tag',

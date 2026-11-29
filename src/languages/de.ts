@@ -5513,6 +5513,7 @@ ${amount} für ${merchant} – ${date}`,
                 softApproval: (time: string) => `Wird in ${time} automatisch genehmigt. Kostenlose Stornierung bis dahin.`,
                 hardApproval: (time: string) => `Wird automatisch in ${time} storniert, wenn nicht genehmigt.`,
             },
+            genericError: 'Diese Buchung konnte nicht aktualisiert werden. Bitte versuchen Sie es erneut.',
         },
         bookingCount: ({count}: {count: number}) => ({
             one: '1 Buchung',
@@ -7789,6 +7790,9 @@ _Für ausführlichere Anweisungen [besuchen Sie unsere Hilfeseite](${CONST.NETSU
             disableVendor: 'Lieferanten deaktivieren',
             disableVendors: 'Lieferanten deaktivieren',
             updateFailureMessage: 'Beim Aktualisieren des Lieferanten ist ein Fehler aufgetreten, bitte versuchen Sie es erneut.',
+            externalID: 'Externe ID',
+            defaultVendorTooltipPrefix: 'Um diesen Lieferanten zu deaktivieren, ändern Sie Ihre',
+            accountingExportSettings: 'Buchhaltungsexport-Einstellungen',
         },
         tags: {
             tagName: 'Tag-Name',

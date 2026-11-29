@@ -5477,6 +5477,7 @@ ${amount} voor ${merchant} - ${date}`,
                 softApproval: (time: string) => `Wordt automatisch goedgekeurd over ${time}. Gratis annuleren tot die tijd.`,
                 hardApproval: (time: string) => `Wordt automatisch geannuleerd over ${time} als deze niet is goedgekeurd.`,
             },
+            genericError: 'Deze boeking kon niet worden bijgewerkt. Probeer het opnieuw.',
         },
         bookingCount: ({count}: {count: number}) => ({
             one: '1 boeking',
@@ -7729,6 +7730,9 @@ _Voor meer gedetailleerde instructies, [bezoek onze help-site](${CONST.NETSUITE_
             disableVendor: 'Leverancier uitschakelen',
             disableVendors: 'Leveranciers uitschakelen',
             updateFailureMessage: 'Er is een fout opgetreden bij het bijwerken van de leverancier, probeer het alsjeblieft opnieuw',
+            externalID: 'Externe ID',
+            defaultVendorTooltipPrefix: 'Om deze leverancier uit te schakelen, wijzig je je',
+            accountingExportSettings: 'boekhoudkundige exportinstellingen',
         },
         tags: {
             tagName: 'Tagnaam',

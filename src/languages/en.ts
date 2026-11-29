@@ -5548,6 +5548,7 @@ const translations = {
                 softApproval: (time: string) => `Auto-approves in ${time}. Free cancellation until then.`,
                 hardApproval: (time: string) => `Auto-cancels in ${time} if not approved.`,
             },
+            genericError: "Couldn't update this booking. Please try again.",
         },
         termsAndConditions: {
             header: 'Before we continue...',
@@ -8462,6 +8463,9 @@ const translations = {
             disableVendor: 'Disable vendor',
             disableVendors: 'Disable vendors',
             updateFailureMessage: 'An error occurred while updating the vendor, please try again',
+            externalID: 'External ID',
+            defaultVendorTooltipPrefix: 'To disable this vendor, change your',
+            accountingExportSettings: 'accounting export settings',
         },
         tags: {
             tagName: 'Tag name',

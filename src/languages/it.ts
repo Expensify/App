@@ -5480,6 +5480,7 @@ ${amount} per ${merchant} - ${date}`,
                 softApproval: (time: string) => `Approvazione automatica tra ${time}. Cancellazione gratuita fino ad allora.`,
                 hardApproval: (time: string) => `Annullamento automatico tra ${time} se non approvata.`,
             },
+            genericError: 'Impossibile aggiornare questa prenotazione. Riprova.',
         },
         bookingCount: ({count}: {count: number}) => ({
             one: '1 prenotazione',
@@ -7745,6 +7746,9 @@ _Per istruzioni più dettagliate, [visita il nostro sito di assistenza](${CONST.
             disableVendor: 'Disabilita fornitore',
             disableVendors: 'Disattiva fornitori',
             updateFailureMessage: "Si è verificato un errore durante l'aggiornamento del fornitore, riprova per favore",
+            externalID: 'ID esterno',
+            defaultVendorTooltipPrefix: 'Per disabilitare questo fornitore, modifica le tue',
+            accountingExportSettings: 'impostazioni di esportazione contabile',
         },
         tags: {
             tagName: 'Nome tag',
