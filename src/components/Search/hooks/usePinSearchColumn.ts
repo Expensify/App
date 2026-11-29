@@ -37,9 +37,7 @@ function usePinSearchColumn({shownQueryJSON, currentSearchQueryJSON}: ShownAndCu
 
     const pinColumn = (column: SearchColumnType, side: PinnedColumnSide | undefined) => {
         const query = buildSearchQueryString(getQueryWithPinnedColumns(currentSearchQueryJSON, setColumnPin(pinnedColumns, column, side), queryHasViolationFilter(currentSearchQueryJSON)));
-        // While a new search loads, SearchPage keeps the previous results on screen only if the new query is marked as a refinement.
-        // Pinning doesn't change which results load, so when the current query has that mark, the pinned query gets it too. Without it,
-        // the previous results would be replaced by a loading skeleton until the new ones arrive.
+        // Pins don't change the results, so keep holding the previous ones while a refinement loads
         if (isQueryARefinement(currentSearchQueryJSON.inputQuery)) {
             markQueryAsRefinement(query);
         }
