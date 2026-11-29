@@ -7324,7 +7324,7 @@ function exportToIntegration(reportID: string, connectionName: ConnectionName, p
  *
  * Keep the retry status with the workspace alert so feedback stays in the room where the admin started the retry.
  */
-function reExportFailedReports(reportIDs: string[], connectionName: ConnectionName, adminsRoomReportID: string, reportActionID: string) {
+function reExportFailedReports(reportIDs: string[], connectionName: ConnectionName, adminsRoomReportID: string, reportActionID: string, exportLabel: string) {
     if (!reportIDs.length) {
         return;
     }
@@ -7355,7 +7355,7 @@ function reExportFailedReports(reportIDs: string[], connectionName: ConnectionNa
 
     const exportStartedAt = getServerAnchoredDBTime();
     for (const reportID of reportIDs) {
-        const action = {...buildOptimisticExportIntegrationAction(connectionName), created: exportStartedAt};
+        const action = {...buildOptimisticExportIntegrationAction(connectionName, false, exportLabel), created: exportStartedAt};
         const optimisticReportActionID = action.reportActionID;
         optimisticReportActions[reportID] = optimisticReportActionID;
 

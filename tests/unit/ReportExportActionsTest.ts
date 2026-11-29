@@ -38,20 +38,25 @@ describe('reExportFailedReports', () => {
         jest.restoreAllMocks();
     });
 
-    it('timestamps every optimistic retry on the server clock', () => {
-        // Given a batch of failed reports and a server time earlier than the device clock
+    it('uses the server time and workspace export label on every optimistic retry', () => {
+        // Given a batch of failed Intuit Enterprise Suite exports and a server clock behind the device
         const reportIDs = [REPORT_ID, 'report2'];
         const serverTime = '2026-11-29 08:00:00.000';
+        const connectionName = CONST.POLICY.CONNECTIONS.NAME.QBO;
+        const exportLabel = CONST.EXPORT_LABELS.INTUIT_ENTERPRISE_SUITE;
         jest.spyOn(NetworkState, 'getServerAnchoredDBTime').mockReturnValue(serverTime);
 
         // When the admin retries the batch
-        reExportFailedReports(reportIDs, CONST.POLICY.CONNECTIONS.NAME.NETSUITE, 'admins-room', 'export-failure');
+        reExportFailedReports(reportIDs, connectionName, 'admins-room', 'export-failure', exportLabel);
 
-        // Then each start is comparable to the server outcome for its report
-        const updates = writeSpy.mock.calls.at(0)?.[2]?.optimisticData;
+        // Then each start shows the workspace’s integration label and can be ordered against the server outcome
+        const [, params, updates] = writeSpy.mock.calls.at(0) ?? [];
+        expect(params).toMatchObject({connectionName});
         for (const reportID of reportIDs) {
-            const actions: unknown = updates?.find(({key}) => key === `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`)?.value;
-            expect(Object.values(actions && typeof actions === 'object' ? actions : {})).toEqual([expect.objectContaining({created: serverTime})]);
+            const actions: unknown = updates?.optimisticData?.find(({key}) => key === `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`)?.value;
+            expect(Object.values(actions && typeof actions === 'object' ? actions : {})).toEqual([
+                expect.objectContaining({created: serverTime, originalMessage: expect.objectContaining({label: exportLabel})}),
+            ]);
         }
     });
 
@@ -64,7 +69,7 @@ describe('reExportFailedReports', () => {
         const connectionName = CONST.POLICY.CONNECTIONS.NAME.NETSUITE;
 
         // When the admin retries the export from the workspace alert
-        reExportFailedReports(reportIDs, connectionName, adminsRoomReportID, reportActionID);
+        reExportFailedReports(reportIDs, connectionName, adminsRoomReportID, reportActionID, CONST.EXPORT_LABELS.NETSUITE);
 
         // Then the whole batch is sent, retrying clears an earlier error, and only the workspace alert gets a new error on rejection
         const [command, params, updates] = writeSpy.mock.calls.at(0) ?? [];

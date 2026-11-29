@@ -9,6 +9,7 @@ import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 
+import {getExportLabelForConnection} from '@libs/AccountingUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {getExportReadyIntegration} from '@libs/PolicyUtils';
 import {getExportFailedMessage, getOriginalMessage} from '@libs/ReportActionsUtils';
@@ -37,7 +38,12 @@ function ExportFailedContent({action, policyID, reportID}: ExportFailedContentPr
     const {accountID} = useCurrentUserPersonalDetails();
     const isReportArchived = useReportIsArchived(reportID);
     const originalMessage = getOriginalMessage(action);
-    const [connectedIntegration] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${getNonEmptyStringOnyxID(originalMessage?.policyID ?? policyID)}`, {selector: getExportReadyIntegration});
+    const [exportDestination] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${getNonEmptyStringOnyxID(originalMessage?.policyID ?? policyID)}`, {
+        selector: (policy) => {
+            const connectionName = getExportReadyIntegration(policy);
+            return connectionName ? {connectionName, label: getExportLabelForConnection(connectionName, policy)} : undefined;
+        },
+    });
     const [retryState] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${getNonEmptyStringOnyxID(reportID)}`, {
         selector: (loadingState) => loadingState?.exportRetryByActionID?.[action.reportActionID],
     });
@@ -51,11 +57,11 @@ function ExportFailedContent({action, policyID, reportID}: ExportFailedContentPr
             <ReportActionItemBasicMessage message="">
                 <RenderHTML html={`<comment><muted-text>${message}</muted-text></comment>`} />
             </ReportActionItemBasicMessage>
-            {!!canRetry && !!connectedIntegration && failedReportIDs.length > 0 && (
+            {!!canRetry && !!exportDestination && failedReportIDs.length > 0 && (
                 <ActionableItemButtons>
                     <Button
                         isLoading={retryState?.isLoading}
-                        onPress={() => reExportFailedReports(failedReportIDs.map(String), connectedIntegration, reportID, action.reportActionID)}
+                        onPress={() => reExportFailedReports(failedReportIDs.map(String), exportDestination.connectionName, reportID, action.reportActionID, exportDestination.label)}
                         sentryLabel={CONST.SENTRY_LABEL.REPORT.RE_EXPORT_FAILED_REPORTS_BUTTON}
                     >
                         <Button.Text>{translate('report.actions.type.reExportFailedReports')}</Button.Text>
