@@ -26,13 +26,9 @@ type PinSearchColumn = {
 };
 
 /**
- * @param searchQueries The query whose results are on screen and the query of the search the user is on
- * @param searchQueries.shownQueryJSON The query whose results are on screen. The column menu offers Pin left and Pin right only when this query has no
- * Group by. Pins apply to the columns of the plain expense table, while a table grouped by, for example, category shows group columns
- * like Expenses or Total instead.
- * @param searchQueries.currentSearchQueryJSON The query of the search the user is on. It differs from `shownQueryJSON` only while a new search loads
- * and the previous results stay on screen. The pins to draw are read from `currentSearchQueryJSON`, and a pin is added to it, so neither
- * the pins nor anything else the new search changed are lost.
+ * @param searchQueries The query whose results are on screen and the search the user is on, which differ while a new search loads
+ * @param searchQueries.shownQueryJSON The query whose results are on screen, which decides whether its columns can be pinned
+ * @param searchQueries.currentSearchQueryJSON The search the user is on, which pins are read from and added to
  * @param searchKey The search, like Expenses or a saved search, that the pinned query is saved under, so it reopens with the pins
  */
 function usePinSearchColumn({shownQueryJSON, currentSearchQueryJSON}: ShownAndCurrentSearchQueries, searchKey: SearchKey | undefined): PinSearchColumn {

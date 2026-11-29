@@ -11,12 +11,9 @@ import {getColumnHiding, getCustomColumnDefault, getValidGroupBy, navigateToSear
 import ROUTES from '@src/ROUTES';
 
 /**
- * @param searchQueries The query whose results are on screen and the query of the search the user is on
- * @param searchQueries.shownQueryJSON The query whose results are on screen. Its type, grouping, saved columns and violation filter decide which of the
- * shown columns can be hidden.
- * @param searchQueries.currentSearchQueryJSON The query of the search the user is on. It differs from `shownQueryJSON` only while a new search loads
- * and the previous results stay on screen. A hidden column is removed from `currentSearchQueryJSON`, so nothing else the new search
- * changed is lost.
+ * @param searchQueries The query whose results are on screen and the search the user is on, which differ while a new search loads
+ * @param searchQueries.shownQueryJSON The query whose results are on screen, which decides which of its columns can be hidden
+ * @param searchQueries.currentSearchQueryJSON The search the user is on, which column changes build on
  * @param columns The columns the table shows, in order
  */
 function useSearchColumnEditing({shownQueryJSON, currentSearchQueryJSON}: ShownAndCurrentSearchQueries, columns: SearchColumnType[]): ColumnEditing {
