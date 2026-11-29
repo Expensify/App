@@ -81,7 +81,7 @@ jest.mock('@libs/SearchQueryUtils', () => ({
     isDefaultExpensesQuery: () => false,
     queryHasViolationFilter: () => false,
     getEffectiveSortBy: (queryJSON: {sortBy?: string} | undefined) => queryJSON?.sortBy,
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-return
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-return -- the jest.fn() mock is untyped, so it returns any
     getValidGroupBy: (...args: unknown[]) => mockGetValidGroupBy(...args),
 }));
 jest.mock('@libs/ReportUtils', () => ({
