@@ -117,6 +117,7 @@ describe('actions/Policy/PerDiem', () => {
                         value: expect.objectContaining({
                             customUnits: {
                                 [customUnitID]: {
+                                    errorFields: {deleteRates: null},
                                     rates: {
                                         [rateID]: expect.objectContaining({name: 'Updated Destination'}),
                                     },
@@ -477,6 +478,62 @@ describe('actions/Policy/PerDiem', () => {
         policy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}policy`);
         expect(Object.keys(policy?.customUnits?.[customUnitID]?.errorFields?.deleteRates ?? {})).toHaveLength(shouldSucceed ? 0 : 1);
         expect(policy?.customUnits?.[customUnitID]?.rates).toEqual(shouldSucceed ? [] : customUnit.rates);
+    });
+
+    describe.each(['delete', 'edit'] as const)('single-row %s after a bulk failure', (operation) => {
+        it.each([true, false])('clears stale bulk feedback with success=%s', async (shouldSucceed) => {
+            // Given a bulk failure that has not been dismissed and an unrelated settings error that must survive the next action.
+            const unrelatedError = {existingError: 'Existing settings error'};
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}policy`, {
+                customUnits: {[customUnitID]: {errorFields: {defaultCategory: unrelatedError}}},
+            });
+            mockFetch.fail();
+            deleteWorkspacePerDiemRates('policy', customUnit, getSelectedSubRates(customUnit));
+            await waitForBatchedUpdates();
+            let policy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}policy`);
+            expect(policy?.customUnits?.[customUnitID]?.errorFields?.deleteRates).toBeTruthy();
+            mockFetch.pause();
+
+            // When a different action starts, stale bulk feedback should clear before its response arrives.
+            if (operation === 'delete') {
+                deleteWorkspacePerDiemRates(
+                    'policy',
+                    policy?.customUnits?.[customUnitID],
+                    getSelectedSubRates(customUnit).filter((subRate) => subRate.subRateID === 'breakfast'),
+                );
+            } else {
+                editPerDiemRateAmount('policy', rateID, 'breakfast', policy?.customUnits?.[customUnitID], 2200);
+            }
+            await waitForBatchedUpdates();
+            policy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}policy`);
+            expect(policy?.customUnits?.[customUnitID]?.errorFields?.deleteRates).toBeFalsy();
+            expect(policy?.customUnits?.[customUnitID]?.errorFields?.defaultCategory).toEqual(unrelatedError);
+            if (shouldSucceed) {
+                mockFetch.succeed();
+            } else {
+                mockFetch.fail();
+            }
+            await mockFetch.resume();
+            await waitForBatchedUpdates();
+
+            // Then the old banner stays cleared, and failure belongs only to the row involved in the new action.
+            policy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}policy`);
+            const unit = policy?.customUnits?.[customUnitID];
+            const rate = unit?.rates?.[rateID];
+            expect(unit?.errorFields?.deleteRates).toBeFalsy();
+            expect(unit?.errorFields?.defaultCategory).toEqual(unrelatedError);
+            expect(unit?.rates?.[unchangedRateID]).toEqual(customUnit.rates[unchangedRateID]);
+            expect(rate?.subRates).toEqual(
+                operation === 'delete' && shouldSucceed
+                    ? [{id: 'lunch', name: 'Lunch', rate: 1904}]
+                    : [
+                          {id: 'breakfast', name: 'Breakfast', rate: operation === 'edit' && shouldSucceed ? 2200 : 1700},
+                          {id: 'lunch', name: 'Lunch', rate: 1904},
+                      ],
+            );
+            expect(!!rate?.errorFields?.breakfast).toBe(!shouldSucceed);
+            expect(rate?.errorFields?.lunch).toBeFalsy();
+        });
     });
 
     it('keeps a single-row error when the selection contains the same row twice', async () => {

@@ -397,7 +397,7 @@ function deleteWorkspacePerDiemRates(policyID: string, customUnit: CustomUnit | 
                     customUnits: {
                         [customUnit.customUnitID]: {
                             rates: optimisticRates,
-                            ...(isBulkDeletion ? {errorFields: {deleteRates: null}} : {}),
+                            errorFields: {deleteRates: null},
                         },
                     },
                 },
@@ -447,6 +447,7 @@ function updateWorkspacePerDiemRate(policyID: string, customUnitID: string, curr
                 value: {
                     customUnits: {
                         [customUnitID]: {
+                            errorFields: {deleteRates: null},
                             rates: {
                                 [rateID]: {
                                     ...updatedRate,
