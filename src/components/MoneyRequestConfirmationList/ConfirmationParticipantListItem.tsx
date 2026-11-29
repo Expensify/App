@@ -1,3 +1,6 @@
+/**
+ * List-row wrapper that computes the participant row's subtitle (alternateText) for the money request confirmation list.
+ */
 import BareUserListItem from '@components/SelectionList/ListItem/BareUserListItem';
 import type {BareUserListItemProps} from '@components/SelectionList/ListItem/types';
 
