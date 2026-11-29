@@ -34,7 +34,7 @@ function WorkspaceChatParticipantListItem({item, ...props}: ConfirmationParticip
     const [ownerLogin] = usePersonalDetail(workspaceChat?.ownerAccountID, loginSelector);
 
     const submitToLogin = workspaceChat?.policyID ? getSubmitToEmail(policy, workspaceChat, ownerLogin, rules) : undefined;
-    const submitToName = usePersonalDetailByLogin(submitToLogin || undefined, displayNameOrLoginSelector);
+    const submitToName = usePersonalDetailByLogin(submitToLogin, displayNameOrLoginSelector);
 
     return (
         <BareUserListItem
