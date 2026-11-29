@@ -120,6 +120,7 @@ function MoneyReportHeaderSelectionDropdown({reportID, primaryAction, isReportIn
         actions: lifecycleActions,
         confirmApproval,
         handleSubmitReport,
+        handleUnapproveReport,
         shouldBlockSubmit,
         isBlockSubmitDueToPreventSelfApproval,
         approveSubMenuItems,
@@ -317,7 +318,7 @@ function MoneyReportHeaderSelectionDropdown({reportID, primaryAction, isReportIn
                   },
               ]
             : []),
-        ...(hasUnapproveAction ? [lifecycleActions[CONST.REPORT.SECONDARY_ACTIONS.UNAPPROVE]] : []),
+        ...(hasUnapproveAction ? [{...lifecycleActions[CONST.REPORT.SECONDARY_ACTIONS.UNAPPROVE], onSelected: () => handleUnapproveReport(true)}] : []),
     ];
 
     const mappedOptions = originalSelectedTransactionsOptions.map((option) => {

@@ -136,6 +136,7 @@ function useSelectionModeReportActions({
         actions: lifecycleActions,
         confirmApproval: lifecycleConfirmApproval,
         handleSubmitReport: lifecycleHandleSubmitReport,
+        handleUnapproveReport,
         shouldBlockSubmit,
         isBlockSubmitDueToPreventSelfApproval,
         approveSubMenuItems,
@@ -300,7 +301,7 @@ function useSelectionModeReportActions({
             };
         }
         if (hasUnapproveAction) {
-            actions[idx++] = lifecycleActions[CONST.REPORT.SECONDARY_ACTIONS.UNAPPROVE];
+            actions[idx++] = {...lifecycleActions[CONST.REPORT.SECONDARY_ACTIONS.UNAPPROVE], onSelected: () => handleUnapproveReport(true)};
         }
         return actions;
     })();
