@@ -1032,8 +1032,9 @@ function Search({
     // A chart that still shows the previous results can't be drilled into, because a pressed bar's range could contradict the new search,
     // like a March bar under a Last month date filter, and open an empty list.
     const isShowingCurrentSearchResults = hasSameSearchResults(shownQueryJSON, currentSearchQueryJSON);
-    const columnEditing = useSearchColumnEditing(shownQueryJSON, currentSearchQueryJSON, columnsToShow);
-    const pinSearchColumn = usePinSearchColumn(shownQueryJSON, currentSearchQueryJSON, currentSearchKey);
+    const searchQueries = {shownQueryJSON, currentSearchQueryJSON};
+    const columnEditing = useSearchColumnEditing(searchQueries, columnsToShow);
+    const pinSearchColumn = usePinSearchColumn(searchQueries, currentSearchKey);
     // Only a table whose column menu offers pin items honors pins, so grouped tables and tables without the beta keep their own order.
     const shouldPinColumns = shouldShowColumnMenu && canEditColumns && pinSearchColumn.canPinColumns;
     // Pinning only moves columns the table already shows, so it reorders them at once instead of fading them like a column change.

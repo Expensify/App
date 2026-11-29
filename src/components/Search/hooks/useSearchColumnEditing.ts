@@ -1,6 +1,6 @@
 import {useSearchQueryContext} from '@components/Search/SearchContext';
 import type {ColumnEditing} from '@components/Search/SortableColumnMenu';
-import type {SearchColumnType, SearchCustomColumnIds, SearchQueryJSON} from '@components/Search/types';
+import type {SearchColumnType, SearchCustomColumnIds, ShownAndCurrentSearchQueries} from '@components/Search/types';
 
 import Navigation from '@libs/Navigation/Navigation';
 import {getCustomColumns, getRequiredSearchColumns, isColumnAvailableForViolationFilter} from '@libs/SearchColumnsUtils';
@@ -11,14 +11,15 @@ import {getColumnHiding, getCustomColumnDefault, getValidGroupBy, navigateToSear
 import ROUTES from '@src/ROUTES';
 
 /**
- * @param shownQueryJSON The query whose results are on screen. Its type, grouping, saved columns and violation filter decide which of the
+ * @param searchQueries The query whose results are on screen and the query of the search the user is on
+ * @param searchQueries.shownQueryJSON The query whose results are on screen. Its type, grouping, saved columns and violation filter decide which of the
  * shown columns can be hidden.
- * @param currentSearchQueryJSON The query of the search the user is on. It differs from `shownQueryJSON` only while a new search loads
+ * @param searchQueries.currentSearchQueryJSON The query of the search the user is on. It differs from `shownQueryJSON` only while a new search loads
  * and the previous results stay on screen. A hidden column is removed from `currentSearchQueryJSON`, so nothing else the new search
  * changed is lost.
  * @param columns The columns the table shows, in order
  */
-function useSearchColumnEditing(shownQueryJSON: SearchQueryJSON, currentSearchQueryJSON: SearchQueryJSON, columns: SearchColumnType[]): ColumnEditing {
+function useSearchColumnEditing({shownQueryJSON, currentSearchQueryJSON}: ShownAndCurrentSearchQueries, columns: SearchColumnType[]): ColumnEditing {
     const {currentSearchKey} = useSearchQueryContext();
 
     // A grouped search saves its group columns and the expense columns its groups expand to in the same list, the way the Columns page does.

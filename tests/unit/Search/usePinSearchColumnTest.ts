@@ -50,7 +50,7 @@ describe('usePinSearchColumn', () => {
         const currentSearchQueryJSON = getQueryJSON(`type:expense status:${CONST.SEARCH.STATUS.EXPENSE.DRAFTS} ${PINNED_MERCHANT}`);
 
         // When the table asks which columns are pinned
-        const {result} = renderHook(() => usePinSearchColumn(shownQueryJSON, currentSearchQueryJSON, CONST.SEARCH.SEARCH_KEYS.EXPENSES));
+        const {result} = renderHook(() => usePinSearchColumn({shownQueryJSON, currentSearchQueryJSON}, CONST.SEARCH.SEARCH_KEYS.EXPENSES));
 
         // Then Merchant stays pinned, because the pins belong to the search the user is on, not to the results kept on screen
         expect(result.current.pinnedColumns).toEqual({left: [CONST.SEARCH.TABLE_COLUMNS.MERCHANT], right: []});
@@ -60,7 +60,7 @@ describe('usePinSearchColumn', () => {
         // Given a table still showing an unfiltered expense search with Merchant pinned, while the same search with a Draft filter loads
         const shownQueryJSON = getQueryJSON(`type:expense ${PINNED_MERCHANT}`);
         const currentSearchQueryJSON = getQueryJSON(`type:expense status:${CONST.SEARCH.STATUS.EXPENSE.DRAFTS} ${PINNED_MERCHANT}`);
-        const {result} = renderHook(() => usePinSearchColumn(shownQueryJSON, currentSearchQueryJSON, CONST.SEARCH.SEARCH_KEYS.EXPENSES));
+        const {result} = renderHook(() => usePinSearchColumn({shownQueryJSON, currentSearchQueryJSON}, CONST.SEARCH.SEARCH_KEYS.EXPENSES));
 
         // When Category is pinned to the right from its menu
         act(() => result.current.pinColumn(CONST.SEARCH.TABLE_COLUMNS.CATEGORY, CONST.SEARCH.PINNED_COLUMN_SIDE.RIGHT));
@@ -79,7 +79,7 @@ describe('usePinSearchColumn', () => {
         const shownQueryJSON = getQueryJSON('type:expense');
         const currentSearchQueryJSON = getQueryJSON(`type:expense status:${CONST.SEARCH.STATUS.EXPENSE.DRAFTS}`);
         markQueryAsRefinement(currentSearchQueryJSON.inputQuery);
-        const {result} = renderHook(() => usePinSearchColumn(shownQueryJSON, currentSearchQueryJSON, CONST.SEARCH.SEARCH_KEYS.EXPENSES));
+        const {result} = renderHook(() => usePinSearchColumn({shownQueryJSON, currentSearchQueryJSON}, CONST.SEARCH.SEARCH_KEYS.EXPENSES));
 
         // When Merchant is pinned before the filtered results arrive
         act(() => result.current.pinColumn(CONST.SEARCH.TABLE_COLUMNS.MERCHANT, CONST.SEARCH.PINNED_COLUMN_SIDE.LEFT));
@@ -93,7 +93,7 @@ describe('usePinSearchColumn', () => {
         // Given a loaded expense search that was opened directly, while the last filter change belonged to another search
         const queryJSON = getQueryJSON(`type:expense status:${CONST.SEARCH.STATUS.EXPENSE.OUTSTANDING}`);
         markQueryAsRefinement('type:expense');
-        const {result} = renderHook(() => usePinSearchColumn(queryJSON, queryJSON, CONST.SEARCH.SEARCH_KEYS.EXPENSES));
+        const {result} = renderHook(() => usePinSearchColumn({shownQueryJSON: queryJSON, currentSearchQueryJSON: queryJSON}, CONST.SEARCH.SEARCH_KEYS.EXPENSES));
 
         // When Merchant is pinned
         act(() => result.current.pinColumn(CONST.SEARCH.TABLE_COLUMNS.MERCHANT, CONST.SEARCH.PINNED_COLUMN_SIDE.LEFT));
@@ -108,7 +108,7 @@ describe('usePinSearchColumn', () => {
         const currentSearchQueryJSON = getQueryJSON(`type:expense group-by:${CONST.SEARCH.GROUP_BY.CATEGORY}`);
 
         // When the table asks whether its columns can be pinned
-        const {result} = renderHook(() => usePinSearchColumn(shownQueryJSON, currentSearchQueryJSON, CONST.SEARCH.SEARCH_KEYS.EXPENSES));
+        const {result} = renderHook(() => usePinSearchColumn({shownQueryJSON, currentSearchQueryJSON}, CONST.SEARCH.SEARCH_KEYS.EXPENSES));
 
         // Then they can, so the pinned columns of the expense table on screen don't jump back before the grouped table replaces it
         expect(result.current.canPinColumns).toBe(true);
