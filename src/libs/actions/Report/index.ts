@@ -7319,9 +7319,8 @@ function exportToIntegration(reportID: string, connectionName: ConnectionName, p
 }
 
 /**
- * Re-export every report a workspace is currently failing to export, from the aggregated EXPORTFAILED action in its
- * #admins room. The report IDs come from that action, because the client cannot tell which reports are failing from
- * whatever it happens to have loaded.
+ * Retry the batch of failed reports listed in the workspace alert. The alert supplies the report IDs so the batch
+ * includes reports the client has yet to load.
  *
  * Keep the retry status with the workspace alert so feedback stays in the room where the admin started the retry.
  */
