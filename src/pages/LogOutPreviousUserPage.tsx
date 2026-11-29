@@ -41,6 +41,7 @@ const SWITCH_ACCOUNT_MODAL_ID = 'switchAccount';
 function LogOutPreviousUserPage({route}: LogOutPreviousUserPageProps) {
     const {initialURL, isLoadingInitialURL} = useInitialURLState();
     const [session] = useOnyx(ONYXKEYS.SESSION);
+    const [credentials] = useOnyx(ONYXKEYS.CREDENTIALS);
     const [account] = useOnyx(ONYXKEYS.ACCOUNT);
     const [lastVisitedPath] = useOnyx(ONYXKEYS.LAST_VISITED_PATH);
     const isAccountLoading = account?.isLoading;
@@ -71,7 +72,7 @@ function LogOutPreviousUserPage({route}: LogOutPreviousUserPageProps) {
                     isSupportalLogin,
                 });
                 // We don't want to close react-native app in this particular case.
-                signOutAndRedirectToSignIn(session, false, isSupportalLogin, true, undefined, CONST.SIGN_OUT_REASON.LOGIN_AS_NEW_USER);
+                signOutAndRedirectToSignIn(session, credentials, false, isSupportalLogin, true, undefined, CONST.SIGN_OUT_REASON.LOGIN_AS_NEW_USER);
                 return;
             }
 
@@ -97,7 +98,7 @@ function LogOutPreviousUserPage({route}: LogOutPreviousUserPageProps) {
                         isDelegateSession: isDelegateSession(session),
                         isSupportalLogin,
                     });
-                    signOutAndRedirectToSignIn(session, false, isSupportalLogin, true, undefined, CONST.SIGN_OUT_REASON.LOGIN_AS_NEW_USER);
+                    signOutAndRedirectToSignIn(session, undefined, false, isSupportalLogin, true, undefined, CONST.SIGN_OUT_REASON.LOGIN_AS_NEW_USER);
                 });
                 return;
             }
@@ -152,7 +153,7 @@ function LogOutPreviousUserPage({route}: LogOutPreviousUserPageProps) {
                 }
 
                 // We don't want to close react-native app in this particular case.
-                signOutAndRedirectToSignIn(session, false, isSupportalLogin, true, undefined, CONST.SIGN_OUT_REASON.LOGIN_AS_NEW_USER);
+                signOutAndRedirectToSignIn(session, credentials, false, isSupportalLogin, true, undefined, CONST.SIGN_OUT_REASON.LOGIN_AS_NEW_USER);
             });
 
             // The prompt lives above the navigators, so close it with the page. Otherwise a later confirm would sign out whatever session is current.

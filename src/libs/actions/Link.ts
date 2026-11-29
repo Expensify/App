@@ -401,7 +401,7 @@ function openLink(href: string, environmentURL: string, isAttachment: boolean, s
 
     if (reportLinkRoute) {
         if (internalNewExpensifyPath && hasSameOrigin && isAnonymousUser(session) && !canAnonymousUserAccessRoute(internalNewExpensifyPath)) {
-            signOutAndRedirectToSignIn(session);
+            signOutAndRedirectToSignIn(session, undefined);
             return;
         }
         if (focusedSearchReportActionRoute && reportLinkRouteParams?.reportActionID) {
@@ -419,7 +419,7 @@ function openLink(href: string, environmentURL: string, isAttachment: boolean, s
     // instead of in a new tab or with a page refresh (which is the default behavior of an anchor tag)
     if (internalNewExpensifyPath && hasSameOrigin) {
         if (isAnonymousUser(session) && !canAnonymousUserAccessRoute(internalNewExpensifyPath)) {
-            signOutAndRedirectToSignIn(session);
+            signOutAndRedirectToSignIn(session, undefined);
             return;
         }
         if (shouldCloseRHP) {
@@ -530,7 +530,7 @@ function openReportFromDeepLink(
                 // (canAnonymousUserAccessRoute would allow it). Force a real sign-in first; the deep link is re-processed
                 // after sign-in. Without this the user lands on /r/:id?secureKey with no join, stuck loading/404.
                 if (isAnonymousUser(currentSession)) {
-                    signOutAndRedirectToSignIn(currentSession, true);
+                    signOutAndRedirectToSignIn(currentSession, undefined, true);
                     return;
                 }
                 // On cold launch the report is already the initial route; navigating again would stack a duplicate
@@ -588,7 +588,7 @@ function openReportFromDeepLink(
                     }
 
                     if (route && isAnonymousUser(currentSession) && !canAnonymousUserAccessRoute(route)) {
-                        signOutAndRedirectToSignIn(currentSession, true);
+                        signOutAndRedirectToSignIn(currentSession, undefined, true);
                         return;
                     }
 

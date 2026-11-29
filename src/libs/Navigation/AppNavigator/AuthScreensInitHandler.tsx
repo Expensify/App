@@ -87,7 +87,7 @@ function initializePusher(
  * and all Onyx subscriptions that are only consumed during initialization.
  *
  * Extracted from AuthScreens to isolate useOnyx subscriptions:
- * - SESSION, NVP_INTRO_SELECTED, NVP_ACTIVE_POLICY_ID,
+ * - SESSION, CREDENTIALS, NVP_INTRO_SELECTED, NVP_ACTIVE_POLICY_ID,
  *   NVP_ONBOARDING (guided-setup and tour status selector), ONYX_UPDATES_LAST_UPDATE_ID_APPLIED_TO_CLIENT (x2),
  *   IS_LOADING_APP
  */
@@ -102,6 +102,7 @@ function AuthScreensInitHandler() {
     const hasOwnedPaidPolicy = useHasOwnedPaidPolicy();
 
     const [session] = useOnyx(ONYXKEYS.SESSION);
+    const [credentials] = useOnyx(ONYXKEYS.CREDENTIALS);
     const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
     const [initialLastUpdateIDAppliedToClient] = useOnyx(ONYXKEYS.ONYX_UPDATES_LAST_UPDATE_ID_APPLIED_TO_CLIENT);
     const [guidedSetupAndTourStatus] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {selector: guidedSetupAndTourStatusSelector});
@@ -187,7 +188,7 @@ function AuthScreensInitHandler() {
                 isDelegateSession: Session.isDelegateSession(session),
                 isSupportalTransition,
             });
-            Session.signOutAndRedirectToSignIn(session, false, isSupportalTransition, true, undefined, CONST.SIGN_OUT_REASON.LOGIN_AS_NEW_USER);
+            Session.signOutAndRedirectToSignIn(session, credentials, false, isSupportalTransition, true, undefined, CONST.SIGN_OUT_REASON.LOGIN_AS_NEW_USER);
             return () => {
                 Session.cleanupSession();
             };
