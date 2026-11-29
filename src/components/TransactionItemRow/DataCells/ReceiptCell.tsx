@@ -1,3 +1,4 @@
+import ImageLoadEventContext from '@components/ImageLoadEventContext';
 import ReceiptImage from '@components/ReceiptImage';
 import ReceiptPreview from '@components/TransactionItemRow/ReceiptPreview';
 import type {AnchorPosition} from '@components/TransactionItemRow/types';
@@ -10,13 +11,16 @@ import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {getThumbnailAndImageURIs} from '@libs/ReceiptUtils';
+import {createReceiptImageLoadReporter} from '@libs/telemetry/ReceiptImageLoadLog';
 import {hasReceiptSource, isPerDiemRequest} from '@libs/TransactionUtils';
 import tryResolveUrlFromApiRoot from '@libs/tryResolveUrlFromApiRoot';
 
 import variables from '@styles/variables';
 
+import CONST from '@src/CONST';
 import type {Transaction} from '@src/types/onyx';
 
+import type {ComponentRef} from 'react';
 import type {ViewStyle} from 'react-native';
 
 import {Str} from 'expensify-common';
@@ -48,7 +52,7 @@ function ReceiptCell({
     // ReceiptPreview handles its own visibility via debounced state, so keeping it
     // mounted avoids re-creating the portal and reloading images on subsequent hovers.
     const [shouldMountPreview, setShouldMountPreview] = useState(false);
-    const cellRef = useRef<View>(null);
+    const cellRef = useRef<ComponentRef<typeof View>>(null);
     // The preview is a document.body portal, so it needs the hovered cell's window position to
     // anchor itself beside the row instead of sitting fixed in the upper-left corner.
     const [previewAnchor, setPreviewAnchor] = useState<AnchorPosition>();
@@ -86,29 +90,33 @@ function ReceiptCell({
                 StyleUtils.getBorderRadiusStyle(variables.componentBorderRadiusSmall),
                 styles.overflowHidden,
                 backgroundStyles,
+                styles.userSelectNone,
                 style,
             ]}
+            dataSet={{[CONST.SELECTION_SCRAPER_HIDDEN_ELEMENT]: true}}
             onMouseEnter={handleMouseEnter}
             onMouseLeave={bind.onMouseLeave}
         >
-            <ReceiptImage
-                source={source}
-                isEReceipt={isEReceipt}
-                transactionID={transactionItem.transactionID}
-                shouldUseThumbnailImage
-                thumbnailContainerStyles={styles.bgTransparent}
-                isAuthTokenRequired
-                fallbackIcon={icons.Receipt}
-                fallbackIconSize={20}
-                fallbackIconColor={theme.icon}
-                fallbackIconBackground={isSelected ? theme.buttonHoveredBG : undefined}
-                iconSize="x-small"
-                loadingIconSize="small"
-                loadingIndicatorStyles={styles.receiptCellLoadingContainer}
-                transactionItem={transactionItem}
-                shouldUseInitialObjectPosition
-                isPerDiemRequest={isPerDiem}
-            />
+            <ImageLoadEventContext.Provider value={createReceiptImageLoadReporter(transactionItem, 'list')}>
+                <ReceiptImage
+                    source={source}
+                    isEReceipt={isEReceipt}
+                    transactionID={transactionItem.transactionID}
+                    shouldUseThumbnailImage
+                    thumbnailContainerStyles={styles.bgTransparent}
+                    isAuthTokenRequired
+                    fallbackIcon={icons.Receipt}
+                    fallbackIconSize={20}
+                    fallbackIconColor={theme.icon}
+                    fallbackIconBackground={isSelected ? theme.buttonHoveredBG : undefined}
+                    iconSize="x-small"
+                    loadingIconSize="small"
+                    loadingIndicatorStyles={styles.receiptCellLoadingContainer}
+                    transactionItem={transactionItem}
+                    shouldUseInitialObjectPosition
+                    isPerDiemRequest={isPerDiem}
+                />
+            </ImageLoadEventContext.Provider>
             {shouldMountPreview && (
                 <ReceiptPreview
                     source={previewSource}

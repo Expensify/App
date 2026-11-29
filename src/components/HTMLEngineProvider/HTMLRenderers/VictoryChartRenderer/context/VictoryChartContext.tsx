@@ -1,7 +1,10 @@
+import {useChartTypefaces} from '@components/Charts/context/ChartFontsContext';
+import getVictoryChartTreeTypeface from '@components/Charts/utils/getVictoryChartTreeTypeface';
 import type {ChartType, LabelItem, LegendItem, ProcessNodeResult} from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/types';
 import computeAdjustedOverlayY from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/utils/computeAdjustedOverlayY';
 import computeDynamicChartHeight from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/utils/computeDynamicChartHeight';
 import parseStyles from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/utils/parseStyles';
+import scaleVictoryChartContextValue from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/utils/scaleVictoryChartContextValue';
 
 import type {TNode} from 'react-native-render-html';
 
@@ -25,6 +28,9 @@ type VictoryChartContextValue = {
     chartContentStyles: ReturnType<typeof parseStyles>['nodeStyles'];
     chartContainerStyles: ReturnType<typeof parseStyles>['parentNodeStyles'];
     type: ChartType;
+
+    /** Factor already applied to this context's pixel values (1 at the design size); raw tnode pixel attributes must be multiplied by it */
+    pixelScale: number;
 };
 
 const VictoryChartContext = createContext<VictoryChartContextValue | null>(null);
@@ -38,7 +44,7 @@ type VictoryChartProviderProps = {
 
 /** Supplies parsed chart config to chart sub-components. Callers must parse and validate the tnode first. */
 function VictoryChartProvider({tnode, processedResult, type, children}: VictoryChartProviderProps) {
-    const {data, xKey, yKeys, xAxis, yAxis, domain, domainPadding, padding, isHorizontal, categories, labelItems, legendItems, pointMetadata} = processedResult;
+    const {data, xKey, yKeys, xAxis, yAxis, domain, domainPadding, designPadding, padding, isHorizontal, categories, labelItems, legendItems, pointMetadata} = processedResult;
     const {nodeStyles: chartContentStyles, parentNodeStyles: chartContainerStyles} = parseStyles(tnode);
     const parsedDesignHeight = typeof chartContentStyles.height === 'number' ? chartContentStyles.height : undefined;
     const itemCount = categories?.length ?? Object.keys(data).length;
@@ -46,7 +52,7 @@ function VictoryChartProvider({tnode, processedResult, type, children}: VictoryC
         designHeight: parsedDesignHeight,
         isHorizontal,
         itemCount,
-        padding,
+        designPadding,
     });
     const heightDelta = parsedDesignHeight !== undefined && effectiveChartHeight !== undefined ? parsedDesignHeight - effectiveChartHeight : 0;
     const effectiveChartContentStyles = heightDelta > 0 ? {...chartContentStyles, height: effectiveChartHeight} : chartContentStyles;
@@ -73,9 +79,31 @@ function VictoryChartProvider({tnode, processedResult, type, children}: VictoryC
         chartContentStyles: effectiveChartContentStyles,
         chartContainerStyles,
         type,
+        pixelScale: 1,
     };
 
     return <VictoryChartContext.Provider value={contextValue}>{children}</VictoryChartContext.Provider>;
+}
+
+type VictoryChartScaledProviderProps = {
+    /** Uniform factor to scale all pixel-space chart config by (below 1 inline in a narrow column, above 1 in the expand modal) */
+    scale: number;
+
+    /** Chart sub-tree to re-provide the scaled context to */
+    children: React.ReactNode;
+};
+
+/**
+ * Re-provides the chart context with every pixel-space value scaled by a uniform factor, so the chart can be
+ * rendered natively at another size: smaller inline in a narrow column, larger in the expand modal.
+ */
+function VictoryChartScaledProvider({scale, children}: VictoryChartScaledProviderProps) {
+    const value = useVictoryChartContext();
+    const typefaces = useChartTypefaces();
+    const typeface = getVictoryChartTreeTypeface(typefaces);
+    const scaledValue = scaleVictoryChartContextValue(value, scale, typeface);
+
+    return <VictoryChartContext.Provider value={scaledValue}>{children}</VictoryChartContext.Provider>;
 }
 
 function useVictoryChartContext(): VictoryChartContextValue {
@@ -86,4 +114,5 @@ function useVictoryChartContext(): VictoryChartContextValue {
     return context;
 }
 
-export {VictoryChartProvider, useVictoryChartContext};
+export {VictoryChartProvider, VictoryChartScaledProvider, useVictoryChartContext};
+export type {VictoryChartContextValue};

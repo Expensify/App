@@ -10,9 +10,14 @@ import type {
     TransactionGroupListItemProps,
     TransactionListItemType,
     TransactionReportGroupListItemType,
+    TransactionWithdrawalIDGroupListItemType,
 } from '@components/Search/SearchList/ListItem/types';
+import type * as WideRHPContextProviderModule from '@components/WideRHPContextProvider';
 
 import registerMiddlewares from '@libs/Middleware/register';
+import type {ModifiedMouseEvent} from '@libs/Navigation/helpers/openInternalRouteInNewTab';
+import Navigation from '@libs/Navigation/Navigation';
+import type * as SearchKeyUtils from '@libs/SearchKeyUtils';
 import {buildSearchQueryJSON} from '@libs/SearchQueryUtils';
 
 import TransactionGroupListItem from '@src/components/Search/SearchList/ListItem/TransactionGroupListItem';
@@ -27,6 +32,7 @@ import Onyx from 'react-native-onyx';
 
 import type * as MockUsePaymentContextUtil from '../utils/mockUsePaymentContext';
 
+import {makeSettlementGroup} from '../utils/ExpensifyCardStatementTestUtils';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 registerMiddlewares();
@@ -36,6 +42,12 @@ jest.mock('@libs/actions/Search', () => ({
     handleActionButtonPress: jest.fn(),
 }));
 
+jest.mock('@libs/SearchKeyUtils', () => ({
+    ...jest.requireActual<typeof SearchKeyUtils>('@libs/SearchKeyUtils'),
+    isExistingSearchKey: jest.fn(() => false),
+    getSearchKeyForDataType: jest.fn(() => undefined),
+}));
+
 jest.mock('@libs/SearchUIUtils', () => ({
     getSections: jest.fn(() => []),
     isCorrectSearchUserName: jest.fn(() => true),
@@ -43,8 +55,17 @@ jest.mock('@libs/SearchUIUtils', () => ({
     getSuggestedSearches: jest.fn(() => ({})),
     getSuggestedSearchesVisibility: jest.fn(() => ({shouldShowExpensifyCard: false})),
     isTodoSearch: jest.fn(() => false),
+    isCreatedDateType: jest.fn(() => false),
+    isCashBackWithdrawalGroup: jest.fn((item: Record<string, unknown>) => item.groupedBy === 'withdrawal-id' && !!item.isCashBack),
+    getSettlementStatus: jest.fn(() => undefined),
+    getSettlementStatusBadgeProps: jest.fn(() => null),
     getSubmittedViolationsForTransaction: jest.fn(() => ''),
+    getGroupColumnWidthFlags: jest.fn(() => ({isAmountColumnWide: false, isTaxAmountColumnWide: false, shouldShowYear: false, isActionColumnWide: false})),
+    getGroupTableScrollLayout: jest.fn(() => ({dataColumns: [], minTableWidth: 0, shouldScrollHorizontally: false})),
     getViolationsForTransaction: jest.fn(() => ''),
+    isTransactionDayGroupListItemType: jest.fn((item: Record<string, unknown>) => item.groupedBy === 'day'),
+    isTransactionApproverGroupListItemType: jest.fn((item: Record<string, unknown>) => item.groupedBy === 'approver'),
+    isTransactionViolationGroupListItemType: jest.fn((item: Record<string, unknown>) => item.groupedBy === 'violation'),
 }));
 
 jest.mock('@react-navigation/native', () => ({
@@ -71,6 +92,23 @@ jest.mock('@react-navigation/core', () => ({
 jest.mock('@hooks/useRootNavigationState', () => jest.fn((selector: (state: undefined) => unknown) => selector(undefined)));
 
 jest.mock('@hooks/useResponsiveLayout');
+
+// Jest loads the native version, which never opens a tab. These answer from the event as the web version does.
+jest.mock('@libs/Navigation/helpers/openInternalRouteInNewTab', () => ({
+    __esModule: true,
+    default: (_route: unknown, event?: ModifiedMouseEvent) => !!event?.ctrlKey,
+    isModifiedMousePress: (event?: ModifiedMouseEvent) => !!event?.ctrlKey,
+}));
+
+const mockMarkReportRHPWidth = jest.fn();
+jest.mock('@components/WideRHPContextProvider', () => {
+    const actual = jest.requireActual<typeof WideRHPContextProviderModule>('@components/WideRHPContextProvider');
+    return {
+        ...actual,
+        __esModule: true,
+        useWideRHPActions: () => ({...actual.useWideRHPActions(), markReportRHPWidth: mockMarkReportRHPWidth}),
+    };
+});
 
 jest.mock('@hooks/usePaymentContext', () => {
     const {default: mockUsePaymentContext} = jest.requireActual<typeof MockUsePaymentContextUtil>('../utils/mockUsePaymentContext');
@@ -421,6 +459,29 @@ describe('TransactionGroupListItem', () => {
         expect(screen.getByLabelText('Expand')).toBeTruthy();
     });
 
+    it('should collapse when every loaded transaction is pending delete and the group is not', async () => {
+        const {rerender} = renderTransactionGroupListItem();
+        await waitForBatchedUpdatesWithAct();
+        await expand();
+
+        rerender(
+            <TransactionGroupListItem
+                {...defaultProps}
+                item={{
+                    ...report,
+                    transactions: report.transactions.map((transaction) => ({
+                        ...transaction,
+                        pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
+                    })),
+                }}
+            />,
+        );
+        await waitForBatchedUpdatesWithAct();
+
+        expect(screen.getByLabelText('Expand')).toBeTruthy();
+        expect(screen.queryByLabelText('Collapse')).toBeNull();
+    });
+
     it(`should show only ${CONST.TRANSACTION.RESULTS_PAGE_SIZE} transactions when collapsed and expanded again`, async () => {
         renderTransactionGroupListItem();
         await waitForBatchedUpdatesWithAct();
@@ -431,6 +492,66 @@ describe('TransactionGroupListItem', () => {
 
         expect(getVisibleTransactionRowsCount()).toBe(CONST.TRANSACTION.RESULTS_PAGE_SIZE);
         expect(screen.getByText('Show more')).toBeTruthy();
+    });
+
+    describe('the panel width an expense row press marks for the screen it opens', () => {
+        const THREAD_REPORT_ID = 'thread_2';
+        // An expense with a thread opens that thread in a wide panel. The item carries no report, so it is not treated as the only expense of a report, which would open the report instead.
+        const reportWithThreadedExpense: TransactionReportGroupListItemType = {
+            ...mockNonEmptyReport,
+            transactions: [
+                {
+                    ...mockTransaction,
+                    transactionID: '2',
+                    reportID: mockNonEmptyReport.reportID,
+                    keyForList: '2',
+                    reportAction: {reportActionID: '2454187434077044187', actionName: CONST.REPORT.ACTIONS.TYPE.IOU, created: '2025-09-20', childReportID: THREAD_REPORT_ID},
+                },
+            ],
+        };
+        let navigateSpy: jest.SpyInstance;
+
+        beforeEach(() => {
+            navigateSpy = jest.spyOn(Navigation, 'navigate').mockImplementation(() => {});
+        });
+
+        afterEach(() => {
+            navigateSpy.mockRestore();
+        });
+
+        async function pressExpenseRow(event?: ModifiedMouseEvent) {
+            render(
+                <TransactionGroupListItem
+                    {...defaultProps}
+                    item={reportWithThreadedExpense}
+                />,
+                {wrapper: TestWrapper},
+            );
+            await waitForBatchedUpdatesWithAct();
+            await expand();
+            fireEvent.press(screen.getByTestId('transaction-item-row'), event);
+            await waitForBatchedUpdatesWithAct();
+        }
+
+        it('marks a wide panel for the expense thread when the row opens in place', async () => {
+            // Given an expanded report group
+            // When an expense row is pressed and opens in this tab
+            await pressExpenseRow();
+
+            // Then the width is marked for the thread screen about to mount
+            expect(mockMarkReportRHPWidth).toHaveBeenCalledWith(THREAD_REPORT_ID, 'wide');
+            expect(navigateSpy).toHaveBeenCalled();
+        });
+
+        it('does not mark a panel width when the row opens in a new tab', async () => {
+            // Given an expanded report group
+            // When an expense row is ctrl-clicked, which opens it in a new browser tab
+            await pressExpenseRow({ctrlKey: true, button: 0});
+
+            // Then no width is marked, since this tab never mounts the screen the width is for
+            expect(navigateSpy).not.toHaveBeenCalled();
+            expect(mockMarkReportRHPWidth).not.toHaveBeenCalled();
+        });
     });
 });
 
@@ -502,9 +623,9 @@ describe('Empty Report Selection', () => {
         fireEvent.press(checkbox);
         await waitForBatchedUpdatesWithAct();
 
-        // Then onCheckboxPress should be called with the empty report and undefined (for groupBy reports)
+        // Then onCheckboxPress should be called with the empty report, undefined transactions, and no shiftKey
         expect(mockOnCheckboxPress).toHaveBeenCalledTimes(1);
-        expect(mockOnCheckboxPress).toHaveBeenCalledWith(mockEmptyReport, undefined);
+        expect(mockOnCheckboxPress).toHaveBeenCalledWith(mockEmptyReport, undefined, undefined);
     });
 
     it('should call onCheckboxPress multiple times when checkbox is clicked multiple times', async () => {
@@ -550,7 +671,7 @@ describe('Empty Report Selection', () => {
         await waitForBatchedUpdatesWithAct();
 
         expect(mockOnCheckboxPress).toHaveBeenCalledTimes(1);
-        expect(mockOnCheckboxPress).toHaveBeenCalledWith(mockEmptyReport, undefined);
+        expect(mockOnCheckboxPress).toHaveBeenCalledWith(mockEmptyReport, undefined, undefined);
 
         unmountEmpty();
         mockOnCheckboxPress.mockClear();
@@ -571,7 +692,7 @@ describe('Empty Report Selection', () => {
         await waitForBatchedUpdatesWithAct();
 
         expect(mockOnCheckboxPress).toHaveBeenCalledTimes(1);
-        expect(mockOnCheckboxPress).toHaveBeenCalledWith(mockNonEmptyReport, undefined);
+        expect(mockOnCheckboxPress).toHaveBeenCalledWith(mockNonEmptyReport, undefined, undefined);
 
         unmountNonEmpty();
     });
@@ -588,9 +709,9 @@ describe('Empty Report Selection', () => {
             expect(mockOnCheckboxPress).toHaveBeenCalledTimes(i);
         }
 
-        expect(mockOnCheckboxPress).toHaveBeenNthCalledWith(1, mockEmptyReport, undefined);
-        expect(mockOnCheckboxPress).toHaveBeenNthCalledWith(2, mockEmptyReport, undefined);
-        expect(mockOnCheckboxPress).toHaveBeenNthCalledWith(3, mockEmptyReport, undefined);
+        expect(mockOnCheckboxPress).toHaveBeenNthCalledWith(1, mockEmptyReport, undefined, undefined);
+        expect(mockOnCheckboxPress).toHaveBeenNthCalledWith(2, mockEmptyReport, undefined, undefined);
+        expect(mockOnCheckboxPress).toHaveBeenNthCalledWith(3, mockEmptyReport, undefined, undefined);
     });
 
     it('should show expandable content for non-empty reports', async () => {
@@ -715,7 +836,7 @@ describe('Lazily loaded group selection', () => {
 
         // Then the group should be selected
         expect(mockOnCheckboxPress).toHaveBeenCalledTimes(1);
-        expect(mockOnCheckboxPress).toHaveBeenCalledWith(mockCategoryGroup, []);
+        expect(mockOnCheckboxPress).toHaveBeenCalledWith(mockCategoryGroup, [], undefined);
     });
 
     it('should expand the group instead of selecting it when tapping the expand arrow', async () => {
@@ -729,5 +850,107 @@ describe('Lazily loaded group selection', () => {
         // Then the group should expand, and not be selected
         expect(screen.getByLabelText('Collapse')).toBeTruthy();
         expect(mockOnSelectRow).not.toHaveBeenCalled();
+    });
+});
+
+describe('Withdrawal group rows', () => {
+    const mockOnSelectRow = jest.fn();
+    const mockOnCheckboxPress = jest.fn();
+
+    beforeAll(() => {
+        Onyx.init({
+            keys: ONYXKEYS,
+            evictableKeys: [ONYXKEYS.COLLECTION.REPORT_ACTIONS],
+        });
+        jest.spyOn(NativeNavigation, 'useRoute').mockReturnValue({key: '', name: ''});
+    });
+
+    beforeEach(() => {
+        jest.clearAllMocks();
+        return act(async () => {
+            await Onyx.clear();
+            await waitForBatchedUpdatesWithAct();
+        });
+    });
+
+    const buildWithdrawalGroup = (isCashBack: boolean): TransactionWithdrawalIDGroupListItemType => ({
+        ...makeSettlementGroup(isCashBack ? {entryID: 2, count: 0, total: -2500, isCashBack: true} : {entryID: 1, count: 3, total: 30000}),
+        groupedBy: CONST.SEARCH.GROUP_BY.WITHDRAWAL_ID,
+        transactions: [],
+        transactionsQueryJSON: buildSearchQueryJSON(`type:expense withdrawal-id:${isCashBack ? 2 : 1}`),
+        formattedWithdrawalID: isCashBack ? '2' : '1',
+        text: isCashBack ? 'Cash back row' : 'Settlement row',
+        keyForList: isCashBack ? 'group_2' : 'group_1',
+    });
+
+    function TestWrapper({children}: {children: React.ReactNode}) {
+        return (
+            <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
+                <ScreenWrapper testID="test">
+                    <SearchContextProvider>{children}</SearchContextProvider>
+                </ScreenWrapper>
+            </ComposeProviders>
+        );
+    }
+
+    const renderWithdrawalGroup = (isCashBack: boolean) =>
+        render(
+            <TransactionGroupListItem
+                item={buildWithdrawalGroup(isCashBack)}
+                showTooltip={false}
+                onSelectRow={mockOnSelectRow}
+                onSelectionButtonPress={mockOnCheckboxPress}
+                searchType={CONST.SEARCH.DATA_TYPES.EXPENSE}
+                groupBy={CONST.SEARCH.GROUP_BY.WITHDRAWAL_ID}
+                canSelectMultiple
+            />,
+            {wrapper: TestWrapper},
+        );
+
+    it('expands a settlement row when it is pressed', async () => {
+        // Given a settlement row, which holds expenses to drill into and so shows an expand arrow
+        renderWithdrawalGroup(false);
+        await waitForBatchedUpdatesWithAct();
+        expect(screen.getByLabelText('Expand')).toBeTruthy();
+
+        // When the row is pressed
+        fireEvent.press(screen.getByLabelText('Settlement row'));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then it expands into its expenses
+        expect(screen.getByLabelText('Collapse')).toBeTruthy();
+    });
+
+    it('does not expand a cash back row, but still lets its checkbox select it', async () => {
+        // Given a cash back row, which holds no expenses
+        renderWithdrawalGroup(true);
+        await waitForBatchedUpdatesWithAct();
+
+        // When the row is pressed
+        fireEvent.press(screen.getByLabelText('Cash back row'));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then nothing opens and there is no arrow to expand it with, since there is nothing inside
+        expect(screen.queryByLabelText('Collapse')).toBeNull();
+        expect(screen.queryByLabelText('Expand')).toBeNull();
+        expect(mockOnSelectRow).not.toHaveBeenCalled();
+
+        // When its checkbox is pressed
+        fireEvent.press(screen.getByRole(CONST.ROLE.CHECKBOX));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the row is selected like any other withdrawal
+        expect(mockOnCheckboxPress).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not announce or tab to a cash back row', async () => {
+        // Given a cash back row, which does nothing when pressed
+        // When it renders
+        renderWithdrawalGroup(true);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then neither screen readers nor the Tab key treat it as a control
+        expect(screen.queryByRole(CONST.ROLE.BUTTON, {name: 'Cash back row'})).toBeNull();
+        expect(screen.getByLabelText('Cash back row')).toHaveProp('focusable', false);
     });
 });

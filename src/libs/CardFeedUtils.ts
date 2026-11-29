@@ -9,11 +9,12 @@ import CONST from '@src/CONST';
 import type {CombinedCardFeeds} from '@src/hooks/useCardFeeds';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Card, CardFeeds, CardList, Domain, ExpensifyCardSettings, PersonalDetailsList, Policy, WorkspaceCardsList} from '@src/types/onyx';
-import type {CardFeedData, CardFeedsStatus, CardFeedsStatusByDomainID, CardFeedWithDomainID, CardFeedWithNumber, CombinedCardFeed} from '@src/types/onyx/CardFeeds';
+import type {CardFeedsStatus, CardFeedsStatusByDomainID, CardFeedWithNumber, CombinedCardFeed, CustomCardFeedData} from '@src/types/onyx/CardFeeds';
 import type {PendingAction} from '@src/types/onyx/OnyxCommon';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
+import ObjectUtils from '@src/types/utils/ObjectUtils';
 
-import type {OnyxCollection} from 'react-native-onyx';
+import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
 import {isAdminSelector} from '@selectors/Domain';
@@ -26,6 +27,7 @@ import {
     feedHasCards,
     getCardFeedIcon,
     getCardFeedWithDomainID,
+    getCompanyCardFeed,
     getCustomOrFormattedFeedName,
     getDomainByFundID,
     getOriginalCompanyFeeds,
@@ -39,7 +41,10 @@ import {
     isPersonalCard,
 } from './CardUtils';
 import {getExpensifyCardFeedDescription} from './ExpensifyCardFeedSelectorUtils';
-import {isPolicyAdmin} from './PolicyUtils';
+import {canMemberWrite, getPolicyForAssignedCard, isPolicyAdmin} from './PolicyUtils';
+
+/** The fields of an assigned card needed to resolve the workspace behind its feed */
+type AssignedCardForFeedAccess = Pick<Card, 'bank' | 'domainName' | 'fundID'>;
 
 type CardFilterItem = Partial<OptionData> & AdditionalCardProps & {isCardFeed?: boolean; correspondingCards?: string[]; cardFeedKey: string; plaidUrl?: string; keyForList: string};
 type CardFeedForDisplay = {
@@ -51,9 +56,8 @@ type CardFeedForDisplay = {
     linkedPolicyIDs?: string[];
 
     /**
-     * Supporting text shown beneath the feed name in the Spend page feed filter so feeds of the same
-     * type can be told apart: the origin workspace name (workspace-level feeds) or the domain
-     * (domain-level feeds).
+     * Supporting text in the Spend page feed filter and Add cards "From other workspaces" list so feeds
+     * of the same type can be told apart: the origin workspace name or the domain backing the feed.
      */
     subtitle?: string;
 };
@@ -127,8 +131,9 @@ function buildCardsData(
     const allWorkspaceCards: CardFilterItem[] = Object.values(workspaceCardFeeds)
         .filter((cardFeed) => !isEmptyObject(cardFeed))
         .flatMap((cardFeed) => {
-            return Object.values(cardFeed as CardList)
-                .filter((card) => card && isCard(card) && !userCardList?.[card.cardID] && filterCondition(card))
+            return Object.values(cardFeed ?? {})
+                .filter(isCard)
+                .filter((card) => !userCardList?.[card.cardID] && filterCondition(card))
                 .map((card) => createCardFilterItem(card, personalDetailsList, selectedCards, illustrations, companyCardIcons, customCardNames));
         });
 
@@ -156,7 +161,7 @@ function getExpensifyCardFeedsForDisplay(
     domains?: OnyxCollection<Domain>,
     expensifyCardSettings?: OnyxCollection<ExpensifyCardSettings>,
 ): CardFeedsForDisplay {
-    const result = {} as CardFeedsForDisplay;
+    const result: CardFeedsForDisplay = {};
 
     for (const card of Object.values(allCards ?? {})) {
         if (card.bank !== CONST.EXPENSIFY_CARD.BANK || !card.fundID) {
@@ -173,7 +178,7 @@ function getExpensifyCardFeedsForDisplay(
         // Travel Billing lives on its own feed but shares the `Expensify Card` bank. Use the
         // translated label so the Feed dropdown shows "Travel Billing" for travel cards and
         // "Expensify Card" for everything else.
-        const name = translate && feedCountry === CONST.TRAVEL.PROGRAM_TRAVEL_US ? translate('search.filters.card.travelInvoicing') : CONST.EXPENSIFY_CARD.BANK;
+        const name = translate && feedCountry === CONST.TRAVEL.PROGRAM_TRAVEL_US ? translate('search.filters.card.travelBilling') : CONST.EXPENSIFY_CARD.BANK;
 
         // Reuse the Expensify Card feed selector's origin resolver so the filter shows the same
         // domain/workspace supporting text (empty string means we have nothing to disambiguate with).
@@ -194,29 +199,19 @@ function getExpensifyCardFeedsForDisplay(
 }
 
 /**
- * Resolves the domain/workspace supporting text for a company card feed shown in the Spend page feed filter.
+ * Resolves the domain/workspace supporting text for company card feed filters and selectors.
  *
- * Workspace-level feeds show the origin workspace name via `preferredPolicy`. That is the workspace where the feed
- * was originally configured, even when it is shared to several workspaces. Domain-level feeds (no
- * `preferredPolicy`) fall back to the domain backing the feed's fund. Returns `undefined` when there is
- * nothing to disambiguate with.
+ * The fund identifies the feed's origin, independently of preferred or linked workspaces.
+ * Returns `undefined` when the origin's name is unavailable.
  */
-function getCompanyFeedSubtitle(
-    feedData: CardFeedData | undefined,
-    fundID: string,
-    policies: OnyxCollection<Policy> | undefined,
-    domains: OnyxCollection<Domain> | undefined,
-): string | undefined {
-    const preferredPolicy = feedData && 'preferredPolicy' in feedData ? feedData.preferredPolicy : undefined;
-    if (preferredPolicy) {
-        const policyName = policies?.[`${ONYXKEYS.COLLECTION.POLICY}${preferredPolicy.toUpperCase()}`]?.name;
-        if (policyName) {
-            return policyName;
-        }
+function getCompanyFeedSubtitle(fundID: string, policyNameByFundID: Map<number, string | undefined>, domains: OnyxCollection<Domain> | undefined): string | undefined {
+    const numericFundID = Number(fundID);
+    const domain = getDomainByFundID(domains, numericFundID);
+    if (domain) {
+        return domain.email ? Str.extractEmailDomain(domain.email) : undefined;
     }
 
-    const domainEmail = getDomainByFundID(domains, Number(fundID))?.email;
-    return domainEmail ? Str.extractEmailDomain(domainEmail) : undefined;
+    return policyNameByFundID.get(numericFundID);
 }
 
 /**
@@ -235,7 +230,15 @@ function getCardFeedsForDisplay(
     domains?: OnyxCollection<Domain>,
     expensifyCardSettings?: OnyxCollection<ExpensifyCardSettings>,
 ): CardFeedsForDisplay {
-    const cardFeedsForDisplay = {} as CardFeedsForDisplay;
+    const cardFeedsForDisplay: CardFeedsForDisplay = {};
+    // Index origins once because a fund can contain several feeds shared to other workspaces.
+    const policyNameByFundID = new Map<number, string | undefined>();
+    for (const policy of Object.values(policies ?? {})) {
+        if (policy?.policyAccountID === undefined || policy.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE) {
+            continue;
+        }
+        policyNameByFundID.set(policy.policyAccountID, policy.name);
+    }
 
     for (const [domainKey, cardFeeds] of Object.entries(allCardFeeds ?? {})) {
         // sharedNVP_private_domain_member_123456 -> 123456
@@ -244,8 +247,7 @@ function getCardFeedsForDisplay(
             continue;
         }
 
-        for (const [key, feedData] of Object.entries(getOriginalCompanyFeeds(cardFeeds, feedKeysWithCards, Number(fundID)))) {
-            const feed = key as CardFeedWithNumber;
+        for (const [feed] of ObjectUtils.typedEntries(getOriginalCompanyFeeds(cardFeeds, feedKeysWithCards, Number(fundID)))) {
             const id = `${fundID}_${feed}`;
 
             if (cardFeedsForDisplay[id]) {
@@ -257,7 +259,7 @@ function getCardFeedsForDisplay(
                 feed,
                 fundID,
                 name: getCustomOrFormattedFeedName(translate, feed, cardFeeds?.settings?.companyCardNicknames?.[feed], false) ?? feed,
-                subtitle: getCompanyFeedSubtitle(feedData, fundID, policies, domains),
+                subtitle: getCompanyFeedSubtitle(fundID, policyNameByFundID, domains),
             };
         }
     }
@@ -265,6 +267,86 @@ function getCardFeedsForDisplay(
     Object.assign(cardFeedsForDisplay, getExpensifyCardFeedsForDisplay(allCards, translate, policies, domains, expensifyCardSettings));
 
     return cardFeedsForDisplay;
+}
+
+/**
+ * The settings of the company card feed an assigned card belongs to.
+ *
+ * Both direct and custom feeds keep their settings, including the workspaces they are linked to, in `companyCards`.
+ * `oAuthAccountDetails` only holds a direct feed's credentials. The card's `bank` can carry the `#domainID` suffix,
+ * which is not part of the settings key.
+ */
+function getFeedSettingsForCard(card: AssignedCardForFeedAccess, allCardFeeds: OnyxCollection<CardFeeds>): CustomCardFeedData | undefined {
+    if (!card.fundID) {
+        return undefined;
+    }
+
+    return allCardFeeds?.[`${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER}${card.fundID}`]?.settings?.companyCards?.[getCompanyCardFeed(card.bank)];
+}
+
+/**
+ * The workspaces the given cards' feeds name, so a consumer can make sure those policies are loaded before it
+ * resolves a card to its workspace. A feed names them with `linkedPolicyIDs`, or with a single `preferredPolicy`.
+ */
+function getPolicyIDsNamedByCardFeeds(cards: AssignedCardForFeedAccess[], allCardFeeds: OnyxCollection<CardFeeds>): string[] {
+    const policyIDs = new Set<string>();
+
+    for (const card of cards) {
+        const feedSettings = getFeedSettingsForCard(card, allCardFeeds);
+        for (const linkedPolicyID of feedSettings?.linkedPolicyIDs ?? []) {
+            if (linkedPolicyID) {
+                policyIDs.add(linkedPolicyID);
+            }
+        }
+        if (feedSettings?.preferredPolicy) {
+            policyIDs.add(feedSettings.preferredPolicy);
+        }
+    }
+
+    return [...policyIDs];
+}
+
+/**
+ * The workspace an assigned company card sends its holder to, and whether they are allowed to fix its feed.
+ *
+ * The wallet offers a link to the Company cards page, so it has to agree with what that page already shows. The
+ * workspace comes from the feed's own `linkedPolicyIDs`, then its `preferredPolicy`, and only a feed naming neither
+ * falls back to the fund, as in `getCardFeedsForDisplayPerPolicy`. A domain feed's `fundID` is the domain's account
+ * ID rather than a workspace's, so that fallback cannot find the workspace for one on its own.
+ *
+ * Whether the link is offered is the Company cards page's own write permission rather than the workspace role, so a
+ * card admin who can fix the feed is offered it, while a member or an auditor who would land on Not Found or a
+ * read-only page is told to ask an admin instead.
+ */
+function getAssignedCardFeedAccess(
+    card: AssignedCardForFeedAccess,
+    allCardFeeds: OnyxCollection<CardFeeds>,
+    policies: OnyxCollection<Policy>,
+    currentUserLogin: string | undefined,
+): {policyID: string | undefined; isAdmin: boolean} {
+    const fundID = Number(card.fundID);
+    if (!fundID) {
+        return {policyID: undefined, isAdmin: false};
+    }
+
+    const feedSettings = getFeedSettingsForCard(card, allCardFeeds);
+    const linkedPolicyIDs = feedSettings?.linkedPolicyIDs?.filter(Boolean) ?? [];
+    const namedPolicyIDs = linkedPolicyIDs.length ? linkedPolicyIDs : [feedSettings?.preferredPolicy].filter((policyID): policyID is string => !!policyID);
+    // A feed spells its policy IDs however the back end sent them, while the Onyx key is upper case, so the ID is
+    // normalized here as it is wherever else a feed's workspace is looked up.
+    const namedPolicies = namedPolicyIDs.map((policyID) => policies?.[`${ONYXKEYS.COLLECTION.POLICY}${policyID.toUpperCase()}`]).filter((policy) => !!policy);
+
+    // The link goes to a workspace's Company cards page, which checks this same permission before it renders
+    // anything, so asking it here is what decides whether the link can do what it offers. A missing login falls back
+    // to the role the policy itself carries rather than hiding the link, because the personal details that hold the
+    // login load separately from the policy.
+    const canFixFeedOn = (policy: OnyxEntry<Policy>) => canMemberWrite(policy, currentUserLogin ?? '', CONST.POLICY.POLICY_FEATURE.COMPANY_CARDS);
+
+    // A feed can name more than one workspace. Prefer one the cardholder can fix the feed on, so the link lands
+    // somewhere they can act rather than on a workspace that would only show them the same problem again.
+    const policyForCard = namedPolicies.find(canFixFeedOn) ?? namedPolicies.at(0) ?? getPolicyForAssignedCard(card, policies);
+
+    return {policyID: policyForCard?.id, isAdmin: canFixFeedOn(policyForCard)};
 }
 
 /**
@@ -285,7 +367,7 @@ function getCardFeedsForDisplayPerPolicy(
     feedKeysWithCards: FeedKeysWithAssignedCards | undefined,
     policies: OnyxCollection<Policy>,
 ): Record<string, CardFeedForDisplay[]> {
-    const cardFeedsForDisplayPerPolicy = {} as Record<string, CardFeedForDisplay[]>;
+    const cardFeedsForDisplayPerPolicy: Record<string, CardFeedForDisplay[]> = {};
 
     for (const [domainKey, cardFeeds] of Object.entries(allCardFeeds ?? {})) {
         // sharedNVP_private_domain_member_123456 -> 123456
@@ -294,11 +376,10 @@ function getCardFeedsForDisplayPerPolicy(
             continue;
         }
 
-        for (const [key, feedData] of Object.entries(getOriginalCompanyFeeds(cardFeeds, feedKeysWithCards, Number(fundID)))) {
+        for (const [feed, feedData] of ObjectUtils.typedEntries(getOriginalCompanyFeeds(cardFeeds, feedKeysWithCards, Number(fundID)))) {
             const preferredPolicy = feedData && 'preferredPolicy' in feedData ? (feedData.preferredPolicy ?? '') : '';
             const country = feedData && 'country' in feedData ? (feedData.country ?? '') : '';
             const linkedPolicyIDs = feedData && 'linkedPolicyIDs' in feedData ? feedData.linkedPolicyIDs : undefined;
-            const feed = key as CardFeedWithNumber;
             const id = `${fundID}_${feed}`;
             const feedEntry: CardFeedForDisplay = {
                 id,
@@ -341,16 +422,6 @@ function getCardFeedsForDisplayPerPolicy(
 }
 
 /**
- * Narrows a raw company-feed object key (widened to `string` by `Object.entries`) to `CardFeedWithNumber`.
- * This is not a full type guard that validates the key against the union — it only asserts that a non-empty
- * key belongs to `CardFeedWithNumber` (the map is keyed by that union at runtime), and rejects empty keys.
- * Used to avoid an unsafe `as` assertion when iterating the feed map.
- */
-function isCardFeedWithNumber(feedKey: string): feedKey is CardFeedWithNumber {
-    return !!feedKey;
-}
-
-/**
  * Returns the company card feeds that should be visible to the current user in the feed selector,
  * enumerated exactly once per feed (keyed by `${fundID}_${feed}`).
  *
@@ -378,11 +449,13 @@ function getVisibleCompanyCardFeedsForSelector(
     // Precompute the fundIDs (policyAccountIDs) backed by non-deleted policies the user can administer.
     // This avoids re-scanning every policy for each domain entry (was O(domains × policies)).
     const adminPolicyFundIDs = new Set<number>();
+    const adminPolicyNameByFundID = new Map<number, string | undefined>();
     for (const policy of Object.values(policies ?? {})) {
         if (policy?.policyAccountID === undefined || !isPolicyAdmin(policy) || policy.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE) {
             continue;
         }
         adminPolicyFundIDs.add(policy.policyAccountID);
+        adminPolicyNameByFundID.set(policy.policyAccountID, policy.name);
     }
 
     for (const [domainKey, cardFeeds] of Object.entries(allCardFeeds ?? {})) {
@@ -401,10 +474,9 @@ function getVisibleCompanyCardFeedsForSelector(
             continue;
         }
 
-        for (const [key, feedData] of Object.entries(getOriginalCompanyFeeds(cardFeeds, feedKeysWithCards, numericFundID))) {
-            // `getOriginalCompanyFeeds` is keyed by `CardFeedWithNumber`, but `Object.entries` widens the key to
-            // `string`. Narrow it back with a type guard instead of an unsafe `as` assertion.
-            if (!isCardFeedWithNumber(key)) {
+        for (const [key, feedData] of ObjectUtils.typedEntries(getOriginalCompanyFeeds(cardFeeds, feedKeysWithCards, numericFundID))) {
+            // Skip an entry without a feed key, because it has no feed to show.
+            if (!key) {
                 continue;
             }
             const country = feedData && 'country' in feedData ? (feedData.country ?? '') : '';
@@ -422,6 +494,7 @@ function getVisibleCompanyCardFeedsForSelector(
                 fundID,
                 linkedPolicyIDs,
                 name: getCustomOrFormattedFeedName(translate, feed, cardFeeds?.settings?.companyCardNicknames?.[feed], false) ?? feed,
+                subtitle: getCompanyFeedSubtitle(fundID, adminPolicyNameByFundID, domains),
             });
         }
     }
@@ -461,7 +534,7 @@ function getWorkspaceCardFeedsStatus(allFeeds: OnyxCollection<CardFeeds> | undef
         const domainID = Number(onyxKey.split('_').at(-1));
         acc[domainID] = getCardFeedStatus(feeds);
         return acc;
-    }, {} as CardFeedsStatusByDomainID);
+    }, {});
 }
 
 function getCombinedCardFeedsFromAllFeeds(
@@ -479,8 +552,7 @@ function getCombinedCardFeedsFromAllFeeds(
             return acc;
         }
 
-        for (const feedName of Object.keys(companyCards) as CardFeedWithNumber[]) {
-            const feedSettings = companyCards?.[feedName];
+        for (const [feedName, feedSettings] of ObjectUtils.typedEntries(companyCards)) {
             const oAuthAccountDetails = workspaceFeedsSettings?.oAuthAccountDetails?.[feedName];
             const customFeedName = workspaceFeedsSettings?.companyCardNicknames?.[feedName];
             const status = workspaceFeedsSettings?.cardFeedsStatus?.[feedName];
@@ -503,10 +575,23 @@ function getCombinedCardFeedsFromAllFeeds(
                 }
             }
 
+            // Use the local reimbursable value during pending or failed saves. The OAuth value may be stale.
+            const hasLocalReimbursableChange = !!feedSettings?.pendingFields?.forceReimbursable || !!feedSettings?.errorFields?.forceReimbursable;
+            const reimbursableOverrides: Partial<CombinedCardFeed> =
+                oAuthAccountDetails && hasLocalReimbursableChange
+                    ? {
+                          forceReimbursable: feedSettings?.forceReimbursable ?? oAuthAccountDetails.forceReimbursable,
+                          pendingFields: {...oAuthAccountDetails.pendingFields, ...feedSettings?.pendingFields},
+                          errorFields: {...oAuthAccountDetails.errorFields, ...feedSettings?.errorFields},
+                      }
+                    : {};
+
             const combinedCardFeed: CombinedCardFeed = {
                 ...feedSettings,
                 ...oAuthAccountDetails,
-                customFeedName: customFeedName ?? feedSettings?.uploadLayoutSettings?.layoutName,
+                ...reimbursableOverrides,
+                // An empty nickname means the feed has no custom name, so `||` lets it fall back to the CSV layout name
+                customFeedName: customFeedName || feedSettings?.uploadLayoutSettings?.layoutName,
                 domainID,
                 feed: feedName,
                 status,
@@ -526,11 +611,12 @@ function getCombinedCardFeedsFromAllFeeds(
 }
 
 function findMatchingCards(cardFeeds: CombinedCardFeeds, cardLists: OnyxCollection<WorkspaceCardsList>, cardFeed?: CardFeedWithNumber, cardID?: number) {
-    const feedsWithDomainIDs = Object.keys(cardFeeds) as CardFeedWithDomainID[];
+    const feedsWithDomainIDs = Object.keys(cardFeeds);
     return Object.values(cardLists ?? {})
         .flatMap((cardList) => Object.values(cardList ?? {}))
+        .filter(isCard)
         .filter((card) => {
-            const feedKey = card.bank as CardFeedWithNumber;
+            const feedKey = card.bank;
             const feedDomainID = card.fundID ?? CONST.DEFAULT_MISSING_ID;
             const feedWithDomainID = getCardFeedWithDomainID(feedKey, feedDomainID);
             if (!feedsWithDomainIDs.includes(feedWithDomainID)) {
@@ -557,7 +643,7 @@ function getCardsUsingCustomExportCount(
     const perFeedCount: Partial<Record<CardFeedWithNumber, number>> = {};
     let totalCount = 0;
     for (const card of findMatchingCards(cardFeeds, cardLists)) {
-        const feedKey = card.bank as CardFeedWithNumber;
+        const feedKey = card.bank;
         if (typeof card.nameValuePairs !== 'object') {
             continue;
         }
@@ -616,6 +702,8 @@ export {
     getCardFeedsForDisplay,
     getExpensifyCardFeedsForDisplay,
     getCardFeedsForDisplayPerPolicy,
+    getPolicyIDsNamedByCardFeeds,
+    getAssignedCardFeedAccess,
     getVisibleCompanyCardFeedsForSelector,
     getCombinedCardFeedsFromAllFeeds,
     getWorkspaceCardFeedsStatus,

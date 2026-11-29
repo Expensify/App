@@ -1,9 +1,12 @@
+import {APP_UPDATE_QUERY_PARAM} from '@libs/AppUpdateURL';
 import CacheAPI from '@libs/CacheAPI';
 import checkForUpdates from '@libs/checkForUpdates';
 import DateUtils from '@libs/DateUtils';
 import Visibility from '@libs/Visibility';
 
 import Config from '@src/CONFIG';
+
+import type {AppRegistry as WebAppRegistry} from 'react-native-web';
 
 import {AppRegistry} from 'react-native';
 
@@ -59,10 +62,18 @@ const webUpdater = (): PlatformSpecificUpdater => ({
 });
 
 export default function () {
+    // The worker has already handled this navigation. Later navigations should open the saved app instead of waiting for the network.
+    const url = new URL(window.location.href);
+    if (url.searchParams.has(APP_UPDATE_QUERY_PARAM)) {
+        url.searchParams.delete(APP_UPDATE_QUERY_PARAM);
+        window.history.replaceState(window.history.state, '', url.href);
+    }
+
     // Initialize Cache API
     CacheAPI.init();
 
-    AppRegistry.runApplication(Config.APP_NAME, {
+    // react-native-web renders into a DOM node, which React Native's types describe as a native root tag.
+    (AppRegistry.runApplication as WebAppRegistry['runApplication'])(Config.APP_NAME, {
         rootTag: document.getElementById('root'),
     });
 
@@ -74,10 +85,10 @@ export default function () {
     // Start current date updater
     DateUtils.startCurrentDateUpdater();
 
-    // Service worker is only emitted in production builds (GenerateSW is skipped in dev).
+    // Service worker is only emitted in production builds (InjectManifest is skipped in dev).
     if (Config.IS_IN_PRODUCTION && 'serviceWorker' in navigator) {
         window.addEventListener('load', () => {
-            navigator.serviceWorker.register('/service-worker.js').catch((error) => {
+            navigator.serviceWorker.register('/service-worker.js', {updateViaCache: 'none'}).catch((error) => {
                 // Soft-fail: app must continue working even if SW registration fails (Safari Private mode, etc.).
                 // eslint-disable-next-line no-console
                 console.warn('[SW] registration failed', error);

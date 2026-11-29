@@ -1,4 +1,7 @@
+import CONST from '@src/CONST';
+
 import type {SetStateAction} from 'react';
+import type {ValueOf} from 'type-fest';
 
 import {useState} from 'react';
 
@@ -7,7 +10,7 @@ import type {Middleware, MiddlewareHookResult} from './types';
 /**
  * The sort order of a column in the table.
  */
-type SortOrder = 'asc' | 'desc';
+type SortOrder = ValueOf<typeof CONST.SEARCH.SORT_ORDER>;
 
 /**
  * The active sorting configuration of the table.
@@ -61,8 +64,11 @@ type SortingMethods<ColumnKey extends string = string> = {
 type UseSortingProps<T, ColumnKey extends string = string> = {
     compareItems?: CompareItemsCallback<T, ColumnKey>;
     initialSortColumn?: ColumnKey;
-    narrowLayoutSortColumn?: ColumnKey;
-    shouldUseNarrowTableLayout?: boolean;
+    initialSortOrder?: SortOrder;
+    onSortingChange?: (sorting: ActiveSorting<ColumnKey>) => void;
+
+    /** Keys of the columns currently rendered, so sorting can fall back once its active column is no longer one of them. */
+    columnKeys: ColumnKey[];
 };
 
 /**
@@ -77,8 +83,7 @@ type UseSortingResult<T, ColumnKey extends string = string> = MiddlewareHookResu
 };
 
 /**
- * Resolves the sorting configuration that should actually be applied, forcing `narrowLayoutSortColumn`
- * when the table is in narrow layout.
+ * Resolves the sorting configuration, falling back when a column disappears.
  *
  * This is a standalone top-level function (rather than being inlined in the `useMemo` callback) because
  * OXC's React Compiler currently fails to compile a component/hook when a generic type expression
@@ -89,12 +94,15 @@ type UseSortingResult<T, ColumnKey extends string = string> = MiddlewareHookResu
  * @template ColumnKey - The type of column keys.
  */
 function resolveActiveSorting<ColumnKey extends string = string>(
-    shouldUseNarrowTableLayout: boolean | undefined,
-    narrowLayoutSortColumn: ColumnKey | undefined,
     userSorting: ActiveSorting<ColumnKey>,
+    columnKeys: ColumnKey[],
+    initialSortColumn: ColumnKey | undefined,
+    initialSortOrder: SortOrder,
 ): ActiveSorting<ColumnKey> {
-    if (shouldUseNarrowTableLayout && narrowLayoutSortColumn) {
-        return {columnKey: narrowLayoutSortColumn, order: 'asc'};
+    // A column that stops being rendered (e.g. a conditional column loses its last value) can leave the table sorted
+    // by a key no header shows an arrow for. Falling back to the initial column keeps the sort visible and correct.
+    if (userSorting.columnKey && !columnKeys.includes(userSorting.columnKey)) {
+        return {columnKey: initialSortColumn, order: initialSortOrder};
     }
 
     return userSorting;
@@ -112,25 +120,29 @@ function resolveActiveSorting<ColumnKey extends string = string>(
 function useSorting<T, ColumnKey extends string = string>({
     compareItems,
     initialSortColumn,
-    narrowLayoutSortColumn,
-    shouldUseNarrowTableLayout,
+    initialSortOrder = CONST.SEARCH.SORT_ORDER.ASC,
+    onSortingChange,
+    columnKeys,
 }: UseSortingProps<T, ColumnKey>): UseSortingResult<T, ColumnKey> {
     const [userSorting, setUserSorting] = useState<ActiveSorting<ColumnKey>>({
         columnKey: initialSortColumn,
-        order: 'asc',
+        order: initialSortOrder,
     });
 
-    const activeSorting = resolveActiveSorting(shouldUseNarrowTableLayout, narrowLayoutSortColumn, userSorting);
+    const activeSorting = resolveActiveSorting(userSorting, columnKeys, initialSortColumn, initialSortOrder);
+
+    const updateSorting: SortingMethods<ColumnKey>['updateSorting'] = (value) => {
+        const newSorting = typeof value === 'function' ? value(userSorting) : value;
+        setUserSorting(newSorting);
+        onSortingChange?.(newSorting);
+    };
 
     const toggleColumnSorting: SortingMethods<ColumnKey>['toggleColumnSorting'] = (columnKey) => {
-        setUserSorting((previousSorting) => {
-            const columnKeyToUse = columnKey ?? previousSorting.columnKey;
-            const orderToUse = previousSorting.order === 'asc' ? 'desc' : 'asc';
-
-            return {
-                columnKey: columnKeyToUse,
-                order: orderToUse,
-            };
+        // Flipped from the sorting the headers actually show rather than the stored one, which the fallback above can
+        // diverge from. Otherwise the first press after a column disappears asks for the order already on screen.
+        updateSorting({
+            columnKey: columnKey ?? activeSorting.columnKey,
+            order: activeSorting.order === CONST.SEARCH.SORT_ORDER.ASC ? CONST.SEARCH.SORT_ORDER.DESC : CONST.SEARCH.SORT_ORDER.ASC,
         });
     };
 
@@ -139,7 +151,7 @@ function useSorting<T, ColumnKey extends string = string>({
     const middleware: Middleware<T> = (data) => sort({data, activeSorting, compareItems});
 
     const methods: SortingMethods<ColumnKey> = {
-        updateSorting: setUserSorting,
+        updateSorting,
         toggleColumnSorting,
         getActiveSorting,
     };
@@ -159,6 +171,16 @@ type SortMiddlewareParams<T, ColumnKey extends string = string> = {
     compareItems?: CompareItemsCallback<T, ColumnKey>;
 };
 
+type SortedDataCacheEntry = {
+    columnKey: string | undefined;
+    order: SortOrder;
+    compareItems: unknown;
+    sortedData: unknown[];
+};
+
+// Re-sorting on every selection change is too slow for very large tables, so the last result is kept per data array.
+const sortedDataCache = new WeakMap<WeakKey, SortedDataCacheEntry>();
+
 /**
  * Sorts table data based on the active sorting configuration.
  *
@@ -177,11 +199,19 @@ function sort<T, ColumnKey extends string = string>({data, activeSorting, compar
         return data;
     }
 
+    const cachedEntry = sortedDataCache.get(data);
+    if (cachedEntry && cachedEntry.columnKey === activeSorting.columnKey && cachedEntry.order === activeSorting.order && cachedEntry.compareItems === compareItems) {
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the entry was stored for this exact data array, so its sorted items have the same type
+        return cachedEntry.sortedData as T[];
+    }
+
     const sortedData = [...data];
 
     sortedData.sort((firstItem, secondItem) => {
         return compareItems(firstItem, secondItem, activeSorting);
     });
+
+    sortedDataCache.set(data, {columnKey: activeSorting.columnKey, order: activeSorting.order, compareItems, sortedData});
 
     return sortedData;
 }

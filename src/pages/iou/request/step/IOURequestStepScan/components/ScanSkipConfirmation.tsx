@@ -12,6 +12,8 @@ import useOnyx from '@hooks/useOnyx';
 import useOptimisticDraftTransactions from '@hooks/useOptimisticDraftTransactions';
 import useParticipantsPolicyTags from '@hooks/useParticipantsPolicyTags';
 import usePermissions from '@hooks/usePermissions';
+import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
+import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
 import usePolicy from '@hooks/usePolicy';
 import usePolicyForMovingExpenses from '@hooks/usePolicyForMovingExpenses';
 import usePreMountDestination from '@hooks/usePreMountDestination';
@@ -20,11 +22,9 @@ import useReportIsArchived from '@hooks/useReportIsArchived';
 import useSelfDMReport from '@hooks/useSelfDMReport';
 
 import {createTransaction, getMoneyRequestParticipantOptions} from '@libs/actions/IOU/MoneyRequest';
-import {startSplitBill} from '@libs/actions/IOU/Split';
-import {clearUserLocation, setUserLocation} from '@libs/actions/UserLocation';
-import getCurrentPosition from '@libs/getCurrentPosition';
+import {resolveOptimisticSplitChatReportID, startSplitBill} from '@libs/actions/IOU/Split';
+import getCurrentPositionWithinCap from '@libs/getCurrentPosition/getCurrentPositionWithinCap';
 import {calculateDefaultReimbursable, getExistingTransactionID, isLookingAroundSearchRoutingActive, isSelfDMSoleDestination} from '@libs/IOUUtils';
-import Log from '@libs/Log';
 import cleanupAfterSkipConfirmSubmit from '@libs/Navigation/helpers/cleanupAfterSkipConfirmSubmit';
 import {submitWithDismissFirst} from '@libs/Navigation/helpers/submitWithDismissFirst';
 import {rand64} from '@libs/NumberUtils';
@@ -37,7 +37,7 @@ import {getPickerCaptureSource} from '@libs/telemetry/ReceiptObservability';
 import {getDefaultTaxCode, getIsFromGlobalCreate, getTaxValue} from '@libs/TransactionUtils';
 
 import getSkipConfirmationPreMountDestinationRoute from '@pages/iou/request/step/confirmation/getSkipConfirmationPreMountDestinationRoute';
-import {getLocationPermission} from '@pages/iou/request/step/IOURequestStepScan/LocationPermission';
+import hasLocationPermission from '@pages/iou/request/step/IOURequestStepScan/LocationPermission/hasLocationPermission';
 import type {ReceiptFile} from '@pages/iou/request/step/IOURequestStepScan/types';
 import buildReceiptFiles from '@pages/iou/request/step/IOURequestStepScan/utils/buildReceiptFiles';
 import getFileSource from '@pages/iou/request/step/IOURequestStepScan/utils/getFileSource';
@@ -55,13 +55,11 @@ import type {FileObject} from '@src/types/utils/Attachment';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
-import shouldStartLocationPermissionFlowSelector from '@selectors/LocationPermission';
 import {hasSeenTourSelector} from '@selectors/Onboarding';
-import React, {useEffect, useState} from 'react';
-import {RESULTS} from 'react-native-permissions';
+import React, {useState} from 'react';
+import Onyx from 'react-native-onyx';
 
 import Camera from './Camera';
-import GpsPermissionGate from './GpsPermissionGate';
 import {useMultiScanActions, useMultiScanState} from './MultiScanContext';
 
 type ScanSkipConfirmationProps = WithCurrentUserPersonalDetailsProps & {
@@ -85,30 +83,21 @@ function ScanSkipConfirmation({report, action, iouType, reportID, transactionID,
     const isArchived = useReportIsArchived(report?.reportID);
     const selfDMReport = useSelfDMReport();
     const reportAttributesDerived = useReportAttributes();
-    const {isBetaEnabled} = usePermissions();
+    const {isBetaEnabled, isBetaEnabledOrUnknown} = usePermissions();
+    const isVendorMatchingBetaEnabled = isBetaEnabledOrUnknown(CONST.BETAS.VENDOR_MATCHING);
     const delegateAccountID = useDelegateAccountID();
     const isASAPSubmitBetaEnabled = isBetaEnabled(CONST.BETAS.ASAP_SUBMIT);
 
-    const [personalDetails] = useOnyx(ONYXKEYS.PERSONAL_DETAILS_LIST);
-    const [quickAction] = useOnyx(ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE);
-    const [policyRecentlyUsedCurrencies] = useOnyx(ONYXKEYS.RECENTLY_USED_CURRENCIES);
+    const [personalDetails] = useAllPersonalDetails();
     const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
-    const [activePolicyID] = useOnyx(ONYXKEYS.NVP_ACTIVE_POLICY_ID);
-    const [isSelfTourViewed = false] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {selector: hasSeenTourSelector});
-    const [betas] = useOnyx(ONYXKEYS.BETAS);
     const [transactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
-    const [recentWaypoints] = useOnyx(ONYXKEYS.NVP_RECENT_WAYPOINTS);
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
-    const [conciergeChat] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
+    const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
     const reportIDToCheck = isMoneyRequestReportReportUtils(report) ? report?.chatReportID : report?.reportID;
     const [reportDraft] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_DRAFT}${reportIDToCheck}`);
-    const [allTransactionDrafts] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_DRAFT, {selector: validTransactionDraftsSelector});
     const [draftTransactionIDs] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_DRAFT, {
         selector: validTransactionDraftIDsSelector,
-    });
-    const [shouldStartLocationPermissionFlow] = useOnyx(ONYXKEYS.NVP_LAST_LOCATION_PERMISSION_PROMPT, {
-        selector: shouldStartLocationPermissionFlowSelector,
     });
     const isTrackIntentUser = isTrackOnboardingChoice(introSelected?.choice);
     const {isOffline} = useNetwork();
@@ -120,8 +109,12 @@ function ScanSkipConfirmation({report, action, iouType, reportID, transactionID,
     const {convertToDisplayString, getCurrencyDecimals} = useCurrencyListActions();
     const {disableMultiScan} = useMultiScanActions();
     const {setIsLoaderVisible} = useFullScreenLoaderActions();
-    const [startLocationPermissionFlow, setStartLocationPermissionFlow] = useState(false);
     const [receiptFiles, setReceiptFiles] = useState<ReceiptFile[]>([]);
+    const [prevIOURequestType, setPrevIOURequestType] = useState(transaction?.iouRequestType);
+    if (transaction?.iouRequestType !== prevIOURequestType) {
+        setPrevIOURequestType(transaction?.iouRequestType);
+        setReceiptFiles([]);
+    }
 
     const participants = getMoneyRequestParticipantOptions({
         currentUserAccountID: currentUserPersonalDetails.accountID,
@@ -136,6 +129,7 @@ function ScanSkipConfirmation({report, action, iouType, reportID, transactionID,
         translate,
         convertToDisplayString,
         dateFnsLocale,
+        formatPhoneNumber,
     });
     const participantsPolicyTags = useParticipantsPolicyTags(participants);
 
@@ -156,39 +150,6 @@ function ScanSkipConfirmation({report, action, iouType, reportID, transactionID,
     const skipConfirmationPreMountRoute = getSkipConfirmationPreMountDestinationRoute(true, preInsertReportID, isLookingAroundUser, isSelfDMDestination);
     usePreMountDestination(skipConfirmationPreMountRoute);
 
-    // Pre-fetch location if GPS is required and permission is already granted
-    useEffect(() => {
-        let ignore = false;
-        const gpsRequired = transaction?.amount === 0 && iouType !== CONST.IOU.TYPE.SPLIT;
-        if (!gpsRequired) {
-            return;
-        }
-
-        getLocationPermission().then((status) => {
-            if (ignore || (status !== RESULTS.GRANTED && status !== RESULTS.LIMITED)) {
-                return;
-            }
-
-            clearUserLocation();
-            getCurrentPosition(
-                (successData) => {
-                    if (ignore) {
-                        return;
-                    }
-                    setUserLocation({
-                        longitude: successData.coords.longitude,
-                        latitude: successData.coords.latitude,
-                    });
-                },
-                () => {},
-            );
-        });
-
-        return () => {
-            ignore = true;
-        };
-    }, [transaction?.amount, iouType]);
-
     const cancelShutterSpans = () => {
         cancelSpan(CONST.TELEMETRY.SPAN_RECEIPT_PREPARE);
         cancelSpan(CONST.TELEMETRY.SPAN_SCAN_PROCESS_AND_NAVIGATE);
@@ -206,7 +167,7 @@ function ScanSkipConfirmation({report, action, iouType, reportID, transactionID,
         currentUserAccountID: currentUserPersonalDetails.accountID,
     });
 
-    const submitDirectly = (files: ReceiptFile[], locationPermissionGranted: boolean) => {
+    const submitDirectly = async (files: ReceiptFile[], locationPermissionGranted: boolean) => {
         cancelShutterSpans();
 
         const {chatReportID, optimisticChatReportID} = resolveChatTargetForScan({
@@ -221,6 +182,16 @@ function ScanSkipConfirmation({report, action, iouType, reportID, transactionID,
         const isFromGlobalCreate = getIsFromGlobalCreate(transaction);
 
         const firstReceiptFile = files.at(0);
+        const [quickAction, policyRecentlyUsedCurrencies, activePolicyID, recentWaypoints, userLocation, onboarding, transactionDrafts, conciergeChat] = await Onyx.multiGet([
+            ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE,
+            ONYXKEYS.RECENTLY_USED_CURRENCIES,
+            ONYXKEYS.NVP_ACTIVE_POLICY_ID,
+            ONYXKEYS.NVP_RECENT_WAYPOINTS,
+            ONYXKEYS.USER_LOCATION,
+            ONYXKEYS.NVP_ONBOARDING,
+            ONYXKEYS.COLLECTION.TRANSACTION_DRAFT,
+            `${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`,
+        ]);
 
         // Split bill flow
         if (iouType === CONST.IOU.TYPE.SPLIT && firstReceiptFile) {
@@ -228,6 +199,7 @@ function ScanSkipConfirmation({report, action, iouType, reportID, transactionID,
             splitReceipt.source = firstReceiptFile.source;
             splitReceipt.state = CONST.IOU.RECEIPT_STATE.SCAN_READY;
 
+            const {optimisticSplitChatReportID, chatReportID: splitChatReportID} = resolveOptimisticSplitChatReportID(reportID, participants, currentUserPersonalDetails.accountID);
             const splitBaseParams = {
                 participants,
                 currentUserLogin: currentUserPersonalDetails.login ?? '',
@@ -255,8 +227,8 @@ function ScanSkipConfirmation({report, action, iouType, reportID, transactionID,
                     startSplitBill({
                         getCurrencyDecimals,
                         ...splitBaseParams,
-                        shouldHandleNavigation: overrides.shouldHandleNavigation,
-                        shouldDeferForSearch: false,
+                        optimisticSplitChatReportID,
+                        isFirstSplitInBatch: true,
                     });
                     cleanupAfterSkipConfirmSubmit(overrides.shouldHandleNavigation, {
                         report,
@@ -265,7 +237,7 @@ function ScanSkipConfirmation({report, action, iouType, reportID, transactionID,
                         transactionID: getExistingTransactionID(linkedTrackedExpenseReportAction) ?? lastOptimisticTransactionID,
                         isFromGlobalCreate,
                         backToReport,
-                        optimisticChatReportID: chatReportID,
+                        optimisticChatReportID: splitChatReportID,
                         linkedTrackedExpenseReportAction,
                         isLookingAroundUser,
                         isSelfDMDestination,
@@ -297,12 +269,14 @@ function ScanSkipConfirmation({report, action, iouType, reportID, transactionID,
         });
 
         const baseParams = {
+            isVendorMatchingBetaEnabled,
             getCurrencyDecimals,
             transactions,
             iouType,
             report,
             currentUserAccountID: currentUserPersonalDetails.accountID,
             currentUserEmail: currentUserPersonalDetails.login,
+            currentUserPersonalDetails,
             backToReport,
             shouldGenerateTransactionThreadReport: false,
             isASAPSubmitBetaEnabled,
@@ -316,9 +290,8 @@ function ScanSkipConfirmation({report, action, iouType, reportID, transactionID,
             policyParams: {policy, policyTagList},
             billable: false,
             reimbursable: defaultReimbursable,
-            isSelfTourViewed,
-            allTransactionDrafts,
-            betas,
+            isSelfTourViewed: hasSeenTourSelector(onboarding),
+            allTransactionDrafts: validTransactionDraftsSelector(transactionDrafts),
             personalDetails,
             recentWaypoints,
             optimisticTransactionIDs,
@@ -330,6 +303,7 @@ function ScanSkipConfirmation({report, action, iouType, reportID, transactionID,
             conciergeChat,
             formatPhoneNumber,
             rules,
+            personalDetailsByLogins: getPersonalDetailsByLogin(),
         };
 
         const scanDestinationReportID = iouType === CONST.IOU.TYPE.TRACK ? (report?.reportID ?? selfDMReport?.reportID) : report?.reportID;
@@ -354,24 +328,22 @@ function ScanSkipConfirmation({report, action, iouType, reportID, transactionID,
                     });
 
                 if (locationPermissionGranted) {
-                    getCurrentPosition(
-                        (successData) => {
-                            createTransaction({
-                                ...baseParams,
-                                gpsPoint: {
-                                    lat: successData.coords.latitude,
-                                    long: successData.coords.longitude,
-                                },
-                            });
-                            runCleanup();
-                        },
-                        (errorData) => {
-                            Log.info('[ScanSkipConfirmation] getCurrentPosition failed', false, errorData);
-                            // When there is an error, the money can still be requested, it just won't include the GPS coordinates
-                            createTransaction(baseParams);
-                            runCleanup();
-                        },
-                    );
+                    if (userLocation) {
+                        createTransaction({
+                            ...baseParams,
+                            gpsPoint: {
+                                lat: userLocation.latitude,
+                                long: userLocation.longitude,
+                            },
+                        });
+                        runCleanup();
+                        return;
+                    }
+
+                    getCurrentPositionWithinCap((gpsCoords) => {
+                        createTransaction(gpsCoords ? {...baseParams, gpsPoint: gpsCoords} : baseParams);
+                        runCleanup();
+                    });
                     return;
                 }
                 createTransaction(baseParams);
@@ -390,15 +362,11 @@ function ScanSkipConfirmation({report, action, iouType, reportID, transactionID,
 
     const submitWithGpsCheck = (files: ReceiptFile[]) => {
         const gpsRequired = transaction?.amount === 0 && iouType !== CONST.IOU.TYPE.SPLIT;
-        if (gpsRequired) {
-            if (shouldStartLocationPermissionFlow) {
-                setStartLocationPermissionFlow(true);
-                return;
-            }
-            submitDirectly(files, true);
+        if (!gpsRequired) {
+            submitDirectly(files, false);
             return;
         }
-        submitDirectly(files, false);
+        hasLocationPermission().then((isGranted) => submitDirectly(files, isGranted));
     };
 
     const processReceipts = (files: FileObject[], captureSource: ReceiptCaptureSource) => {
@@ -451,12 +419,7 @@ function ScanSkipConfirmation({report, action, iouType, reportID, transactionID,
                 onAttachmentPickerStatusChange={setIsLoaderVisible}
                 onMultiScanSubmit={submitMultiScan}
                 shouldAcceptMultipleFiles
-            />
-            <GpsPermissionGate
-                startLocationPermissionFlow={startLocationPermissionFlow}
-                receiptFiles={receiptFiles}
-                resetPermissionFlow={() => setStartLocationPermissionFlow(false)}
-                onComplete={submitDirectly}
+                canUpgradeReceiptQuality={false}
             />
         </>
     );

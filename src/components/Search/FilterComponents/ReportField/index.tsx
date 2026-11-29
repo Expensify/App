@@ -1,3 +1,4 @@
+import FixedFooter from '@components/FixedFooter';
 import HeaderWithBackButton from '@components/HeaderWithBackButton';
 import MenuItem from '@components/MenuItem';
 import ScrollView from '@components/ScrollView';
@@ -7,11 +8,14 @@ import type {ReportFieldDateKey, ReportFieldTextKey} from '@components/Search/ty
 
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {getDateModifierTitle} from '@libs/SearchQueryUtils';
 import {getDateDisplayValue, getDatePresets} from '@libs/SearchUIUtils';
 import type {SearchDateModifier} from '@libs/SearchUIUtils';
+
+import {callIfAuthenticated} from '@userActions/Session';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -22,7 +26,9 @@ import type {StyleProp, ViewStyle} from 'react-native';
 import type {OnyxCollection} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
+import {authTokenTypeSelector} from '@selectors/Session';
 import React, {useImperativeHandle, useRef, useState} from 'react';
+import {View} from 'react-native';
 
 import ReportFieldList from './ReportFieldList';
 import ReportFieldText from './ReportFieldText';
@@ -42,6 +48,8 @@ type ReportFieldBaseProps = {
     selectedField: PolicyReportField | null;
     hasFeed: boolean;
     style?: StyleProp<ViewStyle>;
+    footer?: React.ReactNode;
+    shouldUseScrollView?: boolean;
     onFieldSelected: (field: PolicyReportField | null) => void;
     onError: (error: string | undefined) => void;
 };
@@ -50,6 +58,8 @@ type SelectedReportFieldProps = {
     ref: React.Ref<ReportFieldHandle>;
     field: PolicyReportField;
     value: string | undefined;
+    footer?: React.ReactNode;
+    shouldUseScrollView?: boolean;
     onError: (error: string | undefined) => void;
 };
 
@@ -71,7 +81,7 @@ function getFilterKey(fieldName: string) {
     return `${CONST.SEARCH.REPORT_FIELD.DEFAULT_PREFIX}${suffix}` as const;
 }
 
-function SelectedReportField({ref, field, value: initialValue, onError}: SelectedReportFieldProps) {
+function SelectedReportField({ref, field, value: initialValue, footer, shouldUseScrollView, onError}: SelectedReportFieldProps) {
     const [value, setValue] = useState(initialValue);
     const fieldType = field.type as Exclude<ValueOf<typeof CONST.REPORT_FIELD_TYPES>, typeof CONST.REPORT_FIELD_TYPES.FORMULA | typeof CONST.REPORT_FIELD_TYPES.DATE>;
     const filterKey = getFilterKey(field.name);
@@ -97,6 +107,8 @@ function SelectedReportField({ref, field, value: initialValue, onError}: Selecte
             filterKey={filterKey}
             field={field}
             value={value}
+            footer={footer}
+            shouldUseScrollView={shouldUseScrollView}
             onChange={setValue}
             onError={onError}
         />
@@ -167,15 +179,18 @@ function SelectedDateReportField({ref, field, value: initialValue, selectedDateM
     );
 }
 
-function ReportFieldBase({ref, values: initialValues = {}, selectedField, hasFeed, style, onFieldSelected, onError}: ReportFieldBaseProps) {
+function ReportFieldBase({ref, values: initialValues = {}, selectedField, hasFeed, style, footer, shouldUseScrollView, onFieldSelected, onError}: ReportFieldBaseProps) {
+    const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
     const {translate, localeCompare, dateFnsLocale} = useLocalize();
     const styles = useThemeStyles();
+    const StyleUtils = useStyleUtils();
     const policyReportFieldsSelector = (policies: OnyxCollection<Policy>) => createAllPolicyReportFieldsSelector(policies, localeCompare);
     const [fieldList] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {
         selector: policyReportFieldsSelector,
     });
     const [values, setValues] = useState<ReportFieldValues>(initialValues);
     const [selectedDateModifier, setSelectedDateModifier] = useState<SearchDateModifier | null>(null);
+    const [focusedFieldKey, setFocusedFieldKey] = useState<string | null>(null);
     const selectedFieldRef = useRef<ReportFieldHandle>(null);
 
     const getValue = (fieldName: string) => {
@@ -235,6 +250,9 @@ function ReportFieldBase({ref, values: initialValues = {}, selectedField, hasFee
     }));
 
     if (selectedField) {
+        // A list field pads the footer through its SelectionList, the other field types have no such owner and are padded here.
+        const paddedFooter = selectedField.type === CONST.REPORT_FIELD_TYPES.LIST ? footer : <FixedFooter style={[styles.mtAuto, styles.pt3]}>{footer}</FixedFooter>;
+
         return (
             <>
                 {!selectedDateModifier && (
@@ -245,19 +263,24 @@ function ReportFieldBase({ref, values: initialValues = {}, selectedField, hasFee
                     />
                 )}
                 {selectedField.type === CONST.REPORT_FIELD_TYPES.DATE ? (
-                    <SelectedDateReportField
-                        ref={selectedFieldRef}
-                        field={selectedField}
-                        value={getDateValue(selectedField.name)}
-                        hasFeed={hasFeed}
-                        selectedDateModifier={selectedDateModifier}
-                        onDateModifierSelected={setSelectedDateModifier}
-                    />
+                    <>
+                        <SelectedDateReportField
+                            ref={selectedFieldRef}
+                            field={selectedField}
+                            value={getDateValue(selectedField.name)}
+                            hasFeed={hasFeed}
+                            selectedDateModifier={selectedDateModifier}
+                            onDateModifierSelected={setSelectedDateModifier}
+                        />
+                        {paddedFooter}
+                    </>
                 ) : (
                     <SelectedReportField
                         ref={selectedFieldRef}
                         field={selectedField}
                         value={getValue(selectedField.name)}
+                        footer={paddedFooter}
+                        shouldUseScrollView={shouldUseScrollView}
                         onError={onError}
                     />
                 )}
@@ -275,16 +298,38 @@ function ReportFieldBase({ref, values: initialValues = {}, selectedField, hasFee
 
     return (
         <ScrollView contentContainerStyle={[style]}>
-            {listItems.map((item) => (
-                <MenuItem
-                    key={item.key}
-                    shouldShowRightIcon
-                    viewMode={CONST.OPTION_MODE.COMPACT}
-                    title={item.name}
-                    description={item.value}
-                    onPress={() => onFieldSelected(item.field)}
-                />
-            ))}
+            <View
+                dataSet={{[CONST.ADVANCED_FILTERS_ARROW_ROWS_ELEMENT]: true}}
+                onBlur={() => setFocusedFieldKey(null)}
+            >
+                {listItems.map((item) => (
+                    <View
+                        key={item.key}
+                        onFocus={() => setFocusedFieldKey(item.key)}
+                    >
+                        <MenuItem.Root
+                            sentryLabel={CONST.SENTRY_LABEL.SEARCH.REPORT_FIELD_ITEM}
+                            isCompact
+                            style={focusedFieldKey === item.key && StyleUtils.getButtonBackgroundColorStyle(CONST.BUTTON_STATES.ACTIVE, true)}
+                            onPress={callIfAuthenticated(() => {
+                                // Opening the field takes the focused row away without a blur, so its highlight is cleared here.
+                                setFocusedFieldKey(null);
+                                onFieldSelected(item.field);
+                            }, session)}
+                        >
+                            <MenuItem.Row>
+                                <MenuItem.Content>
+                                    <MenuItem.Title>{item.name}</MenuItem.Title>
+                                    {!!item.value && <MenuItem.Description>{item.value}</MenuItem.Description>}
+                                </MenuItem.Content>
+                                <MenuItem.Trailing>
+                                    <MenuItem.Chevron />
+                                </MenuItem.Trailing>
+                            </MenuItem.Row>
+                        </MenuItem.Root>
+                    </View>
+                ))}
+            </View>
         </ScrollView>
     );
 }

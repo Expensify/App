@@ -10,7 +10,9 @@ const isUserValidatedSelector = (account: OnyxEntry<Account>) => account?.valida
 
 const primaryLoginSelector = (account: OnyxEntry<Account>) => account?.primaryLogin;
 
-const delegatesSelector = (account: OnyxEntry<Account>) => account?.delegatedAccess?.delegates;
+const delegatesSelector = (account: OnyxEntry<Account>) => account?.delegatedAccess;
+
+const canSwitchAccountsSelector = (account: OnyxEntry<Account>) => (account?.delegatedAccess?.delegators?.length ?? 0) > 0 || !!account?.delegatedAccess?.delegate;
 
 const requiresTwoFactorAuthSelector = (data: OnyxEntry<Account>) => data?.requiresTwoFactorAuth;
 
@@ -26,6 +28,7 @@ const canDowngradeSelector = (account: OnyxEntry<Account>) => !!account?.canDown
 
 export {
     isActingAsDelegateSelector,
+    canSwitchAccountsSelector,
     delegateEmailSelector,
     isUserValidatedSelector,
     primaryLoginSelector,

@@ -17,7 +17,9 @@ import type {ActionErrorsByTransaction, TransactionDetails} from './ReportUtils'
 import {setReviewDuplicatesKey} from './actions/Transaction';
 import {isCategoryMissing} from './CategoryUtils';
 import DateUtils from './DateUtils';
+import {isReceiptError} from './ErrorUtils';
 import createDynamicRoute from './Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
+import Parser from './Parser';
 import {hasDynamicExternalWorkflow, isGroupPolicy as isGroupPolicyUtil} from './PolicyUtils';
 import {
     getMostRecentActiveDEWSubmitFailedAction,
@@ -30,7 +32,6 @@ import {
 import {hasActionWithErrorsForTransaction, hasReceiptError, isExpenseReport, isReportApproved, isSettled} from './ReportUtils';
 import StringUtils from './StringUtils';
 import {
-    compareDuplicateTransactionFields,
     getAmount,
     getExpenseTypeTranslationKey,
     getFormattedCreated,
@@ -43,6 +44,7 @@ import {
     isAmountMissing,
     isCreatedMissing,
     isDistanceRequest,
+    isFailedScanAmountPlaceholder,
     isFetchingWaypointsFromServer,
     isMerchantMissing,
     isOnHold,
@@ -50,34 +52,9 @@ import {
     isScanning,
     shouldShowViolation,
 } from './TransactionUtils';
+import {compareDuplicateTransactionFields} from './TransactionUtils/duplicates';
 import {isInvalidMerchantValue} from './ValidationUtils';
 import {filterReceiptViolations, isHardViolationOrRateDateWarning} from './Violations/ViolationsUtils';
-
-const emptyPersonalDetails: OnyxTypes.PersonalDetails = {
-    accountID: CONST.REPORT.OWNER_ACCOUNT_ID_FAKE,
-    avatar: '',
-    displayName: undefined,
-    login: undefined,
-};
-
-/**
- * Returns the data for displaying payer and receiver (`from` and `to`) values for given ids and amount.
- * In IOU transactions we can deduce who is the payer and receiver based on sign (positive/negative) of the amount.
- */
-function getIOUPayerAndReceiver(managerID: number, ownerAccountID: number, personalDetails: OnyxTypes.PersonalDetailsList | undefined, amount: number) {
-    let fromID = ownerAccountID;
-    let toID = managerID;
-
-    if (amount < 0) {
-        fromID = managerID;
-        toID = ownerAccountID;
-    }
-
-    return {
-        from: personalDetails ? personalDetails[fromID] : emptyPersonalDetails,
-        to: personalDetails ? personalDetails[toID] : emptyPersonalDetails,
-    };
-}
 
 const getReviewNavigationRoute = (
     backTo: string,
@@ -272,7 +249,10 @@ function getTransactionPreviewTextAndTranslationPaths({
     }
 
     if (hasReceiptError(transaction) && RBRMessage === undefined) {
-        RBRMessage = {translationPath: 'iou.error.receiptFailureMessageShort'};
+        const transactionErrors = transaction?.errorFields?.route ?? transaction?.errorFields?.waypoints ?? transaction?.errors;
+        const receiptError = Object.values(transactionErrors ?? {}).find(isReceiptError);
+        const serverReason = receiptError?.message?.trim();
+        RBRMessage = serverReason ? {text: StringUtils.lineBreaksToSpaces(Parser.htmlToText(serverReason))} : {translationPath: 'iou.error.receiptFailureMessageShort'};
     }
 
     if (hasFieldErrors && RBRMessage === undefined) {
@@ -319,11 +299,7 @@ function getTransactionPreviewTextAndTranslationPaths({
     let previewDateText: TranslationPathOrText | undefined;
     if (!isCreatedMissing(transaction)) {
         const created = getFormattedCreated(transaction);
-        const date = DateUtils.formatWithUTCTimeZone(
-            created,
-            DateUtils.doesDateBelongToAPastYear(created) ? CONST.DATE.MONTH_DAY_YEAR_ABBR_FORMAT : CONST.DATE.MONTH_DAY_ABBR_FORMAT,
-            dateFnsLocale,
-        );
+        const date = DateUtils.formatToMonthDayWithOptionalYearInUTC(created, dateFnsLocale);
         previewDateText = {text: date};
     }
 
@@ -342,6 +318,8 @@ function getTransactionPreviewTextAndTranslationPaths({
     let displayAmountText: TranslationPathOrText = isTransactionScanning ? {translationPath: 'iou.receiptStatusTitle'} : {text: convertToDisplayString(amount, requestCurrency)};
     if (isFetchingWaypoints && !requestAmount) {
         displayAmountText = {translationPath: 'iou.fieldPending'};
+    } else if (isFailedScanAmountPlaceholder(transaction, isMoneyRequestSettled)) {
+        displayAmountText = {text: ''};
     }
 
     const iouOriginalMessage: OnyxEntry<OnyxTypes.OriginalMessageIOU> = isMoneyRequestAction(action) ? (getOriginalMessage(action) ?? undefined) : undefined;
@@ -586,9 +564,16 @@ function compareByRBR(
     return aHasRBR ? -1 : 1;
 }
 
+function getTransactionPreviewParticipantIDs(report: OnyxEntry<OnyxTypes.Report>, reportPreviewAction: OnyxEntry<OnyxTypes.ReportAction>) {
+    return {
+        managerID: report?.managerID ?? reportPreviewAction?.childManagerAccountID ?? CONST.DEFAULT_NUMBER_ID,
+        ownerAccountID: report?.ownerAccountID ?? reportPreviewAction?.childOwnerAccountID ?? CONST.DEFAULT_NUMBER_ID,
+    };
+}
+
 export {
     getReviewNavigationRoute,
-    getIOUPayerAndReceiver,
+    getTransactionPreviewParticipantIDs,
     getTransactionPreviewTextAndTranslationPaths,
     createTransactionPreviewConditionals,
     getViolationTranslatePath,

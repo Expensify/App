@@ -1,5 +1,7 @@
+import type {CellRendererProps} from '@src/types/utils/ReactNativeCompat';
+
 import type {ForwardedRef} from 'react';
-import type {CellRendererProps, FlatList, FlatListProps} from 'react-native';
+import type {FlatList, FlatListProps} from 'react-native';
 
 type CustomFlatListProps<T> = Omit<FlatListProps<T>, 'CellRendererComponent'> & {
     ref?: ForwardedRef<FlatList>;
@@ -11,7 +13,7 @@ type CustomFlatListProps<T> = Omit<FlatListProps<T>, 'CellRendererComponent'> & 
      */
     enableAnimatedKeyboardDismissal?: boolean;
 
-    CellRendererComponent?: React.ComponentType<CellRendererProps<T>> | null;
+    CellRendererComponent?: React.ComponentType<CellRendererProps<T>>;
 
     /**
      * Whether to hide the content (e.g. when first displaying the report actions list, we initially show only the top report actions. We then show the full report actions list after the user scrolls)

@@ -12,7 +12,7 @@ import ReportActionItemBasicMessage from '@pages/inbox/report/ReportActionItemBa
 
 import {reExportFailedReports} from '@userActions/Report';
 
-import type CONST from '@src/CONST';
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {ReportAction} from '@src/types/onyx';
 
@@ -51,6 +51,7 @@ function ExportFailedContent({action, policyID, reportID}: ExportFailedContentPr
                     <Button
                         isLoading={!!reportLoadingState?.isActionLoading}
                         onPress={() => reExportFailedReports(failedReportIDs.map(String), connectedIntegration, reportID)}
+                        sentryLabel={CONST.SENTRY_LABEL.REPORT.RE_EXPORT_FAILED_REPORTS_BUTTON}
                     >
                         <Button.Text>{translate('report.actions.type.reExportFailedReports')}</Button.Text>
                     </Button>

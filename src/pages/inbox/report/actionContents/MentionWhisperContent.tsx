@@ -5,10 +5,12 @@ import ActionableItemButtons from '@components/ReportActionItem/ActionableItemBu
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import {usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 
 import {isPolicyAdmin, isPolicyMember, isPolicyOwner} from '@libs/PolicyUtils';
 import {getActionableMentionWhisperMessage, getOriginalMessage, isSystemUserMentioned} from '@libs/ReportActionsUtils';
+import {canInviteMembersToReport, isSupportTicket} from '@libs/ReportUtils';
 
 import ReportActionItemBasicMessage from '@pages/inbox/report/ReportActionItemBasicMessage';
 
@@ -16,7 +18,6 @@ import {resolveActionableMentionWhisper} from '@userActions/Report';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import {personalDetailsListSelector} from '@src/selectors/PersonalDetails';
 import type {Report, ReportAction} from '@src/types/onyx';
 
 import type {OnyxEntry} from 'react-native-onyx';
@@ -48,13 +49,18 @@ function MentionWhisperContent({action, actionOwnerReportStable, parentReport, o
 
     // Subscribe to the full report here — the resolve action needs heartbeat fields for its failure-revert payload.
     const [actionOwnerReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${actionOwnerReportStable?.reportID}`);
-    const [targetAccountDetails] = useOnyx(ONYXKEYS.PERSONAL_DETAILS_LIST, {selector: personalDetailsListSelector(getOriginalMessage(action)?.inviteeAccountIDs)});
+    const [targetAccountDetails] = usePersonalDetailsByIDs(getOriginalMessage(action)?.inviteeAccountIDs);
 
     const isReportInPolicy = !!policyID && policyID !== CONST.POLICY.ID_FAKE && personalPolicyID !== policyID;
     const hasMentionedPolicyMembers = getOriginalMessage(action)?.inviteeEmails?.every((login) => isPolicyMember(policy, login));
+    const canInviteToChat = !isSupportTicket(actionOwnerReportStable) || canInviteMembersToReport(actionOwnerReport, policy, isOriginalReportArchived, currentUserAccountID);
 
     const canInviteToSubmitExpense =
-        (isPolicyAdmin(policy) || isPolicyOwner(policy, currentUserAccountID)) && isReportInPolicy && !isSystemUserMentioned(action) && !hasMentionedPolicyMembers;
+        !isSupportTicket(actionOwnerReportStable) &&
+        (isPolicyAdmin(policy) || isPolicyOwner(policy, currentUserAccountID)) &&
+        isReportInPolicy &&
+        !isSystemUserMentioned(action) &&
+        !hasMentionedPolicyMembers;
 
     return (
         <ReportActionItemBasicMessage>
@@ -62,6 +68,7 @@ function MentionWhisperContent({action, actionOwnerReportStable, parentReport, o
             <ActionableItemButtons layout="vertical">
                 {canInviteToSubmitExpense && (
                     <Button
+                        sentryLabel={CONST.SENTRY_LABEL.REPORT.MENTION_WHISPER_INVITE_TO_SUBMIT_BUTTON}
                         onPress={() =>
                             resolveActionableMentionWhisper(
                                 actionOwnerReport,
@@ -75,14 +82,18 @@ function MentionWhisperContent({action, actionOwnerReportStable, parentReport, o
                         <Button.Text>{translate('actionableMentionWhisperOptions.inviteToSubmitExpense')}</Button.Text>
                     </Button>
                 )}
+                {canInviteToChat && (
+                    <Button
+                        sentryLabel={CONST.SENTRY_LABEL.REPORT.MENTION_WHISPER_INVITE_TO_CHAT_BUTTON}
+                        onPress={() =>
+                            resolveActionableMentionWhisper(actionOwnerReport, action, CONST.REPORT.ACTIONABLE_MENTION_WHISPER_RESOLUTION.INVITE, isOriginalReportArchived, parentReport)
+                        }
+                    >
+                        <Button.Text>{translate('actionableMentionWhisperOptions.inviteToChat')}</Button.Text>
+                    </Button>
+                )}
                 <Button
-                    onPress={() =>
-                        resolveActionableMentionWhisper(actionOwnerReport, action, CONST.REPORT.ACTIONABLE_MENTION_WHISPER_RESOLUTION.INVITE, isOriginalReportArchived, parentReport)
-                    }
-                >
-                    <Button.Text>{translate('actionableMentionWhisperOptions.inviteToChat')}</Button.Text>
-                </Button>
-                <Button
+                    sentryLabel={CONST.SENTRY_LABEL.REPORT.MENTION_WHISPER_NOTHING_BUTTON}
                     onPress={() =>
                         resolveActionableMentionWhisper(actionOwnerReport, action, CONST.REPORT.ACTIONABLE_MENTION_WHISPER_RESOLUTION.NOTHING, isOriginalReportArchived, parentReport)
                     }

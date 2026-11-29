@@ -1,4 +1,3 @@
-import FormHelpMessage from '@components/FormHelpMessage';
 import HeaderWithBackButton from '@components/HeaderWithBackButton';
 import RenderHTML from '@components/RenderHTML';
 import ScreenWrapper from '@components/ScreenWrapper';
@@ -12,14 +11,15 @@ import useEnvironment from '@hooks/useEnvironment';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
+import useStrictPolicyRules from '@hooks/useStrictPolicyRules';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {assignReportToMe} from '@libs/actions/IOU/ReportWorkflow';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {ReportChangeApproverParamList} from '@libs/Navigation/types';
-import {isControlPolicy, isPolicyAdmin} from '@libs/PolicyUtils';
-import {hasViolations as hasViolationsReportUtils, isAllowedToApproveExpenseReport, isMoneyRequestReport, isMoneyRequestReportPendingDeletion} from '@libs/ReportUtils';
+import {hasDynamicExternalWorkflow, isControlPolicy, isPendingDeletePolicy, isPolicyAdmin} from '@libs/PolicyUtils';
+import {hasViolations as hasViolationsReportUtils, isAllowedToApproveExpenseReport, isMoneyRequestReport, isMoneyRequestReportPendingDeletion, isProcessingReport} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -30,7 +30,7 @@ import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import type {ValueOf} from 'type-fest';
 
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
-import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import React, {useState} from 'react';
 import {View} from 'react-native';
 
 import type {WithReportOrNotFoundProps} from './inbox/report/withReportOrNotFound';
@@ -41,40 +41,88 @@ import withReportOrNotFound from './inbox/report/withReportOrNotFound';
 const APPROVER_TYPE = {
     ADD_APPROVER: 'addApprover',
     BYPASS_APPROVER: 'bypassApprover',
+    REASSIGN_APPROVER: 'reassignApprover',
 } as const;
 
 type ApproverType = ValueOf<typeof APPROVER_TYPE>;
 
 type DynamicReportChangeApproverPageProps = WithReportOrNotFoundProps & PlatformStackScreenProps<ReportChangeApproverParamList, typeof SCREENS.REPORT_CHANGE_APPROVER.DYNAMIC_ROOT>;
 
+/**
+ * Returns the approver type the picker should select. When the user's choice is no longer offered, it falls back to the first
+ * Add or Reassign option. It never falls back to Bypass, because confirming Bypass approves the report, so the user must pick it.
+ */
+function getSelectedApproverType({approverTypes, selectedApproverType}: {approverTypes: Array<{keyForList: ApproverType}>; selectedApproverType: ApproverType}): ApproverType | undefined {
+    if (approverTypes.some(({keyForList}) => keyForList === selectedApproverType)) {
+        return selectedApproverType;
+    }
+
+    return approverTypes.find(({keyForList}) => keyForList !== APPROVER_TYPE.BYPASS_APPROVER)?.keyForList;
+}
+
+export {getSelectedApproverType};
+
 function DynamicReportChangeApproverPage({report, policy, isLoadingReportData}: DynamicReportChangeApproverPageProps) {
     const {translate, formatPhoneNumber} = useLocalize();
     const styles = useThemeStyles();
     const {environmentURL} = useEnvironment();
     const currentUserDetails = useCurrentUserPersonalDetails();
-    const [selectedApproverType, setSelectedApproverType] = useState<ApproverType>();
-    const [hasError, setHasError] = useState(false);
+    const [selectedApproverType, setSelectedApproverType] = useState<ApproverType>(APPROVER_TYPE.ADD_APPROVER);
     const {isBetaEnabled} = usePermissions();
+    const {areStrictPolicyRulesEnabled, isLoadingSecurityGroup} = useStrictPolicyRules();
+
     const [transactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
     const isASAPSubmitBetaEnabled = isBetaEnabled(CONST.BETAS.ASAP_SUBMIT);
     const hasViolations = hasViolationsReportUtils(report?.reportID, transactionViolations, currentUserDetails.accountID, currentUserDetails.login ?? '');
     const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
-    const hasAutoAppliedRef = useRef(false);
-    const hasNavigatedToAddApproverRef = useRef(false);
     const backPath = useDynamicBackPath(DYNAMIC_ROUTES.REPORT_CHANGE_APPROVER.path);
+    const isDEWEnabled = hasDynamicExternalWorkflow(policy);
+
+    const isApprovalEnabled = !!policy?.approvalMode && policy.approvalMode !== CONST.POLICY.APPROVAL_MODE.OPTIONAL;
+    // Members only have the reassignment action, so its destination must still be available.
+    const canMemberReassignApprover =
+        !isLoadingSecurityGroup && !areStrictPolicyRulesEnabled && currentUserDetails.accountID === report?.managerID && isProcessingReport(report) && isApprovalEnabled;
+    const hasAdminPermission = isPolicyAdmin(policy);
 
     const goBack = () => {
         Navigation.goBack(backPath);
     };
 
-    const changeApprover = useCallback(() => {
-        if (!selectedApproverType) {
-            setHasError(true);
+    const data: Array<ListItem<ApproverType>> = [];
+    if (hasAdminPermission && !isDEWEnabled) {
+        data.push({
+            text: translate('iou.changeApprover.actions.addApprover'),
+            keyForList: APPROVER_TYPE.ADD_APPROVER,
+            alternateText: translate('iou.changeApprover.actions.addApproverSubtitle'),
+            isSelected: false,
+        });
+    }
+    if (hasAdminPermission && isAllowedToApproveExpenseReport(report, currentUserDetails.accountID, policy)) {
+        data.push({
+            text: translate('iou.changeApprover.actions.bypassApprovers'),
+            keyForList: APPROVER_TYPE.BYPASS_APPROVER,
+            alternateText: translate('iou.changeApprover.actions.bypassApproversSubtitle'),
+            isSelected: false,
+        });
+    }
+    if ((hasAdminPermission || canMemberReassignApprover) && !isPendingDeletePolicy(policy) && !isDEWEnabled) {
+        data.push({
+            text: translate('iou.changeApprover.actions.reassignApprover'),
+            keyForList: APPROVER_TYPE.REASSIGN_APPROVER,
+            alternateText: translate('iou.changeApprover.actions.reassignApproverSubtitle'),
+            isSelected: false,
+        });
+    }
+    const activeApproverType = getSelectedApproverType({approverTypes: data, selectedApproverType});
+    const approverTypes = data.map((item) => ({...item, isSelected: item.keyForList === activeApproverType}));
+
+    const changeApprover = () => {
+        if (!activeApproverType) {
             return;
         }
-        if (selectedApproverType === APPROVER_TYPE.ADD_APPROVER) {
-            hasNavigatedToAddApproverRef.current = true;
+
+        if (activeApproverType === APPROVER_TYPE.ADD_APPROVER) {
             if (policy && !isControlPolicy(policy)) {
                 Navigation.navigate(
                     ROUTES.WORKSPACE_UPGRADE.getRoute(
@@ -88,63 +136,34 @@ function DynamicReportChangeApproverPage({report, policy, isLoadingReportData}: 
             Navigation.navigate(ROUTES.REPORT_CHANGE_APPROVER_ADD_APPROVER.getRoute(report.reportID));
             return;
         }
-        assignReportToMe(report, currentUserDetails.accountID, currentUserDetails.email ?? '', policy, hasViolations, isASAPSubmitBetaEnabled, isTrackIntentUser, formatPhoneNumber, rules);
-        Navigation.dismissToPreviousRHP();
-    }, [selectedApproverType, report, currentUserDetails.accountID, currentUserDetails.email, policy, hasViolations, isASAPSubmitBetaEnabled, isTrackIntentUser, formatPhoneNumber, rules]);
-
-    const approverTypes = useMemo(() => {
-        const data: Array<ListItem<ApproverType>> = [
-            {
-                text: translate('iou.changeApprover.actions.addApprover'),
-                keyForList: APPROVER_TYPE.ADD_APPROVER,
-                alternateText: translate('iou.changeApprover.actions.addApproverSubtitle'),
-                isSelected: selectedApproverType === APPROVER_TYPE.ADD_APPROVER,
-            },
-        ];
-
-        const isCurrentUserManager = report.managerID === currentUserDetails.accountID;
-        if (!isCurrentUserManager && isAllowedToApproveExpenseReport(report, currentUserDetails.accountID, policy)) {
-            data.push({
-                text: translate('iou.changeApprover.actions.bypassApprovers'),
-                keyForList: APPROVER_TYPE.BYPASS_APPROVER,
-                alternateText: translate('iou.changeApprover.actions.bypassApproversSubtitle'),
-                isSelected: selectedApproverType === APPROVER_TYPE.BYPASS_APPROVER,
-            });
-        }
-
-        return data;
-    }, [translate, selectedApproverType, policy, report, currentUserDetails.accountID]);
-
-    useEffect(() => {
-        if (selectedApproverType === undefined && approverTypes.length > 0) {
-            setSelectedApproverType(approverTypes.at(0)?.keyForList);
+        if (activeApproverType === APPROVER_TYPE.REASSIGN_APPROVER) {
+            Navigation.navigate(ROUTES.REPORT_CHANGE_APPROVER_REASSIGN_APPROVER.getRoute(report.reportID));
             return;
         }
 
-        if (!hasAutoAppliedRef.current && approverTypes.length === 1 && selectedApproverType === approverTypes.at(0)?.keyForList && !hasNavigatedToAddApproverRef.current) {
-            hasAutoAppliedRef.current = true;
-            changeApprover();
-        }
-    }, [approverTypes, selectedApproverType, changeApprover]);
+        assignReportToMe(report, currentUserDetails.accountID, currentUserDetails.email ?? '', policy, hasViolations, isASAPSubmitBetaEnabled, isTrackIntentUser, formatPhoneNumber, rules);
+        Navigation.dismissToPreviousRHP();
+    };
 
-    const shouldShowNotFoundView = (isEmptyObject(policy) && !isLoadingReportData) || !isPolicyAdmin(policy) || !isMoneyRequestReport(report) || isMoneyRequestReportPendingDeletion(report);
+    const shouldShowNotFoundView =
+        (isEmptyObject(policy) && !isLoadingReportData) ||
+        (!hasAdminPermission && !canMemberReassignApprover) ||
+        isPendingDeletePolicy(policy) ||
+        !isMoneyRequestReport(report) ||
+        isMoneyRequestReportPendingDeletion(report) ||
+        approverTypes.length === 0;
 
-    const confirmButtonOptions = useMemo(
-        () => ({
-            showButton: true,
-            text: translate('iou.changeApprover.title'),
-            onConfirm: changeApprover,
-        }),
-        [changeApprover, translate],
-    );
+    const confirmButtonOptions = {
+        showButton: true,
+        text: translate('iou.changeApprover.title'),
+        onConfirm: changeApprover,
+        isDisabled: !activeApproverType,
+    };
 
-    const listHeader = useMemo(
-        () => (
-            <View style={[styles.ph5, styles.mb5, styles.renderHTML, styles.flexRow]}>
-                <RenderHTML html={translate('iou.changeApprover.header', `${environmentURL}/${ROUTES.WORKSPACE_WORKFLOWS.getRoute(policy?.id, CONST.TAB.WORKFLOWS.APPROVALS)}`)} />
-            </View>
-        ),
-        [environmentURL, policy?.id, styles.flexRow, styles.mb5, styles.ph5, styles.renderHTML, translate],
+    const listHeader = (
+        <View style={[styles.ph5, styles.mb5, styles.renderHTML, styles.flexRow]}>
+            <RenderHTML html={translate('iou.changeApprover.header', `${environmentURL}/${ROUTES.WORKSPACE_WORKFLOWS.getRoute(policy?.id, CONST.TAB.WORKFLOWS.APPROVALS)}`)} />
+        </View>
     );
 
     if (shouldShowNotFoundView) {
@@ -170,21 +189,12 @@ function DynamicReportChangeApproverPage({report, policy, isLoadingReportData}: 
                         return;
                     }
                     setSelectedApproverType(option.keyForList);
-                    setHasError(false);
                 }}
                 confirmButtonOptions={confirmButtonOptions}
                 shouldUpdateFocusedIndex
                 customListHeader={listHeader}
-                initiallyFocusedItemKey={selectedApproverType}
-            >
-                {hasError && (
-                    <FormHelpMessage
-                        isError
-                        style={[styles.ph5, styles.mb3]}
-                        message={translate('common.error.pleaseSelectOne')}
-                    />
-                )}
-            </SelectionList>
+                initiallyFocusedItemKey={activeApproverType}
+            />
         </ScreenWrapper>
     );
 }

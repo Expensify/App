@@ -178,6 +178,8 @@ describe('buildOnyxDataForMoneyRequest', () => {
 
             function buildSelfDMParams(): BuildOnyxDataParams {
                 return {
+                    isVendorMatchingBetaEnabled: false,
+                    shouldFlagNewTransactionForReportTable: true,
                     getCurrencyDecimals: getCurrencyDecimalsLocal,
                     isNewChatReport: false,
                     shouldCreateNewMoneyRequestReport: false,
@@ -323,6 +325,8 @@ describe('buildOnyxDataForMoneyRequest', () => {
         describe('when isSelfDMSplit=false (standard flow)', () => {
             function buildStandardParams(): BuildOnyxDataParams {
                 return {
+                    isVendorMatchingBetaEnabled: false,
+                    shouldFlagNewTransactionForReportTable: true,
                     getCurrencyDecimals: getCurrencyDecimalsLocal,
                     isNewChatReport: false,
                     shouldCreateNewMoneyRequestReport: false,
@@ -365,6 +369,8 @@ describe('buildOnyxDataForMoneyRequest', () => {
         describe('when isSelfDMSplit=true but selfDMReportID is undefined', () => {
             function buildNoSelfDMReportIDParams(): BuildOnyxDataParams {
                 return {
+                    isVendorMatchingBetaEnabled: false,
+                    shouldFlagNewTransactionForReportTable: true,
                     getCurrencyDecimals: getCurrencyDecimalsLocal,
                     isNewChatReport: false,
                     shouldCreateNewMoneyRequestReport: false,
@@ -406,6 +412,8 @@ describe('buildOnyxDataForMoneyRequest', () => {
             const optimisticParams = buildBaseOptimisticParams(IOU_REPORT_ID);
 
             return {
+                isVendorMatchingBetaEnabled: false,
+                shouldFlagNewTransactionForReportTable: true,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 isNewChatReport: false,
                 shouldCreateNewMoneyRequestReport,
@@ -488,6 +496,8 @@ describe('buildOnyxDataForMoneyRequest', () => {
     it('uses the injected formatter for optimistic new-chat personal detail display name', () => {
         const mockFormatPhoneNumber = jest.fn((phoneNumber: string) => `formatted:${phoneNumber}`);
         const result = getMoneyRequestInformation({
+            isVendorMatchingBetaEnabled: false,
+            shouldFlagNewTransactionForReportTable: true,
             getCurrencyDecimals: getCurrencyDecimalsLocal,
             parentChatReport: undefined,
             participantParams: {
@@ -504,7 +514,6 @@ describe('buildOnyxDataForMoneyRequest', () => {
                 created: '2024-01-01',
                 merchant: 'Test Merchant',
             },
-            betas: [],
             isASAPSubmitBetaEnabled: false,
             currentUserAccountIDParam: CURRENT_USER_ACCOUNT_ID,
             currentUserEmailParam: CURRENT_USER_EMAIL,
@@ -516,6 +525,8 @@ describe('buildOnyxDataForMoneyRequest', () => {
             isTrackIntentUser: false,
             formatPhoneNumber: mockFormatPhoneNumber,
             rules: undefined,
+            parentChatReportActions: undefined,
+            participantChatReportActions: undefined,
         });
 
         const personalDetailsEntry = result.onyxData.optimisticData?.find((entry) => entry.key === ONYXKEYS.PERSONAL_DETAILS_LIST);

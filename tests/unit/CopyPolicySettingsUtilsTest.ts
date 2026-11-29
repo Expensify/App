@@ -58,6 +58,28 @@ describe('CopyPolicySettingsUtils', () => {
             expect(getConnectionCompanyID(policy, CONST.POLICY.CONNECTIONS.NAME.NETSUITE)).toBe('NS-ACME');
         });
 
+        it('returns undefined for QuickBooks Online when realmId is an empty string', () => {
+            // Given a QBO connection left with an empty realmId, which a failed entity switch writes when no entity was selected before
+            const policy = makePolicyWithConnection(CONST.POLICY.CONNECTIONS.NAME.QBO, {config: {realmId: ''}});
+
+            // When the company ID is read for the copy and bulk export checks
+            const companyID = getConnectionCompanyID(policy, CONST.POLICY.CONNECTIONS.NAME.QBO);
+
+            // Then it matches a missing company ID, so the bulk export does not count the two as different companies
+            expect(companyID).toBeUndefined();
+        });
+
+        it('returns undefined for NetSuite when accountID is an empty string', () => {
+            // Given a NetSuite connection with an empty accountID
+            const policy = makePolicyWithConnection(CONST.POLICY.CONNECTIONS.NAME.NETSUITE, {accountID: ''});
+
+            // When the company ID is read for the copy and bulk export checks
+            const companyID = getConnectionCompanyID(policy, CONST.POLICY.CONNECTIONS.NAME.NETSUITE);
+
+            // Then it is treated as no company, the same way the credentials-based integrations treat an empty companyID
+            expect(companyID).toBeUndefined();
+        });
+
         it('returns credentials.companyID for Sage Intacct', () => {
             const policy = makePolicyWithConnection(CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT, {config: {credentials: {companyID: 'INTACCT-1'}}});
             expect(getConnectionCompanyID(policy, CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT)).toBe('INTACCT-1');
@@ -71,6 +93,31 @@ describe('CopyPolicySettingsUtils', () => {
         it('returns credentials.companyID for QuickBooks Desktop', () => {
             const policy = makePolicyWithConnection(CONST.POLICY.CONNECTIONS.NAME.QBD, {config: {credentials: {companyID: 'QBD-1'}}});
             expect(getConnectionCompanyID(policy, CONST.POLICY.CONNECTIONS.NAME.QBD)).toBe('QBD-1');
+        });
+
+        it('returns the synced company ID for Digits', () => {
+            // Given a Digits connection whose credentials hold a per-sign-in key, while the sync stored the company it reached
+            const policy = makePolicyWithConnection(CONST.POLICY.CONNECTIONS.NAME.DIGITS, {
+                config: {credentials: {companyID: 'sign-in-key'}},
+                data: {company: {id: 'DIGITS-1', name: 'Merlin Technologies Inc.', currency: 'USD'}},
+            });
+
+            // When the company ID is read for the copy and bulk export checks
+            const companyID = getConnectionCompanyID(policy, CONST.POLICY.CONNECTIONS.NAME.DIGITS);
+
+            // Then it is the synced company, so two sign-ins to one Digits company count as the same company
+            expect(companyID).toBe('DIGITS-1');
+        });
+
+        it('returns undefined for Digits before the company has synced', () => {
+            // Given a Digits connection that authorized but has not completed its first sync
+            const policy = makePolicyWithConnection(CONST.POLICY.CONNECTIONS.NAME.DIGITS, {config: {isConfigured: false}});
+
+            // When the company ID is read
+            const companyID = getConnectionCompanyID(policy, CONST.POLICY.CONNECTIONS.NAME.DIGITS);
+
+            // Then there is no company to match on yet
+            expect(companyID).toBeUndefined();
         });
 
         it('returns undefined when the connection field is missing', () => {
@@ -270,6 +317,18 @@ describe('CopyPolicySettingsUtils', () => {
             distancePolicy.areDistanceRatesEnabled = true;
             expect(isCopyPolicySettingsPartEnabledOnSource('distanceRates', {...baseContext, policy: distancePolicy})).toBe(true);
         });
+
+        it('shows invoices only when the feature is enabled and has invoice configuration', () => {
+            const invoicePolicy = createRandomPolicy(12);
+            invoicePolicy.areInvoicesEnabled = true;
+
+            expect(isCopyPolicySettingsPartEnabledOnSource('invoices', {...baseContext, policy: invoicePolicy, hasInvoiceConfiguration: true})).toBe(true);
+            expect(isCopyPolicySettingsPartEnabledOnSource('invoices', {...baseContext, policy: invoicePolicy, hasInvoiceConfiguration: false})).toBe(false);
+
+            const disabledInvoicePolicy = createRandomPolicy(13);
+            disabledInvoicePolicy.areInvoicesEnabled = false;
+            expect(isCopyPolicySettingsPartEnabledOnSource('invoices', {...baseContext, policy: disabledInvoicePolicy, hasInvoiceConfiguration: true})).toBe(false);
+        });
     });
 
     describe('isTargetCompatibleForAccountingPart', () => {
@@ -444,8 +503,37 @@ describe('CopyPolicySettingsUtils', () => {
                 expect(getControlOnlySelectedParts([collectTarget(1)], ['categories', 'tags'] as Part[])).toEqual([]);
             });
 
-            it('does not treat rules as Control-only, since Collect can access them', () => {
-                expect(getControlOnlySelectedParts([collectTarget(1)], ['rules'] as Part[])).toEqual([]);
+            it('treats rules as Control-only, since a Collect target cannot receive a Control rules configuration', () => {
+                // Given a Collect target and the rules part selected
+                // When the Control-only parts are computed
+                // Then rules is returned, so the Upgrade step is offered instead of a copy the backend rejects
+                expect(getControlOnlySelectedParts([collectTarget(1)], ['rules'] as Part[])).toEqual(['rules']);
+            });
+
+            it('treats coding rules as Control-only, since they copy the same Control-only policy fields', () => {
+                // Given a Collect target and the codingRules part selected
+                // When the Control-only parts are computed
+                // Then codingRules is returned, because it maps to the same rules configuration as the rules part
+                expect(getControlOnlySelectedParts([collectTarget(1)], ['codingRules'] as Part[])).toEqual(['codingRules']);
+            });
+
+            it('does not treat rules as Control-only when every target is already Control', () => {
+                // Given only a Control target
+                // When the Control-only parts are computed
+                // Then nothing is returned, so the flow goes straight to Confirm
+                expect(getControlOnlySelectedParts([controlTarget(1)], ['rules', 'codingRules'] as Part[])).toEqual([]);
+            });
+
+            it('treats invoices as Control-only when source policy has invoice fields enabled', () => {
+                const sourcePolicy = {...createRandomPolicy(2, CONST.POLICY.TYPE.CORPORATE), areInvoiceFieldsEnabled: true};
+                const result = getControlOnlySelectedParts([collectTarget(1)], ['invoices'] as Part[], sourcePolicy);
+                expect(result).toContain('invoices');
+            });
+
+            it('does not treat invoices as Control-only when source policy has no invoice fields', () => {
+                const sourcePolicy = {...createRandomPolicy(2, CONST.POLICY.TYPE.CORPORATE), areInvoiceFieldsEnabled: false};
+                const result = getControlOnlySelectedParts([collectTarget(1)], ['invoices'] as Part[], sourcePolicy);
+                expect(result).not.toContain('invoices');
             });
 
             it('returns nothing when there are no Collect targets', () => {
@@ -482,6 +570,13 @@ describe('CopyPolicySettingsUtils', () => {
 
             it('is false when no Control-only part is selected', () => {
                 expect(shouldShowCopyPolicySettingsUpgradeStep([collectTarget(1)], ['categories'] as Part[])).toBe(false);
+            });
+
+            it('is true when rules target a Collect workspace', () => {
+                // Given a Collect target and the rules part selected
+                // When the upgrade step gate is evaluated
+                // Then it is true, so Select settings routes to Upgrade rather than Confirm
+                expect(shouldShowCopyPolicySettingsUpgradeStep([collectTarget(1)], ['rules'] as Part[])).toBe(true);
             });
         });
     });

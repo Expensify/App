@@ -1,7 +1,7 @@
 import type {MenuItemBaseProps} from '@components/MenuItem';
 import type {BaseTextInputProps} from '@components/TextInput/BaseTextInput/types';
 
-import type {ForwardedRef} from 'react';
+import type {ComponentRef, ForwardedRef} from 'react';
 import type {View} from 'react-native';
 
 type TextProps = Exclude<BaseTextInputProps, 'value' | 'onInputChange'>;
@@ -56,9 +56,6 @@ type TextPickerProps = {
      */
     onValueCommitted?: (value: string) => void;
 
-    /** Text to display under the main menu item */
-    furtherDetails?: string;
-
     shouldShowTooltips?: boolean;
 
     /** The ID used to uniquely identify the input in a Form */
@@ -78,8 +75,8 @@ type TextPickerProps = {
     /** Whether to use strict HTML tag validation regex */
     shouldUseStrictHtmlTagValidation?: boolean;
 
-    ref?: ForwardedRef<View>;
-} & Pick<MenuItemBaseProps, 'rightLabel' | 'subtitle' | 'description' | 'interactive' | 'wrapperStyle' | 'numberOfLinesTitle' | 'titleStyle' | 'descriptionTextStyle'> &
-    TextProps;
+    ref?: ForwardedRef<ComponentRef<typeof View>>;
+} & Pick<MenuItemBaseProps, 'rightLabel' | 'subtitle' | 'description' | 'wrapperStyle' | 'numberOfLinesTitle' | 'titleStyle' | 'descriptionTextStyle'> &
+    Omit<TextProps, 'ref'>;
 
 export type {TextSelectorModalProps, TextPickerProps};

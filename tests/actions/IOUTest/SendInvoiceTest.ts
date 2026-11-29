@@ -4,6 +4,7 @@ import type {RenderAPI} from '@testing-library/react-native';
 import {getReceiverType, getSendInvoiceInformation, sendInvoice} from '@libs/actions/IOU/SendInvoice';
 import initOnyxDerivedValues from '@libs/actions/OnyxDerived';
 import {WRITE_COMMANDS} from '@libs/API/types';
+import {buildSearchQueryJSON} from '@libs/SearchQueryUtils';
 
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
@@ -51,14 +52,6 @@ jest.mock('@src/libs/Navigation/Navigation', () => ({
 
 jest.mock('@react-navigation/native');
 
-jest.mock('@src/libs/actions/Report', () => {
-    const originalModule = jest.requireActual('@src/libs/actions/Report');
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-return
-    return {
-        ...originalModule,
-        notifyNewAction: jest.fn(),
-    };
-});
 jest.mock('@libs/Navigation/helpers/isSearchTopmostFullScreenRoute', () => jest.fn());
 
 const RORY_EMAIL = 'rory@expensifail.com';
@@ -69,6 +62,32 @@ function isRecord(input: unknown): input is Record<string, unknown> {
 }
 
 OnyxUpdateManager();
+/**
+ * Spies on both API write entry points and funnels their calls into `sink`. `sendInvoice` goes out through
+ * `writeWhenReady`, but the surrounding flows still reach `write`, and leaving either unmocked would let a
+ * real request through. Only the first three arguments are forwarded, so the assertions below stay written
+ * against `(command, params, onyxData)` and do not have to match the trailing barrier argument.
+ *
+ * Split into two functions at module scope because `no-multiple-api-calls` counts `API` tokens per function body.
+ */
+function spyOnApiWrites(sink: jest.Mock): jest.SpyInstance[] {
+    return [spyOnWrite(sink), spyOnWriteWhenReady(sink)];
+}
+
+function spyOnWrite(sink: jest.Mock) {
+    return jest.spyOn(API, 'write').mockImplementation((command, params, onyxData) => {
+        sink(command, params, onyxData);
+        return Promise.resolve();
+    });
+}
+
+function spyOnWriteWhenReady(sink: jest.Mock) {
+    return jest.spyOn(API, 'writeWhenReady').mockImplementation((command, params, onyxData) => {
+        sink(command, params, onyxData);
+        return Promise.resolve();
+    });
+}
+
 describe('actions/SendInvoice', () => {
     let currencyListProvider: RenderAPI;
     let mockFetch: MockFetch;
@@ -188,7 +207,7 @@ describe('actions/SendInvoice', () => {
             // When: Call getSendInvoiceInformation with policyRecentlyUsedCategories
             const result = getSendInvoiceInformation({
                 transaction: baseTransaction,
-                currentUserAccountID,
+                currentUserPersonalDetails: {accountID: currentUserAccountID},
                 policyRecentlyUsedCurrencies: [],
                 invoiceChatReport: undefined,
                 receiptFile: undefined,
@@ -216,7 +235,7 @@ describe('actions/SendInvoice', () => {
 
             const result = getSendInvoiceInformation({
                 transaction: {...baseTransaction, currency: CONST.CURRENCY.EUR},
-                currentUserAccountID,
+                currentUserPersonalDetails: {accountID: currentUserAccountID},
                 policyRecentlyUsedCurrencies: initialCurrencies,
                 invoiceChatReport: undefined,
                 receiptFile: undefined,
@@ -270,7 +289,7 @@ describe('actions/SendInvoice', () => {
             // When: Call getSendInvoiceInformation
             const result = getSendInvoiceInformation({
                 transaction: baseTransaction,
-                currentUserAccountID,
+                currentUserPersonalDetails: {accountID: currentUserAccountID},
                 policyRecentlyUsedCurrencies: [],
                 invoiceChatReport: undefined,
                 receiptFile: undefined,
@@ -319,7 +338,7 @@ describe('actions/SendInvoice', () => {
 
             const result = getSendInvoiceInformation({
                 transaction: baseTransaction,
-                currentUserAccountID,
+                currentUserPersonalDetails: {accountID: currentUserAccountID},
                 policyRecentlyUsedCurrencies: [],
                 invoiceChatReport: undefined,
                 receiptFile: undefined,
@@ -360,7 +379,7 @@ describe('actions/SendInvoice', () => {
 
             const result = getSendInvoiceInformation({
                 transaction,
-                currentUserAccountID,
+                currentUserPersonalDetails: {accountID: currentUserAccountID},
                 policyRecentlyUsedCurrencies: [],
                 invoiceChatReport: existingInvoiceChatReportFixture,
                 receiptFile: undefined,
@@ -398,7 +417,7 @@ describe('actions/SendInvoice', () => {
 
                 const result = getSendInvoiceInformation({
                     transaction: baseTransaction,
-                    currentUserAccountID: 123,
+                    currentUserPersonalDetails: {accountID: 123},
                     policyRecentlyUsedCurrencies: [],
                     invoiceChatReport: undefined,
                     receiptFile: undefined,
@@ -441,7 +460,7 @@ describe('actions/SendInvoice', () => {
             // When: Call getSendInvoiceInformation with existing chat report
             const result = getSendInvoiceInformation({
                 transaction,
-                currentUserAccountID,
+                currentUserPersonalDetails: {accountID: currentUserAccountID},
                 policyRecentlyUsedCurrencies: [],
                 invoiceChatReport: existingInvoiceChatReportFixture,
                 receiptFile: undefined,
@@ -480,7 +499,7 @@ describe('actions/SendInvoice', () => {
             // When: Call getSendInvoiceInformation with receipt
             const result = getSendInvoiceInformation({
                 transaction: baseTransaction,
-                currentUserAccountID,
+                currentUserPersonalDetails: {accountID: currentUserAccountID},
                 policyRecentlyUsedCurrencies: [],
                 invoiceChatReport: undefined,
                 receiptFile: mockReceipt,
@@ -532,7 +551,7 @@ describe('actions/SendInvoice', () => {
             // When: Call getSendInvoiceInformation with minimal data
             const result = getSendInvoiceInformation({
                 transaction: mockTransaction,
-                currentUserAccountID,
+                currentUserPersonalDetails: {accountID: currentUserAccountID},
                 policyRecentlyUsedCurrencies: [],
                 invoiceChatReport: undefined,
                 receiptFile: undefined,
@@ -564,7 +583,7 @@ describe('actions/SendInvoice', () => {
 
             const result = getSendInvoiceInformation({
                 transaction: baseTransaction,
-                currentUserAccountID,
+                currentUserPersonalDetails: {accountID: currentUserAccountID},
                 policyRecentlyUsedCurrencies: [],
                 invoiceChatReport: undefined,
                 invoiceChatReportID: preGeneratedReportID,
@@ -617,7 +636,7 @@ describe('actions/SendInvoice', () => {
 
             const result = getSendInvoiceInformation({
                 transaction: baseTransaction,
-                currentUserAccountID,
+                currentUserPersonalDetails: {accountID: currentUserAccountID},
                 policyRecentlyUsedCurrencies: [],
                 invoiceChatReport: existingInvoiceChatReport,
                 invoiceChatReportID: preGeneratedReportID,
@@ -681,7 +700,7 @@ describe('actions/SendInvoice', () => {
             // When: Call getSendInvoiceInformation with senderPolicyTags read from Onyx
             const result = getSendInvoiceInformation({
                 transaction: mockTransaction,
-                currentUserAccountID: 123,
+                currentUserPersonalDetails: {accountID: 123},
                 policyRecentlyUsedCurrencies: [],
                 policyRecentlyUsedTags,
                 senderPolicyTags: senderPolicyTags ?? {},
@@ -732,7 +751,7 @@ describe('actions/SendInvoice', () => {
             // When: Call getSendInvoiceInformation without a tag on the transaction
             const result = getSendInvoiceInformation({
                 transaction: mockTransaction,
-                currentUserAccountID: 123,
+                currentUserPersonalDetails: {accountID: 123},
                 policyRecentlyUsedCurrencies: [],
                 senderPolicyTags: senderPolicyTags ?? {},
                 formatPhoneNumber,
@@ -748,8 +767,8 @@ describe('actions/SendInvoice', () => {
     });
     describe('sendInvoice', () => {
         it('creates a new invoice chat when one has been converted from individual to business', async () => {
-            // Mock API.write for this test
-            const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
+            const writeSpy = jest.fn();
+            const apiSpies = spyOnApiWrites(writeSpy);
 
             // Given a convertedInvoiceReport is stored in Onyx
             const {policy, transaction, convertedInvoiceChat}: InvoiceTestData = InvoiceData;
@@ -763,7 +782,7 @@ describe('actions/SendInvoice', () => {
 
             // When the user sends a new invoice to an individual
             sendInvoice({
-                currentUserAccountID,
+                currentUserPersonalDetails: {accountID: currentUserAccountID},
                 transaction,
                 policyRecentlyUsedCurrencies: [],
                 policy,
@@ -783,7 +802,121 @@ describe('actions/SendInvoice', () => {
                 }),
                 expect.anything(),
             );
-            writeSpy.mockRestore();
+            for (const spy of apiSpies) {
+                spy.mockRestore();
+            }
+        });
+
+        it('should send a phone receiver as an SMS login and store it that way in the optimistic personal details', () => {
+            const phoneNumber = '+12025550123';
+            const smsLogin = `${phoneNumber}${CONST.SMS.DOMAIN}`;
+            const receiverAccountID = 456;
+
+            const writeSpy = jest.fn();
+            const apiSpies = spyOnApiWrites(writeSpy);
+
+            const transaction = createMock<Transaction>({
+                transactionID: 'transaction_phone_receiver',
+                reportID: 'report_phone_receiver',
+                amount: 100,
+                currency: 'USD',
+                created: '2024-02-01',
+                merchant: 'Phone Invoice',
+                participants: [
+                    {accountID: 123, isSender: true, policyID: 'workspace_test'},
+                    {accountID: receiverAccountID, isSender: false, login: phoneNumber},
+                ],
+            });
+
+            sendInvoice({
+                currentUserPersonalDetails: {accountID: 123},
+                transaction,
+                policyRecentlyUsedCurrencies: [],
+                senderPolicyTags: undefined,
+                formatPhoneNumber,
+                delegateAccountID: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+            });
+
+            expect(writeSpy).toHaveBeenCalledWith(
+                WRITE_COMMANDS.SEND_INVOICE,
+                expect.objectContaining({
+                    receiverEmail: smsLogin,
+                }),
+                expect.objectContaining({
+                    optimisticData: expect.arrayContaining([
+                        expect.objectContaining({
+                            key: ONYXKEYS.PERSONAL_DETAILS_LIST,
+                            value: {[receiverAccountID]: expect.objectContaining({login: smsLogin, displayName: formatPhoneNumber(phoneNumber)})},
+                        }),
+                    ]),
+                }),
+            );
+
+            for (const spy of apiSpies) {
+                spy.mockRestore();
+            }
+        });
+
+        it('writes the passed sender details into the invoice search snapshot', async () => {
+            // Given a loaded type:invoice snapshot, so getSearchOnyxUpdate has a recorded query to patch
+            const queryJSON = buildSearchQueryJSON('type:invoice');
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.SNAPSHOT}${queryJSON?.hash}`, {search: {inputQuery: 'type:invoice'}});
+            await waitForBatchedUpdates();
+
+            const writeSpy = jest.fn();
+            const apiSpies = spyOnApiWrites(writeSpy);
+
+            // And sender details that differ from what Onyx holds for the session user, so the Onyx fallback can't satisfy the assertion
+            const senderAccountID = 32;
+            const currentUserPersonalDetails = {accountID: senderAccountID, displayName: 'Sender', login: 'sender@test.com', avatar: 'https://avatar.png'};
+            const transaction = createMock<Transaction>({
+                transactionID: 'transaction_sender_snapshot',
+                reportID: 'report_sender_snapshot',
+                amount: 100,
+                currency: 'USD',
+                created: '2024-02-01',
+                merchant: 'Sender Invoice',
+                participants: [
+                    {accountID: senderAccountID, isSender: true, policyID: 'workspace_test'},
+                    {accountID: 456, isSender: false, login: 'receiver@test.com'},
+                ],
+            });
+
+            // When the invoice is sent
+            sendInvoice({
+                currentUserPersonalDetails,
+                transaction,
+                policyRecentlyUsedCurrencies: [],
+                senderPolicyTags: undefined,
+                formatPhoneNumber,
+                delegateAccountID: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+            });
+
+            // Then the snapshot gets the sender from the passed details, not from the Onyx fallback
+            expect(writeSpy).toHaveBeenCalledWith(
+                WRITE_COMMANDS.SEND_INVOICE,
+                expect.anything(),
+                expect.objectContaining({
+                    optimisticData: expect.arrayContaining([
+                        expect.objectContaining({
+                            key: `${ONYXKEYS.COLLECTION.SNAPSHOT}${queryJSON?.hash}`,
+                            value: expect.objectContaining({
+                                data: expect.objectContaining({
+                                    [ONYXKEYS.PERSONAL_DETAILS_LIST]: expect.objectContaining({
+                                        [senderAccountID]: expect.objectContaining({displayName: 'Sender', avatar: 'https://avatar.png', login: 'sender@test.com'}),
+                                    }),
+                                }),
+                            }),
+                        }),
+                    ]),
+                }),
+            );
+
+            for (const spy of apiSpies) {
+                spy.mockRestore();
+            }
         });
 
         it('should not clear transaction pending action when send invoice fails', async () => {
@@ -797,7 +930,7 @@ describe('actions/SendInvoice', () => {
 
             mockFetch.pause();
             sendInvoice({
-                currentUserAccountID: 1,
+                currentUserPersonalDetails: {accountID: 1},
                 transaction,
                 policyRecentlyUsedCurrencies: initialCurrencies,
                 senderPolicyTags: undefined,
@@ -814,7 +947,7 @@ describe('actions/SendInvoice', () => {
                 const connection = Onyx.connect({
                     key: ONYXKEYS.COLLECTION.TRANSACTION,
                     callback: (allTransactions) => {
-                        Onyx.disconnect(connection);
+                        connection.unsubscribe();
                         const transactionValue = Object.values(allTransactions).at(0);
                         expect(transactionValue?.errors).not.toBeUndefined();
                         expect(transactionValue?.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD);
@@ -833,12 +966,12 @@ describe('actions/SendInvoice', () => {
             const currentUserAccountID = 1;
             const policyRecentlyUsedCategories: OnyxEntry<RecentlyUsedCategories> = [];
 
-            // eslint-disable-next-line rulesdir/no-multiple-api-calls
-            const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
+            const writeSpy = jest.fn();
+            const apiSpies = spyOnApiWrites(writeSpy);
 
             // When sending an invoice
             sendInvoice({
-                currentUserAccountID,
+                currentUserPersonalDetails: {accountID: currentUserAccountID},
                 transaction,
                 policyRecentlyUsedCurrencies: [],
                 policyRecentlyUsedCategories,
@@ -857,7 +990,9 @@ describe('actions/SendInvoice', () => {
                 }),
             );
 
-            writeSpy.mockRestore();
+            for (const spy of apiSpies) {
+                spy.mockRestore();
+            }
         });
 
         it('should update policyRecentlyUsedTags when tag is provided', async () => {
@@ -875,7 +1010,7 @@ describe('actions/SendInvoice', () => {
             };
             // When sending an invoice
             sendInvoice({
-                currentUserAccountID: 1,
+                currentUserPersonalDetails: {accountID: 1},
                 transaction,
                 policyRecentlyUsedCurrencies: [],
                 policyRecentlyUsedTags,
@@ -916,11 +1051,11 @@ describe('actions/SendInvoice', () => {
                 ],
             };
 
-            // eslint-disable-next-line rulesdir/no-multiple-api-calls
-            const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
+            const writeSpy = jest.fn();
+            const apiSpies = spyOnApiWrites(writeSpy);
 
             sendInvoice({
-                currentUserAccountID: 123,
+                currentUserPersonalDetails: {accountID: 123},
                 transaction,
                 policyRecentlyUsedCurrencies: [],
                 invoiceChatReportID: preGeneratedReportID,
@@ -938,7 +1073,9 @@ describe('actions/SendInvoice', () => {
                 expect.anything(),
             );
 
-            writeSpy.mockRestore();
+            for (const spy of apiSpies) {
+                spy.mockRestore();
+            }
         });
     });
 });

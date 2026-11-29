@@ -10,8 +10,9 @@ import variables from '@styles/variables';
 import CONST from '@src/CONST';
 import type IconAsset from '@src/types/utils/IconAsset';
 import type {Dimensions} from '@src/types/utils/Layout';
+import type {SingleImageSource} from '@src/types/utils/ReactNativeCompat';
 
-import type {ImageResizeMode, ImageSourcePropType, StyleProp, ViewStyle} from 'react-native';
+import type {ImageProps, StyleProp, ViewStyle} from 'react-native';
 
 import React, {useState} from 'react';
 import {View} from 'react-native';
@@ -29,7 +30,7 @@ import ImageWithSizeCalculation from './ImageWithSizeCalculation';
 const thumbnailDimensionsCache = new Map<string, {width: number; height: number}>();
 
 type ThumbnailImageProps = {
-    previewSourceURL: string | ImageSourcePropType;
+    previewSourceURL: string | SingleImageSource;
     altText?: string;
     style?: StyleProp<ViewStyle>;
 
@@ -65,10 +66,13 @@ type ThumbnailImageProps = {
     /** Callback to be called when the image loads */
     onLoad?: (event: {nativeEvent: {width: number; height: number}}) => void;
 
-    resizeMode?: ImageResizeMode;
+    resizeMode?: ImageProps['resizeMode'];
 
     /** Low-resolution URI shown as a placeholder while the full image loads */
     previewUri?: string;
+
+    /** Identity of the picture for the native image view, see BaseImageProps */
+    recyclingKey?: string;
 };
 
 function ThumbnailImage({
@@ -92,16 +96,19 @@ function ThumbnailImage({
     onLoad,
     resizeMode,
     previewUri,
+    recyclingKey,
 }: ThumbnailImageProps) {
     const icons = useMemoizedLazyExpensifyIcons(['Gallery', 'OfflineCloud']);
     const styles = useThemeStyles();
     const theme = useTheme();
     const {isOffline} = useNetwork();
-    const [failedLoadKey, setFailedLoadKey] = useState<{url: string | ImageSourcePropType; isOffline: boolean} | null>(null);
+    const [failedLoadKey, setFailedLoadKey] = useState<{url: string | SingleImageSource; isOffline: boolean} | null>(null);
     const failedToLoad = failedLoadKey !== null && failedLoadKey.url === previewSourceURL && failedLoadKey.isOffline === isOffline;
 
     const cachedDimensions = shouldDynamicallyResize && typeof previewSourceURL === 'string' ? thumbnailDimensionsCache.get(previewSourceURL) : null;
-    const [imageDimensions, setImageDimensions] = useState({width: cachedDimensions?.width ?? imageWidth, height: cachedDimensions?.height ?? imageHeight});
+    const [measuredDimensions, setMeasuredDimensions] = useState<{url: string | SingleImageSource; width: number; height: number} | null>(null);
+    const imageDimensions =
+        measuredDimensions?.url === previewSourceURL ? measuredDimensions : {width: cachedDimensions?.width ?? imageWidth, height: cachedDimensions?.height ?? imageHeight};
     const {thumbnailDimensionsStyles} = useThumbnailDimensions(imageDimensions.width, imageDimensions.height);
     const StyleUtils = useStyleUtils();
 
@@ -114,7 +121,7 @@ function ThumbnailImage({
             thumbnailDimensionsCache.set(previewSourceURL, {width, height});
         }
 
-        setImageDimensions({width, height});
+        setMeasuredDimensions({url: previewSourceURL, width, height});
     };
 
     const sizeStyles = shouldDynamicallyResize ? [thumbnailDimensionsStyles] : [styles.w100, styles.h100];
@@ -158,6 +165,7 @@ function ThumbnailImage({
                     onLoad={onLoad}
                     resizeMode={resizeMode}
                     previewUri={previewUri}
+                    recyclingKey={recyclingKey}
                 />
             </View>
         </View>

@@ -1,18 +1,54 @@
 import type {Section} from '@components/SelectionList/SelectionListWithSections/types';
 
+import {getTagLists} from '@libs/PolicyUtils';
 import type {SelectedTagOption, TagOption} from '@libs/TagsOptionsListUtils';
-import {getEnabledTags, getTagListSections, getTagVisibility, getUpdatedTransactionTag, sortTags} from '@libs/TagsOptionsListUtils';
+import {getDependentTagVisibility, getEnabledTags, getTagListSections, getTagVisibility, getUpdatedTransactionTag, hasEnabledTags, sortTags} from '@libs/TagsOptionsListUtils';
 
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
-import type {PolicyTagLists, PolicyTags} from '@src/types/onyx';
+import type {PolicyTag, PolicyTagLists, PolicyTags} from '@src/types/onyx';
 
 import createRandomPolicy from '../utils/collections/policies';
 import createRandomTransaction from '../utils/collections/transaction';
+import createMock from '../utils/createMock';
 import {localeCompare, translateLocal} from '../utils/TestHelper';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
 describe('TagsOptionsListUtils', () => {
+    it.each([undefined, null])('returns no enabled options for missing tags: %p', (tags) => {
+        // Given an empty list whose tags map was omitted.
+        // When rule editors ask for its selectable tags.
+        const result = getEnabledTags(tags, 'Parent', 1);
+
+        // Then the empty level offers no options.
+        expect(result).toEqual([]);
+    });
+
+    it('stops dependent automatic selection at missing tags without skipping a level', () => {
+        // Given a missing middle map followed by a selectable singleton.
+        const policyTags = createMock<PolicyTagLists>({
+            Parent: {name: 'Parent', orderWeight: 0, tags: {A: {name: 'A', enabled: true}}},
+            Empty: {name: 'Empty', orderWeight: 1},
+            Child: {name: 'Child', orderWeight: 2, tags: {B: {name: 'B', enabled: true}}},
+        });
+
+        // When selecting the parent in a dependent hierarchy.
+        const result = getUpdatedTransactionTag({
+            selectedTagName: 'A',
+            currentTag: '',
+            transactionTag: '',
+            tagListIndex: 0,
+            policyTags,
+            hasDependentTags: true,
+            hasMultipleTagLists: true,
+            tagListCount: 3,
+        });
+
+        // Then the later singleton is not moved into the empty level.
+        expect(result).toBe('A');
+        expect(getTagLists(policyTags).map(({name}) => name)).toEqual(['Parent', 'Empty', 'Child']);
+    });
+
     beforeAll(() => {
         IntlStore.load(CONST.LOCALES.EN);
         return waitForBatchedUpdates();
@@ -1100,6 +1136,172 @@ describe('TagsOptionsListUtils', () => {
         });
     });
 
+    it('groups tags into Recent and All sections once the count reaches a custom searchInputThreshold', () => {
+        // Given fewer enabled tags than the default limit, but as many as the custom threshold
+        const tags = {
+            Alpha: {name: 'Alpha', enabled: true},
+            Beta: {name: 'Beta', enabled: true},
+            Gamma: {name: 'Gamma', enabled: true},
+        };
+
+        // When building sections with the default threshold and with a threshold matching the tag count
+        const defaultSections = getTagListSections({tags, recentlyUsedTags: ['Alpha'], localeCompare, translate: translateLocal});
+        const customSections = getTagListSections({tags, recentlyUsedTags: ['Alpha'], localeCompare, translate: translateLocal, searchInputThreshold: 3});
+
+        // Then the default keeps a single untitled list, while the custom threshold splits it so the list matches the visible search input
+        expect(defaultSections.map((section) => section.title)).toEqual(['']);
+        expect(customSections.map((section) => section.title)).toEqual([translateLocal('common.recent'), translateLocal('common.all')]);
+    });
+
+    describe('getTagListSections list order and updates', () => {
+        // Inserted out of order, with mixed case, digits and accents, and one disabled tag
+        const tagNames = ['zeta', 'Item 100', 'Éclair', '10th Floor', 'apple', 'Zeta', 'Item 9', 'angle', 'Echo', 'Apple', 'Office Supplies', 'eclair', 'Ångström', '2nd Floor', 'Item 10'];
+        const toTagEntry = (name: string, enabled = true): [string, PolicyTag] => [name, {name, enabled}];
+        const tags: PolicyTags = Object.fromEntries([...tagNames.map((name) => toTagEntry(name)), toTagEntry('Disabled Item', false)]);
+        const tagsInListOrder = [
+            '2nd Floor',
+            '10th Floor',
+            'angle',
+            'Ångström',
+            'Apple',
+            'apple',
+            'Echo',
+            'eclair',
+            'Éclair',
+            'Item 9',
+            'Item 10',
+            'Item 100',
+            'Office Supplies',
+            'Zeta',
+            'zeta',
+        ];
+        const selectedOptions: SelectedTagOption[] = [{name: 'Item 10', enabled: true, accountID: undefined}];
+
+        const getListedNames = (sections: ReturnType<typeof getTagListSections>) =>
+            sections.map((section) => ({title: section.title, names: section.data.map((option) => option.keyForList)}));
+
+        it('lists the enabled tags in name order with mixed case, digits and accents, and leaves out disabled tags', () => {
+            // When the list is built without a search
+            const sections = getTagListSections({tags, localeCompare, translate: translateLocal});
+
+            // Then every enabled tag is listed once, in collator order
+            expect(getListedNames(sections)).toEqual([{title: translateLocal('common.all'), names: tagsInListOrder}]);
+        });
+
+        it('lists the selected tag first and leaves it out of the rest of the list', () => {
+            // When a tag is selected and two tags were used recently, one of them now disabled
+            const sections = getTagListSections({tags, selectedOptions, recentlyUsedTags: ['Echo', 'Disabled Item'], localeCompare, translate: translateLocal});
+
+            // Then the selected tag comes first, the disabled recent tag is left out, and the rest keep their order
+            expect(getListedNames(sections)).toEqual([
+                {title: '', names: ['Item 10']},
+                {title: translateLocal('common.recent'), names: ['Echo']},
+                {title: translateLocal('common.all'), names: tagsInListOrder.filter((name) => name !== 'Item 10')},
+            ]);
+            expect(sections.at(0)?.data.at(0)?.isSelected).toBe(true);
+        });
+
+        it('filters by the search text and keeps the list order', () => {
+            // When searching for a word that several tags share
+            const itemSections = getTagListSections({tags, selectedOptions, searchValue: 'item', localeCompare, translate: translateLocal});
+            const floorSections = getTagListSections({tags, selectedOptions, searchValue: 'floor', localeCompare, translate: translateLocal});
+
+            // Then only the matching enabled tags are listed, the selected one first and the others in name order
+            expect(getListedNames(itemSections)).toEqual([{title: '', names: ['Item 10', 'Item 9', 'Item 100']}]);
+            expect(getListedNames(floorSections)).toEqual([{title: '', names: ['2nd Floor', '10th Floor']}]);
+        });
+
+        it('gives the same list for every search text as a fresh copy of the same tags', () => {
+            // When typing into the search one letter at a time, then clearing it, with the same tags each time
+            for (const searchValue of ['', 'i', 'it', 'ite', 'item', 'item 1', '']) {
+                const sections = getTagListSections({tags, selectedOptions, recentlyUsedTags: ['Echo'], searchValue, localeCompare, translate: translateLocal});
+                const sectionsFromCopy = getTagListSections({tags: {...tags}, selectedOptions, recentlyUsedTags: ['Echo'], searchValue, localeCompare, translate: translateLocal});
+
+                // Then each list is the one built from scratch for that search text
+                expect(sections).toStrictEqual(sectionsFromCopy);
+            }
+        });
+
+        it('shows the changed list after the tags change', () => {
+            // Given the list built for the current tags
+            const searchValue = 'item';
+            const sectionsBefore = getTagListSections({tags, searchValue, localeCompare, translate: translateLocal});
+
+            // When a tag is added and another is disabled
+            const updatedTags: PolicyTags = {...tags, ...Object.fromEntries([toTagEntry('Item 5'), toTagEntry('Item 9', false)])};
+            const sectionsAfter = getTagListSections({tags: updatedTags, searchValue, localeCompare, translate: translateLocal});
+            const allSectionsAfter = getTagListSections({tags: updatedTags, localeCompare, translate: translateLocal});
+
+            // Then the new list has the added tag in order and not the disabled one, and the old tags still give the old list
+            expect(getListedNames(sectionsAfter)).toEqual([{title: '', names: ['Item 5', 'Item 10', 'Item 100']}]);
+            expect(allSectionsAfter.at(0)?.data.map((option) => option.keyForList)).toEqual([
+                '2nd Floor',
+                '10th Floor',
+                'angle',
+                'Ångström',
+                'Apple',
+                'apple',
+                'Echo',
+                'eclair',
+                'Éclair',
+                'Item 5',
+                'Item 10',
+                'Item 100',
+                'Office Supplies',
+                'Zeta',
+                'zeta',
+            ]);
+            expect(getTagListSections({tags, searchValue, localeCompare, translate: translateLocal})).toStrictEqual(sectionsBefore);
+        });
+
+        it('sorts the tags once while only the search text changes', () => {
+            // Given a comparator that counts its calls, and the list built once for a set of tags
+            let comparisons = 0;
+            const countingLocaleCompare = (a: string, b: string) => {
+                comparisons++;
+                return localeCompare(a, b);
+            };
+            const tagsToSort: PolicyTags = {...tags};
+            getTagListSections({tags: tagsToSort, localeCompare: countingLocaleCompare, translate: translateLocal});
+            expect(comparisons).toBeGreaterThan(0);
+
+            // When the user types into the search
+            comparisons = 0;
+            for (const searchValue of ['i', 'it', 'ite', 'item']) {
+                getTagListSections({tags: tagsToSort, searchValue, localeCompare: countingLocaleCompare, translate: translateLocal});
+            }
+
+            // Then the tags are not sorted again, but changed tags are
+            expect(comparisons).toBe(0);
+            getTagListSections({tags: {...tagsToSort}, searchValue: 'item', localeCompare: countingLocaleCompare, translate: translateLocal});
+            expect(comparisons).toBeGreaterThan(0);
+        });
+
+        it('sorts with the comparator it is given', () => {
+            // When the same tags are listed with a comparator that orders names the other way round
+            const reverseLocaleCompare = (a: string, b: string) => localeCompare(b, a);
+            const sections = getTagListSections({tags, localeCompare: reverseLocaleCompare, translate: translateLocal});
+
+            // Then the list follows that comparator
+            expect(sections.at(0)?.data.map((option) => option.keyForList)).toEqual([...tagsInListOrder].reverse());
+        });
+
+        it('shows GL codes only while the GL code setting is on, for the same tags', () => {
+            // eslint-disable-next-line @typescript-eslint/naming-convention -- PolicyTag GL Code field uses backend naming
+            const tagsWithGLCode: PolicyTags = {...tags, Apple: {name: 'Apple', enabled: true, 'GL Code': 'GL-100'}};
+            const getAppleGLCode = (shouldShowGLCode: boolean) =>
+                getTagListSections({tags: tagsWithGLCode, localeCompare, translate: translateLocal, shouldShowGLCode})
+                    .at(0)
+                    ?.data.find((option) => option.keyForList === 'Apple')?.alternateText;
+
+            // When the setting is switched on, off and on again
+            // Then the GL code shows each time it is on, and only then
+            expect(getAppleGLCode(true)).toBe('GL-100');
+            expect(getAppleGLCode(false)).toBeUndefined();
+            expect(getAppleGLCode(true)).toBe('GL-100');
+        });
+    });
+
     describe('getUpdatedTransactionTag', () => {
         const dependentPolicyTags: PolicyTagLists = {
             company: {
@@ -1185,6 +1387,320 @@ describe('TagsOptionsListUtils', () => {
             });
 
             expect(result).toBe('Acme Corp');
+        });
+
+        const independentPolicyTags: PolicyTagLists = {
+            departments: {
+                name: 'Departments',
+                required: false,
+                orderWeight: 0,
+                tags: {accounting: {name: '777 Accounting/Finance', enabled: true}},
+            },
+            locations: {
+                name: 'Locations',
+                required: false,
+                orderWeight: 1,
+                tags: {hq: {name: '200 HQ', enabled: true}},
+            },
+        };
+
+        const staleTagEditParams = {
+            hasDependentTags: false,
+            hasMultipleTagLists: true,
+            policyTags: independentPolicyTags,
+            transactionTag: '777 Accounting/Finance:150 CCI:150 CCI',
+            selectedTagName: '200 HQ',
+            currentTag: '150 CCI',
+            tagListIndex: 1,
+        };
+
+        it('drops values for removed tag lists when editing an independent multi-level tag', () => {
+            // Given an expense that kept a value from a tag list the policy removed, and the policy's tags have fully loaded,
+            // so the caller can pass a reliable count of 2 tag lists
+            const tagListCount = 2;
+
+            // When the user edits the Locations tag
+            const result = getUpdatedTransactionTag({...staleTagEditParams, tagListCount});
+
+            // Then the stale third value is dropped, so the "Tag no longer valid" violation can clear
+            expect(result).toBe('777 Accounting/Finance:200 HQ');
+        });
+
+        it('keeps every value when the tag list count is not passed', () => {
+            // Given the same expense, but the policy's tags have not finished loading, so the collection may be partial
+            // and the caller does not pass a tag list count
+
+            // When the user edits the Locations tag
+            const result = getUpdatedTransactionTag(staleTagEditParams);
+
+            // Then no value is dropped, because truncating against a partial collection could discard valid tags
+            expect(result).toBe('777 Accounting/Finance:200 HQ:150 CCI');
+        });
+    });
+
+    describe('getDependentTagVisibility', () => {
+        const companyTags: PolicyTags = {
+            acme: {name: 'Acme Corp', enabled: true},
+            other: {name: 'Other Co', enabled: true},
+        };
+        const departmentTags: PolicyTags = {
+            admin: {name: 'Acme Corp:Admin', enabled: true, rules: {parentTagsFilter: '^Acme Corp$'}},
+            sales: {name: 'Acme Corp:Sales', enabled: false, rules: {parentTagsFilter: '^Acme Corp$'}},
+            support: {name: 'Other Co:Support', enabled: true, rules: {parentTagsFilter: '^Other Co$'}},
+            legacy: {name: 'Closed Co:Legacy', enabled: false, rules: {parentTagsFilter: '^Closed Co$'}},
+        };
+        const glCodeTags: PolicyTags = {
+            gl100: {name: 'Acme Corp:Admin:GL-100', enabled: true, rules: {parentTagsFilter: '^Acme Corp:Admin$'}},
+            gl200: {name: 'Acme Corp:Sales:GL-200', enabled: true, rules: {parentTagsFilter: '^Acme Corp:Sales$'}},
+        };
+        const tagLists = getTagLists({
+            company: {name: 'Company', required: true, orderWeight: 0, tags: companyTags},
+            department: {name: 'Department', required: false, orderWeight: 1, tags: departmentTags},
+            glCode: {name: 'GL code', required: false, orderWeight: 2, tags: glCodeTags},
+        });
+
+        it('returns one entry per tag list, in the order the lists are given', () => {
+            expect(getDependentTagVisibility(tagLists, 'Acme Corp')).toHaveLength(3);
+            expect(getDependentTagVisibility([], 'Acme Corp')).toEqual([]);
+        });
+
+        it('shows the first tag list, which has no parent to wait for', () => {
+            expect(getDependentTagVisibility(tagLists, undefined).at(0)).toBe(true);
+            expect(getDependentTagVisibility(tagLists, '').at(0)).toBe(true);
+        });
+
+        it('hides a deeper tag list until its parent level has a value', () => {
+            expect(getDependentTagVisibility(tagLists, undefined)).toEqual([true, false, false]);
+            expect(getDependentTagVisibility(tagLists, 'Acme Corp').at(2)).toBe(false);
+        });
+
+        it('shows a deeper tag list once an enabled tag matches the selected parent tag', () => {
+            expect(getDependentTagVisibility(tagLists, 'Other Co').at(1)).toBe(true);
+
+            // "Acme Corp" still has an enabled tag below it, even though its other tag is disabled
+            expect(getDependentTagVisibility(tagLists, 'Acme Corp').at(1)).toBe(true);
+        });
+
+        it('hides a deeper tag list when every tag below the selected parent tag is disabled', () => {
+            expect(getDependentTagVisibility(tagLists, 'Closed Co').at(1)).toBe(false);
+        });
+
+        it('hides a deeper tag list when no tag matches the selected parent tag', () => {
+            expect(getDependentTagVisibility(tagLists, 'Unknown Co').at(1)).toBe(false);
+        });
+
+        it('matches a deeper tag list on the whole parent tag path', () => {
+            expect(getDependentTagVisibility(tagLists, 'Acme Corp:Admin').at(2)).toBe(true);
+            expect(getDependentTagVisibility(tagLists, 'Acme Corp:Other').at(2)).toBe(false);
+        });
+
+        it('shows a deeper tag list for a tag without a parent filter, under any parent tag', () => {
+            const unfilteredTagLists = getTagLists({
+                company: {name: 'Company', required: true, orderWeight: 0, tags: companyTags},
+                department: {
+                    name: 'Department',
+                    required: false,
+                    orderWeight: 1,
+                    tags: {...departmentTags, freebie: {name: 'Unknown Co:Freebie', enabled: true}},
+                },
+            });
+
+            expect(getDependentTagVisibility(unfilteredTagLists, 'Unknown Co').at(1)).toBe(true);
+        });
+
+        it('falls back to the top-level parent filter when a tag has no rules', () => {
+            // Given a deeper tag list whose tags carry only the top-level parentTagsFilter, which the tag picker also honors
+            const topLevelFilterTagLists = getTagLists({
+                company: {name: 'Company', required: true, orderWeight: 0, tags: companyTags},
+                department: {
+                    name: 'Department',
+                    required: false,
+                    orderWeight: 1,
+                    tags: {admin: {name: 'Acme Corp:Admin', enabled: true, parentTagsFilter: '^Acme Corp$'}},
+                },
+            });
+
+            // When resolving visibility under a matching and a non-matching parent tag
+            // Then the row only shows where the picker would have a tag to offer
+            expect(getDependentTagVisibility(topLevelFilterTagLists, 'Acme Corp').at(1)).toBe(true);
+            expect(getDependentTagVisibility(topLevelFilterTagLists, 'Other Co').at(1)).toBe(false);
+        });
+
+        it('hides a deeper tag list when its only matching tag is pending deletion', () => {
+            // Given a deeper tag list whose only enabled tag below the parent is being deleted offline
+            const pendingDeleteTagLists = getTagLists({
+                company: {name: 'Company', required: true, orderWeight: 0, tags: companyTags},
+                department: {
+                    name: 'Department',
+                    required: false,
+                    orderWeight: 1,
+                    tags: {
+                        admin: {name: 'Acme Corp:Admin', enabled: true, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE, rules: {parentTagsFilter: '^Acme Corp$'}},
+                    },
+                },
+            });
+
+            // When resolving visibility under that parent tag
+            // Then the row hides, matching how independent tag lists treat pending deletions
+            expect(getDependentTagVisibility(pendingDeleteTagLists, 'Acme Corp').at(1)).toBe(false);
+        });
+
+        it('hides a deeper tag list that has no tags', () => {
+            const emptySecondList = getTagLists({
+                company: {name: 'Company', required: true, orderWeight: 0, tags: companyTags},
+                department: {name: 'Department', required: false, orderWeight: 1, tags: {}},
+            });
+
+            expect(getDependentTagVisibility(emptySecondList, 'Acme Corp').at(1)).toBe(false);
+        });
+    });
+
+    describe('hasEnabledTags', () => {
+        type TagListValue = PolicyTagLists[keyof PolicyTagLists];
+        const buildTagLists = (...tagLists: PolicyTagLists[]): TagListValue[] => {
+            const result: TagListValue[] = [];
+            for (const tagList of tagLists) {
+                result.push(...Object.values(tagList));
+            }
+            return result;
+        };
+
+        it('returns true when at least one tag is enabled', () => {
+            // Given a tag list where one tag is disabled and one is enabled
+            const tagLists = buildTagLists({
+                list1: {
+                    name: 'List 1',
+                    required: false,
+                    orderWeight: 0,
+                    tags: {
+                        disabled: {name: 'Disabled', enabled: false},
+                        enabled: {name: 'Enabled', enabled: true},
+                    },
+                },
+            });
+
+            // When checking whether the policy has a selectable tag
+            const result = hasEnabledTags(tagLists);
+
+            // Then true, the disabled tag must not mask the selectable one behind it
+            expect(result).toBe(true);
+        });
+
+        it('returns false when every tag is disabled', () => {
+            // Given a tag list an admin has fully disabled
+            const tagLists = buildTagLists({
+                list1: {
+                    name: 'List 1',
+                    required: false,
+                    orderWeight: 0,
+                    tags: {
+                        a: {name: 'A', enabled: false},
+                        b: {name: 'B', enabled: false},
+                    },
+                },
+            });
+
+            // When checking whether the policy has a selectable tag
+            const result = hasEnabledTags(tagLists);
+
+            // Then false, callers hide the tag row instead of opening an empty picker
+            expect(result).toBe(false);
+        });
+
+        it('returns false when the only enabled tag is pending deletion', () => {
+            // Given a still-enabled tag that is optimistically being deleted offline
+            const tagLists = buildTagLists({
+                list1: {
+                    name: 'List 1',
+                    required: false,
+                    orderWeight: 0,
+                    tags: {
+                        enabled: {name: 'Enabled', enabled: true, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE},
+                        disabled: {name: 'Disabled', enabled: false},
+                    },
+                },
+            });
+
+            // When checking whether the policy has a selectable tag
+            const result = hasEnabledTags(tagLists);
+
+            // Then false, a tag on its way out should not look selectable
+            expect(result).toBe(false);
+        });
+
+        it('returns true when an enabled tag is pending an action other than deletion', () => {
+            // Given an enabled tag pending an update, so it survives once the request settles
+            const tagLists = buildTagLists({
+                list1: {
+                    name: 'List 1',
+                    required: false,
+                    orderWeight: 0,
+                    tags: {
+                        enabled: {name: 'Enabled', enabled: true, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+                    },
+                },
+            });
+
+            // When checking whether the policy has a selectable tag
+            const result = hasEnabledTags(tagLists);
+
+            // Then true, only a pending deletion disqualifies a tag
+            expect(result).toBe(true);
+        });
+
+        it('finds an enabled tag across multiple tag lists', () => {
+            // Given multi-level tags where only the second list has an enabled tag
+            const tagLists = buildTagLists(
+                {
+                    list1: {
+                        name: 'List 1',
+                        required: false,
+                        orderWeight: 0,
+                        tags: {a: {name: 'A', enabled: false}},
+                    },
+                },
+                {
+                    list2: {
+                        name: 'List 2',
+                        required: false,
+                        orderWeight: 1,
+                        tags: {b: {name: 'B', enabled: true}},
+                    },
+                },
+            );
+
+            // When checking whether the policy has a selectable tag
+            const result = hasEnabledTags(tagLists);
+
+            // Then true, the search must not stop at the first list it finds nothing in
+            expect(result).toBe(true);
+        });
+
+        it('returns false for an empty list of tag lists', () => {
+            // Given a policy with no tag lists
+            // When checking whether the policy has a selectable tag
+            const result = hasEnabledTags([]);
+
+            // Then false rather than a throw, callers pass whatever Onyx currently holds
+            expect(result).toBe(false);
+        });
+
+        it('ignores a tag list that has no tags', () => {
+            // Given a tag list an admin just created and never populated
+            const tagLists = buildTagLists({
+                list1: {
+                    name: 'List 1',
+                    required: false,
+                    orderWeight: 0,
+                    tags: {},
+                },
+            });
+
+            // When checking whether the policy has a selectable tag
+            const result = hasEnabledTags(tagLists);
+
+            // Then false, an empty list offers nothing to select
+            expect(result).toBe(false);
         });
     });
 });

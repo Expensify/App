@@ -9,6 +9,8 @@ import type {CombinedCardFeeds} from '@src/hooks/useCardFeeds';
 import IntlStore from '@src/languages/IntlStore';
 import type * as CardArtworkColorsModule from '@src/libs/CardArtworkColors';
 import {
+    canResolveTransactionCard,
+    checkIfNewFeedConnected,
     doesCardFeedExist,
     feedHasCards,
     filterAllInactiveCards,
@@ -28,6 +30,7 @@ import {
     getCardFeedIcon,
     getCardFeedWithDomainID,
     getCardHintText,
+    getCardNameError,
     getCardsByCardholderName,
     getCardSettings,
     getCommercialFeedCardDescription,
@@ -42,27 +45,42 @@ import {
     getCustomOrFormattedFeedName,
     getDefaultCommercialFeedDisplayName,
     getDefaultExpensifyCardLimitType,
+    getDisplayedExpensifyCardLimitType,
+    getExpensifyCardLimitChangeWarningKey,
+    getExpensifyCardLimitError,
+    getExpensifyCardLimitTypeChangeWarningKey,
+    getExpensifyCardNewAvailableSpend,
     getDisplayableExpensifyCards,
     getDisplayableThirdPartyCards,
     getDomainByFundID,
+    getDomainOrWorkspaceAccountID,
     getEligibleBankAccountsForCard,
     getEligibleBankAccountsForUkEuCard,
+    getExpensifyCardEnrollmentRoute,
     getFeedNameForDisplay,
     getFeedType,
     getFilteredCardList,
     getMonthFromExpirationDateString,
     getOriginalCompanyFeeds,
+    getPlaidCountryForFeed,
     getPlaidInstitutionIconUrl,
     getPlaidInstitutionId,
     getSelectedFeed,
     getTranslationKeyForCardStatus,
+    getVisibleExpensifyCardLimitTypes,
     getWalletProviderNameKey,
     getYearFromExpirationDateString,
+    hasActiveExpensifyCard,
     hasAssignedCardMatching,
+    hasCardConnectionIssue,
+    hasCardPendingDigitalWalletApproval,
     hasIssuedExpensifyCard,
     hasOnlyOneCardToAssign,
+    shouldConfirmExpensifyCardLimitTypeChange,
+    shouldShowExpensifyCardFixedLimitType,
     isBrokenConnectionPastDismissThreshold,
     isCardAlreadyAssigned,
+    isCardConnectionBroken,
     isCardFrozen,
     isLastScrapePastDismissThreshold,
     isCSVFeedOrExpensifyCard,
@@ -70,8 +88,11 @@ import {
     isCustomFeed as isCustomFeedCardUtils,
     isDirectFeed as isDirectFeedCardUtils,
     isActiveCard,
+    isActiveExpensifyCard,
+    isCardPendingDigitalWalletApproval,
     isExpensifyCard,
     isExpensifyCardFullySetUp,
+    isExpensifyCardPending,
     isExpiredCard,
     isMatchingCard,
     isPersonalCard,
@@ -81,9 +102,12 @@ import {
     maskCardNumber,
     sortCardsByCardholderName,
     splitCardFeedWithDomainID,
+    toMonthlySettlementDate,
 } from '@src/libs/CardUtils';
 import DateUtils from '@src/libs/DateUtils';
 import ONYXKEYS from '@src/ONYXKEYS';
+import ROUTES from '@src/ROUTES';
+import type {Route} from '@src/ROUTES';
 import type {
     BankAccountList,
     Card,
@@ -95,10 +119,12 @@ import type {
     ExpensifyCardSettings,
     PersonalDetailsList,
     Policy,
+    Transaction,
     WorkspaceCardsList,
 } from '@src/types/onyx';
 import type {CardFeedWithNumber, CompanyFeeds} from '@src/types/onyx/CardFeeds';
 import type {Connections} from '@src/types/onyx/Policy';
+import type {ACHDataReimbursementAccount} from '@src/types/onyx/ReimbursementAccount';
 import type IconAsset from '@src/types/utils/IconAsset';
 
 import type {FC} from 'react';
@@ -110,7 +136,7 @@ import * as fs from 'fs';
 import lodashSortBy from 'lodash/sortBy';
 import * as path from 'path';
 
-import createRandomCard from '../utils/collections/card';
+import createRandomCard, {createRandomCompanyCard, createRandomExpensifyCard} from '../utils/collections/card';
 import createMock from '../utils/createMock';
 import {formatPhoneNumber, localeCompare, translateLocal} from '../utils/TestHelper';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
@@ -586,6 +612,17 @@ describe('CardUtils', () => {
         it('Should return true for the custom amex feed with a number', () => {
             const customFeed = `${CONST.COMPANY_CARD.FEED_BANK_NAME.AMEX}2` as const;
             const isCustomFeed = isCustomFeedCardUtils(customFeed);
+            expect(isCustomFeed).toBe(true);
+        });
+
+        it('Should return true for the mock commercial feed', () => {
+            // Given a mock commercial feed.
+            const customFeed = CONST.COMPANY_CARD.FEED_BANK_NAME.VCF_MOCK;
+
+            // When checking whether it is a custom feed.
+            const isCustomFeed = isCustomFeedCardUtils(customFeed);
+
+            // Then it is treated as a custom feed.
             expect(isCustomFeed).toBe(true);
         });
 
@@ -1316,6 +1353,23 @@ describe('CardUtils', () => {
         });
     });
 
+    describe('checkIfNewFeedConnected', () => {
+        it('Should retain the Plaid feed after the initial feed update', () => {
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Plaid institution IDs are dynamic runtime feed keys that CompanyCardFeedWithDomainID cannot represent.
+            const plaidFeed = 'plaid.ins_123456#1' as CompanyCardFeedWithDomainID;
+            const cardFeeds = createMock<CombinedCardFeeds>({
+                [plaidFeed]: {
+                    domainID: 1,
+                    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Plaid institution IDs are dynamic runtime feed keys that CompanyCardFeed cannot represent.
+                    feed: 'plaid.ins_123456' as CompanyCardFeed,
+                    pending: false,
+                },
+            });
+
+            expect(checkIfNewFeedConnected(cardFeeds, cardFeeds, 'ins_123456')).toEqual({isNewFeedConnected: plaidFeed, newFeed: undefined});
+        });
+    });
+
     describe('isCSVUploadFeed', () => {
         it('Should return true for ccupload feed', () => {
             expect(isCSVUploadFeed(CONST.COMPANY_CARD.FEED_BANK_NAME.CSV)).toBe(true);
@@ -1383,6 +1437,34 @@ describe('CardUtils', () => {
         });
     });
 
+    describe('getPlaidCountryForFeed', () => {
+        const currencyList = {
+            ETB: {symbol: 'Br', name: 'Ethiopian Birr', ISO4217: '230', countries: ['ET']},
+        };
+
+        it('Should return the feed country instead of the country of the workspace currency', () => {
+            // Given a US Plaid feed linked to a workspace whose currency is ETB, which only maps to Ethiopia, a country Plaid does not support
+            const feedCountry = CONST.COUNTRY.US;
+
+            // When the country to reconnect the feed with is picked
+            const country = getPlaidCountryForFeed(feedCountry, 'ETB', currencyList);
+
+            // Then it is the feed's country, because Plaid rejects a link token request for Ethiopia
+            expect(country).toBe(CONST.COUNTRY.US);
+        });
+
+        it('Should fall back to the country of the workspace currency when the feed has no country', () => {
+            // Given a Plaid feed with no stored country on an ETB workspace
+            const feedCountry = undefined;
+
+            // When the country to reconnect the feed with is picked
+            const country = getPlaidCountryForFeed(feedCountry, 'ETB', currencyList);
+
+            // Then it comes from the workspace currency, since that is the only hint left
+            expect(country).toBe('ET');
+        });
+    });
+
     describe('getSelectedFeed', () => {
         it('Should return last selected custom feed', () => {
             const lastSelectedCustomFeed: CompanyCardFeedWithDomainID = `${CONST.COMPANY_CARD.FEED_BANK_NAME.VISA}#12345`;
@@ -1407,6 +1489,23 @@ describe('CardUtils', () => {
             const cardFeeds = undefined;
             const selectedFeed = getSelectedFeed(lastSelectedFeed, cardFeeds);
             expect(selectedFeed).toBe(undefined);
+        });
+    });
+
+    describe('getDomainOrWorkspaceAccountID', () => {
+        it('Should return the domain account that owns a domain feed', () => {
+            const accountID = getDomainOrWorkspaceAccountID(7654321, {domainID: 1234567});
+            expect(accountID).toBe(1234567);
+        });
+
+        it('Should return the workspace account when the feed has no domain', () => {
+            const accountID = getDomainOrWorkspaceAccountID(7654321, {});
+            expect(accountID).toBe(7654321);
+        });
+
+        it('Should return the workspace account when there is no feed data', () => {
+            const accountID = getDomainOrWorkspaceAccountID(7654321, undefined);
+            expect(accountID).toBe(7654321);
         });
     });
 
@@ -1447,19 +1546,22 @@ describe('CardUtils', () => {
 
         const commercialFeedCases: Array<[Parameters<typeof getCustomOrFormattedFeedName>[1], string]> = [
             [CONST.COMPANY_CARD.FEED_BANK_NAME.VISA, 'Visa cards'],
-            [`${CONST.COMPANY_CARD.FEED_BANK_NAME.VISA}1`, 'Visa cards'],
+            [`${CONST.COMPANY_CARD.FEED_BANK_NAME.VISA}1`, 'Visa 1 cards'],
             [`${CONST.COMPANY_CARD.FEED_BANK_NAME.VISA}2`, 'Visa 2 cards'],
             [CONST.COMPANY_CARD.FEED_BANK_NAME.MASTER_CARD, 'Mastercard cards'],
-            [`${CONST.COMPANY_CARD.FEED_BANK_NAME.MASTER_CARD}1`, 'Mastercard cards'],
+            [`${CONST.COMPANY_CARD.FEED_BANK_NAME.MASTER_CARD}1`, 'Mastercard 1 cards'],
             [`${CONST.COMPANY_CARD.FEED_BANK_NAME.MASTER_CARD}2`, 'Mastercard 2 cards'],
             [CONST.COMPANY_CARD.FEED_BANK_NAME.AMEX, 'American Express cards'],
-            [`${CONST.COMPANY_CARD.FEED_BANK_NAME.AMEX}1`, 'American Express cards'],
+            [`${CONST.COMPANY_CARD.FEED_BANK_NAME.AMEX}1`, 'American Express 1 cards'],
             [`${CONST.COMPANY_CARD.FEED_BANK_NAME.AMEX}2`, 'American Express 2 cards'],
             [`${CONST.COMPANY_CARD.FEED_BANK_NAME.VISA}2${CONST.COMPANY_CARD.FEED_KEY_SEPARATOR}12345`, 'Visa 2 cards'],
         ];
 
         it.each(commercialFeedCases)('Should format commercial feed %s as %s', (feed, expectedFeedName) => {
+            // Given a commercial feed whose slot must remain distinguishable without a nickname
+            // When the shared title formatter includes the cards suffix
             const feedName = getCustomOrFormattedFeedName(translateLocal, feed);
+            // Then the slot is preserved, including an explicit first slot
             expect(feedName).toBe(expectedFeedName);
         });
 
@@ -1475,24 +1577,101 @@ describe('CardUtils', () => {
             const feedName = getCustomOrFormattedFeedName(translateLocal, numberedVisaFeedForCustomName, customFeedName);
             expect(feedName).toBe(customFeedName);
         });
+
+        it('Should prefer a nickname over a special commercial feed default', () => {
+            // Given a special commercial feed with a nickname from the admin
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Special backend feed keys are not all represented in the frontend feed union.
+            const feed = 'cdfaoc2' as Parameters<typeof getCustomOrFormattedFeedName>[1];
+            // When its title is formatted with and without the cards suffix
+            const withSuffix = getCustomOrFormattedFeedName(translateLocal, feed, customFeedName);
+            const withoutSuffix = getCustomOrFormattedFeedName(translateLocal, feed, customFeedName, false);
+            // Then the nickname wins in either consumer
+            expect(withSuffix).toBe(customFeedName);
+            expect(withoutSuffix).toBe(customFeedName);
+        });
     });
 
     describe('getDefaultCommercialFeedDisplayName', () => {
         const defaultCommercialFeedCases: Array<[Parameters<typeof getDefaultCommercialFeedDisplayName>[0], string]> = [
             [CONST.COMPANY_CARD.FEED_BANK_NAME.VISA, 'Visa'],
-            [`${CONST.COMPANY_CARD.FEED_BANK_NAME.VISA}1`, 'Visa'],
+            [`${CONST.COMPANY_CARD.FEED_BANK_NAME.VISA}1`, 'Visa 1'],
             [`${CONST.COMPANY_CARD.FEED_BANK_NAME.VISA}2`, 'Visa 2'],
             [CONST.COMPANY_CARD.FEED_BANK_NAME.MASTER_CARD, 'Mastercard'],
-            [`${CONST.COMPANY_CARD.FEED_BANK_NAME.MASTER_CARD}1`, 'Mastercard'],
+            [`${CONST.COMPANY_CARD.FEED_BANK_NAME.MASTER_CARD}1`, 'Mastercard 1'],
             [`${CONST.COMPANY_CARD.FEED_BANK_NAME.MASTER_CARD}2`, 'Mastercard 2'],
             [CONST.COMPANY_CARD.FEED_BANK_NAME.AMEX, 'American Express'],
-            [`${CONST.COMPANY_CARD.FEED_BANK_NAME.AMEX}1`, 'American Express'],
+            [`${CONST.COMPANY_CARD.FEED_BANK_NAME.AMEX}1`, 'American Express 1'],
             [`${CONST.COMPANY_CARD.FEED_BANK_NAME.AMEX}2`, 'American Express 2'],
             [`${CONST.COMPANY_CARD.FEED_BANK_NAME.VISA}2${CONST.COMPANY_CARD.FEED_KEY_SEPARATOR}12345`, 'Visa 2'],
         ];
 
         it.each(defaultCommercialFeedCases)('Should derive default display name for commercial feed %s as %s', (feed, expectedFeedName) => {
+            // Given a commercial slot with no custom title
+            // When its default name is derived
             const feedName = getDefaultCommercialFeedDisplayName(feed);
+            // Then only slots without a suffix omit the number
+            expect(feedName).toBe(expectedFeedName);
+        });
+
+        // cspell:words cdffoo cdfaocfoo
+        const specialCommercialFeedCases = [
+            ['cdf', 'Mastercard'],
+            ['cdfaoc', 'AOC Solutions / Key Bank - Key2Purchase'],
+            ['cdfaoc1', 'AOC Solutions / Key Bank - Key2Purchase 1'],
+            ['cdfaoc2', 'AOC Solutions / Key Bank - Key2Purchase 2'],
+            ['cdfkey', 'Key Bank - Key2Business'],
+            ['cdfairplus', 'AirPlus'],
+            ['cdfbmo', 'BMO'],
+            ['cdfbrex', 'Brex'],
+            ['cdfcitibank', 'Citi Mastercard'],
+            ['vcfcitibank', 'Citi Visa'],
+            ['vcfccf', 'Citi CCF'],
+            ['vcfccf42', 'Citi CCF 42'],
+            ['vcfcgi', 'Citi CGI'],
+            ['cdfcsi', 'CSI Global'],
+            ['cdfsdf', 'Diners Club SDF'],
+            ['cdfdcf', 'Diners Club DCF'],
+            ['cdfhsbc', 'HSBC Mastercard'],
+            ['vcfhsbc', 'HSBC Visa'],
+            ['vcfext', 'HSBC Visa External'],
+            ['cdfvirt', 'Mastercard Virtual'],
+            ['cdfseb', 'SEB Kort EuroCard'],
+            ['cdfubt', 'UBT'],
+            ['cdfwex', 'WEX'],
+            ['vcfubs', 'UBS'],
+            ['vcfintecoms', 'NBSA'],
+            ['vcfbbva', 'BBVA'],
+            ['vcffpcu', 'FPCU'],
+            ['cdfhierarchy', 'Mastercard Hierarchy'],
+            ['vcfhierarchy', 'Visa Hierarchy'],
+            ['cdfvirthierarchy', 'Mastercard Virtual Hierarchy'],
+            ['cdfcitihierarchy', 'Citi Mastercard Hierarchy'],
+            ['vcfcgihierarchy', 'Citi CGI Hierarchy'],
+            ['vcfccfhierarchy', 'Citi CCF Hierarchy'],
+            ['vcfhsbchierarchy', 'HSBC Visa Hierarchy'],
+            ['vcf', 'Visa'],
+            ['vcfmock', 'Mock Commercial Feed'],
+            ['vcfmock1', 'Mock Commercial Feed'],
+            ['vcfmock2', 'Mock Commercial Feed 2'],
+            ['gl1025', 'American Express'],
+            ['gl1205', 'American Express Hierarchy'],
+            ['gl12052', 'American Express Hierarchy 2'],
+            ['vcfanzfav', 'ANZ NZ'],
+            ['vcfanzfav1', 'ANZ NZ 1'],
+            ['anzfav', 'ANZ NZ'],
+            ['anzfav2', 'ANZ NZ 2'],
+            ['vcfanz', 'ANZ'],
+            ['cdffoo', 'Mastercard FOO'],
+            ['cdfaocfoo2', 'AOC Solutions / Key Bank - Key2Purchase FOO2'],
+            [`cdfaoc2${CONST.COMPANY_CARD.FEED_KEY_SEPARATOR}12345`, 'AOC Solutions / Key Bank - Key2Purchase 2'],
+        ];
+
+        it.each(specialCommercialFeedCases)('Should distinguish special commercial feed %s as %s', (feed, expectedFeedName) => {
+            // Given a backend feed key that may share a prefix with another commercial feed
+            // When its default title is derived using the most specific prefix
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Exercise backend variants and unknown suffixes outside the frontend feed union.
+            const feedName = getDefaultCommercialFeedDisplayName(feed as Parameters<typeof getDefaultCommercialFeedDisplayName>[0]);
+            // Then the provider, variant, and slot remain distinguishable
             expect(feedName).toBe(expectedFeedName);
         });
     });
@@ -1762,16 +1941,37 @@ describe('CardUtils', () => {
 
         it('Should return a valid illustration if a CSV imported feed variation was provided', () => {
             const feed = 'cards_2267989_ccupload666';
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Imported CSV feed keys include runtime prefixes that the production parameter type does not model.
-            const illustration = getCardFeedIcon(feed as Parameters<typeof getCardFeedIcon>[0], mockIllustrations, mockCompanyCardFeedIcons);
+            const illustration = getCardFeedIcon(feed, mockIllustrations, mockCompanyCardFeedIcons);
             expect(illustration).toBe(mockIllustrations.GenericCSVCompanyCardLarge);
         });
 
         it('Should return valid illustration if a non-matching feed was provided', () => {
             const feed = '666';
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- This malformed value intentionally exercises the function's generic-icon fallback.
-            const illustration = getCardFeedIcon(feed as Parameters<typeof getCardFeedIcon>[0], mockIllustrations, mockCompanyCardFeedIcons);
+            const illustration = getCardFeedIcon(feed, mockIllustrations, mockCompanyCardFeedIcons);
             expect(illustration).toBe(mockIllustrations.GenericCompanyCardLarge);
+        });
+
+        it.each([
+            {name: 'returns the generic asset for undefined bank text', feed: undefined, expectedIcon: mockIllustrations.GenericCompanyCardLarge},
+            {name: 'returns the generic asset for empty bank text', feed: '', expectedIcon: mockIllustrations.GenericCompanyCardLarge},
+            {
+                name: 'keeps Expensify prefix precedence over CSV infixes',
+                feed: `${CONST.EXPENSIFY_CARD.BANK} TRAVEL_US ${CONST.COMPANY_CARD.FEED_BANK_NAME.CSV}`,
+                expectedIcon: mockCompanyCardFeedIcons.ExpensifyCardImage,
+            },
+            {
+                name: 'retains numbered Visa prefix variants',
+                feed: `${CONST.COMPANY_CARD.FEED_BANK_NAME.VISA}3`,
+                expectedIcon: mockCompanyCardFeedIcons.VisaCompanyCardDetailLarge,
+            },
+            {name: 'returns the generic asset for __proto__ bank text', feed: '__proto__', expectedIcon: mockIllustrations.GenericCompanyCardLarge},
+            {name: 'returns the generic asset for constructor bank text', feed: 'constructor', expectedIcon: mockIllustrations.GenericCompanyCardLarge},
+        ] satisfies Array<{name: string; feed: Parameters<typeof getCardFeedIcon>[0]; expectedIcon: ReturnType<typeof getCardFeedIcon>}>)('$name', ({feed, expectedIcon}) => {
+            // Given raw bank text can be absent, empty, a legacy variant, an inherited property name, or an Expensify feed containing the CSV marker.
+            // When the real resolver handles the unchanged input, it must preserve known-feed precedence and owned-entry fallback behavior.
+            const illustration = getCardFeedIcon(feed, mockIllustrations, mockCompanyCardFeedIcons);
+            // Then exact asset identity distinguishes the intended feed icon from a different valid illustration.
+            expect(illustration).toBe(expectedIcon);
         });
     });
 
@@ -2005,6 +2205,19 @@ describe('CardUtils', () => {
             const feedType = getFeedType('vcf', companyCardsCustomVisaFeedSettingsWithNumbers);
             expect(feedType).toBe('vcf2');
         });
+
+        it('should number mock commercial feeds', () => {
+            // Given an existing numbered mock commercial feed.
+            const cardFeeds = createMock<CombinedCardFeeds>({
+                [`${CONST.COMPANY_CARD.FEED_BANK_NAME.VCF_MOCK}1`]: {},
+            });
+
+            // When finding the next feed type.
+            const feedType = getFeedType(CONST.COMPANY_CARD.FEED_BANK_NAME.VCF_MOCK, cardFeeds);
+
+            // Then the next number is returned.
+            expect(feedType).toBe(`${CONST.COMPANY_CARD.FEED_BANK_NAME.VCF_MOCK}2`);
+        });
     });
 
     describe('getCSVFeedType', () => {
@@ -2207,6 +2420,257 @@ describe('CardUtils', () => {
             });
 
             expect(getDefaultExpensifyCardLimitType(policy)).toBe(CONST.EXPENSIFY_CARD.LIMIT_TYPES.SMART);
+        });
+    });
+
+    describe('getDisplayedExpensifyCardLimitType', () => {
+        it('keeps a stored limit type', () => {
+            // Given a card that already has a limit type, on a workspace whose default is a different type
+            // When the displayed type is resolved
+            const displayedLimitType = getDisplayedExpensifyCardLimitType(CONST.EXPENSIFY_CARD.LIMIT_TYPES.FIXED, CONST.EXPENSIFY_CARD.LIMIT_TYPES.MONTHLY);
+
+            // Then the stored type is shown, because the default only fills in a missing type
+            expect(displayedLimitType).toBe(CONST.EXPENSIFY_CARD.LIMIT_TYPES.FIXED);
+        });
+
+        it('uses the workspace default when the card has no stored limit type', () => {
+            // Given a card issued before a limit type was stored, on a workspace that defaults to Monthly
+            // When the displayed type is resolved
+            const displayedLimitType = getDisplayedExpensifyCardLimitType(undefined, CONST.EXPENSIFY_CARD.LIMIT_TYPES.MONTHLY);
+
+            // Then Monthly is shown, rather than the Smart limit that getTranslationKeyForLimitType falls back to for a missing type
+            expect(displayedLimitType).toBe(CONST.EXPENSIFY_CARD.LIMIT_TYPES.MONTHLY);
+        });
+    });
+
+    describe('shouldShowExpensifyCardFixedLimitType', () => {
+        it('hides Fixed when a monthly card has already spent its full unapproved limit', () => {
+            const card = createMock<Card>({
+                totalSpend: -5000,
+                nameValuePairs: {
+                    limitType: CONST.EXPENSIFY_CARD.LIMIT_TYPES.MONTHLY,
+                    unapprovedExpenseLimit: 4000,
+                },
+            });
+
+            expect(shouldShowExpensifyCardFixedLimitType(card)).toBe(false);
+        });
+
+        it('shows Fixed when spend is under the unapproved limit', () => {
+            const card = createMock<Card>({
+                totalSpend: -2000,
+                nameValuePairs: {
+                    limitType: CONST.EXPENSIFY_CARD.LIMIT_TYPES.SMART,
+                    unapprovedExpenseLimit: 4000,
+                },
+            });
+
+            expect(shouldShowExpensifyCardFixedLimitType(card)).toBe(true);
+        });
+
+        it('shows Fixed when the current type is already Fixed', () => {
+            const card = createMock<Card>({
+                totalSpend: -5000,
+                nameValuePairs: {
+                    limitType: CONST.EXPENSIFY_CARD.LIMIT_TYPES.FIXED,
+                    unapprovedExpenseLimit: 4000,
+                },
+            });
+
+            expect(shouldShowExpensifyCardFixedLimitType(card)).toBe(true);
+        });
+
+        it('uses the fallback limit type when the card has no limitType', () => {
+            const card = createMock<Card>({
+                totalSpend: -5000,
+                nameValuePairs: {
+                    unapprovedExpenseLimit: 4000,
+                },
+            });
+
+            expect(shouldShowExpensifyCardFixedLimitType(card)).toBe(true);
+            expect(shouldShowExpensifyCardFixedLimitType(card, CONST.EXPENSIFY_CARD.LIMIT_TYPES.MONTHLY)).toBe(false);
+        });
+    });
+
+    describe('getVisibleExpensifyCardLimitTypes', () => {
+        const policy = createMock<Policy>({
+            type: CONST.POLICY.TYPE.CORPORATE,
+            approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED,
+        });
+
+        it('offers Smart, Monthly, and Fixed on a physical card that has not spent its limit', () => {
+            // Given a physical card whose unapproved spend is still under the limit
+            const card = createMock<Card>({
+                totalSpend: -1000,
+                nameValuePairs: {
+                    isVirtual: false,
+                    limitType: CONST.EXPENSIFY_CARD.LIMIT_TYPES.MONTHLY,
+                    unapprovedExpenseLimit: 4000,
+                },
+            });
+
+            // When the limit types this card can show are resolved
+            const limitTypes = getVisibleExpensifyCardLimitTypes(card, policy);
+
+            // Then Single Use is omitted, because it only exists on virtual cards
+            expect(limitTypes).toEqual([CONST.EXPENSIFY_CARD.LIMIT_TYPES.SMART, CONST.EXPENSIFY_CARD.LIMIT_TYPES.MONTHLY, CONST.EXPENSIFY_CARD.LIMIT_TYPES.FIXED]);
+        });
+
+        it('hides Fixed when a monthly card has already spent its full unapproved limit', () => {
+            // Given a monthly card that has already spent its full unapproved limit
+            const card = createMock<Card>({
+                totalSpend: -5000,
+                nameValuePairs: {
+                    isVirtual: false,
+                    limitType: CONST.EXPENSIFY_CARD.LIMIT_TYPES.MONTHLY,
+                    unapprovedExpenseLimit: 4000,
+                },
+            });
+
+            // When the limit types this card can show are resolved
+            const limitTypes = getVisibleExpensifyCardLimitTypes(card, policy);
+
+            // Then Fixed is hidden, so the card cannot be switched onto a type that would decline new spend
+            expect(limitTypes).toEqual([CONST.EXPENSIFY_CARD.LIMIT_TYPES.SMART, CONST.EXPENSIFY_CARD.LIMIT_TYPES.MONTHLY]);
+        });
+
+        it('offers Single Use on a virtual card', () => {
+            // Given a virtual card that has already spent its full unapproved limit
+            const card = createMock<Card>({
+                totalSpend: -5000,
+                nameValuePairs: {
+                    isVirtual: true,
+                    limitType: CONST.EXPENSIFY_CARD.LIMIT_TYPES.MONTHLY,
+                    unapprovedExpenseLimit: 4000,
+                },
+            });
+
+            // When the limit types this card can show are resolved
+            const limitTypes = getVisibleExpensifyCardLimitTypes(card, policy);
+
+            // Then Single Use is offered and Fixed stays hidden
+            expect(limitTypes).toEqual([CONST.EXPENSIFY_CARD.LIMIT_TYPES.SMART, CONST.EXPENSIFY_CARD.LIMIT_TYPES.MONTHLY, CONST.EXPENSIFY_CARD.LIMIT_TYPES.SINGLE_USE]);
+        });
+    });
+
+    describe('shouldConfirmExpensifyCardLimitTypeChange', () => {
+        const overLimitCard = createMock<Card>({
+            unapprovedSpend: -5000,
+            nameValuePairs: {
+                limitType: CONST.EXPENSIFY_CARD.LIMIT_TYPES.MONTHLY,
+                unapprovedExpenseLimit: 4000,
+            },
+        });
+
+        it('confirms switching from Monthly to Smart when unapproved spend is over the limit', () => {
+            expect(shouldConfirmExpensifyCardLimitTypeChange(overLimitCard, CONST.EXPENSIFY_CARD.LIMIT_TYPES.SMART)).toBe(true);
+        });
+
+        it('does not confirm switching from Monthly to Fixed', () => {
+            expect(shouldConfirmExpensifyCardLimitTypeChange(overLimitCard, CONST.EXPENSIFY_CARD.LIMIT_TYPES.FIXED)).toBe(false);
+        });
+
+        it('does not confirm when unapproved spend is under the limit', () => {
+            const card = createMock<Card>({
+                unapprovedSpend: -2000,
+                nameValuePairs: {
+                    limitType: CONST.EXPENSIFY_CARD.LIMIT_TYPES.MONTHLY,
+                    unapprovedExpenseLimit: 4000,
+                },
+            });
+
+            expect(shouldConfirmExpensifyCardLimitTypeChange(card, CONST.EXPENSIFY_CARD.LIMIT_TYPES.SMART)).toBe(false);
+        });
+
+        it('uses the fallback limit type when the card has no limitType', () => {
+            const card = createMock<Card>({
+                unapprovedSpend: -5000,
+                nameValuePairs: {
+                    unapprovedExpenseLimit: 4000,
+                },
+            });
+
+            expect(shouldConfirmExpensifyCardLimitTypeChange(card, CONST.EXPENSIFY_CARD.LIMIT_TYPES.SMART)).toBe(false);
+            expect(shouldConfirmExpensifyCardLimitTypeChange(card, CONST.EXPENSIFY_CARD.LIMIT_TYPES.SMART, CONST.EXPENSIFY_CARD.LIMIT_TYPES.MONTHLY)).toBe(true);
+        });
+    });
+
+    describe('getExpensifyCardLimitTypeChangeWarningKey', () => {
+        it('warns about Smart Limit when the current type is Monthly or Fixed', () => {
+            expect(getExpensifyCardLimitTypeChangeWarningKey(CONST.EXPENSIFY_CARD.LIMIT_TYPES.MONTHLY)).toBe('workspace.expensifyCard.changeCardSmartLimitTypeWarning');
+            expect(getExpensifyCardLimitTypeChangeWarningKey(CONST.EXPENSIFY_CARD.LIMIT_TYPES.FIXED)).toBe('workspace.expensifyCard.changeCardSmartLimitTypeWarning');
+        });
+
+        it('warns about Monthly when the current type is Smart', () => {
+            expect(getExpensifyCardLimitTypeChangeWarningKey(CONST.EXPENSIFY_CARD.LIMIT_TYPES.SMART)).toBe('workspace.expensifyCard.changeCardMonthlyLimitTypeWarning');
+        });
+    });
+
+    describe('getExpensifyCardNewAvailableSpend', () => {
+        it('subtracts current spend from the new limit', () => {
+            const card = createMock<Card>({
+                availableSpend: 4000,
+                nameValuePairs: {
+                    unapprovedExpenseLimit: 10000,
+                },
+            });
+
+            expect(getExpensifyCardNewAvailableSpend(card, 5000)).toBe(-1000);
+            expect(getExpensifyCardNewAvailableSpend(card, 20000)).toBe(14000);
+        });
+    });
+
+    describe('getExpensifyCardLimitChangeWarningKey', () => {
+        it('returns the warning for the current limit type', () => {
+            expect(getExpensifyCardLimitChangeWarningKey(CONST.EXPENSIFY_CARD.LIMIT_TYPES.SMART)).toBe('workspace.expensifyCard.smartLimitWarning');
+            expect(getExpensifyCardLimitChangeWarningKey(CONST.EXPENSIFY_CARD.LIMIT_TYPES.MONTHLY)).toBe('workspace.expensifyCard.monthlyLimitWarning');
+            expect(getExpensifyCardLimitChangeWarningKey(CONST.EXPENSIFY_CARD.LIMIT_TYPES.FIXED)).toBe('workspace.expensifyCard.fixedLimitWarning');
+            expect(getExpensifyCardLimitChangeWarningKey(undefined)).toBe('workspace.expensifyCard.fixedLimitWarning');
+        });
+    });
+
+    describe('getCardNameError', () => {
+        it('rejects empty, whitespace-only, and invisible-only names', () => {
+            expect(getCardNameError('')).toBe(CONST.INPUT_VALIDATION_ERRORS.REQUIRED);
+            expect(getCardNameError('   ')).toBe(CONST.INPUT_VALIDATION_ERRORS.REQUIRED);
+            expect(getCardNameError('\u200B')).toBe(CONST.INPUT_VALIDATION_ERRORS.REQUIRED);
+        });
+
+        it('flags an HTML-like name the Name page already rejects', () => {
+            // Given a card the admin is renaming from the table
+            // When the new name is an HTML-like token such as </>
+            // Then the name is invalid, because the Name page blocks it and the table must not save it
+            expect(getCardNameError('</>')).toBe(CONST.INPUT_VALIDATION_ERRORS.INVALID);
+        });
+
+        it('allows a whitelisted angle-bracket token', () => {
+            // Given a card the admin is renaming
+            // When the new name is a harmless token the Name page already allows, such as <>
+            // Then the name is valid, so the table and the Name page stay in agreement
+            expect(getCardNameError('<>')).toBeUndefined();
+        });
+
+        it('measures length after sanitizing so padding does not count', () => {
+            const paddedName = `${'a'.repeat(CONST.STANDARD_LENGTH_LIMIT)}   `;
+
+            expect(getCardNameError(paddedName)).toBeUndefined();
+            expect(getCardNameError('a'.repeat(CONST.STANDARD_LENGTH_LIMIT + 1))).toBe(CONST.INPUT_VALIDATION_ERRORS.TOO_LONG);
+        });
+    });
+
+    describe('getExpensifyCardLimitError', () => {
+        it('rejects empty, non-numeric, fractional, and oversized limits', () => {
+            expect(getExpensifyCardLimitError('')).toBe(CONST.INPUT_VALIDATION_ERRORS.REQUIRED);
+            expect(getExpensifyCardLimitError('abc')).toBe(CONST.INPUT_VALIDATION_ERRORS.INVALID);
+            expect(getExpensifyCardLimitError('10.5')).toBe(CONST.INPUT_VALIDATION_ERRORS.NOT_INTEGER);
+            expect(getExpensifyCardLimitError(String(CONST.EXPENSIFY_CARD.LIMIT_VALUE + 1))).toBe(CONST.INPUT_VALIDATION_ERRORS.TOO_HIGH);
+        });
+
+        it('accepts integer amounts at or below the max', () => {
+            expect(getExpensifyCardLimitError('0')).toBeUndefined();
+            expect(getExpensifyCardLimitError('1000')).toBeUndefined();
+            expect(getExpensifyCardLimitError(String(CONST.EXPENSIFY_CARD.LIMIT_VALUE))).toBeUndefined();
         });
     });
 
@@ -3181,6 +3645,14 @@ describe('CardUtils', () => {
             expect(getDisplayableThirdPartyCards(cardList, emptyCardFeedErrors)).toEqual([]);
         });
 
+        // The wallet reports a 434 card as Inactive, so counting it as spendable here would contradict that.
+        it('excludes a card reporting an actionable scrape status the broken check ignores', () => {
+            const cardList = createMock<CardList>({
+                51: makeCompanyCard({cardID: 51, lastScrapeResult: 434}),
+            });
+            expect(getDisplayableThirdPartyCards(cardList, emptyCardFeedErrors)).toEqual([]);
+        });
+
         it('excludes a company card listed in cardFeedErrors.cardsWithBrokenFeedConnection', () => {
             const card = makeCompanyCard({cardID: 60});
             const cardList = createMock<CardList>({60: card});
@@ -3382,7 +3854,7 @@ describe('CardUtils', () => {
 
     describe('getCompanyCardDescription', () => {
         const mockTranslate: LocalizedTranslate = (key, ...parameters) => {
-            if (key === 'cardTransactions.travelInvoicing' && parameters.length === 0) {
+            if (key === 'cardTransactions.travelBilling' && parameters.length === 0) {
                 return 'Travel invoicing';
             }
             return key;
@@ -4050,32 +4522,38 @@ describe('CardUtils', () => {
 
     describe('getBrokenConnectionUrlToFixPersonalCard', () => {
         const environmentURL = 'https://dev.new.expensify.com';
+        const buildDynamicRoute = (suffix: string) => `r/123/${suffix}` as Route;
 
         it('Should return undefined when cards is undefined', () => {
             const cards = undefined;
             // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- This test deliberately exercises the runtime guard for a missing required cards argument.
-            const result = getBrokenConnectionUrlToFixPersonalCard(cards as unknown as Parameters<typeof getBrokenConnectionUrlToFixPersonalCard>[0], environmentURL);
+            const result = getBrokenConnectionUrlToFixPersonalCard(cards as unknown as Parameters<typeof getBrokenConnectionUrlToFixPersonalCard>[0], environmentURL, buildDynamicRoute);
             expect(result).toBeUndefined();
         });
 
         it('Should return undefined when cards is null', () => {
             const cards = null;
             // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- This test deliberately exercises the runtime guard for a null required cards argument.
-            const result = getBrokenConnectionUrlToFixPersonalCard(cards as unknown as Parameters<typeof getBrokenConnectionUrlToFixPersonalCard>[0], environmentURL);
+            const result = getBrokenConnectionUrlToFixPersonalCard(cards as unknown as Parameters<typeof getBrokenConnectionUrlToFixPersonalCard>[0], environmentURL, buildDynamicRoute);
             expect(result).toBeUndefined();
         });
 
         it('Should return wallet URL when cards is empty object', () => {
-            const result = getBrokenConnectionUrlToFixPersonalCard({}, environmentURL);
+            const result = getBrokenConnectionUrlToFixPersonalCard({}, environmentURL, buildDynamicRoute);
             expect(result).toBe(`${environmentURL}/settings/wallet`);
         });
 
-        it('Should return personal card details URL when there is exactly one card', () => {
+        it('Should return personal card details URL over the current page when there is exactly one card', () => {
+            // Given one broken card shown on report 123
             const cards: Record<string, Card> = {
                 '1': createMock<Card>({cardID: 12345}),
             };
-            const result = getBrokenConnectionUrlToFixPersonalCard(cards, environmentURL);
-            expect(result).toBe(`${environmentURL}/settings/wallet/personal-card/12345`);
+
+            // When the fix link is built
+            const result = getBrokenConnectionUrlToFixPersonalCard(cards, environmentURL, buildDynamicRoute);
+
+            // Then it opens the card details over the report, so the report stays behind it after a reload
+            expect(result).toBe(`${environmentURL}/r/123/personal-card/12345`);
         });
 
         it('Should return wallet URL when there are multiple cards', () => {
@@ -4083,7 +4561,7 @@ describe('CardUtils', () => {
                 '1': createMock<Card>({cardID: 111}),
                 '2': createMock<Card>({cardID: 222}),
             };
-            const result = getBrokenConnectionUrlToFixPersonalCard(cards, environmentURL);
+            const result = getBrokenConnectionUrlToFixPersonalCard(cards, environmentURL, buildDynamicRoute);
             expect(result).toBe(`${environmentURL}/settings/wallet`);
         });
 
@@ -4091,8 +4569,8 @@ describe('CardUtils', () => {
             const cards: Record<string, Card> = {
                 cardKey: createMock<Card>({cardID: 99999}),
             };
-            const result = getBrokenConnectionUrlToFixPersonalCard(cards, environmentURL);
-            expect(result).toBe(`${environmentURL}/settings/wallet/personal-card/99999`);
+            const result = getBrokenConnectionUrlToFixPersonalCard(cards, environmentURL, buildDynamicRoute);
+            expect(result).toBe(`${environmentURL}/r/123/personal-card/99999`);
         });
     });
 
@@ -4437,6 +4915,42 @@ describe('CardUtils', () => {
         });
     });
 
+    describe('hasCardConnectionIssue', () => {
+        it('returns true for a scrape status that is not ignored', () => {
+            const card: Card = {...createRandomCard(1), lastScrapeResult: 403, errors: undefined};
+            expect(hasCardConnectionIssue(card)).toBe(true);
+        });
+
+        // 434 is an ignored status, so isCardConnectionBroken is false for it even though the bank changed the account
+        // number and the user has to act.
+        it('returns true for an actionable ignored scrape status', () => {
+            const card: Card = {...createRandomCard(1), lastScrapeResult: 434, errors: {connectionError: 'The account number appears to have changed at the bank.'}};
+            expect(isCardConnectionBroken(card)).toBe(false);
+            expect(hasCardConnectionIssue(card)).toBe(true);
+        });
+
+        // Dismissing the row error clears card.errors, so keying off it would flip a still-broken card to Active.
+        it('stays true for an actionable ignored scrape status after its errors are dismissed', () => {
+            const card: Card = {...createRandomCard(1), lastScrapeResult: 434, errors: undefined};
+            expect(hasCardConnectionIssue(card)).toBe(true);
+        });
+
+        it('returns false for an ignored scrape status that needs no action', () => {
+            const card: Card = {...createRandomCard(1), lastScrapeResult: 530, errors: {someError: 'Transient server error'}};
+            expect(hasCardConnectionIssue(card)).toBe(false);
+        });
+
+        it('returns false for a successful scrape', () => {
+            const card: Card = {...createRandomCard(1), lastScrapeResult: 200, errors: undefined};
+            expect(hasCardConnectionIssue(card)).toBe(false);
+        });
+
+        it('returns false while a scrape is pending', () => {
+            const card: Card = {...createRandomCard(1), lastScrapeResult: 403, pendingFields: {lastScrape: 'update'}, errors: {connectionError: 'Broken'}};
+            expect(hasCardConnectionIssue(card)).toBe(false);
+        });
+    });
+
     describe('isLastScrapePastDismissThreshold', () => {
         afterEach(() => {
             jest.restoreAllMocks();
@@ -4645,6 +5159,72 @@ describe('getEligibleBankAccountsForUkEuCard', () => {
     });
 });
 
+describe('getExpensifyCardEnrollmentRoute', () => {
+    const policyID = 'policy123';
+    const addBankAccountRoute = ROUTES.BANK_ACCOUNT_WITH_STEP_TO_OPEN.getRoute({policyID, backTo: ROUTES.WORKSPACE_EXPENSIFY_CARD.getRoute(policyID)});
+    const eligibleBankAccounts: BankAccountList = {
+        '1': {
+            accountData: {type: CONST.BANK_ACCOUNT.TYPE.BUSINESS, allowDebit: true, state: CONST.BANK_ACCOUNT.STATE.OPEN},
+            bankCurrency: CONST.CURRENCY.USD,
+            bankCountry: 'US',
+        },
+    };
+
+    it('returns the add bank account route when no eligible account exists', () => {
+        expect(
+            getExpensifyCardEnrollmentRoute({
+                policyID,
+                currencyCode: CONST.CURRENCY.USD,
+                isUkEuCurrencySupported: false,
+                bankAccountsList: {},
+                supportedCountriesByCurrency: undefined,
+                achData: undefined,
+            }),
+        ).toBe(addBankAccountRoute);
+    });
+
+    it('returns the bank account selector route when an eligible account exists', () => {
+        expect(
+            getExpensifyCardEnrollmentRoute({
+                policyID,
+                currencyCode: CONST.CURRENCY.USD,
+                isUkEuCurrencySupported: false,
+                bankAccountsList: eligibleBankAccounts,
+                supportedCountriesByCurrency: undefined,
+                achData: undefined,
+            }),
+        ).toBe(ROUTES.WORKSPACE_EXPENSIFY_CARD_BANK_ACCOUNT.getRoute(policyID));
+    });
+
+    it('returns the add bank account route when setup is in progress', () => {
+        const achData = createMock<ACHDataReimbursementAccount>({bankAccountID: 1, state: CONST.BANK_ACCOUNT.STATE.SETUP, policyID});
+        expect(
+            getExpensifyCardEnrollmentRoute({
+                policyID,
+                currencyCode: CONST.CURRENCY.USD,
+                isUkEuCurrencySupported: false,
+                bankAccountsList: eligibleBankAccounts,
+                supportedCountriesByCurrency: undefined,
+                achData,
+            }),
+        ).toBe(addBankAccountRoute);
+    });
+
+    it('returns the bank account selector route when another workspace has setup in progress', () => {
+        const achData = createMock<ACHDataReimbursementAccount>({bankAccountID: 1, state: CONST.BANK_ACCOUNT.STATE.SETUP, policyID: 'anotherPolicy'});
+        expect(
+            getExpensifyCardEnrollmentRoute({
+                policyID,
+                currencyCode: CONST.CURRENCY.USD,
+                isUkEuCurrencySupported: false,
+                bankAccountsList: eligibleBankAccounts,
+                supportedCountriesByCurrency: undefined,
+                achData,
+            }),
+        ).toBe(ROUTES.WORKSPACE_EXPENSIFY_CARD_BANK_ACCOUNT.getRoute(policyID));
+    });
+});
+
 describe('getConnectionBankAccountsForReconciliation', () => {
     it('returns empty array when connections is undefined', () => {
         expect(getConnectionBankAccountsForReconciliation(undefined, CONST.POLICY.CONNECTIONS.NAME.QBO)).toEqual([]);
@@ -4844,6 +5424,8 @@ describe('getCardConnectionStatusDisplay', () => {
         isCardBroken: false,
         shouldShowRBR: false,
         isCardInactive: false,
+        isCardPending: false,
+        isExpensifyCard: false,
         isPersonalCard: false,
         isAdminForCardPolicy: false,
         policyID: undefined,
@@ -4898,6 +5480,56 @@ describe('getCardConnectionStatusDisplay', () => {
             shouldUsePersonalCardFix: false,
             shouldUseCompanyCardsLink: false,
             shouldUseReauthMessage: false,
+        });
+    });
+
+    // The status is still reported so the row renders like every other one, but with no message to fix a connection
+    // the card does not have.
+    it('reports a neutral inactive status with no message for an inactive Expensify Card', () => {
+        expect(getCardConnectionStatusDisplay({...defaultParams, isCardInactive: true, isExpensifyCard: true, isAdminForCardPolicy: true, policyID: 'ABC123'})).toEqual({
+            statusKey: 'walletPage.cardStatus.inactive',
+            statusTone: 'default',
+        });
+    });
+
+    // A feed or workspace error still shows its own dot on the row, but the card has no bank feed, so a connection
+    // message is never the right copy for it.
+    it('reports a neutral inactive status for an inactive Expensify Card whose feed reports an error', () => {
+        expect(getCardConnectionStatusDisplay({...defaultParams, isCardInactive: true, isExpensifyCard: true, shouldShowRBR: true, policyID: 'ABC123'})).toEqual({
+            statusKey: 'walletPage.cardStatus.inactive',
+            statusTone: 'default',
+        });
+    });
+
+    // A workspace error turns `shouldShowRBR` on for the Expensify Card feed key too, so an active card would
+    // otherwise read as Inactive with a connection to fix.
+    it('keeps an active Expensify Card active when its feed reports an error', () => {
+        expect(getCardConnectionStatusDisplay({...defaultParams, isExpensifyCard: true, shouldShowRBR: true, isAdminForCardPolicy: true, policyID: 'ABC123'})).toEqual({
+            statusKey: 'walletPage.cardStatus.active',
+            statusTone: 'success',
+        });
+    });
+
+    // A card waiting to be issued or activated is not spendable yet, so it reads neither Active nor Inactive.
+    it('reports a pending status for an Expensify Card waiting to be issued or activated', () => {
+        expect(getCardConnectionStatusDisplay({...defaultParams, isExpensifyCard: true, isCardPending: true})).toEqual({
+            statusKey: 'walletPage.cardStatus.pending',
+            statusTone: 'danger',
+        });
+    });
+
+    // Suspended outranks pending, so a card the back end turned off never reads as merely waiting.
+    it('keeps an inactive Expensify Card inactive even while it is pending', () => {
+        expect(getCardConnectionStatusDisplay({...defaultParams, isExpensifyCard: true, isCardPending: true, isCardInactive: true})).toEqual({
+            statusKey: 'walletPage.cardStatus.inactive',
+            statusTone: 'default',
+        });
+    });
+
+    it('leaves a non-pending Expensify Card active', () => {
+        expect(getCardConnectionStatusDisplay({...defaultParams, isExpensifyCard: true})).toEqual({
+            statusKey: 'walletPage.cardStatus.active',
+            statusTone: 'success',
         });
     });
 
@@ -5024,6 +5656,142 @@ describe('getDomainByFundID', () => {
     });
 });
 
+describe('isActiveExpensifyCard', () => {
+    it('is true for an Expensify Card in an active state', () => {
+        expect(isActiveExpensifyCard(createRandomExpensifyCard(1, {state: CONST.EXPENSIFY_CARD.STATE.OPEN}))).toBe(true);
+    });
+
+    it('is false for an Expensify Card that is no longer active', () => {
+        expect(isActiveExpensifyCard(createRandomExpensifyCard(1, {state: CONST.EXPENSIFY_CARD.STATE.CLOSED}))).toBe(false);
+    });
+
+    it('is false for a company card, which never has an Expensify Card wallet prompt', () => {
+        expect(isActiveExpensifyCard(createRandomCompanyCard(1))).toBe(false);
+    });
+});
+
+describe('isCardPendingDigitalWalletApproval', () => {
+    it('is true when the card has a wallet addition awaiting approval', () => {
+        const card: Card = {
+            ...createRandomExpensifyCard(1, {state: CONST.EXPENSIFY_CARD.STATE.OPEN}),
+            nameValuePairs: createMock<Card['nameValuePairs']>({
+                pendingDigitalWalletApproval: {walletProvider: CONST.EXPENSIFY_CARD.WALLET_PROVIDER.APPLE_PAY, cardLastFourDigits: '1234'},
+            }),
+        };
+        expect(isCardPendingDigitalWalletApproval(card)).toBe(true);
+    });
+
+    it('is false when the card has no wallet addition awaiting approval', () => {
+        expect(isCardPendingDigitalWalletApproval(createRandomExpensifyCard(1, {state: CONST.EXPENSIFY_CARD.STATE.OPEN}))).toBe(false);
+    });
+});
+
+describe('isExpensifyCardPending', () => {
+    it('is true for a card waiting to be issued', () => {
+        expect(isExpensifyCardPending(createRandomExpensifyCard(1, {state: CONST.EXPENSIFY_CARD.STATE.STATE_NOT_ISSUED}))).toBe(true);
+    });
+
+    it('is true for a card waiting to be activated', () => {
+        expect(isExpensifyCardPending(createRandomExpensifyCard(1, {state: CONST.EXPENSIFY_CARD.STATE.NOT_ACTIVATED}))).toBe(true);
+    });
+
+    // Those two states describe a physical card on its way to the cardholder. A virtual card is spendable as soon as
+    // it is assigned, so reading it as pending would tell the cardholder to wait for something that never arrives.
+    it('is false for a virtual card in either of those states', () => {
+        const card: Card = {
+            ...createRandomExpensifyCard(1, {state: CONST.EXPENSIFY_CARD.STATE.NOT_ACTIVATED}),
+            nameValuePairs: createMock<Card['nameValuePairs']>({isVirtual: true}),
+        };
+        expect(isExpensifyCardPending(card)).toBe(false);
+    });
+
+    // A company card's states mean something else entirely, so the Expensify Card states must not be read off one.
+    it('is false for a company card in one of those states', () => {
+        const companyCard: Card = {...createRandomCompanyCard(1), state: CONST.EXPENSIFY_CARD.STATE.NOT_ACTIVATED};
+
+        expect(isExpensifyCardPending(companyCard)).toBe(false);
+    });
+
+    it('is false for a card that has been issued and activated', () => {
+        expect(isExpensifyCardPending(createRandomExpensifyCard(1, {state: CONST.EXPENSIFY_CARD.STATE.OPEN}))).toBe(false);
+    });
+
+    it('is false when there is no card', () => {
+        expect(isExpensifyCardPending(undefined)).toBe(false);
+    });
+});
+
+describe('hasActiveExpensifyCard', () => {
+    it('is true when the user holds an active Expensify Card', () => {
+        const cardList: CardList = {'1': createRandomExpensifyCard(1, {state: CONST.EXPENSIFY_CARD.STATE.OPEN})};
+        expect(hasActiveExpensifyCard(cardList)).toBe(true);
+    });
+
+    it('is false when the user only holds company cards', () => {
+        const cardList: CardList = {'1': createRandomCompanyCard(1)};
+        expect(hasActiveExpensifyCard(cardList)).toBe(false);
+    });
+
+    it('is false when there is no card list', () => {
+        expect(hasActiveExpensifyCard(undefined)).toBe(false);
+    });
+});
+
+describe('hasCardPendingDigitalWalletApproval', () => {
+    it('is true when any Expensify Card has a wallet addition awaiting approval', () => {
+        const cardList: CardList = {
+            '1': createRandomExpensifyCard(1, {state: CONST.EXPENSIFY_CARD.STATE.OPEN}),
+            '2': {
+                ...createRandomExpensifyCard(2, {state: CONST.EXPENSIFY_CARD.STATE.OPEN}),
+                nameValuePairs: createMock<Card['nameValuePairs']>({
+                    pendingDigitalWalletApproval: {walletProvider: CONST.EXPENSIFY_CARD.WALLET_PROVIDER.ANDROID_PAY, cardLastFourDigits: '1234'},
+                }),
+            },
+        };
+        expect(hasCardPendingDigitalWalletApproval(cardList)).toBe(true);
+    });
+
+    it('is false when the pending approval sits on a card that is no longer active', () => {
+        const cardList: CardList = {
+            '1': {
+                ...createRandomExpensifyCard(1, {state: CONST.EXPENSIFY_CARD.STATE.CLOSED}),
+                nameValuePairs: createMock<Card['nameValuePairs']>({
+                    pendingDigitalWalletApproval: {walletProvider: CONST.EXPENSIFY_CARD.WALLET_PROVIDER.APPLE_PAY, cardLastFourDigits: '1234'},
+                }),
+            },
+        };
+        expect(hasCardPendingDigitalWalletApproval(cardList)).toBe(false);
+    });
+
+    it('is false when no card has a wallet addition awaiting approval', () => {
+        const cardList: CardList = {'1': createRandomExpensifyCard(1, {state: CONST.EXPENSIFY_CARD.STATE.OPEN})};
+        expect(hasCardPendingDigitalWalletApproval(cardList)).toBe(false);
+    });
+});
+
+describe('toMonthlySettlementDate', () => {
+    it('reads the value as the day of the month, not as milliseconds since the epoch', () => {
+        expect(toMonthlySettlementDate(10)?.getDate()).toBe(10);
+    });
+
+    it('resolves every day of the month to its own day', () => {
+        const days = Array.from({length: 31}, (value, index) => index + 1);
+        expect(days.map((day) => toMonthlySettlementDate(day)?.getDate())).toEqual(days);
+    });
+
+    it('returns undefined when the workspace has no settlement date', () => {
+        expect(toMonthlySettlementDate(undefined)).toBeUndefined();
+    });
+
+    it('returns undefined for a value that cannot be a day of the month', () => {
+        expect(toMonthlySettlementDate(0)).toBeUndefined();
+        expect(toMonthlySettlementDate(32)).toBeUndefined();
+        expect(toMonthlySettlementDate(10.5)).toBeUndefined();
+        expect(toMonthlySettlementDate(1706353253)).toBeUndefined();
+        expect(toMonthlySettlementDate(NaN)).toBeUndefined();
+    });
+});
+
 describe('getWalletProviderNameKey', () => {
     it('maps APPLE_PAY to the Apple Wallet key', () => {
         expect(getWalletProviderNameKey(CONST.EXPENSIFY_CARD.WALLET_PROVIDER.APPLE_PAY)).toBe('appleWallet');
@@ -5035,5 +5803,86 @@ describe('getWalletProviderNameKey', () => {
 
     it('falls back to the generic key when the provider is missing, which happens when the card provider reports UNKNOWN', () => {
         expect(getWalletProviderNameKey(undefined)).toBe('digitalWallet');
+    });
+
+    it('capitalizes only the generic key, since the brand names already read correctly at the start of a sentence', () => {
+        expect(getWalletProviderNameKey(undefined, true)).toBe('digitalWalletCapitalized');
+        expect(getWalletProviderNameKey(CONST.EXPENSIFY_CARD.WALLET_PROVIDER.APPLE_PAY, true)).toBe('appleWallet');
+    });
+});
+
+describe('canResolveTransactionCard', () => {
+    const cardID = 4242;
+    const visibleCards: CardList = {[cardID]: createMock<Card>({cardID})};
+
+    function buildCardTransaction(values: Partial<Transaction>): Transaction {
+        return createMock<Transaction>({managedCard: true, cardID, ...values});
+    }
+
+    it('accepts a managed card expense whose card the mover can see', () => {
+        // Given a card the mover can see, so it is their own or on a feed they administer
+        const transaction = buildCardTransaction({});
+
+        // When checking whether the backend could resolve a destination
+        const canResolve = canResolveTransactionCard(transaction, visibleCards, true);
+
+        // Then it can
+        expect(canResolve).toBe(true);
+    });
+
+    it('rejects a managed card expense on a feed the mover does not administer', () => {
+        // Given a card absent from the mover's list. This is the regression in #101767, where the card sat on the
+        // submitter's own workspace feed and only the draft report was shared
+        const transaction = buildCardTransaction({cardID: 9999});
+
+        // When checking whether the backend could resolve a destination
+        const canResolve = canResolveTransactionCard(transaction, visibleCards, true);
+
+        // Then it cannot, so "Auto report" stays hidden rather than failing the whole batch
+        expect(canResolve).toBe(false);
+    });
+
+    it('rejects an expense that is not on a managed card', () => {
+        // Given an expense with no managed card, such as a manually created one
+        const transaction = buildCardTransaction({managedCard: false});
+
+        // When checking whether the backend could resolve a destination
+        const canResolve = canResolveTransactionCard(transaction, visibleCards, true);
+
+        // Then it cannot, having no card to resolve through
+        expect(canResolve).toBe(false);
+    });
+
+    it('rejects a managed card expense that carries no card ID', () => {
+        // Given a cardID that never reached the search snapshot, leaving nothing to look up
+        const transaction = buildCardTransaction({cardID: undefined});
+
+        // When checking whether the backend could resolve a destination
+        const canResolve = canResolveTransactionCard(transaction, visibleCards, true);
+
+        // Then it cannot: an unverifiable card fails closed
+        expect(canResolve).toBe(false);
+    });
+
+    it('rejects every expense once a complete list turns out to hold no cards', () => {
+        // Given a complete list that is empty, so the mover owns no card and administers no feed
+        const transaction = buildCardTransaction({});
+
+        // When checking whether the backend could resolve a destination
+        const canResolve = canResolveTransactionCard(transaction, undefined, true);
+
+        // Then it cannot, keeping the option hidden rather than offering a move that would fail
+        expect(canResolve).toBe(false);
+    });
+
+    it('rejects a card the list has not finished loading, even one it already holds', () => {
+        // Given a list Search has not finished fetching, so it cannot vouch for any card yet
+        const transaction = buildCardTransaction({});
+
+        // When checking whether the backend could resolve a destination
+        const canResolve = canResolveTransactionCard(transaction, visibleCards, false);
+
+        // Then it cannot, since a move the backend refuses costs the whole batch
+        expect(canResolve).toBe(false);
     });
 });

@@ -1,20 +1,25 @@
+// cspell:ignore Donnerstag Januar
 import {act, fireEvent, render, screen, waitFor} from '@testing-library/react-native';
 
 import type {Emoji} from '@assets/emojis/types';
 
+import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import type Mention from '@components/MentionSuggestions/types';
 import {usePersonalDetails} from '@components/OnyxListItemProvider';
 import useAskConcierge from '@components/Search/SearchRouter/useAskConcierge';
+import {KeyboardShownRefContext} from '@components/withKeyboardState';
 
-import useKeyboardState from '@hooks/useKeyboardState';
+import useLocalize from '@hooks/useLocalize';
+import type * as UseLocalizeModule from '@hooks/useLocalize';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 
 import type * as BrowserModule from '@libs/Browser';
 import {isSafari} from '@libs/Browser';
 
-import ConciergePromptBox from '@pages/home/ForYouSection/ConciergePromptBox';
+import ConciergePromptBox, {PLACEHOLDER_SKELETON_TEST_ID} from '@pages/home/ForYouSection/ConciergePromptBox';
 
 import {close} from '@userActions/Modal';
+import type * as ReportActionsModule from '@userActions/Report';
 import {isAnonymousUser, signOutAndRedirectToSignIn} from '@userActions/Session';
 
 import CONST from '@src/CONST';
@@ -35,6 +40,8 @@ const CONCIERGE_REPORT_ID = '100';
 const LONG_PLACEHOLDER = 'homePage.conciergePrompt.inputPlaceholder';
 const SHORT_PLACEHOLDER = 'homePage.conciergePrompt.inputPlaceholderMobile';
 const ADD_ATTACHMENT = 'reportActionCompose.addAttachment';
+// `translate` resolves to the key in tests, so the greeting matches whichever time-of-day key the clock lands on.
+const GREETING = /^homePage\.conciergePrompt\.good/;
 const PLUS_BUTTON = 'accessibilityHints.openActionsMenu';
 const SEND_BUTTON = 'common.send';
 const TEAMMATE = {accountID: 2, login: 'alex@expensify.com', displayName: 'Alex Adams'};
@@ -147,17 +154,27 @@ jest.mock('@react-navigation/core', () => ({
 
 jest.mock('@hooks/useResponsiveLayout', () => jest.fn());
 
-jest.mock('@hooks/useKeyboardState', () => jest.fn());
-
 jest.mock('@libs/Browser', () => ({
     ...jest.requireActual<typeof BrowserModule>('@libs/Browser'),
     isSafari: jest.fn(() => false),
 }));
 
 jest.mock('@pages/Share/getFileSize', () => jest.fn(() => Promise.resolve(100)));
+// The real module goes through React Native's Image.getSize, whose native ImageLoader mock in jest-expo still uses the
+// old callback signature and throws, so pasted images get their dimensions from this stub instead.
+jest.mock('react-native-image-size', () => ({
+    __esModule: true,
+    default: {getSize: jest.fn(() => Promise.resolve({width: 320, height: 240}))},
+}));
 
 jest.mock('@userActions/Modal', () => ({
     close: jest.fn(),
+}));
+
+// Typing a mention searches for users on the server, and that request must not reach the network in tests.
+jest.mock('@userActions/Report', () => ({
+    ...jest.requireActual<typeof ReportActionsModule>('@userActions/Report'),
+    searchUserInServer: jest.fn(),
 }));
 
 jest.mock('@userActions/Session', () => ({
@@ -169,19 +186,24 @@ const mockUsePersonalDetails = jest.mocked(usePersonalDetails);
 const mockUseAskConcierge = jest.mocked(useAskConcierge);
 const mockUseIsFocused = jest.mocked(useIsFocused);
 const mockUseResponsiveLayout = jest.mocked(useResponsiveLayout);
-const mockUseKeyboardState = jest.mocked(useKeyboardState);
 const mockIsSafari = jest.mocked(isSafari);
 const mockClose = jest.mocked(close);
 const mockIsAnonymousUser = jest.mocked(isAnonymousUser);
 const mockSignOutAndRedirectToSignIn = jest.mocked(signOutAndRedirectToSignIn);
 
-function ConciergePromptBoxWrapper() {
+// Stands in for the ref KeyboardStateProvider keeps up to date, so tests can show or hide the keyboard without a re-render.
+const keyboardShownRef = {current: false};
+
+function ConciergePromptBoxWrapper({isCopyLoading = false}: {isCopyLoading?: boolean} = {}) {
     const [isMenuVisible, setIsMenuVisible] = useState(false);
     return (
-        <ConciergePromptBox
-            isMenuVisible={isMenuVisible}
-            setIsMenuVisible={setIsMenuVisible}
-        />
+        <KeyboardShownRefContext.Provider value={keyboardShownRef}>
+            <ConciergePromptBox
+                isMenuVisible={isMenuVisible}
+                setIsMenuVisible={setIsMenuVisible}
+                isCopyLoading={isCopyLoading}
+            />
+        </KeyboardShownRefContext.Provider>
     );
 }
 
@@ -202,13 +224,7 @@ function setResponsiveLayout(shouldUseNarrowLayout: boolean) {
 }
 
 function setKeyboardShown(isKeyboardShown: boolean) {
-    mockUseKeyboardState.mockReturnValue({
-        isKeyboardShown,
-        isKeyboardActive: isKeyboardShown,
-        keyboardHeight: isKeyboardShown ? 300 : 0,
-        keyboardActiveHeight: isKeyboardShown ? 300 : 0,
-        isKeyboardAnimatingRef: {current: false},
-    });
+    keyboardShownRef.current = isKeyboardShown;
 }
 
 function setAskConcierge(shouldShowAskConcierge = true) {
@@ -288,6 +304,7 @@ function measureLongPlaceholder(height: number) {
 describe('ConciergePromptBox', () => {
     beforeEach(async () => {
         jest.clearAllMocks();
+        // The typing tests persist a draft, and it would otherwise be restored into the next test's input.
         await act(async () => {
             await Onyx.set(ONYXKEYS.CONCIERGE_PROMPT_DRAFT, null);
         });
@@ -303,6 +320,35 @@ describe('ConciergePromptBox', () => {
         mockIsSafari.mockReturnValue(false);
         mockIsAnonymousUser.mockReturnValue(false);
         mockUseIsFocused.mockReturnValue(true);
+    });
+
+    it('renders the Home date with German weekday and date order without a year', async () => {
+        // Given the German app preference and a fixed date in the provider's selected timezone
+        jest.useFakeTimers({doNotFake: ['setImmediate', 'nextTick']});
+        jest.setSystemTime(new Date('2026-01-22T20:00:00Z'));
+        const originalImplementation = jest.mocked(useLocalize).getMockImplementation();
+        jest.mocked(useLocalize).mockImplementation(jest.requireActual<typeof UseLocalizeModule>('@hooks/useLocalize').default);
+        await act(async () => Onyx.set(ONYXKEYS.NVP_PREFERRED_LOCALE, CONST.LOCALES.DE));
+        let rendered: ReturnType<typeof render> | undefined;
+        try {
+            // When the actual Home prompt uses the real locale provider and date formatter
+            rendered = render(
+                <LocaleContextProvider>
+                    <ConciergePromptBoxWrapper />
+                </LocaleContextProvider>,
+            );
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the heading is a German weekday/month/day phrase, not English ordering with translated words
+            expect(screen.getByText('Donnerstag, 22. Januar')).toBeOnTheScreen();
+        } finally {
+            rendered?.unmount();
+            if (originalImplementation) {
+                jest.mocked(useLocalize).mockImplementation(originalImplementation);
+            }
+            await act(async () => Onyx.set(ONYXKEYS.NVP_PREFERRED_LOCALE, null));
+            jest.useRealTimers();
+        }
     });
 
     describe('sending a message', () => {
@@ -608,13 +654,12 @@ describe('ConciergePromptBox', () => {
         });
 
         it('does not submit while the on-screen keyboard is up', () => {
-            // Given a narrow layout with the keyboard shown, where Enter inserts a newline instead
-            setResponsiveLayout(true);
-            setKeyboardShown(true);
+            // Given a wide layout, so only the keyboard decides whether Enter submits, and a typed message
             render(<ConciergePromptBoxWrapper />);
             fireEvent.changeText(getInput(), 'Where is my expense?');
 
-            // When Enter is pressed
+            // When the keyboard comes up without re-rendering the box, as KeyboardStateProvider does, and Enter is pressed
+            setKeyboardShown(true);
             pressEnter();
 
             // Then nothing is sent
@@ -810,6 +855,66 @@ describe('ConciergePromptBox', () => {
 
             // Then the short copy stays
             expect(screen.getByLabelText(SHORT_PLACEHOLDER)).toBeOnTheScreen();
+        });
+
+        it('shows no placeholder copy until the probe has measured on the wide layout', () => {
+            // Given a wide layout whose probe has not measured yet
+            render(<ConciergePromptBoxWrapper />);
+
+            // Then no copy is shown
+            expect(getInput()).toHaveProp('placeholder', '');
+
+            // When the measurement lands
+            measureLongPlaceholder(20);
+
+            // Then the settled copy appears
+            expect(getInput()).toHaveProp('placeholder', LONG_PLACEHOLDER);
+        });
+
+        it('withholds the copy without a bar when the probe has not measured and the copy is loaded', () => {
+            // Given a wide layout whose probe has not measured yet, on a loaded app
+            render(<ConciergePromptBoxWrapper />);
+
+            // Then no copy is shown and no bar stands in for it
+            expect(getInput()).toHaveProp('placeholder', '');
+            expect(screen.queryByTestId(PLACEHOLDER_SKELETON_TEST_ID)).not.toBeOnTheScreen();
+        });
+
+        it('shows the short copy immediately on the narrow layout, which never waits on the probe', () => {
+            // Given a narrow layout
+            setResponsiveLayout(true);
+
+            // When it renders without any measurement
+            render(<ConciergePromptBoxWrapper />);
+
+            // Then the short copy is shown right away
+            expect(getInput()).toHaveProp('placeholder', SHORT_PLACEHOLDER);
+        });
+    });
+
+    describe('app load', () => {
+        it('stands bars in for the date, greeting and placeholder while loading', () => {
+            // Given the app is still loading
+            render(<ConciergePromptBoxWrapper isCopyLoading />);
+
+            // Then neither the date nor the greeting is painted
+            expect(screen.queryByText(GREETING)).not.toBeOnTheScreen();
+
+            // And a bar stands in for the placeholder copy, which is withheld even once the probe has measured
+            expect(screen.getByTestId(PLACEHOLDER_SKELETON_TEST_ID)).toBeOnTheScreen();
+            measureLongPlaceholder(20);
+            expect(getInput()).toHaveProp('placeholder', '');
+        });
+
+        it('paints the greeting and placeholder once loaded', () => {
+            // Given the app has loaded
+            render(<ConciergePromptBoxWrapper />);
+            measureLongPlaceholder(20);
+
+            // Then the greeting and the settled placeholder are shown, with no bar left over
+            expect(screen.getByText(GREETING)).toBeOnTheScreen();
+            expect(getInput()).toHaveProp('placeholder', LONG_PLACEHOLDER);
+            expect(screen.queryByTestId(PLACEHOLDER_SKELETON_TEST_ID)).not.toBeOnTheScreen();
         });
     });
 });

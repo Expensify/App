@@ -14,10 +14,11 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
-import {getTagListByOrderWeight, hasAccountingConnections} from '@libs/PolicyUtils';
+import {findPolicyTagEntryByParentFilter, getTagListByOrderWeight, hasAccountingConnections} from '@libs/PolicyUtils';
 
 import type {SettingsNavigatorParamList} from '@navigation/types';
 
+import NotFoundPage from '@pages/ErrorPage/NotFoundPage';
 import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
 
 import {setPolicyTagGLCode} from '@userActions/Policy/Tag';
@@ -28,7 +29,7 @@ import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 import INPUT_IDS from '@src/types/form/WorkspaceTagForm';
 
-import React, {useCallback} from 'react';
+import React from 'react';
 
 type DynamicEditTagGLCodePageProps =
     | PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.DYNAMIC_TAG_GL_CODE>
@@ -43,40 +44,47 @@ function DynamicTagGLCodePage({route}: DynamicEditTagGLCodePageProps) {
     const [policyTags] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${policyID}`);
 
     const tagName = route.params.tagName;
+    const parentTagsFilter = route.params.parentTagsFilter;
     const orderWeight = Number(route.params.orderWeight);
     const {tags} = getTagListByOrderWeight(policyTags, orderWeight);
-    const glCode = tags?.[route.params.tagName]?.['GL Code'];
+    const currentPolicyTagEntry = findPolicyTagEntryByParentFilter(tags, tagName, parentTagsFilter);
+    const glCode = currentPolicyTagEntry?.tag?.['GL Code'];
     const isQuickSettingsFlow = route.name === SCREENS.SETTINGS_TAGS.DYNAMIC_SETTINGS_TAG_GL_CODE;
     const backPath = useDynamicBackPath(isQuickSettingsFlow ? DYNAMIC_ROUTES.SETTINGS_TAG_GL_CODE.path : DYNAMIC_ROUTES.WORKSPACE_TAG_GL_CODE.path);
 
-    const goBack = useCallback(() => {
-        Navigation.goBack(backPath);
-    }, [backPath]);
+    const goBack = () => {
+        Navigation.goBack(isQuickSettingsFlow ? backPath : undefined);
+    };
 
-    const validate = useCallback(
-        (values: FormOnyxValues<typeof ONYXKEYS.FORMS.WORKSPACE_TAG_FORM>) => {
-            const errors: FormInputErrors<typeof ONYXKEYS.FORMS.WORKSPACE_TAG_FORM> = {};
-            const tagGLCode = values.glCode.trim();
+    const validate = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.WORKSPACE_TAG_FORM>) => {
+        const errors: FormInputErrors<typeof ONYXKEYS.FORMS.WORKSPACE_TAG_FORM> = {};
+        const tagGLCode = values.glCode.trim();
 
-            if (tagGLCode.length > CONST.MAX_LENGTH_256) {
-                errors.glCode = translate('common.error.characterLimitExceedCounter', tagGLCode.length, CONST.MAX_LENGTH_256);
-            }
+        if (tagGLCode.length > CONST.MAX_LENGTH_256) {
+            errors.glCode = translate('common.error.characterLimitExceedCounter', tagGLCode.length, CONST.MAX_LENGTH_256);
+        }
 
-            return errors;
-        },
-        [translate],
-    );
+        return errors;
+    };
 
-    const editGLCode = useCallback(
-        (values: FormOnyxValues<typeof ONYXKEYS.FORMS.WORKSPACE_TAG_FORM>) => {
-            const newGLCode = values.glCode.trim();
-            if (newGLCode !== glCode) {
-                setPolicyTagGLCode({policyID, tagName, tagListIndex: orderWeight, glCode: newGLCode, policyTags});
-            }
-            goBack();
-        },
-        [glCode, goBack, policyID, tagName, orderWeight, policyTags],
-    );
+    const editGLCode = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.WORKSPACE_TAG_FORM>) => {
+        const newGLCode = values.glCode.trim();
+        if (newGLCode !== glCode) {
+            setPolicyTagGLCode({
+                policyID,
+                tagName,
+                tagListIndex: orderWeight,
+                glCode: newGLCode,
+                policyTags,
+                parentTagsFilter,
+            });
+        }
+        goBack();
+    };
+
+    if (!currentPolicyTagEntry) {
+        return <NotFoundPage />;
+    }
 
     return (
         <AccessOrNotFoundWrapper
@@ -95,26 +103,28 @@ function DynamicTagGLCodePage({route}: DynamicEditTagGLCodePageProps) {
                     title={translate('workspace.tags.glCode')}
                     onBackButtonPress={goBack}
                 />
-                <FormProvider
-                    formID={ONYXKEYS.FORMS.WORKSPACE_TAG_FORM}
-                    validate={validate}
-                    onSubmit={editGLCode}
-                    submitButtonText={translate('common.save')}
-                    style={[styles.mh5, styles.flex1]}
-                    enabledWhenOffline
-                    shouldHideFixErrorsAlert
-                    addBottomSafeAreaPadding
-                >
-                    <InputWrapper
-                        ref={inputCallbackRef}
-                        InputComponent={TextInput}
-                        defaultValue={glCode}
-                        label={translate('workspace.tags.glCode')}
-                        accessibilityLabel={translate('workspace.tags.glCode')}
-                        inputID={INPUT_IDS.TAG_GL_CODE}
-                        role={CONST.ROLE.PRESENTATION}
-                    />
-                </FormProvider>
+                {!!currentPolicyTagEntry && (
+                    <FormProvider
+                        formID={ONYXKEYS.FORMS.WORKSPACE_TAG_FORM}
+                        validate={validate}
+                        onSubmit={editGLCode}
+                        submitButtonText={translate('common.save')}
+                        style={[styles.mh5, styles.flex1]}
+                        enabledWhenOffline
+                        shouldHideFixErrorsAlert
+                        addBottomSafeAreaPadding
+                    >
+                        <InputWrapper
+                            ref={inputCallbackRef}
+                            InputComponent={TextInput}
+                            defaultValue={glCode}
+                            label={translate('workspace.tags.glCode')}
+                            accessibilityLabel={translate('workspace.tags.glCode')}
+                            inputID={INPUT_IDS.TAG_GL_CODE}
+                            role={CONST.ROLE.PRESENTATION}
+                        />
+                    </FormProvider>
+                )}
             </ScreenWrapper>
         </AccessOrNotFoundWrapper>
     );

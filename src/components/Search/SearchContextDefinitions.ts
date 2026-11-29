@@ -1,4 +1,5 @@
-import type {SearchKey, SearchTypeMenuItem} from '@libs/SearchUIUtils';
+import type {SearchKey} from '@libs/SearchKeyUtils';
+import type {SearchTypeMenuItem} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
 
@@ -13,6 +14,7 @@ import type {
     SearchRowSelectionActionsValue,
     SearchSelectionActionsValue,
     SearchSelectionContextValue,
+    SearchShiftRangeGroupsActions,
 } from './types';
 
 // This file holds the bare React.createContext() calls so they can be imported by `@hooks/useOnyx`
@@ -32,8 +34,7 @@ const defaultSearchQueryContext: SearchQueryContextValue = {
 
 const defaultSearchQueryActions: SearchQueryActionsValue = {
     setShouldResetSearchQuery: () => {},
-    setCurrentSearchKey: () => {},
-    resetSearchKey: () => {},
+    getSearchKeyForQuery: () => undefined,
 };
 
 const EMPTY_TRANSACTIONS_BY_REPORT_ID: SearchResultsContextValue['currentSearchTransactionsByReportID'] = new Map();
@@ -42,6 +43,7 @@ const defaultSearchResultsContext: SearchResultsContextValue = {
     currentSearchResults: undefined,
     currentSearchTransactionsByReportID: EMPTY_TRANSACTIONS_BY_REPORT_ID,
     currentSearchViolations: CONST.EMPTY_OBJECT,
+    approvalWorkflowRules: undefined,
     shouldUseLiveData: false,
     sortedReportIDs: CONST.EMPTY_ARRAY,
     shouldShowFiltersBarLoading: false,
@@ -67,6 +69,9 @@ const defaultSearchSelectionContext: SearchSelectionContextValue = {
 
 const defaultSearchSelectionActions: SearchSelectionActionsValue = {
     setSelectedTransactions: () => {},
+    getSelectedTransactions: () => defaultSearchSelectionContext.selectedTransactions,
+    getExcludedTransactions: () => defaultSearchSelectionContext.excludedTransactions,
+    getAreAllMatchingItemsSelected: () => defaultSearchSelectionContext.areAllMatchingItemsSelected,
     applySelection: () => {},
     setSelectedReports: () => {},
     setCurrentSelectedTransactionReportID: () => {},
@@ -80,6 +85,12 @@ const defaultRowSelectionActions: SearchRowSelectionActionsValue = {
     toggleAll: () => {},
 };
 
+const defaultSearchShiftRangeGroupsActions: SearchShiftRangeGroupsActions = {
+    addGroupToRange: () => {},
+    removeGroupFromRange: () => {},
+    registryGeneration: undefined,
+};
+
 const SearchQueryContext = React.createContext<SearchQueryContextValue>(defaultSearchQueryContext);
 const SearchQueryActionsContext = React.createContext<SearchQueryActionsValue>(defaultSearchQueryActions);
 const SearchResultsContext = React.createContext<SearchResultsContextValue>(defaultSearchResultsContext);
@@ -87,6 +98,10 @@ const SearchResultsActionsContext = React.createContext<SearchResultsActionsValu
 const SearchSelectionContext = React.createContext<SearchSelectionContextValue>(defaultSearchSelectionContext);
 const SearchSelectionActionsContext = React.createContext<SearchSelectionActionsValue>(defaultSearchSelectionActions);
 const SearchRowSelectionActionsContext = React.createContext<SearchRowSelectionActionsValue>(defaultRowSelectionActions);
+const SearchShiftRangeGroupsContext = React.createContext<SearchShiftRangeGroupsActions>(defaultSearchShiftRangeGroupsActions);
+const SearchShouldUseLiveDataContext = React.createContext(false);
+/** Incremented whenever a clear empties the Search selection, so the shift+click range session knows to reset */
+const SearchSelectionClearGenerationContext = React.createContext(0);
 
 export {
     EMPTY_TRANSACTIONS_BY_REPORT_ID,
@@ -94,7 +109,10 @@ export {
     SearchQueryActionsContext,
     SearchResultsContext,
     SearchResultsActionsContext,
+    SearchShouldUseLiveDataContext,
     SearchSelectionContext,
     SearchSelectionActionsContext,
     SearchRowSelectionActionsContext,
+    SearchShiftRangeGroupsContext,
+    SearchSelectionClearGenerationContext,
 };

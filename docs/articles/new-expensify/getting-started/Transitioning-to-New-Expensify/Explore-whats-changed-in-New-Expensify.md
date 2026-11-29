@@ -42,7 +42,7 @@ You can comment directly on an expense to discuss questions, request receipts, o
 
 Workspace Admins can define rules to automatically apply categories, tags, billable status, and reimbursable status whenever a specific merchant appears on an expense.
 
-[Learn how to configure Workspace merchant rules](/articles/new-expensify/workspaces/Workspace-Merchant-Rules).
+[Learn how to configure workspace expense defaults](/articles/new-expensify/workspaces/Workspace-Rules#how-to-apply-expense-defaults-on-the-expense-defaults-tab).
 
 ### Edit expenses with natural language using Concierge
 
@@ -109,7 +109,7 @@ This includes:
 
 Workspace Admins can view all unassigned cards on a card feed at a glance, making it easier to find and assign cards to the right Workspace members. 
 
-[Learn how to assign company cards](/articles/new-expensify/connect-credit-cards/Assign-Company-Cards).
+[Learn how to assign company cards](/articles/new-expensify/connect-credit-cards/configure-and-manage-company-cards/Assign-Company-Cards).
 
 ### Amend the transaction start date on an assigned card at any time
 

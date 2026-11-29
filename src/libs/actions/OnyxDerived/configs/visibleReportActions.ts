@@ -1,17 +1,30 @@
-import {isActionableWhisperRequiringWritePermission, isConciergeCategoryOptions, shouldReportActionBeVisible} from '@libs/ReportActionsUtils';
+import {
+    isActionableReportMentionWhisper,
+    isActionableWhisperRequiringWritePermission,
+    isActionOfType,
+    isConciergeCategoryOptions,
+    shouldReportActionBeVisible,
+} from '@libs/ReportActionsUtils';
+import {isSupportTicket} from '@libs/ReportUtils';
 
 import createOnyxDerivedValueConfig from '@userActions/OnyxDerived/createOnyxDerivedValueConfig';
 
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {ReportAction, ReportActions} from '@src/types/onyx';
+import type {Policy, ReportAction, ReportActions} from '@src/types/onyx';
 import type {VisibleReportActionsDerivedValue} from '@src/types/onyx/DerivedValues';
+
+import type {OnyxEntry} from 'react-native-onyx';
 
 /**
  * Returns true if the action's visibility depends on runtime context that can't be cached,
- * such as write permissions or policy settings.
+ * such as write permissions, policy settings, or sibling actions.
  */
 function shouldSkipCachingAction(action: ReportAction): boolean {
-    return isActionableWhisperRequiringWritePermission(action) || isConciergeCategoryOptions(action);
+    if (isActionableReportMentionWhisper(action)) {
+        return false;
+    }
+    return isActionableWhisperRequiringWritePermission(action) || isConciergeCategoryOptions(action) || isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.MARKED_REIMBURSED);
 }
 
 /**
@@ -19,7 +32,14 @@ function shouldSkipCachingAction(action: ReportAction): boolean {
  * actions. Rebuilding the whole map rather than updating individual entries keeps deletions correct:
  * a removed action is absent from `reportActions`, so it drops out of the result.
  */
-function computeReportVisibility(reportActions: ReportActions, currentUserAccountID: number | undefined): Record<string, boolean> {
+function computeReportVisibility(
+    policy: OnyxEntry<Policy>,
+    currentUserEmail: string | undefined,
+    reportActions: ReportActions,
+    currentUserAccountID: number | undefined,
+    isSupportTicketReport: boolean,
+    isReplacedSupportTicket: boolean,
+): Record<string, boolean> {
     const reportVisibility: Record<string, boolean> = {};
 
     for (const [actionID, action] of Object.entries(reportActions)) {
@@ -34,10 +54,50 @@ function computeReportVisibility(reportActions: ReportActions, currentUserAccoun
         if (shouldSkipCachingAction(action)) {
             continue;
         }
-        reportVisibility[action.reportActionID] = shouldReportActionBeVisible(action, actionID, undefined, currentUserAccountID);
+        if (isActionableReportMentionWhisper(action)) {
+            // Write permission is still checked at runtime in isReportActionVisible, so pass true here to run the remaining visibility checks (deleted, resolved, targeted, room-creation permission) against the snapshot.
+            reportVisibility[action.reportActionID] = shouldReportActionBeVisible(action, actionID, true, currentUserAccountID, undefined, false, undefined, policy, currentUserEmail);
+            continue;
+        }
+        // A replacement ticket has its own active survey, so the original ticket's survey is stale.
+        if (isReplacedSupportTicket && isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.SUPPORT_SURVEY)) {
+            reportVisibility[action.reportActionID] = false;
+            continue;
+        }
+        reportVisibility[action.reportActionID] = shouldReportActionBeVisible(action, actionID, undefined, currentUserAccountID, undefined, isSupportTicketReport);
     }
 
     return reportVisibility;
+}
+
+/**
+ * Updates cached visibility only for `ACTIONABLE_REPORT_MENTION_WHISPER` entries on a report when
+ * only its policy changed, avoiding a full recompute of every action on the policy.
+ */
+function updateReportMentionWhispersVisibility(
+    policy: OnyxEntry<Policy>,
+    currentUserEmail: string | undefined,
+    reportActions: ReportActions,
+    currentUserAccountID: number | undefined,
+    currentReportVisibility: Record<string, boolean> | undefined,
+): Record<string, boolean> | undefined {
+    let nextReportVisibility = currentReportVisibility;
+
+    for (const [actionID, action] of Object.entries(reportActions)) {
+        if (!action || actionID !== action.reportActionID || !isActionableReportMentionWhisper(action)) {
+            continue;
+        }
+        const isVisible = shouldReportActionBeVisible(action, actionID, true, currentUserAccountID, undefined, false, undefined, policy, currentUserEmail);
+        if (nextReportVisibility?.[action.reportActionID] === isVisible) {
+            continue;
+        }
+        if (!nextReportVisibility || nextReportVisibility === currentReportVisibility) {
+            nextReportVisibility = {...currentReportVisibility};
+        }
+        nextReportVisibility[action.reportActionID] = isVisible;
+    }
+
+    return nextReportVisibility;
 }
 
 export default createOnyxDerivedValueConfig({
@@ -46,26 +106,48 @@ export default createOnyxDerivedValueConfig({
     // (for UNREPORTED_TRANSACTION/MOVED_TRANSACTION visibility) AND to provide the current
     // report collection to the visibility check, avoiding stale data from global connections.
     // SESSION dependency is needed for whisper targeting when user changes.
-    dependencies: [ONYXKEYS.COLLECTION.REPORT_ACTIONS, ONYXKEYS.SESSION],
-    compute: ([allReportActions, session], {sourceValues, currentValue, triggeredKeys}): VisibleReportActionsDerivedValue => {
+    // POLICY dependency is needed so room-creation whispers recompute when a policy member's role changes.
+    dependencies: [ONYXKEYS.COLLECTION.REPORT_ACTIONS, ONYXKEYS.SESSION, ONYXKEYS.COLLECTION.REPORT, ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS, ONYXKEYS.COLLECTION.POLICY],
+    compute: ([allReportActions, session, allReports, allReportNameValuePairs, allPolicies], {sourceValues, currentValue, triggeredKeys}): VisibleReportActionsDerivedValue => {
         if (!allReportActions) {
             return {};
         }
 
         const currentUserAccountID = session?.accountID;
+        const currentUserEmail = session?.email;
         const reportActionsUpdates = sourceValues?.[ONYXKEYS.COLLECTION.REPORT_ACTIONS];
+        const reportUpdates = sourceValues?.[ONYXKEYS.COLLECTION.REPORT];
+        const reportNameValuePairsUpdates = sourceValues?.[ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS];
+        const policyUpdates = sourceValues?.[ONYXKEYS.COLLECTION.POLICY];
 
-        // Recompute only the reports whose actions changed when we have a usable delta. Otherwise
-        // recompute everything: on first load, when there's no delta, or on a SESSION change (the
-        // user changed, which affects whisper targeting for every report). SESSION is checked via
-        // triggeredKeys, not sourceValues, so a session cleared to `undefined` still forces the full recompute.
-        const isIncremental = !!reportActionsUpdates && !triggeredKeys?.has(ONYXKEYS.SESSION) && !!currentValue;
+        // A report only changes its own actions' visibility, through its support ticket type, so only changed reports are recomputed.
+        // SESSION is read from triggeredKeys so a session cleared to `undefined` still forces a full recompute.
+        const isIncremental = !!(reportActionsUpdates ?? reportUpdates ?? reportNameValuePairsUpdates ?? policyUpdates) && !triggeredKeys?.has(ONYXKEYS.SESSION) && !!currentValue;
+
+        const changedPolicyIDs = policyUpdates ? new Set(Object.keys(policyUpdates).map((key) => key.replace(ONYXKEYS.COLLECTION.POLICY, ''))) : undefined;
+        const policyChangedReportIDs =
+            isIncremental && changedPolicyIDs && changedPolicyIDs.size > 0
+                ? Object.keys(allReportActions)
+                      .map((key) => key.replace(ONYXKEYS.COLLECTION.REPORT_ACTIONS, ''))
+                      .filter((reportID) => {
+                          const policyID = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`]?.policyID;
+                          return !!policyID && changedPolicyIDs.has(policyID);
+                      })
+                : [];
 
         const result: VisibleReportActionsDerivedValue = isIncremental ? {...currentValue} : {};
-        const reportActionsKeysToProcess = isIncremental ? Object.keys(reportActionsUpdates) : Object.keys(allReportActions);
+        const reportIDsToProcess = isIncremental
+            ? new Set([
+                  ...Object.keys(reportActionsUpdates ?? {}).map((key) => key.replace(ONYXKEYS.COLLECTION.REPORT_ACTIONS, '')),
+                  ...Object.keys(reportUpdates ?? {}).map((key) => key.replace(ONYXKEYS.COLLECTION.REPORT, '')),
+                  ...Object.keys(reportNameValuePairsUpdates ?? {})
+                      .map((key) => key.replace(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS, ''))
+                      .filter((reportID) => isSupportTicket(allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`])),
+              ])
+            : new Set(Object.keys(allReportActions).map((key) => key.replace(ONYXKEYS.COLLECTION.REPORT_ACTIONS, '')));
 
-        for (const reportActionsKey of reportActionsKeysToProcess) {
-            const reportID = reportActionsKey.replace(ONYXKEYS.COLLECTION.REPORT_ACTIONS, '');
+        for (const reportID of reportIDsToProcess) {
+            const reportActionsKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`;
             const reportActions = allReportActions[reportActionsKey];
 
             // The member was removed entirely — drop the report from the result.
@@ -74,7 +156,27 @@ export default createOnyxDerivedValueConfig({
                 continue;
             }
 
-            result[reportID] = computeReportVisibility(reportActions, currentUserAccountID);
+            const report = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`];
+            const policy = report?.policyID ? allPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${report.policyID}`] : undefined;
+            const isSupportTicketReport = isSupportTicket(report);
+            const isReplacedSupportTicket = isSupportTicketReport && !!allReportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`]?.reopenedAsReportID;
+            result[reportID] = computeReportVisibility(policy, currentUserEmail, reportActions, currentUserAccountID, isSupportTicketReport, isReplacedSupportTicket);
+        }
+
+        for (const reportID of policyChangedReportIDs) {
+            if (reportIDsToProcess.has(reportID)) {
+                continue;
+            }
+            const reportActions = allReportActions[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`];
+            if (!reportActions) {
+                continue;
+            }
+            const report = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`];
+            const policy = report?.policyID ? allPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${report.policyID}`] : undefined;
+            const nextReportVisibility = updateReportMentionWhispersVisibility(policy, currentUserEmail, reportActions, currentUserAccountID, result[reportID]);
+            if (nextReportVisibility) {
+                result[reportID] = nextReportVisibility;
+            }
         }
 
         return result;

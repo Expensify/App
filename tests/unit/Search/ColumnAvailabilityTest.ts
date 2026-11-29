@@ -26,6 +26,11 @@ describe('Column availability single source of truth', () => {
         TABLE_COLUMNS.COMMENTS,
         // Task search view.
         TABLE_COLUMNS.ASSIGNEE,
+        // Trip search view.
+        TABLE_COLUMNS.START_DATE,
+        TABLE_COLUMNS.END_DATE,
+        TABLE_COLUMNS.TRIP_NAME,
+        TABLE_COLUMNS.TRAVELER,
         TABLE_COLUMNS.IN,
         // Expense-report (report list) view.
         TABLE_COLUMNS.REIMBURSABLE_TOTAL,
@@ -52,6 +57,7 @@ describe('Column availability single source of truth', () => {
         TABLE_COLUMNS.GROUP_CATEGORY,
         TABLE_COLUMNS.GROUP_MERCHANT,
         TABLE_COLUMNS.GROUP_TAG,
+        TABLE_COLUMNS.GROUP_DAY,
         TABLE_COLUMNS.GROUP_MONTH,
         TABLE_COLUMNS.GROUP_WEEK,
         TABLE_COLUMNS.GROUP_YEAR,
@@ -59,6 +65,8 @@ describe('Column availability single source of truth', () => {
         TABLE_COLUMNS.GROUP_WITHDRAWAL_STATUS,
         TABLE_COLUMNS.GROUP_AMOUNT_DEBITED,
         TABLE_COLUMNS.GROUP_AMOUNT_REIMBURSED,
+        TABLE_COLUMNS.GROUP_APPROVER,
+        TABLE_COLUMNS.GROUP_VIOLATION,
     ]);
 
     test('every TABLE_COLUMNS value is classified in COLUMN_AVAILABILITY or owned by another surface', () => {
@@ -109,6 +117,17 @@ describe('Column availability single source of truth', () => {
         expect(reportColumns).toContain(TABLE_COLUMNS.ORIGINAL_AMOUNT);
     });
 
+    test('the Converted amount column is offered in Search but not in the single-report picker', () => {
+        // Given the column that shows each expense in its workspace currency
+        // When the two pickers are built
+        const expenseColumns = Object.values(CONST.SEARCH.TYPE_CUSTOM_COLUMNS.EXPENSE);
+        const reportColumns = Object.values(CONST.SEARCH.REPORT_DETAILS_CUSTOM_COLUMNS);
+
+        // Then only Search offers it, because the column is scoped to expense searches
+        expect(expenseColumns).toContain(TABLE_COLUMNS.CONVERTED_AMOUNT);
+        expect(reportColumns).not.toContain(TABLE_COLUMNS.CONVERTED_AMOUNT);
+    });
+
     test('report-level columns stay out of the single-report picker', () => {
         const reportColumns = Object.values(CONST.SEARCH.REPORT_DETAILS_CUSTOM_COLUMNS);
         const reportLevelColumns = [
@@ -116,6 +135,7 @@ describe('Column availability single source of truth', () => {
             TABLE_COLUMNS.PAID_STATUS,
             TABLE_COLUMNS.SUBMITTED,
             TABLE_COLUMNS.APPROVED,
+            TABLE_COLUMNS.PAID,
             TABLE_COLUMNS.EXPORTED,
             TABLE_COLUMNS.EXPORTED_TO,
             TABLE_COLUMNS.FROM,
