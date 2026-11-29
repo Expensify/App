@@ -5831,8 +5831,8 @@ function getValidGroupBy(groupBy: string | undefined): SearchGroupBy | undefined
 
 /**
  * Whether the table on screen can still sort and edit its columns for the search the user is on. While a new search loads, the page keeps
- * the previous results on screen. When the new search has another type, grouping or view, its table has other columns and sort options
- * (switching to a line chart, for example, resets the sort so time runs forward), so the column actions of the table on screen don't apply.
+ * the previous results on screen. When the new search has another type, grouping or view, its table has other columns and sort options,
+ * so the column actions of the table on screen don't apply.
  */
 function canEditShownSearchTable(shownQueryJSON: Readonly<SearchQueryJSON>, currentSearchQueryJSON: Readonly<SearchQueryJSON>): boolean {
     return (
