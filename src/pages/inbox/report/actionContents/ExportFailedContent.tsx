@@ -1,5 +1,6 @@
 /** Shows the workspace export failure and lets its assigned admins retry. */
 import Button from '@components/Button';
+import FormHelpMessage from '@components/FormHelpMessage';
 import RenderHTML from '@components/RenderHTML';
 import ActionableItemButtons from '@components/ReportActionItem/ActionableItemButtons';
 
@@ -18,7 +19,6 @@ import {reExportFailedReports} from '@userActions/Report';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import {isActionLoadingSelector} from '@src/selectors/ReportMetaData';
 import type {ReportAction} from '@src/types/onyx';
 
 import React from 'react';
@@ -38,7 +38,9 @@ function ExportFailedContent({action, policyID, reportID}: ExportFailedContentPr
     const isReportArchived = useReportIsArchived(reportID);
     const originalMessage = getOriginalMessage(action);
     const [connectedIntegration] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${getNonEmptyStringOnyxID(originalMessage?.policyID ?? policyID)}`, {selector: getExportReadyIntegration});
-    const [isActionLoading] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${getNonEmptyStringOnyxID(reportID)}`, {selector: isActionLoadingSelector});
+    const [retryState] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${getNonEmptyStringOnyxID(reportID)}`, {
+        selector: (loadingState) => loadingState?.exportRetryByActionID?.[action.reportActionID],
+    });
 
     const message = getExportFailedMessage(translate, action, policyID);
     const failedReportIDs = originalMessage?.failedReportIDs ?? [];
@@ -52,14 +54,15 @@ function ExportFailedContent({action, policyID, reportID}: ExportFailedContentPr
             {!!canRetry && !!connectedIntegration && failedReportIDs.length > 0 && (
                 <ActionableItemButtons>
                     <Button
-                        isLoading={isActionLoading}
-                        onPress={() => reExportFailedReports(failedReportIDs.map(String), connectedIntegration, reportID)}
+                        isLoading={retryState?.isLoading}
+                        onPress={() => reExportFailedReports(failedReportIDs.map(String), connectedIntegration, reportID, action.reportActionID)}
                         sentryLabel={CONST.SENTRY_LABEL.REPORT.RE_EXPORT_FAILED_REPORTS_BUTTON}
                     >
                         <Button.Text>{translate('report.actions.type.reExportFailedReports')}</Button.Text>
                     </Button>
                 </ActionableItemButtons>
             )}
+            {!!canRetry && !!retryState?.hasError && <FormHelpMessage message={translate('common.genericErrorMessage')} />}
         </View>
     );
 }

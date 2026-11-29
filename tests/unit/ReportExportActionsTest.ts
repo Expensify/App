@@ -1,11 +1,14 @@
 import type {LocalizedTranslate} from '@components/LocaleContextProvider';
 
-import {exportReportToCSV} from '@libs/actions/Report';
+import {exportReportToCSV, reExportFailedReports} from '@libs/actions/Report';
+import * as API from '@libs/API';
+import {WRITE_COMMANDS} from '@libs/API/types';
 import fileDownload from '@libs/fileDownload';
 import {translate} from '@libs/Localize';
 
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
+import ONYXKEYS from '@src/ONYXKEYS';
 import type {Transaction} from '@src/types/onyx';
 
 import waitForBatchedUpdates from 'tests/utils/waitForBatchedUpdates';
@@ -23,6 +26,45 @@ jest.mock('@libs/Network/enhanceParameters', () => ({
 }));
 
 const mockFileDownload = jest.mocked(fileDownload);
+
+describe('reExportFailedReports', () => {
+    afterEach(() => {
+        jest.restoreAllMocks();
+    });
+
+    it('puts failure feedback on the workspace alert and only rolls back pending state on the expense reports', () => {
+        // Given the workspace alert covers two failed reports, including one that might not be cached
+        const reportIDs = [REPORT_ID, 'report2'];
+        const adminsRoomReportID = 'admins-room';
+        const reportActionID = 'export-failure';
+        const retryStateKey = `${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${adminsRoomReportID}`;
+        const connectionName = CONST.POLICY.CONNECTIONS.NAME.NETSUITE;
+        const write = jest.spyOn(API, 'write').mockResolvedValue(undefined);
+
+        // When the admin retries the export from the workspace alert
+        reExportFailedReports(reportIDs, connectionName, adminsRoomReportID, reportActionID);
+
+        // Then the whole batch is sent, retrying clears an earlier error, and only the workspace alert gets a new error on rejection
+        const [command, params, updates] = write.mock.calls.at(0) ?? [];
+        expect(command).toBe(WRITE_COMMANDS.REPORT_EXPORT);
+        expect(params).toMatchObject({reportIDList: reportIDs, connectionName, type: 'MANUAL'});
+        expect(updates?.optimisticData).toContainEqual({
+            onyxMethod: 'merge',
+            key: retryStateKey,
+            value: {exportRetryByActionID: {[reportActionID]: {isLoading: true, hasError: false}}},
+        });
+        expect(updates?.failureData).toContainEqual({
+            onyxMethod: 'merge',
+            key: retryStateKey,
+            value: {exportRetryByActionID: {[reportActionID]: {isLoading: false, hasError: true}}},
+        });
+        for (const reportID of reportIDs) {
+            const key = `${ONYXKEYS.COLLECTION.REPORT}${reportID}`;
+            expect(updates?.failureData?.filter((update) => update.key === key)).toEqual([{onyxMethod: 'merge', key, value: {pendingFields: {export: null}}}]);
+        }
+        expect(updates?.successData).toEqual([{onyxMethod: 'merge', key: retryStateKey, value: {exportRetryByActionID: {[reportActionID]: null}}}]);
+    });
+});
 
 describe('exportReportToCSV', () => {
     let appendSpy: jest.SpyInstance;

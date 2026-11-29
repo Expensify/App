@@ -7323,31 +7323,36 @@ function exportToIntegration(reportID: string, connectionName: ConnectionName, p
  * #admins room. The report IDs come from that action, because the client cannot tell which reports are failing from
  * whatever it happens to have loaded.
  *
- * adminsRoomReportID is where the button lives, so that is what the loading state is keyed on -- the batch spans many
- * reports, most of which the client is not showing.
+ * Keep the retry status with the workspace alert so feedback stays in the room where the admin started the retry.
  */
-function reExportFailedReports(reportIDs: string[], connectionName: ConnectionName, adminsRoomReportID: string | undefined) {
+function reExportFailedReports(reportIDs: string[], connectionName: ConnectionName, adminsRoomReportID: string, reportActionID: string) {
     if (!reportIDs.length) {
         return;
     }
 
     const optimisticReportActions: Record<string, string> = {};
-    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS | typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE>> = [];
-    const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS | typeof ONYXKEYS.COLLECTION.REPORT>> = [];
-    const finallyData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE>> = [];
-
-    if (adminsRoomReportID) {
-        optimisticData.push({
+    const retryStateKey = `${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${adminsRoomReportID}` as const;
+    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS | typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE>> = [
+        {
             onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${adminsRoomReportID}`,
-            value: {isActionLoading: true},
-        });
-        finallyData.push({
+            key: retryStateKey,
+            value: {exportRetryByActionID: {[reportActionID]: {isLoading: true, hasError: false}}},
+        },
+    ];
+    const failureData: typeof optimisticData = [
+        {
             onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${adminsRoomReportID}`,
-            value: {isActionLoading: false},
-        });
-    }
+            key: retryStateKey,
+            value: {exportRetryByActionID: {[reportActionID]: {isLoading: false, hasError: true}}},
+        },
+    ];
+    const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE>> = [
+        {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: retryStateKey,
+            value: {exportRetryByActionID: {[reportActionID]: null}},
+        },
+    ];
 
     for (const reportID of reportIDs) {
         const action = buildOptimisticExportIntegrationAction(connectionName);
@@ -7385,7 +7390,6 @@ function reExportFailedReports(reportIDs: string[], connectionName: ConnectionNa
                 onyxMethod: Onyx.METHOD.MERGE,
                 key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`,
                 value: {
-                    errors: getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage'),
                     pendingFields: {
                         export: null,
                     },
@@ -7401,7 +7405,7 @@ function reExportFailedReports(reportIDs: string[], connectionName: ConnectionNa
         optimisticReportActions: JSON.stringify(optimisticReportActions),
     } satisfies ReportExportParams;
 
-    API.write(WRITE_COMMANDS.REPORT_EXPORT, params, {optimisticData, failureData, finallyData});
+    API.write(WRITE_COMMANDS.REPORT_EXPORT, params, {optimisticData, successData, failureData});
 }
 
 function markAsManuallyExported(reportIDs: string[], connectionName: ConnectionName, policy: OnyxEntry<Policy>) {
