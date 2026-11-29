@@ -1027,7 +1027,8 @@ function Search({
     const [columnsToShow, setColumnsToShow] = useState<SearchColumnType[]>(getEmptyArray);
     const canEditShownTable = canEditShownSearchTable(shownQueryJSON, currentSearchQueryJSON);
     // A chart that still shows the previous results can't be drilled into, because a pressed bar's range could contradict the new search,
-    // like a March bar under a Last month date filter, and open an empty list.
+    // like a March bar under a Last month date filter, and open an empty list. The hash covers everything but the pins and the footer
+    // selections, so a search that only changed its sort or columns also counts as different results.
     const isShowingCurrentSearchResults = shownQueryJSON.hash === currentSearchQueryJSON.hash;
     const searchQueries = {shownQueryJSON, currentSearchQueryJSON};
     const columnEditing = useSearchColumnEditing(searchQueries, columnsToShow);
