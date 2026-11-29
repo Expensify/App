@@ -551,8 +551,8 @@ function ActionContentRouter({
         return (
             <ExportFailedContent
                 action={action}
-                policyID={policyID}
-                reportID={reportID}
+                policyID={actionOwnerReportStable?.policyID}
+                reportID={actionOwnerReportID}
             />
         );
     }

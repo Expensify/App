@@ -1,9 +1,12 @@
+/** Shows the workspace export failure and lets its assigned admins retry. */
 import Button from '@components/Button';
 import RenderHTML from '@components/RenderHTML';
 import ActionableItemButtons from '@components/ReportActionItem/ActionableItemButtons';
 
+import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import useReportIsArchived from '@hooks/useReportIsArchived';
 
 import {getConnectedIntegration} from '@libs/PolicyUtils';
 import {getExportFailedMessage, getOriginalMessage} from '@libs/ReportActionsUtils';
@@ -29,11 +32,15 @@ type ExportFailedContentProps = {
 
 function ExportFailedContent({action, policyID, reportID}: ExportFailedContentProps) {
     const {translate} = useLocalize();
+    const {accountID} = useCurrentUserPersonalDetails();
+    const isReportArchived = useReportIsArchived(reportID);
     const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
     const [reportLoadingState] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${reportID}`);
 
     const message = getExportFailedMessage(translate, action, policyID);
-    const failedReportIDs = getOriginalMessage(action)?.failedReportIDs ?? [];
+    const originalMessage = getOriginalMessage(action);
+    const failedReportIDs = originalMessage?.failedReportIDs ?? [];
+    const canRetry = !!reportID && !isReportArchived && !!originalMessage?.failedReportCount && originalMessage.actionableForAccountIDs?.includes(accountID);
 
     // The action records how many reports are failing, but re-exporting them needs somewhere to export to, and a
     // workspace can be disconnected or moved to another accounting connection while its reports are still failing.
@@ -46,7 +53,7 @@ function ExportFailedContent({action, policyID, reportID}: ExportFailedContentPr
             <ReportActionItemBasicMessage message="">
                 <RenderHTML html={`<comment><muted-text>${message}</muted-text></comment>`} />
             </ReportActionItemBasicMessage>
-            {!!connectedIntegration && failedReportIDs.length > 0 && (
+            {!!canRetry && !!connectedIntegration && failedReportIDs.length > 0 && (
                 <ActionableItemButtons>
                     <Button
                         isLoading={!!reportLoadingState?.isActionLoading}
