@@ -8,7 +8,6 @@ import WiseReceiptDownloadButton from '@components/WisePaymentSummary/components
 import useNetwork from '@hooks/useNetwork';
 
 import fileDownload from '@libs/fileDownload';
-import {showGeneralErrorAlert} from '@libs/fileDownload/FileUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -22,7 +21,8 @@ import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct'
 
 jest.mock('@libs/fileDownload', () => jest.fn(() => Promise.resolve()));
 jest.mock('@hooks/useNetwork', () => jest.fn(() => ({isOffline: false})));
-jest.mock('@libs/fileDownload/FileUtils', () => ({showGeneralErrorAlert: jest.fn()}));
+const mockShowDownloadErrorModal = jest.fn();
+jest.mock('@hooks/useAlertModals', () => jest.fn(() => ({showOfflineModal: jest.fn(), showDownloadErrorModal: mockShowDownloadErrorModal})));
 
 const REPORT_ID = '1';
 
@@ -110,8 +110,8 @@ describe('WiseReceiptDownloadButton', () => {
         fireEvent.press(screen.getByText('Download receipt'));
         await waitForBatchedUpdatesWithAct();
 
-        // Then the admin is told the download failed, instead of the web download opening the command URL in a new tab
-        expect(showGeneralErrorAlert).toHaveBeenCalled();
+        // Then the admin is told the download failed through the decision modal, which unlike Alert.alert also shows on web, instead of the web download opening the command URL in a new tab
+        expect(mockShowDownloadErrorModal).toHaveBeenCalled();
     });
 
     it('hides while offline, because the server has to fetch the receipt from Wise', async () => {

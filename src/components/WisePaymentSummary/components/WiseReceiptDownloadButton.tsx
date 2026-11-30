@@ -4,6 +4,7 @@
 import Button from '@components/Button';
 import {isLatestWiseReceiptAvailable} from '@components/WisePaymentSummary/utils/getPaidWisePaymentAmounts';
 
+import useAlertModals from '@hooks/useAlertModals';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
@@ -11,7 +12,6 @@ import useOnyx from '@hooks/useOnyx';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {showGeneralErrorAlert} from '@libs/fileDownload/FileUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 
 import {downloadWiseTransferReceipt} from '@userActions/Wise';
@@ -30,6 +30,7 @@ function WiseReceiptDownloadButton({reportID}: WiseReceiptDownloadButtonProps) {
     const theme = useTheme();
     const styles = useThemeStyles();
     const {isOffline} = useNetwork();
+    const {showDownloadErrorModal} = useAlertModals();
     const icons = useMemoizedLazyExpensifyIcons(['Download']);
     const [isReceiptAvailable] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(reportID)}`, {selector: isLatestWiseReceiptAvailable});
     const [isDownloading, setIsDownloading] = useState(false);
@@ -39,8 +40,8 @@ function WiseReceiptDownloadButton({reportID}: WiseReceiptDownloadButtonProps) {
             return;
         }
         setIsDownloading(true);
-        // Without its own failure callback, the web download would open the command URL in a new tab
-        downloadWiseTransferReceipt(reportID, translate, () => showGeneralErrorAlert(translate)).finally(() => setIsDownloading(false));
+        // Without its own failure callback, the web download would open the command URL in a new tab. The decision modal is used because Alert.alert does nothing on web
+        downloadWiseTransferReceipt(reportID, translate, showDownloadErrorModal).finally(() => setIsDownloading(false));
     };
 
     // The server has to fetch the receipt from Wise, so there is nothing to download offline. A download already running stays visible until it ends.
