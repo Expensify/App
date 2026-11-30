@@ -1,0 +1,67 @@
+/**
+ * Finds the other workspaces whose Merge connection can be copied, so several workspaces share one Linked Account and
+ * Merge bills it once.
+ */
+import type {MergeConnectionName} from '@libs/merge/MergeUtils';
+import {isArchivedOrPendingDeletePolicy} from '@libs/PolicyUtils';
+
+import CONST from '@src/CONST';
+import type Policy from '@src/types/onyx/Policy';
+
+import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
+
+type ReusableMergePolicy = {
+    policyID: string;
+    policyName: string;
+
+    /** When the workspace last synced its Merge connection, if it ever has */
+    successfulDate?: string;
+};
+
+function isReusableMergeConnection(policy: OnyxEntry<Policy>, currentPolicyID: string, connectionName: MergeConnectionName): policy is Policy {
+    if (!policy || policy.id === currentPolicyID || policy.role !== CONST.POLICY.ROLE.ADMIN || isArchivedOrPendingDeletePolicy(policy)) {
+        return false;
+    }
+
+    // A connection with no Linked Account has nothing to share, and a broken one would hand its error to the copy
+    const connection = policy.connections?.[connectionName];
+    return !!connection?.config?.accountID && !connection.lastSync?.isAuthenticationError;
+}
+
+/** Returns a key that names one Merge provider of one category, such as "merge_hris:bamboohr". */
+function getReusableMergeConnectionKey(connectionName: MergeConnectionName, providerSlug: string): string {
+    return `${connectionName}:${providerSlug}`;
+}
+
+/** Returns the keys of the Merge providers that another workspace the user administers can share with this one. */
+function reusableMergeConnectionKeysSelector(policies: OnyxCollection<Policy>, currentPolicyID: string): string[] {
+    const keys = new Set<string>();
+    for (const policy of Object.values(policies ?? {})) {
+        for (const connectionName of [CONST.POLICY.CONNECTIONS.NAME.MERGE_HR, CONST.POLICY.CONNECTIONS.NAME.MERGE_ATS] as const) {
+            if (!isReusableMergeConnection(policy, currentPolicyID, connectionName)) {
+                continue;
+            }
+            const providerSlug = policy.connections?.[connectionName]?.config?.integration;
+            if (providerSlug) {
+                keys.add(getReusableMergeConnectionKey(connectionName, providerSlug));
+            }
+        }
+    }
+    return [...keys].sort();
+}
+
+/** Returns the workspaces the user administers whose connection to the provider can be copied to this one. */
+function reusableMergePoliciesSelector(policies: OnyxCollection<Policy>, currentPolicyID: string, connectionName: MergeConnectionName, providerSlug: string): ReusableMergePolicy[] {
+    return Object.values(policies ?? {})
+        .filter(
+            (policy): policy is Policy => isReusableMergeConnection(policy, currentPolicyID, connectionName) && policy.connections?.[connectionName]?.config?.integration === providerSlug,
+        )
+        .map((policy) => ({
+            policyID: policy.id,
+            policyName: policy.name,
+            successfulDate: policy.connections?.[connectionName]?.lastSync?.successfulDate,
+        }));
+}
+
+export {getReusableMergeConnectionKey, reusableMergeConnectionKeysSelector, reusableMergePoliciesSelector};
+export type {ReusableMergePolicy};

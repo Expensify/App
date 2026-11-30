@@ -1,0 +1,82 @@
+import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
+import {reusableMergeConnectionKeysSelector, reusableMergePoliciesSelector} from '@src/selectors/Merge';
+import type Policy from '@src/types/onyx/Policy';
+
+import type {OnyxCollection} from 'react-native-onyx';
+
+import createRandomPolicy from '../utils/collections/policies';
+
+type MergePolicyOptions = {
+    connectionName?: typeof CONST.POLICY.CONNECTIONS.NAME.MERGE_HR | typeof CONST.POLICY.CONNECTIONS.NAME.MERGE_ATS;
+    integration?: string;
+    role?: Policy['role'];
+    accountID?: string;
+    isAuthenticationError?: boolean;
+};
+
+function makeMergePolicy(
+    id: number,
+    {
+        connectionName = CONST.POLICY.CONNECTIONS.NAME.MERGE_HR,
+        integration = 'bamboohr',
+        role = CONST.POLICY.ROLE.ADMIN,
+        accountID = `account-${id}`,
+        isAuthenticationError = false,
+    }: MergePolicyOptions = {},
+): Policy {
+    return {
+        ...createRandomPolicy(id),
+        id: `${id}`,
+        name: `Workspace ${id}`,
+        role,
+        pendingAction: undefined,
+        connections: {
+            [connectionName]: {
+                config: {integration, accountID, approvalMode: null, finalApprover: null},
+                lastSync: {isAuthenticationError, isSuccessful: !isAuthenticationError, source: 'NEWEXPENSIFY', successfulDate: '2026-11-30 10:00:00'},
+            },
+        },
+    };
+}
+
+function toCollection(policies: Policy[]): OnyxCollection<Policy> {
+    return Object.fromEntries(policies.map((policy) => [`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy]));
+}
+
+describe('Merge selectors', () => {
+    it('offers only other healthy workspaces the user administers that use the same provider', () => {
+        // Given the current workspace and others that differ in one way each
+        const policies = toCollection([
+            makeMergePolicy(1),
+            makeMergePolicy(2),
+            makeMergePolicy(3, {integration: 'workday'}),
+            makeMergePolicy(4, {role: CONST.POLICY.ROLE.USER}),
+            makeMergePolicy(5, {accountID: ''}),
+            makeMergePolicy(6, {isAuthenticationError: true}),
+        ]);
+
+        // When the BambooHR connections that can be copied to workspace 1 are listed
+        const reusablePolicies = reusableMergePoliciesSelector(policies, '1', CONST.POLICY.CONNECTIONS.NAME.MERGE_HR, 'bamboohr');
+
+        // Then only workspace 2 qualifies, since the rest are the current one, another provider, not admin, unlinked or broken
+        expect(reusablePolicies).toEqual([{policyID: '2', policyName: 'Workspace 2', successfulDate: '2026-11-30 10:00:00'}]);
+    });
+
+    it('keeps HR and recruiting connections apart', () => {
+        // Given one workspace connected to Greenhouse for recruiting
+        const policies = toCollection([makeMergePolicy(2, {connectionName: CONST.POLICY.CONNECTIONS.NAME.MERGE_ATS, integration: 'greenhouse'})]);
+
+        // Then it is offered for recruiting only, and its key names the recruiting connection
+        expect(reusableMergePoliciesSelector(policies, '1', CONST.POLICY.CONNECTIONS.NAME.MERGE_ATS, 'greenhouse')).toHaveLength(1);
+        expect(reusableMergePoliciesSelector(policies, '1', CONST.POLICY.CONNECTIONS.NAME.MERGE_HR, 'greenhouse')).toHaveLength(0);
+        expect(reusableMergeConnectionKeysSelector(policies, '1')).toEqual(['merge_ats:greenhouse']);
+    });
+
+    it('returns each shareable provider once and ignores the current workspace', () => {
+        const policies = toCollection([makeMergePolicy(1, {integration: 'workday'}), makeMergePolicy(2), makeMergePolicy(3)]);
+
+        expect(reusableMergeConnectionKeysSelector(policies, '1')).toEqual(['merge_hris:bamboohr']);
+        expect(reusableMergeConnectionKeysSelector(undefined, '1')).toEqual([]);
+    });
+});
