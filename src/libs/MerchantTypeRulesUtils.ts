@@ -31,6 +31,7 @@ import {
 } from './ExpenseDefaultRuleUtils';
 import {getMccGroupDisplayName} from './PolicyRulesUtils';
 import {getCommaSeparatedTagNameWithSanitizedColons, getVendorRuleDisplayValue, isPolicyFeatureEnabled, isTagInPolicy} from './PolicyUtils';
+import {resolveCurrentTaxCode} from './PolicyUtils/tax';
 import {getAmountFilterDisplayValue} from './SearchAmountFilterUtils';
 
 const MERCHANT_TYPE_RULE_KEY_PREFIX = 'mcc-group:';
@@ -411,7 +412,9 @@ function getOtherConditionText(
         if (!isEqualityMatch) {
             return '';
         }
-        return translate('workspace.rules.expenseDefaultsTable.taxRateIs', values.map((externalID) => getTaxRateDisplayName(policy, externalID)).join(', '));
+        // A rule matches on every code its rate has answered to, which is one rate to read out rather than one per code.
+        const taxCodes = [...new Set(values.map((externalID) => resolveCurrentTaxCode(policy, externalID)))];
+        return translate('workspace.rules.expenseDefaultsTable.taxRateIs', taxCodes.map((taxCode) => getTaxRateDisplayName(policy, taxCode)).join(', '));
     }
 
     if (field === CONDITION.SUBMITTER) {
