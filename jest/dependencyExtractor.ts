@@ -9,6 +9,4 @@ function getCacheKey() {
     return `${TYPED_REQUIRE.source}${extract.toString()}`;
 }
 
-// The haste-map worker reads named exports, while the main process reads the default export.
 export {extract, getCacheKey};
-export default {extract, getCacheKey};
