@@ -25,7 +25,7 @@ const TAB_ICON_LAYOUT: TabIconLayout = {
     direction: 'stacked',
 };
 
-function useNativeTabBarOptions({shouldShowNativeTabBar, dotColors, tabLabels}: NativeTabBarOptionsParams) {
+function useNativeTabBarOptions({dotColors, tabLabels}: NativeTabBarOptionsParams) {
     const theme = useTheme();
     const styles = useThemeStyles();
 
@@ -36,8 +36,7 @@ function useNativeTabBarOptions({shouldShowNativeTabBar, dotColors, tabLabels}: 
         tabBarLabelStyle: {fontFamily: styles.textSmall.fontFamily, fontSize: styles.textSmall.fontSize},
         tabBarActiveIndicatorColor: theme.androidTabBarActiveIndicatorBG,
         tabBarLabelVisibilityMode: 'labeled',
-        // Every tab shares one style, so the bar reads the current visibility in the same render that changed it.
-        tabBarStyle: {display: shouldShowNativeTabBar ? 'flex' : 'none', backgroundColor: theme.appBG},
+        tabBarStyle: {backgroundColor: theme.appBG},
     };
 
     const getTabOptions = (name: NativeTabRouteName): NativeBottomTabNavigationOptions => ({

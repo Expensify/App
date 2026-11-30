@@ -66,23 +66,28 @@ type NativeTabNavigatorProps = {
 };
 
 function NativeTabNavigator({getFlatNavSearchSectionID, isFlatNavTabBarEnabled = false}: NativeTabNavigatorProps) {
-    const {shouldShowNativeTabBar, dotColors, tabLabels, tabRouterOverride, isTabSelectionEnabled, setIsTabRootRevealing} = useNativeTabNavigator({isFlatNavTabBarEnabled});
+    const {getShouldShowNativeTabBar, dotColors, tabLabels, tabRouterOverride, isTabSelectionEnabled, setIsTabRootRevealing} = useNativeTabNavigator({isFlatNavTabBarEnabled});
     const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
     const isTabBarVertical = useIsTabBarVertical();
-    const {screenOptions, getTabOptions} = useNativeTabBarOptions({shouldShowNativeTabBar, isTabBarVertical, dotColors, tabLabels});
+    const {screenOptions, getTabOptions} = useNativeTabBarOptions({isTabBarVertical, dotColors, tabLabels});
     // The search key is read from the navigator's current state, as the route given here has no nested state, so the bar
     // selects the new item in the same commit as Search moves.
     const getSearchSectionID = (navigation: {getState: () => NavigationState}) => getFlatNavSearchSectionID?.(getSearchTabSearchKey(findSearchTabRoute(navigation.getState())));
     // A tab with no label has no bar item and draws no icon. It is drawn inside the item of its flat nav slot, or, with no
     // slot, inside the first item with no item shown as selected.
-    const getScreenOptions = ({route, navigation}: {route: {name: NativeTabRouteName}; navigation: {getState: () => NavigationState}}) =>
-        route.name in tabLabels
+    const getScreenOptions = ({route, navigation}: {route: {name: NativeTabRouteName}; navigation: {getState: () => NavigationState}}) => {
+        // Every tab shares one style, read from the navigator's current state, so the bar hides in the same commit as a
+        // stack inside a tab pushes its screen.
+        const tabBarStyle = {...screenOptions.tabBarStyle, display: getShouldShowNativeTabBar(navigation.getState()) ? 'flex' : 'none'} as const;
+        return route.name in tabLabels
             ? {
                   ...screenOptions,
                   ...getTabOptions(route.name),
+                  tabBarStyle,
                   tabBarSelectionEnabled: isTabSelectionEnabled(route.name),
               }
-            : {...screenOptions, ...HIDDEN_TAB_OPTIONS, tabBarItemHostRouteName: getFlatNavTabHostRouteName(route.name, getSearchSectionID(navigation))};
+            : {...screenOptions, ...HIDDEN_TAB_OPTIONS, tabBarStyle, tabBarItemHostRouteName: getFlatNavTabHostRouteName(route.name, getSearchSectionID(navigation))};
+    };
 
     const tabNavigator = (
         <TabRootRevealingContext.Provider value={setIsTabRootRevealing}>
