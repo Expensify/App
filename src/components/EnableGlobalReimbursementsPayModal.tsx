@@ -1,3 +1,4 @@
+import useBankPaySkippedModal from '@hooks/useBankPaySkippedModal';
 import useConfirmModal from '@hooks/useConfirmModal';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
@@ -26,10 +27,12 @@ function EnableGlobalReimbursementsPayModal() {
     const {translate} = useLocalize();
     const [enableGlobalReimbursementsModal] = useOnyx(ONYXKEYS.RAM_ONLY_ENABLE_GLOBAL_REIMBURSEMENTS_MODAL);
     const signalBankAccountID = enableGlobalReimbursementsModal?.bankAccountID;
-    const [isOnboardingSubmitted = false] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST, {
-        selector: (bankAccountList) => !!signalBankAccountID && isWiseOnboardingSubmitted(bankAccountList?.[signalBankAccountID]?.accountData),
+    // Every prompt here is about the account the signal names, so the component skips updates to the admin's other accounts
+    const [bankAccountList] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST, {
+        selector: (list) => (signalBankAccountID && list?.[signalBankAccountID] ? {[signalBankAccountID]: list[signalBankAccountID]} : undefined),
     });
     const {showConfirmModal} = useConfirmModal();
+    const {showBankPaySkippedModal} = useBankPaySkippedModal({bankAccountList});
     const {isAccountLocked} = useLockedAccountState();
     const {showLockedAccountModal} = useLockedAccountActions();
     const {isBetaEnabled} = usePermissions();
@@ -40,15 +43,25 @@ function EnableGlobalReimbursementsPayModal() {
             return;
         }
 
-        // Search bulk pay paid some reports and left these unpaid. It lists them here rather than in Search, because the responses can arrive after the admin left the Search page
-        const {unpaidReportNames, accountNumber, ...bankAccount} = modalData;
+        // Search bulk pay left these reports unpaid, because they need global reimbursements or have nothing owed. It lists them here rather than in Search, because the responses can arrive after the admin left the Search page
+        const {unpaidReportNames, nothingOwedReportNames, accountNumber, ...bankAccount} = modalData;
+        if (!unpaidReportNames?.length && nothingOwedReportNames?.length) {
+            clearEnableGlobalReimbursementsModal();
+            deferModalPresentationAfterPopoverDismiss(() => {
+                showBankPaySkippedModal({bankAccountID: bankAccount.bankAccountID, skippedReportNames: nothingOwedReportNames});
+            });
+            return;
+        }
         if (unpaidReportNames?.length) {
+            const unpaidReportList = formatReportNamesAsBulletList(unpaidReportNames);
             clearEnableGlobalReimbursementsModal();
             deferModalPresentationAfterPopoverDismiss(() => {
                 showConfirmModal({
                     title: translate('walletPage.wiseGlobalReimbursementsBulkPayModal.title', getLastFourDigits(accountNumber ?? '')),
                     subtitle: translate('walletPage.wiseGlobalReimbursementsBulkPayModal.description'),
-                    prompt: formatReportNamesAsBulletList(unpaidReportNames),
+                    prompt: nothingOwedReportNames?.length
+                        ? `${unpaidReportList}\n\n${translate('iou.bankPaySkippedReportsDescription')}\n${formatReportNamesAsBulletList(nothingOwedReportNames)}`
+                        : unpaidReportList,
                     confirmText: translate('walletPage.wiseGlobalReimbursementsIntro.getStarted'),
                     cancelText: translate('common.notNow'),
                     shouldEnablePromptScroll: true,
@@ -71,6 +84,7 @@ function EnableGlobalReimbursementsPayModal() {
             } else {
                 const introRoute = getWiseGlobalReimbursementsIntroNavigationRoute(modalData.bankAccountID, navigationPathAtSignal, modalData.isPayingMultipleReports);
                 // A business already submitted to Wise has nothing left to submit, so it sees where its onboarding stands instead of the intro
+                const isOnboardingSubmitted = isWiseOnboardingSubmitted(bankAccountList?.[modalData.bankAccountID]?.accountData);
                 Navigation.navigate(isOnboardingSubmitted ? createDynamicRoute(DYNAMIC_ROUTES.WISE_ONBOARDING_STATUS.path, introRoute) : introRoute, {
                     skipMatchingFullScreenRoute: true,
                 });
