@@ -19,8 +19,11 @@ import {usePersonalDetail} from './usePersonalDetails';
 
 const displayNameOrLoginSelector = (personalDetails: PersonalDetails | undefined) => personalDetails?.displayName ?? personalDetails?.login;
 
+/** The workspace chat fields that getSubmitToEmail and this hook read */
+type WorkspaceChat = Pick<Report, 'reportID' | 'policyID' | 'ownerAccountID' | 'total'>;
+
 /** Only the fields getSubmitToEmail and this hook read, so updates such as new messages don't wake the row */
-const workspaceChatSelector = (report: OnyxEntry<Report>): OnyxEntry<Report> =>
+const workspaceChatSelector = (report: OnyxEntry<Report>): WorkspaceChat | undefined =>
     report && {reportID: report.reportID, policyID: report.policyID, ownerAccountID: report.ownerAccountID, total: report.total};
 
 function useWorkspaceChatSubtitle(reportID: string | undefined): string {
