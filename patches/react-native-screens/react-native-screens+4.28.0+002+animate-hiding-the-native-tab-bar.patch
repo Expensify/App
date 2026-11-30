@@ -158,7 +158,7 @@ diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponen
    }
    return self;
  }
-@@ -121,6 +250,289 @@ - (void)invalidateImpl
+@@ -121,6 +250,303 @@ - (void)invalidateImpl
    });
  }
  
@@ -342,6 +342,10 @@ diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponen
 +        auto strongSelf = weakSelf;
 +        if (strongSelf != nil) {
 +          strongSelf->_tabBarTransitionCoordinator = nil;
++          if (context.isCancelled && !hiding) {
++            [strongSelf keepTabBarHiddenAfterCancelledPop];
++            return;
++          }
 +          BOOL endsHidden = context.isCancelled ? !hiding : hiding;
 +          [strongSelf->_controller setTabBarHidden:endsHidden animated:NO];
 +          // The prop may have changed while the transition owned the bar, as with a back tap during a push.
@@ -368,13 +372,23 @@ diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponen
 +                                   return;
 +                                 }
 +                                 strongSelf->_tabBarTransitionCoordinator = nil;
-+                                 if (context.isCancelled || strongSelf->_tabBarHidden) {
-+                                   // After a cancelled swipe the prop may still show the bar until JS hears of it.
-+                                   [strongSelf applyTabBarHiddenWithFade];
-+                                 } else {
++                                 if (context.isCancelled) {
++                                   [strongSelf keepTabBarHiddenAfterCancelledPop];
++                                 } else if (!strongSelf->_tabBarHidden) {
 +                                   [strongSelf->_controller setTabBarHidden:NO animated:YES];
 +                                 }
 +                               }];
++}
++
++/**
++ * A pop to the first screen only starts with the bar hidden, so the screen that stays on top after a cancelled swipe
++ * hides it. The prop can still show the bar at that point, as JS turns it off during the swipe and hears of the cancel
++ * only afterwards, so it is not applied: the bar stays hidden until the prop changes again or the stack pops.
++ */
++- (void)keepTabBarHiddenAfterCancelledPop API_AVAILABLE(ios(26.0))
++{
++  _tabBarRetryToken++;
++  [_controller setTabBarHidden:YES animated:NO];
 +}
 +
 +/**
@@ -448,7 +462,7 @@ diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponen
  #pragma mark - UIView methods
  
  - (void)didMoveToWindow
-@@ -242,9 +654,16 @@ - (void)updateProps:(const facebook::react::Props::Shared &)props
+@@ -242,9 +668,16 @@ - (void)updateProps:(const facebook::react::Props::Shared &)props
  
    if (newComponentProps.tabBarHidden != oldComponentProps.tabBarHidden) {
      _tabBarHidden = newComponentProps.tabBarHidden;
