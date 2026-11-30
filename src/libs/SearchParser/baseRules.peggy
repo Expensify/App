@@ -188,7 +188,7 @@ exportedToTemplate
   / "exported-to-template"i &exportedToKeyEnd { return "exportedToTemplate"; }
 transactionId           = "transaction-id"i &wordBoundary           { return "transactionID"; }
 exportedToColumnValue   = "exported-to"i &wordBoundary              { return "exportedto"; }
-exportedToKeyEnd = wordBoundary / _ (":" / "=")
+exportedToKeyEnd = wordBoundary / _ (":" / "=" / "!=")
 exportedTo
   = "exportedTo"i &exportedToKeyEnd { return "exportedTo"; }
   / "exported-to"i &exportedToKeyEnd { return "exportedTo"; }

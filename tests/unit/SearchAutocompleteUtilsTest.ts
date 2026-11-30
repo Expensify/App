@@ -10,6 +10,7 @@ import {
 } from '@libs/SearchAutocompleteUtils';
 import type {KnownFilterValues} from '@libs/SearchAutocompleteUtils';
 import {parse} from '@libs/SearchParser/autocompleteParser';
+import {buildSearchQueryJSON} from '@libs/SearchQueryUtils';
 
 import CONST from '@src/CONST';
 
@@ -841,6 +842,22 @@ describe('ordinary autocomplete parser boundaries', () => {
 });
 
 describe('export destination autocomplete selection', () => {
+    const templateExclusion = {operator: 'neq', left: 'exportedToTemplate', right: 'Budget'};
+
+    it.each([
+        ['exported-to != Bud', templateExclusion],
+        ['exported-to != NetSuite,Bud', {operator: 'and', left: {operator: 'neq', left: 'exportedTo', right: 'NetSuite'}, right: templateExclusion}],
+    ])('parses the completed template exclusion for %s', (input, expectedFilters) => {
+        // Given an exclusion with an incomplete template name
+        const completedQuery = getQueryWithAutocompleteSelection(input, CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORTED_TO, 'template:Budget');
+
+        // When Search parses the completed query
+        const parsedQuery = buildSearchQueryJSON(completedQuery);
+
+        // Then exclude the template and retain any existing integration exclusion
+        expect(parsedQuery?.filters).toEqual(expectedFilters);
+    });
+
     it.each([
         ['exported-to:Net', 'template:NetSuite', 'exported-to-template:NetSuite'],
         ['-exported-to:Net', 'template:NetSuite', '-exported-to-template:NetSuite'],
