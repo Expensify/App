@@ -1,7 +1,7 @@
 import {act, render, screen} from '@testing-library/react-native';
 
 import AddressSearch from '@components/AddressSearch';
-import AmountForm from '@components/AmountForm';
+import AmountFormInline from '@components/AmountFormAdapters/AmountFormInline';
 import CheckboxWithLabel from '@components/CheckboxWithLabel';
 import DatePicker from '@components/DatePicker';
 import CurrencyDropdownAdapter from '@components/DynamicForm/adapters/CurrencyDropdownAdapter';
@@ -156,7 +156,7 @@ const EXPECTED_INPUT_BY_TYPE: Record<DynamicFormFieldType, ComponentType<never>>
     multiselect: MultiChoiceDropdownAdapter,
     countryMultiselect: MultiChoiceDropdownAdapter,
     file: FileUploadAdapter,
-    amount: AmountForm,
+    amount: AmountFormInline,
     percent: PercentageForm,
     list: ListFieldAdapter,
 };
@@ -591,12 +591,12 @@ describe('DynamicFormFields', () => {
 
         // Then the currency picker starts on the screen currency, so the form submits a currency even if the user never opens it, and the amount follows the pick
         expect(beforePick.get('expectedVolumeCurrency')).toMatchObject({InputComponent: CurrencyDropdownAdapter, defaultValue: CONST.CURRENCY.GBP});
-        expect(beforePick.get('expectedVolume')).toMatchObject({InputComponent: AmountForm, currency: CONST.CURRENCY.GBP});
+        expect(beforePick.get('expectedVolume')).toMatchObject({InputComponent: AmountFormInline, currency: CONST.CURRENCY.GBP});
         expect(afterPick.get('expectedVolume')?.currency).toBe(CONST.CURRENCY.EUR);
     });
 
     it('masks an amount in session recordings', () => {
-        // Given an amount, whose AmountForm input takes no FullStory class
+        // Given an amount, whose AmountFormInline input takes no FullStory class
         const expectedVolume: DynamicFormField = {key: 'expectedVolume', type: 'amount', required: true};
 
         // When it renders
@@ -642,6 +642,37 @@ describe('DynamicFormFields', () => {
 
         // Then its country list searches by code as well as name, the way the country field next to it does
         expect(rendered.get(addressKeys.country)?.items?.find((item) => item.value === 'GB')?.searchValue).toMatch(/^gb/);
+    });
+
+    it('searches a select of countries by code even when it holds a code we do not list', () => {
+        // Given a country select, like Wise's account holder country, with one code we don't list
+        const country: DynamicFormField = {
+            key: 'country',
+            type: 'select',
+            required: true,
+            values: [
+                {key: 'XX', label: 'Unlisted'},
+                {key: 'GB', label: 'United Kingdom'},
+                {key: 'FR', label: 'France'},
+            ],
+        };
+
+        // When it renders
+        const rendered = renderFields([country]);
+
+        // Then typing `GB` still finds the United Kingdom, since one unknown code must not turn off code search for the rest
+        expect(rendered.get('country')?.items?.find((item) => item.value === 'GB')?.searchValue).toMatch(/^gb/);
+    });
+
+    it('searches a select by label only when its keys are not country codes', () => {
+        // Given a select whose keys are plain words, like Wise's source of wealth
+        const sourceOfWealth: DynamicFormField = {key: 'sourceOfWealth', type: 'select', required: true, values: [{key: 'SAVINGS'}, {key: 'OTHER'}]};
+
+        // When it renders
+        const rendered = renderFields([sourceOfWealth]);
+
+        // Then no option gets a code to search by, so the list keeps searching by label alone
+        expect(rendered.get('sourceOfWealth')?.items?.every((item) => item.searchValue === undefined)).toBe(true);
     });
 
     it('opens the numeric keyboard for a text field whose regex takes digits only', () => {

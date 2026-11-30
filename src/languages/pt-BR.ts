@@ -503,6 +503,7 @@ const translations: TranslationDeepObject<typeof en> = {
         corpayPayModalPrompt:
             'Esta pessoa que enviou o relatório tem uma conta bancária que não é em USD. Ative os reembolsos globais para pagar o relatório, ou peça para adicionar uma conta bancária em USD.',
         purchaseAmount: 'Valor da compra',
+        convertedAmount: 'Valor convertido',
         originalAmount: 'Valor original',
         frequency: 'Frequência',
         link: 'Link',
@@ -592,6 +593,7 @@ const translations: TranslationDeepObject<typeof en> = {
         }),
         amount: 'Valor',
         submitter: 'Remetente',
+        clearField: (fieldName: string) => `Limpar ${fieldName}`,
     },
     socials: {
         podcast: 'Siga-nos no Podcast',
@@ -808,6 +810,11 @@ const translations: TranslationDeepObject<typeof en> = {
         setPin: {didNotShipCard: 'Não enviamos seu cartão. Tente novamente.'},
         revealPin: {couldNotReveal: 'Não foi possível revelar seu PIN. Tente novamente.'},
         changePin: {didNotChange: 'Nós não alteramos seu PIN. Tente novamente.'},
+        addToWallet: {
+            failedHeader: 'Não foi possível adicionar o cartão',
+            failedTitle: 'Não conseguimos adicionar seu cartão à sua carteira',
+            failedSubtitle: 'Algo deu errado ao adicionar o cartão. Se ele já estiver na sua carteira, você pode usá-lo lá.',
+        },
         revealCardDetail: {couldNotReveal: 'Não foi possível exibir os detalhes do seu cartão. Tente novamente.'},
     },
     validateCodeModal: {
@@ -1349,7 +1356,17 @@ const translations: TranslationDeepObject<typeof en> = {
             label: 'Violações de',
             [CONST.INSIGHTS.VIOLATION_STAGE.SUBMITTED]: 'Remetentes',
             [CONST.INSIGHTS.VIOLATION_STAGE.APPROVED]: 'Aprovadores',
+            chartTitle: (title: string, stage: string) => `${title} (${stage})`,
         },
+        recentHistory: {
+            title: 'Histórico recente',
+            dayAverageFor: (count: number, item: string) => `Média de ${count} dias para ${item}`,
+            weekAverageFor: (count: number, item: string) => `Média de ${count} semanas de ${item}`,
+            monthAverageFor: (count: number, item: string) => `Média de ${count} mês(es) para ${item}`,
+            quarterAverageFor: (count: number, item: string) => `Média de ${count} trimestres de ${item}`,
+        },
+        flaggedExpenses: 'Despesas sinalizadas',
+        noFlaggedExpensesInRange: 'Nenhuma despesa sinalizada neste intervalo',
     },
     allSettingsScreen: {
         subscription: 'Assinatura',
@@ -1716,6 +1733,11 @@ const translations: TranslationDeepObject<typeof en> = {
         settleInvoicePersonal: (amount?: string, last4Digits?: string) => (amount ? `pagou ${amount} com a conta pessoal ${last4Digits}` : `Pago com conta pessoal`),
         settleInvoiceBusiness: (amount?: string, last4Digits?: string) => (amount ? `pagou ${amount} com a conta empresarial ${last4Digits}` : `Pago com conta empresarial`),
         payWithPolicy: (policyName: string, formattedAmount?: string) => (formattedAmount ? `Pagar ${formattedAmount} via ${policyName}` : `Pagar via ${policyName}`),
+        bankPaySkippedReportsDescription:
+            'Esses relatórios não foram pagos pela conta bancária porque são não reembolsáveis ou têm valor total igual ou menor que zero. Você pode marcá-los como pagos manualmente, se preferir.',
+        bankPayAllReportsSkippedDescription:
+            'Os relatórios selecionados não são reembolsáveis ou têm valor total igual ou menor que zero. Você pode marcar esses relatórios como pagos manualmente, se preferir.',
+        bankPayReportSkippedDescription: 'Este relatório não é reembolsável ou tem um valor total igual ou menor que zero. Você pode marcá-lo como pago manualmente, se preferir.',
         businessBankAccount: (amount?: string, last4Digits?: string) => (amount ? `pagou ${amount} com a conta bancária ${last4Digits}` : `pago com conta bancária ${last4Digits}`),
         automaticallyPaidWithBusinessBankAccount: (amount?: string, last4Digits?: string) =>
             `pagou ${amount ? `${amount} ` : ''} com a conta bancária ${last4Digits} via <a href="${CONST.CONFIGURE_EXPENSE_REPORT_RULES_HELP_URL}">regras da workspace</a>`,
@@ -2165,6 +2187,10 @@ const translations: TranslationDeepObject<typeof en> = {
         payViaABA: 'Pagar via ABA',
         missingABADepositAccount: ({name}: {name: string}) => `${name} não tem uma conta bancária em AUD. Peça para que adicione uma e tente novamente.`,
         submittersMissingABADepositAccount: 'Um ou mais responsáveis pelo envio não têm uma conta bancária em AUD. Peça para que adicionem uma e tente novamente.',
+        waitForABAFile: 'Aguarde enquanto geramos o arquivo ABA.',
+        successABAFile: 'Seu arquivo ABA foi gerado! Se ele não foi baixado automaticamente, use o botão abaixo.',
+        reportsWithNothingToPayViaABA: 'Um ou mais relatórios não têm nada a pagar, então não foram incluídos no arquivo ABA.',
+        reportsLeftOutOfABAFile: 'Um ou mais relatórios não foram incluídos no arquivo ABA. Tente novamente mais tarde.',
     },
     transactionMerge: {
         listPage: {
@@ -2721,6 +2747,11 @@ const translations: TranslationDeepObject<typeof en> = {
             reachOutForHelp:
                 '<muted-text><centered-text>Fique à vontade para <concierge-link>entrar em contato com o Concierge</concierge-link> se tiver alguma dúvida!</centered-text></muted-text>',
             goToExpensifyClassic: 'Ir para o Expensify Clássico',
+        },
+        mergePendingDomainAdmin: {
+            heading: 'E-mail com domínio restrito',
+            description: '<muted-text><centered-text>Um administrador de domínio foi notificado para aprovar a solicitação de mesclagem de contas.</centered-text></muted-text>',
+            gotIt: 'Entendi',
         },
         mergeFailureSAMLDomainControlDescription: (email: string) =>
             `<muted-text><centered-text>Você não pode mesclar <strong>${email}</strong> porque ele é controlado por <strong>${email.split('@').at(1) ?? ''}</strong>. Por favor, <concierge-link>entre em contato com o Concierge</concierge-link> para obter ajuda.</centered-text></muted-text>`,
@@ -4485,9 +4516,10 @@ ${amount} para ${merchant} - ${date}`,
     },
     welcomeSignUpForm: {
         join: 'Participar',
-        transactionalSMSConsent: 'Ao fornecer meu número de telefone, concordo em receber alertas transacionais da minha conta da Expensify.',
-        transactionalSMSConsentFinePrint: 'Podem ser aplicadas tarifas padrão de mensagens e dados. Responda STOP para cancelar.',
+        smsConsentIntro: 'Ao fornecer meu número de telefone:',
+        transactionalSMSConsent: 'Concordo em receber alertas transacionais da minha conta da Expensify.',
         marketingSMSConsent: 'Concordo em receber mensagens de texto de marketing da Expensify.',
+        termsWithSMSRates: `<muted-text-xs>Ao entrar, você concorda com os <a href="${CONST.OLD_DOT_PUBLIC_URLS.TERMS_URL}">Termos de Serviço</a> e a <a href="${CONST.OLD_DOT_PUBLIC_URLS.PRIVACY_URL}">Privacidade</a>. Podem ser aplicadas tarifas padrão de mensagens e dados. A frequência das mensagens varia. Responda HELP para obter ajuda. Responda STOP para cancelar.</muted-text-xs>`,
     },
     detailsPage: {
         localTime: 'Hora local',
@@ -4672,6 +4704,14 @@ ${amount} para ${merchant} - ${date}`,
         numberedItem: ({item, number}: {item: string; number: number}) => `${item} ${number}`,
         questionsChanged: 'As perguntas desta página mudaram',
         onFile: 'Em arquivo',
+        continueOffline: {
+            title: 'Você não pode continuar offline',
+            prompt: 'É necessária uma conexão com a internet para preencher este formulário. Não se preocupe, vamos salvar seu progresso e você poderá continuar quando estiver online novamente.',
+            saveForLater: 'Salvar e preencher depois',
+            progressSaved: 'Seu progresso foi salvo',
+            promptWithSensitiveAnswers:
+                'É necessário estar conectado à internet para preencher este formulário. Vamos salvar seu progresso para que você possa continuar quando estiver online novamente. Para sua segurança, detalhes confidenciais não são salvos e precisarão ser inseridos novamente.',
+        },
     },
     addPersonalBankAccount: {
         swiftBicFormatError: 'O SWIFT/BIC deve ter 8 ou 11 caracteres, com 6 letras seguidas de 2 ou 5 letras ou números.',
@@ -5449,6 +5489,7 @@ ${amount} para ${merchant} - ${date}`,
                 softApproval: (time: string) => `Será aprovado automaticamente em ${time}. Cancelamento gratuito até lá.`,
                 hardApproval: (time: string) => `Cancela automaticamente em ${time} se não for aprovado.`,
             },
+            genericError: 'Não foi possível atualizar esta reserva. Tente novamente.',
         },
         bookingCount: ({count}: {count: number}) => ({
             one: `${count} reserva`,
@@ -6825,6 +6866,8 @@ _Para instruções mais detalhadas, [visite nossa central de ajuda](${CONST.NETS
                 description: 'Escolha para onde exportar as despesas reembolsáveis.',
                 accountRequiredError: 'Selecione uma conta de reembolso Rillet.',
             },
+            autoCreateVendor: 'Criar fornecedores automaticamente',
+            autoCreateVendorDescription: 'O Expensify criará automaticamente fornecedores no Rillet se eles ainda não existirem.',
             achPaymentAccount: {label: 'Conta de pagamento ACH', description: 'Escolha de onde pagar os relatórios e criaremos o pagamento no Rillet.'},
         },
         dualEntry: {
@@ -7301,11 +7344,13 @@ _Para instruções mais detalhadas, [visite nossa central de ajuda](${CONST.NETS
                 description: `Pelo menos uma categoria deve permanecer ativada porque seu workspace exige categorias.`,
             },
             visibleTo: 'Visível para',
+            editVisibility: 'Editar visibilidade',
             membersCount: ({count}: {count: number}) => ({
                 one: '1 membro',
                 other: `${count} membros`,
             }),
             visibleToDescription: ({categoryName}: {categoryName: string}) => `Escolha quais membros podem usar a categoria ${categoryName} ao enviar despesas.`,
+            bulkVisibleToDescription: 'Escolha quais membros podem usar essas categorias ao enviar despesas.',
             cannotDisableCategoryForMembers: {
                 title: ({categoryName}: {categoryName: string}) => `Não é possível desativar ${categoryName}`,
                 bulkTitle: 'Não é possível desativar estas categorias',
@@ -7705,6 +7750,9 @@ _Para instruções mais detalhadas, [visite nossa central de ajuda](${CONST.NETS
             disableVendor: 'Desativar fornecedor',
             disableVendors: 'Desativar fornecedores',
             updateFailureMessage: 'Ocorreu um erro ao atualizar o fornecedor, tente novamente por favor',
+            externalID: 'ID externo',
+            defaultVendorTooltipPrefix: 'Para desativar este fornecedor, altere suas',
+            accountingExportSettings: 'configurações de exportação contábil',
         },
         tags: {
             tagName: 'Nome da tag',
@@ -8085,7 +8133,6 @@ O plano Control começa em US$ 9 por membro ativo por mês.`,
                 willBeReadyToUse: 'Este cartão estará pronto para uso imediatamente.',
                 willBeReadyToShip: 'Este cartão estará pronto para envio imediatamente.',
                 cardholder: 'Titular do cartão',
-                cardholderEmail: 'E-mail do titular do cartão',
                 cardType: 'Tipo de cartão',
                 limit: 'Limite',
                 limitType: 'Tipo de limite',
@@ -13322,6 +13369,7 @@ Aqui está um *comprovante de teste* para mostrar como funciona:`,
         approvingTitle: 'Aprovando relatórios...',
         submittingTitle: 'Enviando relatórios...',
         payingTitle: 'Marcando relatórios como pagos...',
+        payingWithBankTitle: 'Pagando relatórios...',
         holdingTitle: 'Retendo despesas...',
         unholdingTitle: 'Removendo bloqueio das despesas...',
         rejectingTitle: 'Rejeitando despesas...',
@@ -13344,6 +13392,10 @@ Aqui está um *comprovante de teste* para mostrar como funciona:`,
         paidTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
             one: `Marcado(s) ${doneCount} de ${count} relatório como pago(s)`,
             other: `Marcado(s) ${doneCount} de ${count} relatórios como pago(s)`,
+        }),
+        paidWithBankTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
+            one: `Pago(s) ${doneCount} de ${count} relatório(s)`,
+            other: `Pagou ${doneCount} de ${count} relatórios`,
         }),
         heldTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
             one: `Despesas retidas em ${doneCount} de ${count} relatório`,
@@ -13386,6 +13438,10 @@ Aqui está um *comprovante de teste* para mostrar como funciona:`,
             one: '1 relatório não pôde ser pago.',
             other: `${count} relatórios não puderam ser pagos.`,
         }),
+        skippedBankPayBody: ({count}: {count: number}) => ({
+            one: '1 relatório não foi pago pela conta bancária porque não é reembolsável ou tem valor total igual ou inferior a zero. Você pode marcá-lo como pago manualmente, se preferir.',
+            other: `${count} relatórios não foram pagos pela conta bancária porque são reembolsáveis ou têm valor total igual a zero ou menor. Você pode marcá-los como pagos manualmente, se preferir.`,
+        }),
         notHeldBody: ({count}: {count: number}) => ({
             one: 'As despesas de 1 relatório não puderam ser retidas.',
             other: `As despesas de ${count} relatórios não puderam ser retidas.`,
@@ -13409,6 +13465,18 @@ Aqui está um *comprovante de teste* para mostrar como funciona:`,
         notMovedBody: ({count}: {count: number}) => ({
             one: '1 relatório não pôde ser movido.',
             other: `${count} relatórios não puderam ser movidos.`,
+        }),
+        skippedNeedsGlobalReimbursementsBody: ({count}: {count: number}) => ({
+            one: '1 relatório não foi pago porque é preciso configurar reembolsos globais primeiro na conta bancária.',
+            other: `${count} relatórios não foram pagos porque a conta bancária precisa ter reembolsos globais configurados primeiro.`,
+        }),
+        skippedDepositAccountNeedsGlobalReimbursementsBody: ({count}: {count: number}) => ({
+            one: '1 relatório não foi pago porque a conta bancária do membro ainda não está configurada para reembolsos globais.',
+            other: `${count} relatórios não foram pagos porque as contas bancárias dos membros ainda não estão configuradas para reembolsos globais.`,
+        }),
+        skippedNeedsQuoteBody: ({count}: {count: number}) => ({
+            one: '1 relatório não foi pago porque é reembolsado em outra moeda. Pague-o a partir do relatório para confirmar a taxa de câmbio.',
+            other: `${count} relatórios não foram pagos porque são pagos em outra moeda. Pague cada um a partir do relatório para confirmar a taxa de câmbio.`,
         }),
     },
     earlyRenewal: {
