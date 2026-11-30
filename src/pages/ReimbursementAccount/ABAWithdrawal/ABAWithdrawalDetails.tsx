@@ -34,8 +34,6 @@ const REQUIRED_FIELDS = [INPUT_IDS.BSB_NUMBER, INPUT_IDS.ACCOUNT_NUMBER, INPUT_I
 type ABAWithdrawalDetailsProps = {
     policyID: string;
 
-    currency?: string;
-
     onBackButtonPress: () => void;
 
     /** Called once the account has been created */
@@ -57,7 +55,7 @@ function TermsAndPrivacyLabel() {
 /**
  * Collects the details of an AU bank account that a workspace pays from outside of Expensify, with ABA files.
  */
-function ABAWithdrawalDetails({policyID, currency, onBackButtonPress, onSuccess}: ABAWithdrawalDetailsProps) {
+function ABAWithdrawalDetails({policyID, onBackButtonPress, onSuccess}: ABAWithdrawalDetailsProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const {inputCallbackRef} = useAutoFocusInput();
@@ -130,7 +128,7 @@ function ABAWithdrawalDetails({policyID, currency, onBackButtonPress, onSuccess}
                 <Text style={[styles.textHeadlineLineHeightXXL, styles.ph5, styles.mb3]}>{translate('abaWithdrawalDetailsStep.title')}</Text>
                 <MenuItemField
                     name={translate('common.currency')}
-                    value={currency}
+                    value={CONST.CURRENCY.AUD}
                 />
                 <View style={styles.ph5}>
                     <InputWrapper

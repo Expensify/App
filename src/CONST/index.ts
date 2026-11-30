@@ -1404,6 +1404,11 @@ const CONST = {
             TECHNICAL_ISSUE_RETRYABLE: 'technicalIssueRetryable',
         },
     },
+    ABA_WITHDRAWAL_ACCOUNT: {
+        SUB_PAGE_NAMES: {
+            SUCCESS: 'success',
+        },
+    },
     NON_USD_BANK_ACCOUNT: {
         PURPOSE_OF_TRANSACTION_ID: 'Intercompany_Payment',
         CURRENT_USER_KEY: 'currentUser',
@@ -1436,12 +1441,6 @@ const CONST = {
             ACCOUNT_HOLDER_ADDRESS: 'addressStreet',
             ACCOUNT_HOLDER_POSTAL_CODE: 'addressZipCode',
             ROUTING_CODE: 'routingNumber',
-        },
-        REIMBURSEMENT_INTENT_STEP: {
-            SUB_PAGE_NAMES: {
-                ABA_WITHDRAWAL_DETAILS: 'aba-withdrawal-details',
-                ABA_WITHDRAWAL_SUCCESS: 'aba-withdrawal-success',
-            },
         },
         BANK_INFO_STEP: {
             SUB_PAGE_NAMES: {
