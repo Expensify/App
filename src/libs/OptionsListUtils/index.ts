@@ -665,7 +665,7 @@ function getReportOption({
         // `lastActions` is only read to build the chat preview line, which `showChatPreviewLine: false` disables, so we pass undefined.
         lastActions: undefined,
         // `transactionThreadIDs` is only read to resolve the chat preview's last action. With `showChatPreviewLine: false` the preview is never built
-        // (and `alternateText` is overwritten below), so we pass undefined instead of threading it from every caller.
+        // (and the row components set the subtitle themselves), so we pass undefined instead of threading it from every caller.
         transactionThreadIDs: undefined,
         currentUserAccountID,
         formatPhoneNumber,
