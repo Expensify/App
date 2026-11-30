@@ -3416,6 +3416,9 @@ type MergeConnectionConfigBase<Integration> = HRConnectionConfigBase &
         /** Integration provider slug identifying which HR/ATS system is linked */
         integration: Integration;
 
+        /** ID of the Merge Linked Account, which several workspaces can share so Merge bills it once */
+        accountID?: string;
+
         /** Approval mode controlling how reports are routed for approval */
         approvalMode: MergeApprovalMode | null;
     }>;

@@ -139,6 +139,7 @@ function getRecruitingCards({policy, policyEmployeePersonalDetails, policyID, ic
             key: `merge_ats_${slug}`,
             category: CONST.POLICY.CONNECTIONS.CATEGORY.RECRUITING,
             connectionName: CONST.POLICY.CONNECTIONS.NAME.MERGE_ATS,
+            mergeSlug: slug,
             displayName: providerEntry.displayName,
             icon: providerEntry.iconUrl,
             setupLink: getMergeSetupLink(policyID, slug, CONST.MERGE.CATEGORY.ATS),
