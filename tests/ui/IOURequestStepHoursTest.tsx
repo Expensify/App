@@ -253,6 +253,50 @@ describe('IOURequestStepHours', () => {
             });
         });
 
+        it('should clear the zero hours error and reset the input when the saved hours change', async () => {
+            // Given a draft time expense with no hours
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${TRANSACTION_ID}`, {
+                    transactionID: TRANSACTION_ID,
+                    reportID: REPORT_ID,
+                    comment: {
+                        units: {
+                            rate: 5000,
+                        },
+                    },
+                });
+            });
+
+            renderComponent();
+
+            await waitForBatchedUpdatesWithAct();
+
+            // And pressing Next has already surfaced the validation error
+            fireEvent.press(screen.getByText(/next|save/i));
+
+            await waitFor(() => {
+                expect(screen.getByText(/greater than zero/i)).toBeDefined();
+            });
+
+            // When the saved hours change without the user typing anything
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${TRANSACTION_ID}`, {
+                    comment: {
+                        units: {
+                            count: 4,
+                            rate: 5000,
+                        },
+                    },
+                });
+            });
+
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the render-phase reset (not typing) clears the stale error and the input shows the new hours
+            expect(screen.queryByText(/greater than zero/i)).toBeNull();
+            expect(screen.getByDisplayValue('4')).toBeDefined();
+        });
+
         it('should accept valid hours', async () => {
             const hours = 2.5;
 

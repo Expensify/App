@@ -34,16 +34,22 @@ jest.mock('@hooks/useCurrencyList', () => ({
         convertToDisplayString: jest.fn((amount: number) => `display:${amount}`),
     })),
 }));
-// The tax amount input beside the row is its own component with its own tests, so here it only records the error it is given.
+// The tax amount input beside the row is its own component with its own tests, so here it only records the error and the input props it is given.
 let mockTaxAmountErrorText: string | undefined;
+let mockTaxAmountInputProps: {disabled?: boolean; submitBehavior?: string} | undefined;
 jest.mock('@components/AmountFormField', () => ({
     __esModule: true,
     default: Object.assign(
-        ({errorText}: {errorText?: string}) => {
+        ({errorText, children}: {errorText?: string; children?: ReactNode}) => {
             mockTaxAmountErrorText = errorText;
-            return null;
+            return children;
         },
-        {Input: () => null},
+        {
+            Input: (props: {disabled?: boolean; submitBehavior?: string}) => {
+                mockTaxAmountInputProps = props;
+                return null;
+            },
+        },
     ),
 }));
 
@@ -133,6 +139,7 @@ describe('TaxFields', () => {
         mockShouldOpenInDropdown = undefined;
         mockDropdownPolicyID = undefined;
         mockTaxAmountErrorText = undefined;
+        mockTaxAmountInputProps = undefined;
         jest.mocked(Navigation.navigate).mockClear();
         await Onyx.clear();
         await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${TRANSACTION_ID}`, draftTransaction);
@@ -234,5 +241,28 @@ describe('TaxFields', () => {
         await waitFor(() => {
             expect(mockTaxAmountErrorText).toBe('common.error.fieldRequired');
         });
+    });
+
+    it('disables the tax amount input once the expense is confirmed', async () => {
+        // Given an expense whose confirm was already pressed
+        // When the form renders the tax amount input
+        renderTaxRateRow({didConfirm: true});
+
+        // Then the input is disabled, so the amount can't change while the confirm is in flight
+        await waitFor(() => {
+            expect(mockTaxAmountInputProps?.disabled).toBe(true);
+        });
+    });
+
+    it('keeps the tax amount input editable and submitting on blur before confirming', async () => {
+        // Given an expense that has not been confirmed yet
+        // When the form renders the tax amount input
+        renderTaxRateRow({didConfirm: false});
+
+        // Then the input stays editable, and submits on blur as the other amount inputs do
+        await waitFor(() => {
+            expect(mockTaxAmountInputProps?.disabled).toBe(false);
+        });
+        expect(mockTaxAmountInputProps?.submitBehavior).toBe('blurAndSubmit');
     });
 });

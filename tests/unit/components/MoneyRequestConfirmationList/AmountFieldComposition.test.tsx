@@ -31,7 +31,12 @@ jest.mock('@components/MoneyRequestConfirmationList/sections/useTransactionSelec
     isAmountSet: true,
 }));
 jest.mock('@hooks/useOnyx', () => () => [undefined, {status: 'loaded'}]);
-jest.mock('@hooks/useLocalize', () => () => ({translate: (key: string) => key, preferredLocale: 'en'}));
+jest.mock('@hooks/useLocalize', () => () => ({
+    translate: (key: string) => key,
+    preferredLocale: 'en',
+    fromLocaleDigit: (digit: string) => digit,
+    toLocaleDigit: (digit: string) => digit,
+}));
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => () => ({accountID: 1}));
 jest.mock('@hooks/useCurrencyList', () => ({useCurrencyListActions: () => ({getCurrencyDecimals: () => 2, getCurrencySymbol: () => '$'})}));
 jest.mock('@react-navigation/native', () => ({
