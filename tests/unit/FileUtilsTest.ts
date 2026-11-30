@@ -200,6 +200,17 @@ describe('FileUtils', () => {
             expect(isError).toBe(true);
         });
 
+        it('accepts a JSON response to a file that only mentions the extension in its name', () => {
+            // Given the API responded with JSON to a download whose file is JSON, although its name contains .pdf
+            const contentType = 'application/json';
+
+            // When checking whether the response is an error
+            const isError = isErrorResponseForFileDownload(contentType, 'file.pdf.json');
+
+            // Then it is the file, since only the extension at the end of the name says what file was asked for
+            expect(isError).toBe(false);
+        });
+
         it('accepts the response when it is the CSV file', () => {
             expect(isErrorResponseForFileDownload('text/csv', 'expensify_export.csv')).toBe(false);
         });

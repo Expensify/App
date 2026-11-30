@@ -173,7 +173,7 @@ function getDownloadFileName(displayName: string, source: string): string {
  * files only respond with JSON when they fail.
  */
 function isErrorResponseForFileDownload(contentType: string | null, fileName?: string): boolean {
-    return contentType === 'application/json' && ['.csv', '.pdf'].some((extension) => fileName?.includes(extension));
+    return contentType === 'application/json' && ['.csv', '.pdf'].some((extension) => fileName?.endsWith(extension));
 }
 
 /**
