@@ -41,7 +41,7 @@ import {turnOffMobileSelectionMode} from '@libs/actions/MobileSelectionMode';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackRouteProp} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SearchFullscreenNavigatorParamList} from '@libs/Navigation/types';
-import {buildCannedSearchQuery} from '@libs/SearchQueryUtils';
+import {buildCannedSearchQuery, buildSearchQueryJSON, getQueryWithoutGroupBy} from '@libs/SearchQueryUtils';
 import {isSearchDataLoaded, isSearchPending} from '@libs/SearchUIUtils';
 import {getPendingSubmitFollowUpAction} from '@libs/telemetry/submitFollowUpAction';
 
@@ -259,9 +259,14 @@ function SearchPageNarrow({
 
     // A preloaded Spend tab builds its list from cached results while hidden; without them the placeholder counts as the
     // tab's first content. The search contexts get the saved query a render after the route, so it waits for them to match.
+    // SearchQueryProvider drops the group-by from a trip query, so a trip query with a group-by is compared without it.
+    // Only trip queries: an expense query without its group-by can equal the default query the contexts start with.
     const isInPreloadedTab = useIsInPreloadedTab();
     const markPreloadedTabContentReady = useMarkPreloadedTabContentReady();
-    const hasRouteQuery = queryJSON?.inputQuery === route.params.q;
+    const isRouteQueryInContext = queryJSON?.inputQuery === route.params.q;
+    const routeQueryJSON = isInPreloadedTab && !isInteractive && !isRouteQueryInContext ? buildSearchQueryJSON(route.params.q, route.params.rawQuery) : undefined;
+    const hasRouteQuery =
+        isRouteQueryInContext || (routeQueryJSON?.type === CONST.SEARCH.DATA_TYPES.TRIP && !!routeQueryJSON.groupBy && queryJSON?.inputQuery === getQueryWithoutGroupBy(routeQueryJSON));
     useEffect(() => {
         if (!isInPreloadedTab || isInteractive || !hasRouteQuery) {
             return;

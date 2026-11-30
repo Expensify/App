@@ -752,16 +752,25 @@ describe('SearchPageNarrow', () => {
         expect(mockSearch).not.toHaveBeenCalled();
     });
 
-    it('counts the still placeholder as the first content of a preloaded tab with no cached results', async () => {
+    it.each([
+        ['an expense query', EXPENSE_QUERY, false],
+        // The search contexts drop the group-by from a trip query when trip rooms are on, so it never equals the route's query
+        ['a trip query with a group-by', 'type:trip groupBy:from', true],
+    ])('counts the still placeholder as the first content of a preloaded tab with no cached results for %s', async (_description, query, isTravelApprovalEnabled) => {
         // Given a page mounted unfocused in a tab the idle preload marked, with no cached Spend results to build a list from
-        mockSearchQueryParam.mockReturnValue(EXPENSE_QUERY);
+        mockSearchQueryParam.mockReturnValue(query);
         mockIsFocused.mockReturnValue(false);
         mockIsNavigationFocused.mockReturnValue(false);
         mockShouldRunFocusEffects.mockReturnValue(false);
+        if (isTravelApprovalEnabled) {
+            await act(async () => {
+                await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.TRAVEL_APPROVAL]);
+            });
+        }
         const markPreloadedContentReady = jest.fn();
 
         // When the page renders while its tab stays hidden
-        renderPage(EXPENSE_QUERY, true, markPreloadedContentReady);
+        renderPage(query, true, markPreloadedContentReady);
         await act(async () => {
             jest.runAllTimers();
         });
