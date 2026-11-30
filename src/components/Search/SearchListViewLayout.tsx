@@ -76,6 +76,10 @@ type SearchListViewLayoutProps = {
     /** The list and any header/modal blocks, composed by the view (e.g. SelectionTopBar, BaseSearchList, long-press menu). */
     children: React.ReactNode;
 
+    /**
+     * Lets the list scroll sideways itself instead of inside an outer ScrollView. Only on web, behind the pinned columns beta, and when
+     * the table is wider than its space.
+     */
     shouldListScrollBothAxes?: boolean;
 };
 

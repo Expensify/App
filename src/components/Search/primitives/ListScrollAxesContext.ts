@@ -18,6 +18,7 @@ type ListScroller = {
     /** Marks the list's scroller for what measures or holds it: the sticky header and a column resize drag. */
     scrollerDataSet: Record<string, boolean>;
 
+    /** Measures the list's classic vertical scrollbar, so the table's width leaves room for it. */
     measureScrollbarRef?: (instance: ScrollableNodeHolder | null) => void;
 };
 

@@ -80,8 +80,10 @@ type HorizontalTableScrollProps = {
      */
     resizableScrollWidth?: string;
 
+    /** Lets the list scroll sideways itself instead of inside this ScrollView. Only on web, and when the table is wider than its space. */
     shouldListScrollBothAxes?: boolean;
 
+    /** Measures the list's classic vertical scrollbar, so the table's width leaves room for it. */
     measureScrollbarRef?: (instance: ScrollableNodeHolder | null) => void;
 };
 
