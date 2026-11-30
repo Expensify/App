@@ -401,7 +401,7 @@ function openLink(href: string, environmentURL: string, isAttachment: boolean, s
 
     if (reportLinkRoute) {
         if (internalNewExpensifyPath && hasSameOrigin && isAnonymousUser(session) && !canAnonymousUserAccessRoute(internalNewExpensifyPath)) {
-            signOutAndRedirectToSignIn(session, undefined);
+            signOutAndRedirectToSignIn(session);
             return;
         }
         if (focusedSearchReportActionRoute && reportLinkRouteParams?.reportActionID) {
@@ -419,7 +419,7 @@ function openLink(href: string, environmentURL: string, isAttachment: boolean, s
     // instead of in a new tab or with a page refresh (which is the default behavior of an anchor tag)
     if (internalNewExpensifyPath && hasSameOrigin) {
         if (isAnonymousUser(session) && !canAnonymousUserAccessRoute(internalNewExpensifyPath)) {
-            signOutAndRedirectToSignIn(session, undefined);
+            signOutAndRedirectToSignIn(session);
             return;
         }
         if (shouldCloseRHP) {

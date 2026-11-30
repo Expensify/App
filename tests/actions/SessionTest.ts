@@ -1560,7 +1560,7 @@ describe('Session', () => {
             const makeRequestSpy = jest.spyOn(API, 'makeRequestWithSideEffects').mockResolvedValue(undefined);
 
             // When the user signs out with a session passed by the caller
-            signOutAndRedirectToSignIn({authToken: 'passedAuthToken', email: 'passed@example.com', accountID: 2}, undefined);
+            signOutAndRedirectToSignIn({authToken: 'passedAuthToken', email: 'passed@example.com', accountID: 2});
             await waitForBatchedUpdates();
 
             // Then LogOut invalidates the passed session's token, because the stored session is no longer read

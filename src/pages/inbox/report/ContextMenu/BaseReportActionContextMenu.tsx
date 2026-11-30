@@ -361,7 +361,7 @@ function BaseReportActionContextMenu({
     const interceptAnonymousUser = (callback: () => void, isAnonymousAction = false) => {
         if (isAnonymousUser(session) && !isAnonymousAction) {
             hideContextMenu(false, () => {
-                signOutAndRedirectToSignIn(session, undefined);
+                signOutAndRedirectToSignIn(session);
             });
         } else {
             callback();
