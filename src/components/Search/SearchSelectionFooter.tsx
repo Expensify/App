@@ -363,15 +363,6 @@ function SearchSelectionFooter({searchResults, style}: SearchSelectionFooterProp
     // the live source — so an inline edit that moves the live source makes it stale and triggers a refetch below.
     const isTransactionFresh = (transactionID: string, currency: string) =>
         convertedTransactions?.[transactionID]?.[currency] !== undefined && conversionSources?.transactions?.[transactionID]?.[currency] === transactionSourceByID[transactionID];
-    // The command converts a group once per breakdown, so a group shows its own figure in the chosen currency instead
-    // of falling back to the search's own. The plain total keeps reading the flat figure, which older caches also have.
-    const getConvertedGroupAmount = (key: string, currency: string) =>
-        footerTotalBreakdown === CONST.SEARCH.FOOTER_TOTAL.TOTAL
-            ? convertedGroups?.[key]?.[currency]
-            : getGroupTotalsByBreakdown(convertedGroupTotals?.[key]?.[currency] ?? {})[footerTotalBreakdown];
-    // A conversion that carries no figure for the breakdown on display is no use to it, so the footer keeps the whole
-    // selection in the default currency rather than mixing one currency's breakdown into another's total.
-    const isGroupFresh = (key: string, currency: string) => getConvertedGroupAmount(key, currency) !== undefined && conversionSources?.groups?.[key]?.[currency] === groupSourceByKey[key];
     const isReportFresh = (reportID: string, currency: string) =>
         convertedReports?.[reportID]?.[currency] !== undefined && conversionSources?.reports?.[reportID]?.[currency] === reportSourceByID[reportID];
 
@@ -435,6 +426,15 @@ function SearchSelectionFooter({searchResults, style}: SearchSelectionFooterProp
     const footerTotalType = shouldNameQueryBreakdown ? (footerSelection.footerTotal ?? CONST.SEARCH.FOOTER_TOTAL.TOTAL) : undefined;
     // No selector means no breakdown, which is the plain total, so the sums below never have to special-case it.
     const footerTotalBreakdown = footerTotalType ?? CONST.SEARCH.FOOTER_TOTAL.TOTAL;
+    // The command converts a group once per breakdown, so a group shows its own figure in the chosen currency instead
+    // of falling back to the search's own. The plain total keeps reading the flat figure, which older caches also have.
+    const getConvertedGroupAmount = (key: string, currency: string) =>
+        footerTotalBreakdown === CONST.SEARCH.FOOTER_TOTAL.TOTAL
+            ? convertedGroups?.[key]?.[currency]
+            : getGroupTotalsByBreakdown(convertedGroupTotals?.[key]?.[currency] ?? {})[footerTotalBreakdown];
+    // A conversion that carries no figure for the breakdown on display is no use to it, so the footer keeps the whole
+    // selection in the default currency rather than mixing one currency's breakdown into another's total.
+    const isGroupFresh = (key: string, currency: string) => getConvertedGroupAmount(key, currency) !== undefined && conversionSources?.groups?.[key]?.[currency] === groupSourceByKey[key];
     const firstSelectedTransactionKey = selectedTransactionsKeys.at(0);
     const firstSelectedTransaction = firstSelectedTransactionKey ? selectedTransactions[firstSelectedTransactionKey] : undefined;
     const selectedTransactionDefaultCurrency = firstSelectedTransaction?.groupCurrency ?? firstSelectedTransaction?.currency;
