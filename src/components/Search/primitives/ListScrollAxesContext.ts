@@ -13,23 +13,22 @@ const ListScrollAxesContext = createContext(false);
 
 type ListScroller = {
     /** The width of the table the list scrolls across. Its rows are absolutely positioned, so they can't widen its content. */
-    contentWidthStyle?: ViewStyle;
+    contentWidthStyle: ViewStyle;
 
     /** Marks the list's scroller for what measures or holds it: the sticky header and a column resize drag. */
-    scrollerDataSet?: Record<string, boolean>;
+    scrollerDataSet: Record<string, boolean>;
 
     measureScrollbarRef?: (instance: ScrollableNodeHolder | null) => void;
 };
 
-const NO_LIST_SCROLLER: ListScroller = {};
-
-const ListScrollerContext = createContext<ListScroller>(NO_LIST_SCROLLER);
+/** `undefined` unless the list also scrolls sideways. */
+const ListScrollerContext = createContext<ListScroller | undefined>(undefined);
 
 function useIsListScrollingBothAxes(): boolean {
     return useContext(ListScrollAxesContext);
 }
 
-function useListScroller(): ListScroller {
+function useListScroller(): ListScroller | undefined {
     return useContext(ListScrollerContext);
 }
 

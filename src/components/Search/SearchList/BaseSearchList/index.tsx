@@ -88,7 +88,7 @@ function BaseSearchList({
     const styles = useThemeStyles();
     const tabRootScrollProps = useTabRootScrollProps(contentContainerStyle);
     const isListScrollingBothAxes = useIsListScrollingBothAxes();
-    const {contentWidthStyle, scrollerDataSet, measureScrollbarRef} = useListScroller();
+    const listScroller = useListScroller();
     // Chrome ends a drag at the first scroller with `overscroll-behavior` set even when that scroller can't move,
     // so a list shorter than its viewport would keep a pull on its rows from reaching the outer scroller that brings the header back.
     const isUnderScrollAwayHeader = useContext(SearchListScrollLockContext) !== undefined;
@@ -213,7 +213,7 @@ function BaseSearchList({
     const getOverrideProps = () => {
         if (isListScrollingBothAxes) {
             // Reserves the scrollbar's width up front, before the columns are sized.
-            return {style: [scrollLockStyle, styles.overflowXAuto, styles.scrollbarGutterStable], dataSet: scrollerDataSet};
+            return {style: [scrollLockStyle, styles.overflowXAuto, styles.scrollbarGutterStable], dataSet: listScroller?.scrollerDataSet};
         }
         return scrollLockStyle ? {style: scrollLockStyle} : undefined;
     };
@@ -228,7 +228,7 @@ function BaseSearchList({
                 onScroll={onScroll}
                 // react-native-web hides both of a scroller's scrollbars when either indicator is off, and the table's sideways one has to stay.
                 showsVerticalScrollIndicator={isListScrollingBothAxes}
-                ref={mergeRefs<FlashListRef<SearchListItem> | null>(ref, measureScrollbarRef)}
+                ref={mergeRefs<FlashListRef<SearchListItem> | null>(ref, listScroller?.measureScrollbarRef)}
                 extraData={extraData}
                 onEndReached={onEndReached}
                 onEndReachedThreshold={onEndReachedThreshold}
@@ -243,7 +243,7 @@ function BaseSearchList({
                 drawDistance={250}
                 {...tabRootScrollProps}
                 // Absolutely positioned rows don't widen the scroller's content, so it's held at the table's width.
-                contentContainerStyle={isListScrollingBothAxes ? [tabRootScrollProps.contentContainerStyle, contentWidthStyle] : tabRootScrollProps.contentContainerStyle}
+                contentContainerStyle={isListScrollingBothAxes ? [tabRootScrollProps.contentContainerStyle, listScroller?.contentWidthStyle] : tabRootScrollProps.contentContainerStyle}
                 maintainVisibleContentPosition={{disabled: true}}
                 stickyHeaderIndices={stickyHeaderIndices}
                 stickyHeaderConfig={stickyHeaderConfig}
