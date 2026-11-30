@@ -27,6 +27,9 @@ type UseSearchFocusSyncParams<TItem extends ListItem, TData = TItem> = {
 
     /** The first focusable index in the list (useful when index 0 is a header). Defaults to 0. */
     firstFocusableIndex?: number;
+
+    /** Scrolls above the list header when the search changes. Without it the list scrolls to the first row, which hides the header. */
+    scrollToTop?: () => void;
 };
 
 /**
@@ -46,6 +49,7 @@ function useSearchFocusSync<TItem extends ListItem, TData = TItem>({
     scrollToIndex,
     setFocusedIndex,
     firstFocusableIndex = 0,
+    scrollToTop,
 }: UseSearchFocusSyncParams<TItem, TData>) {
     const prevSearchValue = usePrevious(searchValue);
     const prevSelectedOptionsCount = usePrevious(selectedOptionsCount);
@@ -88,7 +92,11 @@ function useSearchFocusSync<TItem extends ListItem, TData = TItem>({
         }
 
         // Scroll to top of list and focus on first focusable item (not header)
-        scrollToIndex(0, false);
+        if (scrollToTop) {
+            scrollToTop();
+        } else {
+            scrollToIndex(0, false);
+        }
         setFocusedIndex(firstFocusableIndex);
     }, [
         canSelectMultiple,
@@ -103,6 +111,7 @@ function useSearchFocusSync<TItem extends ListItem, TData = TItem>({
         searchValue,
         isItemSelected,
         firstFocusableIndex,
+        scrollToTop,
     ]);
 }
 
