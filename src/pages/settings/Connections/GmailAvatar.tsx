@@ -6,13 +6,12 @@ import CONST from '@src/CONST';
 
 import React from 'react';
 
-/** Placeholder until design shares the Gmail logo */
 function GmailAvatar() {
-    const icons = useMemoizedLazyExpensifyIcons(['Mail']);
+    const icons = useMemoizedLazyExpensifyIcons(['GmailSquare']);
 
     return (
         <UserAvatar
-            source={icons.Mail}
+            source={icons.GmailSquare}
             accountID={CONST.DEFAULT_NUMBER_ID}
         />
     );
