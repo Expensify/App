@@ -152,7 +152,7 @@ function RuleConditionMultiSelectPage({
         initialSelectedValues,
     );
 
-    // A value the workspace no longer has is listed only while it is ticked, so unticking one shrinks the list. The
+    // A value the workspace no longer has is listed only while it is ticked, so clearing one shrinks the list. The
     // search box is shown whatever the list holds, so the default threshold would clear the query under the admin.
     const [inputValue, setInputValue, filteredItems] = useSearchResults(sortedItems, filterItem, undefined, undefined, 0);
 
