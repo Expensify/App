@@ -40,6 +40,7 @@ const TAB_STATE_WITH_CHAT = buildTabState([SCREENS.INBOX, SCREENS.REPORT]);
 // renders the new state.
 let mockCommittedTabState = TAB_STATE_AT_ROOT;
 let mockIsBlockingViewVisible = false;
+let mockDoesTabBarJoinStackTransitions = true;
 
 jest.mock('@react-navigation/native', () => {
     const actual = jest.requireActual<Record<string, unknown>>('@react-navigation/native');
@@ -51,6 +52,12 @@ jest.mock('@react-navigation/native', () => {
 });
 jest.mock('@components/FullScreenBlockingViewContextProvider', () => ({
     useFullScreenBlockingViewState: () => ({isBlockingViewVisible: mockIsBlockingViewVisible}),
+}));
+jest.mock('@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/doesTabBarJoinStackTransitions', () => ({
+    __esModule: true,
+    get default() {
+        return mockDoesTabBarJoinStackTransitions;
+    },
 }));
 jest.mock('@hooks/useResponsiveLayout', () => jest.fn());
 jest.mock('@hooks/useLocalize', () => () => ({translate: (path: string) => path}));
@@ -69,6 +76,7 @@ beforeAll(() => {
 beforeEach(async () => {
     mockCommittedTabState = TAB_STATE_AT_ROOT;
     mockIsBlockingViewVisible = false;
+    mockDoesTabBarJoinStackTransitions = true;
     mockLayout(true);
     await Onyx.clear();
 });
@@ -84,6 +92,25 @@ describe('useNativeTabNavigator tab bar visibility', () => {
         // Then the bar is already hidden, because the native bar joins the push only if it is told to hide before the
         // push starts, and with the hook's own state it would be told a commit too late
         expect(shouldShowNativeTabBar).toBe(false);
+    });
+
+    it('keeps the bar until the push has committed when the bar takes no part in stack transitions', () => {
+        // Given a bar that hides in place, as on Android, and the hook rendered while the Inbox tab is at its root
+        mockDoesTabBarJoinStackTransitions = false;
+        const {result, rerender} = renderHook(() => useNativeTabNavigator());
+
+        // When the tab navigator renders a state with a chat pushed
+        const shouldShowWhilePushing = result.current.getShouldShowNativeTabBar(TAB_STATE_WITH_CHAT);
+
+        // Then the bar is still shown, as it was before the bar of iOS started to join the push
+        expect(shouldShowWhilePushing).toBe(true);
+
+        // When the push has committed and the hook receives the new state
+        mockCommittedTabState = TAB_STATE_WITH_CHAT;
+        rerender({});
+
+        // Then the bar is hidden
+        expect(result.current.getShouldShowNativeTabBar(TAB_STATE_WITH_CHAT)).toBe(false);
     });
 
     it('shows the bar at the root of a tab', () => {
