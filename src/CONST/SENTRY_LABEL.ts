@@ -3521,6 +3521,7 @@ const SENTRY_LABEL = {
         GMAIL_MENU: 'SettingsConnections-GmailMenu',
         GMAIL_MENU_REMOVE: 'SettingsConnections-GmailMenuRemove',
         GMAIL_CONNECT: 'SettingsConnections-GmailConnect',
+        ADD_CONNECTION: 'SettingsConnections-AddConnection',
     },
     CONNECT_GMAIL: {
         SET_UP_NOW: 'ConnectGmail-SetUpNow',

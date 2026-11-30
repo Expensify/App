@@ -12,7 +12,7 @@ import Section from '@components/Section';
 
 import useConfirmModal from '@hooks/useConfirmModal';
 import useDocumentTitle from '@hooks/useDocumentTitle';
-import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
+import {useMemoizedLazyExpensifyIcons, useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
@@ -46,6 +46,7 @@ function ConnectionsPage() {
     const {isBetaEnabled} = usePermissions();
     const {showConfirmModal} = useConfirmModal();
     const illustrations = useMemoizedLazyIllustrations(['ReceiptInLasso']);
+    const icons = useMemoizedLazyExpensifyIcons(['Plus']);
     const [oauthConnections] = useOnyx(ONYXKEYS.NVP_PRIVATE_OAUTH_CONNECTIONS);
     const connections = getGmailConnections(oauthConnections);
 
@@ -54,6 +55,8 @@ function ConnectionsPage() {
     if (!isBetaEnabled(CONST.BETAS.RECEIPT_SYNC)) {
         return <NotFoundPage />;
     }
+
+    const openConnectGmail = () => Navigation.navigate(ROUTES.SETTINGS_CONNECTIONS_CONNECT_GMAIL);
 
     const confirmRemoveConnection = (connection: GmailConnection) => {
         showConfirmModal({
@@ -96,13 +99,26 @@ function ConnectionsPage() {
                                 illustrationStyle={styles.connectionsStaticIllustration}
                             >
                                 {connections.length ? (
-                                    connections.map((connection) => (
-                                        <GmailConnectionRow
-                                            key={connection.connectionID}
-                                            connection={connection}
-                                            onRemove={confirmRemoveConnection}
-                                        />
-                                    ))
+                                    <>
+                                        {connections.map((connection) => (
+                                            <GmailConnectionRow
+                                                key={connection.connectionID}
+                                                connection={connection}
+                                                onRemove={confirmRemoveConnection}
+                                            />
+                                        ))}
+                                        <MenuItemSectionRoot
+                                            onPress={openConnectGmail}
+                                            sentryLabel={CONST.SENTRY_LABEL.SETTINGS_CONNECTIONS.ADD_CONNECTION}
+                                        >
+                                            <MenuItem.Row>
+                                                <MenuItem.Icon src={icons.Plus} />
+                                                <MenuItem.Content>
+                                                    <MenuItem.Title>{translate('connectionsPage.addConnection')}</MenuItem.Title>
+                                                </MenuItem.Content>
+                                            </MenuItem.Row>
+                                        </MenuItemSectionRoot>
+                                    </>
                                 ) : (
                                     <MenuItemSectionRoot shouldBeAccessible={false}>
                                         <MenuItem.Row>
@@ -117,7 +133,7 @@ function ConnectionsPage() {
                                                 <Button
                                                     variant={CONST.BUTTON_VARIANT.SUCCESS}
                                                     size={CONST.BUTTON_SIZE.SMALL}
-                                                    onPress={() => Navigation.navigate(ROUTES.SETTINGS_CONNECTIONS_CONNECT_GMAIL)}
+                                                    onPress={openConnectGmail}
                                                     sentryLabel={CONST.SENTRY_LABEL.SETTINGS_CONNECTIONS.GMAIL_CONNECT}
                                                 >
                                                     <Button.Text>{translate('connectionsPage.gmail.connect')}</Button.Text>

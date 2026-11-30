@@ -3986,6 +3986,7 @@ const translations = {
     },
     connectionsPage: {
         title: 'Connections',
+        addConnection: 'Add connection',
         gmail: {
             title: 'Gmail',
             description: 'Pull email receipts directly from your inbox.',
