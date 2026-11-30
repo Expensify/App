@@ -62,15 +62,12 @@ function ConnectGmailPage() {
     };
 
     return (
-        <ScreenWrapper
-            testID="ConnectGmailPage"
-            enableEdgeToEdgeBottomSafeAreaPadding
-        >
+        <ScreenWrapper testID="ConnectGmailPage">
             <HeaderWithBackButtonAndTitle
                 title={translate('connectGmailPage.title')}
                 onBackButtonPress={goBack}
             />
-            <FullPageOfflineBlockingView addBottomSafeAreaPadding>
+            <FullPageOfflineBlockingView>
                 <ConnectGmailContent
                     hasNewConnection={hasNewConnection}
                     isLoading={isLoading}

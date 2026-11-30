@@ -70,7 +70,7 @@ function ConnectGmailPage() {
                 title={translate('connectGmailPage.title')}
                 onBackButtonPress={goBack}
             />
-            <FullPageOfflineBlockingView addBottomSafeAreaPadding>
+            <FullPageOfflineBlockingView>
                 {isShowingSignIn ? (
                     <WebView
                         source={{uri: oauthURL}}

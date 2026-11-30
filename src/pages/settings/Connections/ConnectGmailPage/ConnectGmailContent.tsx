@@ -39,6 +39,7 @@ function ConnectGmailContent({hasNewConnection, isLoading, requestErrors, onSetU
             <ConfirmationPageDefault
                 heading={translate('connectGmailPage.successHeading')}
                 description={translate('connectGmailPage.successDescription')}
+                descriptionStyle={styles.textSupporting}
                 buttonText={translate('connectGmailPage.letsGo')}
                 buttonSentryLabel={CONST.SENTRY_LABEL.CONNECT_GMAIL.LETS_GO}
                 onButtonPress={() => Navigation.goBack(ROUTES.SETTINGS_CONNECTIONS)}
@@ -52,6 +53,7 @@ function ConnectGmailContent({hasNewConnection, isLoading, requestErrors, onSetU
             illustration={illustrations.CardReconciliation}
             heading={translate('connectGmailPage.heading')}
             description={translate('connectGmailPage.description')}
+            descriptionStyle={styles.textSupporting}
             buttonText={translate('connectGmailPage.setUpNow')}
             buttonSentryLabel={CONST.SENTRY_LABEL.CONNECT_GMAIL.SET_UP_NOW}
             onButtonPress={onSetUpNow}
