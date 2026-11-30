@@ -3431,8 +3431,10 @@ function canSubmitAndIsAwaitingForCurrentUser(
             return transactionViolationList.some((violation) => violation.name === CONST.VIOLATIONS.AUTO_REPORTED_REJECTED_EXPENSE);
         });
     const shouldWaitForSubmission = shouldCurrentUserSubmitReport(iouReport, chatReport, policy, reportActions);
+    // canSubmitReport checks every transaction and its violations, so skip it when the report is not waiting on the current user
     return !!(
         !hasAutoRejectedTransactionsForManager &&
+        shouldWaitForSubmission &&
         canSubmitReport(
             iouReport,
             // TODO: Callers are threaded in Parts 8 and 14. Remove this fallback in Part 14 once none of them pass undefined. See https://github.com/Expensify/App/issues/66413.
@@ -3443,8 +3445,7 @@ function canSubmitAndIsAwaitingForCurrentUser(
             false,
             currentUserEmailParam,
             currentUserAccountIDParam,
-        ) &&
-        shouldWaitForSubmission
+        )
     );
 }
 
