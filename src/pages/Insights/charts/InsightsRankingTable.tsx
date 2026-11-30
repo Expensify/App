@@ -30,9 +30,9 @@ import {StyleSheet, View} from 'react-native';
 import type {InsightsRankingTableColumn, RankingTableColumnIndexes} from './InsightsRankingTableRow';
 
 import buildRankingTableRows from './buildRankingTableRows';
+import InsightsAverageMarker from './InsightsAverageMarker';
 import InsightsDataTableSkeleton from './InsightsDataTableSkeleton';
 import InsightsRankingTableAverageLine from './InsightsRankingTableAverageLine';
-import InsightsRankingTableAverageMarker from './InsightsRankingTableAverageMarker';
 import InsightsRankingTableRow, {getRankingTableColumnIndexes} from './InsightsRankingTableRow';
 
 const AVERAGE_FRACTION_DIGITS = 1;
@@ -179,7 +179,7 @@ function InsightsRankingTable({
                 {extraRowCount > 0 && extraRows?.render(rows.length, columnIndexes)}
                 {!!formattedAverage && (
                     <View style={[styles.flexRow, styles.alignItemsCenter, styles.gap2, styles.borderTop, cardPadding]}>
-                        <InsightsRankingTableAverageMarker style={styles.insightsRankingTableAverageLegendMark} />
+                        <InsightsAverageMarker style={styles.insightsRankingTableAverageLegendMark} />
                         <Text
                             variant="label"
                             style={styles.textSupporting}
