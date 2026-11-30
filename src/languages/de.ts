@@ -595,6 +595,7 @@ const translations: TranslationDeepObject<typeof en> = {
         }),
         amount: 'Betrag',
         submitter: 'Einreicher',
+        clearField: (fieldName: string) => `${fieldName} löschen`,
     },
     socials: {
         podcast: 'Folgen Sie uns auf Podcast',
@@ -1355,6 +1356,13 @@ const translations: TranslationDeepObject<typeof en> = {
             [CONST.INSIGHTS.VIOLATION_STAGE.APPROVED]: 'Genehmigende',
             chartTitle: (title: string, stage: string) => `${title} (${stage})`,
         },
+        recentHistory: {
+            title: 'Letzte Aktivitäten',
+            dayAverageFor: (count: number, item: string) => `${count}-Tage-Durchschnitt für ${item}`,
+            weekAverageFor: (count: number, item: string) => `${count}-Wochen-Durchschnitt für ${item}`,
+            monthAverageFor: (count: number, item: string) => `${count}-Monatsdurchschnitt für ${item}`,
+            quarterAverageFor: (count: number, item: string) => `${count}-Quartalsdurchschnitt für ${item}`,
+        },
         flaggedExpenses: 'Markierte Ausgaben',
         noFlaggedExpensesInRange: 'Keine markierten Ausgaben in diesem Zeitraum',
     },
@@ -1726,6 +1734,12 @@ const translations: TranslationDeepObject<typeof en> = {
         settleInvoicePersonal: (amount?: string, last4Digits?: string) => (amount ? `${amount} mit persönlichem Konto ${last4Digits} bezahlt` : `Mit Privatkonto bezahlt`),
         settleInvoiceBusiness: (amount?: string, last4Digits?: string) => (amount ? `${amount} mit Geschäftskonto ${last4Digits} bezahlt` : `Mit Geschäftskonto bezahlt`),
         payWithPolicy: (policyName: string, formattedAmount?: string) => (formattedAmount ? `Bezahle ${formattedAmount} über ${policyName}` : `Bezahlen über ${policyName}`),
+        bankPaySkippedReportsDescription:
+            'Diese Berichte wurden nicht über das Bankkonto bezahlt, da sie entweder nicht erstattungsfähig sind oder einen Gesamtbetrag von null oder weniger haben. Sie können sie bei Bedarf manuell als bezahlt markieren.',
+        bankPayAllReportsSkippedDescription:
+            'Die ausgewählten Berichte sind nicht erstattungsfähig oder haben einen Gesamtbetrag von null oder weniger. Sie können diese Berichte bei Bedarf manuell als bezahlt markieren.',
+        bankPayReportSkippedDescription:
+            'Dieser Bericht ist nicht erstattungsfähig oder hat einen Gesamtbetrag von null oder weniger. Sie können ihn bei Bedarf manuell als bezahlt markieren.',
         businessBankAccount: (amount?: string, last4Digits?: string) => (amount ? `${amount} mit Bankkonto ${last4Digits} bezahlt` : `bezahlt mit Bankkonto ${last4Digits}`),
         automaticallyPaidWithBusinessBankAccount: (amount?: string, last4Digits?: string) =>
             `${amount ? `${amount} ` : ''} mit Bankkonto ${last4Digits} über <a href="${CONST.CONFIGURE_EXPENSE_REPORT_RULES_HELP_URL}">Workspace-Regeln</a> bezahlt`,
@@ -2188,6 +2202,10 @@ const translations: TranslationDeepObject<typeof en> = {
         payViaABA: 'Per ABA bezahlen',
         missingABADepositAccount: ({name}: {name: string}) => `${name} hat kein AUD-Bankkonto. Bitte bitten Sie die Person, eines hinzuzufügen, und versuchen Sie es erneut.`,
         submittersMissingABADepositAccount: 'Eine oder mehrere einreichende Personen haben kein AUD-Bankkonto. Bitte bitten Sie sie, eines hinzuzufügen, und versuchen Sie es erneut.',
+        waitForABAFile: 'Bitte warten Sie, während wir die ABA-Datei erstellen.',
+        successABAFile: 'Ihre ABA-Datei wurde erstellt! Falls der Download nicht automatisch gestartet wurde, verwenden Sie die Schaltfläche unten.',
+        reportsWithNothingToPayViaABA: 'Ein oder mehrere Berichte haben keinen zu zahlenden Betrag und wurden daher nicht in die ABA-Datei aufgenommen.',
+        reportsLeftOutOfABAFile: 'Ein oder mehrere Berichte wurden nicht in die ABA-Datei aufgenommen. Bitte versuchen Sie es später noch einmal.',
     },
     transactionMerge: {
         listPage: {
@@ -4522,9 +4540,10 @@ ${amount} für ${merchant} – ${date}`,
     },
     welcomeSignUpForm: {
         join: 'Beitreten',
-        transactionalSMSConsent: 'Mit der Angabe meiner Telefonnummer stimme ich zu, transaktionsbezogene Kontobenachrichtigungen von Expensify zu erhalten.',
-        transactionalSMSConsentFinePrint: 'Es können die üblichen Gebühren für Nachrichten und Daten anfallen. Antworte STOP, um dich abzumelden.',
+        smsConsentIntro: 'Mit der Angabe meiner Telefonnummer:',
+        transactionalSMSConsent: 'Ich stimme zu, transaktionsbezogene Kontobenachrichtigungen von Expensify zu erhalten.',
         marketingSMSConsent: 'Ich stimme zu, Marketing-SMS von Expensify zu erhalten.',
+        termsWithSMSRates: `<muted-text-xs>Durch das Einloggen stimmst du den <a href="${CONST.OLD_DOT_PUBLIC_URLS.TERMS_URL}">Nutzungsbedingungen</a> und der <a href="${CONST.OLD_DOT_PUBLIC_URLS.PRIVACY_URL}">Datenschutzerklärung</a> zu. Es können die üblichen Gebühren für Nachrichten und Daten anfallen. Die Nachrichtenhäufigkeit variiert. Antworte HELP, um Hilfe zu erhalten. Antworte STOP, um dich abzumelden.</muted-text-xs>`,
     },
     detailsPage: {
         localTime: 'Ortszeit',
@@ -5501,6 +5520,7 @@ ${amount} für ${merchant} – ${date}`,
                 softApproval: (time: string) => `Wird in ${time} automatisch genehmigt. Kostenlose Stornierung bis dahin.`,
                 hardApproval: (time: string) => `Wird automatisch in ${time} storniert, wenn nicht genehmigt.`,
             },
+            genericError: 'Diese Buchung konnte nicht aktualisiert werden. Bitte versuchen Sie es erneut.',
         },
         bookingCount: ({count}: {count: number}) => ({
             one: '1 Buchung',
@@ -5750,6 +5770,13 @@ ${amount} für ${merchant} – ${date}`,
             allConnectedPrompt: '<muted-text><centered-text>Hier ist bereits alles verbunden. Sie können auch <a href="#">eine Integration vorschlagen</a>.</centered-text></muted-text>',
         },
         receiptPartners: {
+            lyft: {title: 'Lyft'},
+            instacart: {title: 'Instacart'},
+            doordash: {title: 'DoorDash'},
+            americanAirlines: {title: 'American Airlines'},
+            united: {title: 'United'},
+            delta: {title: 'Delta'},
+            kayak: {title: 'KAYAK'},
             uber: {
                 subtitle: (organizationName: string) =>
                     organizationName ? `Verbunden mit ${organizationName}` : 'Automatisiere Reise- und Essenslieferkosten in deinem gesamten Unternehmen.',
@@ -6884,6 +6911,8 @@ _Für ausführlichere Anweisungen [besuchen Sie unsere Hilfeseite](${CONST.NETSU
                 description: 'Wählen Sie aus, wohin erstattungsfähige Ausgaben exportiert werden sollen.',
                 accountRequiredError: 'Bitte wählen Sie ein Rillet-Erstattungskonto aus.',
             },
+            autoCreateVendor: 'Lieferanten automatisch erstellen',
+            autoCreateVendorDescription: 'Expensify erstellt in Rillet automatisch Lieferanten, wenn sie noch nicht vorhanden sind.',
             achPaymentAccount: {label: 'ACH-Zahlungskonto', description: 'Wählen Sie aus, von wo Berichte bezahlt werden sollen, und wir erstellen die Zahlung in Rillet.'},
         },
         dualEntry: {
@@ -7775,6 +7804,9 @@ _Für ausführlichere Anweisungen [besuchen Sie unsere Hilfeseite](${CONST.NETSU
             disableVendor: 'Lieferanten deaktivieren',
             disableVendors: 'Lieferanten deaktivieren',
             updateFailureMessage: 'Beim Aktualisieren des Lieferanten ist ein Fehler aufgetreten, bitte versuchen Sie es erneut.',
+            externalID: 'Externe ID',
+            defaultVendorTooltipPrefix: 'Um diesen Lieferanten zu deaktivieren, ändern Sie Ihre',
+            accountingExportSettings: 'Buchhaltungsexport-Einstellungen',
         },
         tags: {
             tagName: 'Tag-Name',
@@ -8748,6 +8780,15 @@ Der Control-Tarif beginnt bei 9 $ pro aktivem Mitglied und Monat.`,
                 },
                 noGovernmentRateForOtherCountry: 'Für dieses Land gibt es noch keinen staatlichen Satz.',
                 noGovernmentRateForCountry: (country: string) => `Es gibt noch keinen amtlichen Tarif für ${country}.`,
+                unitPaidIn: (unit: string, currency: string) => `${unit}, bezahlt in ${currency}`,
+                governmentRateNotes: {
+                    AU: 'Steuerfrei bis zu 5.000 km pro Jahr. Darüber hinaus wird auf den Überschuss PAYG einbehalten',
+                    AT: 'Steuerfrei bis zu 30.000 km pro Jahr. Darüber hinaus ist die Pauschale steuerpflichtig',
+                    NL: 'Ein Satz gilt für alle Transportarten, einschließlich Fahrrad und Zufußgehen',
+                    NO: 'Steuerfrei bis zu 3,50 NOK pro km. Der Rest ist steuerpflichtiges Gehalt',
+                },
+                governmentRateIndexedQuarterly: (date: string) => `Indexiert jedes Quartal. Dies ist der Satz vom ${date}`,
+                governmentRatePerSwedishMil: (amount: string) => `Skatteverket veröffentlicht pro schwedischer Meile (10 km): ${amount} pro Meile für ein Auto`,
             },
         },
         editor: {
@@ -12766,6 +12807,7 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             saveWithExpensifyTitle: 'Sparen mit der Expensify Karte',
             saveWithExpensifyDescription: 'Verwenden Sie unseren Einsparungsrechner, um zu sehen, wie das Cashback der Expensify Karte Ihre Expensify Rechnung reduzieren kann.',
             saveWithExpensifyButton: 'Mehr erfahren',
+            plan: 'Plan',
         },
         compareModal: {
             comparePlans: 'Tarife vergleichen',
@@ -12777,11 +12819,8 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             creditBalance: 'Guthaben',
             taxExempt: 'Steuerbefreiungsstatus beantragen',
             taxExemptEnabled: 'Steuerbefreit',
-            taxExemptStatus: 'Steuerbefreiungsstatus',
             payPerUse: 'Nutzungsgbühr',
             subscriptionSize: 'Abonnementgröße',
-            headsUp:
-                'Hinweis: Wenn du deine Abonnementgröße jetzt nicht festlegst, setzen wir sie automatisch auf die Anzahl der aktiven Mitglieder in deinem ersten Monat. Du verpflichtest dich dann, für mindestens diese Anzahl von Mitgliedern in den nächsten 12 Monaten zu zahlen. Du kannst deine Abonnementgröße jederzeit erhöhen, aber du kannst sie erst verringern, wenn dein Abonnement abgelaufen ist.',
             zeroCommitment: 'Keine Verpflichtung zum vergünstigten Jahresabonnementpreis',
         },
         subscriptionSize: {
@@ -12853,29 +12892,34 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
         },
         subscriptionSettings: {
             title: 'Abonnementeinstellungen',
-            summary: (subscriptionType: string, subscriptionSize: string, expensifyCode: string, autoRenew: string, autoIncrease: string) =>
-                `Abonnementstyp: ${subscriptionType}, Abonnementgröße: ${subscriptionSize}${expensifyCode ? `, Expensify-Code: ${expensifyCode}` : ''}, Automatische Verlängerung: ${autoRenew}, Automatische jährliche Sitzplatzerhöhung: ${autoIncrease}`,
-            none: 'keine',
-            on: 'an',
-            off: 'aus',
             annual: 'Jährlich',
             autoRenew: 'Automatisch verlängern',
             autoIncrease: 'Jährliche Plätze automatisch erhöhen',
-            saveUpTo: (amountWithCurrency: string) => `Spare bis zu ${amountWithCurrency}/Monat pro aktivem Mitglied`,
-            automaticallyIncrease:
-                'Erhöhe deine jährlichen Plätze automatisch, um aktive Mitglieder zu berücksichtigen, die deine Abonnementgröße überschreiten. Hinweis: Dadurch wird das Enddatum deines Jahresabonnements verlängert.',
             disableAutoRenew: 'Automatische Verlängerung deaktivieren',
             helpUsImprove: 'Hilf uns, Expensify zu verbessern',
             whatsMainReason: 'Was ist der Hauptgrund, warum du die automatische Verlängerung deaktivierst?',
             renewsOn: (date: string) => `Verlängert sich am ${date}.`,
             pricingConfiguration: 'Die Preise hängen von der Konfiguration ab. Wählen Sie für den niedrigsten Preis ein Jahresabonnement und nutzen Sie die Expensify Karte.',
             learnMore: (hasAdminsRoom: boolean) =>
-                `<muted-text>Erfahre mehr auf unserer <a href="${CONST.PRICING}">Preisseite</a> oder chatte mit unserem Team in deinem ${hasAdminsRoom ? `<a href="adminsRoom">#admins-Raum.</a>` : '#admins-Raum.'}</muted-text>`,
+                `<muted-text>Erfahren Sie mehr auf unserer <a href="${CONST.PRICING}">Preisseite</a> oder chatten Sie mit unserem Team in Ihrem ${hasAdminsRoom ? `<a href="${CONST.SUBSCRIPTION.ADMINS_ROOM_LINK}">#admins-Raum.</a>` : '#admins-Raum.'}</muted-text>`,
             estimatedPrice: 'Geschätzter Preis',
             changesBasedOn: 'Dies ändert sich basierend auf Ihrer Nutzung der Expensify Karte und den untenstehenden Abooptionen.',
             collectBillingDescription: 'Collect-Arbeitsbereiche werden monatlich pro Mitglied ohne jährliche Verpflichtung abgerechnet.',
             pricing: 'Preise',
-            editSubscription: 'Abonnement bearbeiten',
+            subscriptionType: 'Abonnementstyp',
+            memberCount: ({count}: {count: number}) => ({
+                one: '1 Mitglied',
+                other: `${count} Mitglieder`,
+            }),
+            sizeNotSet: `<muted-text-label>Wenn Sie Ihre Abonnementgröße jetzt nicht festlegen, legen wir sie automatisch basierend auf der Anzahl der aktiven Mitglieder in Ihrem ersten Monat fest. <a href="${CONST.PRICING}">Mehr erfahren</a></muted-text-label>`,
+            expensifyCodeApplied: (code: string) => `${code} angewendet`,
+            addExpensifyCode: 'Expensify-Code hinzufügen',
+            saveWithAnnualSubscription: 'Sparen Sie mit einem Jahresabonnement',
+            autoIncreaseDescription: (amountWithCurrency: string) =>
+                `Sparen Sie bis zu ${amountWithCurrency}/Monat pro aktivem Mitglied. Zusätzliche Plätze werden automatisch hinzugefügt, wenn aktive Nutzer:innen Ihr Abonnement überschreiten, wodurch sich Ihr jährliches Enddatum verlängert.`,
+            annualSavingsDescription: (hasAdminsRoom: boolean) =>
+                `<muted-text>Wählen Sie für den niedrigsten Preis ein Jahresabonnement und holen Sie sich die Expensify Karte. Erfahren Sie mehr auf unserer <a href="${CONST.PRICING}">Preisseite</a> oder chatten Sie mit unserem Team in Ihrem ${hasAdminsRoom ? `<a href="${CONST.SUBSCRIPTION.ADMINS_ROOM_LINK}">#admins-Raum.</a>` : '#admins-Raum.'}</muted-text>`,
+            secretExpensifyCodeApplied: 'Expensify-Code angewendet',
         },
         cancelSubscription: {
             title: 'Abonnement kündigen',
@@ -13433,6 +13477,7 @@ Hier ist ein *Testbeleg*, um dir zu zeigen, wie es funktioniert:`,
         approvingTitle: 'Berichte werden genehmigt …',
         submittingTitle: 'Berichte werden eingereicht …',
         payingTitle: 'Berichte werden als bezahlt markiert …',
+        payingWithBankTitle: 'Berichte werden bezahlt ...',
         holdingTitle: 'Ausgaben werden zurückgehalten …',
         unholdingTitle: 'Zurückhalten von Ausgaben wird aufgehoben …',
         rejectingTitle: 'Ausgaben werden abgelehnt …',
@@ -13455,6 +13500,10 @@ Hier ist ein *Testbeleg*, um dir zu zeigen, wie es funktioniert:`,
         paidTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
             one: `${doneCount} von ${count} Bericht als bezahlt markiert`,
             other: `${doneCount} von ${count} Berichte als bezahlt markiert`,
+        }),
+        paidWithBankTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
+            one: `${doneCount} von ${count} Abrechnung bezahlt`,
+            other: `${doneCount} von ${count} Berichten bezahlt`,
         }),
         heldTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
             one: `Ausgaben in ${doneCount} von ${count} Bericht zurückgehalten`,
@@ -13497,6 +13546,10 @@ Hier ist ein *Testbeleg*, um dir zu zeigen, wie es funktioniert:`,
             one: '1 Bericht konnte nicht bezahlt werden.',
             other: `${count} Berichte konnten nicht bezahlt werden.`,
         }),
+        skippedBankPayBody: ({count}: {count: number}) => ({
+            one: '1 Bericht wurde nicht über das Bankkonto bezahlt, weil er nicht erstattungsfähig ist oder einen Gesamtbetrag von null oder weniger hat. Sie können ihn bei Bedarf manuell als bezahlt markieren.',
+            other: `${count} Berichte wurden nicht über das Bankkonto bezahlt, da sie entweder nicht erstattungsfähig sind oder einen Gesamtbetrag von null oder weniger haben. Sie können sie manuell als bezahlt markieren, wenn Sie dies bevorzugen.`,
+        }),
         notHeldBody: ({count}: {count: number}) => ({
             one: 'Ausgaben in 1 Bericht konnten nicht zurückgehalten werden.',
             other: `Ausgaben in ${count} Berichten konnten nicht zurückgehalten werden.`,
@@ -13520,6 +13573,18 @@ Hier ist ein *Testbeleg*, um dir zu zeigen, wie es funktioniert:`,
         notMovedBody: ({count}: {count: number}) => ({
             one: '1 Bericht konnte nicht verschoben werden.',
             other: `${count} Berichte konnten nicht verschoben werden.`,
+        }),
+        skippedNeedsGlobalReimbursementsBody: ({count}: {count: number}) => ({
+            one: '1 Bericht wurde nicht bezahlt, weil das Bankkonto zuerst für globale Rückerstattungen eingerichtet werden muss.',
+            other: `${count} Abrechnungen wurden nicht bezahlt, weil für das Bankkonto zuerst globale Rückerstattungen eingerichtet werden müssen.`,
+        }),
+        skippedDepositAccountNeedsGlobalReimbursementsBody: ({count}: {count: number}) => ({
+            one: '1 Bericht wurde nicht bezahlt, weil das Bankkonto des Mitglieds noch nicht für globale Rückerstattungen eingerichtet ist.',
+            other: `${count} Abrechnungen wurden nicht bezahlt, weil die Bankkonten der Mitglieder noch nicht für globale Rückerstattungen eingerichtet sind.`,
+        }),
+        skippedNeedsQuoteBody: ({count}: {count: number}) => ({
+            one: '1 Bericht wurde nicht bezahlt, weil er in einer anderen Währung ausbezahlt wird. Bezahlen Sie ihn direkt aus dem Bericht, um den Wechselkurs zu bestätigen.',
+            other: `${count} Berichte wurden nicht bezahlt, weil sie in einer anderen Währung ausgezahlt werden. Zahlen Sie jeden Bericht einzeln, um den Wechselkurs zu bestätigen.`,
         }),
     },
     earlyRenewal: {
