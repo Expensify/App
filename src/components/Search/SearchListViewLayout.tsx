@@ -212,7 +212,8 @@ function SearchListViewLayoutContent({
                             dataKey={dataKey}
                             columnMinWidths={isSizingColumns ? columnMinWidths : undefined}
                             columnContentWidths={isSizingColumns ? columnContentWidths : undefined}
-                            availableWidth={isSizingColumns ? tableWidth : undefined}
+                            // The list hides its vertical scrollbar until it scrolls sideways, so the bar doesn't count here.
+                            availableWidth={isSizingColumns ? measuredTableWidth : undefined}
                             resizableScrollWidth={resizableLayout?.scrollWidth}
                             shouldListScrollBothAxes={shouldListScrollBothAxes}
                             measureScrollbarRef={measureScrollbarRef}
