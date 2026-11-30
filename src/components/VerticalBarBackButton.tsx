@@ -32,7 +32,7 @@ function VerticalBarBackButton({onPress}: VerticalBarBackButtonProps) {
             role={CONST.ROLE.BUTTON}
             sentryLabel={CONST.SENTRY_LABEL.HEADER.BACK_BUTTON}
         >
-            <View style={[styles.floatingActionButton, styles.floatingActionButtonGlass]}>
+            <View style={[styles.floatingActionButton, styles.floatingActionButtonGlass, styles.verticalBarItemButton]}>
                 <FloatingButtonGlass tintColor={theme.buttonDefaultBG} />
                 <Icon
                     src={icons.BackArrow}

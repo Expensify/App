@@ -12,7 +12,7 @@ import type {FloatingCameraButtonProps} from './BaseFloatingCameraButton';
 
 import BaseFloatingCameraButton from './BaseFloatingCameraButton';
 
-function FloatingCameraButton({style}: FloatingCameraButtonProps) {
+function FloatingCameraButton({style, buttonStyle}: FloatingCameraButtonProps) {
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['Camera', 'ReceiptPlus']);
     const styles = useThemeStyles();
     const isInLandscapeMode = useIsInLandscapeMode();
@@ -22,6 +22,7 @@ function FloatingCameraButton({style}: FloatingCameraButtonProps) {
         <BaseFloatingCameraButton
             icon={icon}
             style={style ?? [styles.floatingCameraButton, isInLandscapeMode && styles.floatingCameraButtonLandscape]}
+            buttonStyle={buttonStyle}
         />
     );
 }

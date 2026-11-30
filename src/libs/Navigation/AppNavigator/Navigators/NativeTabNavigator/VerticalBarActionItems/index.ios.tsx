@@ -38,21 +38,26 @@ function VerticalBarActionItems() {
             type: 'custom',
             element: (
                 <View style={styles.verticalBarItem}>
-                    <NavigationTabBarFloatingActionButton />
+                    <NavigationTabBarFloatingActionButton fabStyle={styles.verticalBarItemButton} />
                 </View>
             ),
             hidesSharedBackground: true,
         };
         const scanItem: NativeStackHeaderItem = {
             type: 'custom',
-            element: <FloatingCameraButton style={styles.verticalBarItem} />,
+            element: (
+                <FloatingCameraButton
+                    style={styles.verticalBarItem}
+                    buttonStyle={styles.verticalBarItemButton}
+                />
+            ),
             hidesSharedBackground: true,
         };
         // UIKit stacks the items from the top of the bar, so scan goes over create as it does when they float.
         setVerticalBarActionItems(navigation, hasRoomForScanItem ? [scanItem, createItem] : [createItem]);
         // This unmounts when the tab bar stops being a column or hides, and the floating buttons take over then.
         return () => setVerticalBarActionItems(navigation, undefined);
-    }, [navigation, styles.verticalBarItem, hasRoomForScanItem]);
+    }, [navigation, styles.verticalBarItem, styles.verticalBarItemButton, hasRoomForScanItem]);
 
     return null;
 }

@@ -40,13 +40,16 @@ import {Platform, View} from 'react-native';
 type FloatingCameraButtonProps = {
     /** Where the button sits. Without it the button floats over the corner the tab bar leaves free. */
     style?: StyleProp<ViewStyle>;
+
+    /** Styles for the round button itself, for a place that draws it at another size */
+    buttonStyle?: StyleProp<ViewStyle>;
 };
 
 type BaseFloatingCameraButtonProps = FloatingCameraButtonProps & {
     icon: IconAsset;
 };
 
-function BaseFloatingCameraButton({icon, style}: BaseFloatingCameraButtonProps) {
+function BaseFloatingCameraButton({icon, style, buttonStyle}: BaseFloatingCameraButtonProps) {
     const [session] = useOnyx(ONYXKEYS.SESSION);
     const {textLight, success} = useTheme();
     const styles = useThemeStyles();
@@ -120,7 +123,7 @@ function BaseFloatingCameraButton({icon, style}: BaseFloatingCameraButtonProps) 
             sentryLabel={CONST.SENTRY_LABEL.NAVIGATION_TAB_BAR.FLOATING_CAMERA_BUTTON}
         >
             <View
-                style={[styles.floatingActionButton, isFloatingButtonGlassAvailable && styles.floatingActionButtonGlass]}
+                style={[styles.floatingActionButton, isFloatingButtonGlassAvailable && styles.floatingActionButtonGlass, buttonStyle]}
                 testID="floating-camera-button-container"
             >
                 <FloatingButtonGlass
