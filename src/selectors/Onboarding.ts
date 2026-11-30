@@ -98,8 +98,17 @@ function isLookingAroundUserSelector(introSelected: OnyxValue<typeof ONYXKEYS.NV
     return introSelected?.choice === CONST.ONBOARDING_CHOICES.LOOKING_AROUND;
 }
 
+/**
+ * Accounts that never get onboarding: a member of a group workspace, invited to NewDot, or migrated from OldDot.
+ * AuthScreens uses it to pick ReconnectApp, so it has to match what the onboarding guard and router skip.
+ */
+function isExemptFromOnboarding(hasNonPersonalPolicy: boolean | undefined, wasInvitedToNewDot: boolean | undefined, hasBeenAddedToNudgeMigration: boolean | undefined): boolean {
+    return !!hasNonPersonalPolicy || !!wasInvitedToNewDot || !!hasBeenAddedToNudgeMigration;
+}
+
 export {
     hasCompletedGuidedSetupFlowSelector,
+    isExemptFromOnboarding,
     tryNewDotOnyxSelector,
     hasSeenTourSelector,
     wasInvitedToNewDotSelector,

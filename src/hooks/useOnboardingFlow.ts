@@ -7,7 +7,8 @@ import TransitionTracker from '@libs/Navigation/TransitionTracker';
 import {isLoggingInAsNewUser} from '@libs/SessionUtils';
 import {hasSecureLinkKey} from '@libs/Url';
 
-import {completeHybridAppOnboarding, onServerDataReady} from '@userActions/Welcome';
+import {completeHybridAppOnboarding} from '@userActions/Welcome';
+import {canDecideOnboarding, subscribeToAppData} from '@userActions/Welcome/AppDataSync';
 import {buildOnboardingFlowParams, startOnboardingFlow} from '@userActions/Welcome/OnboardingFlow';
 
 import CONFIG from '@src/CONFIG';
@@ -16,9 +17,9 @@ import ROUTES from '@src/ROUTES';
 import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import {isSingleNewDotEntrySelector} from '@selectors/HybridApp';
-import {hasCompletedGuidedSetupFlowSelector, tryNewDotOnyxSelector, wasInvitedToNewDotSelector} from '@selectors/Onboarding';
+import {hasCompletedGuidedSetupFlowSelector, isExemptFromOnboarding, tryNewDotOnyxSelector, wasInvitedToNewDotSelector} from '@selectors/Onboarding';
 import {emailSelector} from '@selectors/Session';
-import {useEffect, useState} from 'react';
+import {useEffect, useSyncExternalStore} from 'react';
 
 import useOnyx from './useOnyx';
 import useRootNavigationState from './useRootNavigationState';
@@ -64,11 +65,8 @@ function useOnboardingFlowRouter() {
 
     const isOnboardingCompleted = hasCompletedGuidedSetupFlowSelector(onboardingValues);
 
-    // A reopened app has isLoadingApp cached as false, so wait for this session's first OpenApp or ReconnectApp before deciding
-    const [isServerDataReady, setIsServerDataReady] = useState(false);
-    useEffect(() => {
-        onServerDataReady().then(() => setIsServerDataReady(true));
-    }, []);
+    // A reopened app has isLoadingApp cached as false, so wait until onboarding can be decided
+    const isReadyToDecide = useSyncExternalStore(subscribeToAppData, canDecideOnboarding, canDecideOnboarding);
 
     useEffect(() => {
         // This should delay opening the onboarding modal so it does not interfere with the ongoing ReportScreen params changes
@@ -87,7 +85,7 @@ function useOnboardingFlowRouter() {
                     return;
                 }
 
-                if (isLoadingApp !== false || isOnboardingLoading || !isServerDataReady) {
+                if (isLoadingApp !== false || isOnboardingLoading) {
                     return;
                 }
 
@@ -118,9 +116,7 @@ function useOnboardingFlowRouter() {
                     }
                 }
 
-                const isMigratedUser = hasBeenAddedToNudgeMigration ?? false;
-                const isInvitedOrGroupMember = (hasNonPersonalPolicy || wasInvitedToNewDot) ?? false;
-                if (isMigratedUser || isInvitedOrGroupMember || shouldSuppressPromotionalUI) {
+                if (isExemptFromOnboarding(hasNonPersonalPolicy, wasInvitedToNewDot, hasBeenAddedToNudgeMigration) || shouldSuppressPromotionalUI) {
                     return;
                 }
 
@@ -145,7 +141,7 @@ function useOnboardingFlowRouter() {
                 // We use startOnboardingFlow (which calls resetRoot) instead of Navigation.navigate because
                 // navigate goes through the router where OnboardingGuard would block the navigation.
                 // isNavigationReady ensures navigation is ready, which is critical during fresh login.
-                if (isOnboardingCompleted === false) {
+                if (isOnboardingCompleted === false && isReadyToDecide) {
                     Navigation.isNavigationReady().then(() => {
                         startOnboardingFlow(buildOnboardingFlowParams(account, onboardingValues, onboardingCompanySize, onboardingPurposeSelected, onboardingInitialPath));
                     });
@@ -158,7 +154,7 @@ function useOnboardingFlowRouter() {
         };
     }, [
         isLoadingApp,
-        isServerDataReady,
+        isReadyToDecide,
         isValidateLoginFlow,
         isHybridAppOnboardingCompleted,
         isOnboardingCompletedMetadata,

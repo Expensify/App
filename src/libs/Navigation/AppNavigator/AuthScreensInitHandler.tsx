@@ -41,6 +41,7 @@ import {setUpPoliciesAndNavigate} from '@userActions/Policy/CreateWorkspaceFlow'
 import * as Report from '@userActions/Report';
 import * as Session from '@userActions/Session';
 import * as User from '@userActions/User';
+import {requireOpenApp, trustCachedAppData} from '@userActions/Welcome/AppDataSync';
 
 import CONFIG from '@src/CONFIG';
 import CONST from '@src/CONST';
@@ -50,7 +51,7 @@ import ROUTES from '@src/ROUTES';
 import type {ReportAttributesDerivedValue} from '@src/types/onyx';
 
 import {CommonActions} from '@react-navigation/native';
-import {guidedSetupAndTourStatusSelector, tryNewDotOnyxSelector, wasInvitedToNewDotSelector} from '@selectors/Onboarding';
+import {guidedSetupAndTourStatusSelector, isExemptFromOnboarding, tryNewDotOnyxSelector, wasInvitedToNewDotSelector} from '@selectors/Onboarding';
 import {accountIDSelector, displayNameSelector} from '@selectors/PersonalDetails';
 import React, {useEffect, useRef} from 'react';
 
@@ -242,15 +243,15 @@ function AuthScreensInitHandler() {
             App.openApp();
         } else if (
             guidedSetupAndTourStatus?.hasCompletedGuidedSetupFlow === false &&
-            !hasNonPersonalPolicy &&
-            !wasInvitedToNewDotSelector(introSelected) &&
-            !tryNewDot?.hasBeenAddedToNudgeMigration
+            !isExemptFromOnboarding(hasNonPersonalPolicy, wasInvitedToNewDotSelector(introSelected), tryNewDot?.hasBeenAddedToNudgeMigration)
         ) {
             // Onboarding could still open for this account, and only OpenApp returns hasNonPersonalPolicy
             Log.info('[AuthScreens] Sending OpenApp to refresh onboarding eligibility');
+            requireOpenApp();
             App.openApp();
         } else {
             Log.info('[AuthScreens] Sending ReconnectApp');
+            trustCachedAppData();
             App.reconnectApp(initialLastUpdateIDAppliedToClient);
         }
 

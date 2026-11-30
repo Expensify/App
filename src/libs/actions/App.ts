@@ -5,6 +5,7 @@ import clearWorkboxRecoveryCaches from '@libs/clearWorkboxRecoveryCaches';
 import {getLastFullReconnectTimeToRecord} from '@libs/FullReconnectUtils';
 import Log from '@libs/Log';
 import Navigation, {navigationRef} from '@libs/Navigation/Navigation';
+import {rand64} from '@libs/NumberUtils';
 import {isPublicRoom, isValidReport} from '@libs/ReportUtils';
 import {sanitizeUrlForLogging} from '@libs/sanitizeLogParams';
 import {clearSoundAssetsCache} from '@libs/Sound';
@@ -31,7 +32,8 @@ import Onyx from 'react-native-onyx';
 
 import clearOnyxAndSeedFullReconnect from './clearOnyxAndSeedFullReconnect';
 import {setShouldForceOffline} from './Network';
-import {getAll, rollbackOngoingRequest, save} from './PersistedRequests';
+import {getAll, getOngoingRequest, rollbackOngoingRequest, save} from './PersistedRequests';
+import {isWaitingForRequiredOpenApp} from './Welcome/AppDataSync';
 
 type PolicyParamsForOpenOrReconnect = {
     policyIDList: string[];
@@ -422,6 +424,8 @@ function openApp(shouldKeepPublicRooms = false, allReportsWithDraftComments?: Re
         Onyx.multiSet({
             [ONYXKEYS.IS_LOADING_APP]: false,
             [ONYXKEYS.HAS_LOADED_APP]: true,
+            // The imported state stands in for the OpenApp response, so onboarding can be decided from it
+            [ONYXKEYS.LAST_OPEN_APP_SUCCESS_ID]: rand64(),
         });
         return Promise.resolve();
     }
@@ -439,11 +443,15 @@ function openApp(shouldKeepPublicRooms = false, allReportsWithDraftComments?: Re
 
     // Preservation adds successData an in-flight OpenApp knows nothing about, so this call cannot be dropped.
     const hasPreservationData = shouldKeepPublicRooms || !!allReportsWithDraftComments;
-    const openAppPromise = API.writeWithNoDuplicatesOpenAppConflictAction(
-        params,
-        getOnyxDataForOpenOrReconnect(true, undefined, shouldKeepPublicRooms, allReportsWithDraftComments),
-        shouldDedupeWithInFlight && !hasPreservationData,
-    ).finally(() => {
+    const onyxData: OnyxData<OnyxDataForOpenOrReconnectKeys | typeof ONYXKEYS.LAST_OPEN_APP_SUCCESS_ID> = getOnyxDataForOpenOrReconnect(
+        true,
+        undefined,
+        shouldKeepPublicRooms,
+        allReportsWithDraftComments,
+    );
+    // Onboarding waits for this when OpenApp tells it whether the user was invited. A rejected OpenApp must not count, so it's in successData.
+    onyxData.successData?.push({onyxMethod: Onyx.METHOD.SET, key: ONYXKEYS.LAST_OPEN_APP_SUCCESS_ID, value: rand64()});
+    const openAppPromise = API.writeWithNoDuplicatesOpenAppConflictAction(params, onyxData, shouldDedupeWithInFlight && !hasPreservationData).finally(() => {
         if (!bootsplashSpan) {
             return;
         }
@@ -486,6 +494,17 @@ function reconnectApp(updateIDFrom: OnyxEntry<number> = 0) {
 
         // Don't make API calls when using imported state to avoid infinite loading
         if (isUsingImportedState) {
+            return;
+        }
+
+        // Onboarding needs data that only OpenApp returns, so send it again if it failed. While it is still queued it covers this reconnect.
+        const isOpenAppQueued = [getOngoingRequest(), ...getAll()].some((request) => request?.command === WRITE_COMMANDS.OPEN_APP);
+        if (isWaitingForRequiredOpenApp() && !isOpenAppQueued) {
+            Log.info('[App] Sending OpenApp instead of ReconnectApp because the required OpenApp has not succeeded yet');
+            if (bootsplashSpan) {
+                endSpan(CONST.TELEMETRY.SPAN_NAVIGATION.APP_OPEN);
+            }
+            openApp(isSidebarLoaded);
             return;
         }
 

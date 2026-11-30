@@ -6,6 +6,7 @@ import {init as activeClientManagerInit, isClientTheLeader, isReady} from '@libs
 import {isQAServerActive} from '@libs/ApiUtils';
 import AuthScreensInitHandler from '@libs/Navigation/AppNavigator/AuthScreensInitHandler';
 import getCurrentUrl from '@libs/Navigation/currentUrl';
+import OnboardingGuard from '@libs/Navigation/guards/OnboardingGuard';
 import Navigation from '@libs/Navigation/Navigation';
 import Pusher from '@libs/Pusher';
 import {didUserLogInDuringSession, isLoggingInAsNewUser} from '@libs/SessionUtils';
@@ -13,13 +14,17 @@ import {didUserLogInDuringSession, isLoggingInAsNewUser} from '@libs/SessionUtil
 import {openApp, reconnectApp} from '@userActions/App';
 import {signOutAndRedirectToSignIn} from '@userActions/Session';
 import {subscribeToUserEvents} from '@userActions/User';
+import {canDecideOnboarding, isWaitingForRequiredOpenApp, resetAppDataSync} from '@userActions/Welcome/AppDataSync';
 
 import CONFIG from '@src/CONFIG';
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
+import SCREENS from '@src/SCREENS';
 import type {ReportAttributesDerivedValue} from '@src/types/onyx';
+
+import type {NavigationState} from '@react-navigation/native';
 
 import React from 'react';
 import {View} from 'react-native';
@@ -137,6 +142,13 @@ const mockedIsClientTheLeader = jest.mocked(isClientTheLeader);
 const mockedIsReady = jest.mocked(isReady);
 const mockedSubscribeToUserEvents = jest.mocked(subscribeToUserEvents);
 const mockedIsQAServerActive = jest.mocked(isQAServerActive);
+/** Whether the onboarding guard would send the user to onboarding from Home, with the app no longer loading */
+function doesGuardOpenOnboarding() {
+    const homeState: NavigationState = {key: 'root', index: 0, routeNames: [SCREENS.HOME], routes: [{key: 'home', name: SCREENS.HOME}], stale: false, type: 'root'};
+    const context = {isAuthenticated: true, isLoading: false, currentUrl: '', isSupportalSession: false, isDelegateSession: false};
+    return OnboardingGuard.evaluate(homeState, {type: CONST.NAVIGATION.ACTION_TYPE.NAVIGATE, payload: {name: SCREENS.HOME}}, context).type === 'REDIRECT';
+}
+
 function renderAuthScreensInitHandler() {
     return render(
         <LocaleContextProvider>
@@ -154,6 +166,7 @@ describe('AuthScreensInitHandler', () => {
     });
 
     beforeEach(async () => {
+        resetAppDataSync();
         jest.clearAllMocks();
         mockedPusherInit.mockReturnValue(Promise.resolve());
         mockedGetCurrentUrl.mockReturnValue('');
@@ -333,6 +346,14 @@ describe('AuthScreensInitHandler', () => {
         // Then OpenApp is sent instead of ReconnectApp, because only OpenApp returns hasNonPersonalPolicy, which decides whether onboarding opens
         expect(openApp).toHaveBeenCalled();
         expect(reconnectApp).not.toHaveBeenCalled();
+        expect(isWaitingForRequiredOpenApp()).toBe(true);
+        expect(canDecideOnboarding()).toBe(false);
+
+        // And once OpenApp succeeds without an invite, the guard sends this account to onboarding, which shows the guard check below can fail
+        await Onyx.set(ONYXKEYS.LAST_OPEN_APP_SUCCESS_ID, 'success');
+        await waitForBatchedUpdates();
+        expect(canDecideOnboarding()).toBe(true);
+        expect(doesGuardOpenOnboarding()).toBe(true);
     });
 
     it('calls reconnectApp on reopen when the account already belongs to a workspace', async () => {
@@ -349,6 +370,10 @@ describe('AuthScreensInitHandler', () => {
         // Then the lighter ReconnectApp is kept, because onboarding is already skipped for workspace members
         expect(reconnectApp).toHaveBeenCalled();
         expect(openApp).not.toHaveBeenCalled();
+        expect(isWaitingForRequiredOpenApp()).toBe(false);
+        // And onboarding is decided right away from the cached data, which is only safe because the guard also skips onboarding for this account
+        expect(canDecideOnboarding()).toBe(true);
+        expect(doesGuardOpenOnboarding()).toBe(false);
     });
 
     it('calls reconnectApp on reopen when the account was invited to NewDot', async () => {
@@ -366,6 +391,10 @@ describe('AuthScreensInitHandler', () => {
         // Then ReconnectApp is kept, because invited accounts skip onboarding and don't need OpenApp to decide it
         expect(reconnectApp).toHaveBeenCalled();
         expect(openApp).not.toHaveBeenCalled();
+        expect(isWaitingForRequiredOpenApp()).toBe(false);
+        // And onboarding is decided right away from the cached data, which is only safe because the guard also skips onboarding for this account
+        expect(canDecideOnboarding()).toBe(true);
+        expect(doesGuardOpenOnboarding()).toBe(false);
     });
 
     it('calls reconnectApp on reopen when the account was migrated from OldDot', async () => {
@@ -383,6 +412,10 @@ describe('AuthScreensInitHandler', () => {
         // Then ReconnectApp is kept, because migrated accounts skip onboarding, so a full OpenApp on every launch would be wasted
         expect(reconnectApp).toHaveBeenCalled();
         expect(openApp).not.toHaveBeenCalled();
+        expect(isWaitingForRequiredOpenApp()).toBe(false);
+        // And onboarding is decided right away from the cached data, which is only safe because the guard also skips onboarding for this account
+        expect(canDecideOnboarding()).toBe(true);
+        expect(doesGuardOpenOnboarding()).toBe(false);
     });
 
     it('calls reconnectApp on reopen when the account has finished onboarding', async () => {
@@ -398,6 +431,10 @@ describe('AuthScreensInitHandler', () => {
         // Then ReconnectApp is kept, because onboarding can no longer open for this account
         expect(reconnectApp).toHaveBeenCalled();
         expect(openApp).not.toHaveBeenCalled();
+        expect(isWaitingForRequiredOpenApp()).toBe(false);
+        // And onboarding is decided right away from the cached data, which is only safe because the guard also skips onboarding for this account
+        expect(canDecideOnboarding()).toBe(true);
+        expect(doesGuardOpenOnboarding()).toBe(false);
     });
 
     it('reinitializes ActiveClientManager when not leader and transitioning', async () => {

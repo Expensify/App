@@ -14,11 +14,12 @@ import Onyx from 'react-native-onyx';
 import waitForBatchedUpdates from '../../../utils/waitForBatchedUpdates';
 
 let mockSkipOnboarding = false;
-let mockIsServerDataReady = true;
+let mockIsHybridApp = false;
+let mockCanDecideOnboarding = true;
 
-jest.mock('@libs/actions/Welcome', () => ({
-    ...jest.requireActual<Record<string, unknown>>('@libs/actions/Welcome'),
-    isServerDataReady: () => mockIsServerDataReady,
+jest.mock('@libs/actions/Welcome/AppDataSync', () => ({
+    ...jest.requireActual<Record<string, unknown>>('@libs/actions/Welcome/AppDataSync'),
+    canDecideOnboarding: () => mockCanDecideOnboarding,
 }));
 
 jest.mock('@src/CONFIG', () => {
@@ -29,6 +30,9 @@ jest.mock('@src/CONFIG', () => {
             ...actualConfig,
             get SKIP_ONBOARDING() {
                 return mockSkipOnboarding;
+            },
+            get IS_HYBRID_APP() {
+                return mockIsHybridApp;
             },
         },
     };
@@ -96,7 +100,8 @@ describe('OnboardingGuard', () => {
 
     beforeEach(async () => {
         mockSkipOnboarding = false;
-        mockIsServerDataReady = true;
+        mockIsHybridApp = false;
+        mockCanDecideOnboarding = true;
         await Onyx.clear();
         await waitForBatchedUpdates();
     });
@@ -636,6 +641,24 @@ describe('OnboardingGuard', () => {
             }
         });
 
+        it.each([
+            ['allows', 'has not switched from OldDot before', false, 'ALLOW'],
+            ['redirects', 'has switched from OldDot before', true, 'REDIRECT'],
+        ])('%s a HybridApp user who %s once fresh app data arrived', async (expected, name, hasSwitchedBefore, resultType) => {
+            // Given a HybridApp user who needs onboarding, after this session's fresh app data arrived
+            mockIsHybridApp = true;
+            await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: false});
+            await Onyx.merge(ONYXKEYS.ACCOUNT, {isFromPublicDomain: true});
+            await Onyx.merge(ONYXKEYS.NVP_TRY_NEW_DOT, {classicRedirect: {completedHybridAppOnboarding: hasSwitchedBefore}});
+            await waitForBatchedUpdates();
+
+            // When the guard evaluates a navigation action
+            const result = OnboardingGuard.evaluate(mockState, mockAction, authenticatedContext);
+
+            // Then the first switch from OldDot is let through, because HybridApp onboarding has to be marked done before NewDot onboarding starts
+            expect(result.type).toBe(resultType);
+        });
+
         it('should redirect to correct step for users with accessible policies', async () => {
             // Given a user from a private domain with accessible domain policies who has not completed onboarding
             await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {
@@ -666,7 +689,7 @@ describe('OnboardingGuard', () => {
                 isFromPublicDomain: true,
             });
             await waitForBatchedUpdates();
-            mockIsServerDataReady = false;
+            mockCanDecideOnboarding = false;
 
             // When the guard evaluates a navigation action with IS_LOADING_APP still cached as false
             const result = OnboardingGuard.evaluate(mockState, mockAction, authenticatedContext);

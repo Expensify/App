@@ -1,5 +1,6 @@
 import AccountUtils from '@libs/AccountUtils';
-import {isServerDataReady, setOnboardingErrorMessage} from '@libs/actions/Welcome';
+import {setOnboardingErrorMessage} from '@libs/actions/Welcome';
+import {canDecideOnboarding} from '@libs/actions/Welcome/AppDataSync';
 import Log from '@libs/Log';
 import {isOnboardingFlowName} from '@libs/Navigation/helpers/isNavigatorName';
 import {getDeepestFocusedScreen, isTwoFactorSetupScreen} from '@libs/Navigation/Navigation';
@@ -22,7 +23,7 @@ import type {ValueOf} from 'type-fest';
 import {findFocusedRoute} from '@react-navigation/native';
 import {isActingAsDelegateSelector} from '@selectors/Account';
 import {isSingleNewDotEntrySelector} from '@selectors/HybridApp';
-import {hasCompletedGuidedSetupFlowSelector, tryNewDotOnyxSelector, wasInvitedToNewDotSelector} from '@selectors/Onboarding';
+import {hasCompletedGuidedSetupFlowSelector, isExemptFromOnboarding, tryNewDotOnyxSelector, wasInvitedToNewDotSelector} from '@selectors/Onboarding';
 import Onyx from 'react-native-onyx';
 
 import type {GuardResult, NavigationGuard} from './types';
@@ -263,10 +264,9 @@ const OnboardingGuard: NavigationGuard = {
 
         const isTransitioning = context.currentUrl?.includes(ROUTES.TRANSITION_BETWEEN_APPS);
         const isOnboardingCompleted = hasCompletedGuidedSetupFlowSelector(onboarding) ?? false;
-        const isMigratedUser = tryNewDot?.hasBeenAddedToNudgeMigration ?? false;
         const isSingleEntry = hybridApp?.isSingleNewDotEntry ?? false;
         const isFirstTimeHybridAppTransition = (CONFIG.IS_HYBRID_APP && tryNewDot?.isHybridAppOnboardingCompleted !== true) ?? false;
-        const isInvitedOrGroupMember = (hasNonPersonalPolicy || wasInvitedToNewDot) ?? false;
+        const isExemptAccount = isExemptFromOnboarding(hasNonPersonalPolicy, wasInvitedToNewDot, tryNewDot?.hasBeenAddedToNudgeMigration);
 
         const isNavigatingToJoinWorkspaceTaskRoute = isNavigatingToJoinWorkspaceTask(action);
 
@@ -301,16 +301,15 @@ const OnboardingGuard: NavigationGuard = {
         }
 
         const skipOnboardingConfig = CONFIG.SKIP_ONBOARDING;
-        // IS_LOADING_APP is persisted as false, so a reopened app also has to wait for this session's first sync
-        const isLoading = context.isLoading || !isServerDataReady();
+        // IS_LOADING_APP is persisted as false, so a reopened app also has to wait until onboarding can be decided
+        const isLoading = context.isLoading || !canDecideOnboarding();
 
         const shouldSkipOnboarding =
             skipOnboardingConfig ||
             isLoading ||
             isTransitioning ||
             isOnboardingCompleted ||
-            isMigratedUser ||
-            isInvitedOrGroupMember ||
+            isExemptAccount ||
             isSingleEntry ||
             isFirstTimeHybridAppTransition ||
             isNavigatingWithReplace ||
@@ -345,10 +344,9 @@ const OnboardingGuard: NavigationGuard = {
             isLoading,
             isTransitioning,
             isOnboardingCompleted,
-            isMigratedUser,
             isSingleEntry,
             isFirstTimeHybridAppTransition,
-            isInvitedOrGroupMember,
+            isExemptAccount,
             isNavigatingWithReplace,
         });
 
