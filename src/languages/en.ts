@@ -121,6 +121,7 @@ const translations = {
         approve: 'Approve',
         deny: 'Deny',
         dontChange: 'Don’t change',
+        submitter: 'Submitter',
         // @context Universal confirmation button. Keep the UI-standard term “OK” unless the locale strongly prefers an alternative.
         ok: 'OK',
         notNow: 'Not now',
@@ -464,6 +465,8 @@ const translations = {
         },
         businessName: 'Business name',
         clear: 'Clear',
+        // @context Screen reader label of the button that clears a text field. fieldName is the field's label, such as "Date" or "Merchant".
+        clearField: (fieldName: string) => `Clear ${fieldName}`,
         type: 'Type',
         reportName: 'Report name',
         action: 'Action',
@@ -496,6 +499,7 @@ const translations = {
         reportID: 'Report ID',
         longReportID: 'Long Report ID',
         withdrawalID: 'Withdrawal ID',
+        transactionID: 'Transaction ID',
         internationalReimbursementIDs: 'International reimbursement IDs',
         amountDebited: 'Amount debited',
         amountReimbursed: 'Amount reimbursed',
@@ -527,6 +531,14 @@ const translations = {
         dayCount: ({formattedCount}: {count: number; formattedCount?: string}) => ({
             one: (count: number) => `${formattedCount ?? count} day`,
             other: (count: number) => `${formattedCount ?? count} days`,
+        }),
+        hourCount: ({formattedCount}: {count: number; formattedCount?: string}) => ({
+            one: (count: number) => `${formattedCount ?? count} hour`,
+            other: (count: number) => `${formattedCount ?? count} hours`,
+        }),
+        minuteCount: ({formattedCount}: {count: number; formattedCount?: string}) => ({
+            one: (count: number) => `${formattedCount ?? count} minute`,
+            other: (count: number) => `${formattedCount ?? count} minutes`,
         }),
         rename: 'Rename',
         address: 'Address',
@@ -605,6 +617,7 @@ const translations = {
         corpayPayModalTitle: 'Pay report',
         corpayPayModalPrompt: 'This submitter has a non-USD bank account. Enable global reimbursements to pay the report, or ask them to add a USD bank account.',
         purchaseAmount: 'Purchase amount',
+        convertedAmount: 'Converted amount',
         originalAmount: 'Original amount',
         frequency: 'Frequency',
         link: 'Link',
@@ -776,6 +789,14 @@ const translations = {
         launching: 'Launching Expensify',
         expired: 'Your session has expired.',
         signIn: 'Please sign in again.',
+        notValid: 'Invalid link.',
+        sessionMismatch: "The link you clicked isn't valid for your current session.",
+        switchAccount: {
+            title: 'Switch accounts?',
+            prompt: ({newEmail, currentEmail}: {newEmail: string; currentEmail: string}) => `You're signed in as ${currentEmail}. This action will sign you in as ${newEmail} instead.`,
+            confirm: 'Switch accounts',
+            staySignedIn: "Don't switch accounts",
+        },
     },
     multifactorAuthentication: {
         reviewTransaction: {
@@ -885,6 +906,11 @@ const translations = {
         },
         changePin: {
             didNotChange: "We didn't change your PIN. Please try again.",
+        },
+        addToWallet: {
+            failedHeader: "Couldn't add card",
+            failedTitle: "We couldn't add your card to your wallet",
+            failedSubtitle: "Something went wrong while adding the card. If it's already in your wallet, you can use it there.",
         },
         revealCardDetail: {
             couldNotReveal: "We couldn't reveal your card details. Please try again.",
@@ -1107,6 +1133,7 @@ const translations = {
     },
     supportalSwitcher: {
         title: 'Supportal into another account',
+        navigationLabel: 'Supportal',
         emailLabel: 'Email address',
         reasonLabel: 'Support login reason',
         reasonHint: 'No recent tickets found for this account.',
@@ -1382,6 +1409,9 @@ const translations = {
         writingYourInsights: 'Writing your insights',
         tagLevel: (level: string) => `Tag level ${level}`,
         tagLevelLabel: 'Tag level',
+        noTaggedExpenses: 'No tagged expenses',
+        // @context The selected tag list name can be a custom name like Department or a fallback like Tag level 2.
+        noExpensesForTagLevel: (tagLevelName: string) => `No expenses for ${tagLevelName} in this date range.`,
         parent: 'Parent',
         shareOfTotal: 'Share of total (%)',
         viewOnSpend: 'View on Spend',
@@ -1390,7 +1420,38 @@ const translations = {
         viewDetails: 'View details',
         viewAll: 'View all',
         topExpenses: 'Top expenses',
-        noExpensesInRange: 'No expenses in this range',
+        flaggedExpenses: 'Flagged expenses',
+        noFlaggedExpensesInRange: 'No flagged expenses in this range',
+        summary: {
+            title: 'Summary',
+            over: (percentage: string) => `${percentage} over`,
+            under: (percentage: string) => `${percentage} under`,
+            versusMerchantAverage: (amount: string) => `${amount} vs this merchant's average`,
+            versusMemberAverage: (amount: string) => `${amount} vs this member's average`,
+            versusCategoryAverage: (amount: string) => `${amount} vs this category's average`,
+            versusAverageDay: (amount: string) => `${amount} vs average day`,
+            versusAverageWeek: (amount: string) => `${amount} vs average week`,
+            versusAverageMonth: (amount: string) => `${amount} vs average month`,
+            versusAverageQuarter: (amount: string) => `${amount} vs average quarter`,
+            moreHistoryNeeded: 'More history needed:',
+            daysOfHistoryNeeded: (count: number) => `Average comparison will show after ${count} complete days of history`,
+            weeksOfHistoryNeeded: (count: number) => `Average comparison will show after ${count} complete weeks of history`,
+            monthsOfHistoryNeeded: (count: number) => `Average comparison will show after ${count} complete months of history`,
+            quartersOfHistoryNeeded: (count: number) => `Average comparison will show after ${count} complete quarters of history`,
+            periodSpend: (period: string) => `${period} spend`,
+            dayAverage: (count: number) => `${count} day average`,
+            weekAverage: (count: number) => `${count} week average`,
+            monthAverage: (count: number) => `${count} month average`,
+            quarterAverage: (count: number) => `${count} quarter average`,
+            shareOfTotal: 'Share of total',
+        },
+        recentHistory: {
+            title: 'Recent history',
+            dayAverageFor: (count: number, item: string) => `${count}-day average for ${item}`,
+            weekAverageFor: (count: number, item: string) => `${count}-week average for ${item}`,
+            monthAverageFor: (count: number, item: string) => `${count}-month average for ${item}`,
+            quarterAverageFor: (count: number, item: string) => `${count}-quarter average for ${item}`,
+        },
         compliance: 'Compliance',
         violationsOverTime: 'Violations over time',
         topViolations: 'Top violations',
@@ -1412,6 +1473,7 @@ const translations = {
             label: 'Violations by',
             [CONST.INSIGHTS.VIOLATION_STAGE.SUBMITTED]: 'Submitters',
             [CONST.INSIGHTS.VIOLATION_STAGE.APPROVED]: 'Approvers',
+            chartTitle: (title: string, stage: string) => `${title} (${stage})`,
         },
         compare: {
             label: 'Compare',
@@ -1598,6 +1660,8 @@ const translations = {
         flash: 'flash',
         flipCamera: 'flip camera',
         multiScan: 'multi-scan',
+        receiptEnhancements: 'Receipt enhancements',
+        receiptEnhancementsEnabled: 'Receipt enhancements enabled',
         shutter: 'shutter',
         gallery: 'gallery',
         deleteReceipt: 'Delete receipt',
@@ -1816,8 +1880,12 @@ const translations = {
         settleBusiness: (formattedAmount?: string) => (formattedAmount ? `Pay ${formattedAmount} as a business` : `Pay with business account`),
         payElsewhere: (formattedAmount?: string) => (formattedAmount ? `Mark ${formattedAmount} as paid` : `Mark as paid`),
         payViaABA: 'Pay via ABA',
+        waitForABAFile: 'Please wait while we generate the ABA file.',
+        successABAFile: "Your ABA file has been generated! If it didn't automatically download, use the button below.",
         missingABADepositAccount: ({name}: {name: string}) => `${name} doesn't have an AUD bank account. Please ask them to add one and try again.`,
         submittersMissingABADepositAccount: "One or more submitters don't have an AUD bank account. Please ask them to add one and try again.",
+        reportsWithNothingToPayViaABA: "One or more reports have nothing to pay, so they weren't included in the ABA file.",
+        reportsLeftOutOfABAFile: "One or more reports weren't included in the ABA file. Please try again later.",
         confirmPaymentReceivedModalTitle: 'Confirm payment received',
         receivedPayment: 'Received payment',
         receivedPaymentReportAction: (payer?: string) => `${payer ? `${payer} ` : ''}received payment`,
@@ -1826,6 +1894,10 @@ const translations = {
         settleInvoicePersonal: (amount?: string, last4Digits?: string) => (amount ? `paid ${amount} with personal account ${last4Digits}` : `Paid with personal account`),
         settleInvoiceBusiness: (amount?: string, last4Digits?: string) => (amount ? `paid ${amount} with business account ${last4Digits}` : `Paid with business account`),
         payWithPolicy: (policyName: string, formattedAmount?: string) => (formattedAmount ? `Pay ${formattedAmount} via ${policyName}` : `Pay via ${policyName}`),
+        bankPaySkippedReportsDescription:
+            "These reports weren't paid through the bank account because they are either non-reimbursable or have a total amount of zero or less. You can manually mark them as paid if you'd prefer.",
+        bankPayAllReportsSkippedDescription: 'The reports selected are non-reimbursable or have a total amount of zero or less. You can manually mark these reports as paid if preferred.',
+        bankPayReportSkippedDescription: 'This report is non-reimbursable or has a total amount of zero or less. You can manually mark it as paid if preferred.',
         businessBankAccount: (amount?: string, last4Digits?: string) => (amount ? `paid ${amount} with bank account ${last4Digits}` : `paid with bank account ${last4Digits}`),
         automaticallyPaidWithBusinessBankAccount: (amount?: string, last4Digits?: string) =>
             `paid ${amount ? `${amount} ` : ''}with bank account ${last4Digits} via <a href="${CONST.CONFIGURE_EXPENSE_REPORT_RULES_HELP_URL}">workspace rules</a>`,
@@ -2051,15 +2123,22 @@ const translations = {
         wisePaymentSummary: {
             confirmPayment: 'Confirm payment',
             reportTotal: 'Report total',
-            unheldAmountBeingPaid: 'Unheld amount being paid',
-            debitAmount: 'Debit amount',
             employeeWillReceive: 'Employee will receive',
+            companyWillPay: 'Company will pay',
             totalFees: 'Total fees',
             fxRate: 'FX rate',
             paymentDetails: 'Payment details',
             debitedAmount: 'Debited amount',
             employeeReceived: 'Employee received',
+            paymentDisclosure: ({buttonText}: {buttonText: string}) =>
+                `<muted-text-micro>Recipient may receive less due to fees charged by the recipient’s bank and foreign taxes. By clicking ${buttonText}, I accept Wise’s <a href="${CONST.WISE.TERMS_URL}">Terms of Use</a> and <a href="${CONST.WISE.PRIVACY_URL}">Privacy Policy</a>.</muted-text-micro>`,
             payAll: 'Pay all',
+            fxRateExpiredTitle: 'FX rate expired',
+            fxRatesExpiredTitle: 'FX rates expired',
+            fxRateExpiredPrompt: 'Review the latest rate before you pay.',
+            fxRatesExpiredPrompt: 'Review the latest rates before you pay.',
+            getLatestRate: 'Get latest rate',
+            getLatestRates: 'Get latest rates',
             reportCount: ({count}: {count: number}) => ({
                 one: '1 report',
                 other: `${count} reports`,
@@ -2466,6 +2545,9 @@ const translations = {
                 }
                 return `Waiting for the cancelled payment to finish processing${formattedETA}.`;
             },
+            // Every next step message takes the same params, and this one shows none of them
+            // eslint-disable-next-line @typescript-eslint/no-unused-vars
+            [CONST.NEXT_STEP.MESSAGE_KEY.WAITING_FOR_PAYMENT_REVIEW]: (params: ReportNextStepMessageParams) => `Payment on hold, look for another update.`,
             // eslint-disable-next-line @typescript-eslint/no-unused-vars
             [CONST.NEXT_STEP.MESSAGE_KEY.SUBMITTING_TO_SELF]: (params: ReportNextStepMessageParams) =>
                 `Oops! Looks like you're submitting to <strong>yourself</strong>. Approving your own reports is <strong>forbidden</strong> by your workspace. Please submit this report to someone else or contact your admin to change the person you submit to.`,
@@ -2718,6 +2800,7 @@ const translations = {
             usingImportedState: 'You are using imported state. Press here to clear it.',
             debugMode: 'Debug mode',
             showBranchNameInTitle: 'Show branch name in browser title',
+            hideEnvironmentBadge: 'Hide environment badge',
             betaOverrides: 'Beta overrides',
             betaOverridesDescription:
                 'Overrides are local to this device and only affect frontend checks. A beta keeps an override only while it differs from your account betas, so toggling it back removes the override. “Reset all overrides” restores the values from your account. Some betas are gated on the backend too, so those can still fail at the request level.',
@@ -2729,6 +2812,8 @@ const translations = {
             leftHandNavCache: 'Left Hand Nav cache',
             clearleftHandNavCache: 'Clear',
             softKillTheApp: 'Soft kill the app',
+            testBusinessBankAccount: 'Test USD business bank account',
+            testPersonalBankAccount: 'Test USD personal bank account',
             kill: 'Kill',
             sentryDebug: 'Sentry debug',
             sentrySendDescription: 'Send data to Sentry',
@@ -2824,6 +2909,11 @@ const translations = {
             limitedSupport: 'We don’t yet support merging accounts on New Expensify. Please take this action on Expensify Classic instead.',
             reachOutForHelp: '<muted-text><centered-text>Feel free to <concierge-link>reach out to Concierge</concierge-link> if you have any questions!</centered-text></muted-text>',
             goToExpensifyClassic: 'Go to Expensify Classic',
+        },
+        mergePendingDomainAdmin: {
+            heading: 'Domain restricted email',
+            description: '<muted-text><centered-text>A domain admin has been notified to approve the request to merge accounts.</centered-text></muted-text>',
+            gotIt: 'Got it',
         },
         mergeFailureSAMLDomainControlDescription: (email: string) =>
             `<muted-text><centered-text>You can’t merge <strong>${email}</strong> because it’s controlled by <strong>${email.split('@').at(1) ?? ''}</strong>. Please <concierge-link>reach out to Concierge</concierge-link> for assistance.</centered-text></muted-text>`,
@@ -3090,16 +3180,6 @@ const translations = {
             business: {
                 title: 'Enter your business info',
                 legalName: 'Legal business name',
-                companyType: 'Company type',
-                companyTypeLimitedLiabilityCompany: 'Limited liability company (LLC)',
-                companyTypeForProfitCorporation: 'For-profit corporation',
-                companyTypeNonProfitCorporation: 'Nonprofit corporation',
-                companyTypeSoleProprietorship: 'Sole proprietorship',
-                companyTypeGeneralPartnership: 'General partnership',
-                companyTypeLimitedPartnership: 'Limited partnership',
-                companyTypeLimitedLiabilityPartnership: 'Limited liability partnership (LLP)',
-                companyTypeTrust: 'Trust',
-                companyTypeOther: 'Other',
                 companyRole: 'Your role at the company',
                 companyRoleOwner: 'Owner',
                 companyRoleDirector: 'Director',
@@ -3353,8 +3433,9 @@ const translations = {
                 certify: "I certify that the information I've provided is true and accurate.",
                 expensifyTerms: `I agree to the Expensify <a href="${CONST.OLD_DOT_PUBLIC_URLS.TERMS_URL}">terms and conditions</a> and <a href="${CONST.OLD_DOT_PUBLIC_URLS.PRIVACY_URL}">privacy policy</a>.`,
                 expensifyTermsAccessibilityLabel: 'I agree to the Expensify terms and conditions and privacy policy.',
-                wiseTerms: `I agree to the Wise <a href="${CONST.WISE.TERMS_URL}">terms and conditions</a> and <a href="${CONST.WISE.PRIVACY_URL}">privacy policy</a>.`,
-                wiseTermsAccessibilityLabel: 'I agree to the Wise terms and conditions and privacy policy.',
+                wiseTerms: `By clicking Confirm, I accept Wise’s <a href="${CONST.WISE.TERMS_URL}">Terms of Use</a>, consent to receive electronic records as outlined in Wise’s <a href="${CONST.WISE.ELECTRONIC_COMMUNICATIONS_POLICY_URL}">Electronic Communications Policy</a>, and <a href="${CONST.WISE.PRIVACY_URL}">Privacy Policy</a>.`,
+                wiseTermsAccessibilityLabel:
+                    'By clicking Confirm, I accept Wise’s Terms of Use, consent to receive electronic records as outlined in Wise’s Electronic Communications Policy, and Privacy Policy.',
                 error: 'Please accept all of the terms to continue.',
             },
             moreInfoNeeded: {
@@ -3379,13 +3460,21 @@ const translations = {
                 description: 'Chat with Concierge for more information.',
             },
         },
-        wiseSetupInProgress: {message: 'Global reimbursements setup in progress.', continue: 'Continue.'},
+        wiseSetupRow: {
+            inProgress: {message: 'Global reimbursements setup in progress.'},
+            inReview: {message: 'Global reimbursements setup in review.', action: 'Check status'},
+        },
         wiseGlobalReimbursementsIntro: {
             headerTitle: 'Global reimbursements',
             title: 'Set up global reimbursements?',
             subtitle: 'Pay members worldwide in their local currency.',
             payingReportSubtitle: 'The company and employee bank accounts use different currencies.',
+            payingMultipleReportsSubtitle: 'None of these reports could be paid because the company and employee bank accounts use different currencies.',
             getStarted: 'Get started',
+        },
+        wiseGlobalReimbursementsBulkPayModal: {
+            title: (lastFour: string) => (lastFour ? `Pay with x${lastFour}` : 'Pay with bank account'),
+            description: 'These reports weren’t paid with the bank account because they require global reimbursements. Get started with the process below.',
         },
         wiseGlobalReimbursementsBanner: {
             title: 'Pay people worldwide',
@@ -4067,6 +4156,7 @@ const translations = {
         approved: 'approved',
         paid: 'paid',
         receivedPayment: 'received payment',
+        markedAsManuallyExported: (label: string) => `marked this report as manually exported to ${label}`,
         toSubmit: 'to submit',
         toSubmitAutomatically: (eta?: string, etaType?: ValueOf<typeof CONST.NEXT_STEP.ETA_TYPE>) => {
             if (!eta) {
@@ -4657,7 +4747,10 @@ const translations = {
     },
     welcomeSignUpForm: {
         join: 'Join',
-        marketingSMSConsent: 'I agree to receive marketing texts from Expensify',
+        smsConsentIntro: 'By providing my phone number:',
+        transactionalSMSConsent: 'I agree to receive transactional account alerts from Expensify.',
+        marketingSMSConsent: 'I agree to receive marketing texts from Expensify.',
+        termsWithSMSRates: `<muted-text-xs>By logging in, you agree to the <a href="${CONST.OLD_DOT_PUBLIC_URLS.TERMS_URL}">Terms of Service</a> and <a href="${CONST.OLD_DOT_PUBLIC_URLS.PRIVACY_URL}">Privacy</a>. Standard message and data rates may apply. Message frequency varies. Reply HELP for help. Reply STOP to opt out.</muted-text-xs>`,
     },
     detailsPage: {
         localTime: 'Local time',
@@ -4852,6 +4945,14 @@ const translations = {
         maskedValueLabel: ({label, ending}: {label: string; ending: string}) => `${label} ending in ${ending}`,
         numberedItem: ({item, number}: {item: string; number: number}) => `${item} ${number}`,
         questionsChanged: 'The questions on this page changed',
+        continueOffline: {
+            title: "You can't continue offline",
+            prompt: "An internet connection is needed to fill out this form. Don't worry, we'll save your progress and you can continue when you're back online.",
+            promptWithSensitiveAnswers:
+                "An internet connection is needed to fill out this form. We'll save your progress so you can continue when you're back online. For your security, sensitive details aren't saved and will need to be entered again.",
+            saveForLater: 'Save and fill out later',
+            progressSaved: 'Your progress has been saved',
+        },
     },
     addPersonalBankAccount: {
         swiftBicFormatError: 'SWIFT/BIC must be 8 or 11 characters long, with 6 letters followed by 2 or 5 letters or numbers.',
@@ -4863,6 +4964,14 @@ const translations = {
         bankDetails: 'Bank details',
         accountHolderDetails: 'Account holder details',
         howDoWeProtectYourData: 'How do we protect your data?',
+        notices: {
+            katakanaName: 'Enter your name exactly as it appears on your Japanese bank account. It is usually written in カタカナ (katakana). A mismatch may delay or reject your payment.',
+            alipayRecipients: 'Only mainland Chinese, Hong Kong, or Macao recipients can be paid through Alipay.',
+            alipayLimits:
+                'Alipay can receive up to 50,000 CNY per payment and between 300,000 and 600,000 CNY per year. Monthly limits on the number of payments may also apply, depending on the purpose of the payment.',
+            malaysianNonResidentLimit:
+                'Non-residents with a bank account in Malaysia can only receive 10,000 Malaysian ringgit per day. A payment above this limit may lead your bank to close your account.',
+        },
         currencyHeader: "What's your bank account's currency?",
         confirmationStepHeader: 'Check your info.',
         confirmationStepSubHeader: 'Double check the details below, and check the terms box to confirm.',
@@ -5445,6 +5554,7 @@ const translations = {
                 softApproval: (time: string) => `Auto-approves in ${time}. Free cancellation until then.`,
                 hardApproval: (time: string) => `Auto-cancels in ${time} if not approved.`,
             },
+            genericError: "Couldn't update this booking. Please try again.",
         },
         termsAndConditions: {
             header: 'Before we continue...',
@@ -5596,6 +5706,10 @@ const translations = {
             railTicketExchange: (origin: string, destination: string, startDate: string) => `Your rail ticket for ${origin} → ${destination} on ${startDate} has been exchanged.`,
             railTicketUpdate: (origin: string, destination: string, startDate: string) => `Your rail ticket for ${origin} → ${destination} on ${startDate} has been updated.`,
             defaultUpdate: (type: string) => `Your ${type} reservation was updated.`,
+            hotelBooked: (hotelName: string, startDate: string) => `Your hotel reservation at ${hotelName} (check-in ${startDate}) has been booked.`,
+            carBooked: (vendor: string, startDate: string) => `Your ${vendor} car rental (pick-up ${startDate}) has been booked.`,
+            railTicketBooked: (origin: string, destination: string, startDate: string) => `Your rail ticket for ${origin} → ${destination} on ${startDate} has been booked.`,
+            defaultBooked: (type: string) => `Your ${type} reservation has been booked.`,
         },
         nudge: {
             airfareManual:
@@ -5863,6 +5977,9 @@ const translations = {
             },
             chatgpt: {
                 title: 'ChatGPT',
+            },
+            grok: {
+                title: 'Grok',
             },
         },
         connections: {
@@ -6978,6 +7095,8 @@ const translations = {
                     [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Out-of-pocket expenses will export when paid',
                 },
             },
+            autoCreateVendor: 'Auto-create vendors',
+            autoCreateVendorDescription: "Expensify will automatically create vendors in Rillet if they don't exist already.",
             syncReimbursedReports: 'Sync reimbursed reports',
             syncReimbursedReportsDescription: 'When a report is paid via ACH, a payment will be generated in this account.',
             achPaymentAccount: {
@@ -7304,6 +7423,41 @@ const translations = {
             noVendorsFoundDescription: 'Please add vendors in Digits and sync the connection again',
             noAccountsFound: 'No accounts found',
             noAccountsFoundDescription: 'Please add bank or credit card accounts in Digits and sync the connection again',
+            noBankAccountsFoundDescription: 'Please add bank accounts in Digits and sync the connection again',
+            noPayableAccountsFoundDescription: 'Please add credit card or current liability accounts in Digits and sync the connection again',
+            autoSyncDescription: 'Sync Digits and Expensify automatically, every day. Reports sync in realtime.',
+            accountingMethods: {
+                label: 'Export method',
+                description: 'Choose when to export expenses.',
+                values: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: 'Accrual',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Cash',
+                },
+                alternateText: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: 'Out-of-pocket expenses will export when final approved',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Out-of-pocket expenses will export when paid',
+                },
+            },
+            syncReimbursedReports: 'Sync reimbursed reports',
+            syncReimbursedReportsDescription: 'When a report is paid via ACH, a bill payment will be generated in this account.',
+            billPaymentAccount: {
+                label: 'Bill payment account',
+                description: "Choose where to pay bills from and we'll create the payment in Digits.",
+            },
+            syncExpensifyCardSettlements: 'Sync Expensify Card settlements',
+            settlementAccount: {
+                label: 'Expensify Card settlement account',
+                description: "Choose your settlement account and we'll create the payment in Digits.",
+            },
+            syncTravelBillingSettlements: 'Sync Consolidated Travel Billing settlements',
+            travelBillingSettlementAccount: {
+                label: 'Consolidated Travel Billing settlement account',
+                description: "Choose your settlement account and we'll create the payment in Digits.",
+            },
+            travelBillingPayableAccount: {
+                label: 'Consolidated Travel Billing payable account',
+            },
+            missingSettlementAccount: (accountName: string) => `Settlements won't sync until you choose the ${accountName}.`,
         },
         zohoBooks: {
             organization: 'Zoho Books organization',
@@ -7886,6 +8040,8 @@ const translations = {
             createFailureMessage: 'An error occurred while creating the category, please try again',
             addCategory: 'Add category',
             createCategoryFromSearch: (categoryName: string) => `Create “${categoryName}” category`,
+            availableToMember: (memberName: string) => `Available to ${memberName}`,
+            notAvailableToMember: (memberName: string) => `Not available to ${memberName}`,
             editCategory: 'Edit category',
             editCategories: 'Edit categories',
             findCategory: 'Find category',
@@ -7902,9 +8058,19 @@ const translations = {
                 title: 'Cannot delete or disable all categories',
                 description: `At least one category must remain enabled because your workspace requires categories.`,
             },
+            visibleTo: 'Visible to',
+            editVisibility: 'Edit visibility',
+            membersCount: ({count}: {count: number}) => ({
+                one: '1 member',
+                other: `${count} members`,
+            }),
+            visibleToDescription: ({categoryName}: {categoryName: string}) => `Choose which members can use the ${categoryName} category when submitting expenses.`,
+            bulkVisibleToDescription: 'Choose which members can use these categories when submitting expenses.',
             cannotDisableCategoryForMembers: {
                 title: ({categoryName}: {categoryName: string}) => `Can’t disable ${categoryName}`,
                 bulkTitle: 'Can’t disable these categories',
+                removeAccessTitle: ({categoryName}: {categoryName: string}) => `Can’t remove access to ${categoryName}`,
+                bulkRemoveAccessTitle: 'Can’t remove access to these categories',
                 description: ({count}: {count: number}) => ({
                     one: '1 member would be left with no categories to choose from. Update their category visibility, then try again:',
                     other: `${count} members would be left with no categories to choose from. Update their category visibility, then try again:`,
@@ -8303,6 +8469,9 @@ const translations = {
             disableVendor: 'Disable vendor',
             disableVendors: 'Disable vendors',
             updateFailureMessage: 'An error occurred while updating the vendor, please try again',
+            externalID: 'External ID',
+            defaultVendorTooltipPrefix: 'To disable this vendor, change your',
+            accountingExportSettings: 'accounting export settings',
         },
         tags: {
             tagName: 'Tag name',
@@ -8569,6 +8738,9 @@ const translations = {
             },
             changeOfficeLocation: 'Change office location',
             changeWorkArrangement: 'Change work arrangement',
+            editCategoryVisibility: 'Edit category visibility',
+            bulkCategoryVisibilitySaved: ({categoryCount, memberCount}: {categoryCount: string; memberCount: string}) =>
+                `Set ${categoryCount} for ${memberCount}. This replaces their current category visibility.`,
             removeWorkspaceMemberButtonTitle: 'Remove from workspace',
             removeGroupMemberButtonTitle: 'Remove from group',
             removeRoomMemberButtonTitle: 'Remove from chat',
@@ -9369,6 +9541,7 @@ const translations = {
             startDate: 'Start date',
             endDate: 'End date',
             autoGeneratedRateTooltip: 'This rate is auto-generated.',
+            taxReclaimableOnAmount: (amount: string) => `Tax reclaimable on ${amount}`,
             automaticRates: 'Automatic rates',
             autoUpdateGovernmentRate: 'Auto-update government rate',
             autoUpdateGovernmentRateDescription: (countryPhrase: string) => `Automatically create new rates when ${countryPhrase} publishes new guidance. Doesn't modify existing rates.`,
@@ -9433,6 +9606,17 @@ const translations = {
                 },
                 noGovernmentRateForOtherCountry: 'There’s no government rate for this country yet.',
                 noGovernmentRateForCountry: (country: string) => `There’s no government rate for ${country} yet.`,
+                // @context Summary line on the Add distance rate page, for example “Kilometers, paid in EUR”. unit is the distance unit and currency is a currency code. “Paid” describes how the rate is paid out, not a payment that already happened.
+                unitPaidIn: (unit: string, currency: string) => `${unit}, paid in ${currency}`,
+                governmentRateNotes: {
+                    AU: 'Tax-free up to 5,000 km a year. Above that, PAYG is withheld on the excess',
+                    AT: 'Tax-free up to 30,000 km a year. Above that, the allowance is taxable',
+                    NL: 'One rate covers every transport type, including bicycle and walking',
+                    NO: 'Tax-free up to NOK 3.50 per km. The rest is taxable salary',
+                },
+                // @context Note about Belgium’s government mileage rate. date is the date the current rate started. “Rate” means a mileage reimbursement rate, not an interest rate.
+                governmentRateIndexedQuarterly: (date: string) => `Indexed every quarter. This is the rate from ${date}`,
+                governmentRatePerSwedishMil: (amount: string) => `Skatteverket publishes per Swedish mil (10 km): ${amount} per mil for a car`,
             },
             errors: {
                 rateNameRequired: 'Rate name is required',
@@ -9454,6 +9638,10 @@ const translations = {
             timezoneInputLabel: 'Timezone',
             timezoneInputHelpText: 'Your timezone is used for automatic report submission',
             timezoneErrorMessage: "Timezone couldn't be changed. Please try again or contact support.",
+            directReimbursementCurrencyTitle: 'Currency not available with direct reimbursement',
+            directReimbursementCurrencyPrompt: (currency: string) =>
+                `This workspace reimburses members directly through Expensify, which isn't available in ${currency}. To use ${currency}, go to Workflows and turn Payments off and back on, so payments are made outside Expensify.`,
+            goToWorkflows: 'Go to workflows',
             currencyInputDisabledText: (currency: string) => `The default currency can't be changed because this workspace is linked to a ${currency} bank account.`,
             save: 'Save',
             genericFailureMessage: 'An error occurred while updating the workspace. Please try again.',
@@ -10110,6 +10298,36 @@ const translations = {
                 matchType: 'Match type',
                 matchTypeContains: 'Contains',
                 matchTypeExact: 'Exactly matches',
+                merchantTypes: {
+                    [CONST.RULES.MERCHANT_TYPE.AIRLINES]: 'Airlines',
+                    [CONST.RULES.MERCHANT_TYPE.ALCOHOL_AND_BARS]: 'Alcohol and bars',
+                    [CONST.RULES.MERCHANT_TYPE.AMAZON_AND_BOOKSTORES]: 'Amazon and bookstores',
+                    [CONST.RULES.MERCHANT_TYPE.AUTOMOTIVE]: 'Automotive',
+                    [CONST.RULES.MERCHANT_TYPE.CAR_RENTALS]: 'Car rentals',
+                    [CONST.RULES.MERCHANT_TYPE.DINING]: 'Dining',
+                    [CONST.RULES.MERCHANT_TYPE.FUEL_AND_GAS]: 'Fuel and gas',
+                    [CONST.RULES.MERCHANT_TYPE.GOVERNMENT_AND_NON_PROFITS]: 'Government and non-profits',
+                    [CONST.RULES.MERCHANT_TYPE.GROCERIES]: 'Groceries',
+                    [CONST.RULES.MERCHANT_TYPE.GYMS_AND_FITNESS]: 'Gyms and fitness',
+                    [CONST.RULES.MERCHANT_TYPE.HEALTHCARE]: 'Healthcare',
+                    [CONST.RULES.MERCHANT_TYPE.HOTELS]: 'Hotels',
+                    [CONST.RULES.MERCHANT_TYPE.INTERNET_AND_PHONE]: 'Internet and phone',
+                    [CONST.RULES.MERCHANT_TYPE.OFFICE_SUPPLIES]: 'Office supplies',
+                    [CONST.RULES.MERCHANT_TYPE.PARKING_AND_TOLLS]: 'Parking and tolls',
+                    [CONST.RULES.MERCHANT_TYPE.PROFESSIONAL_SERVICES]: 'Professional services',
+                    [CONST.RULES.MERCHANT_TYPE.RETAIL]: 'Retail',
+                    [CONST.RULES.MERCHANT_TYPE.SHIPPING_AND_DELIVERY]: 'Shipping and delivery',
+                    [CONST.RULES.MERCHANT_TYPE.SOFTWARE]: 'Software',
+                    [CONST.RULES.MERCHANT_TYPE.TRANSIT_AND_RIDESHARE]: 'Transit and rideshare',
+                    [CONST.RULES.MERCHANT_TYPE.TRAVEL_AGENCIES]: 'Travel agencies',
+                },
+                dateMatchTypeOn: 'On',
+                dateMatchTypeBefore: 'Before',
+                dateMatchTypeAfter: 'After',
+                hasOrDoesNotHave: "Has/Doesn't have",
+                amountMatchTypeEqualTo: 'Equal to',
+                amountMatchTypeGreaterThan: 'Greater than',
+                amountMatchTypeLessThan: 'Less than',
                 duplicateRuleTitle: 'Similar rule already exists',
                 duplicateRulePrompt: (conditionName: string) => `Your existing rule for "${conditionName}" will take priority over this one. Save anyway?`,
                 saveAnyway: 'Save anyway',
@@ -10170,6 +10388,18 @@ const translations = {
                 merchantExactlyMatches: (merchant: string) => `Merchant exactly matches "${merchant}"`,
                 tagIs: (tag: string) => `Tag is "${tag}"`,
                 merchantTypeIs: (merchantType: string) => `Merchant type is "${merchantType}"`,
+                currencyIs: (currency: string) => `Currency is "${currency}"`,
+                cardIs: (card: string) => `Card is "${card}"`,
+                taxRateIs: (taxRate: string) => `Tax rate is "${taxRate}"`,
+                submitterIs: (submitter: string) => `Submitter is "${submitter}"`,
+                reimbursableIs: (reimbursable: string) => `Reimbursable is "${reimbursable}"`,
+                billableIs: (billable: string) => `Billable is "${billable}"`,
+                // @context The comparison already reads as a phrase, such as "on 2026-01-01" or "before 2026-01-01".
+                dateIs: (comparison: string) => `Date is ${comparison}`,
+                // @context The comparison already reads as a phrase, such as "greater than $30.00".
+                amountIs: (comparison: string) => `Amount is ${comparison}`,
+                hasValue: (value: string) => `Has "${value}"`,
+                doesNotHaveValue: (value: string) => `Doesn't have "${value}"`,
             },
             merchantTypeRule: {
                 merchantType: 'Merchant type',
@@ -10718,11 +10948,11 @@ const translations = {
             `added ${fieldType} report field "${fieldName}"${defaultValue ? ` with default value "${defaultValue}"` : ''}`,
         updatedCustomUnitRate: (customUnitName: string, customUnitRateName: string, updatedField: string, newValue: string, oldValue: string) =>
             `changed the rate of the ${customUnitName} ${updatedField} "${customUnitRateName}" to "${newValue}" (previously "${oldValue}")`,
-        updatedCustomUnitTaxRateExternalID: (customUnitRateName: string, newValue: string, newTaxPercentage: string, oldTaxPercentage?: string, oldValue?: string) => {
-            if (oldTaxPercentage && oldValue) {
-                return `changed the tax rate on the distance rate "${customUnitRateName}" to "${newValue} (${newTaxPercentage})" (previously "${oldValue} (${oldTaxPercentage})")`;
+        updatedCustomUnitTaxRateExternalID: (customUnitRateName: string, newTaxRate: string, oldTaxRate?: string) => {
+            if (oldTaxRate) {
+                return `changed the tax rate on the distance rate "${customUnitRateName}" to "${newTaxRate}" (previously "${oldTaxRate}")`;
             }
-            return `added the tax rate "${newValue} (${newTaxPercentage})" to the distance rate "${customUnitRateName}"`;
+            return `added the tax rate "${newTaxRate}" to the distance rate "${customUnitRateName}"`;
         },
         updatedCustomUnitTaxClaimablePercentage: (customUnitRateName: string, newValue: number, oldValue?: number) => {
             if (oldValue !== undefined) {
@@ -11396,6 +11626,10 @@ const translations = {
         appliedFilters: 'Applied filters',
         resetFilters: 'Reset filters',
         searchResults: {
+            tooManyKeywords: `Your search has too many keywords. Use ${CONST.SEARCH.MAX_KEYWORD_TOKENS} or fewer keywords and try again.`,
+            unsupportedGrouping: "This search doesn't support grouping or chart views. Remove the grouping and use table view.",
+            invalidReportID: 'Enter a valid report ID. To find unreported expenses, use status:unreported.',
+            unsupportedFilter: `The "is:" filter isn't supported for this search. To find unreported expenses, use status:unreported.`,
             emptyResults: {
                 title: 'Nothing to show',
                 subtitle: `Try adjusting your search criteria or creating something with the + button.`,
@@ -11463,6 +11697,9 @@ const translations = {
             openMenu: ({columnName}: {columnName: string}) => `${columnName} column options`,
             sortAscending: 'Sort ascending',
             sortDescending: 'Sort descending',
+            pinLeft: 'Pin left',
+            pinRight: 'Pin right',
+            unpin: 'Unpin',
             hideColumn: 'Hide column',
             resetColumnSizes: 'Reset column sizes',
         },
@@ -11928,7 +12165,8 @@ const translations = {
                 reimbursementRefunded: ({bankAccountLastFour}: {bankAccountLastFour: string}) => `Funds were returned to bank account ${bankAccountLastFour}. You can retry the payment.`,
                 reimbursementRefundedWithoutBankAccount: 'Funds were returned. You can retry the payment.',
                 reimbursementHeld: 'Payment on hold while our partner completes a review. Look for another update. Chat with <concierge-link>Concierge</concierge-link>.',
-                reimbursementReleased: 'The review is complete and your payment is on its way. The final FX rate may change the amount.',
+                reimbursementReleased: ({expectedDate}: {expectedDate: string}) => `Payment released, funds are expected to arrive by ${expectedDate}.`,
+                reimbursementReleasedWithoutDate: 'Payment released.',
                 selectedForRandomAudit: `randomly selected for review`,
                 selectedForRandomAuditMarkdown: `[randomly selected](https://help.expensify.com/articles/expensify-classic/reports/Set-a-random-report-audit-schedule) for review`,
                 share: (to: string) => `invited member ${to}`,
@@ -11966,7 +12204,9 @@ const translations = {
                     mentionedAccountID?: number;
                 }) => {
                     let warningTime = 'soon';
-                    if (warningDaysBeforeExpiry === CONST.COMPANY_CARDS.CONSENT_EXPIRY_WARNING_DAYS.TWO_WEEKS) {
+                    if (warningDaysBeforeExpiry === CONST.COMPANY_CARDS.CONSENT_EXPIRY_WARNING_DAYS.ONE_MONTH) {
+                        warningTime = 'in one month';
+                    } else if (warningDaysBeforeExpiry === CONST.COMPANY_CARDS.CONSENT_EXPIRY_WARNING_DAYS.TWO_WEEKS) {
                         warningTime = 'in two weeks';
                     } else if (warningDaysBeforeExpiry === CONST.COMPANY_CARDS.CONSENT_EXPIRY_WARNING_DAYS.ONE_WEEK) {
                         warningTime = 'in one week';
@@ -12883,6 +13123,7 @@ const translations = {
         },
         yourPlan: {
             title: 'Your plan',
+            plan: 'Plan',
             exploreAllPlans: 'Explore all plans',
             customPricing: 'Custom pricing',
             asLowAs: (price: string) => `as low as ${price} per active member/month`,
@@ -12935,11 +13176,8 @@ const translations = {
             creditBalance: 'Credit balance',
             taxExempt: 'Request tax exempt status',
             taxExemptEnabled: 'Tax exempt',
-            taxExemptStatus: 'Tax exempt status',
             payPerUse: 'Pay-per-use',
             subscriptionSize: 'Subscription size',
-            headsUp:
-                "Heads up: If you don’t set your subscription size now, we’ll set it automatically to your first month's active member count. You’ll then be committed to paying for at least this number of members for the next 12 months. You can increase your subscription size at any time, but you can’t decrease it until your subscription is over.",
             zeroCommitment: 'Zero commitment at the discounted annual subscription rate',
         },
         subscriptionSize: {
@@ -13018,25 +13256,30 @@ const translations = {
         },
         subscriptionSettings: {
             title: 'Subscription settings',
-            editSubscription: 'Edit subscription',
-            summary: (subscriptionType: string, subscriptionSize: string, expensifyCode: string, autoRenew: string, autoIncrease: string) =>
-                `Subscription type: ${subscriptionType}, Subscription size: ${subscriptionSize}${expensifyCode ? `, Expensify code: ${expensifyCode}` : ''}, Auto renew: ${autoRenew}, Auto increase annual seats: ${autoIncrease}`,
-            none: 'none',
-            on: 'on',
-            off: 'off',
+            subscriptionType: 'Subscription type',
+            memberCount: ({count}: {count: number}) => ({
+                one: '1 member',
+                other: `${count} members`,
+            }),
+            sizeNotSet: `<muted-text-label>If you don't set your subscription size now, we'll set it automatically based on your first month's active member count. <a href="${CONST.PRICING}">Learn more</a></muted-text-label>`,
+            expensifyCodeApplied: (code: string) => `${code} applied`,
+            secretExpensifyCodeApplied: 'Expensify code applied',
+            addExpensifyCode: 'Add Expensify code',
+            saveWithAnnualSubscription: 'Save with an annual subscription',
             annual: 'Annual',
             autoRenew: 'Auto-renew',
             autoIncrease: 'Auto-increase annual seats',
-            saveUpTo: (amountWithCurrency: string) => `Save up to ${amountWithCurrency}/month per active member`,
-            automaticallyIncrease:
-                'Automatically increase your annual seats to accommodate for active members that exceed your subscription size. Note: This will extend your annual subscription end date.',
+            autoIncreaseDescription: (amountWithCurrency: string) =>
+                `Save up to ${amountWithCurrency}/month per active member. Extra seats are added automatically when active users exceed your subscription, extending your annual end date.`,
             disableAutoRenew: 'Disable auto-renew',
             helpUsImprove: 'Help us improve Expensify',
             whatsMainReason: "What's the main reason you're disabling auto-renew?",
             renewsOn: (date: string) => `Renews on ${date}.`,
             pricingConfiguration: 'Pricing depends on configuration. For the lowest price, choose an annual subscription and get the Expensify Card.',
             learnMore: (hasAdminsRoom: boolean) =>
-                `<muted-text>Learn more on our <a href="${CONST.PRICING}">pricing page</a> or chat with our team in your ${hasAdminsRoom ? `<a href="adminsRoom">#admins room.</a>` : '#admins room.'}</muted-text>`,
+                `<muted-text>Learn more on our <a href="${CONST.PRICING}">pricing page</a> or chat with our team in your ${hasAdminsRoom ? `<a href="${CONST.SUBSCRIPTION.ADMINS_ROOM_LINK}">#admins room.</a>` : '#admins room.'}</muted-text>`,
+            annualSavingsDescription: (hasAdminsRoom: boolean) =>
+                `<muted-text>For the lowest price, choose an annual subscription and get the Expensify Card. Learn more on our <a href="${CONST.PRICING}">pricing page</a> or chat with our team in your ${hasAdminsRoom ? `<a href="${CONST.SUBSCRIPTION.ADMINS_ROOM_LINK}">#admins room.</a>` : '#admins room.'}</muted-text>`,
             estimatedPrice: 'Estimated price',
             changesBasedOn: 'This changes based on your Expensify Card usage and the subscription options below.',
             collectBillingDescription: 'Collect workspaces are billed monthly per member, with no annual commitment.',
@@ -13348,6 +13591,7 @@ const translations = {
         approvingTitle: 'Approving reports...',
         submittingTitle: 'Submitting reports...',
         payingTitle: 'Marking reports as paid...',
+        payingWithBankTitle: 'Paying reports...',
         holdingTitle: 'Holding expenses...',
         unholdingTitle: 'Unholding expenses...',
         rejectingTitle: 'Rejecting expenses...',
@@ -13370,6 +13614,10 @@ const translations = {
         paidTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
             one: `Marked ${doneCount} of ${count} report as paid`,
             other: `Marked ${doneCount} of ${count} reports as paid`,
+        }),
+        paidWithBankTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
+            one: `Paid ${doneCount} of ${count} report`,
+            other: `Paid ${doneCount} of ${count} reports`,
         }),
         heldTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
             one: `Held expenses on ${doneCount} of ${count} report`,
@@ -13408,6 +13656,22 @@ const translations = {
         notPaidBody: ({count}: {count: number}) => ({
             one: "1 report couldn't be paid.",
             other: `${count} reports couldn't be paid.`,
+        }),
+        skippedBankPayBody: ({count}: {count: number}) => ({
+            one: "1 report wasn't paid through the bank account because it's non-reimbursable or has a total amount of zero or less. You can manually mark it as paid if you'd prefer.",
+            other: `${count} reports weren't paid through the bank account because they are either non-reimbursable or have a total amount of zero or less. You can manually mark them as paid if you'd prefer.`,
+        }),
+        skippedNeedsGlobalReimbursementsBody: ({count}: {count: number}) => ({
+            one: "1 report wasn't paid because the bank account needs global reimbursements set up first.",
+            other: `${count} reports weren't paid because the bank account needs global reimbursements set up first.`,
+        }),
+        skippedDepositAccountNeedsGlobalReimbursementsBody: ({count}: {count: number}) => ({
+            one: "1 report wasn't paid because the member's bank account isn't set up for global reimbursements yet.",
+            other: `${count} reports weren't paid because the members' bank accounts aren't set up for global reimbursements yet.`,
+        }),
+        skippedNeedsQuoteBody: ({count}: {count: number}) => ({
+            one: "1 report wasn't paid because it's paid out in another currency. Pay it from the report to confirm the exchange rate.",
+            other: `${count} reports weren't paid because they're paid out in another currency. Pay each one from the report to confirm the exchange rate.`,
         }),
         notHeldBody: ({count}: {count: number}) => ({
             one: "Expenses on 1 report couldn't be held.",

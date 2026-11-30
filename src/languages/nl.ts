@@ -405,6 +405,7 @@ const translations: TranslationDeepObject<typeof en> = {
         reportID: 'Rapport-ID',
         longReportID: 'Lang rapport-ID',
         withdrawalID: 'Opname-ID',
+        transactionID: 'Transactie-ID',
         internationalReimbursementIDs: 'Internationale terugbetalings-ID’s',
         amountDebited: 'Afgeschreven bedrag',
         amountReimbursed: 'Terugbetaald bedrag',
@@ -503,6 +504,7 @@ const translations: TranslationDeepObject<typeof en> = {
         corpayPayModalPrompt:
             'Deze indiener heeft een bankrekening die niet in USD is. Schakel wereldwijde terugbetalingen in om het rapport te betalen, of vraag hen een USD-bankrekening toe te voegen.',
         purchaseAmount: 'Aankoopsbedrag',
+        convertedAmount: 'Omgerekend bedrag',
         originalAmount: 'Oorspronkelijk bedrag',
         frequency: 'Frequentie',
         link: 'Link',
@@ -582,7 +584,17 @@ const translations: TranslationDeepObject<typeof en> = {
             one: (count: number) => `${formattedCount ?? count} dag`,
             other: (count: number) => `${formattedCount ?? count} dagen`,
         }),
+        hourCount: ({formattedCount}: {count: number; formattedCount?: string}) => ({
+            one: (count: number) => `${formattedCount ?? count} uur`,
+            other: (count: number) => `${formattedCount ?? count} uur`,
+        }),
+        minuteCount: ({formattedCount}: {count: number; formattedCount?: string}) => ({
+            one: (count: number) => `${formattedCount ?? count} minuut`,
+            other: (count: number) => `${formattedCount ?? count} minuten`,
+        }),
         amount: 'Bedrag',
+        submitter: 'Indiener',
+        clearField: (fieldName: string) => `Wis ${fieldName}`,
     },
     socials: {
         podcast: 'Volg ons op Podcast',
@@ -689,6 +701,15 @@ const translations: TranslationDeepObject<typeof en> = {
         launching: 'Expensify wordt gestart',
         expired: 'Je sessie is verlopen.',
         signIn: 'Meld je opnieuw aan.',
+        notValid: 'Ongeldige link.',
+        sessionMismatch: 'De link waarop je hebt geklikt is niet geldig voor je huidige sessie.',
+        switchAccount: {
+            title: 'Van account wisselen?',
+            prompt: ({newEmail, currentEmail}: {newEmail: string; currentEmail: string}) =>
+                `Je bent aangemeld als ${currentEmail}. Deze actie meldt je in plaats daarvan aan als ${newEmail}.`,
+            confirm: 'Van account wisselen',
+            staySignedIn: 'Niet van account wisselen',
+        },
     },
     multifactorAuthentication: {
         reviewTransaction: {
@@ -790,6 +811,11 @@ const translations: TranslationDeepObject<typeof en> = {
         setPin: {didNotShipCard: 'We hebben je kaart niet verzonden. Probeer het opnieuw.'},
         revealPin: {couldNotReveal: 'We konden je pincode niet tonen. Probeer het opnieuw.'},
         changePin: {didNotChange: 'We hebben je pincode niet gewijzigd. Probeer het opnieuw.'},
+        addToWallet: {
+            failedHeader: 'Kaart kon niet worden toegevoegd',
+            failedTitle: 'We konden je kaart niet aan je wallet toevoegen',
+            failedSubtitle: 'Er ging iets mis bij het toevoegen van de kaart. Als hij al in je wallet staat, kun je hem daar gebruiken.',
+        },
         revealCardDetail: {couldNotReveal: 'We konden je kaartgegevens niet weergeven. Probeer het opnieuw.'},
     },
     validateCodeModal: {
@@ -1009,6 +1035,7 @@ const translations: TranslationDeepObject<typeof en> = {
     },
     supportalSwitcher: {
         title: 'Supportal naar een ander account',
+        navigationLabel: 'Supportal',
         emailLabel: 'E-mailadres',
         reasonLabel: 'Reden voor ondersteuning-login',
         reasonHint: 'Geen recente tickets gevonden voor dit account.',
@@ -1231,6 +1258,8 @@ const translations: TranslationDeepObject<typeof en> = {
     },
     insightsPage: {
         tagLevel: (level: string) => `Tagniveau ${level}`,
+        noTaggedExpenses: 'Geen uitgaven met tags',
+        noExpensesForTagLevel: (tagLevelName: string) => `Geen uitgaven voor ${tagLevelName} in dit datumbereik.`,
         tagLevelLabel: 'Tagniveau',
         parent: 'Ouder',
         shareOfTotal: 'Aandeel van totaal (%)',
@@ -1283,7 +1312,6 @@ const translations: TranslationDeepObject<typeof en> = {
         viewDetails: 'Bekijk details',
         viewAll: 'Alles bekijken',
         topExpenses: 'Belangrijkste uitgaven',
-        noExpensesInRange: 'Geen uitgaven in dit bereik',
         efficiency: 'Efficiëntie',
         workflowEfficiency: 'Workflow-efficiëntie',
         averageProcessingTime: 'Gemiddelde verwerkingstijd',
@@ -1292,6 +1320,29 @@ const translations: TranslationDeepObject<typeof en> = {
         mostTimeToPay: 'Meeste tijd om te betalen',
         share: 'Aandeel',
         averageDays: 'Gemiddeld aantal dagen',
+        summary: {
+            title: 'Samenvatting',
+            over: (percentage: string) => `${percentage} over`,
+            under: (percentage: string) => `${percentage} lager`,
+            versusMerchantAverage: (amount: string) => `${amount} vs het gemiddelde van deze verkoper`,
+            versusMemberAverage: (amount: string) => `${amount} vs het gemiddelde van dit lid`,
+            versusCategoryAverage: (amount: string) => `${amount} vs het gemiddelde van deze categorie`,
+            versusAverageDay: (amount: string) => `${amount} vs gemiddelde dag`,
+            versusAverageWeek: (amount: string) => `${amount} vs gemiddelde week`,
+            versusAverageMonth: (amount: string) => `${amount} t.o.v. gemiddelde maand`,
+            versusAverageQuarter: (amount: string) => `${amount} vs gemiddeld kwartaal`,
+            moreHistoryNeeded: 'Meer geschiedenis nodig:',
+            daysOfHistoryNeeded: (count: number) => `Gemiddelde vergelijking wordt weergegeven na ${count} volledige dagen aan geschiedenis`,
+            weeksOfHistoryNeeded: (count: number) => `Gemiddelde vergelijking wordt getoond na ${count} volledige weken geschiedenis`,
+            monthsOfHistoryNeeded: (count: number) => `De gemiddelde vergelijking wordt getoond nadat er ${count} volledige maanden aan geschiedenis zijn.`,
+            quartersOfHistoryNeeded: (count: number) => `Gemiddelde vergelijking wordt weergegeven na ${count} volledige kwartalen geschiedenis`,
+            periodSpend: (period: string) => `Uitgaven in ${period}`,
+            dayAverage: (count: number) => `gemiddeld ${count} dagen`,
+            weekAverage: (count: number) => `${count} weken gemiddeld`,
+            monthAverage: (count: number) => `Gemiddelde over ${count} maanden`,
+            quarterAverage: (count: number) => `gemiddelde over ${count} kwartalen`,
+            shareOfTotal: 'Aandeel van totaal',
+        },
         generatingAIInsights: 'AI-inzichten genereren...',
         generatingAIInsightsSubtitle: 'Dit duurt niet langer dan een minuut',
         readingChart: (chartTitle: string) => `${chartTitle} wordt geladen`,
@@ -1302,7 +1353,17 @@ const translations: TranslationDeepObject<typeof en> = {
             label: 'Overtredingen van',
             [CONST.INSIGHTS.VIOLATION_STAGE.SUBMITTED]: 'Indieners',
             [CONST.INSIGHTS.VIOLATION_STAGE.APPROVED]: 'Fiatteurs',
+            chartTitle: (title: string, stage: string) => `${title} (${stage})`,
         },
+        recentHistory: {
+            title: 'Recente geschiedenis',
+            dayAverageFor: (count: number, item: string) => `${count}-daags gemiddelde voor ${item}`,
+            weekAverageFor: (count: number, item: string) => `Gemiddelde over ${count} weken voor ${item}`,
+            monthAverageFor: (count: number, item: string) => `Gemiddelde over ${count} maanden voor ${item}`,
+            quarterAverageFor: (count: number, item: string) => `${count}-kwartaalgemiddelde voor ${item}`,
+        },
+        flaggedExpenses: 'Gemarkeerde uitgaven',
+        noFlaggedExpensesInRange: 'Geen gemarkeerde uitgaven in dit bereik',
     },
     allSettingsScreen: {
         subscription: 'Abonnement',
@@ -1449,6 +1510,8 @@ const translations: TranslationDeepObject<typeof en> = {
         flash: 'flits',
         flipCamera: 'camera omdraaien',
         multiScan: 'meerscannen',
+        receiptEnhancements: 'Bonverbeteringen',
+        receiptEnhancementsEnabled: 'Bonverbeteringen ingeschakeld',
         shutter: 'sluiter',
         gallery: 'galerij',
         deleteReceipt: 'Bon verwijderen',
@@ -1668,6 +1731,12 @@ const translations: TranslationDeepObject<typeof en> = {
         settleInvoicePersonal: (amount?: string, last4Digits?: string) => (amount ? `heeft ${amount} betaald met persoonlijke rekening ${last4Digits}` : `Betaald met privérekening`),
         settleInvoiceBusiness: (amount?: string, last4Digits?: string) => (amount ? `heeft ${amount} betaald met zakelijke rekening ${last4Digits}` : `Betaald met zakelijke rekening`),
         payWithPolicy: (policyName: string, formattedAmount?: string) => (formattedAmount ? `Betaal ${formattedAmount} via ${policyName}` : `Betaal via ${policyName}`),
+        bankPaySkippedReportsDescription:
+            'Deze declaraties zijn niet via de bankrekening betaald, omdat ze niet-vergoedbaar zijn of een totaalbedrag van nul of minder hebben. Je kunt ze handmatig als betaald markeren als je dat wilt.',
+        bankPayAllReportsSkippedDescription:
+            'De geselecteerde rapporten komen niet in aanmerking voor terugbetaling of hebben een totaalbedrag van nul of minder. Je kunt deze rapporten desgewenst handmatig als betaald markeren.',
+        bankPayReportSkippedDescription:
+            'Dit rapport komt niet in aanmerking voor terugbetaling of heeft een totaalbedrag van nul of minder. Je kunt het eventueel handmatig als betaald markeren.',
         businessBankAccount: (amount?: string, last4Digits?: string) => (amount ? `heeft ${amount} betaald met bankrekening ${last4Digits}` : `betaald met bankrekening ${last4Digits}`),
         automaticallyPaidWithBusinessBankAccount: (amount?: string, last4Digits?: string) =>
             `betaald ${amount ? `${amount} ` : ''} met bankrekening ${last4Digits} via <a href="${CONST.CONFIGURE_EXPENSE_REPORT_RULES_HELP_URL}">werkruimteregels</a>`,
@@ -1890,15 +1959,22 @@ const translations: TranslationDeepObject<typeof en> = {
         wisePaymentSummary: {
             confirmPayment: 'Betaling bevestigen',
             reportTotal: 'Rapporttotaal',
-            unheldAmountBeingPaid: 'Te betalen bedrag zonder wachtstand',
-            debitAmount: 'Afschrijvingsbedrag',
             employeeWillReceive: 'Werknemer ontvangt',
+            companyWillPay: 'Bedrijf betaalt',
             totalFees: 'Totale kosten',
             fxRate: 'Wisselkoers',
             paymentDetails: 'Betalingsgegevens',
             debitedAmount: 'Afgeschreven bedrag',
             employeeReceived: 'Medewerker ontving',
+            paymentDisclosure: ({buttonText}: {buttonText: string}) =>
+                `<muted-text-micro>De ontvanger kan minder ontvangen door kosten van de bank van de ontvanger en buitenlandse belastingen. Door op ${buttonText} te klikken, accepteer ik de <a href="${CONST.WISE.TERMS_URL}">Gebruiksvoorwaarden</a> en het <a href="${CONST.WISE.PRIVACY_URL}">Privacybeleid</a> van Wise.</muted-text-micro>`,
             payAll: 'Alles betalen',
+            fxRateExpiredTitle: 'Wisselkoers verlopen',
+            fxRatesExpiredTitle: 'Wisselkoersen verlopen',
+            fxRateExpiredPrompt: 'Controleer de nieuwste koers voordat je betaalt.',
+            fxRatesExpiredPrompt: 'Controleer de nieuwste koersen voordat je betaalt.',
+            getLatestRate: 'Nieuwste koers ophalen',
+            getLatestRates: 'Nieuwste koersen ophalen',
             reportCount: ({count}: {count: number}) => ({
                 one: '1 rapport',
                 other: `${count} rapporten`,
@@ -2116,6 +2192,10 @@ const translations: TranslationDeepObject<typeof en> = {
         payViaABA: 'Betalen via ABA',
         missingABADepositAccount: ({name}: {name: string}) => `${name} heeft geen AUD-bankrekening. Vraag hen om er een toe te voegen en probeer het opnieuw.`,
         submittersMissingABADepositAccount: 'Een of meer indieners hebben geen AUD-bankrekening. Vraag hen om er een toe te voegen en probeer het opnieuw.',
+        waitForABAFile: 'Even geduld terwijl we het ABA-bestand genereren.',
+        successABAFile: 'Je ABA-bestand is gegenereerd! Als het niet automatisch is gedownload, gebruik dan de knop hieronder.',
+        reportsWithNothingToPayViaABA: 'Een of meer rapporten hebben niets om uit te betalen en zijn daarom niet opgenomen in het ABA-bestand.',
+        reportsLeftOutOfABAFile: 'Een of meer rapporten zijn niet opgenomen in het ABA-bestand. Probeer het later opnieuw.',
     },
     transactionMerge: {
         listPage: {
@@ -2319,6 +2399,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 }
                 return `Wachten tot de geannuleerde betaling is verwerkt${formattedETA}.`;
             },
+            [CONST.NEXT_STEP.MESSAGE_KEY.WAITING_FOR_PAYMENT_REVIEW]: (params: ReportNextStepMessageParams) => `Betaling in de wacht, wacht op een volgende update.`,
             [CONST.NEXT_STEP.MESSAGE_KEY.SUBMITTING_TO_SELF]: (params: ReportNextStepMessageParams) =>
                 `Oeps! Het lijkt erop dat je deze indient bij <strong>jezelf</strong>. Het goedkeuren van je eigen rapporten is door je werkruimte <strong>verboden</strong>. Dien dit rapport in bij iemand anders of neem contact op met je beheerder om de persoon te wijzigen bij wie je indient.`,
             [CONST.NEXT_STEP.MESSAGE_KEY.REJECTED_REPORT]: ({actor, actorType}: ReportNextStepMessageParams) => {
@@ -2550,6 +2631,8 @@ const translations: TranslationDeepObject<typeof en> = {
             leftHandNavCache: 'Cache linkernavigatie',
             clearleftHandNavCache: 'Wissen',
             softKillTheApp: 'App zacht afsluiten',
+            testBusinessBankAccount: 'Test zakelijke USD-bankrekening',
+            testPersonalBankAccount: 'USD persoonlijke bankrekening testen',
             kill: 'Doden',
             sentryDebug: 'Sentry-debug',
             sentrySendDescription: 'Gegevens naar Sentry verzenden',
@@ -2557,6 +2640,7 @@ const translations: TranslationDeepObject<typeof en> = {
             sentryHighlightedSpanOps: 'Gemarkeerde span-namen',
             sentryHighlightedSpanOpsPlaceholder: 'ui.interactie.klik, navigatie, ui.laden',
             showBranchNameInTitle: 'Toon branchnaam in titel van browser',
+            hideEnvironmentBadge: 'Omgevingsbadge verbergen',
             betaOverrides: 'Bèta-overrides',
             betaOverridesDescription:
                 "Overrides gelden alleen voor dit apparaat en zijn alleen van invloed op frontendcontroles. Een bèta houdt een override alleen zolang die afwijkt van de bèta's van je account, dus door hem terug te zetten wordt de override verwijderd. 'Alle overrides resetten' herstelt de waarden van je account. Sommige bèta's worden ook door de backend bepaald en kunnen dus alsnog mislukken op verzoekniveau.",
@@ -2659,6 +2743,11 @@ const translations: TranslationDeepObject<typeof en> = {
             limitedSupport: 'We ondersteunen het samenvoegen van accounts nog niet in New Expensify. Voer deze actie in plaats daarvan uit in Expensify Classic.',
             reachOutForHelp: '<muted-text><centered-text>Neem gerust <concierge-link>contact op met Concierge</concierge-link> als je vragen hebt!</centered-text></muted-text>',
             goToExpensifyClassic: 'Ga naar Expensify Classic',
+        },
+        mergePendingDomainAdmin: {
+            heading: 'Domeinbeperkte e-mail',
+            description: '<muted-text><centered-text>Een domeinbeheerder is op de hoogte gebracht om het verzoek om accounts samen te voegen goed te keuren.</centered-text></muted-text>',
+            gotIt: 'Begrepen',
         },
         mergeFailureSAMLDomainControlDescription: (email: string) =>
             `<muted-text><centered-text>Je kunt <strong>${email}</strong> niet samenvoegen omdat het wordt beheerd door <strong>${email.split('@').at(1) ?? ''}</strong>. Neem contact op met <concierge-link>Concierge</concierge-link> voor hulp.</centered-text></muted-text>`,
@@ -3018,16 +3107,6 @@ const translations: TranslationDeepObject<typeof en> = {
             business: {
                 title: 'Voer je bedrijfsgegevens in',
                 legalName: 'Wettelijke bedrijfsnaam',
-                companyType: 'Bedrijfstype',
-                companyTypeLimitedLiabilityCompany: 'Vennootschap met beperkte aansprakelijkheid (LLC)',
-                companyTypeForProfitCorporation: 'Vennootschap met winstoogmerk',
-                companyTypeNonProfitCorporation: 'Vennootschap zonder winstoogmerk',
-                companyTypeSoleProprietorship: 'Eenmanszaak',
-                companyTypeGeneralPartnership: 'Vennootschap onder firma',
-                companyTypeLimitedPartnership: 'Commanditaire vennootschap',
-                companyTypeLimitedLiabilityPartnership: 'Personenvennootschap met beperkte aansprakelijkheid (LLP)',
-                companyTypeTrust: 'Trust',
-                companyTypeOther: 'Overig',
                 companyRole: 'Je rol in het bedrijf',
                 companyRoleOwner: 'Eigenaar',
                 companyRoleDirector: 'Directeur',
@@ -3280,8 +3359,9 @@ const translations: TranslationDeepObject<typeof en> = {
                 certify: 'Ik verklaar dat de door mij verstrekte informatie waar en juist is.',
                 expensifyTerms: `Ik ga akkoord met de <a href="${CONST.OLD_DOT_PUBLIC_URLS.TERMS_URL}">algemene voorwaarden</a> en het <a href="${CONST.OLD_DOT_PUBLIC_URLS.PRIVACY_URL}">privacybeleid</a> van Expensify.`,
                 expensifyTermsAccessibilityLabel: 'Ik ga akkoord met de algemene voorwaarden en het privacybeleid van Expensify.',
-                wiseTerms: `Ik ga akkoord met de <a href="${CONST.WISE.TERMS_URL}">algemene voorwaarden</a> en het <a href="${CONST.WISE.PRIVACY_URL}">privacybeleid</a> van Wise.`,
-                wiseTermsAccessibilityLabel: 'Ik ga akkoord met de algemene voorwaarden en het privacybeleid van Wise.',
+                wiseTerms: `Door op Bevestigen te klikken, accepteer ik de <a href="${CONST.WISE.TERMS_URL}">Gebruiksvoorwaarden</a> van Wise, ga ik akkoord met het ontvangen van elektronische documenten zoals beschreven in het <a href="${CONST.WISE.ELECTRONIC_COMMUNICATIONS_POLICY_URL}">Beleid voor elektronische communicatie</a> van Wise, en accepteer ik het <a href="${CONST.WISE.PRIVACY_URL}">Privacybeleid</a>.`,
+                wiseTermsAccessibilityLabel:
+                    'Door op Bevestigen te klikken, accepteer ik de Gebruiksvoorwaarden van Wise, ga ik akkoord met het ontvangen van elektronische documenten zoals beschreven in het Beleid voor elektronische communicatie van Wise, en accepteer ik het Privacybeleid.',
                 error: 'Accepteer alle voorwaarden om door te gaan.',
             },
             moreInfoNeeded: {
@@ -3298,13 +3378,21 @@ const translations: TranslationDeepObject<typeof en> = {
             approved: {title: 'Account goedgekeurd', heading: 'Goedgekeurd om wereldwijd te betalen', description: 'Betaal leden, waar ze ook zijn.'},
             rejected: {title: 'Bankrekening afgewezen', heading: 'Onze partner heeft je bankrekening afgewezen', description: 'Chat met Concierge voor meer informatie.'},
         },
-        wiseSetupInProgress: {message: 'Instellen van wereldwijde terugbetalingen bezig.', continue: 'Doorgaan.'},
+        wiseSetupRow: {
+            inProgress: {message: 'Instellen van wereldwijde terugbetalingen bezig.'},
+            inReview: {message: 'Instellen van wereldwijde terugbetalingen wordt beoordeeld.', action: 'Status bekijken'},
+        },
         wiseGlobalReimbursementsIntro: {
             title: 'Wereldwijde terugbetalingen instellen?',
             subtitle: 'Betaal leden wereldwijd in hun eigen lokale valuta.',
             getStarted: 'Aan de slag',
             headerTitle: 'Wereldwijde terugbetalingen',
             payingReportSubtitle: 'De bankrekeningen van het bedrijf en de medewerker gebruiken verschillende valuta.',
+            payingMultipleReportsSubtitle: 'Geen van deze rapporten kon worden betaald, omdat de bankrekeningen van het bedrijf en de medewerker verschillende valuta gebruiken.',
+        },
+        wiseGlobalReimbursementsBulkPayModal: {
+            title: (lastFour: string) => (lastFour ? `Betalen met x${lastFour}` : 'Betalen met bankrekening'),
+            description: 'Deze rapporten zijn niet met de bankrekening betaald, omdat ze wereldwijde terugbetalingen vereisen. Start het proces hieronder.',
         },
         wiseGlobalReimbursementsBanner: {title: 'Betaal mensen wereldwijd', subtitle: 'Schakel wereldwijde terugbetalingen in op je USD-rekening.'},
         wiseMoreInfoNeeded: 'Meer informatie nodig om wereldwijde terugbetalingen in te schakelen',
@@ -4428,7 +4516,10 @@ ${amount} voor ${merchant} - ${date}`,
     },
     welcomeSignUpForm: {
         join: 'Deelnemen',
-        marketingSMSConsent: 'Ik ga akkoord met het ontvangen van marketing-sms van Expensify',
+        smsConsentIntro: 'Door mijn telefoonnummer op te geven:',
+        transactionalSMSConsent: 'Ik ga akkoord met het ontvangen van transactionele accountmeldingen van Expensify.',
+        marketingSMSConsent: 'Ik ga akkoord met het ontvangen van marketing-sms van Expensify.',
+        termsWithSMSRates: `<muted-text-xs>Door in te loggen ga je akkoord met de <a href="${CONST.OLD_DOT_PUBLIC_URLS.TERMS_URL}">Servicevoorwaarden</a> en het <a href="${CONST.OLD_DOT_PUBLIC_URLS.PRIVACY_URL}">Privacybeleid</a>. Er kunnen standaardkosten voor berichten en data van toepassing zijn. De berichtfrequentie varieert. Antwoord HELP voor hulp. Antwoord STOP om je af te melden.</muted-text-xs>`,
     },
     detailsPage: {
         localTime: 'Lokale tijd',
@@ -4613,6 +4704,14 @@ ${amount} voor ${merchant} - ${date}`,
         numberedItem: ({item, number}: {item: string; number: number}) => `${item} ${number}`,
         questionsChanged: 'De vragen op deze pagina zijn gewijzigd',
         onFile: 'In bestand',
+        continueOffline: {
+            title: 'Je kunt offline niet doorgaan',
+            prompt: 'Er is een internetverbinding nodig om dit formulier in te vullen. Maak je geen zorgen, we slaan je voortgang op en je kunt doorgaan zodra je weer online bent.',
+            saveForLater: 'Opslaan en later invullen',
+            progressSaved: 'Je voortgang is opgeslagen',
+            promptWithSensitiveAnswers:
+                'Er is een internetverbinding nodig om dit formulier in te vullen. We slaan je voortgang op zodat je verder kunt gaan zodra je weer online bent. Voor jouw veiligheid worden gevoelige gegevens niet opgeslagen en moet je ze opnieuw invoeren.',
+        },
     },
     addPersonalBankAccount: {
         swiftBicFormatError: 'SWIFT/BIC moet 8 of 11 tekens lang zijn, met 6 letters gevolgd door 2 of 5 letters of cijfers.',
@@ -4633,6 +4732,15 @@ ${amount} voor ${merchant} - ${date}`,
         updateSuccessMessage: 'Gefeliciteerd, je bankrekening is ingesteld en klaar om terugbetalingen te ontvangen.',
         bankDetails: 'Bankgegevens',
         accountHolderDetails: 'Gegevens rekeninghouder',
+        notices: {
+            katakanaName:
+                'Vul je naam precies in zoals die op je Japanse bankrekening staat. Die wordt meestal in カタカナ (katakana) geschreven. Een verschil kan je betaling vertragen of laten afkeuren.',
+            alipayRecipients: 'Alleen ontvangers in vasteland-China, Hongkong of Macau kunnen via Alipay worden betaald.',
+            alipayLimits:
+                'Alipay kan tot 50.000 CNY per betaling ontvangen en tussen 300.000 en 600.000 CNY per jaar. Afhankelijk van het doel van de betaling kunnen er ook maandelijkse limieten gelden voor het aantal betalingen.',
+            malaysianNonResidentLimit:
+                'Niet-ingezetenen met een bankrekening in Maleisië kunnen maximaal 10.000 Maleisische ringgit per dag ontvangen. Een betaling boven deze limiet kan ertoe leiden dat je bank je rekening sluit.',
+        },
     },
     addPersonalBankAccountPage: {
         enterPassword: 'Voer Expensify-wachtwoord in',
@@ -5326,6 +5434,10 @@ ${amount} voor ${merchant} - ${date}`,
             railTicketExchange: (origin: string, destination: string, startDate: string) => `Uw treinticket voor ${origin} → ${destination} op ${startDate} is omgewisseld.`,
             railTicketUpdate: (origin: string, destination: string, startDate: string) => `Je treinkaartje voor ${origin} → ${destination} op ${startDate} is bijgewerkt.`,
             defaultUpdate: (type: string) => `Je ${type}reservering is bijgewerkt.`,
+            hotelBooked: (hotelName: string, startDate: string) => `Je hotelreservering bij ${hotelName} (inchecken ${startDate}) is geboekt.`,
+            carBooked: (vendor: string, startDate: string) => `Je ${vendor}-autoverhuur (ophalen op ${startDate}) is geboekt.`,
+            railTicketBooked: (origin: string, destination: string, startDate: string) => `Je treinkaartje voor ${origin} → ${destination} op ${startDate} is geboekt.`,
+            defaultBooked: (type: string) => `Je ${type}-reservering is geboekt.`,
         },
         flightTo: 'Vlucht naar',
         trainTo: 'Trein naar',
@@ -5372,6 +5484,7 @@ ${amount} voor ${merchant} - ${date}`,
                 softApproval: (time: string) => `Wordt automatisch goedgekeurd over ${time}. Gratis annuleren tot die tijd.`,
                 hardApproval: (time: string) => `Wordt automatisch geannuleerd over ${time} als deze niet is goedgekeurd.`,
             },
+            genericError: 'Deze boeking kon niet worden bijgewerkt. Probeer het opnieuw.',
         },
         bookingCount: ({count}: {count: number}) => ({
             one: '1 boeking',
@@ -5590,6 +5703,9 @@ ${amount} voor ${merchant} - ${date}`,
             },
             chatgpt: {
                 title: 'ChatGPT',
+            },
+            grok: {
+                title: 'Grok',
             },
         },
         connections: {
@@ -6738,6 +6854,8 @@ _Voor meer gedetailleerde instructies, [bezoek onze help-site](${CONST.NETSUITE_
                 description: 'Kies waar je terugbetaalbare uitgaven wilt exporteren.',
                 accountRequiredError: 'Selecteer een Rillet-vergoedingsrekening.',
             },
+            autoCreateVendor: 'Leveranciers automatisch aanmaken',
+            autoCreateVendorDescription: 'Expensify maakt automatisch leveranciers aan in Rillet als ze nog niet bestaan.',
             achPaymentAccount: {label: 'ACH-betaalrekening', description: 'Kies vanwaar je rapporten wilt betalen en wij maken de betaling aan in Rillet.'},
         },
         dualEntry: {
@@ -7198,6 +7316,8 @@ _Voor meer gedetailleerde instructies, [bezoek onze help-site](${CONST.NETSUITE_
             createFailureMessage: 'Er is een fout opgetreden bij het aanmaken van de categorie, probeer het opnieuw.',
             addCategory: 'Categorie toevoegen',
             createCategoryFromSearch: (categoryName: string) => `Categorie „${categoryName}” aanmaken`,
+            availableToMember: (memberName: string) => `Beschikbaar voor ${memberName}`,
+            notAvailableToMember: (memberName: string) => `Niet beschikbaar voor ${memberName}`,
             editCategory: 'Categorie bewerken',
             editCategories: 'Categorieën bewerken',
             findCategory: 'Categorie zoeken',
@@ -7214,9 +7334,19 @@ _Voor meer gedetailleerde instructies, [bezoek onze help-site](${CONST.NETSUITE_
                 title: 'Kan niet alle categorieën verwijderen of uitschakelen',
                 description: `Minstens één categorie moet ingeschakeld blijven, omdat je werkruimte categorieën vereist.`,
             },
+            visibleTo: 'Zichtbaar voor',
+            editVisibility: 'Zichtbaarheid bewerken',
+            membersCount: ({count}: {count: number}) => ({
+                one: '1 lid',
+                other: `${count} leden`,
+            }),
+            visibleToDescription: ({categoryName}: {categoryName: string}) => `Kies welke leden de categorie ${categoryName} kunnen gebruiken bij het indienen van uitgaven.`,
+            bulkVisibleToDescription: 'Kies welke leden deze categorieën kunnen gebruiken bij het indienen van declaraties.',
             cannotDisableCategoryForMembers: {
                 title: ({categoryName}: {categoryName: string}) => `Kan ${categoryName} niet uitschakelen`,
                 bulkTitle: 'Deze categorieën kunnen niet worden uitgeschakeld',
+                removeAccessTitle: ({categoryName}: {categoryName: string}) => `Toegang tot ${categoryName} kan niet worden verwijderd`,
+                bulkRemoveAccessTitle: 'Toegang tot deze categorieën kan niet worden verwijderd',
                 description: ({count}: {count: number}) => ({
                     one: '1 lid zou geen categorieën meer hebben om uit te kiezen. Werk de zichtbaarheid van diens categorieën bij en probeer het opnieuw:',
                     other: `${count} leden zouden geen categorieën meer hebben om uit te kiezen. Werk hun categoriezichtbaarheid bij en probeer het daarna opnieuw:`,
@@ -7607,6 +7737,9 @@ _Voor meer gedetailleerde instructies, [bezoek onze help-site](${CONST.NETSUITE_
             disableVendor: 'Leverancier uitschakelen',
             disableVendors: 'Leveranciers uitschakelen',
             updateFailureMessage: 'Er is een fout opgetreden bij het bijwerken van de leverancier, probeer het alsjeblieft opnieuw',
+            externalID: 'Externe ID',
+            defaultVendorTooltipPrefix: 'Om deze leverancier uit te schakelen, wijzig je je',
+            accountingExportSettings: 'boekhoudkundige exportinstellingen',
         },
         tags: {
             tagName: 'Tagnaam',
@@ -7946,6 +8079,9 @@ Het Control-abonnement begint bij $9 per actieve deelnemer per maand.`,
             categoryVisibilityRequiredModal: {title: 'Leden moeten ten minste één categorie hebben', description: 'Selecteer minstens één categorie die dit lid kan gebruiken.'},
             changeOfficeLocation: 'Locatie kantoor wijzigen',
             changeWorkArrangement: 'Werkregeling wijzigen',
+            editCategoryVisibility: 'Categoriezichtbaarheid bewerken',
+            bulkCategoryVisibilitySaved: ({categoryCount, memberCount}: {categoryCount: string; memberCount: string}) =>
+                `Stel ${categoryCount} in voor ${memberCount}. Dit vervangt hun huidige categorie‑zichtbaarheid.`,
             changeRole: 'Rol wijzigen',
             newRolesBanner: {
                 title: 'Nieuwe rollen beschikbaar',
@@ -8497,6 +8633,7 @@ Het Control-abonnement begint bij $9 per actieve deelnemer per maand.`,
             startDate: 'Startdatum',
             endDate: 'Einddatum',
             autoGeneratedRateTooltip: 'Dit tarief is automatisch gegenereerd.',
+            taxReclaimableOnAmount: (amount: string) => `Terugvorderbare belasting op ${amount}`,
             automaticRates: 'Automatische tarieven',
             autoUpdateGovernmentRate: 'Overheidspercentages automatisch bijwerken',
             autoUpdateGovernmentRateDescription: (countryPhrase: string) =>
@@ -8563,6 +8700,15 @@ Het Control-abonnement begint bij $9 per actieve deelnemer per maand.`,
                 },
                 noGovernmentRateForOtherCountry: 'Er is nog geen overheidsvergoeding voor dit land.',
                 noGovernmentRateForCountry: (country: string) => `Er is nog geen overheidsvergoeding voor ${country}.`,
+                unitPaidIn: (unit: string, currency: string) => `${unit}, betaald in ${currency}`,
+                governmentRateNotes: {
+                    AU: 'Belastingvrij tot 5.000 km per jaar. Daarboven wordt PAYG ingehouden over het meerdere',
+                    AT: 'Onbelast tot 30.000 km per jaar. Daarboven is de vergoeding belastbaar',
+                    NL: 'Eén tarief dekt elk soort vervoer, inclusief fiets en wandelen',
+                    NO: 'Belastingvrij tot NOK 3,50 per km. De rest is belast loon',
+                },
+                governmentRateIndexedQuarterly: (date: string) => `Geïndexeerd elk kwartaal. Dit is de rente vanaf ${date}`,
+                governmentRatePerSwedishMil: (amount: string) => `Skatteverket publiceert per Zweedse mijl (10 km): ${amount} per mijl voor een auto`,
             },
         },
         editor: {
@@ -8583,6 +8729,10 @@ Het Control-abonnement begint bij $9 per actieve deelnemer per maand.`,
             timezoneInputLabel: 'Tijdzone',
             timezoneInputHelpText: 'Je tijdzone wordt gebruikt voor het automatisch indienen van rapporten',
             timezoneErrorMessage: 'Tijdzone kon niet worden gewijzigd. Probeer het opnieuw of neem contact op met support.',
+            directReimbursementCurrencyTitle: 'Valuta niet beschikbaar met directe terugbetaling',
+            directReimbursementCurrencyPrompt: (currency: string) =>
+                `Deze workspace betaalt leden rechtstreeks terug via Expensify, wat niet beschikbaar is in ${currency}. Ga naar Workflows en zet Betalingen uit en weer aan om ${currency} te gebruiken, zodat betalingen buiten Expensify plaatsvinden.`,
+            goToWorkflows: 'Naar workflows',
         },
         officeLocations: {
             title: 'Kantoorlokaties',
@@ -9200,6 +9350,36 @@ Vereis onkostendetails zoals bonnen en beschrijvingen, stel limieten en standaar
                 confirmErrorConditionAndDefault: 'Voeg minstens één voorwaarde toe en pas minstens één standaardinstelling toe',
                 createRuleFromExpenseAction: 'Maak een regel',
                 createRuleFromExpensePrompt: 'om je wijzigingen toe te passen op alle onkosten die aan je criteria voldoen.',
+                merchantTypes: {
+                    [CONST.RULES.MERCHANT_TYPE.AIRLINES]: 'Luchtvaartmaatschappijen',
+                    [CONST.RULES.MERCHANT_TYPE.ALCOHOL_AND_BARS]: 'Alcohol en bars',
+                    [CONST.RULES.MERCHANT_TYPE.AMAZON_AND_BOOKSTORES]: 'Amazon en boekhandels',
+                    [CONST.RULES.MERCHANT_TYPE.AUTOMOTIVE]: 'Auto-industrie',
+                    [CONST.RULES.MERCHANT_TYPE.CAR_RENTALS]: 'Autoverhuur',
+                    [CONST.RULES.MERCHANT_TYPE.DINING]: 'Uit eten',
+                    [CONST.RULES.MERCHANT_TYPE.FUEL_AND_GAS]: 'Brandstof en gas',
+                    [CONST.RULES.MERCHANT_TYPE.GOVERNMENT_AND_NON_PROFITS]: 'Overheid en non-profitorganisaties',
+                    [CONST.RULES.MERCHANT_TYPE.GROCERIES]: 'Boodschappen',
+                    [CONST.RULES.MERCHANT_TYPE.GYMS_AND_FITNESS]: 'Sportscholen en fitness',
+                    [CONST.RULES.MERCHANT_TYPE.HEALTHCARE]: 'Gezondheidszorg',
+                    [CONST.RULES.MERCHANT_TYPE.HOTELS]: 'Hotels',
+                    [CONST.RULES.MERCHANT_TYPE.INTERNET_AND_PHONE]: 'Internet en telefoon',
+                    [CONST.RULES.MERCHANT_TYPE.OFFICE_SUPPLIES]: 'Kantoorbenodigdheden',
+                    [CONST.RULES.MERCHANT_TYPE.PARKING_AND_TOLLS]: 'Parkeren en tol',
+                    [CONST.RULES.MERCHANT_TYPE.PROFESSIONAL_SERVICES]: 'Professionele diensten',
+                    [CONST.RULES.MERCHANT_TYPE.RETAIL]: 'Detailhandel',
+                    [CONST.RULES.MERCHANT_TYPE.SHIPPING_AND_DELIVERY]: 'Verzending en bezorging',
+                    [CONST.RULES.MERCHANT_TYPE.SOFTWARE]: 'Software',
+                    [CONST.RULES.MERCHANT_TYPE.TRANSIT_AND_RIDESHARE]: 'Openbaar vervoer en ritdiensten',
+                    [CONST.RULES.MERCHANT_TYPE.TRAVEL_AGENCIES]: 'Reisbureaus',
+                },
+                dateMatchTypeOn: 'Aan',
+                dateMatchTypeBefore: 'Vooraf',
+                dateMatchTypeAfter: 'Na',
+                hasOrDoesNotHave: 'Heeft/Heeft niet',
+                amountMatchTypeEqualTo: 'Gelijk aan',
+                amountMatchTypeGreaterThan: 'Groter dan',
+                amountMatchTypeLessThan: 'Minder dan',
             },
             categoryRules: {
                 title: 'Categorisatieregels',
@@ -9537,6 +9717,16 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
                 tagIs: (tag: string) => `Tag is "${tag}"`,
                 merchantContains: (merchant: string) => `Handelaar bevat "${merchant}"`,
                 merchantExactlyMatches: (merchant: string) => `Handelaar komt exact overeen met "${merchant}"`,
+                currencyIs: (currency: string) => `Valuta is "${currency}"`,
+                cardIs: (card: string) => `Kaart is "${card}"`,
+                taxRateIs: (taxRate: string) => `Belastingtarief is "${taxRate}"`,
+                submitterIs: (submitter: string) => `Indiener is "${submitter}"`,
+                reimbursableIs: (reimbursable: string) => `Vergoedbaar is "${reimbursable}"`,
+                billableIs: (billable: string) => `Declarabel is "${billable}"`,
+                dateIs: (comparison: string) => `Datum is ${comparison}`,
+                amountIs: (comparison: string) => `Bedrag is ${comparison}`,
+                hasValue: (value: string) => `Heeft "${value}"`,
+                doesNotHaveValue: (value: string) => `Bevat geen "${value}"`,
             },
             merchantTypeRule: {merchantType: 'Type handelaar', saveRule: 'Regel opslaan', confirmErrorCategory: 'Selecteer een categorie.'},
             requireFieldsTable: {
@@ -9911,6 +10101,30 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
             noVendorsFoundDescription: 'Voeg leveranciers toe in Digits en synchroniseer de verbinding opnieuw',
             noAccountsFound: 'Geen accounts gevonden',
             noAccountsFoundDescription: 'Voeg bank- of creditcardrekeningen toe in Digits en synchroniseer de verbinding opnieuw',
+            noBankAccountsFoundDescription: 'Voeg alsjeblieft bankrekeningen toe in Digits en synchroniseer de verbinding opnieuw',
+            noPayableAccountsFoundDescription: 'Voeg creditcard- of kortlopende schuldenrekeningen toe in Digits en synchroniseer de koppeling opnieuw',
+            autoSyncDescription: 'Synchroniseer Digits en Expensify elke dag automatisch. Rapporten worden in realtime gesynchroniseerd.',
+            accountingMethods: {
+                label: 'Exportmethode',
+                description: 'Kies wanneer je onkosten exporteert.',
+                values: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: 'Transactiebasis',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Contant',
+                },
+                alternateText: {
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL]: 'Uitgaven uit eigen zak worden geëxporteerd zodra ze definitief zijn goedgekeurd',
+                    [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Uit eigen zak betaalde uitgaven worden geëxporteerd zodra ze zijn betaald',
+                },
+            },
+            syncReimbursedReports: 'Terugbetaalde rapporten synchroniseren',
+            syncReimbursedReportsDescription: 'Wanneer een rapport via ACH wordt betaald, wordt er een rekeningbetaling in deze rekening gegenereerd.',
+            billPaymentAccount: {label: 'Rekening voor factuurbetalingen', description: 'Kies vanwaar je rekeningen wilt betalen en wij maken de betaling aan in Digits.'},
+            syncExpensifyCardSettlements: 'Expensify Kaart-afrekeningen synchroniseren',
+            settlementAccount: {label: 'Afwikkelingsrekening voor Expensify Kaart', description: 'Kies je afwikkelingsrekening en wij maken de betaling aan in Digits.'},
+            syncTravelBillingSettlements: 'Geconsolideerde Travel Billing-afrekeningen synchroniseren',
+            travelBillingSettlementAccount: {label: 'Verzamelafrekeningrekening voor zakelijke reizen', description: 'Kies je afwikkelingsrekening en wij maken de betaling aan in Digits.'},
+            travelBillingPayableAccount: {label: 'Te betalen rekening voor geconsolideerde reiskosten'},
+            missingSettlementAccount: (accountName: string) => `Afrekeningen worden niet gesynchroniseerd totdat je de ${accountName} kiest.`,
         },
         zohoBooks: {
             organization: 'Zoho Books-organisatie',
@@ -10332,11 +10546,11 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
         addCustomUnitRate: (customUnitName: string, rateName: string) => `heeft ${customUnitName}-tarief „${rateName}” toegevoegd`,
         updatedCustomUnitRate: (customUnitName: string, customUnitRateName: string, updatedField: string, newValue: string, oldValue: string) =>
             `heeft het tarief van de ${customUnitName} ${updatedField} "${customUnitRateName}" gewijzigd naar "${newValue}" (voorheen "${oldValue}")`,
-        updatedCustomUnitTaxRateExternalID: (customUnitRateName: string, newValue: string, newTaxPercentage: string, oldTaxPercentage?: string, oldValue?: string) => {
-            if (oldTaxPercentage && oldValue) {
-                return `heeft het belastingtarief van het kilometertarief "${customUnitRateName}" gewijzigd naar "${newValue} (${newTaxPercentage})" (voorheen "${oldValue} (${oldTaxPercentage})")`;
+        updatedCustomUnitTaxRateExternalID: (customUnitRateName: string, newTaxRate: string, oldTaxRate?: string) => {
+            if (oldTaxRate) {
+                return `heeft het belastingtarief van het afstandstarief "${customUnitRateName}" gewijzigd naar "${newTaxRate}" (voorheen "${oldTaxRate}")`;
             }
-            return `heeft het belastingtarief "${newValue} (${newTaxPercentage})" toegevoegd aan het afstandstarief "${customUnitRateName}"`;
+            return `heeft het belastingtarief "${newTaxRate}" toegevoegd aan het afstandstarief "${customUnitRateName}"`;
         },
         updatedCustomUnitTaxClaimablePercentage: (customUnitRateName: string, newValue: number, oldValue?: number) => {
             if (oldValue !== undefined) {
@@ -10980,6 +11194,10 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
         appliedFilters: 'Toegepaste filters',
         resetFilters: 'Filters resetten',
         searchResults: {
+            tooManyKeywords: `Je zoekopdracht bevat te veel trefwoorden. Gebruik maximaal ${CONST.SEARCH.MAX_KEYWORD_TOKENS} trefwoorden en probeer het opnieuw.`,
+            unsupportedGrouping: 'Deze zoekopdracht ondersteunt geen groepering of grafiekweergave. Verwijder de groepering en gebruik de tabelweergave.',
+            invalidReportID: 'Voer een geldige rapport-ID in. Gebruik status:unreported om niet-gerapporteerde uitgaven te zoeken.',
+            unsupportedFilter: 'Het filter "is:" wordt niet ondersteund voor deze zoekopdracht. Gebruik status:unreported om niet-gerapporteerde uitgaven te zoeken.',
             emptyResults: {
                 title: 'Niets om weer te geven',
                 subtitle: `Probeer je zoekcriteria aan te passen of iets te maken met de knop +.`,
@@ -11039,6 +11257,9 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
             openMenu: ({columnName}: {columnName: string}) => `Kolomopties voor ${columnName}`,
             sortAscending: 'Oplopend sorteren',
             sortDescending: 'Aflopend sorteren',
+            pinLeft: 'Links vastzetten',
+            pinRight: 'Rechts vastzetten',
+            unpin: 'Losmaken',
             hideColumn: 'Kolom verbergen',
             resetColumnSizes: 'Kolombreedtes opnieuw instellen',
         },
@@ -11499,7 +11720,9 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
                     mentionedAccountID?: number;
                 }) => {
                     let warningTime = 'binnenkort';
-                    if (warningDaysBeforeExpiry === CONST.COMPANY_CARDS.CONSENT_EXPIRY_WARNING_DAYS.TWO_WEEKS) {
+                    if (warningDaysBeforeExpiry === CONST.COMPANY_CARDS.CONSENT_EXPIRY_WARNING_DAYS.ONE_MONTH) {
+                        warningTime = 'over een maand';
+                    } else if (warningDaysBeforeExpiry === CONST.COMPANY_CARDS.CONSENT_EXPIRY_WARNING_DAYS.TWO_WEEKS) {
                         warningTime = 'over twee weken';
                     } else if (warningDaysBeforeExpiry === CONST.COMPANY_CARDS.CONSENT_EXPIRY_WARNING_DAYS.ONE_WEEK) {
                         warningTime = 'over een week';
@@ -11594,7 +11817,8 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
                     `De middelen zijn teruggestort op bankrekening ${bankAccountLastFour}. Je kunt de betaling opnieuw proberen.`,
                 reimbursementRefundedWithoutBankAccount: 'Gelden zijn teruggestort. Je kunt de betaling opnieuw proberen.',
                 reimbursementHeld: 'Betaling in de wacht terwijl onze partner een beoordeling afrondt. Wacht op een volgende update. Chat met <concierge-link>Concierge</concierge-link>.',
-                reimbursementReleased: 'De controle is voltooid en je betaling is onderweg. De definitieve wisselkoers kan het bedrag veranderen.',
+                reimbursementReleased: ({expectedDate}: {expectedDate: string}) => `Betaling vrijgegeven, het geld wordt verwacht uiterlijk ${expectedDate}.`,
+                reimbursementReleasedWithoutDate: 'Betaling vrijgegeven.',
             },
             error: {
                 invalidCredentials: 'Ongeldige inloggegevens, controleer de configuratie van je verbinding.',
@@ -12482,6 +12706,7 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
             saveWithExpensifyTitle: 'Bespaar met de Expensify Kaart',
             saveWithExpensifyDescription: 'Gebruik onze besparingscalculator om te zien hoe cashback van de Expensify Kaart je Expensify‑rekening kan verlagen.',
             saveWithExpensifyButton: 'Meer informatie',
+            plan: 'Plan',
         },
         compareModal: {
             comparePlans: 'Abonnementen vergelijken',
@@ -12493,11 +12718,8 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
             creditBalance: 'Creditsaldo',
             taxExempt: 'Vrijstelling van belasting aanvragen',
             taxExemptEnabled: 'Vrijgesteld van belasting',
-            taxExemptStatus: 'Belastingvrijstellingstatus',
             payPerUse: 'Betalen per gebruik',
             subscriptionSize: 'Abonnementsgrootte',
-            headsUp:
-                'Let op: als je je abonnementsomvang nu niet instelt, stellen wij deze automatisch in op het aantal actieve leden in je eerste maand. Je bent dan verplicht om de komende 12 maanden minimaal voor dit aantal leden te betalen. Je kunt je abonnementsomvang op elk moment verhogen, maar je kunt deze niet verlagen totdat je abonnement is afgelopen.',
             zeroCommitment: 'Geen verplichtingen tegen het gereduceerde jaarlijkse abonnements­tarief',
         },
         subscriptionSize: {
@@ -12569,29 +12791,34 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
         },
         subscriptionSettings: {
             title: 'Abonnementsinstellingen',
-            summary: (subscriptionType: string, subscriptionSize: string, expensifyCode: string, autoRenew: string, autoIncrease: string) =>
-                `Abonnementstype: ${subscriptionType}, Abonnementsomvang: ${subscriptionSize}${expensifyCode ? `, Expensify-code: ${expensifyCode}` : ''}, Automatisch verlengen: ${autoRenew}, Automatisch jaarlijkse seats verhogen: ${autoIncrease}`,
-            none: 'geen',
-            on: 'aan',
-            off: 'uit',
             annual: 'Jaarlijks',
             autoRenew: 'Automatisch verlengen',
             autoIncrease: 'Automatisch jaarlijks aantal licenties verhogen',
-            saveUpTo: (amountWithCurrency: string) => `Bespaar tot ${amountWithCurrency}/maand per actief lid`,
-            automaticallyIncrease:
-                'Verhoog je jaarlijkse aantal seats automatisch om actieve leden te accommoderen die het aantal in je abonnement overschrijden. Let op: hierdoor wordt de einddatum van je jaarlijkse abonnement verlengd.',
             disableAutoRenew: 'Automatisch verlengen uitschakelen',
             helpUsImprove: 'Help ons Expensify verbeteren',
             whatsMainReason: 'Wat is de belangrijkste reden dat je automatische verlenging uitschakelt?',
             renewsOn: (date: string) => `Wordt verlengd op ${date}.`,
             pricingConfiguration: 'De prijs is afhankelijk van de configuratie. Kies voor de laagste prijs een jaarlijks abonnement en krijg de Expensify Kaart.',
             learnMore: (hasAdminsRoom: boolean) =>
-                `<muted-text>Lees meer op onze <a href="${CONST.PRICING}">prijspagina</a> of chat met ons team in je ${hasAdminsRoom ? `<a href="adminsRoom">#admins-kamer.</a>` : '#admins-kamer.'}</muted-text>`,
+                `<muted-text>Lees meer op onze <a href="${CONST.PRICING}">prijspagina</a> of chat met ons team in je ${hasAdminsRoom ? `<a href="${CONST.SUBSCRIPTION.ADMINS_ROOM_LINK}">#admins-kamer.</a>` : '#admins-kamer.'}</muted-text>`,
             estimatedPrice: 'Geschatte prijs',
             changesBasedOn: 'Dit verandert op basis van je gebruik van de Expensify Kaart en de abonnementsopties hieronder.',
             collectBillingDescription: 'Collect-werkruimtes worden maandelijks per lid gefactureerd, zonder jaarlijkse verplichting.',
             pricing: 'Prijzen',
-            editSubscription: 'Abonnement bewerken',
+            subscriptionType: 'Abonnementstype',
+            memberCount: ({count}: {count: number}) => ({
+                one: '1 lid',
+                other: `${count} leden`,
+            }),
+            sizeNotSet: `<muted-text-label>Als je je abonnementsomvang nu niet instelt, stellen we die automatisch in op basis van het aantal actieve leden in je eerste maand. <a href="${CONST.PRICING}">Meer informatie</a></muted-text-label>`,
+            expensifyCodeApplied: (code: string) => `${code} toegepast`,
+            addExpensifyCode: 'Expensify-code toevoegen',
+            saveWithAnnualSubscription: 'Bespaar met een jaarlijks abonnement',
+            autoIncreaseDescription: (amountWithCurrency: string) =>
+                `Bespaar tot ${amountWithCurrency}/maand per actief lid. Extra plaatsen worden automatisch toegevoegd wanneer het aantal actieve gebruikers je abonnement overschrijdt, waardoor je jaarlijkse einddatum wordt verlengd.`,
+            annualSavingsDescription: (hasAdminsRoom: boolean) =>
+                `<muted-text>Kies voor de laagste prijs een jaarlijks abonnement en vraag de Expensify Kaart aan. Lees meer op onze <a href="${CONST.PRICING}">prijspagina</a> of chat met ons team in je ${hasAdminsRoom ? `<a href="${CONST.SUBSCRIPTION.ADMINS_ROOM_LINK}">#admins-kamer.</a>` : '#admins-kamer.'}</muted-text>`,
+            secretExpensifyCodeApplied: 'Expensify-code toegepast',
         },
         cancelSubscription: {
             title: 'Abonnement opzeggen',
@@ -13152,6 +13379,7 @@ Hier is een *proefbon* om je te laten zien hoe het werkt:`,
         approvingTitle: 'Rapporten goedkeuren...',
         submittingTitle: 'Rapporten worden ingediend...',
         payingTitle: 'Rapporten markeren als betaald...',
+        payingWithBankTitle: 'Rapporten worden betaald...',
         holdingTitle: 'Uitgaven vasthouden...',
         unholdingTitle: 'Blokkering van uitgaven opheffen...',
         rejectingTitle: 'Uitgaven afwijzen...',
@@ -13174,6 +13402,10 @@ Hier is een *proefbon* om je te laten zien hoe het werkt:`,
         paidTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
             one: `${doneCount} van ${count} rapport als betaald gemarkeerd`,
             other: `${doneCount} van ${count} rapporten als betaald gemarkeerd`,
+        }),
+        paidWithBankTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
+            one: `${doneCount} van de ${count} rapporten betaald`,
+            other: `${doneCount} van ${count} rapporten betaald`,
         }),
         heldTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
             one: `Uitgaven vastgehouden in ${doneCount} van ${count} rapport`,
@@ -13216,6 +13448,10 @@ Hier is een *proefbon* om je te laten zien hoe het werkt:`,
             one: '1 rapport kon niet worden betaald.',
             other: `${count} rapporten konden niet worden betaald.`,
         }),
+        skippedBankPayBody: ({count}: {count: number}) => ({
+            one: '1 rapport is niet via de bankrekening betaald omdat het niet declareerbaar is of een totaalbedrag van nul of minder heeft. Je kunt het handmatig als betaald markeren als je dat liever hebt.',
+            other: `${count} rapporten zijn niet via de bankrekening betaald omdat ze niet-declarabel zijn of een totaalbedrag van nul of minder hebben. Je kunt ze handmatig als betaald markeren als je dat liever hebt.`,
+        }),
         notHeldBody: ({count}: {count: number}) => ({
             one: 'Uitgaven in 1 rapport konden niet worden vastgehouden.',
             other: `Uitgaven in ${count} rapporten konden niet worden vastgehouden.`,
@@ -13239,6 +13475,18 @@ Hier is een *proefbon* om je te laten zien hoe het werkt:`,
         notMovedBody: ({count}: {count: number}) => ({
             one: '1 rapport kon niet worden verplaatst.',
             other: `${count} rapporten konden niet worden verplaatst.`,
+        }),
+        skippedNeedsGlobalReimbursementsBody: ({count}: {count: number}) => ({
+            one: '1 declaratie is niet betaald omdat de bankrekening eerst wereldwijde terugbetalingen moet instellen.',
+            other: `${count} rapporten zijn niet betaald omdat de bankrekening eerst wereldwijde terugbetalingen moet instellen.`,
+        }),
+        skippedDepositAccountNeedsGlobalReimbursementsBody: ({count}: {count: number}) => ({
+            one: '1 rapport is niet betaald omdat de bankrekening van het lid nog niet is ingesteld voor wereldwijde terugbetalingen.',
+            other: `${count} rapporten zijn niet betaald omdat de bankrekeningen van de leden nog niet zijn ingesteld voor wereldwijde terugbetalingen.`,
+        }),
+        skippedNeedsQuoteBody: ({count}: {count: number}) => ({
+            one: '1 rapport is niet betaald, omdat het in een andere valuta wordt uitbetaald. Betaal het vanuit het rapport om de wisselkoers te bevestigen.',
+            other: `${count} rapporten zijn niet betaald omdat ze in een andere valuta worden uitbetaald. Betaal elk rapport afzonderlijk om de wisselkoers te bevestigen.`,
         }),
     },
     earlyRenewal: {
@@ -13293,6 +13541,7 @@ Hier is een *proefbon* om je te laten zien hoe het werkt:`,
         offlineMessage: 'Je bent offline. Rapportgeschiedenis is mogelijk verouderd.',
         toMarkAsDone: 'markeren als voltooid',
         receivedPayment: 'betaling ontvangen',
+        markedAsManuallyExported: (label: string) => `heeft dit rapport gemarkeerd als handmatig geëxporteerd naar ${label}`,
     },
 };
 export default translations;
