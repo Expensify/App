@@ -44,6 +44,7 @@ function ConnectGmailContent({hasNewConnection, isLoading, requestErrors, onSetU
                 buttonSentryLabel={CONST.SENTRY_LABEL.CONNECT_GMAIL.LETS_GO}
                 onButtonPress={() => Navigation.goBack(ROUTES.SETTINGS_CONNECTIONS)}
                 containerStyle={styles.flex1}
+                innerContainerStyle={styles.ph10}
             />
         );
     }
@@ -60,6 +61,7 @@ function ConnectGmailContent({hasNewConnection, isLoading, requestErrors, onSetU
             isButtonLoading={isLoading}
             requestErrors={requestErrors}
             containerStyle={styles.flex1}
+            innerContainerStyle={styles.ph10}
         />
     );
 }
