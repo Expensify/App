@@ -54,8 +54,8 @@ type InsightsDetailsQueries = {
     /** Undefined for graphs GetInsightsDetails doesn't support */
     detailsQuery: InsightsDetailsQuery | undefined;
 
-    /** Request for Biggest changes alone, refetched when its grouping changes. Undefined for charts without the section */
-    biggestChangesQuery: InsightsDetailsQuery | undefined;
+    /** Builds the request for Biggest changes alone, sent when the user picks another grouping. Undefined for charts without the section */
+    buildBiggestChangesQuery: ((groupBy: InsightsBiggestChangesGroupBy) => InsightsDetailsQuery | undefined) | undefined;
 };
 
 function buildInsightsDetailsQueries({chartSpec, filters, item, itemKey, periodStart, periodEnd, asOf, biggestChangesGroupBy}: BuildInsightsDetailsQueriesParams): InsightsDetailsQueries {
@@ -70,13 +70,13 @@ function buildInsightsDetailsQueries({chartSpec, filters, item, itemKey, periodS
     const topExpensesQueryJSON = drillDownQuery ? withInsightsSnapshotHash(buildTopExpensesQueryJSON(drillDownQuery), chartSpec.graphKey) : undefined;
     const topExpensesSnapshotHash = topExpensesQueryJSON?.hash;
 
-    const buildDetailsQuery = (sections: InsightsChartSpec['detailsSections']) =>
+    const buildDetailsQuery = (sections: InsightsChartSpec['detailsSections'], groupBy: InsightsBiggestChangesGroupBy) =>
         topExpensesSnapshotHash === undefined
             ? undefined
             : buildInsightsDetailsQuery({
                   graphKey: chartSpec.graphKey,
                   sections,
-                  biggestChangesGroupBy,
+                  biggestChangesGroupBy: groupBy,
                   filters: requestFilters,
                   // Keeps the grouping of the Spend over time panel the item came from, which its period doesn't offer on its own
                   periodGroupBy: isNarrowedToPeriod ? getInsightsDetailsPeriod(filters, CONST.INSIGHTS.GRAPH.SPEND_OVER_TIME) : undefined,
@@ -91,9 +91,9 @@ function buildInsightsDetailsQueries({chartSpec, filters, item, itemKey, periodS
         requestFilters,
         drillDownQuery,
         topExpensesQueryJSON,
-        detailsQuery: buildDetailsQuery(chartSpec.detailsSections),
-        biggestChangesQuery: chartSpec.detailsSections?.includes(CONST.INSIGHTS.DETAILS_SECTION.BIGGEST_CHANGES)
-            ? buildDetailsQuery([CONST.INSIGHTS.DETAILS_SECTION.BIGGEST_CHANGES])
+        detailsQuery: buildDetailsQuery(chartSpec.detailsSections, biggestChangesGroupBy),
+        buildBiggestChangesQuery: chartSpec.detailsSections?.includes(CONST.INSIGHTS.DETAILS_SECTION.BIGGEST_CHANGES)
+            ? (groupBy) => buildDetailsQuery([CONST.INSIGHTS.DETAILS_SECTION.BIGGEST_CHANGES], groupBy)
             : undefined,
     };
 }

@@ -55,9 +55,22 @@ describe('useBiggestChangesGroupBy', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Then only Categories and Merchants are offered and Categories is picked, so no member data is shown
-        expect(result.current).toEqual({
-            groupBy: CONST.SEARCH.GROUP_BY.CATEGORY,
-            options: [CONST.SEARCH.GROUP_BY.CATEGORY, CONST.SEARCH.GROUP_BY.MERCHANT],
-        });
+        expect(result.current.options).toEqual([CONST.SEARCH.GROUP_BY.CATEGORY, CONST.SEARCH.GROUP_BY.MERCHANT]);
+        expect(result.current.groupBy).toBe(CONST.SEARCH.GROUP_BY.CATEGORY);
+    });
+
+    it('keeps the grouping it opened with when another session saves a different one', async () => {
+        // Given a panel opened with Merchants saved
+        await setPolicy([ADMIN_LOGIN, 'member@example.com']);
+        await act(() => Onyx.set(ONYXKEYS.NVP_INSIGHTS_BIGGEST_CHANGES_GROUP_BY, CONST.SEARCH.GROUP_BY.MERCHANT));
+        const {result} = renderHook(() => useBiggestChangesGroupBy([]));
+        await waitForBatchedUpdatesWithAct();
+
+        // When another session saves Spenders
+        await act(() => Onyx.set(ONYXKEYS.NVP_INSIGHTS_BIGGEST_CHANGES_GROUP_BY, CONST.SEARCH.GROUP_BY.FROM));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the open panel stays on Merchants, so its section doesn't switch under the user
+        expect(result.current.groupBy).toBe(CONST.SEARCH.GROUP_BY.MERCHANT);
     });
 });
