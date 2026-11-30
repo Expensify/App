@@ -2115,7 +2115,7 @@ function openReport(params: OpenReportActionParams) {
                 });
 
                 const failureSnapshotData: NullishDeep<SearchResultDataType> = {};
-                failureSnapshotData[`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`] = {transactionThreadReportID: null};
+                failureSnapshotData[`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`] = {...transaction, transactionThreadReportID: null};
                 failureData.push({
                     onyxMethod: Onyx.METHOD.MERGE,
                     key: `${ONYXKEYS.COLLECTION.SNAPSHOT}${snapshotHash}` as const,

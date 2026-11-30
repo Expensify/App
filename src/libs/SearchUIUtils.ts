@@ -2781,7 +2781,7 @@ function createAndOpenSearchTransactionThread({
     const iouReportAction = getIOUActionForReportID(selfDMReportID ?? item.reportID, item.transactionID);
 
     // Another member's unreported expense opens in their self DM. A legacy one has no IOU action to find it, so the backend links it instead
-    const isOtherMemberLegacyExpense = !ownerAction && !isOwnExpense;
+    const isOtherMemberLegacyExpense = isUnreportedTransaction && !ownerAction && !isOwnExpense;
     if (isUnreportedTransaction && !selfDMReportID && !isOtherMemberLegacyExpense) {
         return;
     }
