@@ -22,8 +22,7 @@ import {SafeString} from 'expensify-common';
 import {deepEqual} from 'fast-equals';
 import Onyx from 'react-native-onyx';
 
-import {getAmount, getCurrency, getDescription, getFormattedCreated, getMerchant, isCardTransactionReimbursableEditable, isExpensifyCardTransaction} from './fields';
-import {isFromCreditCardImport} from './index';
+import {getAmount, getCurrency, getDescription, getFormattedCreated, getMerchant, isCardTransactionReimbursableEditable, isExpensifyCardTransaction, isFromCreditCardImport} from './fields';
 
 type FieldsToCompare = Record<string, Array<keyof Transaction>>;
 type FieldsToChange = {
@@ -231,7 +230,9 @@ function canMergeDuplicates(keptReport: OnyxEntry<Report>, keptReportID: string 
 
 /** Auth rejects a duplicate merge that contains two or more card expenses. */
 function hasMultipleCardImports(transactions: Array<OnyxEntry<Transaction>>): boolean {
-    return transactions.filter((transaction) => isFromCreditCardImport(transaction)).length >= 2;
+    // Counted by ID because the duplicate violation can list the same expense twice
+    const cardTransactionIDs = new Set(transactions.filter((transaction) => isFromCreditCardImport(transaction)).map((transaction) => transaction?.transactionID));
+    return cardTransactionIDs.size >= 2;
 }
 
 /**

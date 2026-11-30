@@ -61,6 +61,7 @@ import {
     getDescription,
     getMerchant,
     isManagedCardTransaction,
+    isFromCreditCardImport,
     isExpensifyCardTransaction,
     isCardTransactionReimbursableEditable,
     isScanRequest,
@@ -835,40 +836,6 @@ function getTagForDisplay(transaction: OnyxEntry<Pick<Transaction, 'tag'>>, tagI
  */
 function isUnreportedTransactionOwnedByCurrentUser(transaction: OnyxEntry<Pick<Transaction, 'managedCard'>>, isCardHeldByCurrentUser: boolean): boolean {
     return !isManagedCardTransaction(transaction) || isCardHeldByCurrentUser;
-}
-
-/**
- * Determine whether a transaction is imported from a credit card.
- * This includes managed cards (Expensify/Company cards) and personal cards imported via bank connection.
- */
-function isFromCreditCardImport(transaction: OnyxEntry<Transaction>): boolean {
-    // CSV-imported card transactions (bank === 'upload') must be checked before transactionType to avoid search snapshot inconsistency
-    if (transaction?.bank === CONST.COMPANY_CARD.FEED_BANK_NAME.UPLOAD) {
-        return false;
-    }
-
-    // This can be set in transactions found in the search snapshot
-    if (transaction?.transactionType === CONST.SEARCH.TRANSACTION_TYPE.CARD) {
-        return true;
-    }
-
-    if (transaction?.cardName === CONST.EXPENSE.TYPE.CASH_CARD_NAME) {
-        return false;
-    }
-
-    if (isManagedCardTransaction(transaction)) {
-        return true;
-    }
-
-    if (transaction?.cardNumber) {
-        return true;
-    }
-
-    if (transaction?.bank) {
-        return true;
-    }
-
-    return false;
 }
 
 function getCardName(transaction: OnyxEntry<Transaction>): string {

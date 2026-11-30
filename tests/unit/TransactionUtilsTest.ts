@@ -5953,6 +5953,18 @@ describe('TransactionUtils', () => {
             // Then the merge is allowed, because Auth accepts merging cash expenses into a card expense
             expect(isBlocked).toBe(false);
         });
+
+        it('counts a card expense listed twice only once', () => {
+            // Given one card expense that appears twice, as when the duplicate violation also lists the reviewed expense, and one cash expense
+            const cardTransaction = buildCardTransaction(1);
+            const transactions = [cardTransaction, {...cardTransaction}, buildCashTransaction(2)];
+
+            // When checking whether the duplicates can be merged
+            const isBlocked = hasMultipleCardImports(transactions);
+
+            // Then the merge is allowed, because there is only one card expense
+            expect(isBlocked).toBe(false);
+        });
     });
 
     describe('canMergeDuplicates', () => {
