@@ -79,29 +79,31 @@ function RejectExpenseReportPage({route}: RejectExpenseReportPageProps) {
     const submitterAccountID = report?.ownerAccountID ?? CONST.DEFAULT_NUMBER_ID;
     const hasPreviousApprover = previousApprover !== null;
 
-    // The list reads this array inside the input container's render prop, where TypeScript would treat an untyped array as any[].
-    const options: ListItem[] = [];
-
-    if (hasPreviousApprover) {
-        options.push({
-            text: `${previousApprover.displayName} (${translate('iou.rejectReport.lastApprover')})`,
-            alternateText: previousApprover.email,
-            keyForList: String(previousApprover.accountID),
-            accountID: previousApprover.accountID,
-            isSelected: selectedTargetAccountID === String(previousApprover.accountID),
-        });
-    }
-
     const submitterName = usePersonalDetailByLogin(submitterEmail, (personalDetails) =>
         temporaryGetDisplayNameOrDefault({passedPersonalDetails: personalDetails, translate, formatPhoneNumber}),
     );
-    options.push({
+    const submitterOption: ListItem = {
         text: `${submitterName} (${translate('iou.rejectReport.submitter')})`,
         alternateText: submitterEmail,
         keyForList: String(submitterAccountID),
         accountID: submitterAccountID,
         isSelected: selectedTargetAccountID === String(submitterAccountID),
-    });
+    };
+
+    // The list reads these options inside the input container's render prop. Building the array in one expression, instead of pushing to it
+    // around a hook call, keeps it typed there and lets React Compiler keep caching the form.
+    const options: ListItem[] = previousApprover
+        ? [
+              {
+                  text: `${previousApprover.displayName} (${translate('iou.rejectReport.lastApprover')})`,
+                  alternateText: previousApprover.email,
+                  keyForList: String(previousApprover.accountID),
+                  accountID: previousApprover.accountID,
+                  isSelected: selectedTargetAccountID === String(previousApprover.accountID),
+              },
+              submitterOption,
+          ]
+        : [submitterOption];
 
     const validSelectedTargetAccountID = options.some((option) => option.keyForList === selectedTargetAccountID) ? selectedTargetAccountID : '';
 
