@@ -1255,6 +1255,23 @@ describe('useSearchBulkActions - a group checked through its header while its ro
         expect(values).toContain(CONST.SEARCH.BULK_ACTION_TYPES.EDIT);
     });
 
+    it('does not check whether the expenses can be edited together when the bulk edit beta is disabled', async () => {
+        // Given the same fully loaded selection for a user without the bulk edit beta, who can never see Edit multiple
+        checkOnItsOwn('tx3');
+        checkOnItsOwn('tx4');
+        markGroupWhole();
+        mockEnabledBetas = [];
+        const canEditMultipleTransactionsSpy = jest.spyOn(require('@libs/ReportUtils'), 'canEditMultipleTransactions');
+
+        // When the bulk actions are built
+        const values = await getOfferedActions(2);
+
+        // Then the per expense edit checks are skipped, because their result could not change which actions are offered
+        expect(canEditMultipleTransactionsSpy).not.toHaveBeenCalled();
+        expect(values).not.toContain(CONST.SEARCH.BULK_ACTION_TYPES.EDIT);
+        canEditMultipleTransactionsSpy.mockRestore();
+    });
+
     it('does not offer Merge for an expense checked next to a group that is still loading', async () => {
         // Given one expense checked on its own next to a 692-expense group checked through its header
         checkOnItsOwn('tx3');
