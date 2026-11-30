@@ -9,7 +9,7 @@ import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
-import {useEffect, useRef} from 'react';
+import {useEffect} from 'react';
 
 type MoneyRequestInitializerProps = {
     transaction: OnyxEntry<Transaction>;
@@ -23,14 +23,7 @@ type MoneyRequestInitializerProps = {
  * on mount when the transaction has no participants yet.
  */
 function MoneyRequestInitializer({transaction, iouType, reportID, draftTransactionIDs}: MoneyRequestInitializerProps) {
-    const hasInitializedRef = useRef(false);
-
     useEffect(() => {
-        if (hasInitializedRef.current) {
-            return;
-        }
-        hasInitializedRef.current = true;
-
         if (transaction?.transactionID && (!transaction?.isFromGlobalCreate || !isEmptyObject(transaction?.participants))) {
             return;
         }
