@@ -30,7 +30,7 @@ import {
     getWiseBankAccountFields,
 } from '@userActions/BankAccounts';
 import {clearSensitiveAnswers} from '@userActions/DynamicForm';
-import {clearDraftValues, clearErrors, setDraftValues} from '@userActions/FormActions';
+import {clearDraftValues, clearErrors, replaceDraftValues, setDraftValues} from '@userActions/FormActions';
 import {continueSetup} from '@userActions/PaymentMethods';
 
 import CONST, {COUNTRIES_US_BANK_FLOW} from '@src/CONST';
@@ -222,9 +222,9 @@ function WiseDepositAccountContent({backTo, subPage, isEditing}: WiseDepositAcco
      * A page opened from the confirmation page leaves edit mode, since confirming there again would show a form with every answer gone.
      */
     const startOverWithCurrency = (currency: string) => {
-        clearDraftValues(ONYXKEYS.FORMS.INTERNATIONAL_BANK_ACCOUNT_FORM);
+        // One write, since a pick from the confirmation page replaces the screen, and a screen that opened on an empty draft would put the server's currency back
+        replaceDraftValues(ONYXKEYS.FORMS.INTERNATIONAL_BANK_ACCOUNT_FORM, {[CURRENCY_INPUT_ID]: currency});
         clearSensitiveAnswers(ONYXKEYS.FORMS.INTERNATIONAL_BANK_ACCOUNT_FORM);
-        setDraftValues(ONYXKEYS.FORMS.INTERNATIONAL_BANK_ACCOUNT_FORM, {[CURRENCY_INPUT_ID]: currency});
         setFormStartCount((count) => count + 1);
         getWiseBankAccountFields(selectedCountry, currency);
         if (isEditing && subPage) {

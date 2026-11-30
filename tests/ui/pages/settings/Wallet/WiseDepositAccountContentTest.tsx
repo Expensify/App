@@ -63,8 +63,8 @@ const Stack = createPlatformStackNavigator<SettingsNavigatorParamList>();
 // The flow names its pages by the schema's keys in lower case, so a page opens only under that name
 const FIRST_PAGE_NAME = getPages(wiseBankAccountFieldsGB.schema).at(0)?.key;
 
-async function renderScreen(subPage?: string, backTo?: Route, action?: 'edit') {
-    await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.WISE_REIMBURSEMENTS]);
+/** Mounts the screen right away, as navigation does, without waiting for what Onyx has queued */
+function mountScreen(subPage?: string, backTo?: Route, action?: 'edit') {
     render(
         <OnyxListItemProvider>
             <NavigationContainer ref={navigationRef}>
@@ -78,6 +78,11 @@ async function renderScreen(subPage?: string, backTo?: Route, action?: 'edit') {
             </NavigationContainer>
         </OnyxListItemProvider>,
     );
+}
+
+async function renderScreen(subPage?: string, backTo?: Route, action?: 'edit') {
+    await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.WISE_REIMBURSEMENTS]);
+    mountScreen(subPage, backTo, action);
     await waitForBatchedUpdatesWithAct();
 }
 
@@ -419,6 +424,28 @@ describe('WiseDepositAccountContent', () => {
                 await waitForBatchedUpdatesWithAct();
 
                 // Then the EUR form the failed refresh asked for is asked for again, read from the draft rather than from what the screen sent
+                const requests = getFieldsRequests();
+                expect(requests).toHaveLength(requestCountBeforeRetry + 1);
+                expect(requests.at(-1)).toMatchObject({country: 'GB', currency: 'EUR'});
+            });
+
+            it('asks for the new currency form again after a pick from the confirmation page', async () => {
+                // Given the bank details page opened from the confirmation page, whose pick replaces the screen with the page outside edit mode
+                await renderScreen(FIRST_PAGE_NAME, undefined, 'edit');
+
+                // And a pick of EUR whose refresh failed, with the new screen mounted as soon as the pick navigates, before Onyx applies what the pick queued
+                fireEvent.press(screen.getByText('pick-EUR'));
+                cleanup();
+                mountScreen(FIRST_PAGE_NAME);
+                await waitForBatchedUpdatesWithAct();
+                await failRefresh();
+                const requestCountBeforeRetry = getFieldsRequests().length;
+
+                // When the user presses Try again
+                fireEvent.press(screen.getByText('common.tryAgain'), {preventDefault: jest.fn()});
+                await waitForBatchedUpdatesWithAct();
+
+                // Then the EUR form is asked for again, since the new screen keeps the pick instead of the server's GBP
                 const requests = getFieldsRequests();
                 expect(requests).toHaveLength(requestCountBeforeRetry + 1);
                 expect(requests.at(-1)).toMatchObject({country: 'GB', currency: 'EUR'});
