@@ -76,15 +76,15 @@ describe('useReceiptTranslation', () => {
         },
     );
 
-    it('hides Translate from a card admin role left over on a Collect workspace', async () => {
-        // Given a Collect workspace that still has the current user as card admin from before a downgrade from Control
-        await seedWorkspace({policyType: CONST.POLICY.TYPE.TEAM, role: CONST.POLICY.ROLE.CARD_ADMIN, managerID: OTHER_APPROVER_ACCOUNT_ID});
+    it.each([CONST.POLICY.ROLE.CARD_ADMIN, CONST.POLICY.ROLE.PEOPLE_ADMIN])('hides Translate from a %s role left over on a Collect workspace', async (role) => {
+        // Given a Collect workspace that still has the current user in this role from before a downgrade from Control
+        await seedWorkspace({policyType: CONST.POLICY.TYPE.TEAM, role, managerID: OTHER_APPROVER_ACCOUNT_ID});
 
         // When the hook reads the expense's receipt
         const {result} = renderHook(() => useReceiptTranslation(transaction));
         await waitForBatchedUpdatesWithAct();
 
-        // Then they can't translate, because card admin only exists on Control workspaces
+        // Then they can't translate, because this role only exists on Control workspaces
         expect(result.current.canTranslate).toBe(false);
     });
 
