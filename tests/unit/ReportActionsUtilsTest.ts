@@ -10297,4 +10297,35 @@ describe('ReportActionsUtils', () => {
             expect(ReportActionsUtils.getTravelUpdateMessage(translateLocal, action, formatDate)).toBe('Your flight reservation has been booked.');
         });
     });
+
+    describe('shouldShowPaymentExpectedDate', () => {
+        it('should show the date while a bank payment is on its way', () => {
+            // Given a bank payment whose transfer Wise has not sent yet
+            const originalMessage = {type: CONST.IOU.REPORT_ACTION_TYPE.PAY, paymentType: CONST.IOU.PAYMENT_TYPE.VBBA, expectedDate: '2026-11-26'};
+
+            // When we decide whether the payment shows when it should complete
+            // Then it does, because the employee is still waiting for the money
+            expect(ReportActionsUtils.shouldShowPaymentExpectedDate(originalMessage)).toBe(true);
+        });
+
+        it('should hide the date once Wise sends the transfer', () => {
+            // Given a Wise payment that Auth marked as sent, while the old estimate stays on the action
+            const originalMessage = {type: CONST.IOU.REPORT_ACTION_TYPE.PAY, paymentType: CONST.IOU.PAYMENT_TYPE.VBBA, expectedDate: '2026-11-26', isWiseReceiptAvailable: true};
+
+            // When we decide whether the payment shows when it should complete
+            // Then it does not, because "Waiting for payment" would contradict the report that needs no further action
+            expect(ReportActionsUtils.shouldShowPaymentExpectedDate(originalMessage)).toBe(false);
+        });
+
+        it.each([
+            ['a payment made outside Expensify', {type: CONST.IOU.REPORT_ACTION_TYPE.PAY, paymentType: CONST.IOU.PAYMENT_TYPE.ELSEWHERE, expectedDate: '2026-11-26'}],
+            ['an expense that is not a payment', {type: CONST.IOU.REPORT_ACTION_TYPE.CREATE, expectedDate: '2026-11-26'}],
+            ['a missing message', undefined],
+        ])('should not show the date for %s', (_, originalMessage) => {
+            // Given an action that is not a bank payment
+            // When we decide whether the payment shows when it should complete
+            // Then it does not, because only bank payments wait for funds to arrive
+            expect(ReportActionsUtils.shouldShowPaymentExpectedDate(originalMessage)).toBe(false);
+        });
+    });
 });

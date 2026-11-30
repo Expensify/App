@@ -2744,6 +2744,97 @@ describe('ReportActionItem', () => {
             expect(screen.getByText(/Waiting for payment to complete by Jan 15, 2024/i)).toBeOnTheScreen();
         });
 
+        it('IOU PAY VBBA omits the expected date once Wise sends the transfer', async () => {
+            // Given a Wise payment that Auth marked as sent, while the estimate it had before stays on the action
+            const action = createReportAction(CONST.REPORT.ACTIONS.TYPE.IOU, {
+                type: CONST.IOU.REPORT_ACTION_TYPE.PAY,
+                paymentType: CONST.IOU.PAYMENT_TYPE.VBBA,
+                automaticAction: false,
+                creditedAmount: 4952,
+                creditedCurrency: 'GBP',
+                debitBankAccountLast4: '1111',
+                creditBankAccountLast4: '1822',
+                expectedDate: '2026-11-26',
+                isWiseReceiptAvailable: true,
+            });
+
+            // When the payment action is rendered
+            render(
+                <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, HTMLEngineProvider]}>
+                    <ScreenWrapper testID="test">
+                        <PortalProvider>
+                            <ReportActionItem
+                                reportsParentHierarchy={undefined}
+                                chatReport={undefined}
+                                report={undefined}
+                                transactionThreadReport={undefined}
+                                parentReportAction={undefined}
+                                action={action}
+                                displayAsGroup={false}
+                                shouldDisplayNewMarker={false}
+                                isFirstVisibleReportAction={false}
+                            />
+                        </PortalProvider>
+                    </ScreenWrapper>
+                </ComposeProviders>,
+            );
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the payment message stays, but neither the text nor the accessibility label says we are still waiting for the money
+            expect(screen.getByText(/from account 1111 to account 1822/i)).toBeOnTheScreen();
+            expect(screen.queryByText(/Waiting for payment to complete/i)).toBeNull();
+            expect(screen.queryByLabelText(/Waiting for payment to complete/i)).toBeNull();
+        });
+
+        it('IOU PAY VBBA does not read the expected date from a reimbursed action once Wise sends the transfer', async () => {
+            // Given a sent Wise payment without its own estimate, next to a reimbursed action that still has one
+            const reportID = 'testReport';
+            const action = createReportAction(CONST.REPORT.ACTIONS.TYPE.IOU, {
+                type: CONST.IOU.REPORT_ACTION_TYPE.PAY,
+                paymentType: CONST.IOU.PAYMENT_TYPE.VBBA,
+                automaticAction: false,
+                accountNumber: 'XXXX1111',
+                isWiseReceiptAvailable: true,
+            });
+            const reimbursedAction = createReportAction(CONST.REPORT.ACTIONS.TYPE.REIMBURSED, {
+                expectedDate: '2024-01-15',
+            });
+            reimbursedAction.reportActionID = 'reimbursed';
+            reimbursedAction.created = '2025-07-12 09:03:16.653';
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`, {
+                    [reimbursedAction.reportActionID]: reimbursedAction,
+                    [action.reportActionID]: action,
+                });
+            });
+
+            // When the payment action is rendered
+            render(
+                <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, HTMLEngineProvider]}>
+                    <ScreenWrapper testID="test">
+                        <PortalProvider>
+                            <ReportActionItem
+                                reportsParentHierarchy={undefined}
+                                chatReport={undefined}
+                                report={createMock<Report>({reportID})}
+                                transactionThreadReport={undefined}
+                                parentReportAction={undefined}
+                                action={action}
+                                displayAsGroup={false}
+                                shouldDisplayNewMarker={false}
+                                isFirstVisibleReportAction={false}
+                            />
+                        </PortalProvider>
+                    </ScreenWrapper>
+                </ComposeProviders>,
+            );
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the reimbursed action does not bring the stale estimate back
+            expect(screen.getByText(/paid with bank account/i)).toBeOnTheScreen();
+            expect(screen.queryByText(/Waiting for payment to complete/i)).toBeNull();
+        });
+
         it('IOU PAY with no original message renders nothing', async () => {
             // Given a payment action without an original message
             const action = createMock<ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU>>({

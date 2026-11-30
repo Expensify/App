@@ -913,6 +913,17 @@ function getCrossBorderReimbursedMessage(
     });
 }
 
+/**
+ * Whether a bank payment still shows the date it should complete by. A Wise transfer stops showing it once Wise sends the money,
+ * because the report then needs no further action while the estimate stays on the pay action.
+ */
+function shouldShowPaymentExpectedDate(originalMessage: OriginalMessageIOU | undefined): boolean {
+    if (originalMessage?.type !== CONST.IOU.REPORT_ACTION_TYPE.PAY || originalMessage.paymentType !== CONST.IOU.PAYMENT_TYPE.VBBA) {
+        return false;
+    }
+    return !originalMessage.isWiseReceiptAvailable;
+}
+
 function getPaymentMessageWithExpectedDate(translate: LocalizedTranslate, dateFnsLocale: DateFnsLocale | undefined, paymentMessage: string, expectedDate: string | undefined): string {
     if (!expectedDate) {
         return paymentMessage;
@@ -6410,6 +6421,7 @@ export {
     getMarkedReimbursedMessage,
     getReimbursedMessage,
     getPaymentMessageWithExpectedDate,
+    shouldShowPaymentExpectedDate,
     getMemberChangeMessageFragment,
     getUpdateRoomDescriptionFragment,
     getReportActionMessageFragments,
