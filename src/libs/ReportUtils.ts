@@ -11969,7 +11969,8 @@ function reasonForReportToBeInOptionList({
     }
 
     const isEmptyChat = isEmptyReport(report, isReportArchived, derivedIsEmptyReport);
-    const canHideReport = shouldHideReport(report, currentReportId, isReportArchived);
+    // shouldHideReport reads every action in the report, and both checks that use it only apply to empty chats
+    const canHideReport = isEmptyChat && shouldHideReport(report, currentReportId, isReportArchived);
 
     // Drafts already return early above, so no draft check needed here
     if (isChatThreadReport && isEmptyChat) {
