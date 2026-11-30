@@ -223,15 +223,15 @@ export default {
     flatNavigationBarRowInset: 8,
     // Space between a row's background edge and its icon. The header and dividers line up with the icon, at the inset plus this.
     flatNavigationBarRowPadding: 12,
+    flatNavigationBarSubnavItemAccessoryWidth: 40,
     // Space between a row's icon and its label. Subnav labels are indented by it to line up with the label above.
     flatNavigationBarItemGap: 12,
     flatNavigationBarHeaderHeight: 72,
-    // Subnav rows are shorter than the destination rows above them, so a group of searches reads as one block.
-    flatNavigationBarSubnavItemHeight: 36,
+    flatNavigationBarSubnavItemHeight: 40,
     // The header row includes the gap above its label, so a new group reads as a new block.
-    flatNavigationBarSubnavHeaderHeight: 32,
+    flatNavigationBarSubnavHeaderHeight: 34,
     // The marker beside the active subnav row is shorter than the row, so it reads as a pill and not as a border.
-    flatNavigationBarSubnavMarkerHeight: 16,
+    flatNavigationBarSubnavMarkerHeight: 20,
     flatNavigationBarSubnavMarkerWidth: 3,
     flatNavigationBarCreateButtonHeight: 32,
     // Centers the design's 204px wide Create button in the bar.
@@ -548,7 +548,6 @@ export default {
     navigationTabBarInboxTooltipShiftHorizontal: 36,
     accountSwitcherTooltipShiftVertical: 7,
     accountSwitcherTooltipShiftHorizontal: 4,
-    accountAvatarTooltipShiftHorizontal: -4,
     expenseReportsTypeTooltipShiftHorizontal: 10,
     hasFilterNegationTooltipShiftHorizontal: -16,
     hasFilterNegationTooltipShiftVertical: 40,
@@ -699,7 +698,12 @@ export default {
     // What the edit button covers at the trailing edge of an editable cell, from its size and the inset it sits at.
     editableCellEditButtonSize: 28,
     editableCellEditButtonWidth: 28 + 4,
+    // Room an editable cell keeps after an icon that follows its value, so the edit button doesn't cover the icon: the gap
+    // before the button, plus the button.
+    editableCellEditButtonClearance: spacing2 + 28,
     // How short a value has to be before that edit button is worth reserving room for.
     narrowEditableContentWidth: 60,
     pieChartLegendMargin: 32,
+    connectionOrbitDiameter: 160,
+    connectionOrbitBadgeSize: 56,
 } as const;

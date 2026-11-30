@@ -19,7 +19,7 @@ type AccountingOption = {
 };
 
 const waitlistNames = [...CONST.POLICY.CONNECTIONS.WAITLIST_CONNECTION_NAMES, ...getIntegrationWaitlistNames()];
-const connectionNames = [...CONST.POLICY.CONNECTIONS.ACCOUNTING_CONNECTION_NAMES, ...waitlistNames];
+const connectionNames = [...new Set([...CONST.POLICY.CONNECTIONS.ACCOUNTING_CONNECTION_NAMES, ...waitlistNames])];
 const aliases: Partial<Record<TupleToUnion<typeof connectionNames>, string>> = {
     quickbooksOnline: 'QBO',
     quickbooksDesktop: 'QBD',

@@ -214,7 +214,7 @@ describe('Onboarding interested features and accounting pages', () => {
         const radios = screen.getAllByRole(CONST.ROLE.RADIO);
         expect(radios).toHaveLength(17);
         expect(accountingOptions.filter((option) => !option.isComingSoon && option.connectionName).map((option) => option.connectionName)).toEqual(
-            CONST.POLICY.CONNECTIONS.ACCOUNTING_CONNECTION_NAMES,
+            CONST.POLICY.CONNECTIONS.ACCOUNTING_CONNECTION_NAMES.filter((name) => name !== CONST.POLICY.CONNECTIONS.NAME.ODOO),
         );
         expect(
             accountingOptions
@@ -467,7 +467,7 @@ describe('Onboarding interested features and accounting pages', () => {
             await waitForBatchedUpdatesWithAct();
             searchFor(name);
             const badge = screen.queryByText(TestHelper.translateLocal('workspace.accounting.integrationWaitlist.comingSoon'));
-            expect(!!badge).toBe(['Odoo', 'Exact Online', 'Sage Accounting', 'Acumatica'].includes(name));
+            expect(!!badge).toBe(['Exact Online', 'Sage Accounting', 'Acumatica'].includes(name));
             // When it is selected and submitted
             fireEvent.press(screen.getByRole(CONST.ROLE.RADIO, {name}));
             await waitForBatchedUpdatesWithAct();
@@ -478,10 +478,38 @@ describe('Onboarding interested features and accounting pages', () => {
             await waitFor(() => expect(mockCompleteOnboardingFlow).toHaveBeenCalledWith(expect.objectContaining({userReportedIntegration: 'other', userReportedIntegrationName: name})));
             const connectionName = accountingOptions.find((option) => option.name === name)?.connectionName;
             expect(mockCompleteOnboardingFlow.mock.calls.at(-1)?.at(0)?.waitlistConnectionName).toBe(
-                connectionName && isOnboardingAccountingWaitlist(connectionName) ? connectionName : undefined,
+                connectionName && connectionName !== CONST.POLICY.CONNECTIONS.NAME.ODOO && isOnboardingAccountingWaitlist(connectionName) ? connectionName : undefined,
             );
         },
     );
+
+    it.each([
+        {beta: false, connected: false, comingSoon: true},
+        {beta: true, connected: false, comingSoon: false},
+        {beta: false, connected: true, comingSoon: false},
+    ])('shows one Odoo choice with beta=$beta and connected=$connected', async ({beta, connected, comingSoon}) => {
+        // Given Odoo may already be usable for this account or workspace, including a previously saved waitlist choice
+        mockIsBetaEnabled.mockImplementation((name) => name === CONST.BETAS.ODOO && beta);
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.ONBOARDING_POLICY_ID, 'odoo-policy');
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}odoo-policy`, {id: 'odoo-policy', connections: connected ? {odoo: {}} : {}});
+            await Onyx.set(ONYXKEYS.ONBOARDING_ACCOUNTING_DRAFT, {integration: 'other', name: 'Odoo', waitlistConnectionName: 'odoo'});
+        });
+
+        // When opening the shared catalog and submitting that choice
+        const result = renderAccountingPage();
+        await waitForBatchedUpdatesWithAct();
+        expect(screen.getAllByRole(CONST.ROLE.RADIO, {name: 'Odoo'})).toHaveLength(1);
+        const row = result.UNSAFE_getAllByType(AccountingOptionRow).find((candidate) => within(candidate).queryByText('Odoo'));
+        if (!row) {
+            throw new Error('Missing Odoo choice');
+        }
+        expect(!!within(row).queryByText(TestHelper.translateLocal('workspace.accounting.integrationWaitlist.comingSoon'))).toBe(comingSoon);
+        continueOnboarding();
+
+        // Then only the unavailable connector opts into its waitlist; becoming available clears stale enrollment intent
+        await waitFor(() => expect(mockCompleteOnboardingFlow).toHaveBeenCalledWith(expect.objectContaining({waitlistConnectionName: comingSoon ? 'odoo' : undefined})));
+    });
 
     it('preserves explicit waitlist enrollment across remounts and clears it when choosing a connector', async () => {
         // Given a waitlist choice saved during an earlier visit
@@ -526,12 +554,12 @@ describe('Onboarding interested features and accounting pages', () => {
         const preventDefault = jest.fn();
 
         // When the focused row receives Space
-        fireEvent(screen.getByRole(CONST.ROLE.RADIO, {name: 'Odoo'}), 'keyDown', {nativeEvent: {code: 'Space'}, preventDefault});
+        fireEvent(screen.getByRole(CONST.ROLE.RADIO, {name: 'Exact Online'}), 'keyDown', {nativeEvent: {code: 'Space'}, preventDefault});
         await waitForBatchedUpdatesWithAct();
 
         // Then selection remains keyboard-accessible and the browser does not scroll
         expect(preventDefault).toHaveBeenCalledTimes(1);
-        expect(screen.getByRole(CONST.ROLE.RADIO, {name: 'Odoo'})).toBeChecked();
+        expect(screen.getByRole(CONST.ROLE.RADIO, {name: 'Exact Online'})).toBeChecked();
     });
 
     it.each<[OnboardingAccounting, string]>([

@@ -79,18 +79,29 @@ function BaseOnboardingAccounting({shouldUseNativeStyles}: BaseOnboardingAccount
     }, [groupPolicy, onboardingPolicyID]);
 
     const onboardingPolicy = allPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${onboardingPolicyID}`];
-    const availableOptions = accountingOptions.filter((option) => !option.connectionName || isAccountingConnectionAvailable(option.connectionName, onboardingPolicy, isBetaEnabled));
+    const availableOptions = accountingOptions.flatMap((option): AccountingOption[] => {
+        if (!option.connectionName) {
+            return [option];
+        }
+        const isAvailable = isAccountingConnectionAvailable(option.connectionName, onboardingPolicy, isBetaEnabled);
+        if (!option.isComingSoon) {
+            return isAvailable ? [option] : [];
+        }
+        // A beta connector can replace its waitlist without adding a second onboarding choice.
+        const isReleasedConnector = CONST.POLICY.CONNECTIONS.ACCOUNTING_CONNECTION_NAMES.some((name) => name === option.connectionName);
+        return [{...option, isComingSoon: !isReleasedConnector || !isAvailable}];
+    });
 
     const savedIntegration = draft ? draft.integration : onboardingUserReportedIntegration;
     const selectedAnswerIntegration = savedIntegration && (isOnboardingAccountingOption(savedIntegration) ? savedIntegration : 'other');
     const selectedAnswerName = draft?.name;
-    const selectedWaitlistConnectionName = draft?.waitlistConnectionName;
     const selectedOption = availableOptions.find((option) => {
         if (option.integration === 'other') {
             return selectedAnswerIntegration === 'other' && selectedAnswerName === option.name;
         }
         return selectedAnswerIntegration === option.integration;
     });
+    const selectedWaitlistConnectionName = selectedOption?.isComingSoon ? draft?.waitlistConnectionName : undefined;
     // Saved answers may refer to a legacy product or a connection whose beta is no longer enabled.
     const customOption: AccountingOption | undefined =
         selectedAnswerIntegration && !selectedOption && (selectedAnswerIntegration !== 'other' || selectedAnswerName)

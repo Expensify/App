@@ -83,8 +83,9 @@ jest.mock('@pages/workspace/accounting/certinia/utils', () => ({
 jest.mock('@pages/workspace/accounting/utils', () => ({
     getAccountingIntegrationData: () => undefined,
     getAccountingIntegrationDisplayName: () => '',
+    getAvailableAccountingIntegrations: () => jest.requireActual<{default: typeof CONST}>('@src/CONST').default.POLICY.CONNECTIONS.ACCOUNTING_CONNECTION_NAMES,
     getSynchronizationErrorMessage: () => mockSynchronizationError,
-    isIntuitEnterpriseSuiteConnection: () => false,
+    isIntuitEnterpriseSuiteConnectionOrSync: () => false,
 }));
 
 const policy: Policy = {...createRandomPolicy(1, CONST.POLICY.TYPE.CORPORATE), id: 'policy-1'};
