@@ -3,10 +3,13 @@ import ActivityIndicator from '@components/ActivityIndicator';
 import useIsInLandscapeMode from '@hooks/useIsInLandscapeMode';
 import useLocalize from '@hooks/useLocalize';
 import useNativeCamera from '@hooks/useNativeCamera';
+import useOnyx from '@hooks/useOnyx';
+import usePermissions from '@hooks/usePermissions';
 import useReceiptPhotoOutput from '@hooks/useReceiptPhotoOutput';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {setIsReceiptEnhancementEnabled} from '@libs/actions/ReceiptEnhancement';
 import cameraPlatformConfig from '@libs/cameraCapture/platformConfig';
 import type CapturedPhoto from '@libs/cameraCapture/types';
 import {getErrorMessage} from '@libs/ErrorUtils';
@@ -15,24 +18,31 @@ import HapticFeedback from '@libs/HapticFeedback';
 import Log from '@libs/Log';
 import ReceiptStorage from '@libs/ReceiptStorage';
 import {cancelSpan, endSpanWithAttributes, getSpan, startSpan} from '@libs/telemetry/activeSpans';
+import {getMsSinceJsStartup, getMsSinceNativeAppStart} from '@libs/telemetry/nativeAppStartTime';
 
 import captureReceipt, {shouldTakePhoto} from '@pages/iou/request/step/IOURequestStepScan/captureReceipt';
 import CameraPermissionPrompt from '@pages/iou/request/step/IOURequestStepScan/components/CameraPermissionPrompt';
 import CameraViewport from '@pages/iou/request/step/IOURequestStepScan/components/CameraViewport';
 import {useMultiScanActions, useMultiScanState} from '@pages/iou/request/step/IOURequestStepScan/components/MultiScanContext';
-import MultiScanEducationalModal from '@pages/iou/request/step/IOURequestStepScan/components/MultiScanEducationalModal';
 import ReceiptPreviews from '@pages/iou/request/step/IOURequestStepScan/components/ReceiptPreviews';
 import ScannerControlsBar from '@pages/iou/request/step/IOURequestStepScan/components/ScannerControlsBar';
+import DocumentDetection from '@pages/iou/request/step/IOURequestStepScan/documentDetection/DocumentDetection';
+import type {DocumentEdgeDetection} from '@pages/iou/request/step/IOURequestStepScan/documentDetection/DocumentDetection';
+import DocumentOutline from '@pages/iou/request/step/IOURequestStepScan/documentDetection/DocumentOutline';
+import isDocumentDetectionSupported from '@pages/iou/request/step/IOURequestStepScan/documentDetection/isDocumentDetectionSupported';
+import ReceiptEnhancementToast from '@pages/iou/request/step/IOURequestStepScan/documentDetection/ReceiptEnhancementToast';
 import useCameraInitTelemetry from '@pages/iou/request/step/IOURequestStepScan/hooks/useCameraInitTelemetry';
 import usePhotoUpgrade from '@pages/iou/request/step/IOURequestStepScan/hooks/usePhotoUpgrade';
 import isCameraClosedError from '@pages/iou/request/step/IOURequestStepScan/isCameraClosedError';
+import shouldLightFlashWithTorch, {getTorchFallbackReason} from '@pages/iou/request/step/IOURequestStepScan/utils/shouldLightFlashWithTorch';
 import startReceiptPrepareSpan from '@pages/iou/request/step/IOURequestStepScan/utils/startReceiptPrepareSpan';
 
 import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
 import type {FileObject} from '@src/types/utils/Attachment';
 
-import {useNavigation} from '@react-navigation/native';
-import React, {useRef} from 'react';
+import {useFocusEffect, useNavigation} from '@react-navigation/native';
+import React, {useEffect, useRef, useState} from 'react';
 import {Alert, View} from 'react-native';
 import {RESULTS} from 'react-native-permissions';
 import {useAnimatedStyle, useSharedValue, withSequence, withTiming} from 'react-native-reanimated';
@@ -54,6 +64,7 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
     const {isMultiScanEnabled, canUseMultiScan} = useMultiScanState();
     const {toggleMultiScan} = useMultiScanActions();
     const navigation = useNavigation();
+    const {isBetaEnabled} = usePermissions();
 
     // Ref for double-tap protection (doesn't trigger re-render)
     const isCapturingPhoto = useRef(false);
@@ -85,8 +96,67 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
         cameraFocusIndicatorAnimatedStyle,
     } = useNativeCamera({onFocusStart, onFocusCleanup});
 
-    const {photoOutput, cameraAspectRatio, updatePhotoResolution} = useReceiptPhotoOutput(cameraPlatformConfig.scanQualityPrioritization, isInLandscapeMode);
-    const outputs = [photoOutput];
+    const canUseReceiptEnhancement = isDocumentDetectionSupported() && isBetaEnabled(CONST.BETAS.RECEIPT_ENHANCEMENT);
+    const [isReceiptEnhancementEnabled = false] = useOnyx(ONYXKEYS.IS_RECEIPT_ENHANCEMENT_ENABLED);
+    const [isReceiptEnhancementToastVisible, setIsReceiptEnhancementToastVisible] = useState(false);
+    const shouldDetectDocument = canUseReceiptEnhancement && isReceiptEnhancementEnabled && !isMultiScanEnabled;
+
+    const toggleReceiptEnhancement = () => {
+        setIsReceiptEnhancementEnabled(!isReceiptEnhancementEnabled);
+        setIsReceiptEnhancementToastVisible(!isReceiptEnhancementEnabled && cameraPermissionStatus === RESULTS.GRANTED);
+    };
+
+    const hideReceiptEnhancementToast = () => setIsReceiptEnhancementToastVisible(false);
+
+    useFocusEffect(() => hideReceiptEnhancementToast);
+
+    const toggleMultiScanAndHideToast = () => {
+        hideReceiptEnhancementToast();
+        toggleMultiScan();
+    };
+
+    const setIsAttachmentPickerActiveAndHideToast = (isActive: boolean) => {
+        if (isActive) {
+            hideReceiptEnhancementToast();
+        }
+        setIsAttachmentPickerActive(isActive);
+    };
+
+    const isTorchRequested = shouldLightFlashWithTorch({
+        flash,
+        hasFlash,
+        hasTorch: !!device?.hasTorch,
+        isBetaEnabled: isBetaEnabled(CONST.BETAS.SCAN_FLASH_TORCH),
+        isMultiScanEnabled,
+        canUpgradeReceiptQuality,
+    });
+    const torchRequestedAt = useRef(0);
+    useEffect(() => {
+        if (!isTorchRequested) {
+            return;
+        }
+        torchRequestedAt.current = Date.now();
+    }, [isTorchRequested]);
+
+    // CameraX turns the torch off whenever the session stops, and VisionCamera only re-applies `torchMode` when the prop
+    // changes, so a restarted session would stay dark with flash still on.
+    const relightTorchAfterRestart = () => {
+        if (!isTorchRequested) {
+            return;
+        }
+        torchRequestedAt.current = Date.now();
+        camera.current?.controller
+            ?.setTorchMode('on')
+            .then(() => {
+                torchRequestedAt.current = Date.now();
+            })
+            .catch((error: unknown) => {
+                Log.info('[Camera] could not turn the torch back on after the camera restarted', false, {error: getErrorMessage(error)});
+            });
+    };
+
+    // VisionCamera restarts the session, blanking the preview, whenever an output or the photo size changes.
+    const {photoOutput, cameraAspectRatio, updatePhotoResolution} = useReceiptPhotoOutput(cameraPlatformConfig.scanQualityPrioritization, isInLandscapeMode, canUseReceiptEnhancement);
 
     // Blink animation for shutter feedback
     const blinkOpacity = useSharedValue(0);
@@ -126,11 +196,29 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
     };
 
     const capturePhoto = () => {
+        hideReceiptEnhancementToast();
+        const torchFallbackReason = isTorchRequested
+            ? getTorchFallbackReason({torchMode: camera.current?.controller?.torchMode, msSinceTorchRequested: Date.now() - torchRequestedAt.current})
+            : undefined;
+        const isTorchOn = isTorchRequested && !torchFallbackReason;
+        const isPhotoCapture = shouldTakePhoto({flash, hasFlash, isInLandscapeMode, isTorchOn});
+        const captureAttributes = {
+            [CONST.TELEMETRY.ATTRIBUTE_CAPTURE_METHOD]: isPhotoCapture ? CONST.TELEMETRY.CAPTURE_METHOD.PHOTO : CONST.TELEMETRY.CAPTURE_METHOD.SNAPSHOT,
+            [CONST.TELEMETRY.ATTRIBUTE_FLASH_USED]: flash && hasFlash,
+        };
+
         if (!isMultiScanEnabled) {
+            const msSinceNativeAppStart = getMsSinceNativeAppStart();
+            const msSinceJsStartup = getMsSinceJsStartup();
             startSpan(CONST.TELEMETRY.SPAN_SHUTTER_TO_CONFIRMATION, {
                 name: CONST.TELEMETRY.SPAN_SHUTTER_TO_CONFIRMATION,
                 op: CONST.TELEMETRY.SPAN_SHUTTER_TO_CONFIRMATION,
-                attributes: {[CONST.TELEMETRY.ATTRIBUTE_PLATFORM]: CONST.TELEMETRY.SPAN_PLATFORM.NATIVE},
+                attributes: {
+                    [CONST.TELEMETRY.ATTRIBUTE_PLATFORM]: CONST.TELEMETRY.SPAN_PLATFORM.NATIVE,
+                    ...captureAttributes,
+                    ...(msSinceNativeAppStart !== undefined && {[CONST.TELEMETRY.ATTRIBUTE_DURATION_SINCE_NATIVE_APP_STARTUP_MS]: msSinceNativeAppStart}),
+                    ...(msSinceJsStartup !== undefined && {[CONST.TELEMETRY.ATTRIBUTE_DURATION_SINCE_JS_STARTUP_MS]: msSinceJsStartup}),
+                },
             });
         }
 
@@ -155,7 +243,9 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
             return;
         }
 
-        const isPhotoCapture = shouldTakePhoto({flash, hasFlash, isInLandscapeMode});
+        if (torchFallbackReason) {
+            Log.info('[Camera] the torch is not lighting the receipt yet, so the flash photo is taken', false, {reason: torchFallbackReason});
+        }
 
         startSpan(CONST.TELEMETRY.SPAN_RECEIPT_CAPTURE, {
             name: CONST.TELEMETRY.SPAN_RECEIPT_CAPTURE,
@@ -163,8 +253,7 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
             parentSpan: getSpan(CONST.TELEMETRY.SPAN_SHUTTER_TO_CONFIRMATION),
             attributes: {
                 [CONST.TELEMETRY.ATTRIBUTE_PLATFORM]: CONST.TELEMETRY.SPAN_PLATFORM.NATIVE,
-                [CONST.TELEMETRY.ATTRIBUTE_CAPTURE_METHOD]: isPhotoCapture ? CONST.TELEMETRY.CAPTURE_METHOD.PHOTO : CONST.TELEMETRY.CAPTURE_METHOD.SNAPSHOT,
-                [CONST.TELEMETRY.ATTRIBUTE_FLASH_USED]: flash && hasFlash,
+                ...captureAttributes,
             },
         });
 
@@ -178,11 +267,13 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
         const shouldUpgradeToPhoto = canUpgradeReceiptQuality && !isMultiScanEnabled && !isPhotoCapture;
 
         // The snapshot goes first so its request reaches the native queue ahead of the still.
-        captureReceipt(camera.current, photoOutput, {flash, hasFlash, isPlatformMuted, isInLandscapeMode, path: getReceiptsUploadFolderPath(), onWillCapturePhoto: showBlink})
+        captureReceipt(camera.current, photoOutput, {flash, hasFlash, isPlatformMuted, isInLandscapeMode, isTorchOn, path: getReceiptsUploadFolderPath(), onWillCapturePhoto: showBlink})
             .then((photo: CapturedPhoto) => {
                 endSpanWithAttributes(CONST.TELEMETRY.SPAN_RECEIPT_CAPTURE, {
                     [CONST.TELEMETRY.ATTRIBUTE_PHOTO_WIDTH]: photo.width,
                     [CONST.TELEMETRY.ATTRIBUTE_PHOTO_HEIGHT]: photo.height,
+                    [CONST.TELEMETRY.ATTRIBUTE_CAPTURE_DURATION_MS]: photo.captureDurationMs,
+                    [CONST.TELEMETRY.ATTRIBUTE_SAVE_DURATION_MS]: photo.saveDurationMs,
                 });
                 if (!isMultiScanEnabled) {
                     startReceiptPrepareSpan(CONST.TELEMETRY.SPAN_PLATFORM.NATIVE);
@@ -236,87 +327,116 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
         return null;
     }
 
-    return (
-        <View
-            style={styles.flex1}
-            onLayout={onLayout}
-        >
-            <View style={[styles.flex1, isInLandscapeMode && styles.flexRow]}>
-                <View style={[styles.flex1]}>
-                    {cameraPermissionStatus !== RESULTS.GRANTED && (
-                        <CameraPermissionPrompt
-                            isInLandscapeMode={isInLandscapeMode}
-                            onPress={capturePhoto}
-                        />
-                    )}
-                    {cameraPermissionStatus === RESULTS.GRANTED && device == null && (
-                        <View style={[styles.cameraView]}>
-                            <ActivityIndicator
-                                size={CONST.ACTIVITY_INDICATOR_SIZE.LARGE}
-                                style={[styles.flex1]}
-                                color={theme.textSupporting}
+    const renderCamera = (detection: DocumentEdgeDetection | null) => {
+        const outputs = detection ? [photoOutput, detection.frameOutput] : [photoOutput];
+        return (
+            <View
+                style={styles.flex1}
+                onLayout={onLayout}
+            >
+                <View style={[styles.flex1, isInLandscapeMode && styles.flexRow]}>
+                    <View style={[styles.flex1]}>
+                        {cameraPermissionStatus !== RESULTS.GRANTED && (
+                            <CameraPermissionPrompt
+                                isInLandscapeMode={isInLandscapeMode}
+                                onPress={capturePhoto}
                             />
-                        </View>
-                    )}
-                    {cameraPermissionStatus === RESULTS.GRANTED && device != null && (
-                        <CameraViewport
-                            camera={camera}
-                            device={device}
-                            outputs={outputs}
-                            cameraAspectRatio={cameraAspectRatio}
-                            isInLandscapeMode={isInLandscapeMode}
-                            tapGesture={tapGesture}
-                            cameraFocusIndicatorAnimatedStyle={cameraFocusIndicatorAnimatedStyle}
-                            blinkStyle={blinkStyle}
-                            isAttachmentPickerActive={isAttachmentPickerActive}
-                            didCapturePhoto={didCapturePhoto}
-                            hasPendingPhotoCapture={hasPendingPhotoCapture}
-                            onConfigured={finishCameraSetup}
-                            onSessionConfigSelected={handleSessionConfigSelected}
-                            shouldShowFlashButton={canUseMultiScan}
-                            cameraPermissionStatus={cameraPermissionStatus}
-                            flash={flash}
-                            hasFlash={hasFlash}
-                            setFlash={setFlash}
+                        )}
+                        {cameraPermissionStatus === RESULTS.GRANTED && device == null && (
+                            <View style={[styles.cameraView]}>
+                                <ActivityIndicator
+                                    size={CONST.ACTIVITY_INDICATOR_SIZE.LARGE}
+                                    style={[styles.flex1]}
+                                    color={theme.textSupporting}
+                                />
+                            </View>
+                        )}
+                        {cameraPermissionStatus === RESULTS.GRANTED && device != null && (
+                            <CameraViewport
+                                camera={camera}
+                                device={device}
+                                outputs={outputs}
+                                cameraAspectRatio={cameraAspectRatio}
+                                isInLandscapeMode={isInLandscapeMode}
+                                tapGesture={tapGesture}
+                                cameraFocusIndicatorAnimatedStyle={cameraFocusIndicatorAnimatedStyle}
+                                blinkStyle={blinkStyle}
+                                isAttachmentPickerActive={isAttachmentPickerActive}
+                                didCapturePhoto={didCapturePhoto}
+                                hasPendingPhotoCapture={hasPendingPhotoCapture}
+                                onConfigured={finishCameraSetup}
+                                onStarted={relightTorchAfterRestart}
+                                onSessionConfigSelected={handleSessionConfigSelected}
+                                // With receipt enhancement, the controls bar shows flash next to the shutter, so the viewport doesn't show it too.
+                                shouldShowFlashButton={canUseMultiScan && !canUseReceiptEnhancement}
+                                cameraPermissionStatus={cameraPermissionStatus}
+                                flash={flash}
+                                hasFlash={hasFlash}
+                                setFlash={setFlash}
+                                overlay={
+                                    detection && shouldDetectDocument && !didCapturePhoto ? (
+                                        <>
+                                            <DocumentOutline
+                                                edge={detection.edge}
+                                                isHidden={detection.isMoving}
+                                            />
+                                            {isReceiptEnhancementToastVisible && <ReceiptEnhancementToast onHide={hideReceiptEnhancementToast} />}
+                                        </>
+                                    ) : null
+                                }
+                                isTorchOn={isTorchRequested}
+                            />
+                        )}
+                    </View>
+
+                    <ScannerControlsBar
+                        isInLandscapeMode={isInLandscapeMode}
+                        isMultiScanEnabled={isMultiScanEnabled}
+                        canUseMultiScan={canUseMultiScan}
+                        shouldAcceptMultipleFiles={shouldAcceptMultipleFiles}
+                        cameraPermissionStatus={cameraPermissionStatus}
+                        flash={flash}
+                        hasFlash={hasFlash}
+                        setFlash={setFlash}
+                        setIsAttachmentPickerActive={setIsAttachmentPickerActiveAndHideToast}
+                        onAttachmentPickerStatusChange={onAttachmentPickerStatusChange}
+                        onPicked={onPicked}
+                        capturePhoto={capturePhoto}
+                        toggleMultiScan={toggleMultiScanAndHideToast}
+                        isReceiptEnhancementEnabled={isReceiptEnhancementEnabled}
+                        toggleReceiptEnhancement={canUseReceiptEnhancement ? toggleReceiptEnhancement : undefined}
+                    />
+
+                    {canUseMultiScan && !!onMultiScanSubmit && isInLandscapeMode && (
+                        <ReceiptPreviews
+                            isMultiScanEnabled={isMultiScanEnabled}
+                            submit={onMultiScanSubmit}
+                            isCapturingPhoto={didCapturePhoto}
+                            isInLandscapeMode
                         />
                     )}
                 </View>
 
-                <ScannerControlsBar
-                    isInLandscapeMode={isInLandscapeMode}
-                    isMultiScanEnabled={isMultiScanEnabled}
-                    canUseMultiScan={canUseMultiScan}
-                    shouldAcceptMultipleFiles={shouldAcceptMultipleFiles}
-                    cameraPermissionStatus={cameraPermissionStatus}
-                    flash={flash}
-                    hasFlash={hasFlash}
-                    setFlash={setFlash}
-                    setIsAttachmentPickerActive={setIsAttachmentPickerActive}
-                    onAttachmentPickerStatusChange={onAttachmentPickerStatusChange}
-                    onPicked={onPicked}
-                    capturePhoto={capturePhoto}
-                    toggleMultiScan={toggleMultiScan}
-                />
-
-                {canUseMultiScan && !!onMultiScanSubmit && isInLandscapeMode && (
+                {canUseMultiScan && !!onMultiScanSubmit && !isInLandscapeMode && (
                     <ReceiptPreviews
                         isMultiScanEnabled={isMultiScanEnabled}
                         submit={onMultiScanSubmit}
                         isCapturingPhoto={didCapturePhoto}
-                        isInLandscapeMode
                     />
                 )}
             </View>
+        );
+    };
 
-            {canUseMultiScan && !!onMultiScanSubmit && !isInLandscapeMode && (
-                <ReceiptPreviews
-                    isMultiScanEnabled={isMultiScanEnabled}
-                    submit={onMultiScanSubmit}
-                    isCapturingPhoto={didCapturePhoto}
-                />
-            )}
-            <MultiScanEducationalModal />
-        </View>
+    return canUseReceiptEnhancement ? (
+        <DocumentDetection
+            cameraRef={camera}
+            isEnabled={shouldDetectDocument}
+        >
+            {renderCamera}
+        </DocumentDetection>
+    ) : (
+        renderCamera(null)
     );
 }
 

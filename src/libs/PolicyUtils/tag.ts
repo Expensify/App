@@ -2,7 +2,7 @@
  * Helpers for a policy's tags: tag-list lookup, parent-tag matching for dependent tags, tag names, and GL codes.
  * Extracted from PolicyUtils/index.ts to keep that file smaller.
  */
-import {getTagArrayFromName} from '@libs/TransactionUtils';
+import getTagArrayFromName from '@libs/TransactionUtils/getTagArrayFromName';
 
 import CONST from '@src/CONST';
 import type {Policy, PolicyTagLists, PolicyTags} from '@src/types/onyx';
@@ -30,6 +30,15 @@ function getTagListName(policyTagList: OnyxEntry<PolicyTagLists>, orderWeight: n
     }
 
     return Object.values(policyTagList).find((tag) => tag.orderWeight === orderWeight)?.name ?? '';
+}
+
+/**
+ * Gets the Onyx key and value of the tag list with the given orderWeight.
+ * Tag list names can repeat (e.g. "Sub-projects" stored under both "Sub-projects" and "Sub-projects_2"),
+ * so a tag list must be read and written by its key, never by its name.
+ */
+function getTagListEntryByOrderWeight(policyTagList: OnyxEntry<PolicyTagLists>, orderWeight: number): [string, ValueOf<PolicyTagLists>] | undefined {
+    return Object.entries(policyTagList ?? {}).find(([, tagList]) => tagList?.orderWeight === orderWeight);
 }
 
 /**
@@ -90,7 +99,11 @@ function matchesParentTagPath(policyTag: ValueOf<PolicyTags>, parentTagPath: str
  * Dependent tag lists can hold same-named child tags under different parents (stored under unique
  * record keys), so a tag only matches by name when its parent filter also matches the parent tag path.
  */
-function findPolicyTagAtLevel(levelTags: PolicyTags, tagName: string, parentTagPath: string): ValueOf<PolicyTags> | undefined {
+function findPolicyTagAtLevel(levelTags: PolicyTags | null | undefined, tagName: string, parentTagPath: string): ValueOf<PolicyTags> | undefined {
+    if (!levelTags) {
+        return undefined;
+    }
+
     const matchesTagAtLevel = (levelTag: ValueOf<PolicyTags> | undefined): levelTag is ValueOf<PolicyTags> => {
         if (!levelTag || levelTag.name !== tagName) {
             return false;
@@ -177,11 +190,8 @@ function getTagListByOrderWeight(policyTagList: OnyxEntry<PolicyTagLists>, order
         tags: {},
         orderWeight: 0,
     };
-    if (isEmptyObject(policyTagList)) {
-        return tagListEmpty;
-    }
 
-    return Object.values(policyTagList).find((tag) => tag.orderWeight === orderWeight) ?? tagListEmpty;
+    return getTagListEntryByOrderWeight(policyTagList, orderWeight)?.[1] ?? tagListEmpty;
 }
 
 function getTagNamesFromTagsLists(policyTagLists: PolicyTagLists): string[] {
@@ -364,6 +374,7 @@ function getTagListLabel(tagListName: string | undefined, fallbackLabel: string)
 export {
     getSortedTagKeys,
     getTagListName,
+    getTagListEntryByOrderWeight,
     getTagLists,
     hasTags,
     matchesParentTagsFilter,

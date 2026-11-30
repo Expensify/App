@@ -70,6 +70,8 @@ jest.mock('@components/ProductTrainingContext', () => ({
 
 jest.mock('@src/hooks/useResponsiveLayout');
 
+jest.mock('@libs/getIsNarrowLayout', () => jest.fn(() => false));
+
 jest.mock('@libs/Navigation/navigationRef', () => ({
     __esModule: true,
     default: {
@@ -97,14 +99,18 @@ jest.mock('@libs/Navigation/Navigation', () => {
         getActiveRouteWithoutParams: jest.fn(() => ''),
         isNavigationReady: jest.fn(() => Promise.resolve()),
         goBack: jest.fn(),
-        dismissModal: jest.fn(),
+        dismissModal: jest.fn((options?: {afterTransition?: () => void}) => {
+            options?.afterTransition?.();
+        }),
         dismissModalWithReport: jest.fn(),
         getActiveRoute: jest.fn(() => ''),
         getIsFullscreenPreInsertedUnderRHP: jest.fn(() => false),
         getPreMountedFullscreenRouteKey: jest.fn(() => undefined),
         getPreInsertedFullscreenRouteName: jest.fn(() => undefined),
         clearFullscreenPreInsertedFlag: jest.fn(),
-        revealRouteBeforeDismissingModal: jest.fn(),
+        revealRouteBeforeDismissingModal: jest.fn((_route: unknown, options?: {afterTransition?: () => void}) => {
+            options?.afterTransition?.();
+        }),
         isTopmostRouteModalScreen: jest.fn(() => false),
         getTopmostReportId: jest.fn(() => undefined),
         preInsertFullscreenUnderRHP: jest.fn(),
@@ -130,6 +136,12 @@ jest.mock('@react-navigation/native', () => {
         usePreventRemove: jest.fn(),
     };
 });
+
+// The page renders outside a navigator screen, so the discard guard, which reads the route, is stubbed
+jest.mock('@hooks/useDiscardChangesConfirmation', () => ({
+    __esModule: true,
+    default: () => ({suppressDiscardPrompt: jest.fn()}),
+}));
 
 const ACCOUNT_ID = 1;
 const ACCOUNT_LOGIN = 'test@user.com';

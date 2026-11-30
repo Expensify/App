@@ -11,7 +11,7 @@ import Text from '@components/Text';
 import PopoverAnchorTooltip from '@components/Tooltip/PopoverAnchorTooltip';
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
-import useKeyboardState from '@hooks/useKeyboardState';
+import useKeyboardShownRef from '@hooks/useKeyboardShownRef';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
@@ -92,7 +92,7 @@ function ConciergePromptBox({isMenuVisible, setIsMenuVisible, isCopyLoading}: Co
     const theme = useTheme();
     const {translate, getLocalDateFromDatetime, dateFnsLocale} = useLocalize();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
-    const {isKeyboardShown} = useKeyboardState();
+    const isKeyboardShownRef = useKeyboardShownRef();
     const {firstName} = useCurrentUserPersonalDetails();
     const {askConcierge, askConciergeWithAttachment, shouldShowAskConcierge, conciergeTargetReportID} = useAskConcierge({forceConcierge: true});
     const icons = useMemoizedLazyExpensifyIcons(['Plus', 'Send', 'Paperclip']);
@@ -220,7 +220,7 @@ function ConciergePromptBox({isMenuVisible, setIsMenuVisible, isCopyLoading}: Co
     };
 
     const handleKeyPress = (event: TextInputKeyPressEvent) => {
-        if (canSkipTriggerHotkeys(shouldUseNarrowLayout, isKeyboardShown)) {
+        if (canSkipTriggerHotkeys(shouldUseNarrowLayout, isKeyboardShownRef.current)) {
             return;
         }
 
@@ -303,7 +303,7 @@ function ConciergePromptBox({isMenuVisible, setIsMenuVisible, isCopyLoading}: Co
                                                         ref={actionButtonRef}
                                                         accessibilityLabel={translate('accessibilityHints.openActionsMenu')}
                                                         role={CONST.ROLE.BUTTON}
-                                                        sentryLabel="ConciergePromptBox-AddAttachment"
+                                                        sentryLabel={CONST.SENTRY_LABEL.CONCIERGE_PROMPT_BOX.ADD_ATTACHMENT}
                                                         disabled={!canAddAttachment}
                                                         onPress={(e) => {
                                                             e?.preventDefault();
@@ -350,6 +350,7 @@ function ConciergePromptBox({isMenuVisible, setIsMenuVisible, isCopyLoading}: Co
                                                         {
                                                             icon: icons.Paperclip,
                                                             text: translate('reportActionCompose.addAttachment'),
+                                                            sentryLabel: CONST.SENTRY_LABEL.CONCIERGE_PROMPT_BOX.ADD_ATTACHMENT_MENU_ITEM,
                                                             shouldCallAfterModalHide: shouldUseNarrowLayout,
                                                         },
                                                     ]}
@@ -363,7 +364,12 @@ function ConciergePromptBox({isMenuVisible, setIsMenuVisible, isCopyLoading}: Co
                             <View style={styles.conciergePromptBoxButtonSpacer} />
                         </View>
                     </View>
-                    <View style={[StyleUtils.getContainerComposeStyles(), styles.pRelative]}>
+                    <View
+                        style={[StyleUtils.getContainerComposeStyles(), styles.pRelative]}
+                        // Composer can't take a sentryLabel, so the label sits on its wrapper, which Sentry and FullStory find from the input.
+                        // sentryLabelExact makes Sentry report every click inside the composer with just the label, whichever inner element was hit.
+                        dataSet={{sentryLabel: CONST.SENTRY_LABEL.CONCIERGE_PROMPT_BOX.INPUT, sentryLabelExact: true}}
+                    >
                         <Composer
                             ref={setComposerRef}
                             style={[styles.textInputCompose, styles.textInputCollapseCompose]}
@@ -442,7 +448,7 @@ function ConciergePromptBox({isMenuVisible, setIsMenuVisible, isCopyLoading}: Co
                     <View style={styles.justifyContentEnd}>
                         <SubmitDraftButton
                             accessibilityLabel={translate('common.send')}
-                            sentryLabel="ConciergePromptBox-Send"
+                            sentryLabel={CONST.SENTRY_LABEL.CONCIERGE_PROMPT_BOX.SEND}
                             isDisabled={!canSubmit}
                             icon={icons.Send}
                             label={translate('common.send')}

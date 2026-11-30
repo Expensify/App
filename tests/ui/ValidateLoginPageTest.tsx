@@ -5,6 +5,7 @@ import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import Navigation from '@libs/Navigation/Navigation';
 import createPlatformStackNavigator from '@libs/Navigation/PlatformStackNavigation/createPlatformStackNavigator';
 import type {PublicScreensParamList} from '@libs/Navigation/types';
+import {setHasRadio} from '@libs/NetworkState';
 
 import ValidateLoginPage from '@pages/ValidateLoginPage/index.web';
 
@@ -214,6 +215,23 @@ describe('ValidateLoginPage', () => {
         expect(screen.getByTestId('validate-code')).toBeOnTheScreen();
     });
 
+    it('Should mask the magic code in Fullstory when a signed-in session opens /v/ to view it', async () => {
+        // Given a signed-in browser opening a magic link, which shows the code instead of signing in
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.SESSION, {
+                authToken: 'abcd',
+                autoAuthState: CONST.AUTO_AUTH_STATE.NOT_STARTED,
+            });
+        });
+
+        // When the validate code modal renders the code
+        renderPage({accountID: '1', validateCode: '123456'});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the code is masked, since anyone watching the session replay could otherwise use it to sign in
+        expect((screen.getByText('123456').props as {fsClass?: string}).fsClass).toBe(CONST.FULLSTORY.CLASS.MASK);
+    });
+
     it('Should keep the loading indicator (not blank) when JUST_SIGNED_IN but authToken has not landed yet', async () => {
         // autoAuthState arrives before authToken (separate Onyx broadcasts), so there is a tick
         // where autoAuthState === JUST_SIGNED_IN but isSignedIn is false. Without the fix every
@@ -277,6 +295,38 @@ describe('ValidateLoginPage', () => {
             expect(screen.queryByText(translateLocal('common.thisIsTakingLongerThanExpected'))).toBeNull();
         } finally {
             jest.useRealTimers();
+        }
+    });
+
+    it('Should show the offline message instead of a bare loader while an exitTo sign-in waits for the network', async () => {
+        // Given a signed-out user who is offline, so the queued sign-in request can't be sent and the
+        // exitTo navigation waits for an authToken that won't arrive until the network returns
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.SESSION, {autoAuthState: CONST.AUTO_AUTH_STATE.SIGNING_IN});
+        });
+        setHasRadio(false);
+
+        try {
+            // When they open a magic link carrying exitTo
+            renderPage({accountID: '1', validateCode: '123456', exitTo: 'concierge'});
+            await waitForBatchedUpdatesWithAct();
+
+            // Then they see why the page is stuck rather than a bare spinner
+            expect(screen.getByText(translateLocal('common.youAppearToBeOffline'))).toBeOnTheScreen();
+            expect(screen.queryByTestId('validate-login-loading')).toBeNull();
+
+            // When the network returns and the queued sign-in can be sent
+            act(() => {
+                setHasRadio(true);
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the loader is back while the sign-in completes
+            expect(screen.getByTestId('validate-login-loading')).toBeOnTheScreen();
+            expect(screen.queryByText(translateLocal('common.youAppearToBeOffline'))).toBeNull();
+        } finally {
+            // Network state is module-level, so restore it even if an assertion fails
+            setHasRadio(true);
         }
     });
 

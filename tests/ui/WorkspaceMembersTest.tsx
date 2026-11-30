@@ -13,6 +13,7 @@ import useNetwork from '@hooks/useNetwork';
 import * as useResponsiveLayoutModule from '@hooks/useResponsiveLayout';
 import type ResponsiveLayoutResult from '@hooks/useResponsiveLayout/types';
 
+import * as Member from '@libs/actions/Policy/Member';
 import Navigation from '@libs/Navigation/Navigation';
 import createPlatformStackNavigator from '@libs/Navigation/PlatformStackNavigation/createPlatformStackNavigator';
 
@@ -187,6 +188,100 @@ describe('WorkspaceMembers', () => {
         jest.clearAllMocks();
     });
 
+    describe('Edit category visibility option', () => {
+        const EDIT_CATEGORY_VISIBILITY = 'workspace.people.editCategoryVisibility';
+
+        const openActionsForMember = async () => {
+            const {unmount} = renderPage(SCREENS.WORKSPACE.MEMBERS, {policyID: policy.id});
+            await waitForBatchedUpdatesWithAct();
+            await waitFor(() => {
+                expect(screen.getByText(USER_OPTION)).toBeOnTheScreen();
+            });
+            selectCheckboxByMemberName('Member');
+            await openBulkActions();
+            return unmount;
+        };
+
+        it('is offered to an admin of a Control workspace with categories', async () => {
+            // Given a Control workspace with categories, where the current user is an admin
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {areCategoriesEnabled: true});
+            });
+
+            // When a member is selected and the bulk actions are opened
+            const unmount = await openActionsForMember();
+
+            // Then the admin can set the selected members' category visibility in one go
+            expect(screen.getByText(TestHelper.translateLocal(EDIT_CATEGORY_VISIBILITY))).toBeOnTheScreen();
+
+            unmount();
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        it('is not offered when the workspace has categories turned off', async () => {
+            // Given a Control workspace without categories
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {areCategoriesEnabled: false});
+            });
+
+            // When a member is selected and the bulk actions are opened
+            const unmount = await openActionsForMember();
+
+            // Then there's no category visibility to edit
+            expect(screen.queryByText(TestHelper.translateLocal(EDIT_CATEGORY_VISIBILITY))).not.toBeOnTheScreen();
+
+            unmount();
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        it('shows a failed category visibility change on the member’s row, and dismissing it keeps the member', async () => {
+            // Given a bulk category visibility change the server rejected for a member, since this list is where the admin returns to
+            const errorMessage = 'Category visibility could not be saved';
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {
+                    employeeList: {[userEmail]: {errorFields: {categoryVisibility: {categoryVisibilityError: errorMessage}}}},
+                });
+            });
+
+            // When the members list renders
+            const {unmount} = renderPage(SCREENS.WORKSPACE.MEMBERS, {policyID: policy.id});
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the error shows on the member's row
+            expect(await screen.findByText(errorMessage)).toBeOnTheScreen();
+
+            // When the admin dismisses it
+            const memberRow = screen.getByLabelText(new RegExp(`^Member User, ${userEmail}`));
+            const dismissButton = within(memberRow).getByLabelText(TestHelper.translateLocal('common.dismiss'));
+            fireEvent.press(dismissButton);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then only the error is cleared, and the member stays on the workspace
+            const updatedPolicy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`);
+            expect(updatedPolicy?.employeeList?.[userEmail]?.errorFields?.categoryVisibility).toBeUndefined();
+            expect(updatedPolicy?.employeeList?.[userEmail]?.email).toBe(userEmail);
+
+            unmount();
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        it('is not offered to a People Admin', async () => {
+            // Given a Control workspace with categories, where the current user is a People Admin rather than a workspace admin
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {areCategoriesEnabled: true, role: CONST.POLICY.ROLE.PEOPLE_ADMIN});
+            });
+
+            // When a member is selected and the bulk actions are opened
+            const unmount = await openActionsForMember();
+
+            // Then the option isn't offered, since a People Admin can't change categories
+            expect(screen.queryByText(TestHelper.translateLocal(EDIT_CATEGORY_VISIBILITY))).not.toBeOnTheScreen();
+
+            unmount();
+            await waitForBatchedUpdatesWithAct();
+        });
+    });
+
     describe('Changing roles options', () => {
         it('should offer one Change role action instead of one action per role', async () => {
             // Given the members page with an admin selected
@@ -264,6 +359,53 @@ describe('WorkspaceMembers', () => {
             expect(screen.getByText(roleName(CONST.POLICY.ROLE.PEOPLE_ADMIN))).toBeOnTheScreen();
             expect(screen.getByText(roleName(CONST.POLICY.ROLE.PAYMENTS_ADMIN))).toBeOnTheScreen();
             expect(screen.getByText(memberRoleName())).toBeOnTheScreen();
+
+            unmount();
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        it('should group the roles into admin and other roles and badge the new ones', async () => {
+            // Given an admin selected for a role change on a Control workspace
+            await selectForRoleChange([adminEmail]);
+
+            // When the role screen opens
+            const {unmount} = renderRolePage(policy.id);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then both group labels are shown, so admin roles read apart from the rest
+            await waitFor(() => {
+                expect(screen.getByText(TestHelper.translateLocal('workspace.common.adminRoles'))).toBeOnTheScreen();
+            });
+            expect(screen.getByText(TestHelper.translateLocal('workspace.common.otherRoles'))).toBeOnTheScreen();
+
+            // And both newly promoted roles are badged while admins learn about them
+            expect(screen.getByText(roleName(CONST.POLICY.ROLE.APPROVE_ONLY))).toBeOnTheScreen();
+            expect(screen.getByText(roleName(CONST.POLICY.ROLE.GUEST))).toBeOnTheScreen();
+            expect(screen.getAllByText(TestHelper.translateLocal('common.new'))).toHaveLength(2);
+
+            unmount();
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        it('should hide the admin roles label when no admin role can be assigned', async () => {
+            // Given a People Admin, who may assign no admin role
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {
+                    role: CONST.POLICY.ROLE.PEOPLE_ADMIN,
+                    employeeList: {[selfEmail]: {email: selfEmail, role: CONST.POLICY.ROLE.PEOPLE_ADMIN}},
+                });
+            });
+            await selectForRoleChange([userEmail]);
+
+            // When the role screen opens
+            const {unmount} = renderRolePage(policy.id);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then only the other roles group is labelled, so an empty admin group leaves no stray heading
+            await waitFor(() => {
+                expect(screen.getByText(TestHelper.translateLocal('workspace.common.otherRoles'))).toBeOnTheScreen();
+            });
+            expect(screen.queryByText(TestHelper.translateLocal('workspace.common.adminRoles'))).not.toBeOnTheScreen();
 
             unmount();
             await waitForBatchedUpdatesWithAct();
@@ -388,7 +530,7 @@ describe('WorkspaceMembers', () => {
                 const connection = Onyx.connect({
                     key: ONYXKEYS.RAM_ONLY_WORKSPACE_MEMBERS_SELECTED_FOR_ROLE_CHANGE,
                     callback: (value) => {
-                        Onyx.disconnect(connection);
+                        connection.unsubscribe();
                         resolve(value);
                     },
                 });
@@ -613,8 +755,26 @@ describe('WorkspaceMembers', () => {
         });
     });
 
-    describe('Role display on Submit workspaces', () => {
-        it('should show the workspace owner as Editor instead of Owner', async () => {
+    describe('Owner role display', () => {
+        const getOwnerRowLabel = () => new RegExp(`^Owner User, ${TestHelper.translateLocal('common.owner')}, ${ownerEmail}`);
+
+        it('should show the owner as Workspace admin with an Owner badge on Control workspaces', async () => {
+            // Given a Control workspace, whose owner is a workspace admin in employeeList
+            const {unmount} = renderPage(SCREENS.WORKSPACE.MEMBERS, {policyID: policy.id});
+            await waitForBatchedUpdatesWithAct();
+
+            // When the members list renders the owner row
+            const ownerRow = await screen.findByLabelText(getOwnerRowLabel());
+
+            // Then the Role column matches the member details page, and ownership is a badge next to the name
+            const adminLabel = TestHelper.translateLocal('workspace.common.roleName', CONST.POLICY.ROLE.ADMIN);
+            expect(within(ownerRow).getByText(adminLabel)).toBeOnTheScreen();
+            expect(within(ownerRow).getByText(TestHelper.translateLocal('common.owner'))).toBeOnTheScreen();
+
+            unmount();
+        });
+
+        it('should show the workspace owner as Editor with an Owner badge on Submit workspaces', async () => {
             // Given a Submit workspace, where every member (including the owner) uses the flat Editor role
             await act(async () => {
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {type: CONST.POLICY.TYPE.SUBMIT});
@@ -624,20 +784,44 @@ describe('WorkspaceMembers', () => {
             await waitForBatchedUpdatesWithAct();
 
             // When the members list renders the owner row
-            const ownerRow = await screen.findByLabelText(new RegExp(`^Owner User, ${ownerEmail}`));
+            const ownerRow = await screen.findByLabelText(getOwnerRowLabel());
 
-            // Then the owner's role is displayed as Editor, not Owner
+            // Then the owner's role stays Editor, and ownership is still a badge next to the name
             const editorLabel = TestHelper.translateLocal('workspace.common.roleName', CONST.POLICY.ROLE.EDITOR);
-            const ownerLabel = TestHelper.translateLocal('workspace.common.roleName', CONST.POLICY.ROLE.OWNER);
             expect(within(ownerRow).getByText(editorLabel)).toBeOnTheScreen();
-            expect(within(ownerRow).queryByText(ownerLabel)).not.toBeOnTheScreen();
+            expect(within(ownerRow).getByText(TestHelper.translateLocal('common.owner'))).toBeOnTheScreen();
+
+            unmount();
+        });
+
+        it('should put the real role in the narrow subtitle and keep the Owner badge next to the name', async () => {
+            // Given a Control workspace on a narrow layout, where the Role column is hidden and the subtitle carries it
+            jest.spyOn(useResponsiveLayoutModule, 'default').mockReturnValue(
+                createMock<ResponsiveLayoutResult>({
+                    isSmallScreenWidth: true,
+                    shouldUseNarrowLayout: true,
+                    isMediumScreenWidth: false,
+                }),
+            );
+
+            const {unmount} = renderPage(SCREENS.WORKSPACE.MEMBERS, {policyID: policy.id});
+            await waitForBatchedUpdatesWithAct();
+
+            // When the members list renders the owner row
+            const ownerRow = await screen.findByLabelText(getOwnerRowLabel());
+            const adminLabel = TestHelper.translateLocal('workspace.common.roleName', CONST.POLICY.ROLE.ADMIN);
+
+            // Then the subtitle shows the real role with the email, and the badge still sits next to the name
+            expect(within(ownerRow).getByText(`${adminLabel} • ${ownerEmail}`)).toBeOnTheScreen();
+            expect(within(ownerRow).getByText(TestHelper.translateLocal('common.owner'))).toBeOnTheScreen();
 
             unmount();
         });
     });
 
     describe('Approver column', () => {
-        const approverHeaderLabel = () => TestHelper.translateLocal('workflowsPage.approver');
+        // The heading opens the column menu, which is named after the column.
+        const approverHeaderLabel = () => TestHelper.translateLocal('search.columnMenu.openMenu', {columnName: TestHelper.translateLocal('workflowsPage.approver')});
 
         it("shows each member's first approver, including the admin who approves themselves", async () => {
             // Given a policy with approvals on and every member (including the admin) submitting to the admin:
@@ -660,7 +844,9 @@ describe('WorkspaceMembers', () => {
 
             expect(screen.getByLabelText(approverHeaderLabel())).toBeOnTheScreen();
 
-            const ownerRow = await screen.findByLabelText(new RegExp(`^Owner User, ${ownerEmail}, ${TestHelper.translateLocal('common.approver')}: Admin User`));
+            const ownerRow = await screen.findByLabelText(
+                new RegExp(`^Owner User, ${TestHelper.translateLocal('common.owner')}, ${ownerEmail}, ${TestHelper.translateLocal('common.approver')}: Admin User`),
+            );
             expect(ownerRow).toBeOnTheScreen();
 
             const adminRow = screen.getByLabelText(new RegExp(`^Admin User, ${adminEmail}, ${TestHelper.translateLocal('common.approver')}: Admin User`));
@@ -689,7 +875,9 @@ describe('WorkspaceMembers', () => {
             const {unmount} = renderPage(SCREENS.WORKSPACE.MEMBERS, {policyID: policy.id});
             await waitForBatchedUpdatesWithAct();
 
-            const ownerRow = await screen.findByLabelText(new RegExp(`^Owner User, ${ownerEmail}, ${TestHelper.translateLocal('common.approver')}: Admin User`));
+            const ownerRow = await screen.findByLabelText(
+                new RegExp(`^Owner User, ${TestHelper.translateLocal('common.owner')}, ${ownerEmail}, ${TestHelper.translateLocal('common.approver')}: Admin User`),
+            );
 
             // Only the approver is mid-change, so the dim belongs to that cell. Dimming the row instead would read
             // as the whole member being mid-change, and it would come and go with the column's own layout rules.
@@ -791,7 +979,7 @@ describe('WorkspaceMembers', () => {
             expect(await screen.findByLabelText(new RegExp(`^Auditor User, ${auditorEmail}, ${approverLabel}: Admin User`))).toBeOnTheScreen();
 
             // The owner falls back to the default approver rather than keeping the auditor the downgrade dropped.
-            expect(screen.getByLabelText(new RegExp(`^Owner User, ${ownerEmail}, ${approverLabel}: Admin User`))).toBeOnTheScreen();
+            expect(screen.getByLabelText(new RegExp(`^Owner User, ${TestHelper.translateLocal('common.owner')}, ${ownerEmail}, ${approverLabel}: Admin User`))).toBeOnTheScreen();
 
             unmount();
         });
@@ -822,7 +1010,7 @@ describe('WorkspaceMembers', () => {
             expect(screen.getByLabelText(new RegExp(`^Admin User, ${adminEmail}, ${approverLabel}: Owner User`))).toBeOnTheScreen();
 
             // The owner is the default approver, so they approve their own expenses and show as their own approver.
-            expect(screen.getByLabelText(new RegExp(`^Owner User, ${ownerEmail}, ${approverLabel}: Owner User`))).toBeOnTheScreen();
+            expect(screen.getByLabelText(new RegExp(`^Owner User, ${TestHelper.translateLocal('common.owner')}, ${ownerEmail}, ${approverLabel}: Owner User`))).toBeOnTheScreen();
 
             unmount();
         });
@@ -1079,6 +1267,38 @@ describe('WorkspaceMembers', () => {
             });
 
             unmount();
+        });
+    });
+
+    describe('Spreadsheet download', () => {
+        it('should download the approvers of each member with multiple approvers', async () => {
+            // Given multiple approvers, where the members spreadsheet lists every approver of each member's workflow
+            await act(async () => {
+                await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.MULTIPLE_APPROVERS]);
+            });
+            const downloadMembersCSVSpy = jest.spyOn(Member, 'downloadMembersCSV').mockImplementation(() => {});
+
+            const {unmount} = renderPage(SCREENS.WORKSPACE.MEMBERS, {policyID: policy.id});
+            await waitForBatchedUpdatesWithAct();
+            await waitFor(() => {
+                expect(screen.getByText(USER_OPTION)).toBeOnTheScreen();
+            });
+
+            // When the admin downloads the CSV from the page's More menu
+            fireEvent.press(screen.getByText(TestHelper.translateLocal('common.more')));
+            await waitForBatchedUpdatesWithAct();
+            const downloadMenuItem = screen.getByText(TestHelper.translateLocal('spreadsheet.downloadCSV'));
+            fireEvent.press(downloadMenuItem, {nativeEvent: {}, type: 'press', target: downloadMenuItem, currentTarget: downloadMenuItem});
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the download asks for the approvers too
+            await waitFor(() => {
+                expect(downloadMembersCSVSpy).toHaveBeenCalledWith(policy.id, true, expect.any(Function), expect.any(Function));
+            });
+
+            downloadMembersCSVSpy.mockRestore();
+            unmount();
+            await waitForBatchedUpdatesWithAct();
         });
     });
 });

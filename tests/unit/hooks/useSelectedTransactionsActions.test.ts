@@ -136,11 +136,12 @@ jest.mock('@hooks/useReportIsArchived', () => ({
     default: () => mockIsReportArchived,
 }));
 
+const mockDisabledBetas: string[] = [];
 jest.mock('@hooks/usePermissions', () => ({
     __esModule: true,
     default: () => ({
-        isBetaEnabled: () => true,
-        isBetaEnabledOrUnknown: () => true,
+        isBetaEnabled: (beta: string) => !mockDisabledBetas.includes(beta),
+        isBetaEnabledOrUnknown: (beta: string) => !mockDisabledBetas.includes(beta),
     }),
 }));
 
@@ -197,6 +198,7 @@ describe('useSelectedTransactionsActions', () => {
         jest.clearAllMocks();
         await Onyx.clear();
         mockSelectedTransactionIDs.length = 0;
+        mockDisabledBetas.length = 0;
         for (const key of Object.keys(mockSelectedTransactions)) {
             delete mockSelectedTransactions[key];
         }
@@ -295,6 +297,46 @@ describe('useSelectedTransactionsActions', () => {
         editOption?.onSelected?.();
 
         expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.SEARCH_EDIT_MULTIPLE_TRANSACTIONS_RHP);
+    });
+
+    it('should not check whether the selected expenses can be edited together when the bulk edit beta is disabled', async () => {
+        // Given two selected expenses for a user without the bulk edit beta, who can never see the Edit multiple option
+        const transactionID1 = '123';
+        const transactionID2 = '456';
+        const report = createRandomReport(1, undefined);
+        const reportActions: ReportAction[] = [];
+        const transaction1 = createRandomTransaction(1);
+        transaction1.transactionID = transactionID1;
+        const transaction2 = createRandomTransaction(2);
+        transaction2.transactionID = transactionID2;
+
+        mockSelectedTransactionIDs.push(transactionID1, transactionID2);
+        mockDisabledBetas.push(CONST.BETAS.BULK_EDIT);
+
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID1}`, transaction1);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID2}`, transaction2);
+        });
+
+        const canEditMultipleTransactionsSpy = jest.spyOn(require('@libs/ReportUtils'), 'canEditMultipleTransactions');
+
+        // When the actions for the selection are built
+        const {result} = renderHookWithProvider(() =>
+            useSelectedTransactionsActions({
+                report,
+                reportActions,
+                allTransactionsLength: 2,
+                beginExportWithTemplate: mockBeginExportWithTemplate,
+            }),
+        );
+
+        await waitFor(() => {
+            expect(result.current.options.length).toBeGreaterThan(0);
+        });
+
+        // Then the per expense edit checks are skipped, because their result could not change which options are shown
+        expect(canEditMultipleTransactionsSpy).not.toHaveBeenCalled();
+        expect(result.current.options.find((option) => option.value === CONST.SEARCH.BULK_ACTION_TYPES.EDIT)).toBeUndefined();
     });
 
     it('should handle basic export when online', async () => {
@@ -1030,7 +1072,17 @@ describe('useSelectedTransactionsActions', () => {
 
         mergeOption?.onSelected?.();
 
-        expect(setupMergeTransactionDataAndNavigate).toHaveBeenCalledWith(transaction.transactionID, [transaction], mockLocalCompare, mockGetCurrencyDecimals, [], false, false, undefined);
+        expect(setupMergeTransactionDataAndNavigate).toHaveBeenCalledWith(
+            transaction.transactionID,
+            [transaction],
+            mockLocalCompare,
+            mockTranslate,
+            mockGetCurrencyDecimals,
+            [],
+            false,
+            false,
+            undefined,
+        );
     });
 
     it('should resolve IOU actions from the Onyx collection when the paginated report actions miss them', async () => {
@@ -1094,6 +1146,7 @@ describe('useSelectedTransactionsActions', () => {
             undefined,
             CURRENT_USER_ACCOUNT_ID,
             expect.anything(),
+            undefined,
         );
     });
 
@@ -1246,5 +1299,70 @@ describe('useSelectedTransactionsActions', () => {
         expect(optionValues).not.toContain(MOVE);
         expect(optionValues).not.toContain(HOLD);
         expect(optionValues).not.toContain(CONST.REPORT.SECONDARY_ACTIONS.DELETE);
+    });
+
+    it('should give the delete check the report actions from the Onyx collection for an expense with no IOU action when the paginated page lacks them', async () => {
+        // Given a submitted expense report the current user owns, whose SUBMITTED and FORWARDED actions live only in the Onyx collection,
+        // and an expense on it with no IOU action anywhere
+        const transactionID = '123';
+        const session: Session = {accountID: CURRENT_USER_ACCOUNT_ID};
+        const report = createRandomReport(1, undefined);
+        report.type = CONST.REPORT.TYPE.EXPENSE;
+        report.ownerAccountID = CURRENT_USER_ACCOUNT_ID;
+        report.managerID = 999;
+        report.stateNum = CONST.REPORT.STATE_NUM.SUBMITTED;
+        report.statusNum = CONST.REPORT.STATUS_NUM.SUBMITTED;
+        const transaction = createRandomTransaction(1);
+        transaction.transactionID = transactionID;
+        transaction.reportID = report.reportID;
+        transaction.managedCard = false;
+        transaction.receipt = undefined;
+        const submittedAction: ReportAction = {
+            ...createRandomReportAction(2),
+            reportActionID: 'submitted',
+            reportID: report.reportID,
+            actionName: CONST.REPORT.ACTIONS.TYPE.SUBMITTED,
+            created: '2026-04-21 17:00:00',
+        };
+        const forwardedAction: ReportAction = {
+            ...createRandomReportAction(3),
+            reportActionID: 'forwarded',
+            reportID: report.reportID,
+            actionName: CONST.REPORT.ACTIONS.TYPE.FORWARDED,
+            created: '2026-04-21 17:10:00',
+        };
+
+        mockSelectedTransactionIDs.push(transactionID);
+
+        await Onyx.merge(ONYXKEYS.SESSION, session);
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`, report);
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, transaction);
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.reportID}`, {
+            [submittedAction.reportActionID]: submittedAction,
+            [forwardedAction.reportActionID]: forwardedAction,
+        });
+
+        const canDeleteMoneyRequestReportSpy = jest.spyOn(ReportUtils, 'canDeleteMoneyRequestReport').mockReturnValue(true);
+        jest.spyOn(ReportUtils, 'canUserPerformWriteAction').mockReturnValue(true);
+        jest.spyOn(ReportUtils, 'canDeleteTransaction').mockReturnValue(true);
+
+        // When the bulk actions are built from an empty page of report actions
+        const {result} = renderHookWithProvider(() =>
+            useSelectedTransactionsActions({
+                report,
+                reportActions: [],
+                allTransactionsLength: 1,
+                session,
+                beginExportWithTemplate: mockBeginExportWithTemplate,
+            }),
+        );
+
+        // Then the delete check receives the report's actions from the collection, so a forward since the last submit is not missed
+        await waitFor(() => {
+            expect(result.current.options.map((option) => option.value)).toContain(CONST.REPORT.SECONDARY_ACTIONS.DELETE);
+        });
+        expect(canDeleteMoneyRequestReportSpy.mock.calls.at(-1)?.[2]).toEqual(
+            expect.arrayContaining([expect.objectContaining({reportActionID: submittedAction.reportActionID}), expect.objectContaining({reportActionID: forwardedAction.reportActionID})]),
+        );
     });
 });

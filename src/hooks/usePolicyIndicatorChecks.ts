@@ -4,18 +4,23 @@ import {isMergeHRCompleteSetupNeeded, shouldShowHRConnectionError} from '@libs/m
 import {
     getUberConnectionErrorDirectlyFromPolicy,
     isPolicyAdmin,
+    shouldCheckPolicyForErrors,
     shouldShowCustomUnitsError,
+    shouldShowUKFuelRateTaxError,
     shouldShowEmployeeListError,
     shouldShowPolicyError,
-    shouldShowQBOReimbursableExportDestinationAccountError,
+    shouldShowReimbursableExportDestinationAccountError,
     shouldShowSyncError,
 } from '@libs/PolicyUtils';
-import {getApprovalWorkflowRulesForPolicy, hasApprovalWorkflowWithNonMemberApprover} from '@libs/WorkflowUtils';
+import {getApprovalWorkflowRulesForPolicy, groupRulesByPolicyID} from '@libs/RuleUtils';
+import {hasApprovalWorkflowWithNonMemberApprover} from '@libs/WorkflowUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Policy} from '@src/types/onyx';
 import type IndicatorStatus from '@src/types/utils/IndicatorStatus';
+
+import type {OnyxCollection} from 'react-native-onyx';
 
 import {accountIDSelector, emailSelector} from '@selectors/Session';
 
@@ -47,6 +52,22 @@ function usePolicyIndicatorChecks(): PolicyIndicatorChecksResult {
     const {isBetaEnabled} = usePermissions();
     const isMultipleApproversBetaEnabled = isBetaEnabled(CONST.BETAS.MULTIPLE_APPROVERS);
     const [allRules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
+    const rulesByPolicyID = isMultipleApproversBetaEnabled ? groupRulesByPolicyID(allRules) : undefined;
+
+    // Building approval workflows is heavy on large accounts, so it runs in a selector and only reruns when its inputs change, not on every render
+    const nonMemberApproverPolicyIDSelector = (policies: OnyxCollection<Policy>) =>
+        Object.values(policies ?? {}).find(
+            (policy) =>
+                shouldCheckPolicyForErrors(policy) &&
+                hasApprovalWorkflowWithNonMemberApprover({
+                    policy,
+                    currentUserLogin,
+                    // Rules only route the workflows under the beta, so they aren't used otherwise
+                    rules: rulesByPolicyID ? getApprovalWorkflowRulesForPolicy(rulesByPolicyID[policy.id], policy.id) : undefined,
+                    isMultipleApproversBetaEnabled,
+                }),
+        )?.id;
+    const [nonMemberApproverPolicyID] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: nonMemberApproverPolicyIDSelector});
 
     const hasPendingDomainAdminRequests = Object.entries(allDomains ?? {}).some(([key, domain]) =>
         hasPendingDomainAdminRequestsToReview(domain, currentUserAccountID, allDomainPendingActions?.[key.replace(ONYXKEYS.COLLECTION.DOMAIN, ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS)]),
@@ -57,6 +78,7 @@ function usePolicyIndicatorChecks(): PolicyIndicatorChecksResult {
     const policyErrorChecks: Array<[IndicatorStatus, Policy | undefined]> = [
         [CONST.INDICATOR_STATUS.HAS_POLICY_ERRORS, cleanPolicies.find(shouldShowPolicyError)],
         [CONST.INDICATOR_STATUS.HAS_CUSTOM_UNITS_ERROR, cleanPolicies.find(shouldShowCustomUnitsError)],
+        [CONST.INDICATOR_STATUS.HAS_UK_FUEL_RATE_TAX_ERROR, cleanPolicies.find(shouldShowUKFuelRateTaxError)],
         [CONST.INDICATOR_STATUS.HAS_EMPLOYEE_LIST_ERROR, cleanPolicies.find(shouldShowEmployeeListError)],
         [
             CONST.INDICATOR_STATUS.HAS_SYNC_ERRORS,
@@ -68,7 +90,7 @@ function usePolicyIndicatorChecks(): PolicyIndicatorChecksResult {
                 ),
             ),
         ],
-        [CONST.INDICATOR_STATUS.HAS_QBO_EXPORT_ERROR, cleanPolicies.find(shouldShowQBOReimbursableExportDestinationAccountError)],
+        [CONST.INDICATOR_STATUS.HAS_REIMBURSEMENT_EXPORT_ERROR, cleanPolicies.find((cleanPolicy) => shouldShowReimbursableExportDestinationAccountError(cleanPolicy))],
         [CONST.INDICATOR_STATUS.HAS_UBER_CREDENTIALS_ERROR, cleanPolicies.find(getUberConnectionErrorDirectlyFromPolicy)],
         [CONST.INDICATOR_STATUS.HAS_POLICY_ADMIN_CARD_FEED_ERRORS, isAdminOfPolicyWithCardFeedErrors ? policiesWithCardFeedErrors.at(0) : undefined],
         [
@@ -83,15 +105,7 @@ function usePolicyIndicatorChecks(): PolicyIndicatorChecksResult {
         ],
         [
             CONST.INDICATOR_STATUS.HAS_APPROVAL_WORKFLOW_NON_MEMBER_APPROVER,
-            cleanPolicies.find((cleanPolicy) =>
-                hasApprovalWorkflowWithNonMemberApprover({
-                    policy: cleanPolicy,
-                    currentUserLogin,
-                    // Rules only route the workflows under the beta, so they aren't used otherwise
-                    rules: isMultipleApproversBetaEnabled ? getApprovalWorkflowRulesForPolicy(allRules, cleanPolicy?.id) : undefined,
-                    isMultipleApproversBetaEnabled,
-                }),
-            ),
+            nonMemberApproverPolicyID ? cleanPolicies.find((cleanPolicy) => cleanPolicy?.id === nonMemberApproverPolicyID) : undefined,
         ],
     ];
     const policyInfoChecks: Array<[IndicatorStatus, Policy | undefined]> = [

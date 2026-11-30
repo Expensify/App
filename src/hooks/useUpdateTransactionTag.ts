@@ -1,6 +1,6 @@
 import {useSearchQueryContext} from '@components/Search/SearchContext';
 
-import {setMoneyRequestTag} from '@libs/actions/IOU/MoneyRequest';
+import {setDraftHasUserEdits, setMoneyRequestTag} from '@libs/actions/IOU/MoneyRequest';
 import {setDraftSplitTransaction} from '@libs/actions/IOU/Split';
 import {updateMoneyRequestTag} from '@libs/actions/IOU/UpdateMoneyRequest';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
@@ -22,6 +22,7 @@ import useAllTransactionViolations from './useAllTransactionViolations';
 import {useCurrencyListActions} from './useCurrencyList';
 import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
 import useDelegateAccountID from './useDelegateAccountID';
+import useLocalize from './useLocalize';
 import useNetwork from './useNetwork';
 import useOnyx from './useOnyx';
 import usePermissions from './usePermissions';
@@ -73,6 +74,7 @@ function useUpdateTransactionTag({
     isEditingSplit,
 }: UseUpdateTransactionTagParams): UseUpdateTransactionTagResult {
     const {getCurrencyDecimals, getCurrencySymbol} = useCurrencyListActions();
+    const {translate} = useLocalize();
     const {currentSearchHash} = useSearchQueryContext();
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const delegateAccountID = useDelegateAccountID();
@@ -110,12 +112,13 @@ function useUpdateTransactionTag({
         });
 
         if (isEditingSplit) {
-            setDraftSplitTransaction(transactionID, splitDraftTransaction, {tag: updatedTag}, getCurrencyDecimals, getCurrencySymbol);
+            setDraftSplitTransaction(translate, transactionID, currentTransaction, {tag: updatedTag}, getCurrencyDecimals, getCurrencySymbol);
             return;
         }
 
         if (isEditing) {
             updateMoneyRequestTag({
+                translate,
                 isVendorMatchingBetaEnabled: isBetaEnabledOrUnknown(CONST.BETAS.VENDOR_MATCHING),
                 transactionID,
                 transaction,
@@ -145,6 +148,7 @@ function useUpdateTransactionTag({
         }
 
         setMoneyRequestTag(transactionID, updatedTag);
+        setDraftHasUserEdits(transactionID);
     };
 
     return {updateTag};

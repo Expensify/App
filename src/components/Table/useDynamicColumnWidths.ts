@@ -1,10 +1,10 @@
 import useLayoutSpacing from '@hooks/useLayoutSpacing';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import measureTextWidth, {canMeasureText} from '@libs/measureTextWidth';
+import {canMeasureText} from '@libs/measureTextWidth';
+import measureMicroStrongTextWidth from '@libs/measureTextWidth/measureMicroStrongTextWidth';
 import createWidestTextMeasurer from '@libs/measureTextWidth/widestTextMeasurer';
 
-import {fontScale} from '@styles/typography';
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
@@ -17,9 +17,9 @@ import type {ColumnWidthTarget} from './columnResize/getResizableColumnLayout';
 import type {ResizableColumn} from './columnResize/resolveDraggedColumnWidths';
 import type {TableColumn, TableData} from './types';
 
-import calculateDynamicColumnWidths, {distributeEqualWidths} from './calculateDynamicColumnWidths';
-import getFrozenColumnWidths from './columnResize/getFrozenColumnWidths';
-import getResizableColumnLayout, {getAvailableColumnsWidth} from './columnResize/getResizableColumnLayout';
+import calculateDynamicColumnWidths from './calculateDynamicColumnWidths';
+import getPersistedColumnLayout from './columnResize/getPersistedColumnLayout';
+import {getFreshColumnWidths} from './columnResize/getResizableColumnLayout';
 
 const {MIN_FREE_TEXT_COLUMN_WIDTH, SCROLLED_FREE_TEXT_COLUMN_WIDTH} = CONST.TABLES.DYNAMIC_COLUMNS;
 
@@ -37,7 +37,7 @@ type ColumnMeasurement = {
     /** Whether the column's values come from a fixed set, so it must always show them in full. */
     shouldFitContent: boolean;
 
-    /** Bound the column set for itself, which wins over the derived one. */
+    /** Floor the column set for itself, which raises the derived one up to the column's content width. */
     minWidth?: number;
 
     /** Bound the column set for itself, which wins over the derived one. */
@@ -116,7 +116,7 @@ function measureColumnContentWidth<DataType extends TableData, ColumnKey extends
 
     for (const item of data) {
         for (const content of dynamicSizing.getContentToMeasure(item)) {
-            measurer.add(content.text, {fontSize: content.fontSize, fontWeight: content.fontWeight});
+            measurer.add(content.text, {fontSize: content.fontSize, fontWeight: content.fontWeight}, content.trailingWidth);
         }
     }
 
@@ -159,7 +159,7 @@ function headerReservesEditableCellChrome(containerStyles: StyleProp<ViewStyle> 
  * measured in the bold font the header uses while the column is sorted, so sorting a column never truncates its label.
  */
 function measureHeaderLabelWidth(label: string, sortIconWidth: number, chromeWidth = 0): number | null {
-    const width = measureTextWidth(label, {fontSize: fontScale.micro, fontWeight: '700'});
+    const width = measureMicroStrongTextWidth(label);
 
     if (width === null) {
         return null;
@@ -179,11 +179,25 @@ function floorFor({contentWidth, headerLabelWidth, extraWidth}: ColumnMeasuremen
 }
 
 /**
- * The minimum width a column resolves to: its own explicit `minWidth` if it set one, its full content when it must
- * never truncate, or the free-text floor otherwise.
+ * The minimum width a column resolves to: its full content when it must never truncate, or the free-text floor
+ * otherwise, raised to the column's own `minWidth` when it set one, but never past its content.
  */
 function minWidthFor(measurement: ColumnMeasurement, freeTextWidth: number): number {
-    return measurement.minWidth ?? (measurement.shouldFitContent ? measurement.contentWidth : floorFor(measurement, freeTextWidth));
+    const derivedMinWidth = measurement.shouldFitContent ? measurement.contentWidth : floorFor(measurement, freeTextWidth);
+
+    return Math.max(derivedMinWidth, Math.min(measurement.minWidth ?? 0, measurement.contentWidth));
+}
+
+/**
+ * Narrowest width a drag may give a column: its own `dragMinWidth`, raised to its `minWidth` capped at its content, so
+ * a drag stops where a squeeze does. `undefined` when it set neither, so the usual drag bound applies.
+ */
+function getDragMinWidth(dynamicSizing: Pick<NonNullable<TableColumn['dynamicSizing']>, 'dragMinWidth' | 'minWidth'> | undefined, contentWidth: number): number | undefined {
+    if (dynamicSizing?.dragMinWidth === undefined && dynamicSizing?.minWidth === undefined) {
+        return undefined;
+    }
+
+    return Math.max(dynamicSizing.dragMinWidth ?? 0, Math.min(dynamicSizing.minWidth ?? 0, contentWidth));
 }
 
 /**
@@ -225,7 +239,6 @@ function useDynamicColumnWidths<DataType extends TableData, ColumnKey extends st
     }
 
     const dynamicColumns: Array<TableColumn<ColumnKey, DataType>> = [];
-    const fixedColumnWidths = new Map<ColumnKey, number>();
     let fixedColumnsWidth = 0;
 
     for (const column of columns) {
@@ -236,7 +249,6 @@ function useDynamicColumnWidths<DataType extends TableData, ColumnKey extends st
         }
 
         if (typeof column.width === 'number') {
-            fixedColumnWidths.set(column.key, column.width);
             fixedColumnsWidth += column.width;
         } else {
             dynamicColumns.push(column);
@@ -309,7 +321,6 @@ function useDynamicColumnWidths<DataType extends TableData, ColumnKey extends st
     }
 
     const rowChromeWidths = {selectionColumnWidth, totalGapWidth, rowMarginWidth, rowPaddingWidth};
-    const availableColumnsWidth = getAvailableColumnsWidth(tableWidth, rowChromeWidths);
 
     const resizableColumns: ResizableColumn[] = columns.map((column) => ({
         key: column.key,
@@ -317,24 +328,9 @@ function useDynamicColumnWidths<DataType extends TableData, ColumnKey extends st
         declaredWidth: typeof column.width === 'number' ? column.width : undefined,
         contentWidth: measuredWidths[column.key]?.contentWidth ?? 0,
         minWidth: measuredWidths[column.key]?.minWidth ?? 0,
+        dragMinWidth: getDragMinWidth(column.dynamicSizing, measuredWidths[column.key]?.contentWidth ?? 0),
         maxWidth: column.dynamicSizing?.maxWidth ?? Number.POSITIVE_INFINITY,
     }));
-
-    const buildResizableResult = (baseColumnWidths: Record<string, number>, resizedColumnKeys: string[]): UseDynamicColumnWidthsResult => ({
-        ...getResizableColumnLayout({columns: resizableColumns, resolvedColumnWidths: baseColumnWidths, resizedColumnKeys, tableWidth, rowChromeWidths}),
-        getStoredTableColumnWidths: (columnWidths, columnKey, isResized) => {
-            const nextResizedColumnKeys = isResized ? [...new Set([...resizedColumnKeys, columnKey])] : resizedColumnKeys.filter((resizedColumnKey) => resizedColumnKey !== columnKey);
-
-            return nextResizedColumnKeys.length > 0 ? {availableColumnsWidth, columnWidths, resizedColumnKeys: nextResizedColumnKeys} : null;
-        },
-    });
-
-    // After the first drag, only room changes move the columns, so new content never shifts them.
-    if (isColumnResizingEnabled && storedTableColumnWidths) {
-        const frozenColumnWidths = getFrozenColumnWidths({columns: resizableColumns, storedTableColumnWidths, availableColumnsWidth});
-
-        return buildResizableResult(frozenColumnWidths, storedTableColumnWidths.resizedColumnKeys);
-    }
 
     const {widths, shouldScrollHorizontally} = calculateDynamicColumnWidths(constraints, availableWidth);
     // Equal columns are what the static `1fr` tracks already do, but a drag needs px widths to start from.
@@ -342,18 +338,7 @@ function useDynamicColumnWidths<DataType extends TableData, ColumnKey extends st
         return noDynamicWidths;
     }
 
-    const resolvedWidths = widths.length > 0 ? widths : distributeEqualWidths(dynamicColumns.length, availableWidth);
-
-    // Keyed by column rather than tracked with a running index, so the tracks can be built without mutating a counter
-    // from inside the mapping callback (which the React Compiler can't compile).
-    const resolvedColumnWidths: Record<string, number> = {};
-    for (const [index, column] of dynamicColumns.entries()) {
-        resolvedColumnWidths[column.key] = resolvedWidths.at(index) ?? 0;
-    }
-
-    for (const [columnKey, fixedWidth] of fixedColumnWidths) {
-        resolvedColumnWidths[columnKey] = fixedWidth;
-    }
+    const resolvedColumnWidths = getFreshColumnWidths(resizableColumns, widths, availableWidth + fixedColumnsWidth);
 
     if (!isColumnResizingEnabled) {
         const gridTemplateColumns = columns.map((column) => `${resolvedColumnWidths[column.key] ?? 0}px`);
@@ -364,12 +349,12 @@ function useDynamicColumnWidths<DataType extends TableData, ColumnKey extends st
 
         // Rows overflow, so scroll at exactly their width. Margin is included because rows keep it inside the scrolled
         // content, and without it their trailing edge gets clipped.
-        const scrollWidth = resolvedWidths.reduce((total, width) => total + width, 0) + fixedColumnsWidth + selectionColumnWidth + totalGapWidth + rowChromeWidth;
+        const scrollWidth = widths.reduce((total, width) => total + width, 0) + fixedColumnsWidth + selectionColumnWidth + totalGapWidth + rowChromeWidth;
 
         return {...noDynamicWidths, gridTemplateColumns, scrollWidth, resolvedColumnWidths};
     }
 
-    return buildResizableResult(resolvedColumnWidths, []);
+    return getPersistedColumnLayout({columns: resizableColumns, freshColumnWidths: resolvedColumnWidths, storedTableColumnWidths, tableWidth, rowChromeWidths});
 }
 
 export default useDynamicColumnWidths;

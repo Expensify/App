@@ -1,8 +1,10 @@
 import {act, fireEvent, render, screen, waitFor, within} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
+import {CurrentUserPersonalDetailsProvider} from '@components/CurrentUserPersonalDetailsProvider';
 import HTMLEngineProvider from '@components/HTMLEngineProvider';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
+import MenuItem from '@components/MenuItem';
 import {ModalActions, ModalProvider} from '@components/Modal/Global/ModalContext';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import PersonalDetailsByLoginProvider from '@components/PersonalDetailsByLoginProvider';
@@ -13,6 +15,7 @@ import useNetwork from '@hooks/useNetwork';
 import * as useResponsiveLayoutModule from '@hooks/useResponsiveLayout';
 import type ResponsiveLayoutResult from '@hooks/useResponsiveLayout/types';
 
+import {READ_COMMANDS} from '@libs/API/types';
 import Navigation from '@libs/Navigation/Navigation';
 import createPlatformStackNavigator from '@libs/Navigation/PlatformStackNavigation/createPlatformStackNavigator';
 import {generateAccountID} from '@libs/UserUtils';
@@ -21,9 +24,12 @@ import type {SettingsNavigatorParamList} from '@navigation/types';
 
 import WorkspaceMemberDetailsPage from '@pages/workspace/members/WorkspaceMemberDetailsPage';
 
+import * as PersonalDetailsActions from '@userActions/PersonalDetails';
+import * as ReportActions from '@userActions/Report';
+
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import ROUTES from '@src/ROUTES';
+import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 import type {Policy} from '@src/types/onyx';
 import type {CompanyAddress, OfficeLocation} from '@src/types/onyx/Policy';
@@ -59,7 +65,17 @@ const Stack = createPlatformStackNavigator<SettingsNavigatorParamList>();
 
 const renderPage = (initialParams: SettingsNavigatorParamList[typeof SCREENS.WORKSPACE.MEMBER_DETAILS]) => {
     return render(
-        <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, HTMLEngineProvider, CurrentReportIDContextProvider, ModalProvider, PersonalDetailsByLoginProvider]}>
+        <ComposeProviders
+            components={[
+                OnyxListItemProvider,
+                LocaleContextProvider,
+                HTMLEngineProvider,
+                CurrentReportIDContextProvider,
+                ModalProvider,
+                PersonalDetailsByLoginProvider,
+                CurrentUserPersonalDetailsProvider,
+            ]}
+        >
             <PortalProvider>
                 <NavigationContainer>
                     <Stack.Navigator initialRouteName={SCREENS.WORKSPACE.MEMBER_DETAILS}>
@@ -199,6 +215,10 @@ describe('WorkspaceMemberDetailsPage', () => {
 
         // Then the member details include the work arrangement item
         expect(await screen.findByTestId('member-work-arrangement-menu-item')).toBeOnTheScreen();
+        const workArrangementRoot = screen.UNSAFE_getAllByType(MenuItem.Root).find((root) => root.props.testID === 'member-work-arrangement-menu-item');
+        expect(workArrangementRoot?.props.isDisabled).toBeUndefined();
+        expect(workArrangementRoot?.props.onPress).toEqual(expect.any(Function));
+        expect(workArrangementRoot?.findAll((node) => node.type === MenuItem.Chevron)).toHaveLength(1);
         unmount();
         await waitForBatchedUpdatesWithAct();
     });
@@ -912,6 +932,148 @@ describe('WorkspaceMemberDetailsPage', () => {
         await waitForBatchedUpdatesWithAct();
     });
 
+    const setMemberPersonalDetails = async (personalDetails: Record<string, unknown>) => {
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[invitedAccountID]: personalDetails});
+        });
+    };
+
+    it('shows the profile rows directly in the member details, in order, instead of a Profile row', async () => {
+        // Given a validated member with a timezone, so their local time can be shown
+        await setMemberPersonalDetails({validated: true});
+
+        // When the admin opens the member details
+        const {unmount} = renderPage({policyID: policy.id, accountID: String(invitedAccountID)});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the email, display name, local time, role and chat history rows appear in that order
+        const expectedLabels = [
+            TestHelper.translateLocal('common.email'),
+            TestHelper.translateLocal('displayNamePage.headerTitle'),
+            TestHelper.translateLocal('detailsPage.localTime'),
+            TestHelper.translateLocal('common.role'),
+            TestHelper.translateLocal('profilePage.seeChatHistory'),
+        ];
+        const labels = (await screen.findAllByText(new RegExp(`^(${expectedLabels.join('|')})$`))).map((label) => String(label.props.children));
+        expect(labels).toEqual(expectedLabels);
+
+        // And the Profile row they used to sit behind is gone
+        expect(screen.queryByText(TestHelper.translateLocal('common.profile'))).not.toBeOnTheScreen();
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    it('loads the public profile of the member so their local time is available', async () => {
+        const openPublicProfilePageSpy = jest.spyOn(PersonalDetailsActions, 'openPublicProfilePage');
+
+        // When the admin opens the member details
+        const {unmount} = renderPage({policyID: policy.id, accountID: String(invitedAccountID)});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the public profile is requested, because the member profile request doesn't return the timezone or validated status
+        expect(openPublicProfilePageSpy).toHaveBeenCalledWith(invitedAccountID);
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    it('hides the local time of a custom agent', async () => {
+        // Given a member who is a custom agent, even with a timezone and validated status
+        await setMemberPersonalDetails({validated: true, isCustomAgent: true});
+
+        // When the admin opens the member details
+        const {unmount} = renderPage({policyID: policy.id, accountID: String(invitedAccountID)});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the local time is hidden, because an agent has no local time, and the history entry uses the agent wording
+        expect(await screen.findByText(TestHelper.translateLocal('profilePage.viewAgentHistory'))).toBeOnTheScreen();
+        expect(screen.queryByText(TestHelper.translateLocal('detailsPage.localTime'))).not.toBeOnTheScreen();
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    it('lets an admin open the display name editor only when the member has no name set', async () => {
+        const navigateSpy = jest.spyOn(Navigation, 'navigate').mockImplementation(() => {});
+
+        // Given a member with no first or last name
+        await setMemberPersonalDetails({firstName: '', lastName: '', displayName: invitedEmail});
+
+        // When the admin opens the member details and presses the display name row
+        const {unmount} = renderPage({policyID: policy.id, accountID: String(invitedAccountID)});
+        await waitForBatchedUpdatesWithAct();
+        fireEvent.press(await screen.findByTestId('member-display-name-menu-item'), {nativeEvent: {}});
+
+        // Then the display name editor opens on top of the member details
+        await waitFor(() => {
+            expect(navigateSpy).toHaveBeenCalledWith(expect.stringContaining(DYNAMIC_ROUTES.WORKSPACE_MEMBER_DISPLAY_NAME.path));
+        });
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    it('shows the display name as read-only once the member has a name', async () => {
+        const navigateSpy = jest.spyOn(Navigation, 'navigate').mockImplementation(() => {});
+
+        // When the admin opens the details of a member whose name is already set and presses the display name row
+        const {unmount} = renderPage({policyID: policy.id, accountID: String(invitedAccountID)});
+        await waitForBatchedUpdatesWithAct();
+        const displayNameItem = await screen.findByTestId('member-display-name-menu-item');
+        fireEvent.press(displayNameItem, {nativeEvent: {}});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the name is shown but the editor doesn't open, because only an unset name can be set by an admin
+        expect(within(displayNameItem).getByText('Invited User')).toBeOnTheScreen();
+        expect(navigateSpy).not.toHaveBeenCalled();
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    it('opens a DM with the member from the Message button', async () => {
+        const navigateToAndOpenReportSpy = jest.spyOn(ReportActions, 'navigateToAndOpenReport').mockImplementation(() => {});
+
+        // When the admin opens the member details and presses Message
+        const {unmount} = renderPage({policyID: policy.id, accountID: String(invitedAccountID)});
+        await waitForBatchedUpdatesWithAct();
+        fireEvent.press(await screen.findByText(TestHelper.translateLocal('common.message')));
+
+        // Then the 1:1 chat with the member is opened, found or created by their login
+        expect(navigateToAndOpenReportSpy).toHaveBeenCalledWith(expect.objectContaining({login: invitedEmail}));
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    it('hides the Message button on the current user without a self DM', async () => {
+        // When the admin opens their own member details and has no self DM yet
+        const {unmount} = renderPage({policyID: policy.id, accountID: String(selfAccountID)});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then there is no Message button, because pressing it would optimistically create a self DM
+        expect(await screen.findByTestId('WorkspaceMemberDetailsPage')).toBeOnTheScreen();
+        expect(screen.queryByText(TestHelper.translateLocal('common.message'))).not.toBeOnTheScreen();
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    it('opens the self DM from the Message button on the current user', async () => {
+        const navigateSpy = jest.spyOn(Navigation, 'navigate').mockImplementation(() => {});
+        const selfDMReportID = '9876';
+
+        // Given the admin already has a self DM
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${selfDMReportID}`, {reportID: selfDMReportID, chatType: CONST.REPORT.CHAT_TYPE.SELF_DM});
+            await Onyx.set(ONYXKEYS.SELF_DM_REPORT_ID, selfDMReportID);
+        });
+
+        // When they open their own member details and press Message
+        const {unmount} = renderPage({policyID: policy.id, accountID: String(selfAccountID)});
+        await waitForBatchedUpdatesWithAct();
+        fireEvent.press(await screen.findByText(TestHelper.translateLocal('common.message')));
+
+        // Then the existing self DM opens, the same as from their Profile page
+        expect(navigateSpy).toHaveBeenCalledWith(ROUTES.REPORT_WITH_ID.getRoute(selfDMReportID));
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
     it('should dim the approver row while approvals are being turned back on offline', async () => {
         // Given approvals being re-enabled offline. That rewrites who everyone submits to, but it marks the policy
         // rather than the employees, so the row has no per-member field to read the change from.
@@ -944,17 +1106,162 @@ describe('WorkspaceMemberDetailsPage', () => {
     });
 
     it('should render the read-only role of the owner at full opacity and without a caret', async () => {
+        // Given the workspace owner's role cannot be edited.
         const {unmount} = renderPage({policyID: policy.id, accountID: String(ownerAccountID)});
         await waitForBatchedUpdatesWithAct();
 
+        // When the role row is displayed.
         const roleItem = await screen.findByTestId('member-role-menu-item');
 
-        // The owner's role stays disabled so the edit flow cannot be opened...
-        expect(roleItem).toBeDisabled();
+        // Then omitting the press action prevents editing without disabled-row dimming.
+        const roleRoot = screen.UNSAFE_getAllByType(MenuItem.Root).find((root) => root.props.testID === 'member-role-menu-item');
+        expect(roleRoot).toBeDefined();
+        expect(roleRoot?.props.onPress).toBeUndefined();
+        expect(roleRoot?.props.isDisabled).toBeUndefined();
+        expect(roleRoot?.findAll((node) => node.type === MenuItem.Chevron)).toHaveLength(0);
 
-        // ...but it must not be dimmed or keep the caret, so it matches the other read-only fields.
         expect(roleItem).not.toHaveStyle({opacity: 0.5});
         expect(within(roleItem).queryByTestId('ArrowRight Icon')).not.toBeOnTheScreen();
+
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    it('loads the profile of a member with known personal details', async () => {
+        // Given a member whose personal details, and so their real accountID, are loaded
+        // When the admin opens their profile
+        const {unmount} = renderPage({policyID: policy.id, accountID: String(invitedAccountID)});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then both profiles are requested once, with that accountID
+        TestHelper.expectAPICommandToHaveBeenCalled(READ_COMMANDS.OPEN_POLICY_MEMBER_PROFILE_PAGE, 1);
+        TestHelper.expectAPICommandToHaveBeenCalledWith(READ_COMMANDS.OPEN_POLICY_MEMBER_PROFILE_PAGE, 0, {policyID: policy.id, accountID: invitedAccountID});
+        TestHelper.expectAPICommandToHaveBeenCalled(READ_COMMANDS.OPEN_PUBLIC_PROFILE_PAGE, 1);
+        TestHelper.expectAPICommandToHaveBeenCalledWith(READ_COMMANDS.OPEN_PUBLIC_PROFILE_PAGE, 0, {accountID: invitedAccountID});
+
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    it('waits for an invite to finish before loading the invited member profile', async () => {
+        // Given a member whose invite is still in flight, so the app only has the accountID it generated from their email
+        const pendingEmail = 'pending@example.com';
+        const pendingOptimisticAccountID = generateAccountID(pendingEmail);
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+                [pendingOptimisticAccountID]: {...TestHelper.buildPersonalDetails(pendingEmail, pendingOptimisticAccountID, 'Pending'), isOptimisticPersonalDetail: true},
+            });
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {
+                employeeList: {[pendingEmail]: {email: pendingEmail, role: CONST.POLICY.ROLE.USER, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD}},
+            });
+        });
+
+        // When the admin opens their profile
+        const {unmount} = renderPage({policyID: policy.id, accountID: String(pendingOptimisticAccountID)});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then nothing is requested yet, because the server would reject the generated accountID
+        TestHelper.expectAPICommandToHaveBeenCalled(READ_COMMANDS.OPEN_POLICY_MEMBER_PROFILE_PAGE, 0);
+        TestHelper.expectAPICommandToHaveBeenCalled(READ_COMMANDS.OPEN_PUBLIC_PROFILE_PAGE, 0);
+
+        // When the invite succeeds and the member's real accountID arrives
+        const pendingAccountID = 9999;
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+                [pendingOptimisticAccountID]: null,
+                [pendingAccountID]: TestHelper.buildPersonalDetails(pendingEmail, pendingAccountID, 'Pending'),
+            });
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {employeeList: {[pendingEmail]: {pendingAction: null}}});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then both profiles are requested once, with the real accountID
+        TestHelper.expectAPICommandToHaveBeenCalled(READ_COMMANDS.OPEN_POLICY_MEMBER_PROFILE_PAGE, 1);
+        TestHelper.expectAPICommandToHaveBeenCalledWith(READ_COMMANDS.OPEN_POLICY_MEMBER_PROFILE_PAGE, 0, {policyID: policy.id, accountID: pendingAccountID});
+        TestHelper.expectAPICommandToHaveBeenCalled(READ_COMMANDS.OPEN_PUBLIC_PROFILE_PAGE, 1);
+        TestHelper.expectAPICommandToHaveBeenCalledWith(READ_COMMANDS.OPEN_PUBLIC_PROFILE_PAGE, 0, {accountID: pendingAccountID});
+
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    it('does not load the profile when the link holds the accountID generated from the member email', async () => {
+        // Given a member with no personal details, so the page only has the accountID generated from their email
+        const memberWithoutDetails = 'nodetails@example.com';
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {
+                employeeList: {[memberWithoutDetails]: {email: memberWithoutDetails, role: CONST.POLICY.ROLE.USER}},
+            });
+        });
+
+        // When the admin opens their profile
+        const {unmount} = renderPage({policyID: policy.id, accountID: String(generateAccountID(memberWithoutDetails))});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the page still shows, but nothing is requested, because the server would reject the generated accountID
+        expect(screen.getByTestId('WorkspaceMemberDetailsPage')).toBeOnTheScreen();
+        TestHelper.expectAPICommandToHaveBeenCalled(READ_COMMANDS.OPEN_POLICY_MEMBER_PROFILE_PAGE, 0);
+        TestHelper.expectAPICommandToHaveBeenCalled(READ_COMMANDS.OPEN_PUBLIC_PROFILE_PAGE, 0);
+
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    it('loads the profiles of a real accountID from a link before its personal details are cached', async () => {
+        // Given a member whose personal details aren't cached, opened from a link that holds their real accountID
+        const uncachedEmail = 'uncached@example.com';
+        const uncachedAccountID = 4242;
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {
+                employeeList: {[uncachedEmail]: {email: uncachedEmail, role: CONST.POLICY.ROLE.USER}},
+            });
+        });
+
+        // When the admin opens the link
+        const {unmount} = renderPage({policyID: policy.id, accountID: String(uncachedAccountID)});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then both profiles are requested with that accountID, since it can't be told apart from a real one and the
+        // public profile is what loads the missing personal details
+        TestHelper.expectAPICommandToHaveBeenCalled(READ_COMMANDS.OPEN_POLICY_MEMBER_PROFILE_PAGE, 1);
+        TestHelper.expectAPICommandToHaveBeenCalledWith(READ_COMMANDS.OPEN_POLICY_MEMBER_PROFILE_PAGE, 0, {policyID: policy.id, accountID: uncachedAccountID});
+        TestHelper.expectAPICommandToHaveBeenCalled(READ_COMMANDS.OPEN_PUBLIC_PROFILE_PAGE, 1);
+        TestHelper.expectAPICommandToHaveBeenCalledWith(READ_COMMANDS.OPEN_PUBLIC_PROFILE_PAGE, 0, {accountID: uncachedAccountID});
+
+        // When the public profile returns the member's personal details
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[uncachedAccountID]: TestHelper.buildPersonalDetails(uncachedEmail, uncachedAccountID, 'Uncached')});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the page shows the member
+        expect(screen.getByTestId('WorkspaceMemberDetailsPage')).toBeOnTheScreen();
+        expect(screen.getAllByText('Uncached User').length).toBeGreaterThan(0);
+
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    it('does not load the profile when the cached personal details are a placeholder without the optimistic flag', async () => {
+        // Given a member whose only cached personal details are a placeholder under the accountID generated from their
+        // email, written by a flow that doesn't flag it as optimistic, and no invite in flight
+        const placeholderEmail = 'placeholder@example.com';
+        const placeholderAccountID = generateAccountID(placeholderEmail);
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[placeholderAccountID]: TestHelper.buildPersonalDetails(placeholderEmail, placeholderAccountID, 'Placeholder')});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {
+                employeeList: {[placeholderEmail]: {email: placeholderEmail, role: CONST.POLICY.ROLE.USER}},
+            });
+        });
+
+        // When the admin opens their profile
+        const {unmount} = renderPage({policyID: policy.id, accountID: String(placeholderAccountID)});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the page shows the member but nothing is requested, because the server would reject the generated accountID
+        expect(screen.getByTestId('WorkspaceMemberDetailsPage')).toBeOnTheScreen();
+        TestHelper.expectAPICommandToHaveBeenCalled(READ_COMMANDS.OPEN_POLICY_MEMBER_PROFILE_PAGE, 0);
+        TestHelper.expectAPICommandToHaveBeenCalled(READ_COMMANDS.OPEN_PUBLIC_PROFILE_PAGE, 0);
 
         unmount();
         await waitForBatchedUpdatesWithAct();

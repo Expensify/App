@@ -1,15 +1,17 @@
-import DotIndicatorMessage from '@components/DotIndicatorMessage';
+import useContinueOfflineModal from '@components/DynamicForm/hooks/useContinueOfflineModal';
 import type {DynamicFormSubPageProps} from '@components/DynamicForm/types';
 import getContentFields from '@components/DynamicForm/utils/getContentFields';
 import getDynamicFieldErrors from '@components/DynamicForm/utils/getDynamicFieldErrors';
 import getLocalizedText from '@components/DynamicForm/utils/getLocalizedText';
 import getPageTitle from '@components/DynamicForm/utils/getPageTitle';
+import hasGivenSensitiveAnswer from '@components/DynamicForm/utils/hasGivenSensitiveAnswer';
 import isSensitiveField from '@components/DynamicForm/utils/isSensitiveField';
+import isSupportedField from '@components/DynamicForm/utils/isSupportedField';
 import toDynamicFormValues from '@components/DynamicForm/utils/toDynamicFormValues';
 import FormProvider from '@components/Form/FormProvider';
+import FormHelpMessage from '@components/FormHelpMessage';
 import Text from '@components/Text';
 
-import useAccessibilityAnnouncement from '@hooks/useAccessibilityAnnouncement';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -37,12 +39,18 @@ function DynamicFormFieldsPage({
     onListItemsChange,
     isSubmitting,
     submitError,
+    isRefreshingRequirements,
+    refreshError,
+    shouldDisableNextWhenOffline,
+    onSaveForLater,
+    markUnfinishedForm,
+    validatePage,
 }: DynamicFormSubPageProps) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
+    const {showContinueOfflineModal} = useContinueOfflineModal();
     const page = pages.find((candidate) => candidate.key === currentPageName);
-    // VoiceOver ignores the error's live region, so the error is announced as it appears, as on the confirmation page
-    useAccessibilityAnnouncement(submitError, !!isLastPage && !!submitError, {shouldAnnounceOnNative: true});
+    const pageError = (isLastPage ? submitError : undefined) ?? refreshError;
     if (!page) {
         return null;
     }
@@ -57,25 +65,46 @@ function DynamicFormFieldsPage({
         <FormProvider
             formID={formID}
             submitButtonText={translate(isEditing || isLastPage ? 'common.confirm' : 'common.next')}
-            validate={(inputValues) => getDynamicFieldErrors(getContentFields(page.content), withInputValues(inputValues), translate, allFields)}
+            validate={(inputValues) => {
+                const currentValues = withInputValues(inputValues);
+                // A field's own error, such as a missing answer, says more than a check of the whole page
+                return {...validatePage?.(page, currentValues), ...getDynamicFieldErrors(getContentFields(page.content), currentValues, translate, allFields)};
+            }}
             onSubmit={(inputValues) => {
                 const pageValues = toDynamicFormValues(inputValues);
                 onPageSubmit(page, pageValues);
                 onNext(pageValues);
             }}
-            style={[styles.mh5, styles.flexGrow1]}
+            style={[styles.mh5, styles.flexGrow1, styles.mt3]}
             submitButtonStyles={styles.mb0}
             keyboardSubmitBehavior={CONST.KEYBOARD_SUBMIT_BEHAVIOR.SUBMIT_ONLY}
-            // An offline request is saved to disk, so the last page submits only online, as the confirmation page does
-            enabledWhenOffline={!isLastPage}
-            // Without a confirmation page the last page sends the form, so it shows the request's progress and error as the confirmation page does
-            isLoading={isLastPage && !!isSubmitting}
+            // An offline request is saved to disk, so the last page submits only online, as the confirmation page does. A flow that saves each page asks for it on every page.
+            enabledWhenOffline={!isLastPage && !shouldDisableNextWhenOffline}
+            // The page passed its checks by now. The last page also sends the form, so a gap on an earlier page is opened first, as it is online, since the
+            // connection would not let the user go on. Try again submits again once the connection is back, so the page is checked and saved as usual.
+            onSubmitWhenOffline={
+                onSaveForLater
+                    ? (submitNow, inputValues) => {
+                          if (isLastPage && markUnfinishedForm(inputValues)) {
+                              return;
+                          }
+                          showContinueOfflineModal({
+                              onSaveForLater,
+                              onContinue: submitNow,
+                              hasGivenSensitiveAnswer: hasGivenSensitiveAnswer(getContentFields(page.content).filter(isSupportedField), withInputValues(inputValues), allFields),
+                          });
+                      }
+                    : undefined
+            }
+            // Without a confirmation page the last page sends the form, so it shows the request's progress and error as the confirmation page does.
+            // A refresh can change the fields on any page, so Next waits for it everywhere.
+            isLoading={(isLastPage && !!isSubmitting) || !!isRefreshingRequirements}
             footerContent={
-                isLastPage && !!submitError ? (
-                    <DotIndicatorMessage
-                        textStyles={[styles.formError]}
-                        type="error"
-                        messages={{error: submitError}}
+                // Same message and spacing as the form's own alert, so an error from the server looks like one found locally. It announces itself.
+                pageError ? (
+                    <FormHelpMessage
+                        message={pageError}
+                        style={styles.mb3}
                     />
                 ) : undefined
             }
@@ -90,14 +119,14 @@ function DynamicFormFieldsPage({
                     <>
                         {!!title && (
                             <Text
-                                style={[styles.textHeadlineLineHeightXXL, styles.mb3]}
+                                style={[styles.textHeadlineLineHeightXXL, description ? styles.mb3 : styles.mb6]}
                                 accessibilityRole={CONST.ROLE.HEADER}
                                 aria-level={2}
                             >
                                 {title}
                             </Text>
                         )}
-                        {!!description && <Text style={[styles.textSupporting, styles.mb3]}>{description}</Text>}
+                        {!!description && <Text style={[styles.textSupporting, styles.mb6]}>{description}</Text>}
                         <DynamicFormFields
                             content={page.content}
                             allFields={allFields}
@@ -108,6 +137,7 @@ function DynamicFormFieldsPage({
                             onRefreshRequirements={onRefreshRequirements}
                             onOpenListItemEditor={onOpenListItemEditor}
                             onListItemsChange={onListItemsChange}
+                            isRefreshingRequirements={isRefreshingRequirements}
                         />
                     </>
                 );

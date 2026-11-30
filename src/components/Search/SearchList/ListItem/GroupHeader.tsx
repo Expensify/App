@@ -4,6 +4,7 @@ import {PressableWithFeedback} from '@components/Pressable';
 import useIsSearchRowFocused from '@components/Search/hooks/useIsSearchRowFocused';
 import {useHorizontalScrollFollower} from '@components/Search/hooks/useSyncedHorizontalScroll';
 import SearchTableHeader from '@components/Search/SearchTableHeader';
+import {resolveGroupCount} from '@components/Search/selectionBuilders';
 import type {SearchColumnType, SearchCustomColumnIds, SearchGroupBy} from '@components/Search/types';
 import type {ExtendedTargetedEvent} from '@components/SelectionList/ListItem/types';
 
@@ -57,6 +58,7 @@ import QuarterListItemHeader from './QuarterListItemHeader';
 import ReportListItemHeader from './ReportListItemHeader';
 import TagListItemHeader from './TagListItemHeader';
 import {useGroupCheckboxState} from './useGroupChildren';
+import ViolationListItemHeader from './ViolationListItemHeader';
 import WeekListItemHeader from './WeekListItemHeader';
 import WithdrawalIDListItemHeader from './WithdrawalIDListItemHeader';
 import YearListItemHeader from './YearListItemHeader';
@@ -154,18 +156,24 @@ function GroupHeader({
         });
     }
 
+    const subHeaderColumnWidthFlags = getGroupColumnWidthFlags(groupItem.transactions);
     const {
         isAmountColumnWide: isSubHeaderAmountColumnWide,
         isTaxAmountColumnWide: isSubHeaderTaxAmountColumnWide,
         shouldShowYear: shouldSubHeaderShowYear,
+        shouldShowYearSubmitted: shouldSubHeaderShowYearSubmitted,
+        shouldShowYearApproved: shouldSubHeaderShowYearApproved,
+        shouldShowYearPaid: shouldSubHeaderShowYearPaid,
+        shouldShowYearPosted: shouldSubHeaderShowYearPosted,
+        shouldShowYearExported: shouldSubHeaderShowYearExported,
         isActionColumnWide: isSubHeaderActionColumnWide,
-    } = getGroupColumnWidthFlags(groupItem.transactions);
+    } = subHeaderColumnWidthFlags;
 
     // Shared with TransactionGroupListExpanded so the two always agree on the table's width.
     const {minTableWidth: subHeaderMinTableWidth, shouldScrollHorizontally: shouldSubHeaderScrollHorizontally} = getGroupTableScrollLayout(
         subHeaderColumns,
         CONST.SEARCH.DATA_TYPES.EXPENSE,
-        isSubHeaderActionColumnWide,
+        subHeaderColumnWidthFlags,
         windowWidth,
         isLargeScreenWidth,
     );
@@ -182,7 +190,11 @@ function GroupHeader({
     const isCashBackWithdrawal = isCashBackWithdrawalGroup(groupItem);
 
     // The same derivation the narrow layout reads, so the two cannot disagree about what a group's checkbox shows.
-    const {isSelectAllChecked, isIndeterminate} = useGroupCheckboxState({groupKey: item.groupKeyForList, groupTransactions: groupItem.transactions});
+    const {isSelectAllChecked, isIndeterminate} = useGroupCheckboxState({
+        groupKey: item.groupKeyForList,
+        groupTransactions: groupItem.transactions,
+        groupCount: resolveGroupCount(groupItem),
+    });
 
     const isItemSelected = isSelectAllChecked || item?.isSelected;
 
@@ -319,6 +331,22 @@ function GroupHeader({
                         {...commonProps}
                     />
                 );
+            case CONST.SEARCH.GROUP_BY.APPROVER:
+                return (
+                    <MemberListItemHeader
+                        member={groupItem}
+                        nameColumn={CONST.SEARCH.TABLE_COLUMNS.GROUP_APPROVER}
+                        {...commonProps}
+                        isLargeScreenWidth={isLargeScreenWidth}
+                    />
+                );
+            case CONST.SEARCH.GROUP_BY.VIOLATION:
+                return (
+                    <ViolationListItemHeader
+                        violation={groupItem}
+                        {...commonProps}
+                    />
+                );
             default:
                 return null;
         }
@@ -337,6 +365,11 @@ function GroupHeader({
                     sortOrder={undefined}
                     sortBy={undefined}
                     shouldShowYear={shouldSubHeaderShowYear}
+                    shouldShowYearSubmitted={shouldSubHeaderShowYearSubmitted}
+                    shouldShowYearApproved={shouldSubHeaderShowYearApproved}
+                    shouldShowYearPaid={shouldSubHeaderShowYearPaid}
+                    shouldShowYearPosted={shouldSubHeaderShowYearPosted}
+                    shouldShowYearExported={shouldSubHeaderShowYearExported}
                     isAmountColumnWide={isSubHeaderAmountColumnWide}
                     isTaxAmountColumnWide={isSubHeaderTaxAmountColumnWide}
                     shouldShowSorting={false}

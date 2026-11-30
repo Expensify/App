@@ -1,6 +1,7 @@
 import type {DropdownOption, WorkspaceMemberBulkActionType} from '@components/ButtonWithDropdownMenu/types';
 import type {CompareItemsCallback, FilterConfig, IsItemInFilterCallback, IsItemInSearchCallback, TableColumn, TableData, TableHandle} from '@components/Table';
 import Table, {composeTableListHeader} from '@components/Table';
+import {getBadgeColumnDragMinWidth, getBadgeWidth} from '@components/Table/badgeCellWidths';
 import compareOptionalValues from '@components/Table/compareOptionalValues';
 
 import useCopySelectionEvent from '@hooks/useCopySelectionEvent';
@@ -32,6 +33,8 @@ type WorkspaceMembersTableColumnKey = 'member' | 'approver' | 'role' | 'actions'
 type WorkspaceMemberRowData = TableData & {
     accountID: number;
     login: string;
+    /** Whether this member is the workspace billing owner, shown as a badge rather than a role. */
+    isOwner?: boolean;
     role?: ValueOf<typeof CONST.POLICY.ROLE>;
     employeeUserID?: string;
     employeePayrollID?: string;
@@ -74,9 +77,6 @@ type WorkspaceMembersTableProps = {
     bulkActionOptions?: Array<DropdownOption<WorkspaceMemberBulkActionType>>;
 };
 
-/** Width the approver cell's avatar and the gap the row lays it out with, which the name starts after. */
-const APPROVER_CELL_AVATAR_WIDTH = variables.avatarSizeXxxSmall + variables.spacing2;
-
 const WORKSPACE_MEMBER_FILTER_VALUES = {
     ADMINS: 'admins',
     APPROVE_ONLY: 'approveOnly',
@@ -111,6 +111,8 @@ export default function WorkspaceMembersTable({
     const {shouldUseNarrowLayout, isMediumScreenWidth} = useResponsiveLayout();
     useCopySelectionEvent();
     const shouldUseNarrowTableLayout = shouldUseNarrowLayout || isMediumScreenWidth;
+    const ownerBadgeWidth = getBadgeWidth(styles, translate('common.owner'));
+    const hasOwnerBadge = members.some((member) => member.isOwner);
 
     const workspaceMembersColumns: Array<TableColumn<WorkspaceMembersTableColumnKey, WorkspaceMemberRowData>> = [
         {
@@ -118,13 +120,15 @@ export default function WorkspaceMembersTable({
             label: translate('common.member'),
             sortable: true,
             dynamicSizing: {
-                // The cell stacks the member's name above their email, so whichever of the two renders wider decides the
-                // column's width.
+                // The cell stacks the member's name, with the owner's badge after it, above their email, so whichever of the
+                // two renders wider decides the column's width.
                 getContentToMeasure: (item) => [
-                    {text: item.name, fontSize: fontScale.text},
+                    {text: item.name, fontSize: fontScale.text, trailingWidth: item.isOwner ? ownerBadgeWidth : undefined},
                     {text: item.email, fontSize: fontScale.label},
                 ],
                 extraWidth: variables.tableMemberCellAvatarWidth,
+                minWidth: variables.tableMemberColumnMinWidth,
+                dragMinWidth: getBadgeColumnDragMinWidth(hasOwnerBadge ? [ownerBadgeWidth] : [], variables.tableMemberCellAvatarWidth),
             },
         },
 
@@ -137,7 +141,7 @@ export default function WorkspaceMembersTable({
                       label: getFirstApproverLabel(shouldUseOrdinalApproverLabel, translate, toLocaleOrdinalWithWords),
                       dynamicSizing: {
                           getContentToMeasure: (item: WorkspaceMemberRowData) => (item.approverDisplayName ? [{text: item.approverDisplayName}] : []),
-                          extraWidth: APPROVER_CELL_AVATAR_WIDTH,
+                          extraWidth: variables.tableInlineAvatarCellWidth,
                       },
                   },
               ]
@@ -203,7 +207,6 @@ export default function WorkspaceMembersTable({
                 getContentToMeasure: (item) => [{text: translate('workspace.common.roleName', item.role), fontSize: fontScale.text}],
                 // A role is one of a short, known set of labels, so the column always shows them in full.
                 shouldFitContent: true,
-                // Padding and border sit inside the track. A role is pinned to its text, so that chrome has to be measured or the label clips.
                 extraWidth: variables.editableCellChromeWidth,
             },
         },
@@ -263,7 +266,7 @@ export default function WorkspaceMembersTable({
             return true;
         }
 
-        const isAdmin = item.role === CONST.POLICY.ROLE.ADMIN || item.role === CONST.POLICY.ROLE.OWNER;
+        const isAdmin = item.role === CONST.POLICY.ROLE.ADMIN;
         if (filterValues.includes(WORKSPACE_MEMBER_FILTER_VALUES.ADMINS) && isAdmin) {
             return true;
         }
