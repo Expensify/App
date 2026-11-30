@@ -5887,7 +5887,7 @@ function getHasOptionAvailability(policies: OnyxCollection<OnyxTypes.Policy> | u
         shouldShowCategory ||= policy.areCategoriesEnabled === true;
         shouldShowViolations = true;
 
-        if (shouldShowTag && shouldShowCategory && shouldShowViolations) {
+        if (shouldShowTag && shouldShowCategory) {
             break;
         }
     }

@@ -16552,22 +16552,25 @@ describe('SearchUIUtils', () => {
             expect(result).toEqual([receipt, attachment]);
         });
 
-        test('keeps already-selected Tag/Category/Submitted/Approved violation when those workspace features are off', () => {
+        test('keeps already-selected Tag/Category/Submitted/Approved violation with only a personal workspace', () => {
+            // Given a personal workspace where these options would normally be hidden.
             const {receipt, attachment, tag, category, submittedViolation, approvedViolation} = getExpenseHasOptions();
             const policies: OnyxCollection<OnyxTypes.Policy> = {
                 [`${ONYXKEYS.COLLECTION.POLICY}1`]: {
-                    ...createRandomPolicy(1, CONST.POLICY.TYPE.TEAM),
+                    ...createRandomPolicy(1, CONST.POLICY.TYPE.PERSONAL),
                     areTagsEnabled: false,
                     areCategoriesEnabled: false,
                     areRulesEnabled: false,
                 },
             };
 
+            // When a saved search already has those options selected.
             const result = SearchUIUtils.getHasOptions(translateLocal, CONST.SEARCH.DATA_TYPES.EXPENSE, {
                 policies,
                 selectedValues: [CONST.SEARCH.HAS_VALUES.TAG, CONST.SEARCH.HAS_VALUES.CATEGORY, CONST.SEARCH.HAS_VALUES.SUBMITTED_VIOLATION, CONST.SEARCH.HAS_VALUES.APPROVED_VIOLATION],
             });
 
+            // Then keep them available so changing another option does not clear the selection.
             expect(result).toEqual([receipt, attachment, tag, category, submittedViolation, approvedViolation]);
         });
 
