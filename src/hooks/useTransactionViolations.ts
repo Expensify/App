@@ -16,6 +16,11 @@ import useDistanceRateOriginalPolicy from './useDistanceRateOriginalPolicy';
 import useOnyx from './useOnyx';
 import {usePersonalDetail} from './usePersonalDetails';
 
+/**
+ * @param policyOverride Used as the policy for every violation check, and skips the distance-rate policy lookup.
+ * @param reportPolicyFromCaller The report's policy, already narrowed by a caller that subscribes to it with a selector.
+ * It only replaces this hook's own policy subscription, so unrelated policy writes don't re-render the caller, and still goes through the distance-rate lookup.
+ */
 function useTransactionViolations(
     transactionID?: string,
     shouldShowRterForSettledReport = true,
@@ -26,7 +31,6 @@ function useTransactionViolations(
     const [transactionViolations = getEmptyArray<TransactionViolation>()] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transactionID}`);
     const [iouReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(transaction?.reportID)}`);
     const [ownerLogin] = usePersonalDetail(iouReport?.ownerAccountID, loginSelector);
-    // Callers that already hold a narrowed report policy pass it, so writes to unrelated policy fields don't re-render them
     const [subscribedReportPolicy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${reportPolicyFromCaller ? undefined : iouReport?.policyID}`);
     const reportPolicy = reportPolicyFromCaller ?? subscribedReportPolicy;
     const customUnitRateID = isDistanceRequest(transaction) ? transaction?.comment?.customUnit?.customUnitRateID : undefined;
