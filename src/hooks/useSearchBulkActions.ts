@@ -97,6 +97,7 @@ import {
     isSelfDM,
     shouldShowMarkAsDone,
 } from '@libs/ReportUtils';
+import {getExportableColumns} from '@libs/SearchColumnsUtils';
 import type {SearchKey} from '@libs/SearchKeyUtils';
 import {
     buildSearchQueryJSON,
@@ -500,12 +501,6 @@ function getTemplateGroupExportQuery(queryJSON: SearchQueryJSON, selectedTransac
 }
 
 type CSVExportQueryJSON = Omit<SearchQueryJSON, 'columns'> & {columns: SearchColumnType[]; searchKey: SearchKey | undefined};
-
-const NON_EXPORTABLE_COLUMNS = new Set<SearchColumnType>([CONST.SEARCH.TABLE_COLUMNS.AVATAR, CONST.SEARCH.TABLE_COLUMNS.ACTION]);
-
-function getExportableColumns(columns: SearchColumnType[]): SearchColumnType[] {
-    return columns.filter((column) => !NON_EXPORTABLE_COLUMNS.has(column));
-}
 
 /**
  * The query an action on whole reports, such as Pay or Mark as exported, sends under Select all, or undefined when the unchecked rows cannot be left out of it.
