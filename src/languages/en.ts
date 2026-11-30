@@ -1645,6 +1645,7 @@ const translations = {
         receiptEnhancements: 'Receipt enhancements',
         receiptEnhancementsEnabled: 'Receipt enhancements enabled',
         shutter: 'Take photo',
+        gallery: 'Gallery',
         deleteReceipt: 'Delete receipt',
         deleteConfirmation: 'Are you sure you want to delete this receipt?',
         addReceipt: 'Add receipt',

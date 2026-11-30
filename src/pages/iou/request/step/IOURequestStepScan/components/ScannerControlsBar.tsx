@@ -103,7 +103,8 @@ function ScannerControlsBar({
 
     const flashButton = setFlash ? (
         <PressableWithFeedback
-            role={CONST.ROLE.BUTTON}
+            role={CONST.ROLE.SWITCH}
+            aria-checked={flash}
             accessibilityLabel={translate('receipt.flash')}
             sentryLabel={CONST.SENTRY_LABEL.REQUEST_STEP.SCAN.FLASH}
             style={[hasReceiptEnhancementButton ? styles.alignItemsCenter : styles.alignItemsEnd, !hasFlash && styles.opacity0]}
@@ -134,7 +135,7 @@ function ScannerControlsBar({
                 {({openPicker}) => (
                     <PressableWithFeedback
                         role={CONST.ROLE.BUTTON}
-                        accessibilityLabel={translate(shouldAcceptMultipleFiles ? 'common.chooseFiles' : 'common.chooseFile')}
+                        accessibilityLabel={translate('receipt.gallery')}
                         sentryLabel={gallerySentryLabel ?? (shouldAcceptMultipleFiles ? CONST.SENTRY_LABEL.REQUEST_STEP.SCAN.CHOOSE_FILES : CONST.SENTRY_LABEL.REQUEST_STEP.SCAN.CHOOSE_FILE)}
                         style={[styles.alignItemsStart, isMultiScanEnabled && styles.opacity0]}
                         onPress={() =>
