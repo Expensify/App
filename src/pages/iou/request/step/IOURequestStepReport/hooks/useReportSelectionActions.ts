@@ -9,7 +9,7 @@ import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
 import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
 
-import {setCustomUnitID, setCustomUnitRateID} from '@libs/actions/IOU/MoneyRequest';
+import {setCustomUnitID, setCustomUnitRateID, setDraftHasUserEdits} from '@libs/actions/IOU/MoneyRequest';
 import {clearSubrates} from '@libs/actions/IOU/PerDiem';
 import {changeTransactionsReport, setTransactionReport} from '@libs/actions/Transaction';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
@@ -164,6 +164,7 @@ function useReportSelectionActions({
                 true,
             );
         }
+        setDraftHasUserEdits(transaction.transactionID);
 
         // Clear subrates, and update customUnitID if policy changed for per diem transactions
         if (policyChanged && isPerDiemTransaction) {
@@ -225,6 +226,7 @@ function useReportSelectionActions({
                         currentUserPersonalDetails,
                         newReport: report,
                         policy: allPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${item.policyID}`],
+                        policies: allPolicies,
                         policyCategories: allPolicyCategories?.[`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${item.policyID}`],
                         policyTagList,
                         transactions: targetTransactions,
@@ -241,6 +243,8 @@ function useReportSelectionActions({
                         personalDetailsByLogins: getPersonalDetailsByLogin(),
                     });
                     removeTransaction(transaction.transactionID, {isDeleted: false});
+                } else {
+                    setDraftHasUserEdits(transaction.transactionID);
                 }
             },
         });
@@ -267,6 +271,7 @@ function useReportSelectionActions({
                     email: session?.email ?? '',
                     currentUserPersonalDetails,
                     policy: allPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${personalPolicyID}`],
+                    policies: allPolicies,
                     policyTagList,
                     transactions: targetTransactions,
                     allTransactionViolation: transactionViolations,
