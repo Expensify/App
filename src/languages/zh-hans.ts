@@ -499,6 +499,7 @@ const translations: TranslationDeepObject<typeof en> = {
         corpayPayModalTitle: '支付报告',
         corpayPayModalPrompt: '此提交者使用的是非美元银行账户。请启用全球报销以支付该报告，或请其添加美元银行账户。',
         purchaseAmount: '购买金额',
+        convertedAmount: '换算金额',
         originalAmount: '原始金额',
         frequency: '频率',
         link: '链接',
@@ -588,6 +589,7 @@ const translations: TranslationDeepObject<typeof en> = {
         }),
         amount: '金额',
         submitter: '提交人',
+        clearField: (fieldName: string) => `清除${fieldName}`,
     },
     socials: {
         podcast: '在播客上关注我们',
@@ -790,6 +792,11 @@ const translations: TranslationDeepObject<typeof en> = {
         setPin: {didNotShipCard: '我们未能寄出您的卡。请重试。'},
         revealPin: {couldNotReveal: '我们无法显示您的 PIN。请重试。'},
         changePin: {didNotChange: '我们未更改您的 PIN。请重试。'},
+        addToWallet: {
+            failedHeader: '无法添加银行卡',
+            failedTitle: '我们无法将您的银行卡添加到您的钱包',
+            failedSubtitle: '添加银行卡时出了问题。如果银行卡已在您的钱包中，您可以直接在那里使用。',
+        },
         revealCardDetail: {couldNotReveal: '我们无法显示您的卡片详情。请重试。'},
     },
     validateCodeModal: {
@@ -1301,7 +1308,17 @@ const translations: TranslationDeepObject<typeof en> = {
             label: '违规事项',
             [CONST.INSIGHTS.VIOLATION_STAGE.SUBMITTED]: '提交人',
             [CONST.INSIGHTS.VIOLATION_STAGE.APPROVED]: '审批人',
+            chartTitle: (title: string, stage: string) => `${title}（${stage}）`,
         },
+        recentHistory: {
+            title: '最近记录',
+            dayAverageFor: (count: number, item: string) => `${item} 的 ${count} 日平均值`,
+            weekAverageFor: (count: number, item: string) => `${item}的${count}周平均值`,
+            monthAverageFor: (count: number, item: string) => `${count} 个月平均值（${item}）`,
+            quarterAverageFor: (count: number, item: string) => `${count} 个季度内 ${item} 的平均值`,
+        },
+        flaggedExpenses: '被标记的报销费用',
+        noFlaggedExpensesInRange: '此范围内没有被标记的报销费用',
     },
     allSettingsScreen: {
         subscription: '订阅',
@@ -1654,6 +1671,9 @@ const translations: TranslationDeepObject<typeof en> = {
         settleInvoicePersonal: (amount?: string, last4Digits?: string) => (amount ? `使用个人账户 ${last4Digits} 支付了 ${amount}` : `使用个人账户支付`),
         settleInvoiceBusiness: (amount?: string, last4Digits?: string) => (amount ? `已使用商务账户 ${last4Digits} 支付 ${amount}` : `使用公司账户支付`),
         payWithPolicy: (policyName: string, formattedAmount?: string) => (formattedAmount ? `通过 ${policyName} 支付 ${formattedAmount}` : `通过 ${policyName} 支付`),
+        bankPaySkippedReportsDescription: '这些报销单未通过银行账户支付，因为它们要么不可报销，要么总金额为零或小于零。如果你愿意，可以手动将它们标记为已支付。',
+        bankPayAllReportsSkippedDescription: '所选报表为不可报销报表，或其总金额小于或等于 0。如有需要，您可以手动将这些报表标记为已支付。',
+        bankPayReportSkippedDescription: '此报销单不可报销或总金额小于等于零。如有需要，你可以手动将其标记为已支付。',
         businessBankAccount: (amount?: string, last4Digits?: string) => (amount ? `使用银行账户尾号为 ${last4Digits} 支付了 ${amount}` : `通过银行账户 ${last4Digits} 支付`),
         automaticallyPaidWithBusinessBankAccount: (amount?: string, last4Digits?: string) =>
             `已通过<a href="${CONST.CONFIGURE_EXPENSE_REPORT_RULES_HELP_URL}">工作区规则</a>使用尾号为 ${last4Digits} 的银行账户支付了 ${amount ? `${amount} ` : ''}`,
@@ -2089,6 +2109,10 @@ const translations: TranslationDeepObject<typeof en> = {
         payViaABA: '通过 ABA 支付',
         missingABADepositAccount: ({name}: {name: string}) => `${name} 没有 AUD 银行账户。请让 TA 添加一个后再重试。`,
         submittersMissingABADepositAccount: '一个或多个提交人没有 AUD 银行账户。请让他们添加一个后再试一次。',
+        waitForABAFile: '正在生成 ABA 文件，请稍候。',
+        successABAFile: '您的 ABA 文件已生成！如果没有自动下载，请使用下方按钮。',
+        reportsWithNothingToPayViaABA: '一个或多个报销单没有可支付的金额，因此未包含在 ABA 文件中。',
+        reportsLeftOutOfABAFile: '一个或多个报表未包含在 ABA 文件中。请稍后重试。',
     },
     transactionMerge: {
         listPage: {
@@ -2628,6 +2652,7 @@ const translations: TranslationDeepObject<typeof en> = {
             reachOutForHelp: '<muted-text><centered-text>如果有任何问题，欢迎<concierge-link>联系 Concierge</concierge-link>！</centered-text></muted-text>',
             goToExpensifyClassic: '前往 Expensify 经典版',
         },
+        mergePendingDomainAdmin: {heading: '受限域电子邮箱', description: '<muted-text><centered-text>已通知域管理员来批准合并账户的请求。</centered-text></muted-text>', gotIt: '明白了'},
         mergeFailureSAMLDomainControlDescription: (email: string) =>
             `<muted-text><centered-text>您无法合并 <strong>${email}</strong>，因为它由 <strong>${email.split('@').at(1) ?? ''}</strong> 管理。请<concierge-link>联系 Concierge</concierge-link>获取帮助。</centered-text></muted-text>`,
         mergeFailureSAMLAccountDescription: (email: string) =>
@@ -4340,9 +4365,10 @@ ${amount}，商户：${merchant} - 日期：${date}`,
     },
     welcomeSignUpForm: {
         join: '加入',
-        transactionalSMSConsent: '提供我的电话号码即表示我同意接收来自 Expensify 的账户交易提醒。',
-        transactionalSMSConsentFinePrint: '可能会产生标准短信和数据费用。回复 STOP 退订。',
+        smsConsentIntro: '提供我的电话号码即表示：',
+        transactionalSMSConsent: '我同意接收来自 Expensify 的账户交易提醒。',
         marketingSMSConsent: '我同意接收来自 Expensify 的营销短信。',
+        termsWithSMSRates: `<muted-text-xs>登录即表示你同意<a href="${CONST.OLD_DOT_PUBLIC_URLS.TERMS_URL}">服务条款</a>和<a href="${CONST.OLD_DOT_PUBLIC_URLS.PRIVACY_URL}">隐私政策</a>。可能会产生标准短信和数据费用。消息频率不定。回复 HELP 获取帮助。回复 STOP 退订。</muted-text-xs>`,
     },
     detailsPage: {
         localTime: '本地时间',
@@ -4524,6 +4550,13 @@ ${amount}，商户：${merchant} - 日期：${date}`,
         numberedItem: ({item, number}: {item: string; number: number}) => `${item}${number}`,
         questionsChanged: '此页面上的问题已更改',
         onFile: '已备案',
+        continueOffline: {
+            title: '你无法在离线状态下继续',
+            prompt: '需要连接互联网才能填写此表单。别担心，我们会保存你的进度，你重新联网后即可继续。',
+            saveForLater: '保存并稍后填写',
+            progressSaved: '您的进度已保存',
+            promptWithSensitiveAnswers: '填写此表单需要互联网连接。我们会保存你的进度，这样你在恢复联网后可以继续填写。出于安全考虑，敏感信息不会被保存，需要重新输入。',
+        },
     },
     addPersonalBankAccount: {
         swiftBicFormatError: 'SWIFT/BIC 必须为 8 或 11 个字符长度，由 6 个字母后接 2 或 5 个字母或数字组成。',
@@ -5272,6 +5305,7 @@ ${amount}，商户：${merchant} - 日期：${date}`,
         approval: {
             status: {outstanding: '未结', approved: '已批准', rejected: '已拒绝', canceled: '已取消'},
             deadline: {softApproval: (time: string) => `将在 ${time} 后自动批准。在此之前可免费取消。`, hardApproval: (time: string) => `若未获批准，将在 ${time} 后自动取消。`},
+            genericError: '无法更新此预订。请重试。',
         },
         bookingCount: ({count}: {count: number}) => ({
             one: '1 个预订',
@@ -6573,6 +6607,8 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
             },
             fxExpenseAccount: {label: 'Rillet 货币转换手续费科目', description: '当您的公司承担一笔境外付款的货币兑换成本时，我们会在 Rillet 中将该成本作为一条日记账分录记入此科目。'},
             reimbursementAccount: {label: '报销账户', description: '选择可报销费用的导出位置。', accountRequiredError: '请选择一个 Rillet 报销账户。'},
+            autoCreateVendor: '自动创建供应商',
+            autoCreateVendorDescription: '如果供应商尚未在 Rillet 中存在，Expensify 将自动创建这些供应商。',
             achPaymentAccount: {label: 'ACH 付款账户', description: '请选择用于支付报表的来源，我们会在 Rillet 中创建付款。'},
         },
         dualEntry: {
@@ -7036,11 +7072,13 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
                 description: `由于您的工作区需要类别，必须至少保留一个已启用的类别。`,
             },
             visibleTo: '可见范围',
+            editVisibility: '编辑可见性',
             membersCount: ({count}: {count: number}) => ({
                 one: '1 名成员',
                 other: `${count} 名成员`,
             }),
             visibleToDescription: ({categoryName}: {categoryName: string}) => `选择哪些成员可以在提交报销时使用 ${categoryName} 类别。`,
+            bulkVisibleToDescription: '选择哪些成员可以在提交报销时使用这些类别。',
             cannotDisableCategoryForMembers: {
                 title: ({categoryName}: {categoryName: string}) => `无法禁用 ${categoryName}`,
                 bulkTitle: '无法禁用这些类别',
@@ -7410,6 +7448,9 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
             disableVendor: '停用供应商',
             disableVendors: '停用供应商',
             updateFailureMessage: '更新供应商时出错，请重试',
+            externalID: '外部 ID',
+            defaultVendorTooltipPrefix: '要停用此供应商，请更改您的',
+            accountingExportSettings: '会计导出设置',
         },
         tags: {
             tagName: '标签名称',
@@ -7777,7 +7818,6 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
                 willBeReadyToUse: '此卡将立即可用。',
                 willBeReadyToShip: '此卡将立即准备发货。',
                 cardholder: '持卡人',
-                cardholderEmail: '持卡人电子邮箱',
                 cardType: '卡类型',
                 limit: '限额',
                 limitType: '限额类型',
@@ -12816,6 +12856,7 @@ ${reportName}`,
         approvingTitle: '正在批准报表…',
         submittingTitle: '正在提交报表…',
         payingTitle: '正在将报表标记为已支付…',
+        payingWithBankTitle: '正在支付报表…',
         holdingTitle: '正在暂挂报销费用…',
         unholdingTitle: '正在解除报销费用的保留…',
         rejectingTitle: '正在拒绝报销费用…',
@@ -12838,6 +12879,10 @@ ${reportName}`,
         paidTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
             one: `已将 ${count} 份报表中的 ${doneCount} 份标记为已支付`,
             other: `已将 ${count} 份报表中的 ${doneCount} 份标记为已支付`,
+        }),
+        paidWithBankTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
+            one: `已支付 ${doneCount}/${count} 份报表`,
+            other: `已支付 ${count} 份报销单中的 ${doneCount} 份`,
         }),
         heldTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
             one: `已暂挂 ${count} 份报表中 ${doneCount} 份的报销费用`,
@@ -12880,6 +12925,10 @@ ${reportName}`,
             one: '1 份报表无法标记为已支付。',
             other: `${count} 份报表无法标记为已支付。`,
         }),
+        skippedBankPayBody: ({count}: {count: number}) => ({
+            one: '有 1 份报销单未通过银行账户支付，因为其不可报销或总金额小于等于 0。如有需要，您可以手动将其标记为已支付。',
+            other: `${count} 份报销单未通过银行账户支付，因为它们要么不可报销，要么总金额小于或等于 0。如果你愿意，可以手动将它们标记为已支付。`,
+        }),
         notHeldBody: ({count}: {count: number}) => ({
             one: '无法暂挂 1 份报表的报销费用。',
             other: `无法暂挂 ${count} 份报表的报销费用。`,
@@ -12903,6 +12952,18 @@ ${reportName}`,
         notMovedBody: ({count}: {count: number}) => ({
             one: '1 份报表无法移动。',
             other: `${count} 份报表无法移动。`,
+        }),
+        skippedNeedsGlobalReimbursementsBody: ({count}: {count: number}) => ({
+            one: '有 1 份报销单未支付，因为银行账户需要先完成全球报销设置。',
+            other: `有 ${count} 份报销单未支付，因为该银行账户需要先完成全球报销设置。`,
+        }),
+        skippedDepositAccountNeedsGlobalReimbursementsBody: ({count}: {count: number}) => ({
+            one: '1 份报销单未支付，因为该成员的银行账户尚未设置为全球报销。',
+            other: `由于成员的银行账户尚未设置为支持全球报销，${count} 份报表尚未支付。`,
+        }),
+        skippedNeedsQuoteBody: ({count}: {count: number}) => ({
+            one: '1 份报表未支付，因为其付款使用了其他货币。请从该报表中进行付款以确认汇率。',
+            other: `${count} 份报表未支付，因为它们以其他货币支付。请在每份报表中逐一付款以确认汇率。`,
         }),
     },
     earlyRenewal: {
