@@ -5,6 +5,7 @@ import {ModalActions} from '@components/Modal/Global/ModalContext';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import type {SearchQueryJSON, SelectedReports, SelectedTransactions} from '@components/Search/types';
 
+import type useBankPaySkippedModal from '@hooks/useBankPaySkippedModal';
 import useBulkPayOptions from '@hooks/useBulkPayOptions';
 import useSearchBulkActions from '@hooks/useSearchBulkActions';
 import type {SearchHeaderOptionValue} from '@hooks/useSearchBulkActions';
@@ -15,6 +16,7 @@ import type * as PayMoneyRequestActions from '@libs/actions/IOU/PayMoneyRequest'
 import {openPaymentMethods} from '@libs/actions/PaymentMethods';
 import {getLastPolicyPaymentMethod, queueBulkPayReports} from '@libs/actions/Search';
 import type * as SearchActions from '@libs/actions/Search';
+import {getWiseQuote} from '@libs/actions/Wise';
 import Navigation from '@libs/Navigation/Navigation';
 import {shouldRestrictUserBillableActions} from '@libs/SubscriptionUtils';
 import type * as SubscriptionUtilsModule from '@libs/SubscriptionUtils';
@@ -74,10 +76,12 @@ jest.mock('@libs/ActiveClientManager', () => ({
 }));
 
 let mockShouldConfirmWiseQuote = false;
+// Bulk pay asks for quotes report by report, so a test can leave some reports out
+let mockReportIDsWithoutQuote = new Set<string>();
 jest.mock('@libs/BankAccountUtils', () => ({
     ...jest.requireActual<Record<string, unknown>>('@libs/BankAccountUtils'),
     shouldConfirmWiseQuoteBeforePaying: () => mockShouldConfirmWiseQuote,
-    shouldGetWiseQuote: () => mockShouldConfirmWiseQuote,
+    shouldGetWiseQuote: ({iouReport}: {iouReport?: {reportID: string}}) => mockShouldConfirmWiseQuote && !(iouReport && mockReportIDsWithoutQuote.has(iouReport.reportID)),
 }));
 
 jest.mock('@libs/actions/Search', () => {
@@ -215,6 +219,13 @@ jest.mock('@hooks/useBulkPayOptions', () => ({
     default: jest.fn(() => ({bulkPayButtonOptions: mockBulkPayButtonOptions, latestBankItems: []})),
 }));
 
+type ShowBankPaySkippedModal = ReturnType<typeof useBankPaySkippedModal>['showBankPaySkippedModal'];
+const mockShowBankPaySkippedModal = jest.fn<ReturnType<ShowBankPaySkippedModal>, Parameters<ShowBankPaySkippedModal>>();
+jest.mock('@hooks/useBankPaySkippedModal', () => ({
+    __esModule: true,
+    default: () => ({showBankPaySkippedModal: mockShowBankPaySkippedModal}),
+}));
+
 const mockPayReportsViaABA = jest.fn();
 jest.mock('@hooks/usePayViaABA', () => ({__esModule: true, default: jest.fn(() => ({payReportsViaABA: mockPayReportsViaABA, isDownloadingABAFile: false}))}));
 
@@ -249,6 +260,7 @@ let mockSelectedTransactions: SelectedTransactions = {};
 let mockExcludedTransactions: SelectedTransactions = {};
 let mockSelectedReports: SelectedReports[] = [];
 let mockAreAllMatchingItemsSelected = false;
+let mockCurrentSearchResults: {data: Record<string, unknown>; search: Record<string, unknown>} | undefined;
 
 jest.mock('@components/Search/SearchContext', () => ({
     useSearchSelectionContext: () => ({
@@ -258,7 +270,7 @@ jest.mock('@components/Search/SearchContext', () => ({
         areAllMatchingItemsSelected: mockAreAllMatchingItemsSelected,
     }),
     useSearchResultsContext: () => ({
-        currentSearchResults: undefined,
+        currentSearchResults: mockCurrentSearchResults,
     }),
     useSearchQueryContext: () => ({
         currentSearchKey: undefined,
@@ -333,6 +345,7 @@ function makeSelectedReport(overrides: Partial<SelectedReports> = {}): SelectedR
         canApprove: false,
         canSubmit: false,
         canChangeApprover: false,
+        canReject: false,
         ...overrides,
     };
 }
@@ -436,7 +449,7 @@ describe('useSearchBulkActions - Pay option', () => {
 
         // Then the payment is handed to the backend via the search query (which covers every page), not looped per loaded report
         expect(queueBulkPayReports).toHaveBeenCalledTimes(1);
-        expect(queueBulkPayReports).toHaveBeenCalledWith(expect.any(String));
+        expect(queueBulkPayReports).toHaveBeenCalledWith(expect.any(String), undefined);
         expect(payMoneyRequest).not.toHaveBeenCalled();
         expect(mockClearSelectedTransactions).toHaveBeenCalled();
     });
@@ -721,6 +734,7 @@ describe('useSearchBulkActions - bulk pay chat report fallback', () => {
                 canApprove: false,
                 canSubmit: false,
                 canChangeApprover: false,
+                canReject: false,
             },
         ];
         jest.mocked(getLastPolicyPaymentMethod).mockReturnValue(CONST.IOU.PAYMENT_TYPE.ELSEWHERE);
@@ -806,6 +820,7 @@ describe('useSearchBulkActions - bulk pay chat report fallback', () => {
                 canApprove: false,
                 canSubmit: false,
                 canChangeApprover: false,
+                canReject: false,
             },
         ];
         await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}1`, {reportID: '1', type: CONST.REPORT.TYPE.EXPENSE, policyID: 'policy1'});
@@ -934,6 +949,7 @@ describe('useSearchBulkActions - bulk pay with reports that need global reimburs
             bankAccount: {bankAccountID: BANK_ACCOUNT_ID, bankCountry: 'US', bankCurrency: CONST.CURRENCY.USD, accountNumber: 'XXXXXX1234'},
             pendingReportNames: new Map([[PAID_REPORT_ID, 'Payable report']]),
             skippedReportNames: ['Report needing GR'],
+            nothingOwedReportNames: [],
             hasPaidReports: false,
         });
         expect(mockShowConfirmModal).not.toHaveBeenCalled();
@@ -1180,6 +1196,7 @@ describe('useSearchBulkActions - bulk pay Wise quote', () => {
 
     afterEach(async () => {
         mockShouldConfirmWiseQuote = false;
+        mockReportIDsWithoutQuote = new Set();
         await Onyx.clear();
     });
 
@@ -1207,6 +1224,61 @@ describe('useSearchBulkActions - bulk pay Wise quote', () => {
 
         // Then the carousel opens for the selected report
         expect(mockShowWiseQuoteCarouselModal).toHaveBeenCalledWith(expect.objectContaining({quotedReportIDs: ['1']}));
+    });
+
+    it('asks for a quote only for the report paid in another currency, and still lists the domestic report', async () => {
+        // Given a selected report paid in another currency than the bank account, and a domestic report that Wise gives no quote for
+        mockReportIDsWithoutQuote = new Set(['3']);
+        mockSelectedReports = [makeSelectedReport({chatReportID: '2'}), makeSelectedReport({reportID: '3', chatReportID: '4'})];
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}3`, {reportID: '3', type: CONST.REPORT.TYPE.EXPENSE, chatReportID: '4', policyID: 'policy1'});
+        const {result} = renderHook(() => useSearchBulkActions({queryJSON: expenseReportQueryJSON}), {wrapper: OnyxListItemProvider});
+        await waitFor(() => {
+            expect(getPayOptionFromResult(result.current.headerButtonsOptions)).toBeDefined();
+        });
+
+        // When the user pays both with the business bank account
+        act(() => result.current.confirmPayment(CONST.IOU.PAYMENT_TYPE.VBBA, {bankAccountID: 999}));
+
+        // Then the carousel shows both reports but waits for the quote of the first one only, so Pay all doesn't wait for a quote that never comes
+        await waitFor(() =>
+            expect(mockShowWiseQuoteCarouselModal).toHaveBeenCalledWith(
+                expect.objectContaining({reports: [expect.objectContaining({reportID: '1'}), expect.objectContaining({reportID: '3'})], quotedReportIDs: ['1']}),
+            ),
+        );
+        expect(getWiseQuote).toHaveBeenCalledTimes(1);
+        expect(getWiseQuote).toHaveBeenCalledWith(expect.objectContaining({reportID: '1'}), true, 999, undefined);
+    });
+
+    it('asks Wise for a quote from the bank account picked in the pay popover', async () => {
+        // Given a selected report whose expenses need a Wise quote, on a workspace that pays from another account
+        const PICKED_BANK_ACCOUNT_ID = 999;
+        const WORKSPACE_BANK_ACCOUNT_ID = 888;
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}policy1`, {achAccount: {bankAccountID: WORKSPACE_BANK_ACCOUNT_ID}});
+        const {result} = renderHook(() => useSearchBulkActions({queryJSON: expenseReportQueryJSON}), {wrapper: OnyxListItemProvider});
+        await waitFor(() => {
+            expect(getPayOptionFromResult(result.current.headerButtonsOptions)).toBeDefined();
+        });
+
+        // When the user picks a bank account that is not set as the workspace account
+        act(() => result.current.confirmPayment(CONST.IOU.PAYMENT_TYPE.VBBA, {bankAccountID: PICKED_BANK_ACCOUNT_ID}));
+
+        // Then Wise prices the transfer from that account, the same one the payment debits
+        await waitFor(() => expect(getWiseQuote).toHaveBeenCalledWith(expect.objectContaining({reportID: '1'}), true, PICKED_BANK_ACCOUNT_ID, undefined));
+    });
+
+    it('asks for each quote with who pays the FX costs in the report workspace', async () => {
+        // Given a selected report in a workspace where the employee pays the FX costs
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}policy1`, {globalReimbursementFXPreferCompany: false});
+        const {result} = renderHook(() => useSearchBulkActions({queryJSON: expenseReportQueryJSON}), {wrapper: OnyxListItemProvider});
+        await waitFor(() => {
+            expect(getPayOptionFromResult(result.current.headerButtonsOptions)).toBeDefined();
+        });
+
+        // When the user pays with the business bank account
+        act(() => result.current.confirmPayment(CONST.IOU.PAYMENT_TYPE.VBBA, {bankAccountID: 999}));
+
+        // Then the quote is asked with the employee paying the FX costs, so a quote saved for the company paying them isn't reused
+        await waitFor(() => expect(getWiseQuote).toHaveBeenCalledWith(expect.objectContaining({reportID: '1'}), true, 999, false));
     });
 });
 
@@ -1300,7 +1372,244 @@ describe('useSearchBulkActions - pay via ABA', () => {
         });
 
         // Then one ABA file pays both reports, instead of marking each one as paid elsewhere
-        expect(mockPayReportsViaABA).toHaveBeenCalledWith([expect.objectContaining({reportID: '1'}), expect.objectContaining({reportID: '3'})], expect.objectContaining({id: 'policy1'}));
+        expect(mockPayReportsViaABA).toHaveBeenCalledWith(
+            [expect.objectContaining({reportID: '1'}), expect.objectContaining({reportID: '3'})],
+            expect.objectContaining({id: 'policy1'}),
+            undefined,
+        );
         expect(payMoneyRequest).not.toHaveBeenCalled();
+    });
+});
+
+describe('useSearchBulkActions - bank pay with nothing owed', () => {
+    const OWED_REPORT_ID = '1';
+    const NON_REIMBURSABLE_REPORT_ID = '3';
+    const BANK_ACCOUNT_ID = 999;
+
+    beforeAll(() => {
+        Onyx.init({keys: ONYXKEYS});
+    });
+
+    beforeEach(async () => {
+        jest.clearAllMocks();
+        mockIsOffline = false;
+        mockShouldEnableBulkPayOption = true;
+        mockShouldConfirmWiseQuote = false;
+        mockBulkPayButtonOptions = [{text: 'Pay with bank account', key: CONST.IOU.PAYMENT_TYPE.VBBA}];
+        mockAreAllMatchingItemsSelected = false;
+        mockExcludedTransactions = {};
+        mockCurrentSearchResults = undefined;
+        // Selecting a report selects its expenses too, and the bulk actions need at least one selected expense
+        mockSelectedTransactions = {
+            tx1: makeSelectedTransaction({reportID: OWED_REPORT_ID}),
+            tx3: makeSelectedTransaction({reportID: NON_REIMBURSABLE_REPORT_ID}),
+        };
+        mockSelectedReports = [makeSelectedReport({reportID: OWED_REPORT_ID, chatReportID: '2'}), makeSelectedReport({reportID: NON_REIMBURSABLE_REPORT_ID, chatReportID: '4', total: 50})];
+        jest.mocked(getLastPolicyPaymentMethod).mockReturnValue(CONST.IOU.PAYMENT_TYPE.VBBA);
+
+        await Onyx.merge(ONYXKEYS.SESSION, {accountID: CURRENT_USER_ACCOUNT_ID, email: 'test@example.com'});
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}policy1`, {
+            id: 'policy1',
+            role: CONST.POLICY.ROLE.ADMIN,
+            reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_MANUAL,
+        });
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${OWED_REPORT_ID}`, {
+            reportID: OWED_REPORT_ID,
+            reportName: 'Team offsite',
+            type: CONST.REPORT.TYPE.EXPENSE,
+            chatReportID: '2',
+            policyID: 'policy1',
+            total: -10000,
+            nonReimbursableTotal: 0,
+        });
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${NON_REIMBURSABLE_REPORT_ID}`, {
+            reportID: NON_REIMBURSABLE_REPORT_ID,
+            reportName: 'Card lunch',
+            type: CONST.REPORT.TYPE.EXPENSE,
+            chatReportID: '4',
+            policyID: 'policy1',
+            total: -5000,
+            nonReimbursableTotal: -5000,
+        });
+    });
+
+    afterEach(async () => {
+        mockEnabledBetas = new Set();
+        mockCurrentSearchResults = undefined;
+        await Onyx.clear();
+    });
+
+    async function renderBulkActions() {
+        const rendered = renderHook(() => useSearchBulkActions({queryJSON: expenseReportQueryJSON}), {wrapper: OnyxListItemProvider});
+        await waitFor(() => {
+            expect(getPayOptionFromResult(rendered.result.current.headerButtonsOptions)).toBeDefined();
+        });
+        return rendered;
+    }
+
+    it('pays the owed report through the bank account and lists the non-reimbursable one afterwards', async () => {
+        // Given a selection holding an owed report and a report whose only expense is non-reimbursable (set up in beforeEach)
+        const {result} = await renderBulkActions();
+
+        // When the user pays the selection with a business bank account
+        await act(async () => {
+            result.current.confirmPayment(CONST.IOU.PAYMENT_TYPE.VBBA, {bankAccountID: BANK_ACCOUNT_ID});
+        });
+
+        // Then only the owed report is paid, since the bank account can't pay a report with nothing owed
+        await waitFor(() => expect(payMoneyRequest).toHaveBeenCalledTimes(1));
+        expect(payMoneyRequest).toHaveBeenCalledWith(expect.objectContaining({iouReport: expect.objectContaining({reportID: OWED_REPORT_ID})}));
+
+        // And the skipped report is listed by name so the user knows to mark it as paid manually
+        expect(mockShowBankPaySkippedModal).toHaveBeenCalledTimes(1);
+        expect(mockShowBankPaySkippedModal).toHaveBeenCalledWith(expect.objectContaining({bankAccountID: BANK_ACCOUNT_ID, skippedReportNames: ['Card lunch']}));
+        expect(mockClearSelectedTransactions).toHaveBeenCalled();
+    });
+
+    it('hands the report with nothing owed to the global reimbursements flow, so the click ends in one modal', async () => {
+        // Given the mixed selection, paid on the Wise beta from a bank account whose payments the global reimbursements flow follows
+        mockEnabledBetas = new Set([CONST.BETAS.WISE_REIMBURSEMENTS]);
+        await Onyx.merge(ONYXKEYS.BANK_ACCOUNT_LIST, {
+            [BANK_ACCOUNT_ID]: {bankCountry: CONST.COUNTRY.US, bankCurrency: CONST.CURRENCY.USD, accountData: {bankAccountID: BANK_ACCOUNT_ID, accountNumber: 'XXXXXX1234'}},
+        });
+        const {result} = await renderBulkActions();
+
+        // When the user pays the selection with that bank account
+        await act(async () => {
+            result.current.confirmPayment(CONST.IOU.PAYMENT_TYPE.VBBA, {bankAccountID: BANK_ACCOUNT_ID});
+        });
+
+        // Then only the owed report is paid
+        await waitFor(() => expect(payMoneyRequest).toHaveBeenCalledTimes(1));
+        expect(payMoneyRequest).toHaveBeenCalledWith(expect.objectContaining({iouReport: expect.objectContaining({reportID: OWED_REPORT_ID})}));
+
+        // And the skipped report goes to the modal that lists any report needing global reimbursements, instead of a modal of its own next to it
+        expect(followGlobalReimbursementsBulkPay).toHaveBeenCalledWith(expect.objectContaining({nothingOwedReportNames: ['Card lunch']}));
+        expect(mockShowBankPaySkippedModal).not.toHaveBeenCalled();
+    });
+
+    it('pays nothing and explains why when every selected report has nothing owed', async () => {
+        // Given a selection holding only the non-reimbursable report
+        mockSelectedTransactions = {tx3: makeSelectedTransaction({reportID: NON_REIMBURSABLE_REPORT_ID})};
+        mockSelectedReports = [makeSelectedReport({reportID: NON_REIMBURSABLE_REPORT_ID, chatReportID: '4', total: 50})];
+        const {result} = await renderBulkActions();
+
+        // When the user pays the selection with a business bank account
+        await act(async () => {
+            result.current.confirmPayment(CONST.IOU.PAYMENT_TYPE.VBBA, {bankAccountID: BANK_ACCOUNT_ID});
+        });
+
+        // Then the modal explains that none of the reports can be paid through the bank account, without listing them
+        await waitFor(() => expect(mockShowBankPaySkippedModal).toHaveBeenCalledTimes(1));
+        expect(mockShowBankPaySkippedModal).toHaveBeenCalledWith(expect.objectContaining({bankAccountID: BANK_ACCOUNT_ID}));
+        expect(mockShowBankPaySkippedModal.mock.calls.at(0)?.at(0)?.skippedReportNames).toBeUndefined();
+
+        // And nothing is paid while the selection stays, so the user can mark the reports as paid right away
+        expect(payMoneyRequest).not.toHaveBeenCalled();
+        expect(mockClearSelectedTransactions).not.toHaveBeenCalled();
+    });
+
+    it('flags a selection with nothing owed so a bank payment skips account validation and bank setup', async () => {
+        // Given a selection holding only the non-reimbursable report
+        mockSelectedTransactions = {tx3: makeSelectedTransaction({reportID: NON_REIMBURSABLE_REPORT_ID})};
+        mockSelectedReports = [makeSelectedReport({reportID: NON_REIMBURSABLE_REPORT_ID, chatReportID: '4', total: 50})];
+
+        // When the bulk actions are built
+        const {result} = await renderBulkActions();
+
+        // Then the selection is flagged, so the pay menu explains why instead of sending the user through bank setup
+        await waitFor(() => expect(result.current.isBankPayBlockedForSelection).toBe(true));
+    });
+
+    it('does not flag a selection that holds an owed report', async () => {
+        // Given the mixed selection, where the bank account can still pay the owed report (set up in beforeEach)
+
+        // When the bulk actions are built
+        const {result} = await renderBulkActions();
+
+        // Then the selection isn't flagged, so a bank payment still asks for whatever setup it needs to pay the owed report
+        expect(result.current.isBankPayBlockedForSelection).toBe(false);
+    });
+
+    it('marks every report as paid when the user picks Mark as paid', async () => {
+        // Given the same mixed selection
+        const {result} = await renderBulkActions();
+
+        // When the user marks the selection as paid instead of paying through the bank account
+        await act(async () => {
+            result.current.confirmPayment(CONST.IOU.PAYMENT_TYPE.ELSEWHERE);
+        });
+
+        // Then both reports are marked as paid and nothing is skipped, since marking as paid works whatever is owed
+        await waitFor(() => expect(payMoneyRequest).toHaveBeenCalledTimes(2));
+        expect(mockShowBankPaySkippedModal).not.toHaveBeenCalled();
+    });
+
+    it('sends the bank payment to the backend under Select all', async () => {
+        // Given "Select all" is checked, so the backend pays the matching reports itself and only skips the ones with a negative total
+        mockAreAllMatchingItemsSelected = true;
+        const {result} = await renderBulkActions();
+
+        // When the user pays with a business bank account
+        await act(async () => {
+            result.current.confirmPayment(CONST.IOU.PAYMENT_TYPE.VBBA, {bankAccountID: BANK_ACCOUNT_ID});
+        });
+
+        // Then the queued payment carries the bank account, so the backend pays instead of marking the reports as paid
+        expect(queueBulkPayReports).toHaveBeenCalledWith(expect.any(String), {paymentType: CONST.IOU.PAYMENT_TYPE.VBBA, bankAccountID: BANK_ACCOUNT_ID});
+        expect(payMoneyRequest).not.toHaveBeenCalled();
+        expect(mockShowBankPaySkippedModal).not.toHaveBeenCalled();
+    });
+});
+
+describe('useSearchBulkActions - Select all bank pay option', () => {
+    beforeAll(() => {
+        Onyx.init({keys: ONYXKEYS});
+    });
+
+    beforeEach(async () => {
+        jest.clearAllMocks();
+        mockIsOffline = false;
+        mockShouldEnableBulkPayOption = true;
+        mockBulkPayButtonOptions = [{text: 'Mark as paid', key: CONST.IOU.PAYMENT_TYPE.ELSEWHERE}];
+        mockAreAllMatchingItemsSelected = true;
+        mockExcludedTransactions = {};
+        mockSelectedTransactions = {};
+        mockSelectedReports = [makeSelectedReport()];
+        await Onyx.merge(ONYXKEYS.SESSION, {accountID: CURRENT_USER_ACCOUNT_ID, email: 'test@example.com'});
+    });
+
+    afterEach(async () => {
+        mockCurrentSearchResults = undefined;
+        await Onyx.clear();
+    });
+
+    function setLoadedReportType(type: string) {
+        mockCurrentSearchResults = {
+            data: {[`${ONYXKEYS.COLLECTION.REPORT}1`]: {reportID: '1', type, policyID: 'policy1'}},
+            search: {type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT},
+        };
+    }
+
+    it('offers the bank account under Select all for expense reports', async () => {
+        // Given "Select all" over expense reports, which the backend can pay through a bank account
+        setLoadedReportType(CONST.REPORT.TYPE.EXPENSE);
+
+        // When the bulk pay options are built
+        renderHook(() => useSearchBulkActions({queryJSON: expenseReportQueryJSON}), {wrapper: OnyxListItemProvider});
+
+        // Then they aren't limited to Mark as paid
+        await waitFor(() => expect(jest.mocked(useBulkPayOptions).mock.calls.at(-1)?.at(0)?.onlyShowPayElsewhere).toBe(false));
+    });
+
+    it('keeps Select all to Mark as paid for IOU reports', async () => {
+        // Given "Select all" over IOU reports, which the backend only marks as paid
+        setLoadedReportType(CONST.REPORT.TYPE.IOU);
+
+        // When the bulk pay options are built
+        renderHook(() => useSearchBulkActions({queryJSON: expenseReportQueryJSON}), {wrapper: OnyxListItemProvider});
+
+        // Then only Mark as paid is offered, so picking a wallet or workspace can't silently mark the reports as paid
+        await waitFor(() => expect(jest.mocked(useBulkPayOptions).mock.calls.at(-1)?.at(0)?.onlyShowPayElsewhere).toBe(true));
     });
 });
