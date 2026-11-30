@@ -452,6 +452,7 @@ function openApp(shouldKeepPublicRooms = false, allReportsWithDraftComments?: Re
         Onyx.multiSet({
             [ONYXKEYS.IS_LOADING_APP]: false,
             [ONYXKEYS.HAS_LOADED_APP]: true,
+            [ONYXKEYS.APP_DATA_REFRESH_ID]: rand64(),
         });
         return Promise.resolve();
     }

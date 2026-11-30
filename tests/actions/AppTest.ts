@@ -327,6 +327,19 @@ describe('actions/App', () => {
         expect(await getOnyxValue(ONYXKEYS.RAM_ONLY_HAS_RECEIVED_APP_DATA)).toBe(true);
     });
 
+    test('marks app data as received when OpenApp is skipped for imported state', async () => {
+        // Given the app runs on an imported Onyx state, so OpenApp is never sent
+        await Onyx.merge(ONYXKEYS.IS_USING_IMPORTED_STATE, true);
+        await waitForBatchedUpdates();
+
+        // When the app opens
+        App.openApp();
+        await waitForBatchedUpdates();
+
+        // Then the imported data counts as loaded, so onboarding can still open from it
+        expect(await getOnyxValue(ONYXKEYS.RAM_ONLY_HAS_RECEIVED_APP_DATA)).toBe(true);
+    });
+
     test('marks app data as received when another tab processes the refresh', async () => {
         // Given this tab has not received app data yet
         expect(await getOnyxValue(ONYXKEYS.RAM_ONLY_HAS_RECEIVED_APP_DATA)).toBeFalsy();
