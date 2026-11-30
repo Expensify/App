@@ -46,7 +46,7 @@ type InsightsDetailsSectionStates = {
     biggestChanges: InsightsDetailsSectionState;
 };
 
-/** Returns the state of each section GetInsightsDetails fills. They share the request's errors, and Biggest changes is loaded once the picked grouping has arrived. */
+/** Returns the state of each section GetInsightsDetails fills. They share the request's errors, and Biggest changes is loaded only once it has rows for the grouping it shows. */
 function getInsightsDetailsSectionStates(details: OnyxEntry<InsightsDetails>, isOffline: boolean, biggestChangesGroupBy: InsightsBiggestChangesGroupBy): InsightsDetailsSectionStates {
     const hasErrors = !isEmptyObject(details?.errors);
     const getState = (isLoaded: boolean) => getInsightsDetailsSectionState({isOffline, isLoaded, hasErrors, responseJsonCode: details?.responseJsonCode});

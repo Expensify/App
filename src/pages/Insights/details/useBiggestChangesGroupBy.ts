@@ -16,7 +16,7 @@ type BiggestChangesGroupBy = {
     groupBy: InsightsBiggestChangesGroupBy;
     options: InsightsBiggestChangesGroupBy[];
 
-    /** Shows the user's pick and saves it for the next panel */
+    /** Also writes the grouping to the NVP, which panels opened later start with */
     setGroupBy: (groupBy: InsightsBiggestChangesGroupBy) => void;
 };
 

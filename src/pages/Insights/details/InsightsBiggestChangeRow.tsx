@@ -17,6 +17,8 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import Navigation from '@libs/Navigation/Navigation';
 import {format} from '@libs/NumberFormatUtils';
 
+import type {InsightsTimeGroupBy} from '@pages/Insights/insightsGroupByUtils';
+
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
@@ -38,32 +40,36 @@ const ITEM_GRAPH_KEYS = {
 type InsightsBiggestChangeRowProps = {
     change: InsightsDetailsBiggestChange;
     groupBy: InsightsBiggestChangesGroupBy;
-    currency: string;
     asOfDate: string | undefined;
     period: ChartPeriod;
+    periodGroupBy: InsightsTimeGroupBy;
 };
 
-function InsightsBiggestChangeRow({change, groupBy, currency, asOfDate, period}: InsightsBiggestChangeRowProps) {
+function InsightsBiggestChangeRow({change, groupBy, asOfDate, period, periodGroupBy}: InsightsBiggestChangeRowProps) {
     const styles = useThemeStyles();
     const theme = useTheme();
     const StyleUtils = useStyleUtils();
     const {translate, preferredLocale, dateFnsLocale} = useLocalize();
     const {convertToDisplayString} = useCurrencyListActions();
     const icons = useMemoizedLazyExpensifyIcons(['ArrowUpLong', 'ArrowDownLong', 'Folder', 'Basket']);
+
+    // The item's name, and for a spender the avatar
     const accountID = 'accountID' in change ? change.accountID : undefined;
     const [member] = usePersonalDetail(accountID);
     const itemKey = getBiggestChangeItemKey(change);
     const title = resolveInsightsDetailsItem({groupBy, itemKey, member, dateFnsLocale, translate})?.title;
 
+    // How far the item's spend in the period moved from its own average
     const difference = change.total - change.average;
     const isIncrease = difference > 0;
-    const amount = convertToDisplayString(change.total, currency);
-    const differenceAmount = convertToDisplayString(Math.abs(difference), currency);
+    const amount = convertToDisplayString(change.total, change.currency);
+    const differenceAmount = convertToDisplayString(Math.abs(difference), change.currency);
     const percentage =
         change.average === 0
             ? CONST.INSIGHTS.NO_CHANGE_PLACEHOLDER
             : format(preferredLocale, difference / Math.abs(change.average), {style: 'percent', maximumFractionDigits: 1, signDisplay: 'exceptZero'});
 
+    // Opens the item's own panel for the same period
     const openItem = () => {
         Navigation.navigate(
             ROUTES.INSIGHTS_DETAILS.getRoute({
@@ -72,6 +78,7 @@ function InsightsBiggestChangeRow({change, groupBy, currency, asOfDate, period}:
                 itemKey,
                 periodStart: period.start,
                 periodEnd: period.end,
+                periodGroupBy,
                 asOfDate,
             }),
         );

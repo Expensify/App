@@ -8,7 +8,8 @@ import {isValidDate} from '@libs/ValidationUtils';
 import type {InsightsChartSpec} from '@pages/Insights/dashboardSpecs';
 import getInsightsLastDay from '@pages/Insights/getInsightsLastDay';
 import type {InsightsFilters} from '@pages/Insights/insightsFilters';
-import {applyInsightsFilters, buildTopExpensesQueryJSON, withInsightsSnapshotHash} from '@pages/Insights/insightsQueries';
+import type {InsightsTimeGroupBy} from '@pages/Insights/insightsGroupByUtils';
+import {applyInsightsFilters, buildRecentHistoryQueryString, buildTopExpensesQueryJSON, withInsightsSnapshotHash} from '@pages/Insights/insightsQueries';
 
 import CONST from '@src/CONST';
 import type {InsightsBiggestChangesGroupBy} from '@src/types/onyx';
@@ -17,59 +18,66 @@ import type {InsightsDetailsQuery} from './buildInsightsDetailsQuery';
 import type {InsightsDetailsItem} from './insightsDetailsItem';
 
 import buildInsightsDetailsQuery from './buildInsightsDetailsQuery';
-import getInsightsDetailsPeriod from './getInsightsDetailsPeriod';
 
 type BuildInsightsDetailsQueriesParams = {
     chartSpec: InsightsChartSpec;
-
-    /** The dashboard's saved filters */
     filters: InsightsFilters;
-
     item: InsightsDetailsItem;
-
-    /** The item's key in the panel's URL */
     itemKey: string;
 
-    /** First day of the clicked Spend over time period an item opened from Biggest changes covers */
+    /** First day of a period the panel covers instead of the dashboard's Date range */
     periodStart: string | undefined;
 
-    /** Last day of the clicked period */
     periodEnd: string | undefined;
 
-    /** Last day the dashboard counted expenses through, missing when the panel is opened from a link */
+    /** Whether the panel summarizes a day, week, month, quarter or year, which its average is counted in too */
+    periodGroupBy: InsightsTimeGroupBy | undefined;
+
+    /** Last day the dashboard counted expenses through */
     asOf: string | undefined;
 
     biggestChangesGroupBy: InsightsBiggestChangesGroupBy;
 };
 
 type InsightsDetailsQueries = {
-    /** The filters the panel's data is fetched with: the dashboard's, or the clicked period for an item opened from Biggest changes */
-    requestFilters: InsightsFilters;
-
     /** Spend query for the item's expenses through the dashboard's last day */
     drillDownQuery: SearchQueryString | undefined;
 
     topExpensesQueryJSON: Readonly<SearchQueryJSON> | undefined;
 
-    /** Undefined for graphs GetInsightsDetails doesn't support */
+    /** Spend query for the periods Recent history lists */
+    recentHistoryQueryJSON: Readonly<SearchQueryJSON> | undefined;
+
     detailsQuery: InsightsDetailsQuery | undefined;
 
-    /** Request for Biggest changes alone, refetched when its grouping changes. Undefined for charts without the section */
+    /** Request for Biggest changes alone, sent when its grouping changes */
     biggestChangesQuery: InsightsDetailsQuery | undefined;
 };
 
-function buildInsightsDetailsQueries({chartSpec, filters, item, itemKey, periodStart, periodEnd, asOf, biggestChangesGroupBy}: BuildInsightsDetailsQueriesParams): InsightsDetailsQueries {
+function buildInsightsDetailsQueries({
+    chartSpec,
+    filters,
+    item,
+    itemKey,
+    periodStart,
+    periodEnd,
+    periodGroupBy,
+    asOf,
+    biggestChangesGroupBy,
+}: BuildInsightsDetailsQueriesParams): InsightsDetailsQueries {
     const lastDay = getInsightsLastDay(asOf);
 
-    // An item opened from Biggest changes covers the clicked Spend over time period instead of the whole Date range.
-    const isNarrowedToPeriod = chartSpec.graphKey !== CONST.INSIGHTS.GRAPH.SPEND_OVER_TIME && !!periodStart && !!periodEnd && isValidDate(periodStart) && isValidDate(periodEnd);
+    // An item given a period covers it instead of the dashboard's Date range
+    const isNarrowedToPeriod = !!periodStart && !!periodEnd && isValidDate(periodStart) && isValidDate(periodEnd);
     const requestFilters: InsightsFilters = isNarrowedToPeriod ? {...filters, date: {from: periodStart, to: periodEnd}} : filters;
 
+    // Search queries for the item's expenses, through the dashboard's last day
     const queryJSONThroughToday = buildSearchQueryJSON(applyInsightsFilters(chartSpec, requestFilters, undefined, lastDay));
     const drillDownQuery = queryJSONThroughToday ? buildChartDrillDownQuery(queryJSONThroughToday, item.filterQuery) : undefined;
     const topExpensesQueryJSON = drillDownQuery ? withInsightsSnapshotHash(buildTopExpensesQueryJSON(drillDownQuery), chartSpec.graphKey) : undefined;
     const topExpensesSnapshotHash = topExpensesQueryJSON?.hash;
 
+    // GetInsightsDetails requests: one for every section, and one for Biggest changes alone when its grouping changes
     const buildDetailsQuery = (sections: InsightsChartSpec['detailsSections']) =>
         topExpensesSnapshotHash === undefined
             ? undefined
@@ -78,8 +86,7 @@ function buildInsightsDetailsQueries({chartSpec, filters, item, itemKey, periodS
                   sections,
                   biggestChangesGroupBy,
                   filters: requestFilters,
-                  // Keeps the grouping of the Spend over time panel the item came from, which its period doesn't offer on its own
-                  periodGroupBy: isNarrowedToPeriod ? getInsightsDetailsPeriod(filters, CONST.INSIGHTS.GRAPH.SPEND_OVER_TIME) : undefined,
+                  periodGroupBy,
                   itemGroupBy: chartSpec.groupBy,
                   itemKey,
                   periodEnd,
@@ -87,11 +94,15 @@ function buildInsightsDetailsQueries({chartSpec, filters, item, itemKey, periodS
                   lastDay,
               });
 
+    const detailsQuery = buildDetailsQuery(chartSpec.detailsSections);
+
     return {
-        requestFilters,
         drillDownQuery,
         topExpensesQueryJSON,
-        detailsQuery: buildDetailsQuery(chartSpec.detailsSections),
+        recentHistoryQueryJSON: detailsQuery
+            ? buildSearchQueryJSON(buildRecentHistoryQueryString(requestFilters, detailsQuery.periodGroupBy, detailsQuery.period.end, item.filterQuery))
+            : undefined,
+        detailsQuery,
         biggestChangesQuery: chartSpec.detailsSections?.includes(CONST.INSIGHTS.DETAILS_SECTION.BIGGEST_CHANGES)
             ? buildDetailsQuery([CONST.INSIGHTS.DETAILS_SECTION.BIGGEST_CHANGES])
             : undefined,

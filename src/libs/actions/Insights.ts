@@ -178,7 +178,7 @@ function getInsightsDetails(hash: number, jsonQuery: string, topExpensesSnapshot
     requestInsights(READ_COMMANDS.GET_INSIGHTS_DETAILS, jsonQuery, key, {optimisticData, successData, failureData});
 }
 
-/** Fetches the Details panel's Biggest changes for another grouping, which the backend also saves as the user's choice */
+/** Fetches only the Details panel's Biggest changes and persists the section's grouping */
 function getInsightsBiggestChanges(hash: number, jsonQuery: string) {
     const key = `${ONYXKEYS.COLLECTION.INSIGHTS_DETAILS}${hash}` as const;
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.INSIGHTS_DETAILS>> = [

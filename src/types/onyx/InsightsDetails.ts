@@ -53,7 +53,7 @@ type InsightsDetails = {
     /** The item's spend in the summarized period and the ones before it, newest first */
     recentHistory?: InsightsDetailsHistoryPeriod[];
 
-    /** Items with the largest change from their own average, largest first, by each grouping fetched so far */
+    /** Items with the largest change from their own average, largest first, keyed by grouping */
     biggestChanges?: {[TGroupBy in InsightsBiggestChangesGroupBy]?: Array<InsightsDetailsBiggestChange<TGroupBy>>};
 
     errors?: Errors;

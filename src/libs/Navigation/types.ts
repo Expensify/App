@@ -1618,11 +1618,14 @@ type InsightsDetailsParamList = {
         /** The clicked member's account ID, merchant, category, tag, violation, or the first day of the clicked period */
         item: string;
 
-        /** First day of the period an item opened from Biggest changes covers, instead of the whole Date range */
+        /** First day of a period the panel covers instead of the dashboard's Date range */
         start?: string;
 
         /** Last day of the clicked period, trimmed to the date range like the chart's label */
         end?: string;
+
+        /** Whether the panel summarizes a day, week, month, quarter or year, which its average is counted in too */
+        period?: string;
 
         /** Tag level of the clicked tag, absent when the chart groups by every level of the tag together */
         level?: string;

@@ -5,14 +5,17 @@ import type {ChartPeriod} from '@components/Search/comparisonBuckets';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import type {InsightsTimeGroupBy} from '@pages/Insights/insightsGroupByUtils';
+
 import CONST from '@src/CONST';
-import type {InsightsBiggestChangesGroupBy, InsightsDetailsBiggestChange} from '@src/types/onyx';
+import type {InsightsBiggestChangesGroupBy, InsightsDetailsBiggestChange, InsightsDetailsSummary} from '@src/types/onyx';
 
 import React from 'react';
 import {View} from 'react-native';
 
 import type {InsightsDetailsSectionState} from './insightsDetailsSectionState';
 
+import getInsightsAverageComparison, {INSIGHTS_AVERAGE_COMPARISON} from './getInsightsAverageComparison';
 import InsightsBiggestChangeRow from './InsightsBiggestChangeRow';
 import InsightsBiggestChangesControl from './InsightsBiggestChangesControl';
 import InsightsBiggestChangesSkeleton from './InsightsBiggestChangesSkeleton';
@@ -21,31 +24,38 @@ import InsightsDetailsSectionHeader from './InsightsDetailsSectionHeader';
 import {INSIGHTS_DETAILS_SECTION_STATE} from './insightsDetailsSectionState';
 
 type InsightsBiggestChangesProps = {
-    /** Items of the picked grouping, largest change first */
+    /** Largest change first */
     changes: InsightsDetailsBiggestChange[] | undefined;
 
+    /** The panel's Summary, which tells whether there's enough history to compare against */
+    summary: InsightsDetailsSummary | undefined;
+
     groupBy: InsightsBiggestChangesGroupBy;
-
-    /** Groupings the user can pick, without Spenders for people who can't see Top spenders */
     groupByOptions: InsightsBiggestChangesGroupBy[];
-
     onGroupByChange: (groupBy: InsightsBiggestChangesGroupBy) => void;
     state: InsightsDetailsSectionState;
-    currency: string;
 
-    /** Last day the dashboard counted expenses through, passed on to the panels the rows open */
+    /** Passed on to the panels the rows open */
     asOfDate: string | undefined;
 
-    /** The Spend over time period the panel summarizes, which the panels the rows open cover too */
+    /** The period the panel summarizes, which the panels the rows open cover too */
     period: ChartPeriod;
+    periodGroupBy: InsightsTimeGroupBy;
 };
 
-function InsightsBiggestChanges({changes, groupBy, groupByOptions, onGroupByChange, state, currency, asOfDate, period}: InsightsBiggestChangesProps) {
+function InsightsBiggestChanges({changes, summary, groupBy, groupByOptions, onGroupByChange, state, asOfDate, period, periodGroupBy}: InsightsBiggestChangesProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const rows = changes?.slice(0, CONST.INSIGHTS.BIGGEST_CHANGES_LIMIT) ?? [];
 
-    if (state === INSIGHTS_DETAILS_SECTION_STATE.READY && rows.length === 0) {
+    const comparison = summary ? getInsightsAverageComparison(summary) : undefined;
+
+    // Hidden whenever the Summary shows no average: for years, and without enough history
+    if (
+        periodGroupBy === CONST.SEARCH.GROUP_BY.YEAR ||
+        comparison?.type === INSIGHTS_AVERAGE_COMPARISON.NOT_ENOUGH_HISTORY ||
+        (state === INSIGHTS_DETAILS_SECTION_STATE.READY && rows.length === 0)
+    ) {
         return null;
     }
 
@@ -69,9 +79,9 @@ function InsightsBiggestChanges({changes, groupBy, groupByOptions, onGroupByChan
                         <InsightsBiggestChangeRow
                             change={change}
                             groupBy={groupBy}
-                            currency={currency}
                             asOfDate={asOfDate}
                             period={period}
+                            periodGroupBy={periodGroupBy}
                         />
                     </View>
                 ))}

@@ -22,12 +22,14 @@ type BiggestChangesRequest = {
     groupBy: InsightsBiggestChangesGroupBy;
 };
 
-/** What the panel last requested, and whether it was visible then */
+/** What the panel last requested */
 type RequestedState = {
     /** Changes whenever the sections need fetching again */
     refreshKey: string;
 
     biggestChangesGroupBy: InsightsBiggestChangesGroupBy | undefined;
+
+    /** Whether the panel was visible at the last check, so a return to it can be told apart */
     isFocused: boolean;
 };
 
@@ -95,7 +97,7 @@ function useRequestInsightsDetails(
     const onRequestedStateChange = useEffectEvent((current: RequestedState) => {
         const requestType = getRequestType(lastRequestedRef.current, current, shouldRequestOnEveryReturn);
         if (requestType === REQUEST_TYPE.NONE) {
-            // Keep the last requested query and grouping, so changes made while the panel is hidden get fetched when the user comes back
+            // Keeps what was last requested, so an expense edited while the panel is hidden gets fetched when the user comes back
             if (lastRequestedRef.current) {
                 lastRequestedRef.current = {...lastRequestedRef.current, isFocused: current.isFocused};
             }
