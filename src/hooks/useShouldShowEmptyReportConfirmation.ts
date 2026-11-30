@@ -23,7 +23,7 @@ function reportIDsWithActiveTransactionsSelector(transactions: OnyxCollection<Tr
     return result;
 }
 
-/** Whether to warn before creating a report: the user owns an empty report on the workspace and hasn't turned the warning off */
+/** Whether to warn before creating a report: the user owns an open or submitted expense report on the workspace with no expenses, and hasn't turned the warning off */
 function getShouldShowEmptyReportConfirmation(
     reports: Parameters<typeof hasEmptyReportsForPolicy>[0],
     policyID: string | undefined,
