@@ -1,6 +1,7 @@
 import {act, fireEvent, render, screen, waitFor, within} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
+import Composer from '@components/Composer';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import {KeyboardStateProvider} from '@components/withKeyboardState';
@@ -558,5 +559,101 @@ describe('ReportActionMessageEdit layout and draft (narrow vs wide)', () => {
             expect(screen.getByTestId(testIds.DRAFT_MESSAGE_ACTION_ROW)).toBeOnTheScreen();
         });
         expect(screen.queryByTestId(testIds.EDITING_MESSAGE_ACTION_ROW)).toBeNull();
+    });
+
+    it('keeps the inline selection when the wide bottom composer receives a selection event', async () => {
+        // Given an active inline edit and an independent unsent message.
+        await seedReportAndActions();
+        await setReportActionDraftWithMessage('Original message');
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_DRAFT_COMMENT}${defaultReport.reportID}`, 'New message');
+        });
+        mockUseResponsiveLayout.mockReturnValue(wideLayout);
+        render(<MessageEditLayoutHost layout="wide" />);
+        await waitForBatchedUpdatesWithAct();
+        const inline = within(screen.getByTestId(testIds.REPORT_ACTION_ITEM_MESSAGE_EDIT)).getByTestId(CONST.COMPOSER.NATIVE_ID);
+        const bottom = within(screen.getByTestId(testIds.REPORT_ACTION_COMPOSE)).getByTestId(CONST.COMPOSER.NATIVE_ID);
+        fireEvent(inline, 'selectionChange', {nativeEvent: {selection: {start: 4, end: 7}}});
+        await waitForBatchedUpdatesWithAct();
+        const inlineComposer = within(screen.getByTestId(testIds.REPORT_ACTION_ITEM_MESSAGE_EDIT)).UNSAFE_getByType(Composer);
+        expect(inlineComposer.props.selection).toMatchObject({start: 4, end: 7});
+
+        // When the user places the cursor in the other input.
+        fireEvent(bottom, 'selectionChange', {nativeEvent: {selection: {start: 2, end: 2}}});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the edited message still owns its selection.
+        expect(inlineComposer.props.selection).toMatchObject({start: 4, end: 7});
+    });
+
+    it('lets the user cancel a visible report edit whose action is missing', async () => {
+        // Given an edit draft whose underlying action has yet to load.
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${defaultReport.reportID}`, defaultReport);
+        });
+        await setReportActionDraftWithMessage('Orphan draft');
+        renderNarrowMessageCompose();
+        await waitForBatchedUpdatesWithAct();
+        expect(screen.getByRole('button', {name: 'common.saveChanges'})).toBeDisabled();
+
+        // When the user cancels the edit.
+        fireEvent.press(screen.getByTestId(testIds.MESSAGE_EDIT_CANCEL_MAIN_COMPOSER));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the user's draft disappears and the normal input returns.
+        expect(await getReportActionDraftMessage(defaultReport.reportID, commentAction.reportActionID)).toBeUndefined();
+        expect(screen.queryByTestId(testIds.MESSAGE_EDIT_CANCEL_MAIN_COMPOSER)).toBeNull();
+    });
+
+    it('keeps the edited message when a normal draft syncs from a different tab', async () => {
+        // Given a narrow composer editing a message in a mounted report.
+        await seedReportAndActions();
+        renderNarrowMessageCompose();
+        await waitForBatchedUpdatesWithAct();
+        await setReportActionDraftWithMessage('Edited message in progress');
+        await waitForBatchedUpdatesWithAct();
+        const bottom = within(screen.getByTestId(testIds.REPORT_ACTION_COMPOSE)).getByTestId(CONST.COMPOSER.NATIVE_ID);
+        expect(bottom.props.value).toBe('Edited message in progress');
+
+        // When the independent new-comment draft changes in Onyx, as with another tab.
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_DRAFT_COMMENT}${defaultReport.reportID}`, 'New comment from another tab');
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the edit buffer and its persisted text still belong to the original message.
+        expect(bottom.props.value).toBe('Edited message in progress');
+        expect(await getReportActionDraftMessage(defaultReport.reportID, commentAction.reportActionID)).toBe('Edited message in progress');
+
+        fireEvent.press(screen.getByTestId(testIds.MESSAGE_EDIT_CANCEL_MAIN_COMPOSER));
+        await waitForBatchedUpdatesWithAct();
+        expect(bottom.props.value).toBe('New comment from another tab');
+    });
+
+    it('keeps the edited message when the user starts editing before their new-comment draft saves', async () => {
+        // Given a narrow composer with a new message whose debounced write is still pending.
+        await seedReportAndActions();
+        renderNarrowMessageCompose();
+        await waitForBatchedUpdatesWithAct();
+        const bottom = within(screen.getByTestId(testIds.REPORT_ACTION_COMPOSE)).getByTestId(CONST.COMPOSER.NATIVE_ID);
+        fireEvent.changeText(bottom, 'Unsent new comment');
+
+        // When Edit opens another message and the original write lands.
+        await setReportActionDraftWithMessage('Original message to edit');
+        await act(async () => {
+            await jest.advanceTimersByTimeAsync(1);
+        });
+        expect(screen.getByTestId(testIds.EDITING_MESSAGE_ACTION_ROW)).toBeOnTheScreen();
+        expect(await Onyx.get(`${ONYXKEYS.COLLECTION.REPORT_DRAFT_COMMENT}${defaultReport.reportID}`)).toBeFalsy();
+        expect(bottom.props.value).toBe('Original message to edit');
+        await act(async () => {
+            jest.advanceTimersByTime(CONST.TIMING.DRAFT_SAVE_DEBOUNCE_TIME + 1);
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the original draft is saved separately from the edit.
+        expect(bottom.props.value).toBe('Original message to edit');
+        expect(await getReportActionDraftMessage(defaultReport.reportID, commentAction.reportActionID)).toBe('Original message to edit');
+        expect(await Onyx.get(`${ONYXKEYS.COLLECTION.REPORT_DRAFT_COMMENT}${defaultReport.reportID}`)).toBe('Unsent new comment');
     });
 });
