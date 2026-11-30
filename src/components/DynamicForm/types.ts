@@ -74,7 +74,7 @@ type DynamicFormFlowProps = Pick<DynamicFormFieldsProps, 'currency' | 'maxFileSi
     /** Shows the Next and Confirm buttons loading while the screen asks for requirements that match a new answer, so the user does not move on with fields that are about to change */
     isRefreshingRequirements?: boolean;
 
-    /** Error from asking for new requirements, shown on every fields page, since the answer that asked for them can be on any page */
+    /** Error from asking for new requirements, shown on every fields page, since the answer that asked for them can be on any page. Next stays disabled while it is shown. */
     refreshError?: string;
 
     /**

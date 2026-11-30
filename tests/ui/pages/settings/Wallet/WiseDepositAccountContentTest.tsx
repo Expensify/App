@@ -465,6 +465,25 @@ describe('WiseDepositAccountContent', () => {
                 expect(getFieldsRequests()).toHaveLength(requestCountBeforeRetry + 1);
             });
 
+            it('keeps the user on the page until the form is refreshed', async () => {
+                await renderScreen(FIRST_PAGE_NAME);
+
+                // Given a pick of GBP whose refresh failed, which left fields that do not match the pick
+                await pickCurrency('GBP');
+                await failRefresh();
+
+                // Then Next is disabled, so the user cannot go on with the old fields
+                expect(screen.getByRole('button', {name: 'common.next'})).toBeDisabled();
+
+                // When the user tries again and the refresh goes through
+                fireEvent.press(screen.getByText('common.tryAgain'), {preventDefault: jest.fn()});
+                await Onyx.merge(ONYXKEYS.RAM_ONLY_WISE_BANK_ACCOUNT_FIELDS, {isLoading: false, errors: null});
+                await waitForBatchedUpdatesWithAct();
+
+                // Then Next is enabled again
+                expect(screen.getByRole('button', {name: 'common.next'})).not.toBeDisabled();
+            });
+
             it('hides Try again offline, since the request could not be answered', async () => {
                 await renderScreen(FIRST_PAGE_NAME);
 

@@ -82,6 +82,10 @@ function DynamicFormFieldsPage({
                 return {...validatePage?.(page, currentValues), ...getDynamicFieldErrors(getContentFields(page.content), currentValues, translate, allFields)};
             }}
             onSubmit={(inputValues) => {
+                // Enter in a field submits past the disabled button
+                if (refreshError) {
+                    return;
+                }
                 const pageValues = toDynamicFormValues(inputValues);
                 onPageSubmit(page, pageValues);
                 onNext(pageValues);
@@ -89,6 +93,8 @@ function DynamicFormFieldsPage({
             style={[styles.mh5, styles.flexGrow1, styles.mt3]}
             submitButtonStyles={styles.mb0}
             keyboardSubmitBehavior={CONST.KEYBOARD_SUBMIT_BEHAVIOR.SUBMIT_ONLY}
+            // A failed refresh leaves fields that do not match the answer that asked for it, so the user tries again before moving on
+            isSubmitDisabled={!!refreshError}
             // An offline request is saved to disk, so the last page submits only online, as the confirmation page does. A flow that saves each page asks for it on every page.
             enabledWhenOffline={!isLastPage && !shouldDisableNextWhenOffline}
             // The page passed its checks by now. The last page also sends the form, so a gap on an earlier page is opened first, as it is online, since the
