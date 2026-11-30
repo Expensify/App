@@ -326,16 +326,18 @@ describe('BankAccountUtils', () => {
             accountData: {type, state: CONST.BANK_ACCOUNT.STATE.OPEN, additionalData: {currency: CONST.CURRENCY.USD, ...additionalData}},
         });
 
-        it('returns true when a USD business account has global reimbursements disabled', () => {
-            // Given a USD business account the backend marks as not set up for global reimbursements
+        it.each([
+            ['has global reimbursements disabled', buildBankAccount({isGlobalReimbursementEnabled: false})],
+            ['comes without the global reimbursements flag', buildBankAccount({})],
+        ])('returns true when a USD business account %s', (_label, bankAccount) => {
+            // Given a USD business account that has not enabled global reimbursements
             // When checking it before paying
-            // Then onboarding should open, because the backend rejects every payment from this account
-            expect(shouldSetUpGlobalReimbursementsBeforePaying(buildBankAccount({isGlobalReimbursementEnabled: false}))).toBe(true);
+            // Then onboarding should open, because the backend only pays through global reimbursements once the flag is true
+            expect(shouldSetUpGlobalReimbursementsBeforePaying(bankAccount)).toBe(true);
         });
 
         it.each([
             ['global reimbursements are already enabled', buildBankAccount({isGlobalReimbursementEnabled: true})],
-            ['the backend did not send the flag', buildBankAccount({})],
             ['the account is personal', buildBankAccount({isGlobalReimbursementEnabled: false}, CONST.BANK_ACCOUNT.TYPE.PERSONAL)],
             ['the account is unknown', undefined],
         ])('returns false when %s', (_label, bankAccount) => {
@@ -460,22 +462,23 @@ describe('BankAccountUtils', () => {
             [wiseBankAccountID]: buildBankAccount(CONST.GLOBAL_REIMBURSEMENT_PROVIDER.WISE),
             [corpayBankAccountID]: buildBankAccount(CONST.GLOBAL_REIMBURSEMENT_PROVIDER.CORPAY),
         };
-        const buildNextStep = (requiresGlobalReimbursement: boolean, depositCurrency?: string) => ({
+        const buildNextStep = (depositCurrency?: string, requiresGlobalReimbursement?: boolean) => ({
             messageKey: CONST.NEXT_STEP.MESSAGE_KEY.WAITING_TO_PAY,
             icon: CONST.NEXT_STEP.ICONS.HOURGLASS,
-            requiresGlobalReimbursement,
             depositCurrency,
+            requiresGlobalReimbursement,
         });
+        const buildPolicy = (bankAccountID: number) => ({achAccount: {bankAccountID, accountNumber: '', routingNumber: '', addressName: '', bankName: '', reimburser: ''}});
         const crossCurrencyPayment = {
             paymentType: CONST.IOU.PAYMENT_TYPE.VBBA,
             methodID: wiseBankAccountID,
             bankAccountList,
             isWiseReimbursementsBetaEnabled: true,
-            iouReport: {currency: CONST.CURRENCY.USD, nextStep: buildNextStep(true, CONST.CURRENCY.EUR)},
+            iouReport: {currency: CONST.CURRENCY.USD, nextStep: buildNextStep(CONST.CURRENCY.EUR)},
         };
         const sameCurrencyPayment = {
             ...crossCurrencyPayment,
-            iouReport: {currency: CONST.CURRENCY.USD, nextStep: buildNextStep(true, CONST.CURRENCY.USD)},
+            iouReport: {currency: CONST.CURRENCY.USD, nextStep: buildNextStep(CONST.CURRENCY.USD)},
         };
 
         it('asks for a quote when Wise converts the report into another currency', () => {
@@ -486,12 +489,31 @@ describe('BankAccountUtils', () => {
             expect(shouldConfirmWiseQuoteBeforePaying(crossCurrencyPayment)).toBe(true);
         });
 
-        it('gets a quote without asking when the report is in the bank account currency', () => {
-            // Given a report whose submitter is paid in USD through a global provider, from a USD Wise account
+        it('pays a domestic report without a quote', () => {
+            // Given a report whose submitter is paid in USD to a US account, from a USD Wise account, which the backend doesn't flag
+            // When deciding whether to get and show the quote first
+            // Then neither holds, because the payment needs no conversion and Wise gives no quote for it
+            expect(shouldGetWiseQuote(sameCurrencyPayment)).toBe(false);
+            expect(shouldConfirmWiseQuoteBeforePaying(sameCurrencyPayment)).toBe(false);
+        });
+
+        it('gets a quote without asking when the backend flags a report in the bank account currency, paid from the workspace account', () => {
+            // Given a flagged report whose submitter is paid in USD abroad, from the workspace USD Wise account
+            const payment = {...sameCurrencyPayment, policy: buildPolicy(wiseBankAccountID), iouReport: {currency: CONST.CURRENCY.USD, nextStep: buildNextStep(CONST.CURRENCY.USD, true)}};
+
             // When deciding whether to get and show the quote first
             // Then it gets the quote for the fees, but pays without asking since nothing is converted
-            expect(shouldGetWiseQuote(sameCurrencyPayment)).toBe(true);
-            expect(shouldConfirmWiseQuoteBeforePaying(sameCurrencyPayment)).toBe(false);
+            expect(shouldGetWiseQuote(payment)).toBe(true);
+            expect(shouldConfirmWiseQuoteBeforePaying(payment)).toBe(false);
+        });
+
+        it('ignores the flag when the admin pays from an account that is not the workspace account', () => {
+            // Given a flagged report in the bank account currency, paid from a chosen Wise account while the workspace pays from another account
+            const payment = {...sameCurrencyPayment, policy: buildPolicy(corpayBankAccountID), iouReport: {currency: CONST.CURRENCY.USD, nextStep: buildNextStep(CONST.CURRENCY.USD, true)}};
+
+            // When deciding whether to get the quote
+            // Then it doesn't, because the backend computes the flag for the workspace account only
+            expect(shouldGetWiseQuote(payment)).toBe(false);
         });
 
         it.each([
@@ -499,7 +521,7 @@ describe('BankAccountUtils', () => {
             ['the payment is made elsewhere', {paymentType: CONST.IOU.PAYMENT_TYPE.ELSEWHERE}],
             ['the account is set up through Corpay', {methodID: corpayBankAccountID}],
             ['the account is unknown', {methodID: 3}],
-            ['the report does not go through a global provider', {iouReport: {currency: CONST.CURRENCY.USD, nextStep: buildNextStep(false, CONST.CURRENCY.EUR)}}],
+            ['the backend names no deposit currency', {iouReport: {currency: CONST.CURRENCY.USD, nextStep: buildNextStep()}}],
         ])('pays without a quote when %s', (_label, overrides) => {
             // Given a payment that Wise does not price
             // When deciding whether to get and show the quote first
@@ -513,7 +535,7 @@ describe('BankAccountUtils', () => {
             const payment = {
                 ...crossCurrencyPayment,
                 methodID: undefined,
-                policy: {achAccount: {bankAccountID: wiseBankAccountID, accountNumber: '', routingNumber: '', addressName: '', bankName: '', reimburser: ''}},
+                policy: buildPolicy(wiseBankAccountID),
             };
 
             // When deciding whether to get and show the quote first
@@ -522,12 +544,16 @@ describe('BankAccountUtils', () => {
             expect(shouldConfirmWiseQuoteBeforePaying(payment)).toBe(true);
         });
 
-        it('asks for a quote when the deposit currency is unknown', () => {
-            // Given a payment through a global provider whose next step does not name the deposit currency
-            const payment = {...sameCurrencyPayment, iouReport: {currency: CONST.CURRENCY.USD, nextStep: buildNextStep(true)}};
+        it('asks for a quote when the admin pays from a Wise account that is not the workspace account', () => {
+            // Given a cross-currency payment from a chosen Wise account while the workspace pays from another account
+            const payment = {
+                ...crossCurrencyPayment,
+                policy: buildPolicy(corpayBankAccountID),
+            };
 
-            // When deciding whether to show the quote first
-            // Then it asks, because the report currency is the workspace currency and can't tell whether Wise converts anything
+            // When deciding whether to get and show the quote first
+            // Then both hold, because the deposit currency and the chosen account decide it, whatever the workspace account is
+            expect(shouldGetWiseQuote(payment)).toBe(true);
             expect(shouldConfirmWiseQuoteBeforePaying(payment)).toBe(true);
         });
 
@@ -1308,6 +1334,37 @@ describe('BankAccountUtils', () => {
             expect(getWiseGlobalReimbursementsBannerBankAccountID(bankAccountList)).toBe(2);
         });
 
+        it('returns undefined once Wise onboarding started for any account', () => {
+            // Given an eligible account and an older one whose first Wise onboarding page was saved
+            const bankAccountList = createMock<BankAccountList>({
+                accountOne: buildBankAccount(1, '2026-05-01 10:00:00'),
+                accountTwo: buildBankAccount(2, '2026-03-01 10:00:00', {
+                    additionalData: {currency: CONST.CURRENCY.USD, globalReimbursementProvider: CONST.GLOBAL_REIMBURSEMENT_PROVIDER.WISE},
+                }),
+            });
+
+            // When picking the account for the Wallet banner
+            // Then nothing is returned, because Wallet already offers to continue the started onboarding
+            expect(getWiseGlobalReimbursementsBannerBankAccountID(bankAccountList)).toBeUndefined();
+        });
+
+        it('returns undefined while the account with started onboarding is pending deletion', () => {
+            // Given an eligible account and an account with started Wise onboarding that was deleted offline
+            const bankAccountList = createMock<BankAccountList>({
+                accountOne: buildBankAccount(1, '2026-03-01 10:00:00'),
+                accountTwo: {
+                    ...buildBankAccount(2, '2026-05-01 10:00:00', {
+                        additionalData: {currency: CONST.CURRENCY.USD, globalReimbursementProvider: CONST.GLOBAL_REIMBURSEMENT_PROVIDER.WISE},
+                    }),
+                    pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
+                },
+            });
+
+            // When picking the account for the Wallet banner
+            // Then nothing is returned, so the banner doesn't show up before the server confirms the deletion
+            expect(getWiseGlobalReimbursementsBannerBankAccountID(bankAccountList)).toBeUndefined();
+        });
+
         it('returns undefined when no account is eligible', () => {
             // Given only an account already set up for global reimbursements
             const bankAccountList = createMock<BankAccountList>({
@@ -1380,6 +1437,25 @@ describe('BankAccountUtils', () => {
 
             // When picking the account for the Workspace banner
             // Then nothing is returned, so the banner never points to an account queued for removal
+            expect(getWorkspaceWiseGlobalReimbursementsBannerBankAccountID(policy, bankAccountList)).toBeUndefined();
+        });
+
+        it('returns undefined once Wise onboarding started for any account', () => {
+            // Given an eligible connected account and another account whose first Wise onboarding page was saved
+            const otherBankAccountID = 2;
+            const bankAccountList = createMock<BankAccountList>({
+                [bankAccountID]: {accountData: eligibleAccountData},
+                [otherBankAccountID]: {
+                    accountData: {
+                        ...eligibleAccountData,
+                        bankAccountID: otherBankAccountID,
+                        additionalData: {currency: CONST.CURRENCY.USD, globalReimbursementProvider: CONST.GLOBAL_REIMBURSEMENT_PROVIDER.WISE},
+                    },
+                },
+            });
+
+            // When picking the account for the Workspace banner
+            // Then nothing is returned, because Wallet already offers to continue the started onboarding
             expect(getWorkspaceWiseGlobalReimbursementsBannerBankAccountID(policy, bankAccountList)).toBeUndefined();
         });
     });

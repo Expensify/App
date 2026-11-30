@@ -14,10 +14,12 @@ import {getPolicyExpenseChat} from '@libs/ReportUtils';
 import Navigation from '@navigation/Navigation';
 
 import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 
 import React from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 function PersonalCardWarning() {
     const styles = useThemeStyles();
@@ -33,15 +35,18 @@ function PersonalCardWarning() {
     const adminPoliciesCountInCardFeeds = adminPolicyIdsInCardFeeds.length;
     const isAdmin = adminPoliciesCountInCardFeeds > 0;
 
-    const onPrimaryActionPress = () => {
+    const onPrimaryActionPress = async () => {
         if (!isAdmin) {
             const policyID = Object.keys(cardFeedsByPolicy).find((key) => !!key);
             if (!policyID) {
                 return;
             }
-            const expenseChatReportId = getPolicyExpenseChat(accountID, policyID)?.reportID;
-            if (expenseChatReportId) {
-                Navigation.navigate(ROUTES.REPORT_WITH_ID.getRoute(expenseChatReportId));
+            // The workspace chat is only needed on press, so read it once here instead of subscribing to every report.
+            // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces getPolicyExpenseChat's module-level Onyx.connect fallback, which never read a Search snapshot
+            const reports = await Onyx.get(ONYXKEYS.COLLECTION.REPORT);
+            const expenseChatReportID = getPolicyExpenseChat(accountID, policyID, reports)?.reportID;
+            if (expenseChatReportID) {
+                Navigation.navigate(ROUTES.REPORT_WITH_ID.getRoute(expenseChatReportID));
                 return;
             }
         }
@@ -64,6 +69,7 @@ function PersonalCardWarning() {
             footer={
                 <>
                     <Button
+                        sentryLabel={CONST.SENTRY_LABEL.PERSONAL_CARD.WARNING_THIS_IS_PERSONAL_CARD}
                         size={CONST.BUTTON_SIZE.LARGE}
                         testID="confirmation-secondary-button"
                         style={styles.mt3}
@@ -74,6 +80,7 @@ function PersonalCardWarning() {
                         <Button.Text>{translate('personalCard.thisIsPersonalCard')}</Button.Text>
                     </Button>
                     <Button
+                        sentryLabel={isAdmin ? CONST.SENTRY_LABEL.PERSONAL_CARD.WARNING_THIS_IS_COMPANY_CARD : CONST.SENTRY_LABEL.PERSONAL_CARD.WARNING_ASK_ADMIN}
                         variant={CONST.BUTTON_VARIANT.SUCCESS}
                         size={CONST.BUTTON_SIZE.LARGE}
                         testID="confirmation-primary-button"

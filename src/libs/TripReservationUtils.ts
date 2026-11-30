@@ -1,3 +1,5 @@
+import type {LocalizedTranslate} from '@components/LocaleContextProvider';
+
 import CONST from '@src/CONST';
 import type {Report} from '@src/types/onyx';
 import type ReportNameValuePairs from '@src/types/onyx/ReportNameValuePairs';
@@ -8,8 +10,10 @@ import type IconAsset from '@src/types/utils/IconAsset';
 
 import type {ArrayValues} from 'type-fest';
 
-import {SafeString} from 'expensify-common';
+import {differenceInCalendarDays} from 'date-fns';
+import {SafeString, Str} from 'expensify-common';
 
+import DateUtils from './DateUtils';
 import {getMoneyRequestSpendBreakdown} from './ReportUtils';
 
 type TripReservationIcons = Record<'Plane' | 'PlaneCircleSlash' | 'Bed' | 'BedCircleSlash' | 'CarWithKey' | 'CarCircleSlash' | 'Train' | 'TrainCircleSlash' | 'Luggage', IconAsset>;
@@ -560,17 +564,35 @@ function getTripTotal(
     return getMoneyRequestSpendBreakdown(tripReport);
 }
 
+/**
+ * Whether `previousReservation` is a flight in the same leg of the same PNR as `reservation`, i.e. part of the same connecting journey.
+ * Separate legs (e.g. the outbound and return of a round trip) and non-flight reservations (e.g. a hotel stay) are not connections.
+ */
+function isConnectingFlight(reservation: Reservation | undefined, previousReservation: Reservation | undefined): boolean {
+    return (
+        reservation?.type === CONST.RESERVATION_TYPE.FLIGHT &&
+        previousReservation?.type === CONST.RESERVATION_TYPE.FLIGHT &&
+        previousReservation.reservationID === reservation.reservationID &&
+        previousReservation.legId === reservation.legId
+    );
+}
+
 function getReservationDetailsFromSequence(icons: TripReservationIcons, tripReservations: ReservationData[], sequenceIndex: number) {
     const reservationDataIndex = tripReservations?.findIndex((reservation) => reservation.sequenceIndex === sequenceIndex);
     const reservationData = tripReservations.at(reservationDataIndex);
-    const prevReservationData = Number(reservationData?.reservationIndex) > 0 ? tripReservations?.at(reservationDataIndex - 1) : undefined;
     const reservation = reservationData?.reservation;
-    const prevReservation = prevReservationData?.reservation;
+
+    // Other reservations (e.g. an overnight hotel during a connection) can sit between two flights of the same leg in the start-date order,
+    // so search back for the closest earlier flight of that leg.
+    const previousConnectingFlight =
+        Number(reservationData?.reservationIndex) > 0
+            ? tripReservations.slice(0, reservationDataIndex).findLast((previousReservationData) => isConnectingFlight(reservation, previousReservationData.reservation))?.reservation
+            : undefined;
     const reservationType = reservation?.type;
     const reservationIcon = getTripReservationIcon(icons, reservation?.type, reservationData?.isCancelled);
     return {
         reservation,
-        prevReservation,
+        previousConnectingFlight,
         reservationType,
         reservationIcon,
         isCancelled: reservationData?.isCancelled,
@@ -584,6 +606,50 @@ function formatCancelledDescription(cancelledLabel: string, description: string,
     return `${cancelledLabel} ${CONST.DOT_SEPARATOR} ${description}`;
 }
 
+/** The title of a booking, as its section in the trip room shows it: "Flight to Oslo", "2 nights in Hanoi" */
+function getBookingTitle(translate: LocalizedTranslate, reservations: ReservationData[]): string {
+    if (reservations.length === 0) {
+        return '';
+    }
+
+    const firstReservation = reservations.at(0)?.reservation;
+    const lastReservation = reservations.at(reservations.length - 1)?.reservation;
+
+    if (!lastReservation || !firstReservation) {
+        return '';
+    }
+
+    switch (firstReservation?.type) {
+        case CONST.RESERVATION_TYPE.FLIGHT: {
+            const destinationReservation = reservations.findLast((reservation) => reservation.reservation.legId === firstReservation.legId);
+            if (!destinationReservation) {
+                return '';
+            }
+            return `${translate('travel.flightTo')} ${formatTransitLocationLabel(destinationReservation.reservation.end, true)}`;
+        }
+        case CONST.RESERVATION_TYPE.TRAIN:
+            if (reservations.length === 2 && firstReservation.start.shortName === lastReservation.end.shortName) {
+                return `${translate('travel.trainTo')} ${Str.recapitalize(lastReservation.start.longName ?? '')}`;
+            }
+            return `${translate('travel.trainTo')} ${Str.recapitalize(lastReservation.end.longName ?? '')}`;
+        case CONST.RESERVATION_TYPE.HOTEL: {
+            const nights = differenceInCalendarDays(new Date(lastReservation?.end.date), new Date(firstReservation.start.date));
+            return `${nights} ${nights > 1 ? translate('travel.nightsIn') : translate('travel.nightIn')} ${Str.recapitalize(firstReservation.start.longName ?? '')}`;
+        }
+        case CONST.RESERVATION_TYPE.CAR: {
+            const days = differenceInCalendarDays(new Date(lastReservation.end.date), new Date(firstReservation.start.date));
+
+            if (days > 0) {
+                return `${days} ${days > 1 ? translate('common.days') : translate('common.day')}${translate('travel.carRental')}`;
+            }
+
+            return `${DateUtils.getFormattedDurationBetweenDates(translate, new Date(firstReservation.start.date), new Date(lastReservation.end.date))}${translate('travel.carRental')}`;
+        }
+        default:
+            return '';
+    }
+}
+
 export {
     getTripReservationIcon,
     getTripEReceiptIcon,
@@ -592,9 +658,10 @@ export {
     getTripTotal,
     getReservationDetailsFromSequence,
     formatTransitLocationLabel,
+    getBookingTitle,
     getPNRReservationDataFromTripReport,
     getAirReservations,
     isPnrCancelled,
     formatCancelledDescription,
 };
-export type {ReservationData};
+export type {ReservationData, ReservationPNRData};
