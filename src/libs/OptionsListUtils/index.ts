@@ -2071,7 +2071,8 @@ function isValidReport(
         return false;
     }
 
-    if (!canUserPerformWriteAction(option.item, option.private_isArchived) && !includeReadOnly) {
+    // Most option lists keep reports the user cannot write in, so check the flag first to skip the write check for every report in them
+    if (!includeReadOnly && !canUserPerformWriteAction(option.item, option.private_isArchived)) {
         return false;
     }
 
