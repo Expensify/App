@@ -7,7 +7,7 @@ import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useLayoutSpacing from '@hooks/useLayoutSpacing';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
-import useTheme from '@hooks/useTheme';
+import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import DateUtils from '@libs/DateUtils';
@@ -45,7 +45,7 @@ function InsightsChartSummary({summary, stages, currency, shouldShowChange}: Ins
     const {translate, numberFormat} = useLocalize();
     const {convertToDisplayString} = useCurrencyListActions();
     const styles = useThemeStyles();
-    const theme = useTheme();
+    const StyleUtils = useStyleUtils();
     const icons = useMemoizedLazyExpensifyIcons(['ArrowUpLong', 'ArrowDownLong']);
     const {cardPaddingHorizontal, shouldUseNarrowLayout} = useLayoutSpacing();
     const {current, previous} = summary;
@@ -112,7 +112,6 @@ function InsightsChartSummary({summary, stages, currency, shouldShowChange}: Ins
     }
 
     const isIncrease = difference > 0;
-    const changeColor = isIncrease ? theme.textError : theme.textSuccess;
     return (
         <View style={[cardPaddingHorizontal, styles.mb3]}>
             <View style={shouldUseNarrowLayout ? [styles.flexColumn, styles.alignItemsStart, styles.gap1] : [styles.flexRow, styles.flexWrap, styles.alignItemsCenter, styles.gap2]}>
@@ -129,13 +128,13 @@ function InsightsChartSummary({summary, stages, currency, shouldShowChange}: Ins
                     >
                         <Icon
                             src={isIncrease ? icons.ArrowUpLong : icons.ArrowDownLong}
-                            fill={changeColor}
+                            fill={StyleUtils.getSpendChangeIconColor(isIncrease)}
                             width={variables.iconSizeXXSmall}
                             height={variables.iconSizeXXSmall}
                         />
                         <Text
                             variant="label"
-                            color={changeColor}
+                            color={StyleUtils.getSpendChangeTextColor(isIncrease)}
                             style={styles.flexShrink1}
                             aria-hidden
                         >

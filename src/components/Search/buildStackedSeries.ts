@@ -108,6 +108,7 @@ function buildStackedSeries({
     dateFnsLocale,
 }: BuildStackedSeriesParams): SearchChartModel {
     const {getDateRange} = CHART_GROUP_BY_CONFIG[groupBy];
+    // Use the report-weighted average to match the headline, with a bucket average for older snapshots.
     const averageValue = isChartAverage(comparison) ? (comparison[CONST.SEARCH.CHART_METRIC.DURATION] ?? getStackedAverage(data, stages)) : undefined;
     const comparedRows = comparison && !isChartAverage(comparison) ? comparison : undefined;
     const periods = comparedRows?.periods;
