@@ -591,6 +591,7 @@ const translations: TranslationDeepObject<typeof en> = {
         }),
         amount: 'Ποσό',
         submitter: 'Υποβάλλων',
+        clearField: (fieldName: string) => `Εκκαθαρίστε το πεδίο ${fieldName}`,
     },
     socials: {
         podcast: 'Ακολουθήστε μας στο Podcast',
@@ -1783,6 +1784,11 @@ const translations: TranslationDeepObject<typeof en> = {
         settleInvoicePersonal: (amount?: string, last4Digits?: string) => (amount ? `πληρώθηκε ${amount} με προσωπικό λογαριασμό ${last4Digits}` : `Πληρώθηκε με προσωπικό λογαριασμό`),
         settleInvoiceBusiness: (amount?: string, last4Digits?: string) => (amount ? `πληρώθηκε ${amount} με επαγγελματικό λογαριασμό ${last4Digits}` : `Πληρωμή με επαγγελματικό λογαριασμό`),
         payWithPolicy: (policyName: string, formattedAmount?: string) => (formattedAmount ? `Πληρώστε ${formattedAmount} μέσω ${policyName}` : `Πληρωμή μέσω ${policyName}`),
+        bankPaySkippedReportsDescription:
+            'Αυτές οι αναφορές δεν πληρώθηκαν μέσω του τραπεζικού λογαριασμού, επειδή είτε δεν είναι αποζημιώσιμες είτε έχουν συνολικό ποσό μηδέν ή μικρότερο. Μπορείτε να τις σημειώσετε χειροκίνητα ως πληρωμένες, αν το προτιμάτε.',
+        bankPayAllReportsSkippedDescription:
+            'Οι επιλεγμένες αναφορές δεν είναι αποζημιώσιμες ή έχουν συνολικό ποσό μηδέν ή λιγότερο. Μπορείτε, αν προτιμάτε, να σημειώσετε μη αυτόματα αυτές τις αναφορές ως πληρωμένες.',
+        bankPayReportSkippedDescription: 'Αυτή η αναφορά δεν αποζημιώνεται ή έχει συνολικό ποσό μηδέν ή μικρότερο. Μπορείτε, αν προτιμάτε, να την σημάνετε χειροκίνητα ως πληρωμένη.',
         businessBankAccount: (amount?: string, last4Digits?: string) =>
             amount ? `πληρώθηκε ${amount} με τραπεζικό λογαριασμό ${last4Digits}` : `πληρώθηκε με τραπεζικό λογαριασμό ${last4Digits}`,
         automaticallyPaidWithBusinessBankAccount: (amount?: string, last4Digits?: string) =>
@@ -5842,6 +5848,13 @@ ${amount} για ${merchant} - ${date}`,
             allConnectedPrompt: '<muted-text><centered-text>Όλα εδώ είναι ήδη συνδεδεμένα. Μπορείτε επίσης να <a href="#">προτείνετε μια ενσωμάτωση</a>.</centered-text></muted-text>',
         },
         receiptPartners: {
+            lyft: {title: 'Lyft'},
+            instacart: {title: 'Instacart'},
+            doordash: {title: 'DoorDash'},
+            americanAirlines: {title: 'American Airlines'},
+            united: {title: 'United'},
+            delta: {title: 'Delta'},
+            kayak: {title: 'KAYAK'},
             uber: {
                 subtitle: (organizationName: string) =>
                     organizationName ? `Συνδεθήκατε με την ${organizationName}` : 'Αυτοματοποιήστε τα έξοδα ταξιδιών και παράδοσης γευμάτων σε ολόκληρο τον οργανισμό σας.',
@@ -8680,6 +8693,13 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
             netSuiteOAuthMigrationRequired: 'Αναβαθμίστε τη σύνδεσή σας με το NetSuite σε OAuth 2.0 έως τον Φεβρουάριο 2027.',
             netSuiteOAuthMigrationRequiredUrgent: 'Η σύνδεσή σας με το NetSuite απαιτεί άμεση αναβάθμιση σε OAuth 2.0.',
             netSuiteOAuthUpgradeNow: 'Αναβαθμίστε τώρα',
+            connectPage: {
+                title: (integrationName: string) => `Σύνδεση με ${integrationName}`,
+                importChartOfAccounts: 'Εισαγωγή σχεδίου λογαριασμών',
+                importCodingFields: 'Εισαγωγή πεδίων κωδικοποίησης',
+                exportApprovedExpenses: 'Εξαγωγή εγκεκριμένων εξόδων',
+                exportPaymentsAndSettlements: 'Εξαγωγή πληρωμών και διακανονισμών',
+            },
         },
         hr: {
             connectionsSubtitle:
@@ -9048,6 +9068,15 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
                 },
                 noGovernmentRateForOtherCountry: 'Δεν υπάρχει ακόμη κρατική τιμή για αυτήν τη χώρα.',
                 noGovernmentRateForCountry: (country: string) => `Δεν υπάρχει ακόμη κρατική τιμή για την ${country}.`,
+                unitPaidIn: (unit: string, currency: string) => `${unit}, καταβλήθηκε σε ${currency}`,
+                governmentRateNotes: {
+                    AU: 'Αφορολόγητο έως 5.000 χλμ. τον χρόνο. Πάνω από αυτό, παρακρατείται PAYG στο υπερβάλλον ποσό',
+                    AT: 'Αφορολόγητο έως 30.000 χλμ. τον χρόνο. Πέρα από αυτό, το επίδομα είναι φορολογητέο',
+                    NL: 'Ένα ενιαίο ποσό καλύπτει κάθε τύπο μετακίνησης, συμπεριλαμβανομένων του ποδηλάτου και του περπατήματος',
+                    NO: 'Αφορολόγητο έως NOK 3,50 ανά χλμ. Το υπόλοιπο είναι φορολογητέος μισθός',
+                },
+                governmentRateIndexedQuarterly: (date: string) => `Δεικτοποιείται κάθε τρίμηνο. Αυτό είναι το επιτόκιο από ${date}`,
+                governmentRatePerSwedishMil: (amount: string) => `Η Σουηδική Εφορία δημοσιεύει ανά σουηδικό μίλι (10 χλμ): ${amount} ανά μίλι για αυτοκίνητο`,
             },
         },
         editor: {
@@ -12994,6 +13023,7 @@ ${reportName}`,
             saveWithExpensifyDescription:
                 'Χρησιμοποιήστε την αριθμομηχανή εξοικονόμησης για να δείτε πώς η επιστροφή μετρητών από την Κάρτα Expensify μπορεί να μειώσει τον λογαριασμό σας στο Expensify.',
             saveWithExpensifyButton: 'Μάθετε περισσότερα',
+            plan: 'Πλάνο',
         },
         compareModal: {
             comparePlans: 'Σύγκριση προγραμμάτων',
@@ -13005,11 +13035,8 @@ ${reportName}`,
             creditBalance: 'Πιστωτικό υπόλοιπο',
             taxExempt: 'Αίτημα για φοροαπαλλαγή',
             taxExemptEnabled: 'Απαλλαγή από φόρο',
-            taxExemptStatus: 'Καθεστώς απαλλαγής από φόρο',
             payPerUse: 'Χρέωση ανά χρήση',
             subscriptionSize: 'Μέγεθος συνδρομής',
-            headsUp:
-                'Προσοχή: Αν δεν ορίσετε τώρα το μέγεθος της συνδρομής σας, θα το ορίσουμε αυτόματα βάσει του αριθμού ενεργών μελών σας τον πρώτο μήνα. Στη συνέχεια θα δεσμευτείτε να πληρώνετε τουλάχιστον για αυτόν τον αριθμό μελών για τους επόμενους 12 μήνες. Μπορείτε να αυξήσετε το μέγεθος της συνδρομής σας οποιαδήποτε στιγμή, αλλά δεν μπορείτε να το μειώσετε μέχρι να λήξει η συνδρομή σας.',
             zeroCommitment: 'Μηδενική δέσμευση με τη μειωμένη ετήσια τιμή συνδρομής',
         },
         subscriptionSize: {
@@ -13081,29 +13108,34 @@ ${reportName}`,
         },
         subscriptionSettings: {
             title: 'Ρυθμίσεις συνδρομής',
-            editSubscription: 'Επεξεργασία συνδρομής',
-            summary: (subscriptionType: string, subscriptionSize: string, expensifyCode: string, autoRenew: string, autoIncrease: string) =>
-                `Τύπος συνδρομής: ${subscriptionType}, Μέγεθος συνδρομής: ${subscriptionSize}${expensifyCode ? `, κωδικός Expensify: ${expensifyCode}` : ''}, Αυτόματη ανανέωση: ${autoRenew}, Αυτόματη ετήσια αύξηση θέσεων: ${autoIncrease}`,
-            none: 'κανένα',
-            on: 'ενεργό',
-            off: 'κλειστό',
             annual: 'Ετήσιο',
             autoRenew: 'Αυτόματη ανανέωση',
             autoIncrease: 'Αυτόματη αύξηση ετήσιων θέσεων',
-            saveUpTo: (amountWithCurrency: string) => `Εξοικονομήστε έως και ${amountWithCurrency}/μήνα ανά ενεργό μέλος`,
-            automaticallyIncrease:
-                'Αυξήστε αυτόματα τις ετήσιες θέσεις σας για να καλύψετε ενεργά μέλη που υπερβαίνουν το μέγεθος της συνδρομής σας. Σημείωση: Αυτό θα παρατείνει την ημερομηνία λήξης της ετήσιας συνδρομής σας.',
             disableAutoRenew: 'Απενεργοποίηση αυτόματης ανανέωσης',
             helpUsImprove: 'Βοηθήστε μας να βελτιώσουμε το Expensify',
             whatsMainReason: 'Ποιος είναι ο κύριος λόγος που απενεργοποιείτε την αυτόματη ανανέωση;',
             renewsOn: (date: string) => `Ανανεώνεται στις ${date}.`,
             pricingConfiguration: 'Η τιμή εξαρτάται από τη ρύθμιση. Για τη χαμηλότερη τιμή, επιλέξτε ετήσια συνδρομή και αποκτήστε την Κάρτα Expensify.',
             learnMore: (hasAdminsRoom: boolean) =>
-                `<muted-text>Μάθετε περισσότερα στη <a href="${CONST.PRICING}">σελίδα τιμών</a> μας ή συνομιλήστε με την ομάδα μας στο ${hasAdminsRoom ? `<a href="adminsRoom">δωμάτιο #admins.</a>` : 'δωμάτιο #admins'} σας</muted-text>`,
+                `<muted-text>Μάθετε περισσότερα στη <a href="${CONST.PRICING}">σελίδα τιμών</a> μας ή συνομιλήστε με την ομάδα μας στο/στην ${hasAdminsRoom ? `<a href="${CONST.SUBSCRIPTION.ADMINS_ROOM_LINK}">δωμάτιο #admins.</a>` : 'δωμάτιο #admins.'}</muted-text>`,
             estimatedPrice: 'Εκτιμώμενη τιμή',
             changesBasedOn: 'Αυτό αλλάζει με βάση τη χρήση της Κάρτας Expensify και τις παρακάτω επιλογές συνδρομής.',
             collectBillingDescription: 'Τα Collect χώρους εργασίας χρεώνονται μηνιαία ανά μέλος, χωρίς ετήσια δέσμευση.',
             pricing: 'Τιμές',
+            subscriptionType: 'Τύπος συνδρομής',
+            memberCount: ({count}: {count: number}) => ({
+                one: '1 μέλος',
+                other: `${count} μέλη`,
+            }),
+            sizeNotSet: `<muted-text-label>Αν δεν ορίσετε τώρα το μέγεθος της συνδρομής σας, θα το ορίσουμε αυτόματα με βάση τον αριθμό των ενεργών μελών τον πρώτο σας μήνα. <a href="${CONST.PRICING}">Μάθετε περισσότερα</a></muted-text-label>`,
+            expensifyCodeApplied: (code: string) => `Εφαρμόστηκε ο κωδικός ${code}`,
+            addExpensifyCode: 'Προσθήκη κωδικού Expensify',
+            saveWithAnnualSubscription: 'Εξοικονομήστε με ετήσια συνδρομή',
+            autoIncreaseDescription: (amountWithCurrency: string) =>
+                `Εξοικονομήστε έως και ${amountWithCurrency}/μήνα ανά ενεργό μέλος. Επιπλέον θέσεις προστίθενται αυτόματα όταν οι ενεργοί χρήστες υπερβαίνουν τη συνδρομή σας, παρατείνοντας την ετήσια ημερομηνία λήξης.`,
+            annualSavingsDescription: (hasAdminsRoom: boolean) =>
+                `<muted-text>Για τη χαμηλότερη τιμή, επιλέξτε ετήσια συνδρομή και αποκτήστε την Κάρτα Expensify. Μάθετε περισσότερα στη <a href="${CONST.PRICING}">σελίδα τιμών</a> μας ή συνομιλήστε με την ομάδα μας στο/στη ${hasAdminsRoom ? `<a href="${CONST.SUBSCRIPTION.ADMINS_ROOM_LINK}">δωμάτιο #admins.</a>` : 'δωμάτιο #admins.'}</muted-text>`,
+            secretExpensifyCodeApplied: 'Ο κωδικός Expensify εφαρμόστηκε',
         },
         cancelSubscription: {
             title: 'Ακύρωση συνδρομής',
@@ -13672,6 +13704,7 @@ ${reportName}`,
         approvingTitle: 'Γίνεται έγκριση αναφορών...',
         submittingTitle: 'Υποβολή αναφορών...',
         payingTitle: 'Σημειώνονται οι αναφορές ως πληρωμένες...',
+        payingWithBankTitle: 'Πληρώνονται αναφορές...',
         holdingTitle: 'Τα έξοδα τίθενται σε αναμονή...',
         unholdingTitle: 'Αφαιρείται η κράτηση των εξόδων...',
         rejectingTitle: 'Απόρριψη εξόδων...',
@@ -13694,6 +13727,10 @@ ${reportName}`,
         paidTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
             one: `Σημειώθηκαν ως πληρωμένες ${doneCount} από ${count} αναφορά`,
             other: `Σημειώθηκαν ως πληρωμένες ${doneCount} από ${count} αναφορές`,
+        }),
+        paidWithBankTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
+            one: `Πληρώσατε ${doneCount} από ${count} αναφορά`,
+            other: `Πληρώθηκαν ${doneCount} από ${count} αναφορές`,
         }),
         heldTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
             one: `Τέθηκαν σε αναμονή έξοδα σε ${doneCount} από ${count} αναφορά`,
@@ -13736,6 +13773,10 @@ ${reportName}`,
             one: '1 αναφορά δεν μπόρεσε να πληρωθεί.',
             other: `${count} αναφορές δεν ήταν δυνατό να πληρωθούν.`,
         }),
+        skippedBankPayBody: ({count}: {count: number}) => ({
+            one: '1 αναφορά δεν πληρώθηκε μέσω του τραπεζικού λογαριασμού επειδή δεν είναι αποζημιώσιμη ή έχει συνολικό ποσό μηδέν ή μικρότερο. Μπορείτε, αν προτιμάτε, να την επισημάνετε χειροκίνητα ως πληρωμένη.',
+            other: `${count} αναφορές δεν πληρώθηκαν μέσω του τραπεζικού λογαριασμού, επειδή είτε δεν είναι αποζημιώσιμες είτε έχουν συνολικό ποσό μηδέν ή μικρότερο. Μπορείτε να τις σημειώσετε χειροκίνητα ως πληρωμένες, αν προτιμάτε.`,
+        }),
         notHeldBody: ({count}: {count: number}) => ({
             one: 'Τα έξοδα σε 1 αναφορά δεν ήταν δυνατό να τεθούν σε αναμονή.',
             other: `Τα έξοδα σε ${count} αναφορές δεν ήταν δυνατό να τεθούν σε αναμονή.`,
@@ -13759,6 +13800,18 @@ ${reportName}`,
         notMovedBody: ({count}: {count: number}) => ({
             one: '1 αναφορά δεν μπόρεσε να μετακινηθεί.',
             other: `${count} αναφορές δεν ήταν δυνατό να μετακινηθούν.`,
+        }),
+        skippedNeedsGlobalReimbursementsBody: ({count}: {count: number}) => ({
+            one: '1 αναφορά δεν πληρώθηκε επειδή ο τραπεζικός λογαριασμός χρειάζεται πρώτα ρύθμιση διεθνών αποζημιώσεων.',
+            other: `${count} αναφορές δεν πληρώθηκαν, επειδή ο τραπεζικός λογαριασμός χρειάζεται πρώτα ρύθμιση παγκόσμιων αποζημιώσεων.`,
+        }),
+        skippedDepositAccountNeedsGlobalReimbursementsBody: ({count}: {count: number}) => ({
+            one: '1 αναφορά δεν πληρώθηκε, επειδή ο τραπεζικός λογαριασμός του μέλους δεν έχει ρυθμιστεί ακόμα για παγκόσμιες αποζημιώσεις.',
+            other: `${count} αναφορές δεν πληρώθηκαν, επειδή οι τραπεζικοί λογαριασμοί των μελών δεν έχουν ρυθμιστεί ακόμη για παγκόσμιες επιστροφές χρημάτων.`,
+        }),
+        skippedNeedsQuoteBody: ({count}: {count: number}) => ({
+            one: '1 αναφορά δεν πληρώθηκε επειδή εξοφλείται σε άλλο νόμισμα. Πληρώστε την από την αναφορά για να επιβεβαιώσετε την ισοτιμία.',
+            other: `${count} αναφορές δεν πληρώθηκαν επειδή εξοφλούνται σε άλλο νόμισμα. Πληρώστε καθεμία από την ίδια την αναφορά για να επιβεβαιώσετε την ισοτιμία.`,
         }),
     },
     emailIssuePage: {

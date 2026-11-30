@@ -722,6 +722,14 @@ const CONST = {
             FAILED: 'failed',
         },
         DELETE_EXPENSES: 'deleteExpenses',
+
+        /** Why a bulk bank payment left a report unpaid, as the backend groups the skipped reports */
+        SKIP_REASON: {
+            NOTHING_TO_PAY: 'nothingToPay',
+            NEEDS_GLOBAL_REIMBURSEMENTS: 'needsGlobalReimbursements',
+            DEPOSIT_ACCOUNT_NEEDS_GLOBAL_REIMBURSEMENTS: 'depositAccountNeedsGlobalReimbursements',
+            NEEDS_QUOTE: 'needsQuote',
+        },
     },
 
     SECURE_DOWNLOAD_TYPE: {
@@ -811,7 +819,7 @@ const CONST = {
     ASSIGN_CARD_CARDHOLDER_ROW_TEST_ID: 'assignCardCardholderRowTestID',
     // Sizes needed for report empty state background image handling
     EMPTY_STATE_BACKGROUND: {
-        ASPECT_RATIO: 3.72,
+        ASPECT_RATIO: 3.3,
         OVERLAP: 60,
         SMALL_SCREEN: {
             IMAGE_HEIGHT: 300,
@@ -1664,6 +1672,7 @@ const CONST = {
     COUNTRY: {
         AS: 'AS',
         AU: 'AU',
+        BE: 'BE',
         BR: 'BR',
         CA: 'CA',
         FI: 'FI',
@@ -1678,6 +1687,7 @@ const CONST = {
         MP: 'MP',
         MX: 'MX',
         PR: 'PR',
+        SE: 'SE',
         US: 'US',
         VI: 'VI',
     },
@@ -2002,6 +2012,15 @@ const CONST = {
     SAGE_INTACCT_INSTRUCTIONS: 'https://help.expensify.com/articles/expensify-classic/integrations/accounting-integrations/Sage-Intacct',
     HOW_TO_CONNECT_TO_SAGE_INTACCT: 'https://help.expensify.com/articles/expensify-classic/integrations/accounting-integrations/Sage-Intacct#how-to-connect-to-sage-intacct',
     BUSINESS_CENTRAL_HELP_URL: 'https://help.expensify.com/new-expensify/hubs/connections/business-central',
+    RECEIPT_INTEGRATION_HELP_URLS: {
+        LYFT: 'https://help.expensify.com/articles/new-expensify/connections/Lyft',
+        INSTACART: 'https://help.expensify.com/articles/new-expensify/connections/Instacart',
+        DOORDASH: 'https://help.expensify.com/articles/new-expensify/connections/DoorDash',
+        AMERICAN_AIRLINES: 'https://help.expensify.com/articles/new-expensify/connections/American-Airlines',
+        UNITED: 'https://help.expensify.com/articles/new-expensify/connections/United-Airlines',
+        DELTA: 'https://help.expensify.com/articles/new-expensify/connections/Travel-receipt-integrations#delta-for-business',
+        KAYAK: 'https://help.expensify.com/articles/new-expensify/connections/Travel-receipt-integrations#kayak-for-business',
+    },
     PRICING: `https://www.expensify.com/pricing`,
     COMPANY_CARDS_MASTERCARD_COMMERCIAL_CARDS:
         'https://help.expensify.com/articles/new-expensify/connect-credit-cards/connect-company-cards/Set-up-a-Commercial-Feed-for-Company-Cards#how-to-enable-a-mastercard-commercial-card-feed-cdf',
@@ -3441,6 +3460,7 @@ const CONST = {
     },
     HTTP_HEADER_NAMES: {
         AUTH_TOKEN: 'authToken',
+        AUTHORIZATION: 'Authorization',
     },
     ERROR: {
         XHR_FAILED: 'xhrFailed',
@@ -5839,6 +5859,10 @@ const CONST = {
             get WAITLIST_CONNECTION_NAMES() {
                 return [this.NAME.SAGE_ACCOUNTING, this.NAME.ACUMATICA] as const;
             },
+            // Integrations whose connect flow leaves the app or opens a menu, so the Connections page opens a connect page for them first
+            get CONNECT_PAGE_CONNECTION_NAMES() {
+                return [this.NAME.QBO, this.NAME.XERO, this.NAME.CERTINIA] as const;
+            },
             // The `origin` the backend stamps on a report field imported by an accounting integration. These values
             // differ from the connection names above (e.g. `quickbooksOnline` is stamped as `qbo`), so map them here.
             get REPORT_FIELD_ORIGIN() {
@@ -6082,6 +6106,9 @@ const CONST = {
         DISTANCE_RATE_DEFAULT_EURO_COUNTRY: 'AT',
         // Countries without a government rate whose reason is explained on the Add rate page
         DISTANCE_RATE_COUNTRIES_WITH_NO_GOVERNMENT_RATE_NOTE: ['FR', 'IT', 'GR', 'BG', 'SK', 'CZ', 'HU', 'RO', 'SG', 'HK'] as const,
+        // Countries whose government rate summary on the Add rate page has a fixed note
+        DISTANCE_RATE_COUNTRIES_WITH_GOVERNMENT_RATE_NOTE: ['AU', 'AT', 'NL', 'NO'] as const,
+        KILOMETERS_PER_SWEDISH_MIL: 10,
         DISTANCE_RATE_KIND: {
             GOVERNMENT: 'government',
             CUSTOM: 'custom',
@@ -6647,6 +6674,8 @@ const CONST = {
         DEFAULT: 'default',
     },
     SUBSCRIPTION: {
+        /** Href marker for the #admins room link inside subscription tooltip copy */
+        ADMINS_ROOM_LINK: 'adminsRoom',
         TEAM_2025_PRICING_START_DATE: new Date(2025, 3, 1),
         PRICING_TYPE_2025: 'team2025Pricing',
         EARLY_RENEWAL: {
@@ -6663,6 +6692,22 @@ const CONST = {
             ANNUAL: 'yearly2018',
             PAY_PER_USE: 'monthly2018',
             INVOICING: 'invoicing2018',
+        },
+        PLAN_CARD: {
+            CODE_MENU: {
+                ADD: 'add',
+                HIDDEN: 'hidden',
+            },
+            TYPE_LABEL: {
+                ANNUAL: 'annual',
+                PAY_PER_USE: 'payPerUse',
+            },
+            AUTO_RENEW_ACTION: {
+                DELEGATE: 'delegate',
+                ENABLE: 'enable',
+                SURVEY: 'survey',
+                DISABLE: 'disable',
+            },
         },
     },
     EXPENSE_RULES: {
@@ -10989,7 +11034,10 @@ const FRAUD_PROTECTION_EVENT = {
     REQUEST_NEW_VIRTUAL_EXPENSIFY_CARD: 'RequestNewVirtualExpensifyCard',
     MERGE_ACCOUNT: 'MergeAccount',
     TOGGLE_TWO_FACTOR_AUTH: 'ToggleTwoFactorAuth',
+    DISABLE_TWO_FACTOR_AUTH: 'DisableTwoFactorAuth',
     ADD_SECONDARY_LOGIN: 'AddSecondaryLogin',
+    REMOVE_SECONDARY_LOGIN: 'RemoveSecondaryLogin',
+    REMOVE_DEVICE: 'RemoveDevice',
     ADD_BILLING_CARD: 'AddBillingCard',
     VIEW_VIRTUAL_CARD_PAN: 'ViewVirtualCardPAN',
     BUSINESS_BANK_ACCOUNT_SETUP: 'BusinessBankAccountSetup',
