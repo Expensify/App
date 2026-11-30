@@ -9,17 +9,13 @@ import ScreenWrapper from '@components/ScreenWrapper';
 import useLocalize from '@hooks/useLocalize';
 import usePermissions from '@hooks/usePermissions';
 
-import {getMicroSecondOnyxErrorWithMessage} from '@libs/ErrorUtils';
 import getUAForWebView from '@libs/getUAForWebView';
 import Navigation from '@libs/Navigation/Navigation';
 
 import NotFoundPage from '@pages/ErrorPage/NotFoundPage';
 
-import {getGmailOAuthURL} from '@userActions/OAuthConnections';
-
 import CONST from '@src/CONST';
 import ROUTES from '@src/ROUTES';
-import type {Errors} from '@src/types/onyx/OnyxCommon';
 
 import type {WebViewNavigation} from 'react-native-webview';
 
@@ -27,39 +23,23 @@ import React, {useState} from 'react';
 import {WebView} from 'react-native-webview';
 
 import ConnectGmailContent from './ConnectGmailContent';
-import useNewGmailConnection from './useNewGmailConnection';
+import useGmailOAuthSetup from './useGmailOAuthSetup';
 
 function ConnectGmailPage() {
     const {translate} = useLocalize();
     const {isBetaEnabled} = usePermissions();
-    const {hasNewConnection, startWatching} = useNewGmailConnection();
-    const [isLoading, setIsLoading] = useState(false);
-    const [requestErrors, setRequestErrors] = useState<Errors | null>(null);
     const [oauthURL, setOAuthURL] = useState<string>();
+
+    const {hasNewConnection, isLoading, requestErrors, setUpNow} = useGmailOAuthSetup({
+        open: (url) => {
+            setOAuthURL(url);
+            return true;
+        },
+    });
 
     if (!isBetaEnabled(CONST.BETAS.RECEIPT_SYNC)) {
         return <NotFoundPage />;
     }
-
-    const showGenericError = () => {
-        setRequestErrors(getMicroSecondOnyxErrorWithMessage(translate('common.genericErrorMessage')));
-    };
-
-    const setUpNow = () => {
-        setRequestErrors(null);
-        setIsLoading(true);
-        startWatching();
-        getGmailOAuthURL()
-            .then((url) => {
-                if (!url) {
-                    showGenericError();
-                    return;
-                }
-                setOAuthURL(url);
-            })
-            .catch(showGenericError)
-            .finally(() => setIsLoading(false));
-    };
 
     // Google redirects here whether the user approved or declined, and the new connection reaches Onyx before the redirect
     const closeWebViewOnRedirect = (navState: WebViewNavigation) => {
