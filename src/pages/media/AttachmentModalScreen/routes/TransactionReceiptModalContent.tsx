@@ -7,7 +7,7 @@ import type {CropRect} from '@components/ReceiptCropView';
 import ReceiptScanningLine from '@components/ReceiptScanningLine';
 import ScrollView from '@components/ScrollView';
 import Text from '@components/Text';
-import TranslatedReceiptCard from '@components/TranslatedReceiptCard';
+import TranslatedReceiptCard, {TranslatedReceiptCurrency} from '@components/TranslatedReceiptCard';
 
 import useAllTransactions from '@hooks/useAllTransactions';
 import useConfirmModal from '@hooks/useConfirmModal';
@@ -236,7 +236,7 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
     const [isCropSaving, setIsCropSaving] = useState(false);
     const [cropRect, setCropRect] = useState<CropRect | null>(null);
     const styles = useThemeStyles();
-    const {canTranslate, isTranslateDisabled, isTranslating, translatedReceiptRows, startTranslation, showOriginal} = useReceiptTranslation(transaction);
+    const {canTranslate, isTranslateDisabled, isTranslating, translatedReceiptRows, translatedReceiptCurrency, startTranslation, showOriginal} = useReceiptTranslation(transaction);
     const shouldShowTranslateButton = canTranslate && !isDraftTransaction && !isOdometerImage && !isReceiptScanBlockingEdit(transaction);
 
     // Every visit starts on the original receipt
@@ -725,7 +725,9 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
 
     let customAttachmentContent;
     if (translatedReceiptRows && !isCropping) {
-        customAttachmentContent = <TranslatedReceiptCard rows={translatedReceiptRows} />;
+        customAttachmentContent = (
+            <TranslatedReceiptCard rows={translatedReceiptRows}>{!!translatedReceiptCurrency && <TranslatedReceiptCurrency currency={translatedReceiptCurrency} />}</TranslatedReceiptCard>
+        );
     } else if (shouldShowScanningLine) {
         customAttachmentContent = (
             <ReceiptScanningLine

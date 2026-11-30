@@ -1,7 +1,10 @@
+import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import CONST from '@src/CONST';
 import type {TranslatedReceiptRow} from '@src/types/onyx';
+
+import type {ReactNode} from 'react';
 
 import React from 'react';
 import {View} from 'react-native';
@@ -12,6 +15,14 @@ import Text from './Text';
 type TranslatedReceiptCardProps = {
     /** Every line of the translated receipt, in the order it is printed */
     rows: TranslatedReceiptRow[];
+
+    /** Lines shown under the receipt rows, inside the card */
+    children?: ReactNode;
+};
+
+type TranslatedReceiptCurrencyProps = {
+    /** ISO code of the currency printed on the receipt */
+    currency: string;
 };
 
 type TranslatedReceiptRowContentProps = {
@@ -65,7 +76,21 @@ function TranslatedReceiptRowContent({row, hasTopGap}: TranslatedReceiptRowConte
     );
 }
 
-function TranslatedReceiptCard({rows}: TranslatedReceiptCardProps) {
+function TranslatedReceiptCurrency({currency}: TranslatedReceiptCurrencyProps) {
+    const styles = useThemeStyles();
+    const {translate} = useLocalize();
+
+    return (
+        <Text
+            variant="label"
+            style={[styles.textSupporting, styles.textAlignCenter, styles.mt2]}
+        >
+            {translate('receipt.translationCurrency', {currency})}
+        </Text>
+    );
+}
+
+function TranslatedReceiptCard({rows, children}: TranslatedReceiptCardProps) {
     const styles = useThemeStyles();
 
     return (
@@ -90,9 +115,11 @@ function TranslatedReceiptCard({rows}: TranslatedReceiptCardProps) {
                         />
                     );
                 })}
+                {children}
             </View>
         </ScrollView>
     );
 }
 
 export default TranslatedReceiptCard;
+export {TranslatedReceiptCurrency};

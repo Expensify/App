@@ -33,6 +33,7 @@ function useReceiptTranslation(transaction: OnyxEntry<Transaction>) {
     const savedTranslationRows = savedTranslationState === CONST.RECEIPT.TRANSLATION_STATE.TRANSLATED ? savedTranslation?.rows : undefined;
     const isTranslating = receiptTranslationState?.requestState === CONST.RECEIPT.TRANSLATION_REQUEST_STATE.LOADING;
     const translatedReceiptRows = receiptTranslationState?.isShowingTranslation && !isTranslating ? savedTranslationRows : undefined;
+    const translatedReceiptCurrency = translatedReceiptRows ? savedTranslation?.currency : undefined;
 
     const showTranslationError = (state: ValueOf<typeof CONST.RECEIPT.TRANSLATION_STATE> | undefined) => {
         if (state === CONST.RECEIPT.TRANSLATION_STATE.TRANSLATED) {
@@ -71,6 +72,7 @@ function useReceiptTranslation(transaction: OnyxEntry<Transaction>) {
         isTranslateDisabled: (isOffline && !savedTranslationRows) || isTranslating || !receiptID || !!transaction?.pendingFields?.receipt || isReceiptScanBlockingEdit(transaction),
         isTranslating,
         translatedReceiptRows,
+        translatedReceiptCurrency,
         startTranslation,
         showOriginal,
     };
