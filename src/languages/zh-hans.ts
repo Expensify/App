@@ -11162,6 +11162,8 @@ ${reportName}`,
     },
     paidStatus: {markedAsPaid: '标记为已付款', withdrawing: '提现中', confirmed: '已确认'},
     reportLayout: {
+        switchToTableView: '切换到表格视图',
+        switchToExpenseView: '切换到费用视图',
         reportLayout: '报表布局',
         groupByLabel: '分组依据：',
         selectGroupByOption: '选择报表费用的分组方式',

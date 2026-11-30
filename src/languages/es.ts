@@ -11589,6 +11589,8 @@ ${reportName}`,
     },
     paidStatus: {markedAsPaid: 'Marcado como pagado', withdrawing: 'Retirando', confirmed: 'Confirmado'},
     reportLayout: {
+        switchToTableView: 'Cambiar a vista de tabla',
+        switchToExpenseView: 'Cambiar a vista de gasto',
         reportLayout: 'Diseño del informe',
         groupByLabel: 'Agrupar por:',
         selectGroupByOption: 'Selecciona cómo agrupar los gastos del informe',

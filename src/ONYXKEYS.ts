@@ -991,6 +991,9 @@ const ONYXKEYS = {
     /** Stores the user's report layout option preference (detailed grouped view or flat matrix view) */
     NVP_REPORT_LAYOUT_OPTION: 'nvp_expensify_layoutOption',
 
+    /** Stores the preferred view for eligible single-expense reports */
+    NVP_SINGLE_EXPENSE_REPORT_VIEW: 'nvp_expensify_singleExpenseReportView',
+
     /** Stores the user's report details columns preference */
     NVP_REPORT_DETAILS_COLUMNS: 'nvp_reportDetailsColumns',
 
@@ -2184,6 +2187,7 @@ type OnyxValuesMapping = {
     [ONYXKEYS.NVP_LAST_DISTANCE_EXPENSE_TYPE]: DistanceExpenseType;
     [ONYXKEYS.NVP_REPORT_LAYOUT_GROUP_BY]: string;
     [ONYXKEYS.NVP_REPORT_LAYOUT_OPTION]: string;
+    [ONYXKEYS.NVP_SINGLE_EXPENSE_REPORT_VIEW]: string;
     [ONYXKEYS.NVP_REPORT_DETAILS_COLUMNS]: string[];
     [ONYXKEYS.TABLE_COLUMN_WIDTHS]: OnyxTypes.TableColumnWidths;
     [ONYXKEYS.SINGLE_RHP_WIDTH]: number;

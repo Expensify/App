@@ -11654,6 +11654,8 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
     },
     paidStatus: {markedAsPaid: 'Contrassegnato come pagato', withdrawing: 'Prelievo', confirmed: 'Confermato'},
     reportLayout: {
+        switchToTableView: 'Passa alla vista tabella',
+        switchToExpenseView: 'Passa alla vista spesa',
         reportLayout: 'Layout del report',
         groupByLabel: 'Raggruppa per:',
         selectGroupByOption: 'Seleziona come raggruppare le spese del rapporto',
