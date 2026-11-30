@@ -27,6 +27,7 @@ import type {AgentRule} from '@src/types/onyx/Policy';
 import type {OnyxCollection} from 'react-native-onyx';
 
 import Onyx from 'react-native-onyx';
+import Storage from 'react-native-onyx/dist/storage';
 
 import type {MockFetch} from '../utils/TestHelper';
 
@@ -746,6 +747,17 @@ describe('actions/PolicyRules', () => {
         const newRuleKey = `${ONYXKEYS.COLLECTION.RULE}4` as const;
         const statusKey = `${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_RULES_FETCH_STATUS}${policyID}` as const;
         const command = SIDE_EFFECT_REQUEST_COMMANDS.GET_RULES;
+        const fetchTimeoutMs = 30 * 1000;
+
+        function pauseStorageClear() {
+            const storageClear = Promise.withResolvers<void>();
+            const removeItems = jest.mocked(Storage.removeItems).getMockImplementation();
+            jest.mocked(Storage.removeItems).mockImplementationOnce(async (keys) => {
+                await storageClear.promise;
+                await removeItems?.(keys);
+            });
+            return storageClear.resolve;
+        }
 
         it('replaces only the fetched workspace rules and preserves pending edits', async () => {
             // Given cached rules for two workspaces and an unsynced rule in the first one
@@ -803,26 +815,64 @@ describe('actions/PolicyRules', () => {
             expect(await getOnyxValue(ruleKey)).toBeUndefined();
         });
 
-        it('allows a fresh request after clearing the cache during a fetch', async () => {
-            // Given a workspace refresh waiting on a snapshot
+        it('discards a snapshot arriving during cache clear and allows a fresh request', async () => {
+            // Given a workspace refresh waiting on a snapshot and a cache clear still in storage
             await Onyx.set(ruleKey, rule);
+            const respond = jest.fn(() => ({jsonCode: CONST.JSON_CODE.SUCCESS, rules: {[ruleKey]: rule}}));
+            mockFetch.mockAPICommand(command, respond);
             mockFetch.pause();
             const request = getPolicyRules(policyID);
             await waitForBatchedUpdates();
+            const resumeStorageClear = pauseStorageClear();
+            const clear = Onyx.clear();
 
-            // When the cache is cleared and the workspace asks for rules again
-            await Onyx.clear();
-            const respond = jest.fn(() => ({jsonCode: CONST.JSON_CODE.SUCCESS, rules: {[ruleKey]: rule}}));
-            mockFetch.mockAPICommand(command, respond);
-            const retry = getPolicyRules(policyID);
-            await waitForBatchedUpdates();
-            await mockFetch.resume();
-            await Promise.all([request, retry]);
+            try {
+                // When the old response arrives after the cache drops the status but before notifying subscribers
+                await waitForBatchedUpdates();
+                expect(await Onyx.get(statusKey)).toBeUndefined();
+                await mockFetch.resume();
+                expect(respond).toHaveBeenCalledTimes(1);
 
-            // Then the new request refills the empty cache
+                // Then the old response does not refill the cache, even briefly
+                expect(await Onyx.get(ruleKey)).toBeUndefined();
+            } finally {
+                resumeStorageClear();
+                await Promise.all([clear, request]);
+            }
+
+            // A new request after clearing can load the rules again.
+            await getPolicyRules(policyID);
             expect(respond).toHaveBeenCalledTimes(2);
             expect(await getOnyxValue(ruleKey)).toEqual(rule);
             expect(await getOnyxValue(statusKey)).toBe(CONST.RULES.FETCH_STATUS.LOADED);
+        });
+
+        it('does not restore the fetch status if the deadline expires during cache clear', async () => {
+            // Given a pending fetch and a cache clear that has dropped its status but is still in storage
+            jest.useFakeTimers();
+            mockFetch.pause();
+            const request = getPolicyRules(policyID);
+            await jest.advanceTimersByTimeAsync(0);
+            const resumeStorageClear = pauseStorageClear();
+            const clear = Onyx.clear();
+            try {
+                await jest.advanceTimersByTimeAsync(0);
+                expect(await Onyx.get(statusKey)).toBeUndefined();
+
+                // When the fetch deadline expires before the cache clear finishes
+                await jest.advanceTimersByTimeAsync(fetchTimeoutMs);
+
+                // Then the expired fetch leaves the status empty so mounted screens can fetch again
+                expect(await Onyx.get(statusKey)).toBeUndefined();
+            } finally {
+                jest.useRealTimers();
+                resumeStorageClear();
+                await clear;
+                await mockFetch.resume();
+                await request;
+            }
+
+            expect(await getOnyxValue(statusKey)).toBeUndefined();
         });
 
         it('clears a timed-out fetch and ignores its late response', async () => {
@@ -832,11 +882,11 @@ describe('actions/PolicyRules', () => {
             mockFetch.pause();
             const request = getPolicyRules(policyID);
             try {
-                await waitForBatchedUpdates();
+                await jest.advanceTimersByTimeAsync(0);
+                TestHelper.expectAPICommandToHaveBeenCalled(command, 1);
 
                 // When the fetch times out before the response lands
-                jest.advanceTimersByTime(30 * 1000);
-                await waitForBatchedUpdates();
+                await jest.advanceTimersByTimeAsync(fetchTimeoutMs);
             } finally {
                 jest.useRealTimers();
                 await mockFetch.resume();
@@ -845,6 +895,85 @@ describe('actions/PolicyRules', () => {
 
             // Then the status lets the next screen retry, and the late snapshot never enters the cache
             expect(await getOnyxValue(statusKey)).toBe(CONST.RULES.FETCH_STATUS.FAILED);
+            expect(await getOnyxValue(ruleKey)).toBeUndefined();
+        });
+
+        it('reports a snapshot as loaded when persistence finishes after the fetch deadline', async () => {
+            // Given the server responds in time but persisting the snapshot takes longer
+            jest.useFakeTimers();
+            const storageWrite = Promise.withResolvers<void>();
+            jest.mocked(Storage.multiSet).mockReturnValueOnce(storageWrite.promise);
+            mockFetch.mockAPICommand(command, () => ({jsonCode: CONST.JSON_CODE.SUCCESS, rules: {[ruleKey]: rule}}));
+            const request = getPolicyRules(policyID);
+            try {
+                await jest.advanceTimersByTimeAsync(0);
+                expect(await Onyx.get(ruleKey)).toEqual(rule);
+
+                // When the deadline passes before the write finishes
+                await jest.advanceTimersByTimeAsync(fetchTimeoutMs);
+            } finally {
+                jest.useRealTimers();
+                storageWrite.resolve();
+                await request;
+            }
+
+            // Then a snapshot already in the cache is reported as loaded after it is saved
+            expect(await getOnyxValue(statusKey)).toBe(CONST.RULES.FETCH_STATUS.LOADED);
+        });
+
+        it('times out while waiting to send the request behind a write', async () => {
+            // Given a slow write already in the queue when the workspace refresh starts
+            jest.useFakeTimers();
+            mockFetch.pause();
+            addPolicyAgentRule(otherPolicyID, 'agentRule1', 'Require a receipt');
+            const request = getPolicyRules(policyID);
+            try {
+                await jest.advanceTimersByTimeAsync(0);
+                TestHelper.expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.ADD_POLICY_AGENT_RULE, 1);
+                TestHelper.expectAPICommandToHaveBeenCalled(command, 0);
+                expect(await getOnyxValue(statusKey)).toBe(CONST.RULES.FETCH_STATUS.LOADING);
+
+                // When the write is still pending at the refresh deadline
+                await jest.advanceTimersByTimeAsync(fetchTimeoutMs);
+
+                // Then the screen stops waiting without needing the write to finish
+                expect(await getOnyxValue(statusKey)).toBe(CONST.RULES.FETCH_STATUS.FAILED);
+            } finally {
+                jest.useRealTimers();
+                await mockFetch.resume();
+                await request;
+            }
+
+            TestHelper.expectAPICommandToHaveBeenCalled(command, 0);
+        });
+
+        it('times out while waiting to apply the snapshot behind a write', async () => {
+            // Given a write that starts while the workspace rules response is still in flight
+            jest.useFakeTimers();
+            const respond = jest.fn(() => {
+                mockFetch.pause();
+                addPolicyAgentRule(otherPolicyID, 'agentRule1', 'Require a receipt');
+                return {jsonCode: CONST.JSON_CODE.SUCCESS, rules: {[ruleKey]: rule}};
+            });
+            mockFetch.mockAPICommand(command, respond);
+            const request = getPolicyRules(policyID);
+            try {
+                await jest.advanceTimersByTimeAsync(0);
+                expect(respond).toHaveBeenCalledTimes(1);
+                TestHelper.expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.ADD_POLICY_AGENT_RULE, 1);
+                expect(await getOnyxValue(statusKey)).toBe(CONST.RULES.FETCH_STATUS.LOADING);
+
+                // When the response has arrived but the write is still pending at the refresh deadline
+                await jest.advanceTimersByTimeAsync(fetchTimeoutMs);
+
+                // Then the screen stops waiting without needing the write to finish
+                expect(await getOnyxValue(statusKey)).toBe(CONST.RULES.FETCH_STATUS.FAILED);
+            } finally {
+                jest.useRealTimers();
+                await mockFetch.resume();
+                await request;
+            }
+
             expect(await getOnyxValue(ruleKey)).toBeUndefined();
         });
     });

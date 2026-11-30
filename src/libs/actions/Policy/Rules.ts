@@ -21,6 +21,7 @@ import Log from '@libs/Log';
 import {getAccountID} from '@libs/Network/NetworkStore';
 import {getIsOffline, subscribe as subscribeToNetworkState} from '@libs/NetworkState';
 import {rand64} from '@libs/NumberUtils';
+import readOnceOnyxValue from '@libs/readOnceOnyxValue';
 import {filterRulesForPolicy} from '@libs/RuleUtils';
 
 import CONST from '@src/CONST';
@@ -49,7 +50,8 @@ type RuleKey = `${typeof ONYXKEYS.COLLECTION.RULE}${string}`;
 
 type PendingRulesFetch = {
     accountID: ReturnType<typeof getAccountID>;
-    finish: (status?: RulesFetchStatus) => void;
+    finish: () => Promise<void>;
+    isFinishing?: boolean;
     newRuleKeys?: Set<string>;
 };
 
@@ -118,29 +120,41 @@ async function getPolicyRules(policyID: string | undefined) {
     const key = `${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_RULES_FETCH_STATUS}${policyID}` as const;
     const {FAILED, LOADED, LOADING} = CONST.RULES.FETCH_STATUS;
     const command = SIDE_EFFECT_REQUEST_COMMANDS.GET_RULES;
+    // A fetch can outlive sign-out or a copilot switch and must not update the next account's status or rules.
     const accountID = getAccountID();
     const pendingFetch = pendingRulesFetches.get(policyID);
-    if (pendingFetch && pendingFetch.accountID === accountID) {
+    if (pendingFetch && pendingFetch.accountID === accountID && !pendingFetch.isFinishing) {
         return;
     }
-    pendingFetch?.finish(FAILED);
+    pendingFetch?.finish();
 
     let timeout: ReturnType<typeof setTimeout> | undefined;
     let unsubscribeFromNetwork: (() => void) | undefined;
     let unsubscribeFromStatus: (() => void) | undefined;
-    const finishFetch = (status?: RulesFetchStatus) => {
-        if (pendingRulesFetches.get(policyID)?.finish !== finishFetch) {
+    const finishFetch = async (status?: RulesFetchStatus) => {
+        const fetch = pendingRulesFetches.get(policyID);
+        if (fetch?.finish !== finishFetch || (status && fetch.isFinishing)) {
             return;
         }
-        pendingRulesFetches.delete(policyID);
+        fetch.isFinishing = true;
         clearTimeout(timeout);
+        // A cache clear can remove the status before our subscription hears about it.
+        const currentStatus = status ? await readOnceOnyxValue(key) : undefined;
+        if (pendingRulesFetches.get(policyID) !== fetch) {
+            return;
+        }
+
+        pendingRulesFetches.delete(policyID);
         unsubscribeFromNetwork?.();
         unsubscribeFromStatus?.();
-        if (status && accountID === getAccountID()) {
+        if (status && currentStatus === LOADING && accountID === getAccountID()) {
             Onyx.set(key, status);
         }
     };
-    const isCurrentFetch = () => pendingRulesFetches.get(policyID)?.finish === finishFetch && accountID === getAccountID();
+    const isCurrentFetch = () => {
+        const fetch = pendingRulesFetches.get(policyID);
+        return fetch?.finish === finishFetch && !fetch.isFinishing && accountID === getAccountID();
+    };
 
     // Let reconnect start a new fetch even if the interrupted request never settles.
     unsubscribeFromNetwork = subscribeToNetworkState(() => {
@@ -151,6 +165,10 @@ async function getPolicyRules(policyID: string | undefined) {
     });
     const fetchState: PendingRulesFetch = {accountID, finish: finishFetch};
     pendingRulesFetches.set(policyID, fetchState);
+    // Bound the time screens wait, even when writes block the request or the snapshot.
+    timeout = setTimeout(() => {
+        finishFetch(FAILED);
+    }, RULES_FETCH_TIMEOUT_MS);
     let status: RulesFetchStatus = FAILED;
     try {
         await Onyx.set(key, LOADING);
@@ -176,11 +194,13 @@ async function getPolicyRules(policyID: string | undefined) {
         const rulesBeforeFetch = cachedRules;
         const newRuleKeys = new Set<string>();
         fetchState.newRuleKeys = newRuleKeys;
-        timeout = setTimeout(() => finishFetch(FAILED), RULES_FETCH_TIMEOUT_MS);
         // eslint-disable-next-line rulesdir/no-api-side-effects-method -- Scoped GetRules returns a snapshot outside onyxData.
         const response = await API.makeRequestWithSideEffects(command, {scope: CONST.RULES.SCOPE.POLICY, scopeID: policyID});
-        clearTimeout(timeout);
+        if (!isCurrentFetch()) {
+            return;
+        }
         if (response?.jsonCode !== CONST.JSON_CODE.SUCCESS || !response.rules || typeof response.rules !== 'object' || Array.isArray(response.rules)) {
+            Log.hmmm('[Rules] GetRules returned no usable snapshot', {policyID, jsonCode: response?.jsonCode});
             return;
         }
 
@@ -189,13 +209,25 @@ async function getPolicyRules(policyID: string | undefined) {
         if (!isCurrentFetch()) {
             return;
         }
+        // Cache clear drops the status before notifying subscribers, so confirm it before applying the snapshot.
+        const currentStatus = await readOnceOnyxValue(key);
+        if (currentStatus !== LOADING) {
+            finishFetch();
+            return;
+        }
+        if (!isCurrentFetch()) {
+            return;
+        }
+
+        // Onyx publishes the snapshot before persisting it.
+        clearTimeout(timeout);
         const updates = getPolicyRulesSnapshotUpdates(policyID, response.rules, rulesBeforeFetch, cachedRules, newRuleKeys);
         await Onyx.multiSet(updates);
         status = LOADED;
     } catch (error) {
         Log.hmmm('[Rules] Failed to fetch workspace rules', {policyID, error: String(error)});
     } finally {
-        finishFetch(status);
+        await finishFetch(status);
     }
 }
 
