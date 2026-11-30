@@ -4,6 +4,7 @@ import type {SearchListItem} from '@components/Search/SearchList/ListItem/types'
 import SearchListScrollLockContext, {useSearchListScrollLockStyle} from '@components/Search/SearchListScrollLockContext';
 import type {ExtendedTargetedEvent} from '@components/SelectionList/ListItem/types';
 
+import useActiveElementRole from '@hooks/useActiveElementRole';
 import useArrowKeyFocusManager from '@hooks/useArrowKeyFocusManager';
 import useKeyboardShortcut from '@hooks/useKeyboardShortcut';
 import useOnyx from '@hooks/useOnyx';
@@ -87,6 +88,7 @@ function BaseSearchList({
     const scrollLockStyle = useSearchListScrollLockStyle(listContentHeight - listHeight > 1);
     const hasKeyBeenPressed = useRef(false);
     const isFocused = useIsFocused();
+    const activeElementRole = useActiveElementRole();
     const {focusedCellId, isEditingCell} = useEditingCellState();
 
     const [isModalVisible] = useOnyx(ONYXKEYS.MODAL, {selector: isModalActiveSelector});
@@ -175,7 +177,7 @@ function BaseSearchList({
         captureOnInputs: true,
         shouldBubble: false,
         shouldPreventDefault: false,
-        isActive: isFocused && focusedIndex >= 0 && !isModalVisible,
+        isActive: isFocused && focusedIndex >= 0 && !isModalVisible && activeElementRole !== CONST.ROLE.CHECKBOX,
         // Propagation is controlled manually in selectFocusedOption based on editing state
         shouldStopPropagation: false,
     });
