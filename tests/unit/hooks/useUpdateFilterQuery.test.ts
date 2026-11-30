@@ -200,16 +200,24 @@ describe('useUpdateFilterQuery', () => {
             expect(updated.has).toBeUndefined();
         });
 
-        it('does not count negated Has stages as positive selections', () => {
-            // Given only negated violation stages
-            const {result} = renderHook(() => useUpdateFilterQuery(baseQueryJSON));
+        it.each(['-has:receipt', '-has:submitted-violation,approved-violation'])('preserves a single negated Has filter when setting Violation on %s', (inputQuery) => {
+            // Given a typed query with only a negated Has filter
+            const query = buildSearchQueryJSON(inputQuery);
+            if (!query) {
+                throw new Error('Invalid test query');
+            }
+            const form = buildFilterFormValuesFromQuery(query, {}, {}, {}, {}, {}, {});
+            onyxData[ONYXKEYS.FORMS.SEARCH_ADVANCED_FILTERS_FORM] = form;
+            const {result} = renderHook(() => useUpdateFilterQuery(query));
 
             // When a positive violation filter is selected
-            const updated = result.current.getUpdatedFilterFormValues({hasNot: [...VIOLATION_HAS_VALUES]}, {violationName: ['overLimit']});
+            const updated = result.current.getUpdatedFilterFormValues(form, {violationName: ['overLimit']});
+            act(() => result.current.updateFilterQueryParams({violationName: ['overLimit']}));
 
-            // Then positive stages are added and negated stages are left alone
-            expect(updated.has).toEqual(VIOLATION_HAS_VALUES);
-            expect(updated.hasNot).toEqual(VIOLATION_HAS_VALUES);
+            // Then no conflicting positive Has filter is added, matching the equivalent typed query
+            expect(updated.has ?? []).toEqual([]);
+            expect(updated.hasNot).toEqual(form.hasNot);
+            expect(getNavigatedQuery()?.flatFilters).toEqual(buildSearchQueryJSON(`${inputQuery} violation:overLimit`)?.flatFilters);
         });
 
         it('does not restore Has when the Has pill clears its dependent positive violation filter', () => {
@@ -233,6 +241,21 @@ describe('useUpdateFilterQuery', () => {
 
     describe('getUpdatedFilterFormValues with group-by:violation', () => {
         const VIOLATION_HAS = [CONST.SEARCH.HAS_VALUES.SUBMITTED_VIOLATION, CONST.SEARCH.HAS_VALUES.APPROVED_VIOLATION];
+
+        it.each([{hasNot: [CONST.SEARCH.HAS_VALUES.RECEIPT]}, {hasNot: [...VIOLATION_HAS_VALUES]}])('does not add conflicting stages to a negated Has filter (%j)', ({hasNot}) => {
+            // Given a search with only a negated Has filter
+            const {result} = renderHook(() => useUpdateFilterQuery(baseQueryJSON));
+            const currentValues = {type: CONST.SEARCH.DATA_TYPES.EXPENSE, hasNot};
+
+            // When the user selects violation grouping and a positive violation filter together
+            const values = result.current.getUpdatedFilterFormValues(currentValues, {groupBy: CONST.SEARCH.GROUP_BY.VIOLATION, violationName: ['overLimit']});
+
+            // Then neither append path adds positive stages alongside the negated selection
+            expect(values.groupBy).toBe(CONST.SEARCH.GROUP_BY.VIOLATION);
+            expect(values.violationName).toEqual(['overLimit']);
+            expect(values.has).toBeUndefined();
+            expect(values.hasNot).toEqual(hasNot);
+        });
 
         it('adds both violation has values when the violation grouping is chosen', () => {
             // Given an expense search with only a receipt has value, which returns no violation groups

@@ -983,7 +983,12 @@ function hasValuesIncludeViolationFilter(hasValues: readonly string[] | undefine
 
 /** Add both violation stages when a supported positive violation filter has no stage selected. */
 function getHasValuesWithRequiredViolations(values: Partial<SearchAdvancedFiltersForm>): SearchAdvancedFiltersForm['has'] | undefined {
-    if (!values.violationName?.length || !isFilterSupported(FILTER_KEYS.VIOLATION, values.type ?? CONST.SEARCH.DATA_TYPES.EXPENSE) || hasValuesIncludeViolationFilter(values.has)) {
+    if (
+        !values.violationName?.length ||
+        values.hasNot?.length ||
+        !isFilterSupported(FILTER_KEYS.VIOLATION, values.type ?? CONST.SEARCH.DATA_TYPES.EXPENSE) ||
+        hasValuesIncludeViolationFilter(values.has)
+    ) {
         return values.has;
     }
 

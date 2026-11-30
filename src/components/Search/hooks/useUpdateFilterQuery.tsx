@@ -40,7 +40,7 @@ function useUpdateFilterQuery(queryJSON: SearchQueryJSON | undefined) {
         // an older saved search, is left alone, since Auth reads both stages for it. Typed queries get both stages from
         // getQueryWithUpdatedValues.
         if (updatedFilterFormValues.groupBy === CONST.SEARCH.GROUP_BY.VIOLATION && !hasValuesIncludeViolationFilter(updatedFilterFormValues.has)) {
-            if (currentValues.groupBy !== CONST.SEARCH.GROUP_BY.VIOLATION) {
+            if (currentValues.groupBy !== CONST.SEARCH.GROUP_BY.VIOLATION && !updatedFilterFormValues.hasNot?.length) {
                 updatedFilterFormValues.has = [...(updatedFilterFormValues.has ?? []), ...VIOLATION_HAS_VALUES];
             } else if (hasValuesIncludeViolationFilter(currentValues.has)) {
                 updatedFilterFormValues.groupBy = undefined;
