@@ -1,6 +1,10 @@
+import type {LocaleContextProps} from '@components/LocaleContextProvider';
+import {useSearchResultsContext} from '@components/Search/SearchContext';
+
 import {getEffectiveSortBy} from '@libs/SearchQueryUtils';
 import {getSections, getSortedSections} from '@libs/SearchUIUtils';
 
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type LastSearchParams from '@src/types/onyx/ReportNavigation';
 
@@ -20,6 +24,19 @@ type UseSearchSectionsResult = {
     lastSearchQuery: OnyxEntry<LastSearchParams>;
 };
 
+function useSortedReportIDs(sectionsOptions: Parameters<typeof getSections>[0] | undefined, localeCompare: LocaleContextProps['localeCompare']): Array<string | undefined> {
+    // The hook boundary memoizes on the gated inputs only, so unrelated Onyx writes don't rebuild every row.
+    'use memo';
+
+    if (!sectionsOptions) {
+        return [];
+    }
+
+    const {type, translate, queryJSON, groupBy} = sectionsOptions;
+    const [searchData] = getSections(sectionsOptions);
+    return getSortedSections(type, searchData, localeCompare, translate, getEffectiveSortBy(queryJSON), queryJSON?.sortOrder, groupBy).map((value) => value.reportID);
+}
+
 function useSearchSections(): UseSearchSectionsResult {
     const [lastSearchQuery] = useOnyx(ONYXKEYS.REPORT_NAVIGATION_LAST_SEARCH_QUERY);
     const [currentSearchResults] = useOnyx(`${ONYXKEYS.COLLECTION.SNAPSHOT}${lastSearchQuery?.queryJSON?.hash}`);
@@ -35,42 +52,46 @@ function useSearchSections(): UseSearchSectionsResult {
 
     const [reportNameValuePairs] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS);
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
-    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
+    const {approvalWorkflowRules} = useSearchResultsContext();
     const reportAttributesDerivedValue = useReportAttributes();
 
-    const {type, sortOrder, groupBy} = lastSearchQuery?.queryJSON ?? {};
+    const queryJSON = lastSearchQuery?.queryJSON;
+    const type = queryJSON?.type;
+    const isTask = type === CONST.SEARCH.DATA_TYPES.TASK;
+    // As in the Search list: only chat and task sections read report attributes, and only task sections read name-value pairs.
+    // Both get new references on any report write, so passing them for other types would rebuild the sections for nothing.
+    const reportAttributesForSections = isTask || type === CONST.SEARCH.DATA_TYPES.CHAT ? reportAttributesDerivedValue : undefined;
+    const reportNameValuePairsForSections = isTask ? reportNameValuePairs : undefined;
     const searchResultsData = currentSearchResults?.data;
-    const searchResultsSearch = currentSearchResults?.search;
-    const currentAccountID = currentUserDetails.accountID;
-    const currentUserEmail = currentUserDetails.email ?? '';
-    const searchKey = lastSearchQuery?.searchKey;
+    const hasSearchResultsInfo = !!currentSearchResults?.search;
 
-    let results: Array<string | undefined> = [];
-    if (!!type && !!searchResultsData && !!searchResultsSearch) {
-        const [searchData] = getSections({
-            dateFnsLocale,
-            type,
-            data: searchResultsData,
-            currentAccountID,
-            currentUserEmail,
-            translate,
-            formatPhoneNumber,
-            bankAccountList,
-            rules,
-            groupBy,
-            queryJSON: lastSearchQuery?.queryJSON,
-            currentSearch: searchKey,
-            reportNameValuePairs,
-            isActionLoadingSet,
-            cardFeeds,
-            cardList: personalAndWorkspaceCards,
-            nonPersonalAndWorkspaceCardList: nonPersonalAndWorkspaceCards,
-            conciergeReportID,
-            convertToDisplayString,
-            reportAttributesDerivedValue,
-        });
-        results = getSortedSections(type, searchData, localeCompare, translate, getEffectiveSortBy(lastSearchQuery?.queryJSON), sortOrder, groupBy).map((value) => value.reportID);
-    }
+    const results = useSortedReportIDs(
+        !!type && !!searchResultsData && hasSearchResultsInfo
+            ? {
+                  dateFnsLocale,
+                  type,
+                  data: searchResultsData,
+                  currentAccountID: currentUserDetails.accountID,
+                  currentUserEmail: currentUserDetails.email ?? '',
+                  translate,
+                  formatPhoneNumber,
+                  bankAccountList,
+                  rules: approvalWorkflowRules,
+                  groupBy: queryJSON?.groupBy,
+                  queryJSON,
+                  currentSearch: lastSearchQuery?.searchKey,
+                  reportNameValuePairs: reportNameValuePairsForSections,
+                  isActionLoadingSet,
+                  cardFeeds,
+                  cardList: personalAndWorkspaceCards,
+                  nonPersonalAndWorkspaceCardList: nonPersonalAndWorkspaceCards,
+                  conciergeReportID,
+                  convertToDisplayString,
+                  reportAttributesDerivedValue: reportAttributesForSections,
+              }
+            : undefined,
+        localeCompare,
+    );
 
     return {allReports: useFilterPendingDeleteReports(results), isSearchLoading: !!currentSearchResults?.search?.isLoading, lastSearchQuery};
 }
