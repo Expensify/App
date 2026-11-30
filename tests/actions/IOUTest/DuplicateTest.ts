@@ -116,6 +116,9 @@ function toExpectedDuplicateApiParams(params: MergeDuplicatesTransactionParams) 
     };
 }
 
+/** Arguments of an `API.write` call, declared here because `no-multiple-api-calls` counts `API` tokens per function body */
+type ApiWriteCall = Parameters<typeof API.write>;
+
 /**
  * Spies on both API write entry points and funnels their calls into `sink`. Both are needed: the migrated
  * expense creations go out through `writeWhenReady`, while other commands in these flows still use `write`.
@@ -151,7 +154,7 @@ describe('actions/Duplicate', () => {
     });
 
     describe('mergeDuplicates', () => {
-        let writeSpy: jest.Mock;
+        let writeSpy: jest.Mock<void, ApiWriteCall>;
         let apiSpies: jest.SpyInstance[];
         let currencyListProvider: RenderAPI;
 
@@ -440,6 +443,51 @@ describe('actions/Duplicate', () => {
             // Then only the merge error is cleared, because the server never clears it and the merge doesn't fix the receipt
             const keptTransaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${mainTransactionID}`);
             expect(keptTransaction?.errors).toEqual({[RECEIPT_ERROR_TIMESTAMP]: receiptError});
+        });
+
+        it('shows one merge error when the merge fails again', async () => {
+            // Given a kept expense that still shows the error from an earlier failed merge
+            const reportID = 'reportWithSecondFailedMerge';
+            const mainTransactionID = 'mainFailedTwice';
+            const duplicateID = 'dupFailedTwice';
+            const EARLIER_ERROR_TIMESTAMP = 1700000000000000;
+            const mergeFailureMessage = translateLocal('iou.error.genericMergeDuplicatesFailureMessage');
+            const mainTransaction = {...createMockTransaction(mainTransactionID, reportID, 150), errors: {[EARLIER_ERROR_TIMESTAMP]: mergeFailureMessage}};
+            const duplicateTransaction = createMockTransaction(duplicateID, reportID, 100);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${mainTransactionID}`, mainTransaction);
+            await waitForBatchedUpdates();
+
+            // When the merge is sent again and fails
+            mergeDuplicates({
+                transaction: mainTransaction,
+                transactionList: [duplicateTransaction],
+                created: '2024-01-01 12:00:00',
+                merchant: 'Updated Merchant',
+                amount: 150,
+                currency: CONST.CURRENCY.EUR,
+                category: 'Travel',
+                comment: 'Updated comment',
+                billable: true,
+                reimbursable: false,
+                tag: 'UpdatedProject',
+                taxCode: '',
+                receiptID: 123,
+                reportID,
+                currentUserLogin: RORY_EMAIL,
+                currentUserAccountID: RORY_ACCOUNT_ID,
+                allTransactionViolations: {},
+                allReportNameValuePairsList: {},
+                allReportsList: {[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`]: createMockReport(reportID, 250)},
+                allReportActionsList: {},
+            });
+            await waitForBatchedUpdates();
+            const [, , onyxData] = writeSpy.mock.calls.at(-1) ?? [];
+            await Onyx.update(onyxData?.failureData ?? []);
+            await waitForBatchedUpdates();
+
+            // Then the expense shows the merge error once, because the restored copy still carries the earlier one
+            const keptTransaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${mainTransactionID}`);
+            expect(Object.values(keptTransaction?.errors ?? {})).toEqual([mergeFailureMessage]);
         });
 
         it('threads allReportActionsList into the transaction-thread cleanup instead of relying on the deprecated report-actions cache', async () => {
