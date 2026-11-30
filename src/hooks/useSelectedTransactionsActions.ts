@@ -313,7 +313,8 @@ function useSelectedTransactionsActions({
     if (selectedTransactionIDs.length) {
         const options = [];
 
-        const canEditMultiple = canEditMultipleTransactions(selectedTransactionsList, allReportActions, allReports, allPolicies, rules) && isBetaEnabled(CONST.BETAS.BULK_EDIT);
+        // Check the beta first, so users without it skip checking edit permissions for every selected expense on each selection change
+        const canEditMultiple = isBetaEnabled(CONST.BETAS.BULK_EDIT) && canEditMultipleTransactions(selectedTransactionsList, allReportActions, allReports, allPolicies, rules);
 
         if (canEditMultiple) {
             options.push({
@@ -646,8 +647,8 @@ function useSelectedTransactionsActions({
 
             // Some reported expenses have no IOU action, and the API still deletes them by transactionID, so the report-level delete rules decide.
             // The paginated `reportActions` prop can miss the latest workflow actions, so the check gets the report's combined history instead:
-            // ownership still fails closed on unreported and IOU reports while expense reports check the submitter, and a forward since the
-            // last submit is not missed.
+            // ownership fails closed on IOU reports, unreported expenses fall back to the card holder for managed cards, expense reports check
+            // the submitter, and a forward since the last submit is not missed.
             if (!action) {
                 return (
                     !!report &&
