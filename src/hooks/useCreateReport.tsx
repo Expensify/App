@@ -77,7 +77,7 @@ export default function useCreateReport({onCreateReport, onNavigateToWorkspaceSe
     });
 
     const createReport = async () => {
-        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- the Reports empty view is the only caller inside a Search scope, and it shows Create report only when its search is empty, so live data matches its snapshot there
+        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- POLICY was already read live, and REPORT and TRANSACTION only feed the empty-report check, which gives the same answer from live data in the Reports empty view, the only caller inside a Search scope
         const [session, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed, activePolicy, hasDismissedConfirmation, transactions, reports] = await Onyx.multiGet([
             ONYXKEYS.SESSION,
             ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END,
