@@ -159,10 +159,9 @@ type SetupUseCreateReportOnyxParams = {
     preferredPolicy?: OnyxEntry<Policy>;
     /** Load status reported for the preferred workspace key */
     preferredPolicyLoadStatus?: 'loaded' | 'loading';
-    emptyReportsConfirmationDismissed?: boolean;
 };
 
-async function setupUseCreateReportOnyx({activePolicy, preferredPolicy, preferredPolicyLoadStatus = 'loaded', emptyReportsConfirmationDismissed}: SetupUseCreateReportOnyxParams = {}) {
+async function setupUseCreateReportOnyx({activePolicy, preferredPolicy, preferredPolicyLoadStatus = 'loaded'}: SetupUseCreateReportOnyxParams = {}) {
     if (activePolicy) {
         await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${activePolicy.id}`, activePolicy);
     }
@@ -175,9 +174,6 @@ async function setupUseCreateReportOnyx({activePolicy, preferredPolicy, preferre
         }
         if (preferredPolicy && key === `${ONYXKEYS.COLLECTION.POLICY}${preferredPolicy.id}`) {
             return [preferredPolicy, {status: preferredPolicyLoadStatus}];
-        }
-        if (key === ONYXKEYS.NVP_EMPTY_REPORTS_CONFIRMATION_DISMISSED) {
-            return [emptyReportsConfirmationDismissed, {status: 'loaded'}];
         }
         if (key === ONYXKEYS.COLLECTION.POLICY) {
             return [getMockSelection(activePolicy), {status: 'loaded'}];
@@ -659,7 +655,6 @@ describe('useCreateReport', () => {
             // Given the workspace has an empty report, but the user previously chose not to see the empty-report confirmation again
             await storeEmptyReport();
             await Onyx.set(ONYXKEYS.NVP_EMPTY_REPORTS_CONFIRMATION_DISMISSED, true);
-            await setupUseCreateReportOnyx({emptyReportsConfirmationDismissed: true});
 
             const onCreateReport = jest.fn();
             const policies = [makePaidPolicy()];

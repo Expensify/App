@@ -97,6 +97,21 @@ async function setWorkspaces(preferredPolicy: Policy) {
     await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${PREFERRED_POLICY_ID}`, preferredPolicy);
 }
 
+const OPEN_REPORT_ID = 'open-1';
+
+/** Stores an open expense report on the active workspace, owned by the user, that the Search snapshot does not hold */
+async function storeLiveOpenReport() {
+    await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${OPEN_REPORT_ID}`, {
+        reportID: OPEN_REPORT_ID,
+        type: CONST.REPORT.TYPE.EXPENSE,
+        policyID: ACTIVE_POLICY_ID,
+        ownerAccountID: USER_ACCOUNT_ID,
+        stateNum: CONST.REPORT.STATE_NUM.OPEN,
+        statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+    });
+    await Onyx.set(`${ONYXKEYS.COLLECTION.SNAPSHOT}${SEARCH_HASH}`, {data: {}});
+}
+
 /** Mirrors the Reports empty view, which renders the create flow inside SearchScopeProvider with an active search hash */
 function SearchScopeWrapper({children}: PropsWithChildren) {
     return (
@@ -190,15 +205,7 @@ describe('useCreateReport domain preferred workspace (real Onyx)', () => {
         // Given an empty report on the active workspace that only live data holds, since the Search snapshot is empty
         await setSecurityGroup({membershipShape: 'sharedNVP', isRestrictionEnabled: false});
         await setWorkspaces(makeTeamPolicy(PREFERRED_POLICY_ID));
-        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}empty-1`, {
-            reportID: 'empty-1',
-            type: CONST.REPORT.TYPE.EXPENSE,
-            policyID: ACTIVE_POLICY_ID,
-            ownerAccountID: USER_ACCOUNT_ID,
-            stateNum: CONST.REPORT.STATE_NUM.OPEN,
-            statusNum: CONST.REPORT.STATUS_NUM.OPEN,
-        });
-        await Onyx.set(`${ONYXKEYS.COLLECTION.SNAPSHOT}${SEARCH_HASH}`, {data: {}});
+        await storeLiveOpenReport();
 
         // When they press "Create report" from inside the Search scope
         const onCreateReport = await renderAndPress(SearchScopeWrapper);
@@ -206,5 +213,20 @@ describe('useCreateReport domain preferred workspace (real Onyx)', () => {
         // Then the empty-report confirmation opens, as it does outside Search, instead of creating another empty report
         expect(mockOpenCreateReportConfirmation).toHaveBeenCalledTimes(1);
         expect(onCreateReport).not.toHaveBeenCalled();
+    });
+
+    it('creates the report directly inside a Search scope when the existing report has an expense only live data holds', async () => {
+        // Given an open report on the active workspace with an expense on it, both missing from the empty Search snapshot
+        await setSecurityGroup({membershipShape: 'sharedNVP', isRestrictionEnabled: false});
+        await setWorkspaces(makeTeamPolicy(PREFERRED_POLICY_ID));
+        await storeLiveOpenReport();
+        await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}txn-1`, {transactionID: 'txn-1', reportID: OPEN_REPORT_ID});
+
+        // When they press "Create report" from inside the Search scope
+        const onCreateReport = await renderAndPress(SearchScopeWrapper);
+
+        // Then the expense makes the existing report non-empty, so the report is created without the empty-report confirmation
+        expect(mockOpenCreateReportConfirmation).not.toHaveBeenCalled();
+        expect(onCreateReport).toHaveBeenCalledWith(expect.objectContaining({id: ACTIVE_POLICY_ID}), false);
     });
 });

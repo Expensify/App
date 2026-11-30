@@ -3,6 +3,7 @@ import {fireEvent, render, screen, waitFor} from '@testing-library/react-native'
 import type {CurrencyListItem} from '@components/CurrencySelectionList/types';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
 
+import type * as CardUtils from '@libs/CardUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import type * as PolicyPaymentsUtils from '@libs/PolicyUtils/payments';
 
@@ -15,7 +16,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
-import type {Policy} from '@src/types/onyx';
+import type {BankAccountList, GovernmentMileageRate, Policy, ReimbursementAccount} from '@src/types/onyx';
 
 import type ReactNative from 'react-native';
 
@@ -34,6 +35,12 @@ const mockPolicy = createMock<Policy>({
 });
 const directReimbursementPolicy = createMock<Policy>({...mockPolicy, reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES});
 let mockEnrollmentRoute = '';
+const mockGetExpensifyCardEnrollmentRoute = jest.fn<string, Parameters<typeof CardUtils.getExpensifyCardEnrollmentRoute>>(() => mockEnrollmentRoute);
+const BANK_ACCOUNT_ID = 12345;
+const BANK_ACCOUNT_LIST = createMock<BankAccountList>({[BANK_ACCOUNT_ID]: {methodID: BANK_ACCOUNT_ID}});
+const CARD_SUPPORTED_COUNTRIES = {[CONST.CURRENCY.USD]: ['US']};
+const REIMBURSEMENT_ACCOUNT = createMock<ReimbursementAccount>({achData: {bankAccountID: 98765}});
+const GOVERNMENT_MILEAGE_RATES = [createMock<GovernmentMileageRate>({sourceRateID: 'US_2026-01-01', currency: CONST.CURRENCY.USD, name: '2026 United States'})];
 let mockIsBetaEnabled = false;
 let mockIsUkEuCurrencySupported = false;
 const mockShowConfirmModal = jest.fn();
@@ -100,7 +107,7 @@ jest.mock('@hooks/useShouldBlockCurrencyChange', () => ({
     default: () => false,
 }));
 jest.mock('@libs/CardUtils', () => ({
-    getExpensifyCardEnrollmentRoute: () => mockEnrollmentRoute,
+    getExpensifyCardEnrollmentRoute: (...args: Parameters<typeof mockGetExpensifyCardEnrollmentRoute>) => mockGetExpensifyCardEnrollmentRoute(...args),
     isCurrencySupportedForECards: () => mockIsUkEuCurrencySupported,
 }));
 jest.mock('@libs/Navigation/Navigation', () => ({
@@ -157,7 +164,8 @@ describe('WorkspaceOverviewCurrencyPage', () => {
         Onyx.init({keys: ONYXKEYS});
     });
 
-    beforeEach(() => {
+    beforeEach(async () => {
+        await Onyx.clear();
         jest.clearAllMocks();
         mockEnrollmentRoute = ROUTES.BANK_ACCOUNT_WITH_STEP_TO_OPEN.getRoute({policyID: POLICY_ID, backTo: ROUTES.WORKSPACE_EXPENSIFY_CARD.getRoute(POLICY_ID)});
         mockIsBetaEnabled = false;
@@ -238,6 +246,33 @@ describe('WorkspaceOverviewCurrencyPage', () => {
         // Then the admin stays on the picker and nothing is sent
         expect(mockNavigate).not.toHaveBeenCalled();
         expect(updateGeneralSettings).not.toHaveBeenCalled();
+    });
+
+    it('passes the stored bank accounts, card countries, ACH data and mileage rates to the currency change', async () => {
+        // Given stored bank accounts, card countries, an in-progress bank account setup and mileage rates, which decide where Expensify Card enrollment continues
+        await Onyx.multiSet({
+            [ONYXKEYS.BANK_ACCOUNT_LIST]: BANK_ACCOUNT_LIST,
+            [ONYXKEYS.CARD_SUPPORTED_COUNTRIES]: CARD_SUPPORTED_COUNTRIES,
+            [ONYXKEYS.REIMBURSEMENT_ACCOUNT]: REIMBURSEMENT_ACCOUNT,
+            [ONYXKEYS.GOVERNMENT_MILEAGE_RATES]: GOVERNMENT_MILEAGE_RATES,
+        });
+        renderPage();
+
+        // When the admin picks USD to start Expensify Card enrollment
+        fireEvent.press(screen.getByTestId(`currency-${CONST.CURRENCY.USD}`));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the stored mileage rates reach the currency write, and the stored bank accounts, card countries and ACH data reach the enrollment route
+        expect(updateGeneralSettings).toHaveBeenCalledWith(
+            mockPolicy,
+            mockPolicy.name,
+            CONST.CURRENCY.USD,
+            undefined,
+            expect.objectContaining({governmentMileageRates: GOVERNMENT_MILEAGE_RATES}),
+        );
+        expect(mockGetExpensifyCardEnrollmentRoute).toHaveBeenCalledWith(
+            expect.objectContaining({bankAccountsList: BANK_ACCOUNT_LIST, supportedCountriesByCurrency: CARD_SUPPORTED_COUNTRIES, achData: REIMBURSEMENT_ACCOUNT.achData}),
+        );
     });
 
     it('changes the currency without the explanation when Direct reimbursement supports it', async () => {

@@ -3,7 +3,7 @@ import interceptAnonymousUser from '@libs/interceptAnonymousUser';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import {canCreateReportOnPolicy, getDefaultChatEnabledPolicySelection, isGroupPolicy} from '@libs/PolicyUtils';
-import {generateReportID, hasEmptyReportsForPolicy} from '@libs/ReportUtils';
+import {generateReportID} from '@libs/ReportUtils';
 import {shouldRestrictUserBillableActions} from '@libs/SubscriptionUtils';
 
 import CONST from '@src/CONST';
@@ -22,7 +22,7 @@ import useCreateEmptyReportConfirmation from './useCreateEmptyReportConfirmation
 import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
 import useOnyx from './useOnyx';
 import usePreferredPolicy from './usePreferredPolicy';
-import {reportIDsWithActiveTransactionsSelector} from './useShouldShowEmptyReportConfirmation';
+import {getShouldShowEmptyReportConfirmation, reportIDsWithActiveTransactionsSelector} from './useShouldShowEmptyReportConfirmation';
 
 type UseCreateReportParams = {
     /** Callback that creates the report on the resolved workspace and navigates after creation */
@@ -77,7 +77,7 @@ export default function useCreateReport({onCreateReport, onNavigateToWorkspaceSe
     });
 
     const createReport = async () => {
-        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- POLICY was already read live, and the empty-report check needs all of the user's reports and expenses, which the Reports empty view's search snapshot does not hold
+        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- reads live data deliberately: the empty-report check needs all of the user's reports and expenses, which the Reports empty view's search snapshot does not hold, and POLICY was already read live
         const [session, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed, activePolicy, hasDismissedConfirmation, transactions, reports] = await Onyx.multiGet([
             ONYXKEYS.SESSION,
             ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END,
@@ -134,9 +134,13 @@ export default function useCreateReport({onCreateReport, onNavigateToWorkspaceSe
 
             // Default workspace is not restricted → create report directly (or show empty-report confirmation)
             if (!shouldRestrictUserBillableActions(defaultChatEnabledPolicy, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed, accountID)) {
-                const shouldShowEmptyReportConfirmation =
-                    !hasDismissedConfirmation &&
-                    hasEmptyReportsForPolicy(reports, defaultChatEnabledPolicyID, reportIDsWithActiveTransactionsSelector(transactions), accountIDSelector(session));
+                const shouldShowEmptyReportConfirmation = getShouldShowEmptyReportConfirmation(
+                    reports,
+                    defaultChatEnabledPolicyID,
+                    reportIDsWithActiveTransactionsSelector(transactions),
+                    accountIDSelector(session),
+                    hasDismissedConfirmation,
+                );
                 if (shouldShowEmptyReportConfirmation) {
                     openCreateReportConfirmation();
                 } else {
