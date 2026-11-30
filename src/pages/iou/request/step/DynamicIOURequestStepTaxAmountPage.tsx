@@ -9,7 +9,7 @@ import usePolicyForTransaction from '@hooks/usePolicyForTransaction';
 import useRestartOnReceiptFailure from '@hooks/useRestartOnReceiptFailure';
 import useUpdateTransactionTaxAmount from '@hooks/useUpdateTransactionTaxAmount';
 
-import {setMoneyRequestCurrency, setMoneyRequestTaxAmount} from '@libs/actions/IOU/MoneyRequest';
+import {setMoneyRequestCurrency, setDraftHasUserEdits, setMoneyRequestTaxAmount} from '@libs/actions/IOU/MoneyRequest';
 import {setDraftSplitTransaction} from '@libs/actions/IOU/Split';
 import {convertToBackendAmount} from '@libs/CurrencyUtils';
 import Navigation from '@libs/Navigation/Navigation';
@@ -125,6 +125,7 @@ function DynamicIOURequestStepTaxAmountPage({
         setMoneyRequestTaxAmount(transactionID, taxAmountInSmallestCurrencyUnits);
 
         setMoneyRequestCurrency(transactionID, currency || CONST.CURRENCY.USD);
+        setDraftHasUserEdits(transactionID);
 
         navigateBack();
     };

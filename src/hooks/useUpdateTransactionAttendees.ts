@@ -3,7 +3,7 @@
  * expense saves them through the API. Both the attendees page and the anchored dropdown save through here, so a pick
  * in either leaves the expense in the same state.
  */
-import {setMoneyRequestAttendees} from '@libs/actions/IOU/MoneyRequest';
+import {setDraftHasUserEdits, setMoneyRequestAttendees} from '@libs/actions/IOU/MoneyRequest';
 import {updateMoneyRequestAttendees} from '@libs/actions/IOU/UpdateMoneyRequest';
 
 import type * as OnyxTypes from '@src/types/onyx';
@@ -49,6 +49,7 @@ function useUpdateTransactionAttendees({
             return;
         }
         setMoneyRequestAttendees(transactionID, attendees, true);
+        setDraftHasUserEdits(transactionID);
     };
 
     return {updateAttendees};

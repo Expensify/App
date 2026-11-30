@@ -5,7 +5,7 @@ import ConfirmationFieldsProvider from '@components/MoneyRequestConfirmationFiel
 import AttendeeFieldDropdown from '@components/MoneyRequestConfirmationList/sections/AttendeeFieldDropdown';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
-import {setMoneyRequestAttendees} from '@libs/actions/IOU/MoneyRequest';
+import {setMoneyRequestAttendees, setDraftHasUserEdits} from '@libs/actions/IOU/MoneyRequest';
 import {updateMoneyRequestAttendees} from '@libs/actions/IOU/UpdateMoneyRequest';
 
 import CONST from '@src/CONST';
@@ -22,6 +22,7 @@ import waitForBatchedUpdates from '../../../utils/waitForBatchedUpdates';
 jest.mock('@libs/actions/IOU/MoneyRequest', () => ({
     ...jest.requireActual<Record<string, unknown>>('@libs/actions/IOU/MoneyRequest'),
     setMoneyRequestAttendees: jest.fn(),
+    setDraftHasUserEdits: jest.fn(),
 }));
 jest.mock('@libs/actions/IOU/UpdateMoneyRequest', () => ({
     ...jest.requireActual<Record<string, unknown>>('@libs/actions/IOU/UpdateMoneyRequest'),
@@ -78,6 +79,7 @@ describe('AttendeeFieldDropdown', () => {
         mockModalProps = undefined;
         jest.mocked(setMoneyRequestAttendees).mockClear();
         jest.mocked(updateMoneyRequestAttendees).mockClear();
+        jest.mocked(setDraftHasUserEdits).mockClear();
         await Onyx.clear();
         // The expense sits on a report the creator owns, which is where the list finds the creator to start from.
         await Onyx.multiSet({
@@ -118,6 +120,9 @@ describe('AttendeeFieldDropdown', () => {
         expect(setMoneyRequestAttendees).toHaveBeenCalledTimes(1);
         expect(setMoneyRequestAttendees).toHaveBeenCalledWith(TRANSACTION_ID, [creator, guest], true);
         expect(onClose).toHaveBeenCalledTimes(1);
+
+        // And the draft is marked as edited by the user, so leaving the create flow asks before discarding the attendees
+        expect(setDraftHasUserEdits).toHaveBeenCalledWith(TRANSACTION_ID);
     });
 
     it('closes without writing when the applied selection is unchanged', async () => {
@@ -138,6 +143,7 @@ describe('AttendeeFieldDropdown', () => {
         // Then the list closes and the draft is left alone, as the full page skips the write when nothing changed
         expect(onClose).toHaveBeenCalledTimes(1);
         expect(setMoneyRequestAttendees).not.toHaveBeenCalled();
+        expect(setDraftHasUserEdits).not.toHaveBeenCalled();
     });
 
     it('reopens from the draft after being dismissed with an unapplied selection', async () => {
