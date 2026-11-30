@@ -462,7 +462,8 @@ function resolveTransactionEditPermissions({
     // always editable by the owner.
     const canEdit =
         isUnreported ||
-        (isMoneyRequestAction(parentReportAction) && resolveCanEditMoneyRequest(parentReportAction, transaction, isChatReportArchived, parentReport, policy, parentReportActions));
+        (isMoneyRequestAction(parentReportAction) &&
+            resolveCanEditMoneyRequest(parentReportAction, transaction, isChatReportArchived, parentReport, policy, parentReportActions, false, reportNameValuePairs));
     // A function still depends on the rules, so only a settled false returns early.
     if (canEdit === false) {
         return NO_EDIT;
