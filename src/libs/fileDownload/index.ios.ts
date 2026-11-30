@@ -1,7 +1,5 @@
 import type {LocalizedTranslate} from '@components/LocaleContextProvider';
 
-import HttpsError from '@libs/Errors/HttpsError';
-
 import CONST from '@src/CONST';
 
 import type {PhotoIdentifier} from '@react-native-camera-roll/camera-roll';
@@ -19,7 +17,6 @@ import {
     getFileType,
     isErrorResponseForFileDownload,
     readBlobAsBase64,
-    rejectWithFileDownloadError,
     showGeneralErrorAlert,
     showPermissionErrorAlert,
     showSuccessAlert,
@@ -55,7 +52,7 @@ function downloadFile(fileUrl: string, fileName: string, directory: string) {
     }).fetch('GET', fileUrl);
 }
 
-const postDownloadFile = (translate: LocalizedTranslate, url: string, fileName?: string, formData?: FormData, onDownloadFailed?: (error?: HttpsError) => void, appendTimestamp = true) => {
+const postDownloadFile = (translate: LocalizedTranslate, url: string, fileName?: string, formData?: FormData, onDownloadFailed?: () => void, appendTimestamp = true) => {
     const fetchOptions: RequestInit = {
         method: 'POST',
         body: formData,
@@ -68,7 +65,7 @@ const postDownloadFile = (translate: LocalizedTranslate, url: string, fileName?:
             }
             const contentType = response.headers.get('content-type');
             if (isErrorResponseForFileDownload(contentType, fileName)) {
-                return rejectWithFileDownloadError(response);
+                throw new Error();
             }
             return response.blob().then(readBlobAsBase64);
         })
@@ -96,7 +93,7 @@ const postDownloadFile = (translate: LocalizedTranslate, url: string, fileName?:
             if (!onDownloadFailed) {
                 showGeneralErrorAlert(translate);
             }
-            onDownloadFailed?.(error instanceof HttpsError ? error : undefined);
+            onDownloadFailed?.();
         });
 };
 
