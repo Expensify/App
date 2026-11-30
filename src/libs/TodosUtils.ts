@@ -42,9 +42,6 @@ type CreateTodosReportsAndTransactionsParams = {
     /** The current user's primary login - matched against policy roles (e.g. exporter, reimburser) */
     login: string;
 
-    /** Whether the transaction collection has hydrated - an empty `reportTransactions` doesn't mean zero expenses until this is true */
-    areTransactionsLoaded: boolean;
-
     /** Every approval workflow rule, keyed by rule Onyx key - the submit predicate uses them to resolve rule-based approvers */
     rules: OnyxCollection<Rule>;
 };
@@ -103,9 +100,6 @@ type TodoBucketContext = {
     /** The current user's primary login - matched against policy roles (e.g. exporter, reimburser) */
     login: string;
 
-    /** Whether the transaction collection has hydrated - an empty `reportTransactions` doesn't mean zero expenses until this is true */
-    areTransactionsLoaded: boolean;
-
     /** Every approval workflow rule, keyed by rule Onyx key - the submit predicate uses them to resolve rule-based approvers */
     rules: OnyxCollection<Rule>;
 };
@@ -131,7 +125,6 @@ function reportMatchesTodoBucket(
         bankAccountList,
         currentUserAccountID,
         login,
-        areTransactionsLoaded,
         rules,
     }: TodoBucketContext,
 ): boolean {
@@ -142,9 +135,8 @@ function reportMatchesTodoBucket(
             }
 
             // Empty drafts can't be submitted, but they still belong in the Drafts tab and to-do so users can find and clean them up.
-            // Gate on areTransactionsLoaded since unloaded transactions look identical to zero transactions.
             if (reportTransactions.length === 0) {
-                return areTransactionsLoaded && isOpenReport(report) && isGroupPolicy(policy) && !isArchivedReport(reportNameValuePair);
+                return isOpenReport(report) && isGroupPolicy(policy) && !isArchivedReport(reportNameValuePair);
             }
 
             // isSubmitAction also allows workflow approvers to submit on the owner's behalf; the to-do only nudges the owner.
@@ -192,7 +184,6 @@ function createTodosReportsAndTransactions({
     bankAccountList,
     currentUserAccountID,
     login,
-    areTransactionsLoaded,
     rules,
 }: CreateTodosReportsAndTransactionsParams) {
     const reportsToSubmit: Report[] = [];
@@ -229,7 +220,6 @@ function createTodosReportsAndTransactions({
             bankAccountList,
             currentUserAccountID,
             login,
-            areTransactionsLoaded,
             rules,
         };
         if (reportMatchesTodoBucket(CONST.SEARCH.SEARCH_KEYS.SUBMIT, report, context)) {
@@ -266,7 +256,6 @@ function getTodoReportsForSearchKey(
         bankAccountList,
         currentUserAccountID,
         login,
-        areTransactionsLoaded,
         rules,
     }: CreateTodosReportsAndTransactionsParams,
 ) {
@@ -294,7 +283,6 @@ function getTodoReportsForSearchKey(
             bankAccountList,
             currentUserAccountID,
             login,
-            areTransactionsLoaded,
             rules,
         };
 

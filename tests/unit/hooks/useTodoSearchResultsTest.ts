@@ -10,17 +10,16 @@ import type {SearchResults} from '@src/types/onyx';
 
 import createMock from '../../utils/createMock';
 
-const mockLoadingKeys = new Set<string>();
 const mockReportCollectionKey = ONYXKEYS.COLLECTION.REPORT;
 let mockReports: Record<string, {reportID: string}> = {};
 jest.mock('react-native-onyx', () => ({
     __esModule: true,
     ...jest.requireActual<Record<string, unknown>>('react-native-onyx'),
-    useOnyx: (key: string) => [key === mockReportCollectionKey ? mockReports : undefined, {status: mockLoadingKeys.has(key) ? 'loading' : 'loaded'}],
+    useOnyx: (key: string) => [key === mockReportCollectionKey ? mockReports : undefined, {status: 'loaded'}],
 }));
 
 jest.mock('@hooks/usePersonalDetails', () => ({
-    useAllPersonalDetailsWithoutSnapshots: () => [undefined, {status: mockLoadingKeys.has('personalDetailsList') ? 'loading' : 'loaded'}],
+    useAllPersonalDetailsWithoutSnapshots: () => [undefined, {status: 'loaded'}],
 }));
 
 // Every report in the collection counts as a to-do, standing in for the device's classification rules
@@ -51,7 +50,6 @@ function renderDrafts() {
 
 describe('useTodoSearchResults', () => {
     beforeEach(() => {
-        mockLoadingKeys.clear();
         listReports([]);
     });
 
@@ -82,21 +80,6 @@ describe('useTodoSearchResults', () => {
         expect(result.current?.metadata.reportCount).toBe(SERVER_REPORT_COUNT - 1);
     });
 
-    it('only remembers reports listed once everything has loaded', () => {
-        // Given Drafts listing A while report actions are still loading, before the rules that could hide it are known
-        mockLoadingKeys.add(ONYXKEYS.COLLECTION.REPORT_ACTIONS);
-        listReports(['A', 'B', 'C']);
-        const {result, rerender} = renderDrafts();
-
-        // When everything loads and A turns out not to be a to-do here
-        mockLoadingKeys.clear();
-        listReports(['B', 'C']);
-        rerender(DRAFTS);
-
-        // Then A doesn't come off, since it was only listed before the device could tell
-        expect(result.current?.metadata.reportCount).toBe(SERVER_REPORT_COUNT);
-    });
-
     it('remembers the listed reports per to-do list', () => {
         // Given Drafts listing A, B and C
         listReports(['A', 'B', 'C']);
@@ -114,30 +97,5 @@ describe('useTodoSearchResults', () => {
 
         // Then A comes off, since Drafts listed it before the switch
         expect(result.current?.metadata.reportCount).toBe(SERVER_REPORT_COUNT - 1);
-    });
-
-    it.each([
-        ONYXKEYS.COLLECTION.REPORT,
-        ONYXKEYS.COLLECTION.POLICY,
-        ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS,
-        ONYXKEYS.COLLECTION.TRANSACTION,
-        ONYXKEYS.COLLECTION.REPORT_ACTIONS,
-        ONYXKEYS.COLLECTION.REPORT_METADATA,
-        ONYXKEYS.BANK_ACCOUNT_LIST,
-        ONYXKEYS.SESSION,
-        'personalDetailsList',
-        ONYXKEYS.COLLECTION.RULE,
-    ])("keeps the server's count while %s is still loading", (loadingKey) => {
-        // Given Drafts that listed all three counted reports
-        listReports(['A', 'B', 'C']);
-        const {result, rerender} = renderDrafts();
-
-        // When one of the collections that decides whether a report is a to-do is loading, and A is missing from the list meanwhile
-        mockLoadingKeys.add(loadingKey);
-        listReports(['B', 'C']);
-        rerender(DRAFTS);
-
-        // Then nothing comes off, because reports that still match can be missing from the list until it loads
-        expect(result.current?.metadata.reportCount).toBe(SERVER_REPORT_COUNT);
     });
 });

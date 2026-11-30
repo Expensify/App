@@ -7,7 +7,6 @@ import {getTodoReportsForSearchKey} from '@libs/TodosUtils';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {PersonalDetailsList, Policy, Report, ReportActions, ReportNameValuePairs, SearchResults, Transaction, TransactionViolations} from '@src/types/onyx';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
@@ -78,9 +77,6 @@ type TodoReportCountParams = {
     /** The to-do list as search data */
     liveData: TodoSearchResultsData;
 
-    /** Whether every collection that decides which reports are to-dos has loaded */
-    isLoaded: boolean;
-
     /** Counted reports this device has listed for the search */
     seenReportIDs: ReportIDSet;
 };
@@ -89,13 +85,12 @@ type TodoReportCountParams = {
  * The server's report count, minus the counted reports this device listed that have since left the list. Reports it
  * never listed, such as one with a receipt still scanning, never count as left.
  */
-function getTodoReportCount({serverSearch, liveData, isLoaded, seenReportIDs}: TodoReportCountParams): number | undefined {
+function getTodoReportCount({serverSearch, liveData, seenReportIDs}: TodoReportCountParams): number | undefined {
     if (serverSearch?.reportCount === undefined) {
         return undefined;
     }
 
-    // Until everything has loaded, reports that still match are missing from the list, so none counts as left.
-    const countedReportIDs = isLoaded ? Object.keys(serverSearch.countedReportIDs ?? {}) : [];
+    const countedReportIDs = Object.keys(serverSearch.countedReportIDs ?? {});
     const departedReportCount = countedReportIDs.filter((reportID) => seenReportIDs[reportID] && !liveData[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`]).length;
     return Math.max(serverSearch.reportCount - departedReportCount, 0);
 }
@@ -184,17 +179,17 @@ function useTodoSearchResults(
     footerTotal: SearchFooterTotal | undefined,
     serverSearch: SearchResults['search'] | undefined,
 ): {data: TodoSearchResultsData; metadata: TodoMetadata} | undefined {
-    const [allReports, reportsResult] = useOnyx(ONYXKEYS.COLLECTION.REPORT);
-    const [allPolicies, policiesResult] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
-    const [allReportNameValuePairs, reportNameValuePairsResult] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS);
-    const [allTransactions, transactionsMetadata] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION);
-    const [allReportActions, reportActionsResult] = useOnyx(ONYXKEYS.COLLECTION.REPORT_ACTIONS);
-    const [allReportMetadata, reportMetadataResult] = useOnyx(ONYXKEYS.COLLECTION.REPORT_METADATA);
-    const [bankAccountList, bankAccountListResult] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
-    const [session, sessionResult] = useOnyx(ONYXKEYS.SESSION);
-    const [personalDetailsList, personalDetailsResult] = useAllPersonalDetailsWithoutSnapshots();
+    const [allReports] = useOnyx(ONYXKEYS.COLLECTION.REPORT);
+    const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
+    const [allReportNameValuePairs] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS);
+    const [allTransactions] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION);
+    const [allReportActions] = useOnyx(ONYXKEYS.COLLECTION.REPORT_ACTIONS);
+    const [allReportMetadata] = useOnyx(ONYXKEYS.COLLECTION.REPORT_METADATA);
+    const [bankAccountList] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
+    const [session] = useOnyx(ONYXKEYS.SESSION);
+    const [personalDetailsList] = useAllPersonalDetailsWithoutSnapshots();
     const [allTransactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
-    const [rules, rulesResult] = useOnyx(ONYXKEYS.COLLECTION.RULE);
+    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     const [seenReportIDsBySearchKey, setSeenReportIDsBySearchKey] = useState<SeenReportIDsBySearchKey>({});
 
     if (!searchKey) {
@@ -203,20 +198,6 @@ function useTodoSearchResults(
 
     const userAccountID = session?.accountID ?? CONST.DEFAULT_NUMBER_ID;
     const login = personalDetailsList?.[userAccountID]?.login ?? session?.email ?? '';
-    const areTransactionsLoaded = transactionsMetadata.status === 'loaded';
-    // Every input of getTodoReportsForSearchKey must be listed here, or a report still loading counts as left.
-    const isLoaded = !isLoadingOnyxValue(
-        reportsResult,
-        policiesResult,
-        reportNameValuePairsResult,
-        transactionsMetadata,
-        reportActionsResult,
-        reportMetadataResult,
-        bankAccountListResult,
-        sessionResult,
-        personalDetailsResult,
-        rulesResult,
-    );
 
     const {reports, transactionsByReportID} = getTodoReportsForSearchKey(searchKey, {
         allReports,
@@ -229,7 +210,6 @@ function useTodoSearchResults(
         bankAccountList,
         currentUserAccountID: userAccountID,
         login,
-        areTransactionsLoaded,
         rules,
     });
 
@@ -238,13 +218,11 @@ function useTodoSearchResults(
 
     // A counted report can only leave the list after this device has listed it, so remember the ones it has, per to-do list.
     const seenReportIDs = seenReportIDsBySearchKey[searchKey] ?? {};
-    const newlySeenReportIDs = isLoaded
-        ? Object.keys(serverSearch?.countedReportIDs ?? {}).filter((reportID) => !seenReportIDs[reportID] && !!data[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`])
-        : [];
+    const newlySeenReportIDs = Object.keys(serverSearch?.countedReportIDs ?? {}).filter((reportID) => !seenReportIDs[reportID] && !!data[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`]);
     if (newlySeenReportIDs.length > 0) {
         setSeenReportIDsBySearchKey({...seenReportIDsBySearchKey, [searchKey]: {...seenReportIDs, ...Object.fromEntries(newlySeenReportIDs.map((reportID) => [reportID, true]))}});
     }
-    const reportCount = getTodoReportCount({serverSearch, liveData: data, isLoaded, seenReportIDs});
+    const reportCount = getTodoReportCount({serverSearch, liveData: data, seenReportIDs});
 
     return {data, metadata: {count, total, currency, reportCount}};
 }

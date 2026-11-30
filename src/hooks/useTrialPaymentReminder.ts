@@ -9,7 +9,6 @@ import {setNameValuePair} from '@userActions/User';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import type {ValueOf} from 'type-fest';
 
@@ -148,10 +147,10 @@ function isSameVariation(a: TrialReminderVariation | null, b: TrialReminderVaria
 }
 
 function useTrialPaymentReminder() {
-    const [firstDayFreeTrial, firstDayFreeTrialResult] = useOnyx(ONYXKEYS.NVP_FIRST_DAY_FREE_TRIAL);
+    const [firstDayFreeTrial] = useOnyx(ONYXKEYS.NVP_FIRST_DAY_FREE_TRIAL);
     const [lastDayFreeTrial] = useOnyx(ONYXKEYS.NVP_LAST_DAY_FREE_TRIAL);
-    const [billingFundID, billingFundIDResult] = useOnyx(ONYXKEYS.NVP_BILLING_FUND_ID);
-    const [dismissedTimestamp, dismissedTimestampResult] = useOnyx(ONYXKEYS.NVP_DISMISSED_TRIAL_PAYMENT_REMINDER);
+    const [billingFundID] = useOnyx(ONYXKEYS.NVP_BILLING_FUND_ID);
+    const [dismissedTimestamp] = useOnyx(ONYXKEYS.NVP_DISMISSED_TRIAL_PAYMENT_REMINDER);
     const [policies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
     const [currentUserAccountID] = useOnyx(ONYXKEYS.SESSION, {selector: (session) => session?.accountID});
     const [hasLoadedApp] = useOnyx(ONYXKEYS.HAS_LOADED_APP);
@@ -159,13 +158,9 @@ function useTrialPaymentReminder() {
     const [readinessState, setReadinessState] = useState<ReadinessState>(READINESS_STATE.LOADING);
 
     useEffect(() => {
-        if (isLoadingOnyxValue(firstDayFreeTrialResult)) {
-            return;
-        }
-
         if (readinessState === READINESS_STATE.LOADING) {
-            // Onyx resolves asynchronously after mount, so the initial LOADING → READY/PRE_TRIAL/GRACE transition
-            // must be driven by an effect once the Onyx value settles.
+            // The first run picks the starting state (pre-trial, startup grace or ready) from the trial start date. It lives in
+            // this effect with the later transitions, so every change of the readiness state happens in one place.
             if (!firstDayFreeTrial) {
                 // eslint-disable-next-line react-hooks/set-state-in-effect
                 setReadinessState(READINESS_STATE.PRE_TRIAL);
@@ -190,7 +185,7 @@ function useTrialPaymentReminder() {
         if (readinessState !== READINESS_STATE.PRE_TRIAL && !firstDayFreeTrial) {
             setReadinessState(READINESS_STATE.PRE_TRIAL);
         }
-    }, [readinessState, firstDayFreeTrial, firstDayFreeTrialResult]);
+    }, [readinessState, firstDayFreeTrial]);
 
     // Run the grace timer after a trial is created. Use the trial's actual start time so a late mount
     // only waits out the remainder of the 5-minute window, not a fresh 5 minutes from mount.
@@ -225,11 +220,9 @@ function useTrialPaymentReminder() {
     let isEligibleToShow =
         hasLoadedApp &&
         isUserOnFreeTrial(firstDayFreeTrial, lastDayFreeTrial) &&
-        !isLoadingOnyxValue(billingFundIDResult) &&
         !doesUserHavePaymentCardAdded(billingFundID) &&
         readinessState === READINESS_STATE.READY &&
         getOwnedPaidPolicies(policies, currentUserAccountID).some((policy) => !isPendingDeletePolicy(policy)) &&
-        !isLoadingOnyxValue(dismissedTimestampResult) &&
         !!currentVariation;
 
     if (isEligibleToShow && dismissedTimestamp && currentVariation) {
