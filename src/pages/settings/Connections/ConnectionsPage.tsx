@@ -10,6 +10,7 @@ import Section from '@components/Section';
 
 import useConfirmModal from '@hooks/useConfirmModal';
 import useDocumentTitle from '@hooks/useDocumentTitle';
+import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
@@ -20,6 +21,8 @@ import {getGmailConnections} from '@libs/OAuthConnectionUtils';
 import type {GmailConnection} from '@libs/OAuthConnectionUtils';
 
 import NotFoundPage from '@pages/ErrorPage/NotFoundPage';
+
+import colors from '@styles/theme/colors';
 
 import {disconnectGmail} from '@userActions/OAuthConnections';
 
@@ -38,6 +41,7 @@ function ConnectionsPage() {
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const {isBetaEnabled} = usePermissions();
     const {showConfirmModal} = useConfirmModal();
+    const illustrations = useMemoizedLazyIllustrations(['ReceiptInLasso']);
     const [oauthConnections] = useOnyx(ONYXKEYS.NVP_PRIVATE_OAUTH_CONNECTIONS);
     const connections = getGmailConnections(oauthConnections);
 
@@ -82,6 +86,10 @@ function ConnectionsPage() {
                                 isCentralPane
                                 titleStyles={styles.accountSettingsSectionTitle}
                                 childrenStyles={styles.pt3}
+                                illustrationContainerStyle={styles.cardSectionIllustrationContainer}
+                                illustrationBackgroundColor={colors.ice700}
+                                illustration={illustrations.ReceiptInLasso}
+                                illustrationStyle={styles.connectionsStaticIllustration}
                             >
                                 {connections.length ? (
                                     connections.map((connection) => (

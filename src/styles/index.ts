@@ -7016,6 +7016,10 @@ const staticStyles = (theme: ThemeColors) =>
             width: 174,
             height: 156,
         },
+        connectionsStaticIllustration: {
+            width: 364,
+            height: 166,
+        },
         copilotsIllustration: {
             width: 272,
             height: 138,
