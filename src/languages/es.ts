@@ -578,6 +578,7 @@ const translations: TranslationDeepObject<typeof en> = {
         }),
         amount: 'Importe',
         submitter: 'Remitente',
+        clearField: (fieldName: string) => `Borrar ${fieldName}`,
     },
     socials: {
         podcast: 'Síguenos en Podcast',
@@ -1507,6 +1508,8 @@ const translations: TranslationDeepObject<typeof en> = {
         multiScan: 'escaneo múltiple',
         receiptEnhancements: 'Mejoras de recibos',
         receiptEnhancementsEnabled: 'Mejoras de recibos activadas',
+        processingReceipt: 'Procesando recibo...',
+        receiptCaptured: 'Recibo capturado',
         shutter: 'obturador',
         gallery: 'galería',
         deleteReceipt: 'Eliminar recibo',
@@ -1723,6 +1726,11 @@ const translations: TranslationDeepObject<typeof en> = {
         settleInvoicePersonal: (amount, last4Digits) => (amount ? `pagado ${amount} con cuenta personal ${last4Digits}` : `Pagado con cuenta personal`),
         settleInvoiceBusiness: (amount, last4Digits) => (amount ? `pagado ${amount} con cuenta de empresa ${last4Digits}` : `Pagado con cuenta de empresa`),
         payWithPolicy: (policyName, formattedAmount) => (formattedAmount ? `Pay ${formattedAmount} via ${policyName}` : `Pay via ${policyName}`),
+        bankPaySkippedReportsDescription:
+            'Estos informes no se pagaron a través de la cuenta bancaria porque no son reembolsables o tienen un importe total de cero o menos. Puedes marcarlos manualmente como pagados si lo prefieres.',
+        bankPayAllReportsSkippedDescription:
+            'Los informes seleccionados no son reembolsables o tienen un importe total de cero o menos. Puedes marcar estos informes como pagados manualmente si lo prefieres.',
+        bankPayReportSkippedDescription: 'Este informe no es reembolsable o tiene un importe total de cero o menos. Puedes marcarlo manualmente como pagado si lo prefieres.',
         businessBankAccount: (amount, last4Digits) => (amount ? `pagó ${amount} con la cuenta bancaria ${last4Digits}.` : `pagó con la cuenta bancaria ${last4Digits}`),
         automaticallyPaidWithBusinessBankAccount: (amount, last4Digits) =>
             `pagado ${amount ? `${amount} ` : ''}con la cuenta bancaria terminada en ${last4Digits} vía <a href="${CONST.CONFIGURE_EXPENSE_REPORT_RULES_HELP_URL}">reglas del espacio de trabajo</a>`,
@@ -5756,6 +5764,13 @@ ${amount} para ${merchant} - ${date}`,
             allConnectedPrompt: '<muted-text><centered-text>Todo aquí ya está conectado. También puedes <a href="#">sugerir una integración</a>.</centered-text></muted-text>',
         },
         receiptPartners: {
+            lyft: {title: 'Lyft'},
+            instacart: {title: 'Instacart'},
+            doordash: {title: 'DoorDash'},
+            americanAirlines: {title: 'American Airlines'},
+            united: {title: 'United'},
+            delta: {title: 'Delta'},
+            kayak: {title: 'KAYAK'},
             uber: {
                 subtitle: (organizationName) => (organizationName ? `Conectado a ${organizationName}` : 'Automatice los gastos de viajes y entrega de comidas en toda su organización.'),
                 sendInvites: 'Invitar miembros',
@@ -8117,6 +8132,8 @@ El plan Controlar empieza en 9 $ por miembro activo al mes.`,
                         return 'Zoho Books';
                     case CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL:
                         return 'Dynamics 365 Business Central';
+                    case CONST.POLICY.CONNECTIONS.NAME.ODOO:
+                        return 'Odoo';
                     default: {
                         return '';
                     }
@@ -8352,6 +8369,18 @@ El plan Controlar empieza en 9 $ por miembro activo al mes.`,
                             return 'Sincronizando datos de Zoho Books';
                         case 'zohoBooksSyncConnection':
                             return 'Iniciando conexión con Zoho Books';
+                        case 'odooSyncSubsidiaries':
+                            return 'Sincronizando empresas';
+                        case 'odooSyncAccounts':
+                            return 'Sincronizando el plan de cuentas';
+                        case 'odooSyncAnalyticPlans':
+                            return 'Sincronizando planes analíticos';
+                        case 'odooSyncTaxRates':
+                            return 'Sincronizando tasas de impuestos';
+                        case 'odooSyncVendors':
+                            return 'Sincronizando proveedores';
+                        case 'odooSyncConnection':
+                            return 'Inicializando la conexión con Odoo';
                         case 'campfireSyncImportData':
                             return 'Cargando datos';
                         case 'campfireSyncPayments':
@@ -8425,11 +8454,19 @@ El plan Controlar empieza en 9 $ por miembro activo al mes.`,
             continuousReconciliationFeedSelection:
                 '<muted-text-label>La conciliación continua se configura por cada fuente de tarjetas. Selecciona una fuente para cambiar cuál estás configurando.</muted-text-label>',
             businessCentral: 'Dynamics 365 Business Central',
+            odoo: 'Odoo',
             qboConnectionExpiring: ({date}: {date: string}) => `Tu conexión con QuickBooks Online caduca el ${date}.`,
             qboConnectionExpired: ({date}: {date: string}) => `Tu conexión con QuickBooks Online caducó el ${date}.`,
             netSuiteOAuthMigrationRequired: 'Actualiza tu conexión con NetSuite a OAuth 2.0 antes de febrero de 2027.',
             netSuiteOAuthMigrationRequiredUrgent: 'Tu conexión con NetSuite requiere una actualización inmediata a OAuth 2.0.',
             netSuiteOAuthUpgradeNow: 'Mejorar ahora',
+            connectPage: {
+                title: (integrationName: string) => `Conectar con ${integrationName}`,
+                importChartOfAccounts: 'Importar plan de cuentas',
+                importCodingFields: 'Importar campos de codificación',
+                exportApprovedExpenses: 'Exportar gastos aprobados',
+                exportPaymentsAndSettlements: 'Exportar pagos y liquidaciones',
+            },
         },
         card: {
             issueCard: 'Emitir tarjeta',
@@ -8855,6 +8892,15 @@ El plan Controlar empieza en 9 $ por miembro activo al mes.`,
                 },
                 noGovernmentRateForOtherCountry: 'Todavía no hay una tasa gubernamental para este país.',
                 noGovernmentRateForCountry: (country: string) => `Todavía no hay una tasa gubernamental para ${country}.`,
+                unitPaidIn: (unit: string, currency: string) => `${unit}, pagado en ${currency}`,
+                governmentRateNotes: {
+                    AU: 'Exento de impuestos hasta 5.000 km al año. A partir de ahí, se retiene PAYG sobre el exceso.',
+                    AT: 'Libre de impuestos hasta 30.000 km al año. A partir de esa cifra, la asignación es imponible',
+                    NL: 'Una sola tasa cubre todos los tipos de transporte, incluida la bicicleta y caminar',
+                    NO: 'Libre de impuestos hasta 3,50 NOK por km. El resto es salario sujeto a impuestos',
+                },
+                governmentRateIndexedQuarterly: (date: string) => `Indexada cada trimestre. Esta es la tasa desde ${date}`,
+                governmentRatePerSwedishMil: (amount: string) => `Skatteverket publica por milla sueca (10 km): ${amount} por milla para un coche`,
             },
         },
         editor: {
@@ -10088,6 +10134,17 @@ ${reportName}`,
             },
             travelBillingPayableAccount: {label: 'Cuenta por pagar de facturación de viajes consolidada'},
             missingSettlementAccount: (accountName: string) => `Los pagos no se sincronizarán hasta que elijas ${accountName}.`,
+        },
+        odoo: {
+            odooSetup: 'Configuración de Odoo',
+            enterCredentials: 'Introduce tu URL de Odoo y tu clave de API',
+            howToFindAPIKey:
+                '<strong>Encontrar tu clave API.</strong><ol><li>Inicia sesión en Odoo</li><li>Ve a Mi perfil -> Seguridad de la cuenta</li><li>Haz clic en Nueva clave API</li><li>Confirma tu contraseña, ponle un nombre descriptivo a tu clave y establece Duración en Clave persistente. Si Odoo pide un alcance, elige RPC</li><li>Copia la clave API de Odoo y pégala abajo</li></ol>',
+            persistentKeyNote:
+                'Solo los administradores de Odoo pueden elegir Clave persistente. El resto de usuarios puede elegir como máximo 3 meses, así su clave caduca y necesitan volver a conectarse con una nueva.',
+            odooURL: 'URL de Odoo',
+            odooURLHint: 'Por ejemplo, https://acme.odoo.com',
+            invalidURL: 'Introduce una URL de Odoo válida, como https://acme.odoo.com',
         },
         zohoBooks: {
             organization: 'Organización Zoho Books',
@@ -13041,6 +13098,7 @@ ${reportName}`,
             saveWithExpensifyTitle: 'Ahorra con la Tarjeta Expensify',
             saveWithExpensifyDescription: 'Utiliza nuestra calculadora de ahorro para ver cómo el reembolso en efectivo de la Tarjeta Expensify puede reducir tu factura de Expensify',
             saveWithExpensifyButton: 'Más información',
+            plan: 'Plan',
         },
         compareModal: {
             comparePlans: 'Comparar planes',
@@ -13052,11 +13110,8 @@ ${reportName}`,
             creditBalance: 'Saldo de crédito',
             taxExempt: 'Solicitar estado de exención de impuestos',
             taxExemptEnabled: 'Exento de impuestos',
-            taxExemptStatus: 'Estado de exención de impuestos',
             payPerUse: 'Pago por uso',
             subscriptionSize: 'Tamaño de suscripción',
-            headsUp:
-                'Atención: Si no estableces ahora el tamaño de tu suscripción, lo haremos automáticamente con el número de suscriptores activos del primer mes. A partir de ese momento, estarás suscrito para pagar al menos por ese número de afiliados durante los 12 meses siguientes. Puedes aumentar el tamaño de tu suscripción en cualquier momento, pero no puedes reducirlo hasta que finalice tu suscripción.',
             zeroCommitment: 'Compromiso cero con la tarifa de suscripción anual reducida',
         },
         subscriptionSize: {
@@ -13128,29 +13183,34 @@ ${reportName}`,
         },
         subscriptionSettings: {
             title: 'Configuración de suscripción',
-            summary: (subscriptionType, subscriptionSize, expensifyCode, autoRenew, autoIncrease) =>
-                `Tipo de suscripción: ${subscriptionType}, Tamaño de suscripción: ${subscriptionSize}${expensifyCode ? `, Código Expensify: ${expensifyCode}` : ''}, Renovación automática: ${autoRenew}, Aumento automático de asientos anuales: ${autoIncrease}`,
-            none: 'ninguno',
-            on: 'activado',
-            off: 'desactivado',
             annual: 'Anual',
             autoRenew: 'Auto-renovación',
             autoIncrease: 'Auto-incremento',
-            saveUpTo: (amountWithCurrency) => `Ahorre hasta ${amountWithCurrency} al mes por miembro activo`,
-            automaticallyIncrease:
-                'Aumenta automáticamente tus plazas anuales para dar lugar a los miembros activos que superen el tamaño de tu suscripción. Nota: Esto ampliará la fecha de finalización de tu suscripción anual.',
             disableAutoRenew: 'Desactivar auto-renovación',
             helpUsImprove: 'Ayúdanos a mejorar Expensify',
             whatsMainReason: '¿Cuál es la razón principal por la que deseas desactivar la auto-renovación?',
             renewsOn: (date) => `Se renovará el ${date}.`,
             pricingConfiguration: 'El precio depende de la configuración. Para obtener el precio más bajo, elige una suscripción anual y obtén la Tarjeta Expensify.',
-            learnMore: (hasAdminsRoom) =>
-                `<muted-text>Obtén más información en nuestra <a href="${CONST.PRICING}">página de precios</a> o chatea con nuestro equipo en tu ${hasAdminsRoom ? `<a href="adminsRoom">sala #admins.</a>` : '#admins room.'}</muted-text>`,
+            learnMore: (hasAdminsRoom: boolean) =>
+                `<muted-text>Obtén más información en nuestra <a href="${CONST.PRICING}">página de precios</a> o chatea con nuestro equipo en tu ${hasAdminsRoom ? `<a href="${CONST.SUBSCRIPTION.ADMINS_ROOM_LINK}">Sala #admins.</a>` : 'sala #admins.'}</muted-text>`,
             estimatedPrice: 'Precio estimado',
             changesBasedOn: 'Esto varía según el uso de tu Tarjeta Expensify y las opciones de suscripción que elijas a continuación.',
             collectBillingDescription: 'Los espacios de trabajo del plan Collect se facturan mensualmente por miembro, sin compromiso anual.',
             pricing: 'Precios',
-            editSubscription: 'Editar suscripción',
+            subscriptionType: 'Tipo de suscripción',
+            memberCount: ({count}: {count: number}) => ({
+                one: '1 miembro',
+                other: `${count} miembros`,
+            }),
+            sizeNotSet: `<muted-text-label>Si no estableces ahora el tamaño de tu suscripción, lo configuraremos automáticamente según el número de miembros activos de tu primer mes. <a href="${CONST.PRICING}">Más información</a></muted-text-label>`,
+            expensifyCodeApplied: (code: string) => `${code} aplicado`,
+            addExpensifyCode: 'Añade código de Expensify',
+            saveWithAnnualSubscription: 'Ahorra con una suscripción anual',
+            autoIncreaseDescription: (amountWithCurrency: string) =>
+                `Ahorra hasta ${amountWithCurrency}/mes por cada miembro activo. Se añadirán plazas adicionales automáticamente cuando los usuarios activos superen tu suscripción, ampliando tu fecha de finalización anual.`,
+            annualSavingsDescription: (hasAdminsRoom: boolean) =>
+                `<muted-text>Para obtener el precio más bajo, elige una suscripción anual y consigue la Tarjeta Expensify. Más información en nuestra <a href="${CONST.PRICING}">página de precios</a> o chatea con nuestro equipo en tu ${hasAdminsRoom ? `<a href="${CONST.SUBSCRIPTION.ADMINS_ROOM_LINK}">Sala #admins.</a>` : 'sala #admins.'}</muted-text>`,
+            secretExpensifyCodeApplied: 'Código de Expensify aplicado',
         },
         cancelSubscription: {
             title: 'Cancelar suscripción',
@@ -13369,7 +13429,6 @@ ${reportName}`,
         mileageRateAutoUpdated: '<tooltip>Hemos actualizado la tasa según tu fecha de viaje.</tooltip>',
         markAllAsRead: '<tooltip>Haz clic derecho para <strong>marcar todo como leído</strong>.</tooltip>',
         markAllAsReadTouchScreen: '<tooltip>Mantén pulsado para <strong>marcar todo como leído</strong>.</tooltip>',
-        accountMovedToTopBar: '<tooltip>Accede a tu cuenta y a tu configuración personal.</tooltip>',
         connectionsMoved: 'Todas tus conexiones en un solo lugar',
     },
     discardChangesConfirmation: {
@@ -13784,6 +13843,7 @@ ${reportName}`,
         approvingTitle: 'Aprobando informes...',
         submittingTitle: 'Enviando informes...',
         payingTitle: 'Marcando informes como pagados...',
+        payingWithBankTitle: 'Pagando informes...',
         holdingTitle: 'Reteniendo gastos...',
         unholdingTitle: 'Desbloqueando gastos...',
         rejectingTitle: 'Rechazando gastos...',
@@ -13806,6 +13866,10 @@ ${reportName}`,
         paidTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
             one: `Marcados ${doneCount} de ${count} informe como pagados`,
             other: `Marcados ${doneCount} de ${count} informes como pagados`,
+        }),
+        paidWithBankTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
+            one: `Pagado ${doneCount} de ${count} informe`,
+            other: `Pagados ${doneCount} de ${count} informes`,
         }),
         heldTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
             one: `Gastos retenidos en ${doneCount} de ${count} informe`,
@@ -13848,6 +13912,10 @@ ${reportName}`,
             one: 'No se pudo pagar 1 informe.',
             other: `No se pudieron pagar ${count} informes.`,
         }),
+        skippedBankPayBody: ({count}: {count: number}) => ({
+            one: '1 informe no se pagó a través de la cuenta bancaria porque no es reembolsable o tiene un importe total de cero o menos. Puedes marcarlo como pagado manualmente si lo prefieres.',
+            other: `${count} informes no se pagaron a través de la cuenta bancaria porque no son reembolsables o tienen un importe total de cero o menos. Puedes marcarlos como pagados manualmente si lo prefieres.`,
+        }),
         notHeldBody: ({count}: {count: number}) => ({
             one: 'No se pudieron retener los gastos en 1 informe.',
             other: `No se pudieron retener los gastos en ${count} informes.`,
@@ -13871,6 +13939,18 @@ ${reportName}`,
         notMovedBody: ({count}: {count: number}) => ({
             one: 'No se pudo mover 1 informe.',
             other: `No se pudieron mover ${count} informes.`,
+        }),
+        skippedNeedsGlobalReimbursementsBody: ({count}: {count: number}) => ({
+            one: 'No se pagó 1 informe porque primero es necesario configurar los reembolsos globales en la cuenta bancaria.',
+            other: `${count} informes no se pagaron porque primero es necesario configurar los reembolsos globales en la cuenta bancaria.`,
+        }),
+        skippedDepositAccountNeedsGlobalReimbursementsBody: ({count}: {count: number}) => ({
+            one: '1 informe no se pagó porque la cuenta bancaria del miembro aún no está configurada para reembolsos globales.',
+            other: `${count} informes no se pagaron porque las cuentas bancarias de los miembros aún no están configuradas para reembolsos globales.`,
+        }),
+        skippedNeedsQuoteBody: ({count}: {count: number}) => ({
+            one: '1 informe no se pagó porque se abona en otra moneda. Págalo desde el informe para confirmar el tipo de cambio.',
+            other: `${count} informes no se pagaron porque se pagan en otra moneda. Paga cada uno desde el informe para confirmar el tipo de cambio.`,
         }),
     },
     earlyRenewal: {

@@ -92,6 +92,7 @@ import type {
     SearchCardGroup,
     SearchCategoryGroup,
     SearchDataTypes,
+    SearchGroupBase,
     SearchDayGroup,
     SearchGroup,
     SearchMemberGroup,
@@ -198,6 +199,7 @@ import {
     canIOUBePaid,
     canSubmitReport,
     canDeleteMoneyRequestReport,
+    canRejectReportAction,
     canUserPerformWriteAction,
     findSelfDMReportID,
     generateReportID,
@@ -3225,6 +3227,7 @@ function getReportSections({
                     action: getAction(allActions, primaryActionExclusions),
                     allActions,
                     ...getRowCapabilities(allActions),
+                    canReject: canRejectReportAction(reportItem, currentAccountID, policy),
                     keyForList: String(reportItem.reportID),
                     groupedBy: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT,
                     from: (fromDetails ?? emptyPersonalDetails) as OnyxTypes.PersonalDetails,
@@ -5452,6 +5455,20 @@ function doesTransactionMatchFooterTotal(transaction: OnyxEntry<OnyxTypes.Transa
     }
 }
 
+/**
+ * The totals a group row carries, keyed by the breakdown that shows each one. A collapsed group stands for rows the
+ * client never loaded, so these are the only figures a selected group can contribute to the footer's total.
+ */
+function getGroupTotalsByBreakdown(group: Partial<SearchGroupBase>): Partial<Record<SearchFooterTotal, number>> {
+    return {
+        [CONST.SEARCH.FOOTER_TOTAL.TOTAL]: group.total,
+        [CONST.SEARCH.FOOTER_TOTAL.REIMBURSABLE]: group.reimbursableTotal,
+        [CONST.SEARCH.FOOTER_TOTAL.NON_REIMBURSABLE]: group.nonReimbursableTotal,
+        [CONST.SEARCH.FOOTER_TOTAL.BILLABLE]: group.billableTotal,
+        [CONST.SEARCH.FOOTER_TOTAL.NON_BILLABLE]: group.nonBillableTotal,
+    };
+}
+
 function isTodoSearch(recentSearchHash: number, suggestedSearches: Record<string, SearchTypeMenuItem>) {
     const matchedSearchKey = Object.values(suggestedSearches).find((search) => search.recentSearchHash === recentSearchHash)?.key;
     return !!matchedSearchKey && TODO_SEARCH_KEYS.has(matchedSearchKey);
@@ -5791,8 +5808,9 @@ function isSearchPending(searchResults: SearchResults | undefined) {
 }
 
 function isSearchDataLoaded(searchResults: SearchResults | undefined, queryJSON: Readonly<SearchQueryJSON> | undefined) {
+    // Auth returns the requested negative hash for scoped Insights snapshots, so match it directly instead of recalculating it from the sort fields.
     const responseAdjustedQueryHash =
-        queryJSON && searchResults?.search
+        queryJSON && searchResults?.search && queryJSON.hash >= 0
             ? getQueryHashes({
                   ...queryJSON,
                   sortBy: searchResults.search.sortBy,
@@ -5843,8 +5861,7 @@ function getStatusOptions(translate: LocalizedTranslate, type: SearchDataTypes, 
 type HasOptionAvailability = {
     shouldShowTag: boolean;
     shouldShowCategory: boolean;
-    shouldShowSubmittedViolation: boolean;
-    shouldShowApprovedViolation: boolean;
+    shouldShowViolations: boolean;
 };
 
 type GetHasOptionsConfig = {
@@ -5866,8 +5883,7 @@ type GetHasOptionsConfig = {
 function getHasOptionAvailability(policies: OnyxCollection<OnyxTypes.Policy> | undefined): HasOptionAvailability {
     let shouldShowTag = false;
     let shouldShowCategory = false;
-    let shouldShowSubmittedViolation = false;
-    let shouldShowApprovedViolation = false;
+    let shouldShowViolations = false;
 
     for (const policy of Object.values(policies ?? {})) {
         if (!policy || policy.isJoinRequestPending || !isGroupPolicy(policy)) {
@@ -5876,15 +5892,14 @@ function getHasOptionAvailability(policies: OnyxCollection<OnyxTypes.Policy> | u
 
         shouldShowTag ||= policy.areTagsEnabled === true;
         shouldShowCategory ||= policy.areCategoriesEnabled === true;
-        shouldShowSubmittedViolation = true;
-        shouldShowApprovedViolation = true;
+        shouldShowViolations = true;
 
-        if (shouldShowTag && shouldShowCategory && shouldShowSubmittedViolation && shouldShowApprovedViolation) {
+        if (shouldShowTag && shouldShowCategory) {
             break;
         }
     }
 
-    return {shouldShowTag, shouldShowCategory, shouldShowSubmittedViolation, shouldShowApprovedViolation};
+    return {shouldShowTag, shouldShowCategory, shouldShowViolations};
 }
 
 /**
@@ -5898,13 +5913,11 @@ function getHasOptions(translate: LocalizedTranslate, type: SearchDataTypes, con
 
     switch (type) {
         case CONST.SEARCH.DATA_TYPES.EXPENSE: {
-            const availability = shouldShowAllOptions
-                ? {shouldShowTag: true, shouldShowCategory: true, shouldShowSubmittedViolation: true, shouldShowApprovedViolation: true}
-                : getHasOptionAvailability(policies);
+            const availability = shouldShowAllOptions ? {shouldShowTag: true, shouldShowCategory: true, shouldShowViolations: true} : getHasOptionAvailability(policies);
             const shouldShowTag = availability.shouldShowTag || !!selectedValues?.includes(CONST.SEARCH.HAS_VALUES.TAG);
             const shouldShowCategory = availability.shouldShowCategory || !!selectedValues?.includes(CONST.SEARCH.HAS_VALUES.CATEGORY);
-            const shouldShowSubmittedViolation = availability.shouldShowSubmittedViolation || !!selectedValues?.includes(CONST.SEARCH.HAS_VALUES.SUBMITTED_VIOLATION);
-            const shouldShowApprovedViolation = availability.shouldShowApprovedViolation || !!selectedValues?.includes(CONST.SEARCH.HAS_VALUES.APPROVED_VIOLATION);
+            const shouldShowSubmittedViolation = availability.shouldShowViolations || !!selectedValues?.includes(CONST.SEARCH.HAS_VALUES.SUBMITTED_VIOLATION);
+            const shouldShowApprovedViolation = availability.shouldShowViolations || !!selectedValues?.includes(CONST.SEARCH.HAS_VALUES.APPROVED_VIOLATION);
             return [
                 {text: translate(HAS_VALUE_TRANSLATION_KEYS[CONST.SEARCH.HAS_VALUES.RECEIPT]), value: CONST.SEARCH.HAS_VALUES.RECEIPT},
                 {text: translate(HAS_VALUE_TRANSLATION_KEYS[CONST.SEARCH.HAS_VALUES.ATTACHMENT]), value: CONST.SEARCH.HAS_VALUES.ATTACHMENT},
@@ -6076,8 +6089,8 @@ function getSortOrderOptions(translate: LocalizedTranslate) {
 }
 
 /**
- * The group-by options, in sections. Violation only shows when a workspace has Rules on, since grouping by violation
- * only returns results for those workspaces.
+ * The group-by options, in sections. Violation shows when the user has an accessible group workspace,
+ * because expenses can have violations even when Rules is off.
  */
 function getGroupBySections(translate: LocalizedTranslate, shouldShowViolationGroupBy = false): GroupBySection[] {
     const getOption = (groupBy: SearchGroupBy): SingleSelectItem<SearchGroupBy> => ({
@@ -8664,6 +8677,7 @@ export {
     canBulkMoveReportToPolicy,
     canChangeWorkspaceOfSearchReport,
     doesTransactionMatchFooterTotal,
+    getGroupTotalsByBreakdown,
     getSnapshotFooterTotal,
     getSearchBulkEditPolicyID,
     isEverySearchBulkEditExpenseOwnedBy,

@@ -1596,6 +1596,10 @@ const staticStyles = (theme: ThemeColors) =>
             fontSize: variables.fontSizeNormal,
         },
 
+        editableCellMultilineInputStyle: {
+            height: 'auto',
+        },
+
         editableCellSymbolStyle: {
             ...FontUtils.fontFamily.platform.EXP_NEUE,
             color: theme.textSupporting,
@@ -4376,6 +4380,13 @@ const staticStyles = (theme: ThemeColors) =>
             alignItems: 'center',
         },
 
+        capturedReceiptCard: {
+            overflow: 'hidden',
+            borderRadius: variables.componentBorderRadiusNormal,
+            backgroundColor: theme.cardBG,
+            boxShadow: theme.shadow,
+        },
+
         // Float above the receipt to avoid zooming with it.
         receiptPageCountBadge: {
             ...RECEIPT_PAGE_BADGE_POSITION,
@@ -6629,6 +6640,23 @@ const staticStyles = (theme: ThemeColors) =>
         integrationIcon: {
             overflow: 'hidden',
             borderRadius: variables.buttonBorderRadius,
+        },
+
+        connectionOrbitRing: {
+            position: 'absolute',
+            top: variables.connectionOrbitBadgeSize / 2,
+            left: variables.connectionOrbitBadgeSize / 2,
+        },
+
+        // Badges start at the ring's center and are moved onto the ring by the animation
+        connectionOrbitBadge: {
+            position: 'absolute',
+            top: variables.connectionOrbitDiameter / 2,
+            left: variables.connectionOrbitDiameter / 2,
+            width: variables.connectionOrbitBadgeSize,
+            height: variables.connectionOrbitBadgeSize,
+            borderRadius: variables.connectionOrbitBadgeSize / 2,
+            overflow: 'hidden',
         },
 
         importColumnCard: {

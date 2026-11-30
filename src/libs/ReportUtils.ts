@@ -123,6 +123,7 @@ import {getEnvironmentURL} from './Environment/Environment';
 import {getMicroSecondOnyxErrorWithTranslationKey, isReceiptError} from './ErrorUtils';
 import getAttachmentDetails from './fileDownload/getAttachmentDetails';
 import getBankAccountLastFourDigits from './getBankAccountLastFourDigits';
+import getBase62ReportID from './getBase62ReportID';
 import isTeachersUnitePolicyID from './isTeachersUnitePolicyID';
 import {formatPhoneNumber as formatPhoneNumberPhoneUtils} from './LocalePhoneNumber';
 import {translateLocal} from './Localize';
@@ -1506,14 +1507,6 @@ function isInvoiceReport(report: OnyxInputOrEntry<Report>): boolean {
 
 function isFinancialReportsForBusinesses(report: OnyxEntry<Report>): boolean {
     return report?.type === CONST.REPORT.TYPE.EXPENSE || report?.type === CONST.REPORT.TYPE.INVOICE;
-}
-
-function isNewDotInvoice(invoiceRoomID: string | undefined): boolean {
-    if (!invoiceRoomID) {
-        return false;
-    }
-
-    return isInvoiceRoom(getReport(invoiceRoomID, deprecatedAllReports));
 }
 
 /**
@@ -5684,16 +5677,29 @@ function isReportTotalLoadedAndSettled(report: OnyxInputOrEntry<Report>): boolea
 }
 
 /**
+ * The report's expenses, leaving out the ones being deleted.
+ */
+function getRemainingReportExpenses(report: OnyxInputOrEntry<Report>, transactionsParam?: Transaction[]): Transaction[] {
+    return resolveReportTransactions(report?.reportID, transactionsParam).filter((transaction) => !isTransactionPendingDelete(transaction));
+}
+
+/**
+ * Whether any expense on the report is still scanning, failed to scan or is a pending card charge, so the report's real reimbursable spend is not known yet.
+ */
+function hasUnsettledExpenseValue(expenses: Transaction[], report: OnyxInputOrEntry<Report>): boolean {
+    return expenses.some((transaction) => isExpenseValueUnsettled(transaction, report ?? undefined, isScanningTransaction));
+}
+
+/**
  * Whether an expense report has nothing to reimburse and every expense on it has a settled value, e.g. its reimbursable expenses cancel out.
- * Such a report can only be marked as paid. Fails closed while the report total is not loaded or is pending, or while any expense is still
- * scanning, failed to scan or is a pending card charge, because its real reimbursable spend is not known yet.
+ * Such a report can only be marked as paid. Fails closed while the report total is not loaded or is pending, or while any expense value is unsettled.
  */
 function hasSettledZeroReimbursableSpend(spendBreakdown: SpendBreakdown, report: OnyxInputOrEntry<Report>, transactionsParam?: Transaction[]): boolean {
     if (!isExpenseReport(report) || spendBreakdown.reimbursableSpend !== 0 || !isReportTotalLoadedAndSettled(report)) {
         return false;
     }
-    const expenses = resolveReportTransactions(report?.reportID, transactionsParam).filter((transaction) => !isTransactionPendingDelete(transaction));
-    return expenses.length > 0 && !expenses.some((transaction) => isExpenseValueUnsettled(transaction, report ?? undefined, isScanningTransaction));
+    const expenses = getRemainingReportExpenses(report, transactionsParam);
+    return expenses.length > 0 && !hasUnsettledExpenseValue(expenses, report);
 }
 
 /**
@@ -5713,11 +5719,26 @@ function hasOnlyNonReimbursableTotal(report: OnyxInputOrEntry<Report>): boolean 
  * These reports can still be marked as paid from the report, but aren't surfaced as something to pay (LHN badge, Search row action, Pay to-do).
  */
 function isPayOptional(report: OnyxInputOrEntry<Report>, transactionsParam?: Transaction[]): boolean {
-    const transactions = resolveReportTransactions(report?.reportID, transactionsParam).filter((transaction) => !isTransactionPendingDelete(transaction));
+    const transactions = getRemainingReportExpenses(report, transactionsParam);
     if (transactions.length === 0) {
         return hasOnlyNonReimbursableTotal(report);
     }
     return hasOnlyNonReimbursableTransactions(report?.reportID, transactionsParam) || hasSettledZeroReimbursableSpend(getMoneyRequestSpendBreakdown(report), report, transactionsParam);
+}
+
+/**
+ * Whether a bank account can't pay an expense report because nothing on it is owed: it's non-reimbursable or totals $0 or less,
+ * on a workspace that otherwise pays through a bank account. Such a report keeps the bank account option, and picking it explains why it can't be used.
+ * Fails closed while the report total isn't known or any loaded expense is still unsettled, so a report that may be owed is never left out of a bank payment.
+ */
+function isBankPayBlockedBySpend(report: OnyxInputOrEntry<Report>, policy: OnyxInputOrEntry<Policy>, transactionsParam?: Transaction[]): boolean {
+    return (
+        isExpenseReport(report) &&
+        isReportTotalLoadedAndSettled(report) &&
+        getReimbursementChoice(policy) !== CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_NO &&
+        getMoneyRequestSpendBreakdown(report).reimbursableSpend <= 0 &&
+        !hasUnsettledExpenseValue(getRemainingReportExpenses(report, transactionsParam), report)
+    );
 }
 
 /**
@@ -8560,27 +8581,19 @@ function getHumanReadableStatus(statusNum: number): string {
 }
 
 /** Builds an optimistic invoice report with a randomly generated reportID */
-function buildOptimisticInvoiceReport(
-    chatReportID: string,
-    policyID: string | undefined,
-    receiverAccountID: number,
-    receiverName: string,
-    total: number,
-    currency: string,
-    getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'],
-): OptimisticExpenseReport {
-    const formattedTotal = convertToDisplayStringEnLocale(total, currency, getCurrencyDecimals);
+function buildOptimisticInvoiceReport(chatReportID: string, policyID: string | undefined, receiverAccountID: number, total: number, currency: string): OptimisticExpenseReport {
     const created = DateUtils.getDBTime();
+    const reportID = generateReportID();
     const invoiceReport = {
-        reportID: generateReportID(),
+        reportID,
         chatReportID,
         policyID,
         type: CONST.REPORT.TYPE.INVOICE,
         ownerAccountID: deprecatedCurrentUserAccountID,
         managerID: receiverAccountID,
         currency,
-        // We don't translate reportName because the server response is always in English
-        reportName: `${receiverName} owes ${formattedTotal}`,
+        // Auth gives a new invoice the same name. When the sender's policy enforces a title formula, the server name replaces this one.
+        reportName: `${CONST.REPORT.DEFAULT_INVOICE_REPORT_NAME_PREFIX}${getBase62ReportID(Number(reportID))}`,
         stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
         statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
         total: total * -1,
@@ -12274,6 +12287,13 @@ function parseReportRouteParams(route: string): ReportRouteParams {
 
 function getReportIDFromLink(url: string | null): string {
     const route = getRouteFromLink(url);
+    const [path, query = ''] = route.split('#').at(0)?.split('?') ?? [];
+    if (path?.replaceAll(/^\/|\/$/g, '') === ROUTES.REPORT_ATTACHMENTS.route) {
+        // Attachment links also need OpenReport to initialize an anonymous public-room session.
+        const params = new URLSearchParams(query);
+        return params.get('type') === CONST.ATTACHMENT_TYPE.REPORT ? (params.get('reportID') ?? '') : '';
+    }
+
     const {reportID, isSubReportPageRoute} = parseReportRouteParams(route);
     if (isSubReportPageRoute) {
         // We allow the Sub-Report deep link routes (settings, details, etc.) to be handled by their respective component pages
@@ -13287,14 +13307,6 @@ function navigateToPrivateNotes(report: OnyxEntry<Report>, accountID: number, in
 }
 
 /**
- * Get all held transactions of a iouReport
- */
-function getAllHeldTransactions(iouReportID?: string): Transaction[] {
-    const transactions = getReportTransactions(iouReportID);
-    return transactions.filter((transaction) => isOnHoldTransactionUtils(transaction));
-}
-
-/**
  * Check if Report has any held expenses
  *
  * @warning Use `hasHeldExpensesFromTransactions` instead.
@@ -13961,11 +13973,12 @@ function getOutstandingReportsForUser(
     if (!reports) {
         return [];
     }
+    // Check the owner before isReportOutstanding, which can scan approval rules and read the current route for each report in the workspace
     return Object.values(reports).filter(
         (report) =>
             report?.pendingFields?.preview !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE &&
-            isReportOutstanding(report, policyID, rules, reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${report?.reportID}`], allowSubmitted) &&
-            report?.ownerAccountID === reportOwnerAccountID,
+            report?.ownerAccountID === reportOwnerAccountID &&
+            isReportOutstanding(report, policyID, rules, reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${report?.reportID}`], allowSubmitted),
     );
 }
 
@@ -15043,6 +15056,7 @@ function getIntegrationIcon(
                   | 'DigitsSquare'
                   | 'ZohoBooksSquare'
                   | 'BusinessCentralSquare'
+                  | 'OdooSquare'
                   | 'GustoSquare'
                   | 'IntuitSquare',
                   IconAsset
@@ -15089,6 +15103,9 @@ function getIntegrationIcon(
     }
     if (connectionName === CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL) {
         return expensifyIcons?.BusinessCentralSquare;
+    }
+    if (connectionName === CONST.POLICY.CONNECTIONS.NAME.ODOO) {
+        return expensifyIcons?.OdooSquare;
     }
     if (connectionName === CONST.POLICY.CONNECTIONS.NAME.GUSTO) {
         return expensifyIcons?.GustoSquare;
@@ -15405,25 +15422,14 @@ function getChatListItemReportName(
     convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'],
     personalDetailsList: OnyxEntry<PersonalDetailsList>,
     derivedReportName: string | undefined,
-    isInvoiceLinkedToBill = false,
 ): string {
     const {translate, formatPhoneNumber} = Localize;
     const reportForHeader = getReportForHeader(report, parentReport);
     if (reportForHeader && isInvoiceReport(reportForHeader)) {
         // Search snapshots of invoice reports may only carry `parentReportID` as the invoice room ID, so fall back to it
-        // when `chatReportID` is missing (without mutating the Onyx report) so `getInvoiceReportName` resolves the NewDot title.
+        // when `chatReportID` is missing (without mutating the Onyx report) so `getInvoiceReportName` finds the payer for an invoice with no stored name.
         const invoiceReport = reportForHeader.chatReportID ? reportForHeader : {...reportForHeader, chatReportID: reportForHeader.parentReportID};
-        return getInvoiceReportName(
-            invoiceReport,
-            linkedTransactions,
-            translate,
-            formatPhoneNumber,
-            convertToDisplayString,
-            personalDetailsList,
-            undefined,
-            undefined,
-            isInvoiceLinkedToBill,
-        );
+        return getInvoiceReportName(invoiceReport, linkedTransactions, translate, formatPhoneNumber, convertToDisplayString, personalDetailsList);
     }
 
     if (action?.reportName) {
@@ -16460,7 +16466,6 @@ export {
     generateReportID,
     getFinalizedDeferredBatchReportState,
     getCreationReportErrors,
-    getAllHeldTransactions,
     getAllPolicyReports,
     getAllWorkspaceReports,
     getAvailableReportFields,
@@ -16660,7 +16665,6 @@ export {
     isInvoiceRoom,
     isInvoiceRoomWithID,
     isInvoiceReport,
-    isNewDotInvoice,
     isOpenInvoiceReport,
     isReportTransactionThread,
     isReportTransactionThreadNew,
@@ -16712,6 +16716,7 @@ export {
     isCardOnlyReport,
     hasSettledZeroReimbursableSpend,
     isPayOptional,
+    isBankPayBlockedBySpend,
     getReportLastMessage,
     getReportLastVisibleActionCreated,
     getMostRecentlyVisitedReport,
