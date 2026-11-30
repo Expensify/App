@@ -1079,7 +1079,9 @@ function getSecondaryReportActions({
     const hasExportError = hasExportErrorUtils(reportActions, report);
     const didExportFail = !isExported && hasExportError;
 
+    // Pay is only a secondary action when every expense is held or the export failed, so check those before the full pay check
     if (
+        (didExportFail || hasOnlyHeldExpenses(reportTransactions)) &&
         isPrimaryPayAction({
             report,
             reportTransactions,
@@ -1092,8 +1094,7 @@ function getSecondaryReportActions({
             reportActions,
             isSecondaryAction: true,
             canNonPayerAdminPay: true,
-        }) &&
-        (hasOnlyHeldExpenses(reportTransactions) || didExportFail)
+        })
     ) {
         options.push(CONST.REPORT.SECONDARY_ACTIONS.PAY);
     }

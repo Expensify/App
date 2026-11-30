@@ -387,6 +387,55 @@ describe('getSecondaryAction', () => {
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.PAY)).toBe(true);
     });
 
+    it('does not run the pay check when no expense is held and the export did not fail', () => {
+        // Given a payable report for an admin with no held expense and no failed export, where Pay can only be a primary action
+        const report = createMock<Report>({
+            reportID: REPORT_ID,
+            type: CONST.REPORT.TYPE.EXPENSE,
+            policyID: POLICY_ID,
+            ownerAccountID: EMPLOYEE_ACCOUNT_ID,
+            stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+            statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+            total: -10000,
+            isWaitingOnBankAccount: false,
+        });
+        const policy = createMock<Policy>({
+            id: POLICY_ID,
+            type: CONST.POLICY.TYPE.CORPORATE,
+            role: CONST.POLICY.ROLE.ADMIN,
+            approvalMode: CONST.POLICY.APPROVAL_MODE.OPTIONAL,
+            reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_MANUAL,
+            outputCurrency: CONST.CURRENCY.USD,
+        });
+        const transaction = createMock<Transaction>({
+            reportID: REPORT_ID,
+            amount: 10000,
+        });
+        const isPrimaryPayActionSpy = jest.spyOn(require('@libs/ReportPrimaryActionUtils'), 'isPrimaryPayAction');
+
+        // When the admin opens the report menu
+        const result = getSecondaryReportActions({
+            currentUserLogin: ADMIN_EMAIL,
+            currentUserAccountID: ADMIN_ACCOUNT_ID,
+            submitterLogin: EMPLOYEE_EMAIL,
+            report,
+            chatReport,
+            reportTransactions: [transaction],
+            originalTransaction: createMock<Transaction>({}),
+            violations: {},
+            bankAccountList: {},
+            policy,
+            reportActions: [],
+            rules: undefined,
+            cardList: undefined,
+        });
+
+        // Then Pay is left out without running the full pay check, because its result could not add Pay to the menu
+        expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.PAY)).toBe(false);
+        expect(isPrimaryPayActionSpy).not.toHaveBeenCalled();
+        isPrimaryPayActionSpy.mockRestore();
+    });
+
     it('includes CANCEL_PAYMENT for a non-reimburser admin who could pay on a manual-reimbursement workspace', async () => {
         // beforeEach's Onyx.clear isn't awaited; explicit clear guarantees a clean policy collection for this seed.
         await Onyx.clear();
