@@ -8,7 +8,7 @@ import OnyxUpdateManager from '@libs/actions/OnyxUpdateManager';
 import {getAll as getAllPersistedRequests} from '@libs/actions/PersistedRequests';
 import {initReconnect} from '@libs/actions/Reconnect';
 import * as SignInRedirect from '@libs/actions/SignInRedirect';
-import {READ_COMMANDS, SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
+import {SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import asyncOpenURL from '@libs/asyncOpenURL';
 import buildOldDotURL from '@libs/buildOldDotURL';
 import {clearExperienceCookie} from '@libs/ExperienceCookie';
@@ -33,6 +33,7 @@ import * as SessionUtil from '@src/libs/actions/Session';
 import {KEYS_TO_PRESERVE_SUPPORTAL, signOutAndRedirectToSignIn} from '@src/libs/actions/Session';
 import * as API from '@src/libs/API';
 import ONYXKEYS from '@src/ONYXKEYS';
+import ROUTES from '@src/ROUTES';
 import type {Account, Credentials, MarketingAttribution, Session} from '@src/types/onyx';
 import type {StoredMarketingAttribution} from '@src/types/onyx/MarketingAttribution';
 
@@ -110,6 +111,47 @@ beforeEach(() => {
 });
 
 describe('Session', () => {
+    describe('canAnonymousUserAccessRoute', () => {
+        test.each(['r/123', '/r/123', ROUTES.SIGN_IN_MODAL, `/${ROUTES.SIGN_IN_MODAL}`, 'attachment/?type=r&reportID=123#preview'])('preserves anonymous access to %s', (route) => {
+            // Given a report, sign-in modal, or report attachment route
+            // When startup checks anonymous route eligibility
+            const canAccess = SessionUtil.canAnonymousUserAccessRoute(route);
+
+            // Then the existing public-room and sign-in flows remain available
+            expect(canAccess).toBe(true);
+        });
+
+        test.each(['', '/'])('allows a report attachment on refresh with prefix "%s"', (prefix) => {
+            // Given an attachment URL from a report that an anonymous user can view
+            const route = `${prefix}${ROUTES.REPORT_ATTACHMENTS.getRoute({type: CONST.ATTACHMENT_TYPE.REPORT, reportID: '123', source: 'https://example.com/image.png'})}`;
+
+            // When startup checks whether to redirect the anonymous user
+            const canAccess = SessionUtil.canAnonymousUserAccessRoute(route);
+
+            // Then the attachment remains accessible without an unnecessary sign-in modal
+            expect(canAccess).toBe(true);
+        });
+
+        test.each([
+            'attachment',
+            'attachment?type=r',
+            'attachment?type=r&reportID=',
+            'attachment?reportID=123',
+            'attachment?type=s&reportID=123',
+            'attachment?type=n&reportID=123',
+            'attachment?type=o&reportID=123',
+            'attachment/other?type=r&reportID=123',
+            'settings?type=r&reportID=123',
+        ])('does not allow an unrelated or incomplete attachment route: %s', (route) => {
+            // Given a route that does not identify a report attachment
+            // When startup checks anonymous route eligibility
+            const canAccess = SessionUtil.canAnonymousUserAccessRoute(route);
+
+            // Then attachment query parameters do not bypass the existing sign-in requirement
+            expect(canAccess).toBe(false);
+        });
+    });
+
     describe('revokeAllSessions', () => {
         const translate = jest.fn(() => 'You’ve been signed out on all devices.');
         const mockAPI = jest.mocked(API);
@@ -1082,7 +1124,7 @@ describe('Session', () => {
                 callback: (val) => (session = val),
             });
 
-            SessionUtil.signInWithShortLivedAuthToken('testAuthToken', true, undefined, undefined);
+            SessionUtil.signInWithShortLivedAuthToken('testAuthToken', undefined, true, undefined, undefined);
             await waitForBatchedUpdates();
 
             expect(session?.signedInWithSAML).toBe(true);
@@ -1095,41 +1137,55 @@ describe('Session', () => {
                 callback: (val) => (session = val),
             });
 
-            SessionUtil.signInWithShortLivedAuthToken('testAuthToken', false, undefined, undefined);
+            SessionUtil.signInWithShortLivedAuthToken('testAuthToken', undefined, false, undefined, undefined);
             await waitForBatchedUpdates();
 
             expect(session?.signedInWithSAML).toBe(false);
         });
 
         test('signInWithShortLivedAuthToken sends the token to the API with the SAML auth method', async () => {
-            const readSpy = jest.spyOn(API, 'read').mockImplementation(() => {});
+            const makeRequestSpy = jest.spyOn(API, 'makeRequestWithSideEffects').mockResolvedValue(undefined);
 
-            SessionUtil.signInWithShortLivedAuthToken('testAuthToken', true, undefined, undefined);
+            SessionUtil.signInWithShortLivedAuthToken('testAuthToken', undefined, true, undefined, undefined);
             await waitForBatchedUpdates();
 
-            const call = readSpy.mock.calls.at(0);
-            expect(call?.at(0)).toBe(READ_COMMANDS.SIGN_IN_WITH_SHORT_LIVED_AUTH_TOKEN);
+            const call = makeRequestSpy.mock.calls.at(0);
+            expect(call?.at(0)).toBe(SIDE_EFFECT_REQUEST_COMMANDS.SIGN_IN_WITH_SHORT_LIVED_AUTH_TOKEN);
             expect(call?.at(1)).toEqual(expect.objectContaining({authToken: 'testAuthToken', authMethod: CONST.AUTH_METHOD.SAML, skipReauthentication: true}));
 
-            readSpy.mockRestore();
+            makeRequestSpy.mockRestore();
         });
 
         test('signInWithShortLivedAuthToken sends the token to the API with the short-lived-token auth method when it is not a SAML sign in', async () => {
-            const readSpy = jest.spyOn(API, 'read').mockImplementation(() => {});
+            const makeRequestSpy = jest.spyOn(API, 'makeRequestWithSideEffects').mockResolvedValue(undefined);
 
-            SessionUtil.signInWithShortLivedAuthToken('testAuthToken', false, undefined, undefined);
+            SessionUtil.signInWithShortLivedAuthToken('testAuthToken', undefined, false, undefined, undefined);
             await waitForBatchedUpdates();
 
-            expect(readSpy.mock.calls.at(0)?.at(1)).toEqual(expect.objectContaining({authToken: 'testAuthToken', authMethod: CONST.AUTH_METHOD.SHORT_LIVED_AUTH_TOKEN}));
+            expect(makeRequestSpy.mock.calls.at(0)?.at(1)).toEqual(expect.objectContaining({authToken: 'testAuthToken', authMethod: CONST.AUTH_METHOD.SHORT_LIVED_AUTH_TOKEN}));
 
-            readSpy.mockRestore();
+            makeRequestSpy.mockRestore();
+        });
+
+        test('signInWithShortLivedAuthToken sends the current session authToken to the API as currentAuthToken', async () => {
+            // Given a device that is already signed in with its own authToken
+            const makeRequestSpy = jest.spyOn(API, 'makeRequestWithSideEffects').mockResolvedValue(undefined);
+
+            // When it signs in with a shortLivedAuthToken from a transition link
+            SessionUtil.signInWithShortLivedAuthToken('testAuthToken', 'existingSessionAuthToken', false, undefined, undefined);
+            await waitForBatchedUpdates();
+
+            // Then the request also sends the current authToken, so the server can reject a token that belongs to another account
+            expect(makeRequestSpy.mock.calls.at(0)?.at(1)).toEqual(expect.objectContaining({authToken: 'testAuthToken', currentAuthToken: 'existingSessionAuthToken'}));
+
+            makeRequestSpy.mockRestore();
         });
 
         test('signInWithShortLivedAuthToken does not wait on navigation when no exitTo is passed', async () => {
             const waitForProtectedRoutesSpy = jest.spyOn(Navigation, 'waitForProtectedRoutes').mockResolvedValue(undefined);
             const resetRootSpy = jest.spyOn(navigationRef, 'resetRoot').mockImplementation(() => {});
 
-            SessionUtil.signInWithShortLivedAuthToken('testAuthToken', true, undefined, 'user@saml.example.com');
+            SessionUtil.signInWithShortLivedAuthToken('testAuthToken', undefined, true, undefined, 'user@saml.example.com');
             await waitForBatchedUpdates();
 
             expect(waitForProtectedRoutesSpy).not.toHaveBeenCalled();
@@ -1144,7 +1200,7 @@ describe('Session', () => {
             jest.spyOn(Navigation, 'waitForProtectedRoutes').mockResolvedValue(undefined);
             const resetRootSpy = jest.spyOn(navigationRef, 'resetRoot').mockImplementation(() => {});
 
-            SessionUtil.signInWithShortLivedAuthToken('testAuthToken', true, '/search?q=status:outstanding', 'user@saml.example.com');
+            SessionUtil.signInWithShortLivedAuthToken('testAuthToken', undefined, true, '/search?q=status:outstanding', 'user@saml.example.com');
             await waitForBatchedUpdates();
 
             expect(resetRootSpy).toHaveBeenCalledTimes(1);
@@ -1163,7 +1219,7 @@ describe('Session', () => {
                 }),
             );
             const resetRootSpy = jest.spyOn(navigationRef, 'resetRoot').mockImplementation(() => {});
-            SessionUtil.signInWithShortLivedAuthToken('testAuthToken', true, '/search?q=status:outstanding', 'user@saml.example.com');
+            SessionUtil.signInWithShortLivedAuthToken('testAuthToken', undefined, true, '/search?q=status:outstanding', 'user@saml.example.com');
             await waitForBatchedUpdates();
 
             // When the sign-in stores the SAML account's session before the protected routes mount
@@ -1185,7 +1241,7 @@ describe('Session', () => {
             jest.spyOn(Navigation, 'waitForProtectedRoutes').mockResolvedValue(undefined);
             const resetRootSpy = jest.spyOn(navigationRef, 'resetRoot').mockImplementation(() => {});
 
-            SessionUtil.signInWithShortLivedAuthToken('testAuthToken', true, '/search?q=status:outstanding', undefined);
+            SessionUtil.signInWithShortLivedAuthToken('testAuthToken', undefined, true, '/search?q=status:outstanding', undefined);
             await waitForBatchedUpdates();
 
             expect(resetRootSpy).not.toHaveBeenCalled();
@@ -1198,7 +1254,7 @@ describe('Session', () => {
             jest.spyOn(Navigation, 'waitForProtectedRoutes').mockResolvedValue(undefined);
             const resetRootSpy = jest.spyOn(navigationRef, 'resetRoot').mockImplementation(() => {});
 
-            SessionUtil.signInWithShortLivedAuthToken('testAuthToken', true, '/search?q=status:outstanding', 'user@saml.example.com');
+            SessionUtil.signInWithShortLivedAuthToken('testAuthToken', undefined, true, '/search?q=status:outstanding', 'user@saml.example.com');
             await waitForBatchedUpdates();
 
             expect(resetRootSpy).not.toHaveBeenCalled();
@@ -1287,23 +1343,24 @@ describe('Session', () => {
             writeSpy.mockRestore();
         });
 
-        test('includes hasSMSMarketingConsent when it is provided', async () => {
+        test('includes both SMS consents when they are provided', async () => {
             const writeSpy = jest.spyOn(API, 'write').mockResolvedValue(undefined);
 
-            SessionUtil.signUpUser('new-user@expensify.com', undefined, true, undefined, undefined);
+            SessionUtil.signUpUser('new-user@expensify.com', undefined, {hasSMSTransactionalConsent: true, hasSMSMarketingConsent: false}, undefined, undefined);
             await waitForBatchedUpdates();
 
-            expect(writeSpy.mock.calls.at(0)?.at(1)).toEqual(expect.objectContaining({hasSMSMarketingConsent: true}));
+            expect(writeSpy.mock.calls.at(0)?.at(1)).toEqual(expect.objectContaining({hasSMSTransactionalConsent: true, hasSMSMarketingConsent: false}));
 
             writeSpy.mockRestore();
         });
 
-        test('omits hasSMSMarketingConsent when it is undefined', async () => {
+        test('omits the SMS consents when they are undefined', async () => {
             const writeSpy = jest.spyOn(API, 'write').mockResolvedValue(undefined);
 
             SessionUtil.signUpUser('new-user@expensify.com', undefined, undefined, undefined, undefined);
             await waitForBatchedUpdates();
 
+            expect(writeSpy.mock.calls.at(0)?.at(1)).not.toHaveProperty('hasSMSTransactionalConsent');
             expect(writeSpy.mock.calls.at(0)?.at(1)).not.toHaveProperty('hasSMSMarketingConsent');
 
             writeSpy.mockRestore();
