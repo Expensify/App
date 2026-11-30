@@ -4,7 +4,7 @@ import type {
     CardFeeds,
     Domain,
     DomainAccountMergeRequest,
-    DomainAccountMergeRequestSummary,
+    DomainAccountMergeRequestsToReview,
     DomainErrors,
     DomainPendingActions,
     DomainSecurityGroup,
@@ -319,24 +319,29 @@ type PendingAccountMergeApprovals = {
 
 const EMPTY_PENDING_ACCOUNT_MERGE_APPROVALS: PendingAccountMergeApprovals = {count: 0, domainAccountIDs: []};
 
-/** Sums the authorized merge-approval counts from the Home summary and collects the domains that still have pending work. */
-function getPendingAccountMergeApprovals(summary: OnyxEntry<DomainAccountMergeRequestSummary>): PendingAccountMergeApprovals {
-    const countByDomainAccountID = summary?.pendingApprovalCountByDomainAccountID;
-    if (!countByDomainAccountID) {
+/** Counts the merge requests the current user can review (approve or deny) from the collection the backend hydrates, and collects their distinct target domains. */
+function getPendingAccountMergeApprovals(reviewableMergeRequestsByDomain: OnyxCollection<DomainAccountMergeRequestsToReview>): PendingAccountMergeApprovals {
+    if (!reviewableMergeRequestsByDomain) {
         return EMPTY_PENDING_ACCOUNT_MERGE_APPROVALS;
     }
 
     let count = 0;
-    const domainAccountIDs: number[] = [];
-    for (const [domainAccountID, pendingCount] of Object.entries(countByDomainAccountID)) {
-        if (pendingCount <= 0) {
+    const domainAccountIDs = new Set<number>();
+    for (const [key, domainRequests] of Object.entries(reviewableMergeRequestsByDomain)) {
+        if (!domainRequests) {
             continue;
         }
-        count += pendingCount;
-        domainAccountIDs.push(Number(domainAccountID));
+
+        const domainCount = Object.values(domainRequests).filter((record) => !!record).length;
+        if (domainCount === 0) {
+            continue;
+        }
+
+        count += domainCount;
+        domainAccountIDs.add(Number(key.replace(ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW, '')));
     }
 
-    return count > 0 ? {count, domainAccountIDs} : EMPTY_PENDING_ACCOUNT_MERGE_APPROVALS;
+    return count > 0 ? {count, domainAccountIDs: [...domainAccountIDs]} : EMPTY_PENDING_ACCOUNT_MERGE_APPROVALS;
 }
 
 /** Creates a selector that extracts the pending action for a security group's setting */
