@@ -77,7 +77,6 @@ function DynamicIOURequestStepDescription({
     const allTransactionViolations = useAllTransactionViolations(transaction?.transactionID);
     const [policyCategories] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${report?.policyID}`);
     const [parentReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(report?.parentReportID)}`);
-    const [parentReportNameValuePairs] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${getNonEmptyStringOnyxID(report?.parentReportID)}`);
     const [iouReportOwnerLogin] = usePersonalDetail(parentReport?.ownerAccountID, loginSelector);
 
     const [personalPolicyID] = useOnyx(ONYXKEYS.PERSONAL_POLICY_ID);
@@ -150,12 +149,13 @@ function DynamicIOURequestStepDescription({
         }
 
         if (action === CONST.IOU.ACTION.EDIT) {
-            const [rules, policyTags, policyVendors, reportPolicyTags, introSelected] = await Onyx.multiGet([
+            const [rules, policyTags, policyVendors, reportPolicyTags, introSelected, parentReportNameValuePairs] = await Onyx.multiGet([
                 ONYXKEYS.COLLECTION.RULE,
                 `${ONYXKEYS.COLLECTION.POLICY_TAGS}${report?.policyID}`,
                 `${ONYXKEYS.COLLECTION.POLICY_VENDORS}${report?.policyID}`,
                 `${ONYXKEYS.COLLECTION.POLICY_TAGS}${getNonEmptyStringOnyxID(parentReport?.policyID)}`,
                 ONYXKEYS.NVP_INTRO_SELECTED,
+                `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${getNonEmptyStringOnyxID(report?.parentReportID)}`,
             ]);
             updateMoneyRequestDescription({
                 translate,

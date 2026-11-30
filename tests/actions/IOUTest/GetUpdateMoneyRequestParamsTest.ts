@@ -5,7 +5,9 @@ import {isRecord} from '@libs/ObjectUtils';
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Policy, PolicyTagLists, RecentlyUsedTags, Report, Transaction} from '@src/types/onyx';
+import type {Policy, PolicyTagLists, RecentlyUsedTags, Report, ReportNameValuePairs, Transaction} from '@src/types/onyx';
+
+import type {OnyxEntry} from 'react-native-onyx';
 
 import Onyx from 'react-native-onyx';
 
@@ -706,7 +708,7 @@ describe('getUpdateMoneyRequestParams — formula report title', () => {
         merchant: 'Merchant',
     };
 
-    function getOptimisticReportName(iouReportNameValuePairs: Parameters<typeof getUpdateMoneyRequestParams>[0]['iouReportNameValuePairs']): unknown {
+    function getOptimisticReportName(iouReportNameValuePairs: OnyxEntry<ReportNameValuePairs>): string | undefined {
         const {onyxData} = getUpdateMoneyRequestParams({
             isVendorMatchingBetaEnabled: false,
             rules: undefined,
@@ -732,7 +734,8 @@ describe('getUpdateMoneyRequestParams — formula report title', () => {
 
         const reportUpdate = onyxData.optimisticData?.find((entry) => entry.key === `${ONYXKEYS.COLLECTION.REPORT}${IOU_REPORT_ID}` && isRecord(entry.value) && 'reportName' in entry.value);
         const reportUpdateValue: unknown = reportUpdate?.value;
-        return isRecord(reportUpdateValue) ? reportUpdateValue.reportName : undefined;
+        const reportName = isRecord(reportUpdateValue) ? reportUpdateValue.reportName : undefined;
+        return typeof reportName === 'string' ? reportName : undefined;
     }
 
     beforeEach(async () => {

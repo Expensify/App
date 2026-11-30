@@ -143,7 +143,7 @@ function DynamicIOURequestStepMerchant({
                 `${ONYXKEYS.COLLECTION.POLICY_TAGS}${report?.policyID}`,
                 `${ONYXKEYS.COLLECTION.POLICY_TAGS}${getNonEmptyStringOnyxID(parentReport?.policyID)}`,
                 ONYXKEYS.NVP_INTRO_SELECTED,
-                `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${getNonEmptyStringOnyxID(parentReport?.reportID)}`,
+                `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${getNonEmptyStringOnyxID(report?.parentReportID)}`,
             ]);
             updateMoneyRequestMerchant({
                 translate,

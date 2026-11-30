@@ -2297,7 +2297,7 @@ function getUpdateMoneyRequestParams(params: GetUpdateMoneyRequestParamsType): U
         getCurrencyDecimals,
         updatedReportAction?.actorAccountID,
         transactionChanges,
-        undefined,
+        undefined, // additionalTransactionsForFormula
         iouReportNameValuePairs,
     );
 
