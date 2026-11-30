@@ -74,11 +74,6 @@ function getPendingCount(entry: OptimisticEntry | undefined): number {
     return entry ? entry.count + entry.turns.length : 0;
 }
 
-/** Whether the entry is still waiting on at least one sent message. */
-function hasPendingTurns(entry: OptimisticEntry | undefined): boolean {
-    return !!entry?.turns.length;
-}
-
 /**
  * Get the current entry for an agent in a report, or undefined if none exists or the entry is
  * past its MAX_AGE_MS window. Stale entries are left in the map — the next increment/clear
@@ -133,6 +128,17 @@ function clear(reportID: string, agentAccountID: number) {
     notifyListeners(reportID, agentAccountID);
 }
 
+/** Finds the entry currently holding a tracked message. */
+function findTurn(questionReportActionID: string): {key: string; entry: OptimisticEntry; turn: PendingTurn} | undefined {
+    for (const [key, entry] of store) {
+        const turn = entry.turns.find((pendingTurn) => pendingTurn.questionReportActionID === questionReportActionID);
+        if (turn) {
+            return {key, entry, turn};
+        }
+    }
+    return undefined;
+}
+
 /** Removes a single turn from an entry, deleting the entry once no kickoffs or turns remain. */
 function deleteTurnFromEntry(key: string, entry: OptimisticEntry, turnToRemove: PendingTurn) {
     const remainingTurns = entry.turns.filter((pendingTurn) => pendingTurn !== turnToRemove);
@@ -146,14 +152,11 @@ function deleteTurnFromEntry(key: string, entry: OptimisticEntry, turnToRemove: 
 
 /** Stops waiting for a message after its reply landed or the server finished with it. Other messages keep waiting. */
 function completeTurn(questionReportActionID: string) {
-    for (const [key, entry] of store) {
-        const turn = entry.turns.find((pendingTurn) => pendingTurn.questionReportActionID === questionReportActionID);
-        if (!turn) {
-            continue;
-        }
-        deleteTurnFromEntry(key, entry, turn);
+    const match = findTurn(questionReportActionID);
+    if (!match) {
         return;
     }
+    deleteTurnFromEntry(match.key, match.entry, match.turn);
 }
 
 /**
@@ -161,14 +164,12 @@ function completeTurn(questionReportActionID: string) {
  * queued offline past MAX_AGE_MS becomes fresh again once the network returns.
  */
 function restartTurnWindow(questionReportActionID: string) {
-    for (const [key, entry] of store) {
-        if (!entry.turns.some((turn) => turn.questionReportActionID === questionReportActionID)) {
-            continue;
-        }
-        store.set(key, {...entry, startedAt: Date.now()});
-        notifyListeners(entry.reportID, entry.agentAccountID);
+    const match = findTurn(questionReportActionID);
+    if (!match) {
         return;
     }
+    store.set(match.key, {...match.entry, startedAt: Date.now()});
+    notifyListeners(match.entry.reportID, match.entry.agentAccountID);
 }
 
 /**
@@ -177,39 +178,25 @@ function restartTurnWindow(questionReportActionID: string) {
  * safety window.
  */
 function moveTurn(questionReportActionID: string, destinationReportID: string) {
+    const match = findTurn(questionReportActionID);
     // The server can repeat its decision, so a message already on the destination stays where it is.
-    let sourceKey: string | undefined;
-    let sourceEntry: OptimisticEntry | undefined;
-    let movedTurn: PendingTurn | undefined;
-    for (const [key, entry] of store) {
-        if (entry.reportID === destinationReportID || !isFresh(entry)) {
-            continue;
-        }
-        const turn = entry.turns.find((pendingTurn) => pendingTurn.questionReportActionID === questionReportActionID);
-        if (turn) {
-            sourceKey = key;
-            sourceEntry = entry;
-            movedTurn = turn;
-            break;
-        }
-    }
-    if (!sourceKey || !sourceEntry || !movedTurn) {
+    if (!match || match.entry.reportID === destinationReportID || !isFresh(match.entry)) {
         return;
     }
-    deleteTurnFromEntry(sourceKey, sourceEntry, movedTurn);
+    deleteTurnFromEntry(match.key, match.entry, match.turn);
 
-    const key = getAgentStoreKey(destinationReportID, sourceEntry.agentAccountID);
-    const destination = getEntry(destinationReportID, sourceEntry.agentAccountID);
+    const key = getAgentStoreKey(destinationReportID, match.entry.agentAccountID);
+    const destination = getEntry(destinationReportID, match.entry.agentAccountID);
     store.set(key, {
         reportID: destinationReportID,
-        agentAccountID: sourceEntry.agentAccountID,
+        agentAccountID: match.entry.agentAccountID,
         count: destination?.count ?? 0,
-        startedAt: Math.max(destination?.startedAt ?? 0, sourceEntry.startedAt),
-        baselineActionID: destination ? destination.baselineActionID : sourceEntry.baselineActionID,
+        startedAt: Math.max(destination?.startedAt ?? 0, match.entry.startedAt),
+        baselineActionID: destination ? destination.baselineActionID : match.entry.baselineActionID,
         // Two tabs can predict different destinations for one message, so the destination keeps one entry per message.
-        turns: [...(destination?.turns ?? []).filter((turn) => turn.questionReportActionID !== questionReportActionID), movedTurn],
+        turns: [...(destination?.turns ?? []).filter((turn) => turn.questionReportActionID !== questionReportActionID), match.turn],
     });
-    notifyListeners(destinationReportID, sourceEntry.agentAccountID);
+    notifyListeners(destinationReportID, match.entry.agentAccountID);
 }
 
 /**
@@ -244,7 +231,6 @@ function subscribeToEntry(reportID: string, agentAccountID: number, onChange: ()
 export default {
     getEntry,
     getPendingCount,
-    hasPendingTurns,
     increment,
     addTurn,
     clear,

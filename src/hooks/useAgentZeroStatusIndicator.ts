@@ -1,6 +1,5 @@
 import {clearAgentZeroProcessingIndicator, getNewerActions} from '@libs/actions/Report';
 import AgentZeroOptimisticStore, {MAX_AGE_MS as OPTIMISTIC_MAX_AGE_MS} from '@libs/AgentZeroOptimisticStore';
-import type {PendingTurn} from '@libs/AgentZeroOptimisticStore';
 import AgentZeroReasoningStore from '@libs/AgentZeroReasoningStore';
 import type {ReasoningEntry} from '@libs/AgentZeroReasoningStore';
 
@@ -44,27 +43,10 @@ const MIN_DISPLAY_TIME = 300; // ms
 const DEBOUNCE_DELAY = 150; // ms
 
 /**
- * Finishes each sent message once its reply is saved under the ID the client reserved for it, so an older reply
- * never finishes a newer message and a missed completion event does not leave the message waiting. Reading the
- * reply from Onyx also covers a reply that arrived while this tab was offline. Returns how many pending turns
- * already have a saved reply so callers can hide the indicator during render instead of waiting for the effect.
- */
-function useCompleteAnsweredTurns(reportID: string | undefined, agentAccountID: number | undefined, pendingTurns: PendingTurn[] | undefined): number {
-    const shouldTrack = !!reportID && agentAccountID !== undefined && !!pendingTurns?.length;
-    const [answeredQuestionIDs] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${shouldTrack ? reportID : undefined}`, {
-        selector: answeredTurnQuestionIDsSelector(pendingTurns, agentAccountID),
-    });
-    useEffect(() => {
-        for (const questionReportActionID of answeredQuestionIDs ?? []) {
-            AgentZeroOptimisticStore.completeTurn(questionReportActionID);
-        }
-    }, [answeredQuestionIDs]);
-    return answeredQuestionIDs?.length ?? 0;
-}
-
-/**
- * Subscribes to one agent's optimistic entry in a report and reconciles any turns whose saved
- * reply is already present in Onyx, returning counts that treat answered turns as done during render.
+ * Subscribes to one agent's optimistic entry in a report and finishes any tracked message once its
+ * reply is saved under the reserved ID in Onyx. Counting answered turns as done during render hides
+ * the indicator immediately instead of waiting for the cleanup effect, and also covers replies that
+ * arrived while this tab was offline.
  */
 function useOptimisticAgentZeroEntry(reportID: string | undefined, agentAccountID: number | undefined, shouldCompleteAnsweredTurns = true) {
     const subscribeToOptimisticStore = (onStoreChange: () => void) =>
@@ -72,7 +54,16 @@ function useOptimisticAgentZeroEntry(reportID: string | undefined, agentAccountI
     const getOptimisticSnapshot = () => (reportID && agentAccountID !== undefined ? AgentZeroOptimisticStore.getEntry(reportID, agentAccountID) : undefined);
     const optimisticEntry = useSyncExternalStore(subscribeToOptimisticStore, getOptimisticSnapshot, getOptimisticSnapshot);
     const pendingTurns = optimisticEntry?.turns;
-    const answeredTurnCount = useCompleteAnsweredTurns(shouldCompleteAnsweredTurns ? reportID : undefined, agentAccountID, pendingTurns);
+    const shouldTrackReplies = shouldCompleteAnsweredTurns && !!reportID && agentAccountID !== undefined && !!pendingTurns?.length;
+    const [answeredQuestionIDs] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${shouldTrackReplies ? reportID : undefined}`, {
+        selector: answeredTurnQuestionIDsSelector(pendingTurns, agentAccountID),
+    });
+    useEffect(() => {
+        for (const questionReportActionID of answeredQuestionIDs ?? []) {
+            AgentZeroOptimisticStore.completeTurn(questionReportActionID);
+        }
+    }, [answeredQuestionIDs]);
+    const answeredTurnCount = answeredQuestionIDs?.length ?? 0;
     const pendingOptimisticRequests = Math.max(0, AgentZeroOptimisticStore.getPendingCount(optimisticEntry) - answeredTurnCount);
     const hasPendingTurns = (pendingTurns?.length ?? 0) > answeredTurnCount;
 
