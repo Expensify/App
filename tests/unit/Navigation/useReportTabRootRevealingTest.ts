@@ -45,16 +45,48 @@ const chat: Route = {key: 'chat', name: SCREENS.REPORT};
 const otherChat: Route = {key: 'otherChat', name: SCREENS.REPORT};
 
 describe('useReportTabRootRevealing (iOS)', () => {
-    it('reports the tab root coming back into view when its transition starts', () => {
+    it('reports the tab root coming back into view once the screen on top starts leaving', () => {
         // Given a tab whose stack has a chat pushed over the Inbox root
         const root = createNavigation();
-        const {setIsRevealing} = renderReporting([inbox, chat], {inbox: root, chat: createNavigation()});
+        const top = createNavigation();
+        const {setIsRevealing} = renderReporting([inbox, chat], {inbox: root, chat: top});
 
-        // When the root starts appearing, as at the start of the swipe-back gesture
+        // When the chat starts leaving and the root starts appearing, as at the start of the swipe-back gesture
+        top.listeners.transitionStart({data: {closing: true}});
         root.listeners.transitionStart({data: {closing: false}});
 
         // Then the tab navigator learns about it before the navigation state changes
         expect(setIsRevealing).toHaveBeenCalledWith(true);
+    });
+
+    it('ignores the root appearing while the screen on top is not leaving', () => {
+        // Given a tab whose stack has just pushed a chat over the Inbox root, with a modal above the tab being dismissed
+        const root = createNavigation();
+        const top = createNavigation();
+        const {setIsRevealing} = renderReporting([inbox, chat], {inbox: root, chat: top});
+
+        // When the root reports appearing from under the modal and the chat reports its own push, as when a group chat
+        // is created from the start chat modal
+        root.listeners.transitionStart({data: {closing: false}});
+        top.listeners.transitionStart({data: {closing: false}});
+
+        // Then nothing is reported, since no pop is bringing the root back and the tab bar would stay over the chat
+        expect(setIsRevealing).not.toHaveBeenCalled();
+    });
+
+    it('ignores the root appearing after the screen on top finished leaving for a screen that covered the stack', () => {
+        // Given a tab whose stack has a chat pushed over the Inbox root
+        const root = createNavigation();
+        const top = createNavigation();
+        const {setIsRevealing} = renderReporting([inbox, chat], {inbox: root, chat: top});
+
+        // When a screen opened above the tab covers the chat, and the root reports appearing only later
+        top.listeners.transitionStart({data: {closing: true}});
+        top.listeners.transitionEnd({data: {closing: true}});
+        root.listeners.transitionStart({data: {closing: false}});
+
+        // Then nothing is reported, because the chat left for the covering screen and not for the root
+        expect(setIsRevealing).not.toHaveBeenCalled();
     });
 
     it('ignores the root starting to leave', () => {
@@ -70,15 +102,24 @@ describe('useReportTabRootRevealing (iOS)', () => {
     });
 
     it('reports a cancelled swipe back through the screen that stays on top', () => {
-        // Given a tab whose stack has a chat pushed over the Inbox root
+        // Given a tab whose stack has a chat pushed over the Inbox root, with a swipe back in progress
+        const root = createNavigation();
         const top = createNavigation();
-        const {setIsRevealing} = renderReporting([inbox, chat], {inbox: createNavigation(), chat: top});
+        const {setIsRevealing} = renderReporting([inbox, chat], {inbox: root, chat: top});
+        top.listeners.transitionStart({data: {closing: true}});
 
         // When the swipe-back gesture is cancelled, which RNScreens reports only to the top screen
         top.listeners.gestureCancel({});
 
         // Then the root no longer counts as coming back
         expect(setIsRevealing).toHaveBeenCalledWith(false);
+
+        // When the root then reports appearing for another reason
+        setIsRevealing.mockClear();
+        root.listeners.transitionStart({data: {closing: false}});
+
+        // Then nothing is reported, because the cancelled gesture no longer counts as the chat leaving
+        expect(setIsRevealing).not.toHaveBeenCalled();
     });
 
     it('ignores a stack whose root is not a tab root', () => {
@@ -103,8 +144,8 @@ describe('useReportTabRootRevealing (iOS)', () => {
         // When another chat replaces the one on top
         rerender({stackRoutes: [inbox, otherChat]});
 
-        // Then the screen that left is no longer listened to
-        expect(top.unsubscribe).toHaveBeenCalledTimes(1);
+        // Then the screen that left is no longer listened to, for any of its three events
+        expect(top.unsubscribe).toHaveBeenCalledTimes(3);
         expect(root.unsubscribe).not.toHaveBeenCalled();
 
         // When the stack unmounts

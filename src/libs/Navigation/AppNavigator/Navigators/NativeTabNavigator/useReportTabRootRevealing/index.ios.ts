@@ -1,7 +1,7 @@
 import TabRootRevealingContext from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/TabRootRevealingContext';
 import {isAtTabRootLevel} from '@libs/Navigation/helpers/isTabRouteAtRoot';
 
-import {useContext, useEffect} from 'react';
+import {useContext, useEffect, useRef} from 'react';
 
 import type UseReportTabRootRevealing from './types';
 
@@ -18,13 +18,17 @@ const useReportTabRootRevealing: UseReportTabRootRevealing = (state, descriptors
     const isRootTabRoot = !!rootRoute && isAtTabRootLevel(rootRoute.name);
     const rootNavigation = isRootTabRoot ? descriptors[rootRoute.key]?.navigation : undefined;
     const topNavigation = isRootTabRoot && topRoute && topRoute.key !== rootRoute.key ? descriptors[topRoute.key]?.navigation : undefined;
+    // The root also starts to appear when a screen above the whole stack goes away, like a dismissed modal, and that can
+    // reach JS after the state has already pushed a screen over the root. Only a pop of this stack makes the screen on
+    // top start leaving first, so the root appearing counts only then.
+    const isTopLeavingRef = useRef(false);
 
     useEffect(() => {
         if (!rootNavigation) {
             return;
         }
         return rootNavigation.addListener('transitionStart', (event) => {
-            if (event.data?.closing !== false) {
+            if (event.data?.closing !== false || !isTopLeavingRef.current) {
                 return;
             }
             setIsRevealing(true);
@@ -35,7 +39,24 @@ const useReportTabRootRevealing: UseReportTabRootRevealing = (state, descriptors
         if (!topNavigation) {
             return;
         }
-        return topNavigation.addListener('gestureCancel', () => setIsRevealing(false));
+        const stopLeaving = () => {
+            isTopLeavingRef.current = false;
+        };
+        const unsubscribeFromTransitionStart = topNavigation.addListener('transitionStart', (event) => {
+            isTopLeavingRef.current = event.data?.closing === true;
+        });
+        // A screen covering the stack also makes the top screen leave, so the mark ends with the transition.
+        const unsubscribeFromTransitionEnd = topNavigation.addListener('transitionEnd', stopLeaving);
+        const unsubscribeFromGestureCancel = topNavigation.addListener('gestureCancel', () => {
+            stopLeaving();
+            setIsRevealing(false);
+        });
+        return () => {
+            stopLeaving();
+            unsubscribeFromTransitionStart();
+            unsubscribeFromTransitionEnd();
+            unsubscribeFromGestureCancel();
+        };
     }, [topNavigation, setIsRevealing]);
 };
 
