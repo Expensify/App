@@ -1,8 +1,9 @@
 /** Verifies the expense searches behind a Compliance chart point. */
-import {render, waitFor} from '@testing-library/react-native';
+import {render, screen, waitFor} from '@testing-library/react-native';
 
 import FullPageNotFoundView from '@components/BlockingViews/FullPageNotFoundView';
 
+import DateUtils from '@libs/DateUtils';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {InsightsDetailsParamList} from '@libs/Navigation/types';
 import {buildSearchQueryJSON, getFilterFromQuery} from '@libs/SearchQueryUtils';
@@ -111,5 +112,35 @@ describe('Compliance Details workspace scope', () => {
         expect(shown?.queryJSON.hash).toBe(requested?.hash);
         expect(requested?.limit).toBe(10);
         expect(viewAll?.limit).toBeUndefined();
+    });
+
+    it.each([
+        {stage: CONST.INSIGHTS.VIOLATION_STAGE.SUBMITTED, dateKey: 'anySubmission', has: 'submitted-violation'},
+        {stage: CONST.INSIGHTS.VIOLATION_STAGE.APPROVED, dateKey: 'anyApproval', has: 'approved-violation'},
+    ])('shows the full running total range for $stage violations in Details and View all', async ({stage, dateKey, has}) => {
+        // Given a running total that starts when violation tracking began in June
+        const start = '2026-06-20';
+        await Onyx.merge(ONYXKEYS.SEARCH_FILTERS, {
+            [CONST.INSIGHTS.SEARCH_KEY.COMPLIANCE]: {query: 'groupBy:runningTotal date:this-year'},
+        });
+
+        // When the September point opens its cumulative range
+        render(
+            <InsightsDetailsPage
+                route={{key: 'details', name: SCREENS.INSIGHTS_DETAILS, params: {...pickedPeriod, item: start, stage}}}
+                navigation={navigation}
+            />,
+        );
+
+        // Then the title and both searches cover June through September for just the eligible workspaces
+        await screen.findByText(DateUtils.getFormattedDateRangeForSearch(start, pickedPeriod.end, undefined));
+        const shown = jest.mocked(InsightsTopExpenses).mock.lastCall?.[0];
+        for (const query of [jest.mocked(useRequestInsightsDetails).mock.lastCall?.[1], buildSearchQueryJSON(shown?.viewAllQuery ?? '')]) {
+            expect(getFilterFromQuery(query, CONST.SEARCH.SYNTAX_FILTER_KEYS.POLICY_ID).value).toEqual([admin.id, auditor.id]);
+            expect(query?.inputQuery).toContain(`has:${has}`);
+            expect(query?.inputQuery).toContain(`${dateKey}>=${start}`);
+            expect(query?.inputQuery).toContain(`${dateKey}<=${pickedPeriod.end}`);
+            expect(query?.inputQuery).not.toContain('this-year');
+        }
     });
 });

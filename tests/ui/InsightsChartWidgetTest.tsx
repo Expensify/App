@@ -17,6 +17,7 @@ import {buildSearchQueryJSON} from '@libs/SearchQueryUtils';
 import InsightsChartWidget from '@pages/Insights/charts/InsightsChartWidget';
 import INSIGHTS_DASHBOARD_SPECS from '@pages/Insights/dashboardSpecs';
 import type {InsightsFilters} from '@pages/Insights/insightsFilters';
+import {INSIGHTS_RUNNING_TOTAL_GROUP_BY} from '@pages/Insights/insightsFilters';
 import useInsightsChartData from '@pages/Insights/useInsightsChartData';
 
 import CONST from '@src/CONST';
@@ -70,6 +71,7 @@ function renderWidget({
     chart = CHART,
     supportsDrillIn,
     queryJSON = QUERY,
+    filters = FILTERS,
     asOfDate,
     tagLevelName,
     isAwaitingData,
@@ -80,6 +82,7 @@ function renderWidget({
     chart?: typeof CHART;
     supportsDrillIn?: boolean;
     queryJSON?: typeof QUERY;
+    filters?: InsightsFilters;
     asOfDate?: string;
     tagLevelName?: string;
     isAwaitingData?: boolean;
@@ -97,7 +100,7 @@ function renderWidget({
                 average={undefined}
                 isAverageLoaded={undefined}
                 isAwaitingData={isAwaitingData}
-                filters={FILTERS}
+                filters={filters}
                 insightsScope={{searchKey: INSIGHTS_DASHBOARD_SPECS[CONST.INSIGHTS.DASHBOARD.SPEND].searchKey, policyIDs: [], date: FILTERS.date, groupCurrency: FILTERS.groupCurrency}}
                 supportsDrillIn={supportsDrillIn}
                 onRetry={jest.fn()}
@@ -268,6 +271,51 @@ describe('Insights chart view and press', () => {
         expect(Navigation.navigate).toHaveBeenCalledWith(
             ROUTES.INSIGHTS_DETAILS.getRoute({dashboardID: CONST.INSIGHTS.DASHBOARD.SPEND, graphKey: CHART.graphKey, itemKey: '2026-02-01', periodEnd: '2026-02-28'}),
         );
+    });
+
+    it.each([
+        {groupBy: INSIGHTS_RUNNING_TOTAL_GROUP_BY, start: '2026-01-14', end: '2026-02-20'},
+        {groupBy: CONST.SEARCH.GROUP_BY.MONTH, start: '2026-02-01', end: '2026-02-20'},
+    ] as const)('opens the period represented by a Compliance point grouped by $groupBy', async ({groupBy, start, end}) => {
+        // Given a Compliance chart starting mid-January with data through February 20
+        const dashboardID = CONST.INSIGHTS.DASHBOARD.COMPLIANCE;
+        const chart = INSIGHTS_DASHBOARD_SPECS[dashboardID].headlineChart;
+        const asOfDate = '2026-02-20';
+        renderWidget({
+            dashboardID,
+            chart,
+            queryJSON: buildSearchQueryJSON('type:expense groupBy:month anySubmission>=2026-01-14 anySubmission<=2026-03-31'),
+            filters: {...FILTERS, groupBy, date: {from: '2026-01-14', to: '2026-03-31'}},
+            asOfDate,
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // When the user clicks the February point
+        jest.mocked(SearchChartView).mock.lastCall?.[0].onGroupPress?.(FEBRUARY);
+
+        // Then the link carries the dates for that point into Details, including earlier months for a running total
+        expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.INSIGHTS_DETAILS.getRoute({dashboardID, graphKey: chart.graphKey, itemKey: start, periodEnd: end, asOfDate}));
+    });
+
+    it('opens a cached running total using the date preset at the time of the snapshot', async () => {
+        // Given a February snapshot for This year, viewed after the preset has rolled over
+        const dashboardID = CONST.INSIGHTS.DASHBOARD.COMPLIANCE;
+        const chart = INSIGHTS_DASHBOARD_SPECS[dashboardID].headlineChart;
+        const asOfDate = '2025-02-20';
+        renderWidget({
+            dashboardID,
+            chart,
+            queryJSON: buildSearchQueryJSON('type:expense groupBy:month anySubmission:this-year'),
+            filters: {...FILTERS, groupBy: INSIGHTS_RUNNING_TOTAL_GROUP_BY, date: {preset: CONST.SEARCH.DATE_PRESETS.THIS_YEAR}},
+            asOfDate,
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // When the user opens February's point
+        jest.mocked(SearchChartView).mock.lastCall?.[0].onGroupPress?.({...FEBRUARY, year: 2025});
+
+        // Then the range starts in the snapshot's year and ends on its last day of data
+        expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.INSIGHTS_DETAILS.getRoute({dashboardID, graphKey: chart.graphKey, itemKey: '2025-01-01', periodEnd: asOfDate, asOfDate}));
     });
 
     it('keeps the tag level, parent and as-of date when opening Details', async () => {
