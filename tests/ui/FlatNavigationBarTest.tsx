@@ -298,7 +298,7 @@ describe('FlatNavigationBar', () => {
 
     it('labels the Account row with the user name', async () => {
         // Given a user with a display name
-        await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {[ACCOUNT_ID]: {accountID: ACCOUNT_ID, displayName: 'John Doe'}});
+        await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {[ACCOUNT_ID]: {accountID: ACCOUNT_ID, firstName: 'John', lastName: 'Doe', displayName: 'John Doe'}});
 
         // When the bar renders
         renderBar(NAVIGATION_TABS.HOME);
@@ -311,7 +311,9 @@ describe('FlatNavigationBar', () => {
 
     it('shows the emoji status on the right of the Account row', async () => {
         // Given a user with an emoji status
-        await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {[ACCOUNT_ID]: {accountID: ACCOUNT_ID, displayName: 'John Doe', status: {emojiCode: '🥪', text: 'Lunch!'}}});
+        await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+            [ACCOUNT_ID]: {accountID: ACCOUNT_ID, firstName: 'John', lastName: 'Doe', displayName: 'John Doe', status: {emojiCode: '🥪', text: 'Lunch!'}},
+        });
 
         // When the bar renders
         renderBar(NAVIGATION_TABS.HOME);
@@ -324,7 +326,7 @@ describe('FlatNavigationBar', () => {
 
     it('shows no status chip when the user has no emoji status', async () => {
         // Given a user without an emoji status
-        await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {[ACCOUNT_ID]: {accountID: ACCOUNT_ID, displayName: 'John Doe'}});
+        await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {[ACCOUNT_ID]: {accountID: ACCOUNT_ID, firstName: 'John', lastName: 'Doe', displayName: 'John Doe'}});
 
         // When the bar renders
         renderBar(NAVIGATION_TABS.HOME);
@@ -332,6 +334,24 @@ describe('FlatNavigationBar', () => {
 
         // Then the row keeps only the avatar and the name, so an empty chip never takes space next to the name
         expect(screen.queryByTestId('FlatNavAccountStatus')).not.toBeOnTheScreen();
+    });
+
+    it('clears the Account review label when only a first name is saved', async () => {
+        // Given loaded personal details without a first name, Account needs to direct the user to Profile
+        await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {[ACCOUNT_ID]: {accountID: ACCOUNT_ID, firstName: '', lastName: '', displayName: 'user@example.com'}});
+        renderBar(NAVIGATION_TABS.HOME);
+        await waitForBatchedUpdatesWithAct();
+        expect(getRow(`user@example.com, My settings. ${REVIEW_REQUIRED_SUFFIX}`)).toBeOnTheScreen();
+
+        // When the required first name is saved without the optional last name
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[ACCOUNT_ID]: {firstName: 'Ada', displayName: 'Ada'}});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then Account no longer asks for review, because a first name is sufficient
+        expect(getRow('Ada, My settings')).toBeOnTheScreen();
+        expect(screen.queryByRole(CONST.ROLE.TAB, {name: new RegExp(REVIEW_REQUIRED_SUFFIX)})).not.toBeOnTheScreen();
     });
 
     it('flags Inbox and Workspaces when they need the user', async () => {
