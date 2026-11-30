@@ -1,4 +1,4 @@
-import {act, render, screen, waitFor} from '@testing-library/react-native';
+import {act, cleanup, render, screen, waitFor} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
 import {CurrentUserPersonalDetailsProvider} from '@components/CurrentUserPersonalDetailsProvider';
@@ -71,6 +71,8 @@ async function seedOnyx(rule?: Rule) {
         await Onyx.clear();
         await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, buildRulesEnabledControlPolicy());
         await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {[ADMIN_ACCOUNT_ID]: buildPersonalDetails(ADMIN_EMAIL, ADMIN_ACCOUNT_ID, 'admin')});
+        // An unsaved locale starts a write that blocks GetRules.
+        await Onyx.set(ONYXKEYS.NVP_PREFERRED_LOCALE, CONST.LOCALES.DEFAULT);
         await Onyx.merge(ONYXKEYS.SESSION, {email: ADMIN_EMAIL, accountID: ADMIN_ACCOUNT_ID});
         if (rule) {
             await Onyx.set(`${ONYXKEYS.COLLECTION.RULE}${RULE_ID}`, rule);
@@ -111,8 +113,8 @@ describe('EditMerchantRulePage route guard', () => {
     });
 
     afterEach(async () => {
-        // The editor is still mounted here because the testing library unmounts in an outer `afterEach`. Clearing the
-        // fetch flags makes it send `GetRules` again, so the spy has to stay in place until the clear is done.
+        // Clearing the fetch status while the editor is mounted starts another request.
+        cleanup();
         await act(async () => {
             await Onyx.clear();
         });
