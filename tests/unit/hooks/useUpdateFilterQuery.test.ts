@@ -134,7 +134,7 @@ describe('useUpdateFilterQuery', () => {
             // When the update explicitly includes a positive violation filter
             const updated = result.current.getUpdatedFilterFormValues({type: CONST.SEARCH.DATA_TYPES.CHAT}, {violationName: ['overLimit']});
 
-            // Then the helper still respects the search type restriction
+            // Then normalization still respects the search type restriction
             expect(updated.has).toBeUndefined();
         });
 
@@ -143,6 +143,7 @@ describe('useUpdateFilterQuery', () => {
             const currentValues: Partial<SearchAdvancedFiltersForm> = {
                 type: CONST.SEARCH.DATA_TYPES.EXPENSE,
                 violationName: ['overLimit'],
+                violationNameNot: ['missingCategory'],
                 has: [...has, ...VIOLATION_HAS_VALUES],
             };
             onyxData[ONYXKEYS.FORMS.SEARCH_ADVANCED_FILTERS_FORM] = currentValues;
@@ -156,6 +157,8 @@ describe('useUpdateFilterQuery', () => {
 
             // Then normalization does not restore hidden expense stages or serialize them into the Chat query
             expect(updated.has ?? []).toEqual(has);
+            expect(updated.violationName).toBeUndefined();
+            expect(updated.violationNameNot).toEqual(['missingCategory']);
             const query = getNavigatedQuery();
             expect(query?.type).toBe(CONST.SEARCH.DATA_TYPES.CHAT);
             expect(query?.flatFilters.filter((filter) => filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.VIOLATION)).toEqual([]);
@@ -220,22 +223,51 @@ describe('useUpdateFilterQuery', () => {
             expect(getNavigatedQuery()?.flatFilters).toEqual(buildSearchQueryJSON(`${inputQuery} violation:overLimit`)?.flatFilters);
         });
 
-        it('does not restore Has when the Has pill clears its dependent positive violation filter', () => {
+        it.each([undefined, [], [CONST.SEARCH.HAS_VALUES.RECEIPT]])('clears dependent positive violations when the last Has stage is removed (%j)', (has) => {
             // Given positive and negated violation filters with positive Has stages
             const currentValues: Partial<SearchAdvancedFiltersForm> = {
                 violationName: ['overLimit'],
                 violationNameNot: ['missingCategory'],
                 has: [...VIOLATION_HAS_VALUES],
             };
+            onyxData[ONYXKEYS.FORMS.SEARCH_ADVANCED_FILTERS_FORM] = currentValues;
             const {result} = renderHook(() => useUpdateFilterQuery(baseQueryJSON));
 
-            // When closing the Has pill clears both positive filters in one update
-            const updated = result.current.getUpdatedFilterFormValues(currentValues, {has: undefined, violationName: undefined});
+            // When a Has edit removes every positive violation stage without explicitly clearing Violation
+            const updated = result.current.getUpdatedFilterFormValues(currentValues, {has});
+            act(() => result.current.updateFilterQueryParams({has}));
 
             // Then neither positive filter is restored and the negated violation filter survives
-            expect(updated.has).toBeUndefined();
+            expect(updated.has).toEqual(has);
             expect(updated.violationName).toBeUndefined();
             expect(updated.violationNameNot).toEqual(['missingCategory']);
+            expect(getNavigatedQuery()?.flatFilters).not.toContainEqual({key: CONST.SEARCH.SYNTAX_FILTER_KEYS.VIOLATION, filters: [{operator: 'eq', value: 'overLimit'}]});
+        });
+
+        it('keeps a positive violation filter when clearing negated Has', () => {
+            // Given an implicit violation query with negated Has but no positive stages
+            const currentValues: Partial<SearchAdvancedFiltersForm> = {violationName: ['overLimit'], hasNot: [CONST.SEARCH.HAS_VALUES.RECEIPT]};
+            const {result} = renderHook(() => useUpdateFilterQuery(baseQueryJSON));
+
+            // When only the negated Has pill is cleared
+            const updated = result.current.getUpdatedFilterFormValues(currentValues, {hasNot: undefined});
+
+            // Then there were no positive stages to remove, so Violation stays implicit
+            expect(updated.violationName).toEqual(['overLimit']);
+            expect(updated.has).toBeUndefined();
+        });
+
+        it('keeps Has stages when clearing Violation', () => {
+            // Given explicit positive violation stages that are also useful without a named violation
+            const currentValues: Partial<SearchAdvancedFiltersForm> = {violationName: ['overLimit'], has: [...VIOLATION_HAS_VALUES]};
+            const {result} = renderHook(() => useUpdateFilterQuery(baseQueryJSON));
+
+            // When the Violation pill is cleared
+            const updated = result.current.getUpdatedFilterFormValues(currentValues, {violationName: undefined});
+
+            // Then removing the dependent filter does not remove its independent stages
+            expect(updated.has).toEqual(VIOLATION_HAS_VALUES);
+            expect(updated.violationName).toBeUndefined();
         });
     });
 

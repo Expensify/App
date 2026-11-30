@@ -6,7 +6,7 @@ import useOnyx from '@hooks/useOnyx';
 import useShouldReturnTripRooms from '@hooks/useShouldReturnTripRooms';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {hasValuesIncludeViolationFilter, isFilterNegatable, isLastRequiredViolationHasValue} from '@libs/SearchQueryUtils';
+import {hasValuesIncludeViolationFilter, isFilterNegatable} from '@libs/SearchQueryUtils';
 import {getHasOptions, getMultiSelectFilterOptions, getSingleSelectFilterOptions, getViolationFilterOptions, normalizeTripStatuses} from '@libs/SearchUIUtils';
 import type {SearchFilter} from '@libs/SearchUIUtils';
 
@@ -116,13 +116,15 @@ function HasMultiSelectListFilterContent({value = [], type = CONST.SEARCH.DATA_T
     const {translate} = useLocalize();
     const [policies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
     const selectedValues = value as string[];
+    const selectedStages = selectedValues.filter((selectedValue) => hasValuesIncludeViolationFilter([selectedValue]));
+    const lockedStage = violationNames?.length && selectedStages.length === 1 ? selectedStages.at(0) : undefined;
     // Include already-selected values even when the matching workspace feature is off, otherwise
     // toggling another option would call onChange without them and clear the saved/query selection.
     const items = getHasOptions(translate, type, {
         policies: policies ?? {},
         selectedValues,
     }).map((item) => {
-        const isDisabled = isLastRequiredViolationHasValue(item.value, selectedValues, violationNames);
+        const isDisabled = item.value === lockedStage;
         return {...item, isDisabled, tooltipText: isDisabled ? translate('search.filters.requiredWithViolationFilter') : undefined};
     });
     const multiSelectValues = items.filter((item) => selectedValues.includes(item.value));
