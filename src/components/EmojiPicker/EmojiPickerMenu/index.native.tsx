@@ -56,6 +56,10 @@ function EmojiPickerMenu({onEmojiSelected, activeEmoji, ref}: EmojiPickerMenuPro
     const insets = useSafeAreaInsets();
     const {paddingLeft: safeAreaPaddingLeft, paddingRight: safeAreaPaddingRight} = StyleUtils.getPlatformSafeAreaPadding(insets);
     const [searchText, setSearchText] = useState('');
+    // The list and its category headers take their width as a number. The picker can sit in a modal narrower than the
+    // window, such as the card a tablet-sized window shows, so that width is measured. The window's stands in until then.
+    const [pickerWidth, setPickerWidth] = useState<number | undefined>(undefined);
+    const listWidth = pickerWidth ?? Math.floor(windowWidth - safeAreaPaddingLeft - safeAreaPaddingRight);
 
     const headerRefs = useRef<Record<number, React.RefObject<ComponentRef<typeof View> | null>>>({});
     const pendingHeaderFocusIndexRef = useRef<number | null>(null);
@@ -161,7 +165,7 @@ function EmojiPickerMenu({onEmojiSelected, activeEmoji, ref}: EmojiPickerMenuPro
                         accessible
                         accessibilityRole="header"
                         accessibilityLabel={translate(`emojiPicker.headers.${item.code}`)}
-                        style={[styles.emojiHeaderContainer, target === 'StickyHeader' ? styles.mh4 : {width: windowWidth}]}
+                        style={[styles.emojiHeaderContainer, target === 'StickyHeader' ? styles.mh4 : StyleUtils.getWidthStyle(listWidth)]}
                         onLayout={() => handleHeaderLayout(index)}
                     >
                         <Text style={styles.textLabelSupporting}>{translate(`emojiPicker.headers.${item.code}`)}</Text>
@@ -185,11 +189,14 @@ function EmojiPickerMenu({onEmojiSelected, activeEmoji, ref}: EmojiPickerMenuPro
                 />
             );
         },
-        [styles, windowWidth, preferredSkinTone, singleExecution, onEmojiSelected, translate, activeEmoji, getHeaderRef, handleHeaderLayout],
+        [styles, StyleUtils, listWidth, preferredSkinTone, singleExecution, onEmojiSelected, translate, activeEmoji, getHeaderRef, handleHeaderLayout],
     );
 
     return (
-        <View style={[styles.emojiPickerContainer, StyleUtils.getEmojiPickerStyle(shouldUseNarrowLayout)]}>
+        <View
+            style={[styles.emojiPickerContainer, StyleUtils.getEmojiPickerStyle(shouldUseNarrowLayout)]}
+            onLayout={(event) => setPickerWidth(Math.floor(event.nativeEvent.layout.width))}
+        >
             <View style={[styles.p4, styles.pb3]}>
                 <TextInput
                     placeholder={translate('common.search')}
@@ -215,12 +222,7 @@ function EmojiPickerMenu({onEmojiSelected, activeEmoji, ref}: EmojiPickerMenuPro
                 headerEmojis={headerEmojis}
                 selectedHeaderIndex={selectedHeaderIndex}
                 scrollToHeader={scrollToHeader}
-                listWrapperStyle={[
-                    listStyle,
-                    {
-                        width: Math.floor(windowWidth - safeAreaPaddingLeft - safeAreaPaddingRight),
-                    },
-                ]}
+                listWrapperStyle={[listStyle, StyleUtils.getWidthStyle(listWidth)]}
                 ref={emojiListRef}
                 data={filteredEmojis}
                 renderItem={renderItem}
