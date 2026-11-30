@@ -114,9 +114,9 @@ describe('the boot-time QA auth callback handling', () => {
         // When the boot-time handler runs
         runBoot();
 
-        // Then the day-old record is gone from storage: no callback will ever consume it, and localStorage would otherwise keep it on disk indefinitely
+        // Then the day-old record is gone from storage
         expect(window.localStorage.getItem(`${CONST.LOCAL_STORAGE_KEYS.QA_AUTH_REDIRECT_FLOW_PREFIX}${FLOW.state}`)).toBeNull();
-        // Then the 11-minute-old record survives. Chrome reloads the page on Back after about 10 minutes on the consent page, and the reloaded page needs an open record to tell it came back from Cloudflare
+        // Then the 11-minute-old record survives
         expect(pendingAuthFlowStorage.consumePendingAuthFlow(recentFlow.state)).toEqual(recentFlow);
     });
 

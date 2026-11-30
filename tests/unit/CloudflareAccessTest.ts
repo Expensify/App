@@ -514,7 +514,7 @@ describe('pendingAuthFlowStorage', () => {
         savePendingAuthFlow(FLOW);
         // When the tester comes back from the consent page hours later
         nowSpy.mockReturnValue(FLOW.createdAt + ONE_DAY_MS - 60_000);
-        // Then the record is still there. Cloudflare doesn't limit the time spent on its pages, so the exchange after a late Allow needs the verifier, and a page that Back reloads after about 10 minutes there needs the record to tell it came back from Cloudflare
+        // Then the record is still there
         expect(consumePendingAuthFlow(FLOW.state)).toEqual(FLOW);
     });
 
@@ -523,7 +523,7 @@ describe('pendingAuthFlowStorage', () => {
         savePendingAuthFlow(FLOW);
         // When the clock moves past the expiry window
         nowSpy.mockReturnValue(FLOW.createdAt + ONE_DAY_MS + 60_000);
-        // Then the record reads as absent. Nobody will read a round trip abandoned that long ago, and the expiry lets the boot sweep remove it
+        // Then the record reads as absent
         expect(consumePendingAuthFlow(FLOW.state)).toBeNull();
     });
 

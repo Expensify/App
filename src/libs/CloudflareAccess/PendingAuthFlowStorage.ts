@@ -8,10 +8,9 @@ import {isRecord} from '@libs/ObjectUtils';
 import CONST from '@src/CONST';
 
 /**
- * Cloudflare puts no limit on the time spent at its pages, so the record has to outlive any pause: an Allow after it
- * needs the verifier, and a page that Back reloads instead of restoring (Chrome does after about 10 minutes there) needs
- * an open record to tell it came back from Cloudflare. The day itself is arbitrary and guards nothing, since the verifier
- * is useless without Cloudflare's single-use code. It only lets the boot sweep remove records nobody will read
+ * Cloudflare puts no limit on time spent on its pages, so a late Allow still finds its record. Sign-out keeps the
+ * records too, since another tab may still be on the consent page. The day is arbitrary: the verifier is useless without
+ * Cloudflare's single-use code
  */
 const PENDING_AUTH_FLOW_TTL_MS = 24 * 60 * 60 * 1000;
 
