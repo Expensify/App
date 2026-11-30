@@ -38,7 +38,7 @@ function InsightsHandledBySource({label, iconName, description, isSetup = false}
                     width={variables.iconSizeNormal}
                     height={variables.iconSizeNormal}
                 />
-                <Text style={[styles.flex1, styles.breakWord, isSetup && styles.textStrong]}>{label}</Text>
+                <Text style={[styles.flexShrink1, styles.breakWord, isSetup && styles.textStrong]}>{label}</Text>
             </View>
             {!!description && (
                 <Text

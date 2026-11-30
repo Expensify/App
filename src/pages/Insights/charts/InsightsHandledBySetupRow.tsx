@@ -92,7 +92,7 @@ function InsightsHandledBySetupRow({type, stage, policyID, rowIndex, columnIndex
             {...getRowAccessibilityProps(isTableSemanticsEnabled, rowIndex)}
         >
             <View
-                style={[styles.flex1, styles.mnw0, cellStyle]}
+                style={cellStyle}
                 {...getCellAccessibilityProps(isTableSemanticsEnabled, columnIndexes.group)}
             >
                 <InsightsHandledBySource
@@ -102,24 +102,19 @@ function InsightsHandledBySetupRow({type, stage, policyID, rowIndex, columnIndex
                 />
             </View>
             <View
-                style={[styles.insightsRankingTableShareColumn, cellStyle]}
+                style={[styles.flex1, styles.mnw0, cellStyle]}
                 {...getCellAccessibilityProps(isTableSemanticsEnabled, columnIndexes.share)}
             >
-                <Text style={[styles.textSupporting, styles.textAlignCenter]}>{description}</Text>
+                <Text
+                    variant="label"
+                    style={[styles.textSupporting, styles.textAlignCenter]}
+                >
+                    {description}
+                </Text>
             </View>
             <View
-                style={styles.insightsRankingTableNumberColumn}
-                {...getCellAccessibilityProps(isTableSemanticsEnabled, columnIndexes.count)}
-            />
-            {columnIndexes.change !== undefined && (
-                <View
-                    style={styles.insightsRankingTableChangeColumn}
-                    {...getCellAccessibilityProps(isTableSemanticsEnabled, columnIndexes.change)}
-                />
-            )}
-            <View
-                style={[styles.insightsRankingTableNumberColumn, styles.alignItemsEnd, cellStyle]}
-                {...getCellAccessibilityProps(isTableSemanticsEnabled, columnIndexes.value)}
+                style={cellStyle}
+                {...getCellAccessibilityProps(isTableSemanticsEnabled, columnIndexes.change ?? columnIndexes.value)}
             >
                 {button}
             </View>
