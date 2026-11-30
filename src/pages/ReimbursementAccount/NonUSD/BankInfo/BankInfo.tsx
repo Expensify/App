@@ -53,10 +53,11 @@ function BankInfo({onBackButtonPress, onSubmit, policyID, stepNames, backTo}: No
     const values = getBankInfoStepValues(inputKeys, reimbursementAccountDraft, reimbursementAccount);
     const startFrom = getInitialSubStepForBankInfoStep(values, corpayFields);
     const isSubmittingRef = useRef(false);
+    // Corpay has no update call, so the bank details can't change once the account exists
+    const isBankAccountCreated = hasInProgressVBBA(reimbursementAccount?.achData, true, policyID);
 
     const submit = () => {
-        // The bank account already exists and Corpay has no update call, so creating it again only gets a backend error
-        if (hasInProgressVBBA(reimbursementAccount?.achData, true, policyID)) {
+        if (isBankAccountCreated) {
             onSubmit();
             return;
         }
@@ -122,7 +123,8 @@ function BankInfo({onBackButtonPress, onSubmit, policyID, stepNames, backTo}: No
             return;
         }
 
-        if (pageIndex === 0) {
+        // The earlier sub pages edit details that can't be sent anymore, so leave the step instead
+        if (pageIndex === 0 || isBankAccountCreated) {
             onBackButtonPress();
         } else {
             prevPage();

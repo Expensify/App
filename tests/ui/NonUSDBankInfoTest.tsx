@@ -31,8 +31,20 @@ jest.mock('@userActions/BankAccounts', () => ({
 }));
 jest.mock('@components/InteractiveStepWrapper', () => {
     const reactNative = jest.requireActual<typeof ReactNative>('react-native');
-    return {__esModule: true, default: ({children}: {children: React.ReactNode}) => <reactNative.View>{children}</reactNative.View>};
+    return {
+        __esModule: true,
+        default: ({children, handleBackButtonPress}: {children: React.ReactNode; handleBackButtonPress: () => void}) => (
+            <reactNative.View>
+                <reactNative.Pressable
+                    testID="back"
+                    onPress={handleBackButtonPress}
+                />
+                {children}
+            </reactNative.View>
+        ),
+    };
 });
+const mockPrevPage = jest.fn();
 // Renders a Confirm button that finishes the sub page flow, like pressing Confirm on the last sub page
 jest.mock('@hooks/useSubPage', () => {
     const reactNative = jest.requireActual<typeof ReactNative>('react-native');
@@ -49,7 +61,7 @@ jest.mock('@hooks/useSubPage', () => {
             currentPageName: 'confirmation',
             pageIndex: 2,
             nextPage: jest.fn(),
-            prevPage: jest.fn(),
+            prevPage: mockPrevPage,
             moveTo: jest.fn(),
             isRedirecting: false,
         }),
@@ -148,6 +160,30 @@ describe('NonUSD BankInfo', () => {
         expect(createCorpayBankAccount).toHaveBeenCalledTimes(1);
         expect(createCorpayBankAccount).toHaveBeenCalledWith(expect.any(Object), POLICY_ID);
         expect(onSubmit).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ['leaves the step instead of opening the editable sub pages once the account is created', '2026-11-30 10:00:00', 1, 0],
+        ['goes back to the previous sub page before the account is created', undefined, 0, 1],
+    ])('%s', async (_title, created, expectedLeaves, expectedPrevPages) => {
+        // Given the confirmation sub page with or without a created bank account
+        await setReimbursementAccount(created);
+        const onBackButtonPress = jest.fn();
+        render(
+            <BankInfo
+                policyID={POLICY_ID}
+                onSubmit={jest.fn()}
+                onBackButtonPress={onBackButtonPress}
+            />,
+        );
+        await waitForBatchedUpdates();
+
+        // When the user presses Back
+        fireEvent.press(screen.getByTestId('back'));
+
+        // Then the detail forms only open while their changes can still be sent to Corpay
+        expect(onBackButtonPress).toHaveBeenCalledTimes(expectedLeaves);
+        expect(mockPrevPage).toHaveBeenCalledTimes(expectedPrevPages);
     });
 
     it.each([
