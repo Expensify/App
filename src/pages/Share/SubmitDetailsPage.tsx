@@ -209,8 +209,9 @@ function SubmitDetailsPage({
     // Report > None moved the draft off the chat it was shared to. Setting it up again re-seeds it from that chat, which
     // would put it back there.
     const hasMovedDraftToSelfDM = isSelfDMDestination && !isSelfDM(report);
-    // The draft is shared with the other create flows, so one left on the self DM by them must still be set up here first.
-    const hasSetUpDraftRef = useRef(false);
+    // The draft is shared with the other create flows, so one left on the self DM or on a report by them must still be
+    // set up here first. Holds the chat the draft was set up for.
+    const setUpForReportIDRef = useRef<string | undefined>(undefined);
 
     useEffect(() => {
         if (transaction?.isAmountSet && transaction.currency) {
@@ -219,13 +220,14 @@ function SubmitDetailsPage({
 
         // Read when late data re-runs this, rather than listed below: listing it would re-seed the draft from the chat the
         // moment the user picks a report there again, replacing the one they picked.
-        if (hasSetUpDraftRef.current && hasMovedDraftToSelfDM) {
+        const hasSetUpDraft = setUpForReportIDRef.current === reportOrAccountID;
+        if (hasSetUpDraft && hasMovedDraftToSelfDM) {
             return;
         }
-        hasSetUpDraftRef.current = true;
+        setUpForReportIDRef.current = reportOrAccountID;
 
         initMoneyRequest({
-            reportID: reportOrAccountID,
+            reportID: hasSetUpDraft ? (transaction?.reportID ?? reportOrAccountID) : reportOrAccountID,
             policy,
             personalPolicy,
             currentIouRequestType: transaction?.iouRequestType,

@@ -4,6 +4,7 @@
 /* eslint-disable @typescript-eslint/no-unsafe-return */
 import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
+import usePolicyForTransaction from '@hooks/usePolicyForTransaction';
 import useReportOrReportDraft from '@hooks/useReportOrReportDraft';
 
 import {readFileAsync} from '@libs/fileDownload/FileUtils';
@@ -12,7 +13,7 @@ import getIsNarrowLayout from '@libs/getIsNarrowLayout';
 import Log from '@libs/Log';
 import Navigation from '@libs/Navigation/Navigation';
 import ReceiptStorage from '@libs/ReceiptStorage';
-import {getReportOrDraftReport} from '@libs/ReportUtils';
+import {canAddTransaction, getReportOrDraftReport} from '@libs/ReportUtils';
 import {Scheduler} from '@libs/Scheduler';
 
 import SubmitDetailsPage from '@pages/Share/SubmitDetailsPage';
@@ -21,7 +22,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
-import type {Report, Transaction} from '@src/types/onyx';
+import type {Policy, Report, Transaction} from '@src/types/onyx';
 
 import React from 'react';
 import Onyx from 'react-native-onyx';
@@ -33,13 +34,16 @@ import type * as MockUseConfirmModalUtil from '../utils/mockUseConfirmModal';
 import * as MoneyRequest from '../../src/libs/actions/IOU/MoneyRequest';
 import * as TrackExpense from '../../src/libs/actions/IOU/TrackExpense';
 import cleanupAndNavigateAfterExpenseCreate from '../../src/libs/Navigation/helpers/cleanupAndNavigateAfterExpenseCreate';
+import createRandomPolicy from '../utils/collections/policies';
 import createMock from '../utils/createMock';
+import getOnyxValue from '../utils/getOnyxValue';
 import {getShowConfirmModalOption, mockShowConfirmModal, resetMockConfirmModal, resolveShowConfirmModal} from '../utils/mockUseConfirmModal';
+import {getGlobalFetchMock} from '../utils/TestHelper';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 type GetReportOrDraftReportFn = typeof getReportOrDraftReport;
-type ReportUtilsActual = Record<string, unknown> & {getReportOrDraftReport: GetReportOrDraftReportFn};
+type ReportUtilsActual = Record<string, unknown> & {getReportOrDraftReport: GetReportOrDraftReportFn; canAddTransaction: typeof canAddTransaction};
 
 jest.mock('@libs/actions/IOU/TrackExpense', () => {
     const actual = jest.requireActual<typeof TrackExpense>('@libs/actions/IOU/TrackExpense');
@@ -65,6 +69,7 @@ jest.mock('@libs/ReportUtils', () => {
     return {
         ...actual,
         getReportOrDraftReport: jest.fn(actual.getReportOrDraftReport),
+        canAddTransaction: jest.fn(actual.canAddTransaction),
     };
 });
 
@@ -335,6 +340,7 @@ describe('SubmitDetailsPage', () => {
         jest.mocked(check).mockResolvedValue('granted');
         const actualGetReportOrDraftReport = jest.requireActual<ReportUtilsActual>('@libs/ReportUtils').getReportOrDraftReport;
         jest.mocked(getReportOrDraftReport).mockImplementation(actualGetReportOrDraftReport);
+        jest.mocked(canAddTransaction).mockImplementation(jest.requireActual<ReportUtilsActual>('@libs/ReportUtils').canAddTransaction);
         const actualMoneyRequest = jest.requireActual<typeof MoneyRequest>('@libs/actions/IOU/MoneyRequest');
         jest.mocked(MoneyRequest.initMoneyRequest).mockImplementation(actualMoneyRequest.initMoneyRequest);
         jest.mocked(MoneyRequest.setMoneyRequestParticipantsFromReport).mockImplementation(actualMoneyRequest.setMoneyRequestParticipantsFromReport);
@@ -418,6 +424,75 @@ describe('SubmitDetailsPage', () => {
         // Then the form is a self DM one, but the Report row stays, since it is the only way back to a report
         expect(mockConfirmationListProps.isPolicyExpenseChat).toBe(false);
         expect(mockConfirmationListProps.shouldShowReportField).toBe(true);
+    });
+
+    it('submits to the report the user picks after Report > None, when the pick changes the workspace the form resolves', async () => {
+        // Given a receipt shared to a workspace chat, on a form that resolves the default workspace while the draft is off
+        // any report and the chat's workspace once it is on a report again
+        const selfDMReportID = 'self-dm-1';
+        const pickedReportID = 'report-picked';
+        const defaultWorkspace: Policy = {...createRandomPolicy(1), id: 'policy-default'};
+        const chatWorkspace: Policy = {...createRandomPolicy(2), id: 'policy-1'};
+        const defaultReportLookup = jest.mocked(useReportOrReportDraft).getMockImplementation();
+        jest.mocked(useReportOrReportDraft).mockImplementation((reportID?: string) => {
+            if (reportID === selfDMReportID) {
+                return {reportID, chatType: CONST.REPORT.CHAT_TYPE.SELF_DM, type: CONST.REPORT.TYPE.CHAT};
+            }
+            if (reportID === pickedReportID) {
+                return {
+                    reportID,
+                    type: CONST.REPORT.TYPE.EXPENSE,
+                    stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                    statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+                    policyID: chatWorkspace.id,
+                    ownerAccountID: 1,
+                    chatReportID: SHARED_REPORT_ID,
+                };
+            }
+            return reportID ? {reportID, chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT, type: CONST.REPORT.TYPE.CHAT, policyID: chatWorkspace.id} : undefined;
+        });
+        jest.mocked(usePolicyForTransaction).mockImplementation(({transaction}) => ({
+            policy: transaction?.reportID === CONST.REPORT.UNREPORTED_REPORT_ID ? defaultWorkspace : chatWorkspace,
+        }));
+        // A form that resolves a workspace asks the server for its data, which has nothing to answer it here
+        const originalFetch = global.fetch;
+        global.fetch = getGlobalFetchMock();
+        // The picked report is one the user can add an expense to, as every report the Report row lists is
+        jest.mocked(canAddTransaction).mockImplementation((moneyRequestReport) => moneyRequestReport?.reportID === pickedReportID);
+        renderSubmitDetailsPage();
+        await waitForBatchedUpdatesWithAct();
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_TRANSACTION_ID}`, {
+                reportID: CONST.REPORT.UNREPORTED_REPORT_ID,
+                participants: [{reportID: selfDMReportID, isSelfDM: true, selected: true}],
+            });
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // When the user picks a report that is not the chat's default one
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_TRANSACTION_ID}`, {
+                reportID: pickedReportID,
+                participants: [{reportID: SHARED_REPORT_ID, isPolicyExpenseChat: true, policyID: chatWorkspace.id, selected: true}],
+            });
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the draft stays on the picked report, because setting it up again would put it back on the chat and the
+        // Report row would fall back to the chat's default report
+        const draft = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_TRANSACTION_ID}`);
+        expect(draft?.reportID).toBe(pickedReportID);
+
+        // When the user confirms
+        fireEvent.press(screen.getByTestId('mock-confirm-button'));
+        await waitForBatchedUpdatesWithAct();
+        jest.mocked(useReportOrReportDraft).mockImplementation(defaultReportLookup);
+        jest.mocked(usePolicyForTransaction).mockImplementation(() => ({policy: undefined}));
+        global.fetch = originalFetch;
+
+        // Then the expense is submitted to the picked report rather than tracked or sent to the default one
+        expect(TrackExpense.requestMoney).toHaveBeenCalledWith(expect.objectContaining({report: expect.objectContaining({reportID: pickedReportID})}));
+        expect(TrackExpense.trackExpense).not.toHaveBeenCalled();
     });
 
     it('creates the self DM when Report > None moved the draft to one the account does not have yet', async () => {
