@@ -467,6 +467,7 @@ describe('SearchActions', () => {
                 comment: 'rejecting',
                 allPolicies: {},
                 allReports: {[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`]: baseReport},
+                allReportNameValuePairs: {},
                 currentUserAccountIDParam: 1,
                 currentUserLogin: 'test@example.com',
                 isASAPSubmitBetaEnabled: false,
@@ -807,6 +808,7 @@ describe('getPayOption', () => {
             canApprove: false,
             canSubmit: false,
             canChangeApprover: false,
+            canReject: false,
         };
     }
 

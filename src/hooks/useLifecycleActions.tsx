@@ -200,6 +200,7 @@ function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, 
         report: moneyRequestReport,
         policy,
         shouldShowMarkAsDoneCopy,
+        shouldDeferForPopoverDismiss: true,
     });
 
     const confirmApproveReportViolations = useConfirmApproveReportViolations({report: moneyRequestReport, policy, transactions, violationsCollection: violations});
@@ -223,6 +224,7 @@ function useLifecycleActions({reportID, startApprovedAnimation, startAnimation, 
                 personalDetailsByLogins: getPersonalDetailsByLogin(),
                 getCurrencyDecimals,
                 expenseReport: moneyRequestReport,
+                expenseReportTransactions: transactions,
                 currentUserAccountIDParam: accountID,
                 currentUserEmailParam: email ?? '',
                 hasViolations,

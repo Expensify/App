@@ -274,9 +274,10 @@ function isSubmitAction({
     const isReportSubmitter = isCurrentUserSubmitter(report);
     const isAdmin = policy?.role === CONST.POLICY.ROLE.ADMIN;
 
-    const isCurrentUserWorkflowApprover = !isReportSubmitter && isWorkflowApprover(policy, ownerLogin, rules, report.total ?? 0, currentUserLogin);
+    // Check the admin role first, so admins skip the approval rules scan in isWorkflowApprover
+    const canSubmitForOwner = isAdmin || (!isReportSubmitter && isWorkflowApprover(policy, ownerLogin, rules, report.total ?? 0, currentUserLogin));
 
-    if (!isReportSubmitter && !isAdmin && !isCurrentUserWorkflowApprover) {
+    if (!isReportSubmitter && !canSubmitForOwner) {
         return false;
     }
 
@@ -290,7 +291,8 @@ function isSubmitAction({
         return false;
     }
 
-    if (isSubmittingToSelf(policy, report, ownerLogin, rules) && policy?.preventSelfApproval) {
+    // isSubmittingToSelf scans the approval rules, and its result only matters when the workspace prevents self-approval
+    if (policy?.preventSelfApproval && isSubmittingToSelf(policy, report, ownerLogin, rules)) {
         return false;
     }
 
@@ -305,7 +307,7 @@ function isSubmitAction({
         return true;
     }
 
-    if (isAdmin || isCurrentUserWorkflowApprover) {
+    if (canSubmitForOwner) {
         return true;
     }
 
@@ -1085,7 +1087,9 @@ function getSecondaryReportActions({
     const hasExportError = hasExportErrorUtils(reportActions, report);
     const didExportFail = !isExported && hasExportError;
 
+    // Pay is only a secondary action when every expense is held or the export failed, so check those before the full pay check
     if (
+        (didExportFail || hasOnlyHeldExpenses(reportTransactions)) &&
         isPrimaryPayAction({
             report,
             reportTransactions,
@@ -1098,8 +1102,7 @@ function getSecondaryReportActions({
             reportActions,
             isSecondaryAction: true,
             canNonPayerAdminPay: true,
-        }) &&
-        (hasOnlyHeldExpenses(reportTransactions) || didExportFail)
+        })
     ) {
         options.push(CONST.REPORT.SECONDARY_ACTIONS.PAY);
     }

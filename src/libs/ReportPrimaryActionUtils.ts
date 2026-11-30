@@ -130,7 +130,7 @@ function isSubmitAction(
     }
 
     const isExpenseReport = isExpenseReportUtils(report);
-    const isReportSubmitter = isCurrentUserSubmitter(report);
+    const isReportSubmitter = isCurrentUserSubmitter(report, currentUserAccountID);
     const isOpenReport = isOpenReportUtils(report);
 
     if (hasPendingDEWSubmit(reportMetadata, hasDynamicExternalWorkflow(policy))) {
@@ -149,7 +149,7 @@ function isSubmitAction(
         return false;
     }
 
-    if (isSubmittingToSelf(policy, report, ownerLogin, rules) && policy?.preventSelfApproval && !isReportSubmitter) {
+    if (policy?.preventSelfApproval && !isReportSubmitter && isSubmittingToSelf(policy, report, ownerLogin, rules)) {
         return false;
     }
 
@@ -497,7 +497,9 @@ function getReportPrimaryAction(params: GetReportPrimaryActionParams): ValueOf<t
     }
 
     const allExpensesHeld = hasOnlyHeldExpenses(reportTransactions);
+    // The two Pay checks below are split by allExpensesHeld, so checking it first evaluates isPrimaryPayAction at most once
     const isPayActionWithAllExpensesHeld =
+        allExpensesHeld &&
         isPrimaryPayAction({
             report,
             reportTransactions,
@@ -510,7 +512,7 @@ function getReportPrimaryAction(params: GetReportPrimaryActionParams): ValueOf<t
             invoiceReceiverPolicy,
             reportActions,
             canNonPayerAdminPay: true,
-        }) && allExpensesHeld;
+        });
     const expensesToHold = getAllExpensesToHoldIfApplicable(report, reportActions, reportTransactions, policy, currentUserAccountID, rules, ownerLogin);
 
     if (isMarkAsCashAction(currentUserLogin, currentUserAccountID, report, ownerLogin, reportTransactions, violations, policy)) {
@@ -542,6 +544,7 @@ function getReportPrimaryAction(params: GetReportPrimaryActionParams): ValueOf<t
     }
 
     if (
+        !allExpensesHeld &&
         isPrimaryPayAction({
             report,
             reportTransactions,
@@ -554,8 +557,7 @@ function getReportPrimaryAction(params: GetReportPrimaryActionParams): ValueOf<t
             invoiceReceiverPolicy,
             reportActions,
             canNonPayerAdminPay: true,
-        }) &&
-        !allExpensesHeld
+        })
     ) {
         return CONST.REPORT.PRIMARY_ACTIONS.PAY;
     }
