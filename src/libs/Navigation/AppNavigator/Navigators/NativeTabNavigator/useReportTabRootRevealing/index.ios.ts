@@ -8,8 +8,9 @@ import type UseReportTabRootRevealing from './types';
 /**
  * UIKit starts the swipe-back gesture on its own and the navigation state follows only once the gesture ends, so a
  * stack whose root is a tab root reports the root starting to appear, and the tab bar comes back with the root screen
- * instead of after it. A cancelled gesture is reported by the screen that stays on top, since RNScreens tells the root
- * nothing when it slides back out.
+ * instead of after it. The root counts as appearing only after the screen on top started leaving. A cancelled gesture is
+ * reported by the screen that stays on top, since RNScreens tells the root nothing when it slides back out, and either
+ * screen ending a transition that puts the top one back over the root ends the reveal as well.
  */
 const useReportTabRootRevealing: UseReportTabRootRevealing = (state, descriptors) => {
     const setIsRevealing = useContext(TabRootRevealingContext);
@@ -27,32 +28,50 @@ const useReportTabRootRevealing: UseReportTabRootRevealing = (state, descriptors
         if (!rootNavigation) {
             return;
         }
-        return rootNavigation.addListener('transitionStart', (event) => {
+        const unsubscribeFromTransitionStart = rootNavigation.addListener('transitionStart', (event) => {
             if (event.data?.closing !== false || !isTopLeavingRef.current) {
                 return;
             }
             setIsRevealing(true);
         });
+        // A root that finished leaving is not coming back into view, whatever reported it as revealing.
+        const unsubscribeFromTransitionEnd = rootNavigation.addListener('transitionEnd', (event) => {
+            if (event.data?.closing !== true) {
+                return;
+            }
+            setIsRevealing(false);
+        });
+        return () => {
+            unsubscribeFromTransitionStart();
+            unsubscribeFromTransitionEnd();
+        };
     }, [rootNavigation, setIsRevealing]);
 
     useEffect(() => {
         if (!topNavigation) {
             return;
         }
-        const stopLeaving = () => {
+        const clearTopLeaving = () => {
             isTopLeavingRef.current = false;
         };
         const unsubscribeFromTransitionStart = topNavigation.addListener('transitionStart', (event) => {
             isTopLeavingRef.current = event.data?.closing === true;
         });
-        // A screen covering the stack also makes the top screen leave, so the mark ends with the transition.
-        const unsubscribeFromTransitionEnd = topNavigation.addListener('transitionEnd', stopLeaving);
+        // A screen covering the stack also makes the top screen leave, so the mark ends with the transition. A top screen
+        // that finished appearing covers the root again, so the root is not revealing then either.
+        const unsubscribeFromTransitionEnd = topNavigation.addListener('transitionEnd', (event) => {
+            clearTopLeaving();
+            if (event.data?.closing !== false) {
+                return;
+            }
+            setIsRevealing(false);
+        });
         const unsubscribeFromGestureCancel = topNavigation.addListener('gestureCancel', () => {
-            stopLeaving();
+            clearTopLeaving();
             setIsRevealing(false);
         });
         return () => {
-            stopLeaving();
+            clearTopLeaving();
             unsubscribeFromTransitionStart();
             unsubscribeFromTransitionEnd();
             unsubscribeFromGestureCancel();

@@ -122,6 +122,52 @@ describe('useReportTabRootRevealing (iOS)', () => {
         expect(setIsRevealing).not.toHaveBeenCalled();
     });
 
+    it('stops revealing once the root finished leaving', () => {
+        // Given a tab whose stack has a chat pushed over the Inbox root
+        const root = createNavigation();
+        const {setIsRevealing} = renderReporting([inbox, chat], {inbox: root, chat: createNavigation()});
+
+        // When the root finishes leaving, as at the end of a push, and when it finishes appearing, as at the end of a
+        // swipe back
+        root.listeners.transitionEnd({data: {closing: true}});
+        root.listeners.transitionEnd({data: {closing: false}});
+
+        // Then only the root that left ends the reveal, so a reveal that something reported by mistake cannot keep the tab
+        // bar over the chat, while the end of a swipe back leaves the bar shown until the navigation state reaches the root
+        expect(setIsRevealing).toHaveBeenCalledTimes(1);
+        expect(setIsRevealing).toHaveBeenCalledWith(false);
+    });
+
+    it('stops revealing once the screen on top finished appearing', () => {
+        // Given a tab whose stack has a chat pushed over the Inbox root
+        const top = createNavigation();
+        const {setIsRevealing} = renderReporting([inbox, chat], {inbox: createNavigation(), chat: top});
+
+        // When the chat finishes leaving, as at the end of a swipe back, and when it finishes appearing, as at the end of
+        // its push
+        top.listeners.transitionEnd({data: {closing: true}});
+        top.listeners.transitionEnd({data: {closing: false}});
+
+        // Then only the chat that is back over the root ends the reveal
+        expect(setIsRevealing).toHaveBeenCalledTimes(1);
+        expect(setIsRevealing).toHaveBeenCalledWith(false);
+    });
+
+    it('ignores the root appearing after another screen replaced the one that was leaving', () => {
+        // Given a tab whose stack has a chat pushed over the Inbox root, with the chat reported as leaving
+        const root = createNavigation();
+        const top = createNavigation();
+        const {rerender, setIsRevealing} = renderReporting([inbox, chat], {inbox: root, chat: top, otherChat: createNavigation()});
+        top.listeners.transitionStart({data: {closing: true}});
+
+        // When another chat replaces it on top and the root then reports appearing
+        rerender({stackRoutes: [inbox, otherChat]});
+        root.listeners.transitionStart({data: {closing: false}});
+
+        // Then nothing is reported, because the screen now on top never started leaving
+        expect(setIsRevealing).not.toHaveBeenCalled();
+    });
+
     it('ignores a stack whose root is not a tab root', () => {
         // Given a stack whose root is a pushed screen, not the root view of a tab
         const root = createNavigation();
@@ -151,7 +197,7 @@ describe('useReportTabRootRevealing (iOS)', () => {
         // When the stack unmounts
         unmount();
 
-        // Then the root is no longer listened to either
-        expect(root.unsubscribe).toHaveBeenCalledTimes(1);
+        // Then the root is no longer listened to either, for both of its events
+        expect(root.unsubscribe).toHaveBeenCalledTimes(2);
     });
 });
