@@ -236,7 +236,7 @@ If you disable **Taxes** or **Track tax**, future updates add the single standar
 
 ## How to fix the 20% tax rate error on UK Advisory Fuel Rates
 
-If an Advisory Fuel Rate distance rate has no valid 20% tax rate, a red dot leads from the workspace to **Distance rates > Settings**. There, under **Track tax**, you'll see an error, and each affected rate shows the same error under its **Tax rate** field.
+If an Advisory Fuel Rate distance rate has no valid 20% tax rate, a red dot leads from the workspace to **Workspaces > [workspace name] > Distance rates > Settings**. There, under **Track tax**, you'll see an error, and each affected rate shows the same error under its **Tax rate** field.
 
 This happens when:
 
@@ -250,7 +250,7 @@ To fix the error, add a 20% tax rate:
 
 Expensify links the Advisory Fuel Rate distance rates to the 20% tax rate, and the error clears.
 
-If you want the Advisory Fuel Rate distance rates without VAT, select the **X** on the error to dismiss it. This hides the error for every admin on the workspace.
+If you want the Advisory Fuel Rate distance rates without VAT, select the **Close** icon on the error to dismiss it. This hides the error for every admin on the workspace.
 
 [Learn how to track taxes](/articles/new-expensify/workspaces/Track-Taxes).
 
