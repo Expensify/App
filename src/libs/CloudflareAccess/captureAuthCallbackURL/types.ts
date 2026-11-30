@@ -13,11 +13,6 @@ type CapturedAuthCallback = {
     outcome: CloudflareSignInOutcome;
     errorMessage?: string;
     exchange?: AuthorizationCodeExchange;
-    /**
-     * When the round trip left for Cloudflare, from its record, which the capture consumes. It ties the callback to
-     * what started the round trip, such as the email the login form saved on Continue. Absent when no record matched
-     */
-    flowCreatedAt?: number;
 };
 
 type CaptureCloudflareAuthCallbackURL = () => void;

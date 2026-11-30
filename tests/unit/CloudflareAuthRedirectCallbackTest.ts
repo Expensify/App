@@ -223,33 +223,6 @@ describe('the boot-time QA auth callback handling', () => {
         expect(sessionActions.exchangeCodeForCloudflareSession).not.toHaveBeenCalled();
     });
 
-    it.each([
-        ['code-captured', '?code=auth-code-1&state=state-1'],
-        ['provider-error', '?state=state-1&error=access_denied'],
-        ['invalid-callback', '?state=state-1'],
-    ])('reports when the round trip left for Cloudflare on a %s callback', (outcome, search) => {
-        // Given a callback whose record was saved when the round trip left
-        arrangeCallbackURL(search);
-        pendingAuthFlowStorage.savePendingAuthFlow(FLOW);
-
-        // When the handler runs
-        runBoot();
-
-        // Then the capture carries the record's createdAt. The record is consumed here, so the capture is the only place left to tie the callback to what started the round trip, such as the email saved on Continue
-        expect(captureAuthCallback.getCapturedCloudflareAuthCallback()).toMatchObject({outcome, flowCreatedAt: FLOW.createdAt});
-    });
-
-    it('reports no departure time when no record matches the callback', () => {
-        // Given a callback with no stored flow
-        arrangeCallbackURL('?code=auth-code-1&state=state-1');
-
-        // When the handler runs
-        runBoot();
-
-        // Then the capture has no createdAt, since nothing proves when, or whether, this browser left
-        expect(captureAuthCallback.getCapturedCloudflareAuthCallback().flowCreatedAt).toBeUndefined();
-    });
-
     it('refuses a callback with no stored flow, and lands on a safe route', () => {
         // Given a replayed callback URL whose record was already consumed, or one from another browser, no stored flow exists to vouch for it
         arrangeCallbackURL('?code=auth-code-1&state=state-1');
