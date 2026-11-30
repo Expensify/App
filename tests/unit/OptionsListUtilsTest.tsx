@@ -6895,7 +6895,8 @@ describe('OptionsListUtils', () => {
             // so only the transaction passed in `splitAndTrackTransactions` can produce the preview
             const reportID = '9261';
             const transactionID = '9262';
-            await setReport(buildDMReport({reportID, chatType: CONST.REPORT.CHAT_TYPE.GROUP, lastActionType: CONST.REPORT.ACTIONS.TYPE.IOU}));
+            const report = buildDMReport({reportID, chatType: CONST.REPORT.CHAT_TYPE.GROUP, lastActionType: CONST.REPORT.ACTIONS.TYPE.IOU});
+            await setReport(report);
             await seedActions(
                 reportID,
                 buildAction(CONST.REPORT.ACTIONS.TYPE.IOU, 3, {
@@ -6919,7 +6920,7 @@ describe('OptionsListUtils', () => {
             };
 
             // When the preview line is built with the split transaction passed in
-            const result = getAlternateText(option, {showChatPreviewLine: true}, buildConfig({splitAndTrackTransactions: [splitTransaction]}));
+            const result = getAlternateText(option, {showChatPreviewLine: true}, buildConfig({report, splitAndTrackTransactions: [splitTransaction]}));
 
             // Then the preview shows the split amount and merchant from that transaction
             expect(result).toContain(translateLocal('iou.didSplitAmount', convertToDisplayString(1000, CONST.CURRENCY.USD), 'Lunch'));
