@@ -1331,6 +1331,7 @@ function getSecondaryTransactionThreadActions({
      * See https://github.com/Expensify/App/issues/66413.
      */
     parentReportOwnerLogin?: string;
+    /** Login of the parent report's manager, used to check whether the report is still awaiting first level approval */
     parentReportManagerLogin: string | undefined;
     /** Actions of the parent report, so the delete check can see whether it was forwarded since its last submit */
     parentReportActions: OnyxEntry<ReportActions>;
