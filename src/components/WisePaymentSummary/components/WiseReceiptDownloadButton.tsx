@@ -9,8 +9,8 @@ import useAlertModals from '@hooks/useAlertModals';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
-import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
+import useRunWhenOnline from '@hooks/useRunWhenOnline';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -40,7 +40,7 @@ function WiseReceiptDownloadButton({reportID}: WiseReceiptDownloadButtonProps) {
     const {translate} = useLocalize();
     const theme = useTheme();
     const styles = useThemeStyles();
-    const {isOffline} = useNetwork();
+    const runWhenOnline = useRunWhenOnline();
     const {showDownloadErrorModal} = useAlertModals();
     const icons = useMemoizedLazyExpensifyIcons(['Download']);
     const [isReceiptAvailable] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(reportID)}`, {selector: isLatestWiseReceiptAvailable});
@@ -63,14 +63,14 @@ function WiseReceiptDownloadButton({reportID}: WiseReceiptDownloadButtonProps) {
         downloadWiseTransferReceipt(reportID, translate, showDownloadErrorModal).finally(() => setIsDownloading(false));
     };
 
-    // The server has to fetch the receipt from Wise, so there is nothing to download offline. A download already running stays visible until it ends.
-    if (!isReceiptAvailable || !canDownloadReceipt || (isOffline && !isDownloading)) {
+    if (!isReceiptAvailable || !canDownloadReceipt) {
         return null;
     }
 
     return (
         <Button
-            onPress={downloadReceipt}
+            // The server has to fetch the receipt from Wise, so offline the press shows the offline modal instead of starting a download
+            onPress={() => runWhenOnline(downloadReceipt)}
             isLoading={isDownloading}
             size={CONST.BUTTON_SIZE.SMALL}
             innerStyles={styles.bgTransparent}

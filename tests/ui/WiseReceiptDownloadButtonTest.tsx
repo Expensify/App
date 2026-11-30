@@ -22,8 +22,9 @@ import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct'
 
 jest.mock('@libs/fileDownload', () => jest.fn(() => Promise.resolve()));
 jest.mock('@hooks/useNetwork', () => jest.fn(() => ({isOffline: false})));
+const mockShowOfflineModal = jest.fn();
 const mockShowDownloadErrorModal = jest.fn();
-jest.mock('@hooks/useAlertModals', () => jest.fn(() => ({showOfflineModal: jest.fn(), showDownloadErrorModal: mockShowDownloadErrorModal})));
+jest.mock('@hooks/useAlertModals', () => jest.fn(() => ({showOfflineModal: mockShowOfflineModal, showDownloadErrorModal: mockShowDownloadErrorModal})));
 
 const REPORT_ID = '1';
 const POLICY_ID = 'ABC123';
@@ -78,6 +79,7 @@ describe('WiseReceiptDownloadButton', () => {
 
     afterEach(async () => {
         jest.clearAllMocks();
+        jest.mocked(useNetwork).mockReturnValue({isOffline: false});
         await Onyx.clear();
     });
 
@@ -129,15 +131,18 @@ describe('WiseReceiptDownloadButton', () => {
         expect(mockShowDownloadErrorModal).toHaveBeenCalled();
     });
 
-    it('hides while offline, because the server has to fetch the receipt from Wise', async () => {
+    it('shows the offline modal instead of downloading while offline, because the server has to fetch the receipt from Wise', async () => {
         // Given an available receipt while the device is offline
-        jest.mocked(useNetwork).mockReturnValueOnce({isOffline: true});
-
-        // When the employee opens the payment details
+        jest.mocked(useNetwork).mockReturnValue({isOffline: true});
         await renderButton();
 
-        // Then there is no download button to press
-        expect(screen.queryByText('Download receipt')).toBeNull();
+        // When the employee taps Download receipt
+        fireEvent.press(screen.getByText('Download receipt'));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the employee is told they are offline and no download starts, since it could not reach the server
+        expect(mockShowOfflineModal).toHaveBeenCalled();
+        expect(fileDownload).not.toHaveBeenCalled();
     });
 
     it('hides from an approver who is not an admin, because the receipt shows the employee home address', async () => {
