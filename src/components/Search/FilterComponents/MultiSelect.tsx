@@ -31,6 +31,9 @@ type MultiSelectItem<T> = {
     leftElement?: ReactNode;
     searchableText?: string;
 
+    /** Overrides the row's spoken label without changing its visible text. */
+    accessibilityLabel?: string;
+
     /** Optional supporting text rendered on a second line beneath `text` */
     alternateText?: string;
 };
@@ -124,6 +127,7 @@ function MultiSelect<T extends string>({
     const listData: ListItem[] = filteredItems.map((item) => ({
         text: item.text,
         alternateText: item.alternateText,
+        accessibilityLabel: item.accessibilityLabel,
         keyForList: item.value,
         isSelected: !!selectedItems.find((i) => i.value === item.value),
         icons: item.icons,

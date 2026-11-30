@@ -9,7 +9,14 @@ import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {getExportLabelsForConnection, getExportedToDisplayName, getExportTemplateSearchValue, getStandardExportTemplateDisplayName, isStandardExportTemplate} from '@libs/AccountingUtils';
+import {
+    EXPORT_TEMPLATE_SEARCH_PREFIX,
+    getExportLabelsForConnection,
+    getExportedToDisplayName,
+    getExportTemplateSearchValue,
+    getStandardExportTemplateDisplayName,
+    isStandardExportTemplate,
+} from '@libs/AccountingUtils';
 import {getIntegrationIcon} from '@libs/ReportUtils';
 import {getAllPolicyValues, getConnectedIntegrationNamesForPolicies} from '@libs/SearchQueryUtils';
 
@@ -82,6 +89,7 @@ function ExportedToSelector({value = [], policyID, selectionListTextInputStyle, 
                     const icon = isIntuitEnterpriseSuite ? expensifyIcons.IntuitSquare : getIntegrationIcon(connectionName, expensifyIcons);
                     return {
                         text: searchValue,
+                        accessibilityLabel: `${CONST.SEARCH.SEARCH_USER_FRIENDLY_KEYS.EXPORTED_TO}:${searchValue}`,
                         value: searchValue,
                         leftElement: icon ? (
                             <View style={[styles.mr3, styles.alignItemsCenter, styles.justifyContentCenter]}>
@@ -121,6 +129,7 @@ function ExportedToSelector({value = [], policyID, selectionListTextInputStyle, 
             usedPickerValueKeys.add(filterValue);
             standardAndIntegrationCustomTemplatePickerItems.push({
                 text: displayName,
+                accessibilityLabel: `${CONST.SEARCH.SEARCH_USER_FRIENDLY_KEYS.EXPORTED_TO_TEMPLATE}:${displayName}`,
                 value: filterValue,
                 leftElement: tableIconForExportOption(isStandardTemplate ? expensifyIcons.Table : expensifyIcons.TablePencil),
             });
@@ -131,8 +140,13 @@ function ExportedToSelector({value = [], policyID, selectionListTextInputStyle, 
             if (usedPickerValueKeys.has(selectedValue)) {
                 continue;
             }
+            const displayName = getExportedToDisplayName(selectedValue);
+            const filterKey = selectedValue.startsWith(EXPORT_TEMPLATE_SEARCH_PREFIX)
+                ? CONST.SEARCH.SEARCH_USER_FRIENDLY_KEYS.EXPORTED_TO_TEMPLATE
+                : CONST.SEARCH.SEARCH_USER_FRIENDLY_KEYS.EXPORTED_TO;
             standardAndIntegrationCustomTemplatePickerItems.push({
-                text: getExportedToDisplayName(selectedValue),
+                text: displayName,
+                accessibilityLabel: `${filterKey}:${displayName}`,
                 value: selectedValue,
                 leftElement: tableIconForExportOption(expensifyIcons.TablePencil),
             });

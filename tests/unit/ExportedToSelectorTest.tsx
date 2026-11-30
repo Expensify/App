@@ -12,7 +12,13 @@ import React from 'react';
 const mockOnChange = jest.fn();
 const mockMultiSelect = jest.fn<
     ReactNode,
-    [{items: Array<{text: string; value: string; leftElement?: ReactNode}>; value: Array<{text: string; value: string}>; onChange: (items: Array<{text: string; value: string}>) => void}]
+    [
+        {
+            items: Array<{text: string; value: string; leftElement?: ReactNode; accessibilityLabel?: string}>;
+            value: Array<{text: string; value: string}>;
+            onChange: (items: Array<{text: string; value: string}>) => void;
+        },
+    ]
 >(() => null);
 
 const mockPolicies = {
@@ -48,6 +54,7 @@ describe('ExportedToSelector', () => {
             {text: 'NetSuite', value: 'template:NetSuite'},
         ]);
         expect(props?.items.every(({leftElement}) => leftElement !== undefined)).toBe(true);
+        expect(props?.items.map(({accessibilityLabel}) => accessibilityLabel)).toEqual(['exported-to:NetSuite', 'exported-to-template:NetSuite']);
         expect(props?.value.map(({value}) => value)).toEqual(['template:NetSuite']);
         props?.onChange(props.items);
         expect(mockOnChange).toHaveBeenCalledWith(['NetSuite', 'template:NetSuite']);
