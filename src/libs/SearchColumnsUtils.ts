@@ -1,4 +1,4 @@
-/** Which Search table columns users can pick and which they can't remove. Reads only CONST, so the query utils can use it without importing the UI utils. */
+/** Which Search table columns users can pick, which they can't remove, and which an export leaves out. Reads only CONST, so the query utils can use it without importing the UI utils. */
 import type {SearchColumnType, SearchCustomColumnIds, SearchGroupBy, SearchSortBy} from '@components/Search/types';
 
 import CONST from '@src/CONST';
@@ -80,6 +80,12 @@ function getRequiredSearchColumns(shouldRequireViolationsColumn: boolean): Set<S
     return requiredColumns;
 }
 
+const NON_EXPORTABLE_COLUMNS = new Set<SearchColumnType>([CONST.SEARCH.TABLE_COLUMNS.AVATAR, CONST.SEARCH.TABLE_COLUMNS.ACTION]);
+
+function getExportableColumns(columns: SearchColumnType[]): SearchColumnType[] {
+    return columns.filter((column) => !NON_EXPORTABLE_COLUMNS.has(column));
+}
+
 function getSortByForColumn(column: SearchColumnType): SearchSortBy {
     // The trip columns sort by the trip search's own sort keys
     if (column === CONST.SEARCH.TABLE_COLUMNS.START_DATE) {
@@ -100,4 +106,4 @@ function getSortByForColumn(column: SearchColumnType): SearchSortBy {
     return column;
 }
 
-export {groupByRequiredColumns, getCustomColumns, getRequiredSearchColumns, getSortByForColumn};
+export {groupByRequiredColumns, getCustomColumns, getExportableColumns, getRequiredSearchColumns, getSortByForColumn};
