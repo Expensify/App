@@ -12458,6 +12458,7 @@ ${reportName}`,
             completeHrSetup: '完成人力资源设置',
             theresAProblemWithAnHRConnection: 'HR 连接出现问题',
             theresAProblemWithYourAgent: '您的代理存在问题',
+            theresAProblemWithAGmailConnection: 'Gmail 连接出现问题',
         },
     },
     emptySearchView: {
@@ -12969,6 +12970,24 @@ ${reportName}`,
         toMarkAsDone: '标记为已完成',
         receivedPayment: '已收款',
         markedAsManuallyExported: (label: string) => `已将此报表标记为已手动导出到 ${label}`,
+    },
+    connectionsPage: {
+        title: '连接',
+        gmail: {
+            title: 'Gmail',
+            description: '直接从收件箱中提取电子邮件收据。',
+            active: '启用',
+            inactive: '未激活',
+            notSyncedYet: '从未同步',
+            notSynced: '未同步',
+            removeConnection: '移除连接',
+            removeConnectionTitle: '移除 Gmail 连接',
+            removeConnectionPrompt: (email: string) => `您确定要停止导入 ${email} 的收据吗？此操作无法撤销。`,
+            error: {
+                [CONST.OAUTH_CONNECTIONS.ERROR.INVALID_GRANT]: '由于凭证不正确，无法连接到 Gmail。',
+                [CONST.OAUTH_CONNECTIONS.ERROR.ADMIN_RESTRICTED]: '您的 Google Workspace 管理员需要批准 Expensify。',
+            },
+        },
     },
 };
 export default translations;
