@@ -608,6 +608,7 @@ function validateReportDraftProperty(key: keyof Report | keyof ReportNameValuePa
             return validateObject<ObjectElement<Report, 'wiseQuoteRequest'>>(value, {
                 full: 'boolean',
                 amount: 'number',
+                bankAccountID: 'number',
                 isFXCostPaidByCompany: 'boolean',
             });
         case 'nextStep':
@@ -1279,6 +1280,7 @@ function validateTransactionDraftProperty(key: keyof Transaction, value: string)
                     withdrawalID: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     isAmountSet: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     isCreatedSet: CONST.RED_BRICK_ROAD_PENDING_ACTION,
+                    hasUserEdits: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     selectedRouteKey: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     rejectFailedFromReportID: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     isReusedRoute: CONST.RED_BRICK_ROAD_PENDING_ACTION,
@@ -1460,6 +1462,7 @@ function validateTransactionDraftProperty(key: keyof Transaction, value: string)
         case 'isAmountSet':
         case 'isMerchantSet':
         case 'isCreatedSet':
+        case 'hasUserEdits':
             return validateBoolean(value);
     }
 }

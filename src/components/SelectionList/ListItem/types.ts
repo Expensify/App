@@ -256,7 +256,8 @@ type SingleSelectListItemProps<TItem extends ListItem> = ListItemProps<TItem> & 
 };
 
 type BareUserListItemProps<TItem extends ListItem> = ListItemProps<TItem> &
-    ForwardedFSClassProps & {
+    ForwardedFSClassProps &
+    Pick<ListItemPressableProps<TItem>, 'shouldUseOptionRole'> & {
         /** Style of the row content wrapper, merged before `item.itemStyle` */
         wrapperStyle?: StyleProp<ViewStyle>;
         pressableStyle?: StyleProp<ViewStyle>;
