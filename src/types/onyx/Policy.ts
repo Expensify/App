@@ -3634,73 +3634,11 @@ type OdooSubsidiary = {
 };
 
 /**
- * General ledger account retrieved from Odoo's chart of accounts.
- */
-type OdooAccount = {
-    id: string;
-
-    code?: string;
-
-    name: string;
-
-    /** Odoo account type, such as expense or asset_current. */
-    accountType: string;
-
-    isActive: boolean;
-};
-
-/**
- * Analytic account retrieved from Odoo, for tracking costs by project, department or similar.
- */
-type OdooAnalyticAccount = {
-    id: string;
-
-    name: string;
-
-    isActive: boolean;
-};
-
-/**
- * Analytic plan retrieved from Odoo. A plan groups analytic accounts, and can import into Expensify as a tag list.
- */
-type OdooAnalyticPlan = {
-    id: string;
-
-    /** Name of the analytic plan, such as Department or Project. */
-    name: string;
-
-    accounts: OdooAnalyticAccount[];
-};
-
-/**
- * Tax retrieved from Odoo.
- */
-type OdooTax = {
-    id: string;
-
-    name: string;
-
-    /** Tax rate as a percentage. */
-    rate: number;
-
-    isActive: boolean;
-};
-
-/**
  * Connection data retrieved from Odoo.
  */
 type OdooConnectionData = {
     /** Companies in the connected Odoo database. */
     subsidiaries?: OdooSubsidiary[];
-
-    /** Chart of accounts of the selected company. */
-    accounts?: OdooAccount[];
-
-    /** Analytic plans, with their analytic accounts. */
-    analyticPlans?: OdooAnalyticPlan[];
-
-    /** Taxes of the selected company. */
-    taxes?: OdooTax[];
 };
 
 /**
