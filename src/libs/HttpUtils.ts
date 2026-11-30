@@ -111,6 +111,7 @@ function processHTTPRequest<TKey extends OnyxKey>(
 
     return attemptRequest<TKey>(url, {method, body, abortSignal, command, prefetchKey, prefetchHeaders})
         .then(({response, isPrefetchedResponse}) => {
+            // Checked here rather than in processJSONResponse because retrying needs the request's url and body
             if (response.jsonCode === CONST.JSON_CODE.UPDATE_REQUIRED) {
                 // A prefetched response can come from a body saved by the previous build, so it carries that build's appversion.
                 // https://github.com/Expensify/App/pull/103842 leaves appversion out of saved bodies, but bodies saved by older builds still have it.
