@@ -24,14 +24,13 @@ import {
     getReportOrDraftReport,
     isExpenseReport,
     isInvoiceReport,
-    isNewDotInvoice,
     isOpenExpenseReport,
     isOpenInvoiceReport,
     isProcessingReport,
     isReportApproved,
     isSettled,
 } from './ReportUtils';
-import {hasNonReimbursableTransactions} from './TransactionUtils';
+import {hasNonReimbursableTransactions} from './TransactionUtils/fields';
 
 /**
  * Generates a report title using the names of participants, excluding the current user.
@@ -223,7 +222,12 @@ function getInvoiceReportName(
     policy?: OnyxEntry<Policy>,
     invoiceReceiverPolicy?: OnyxEntry<Policy>,
 ): string {
-    const moneyRequestReportName = getMoneyRequestReportName({
+    // Auth names every new invoice, so the payer and amount name is only for an invoice whose stored name is empty.
+    if (report?.reportName) {
+        return report.reportName;
+    }
+
+    return getMoneyRequestReportName({
         report,
         policy,
         invoiceReceiverPolicy,
@@ -233,8 +237,6 @@ function getInvoiceReportName(
         formatPhoneNumber,
         convertToDisplayString,
     });
-    const oldDotInvoiceName = report?.reportName ?? moneyRequestReportName;
-    return isNewDotInvoice(report?.chatReportID) ? moneyRequestReportName : oldDotInvoiceName;
 }
 
 /**
