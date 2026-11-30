@@ -27,6 +27,7 @@ import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 const customUnitID = 'custom-unit';
 const rateID = 'destination-one';
 const unchangedRateID = 'destination-two';
+const unchangedSubRateID = 'breakfast-two';
 const currentRate: Rate = {
     customUnitRateID: rateID,
     name: 'Destination One',
@@ -50,7 +51,7 @@ const customUnit: CustomUnit = {
             currency: 'USD',
             enabled: true,
             rate: 0,
-            subRates: [{id: 'breakfast-two', name: 'Breakfast', rate: 2000}],
+            subRates: [{id: unchangedSubRateID, name: 'Breakfast', rate: 2000}],
         },
     },
 };
@@ -66,6 +67,10 @@ function getSelectedSubRates(unit: CustomUnit) {
             subRateID: subRate.id,
         })),
     );
+}
+
+function getRatesWithClearedErrors(unit: CustomUnit) {
+    return Object.fromEntries(Object.entries(unit.rates).map(([id, rate]) => [id, {...rate, errorFields: {}}]));
 }
 
 OnyxUpdateManager();
@@ -266,9 +271,9 @@ describe('actions/Policy/PerDiem', () => {
                                         [rateID]: {
                                             subRates: [{...currentRate.subRates?.[0], pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}, currentRate.subRates?.[1]],
                                             errors: null,
-                                            errorFields: null,
+                                            errorFields: {breakfast: null},
                                         },
-                                        [unchangedRateID]: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE, errors: null, errorFields: null},
+                                        [unchangedRateID]: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE, errors: null, errorFields: {[unchangedSubRateID]: null}},
                                     },
                                     errorFields: {deleteRates: null},
                                 },
@@ -323,8 +328,8 @@ describe('actions/Policy/PerDiem', () => {
                             customUnits: {
                                 [customUnitID]: {
                                     rates: {
-                                        [rateID]: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE, errors: null, errorFields: null},
-                                        [unchangedRateID]: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE, errors: null, errorFields: null},
+                                        [rateID]: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE, errors: null, errorFields: {breakfast: null, lunch: null}},
+                                        [unchangedRateID]: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE, errors: null, errorFields: {[unchangedSubRateID]: null}},
                                     },
                                     errorFields: {deleteRates: null},
                                 },
@@ -370,7 +375,7 @@ describe('actions/Policy/PerDiem', () => {
                         value: {
                             customUnits: {
                                 [customUnitID]: {
-                                    rates: {[rateID]: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE, errors: null, errorFields: null}},
+                                    rates: {[rateID]: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE, errors: null, errorFields: {breakfast: null, lunch: null}}},
                                     errorFields: {deleteRates: null},
                                 },
                             },
@@ -406,15 +411,15 @@ describe('actions/Policy/PerDiem', () => {
         expect(Object.keys(restoredRates ?? {})).toEqual(Object.keys(customUnit.rates));
         expect(restoredRates?.[rateID]?.subRates).toEqual(currentRate.subRates);
         expect(restoredRates?.[rateID]?.pendingAction).toBeFalsy();
-        expect(restoredRates?.[unchangedRateID]).toEqual(customUnit.rates[unchangedRateID]);
-        expect(restoredRates).toEqual(customUnit.rates);
+        expect(restoredRates?.[unchangedRateID]).toEqual(getRatesWithClearedErrors(customUnit)[unchangedRateID]);
+        expect(restoredRates).toEqual(getRatesWithClearedErrors(customUnit));
         expect(Object.values(policy?.customUnits?.[customUnitID]?.errorFields?.deleteRates ?? {})).toEqual(['workspace.perDiem.deleteRatesError']);
 
         clearPolicyPerDiemRatesErrorFields('policy', customUnitID, {deleteRates: null});
         await waitForBatchedUpdates();
         policy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}policy`);
         expect(policy?.customUnits?.[customUnitID]?.errorFields?.deleteRates).toBeFalsy();
-        expect(policy?.customUnits?.[customUnitID]?.rates).toEqual(customUnit.rates);
+        expect(policy?.customUnits?.[customUnitID]?.rates).toEqual(getRatesWithClearedErrors(customUnit));
     });
 
     it('restores a mixed bulk selection without replacing unrelated errors', async () => {
@@ -441,14 +446,72 @@ describe('actions/Policy/PerDiem', () => {
 
         // Then every affected rate returns without deletion row errors, and dismissal preserves the other error.
         policy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}policy`);
-        expect(policy?.customUnits?.[customUnitID]?.rates).toEqual(customUnit.rates);
+        expect(policy?.customUnits?.[customUnitID]?.rates).toEqual(getRatesWithClearedErrors(customUnit));
         expect(Object.keys(policy?.customUnits?.[customUnitID]?.errorFields?.deleteRates ?? {})).toHaveLength(1);
         clearPolicyPerDiemRatesErrorFields('policy', customUnitID, {deleteRates: null});
         await waitForBatchedUpdates();
         policy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}policy`);
         expect(policy?.customUnits?.[customUnitID]?.errorFields?.deleteRates).toBeFalsy();
         expect(policy?.customUnits?.[customUnitID]?.errorFields?.defaultCategory).toEqual(unrelatedError);
-        expect(policy?.customUnits?.[customUnitID]?.rates).toEqual(customUnit.rates);
+        expect(policy?.customUnits?.[customUnitID]?.rates).toEqual(getRatesWithClearedErrors(customUnit));
+    });
+
+    it.each([false, true])('does not restore selected row errors after a failed bulk retry (deleteAll=%s)', async (deleteAll) => {
+        // Given a failed single-row deletion, plus errors on rows outside a partial bulk selection.
+        const otherRateID = 'destination-three';
+        const otherRate: Rate = {...customUnit.rates[unchangedRateID], customUnitRateID: otherRateID, name: 'Destination Three'};
+        const unit: CustomUnit = {...customUnit, rates: {...customUnit.rates, [otherRateID]: otherRate}};
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}policy`, {customUnits: {[customUnitID]: unit}});
+        mockFetch.fail();
+        deleteWorkspacePerDiemRates(
+            'policy',
+            unit,
+            getSelectedSubRates(unit).filter((subRate) => subRate.rateID === rateID && subRate.subRateID === 'breakfast'),
+        );
+        await waitForBatchedUpdates();
+        const unrelatedError = {existingError: 'Existing row error'};
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}policy`, {
+            customUnits: {
+                [customUnitID]: {
+                    rates: {[rateID]: {errorFields: {lunch: unrelatedError}}, [otherRateID]: {errorFields: {[unchangedSubRateID]: unrelatedError}}},
+                    errorFields: {defaultCategory: unrelatedError},
+                },
+            },
+        });
+        let policy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}policy`);
+        const failedUnit = policy?.customUnits?.[customUnitID];
+        expect(failedUnit?.rates?.[rateID]?.errorFields?.breakfast).toBeTruthy();
+        const selectedRows = getSelectedSubRates(unit).filter((subRate) => deleteAll || (subRate.rateID !== otherRateID && subRate.subRateID !== 'lunch'));
+
+        // When the row is retried in a bulk request, both the optimistic state and rollback should supersede its old error.
+        mockFetch.pause();
+        deleteWorkspacePerDiemRates('policy', failedUnit, selectedRows);
+        await waitForBatchedUpdates();
+        const optimisticPolicy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}policy`);
+        await mockFetch.resume();
+        await waitForBatchedUpdates();
+        policy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}policy`);
+        expect(Object.values(policy?.customUnits?.[customUnitID]?.errorFields?.deleteRates ?? {})).toEqual(['workspace.perDiem.deleteRatesError']);
+        clearPolicyPerDiemRatesErrorFields('policy', customUnitID, {deleteRates: null});
+        await waitForBatchedUpdates();
+        const dismissedPolicy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}policy`);
+
+        // Then selected errors stay cleared even after dismissal, without discarding unrelated row or settings errors.
+        for (const snapshot of [optimisticPolicy, policy, dismissedPolicy]) {
+            const snapshotUnit = snapshot?.customUnits?.[customUnitID];
+            for (const row of selectedRows) {
+                expect(snapshotUnit?.rates?.[row.rateID]?.errorFields?.[row.subRateID]).toBeFalsy();
+            }
+            expect(snapshotUnit?.errorFields?.defaultCategory).toEqual(unrelatedError);
+            if (!deleteAll) {
+                expect(snapshotUnit?.rates?.[rateID]?.errorFields?.lunch).toEqual(unrelatedError);
+                expect(snapshotUnit?.rates?.[otherRateID]?.errorFields?.['breakfast-two']).toEqual(unrelatedError);
+            }
+        }
+        expect(dismissedPolicy?.customUnits?.[customUnitID]?.errorFields?.deleteRates).toBeFalsy();
+        for (const rate of Object.values(unit.rates)) {
+            expect(dismissedPolicy?.customUnits?.[customUnitID]?.rates?.[rate.customUnitRateID]?.subRates).toEqual(rate.subRates);
+        }
     });
 
     it.each([true, false])('clears the previous bulk error when retrying with success=%s', async (shouldSucceed) => {
@@ -477,7 +540,7 @@ describe('actions/Policy/PerDiem', () => {
         // Then success leaves no error, while another failure shows only one new error and restores the rates.
         policy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}policy`);
         expect(Object.keys(policy?.customUnits?.[customUnitID]?.errorFields?.deleteRates ?? {})).toHaveLength(shouldSucceed ? 0 : 1);
-        expect(policy?.customUnits?.[customUnitID]?.rates).toEqual(shouldSucceed ? [] : customUnit.rates);
+        expect(policy?.customUnits?.[customUnitID]?.rates).toEqual(shouldSucceed ? [] : getRatesWithClearedErrors(customUnit));
     });
 
     describe.each(['delete', 'edit'] as const)('single-row %s after a bulk failure', (operation) => {
@@ -522,7 +585,7 @@ describe('actions/Policy/PerDiem', () => {
             const rate = unit?.rates?.[rateID];
             expect(unit?.errorFields?.deleteRates).toBeFalsy();
             expect(unit?.errorFields?.defaultCategory).toEqual(unrelatedError);
-            expect(unit?.rates?.[unchangedRateID]).toEqual(customUnit.rates[unchangedRateID]);
+            expect(unit?.rates?.[unchangedRateID]).toEqual(getRatesWithClearedErrors(customUnit)[unchangedRateID]);
             expect(rate?.subRates).toEqual(
                 operation === 'delete' && shouldSucceed
                     ? [{id: 'lunch', name: 'Lunch', rate: 1904}]
@@ -575,7 +638,7 @@ describe('actions/Policy/PerDiem', () => {
         // Then both destinations are restored without row errors, with exactly one bulk message.
         const policy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}policy`);
         const restoredUnit = policy?.customUnits?.[customUnitID];
-        expect(restoredUnit?.rates).toEqual(unit.rates);
+        expect(restoredUnit?.rates).toEqual(getRatesWithClearedErrors(unit));
         expect(Object.values(restoredUnit?.errorFields?.deleteRates ?? {})).toEqual(['workspace.perDiem.deleteRatesError']);
     });
 

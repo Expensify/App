@@ -266,22 +266,21 @@ function prepareCustomUnitRateUpdates(customUnit: CustomUnit, subRatesToBeDelete
             continue;
         }
 
+        const clearedRowErrors = Object.fromEntries(affectedSubRateIDs.map((subRateID) => [subRateID, null]));
+        // Replaying snapshot errors would revive old feedback or overwrite errors from earlier queued requests.
+        const {errors, errorFields, ...rateWithoutErrors} = currentRate;
         failureRates[rateID] = {
-            ...currentRate,
+            ...rateWithoutErrors,
             // Earlier queued deletions must not be restored when this request finishes.
             subRates: currentSubRates.filter((subRate) => subRate.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE),
             pendingAction: null,
-            ...(error
-                ? {
-                      errors: null,
-                      errorFields: Object.fromEntries(affectedSubRateIDs.map((subRateID) => [subRateID, error])),
-                  }
-                : {}),
+            ...(error ? {errors: null} : {}),
+            errorFields: error ? Object.fromEntries(affectedSubRateIDs.map((subRateID) => [subRateID, error])) : clearedRowErrors,
         };
         const remainingSubRates = currentSubRates.filter((subRate) => !selectedSubRateIDs.has(subRate.id) && subRate.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
         if (!remainingSubRates.length) {
             customUnitRateIDs.push(rateID);
-            optimisticRates[rateID] = {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE, errors: null, errorFields: null};
+            optimisticRates[rateID] = {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE, errors: null, errorFields: error ? null : clearedRowErrors};
             successRates[rateID] = null;
         } else {
             const updatedRate = lodashDeepClone(currentRate);
@@ -290,7 +289,7 @@ function prepareCustomUnitRateUpdates(customUnit: CustomUnit, subRatesToBeDelete
             optimisticRates[rateID] = {
                 subRates: currentSubRates.map((subRate) => (selectedSubRateIDs.has(subRate.id) ? {...subRate, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE} : subRate)),
                 errors: null,
-                errorFields: null,
+                errorFields: error ? null : clearedRowErrors,
             };
             successRates[rateID] = {subRates: updatedRate.subRates};
         }
@@ -339,8 +338,14 @@ function deleteWorkspacePerDiemRates(policyID: string, customUnit: CustomUnit | 
     // Auth clears every destination when deleteAllRates is set, so filtered selections must use targeted mutations instead.
     if (isEverySubRateSelected(customUnit, subRatesToBeDeleted)) {
         parameters = {policyID, customUnitID: customUnit.customUnitID, deleteAllRates: true};
+        // Earlier queued deletions own their errors; only clear feedback for rows selected in this request.
+        const getClearedSelectedRowErrors = (rateID: string, rate: Rate) =>
+            Object.fromEntries((rate.subRates ?? []).filter((subRate) => selectedSubRateKeys.has(getPerDiemRowKey(rateID, subRate.id))).map((subRate) => [subRate.id, null]));
         optimisticRates = Object.fromEntries(
-            Object.keys(customUnit.rates).map((rateID) => [rateID, {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE, errors: null, errorFields: null}]),
+            Object.entries(customUnit.rates).map(([rateID, rate]) => [
+                rateID,
+                {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE, errors: null, errorFields: isBulkDeletion ? getClearedSelectedRowErrors(rateID, rate) : null},
+            ]),
         );
         // Match the server's empty array while keeping the dictionary type used for populated rates.
         // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Empty API dictionaries use arrays, but no rate entries are read from this value.
@@ -352,9 +357,14 @@ function deleteWorkspacePerDiemRates(policyID: string, customUnit: CustomUnit | 
         failureRates = Object.fromEntries(
             Object.entries(customUnit.rates)
                 .filter(([, rate]) => rate.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE)
-                .map(([rateID, rate]) => [
+                .map(([rateID, {errors, errorFields, ...rate}]) => [
                     rateID,
-                    {...rate, subRates: rate.subRates?.filter((subRate) => subRate.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE), pendingAction: null},
+                    {
+                        ...rate,
+                        subRates: rate.subRates?.filter((subRate) => subRate.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE),
+                        pendingAction: null,
+                        ...(isBulkDeletion ? {errorFields: getClearedSelectedRowErrors(rateID, rate)} : {}),
+                    },
                 ]),
         );
         if (!isBulkDeletion && firstSelectedSubRate && firstSelectedRate) {
@@ -447,6 +457,7 @@ function updateWorkspacePerDiemRate(policyID: string, customUnitID: string, curr
                 value: {
                     customUnits: {
                         [customUnitID]: {
+                            // Starting an edit clears stale feedback from a previous failed bulk deletion.
                             errorFields: {deleteRates: null},
                             rates: {
                                 [rateID]: {
