@@ -159,6 +159,8 @@ const KEYS_TO_PRESERVE: OnyxKey[] = [
     // the next sign-in would re-show the prompt the user already answered - every time, forever.
     // The record carries the accountID it belongs to, so a different user signing in here ignores it.
     ONYXKEYS.APP_REVIEW_LAST_PROMPT,
+    // Clear cache and restart doesn't end the session, so a new user must not see the trial reminder after it
+    ONYXKEYS.RAM_ONLY_TRIAL_REMINDER_FIRST_SESSION_ACCOUNT_IDS,
     // Preserve IS_USING_IMPORTED_STATE so that when the app restarts (especially in HybridApp mode),
     // we know if we're in imported state mode and should skip API calls that would cause infinite loading
     ONYXKEYS.IS_USING_IMPORTED_STATE,
@@ -699,6 +701,13 @@ function showSupportalPermissionDenied(payload: OnyxTypes.SupportalPermissionDen
 }
 
 /**
+ * Opens the global reimbursements onboarding for the given bank account, the same way a rejected pay attempt does.
+ */
+function showEnableGlobalReimbursementsModal(modalData: OnyxTypes.EnableGlobalReimbursementsModal) {
+    Onyx.set(ONYXKEYS.RAM_ONLY_ENABLE_GLOBAL_REIMBURSEMENTS_MODAL, modalData);
+}
+
+/**
  * Clears the enable global reimbursements modal signal for the current session.
  */
 function clearEnableGlobalReimbursementsModal() {
@@ -723,6 +732,7 @@ export {
     clearOnyxAndResetApp,
     clearSupportalPermissionDenied,
     showSupportalPermissionDenied,
+    showEnableGlobalReimbursementsModal,
     clearEnableGlobalReimbursementsModal,
     setPreservedUserSession,
     getNonOptimisticPolicyIDs,
