@@ -1548,6 +1548,11 @@ describe('actions/User', () => {
             finishCurrentRequest();
             await waitForBatchedUpdates();
         });
+
+        afterEach(() => {
+            AgentZeroOptimisticStore.clear('1001', CONST.ACCOUNT_ID.CONCIERGE);
+            AgentZeroOptimisticStore.clear('3001', CONST.ACCOUNT_ID.CONCIERGE);
+        });
     });
 
     describe('subscribeToUserEvents RECONNECT_APP', () => {

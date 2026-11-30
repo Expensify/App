@@ -8,7 +8,7 @@
  *
  * Messages sent to Concierge are tracked one by one, so each clears only when its own reply
  * lands or the server says Concierge is done with it. Other kickoffs are only counted and
- * clear on the agent's next reply. Everything also clears on the safety timeout or reconnect.
+ * clear on the agent's next reply. Everything also clears on the safety timeout.
  * Not persisted to Onyx.
  */
 import type {ConciergeProcessingStatus} from '@src/types/onyx/Response';
@@ -133,28 +133,42 @@ function clear(reportID: string, agentAccountID: number) {
     notifyListeners(reportID, agentAccountID);
 }
 
-/** Removes the message from whichever entry holds it and returns that entry and message, if found. */
-function removeTurn(questionReportActionID: string): {entry: OptimisticEntry; turn: PendingTurn} | undefined {
+/** Removes a single turn from an entry, deleting the entry once no kickoffs or turns remain. */
+function deleteTurnFromEntry(key: string, entry: OptimisticEntry, turnToRemove: PendingTurn) {
+    const remainingTurns = entry.turns.filter((pendingTurn) => pendingTurn !== turnToRemove);
+    if (entry.count === 0 && remainingTurns.length === 0) {
+        store.delete(key);
+    } else {
+        store.set(key, {...entry, turns: remainingTurns});
+    }
+    notifyListeners(entry.reportID, entry.agentAccountID);
+}
+
+/** Stops waiting for a message after its reply landed or the server finished with it. Other messages keep waiting. */
+function completeTurn(questionReportActionID: string) {
     for (const [key, entry] of store) {
         const turn = entry.turns.find((pendingTurn) => pendingTurn.questionReportActionID === questionReportActionID);
         if (!turn) {
             continue;
         }
-        const turns = entry.turns.filter((pendingTurn) => pendingTurn !== turn);
-        if (entry.count === 0 && turns.length === 0) {
-            store.delete(key);
-        } else {
-            store.set(key, {...entry, turns});
-        }
-        notifyListeners(entry.reportID, entry.agentAccountID);
-        return {entry, turn};
+        deleteTurnFromEntry(key, entry, turn);
+        return;
     }
-    return undefined;
 }
 
-/** Stops waiting for a message after its reply landed or the server finished with it. Other messages keep waiting. */
-function completeTurn(questionReportActionID: string) {
-    removeTurn(questionReportActionID);
+/**
+ * Resets the safety window for a queued message when it is actually sent, so a message
+ * queued offline past MAX_AGE_MS becomes fresh again once the network returns.
+ */
+function restartTurnWindow(questionReportActionID: string) {
+    for (const [key, entry] of store) {
+        if (!entry.turns.some((turn) => turn.questionReportActionID === questionReportActionID)) {
+            continue;
+        }
+        store.set(key, {...entry, startedAt: Date.now()});
+        notifyListeners(entry.reportID, entry.agentAccountID);
+        return;
+    }
 }
 
 /**
@@ -164,26 +178,38 @@ function completeTurn(questionReportActionID: string) {
  */
 function moveTurn(questionReportActionID: string, destinationReportID: string) {
     // The server can repeat its decision, so a message already on the destination stays where it is.
-    const source = [...store.values()].find((entry) => entry.reportID !== destinationReportID && entry.turns.some((turn) => turn.questionReportActionID === questionReportActionID));
-    if (!source) {
+    let sourceKey: string | undefined;
+    let sourceEntry: OptimisticEntry | undefined;
+    let movedTurn: PendingTurn | undefined;
+    for (const [key, entry] of store) {
+        if (entry.reportID === destinationReportID || !isFresh(entry)) {
+            continue;
+        }
+        const turn = entry.turns.find((pendingTurn) => pendingTurn.questionReportActionID === questionReportActionID);
+        if (turn) {
+            sourceKey = key;
+            sourceEntry = entry;
+            movedTurn = turn;
+            break;
+        }
+    }
+    if (!sourceKey || !sourceEntry || !movedTurn) {
         return;
     }
-    const removed = removeTurn(questionReportActionID);
-    if (!removed) {
-        return;
-    }
-    const key = getAgentStoreKey(destinationReportID, source.agentAccountID);
-    const destination = getEntry(destinationReportID, source.agentAccountID);
+    deleteTurnFromEntry(sourceKey, sourceEntry, movedTurn);
+
+    const key = getAgentStoreKey(destinationReportID, sourceEntry.agentAccountID);
+    const destination = getEntry(destinationReportID, sourceEntry.agentAccountID);
     store.set(key, {
         reportID: destinationReportID,
-        agentAccountID: source.agentAccountID,
+        agentAccountID: sourceEntry.agentAccountID,
         count: destination?.count ?? 0,
-        startedAt: Math.max(destination?.startedAt ?? 0, source.startedAt),
-        baselineActionID: destination ? destination.baselineActionID : source.baselineActionID,
+        startedAt: Math.max(destination?.startedAt ?? 0, sourceEntry.startedAt),
+        baselineActionID: destination ? destination.baselineActionID : sourceEntry.baselineActionID,
         // Two tabs can predict different destinations for one message, so the destination keeps one entry per message.
-        turns: [...(destination?.turns ?? []).filter((turn) => turn.questionReportActionID !== questionReportActionID), removed.turn],
+        turns: [...(destination?.turns ?? []).filter((turn) => turn.questionReportActionID !== questionReportActionID), movedTurn],
     });
-    notifyListeners(destinationReportID, source.agentAccountID);
+    notifyListeners(destinationReportID, sourceEntry.agentAccountID);
 }
 
 /**
@@ -223,6 +249,7 @@ export default {
     addTurn,
     clear,
     completeTurn,
+    restartTurnWindow,
     reconcile,
     subscribe,
     subscribeToEntry,

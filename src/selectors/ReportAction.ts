@@ -114,8 +114,8 @@ function getReimbursedExpectedDateSelector(reportActions: OnyxEntry<ReportAction
  * tiebreaker. reportActionID alone is unreliable because optimistic actions use random IDs, so
  * a purely numeric comparison can rank them ahead of real server actions.
  */
-function getNewestReportActionSelector(reportActions: OnyxEntry<ReportActions>): NewestReportAction | undefined {
-    const actions = Object.values(reportActions ?? {}).filter(Boolean);
+function getNewestReportActionSelector(reportActions: OnyxEntry<ReportActions>, actionName?: ReportAction['actionName']): NewestReportAction | undefined {
+    const actions = Object.values(reportActions ?? {}).filter((action) => !!action && (!actionName || action.actionName === actionName));
     if (actions.length === 0) {
         return undefined;
     }
@@ -133,6 +133,10 @@ function getNewestReportActionSelector(reportActions: OnyxEntry<ReportActions>):
         actorAccountID: newest.actorAccountID,
         actionName: newest.actionName,
     };
+}
+
+function getNewestCommentActionSelector(reportActions: OnyxEntry<ReportActions>): NewestReportAction | undefined {
+    return getNewestReportActionSelector(reportActions, CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT);
 }
 
 /**
@@ -187,13 +191,17 @@ const transactionThreadReportIDSelector = (transactionID: string | undefined) =>
  * Returns the messages whose reply from the agent is saved under the ID the client reserved for it.
  * A reply that is still being sent does not count, because it can still fail.
  */
-const answeredTurnQuestionIDsSelector = (turns: PendingTurn[] | undefined, agentAccountID: number) => (reportActions: OnyxEntry<ReportActions>) =>
-    (turns ?? [])
+const answeredTurnQuestionIDsSelector = (turns: PendingTurn[] | undefined, agentAccountID: number | undefined) => (reportActions: OnyxEntry<ReportActions>) => {
+    if (agentAccountID === undefined || !turns?.length) {
+        return [];
+    }
+    return turns
         .filter((turn) => {
             const reply = reportActions?.[turn.responseReportActionID];
             return reply?.actorAccountID === agentAccountID && !reply.pendingAction;
         })
         .map((turn) => turn.questionReportActionID);
+};
 
 /**
  * Creates a selector returning the report actions `clearAllRelatedReportActionErrors` walks: the actions of every
@@ -297,6 +305,7 @@ export {
     getLatestFeedbackActionIDByAuthorSelector,
     getParentReportActionSelector,
     getLastClosedReportAction,
+    getNewestCommentActionSelector,
     getNewestReportActionSelector,
     getReimbursedExpectedDateSelector,
     getReportActionByIDSelector,

@@ -270,6 +270,44 @@ describe('AgentZeroStatusContext', () => {
             expect(result.current.candidateAgentIDs).toContain(CONST.ACCOUNT_ID.CONCIERGE);
         });
 
+        it('does not show thinking over a preloaded Concierge reply in a new thread', async () => {
+            // Given a thread with an already visible answer and a newer server-created action.
+            await seedServerDrivenReport({type: CONST.REPORT.TYPE.CHAT, parentReportID: '999', parentReportActionID: '789'});
+            const replyActionID = '100';
+            const createdActionID = '101';
+            AgentZeroOptimisticStore.increment(reportID, CONST.ACCOUNT_ID.CONCIERGE, null);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`, {
+                [replyActionID]: {
+                    reportActionID: replyActionID,
+                    actorAccountID: CONST.ACCOUNT_ID.CONCIERGE,
+                    actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+                    created: '2026-11-23 13:00:00.001',
+                },
+                [createdActionID]: {reportActionID: createdActionID, actorAccountID: currentUserAccountID, actionName: CONST.REPORT.ACTIONS.TYPE.CREATED, created: '2026-11-23 13:00:01.000'},
+            });
+
+            // When the server starts processing the already visible reply.
+            await setProcessingIndicator({[CONST.ACCOUNT_ID.CONCIERGE]: 'Concierge is thinking...'});
+            const {result} = renderHook(() => useAgentZeroStatus(), {wrapper});
+
+            // Then the reply counts as the latest comment so no thinking bubble appears.
+            await waitForBatchedUpdates();
+            expect(result.current.candidateAgentIDs).not.toContain(CONST.ACCOUNT_ID.CONCIERGE);
+            expect(AgentZeroOptimisticStore.getEntry(reportID, CONST.ACCOUNT_ID.CONCIERGE)).toBeUndefined();
+
+            // When the user adds a follow-up, then Concierge can show its indicator again.
+            const followupActionID = '102';
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`, {
+                [followupActionID]: {
+                    reportActionID: followupActionID,
+                    actorAccountID: currentUserAccountID,
+                    actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+                    created: '2026-11-23 13:01:00.000',
+                },
+            });
+            await waitFor(() => expect(result.current.candidateAgentIDs).toContain(CONST.ACCOUNT_ID.CONCIERGE));
+        });
+
         it('stays inert on an expense report while no agent is processing', async () => {
             // Given an expense report the server has not written an indicator for
             await seedServerDrivenReport({type: CONST.REPORT.TYPE.EXPENSE});
@@ -985,6 +1023,100 @@ describe('AgentZeroStatusContext', () => {
             expect(AgentZeroOptimisticStore.getEntry(reportID, CONST.ACCOUNT_ID.CONCIERGE)).toBeUndefined();
             expect(result.current.isProcessing).toBe(true);
             await waitFor(() => expect(result.current.statusLabel).toBe(escalationLabel));
+        });
+
+        it('keeps a pending turn in an existing Concierge thread when an older Concierge reply is newest', async () => {
+            // Given an existing Concierge thread whose latest action is a prior Concierge reply.
+            await seedServerDrivenReport({type: CONST.REPORT.TYPE.CHAT, parentReportID: '999', parentReportActionID: '789'});
+            const priorReplyID = 'prior-reply';
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`, {
+                [priorReplyID]: {
+                    reportActionID: priorReplyID,
+                    actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+                    actorAccountID: CONST.ACCOUNT_ID.CONCIERGE,
+                    created: '2026-11-17 10:00:00.000',
+                },
+            });
+            AgentZeroOptimisticStore.addTurn(reportID, CONST.ACCOUNT_ID.CONCIERGE, priorReplyID, {
+                questionReportActionID: 'followup-question',
+                responseReportActionID: 'followup-reply',
+            });
+
+            // When the thread mounts with that pending follow-up turn.
+            const {result} = renderHook(
+                () => ({
+                    ...useAgentZeroStatusIndicator(reportID, CONST.ACCOUNT_ID.CONCIERGE),
+                    ...useAgentZeroStatus(),
+                }),
+                {wrapper},
+            );
+            await waitForBatchedUpdates();
+
+            // Then the Concierge thread cleanup does not wipe the pending turn.
+            expect(AgentZeroOptimisticStore.getEntry(reportID, CONST.ACCOUNT_ID.CONCIERGE)?.turns.map((turn) => turn.questionReportActionID)).toEqual(['followup-question']);
+            expect(result.current.candidateAgentIDs).toContain(CONST.ACCOUNT_ID.CONCIERGE);
+            expect(result.current.isProcessing).toBe(true);
+        });
+
+        it('keeps the live server label and reasoning history on a brief reconnect while a turn is pending', async () => {
+            // Given Concierge is actively running with a live per-agent server label and reasoning history.
+            const liveLabel = 'Concierge is searching documentation...';
+            AgentZeroOptimisticStore.addTurn(reportID, CONST.ACCOUNT_ID.CONCIERGE, null, {questionReportActionID: 'live-question', responseReportActionID: 'live-reply'});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`, {
+                agentZeroProcessingRequestIndicator: {[CONST.ACCOUNT_ID.CONCIERGE]: liveLabel},
+            });
+            const {result} = renderHook(() => useAgentZeroStatusIndicator(reportID, CONST.ACCOUNT_ID.CONCIERGE), {wrapper});
+            await waitForBatchedUpdates();
+            act(() => {
+                simulateReasoning({reasoning: 'Checking docs', agentZeroRequestID: 'req-live', loopCount: 1});
+            });
+            await waitForBatchedUpdates();
+            expect(result.current.statusLabel).toBe(liveLabel);
+            expect(result.current.reasoningHistory).toHaveLength(1);
+
+            // When the connection drops briefly and reconnects.
+            act(() => {
+                setForceOffline(true);
+            });
+            await waitForBatchedUpdates();
+            act(() => {
+                setForceOffline(false);
+            });
+            await waitForBatchedUpdates();
+
+            // Then the live server label and reasoning history are preserved instead of falling back to generic thinking.
+            expect(mockClearAgentZeroProcessingIndicator).not.toHaveBeenCalled();
+            expect(result.current.isProcessing).toBe(true);
+            expect(result.current.statusLabel).toBe(liveLabel);
+            expect(result.current.reasoningHistory).toHaveLength(1);
+        });
+
+        it('rearms the safety timer when an offline turn window is restarted at send time', () => {
+            // Given a turn created 100s ago while offline, leaving only 20s on the initial safety window.
+            jest.useFakeTimers();
+            act(() => {
+                setForceOffline(true);
+            });
+            AgentZeroOptimisticStore.addTurn(reportID, CONST.ACCOUNT_ID.CONCIERGE, null, {questionReportActionID: 'offline-question', responseReportActionID: 'offline-reply'});
+            const {result} = renderHook(() => useAgentZeroStatusIndicator(reportID, CONST.ACCOUNT_ID.CONCIERGE), {wrapper});
+
+            act(() => {
+                jest.advanceTimersByTime(100000);
+                setForceOffline(false);
+                AgentZeroOptimisticStore.restartTurnWindow('offline-question');
+            });
+
+            // When 30s pass after send (past the original 120s window, but within the restarted window).
+            act(() => {
+                jest.advanceTimersByTime(30000);
+            });
+
+            // Then the indicator stays active for the restarted window and clears only after 120s from send.
+            expect(result.current.isProcessing).toBe(true);
+            act(() => {
+                jest.advanceTimersByTime(90000);
+            });
+            expect(result.current.isProcessing).toBe(false);
         });
 
         it('should clear reasoning history when processing indicator is cleared', async () => {

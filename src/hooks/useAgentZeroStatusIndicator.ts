@@ -46,15 +46,41 @@ const DEBOUNCE_DELAY = 150; // ms
 /**
  * Finishes each sent message once its reply is saved under the ID the client reserved for it, so an older reply
  * never finishes a newer message and a missed completion event does not leave the message waiting. Reading the
- * reply from Onyx also covers a reply that arrived while this tab was offline.
+ * reply from Onyx also covers a reply that arrived while this tab was offline. Returns how many pending turns
+ * already have a saved reply so callers can hide the indicator during render instead of waiting for the effect.
  */
-function useCompleteAnsweredTurns(reportID: string, agentAccountID: number, pendingTurns: PendingTurn[] | undefined) {
-    const [answeredQuestionIDs] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`, {selector: answeredTurnQuestionIDsSelector(pendingTurns, agentAccountID)});
+function useCompleteAnsweredTurns(reportID: string | undefined, agentAccountID: number | undefined, pendingTurns: PendingTurn[] | undefined): number {
+    const shouldTrack = !!reportID && agentAccountID !== undefined && !!pendingTurns?.length;
+    const [answeredQuestionIDs] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${shouldTrack ? reportID : undefined}`, {
+        selector: answeredTurnQuestionIDsSelector(pendingTurns, agentAccountID),
+    });
     useEffect(() => {
         for (const questionReportActionID of answeredQuestionIDs ?? []) {
             AgentZeroOptimisticStore.completeTurn(questionReportActionID);
         }
     }, [answeredQuestionIDs]);
+    return answeredQuestionIDs?.length ?? 0;
+}
+
+/**
+ * Subscribes to one agent's optimistic entry in a report and reconciles any turns whose saved
+ * reply is already present in Onyx, returning counts that treat answered turns as done during render.
+ */
+function useOptimisticAgentZeroEntry(reportID: string | undefined, agentAccountID: number | undefined, shouldCompleteAnsweredTurns = true) {
+    const subscribeToOptimisticStore = (onStoreChange: () => void) =>
+        reportID && agentAccountID !== undefined ? AgentZeroOptimisticStore.subscribeToEntry(reportID, agentAccountID, onStoreChange) : () => {};
+    const getOptimisticSnapshot = () => (reportID && agentAccountID !== undefined ? AgentZeroOptimisticStore.getEntry(reportID, agentAccountID) : undefined);
+    const optimisticEntry = useSyncExternalStore(subscribeToOptimisticStore, getOptimisticSnapshot, getOptimisticSnapshot);
+    const pendingTurns = optimisticEntry?.turns;
+    const answeredTurnCount = useCompleteAnsweredTurns(shouldCompleteAnsweredTurns ? reportID : undefined, agentAccountID, pendingTurns);
+    const pendingOptimisticRequests = Math.max(0, AgentZeroOptimisticStore.getPendingCount(optimisticEntry) - answeredTurnCount);
+    const hasPendingTurns = (pendingTurns?.length ?? 0) > answeredTurnCount;
+
+    return {
+        optimisticEntry,
+        pendingOptimisticRequests,
+        hasPendingTurns,
+    };
 }
 
 /**
@@ -95,15 +121,12 @@ function useAgentZeroStatusIndicator(reportID: string, agentAccountID: number = 
     // Track pending optimistic requests in a module-level store so the state survives
     // ReportScreen remounts (switching chats and coming back). Messages sent to Concierge are
     // tracked one by one and clear on their own reply or completion, so an older reply cannot
-    // clear a newer message. Other kickoffs are counted and clear on the agent's next reply,
-    // the safety timeout, or reconnect.
-    const subscribeToOptimisticStore = (onStoreChange: () => void) => AgentZeroOptimisticStore.subscribeToEntry(reportID, agentAccountID, onStoreChange);
-    const getOptimisticSnapshot = () => AgentZeroOptimisticStore.getEntry(reportID, agentAccountID);
-    const optimisticEntry = useSyncExternalStore(subscribeToOptimisticStore, getOptimisticSnapshot, getOptimisticSnapshot);
-    const pendingOptimisticRequests = AgentZeroOptimisticStore.getPendingCount(optimisticEntry);
-    const pendingTurns = optimisticEntry?.turns;
-    const hasPendingTurns = AgentZeroOptimisticStore.hasPendingTurns(optimisticEntry);
-    useCompleteAnsweredTurns(reportID, agentAccountID, pendingTurns);
+    // clear a newer message. Other kickoffs are counted and clear on the agent's next reply
+    // or the safety timeout.
+    const {optimisticEntry, pendingOptimisticRequests, hasPendingTurns} = useOptimisticAgentZeroEntry(reportID, agentAccountID);
+    // Included in the label-sync effect deps below so restarting a queued turn's window rearms
+    // the safety timer even when pendingOptimisticRequests stays unchanged.
+    const optimisticStartedAt = optimisticEntry?.startedAt;
     // Debounced label shown to the user — smooths rapid server label changes.
     // displayedLabelRef mirrors state so the label-sync effect can read the current value
     // without including displayedLabel in its dependency array (avoids extra effect cycles).
@@ -202,7 +225,9 @@ function useAgentZeroStatusIndicator(reportID: string, agentAccountID: number = 
         onReconnect: () => {
             const wasOptimistic = pendingOptimisticRequests > 0;
 
-            if (wasOptimistic && !hasPersistedLabelRef.current) {
+            // Only clear the NVP when no live or persisted server label is active, so a brief
+            // disconnect mid-run does not wipe the current status label and reasoning history.
+            if (wasOptimistic && !serverLabel && !hasPersistedLabelRef.current) {
                 clearAgentZeroProcessingIndicator(reportID, agentAccountID);
             }
 
@@ -301,7 +326,7 @@ function useAgentZeroStatusIndicator(reportID: string, agentAccountID: number = 
             }
             clearTimeout(updateTimerRef.current);
         };
-    }, [serverLabel, reasoningHistory.length, reportID, agentAccountID, pendingOptimisticRequests, translate, startSafetyTimer, clearSafetyTimer]);
+    }, [serverLabel, reasoningHistory.length, reportID, agentAccountID, pendingOptimisticRequests, optimisticStartedAt, translate, startSafetyTimer, clearSafetyTimer]);
 
     useEffect(() => {
         isOfflineRef.current = isOffline;
@@ -392,3 +417,4 @@ function useAgentZeroStatusIndicator(reportID: string, agentAccountID: number = 
 }
 
 export default useAgentZeroStatusIndicator;
+export {useOptimisticAgentZeroEntry};
