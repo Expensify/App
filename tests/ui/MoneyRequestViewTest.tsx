@@ -1,11 +1,15 @@
-import {act, render, screen, waitFor} from '@testing-library/react-native';
+import {act, fireEvent, render, screen, waitFor} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
+import {ModalActions} from '@components/Modal/Global/ModalContext';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import MoneyRequestView from '@components/ReportActionItem/MoneyRequestView';
 import ScreenWrapperStatusContext from '@components/ScreenWrapper/ScreenWrapperStatusContext';
 
 import useThemeStyles from '@hooks/useThemeStyles';
+
+import {updateMoneyRequestTaxRate} from '@libs/actions/IOU/UpdateMoneyRequest';
+import type * as UpdateMoneyRequest from '@libs/actions/IOU/UpdateMoneyRequest';
 
 import initOnyxDerivedValues from '@userActions/OnyxDerived';
 
@@ -28,6 +32,13 @@ import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct'
 
 // The component renders outside a NavigationContainer here, so the screen-bound hook cannot read focus.
 jest.mock('@hooks/useScreenBoundDynamicRoute', () => () => (suffix: string) => suffix);
+
+const mockShowConfirmModal = jest.fn();
+jest.mock('@hooks/useConfirmModal', () => () => ({showConfirmModal: mockShowConfirmModal}));
+jest.mock('@libs/actions/IOU/UpdateMoneyRequest', () => ({
+    ...jest.requireActual<typeof UpdateMoneyRequest>('@libs/actions/IOU/UpdateMoneyRequest'),
+    updateMoneyRequestTaxRate: jest.fn(),
+}));
 
 type MockMenuItemWithTopDescriptionProps = {
     description?: string;
@@ -191,6 +202,8 @@ describe('MoneyRequestView edit fields', () => {
             await Onyx.clear();
         });
         mockMenuItemWithTopDescription.mockClear();
+        mockShowConfirmModal.mockReset();
+        jest.mocked(updateMoneyRequestTaxRate).mockClear();
     });
 
     const setupTestData = async (isSettledReport = false) => {
@@ -615,6 +628,109 @@ describe('MoneyRequestView edit fields', () => {
         await waitFor(() => {
             expect(screen.getByLabelText(fieldLabel('common.tax'))).toBeOnTheScreen();
             expect(screen.getByLabelText(fieldLabel('iou.taxAmount'))).toBeOnTheScreen();
+        });
+    });
+
+    describe('distance tax removal', () => {
+        const setupDistanceTax = async ({taxEnabled = false, invalid = true, readonly = false, taxCode = 'TAX_10'} = {}) => {
+            const threadReport = {...LHNTestUtils.getFakeReport(), parentReportID: expenseReportID, parentReportActionID};
+            const distancePolicy = {
+                tax: {trackingEnabled: true},
+                customUnits: {
+                    distance: {
+                        customUnitID: 'distance',
+                        name: CONST.CUSTOM_UNITS.NAME_DISTANCE,
+                        attributes: {taxEnabled, unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES},
+                        rates: {rate: {customUnitRateID: 'rate', name: 'Mileage', rate: 50, currency: CONST.CURRENCY.USD, enabled: true}},
+                    },
+                },
+            };
+            await setupTestData();
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, distancePolicy);
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {
+                    iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE,
+                    comment: {customUnit: {name: CONST.CUSTOM_UNITS.NAME_DISTANCE, customUnitRateID: 'rate', quantity: 100}},
+                    taxCode,
+                    taxValue: '10%',
+                    taxAmount: 500,
+                });
+                await Onyx.set(
+                    `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transactionID}`,
+                    invalid ? [{name: CONST.VIOLATIONS.TAX_OUT_OF_POLICY, type: CONST.VIOLATION_TYPES.VIOLATION}] : [],
+                );
+            });
+            renderMoneyRequestView(threadReport, distancePolicy, readonly);
+            await waitForBatchedUpdatesWithAct();
+        };
+
+        it.each([
+            ['common.tax', false],
+            ['iou.taxAmount', false],
+            ['common.tax', true],
+            ['iou.taxAmount', true],
+        ] as const)('removes invalid distance tax from %s when distance tax tracking is %p', async (field, taxEnabled) => {
+            // Given an editable moved distance expense whose retained tax is invalid in the destination workspace.
+            await setupDistanceTax({taxEnabled});
+            mockShowConfirmModal.mockResolvedValue({action: ModalActions.CONFIRM});
+
+            // When the user opens either tax row and confirms deletion instead of entering a manual tax editor.
+            fireEvent.press(screen.getByRole('button', {name: fieldLabel(field)}), {});
+            await waitForBatchedUpdatesWithAct();
+
+            // Then both disabled tracking and an unavailable tax code allow all retained tax fields to be cleared.
+            expect(mockShowConfirmModal).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    title: taxEnabled ? 'violations.taxOutOfPolicy' : 'iou.taxDisabledAlert.title',
+                    confirmText: 'iou.taxDisabledAlert.confirmText',
+                }),
+            );
+            expect(updateMoneyRequestTaxRate).toHaveBeenCalledTimes(1);
+            expect(updateMoneyRequestTaxRate).toHaveBeenCalledWith(expect.objectContaining({transactionID, taxCode: '', taxValue: '', taxAmount: 0}));
+        });
+
+        it.each(['common.tax', 'iou.taxAmount'])('leaves distance tax unchanged when removal from %s is cancelled', async (field) => {
+            // Given retained distance tax and a user who declines the deletion confirmation.
+            await setupDistanceTax();
+            mockShowConfirmModal.mockResolvedValue({action: ModalActions.CLOSE});
+
+            // When the confirmation is cancelled from either tax row.
+            fireEvent.press(screen.getByRole('button', {name: fieldLabel(field)}), {});
+            await waitForBatchedUpdatesWithAct();
+
+            // Then cancellation never updates the expense.
+            expect(mockShowConfirmModal).toHaveBeenCalledTimes(1);
+            expect(updateMoneyRequestTaxRate).not.toHaveBeenCalled();
+        });
+
+        it.each([
+            {invalid: false, readonly: false},
+            {invalid: true, readonly: true},
+        ])('keeps distance tax read-only for %p', async ({invalid, readonly}) => {
+            // Given valid distance tax or an invalid expense that this viewer cannot edit.
+            await setupDistanceTax({taxEnabled: true, invalid, readonly});
+
+            // When the distance expense details are displayed.
+            // Then neither tax row offers editing or deletion, while the values remain visible for copying.
+            for (const field of ['common.tax', 'iou.taxAmount']) {
+                expect(screen.getByLabelText(fieldLabel(field))).toBeOnTheScreen();
+                expect(screen.queryByRole('button', {name: fieldLabel(field)})).not.toBeOnTheScreen();
+            }
+            expect(mockShowConfirmModal).not.toHaveBeenCalled();
+            expect(updateMoneyRequestTaxRate).not.toHaveBeenCalled();
+        });
+
+        it('allows residual distance tax to be removed without a tax code', async () => {
+            // Given disabled distance tax tracking and an expense with only a retained tax value and amount.
+            await setupDistanceTax({taxCode: ''});
+            mockShowConfirmModal.mockResolvedValue({action: ModalActions.CONFIRM});
+
+            // When the user confirms removal from the otherwise hidden tax amount row.
+            fireEvent.press(screen.getByRole('button', {name: fieldLabel('iou.taxAmount')}), {});
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the residual tax is still removable.
+            expect(updateMoneyRequestTaxRate).toHaveBeenCalledWith(expect.objectContaining({taxCode: '', taxValue: '', taxAmount: 0}));
         });
     });
 
