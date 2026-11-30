@@ -178,7 +178,6 @@ jest.mock('@libs/SearchUIUtils', () => ({
     isGroupEntry: jest.requireActual<typeof SearchUIUtilsModule>('@libs/SearchUIUtils').isGroupEntry,
     getSelectedGroupFilterEntry: jest.fn(),
     navigateToSearchRHP: jest.fn(),
-    getValidGroupBy: jest.fn(),
     getColumnsToShow: jest.fn(() => []),
     getSearchColumnTranslationKey: jest.fn(),
     // The bulk pay check reads each report's expenses from the search snapshot, so keep the real lookup

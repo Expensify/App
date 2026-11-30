@@ -1,6 +1,14 @@
 import {isSplitAction} from '@libs/ReportSecondaryActionUtils';
 import {canHoldUnholdReportAction, canRejectReportAction, getReimbursableTotal, isMoneyRequestReport, isOneTransactionReport} from '@libs/ReportUtils';
-import {isGroupedItemArray, isGroupEntry, isTransactionGroupListItemType, isTransactionListItemType, isTransactionReportGroupListItemType, isTripListItemType} from '@libs/SearchUIUtils';
+import {
+    getGroupTotalsByBreakdown,
+    isGroupedItemArray,
+    isGroupEntry,
+    isTransactionGroupListItemType,
+    isTransactionListItemType,
+    isTransactionReportGroupListItemType,
+    isTripListItemType,
+} from '@libs/SearchUIUtils';
 import type {SearchGroupKey} from '@libs/SearchUIUtils';
 import type {ShiftRangeBatch} from '@libs/shiftRangeSelection';
 import {getOriginalTransactionWithSplitInfo, hasValidModifiedAmount, isExpenseUnreported, isOnHold, isTransactionPendingDelete} from '@libs/TransactionUtils';
@@ -249,6 +257,7 @@ function mapEmptyReportToSelectedEntry(item: TransactionReportGroupListItemType 
                 policyID: item.policyID,
             }),
             claimedGroupCount: getSearchGroupCount(item),
+            groupTotalsByBreakdown: getGroupTotalsByBreakdown(item),
         },
     ];
 }
@@ -417,6 +426,7 @@ function mergeRowsIntoPartlyLoadedGroups(
                 policyID: rows.every((row) => row.policyID === firstRowPolicyID) ? firstRowPolicyID : undefined,
             }),
             isFromOneTransactionReport: rows.every((row) => row.isFromOneTransactionReport),
+            groupTotalsByBreakdown: getGroupTotalsByBreakdown(group),
         };
     }
     return merged;
@@ -524,6 +534,7 @@ function deriveSelectedReports(transactionIDs: SelectedTransactions, data: Searc
                 canApprove: item.canApprove,
                 canSubmit: item.canSubmit,
                 canChangeApprover: item.canChangeApprover,
+                canReject: item.canReject,
                 currency: item.currency,
                 chatReportID: item.chatReportID,
                 managerID: item.managerID,
@@ -551,6 +562,8 @@ function deriveSelectedReports(transactionIDs: SelectedTransactions, data: Searc
                 canApprove: item.canApprove,
                 canSubmit: item.canSubmit,
                 canChangeApprover: item.canChangeApprover,
+                // The expense's entry already ran the report-level reject check when the row was selected.
+                canReject: transactionIDs[item.keyForList].canReject,
                 currency: item.currency,
                 chatReportID: item.report?.chatReportID,
                 managerID: item.report?.managerID,

@@ -115,6 +115,10 @@ type SelectedTransactionInfo = {
     /** The group-by count at the header check, lowered if that count falls. A rise past it means a new expense joined. */
     claimedGroupCount?: number;
 
+    /** Set on a group selected under its own key: the totals the server returned for it, keyed by the breakdown each
+     * one belongs to. The client cannot derive them, since the group stands for rows it never loaded. */
+    groupTotalsByBreakdown?: Partial<Record<SearchFooterTotal, number>>;
+
     /** The group's count when the selection last covered all of it, so a rise past it means a new expense joined */
     coveredGroupCount?: number;
 
@@ -134,6 +138,7 @@ type SelectedReports = {
     canApprove: boolean;
     canSubmit: boolean;
     canChangeApprover: boolean;
+    canReject: boolean;
     total: number;
     currency?: string;
     chatReportID: string | undefined;
@@ -473,6 +478,15 @@ type SearchQueryJSON = {
     isViewExplicitlySet?: boolean;
 } & SearchQueryAST;
 
+/** The query whose results are on screen and the query of the search the user is on, named so the two can't be swapped. */
+type ShownAndCurrentSearchQueries = {
+    /** The query whose results are on screen */
+    shownQueryJSON: SearchQueryJSON;
+
+    /** The query of the search the user is on */
+    currentSearchQueryJSON: SearchQueryJSON;
+};
+
 type SearchAutocompleteResult = {
     autocomplete: SearchAutocompleteQueryRange | null;
     ranges: SearchAutocompleteQueryRange[];
@@ -552,6 +566,7 @@ export type {
     SearchAmountValues,
     SearchQueryJSON,
     SearchQueryString,
+    ShownAndCurrentSearchQueries,
     ReportFieldKey,
     ReportFieldTextKey,
     ReportFieldDateKey,
