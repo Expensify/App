@@ -1026,7 +1026,7 @@ describe('SearchQueryUtils', () => {
             // When the query string is built from the form and parsed again
             const queryJSON = buildSearchQueryJSON(buildQueryStringFromFilterFormValues(filterValues));
 
-            // Then every name keeps its quotes, instead of the parser reading them as the value's own and matching a name without them
+            // Then every name keeps its quotes
             expect(getFilterFromQuery(queryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.CATEGORY).value).toEqual(['"Acme"']);
             expect(getFilterFromQuery(queryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.DESCRIPTION).value).toEqual(['"Acme"']);
             expect(queryJSON?.flatFilters.find(({key}) => key === 'reportField-project')?.filters.at(0)?.value).toBe('“Acme”');
@@ -2027,7 +2027,7 @@ describe('SearchQueryUtils', () => {
             return buildSearchQueryJSON(searchBoxQuery);
         }
 
-        test.each(['"Acme"', ''])('keeps the tag level and the parent "%s" when a typed query is searched again from the search box', (tagParent) => {
+        test.each(['"Acme"', ''])('keeps the tag level and parent "%s" of a typed search', (tagParent) => {
             // Given a dependent tag search the user typed, so the search box is built from the typed filters
             const queryString = `type:expense tag:Downtown tagLevel:3 tagParent:${sanitizeTagParentValue(tagParent)}`;
             const queryJSON = buildSearchQueryJSON(queryString, queryString);
@@ -2044,8 +2044,8 @@ describe('SearchQueryUtils', () => {
             expect(searchedQueryJSON?.tagParent).toBe(tagParent);
         });
 
-        test.each(['"Acme"', ''])('keeps the tag level and the parent "%s" when a chart drill-down is searched again from the search box', (tagParent) => {
-            // Given a dependent tag search opened from a chart, so there are no typed filters and the search box is built from the parsed query
+        test.each(['"Acme"', ''])('keeps the tag level and parent "%s" of a chart drill-down', (tagParent) => {
+            // Given a dependent tag search opened from a chart, without typed filters
             const queryJSON = buildSearchQueryJSON(`type:expense tag:Downtown tagLevel:3 tagParent:${sanitizeTagParentValue(tagParent)}`);
 
             if (!queryJSON) {
@@ -2060,8 +2060,8 @@ describe('SearchQueryUtils', () => {
             expect(searchedQueryJSON?.tagParent).toBe(tagParent);
         });
 
-        test('keeps names spelled like a keyword or an object property when the search box query is searched again', () => {
-            // Given a typed query naming a merchant, a category and a parent tag like the drafts and per diem keywords, a description like an object property, and filters using those keywords
+        test('keeps names like drafts and constructor when searching again from the search box', () => {
+            // Given a typed query with names spelled like keywords next to the keywords themselves
             const queryString = 'type:expense merchant=drafts category:perDiem description:constructor tag:A tagLevel:2 tagParent:drafts expense-type:per-diem status:drafts';
             const queryJSON = buildSearchQueryJSON(getQueryWithUpdatedValues(queryString) ?? '', queryString);
 

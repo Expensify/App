@@ -158,7 +158,7 @@
     defaultValues[field] = value;
   }
 
-  // An empty tag parent still narrows the search to tags without a parent, so it's kept while other empty values are dropped
+  // Keeps an empty tag parent, since it narrows the search to tags without a parent
   function hasRawFilterValue(filter) {
     return !!filter.right || (filter.left === "tagParent" && filter.right === "");
   }

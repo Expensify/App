@@ -296,7 +296,7 @@ function getUserFriendlyKey(
     return (keyToUserFriendlyMap.get(keyName) ?? keyName) as UserFriendlyKey;
 }
 
-/** Returns whether a value has a user-friendly spelling, checking only own entries so a value like `constructor` isn't found on the prototype */
+/** Checks whether a value has a user-friendly spelling, ignoring inherited keys like `constructor` */
 function isUserFriendlyValueKey(value: string): value is keyof typeof CONST.SEARCH.SEARCH_USER_FRIENDLY_VALUES_MAP {
     return Object.hasOwn(CONST.SEARCH.SEARCH_USER_FRIENDLY_VALUES_MAP, value);
 }
