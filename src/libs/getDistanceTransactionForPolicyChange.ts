@@ -77,7 +77,7 @@ function getDistanceTransactionForPolicyChange({transaction, policy, sourcePolic
             unit,
             rate,
             updatedCurrency,
-            // eslint-disable-next-line @typescript-eslint/no-deprecated -- Action utilities lack React locale context, matching the ported F3 calculation.
+            // eslint-disable-next-line @typescript-eslint/no-deprecated -- Action utilities lack React locale context.
             translateLocal,
             (digit) => toLocaleDigit(IntlStore.getCurrentLocale(), digit),
             getCurrencySymbol,

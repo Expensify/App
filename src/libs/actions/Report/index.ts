@@ -127,7 +127,7 @@ import {
     buildOptimisticChangePolicyReportAction,
     buildOptimisticChatReport,
     buildOptimisticConciergeAutoSelectDistanceRateReportAction,
-    buildOptimisticConciergeDistanceRateModifiedExpenseReportAction,
+    buildOptimisticModifiedExpenseReportAction,
     buildOptimisticCreatedReportAction,
     buildOptimisticEmptyReport,
     buildOptimisticExportIntegrationAction,
@@ -8526,11 +8526,7 @@ type ChangePolicyExpenseData = {
     isVendorMatchingBetaEnabled: boolean;
 };
 
-type DistanceRateThreadData = {
-    modifiedExpenseReportActionID: string;
-    transactionThreadReportID?: string;
-    transactionThreadCreatedReportActionID?: string;
-};
+type DistanceRateThreadData = Pick<TransactionThreadInfo, 'modifiedExpenseReportActionID' | 'transactionThreadReportID' | 'transactionThreadCreatedReportActionID'>;
 
 function buildOptimisticChangePolicyData({
     report,
@@ -9028,13 +9024,18 @@ function buildOptimisticChangePolicyData({
         if (!transactionThreadReportID) {
             return updatedTransaction;
         }
-        const modifiedAction = buildOptimisticConciergeDistanceRateModifiedExpenseReportAction({
-            transactionThreadReportID,
-            oldTransaction: transaction,
-            updatedTransaction: repricedTransaction,
+        const modifiedAction = buildOptimisticModifiedExpenseReportAction(
+            {reportID: transactionThreadReportID},
+            transaction,
+            {customUnitRateID: repricedTransaction.comment?.customUnit?.customUnitRateID},
+            true,
             policy,
-            created: modifiedExpenseActionCreated,
-        });
+            undefined,
+            repricedTransaction,
+            false,
+            CONST.ACCOUNT_ID.CONCIERGE,
+        );
+        modifiedAction.created = modifiedExpenseActionCreated;
         optimisticData.push({
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${transactionThreadReportID}`,

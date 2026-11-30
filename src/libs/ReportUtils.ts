@@ -9717,38 +9717,6 @@ function buildOptimisticModifiedExpenseReportAction(
 }
 
 /**
- * Builds the Concierge explanation for a distance expense repriced onto the new workspace's fallback rate.
- * The server uses the supplied optimistic ID to replace this action.
- *
- * @param created Lets the caller order the explanation after the workspace change.
- */
-function buildOptimisticConciergeDistanceRateModifiedExpenseReportAction({
-    transactionThreadReportID,
-    oldTransaction,
-    updatedTransaction,
-    policy,
-    created,
-}: {
-    transactionThreadReportID: string;
-    oldTransaction: OnyxInputOrEntry<Transaction>;
-    updatedTransaction: OnyxInputOrEntry<Transaction>;
-    policy: OnyxInputOrEntry<Policy>;
-    created: string;
-}): OptimisticModifiedExpenseReportAction {
-    const customUnitRateID = updatedTransaction?.comment?.customUnit?.customUnitRateID;
-    const transactionChanges: TransactionChanges = {customUnitRateID};
-    const reportAction = buildOptimisticModifiedExpenseReportAction({reportID: transactionThreadReportID}, oldTransaction, transactionChanges, true, policy, undefined, updatedTransaction);
-    return {
-        ...reportAction,
-        actorAccountID: CONST.ACCOUNT_ID.CONCIERGE,
-        avatar: getDefaultAvatarURL({accountID: CONST.ACCOUNT_ID.CONCIERGE, accountEmail: CONST.EMAIL.CONCIERGE}),
-        created,
-        message: [{text: CONST.DISPLAY_NAME.EXPENSIFY_CONCIERGE, style: 'strong', type: CONST.REPORT.MESSAGE.TYPE.TEXT}],
-        person: [{style: 'strong', text: CONST.DISPLAY_NAME.EXPENSIFY_CONCIERGE, type: 'TEXT'}],
-    };
-}
-
-/**
  * Builds an optimistic "added a receipt" action that shares its ID with the server action.
  *
  * @param created Shared clock sample so a replacement can order the removal first.
@@ -16328,7 +16296,6 @@ export {
     buildOptimisticIOUReport,
     buildOptimisticIOUReportAction,
     buildOptimisticModifiedExpenseReportAction,
-    buildOptimisticConciergeDistanceRateModifiedExpenseReportAction,
     buildOptimisticConciergeAutoSelectDistanceRateReportAction,
     buildOptimisticMoneyRequestEntities,
     buildOptimisticMovedReportAction,

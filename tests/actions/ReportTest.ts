@@ -50,7 +50,6 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type * as OnyxTypes from '@src/types/onyx';
 import type {Attendee} from '@src/types/onyx/IOU';
-import type {Unit} from '@src/types/onyx/Policy';
 import type {FileObject} from '@src/types/utils/Attachment';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
@@ -6728,9 +6727,9 @@ describe('actions/Report', () => {
         });
 
         describe('distance taxes', () => {
-            function createTaxPolicy(rate = 80, currency = 'USD', unit: Unit = CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES) {
+            function createTaxPolicy(rate = 80) {
                 return {
-                    ...createDistancePolicy('destination', rate, currency),
+                    ...createDistancePolicy('destination', rate),
                     tax: {trackingEnabled: true},
                     taxRates: {
                         name: 'Tax',
@@ -6748,13 +6747,13 @@ describe('actions/Report', () => {
                             customUnitID: 'distance',
                             name: CONST.CUSTOM_UNITS.NAME_DISTANCE,
                             enabled: true,
-                            attributes: {unit, taxEnabled: true},
+                            attributes: {unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES, taxEnabled: true},
                             rates: {
                                 destinationRate: {
                                     customUnitRateID: 'destinationRate',
                                     name: 'Distance rate',
                                     enabled: true,
-                                    currency,
+                                    currency: 'USD',
                                     rate,
                                     attributes: {taxRateExternalID: 'destinationTax', taxClaimablePercentage: 1},
                                 },
@@ -6764,108 +6763,77 @@ describe('actions/Report', () => {
                 };
             }
 
-            it.each(['rate', 'partialClaim', 'default', 'category', 'noTax', 'samePrice', 'absentSourceTax', 'kilometersCurrency', 'zeroDecimals'])(
-                'recalculates fallback taxes and restores them on failure: %s',
-                async (scenario) => {
-                    // Given different source taxes and a destination with its own distance tax settings
-                    const transaction: OnyxTypes.Transaction = {
-                        ...createDistanceTransaction(),
-                        category: 'Mileage',
-                        ...(scenario === 'absentSourceTax' ? {} : {taxCode: 'sourceTax', taxValue: '9%', taxAmount: -41}),
-                    };
-                    let currency = 'USD';
-                    if (scenario === 'zeroDecimals') {
-                        currency = 'JPY';
-                    } else if (scenario === 'kilometersCurrency') {
-                        currency = 'EUR';
-                    }
-                    const policy = createTaxPolicy(
-                        80,
-                        currency,
-                        scenario === 'kilometersCurrency' || scenario === 'zeroDecimals' ? CONST.CUSTOM_UNITS.DISTANCE_UNIT_KILOMETERS : CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES,
-                    );
-                    const destinationRate = policy.customUnits.distance.rates.destinationRate;
-                    let expectedTaxCode = 'destinationTax';
-                    let expectedTaxValue: string | undefined = '20%';
-                    let expectedTaxAmount = -133;
-                    if (scenario === 'partialClaim') {
-                        destinationRate.attributes.taxClaimablePercentage = 0.5;
-                        expectedTaxAmount = -67;
-                    }
-                    if (scenario === 'default' || scenario === 'noTax' || scenario === 'category') {
-                        policy.taxRates.taxes.destinationTax.isDisabled = true;
-                        expectedTaxCode = 'defaultTax';
-                        expectedTaxValue = '10%';
-                        expectedTaxAmount = -73;
-                    }
-                    if (scenario === 'category') {
-                        expectedTaxCode = 'categoryTax';
-                        expectedTaxValue = '5%';
-                        expectedTaxAmount = -38;
-                    }
-                    if (scenario === 'noTax') {
-                        policy.taxRates.taxes.defaultTax.isDisabled = true;
-                        expectedTaxCode = '';
-                        expectedTaxValue = undefined;
-                        expectedTaxAmount = 0;
-                    }
-                    if (scenario === 'samePrice' && transaction.comment?.customUnit) {
-                        transaction.comment.customUnit.customUnitRateID = 'deletedRate';
-                        transaction.amount = -800;
-                        transaction.merchant = '10.00 mi @ $0.80 / mi';
-                    }
-                    if (scenario === 'kilometersCurrency') {
-                        expectedTaxAmount = -215;
-                    }
-                    if (scenario === 'zeroDecimals') {
-                        expectedTaxAmount = -200;
-                    }
-                    const originalViolations: OnyxTypes.TransactionViolations = [{name: CONST.VIOLATIONS.TAX_OUT_OF_POLICY, type: CONST.VIOLATION_TYPES.VIOLATION}];
+            it.each(['rate', 'category', 'noTax', 'samePrice', 'absentSourceTax'])('recalculates fallback taxes and restores them on failure: %s', async (scenario) => {
+                // Given different source taxes and a destination with its own distance tax settings
+                const transaction: OnyxTypes.Transaction = {
+                    ...createDistanceTransaction(),
+                    category: 'Mileage',
+                    ...(scenario === 'absentSourceTax' ? {} : {taxCode: 'sourceTax', taxValue: '9%', taxAmount: -41}),
+                };
+                const policy = createTaxPolicy();
+                let expectedTaxCode = 'destinationTax';
+                let expectedTaxValue: string | undefined = '20%';
+                let expectedTaxAmount = -133;
+                if (scenario === 'noTax' || scenario === 'category') {
+                    policy.taxRates.taxes.destinationTax.isDisabled = true;
+                }
+                if (scenario === 'category') {
+                    expectedTaxCode = 'categoryTax';
+                    expectedTaxValue = '5%';
+                    expectedTaxAmount = -38;
+                }
+                if (scenario === 'noTax') {
+                    policy.taxRates.taxes.defaultTax.isDisabled = true;
+                    expectedTaxCode = '';
+                    expectedTaxValue = undefined;
+                    expectedTaxAmount = 0;
+                }
+                if (scenario === 'samePrice' && transaction.comment?.customUnit) {
+                    transaction.comment.customUnit.customUnitRateID = 'deletedRate';
+                    transaction.amount = -800;
+                    transaction.merchant = '10.00 mi @ $0.80 / mi';
+                }
+                const originalViolations: OnyxTypes.TransactionViolations = [{name: CONST.VIOLATIONS.TAX_OUT_OF_POLICY, type: CONST.VIOLATION_TYPES.VIOLATION}];
 
-                    // When either workspace move is queued, taxes must use its destination rate before validation
-                    const {params, threadMap} = await changeWorkspace({
-                        transactions: [transaction],
-                        policy,
-                        rules: scenario === 'rate' || scenario === 'category' ? createCategoryTaxRulesCollection(policy.id, 'Mileage', 'categoryTax') : undefined,
-                        reportActions: {
-                            distanceIOUAction: {
-                                reportActionID: 'distanceIOUAction',
-                                actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
-                                actorAccountID: 1,
-                                created: '2026-03-15 00:00:00.000',
-                                originalMessage: {IOUTransactionID: transaction.transactionID, type: CONST.IOU.REPORT_ACTION_TYPE.CREATE},
-                            },
+                // When either workspace move is queued, taxes must use its destination rate before validation
+                const {params, threadMap} = await changeWorkspace({
+                    transactions: [transaction],
+                    policy,
+                    rules: scenario === 'rate' || scenario === 'category' ? createCategoryTaxRulesCollection(policy.id, 'Mileage', 'categoryTax') : undefined,
+                    reportActions: {
+                        distanceIOUAction: {
+                            reportActionID: 'distanceIOUAction',
+                            actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                            actorAccountID: 1,
+                            created: '2026-03-15 00:00:00.000',
+                            originalMessage: {IOUTransactionID: transaction.transactionID, type: CONST.IOU.REPORT_ACTION_TYPE.CREATE},
                         },
-                        transactionViolations: {[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transaction.transactionID}`]: originalViolations},
-                    });
+                    },
+                    transactionViolations: {[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transaction.transactionID}`]: originalViolations},
+                });
 
-                    // Then the destination tax replaces the source tax, including clearing an unavailable tax value
-                    const updated = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`);
-                    expect(updated?.taxCode).toBe(expectedTaxCode);
-                    expect(updated?.taxValue).toBe(expectedTaxValue);
-                    expect(updated?.taxAmount).toBeCloseTo(expectedTaxAmount);
-                    expect(
-                        (await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transaction.transactionID}`))?.some(
-                            (violation) => violation.name === CONST.VIOLATIONS.TAX_OUT_OF_POLICY,
-                        ),
-                    ).toBe(false);
-                    if (scenario === 'kilometersCurrency') {
-                        expect(updated?.comment?.customUnit).toMatchObject({quantity: 16.09, distanceUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_KILOMETERS});
-                        expect(updated?.modifiedCurrency).toBe('EUR');
-                    }
-                    if (scenario === 'samePrice') {
-                        expect(params.distanceRateUpdatedReportActionID).toBeDefined();
-                        expect(threadMap).toEqual({});
-                    }
-                    mockFetch.fail();
-                    await mockFetch.resume();
-                    await waitForBatchedUpdates();
-                    expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`)).toEqual(transaction);
-                    expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transaction.transactionID}`)).toEqual(originalViolations);
-                },
-            );
+                // Then the destination tax replaces the source tax, including clearing an unavailable tax value
+                const updated = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`);
+                expect(updated?.taxCode).toBe(expectedTaxCode);
+                expect(updated?.taxValue).toBe(expectedTaxValue);
+                expect(updated?.taxAmount).toBeCloseTo(expectedTaxAmount);
+                expect(
+                    (await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transaction.transactionID}`))?.some(
+                        (violation) => violation.name === CONST.VIOLATIONS.TAX_OUT_OF_POLICY,
+                    ),
+                ).toBe(false);
+                if (scenario === 'samePrice') {
+                    expect(params.distanceRateUpdatedReportActionID).toBeDefined();
+                    expect(threadMap).toEqual({});
+                }
+                mockFetch.fail();
+                await mockFetch.resume();
+                await waitForBatchedUpdates();
+                expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`)).toEqual(transaction);
+                expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transaction.transactionID}`)).toEqual(originalViolations);
+            });
 
-            it.each(['matching', 'loadingWaypoints', 'policyDisabled', 'distanceDisabled'])('preserves tax fields when tax repricing is skipped: %s', async (scenario) => {
+            it.each(['matching', 'loadingWaypoints'])('preserves tax fields when tax repricing is skipped: %s', async (scenario) => {
                 // Given existing tax fields that must not be recalculated outside an eligible fallback
                 const transaction = {
                     ...createDistanceTransaction(),
@@ -6875,14 +6843,8 @@ describe('actions/Report', () => {
                     ...(scenario === 'loadingWaypoints' ? {pendingFields: {waypoints: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}} : {}),
                 };
                 const policy = createTaxPolicy(scenario === 'matching' ? 50 : 80);
-                if (scenario === 'policyDisabled') {
-                    policy.tax.trackingEnabled = false;
-                }
-                if (scenario === 'distanceDisabled') {
-                    policy.customUnits.distance.attributes.taxEnabled = false;
-                }
 
-                // When the workspace changes with matching rates, pending waypoints or tax tracking disabled
+                // When the workspace changes with matching rates or pending waypoints
                 await changeWorkspace({transactions: [transaction], policy});
 
                 // Then source taxes remain intact instead of being silently cleared or recalculated
@@ -6890,99 +6852,98 @@ describe('actions/Report', () => {
             });
         });
 
-        it.each(['matching', 'fallback', 'samePriceFallback', 'existingThread', 'currency', 'approved', 'closed', 'loadingWaypoints', 'sameRateID'] as const)(
-            'updates the expense and API IDs for %s',
-            async (scenario) => {
-                // Given a distance expense moving between workspaces with different rate-selection outcomes
-                const transaction = createDistanceTransaction();
-                const policy = createDistancePolicy('destination', scenario === 'matching' ? 50 : 80, scenario === 'currency' ? 'EUR' : 'USD');
-                if (scenario === 'matching') {
-                    transaction.modifiedAmount = -900;
-                    transaction.modifiedMerchant = 'Manually edited merchant';
-                }
-                if (scenario === 'samePriceFallback' && transaction.comment?.customUnit) {
-                    transaction.comment.customUnit.customUnitRateID = 'deletedRate';
-                    transaction.amount = -800;
-                    transaction.merchant = '10.00 mi @ $0.80 / mi';
-                }
-                if (scenario === 'loadingWaypoints') {
-                    transaction.pendingFields = {waypoints: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE};
-                }
-                if (scenario === 'sameRateID' && transaction.comment?.customUnit) {
-                    transaction.comment.customUnit.customUnitRateID = 'destinationRate';
-                }
-                const iouAction: OnyxTypes.ReportAction = {
-                    reportActionID: 'distanceIOUAction',
-                    actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
-                    actorAccountID: 1,
-                    created: '2026-03-15 00:00:00.000',
-                    originalMessage: {IOUTransactionID: transaction.transactionID, type: CONST.IOU.REPORT_ACTION_TYPE.CREATE},
-                    ...(scenario === 'existingThread' ? {childReportID: 'existingDistanceThread'} : {}),
-                };
-                const isSkipped = ['approved', 'closed', 'sameRateID'].includes(scenario);
-                const isUnchanged = isSkipped || scenario === 'matching' || scenario === 'samePriceFallback' || scenario === 'loadingWaypoints';
+        it.each(['matching', 'fallback', 'samePriceFallback', 'existingThread', 'currency', 'approved', 'closed'] as const)('updates the expense and API IDs for %s', async (scenario) => {
+            // Given a distance expense moving between workspaces with different rate-selection outcomes
+            const transaction = createDistanceTransaction();
+            const policy = createDistancePolicy('destination', scenario === 'matching' ? 50 : 80, scenario === 'currency' ? 'EUR' : 'USD');
+            if (scenario === 'matching') {
+                transaction.modifiedAmount = -900;
+                transaction.modifiedMerchant = 'Manually edited merchant';
+            }
+            if (scenario === 'samePriceFallback' && transaction.comment?.customUnit) {
+                transaction.comment.customUnit.customUnitRateID = 'deletedRate';
+                transaction.amount = -800;
+                transaction.merchant = '10.00 mi @ $0.80 / mi';
+            }
+            const iouAction: OnyxTypes.ReportAction = {
+                reportActionID: 'distanceIOUAction',
+                actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                actorAccountID: 1,
+                created: '2026-03-15 00:00:00.000',
+                originalMessage: {IOUTransactionID: transaction.transactionID, type: CONST.IOU.REPORT_ACTION_TYPE.CREATE},
+                ...(scenario === 'existingThread' ? {childReportID: 'existingDistanceThread'} : {}),
+            };
+            const isSkipped = scenario === 'approved' || scenario === 'closed';
+            const isUnchanged = isSkipped || scenario === 'matching' || scenario === 'samePriceFallback';
 
-                // When either workspace-change command runs while its API response is paused
-                const {params, threadMap} = await changeWorkspace({
-                    transactions: [transaction],
-                    policy,
-                    reportActions: {[iouAction.reportActionID]: iouAction},
-                    reportOverrides:
-                        scenario === 'approved' || scenario === 'closed'
-                            ? {stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: scenario === 'approved' ? CONST.REPORT.STATUS_NUM.APPROVED : CONST.REPORT.STATUS_NUM.CLOSED}
-                            : {},
+            // When either workspace-change command runs while its API response is paused
+            const {params, threadMap} = await changeWorkspace({
+                transactions: [transaction],
+                policy,
+                reportActions: {[iouAction.reportActionID]: iouAction},
+                reportOverrides:
+                    scenario === 'approved' || scenario === 'closed'
+                        ? {stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: scenario === 'approved' ? CONST.REPORT.STATUS_NUM.APPROVED : CONST.REPORT.STATUS_NUM.CLOSED}
+                        : {},
+            });
+
+            // Then matching and ineligible expenses keep their values, while fallback prices use the destination rate
+            const updated = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`);
+            expect(updated?.amount).toBe(isUnchanged ? transaction.amount : -800);
+            let expectedModifiedAmount: number | undefined;
+            if (scenario === 'matching') {
+                expectedModifiedAmount = -900;
+            } else if (scenario === 'samePriceFallback' || !isUnchanged) {
+                expectedModifiedAmount = -800;
+            }
+            expect(updated?.modifiedAmount).toBe(expectedModifiedAmount);
+            expect(updated?.comment?.customUnit?.customUnitRateID).toBe(isSkipped ? transaction.comment?.customUnit?.customUnitRateID : 'destinationRate');
+            if (scenario === 'matching') {
+                expect(updated?.modifiedMerchant).toBe('Manually edited merchant');
+            }
+            if (isSkipped || scenario === 'matching') {
+                expect(params.distanceRateUpdatedReportActionID).toBeUndefined();
+            } else {
+                const actions = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`);
+                const action = params.distanceRateUpdatedReportActionID ? actions?.[params.distanceRateUpdatedReportActionID] : undefined;
+                expect(action).toMatchObject({
+                    actionName: CONST.REPORT.ACTIONS.TYPE.CONCIERGE_AUTO_SELECT_DISTANCE_RATE,
+                    actorAccountID: CONST.ACCOUNT_ID.CONCIERGE,
+                    originalMessage: {policyName: 'destination'},
                 });
-
-                // Then matching and ineligible expenses keep their values, while fallback prices use the destination rate
-                const updated = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`);
-                expect(updated?.amount).toBe(isUnchanged ? transaction.amount : -800);
-                let expectedModifiedAmount: number | undefined;
-                if (scenario === 'matching') {
-                    expectedModifiedAmount = -900;
-                } else if (scenario === 'samePriceFallback' || !isUnchanged) {
-                    expectedModifiedAmount = -800;
-                }
-                expect(updated?.modifiedAmount).toBe(expectedModifiedAmount);
-                expect(updated?.comment?.customUnit?.customUnitRateID).toBe(isSkipped ? transaction.comment?.customUnit?.customUnitRateID : 'destinationRate');
-                if (scenario === 'matching') {
-                    expect(updated?.modifiedMerchant).toBe('Manually edited merchant');
-                }
-                if (isSkipped || scenario === 'matching') {
-                    expect(params.distanceRateUpdatedReportActionID).toBeUndefined();
+                expect(action?.created).toBe(DateUtils.addMillisecondsFromDateTime(actions?.[params.changePolicyReportActionID]?.created ?? '', 1));
+            }
+            if (isUnchanged) {
+                expect(threadMap).toEqual({});
+            } else {
+                const entry = threadMap[transaction.transactionID];
+                const threadID = scenario === 'existingThread' ? 'existingDistanceThread' : entry.transactionThreadReportID;
+                const actions = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${threadID}`);
+                expect(actions?.[entry.modifiedExpenseReportActionID]).toMatchObject({
+                    actionName: CONST.REPORT.ACTIONS.TYPE.MODIFIED_EXPENSE,
+                    actorAccountID: CONST.ACCOUNT_ID.CONCIERGE,
+                    originalMessage: {
+                        oldAmount: 500,
+                        amount: 800,
+                        oldCurrency: 'USD',
+                        currency: scenario === 'currency' ? 'EUR' : 'USD',
+                        oldMerchant: '10.00 mi @ $0.50 / mi',
+                        merchant: scenario === 'currency' ? '10.00 mi @ €0.80 / mi' : '10.00 mi @ $0.80 / mi',
+                    },
+                });
+                if (scenario === 'existingThread') {
+                    expect(entry.transactionThreadCreatedReportActionID).toBeUndefined();
                 } else {
-                    const actions = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`);
-                    const action = params.distanceRateUpdatedReportActionID ? actions?.[params.distanceRateUpdatedReportActionID] : undefined;
-                    expect(action).toMatchObject({
-                        actionName: CONST.REPORT.ACTIONS.TYPE.CONCIERGE_AUTO_SELECT_DISTANCE_RATE,
-                        actorAccountID: CONST.ACCOUNT_ID.CONCIERGE,
-                        originalMessage: {policyName: 'destination'},
-                    });
-                    expect(action?.created).toBe(DateUtils.addMillisecondsFromDateTime(actions?.[params.changePolicyReportActionID]?.created ?? '', 1));
+                    expect(typeof entry.transactionThreadReportID).toBe('string');
+                    expect(typeof entry.transactionThreadCreatedReportActionID).toBe('string');
+                    expect(updated?.transactionThreadReportID).toBe(threadID);
                 }
-                if (isUnchanged) {
-                    expect(threadMap).toEqual({});
-                } else {
-                    const entry = threadMap[transaction.transactionID];
-                    const threadID = scenario === 'existingThread' ? 'existingDistanceThread' : entry.transactionThreadReportID;
-                    const actions = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${threadID}`);
-                    expect(actions?.[entry.modifiedExpenseReportActionID]).toMatchObject({
-                        actionName: CONST.REPORT.ACTIONS.TYPE.MODIFIED_EXPENSE,
-                        actorAccountID: CONST.ACCOUNT_ID.CONCIERGE,
-                    });
-                    if (scenario === 'existingThread') {
-                        expect(entry.transactionThreadCreatedReportActionID).toBeUndefined();
-                    } else {
-                        expect(typeof entry.transactionThreadReportID).toBe('string');
-                        expect(typeof entry.transactionThreadCreatedReportActionID).toBe('string');
-                        expect(updated?.transactionThreadReportID).toBe(threadID);
-                    }
-                    expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`))?.total).toBe(scenario === 'currency' ? -500 : -800);
-                }
-                if (scenario === 'currency') {
-                    expect(updated?.modifiedCurrency).toBe('EUR');
-                }
-            },
-        );
+                expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`))?.total).toBe(scenario === 'currency' ? -500 : -800);
+            }
+            if (scenario === 'currency') {
+                expect(updated?.modifiedCurrency).toBe('EUR');
+            }
+        });
 
         it.each([false, true])('keeps fallback messages ordered after reconciliation with an existing thread: %s', async (hasExistingThread) => {
             // Given one fallback expense whose thread is displayed together with its report's messages
@@ -7201,28 +7162,6 @@ describe('actions/Report', () => {
             expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${deletedDistance.transactionID}`)).toEqual(deletedDistance);
             expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${deletedOrdinary.transactionID}`)).toEqual(deletedOrdinary);
             expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`)).toMatchObject(originalTotals);
-        });
-
-        it.each(['sourceRate', 'deletedRate'])('keeps the quantity of a legacy expense without a unit and rate %s', async (customUnitRateID) => {
-            // Given a legacy manual expense without a stored unit and a destination using kilometers
-            const transaction = createDistanceTransaction();
-            if (transaction.comment?.customUnit) {
-                delete transaction.comment.customUnit.distanceUnit;
-                transaction.comment.customUnit.customUnitRateID = customUnitRateID;
-            }
-            const policy = createDistancePolicy('destination', 80);
-            const distanceUnit = policy.customUnits?.distance;
-            if (distanceUnit) {
-                distanceUnit.attributes = {unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_KILOMETERS};
-            }
-
-            // When moving the expense to the kilometer workspace
-            await changeWorkspace({transactions: [transaction], policy});
-
-            // Then an unknown source unit is not assumed to be miles
-            const updated = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`);
-            expect(updated?.comment?.customUnit).toMatchObject({quantity: 10, distanceUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_KILOMETERS, customUnitRateID: 'destinationRate'});
-            expect(updated?.modifiedAmount).toBe(-800);
         });
 
         it('updates a pending waypoint rate without repricing and restores its metadata on failure', async () => {

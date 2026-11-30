@@ -188,17 +188,20 @@ function DynamicReportChangeWorkspacePage({report}: DynamicReportChangeWorkspace
             // This will be fixed as part of https://github.com/Expensify/Expensify/issues/507850
         }
 
+        const expenseData = {
+            sourcePolicy: policies?.[`${ONYXKEYS.COLLECTION.POLICY}${report.policyID}`],
+            policies,
+            policyCategories: policyCategories?.[`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`],
+            policyTagList: policyTagLists?.[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${policyID}`],
+            transactionViolations,
+            reportActions: allReportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`],
+            getCurrencySymbol,
+            isVendorMatchingBetaEnabled,
+        };
         if (isExpenseReport(report) && isPolicyAdmin(policy) && report.ownerAccountID && !isPolicyMember(policy, submitterLogin)) {
             const employeeList = policy?.employeeList;
             changeReportPolicyAndInviteSubmitter({
-                sourcePolicy: policies?.[`${ONYXKEYS.COLLECTION.POLICY}${report.policyID}`],
-                policies,
-                policyCategories: policyCategories?.[`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`],
-                policyTagList: policyTagLists?.[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${policyID}`],
-                transactionViolations,
-                reportActions: allReportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`],
-                getCurrencySymbol,
-                isVendorMatchingBetaEnabled,
+                ...expenseData,
                 getCurrencyDecimals,
                 report,
                 parentReport,
@@ -229,14 +232,7 @@ function DynamicReportChangeWorkspacePage({report}: DynamicReportChangeWorkspace
         }
 
         changeReportPolicy({
-            sourcePolicy: policies?.[`${ONYXKEYS.COLLECTION.POLICY}${report.policyID}`],
-            policies,
-            policyCategories: policyCategories?.[`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`],
-            policyTagList: policyTagLists?.[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${policyID}`],
-            transactionViolations,
-            reportActions: allReportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`],
-            getCurrencySymbol,
-            isVendorMatchingBetaEnabled,
+            ...expenseData,
             getCurrencyDecimals,
             report,
             parentReport,
