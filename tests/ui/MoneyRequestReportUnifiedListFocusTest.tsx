@@ -16,6 +16,11 @@ import createMock from '../utils/createMock';
 import {buildSystemAction} from '../utils/ReportTestUtils';
 
 jest.mock('@components/FlashList', () => jest.fn(() => null));
+// Coverage builds expose non-configurable re-exports, so mock the capability instead of spying on its export.
+jest.mock('@libs/DeviceCapabilities', () => ({
+    ...jest.requireActual<typeof DeviceCapabilities>('@libs/DeviceCapabilities'),
+    canUseCssPositionSticky: jest.fn(() => false),
+}));
 // Native Jest resolves the shared web pointer-events style to an empty object; provide its web shape for this wiring test.
 jest.mock('@hooks/useThemeStyles', () => {
     const {StyleSheet: nativeStyleSheet} = jest.requireActual<{StyleSheet: typeof StyleSheet}>('react-native');
@@ -41,7 +46,7 @@ describe('MoneyRequestReportUnifiedList sticky header', () => {
         {name: 'platform without CSS sticky', horizontal: false, supportsSticky: false, expectedSticky: false},
     ])('enables sticky positioning and pointer pass-through together only after measurement for $name', ({horizontal, supportsSticky, expectedSticky}) => {
         // Given a column header whose preceding content has not yet been measured.
-        const capabilitySpy = jest.spyOn(DeviceCapabilities, 'canUseCssPositionSticky').mockReturnValue(supportsSticky);
+        jest.mocked(DeviceCapabilities.canUseCssPositionSticky).mockReturnValue(supportsSticky);
         const props = createMock<Props>({
             controller: {
                 shouldScrollHorizontally: horizontal,
@@ -84,7 +89,7 @@ describe('MoneyRequestReportUnifiedList sticky header', () => {
             expect(getHeaderStyle()?.position).toBe(expectedSticky ? 'sticky' : undefined);
             expect(getHeaderStyle()?.pointerEvents).toBe(expectedSticky ? 'box-none' : undefined);
         } finally {
-            capabilitySpy.mockRestore();
+            jest.mocked(DeviceCapabilities.canUseCssPositionSticky).mockReturnValue(false);
         }
     });
 });
