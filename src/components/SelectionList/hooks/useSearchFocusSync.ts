@@ -28,7 +28,8 @@ type UseSearchFocusSyncParams<TItem extends ListItem, TData = TItem> = {
     /** The first focusable index in the list (useful when index 0 is a header). Defaults to 0. */
     firstFocusableIndex?: number;
 
-    /** Scrolls above the list header when the search changes. Without it the list scrolls to the first row, which hides the header. */
+    /** Scrolls to the very top of the list, header included, when the search changes. Used when the search input is part of the list header. */
+
     scrollToTop?: () => void;
 };
 
