@@ -339,6 +339,28 @@ describe('DatePicker typing', () => {
         expect(screen.queryByText('This field is required')).not.toBeOnTheScreen();
     });
 
+    it('says a typed date is out of range rather than repeating the form rule it broke', async () => {
+        // Given a bounded field a form has already called blank, which is what the empty date a held back entry
+        // reports looks like from the outside
+        await renderDatePicker({
+            minDate: new Date('2024-01-01'),
+            maxDate: new Date('2024-12-31'),
+            errorText: 'This field is required',
+        });
+
+        // When a date outside those bounds is typed and focus then leaves the field
+        focusSegment(SEGMENT_LABELS.year);
+        pressKeys(SEGMENT_LABELS.year, ['2', '0', '3', '0']);
+        pressKeys(SEGMENT_LABELS.month, ['0', '5']);
+        pressKeys(SEGMENT_LABELS.day, ['0', '9']);
+        leaveFieldByTabbing();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the field names the range it broke, since calling it blank would contradict the date on screen
+        expect(screen.getByText(/2024-12-31/)).toBeOnTheScreen();
+        expect(screen.queryByText('This field is required')).not.toBeOnTheScreen();
+    });
+
     it('restores a year taken apart by hand when the calendar is asked for the same year back', async () => {
         // Given a field holding a date whose year the user has taken the last digit out of, which is held back as no
         // date at all, so the field still reports the date it had before
