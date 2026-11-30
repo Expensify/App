@@ -1582,6 +1582,7 @@ const translations: TranslationDeepObject<typeof en> = {
             alreadyInLanguage: 'Αυτή η απόδειξη είναι ήδη στη γλώσσα σας.',
             generic: 'Δεν μπορέσαμε να μεταφράσουμε αυτήν την απόδειξη. Δοκιμάστε ξανά.',
         },
+        translationCurrency: ({currency}: {currency: string}) => `Νόμισμα: ${currency}`,
     },
     quickAction: {
         scanReceipt: 'Σαρώστε απόδειξη',

@@ -1544,6 +1544,7 @@ const translations: TranslationDeepObject<typeof en> = {
             alreadyInLanguage: 'Ce reçu est déjà dans votre langue.',
             generic: "Nous n'avons pas pu traduire ce reçu. Veuillez réessayer.",
         },
+        translationCurrency: ({currency}: {currency: string}) => `Devise : ${currency}`,
     },
     quickAction: {
         scanReceipt: 'Scanner le reçu',

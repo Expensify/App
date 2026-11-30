@@ -1533,6 +1533,7 @@ const translations: TranslationDeepObject<typeof en> = {
             alreadyInLanguage: 'Deze bon is al in jouw taal.',
             generic: 'We konden deze bon niet vertalen. Probeer het opnieuw.',
         },
+        translationCurrency: ({currency}: {currency: string}) => `Valuta: ${currency}`,
     },
     quickAction: {
         scanReceipt: 'Bon scannen',

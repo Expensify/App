@@ -1578,6 +1578,7 @@ const translations: TranslationDeepObject<typeof en> = {
             alreadyInLanguage: 'Ten paragon jest już w twoim języku.',
             generic: 'Nie udało się przetłumaczyć tego paragonu. Spróbuj ponownie.',
         },
+        translationCurrency: ({currency}: {currency: string}) => `Waluta: ${currency}`,
     },
     quickAction: {
         scanReceipt: 'Zeskanuj paragon',
