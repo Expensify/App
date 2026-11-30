@@ -68,7 +68,7 @@ function AddTagToMatchPage({route}: AddTagToMatchPageProps) {
     const seenTagNames = new Set<string>();
     const selectedTagNames = new Set(selectedTags);
     for (const tagList of policyTagLists) {
-        for (const tag of Object.values(tagList.tags)) {
+        for (const tag of Object.values(tagList.tags ?? {})) {
             if (seenTagNames.has(tag.name)) {
                 continue;
             }
