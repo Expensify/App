@@ -25,7 +25,10 @@ import {ModalActions} from './Modal/Global/ModalContext';
 function EnableGlobalReimbursementsPayModal() {
     const {translate} = useLocalize();
     const [enableGlobalReimbursementsModal] = useOnyx(ONYXKEYS.RAM_ONLY_ENABLE_GLOBAL_REIMBURSEMENTS_MODAL);
-    const [bankAccountList] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
+    const signalBankAccountID = enableGlobalReimbursementsModal?.bankAccountID;
+    const [isOnboardingSubmitted = false] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST, {
+        selector: (bankAccountList) => !!signalBankAccountID && isWiseOnboardingSubmitted(bankAccountList?.[signalBankAccountID]?.accountData),
+    });
     const {showConfirmModal} = useConfirmModal();
     const {isAccountLocked} = useLockedAccountState();
     const {showLockedAccountModal} = useLockedAccountActions();
@@ -68,7 +71,6 @@ function EnableGlobalReimbursementsPayModal() {
             } else {
                 const introRoute = getWiseGlobalReimbursementsIntroNavigationRoute(modalData.bankAccountID, navigationPathAtSignal, modalData.isPayingMultipleReports);
                 // A business already submitted to Wise has nothing left to submit, so it sees where its onboarding stands instead of the intro
-                const isOnboardingSubmitted = isWiseOnboardingSubmitted(bankAccountList?.[modalData.bankAccountID]?.accountData);
                 Navigation.navigate(isOnboardingSubmitted ? createDynamicRoute(DYNAMIC_ROUTES.WISE_ONBOARDING_STATUS.path, introRoute) : introRoute, {
                     skipMatchingFullScreenRoute: true,
                 });
