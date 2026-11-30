@@ -8522,11 +8522,11 @@ Le forfait Control commence à 9 $ par Membre actif et par mois.`,
                         case 'zohoBooksSyncConnection':
                             return 'Initialisation de la connexion à Zoho Books';
                         case 'odooSyncSubsidiaries':
-                            return 'Synchronisation des sociétés';
+                            return 'Synchronisation des entreprises';
                         case 'odooSyncAccounts':
                             return 'Synchronisation du plan comptable';
                         case 'odooSyncAnalyticPlans':
-                            return 'Synchronisation des plans analytiques';
+                            return 'Synchronisation des plans d’analyse';
                         case 'odooSyncTaxRates':
                             return 'Synchronisation des taux de taxe';
                         case 'odooSyncVendors':
@@ -10268,13 +10268,13 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
             missingSettlementAccount: (accountName: string) => `Les règlements ne seront pas synchronisés tant que vous n'aurez pas choisi le ${accountName}.`,
         },
         odoo: {
-            odooSetup: 'Configuration d’Odoo',
-            enterCredentials: 'Saisissez l’URL de votre Odoo et votre clé API',
+            odooSetup: 'Configuration Odoo',
+            enterCredentials: 'Saisissez votre URL Odoo et votre clé API',
             howToFindAPIKey:
-                '<strong>Trouver votre clé API.</strong><ol><li>Connectez-vous à Odoo</li><li>Accédez à Mon profil -> Sécurité du compte</li><li>Cliquez sur Nouvelle clé API</li><li>Confirmez votre mot de passe, donnez à la clé un nom explicite et réglez la Durée sur Clé persistante. Si Odoo demande une portée, choisissez RPC</li><li>Copiez la clé API depuis Odoo et collez-la ci-dessous</li></ol>',
+                '<strong>Recherche de votre clé API.</strong><ol><li>Connectez-vous à Odoo</li><li>Accédez à Mon profil -> Sécurité du compte</li><li>Cliquez sur Nouvelle clé API</li><li>Confirmez votre mot de passe, donnez un nom descriptif à votre clé et définissez Durée sur Clé persistante. Si Odoo demande une portée, choisissez RPC</li><li>Copiez la clé API depuis Odoo et collez-la ci-dessous</li></ol>',
             persistentKeyNote:
-                'Seuls les administrateurs Odoo peuvent choisir Clé persistante. Les autres utilisateurs peuvent choisir au maximum 3 mois, donc leur clé expire et ils doivent se reconnecter avec une nouvelle clé.',
-            odooURL: 'URL d’Odoo',
+                'Seuls les administrateurs Odoo peuvent choisir une clé persistante. Les autres utilisateurs peuvent choisir au maximum 3 mois, de sorte que leur clé expire et qu’ils doivent se reconnecter avec une nouvelle clé.',
+            odooURL: 'URL Odoo',
             odooURLHint: 'Par exemple, https://acme.odoo.com',
             invalidURL: 'Veuillez saisir une URL Odoo valide, par exemple https://acme.odoo.com',
         },

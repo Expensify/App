@@ -8504,11 +8504,11 @@ Der Control-Tarif beginnt bei 9 $ pro aktivem Mitglied und Monat.`,
                         case 'odooSyncAccounts':
                             return 'Kontenplan wird synchronisiert';
                         case 'odooSyncAnalyticPlans':
-                            return 'Analysepläne werden synchronisiert';
+                            return 'Analytische Pläne werden synchronisiert';
                         case 'odooSyncTaxRates':
                             return 'Steuersätze werden synchronisiert';
                         case 'odooSyncVendors':
-                            return 'Lieferanten werden synchronisiert';
+                            return 'Anbieter werden synchronisiert';
                         case 'odooSyncConnection':
                             return 'Verbindung zu Odoo wird initialisiert';
                         case 'campfireSyncImportData':
@@ -10248,12 +10248,12 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             odooSetup: 'Odoo-Einrichtung',
             enterCredentials: 'Geben Sie Ihre Odoo-URL und Ihren API-Schlüssel ein',
             howToFindAPIKey:
-                '<strong>So finden Sie Ihren API-Schlüssel.</strong><ol><li>Melden Sie sich bei Odoo an</li><li>Gehen Sie zu Mein Profil -> Kontosicherheit</li><li>Klicken Sie auf Neuer API-Schlüssel</li><li>Bestätigen Sie Ihr Passwort, geben Sie dem Schlüssel einen aussagekräftigen Namen und setzen Sie die Dauer auf Dauerhafter Schlüssel. Wenn Odoo nach einem Bereich fragt, wählen Sie RPC</li><li>Kopieren Sie den API-Schlüssel aus Odoo und fügen Sie ihn unten ein</li></ol>',
+                '<strong>Ihre API-Schlüssel finden.</strong><ol><li>Melden Sie sich bei Odoo an</li><li>Navigieren Sie zu Mein Profil -> Kontosicherheit</li><li>Klicken Sie auf Neue API-Schlüssel</li><li>Bestätigen Sie Ihr Passwort, geben Sie Ihrem Schlüssel einen aussagekräftigen Namen und setzen Sie Dauer auf Persistenter Schlüssel. Wenn Odoo nach einem Scope fragt, wählen Sie RPC</li><li>Kopieren Sie den API-Schlüssel aus Odoo und fügen Sie ihn unten ein</li></ol>',
             persistentKeyNote:
-                'Nur Odoo-Administratoren können Dauerhafter Schlüssel wählen. Andere Benutzer können höchstens 3 Monate wählen, sodass ihr Schlüssel abläuft und sie sich mit einem neuen Schlüssel erneut verbinden müssen.',
+                'Nur Odoo-Administrator*innen können „Persistent Key“ auswählen. Andere Benutzer*innen können höchstens 3 Monate auswählen, sodass ihr Schlüssel abläuft und sie sich mit einem neuen erneut verbinden müssen.',
             odooURL: 'Odoo-URL',
             odooURLHint: 'Zum Beispiel https://acme.odoo.com',
-            invalidURL: 'Bitte geben Sie eine gültige Odoo-URL ein, zum Beispiel https://acme.odoo.com',
+            invalidURL: 'Bitte geben Sie eine gültige Odoo-URL ein, z. B. https://acme.odoo.com',
         },
         zohoBooks: {
             organization: 'Zoho Books-Organisation',

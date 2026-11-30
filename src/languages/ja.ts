@@ -10026,15 +10026,15 @@ ${reportName}`,
             missingSettlementAccount: (accountName: string) => `${accountName} を選択するまで決済は同期されません。`,
         },
         odoo: {
-            odooSetup: 'Odoo の設定',
+            odooSetup: 'Odoo 設定',
             enterCredentials: 'Odoo の URL と API キーを入力してください',
             howToFindAPIKey:
-                '<strong>API キーの確認方法</strong><ol><li>Odoo にログインします</li><li>マイプロフィール -> アカウントセキュリティに移動します</li><li>新しい API キーをクリックします</li><li>パスワードを確認し、キーにわかりやすい名前を付け、期間を永続キーに設定します。Odoo からスコープを求められた場合は RPC を選択します</li><li>Odoo から API キーをコピーして、下に貼り付けます</li></ol>',
+                '<strong>API キーの見つけ方</strong><ol><li>Odoo にログインします</li><li>[My Profile] → [Account Security] に移動します</li><li>[New API Key] をクリックします</li><li>パスワードを確認し、キーにわかりやすい名前を付け、「Duration」を「Persistent Key」に設定します。Odoo がスコープの選択を求める場合は「RPC」を選択します</li><li>Odoo で表示された API キーをコピーして、下に貼り付けます</li></ol>',
             persistentKeyNote:
-                '永続キーを選択できるのは Odoo の管理者のみです。その他のユーザーは最長 3 か月までしか選択できないため、キーの期限が切れると新しいキーで再接続する必要があります。',
-            odooURL: 'Odoo の URL',
-            odooURLHint: '例: https://acme.odoo.com',
-            invalidURL: '有効な Odoo の URL を入力してください（例: https://acme.odoo.com）',
+                'Persistent Key を選択できるのは Odoo 管理者のみです。他のユーザーは最長でも 3 か月までしか選択できないため、キーの有効期限が切れたら、新しいキーで再接続する必要があります。',
+            odooURL: 'Odoo URL',
+            odooURLHint: '例：https://acme.odoo.com',
+            invalidURL: 'https://acme.odoo.com のような有効な Odoo URL を入力してください',
         },
         zohoBooks: {
             organization: 'Zoho Books 組織',

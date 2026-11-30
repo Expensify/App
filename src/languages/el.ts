@@ -8622,13 +8622,13 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
                         case 'odooSyncAccounts':
                             return 'Γίνεται συγχρονισμός του λογιστικού σχεδίου';
                         case 'odooSyncAnalyticPlans':
-                            return 'Γίνεται συγχρονισμός αναλυτικών σχεδίων';
+                            return 'Γίνεται συγχρονισμός αναλυτικών πλάνων';
                         case 'odooSyncTaxRates':
                             return 'Γίνεται συγχρονισμός φορολογικών συντελεστών';
                         case 'odooSyncVendors':
                             return 'Γίνεται συγχρονισμός προμηθευτών';
                         case 'odooSyncConnection':
-                            return 'Γίνεται αρχικοποίηση σύνδεσης με το Odoo';
+                            return 'Γίνεται προετοιμασία σύνδεσης με το Odoo';
                         case 'campfireSyncImportData':
                             return 'Φόρτωση δεδομένων';
                         case 'campfireSyncPayments':
@@ -10400,14 +10400,14 @@ ${reportName}`,
         },
         odoo: {
             odooSetup: 'Ρύθμιση Odoo',
-            enterCredentials: 'Εισαγάγετε το URL του Odoo και το κλειδί API σας',
+            enterCredentials: 'Εισαγάγετε το URL και το κλειδί API του Odoo σας',
             howToFindAPIKey:
-                '<strong>Πώς να βρείτε το κλειδί API σας.</strong><ol><li>Συνδεθείτε στο Odoo</li><li>Μεταβείτε στο Το προφίλ μου -> Ασφάλεια λογαριασμού</li><li>Κάντε κλικ στο Νέο κλειδί API</li><li>Επιβεβαιώστε τον κωδικό πρόσβασής σας, δώστε στο κλειδί ένα περιγραφικό όνομα και ορίστε τη Διάρκεια σε Μόνιμο κλειδί. Αν το Odoo ζητήσει εύρος, επιλέξτε RPC</li><li>Αντιγράψτε το κλειδί API από το Odoo και επικολλήστε το παρακάτω</li></ol>',
+                '<strong>Εύρεση του κλειδιού API σας.</strong><ol><li>Συνδεθείτε στο Odoo</li><li>Μεταβείτε στο My Profile -> Account Security</li><li>Κάντε κλικ στο New API Key</li><li>Επιβεβαιώστε τον κωδικό πρόσβασής σας, δώστε στο κλειδί σας ένα περιγραφικό όνομα και ορίστε το Duration σε Persistent Key. Αν το Odoo ζητήσει scope, επιλέξτε RPC</li><li>Αντιγράψτε το κλειδί API από το Odoo και επικολλήστε το παρακάτω</li></ol>',
             persistentKeyNote:
-                'Μόνο οι διαχειριστές του Odoo μπορούν να επιλέξουν Μόνιμο κλειδί. Οι υπόλοιποι χρήστες μπορούν να επιλέξουν έως 3 μήνες, οπότε το κλειδί τους λήγει και πρέπει να συνδεθούν ξανά με νέο κλειδί.',
-            odooURL: 'URL του Odoo',
+                'Μόνο οι διαχειριστές του Odoo μπορούν να επιλέξουν μόνιμο κλειδί. Οι υπόλοιποι χρήστες μπορούν να επιλέξουν το πολύ 3 μήνες, ώστε το κλειδί τους να λήγει και να χρειάζεται να επανασυνδεθούν με ένα νέο.',
+            odooURL: 'URL Odoo',
             odooURLHint: 'Για παράδειγμα, https://acme.odoo.com',
-            invalidURL: 'Εισαγάγετε ένα έγκυρο URL του Odoo, για παράδειγμα https://acme.odoo.com',
+            invalidURL: 'Παρακαλούμε εισαγάγετε ένα έγκυρο URL Odoo, όπως https://acme.odoo.com',
         },
         zohoBooks: {
             organization: 'Οργανισμός Zoho Books',

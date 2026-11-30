@@ -8438,7 +8438,7 @@ Het Control-abonnement begint bij $9 per actieve deelnemer per maand.`,
                         case 'odooSyncAnalyticPlans':
                             return 'Analytische plannen synchroniseren';
                         case 'odooSyncTaxRates':
-                            return 'Belastingspercentages synchroniseren';
+                            return 'Belastingtarieven synchroniseren';
                         case 'odooSyncVendors':
                             return 'Leveranciers synchroniseren';
                         case 'odooSyncConnection':
@@ -10156,15 +10156,15 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
             missingSettlementAccount: (accountName: string) => `Afrekeningen worden niet gesynchroniseerd totdat je de ${accountName} kiest.`,
         },
         odoo: {
-            odooSetup: 'Odoo instellen',
+            odooSetup: 'Odoo-configuratie',
             enterCredentials: 'Voer je Odoo-URL en API-sleutel in',
             howToFindAPIKey:
-                '<strong>Je API-sleutel vinden.</strong><ol><li>Log in bij Odoo</li><li>Ga naar Mijn profiel -> Accountbeveiliging</li><li>Klik op Nieuwe API-sleutel</li><li>Bevestig je wachtwoord, geef de sleutel een duidelijke naam en stel Duur in op Permanente sleutel. Als Odoo om een bereik vraagt, kies dan RPC</li><li>Kopieer de API-sleutel uit Odoo en plak die hieronder</li></ol>',
+                '<strong>Je API-sleutel vinden.</strong><ol><li>Log in op Odoo</li><li>Ga naar Mijn profiel -> Accountbeveiliging</li><li>Klik op Nieuwe API-sleutel</li><li>Bevestig je wachtwoord, geef je sleutel een beschrijvende naam en stel Duur in op Persistente sleutel. Als Odoo om een scope vraagt, kies dan RPC</li><li>Kopieer de API-sleutel uit Odoo en plak die hieronder</li></ol>',
             persistentKeyNote:
-                'Alleen Odoo-beheerders kunnen Permanente sleutel kiezen. Andere gebruikers kunnen maximaal 3 maanden kiezen, dus hun sleutel verloopt en ze moeten opnieuw verbinden met een nieuwe sleutel.',
+                'Alleen Odoo-beheerders kunnen een permanente sleutel kiezen. Andere gebruikers kunnen maximaal 3 maanden kiezen, waarna hun sleutel verloopt en ze opnieuw moeten verbinden met een nieuwe sleutel.',
             odooURL: 'Odoo-URL',
             odooURLHint: 'Bijvoorbeeld https://acme.odoo.com',
-            invalidURL: 'Voer een geldige Odoo-URL in, bijvoorbeeld https://acme.odoo.com',
+            invalidURL: 'Voer een geldige Odoo-URL in, zoals https://acme.odoo.com',
         },
         zohoBooks: {
             organization: 'Zoho Books-organisatie',

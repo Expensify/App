@@ -8450,15 +8450,15 @@ Il piano Control parte da 9 $ al mese per ogni membro attivo.`,
                         case 'zohoBooksSyncConnection':
                             return 'Inizializzazione della connessione a Zoho Books';
                         case 'odooSyncSubsidiaries':
-                            return 'Sincronizzazione delle aziende';
+                            return 'Sincronizzazione aziende';
                         case 'odooSyncAccounts':
                             return 'Sincronizzazione piano dei conti';
                         case 'odooSyncAnalyticPlans':
-                            return 'Sincronizzazione dei piani analitici';
+                            return 'Sincronizzazione dei piani di analisi';
                         case 'odooSyncTaxRates':
                             return 'Sincronizzazione delle aliquote fiscali';
                         case 'odooSyncVendors':
-                            return 'Sincronizzazione dei fornitori';
+                            return 'Sincronizzazione fornitori';
                         case 'odooSyncConnection':
                             return 'Inizializzazione della connessione a Odoo';
                         case 'campfireSyncImportData':
@@ -10184,15 +10184,15 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
             missingSettlementAccount: (accountName: string) => `Le regolazioni non verranno sincronizzate finché non scegli ${accountName}.`,
         },
         odoo: {
-            odooSetup: 'Configurazione di Odoo',
-            enterCredentials: 'Inserisci l’URL di Odoo e la tua chiave API',
+            odooSetup: 'Configurazione Odoo',
+            enterCredentials: 'Inserisci il tuo URL Odoo e la chiave API',
             howToFindAPIKey:
-                '<strong>Come trovare la tua chiave API.</strong><ol><li>Accedi a Odoo</li><li>Vai a Il mio profilo -> Sicurezza dell’account</li><li>Fai clic su Nuova chiave API</li><li>Conferma la password, assegna alla chiave un nome descrittivo e imposta Durata su Chiave persistente. Se Odoo chiede un ambito, scegli RPC</li><li>Copia la chiave API da Odoo e incollala qui sotto</li></ol>',
+                '<strong>Come trovare la tua chiave API.</strong><ol><li>Accedi a Odoo</li><li>Vai a Il mio profilo -> Sicurezza account</li><li>Fai clic su Nuova chiave API</li><li>Conferma la password, dai alla chiave un nome descrittivo e imposta Durata su Chiave persistente. Se Odoo richiede un ambito, scegli RPC</li><li>Copia la chiave API da Odoo e incollala qui sotto</li></ol>',
             persistentKeyNote:
-                'Solo gli amministratori di Odoo possono scegliere Chiave persistente. Gli altri utenti possono scegliere al massimo 3 mesi, quindi la loro chiave scade e devono riconnettersi con una nuova chiave.',
-            odooURL: 'URL di Odoo',
+                'Solo gli amministratori Odoo possono scegliere Chiave persistente. Gli altri utenti possono scegliere al massimo 3 mesi, così la loro chiave scade e devono riconnettersi con una nuova.',
+            odooURL: 'URL Odoo',
             odooURLHint: 'Ad esempio, https://acme.odoo.com',
-            invalidURL: 'Inserisci un URL di Odoo valido, ad esempio https://acme.odoo.com',
+            invalidURL: 'Inserisci un URL Odoo valido, ad esempio https://acme.odoo.com',
         },
         zohoBooks: {
             organization: 'Organizzazione Zoho Books',

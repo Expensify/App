@@ -10194,14 +10194,14 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
         },
         odoo: {
             odooSetup: 'Konfiguracja Odoo',
-            enterCredentials: 'Wpisz adres URL Odoo i klucz API',
+            enterCredentials: 'Wpisz swój adres URL Odoo i klucz API',
             howToFindAPIKey:
-                '<strong>Jak znaleźć klucz API.</strong><ol><li>Zaloguj się do Odoo</li><li>Przejdź do Mój profil -> Bezpieczeństwo konta</li><li>Kliknij Nowy klucz API</li><li>Potwierdź hasło, nadaj kluczowi opisową nazwę i ustaw Czas trwania na Klucz stały. Jeśli Odoo zapyta o zakres, wybierz RPC</li><li>Skopiuj klucz API z Odoo i wklej go poniżej</li></ol>',
+                '<strong>Znajdowanie klucza API.</strong><ol><li>Zaloguj się do Odoo</li><li>Przejdź do Mój profil -> Zabezpieczenia konta</li><li>Kliknij Nowy klucz API</li><li>Potwierdź hasło, nadaj kluczowi opisową nazwę i ustaw Czas trwania na Klucz trwały. Jeśli Odoo poprosi o zakres, wybierz RPC</li><li>Skopiuj klucz API z Odoo i wklej go poniżej</li></ol>',
             persistentKeyNote:
-                'Tylko administratorzy Odoo mogą wybrać Klucz stały. Pozostali użytkownicy mogą wybrać maksymalnie 3 miesiące, więc ich klucz wygasa i muszą ponownie połączyć się nowym kluczem.',
+                'Tylko administratorzy Odoo mogą wybrać klucz trwały (Persistent Key). Pozostali użytkownicy mogą wybrać maksymalnie 3 miesiące, więc ich klucz wygasa i muszą połączyć się ponownie, używając nowego klucza.',
             odooURL: 'Adres URL Odoo',
-            odooURLHint: 'Na przykład https://acme.odoo.com',
-            invalidURL: 'Wpisz prawidłowy adres URL Odoo, na przykład https://acme.odoo.com',
+            odooURLHint: 'Na przykład: https://acme.odoo.com',
+            invalidURL: 'Wprowadź prawidłowy adres URL Odoo, na przykład https://acme.odoo.com',
         },
         zohoBooks: {
             organization: 'Organizacja Zoho Books',
