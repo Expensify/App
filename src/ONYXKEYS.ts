@@ -321,6 +321,9 @@ const ONYXKEYS = {
     /** Store the state of the subscription */
     NVP_PRIVATE_SUBSCRIPTION: 'nvp_private_subscription',
 
+    /** Third party accounts the user connected, such as Gmail for receipt sync, keyed by connection ID */
+    NVP_PRIVATE_OAUTH_CONNECTIONS: 'nvp_private_oauthConnections',
+
     /** Store the state of Personal Karma donations */
     NVP_PERSONAL_OFFSETS: 'nvp_expensify_enablePersonalOffsets',
 
@@ -460,6 +463,9 @@ const ONYXKEYS = {
 
     /** The user's bank accounts */
     BANK_ACCOUNT_LIST: 'bankAccountList',
+
+    /** The workspaces of one owner the user can take over billing for together */
+    BILLING_TAKEOVER_POLICIES: 'billingTakeoverPolicies',
 
     /** The user's payment and P2P cards */
     FUND_LIST: 'fundList',
@@ -1109,6 +1115,9 @@ const ONYXKEYS = {
         /** Session-scoped loading flags for a user's public profile, keyed by accountID.
          *  Registered as RAM-only in `setup/index.ts`. */
         RAM_ONLY_PERSONAL_DETAILS_LOADING_STATE: 'personalDetailsLoadingState_',
+        /** Whether a card is in the device wallet (Apple/Google Wallet), keyed by cardID.
+         *  Registered as RAM-only in `setup/index.ts`. */
+        RAM_ONLY_CARD_WALLET_STATUS: 'cardWalletStatus_',
         /** Pagination state for tag filter search, keyed by policyIDs.
          *  Registered as RAM-only in `setup/index.ts`. */
         RAM_ONLY_SEARCH_TAG_FILTERS_PAGINATION: 'searchTagFiltersPagination_',
@@ -1564,6 +1573,8 @@ const ONYXKEYS = {
         CAMPFIRE_CREDENTIALS_FORM_DRAFT: 'campfireCredentialsFormDraft',
         BUSINESS_CENTRAL_CREDENTIALS_FORM: 'businessCentralCredentialsForm',
         BUSINESS_CENTRAL_CREDENTIALS_FORM_DRAFT: 'businessCentralCredentialsFormDraft',
+        ODOO_CREDENTIALS_FORM: 'odooCredentialsForm',
+        ODOO_CREDENTIALS_FORM_DRAFT: 'odooCredentialsFormDraft',
     },
     DERIVED: {
         REPORT_ATTRIBUTES: 'reportAttributes',
@@ -1726,6 +1737,7 @@ type OnyxFormValuesMapping = {
     [ONYXKEYS.FORMS.DUALENTRY_CREDENTIALS_FORM]: FormTypes.DualEntryCredentialsForm;
     [ONYXKEYS.FORMS.CAMPFIRE_CREDENTIALS_FORM]: FormTypes.CampfireCredentialsForm;
     [ONYXKEYS.FORMS.BUSINESS_CENTRAL_CREDENTIALS_FORM]: FormTypes.BusinessCentralCredentialsForm;
+    [ONYXKEYS.FORMS.ODOO_CREDENTIALS_FORM]: FormTypes.OdooCredentialsForm;
 };
 
 type OnyxFormDraftValuesMapping = {
@@ -1771,6 +1783,7 @@ type OnyxCollectionValuesMapping = {
     [ONYXKEYS.COLLECTION.RAM_ONLY_COMPANY_CARD_NUMBER_SEARCH]: OnyxTypes.CompanyCardNumberSearch;
     [ONYXKEYS.COLLECTION.RAM_ONLY_RECEIPT_TRANSLATION_STATE]: OnyxTypes.ReceiptTranslationState;
     [ONYXKEYS.COLLECTION.RAM_ONLY_EXPENSIFY_CARD_LOADING_STATE]: OnyxTypes.ExpensifyCardLoadingState;
+    [ONYXKEYS.COLLECTION.RAM_ONLY_CARD_WALLET_STATUS]: OnyxTypes.CardWalletStatus;
     [ONYXKEYS.COLLECTION.RAM_ONLY_SEARCH_TAG_FILTERS_PAGINATION]: OnyxTypes.SearchTagFiltersPaginationState;
     [ONYXKEYS.COLLECTION.RAM_ONLY_SEARCH_TAG_FILTERS_RESULTS]: OnyxTypes.SearchTagFilterItem[];
     [ONYXKEYS.COLLECTION.RAM_ONLY_SEARCH_ROW_FOCUS]: boolean;
@@ -1960,6 +1973,7 @@ type OnyxValuesMapping = {
     [ONYXKEYS.NVP_DISMISSED_REFERRAL_BANNERS]: OnyxTypes.DismissedReferralBanners;
     [ONYXKEYS.NVP_HAS_SEEN_TRACK_TRAINING]: boolean;
     [ONYXKEYS.NVP_PRIVATE_SUBSCRIPTION]: OnyxTypes.PrivateSubscription;
+    [ONYXKEYS.NVP_PRIVATE_OAUTH_CONNECTIONS]: OnyxTypes.OAuthConnections;
     [ONYXKEYS.NVP_PERSONAL_OFFSETS]: boolean;
     [ONYXKEYS.NVP_PRIVATE_PROMO_CODE]: string | null;
     [ONYXKEYS.NVP_PRIVATE_PROMO_DISCOUNT]: OnyxTypes.PrivatePromoDiscount | null;
@@ -1973,6 +1987,7 @@ type OnyxValuesMapping = {
     [ONYXKEYS.WALLET_ADDITIONAL_DETAILS]: OnyxTypes.WalletAdditionalDetails;
     [ONYXKEYS.WALLET_TERMS]: OnyxTypes.WalletTerms;
     [ONYXKEYS.BANK_ACCOUNT_LIST]: OnyxTypes.BankAccountList;
+    [ONYXKEYS.BILLING_TAKEOVER_POLICIES]: OnyxTypes.BillingTakeoverPolicies;
     [ONYXKEYS.FUND_LIST]: OnyxTypes.FundList;
     [ONYXKEYS.CARD_SUPPORTED_COUNTRIES]: Record<string, string[]>;
     [ONYXKEYS.CARD_LIST]: OnyxTypes.CardList;

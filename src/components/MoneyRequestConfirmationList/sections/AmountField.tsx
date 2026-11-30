@@ -10,7 +10,14 @@ import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {clearMoneyRequestAmount, setMoneyRequestAmount, setMoneyRequestCurrency, setMoneyRequestTaxAmount, setMoneyRequestTaxRate} from '@libs/actions/IOU/MoneyRequest';
+import {
+    clearMoneyRequestAmount,
+    setDraftHasUserEdits,
+    setMoneyRequestAmount,
+    setMoneyRequestCurrency,
+    setMoneyRequestTaxAmount,
+    setMoneyRequestTaxRate,
+} from '@libs/actions/IOU/MoneyRequest';
 import {convertToBackendAmount, convertToFrontendAmountAsString, getLocalizedCurrencySymbol} from '@libs/CurrencyUtils';
 import {canUseTouchScreen} from '@libs/DeviceCapabilities';
 import {calculateAmount, isMovingTransactionFromTrackExpense, isP2PRecipient} from '@libs/IOUUtils';
@@ -75,8 +82,20 @@ function AmountField({
 }: AmountFieldProps) {
     const isScreenFocused = useIsFocused();
     const navigation = useNavigation();
-    const {isEditingSplitBill, canEnterScanFieldsManually, isReadOnly, didConfirm, transactionID, action, iouType, reportID, reportActionID, fieldViewRefs, onUnsavedAmountInputChange} =
-        useConfirmationFields();
+    const {
+        isEditingSplitBill,
+        canEnterScanFieldsManually,
+        isReadOnly,
+        didConfirm,
+        isDiscardModalVisible,
+        transactionID,
+        action,
+        iouType,
+        reportID,
+        reportActionID,
+        fieldViewRefs,
+        onUnsavedAmountInputChange,
+    } = useConfirmationFields();
     // Filled by the forms that offer a receipt from beside the amount field rather than from a full-width empty
     // state, with their compact add-receipt button.
     const {amountTrailingAction, shouldUseDropdownRows} = useExpenseFormLayout();
@@ -275,11 +294,19 @@ function AmountField({
 
         buildAndSaveSplitShares(updatedAmount, value);
 
-        // Only save the currency while the amount is empty, since setMoneyRequestAmount sets isAmountSet and blocks Scan submission.
-        if (parsedAmount === null && shouldShowEmptyAmount && !isEditingSplitBill) {
-            setMoneyRequestCurrency(transactionID, value);
-        } else {
+        // Preserve the explicit currency choice even if the user later clears the amount.
+        if (!isEditingSplitBill) {
+            setMoneyRequestCurrency(transactionID, value, false, true);
+        }
+
+        // An empty amount must stay unset so currency selection does not block Scan submission.
+        if (parsedAmount !== null || !shouldShowEmptyAmount) {
             persistMainDraftTotal(updatedAmount, value);
+        }
+
+        // Currency-only edits must also prevent reinitializing the main draft.
+        if (!isEditingSplitBill) {
+            setDraftHasUserEdits(transactionID);
         }
 
         if (isMovingTransactionFromTrackExpense(action)) {
@@ -379,6 +406,7 @@ function AmountField({
                             leadingRightHandSideComponent={shouldShowAutomaticHint ? <AutomaticFieldHint /> : undefined}
                             shouldUseBorderlessButtons
                             disabled={isAmountFieldDisabled}
+                            readOnly={isDiscardModalVisible}
                         />
                     </View>
                     {amountTrailingAction}
