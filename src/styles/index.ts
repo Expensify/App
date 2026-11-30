@@ -3923,7 +3923,7 @@ const staticStyles = (theme: ThemeColors) =>
         // Square growl for finishing a whole list of work, parked with CONST.GROWL.CELEBRATION_OFFSCREEN_OFFSET.
         growlNotificationCelebrationBox: {
             width: variables.growlNotificationCelebrationSize,
-            height: variables.growlNotificationCelebrationSize,
+            minHeight: variables.growlNotificationCelebrationSize,
             flexDirection: 'column',
             justifyContent: 'center',
             ...spacing.p5,
@@ -3933,6 +3933,7 @@ const staticStyles = (theme: ThemeColors) =>
         growlNotificationCelebrationAnimation: {
             width: variables.growlNotificationCelebrationAnimationSize,
             height: variables.growlNotificationCelebrationAnimationSize,
+            marginBottom: 0,
         },
 
         growlNotificationSupportingText: {
