@@ -50,23 +50,31 @@ function AddAmountPage({route}: AddAmountPageProps) {
 
     const goBack = () => Navigation.goBack(backToRoute);
 
-    const onSubmit = async ({amount}: FormOnyxValues<typeof ONYXKEYS.FORMS.MERCHANT_RULE_FORM>) => {
+    const onSubmit = ({amount}: FormOnyxValues<typeof ONYXKEYS.FORMS.MERCHANT_RULE_FORM>) => {
+        // An empty input clears the default, which is not the same as a default of zero.
+        const save = (shouldClearCards: boolean) => {
+            updateDraftMerchantRule({amount: amount ? String(convertToBackendAmount(Number(amount))) : '', ...(shouldClearCards && {cardsToMatch: []})});
+            goBack();
+        };
+
         // A card expense takes its amount from the card, so the two cannot both be set and the admin says which to keep.
-        const shouldClearCards = !!amount && !!form?.cardsToMatch?.length;
-        if (shouldClearCards) {
-            const result = await showConfirmModal({
-                title: translate('workspace.rules.merchantRules.amountClearsCardTitle'),
-                prompt: translate('workspace.rules.merchantRules.amountClearsCardPrompt'),
-                confirmText: translate('common.continue'),
-                cancelText: translate('common.cancel'),
-            });
+        if (!amount || !form?.cardsToMatch?.length) {
+            save(false);
+            return;
+        }
+
+        // The press handler stays synchronous, because the Save button spins for as long as it is given a promise.
+        showConfirmModal({
+            title: translate('workspace.rules.merchantRules.amountClearsCardTitle'),
+            prompt: translate('workspace.rules.merchantRules.amountClearsCardPrompt'),
+            confirmText: translate('common.continue'),
+            cancelText: translate('common.cancel'),
+        }).then((result) => {
             if (result.action !== ModalActions.CONFIRM) {
                 return;
             }
-        }
-        // An empty input clears the default, which is not the same as a default of zero.
-        updateDraftMerchantRule({amount: amount ? String(convertToBackendAmount(Number(amount))) : '', ...(shouldClearCards && {cardsToMatch: []})});
-        goBack();
+            save(true);
+        });
     };
 
     return (

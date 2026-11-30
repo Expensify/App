@@ -160,12 +160,22 @@ function RuleConditionMultiSelectPage({
     const goBackToRule = () => Navigation.goBack(backToRoute);
 
     // Clearing every value leaves the rule matching on whatever its other conditions are.
-    const handleSave = async () => {
-        if (confirmSave && !(await confirmSave(selectedValues))) {
+    const handleSave = () => {
+        const save = () => {
+            onSave(selectedValues);
+            Navigation.goBack(backToRoute, {shouldSkipFocusRestore: true});
+        };
+        if (!confirmSave) {
+            save();
             return;
         }
-        onSave(selectedValues);
-        Navigation.goBack(backToRoute, {shouldSkipFocusRestore: true});
+        // The press handler stays synchronous, because the Save button spins for as long as it is given a promise.
+        confirmSave(selectedValues).then((isConfirmed) => {
+            if (!isConfirmed) {
+                return;
+            }
+            save();
+        });
     };
 
     return (
