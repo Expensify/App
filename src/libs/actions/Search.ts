@@ -15,7 +15,7 @@ import type {
     SelectedTransactions,
 } from '@components/Search/types';
 
-import type {ConfirmSubmitReportViolationsOnProceed} from '@hooks/useConfirmSubmitReportViolations';
+import type {ConfirmSubmitReportViolationsOnProceed} from '@hooks/useConfirmSubmitViolations';
 import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
 import type {ReportSubmitToPopoverOpenOptions} from '@hooks/useReportSubmitToPopover';
 
@@ -468,6 +468,7 @@ function handleActionButtonPress({
                     allViolations,
                     rules,
                     getCurrencyDecimals,
+                    iouReportTransactions: allReportTransactions,
                     personalDetailsByLogins,
                 }),
             );
@@ -816,6 +817,7 @@ type GetApproveActionCallbackParams = {
     allViolations: OnyxCollection<TransactionViolations>;
     rules: OnyxCollection<Rule>;
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
+    iouReportTransactions: Transaction[];
     personalDetailsByLogins: PersonalDetailsByLogin;
 };
 
@@ -839,6 +841,7 @@ function getApproveActionCallback({
     allViolations,
     rules,
     getCurrencyDecimals,
+    iouReportTransactions,
     personalDetailsByLogins,
 }: GetApproveActionCallbackParams) {
     if (!item.reportID) {
@@ -850,6 +853,7 @@ function getApproveActionCallback({
 
     approveMoneyRequest({
         expenseReport: snapshotReport,
+        expenseReportTransactions: iouReportTransactions,
         expenseReportPolicy: reportPolicy,
         rules,
         currentUserAccountIDParam: currentUserAccountID,
@@ -1836,14 +1840,6 @@ function getFooterConvertedAmounts({
         filters: backendQueryJSON.filters ?? null,
     });
 
-    // The new stamp would otherwise vouch for the total an earlier request left, both while this one is in flight and
-    // after it fails, so each search total it re-stamps is cleared until this request answers.
-    const staleSearchTotals = sources?.searchTotals
-        ? Object.fromEntries(
-              Object.entries(sources.searchTotals).map(([hash, sourceByCurrency]) => [hash, Object.fromEntries(Object.keys(sourceByCurrency ?? {}).map((currency) => [currency, null]))]),
-          )
-        : undefined;
-
     read(
         READ_COMMANDS.GET_TRANSACTIONS_CONVERTED_AMOUNT,
         {
@@ -1856,13 +1852,7 @@ function getFooterConvertedAmounts({
             // Stamp the source figures this request converts (and clear any prior failure for this currency) so a later
             // edit that moves them is detected as stale and the footer can retry. The command merges its converted
             // figures into the same key, so the stamp and the converted value live side by side.
-            optimisticData: [
-                {
-                    onyxMethod: Onyx.METHOD.MERGE,
-                    key: ONYXKEYS.SEARCH_FOOTER_CONVERSION,
-                    value: {...(sources && {sources}), ...(staleSearchTotals && {searchTotals: staleSearchTotals}), failedCurrencies: {[targetCurrency]: null}},
-                },
-            ],
+            optimisticData: [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.SEARCH_FOOTER_CONVERSION, value: {...(sources && {sources}), failedCurrencies: {[targetCurrency]: null}}}],
             // A failed read leaves no converted value, so record the failure; the footer then falls back to the default
             // total instead of the stale converted value (or a skeleton that would stay until the next edit/reconnect).
             failureData: [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.SEARCH_FOOTER_CONVERSION, value: {failedCurrencies: {[targetCurrency]: true}}}],
@@ -2556,10 +2546,11 @@ function queueExportSearchWithTemplate(
 /**
  * Queues a manual bulk payment for every report matching the given search query. The backend pages through all matches itself,
  * so this covers reports beyond the currently loaded page(s) when "Select all" is checked in Search.
+ * With a bank payment it pays through the bank account and skips the reports it can't pay that way, saving each under the reason, otherwise it marks every report as paid.
  */
-function queueBulkPayReports(jsonQuery: string) {
-    const {bulkActionID, onyxData} = buildBulkActionOnyxData(CONST.SEARCH.BULK_ACTION_TYPES.PAY);
-    write(WRITE_COMMANDS.QUEUE_BULK_PAY_REPORTS, {jsonQuery, bulkActionID}, onyxData);
+function queueBulkPayReports(jsonQuery: string, bankPayment?: {paymentType: PaymentMethodType; bankAccountID?: number}) {
+    const {bulkActionID, onyxData} = buildBulkActionOnyxData(CONST.SEARCH.BULK_ACTION_TYPES.PAY, bankPayment?.paymentType);
+    write(WRITE_COMMANDS.QUEUE_BULK_PAY_REPORTS, {jsonQuery, bulkActionID, ...bankPayment}, onyxData);
 }
 
 type BulkExpenseActionType = typeof CONST.SEARCH.BULK_ACTION_TYPES.HOLD | typeof CONST.SEARCH.BULK_ACTION_TYPES.UNHOLD | typeof CONST.SEARCH.BULK_ACTION_TYPES.REJECT;
@@ -2843,6 +2834,7 @@ function handleBulkPayItemSelected(params: {
     showOfflineModal: () => void;
     areAllMatchingItemsSelected: boolean;
     verifyAccountAndResume: (retry?: () => void) => void;
+    isBankPayBlockedForSelection?: boolean;
 }) {
     const {
         item,
@@ -2866,6 +2858,7 @@ function handleBulkPayItemSelected(params: {
         showOfflineModal,
         areAllMatchingItemsSelected,
         verifyAccountAndResume,
+        isBankPayBlockedForSelection,
     } = params;
     const {paymentType, policyFromPaymentMethod, policyFromContext, shouldSelectPaymentMethod} = getActivePaymentType(item.key, activeAdminPolicies, businessBankAccountOptions, policy?.id);
     // Early return if item is not a valid payment method and not a policy-based payment option
@@ -2896,6 +2889,13 @@ function handleBulkPayItemSelected(params: {
     if (policy && shouldRestrictUserBillableActions(policy, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed, currentUserAccountID)) {
         Log.info('[BulkPay] Blocking bulk pay: billable actions are restricted', false, {policyID: policy.id});
         Navigation.navigate(ROUTES.RESTRICTED_ACTION.getRoute(policy?.id));
+        return;
+    }
+
+    // A bank payment of this selection pays none of it, so explain why instead of asking for account validation or bank setup it would never use
+    if (isBankPayBlockedForSelection && item.key !== CONST.IOU.PAYMENT_TYPE.ELSEWHERE) {
+        Log.info('[BulkPay] Skipping account validation and bank setup: nothing is owed on the selected reports');
+        confirmPayment?.(paymentType, item?.additionalData);
         return;
     }
 

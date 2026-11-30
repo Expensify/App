@@ -4,6 +4,7 @@ import {
     getSyncedParticipantAccountIDs,
     initMoneyRequest,
     resetDraftTransactionsCustomUnit,
+    setCustomUnitID,
     setCustomUnitRateID,
     setMoneyRequestAmount,
     setMoneyRequestBillable,
@@ -11,6 +12,7 @@ import {
     setMoneyRequestCreated,
     setMoneyRequestDateAttribute,
     setMoneyRequestDistanceRate,
+    setDraftHasUserEdits,
     setMoneyRequestMerchant,
     setMoneyRequestParticipantsFromReport,
     setMultipleMoneyRequestParticipantsFromReport,
@@ -137,6 +139,39 @@ describe('actions/IOU', () => {
 
     afterEach(() => {
         jest.clearAllMocks();
+    });
+
+    describe('setCustomUnitID', () => {
+        it('retains the selected workspace and dates while the per diem unit is loading', async () => {
+            // Given a per diem draft whose dates have already been selected
+            const transactionID = 'per-diem-draft';
+            const dates = {start: '2026-11-01', end: '2026-11-02'};
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${transactionID}`, {
+                comment: {customUnit: {attributes: {dates}}},
+            });
+
+            // When workspace selection precedes loading its real custom unit
+            setCustomUnitID(transactionID, CONST.CUSTOM_UNITS.FAKE_P2P_ID, 'workspace-1');
+            await waitForBatchedUpdates();
+
+            // Then the draft can resolve the workspace independently of the unit ID
+            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${transactionID}`))?.comment?.customUnit).toEqual({
+                attributes: {dates},
+                customUnitID: CONST.CUSTOM_UNITS.FAKE_P2P_ID,
+                customUnitPolicyID: 'workspace-1',
+            });
+
+            // When the rates arrive, existing callers can update the unit without losing the workspace
+            setCustomUnitID(transactionID, 'loaded-per-diem-unit');
+            await waitForBatchedUpdates();
+
+            // Then the selected workspace and dates remain available through subsequent steps
+            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${transactionID}`))?.comment?.customUnit).toEqual({
+                attributes: {dates},
+                customUnitID: 'loaded-per-diem-unit',
+                customUnitPolicyID: 'workspace-1',
+            });
+        });
     });
 
     describe('setMoneyRequestDistanceRate', () => {
@@ -932,6 +967,44 @@ describe('actions/IOU', () => {
             await waitForBatchedUpdates();
             const draft = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${transactionID}`);
             expect(draft?.billable).toBe(true);
+        });
+
+        it('setDraftHasUserEdits keeps the draft marked until a re-init switches its request type', async () => {
+            const draftKey = `${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_TRANSACTION_ID}` as const;
+            const initManualRequest = (currentIouRequestType: Transaction['iouRequestType']) =>
+                initMoneyRequest({
+                    reportID: '1',
+                    policy: undefined,
+                    personalPolicy: undefined,
+                    isFromGlobalCreate: true,
+                    currentIouRequestType,
+                    newIouRequestType: CONST.IOU.REQUEST_TYPE.MANUAL,
+                    report: undefined,
+                    parentReport: undefined,
+                    currentDate: '2025-04-01',
+                    hasOnlyPersonalPolicies: false,
+                    draftTransactionIDs: [],
+                });
+
+            // Given a manual draft whose category the user picked
+            initManualRequest(undefined);
+            setDraftHasUserEdits(CONST.IOU.OPTIMISTIC_TRANSACTION_ID);
+            await waitForBatchedUpdates();
+            expect((await getOnyxValue(draftKey))?.hasUserEdits).toBe(true);
+
+            // When the flow re-initializes the draft with the same request type, which keeps the user's data
+            initManualRequest(CONST.IOU.REQUEST_TYPE.MANUAL);
+            await waitForBatchedUpdates();
+
+            // Then the draft is still marked as edited
+            expect((await getOnyxValue(draftKey))?.hasUserEdits).toBe(true);
+
+            // When switching tabs re-initializes it from another request type, which wipes the draft
+            initManualRequest(CONST.IOU.REQUEST_TYPE.SCAN);
+            await waitForBatchedUpdates();
+
+            // Then the mark goes with the wiped data
+            expect((await getOnyxValue(draftKey))?.hasUserEdits).toBeUndefined();
         });
     });
 
