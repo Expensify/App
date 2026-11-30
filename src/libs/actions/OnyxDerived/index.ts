@@ -25,7 +25,7 @@ import OnyxKeys from 'react-native-onyx/dist/OnyxKeys';
 import type {DerivedValueContext} from './types';
 
 import ONYX_DERIVED_VALUES from './ONYX_DERIVED_VALUES';
-import {setDerivedValue} from './utils';
+import {getStoredDerivedValue, setDerivedValue} from './utils';
 
 // Derived values that share a collection dependency get the same snapshot from one write and usually diff it against
 // the same baseline, so the first one's delta is reused. One slot per collection, so no chain of old snapshots is kept.
@@ -157,8 +157,8 @@ function init() {
                         return;
                     }
                     Log.info(`[OnyxDerived] updating value for ${key} in Onyx`);
-                    derivedValue = newDerivedValue;
-                    setDerivedValue(key, derivedValue);
+                    setDerivedValue(key, newDerivedValue);
+                    derivedValue = getStoredDerivedValue(key);
                 } finally {
                     endSpan(spanId);
                 }
