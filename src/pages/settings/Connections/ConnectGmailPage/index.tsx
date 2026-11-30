@@ -52,14 +52,13 @@ function ConnectGmailPage() {
         popupRef.current?.close();
     }, [hasNewConnection]);
 
+    useEffect(() => () => popupRef.current?.close(), []);
+
     if (!isBetaEnabled(CONST.BETAS.RECEIPT_SYNC)) {
         return <NotFoundPage />;
     }
 
-    const goBack = () => {
-        popupRef.current?.close();
-        Navigation.goBack(ROUTES.SETTINGS_CONNECTIONS);
-    };
+    const goBack = () => Navigation.goBack(ROUTES.SETTINGS_CONNECTIONS);
 
     return (
         <ScreenWrapper testID="ConnectGmailPage">
