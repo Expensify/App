@@ -13,7 +13,7 @@ import usePolicyForMovingExpenses from '@hooks/usePolicyForMovingExpenses';
 import useReportOrReportDraft from '@hooks/useReportOrReportDraft';
 import useSelfDMReport from '@hooks/useSelfDMReport';
 
-import {moveMoneyRequestDraftToSelfDM, setMoneyRequestDistanceRateForWorkspace} from '@libs/actions/IOU/MoneyRequest';
+import {moveMoneyRequestDraftToSelfDM, resetMoneyRequestCategoryAndTagForWorkspace, setMoneyRequestDistanceRateForWorkspace} from '@libs/actions/IOU/MoneyRequest';
 import {createNewReport} from '@libs/actions/Report';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {isMovingTransactionFromTrackExpense} from '@libs/IOUUtils';
@@ -261,9 +261,9 @@ function useReportPickerActions({
         shouldWriteAfterTransition,
     });
 
-    // None moved the expense to the self DM, which made the form a tracked expense and gave a distance expense the
-    // rate the self DM uses. A report puts the expense back on a workspace, so both are undone here, the same as
-    // picking a workspace as the recipient does.
+    // None moved the expense to the self DM, which made the form a tracked expense, listed the default workspace's
+    // categories and tags, and gave a distance expense the rate the self DM uses. A report puts the expense back on a
+    // workspace, so all of that is undone here, the same as picking a workspace as the recipient does.
     const returnDraftToWorkspace = (report: OnyxEntry<Report>) => {
         if (!isCreateReport || !isUnreported) {
             return;
@@ -273,6 +273,19 @@ function useReportPickerActions({
             setFormIOUType?.(CONST.IOU.TYPE.CREATE);
         }
 
+        const workspacePolicy = allPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${report?.policyID}`];
+        // A category or tag picked while the expense was off any report is one of the default workspace's. Another
+        // workspace does not have it, and nothing in the form would clear it.
+        if (report?.policyID && report.policyID !== policyForSelfDMExpenses?.id) {
+            for (const draftTransaction of transactions) {
+                resetMoneyRequestCategoryAndTagForWorkspace({
+                    transactionID: draftTransaction.transactionID,
+                    policy: workspacePolicy,
+                    isDistanceRequest: isDistanceRequestUtil(draftTransaction),
+                });
+            }
+        }
+
         if (!transaction || !isDistanceRequestUtil(transaction)) {
             return;
         }
@@ -280,7 +293,7 @@ function useReportPickerActions({
         // would show a rate error unless that workspace happens to have a rate of the same amount.
         setMoneyRequestDistanceRateForWorkspace({
             transaction,
-            policy: allPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${report?.policyID}`],
+            policy: workspacePolicy,
             reportID: report?.chatReportID,
             lastSelectedDistanceRates,
         });

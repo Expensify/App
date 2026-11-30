@@ -460,6 +460,7 @@ function IOURequestEditReportCommon({
         <MenuItem.Root
             onPress={selectNoReport}
             sentryLabel={CONST.SENTRY_LABEL.IOU_REQUEST_STEP.EDIT_REPORT_NO_REPORT}
+            accessibilityState={{selected: isSelectedReportUnreported}}
         >
             <MenuItem.Row>
                 <MenuItem.Leading>

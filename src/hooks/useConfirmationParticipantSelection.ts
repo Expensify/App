@@ -1,11 +1,11 @@
 import {setTransactionReport} from '@libs/actions/Transaction';
 import DistanceRequestUtils from '@libs/DistanceRequestUtils';
 import {isParticipantP2P} from '@libs/IOUUtils';
-import {getDistanceRateCustomUnit} from '@libs/PolicyUtils';
 import {generateReportID, getReportOrDraftReport} from '@libs/ReportUtils';
 
 import {
     moveMoneyRequestDraftToSelfDM,
+    resetMoneyRequestCategoryAndTagForWorkspace,
     setCustomUnitRateID,
     setMoneyRequestCategory,
     setDraftHasUserEdits,
@@ -156,12 +156,9 @@ function useConfirmationParticipantSelection({
                         });
                     }
 
-                    // The previous workspace's category and tag don't apply in the new one, so reset them. No policy is
-                    // passed, so the category's tax is cleared too.
+                    // The previous workspace's category and tag don't apply in the new one, so reset them.
                     if (firstParticipant.policyID && firstParticipant.policyID !== policyID) {
-                        const defaultCategory = isDistanceRequest ? (getDistanceRateCustomUnit(workspacePolicy)?.defaultCategory ?? '') : '';
-                        setMoneyRequestCategory(transactionIDToUpdate, defaultCategory, undefined);
-                        setMoneyRequestTag(transactionIDToUpdate, '');
+                        resetMoneyRequestCategoryAndTagForWorkspace({transactionID: transactionIDToUpdate, policy: workspacePolicy, isDistanceRequest});
                     }
                 }
             }

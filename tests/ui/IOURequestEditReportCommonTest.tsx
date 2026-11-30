@@ -451,6 +451,24 @@ describe('IOURequestEditReportCommon', () => {
             expect(selectNoReport).toHaveBeenCalledTimes(1);
         });
 
+        it('marks no report as the current choice only for an expense that is off any report', async () => {
+            // Given an expense being created that was left off any report, so no report row in the list is the picked one
+            const {unmount} = renderIOURequestEditReportCommon({selectedReportID: CONST.REPORT.UNREPORTED_REPORT_ID, selectNoReport: jest.fn()});
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the None row reads as selected, because a screen reader has no other way to tell it is the current choice
+            expect(screen.getByRole(CONST.ROLE.BUTTON, {name: 'None', selected: true})).toBeOnTheScreen();
+            unmount();
+
+            // When the expense is on a report instead
+            renderIOURequestEditReportCommon({selectedReportID: FAKE_REPORT_ID, selectNoReport: jest.fn()});
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the None row does not read as selected, because that report's own row is the picked one
+            expect(screen.queryByRole(CONST.ROLE.BUTTON, {name: 'None', selected: true})).toBeNull();
+            expect(screen.getByText('None')).toBeOnTheScreen();
+        });
+
         it('does not offer no report unless the caller supports it', async () => {
             // Given a list opened for an expense that cannot be left off a report, such as a saved one being moved
             // When the list renders

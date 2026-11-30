@@ -847,6 +847,25 @@ function setMoneyRequestDistanceRateForWorkspace({transaction, policy, reportID,
     setCustomUnitRateID(transaction.transactionID, workspaceRateID, transaction, policy, false, policy?.outputCurrency);
 }
 
+type ResetMoneyRequestCategoryAndTagForWorkspaceParams = {
+    transactionID: string;
+
+    /** Workspace the expense is headed to */
+    policy: OnyxEntry<Policy>;
+    isDistanceRequest: boolean;
+};
+
+/**
+ * Drops the category and tag of a draft expense that is headed to another workspace, where they don't exist. A distance
+ * expense takes that workspace's default distance category instead. The category's tax is cleared too.
+ */
+function resetMoneyRequestCategoryAndTagForWorkspace({transactionID, policy, isDistanceRequest: isDistance}: ResetMoneyRequestCategoryAndTagForWorkspaceParams) {
+    const defaultCategory = isDistance ? (getDistanceRateCustomUnit(policy)?.defaultCategory ?? '') : '';
+    // No policy is passed, so the category's tax is cleared as well.
+    setMoneyRequestCategory(transactionID, defaultCategory, undefined);
+    setMoneyRequestTag(transactionID, '');
+}
+
 /** Get report policy id of IOU request */
 function getIOURequestPolicyID(transaction: OnyxEntry<Transaction>, report: OnyxEntry<Report>): string | undefined {
     // Workspace sender will exist for invoices
@@ -1379,6 +1398,7 @@ export {
     setMoneyRequestParticipantsFromReport,
     moveMoneyRequestDraftToSelfDM,
     setMoneyRequestDistanceRateForWorkspace,
+    resetMoneyRequestCategoryAndTagForWorkspace,
     getIOURequestPolicyID,
     updateLastLocationPermissionPrompt,
     setMultipleMoneyRequestParticipantsFromReport,

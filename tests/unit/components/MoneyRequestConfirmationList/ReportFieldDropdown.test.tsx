@@ -316,6 +316,65 @@ describe('ReportFieldDropdown', () => {
         expect(draft?.comment?.customUnit?.customUnitRateID).toBe(WORKSPACE_RATE_ID);
     });
 
+    it('drops a category and tag of the default workspace when a report of another workspace is picked after no report was picked', async () => {
+        // Given a draft expense that None moved to the self DM, where the form lists the default workspace's categories
+        // and tags, and the user picked one of each
+        mockPolicyForMovingExpenses = {...createRandomPolicy(2), id: 'defaultWorkspace'};
+        await Onyx.set(ONYXKEYS.SESSION, {accountID: CURRENT_USER_ACCOUNT_ID, email: 'user@test.com'});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${SELF_DM_REPORT_ID}`, selfDMReport);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${TRANSACTION_ID}`, {
+            transactionID: TRANSACTION_ID,
+            reportID: CONST.REPORT.UNREPORTED_REPORT_ID,
+            participants: [{reportID: SELF_DM_REPORT_ID, isSelfDM: true, selected: true}],
+            category: 'Default workspace category',
+            tag: 'Default workspace tag',
+        });
+        await waitForBatchedUpdates();
+
+        // When the user picks a report on another workspace
+        renderDropdown(jest.fn(), true, CONST.IOU.TYPE.TRACK);
+        await waitForBatchedUpdates();
+        await act(async () => {
+            mockModalProps?.selectReport({value: OTHER_REPORT_ID, keyForList: OTHER_REPORT_ID, policyID: POLICY_ID});
+        });
+        await waitForBatchedUpdates();
+
+        // Then the category and tag are dropped, because that workspace does not have them and the expense would be
+        // saved there with values nobody can pick
+        const draft = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${TRANSACTION_ID}`);
+        expect(draft?.category).toBe('');
+        expect(draft?.tag).toBe('');
+    });
+
+    it('keeps the category and tag when a report of the default workspace is picked after no report was picked', async () => {
+        // Given a draft expense that None moved to the self DM, with a category and tag of the default workspace, which is
+        // also the workspace of the report about to be picked
+        mockPolicyForMovingExpenses = {...createRandomPolicy(1), id: POLICY_ID};
+        await Onyx.set(ONYXKEYS.SESSION, {accountID: CURRENT_USER_ACCOUNT_ID, email: 'user@test.com'});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${SELF_DM_REPORT_ID}`, selfDMReport);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${TRANSACTION_ID}`, {
+            transactionID: TRANSACTION_ID,
+            reportID: CONST.REPORT.UNREPORTED_REPORT_ID,
+            participants: [{reportID: SELF_DM_REPORT_ID, isSelfDM: true, selected: true}],
+            category: 'Default workspace category',
+            tag: 'Default workspace tag',
+        });
+        await waitForBatchedUpdates();
+
+        // When the user picks a report on that workspace
+        renderDropdown(jest.fn(), true, CONST.IOU.TYPE.TRACK);
+        await waitForBatchedUpdates();
+        await act(async () => {
+            mockModalProps?.selectReport({value: OTHER_REPORT_ID, keyForList: OTHER_REPORT_ID, policyID: POLICY_ID});
+        });
+        await waitForBatchedUpdates();
+
+        // Then the category and tag stay, because they exist on the workspace the expense goes to
+        const draft = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${TRANSACTION_ID}`);
+        expect(draft?.category).toBe('Default workspace category');
+        expect(draft?.tag).toBe('Default workspace tag');
+    });
+
     it('keeps a regular expense as it is when another report is picked', async () => {
         // Given a draft expense on a workspace report, which was never moved to the self DM
         await setDraftExpense();
