@@ -48,10 +48,17 @@ function doesStateContainRoute(state: PartialState<NavigationState>, routeToMatc
  * - Browser back or forward after a page refresh rebuilds the whole navigation state (RESET) with new keys, so every screen looks
  *   removed, even those that stay. If the new state still has the flow's first screen for the same expense, the user is still in the flow.
  * - `Navigation.goBack(route)` replaces the current screen (REPLACE) when the route it goes back to isn't in the stack yet. Inside the
- *   flow's own stack, the user is still in the flow. For example, the header back on the confirmation of a dropped receipt opens the Scan step.
+ *   flow's own stack and for the same expense, the user is still in the flow. For example, the header back on the confirmation of a
+ *   dropped receipt opens the Scan step.
  */
 function isNavigationInsideFlow(action: NavigationAction, route: GuardedRoute, stack: GuardedStack | undefined): boolean {
     if (action.type === CONST.NAVIGATION.ACTION_TYPE.REPLACE) {
+        // A screen of the same stack opened for another expense still loses this one
+        const guardedTransactionID = getTransactionIDFromRouteParams(route.params);
+        const newTransactionID = isRecord(action.payload) ? getTransactionIDFromRouteParams(action.payload.params) : undefined;
+        if (guardedTransactionID !== undefined && newTransactionID !== undefined && newTransactionID !== guardedTransactionID) {
+            return false;
+        }
         if (action.target) {
             return action.target === stack?.key;
         }
