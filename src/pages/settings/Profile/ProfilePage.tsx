@@ -392,7 +392,7 @@ function ProfilePage() {
                                 <MenuItemSectionRoot
                                     key={detail.testID}
                                     onPress={() => callIfAuthenticated(detail.action, session)()}
-                                    linkRoute={detail.linkRoute}
+                                    linkRoute={isActingAsDelegate ? undefined : detail.linkRoute}
                                     testID={detail.testID}
                                     sentryLabel={detail.sentryLabel}
                                 >

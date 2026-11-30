@@ -710,7 +710,8 @@ function MenuItem({
     // copy label.
     const pressableSentryLabel = sentryLabel ?? (copyable ? CONST.SENTRY_LABEL.MENU_ITEM.COPY_LONG_PRESS : undefined);
 
-    const rowLinkRoute = shouldCheckActionAllowedOnPress && !isAnonymousAction ? getLinkRouteIfAuthenticated(linkRoute, session) : linkRoute;
+    const pressableLinkRoute = onPress ? linkRoute : undefined;
+    const rowLinkRoute = shouldCheckActionAllowedOnPress && !isAnonymousAction ? getLinkRouteIfAuthenticated(pressableLinkRoute, session) : pressableLinkRoute;
     // Only the default button role turns into a link, so a row given its own role, such as a tab, keeps it
     const rowRole = rowLinkRoute && !disabled && role === CONST.ROLE.BUTTON ? CONST.ROLE.LINK : role;
 
