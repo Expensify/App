@@ -55,6 +55,9 @@ type AttachmentCarouselPagerActionsContextType = {
     onSwipeDown?: () => void;
 
     onAttachmentError?: (source: AttachmentSource, state?: boolean) => void;
+
+    /** Suppress arrows for an active password entry; the returned function releases only this registration. */
+    registerPasswordEntry?: () => () => void;
 };
 
 export type {AttachmentCarouselPagerStateContextType, AttachmentCarouselPagerActionsContextType};
