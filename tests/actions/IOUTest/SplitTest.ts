@@ -9267,6 +9267,7 @@ describe('initSplitExpense', () => {
     });
 
     it('splits the distance evenly for a $0 rate distance expense', async () => {
+        // Given a 201 mile distance expense on a $0 rate
         const customUnitRateID = 'rate-zero';
         const customUnitID = 'distance-unit';
         const effectivePolicy: Policy = {
@@ -9317,9 +9318,11 @@ describe('initSplitExpense', () => {
             reportID: '456',
         };
 
+        // When the expense is split
         initSplitExpense(transaction, undefined, effectivePolicy, undefined, undefined, undefined, getCurrencyDecimalsLocal, getCurrencySymbolLocal);
         await waitForBatchedUpdates();
 
+        // Then each split stays $0 and gets half the distance, since a $0 rate can't turn an amount into a distance
         const draftTransaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}${transaction.transactionID}`);
         const splitExpenses = draftTransaction?.comment?.splitExpenses;
         expect(splitExpenses).toHaveLength(2);
@@ -11177,6 +11180,7 @@ describe('updateSplitExpenseAmountField', () => {
     });
 
     it('keeps the split distance when the amount changes on a $0 rate', async () => {
+        // Given a 100 mile split of a 200 mile distance expense on a $0 rate
         const customUnitRateID = 'rate-zero-update';
         const customUnitID = 'distance-unit';
         const originalTransactionID = 'orig-zero-rate';
@@ -11258,15 +11262,17 @@ describe('updateSplitExpenseAmountField', () => {
             reportID: '456',
         };
 
+        // When the split's amount is changed to $5
         updateSplitExpenseAmountField(draftTransaction, currentTransactionID, 500, policy, false, undefined, getCurrencySymbolLocal, getCurrencyDecimalsLocal);
         await waitForBatchedUpdates();
 
+        // Then the split keeps its 100 miles, since a $0 rate can't turn the new amount into a distance
         const updatedDraftTransaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}${originalTransactionID}`);
         const splitExpenses = updatedDraftTransaction?.comment?.splitExpenses;
         expect(splitExpenses?.[0].customUnit?.quantity).toBe(100);
         expect(Number.isFinite(splitExpenses?.[0].customUnit?.quantity)).toBe(true);
 
-        // Making the splits even spreads the distance instead, since every split stays $0
+        // When a second split is added and the splits are made even
         const draftWithTwoSplits: Transaction = {
             ...draftTransaction,
             comment: {
@@ -11292,6 +11298,7 @@ describe('updateSplitExpenseAmountField', () => {
         evenlyDistributeSplitExpenseAmounts(draftWithTwoSplits, originalZeroRateTransaction, policy, false, undefined, getCurrencySymbolLocal, getCurrencyDecimalsLocal);
         await waitForBatchedUpdates();
 
+        // Then every split stays $0 and the distance is spread evenly instead, since a $0 expense has no amount to divide
         const evenDraftTransaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}${originalTransactionID}`);
         const evenSplits = evenDraftTransaction?.comment?.splitExpenses;
         expect(evenSplits?.map((split) => split.amount)).toEqual([0, 0]);

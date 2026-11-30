@@ -95,13 +95,16 @@ describe('resolveSplitMileageRate', () => {
         });
 
         it('returns a $0 rate as a real rate instead of reconstructing one from the transaction', () => {
+            // Given a $0 distance expense on a workspace rate that is $0
             const policy = buildPolicyWithRates({
                 [ACTIVE_RATE_ID]: buildRate(ACTIVE_RATE_ID, {rate: 0, name: ACTIVE_RATE_NAME, index: 0}),
             });
             const transaction = buildDistanceTransaction(ACTIVE_RATE_ID, {amount: 0});
 
+            // When the split mileage rate is resolved
             const result = resolveSplitMileageRate({transaction, policy, isSelfDMSplit: false, personalPolicyOutputCurrency: undefined});
 
+            // Then the $0 rate is returned as is, rather than a rate reconstructed from the expense's amount and distance
             expect(result.rate).toBe(0);
             expect(result.customUnitRateID).toBe(ACTIVE_RATE_ID);
         });
@@ -272,10 +275,13 @@ describe('resolveSplitMileageRate', () => {
         });
 
         it('keeps the $0 rate for a $0 expense', () => {
+            // Given a $0, 10 mile expense on a $0 rate
             const transaction = buildDistanceTransaction(ACTIVE_RATE_ID, {amount: 0, quantity: 10});
 
+            // When the split mileage rate is resolved
             const result = resolveSplitMileageRate({transaction, policy, isSelfDMSplit: false, personalPolicyOutputCurrency: undefined});
 
+            // Then the expense's own $0 rate is kept
             expect(result.rate).toBe(0);
         });
     });

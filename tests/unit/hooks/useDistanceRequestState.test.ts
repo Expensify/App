@@ -147,9 +147,13 @@ describe('useDistanceRequestState', () => {
     });
 
     it('does not treat a $0 rate as a pending route', () => {
+        // Given a distance expense whose rate resolves to $0
         const getRateSpy = jest.spyOn(DistanceRequestUtils, 'getRate').mockReturnValue({rate: 0, unit: 'mi', currency: 'USD'});
+
+        // When the distance request state is computed
         const {result} = renderHook(() => useDistanceRequestState(baseParams));
 
+        // Then the route isn't pending and the amount is $0, since $0 is a real rate rather than a missing one
         expect(result.current.rate).toBe(0);
         expect(result.current.isDistanceRequestWithPendingRoute).toBe(false);
         expect(result.current.distanceRequestAmount).toBe(0);
@@ -157,15 +161,22 @@ describe('useDistanceRequestState', () => {
     });
 
     it('treats a missing rate as a pending route', () => {
+        // Given a distance expense whose rate hasn't been resolved
         const getRateSpy = jest.spyOn(DistanceRequestUtils, 'getRate').mockReturnValue({unit: 'mi', currency: 'USD'});
+
+        // When the distance request state is computed
         const {result} = renderHook(() => useDistanceRequestState(baseParams));
 
+        // Then the route is pending until a rate is known
         expect(result.current.isDistanceRequestWithPendingRoute).toBe(true);
         getRateSpy.mockRestore();
     });
 
     it('uses a $0 workspace rate instead of back-calculating one when moving a tracked expense', () => {
+        // Given a $5, 10 mile tracked expense moved to a workspace whose rate is $0
         const getRateSpy = jest.spyOn(DistanceRequestUtils, 'getRate').mockReturnValue({rate: 0, unit: 'mi', currency: 'USD'});
+
+        // When the distance request state is computed
         const {result} = renderHook(() =>
             useDistanceRequestState({
                 ...baseParams,
@@ -175,6 +186,7 @@ describe('useDistanceRequestState', () => {
             }),
         );
 
+        // Then the $0 workspace rate is used, so the amount is $0, rather than a rate back-calculated from the tracked amount
         expect(result.current.rate).toBe(0);
         expect(result.current.distanceRequestAmount).toBe(0);
         getRateSpy.mockRestore();
