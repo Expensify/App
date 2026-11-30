@@ -605,6 +605,7 @@ const translations: TranslationDeepObject<typeof en> = {
         }),
         amount: 'Kwota',
         submitter: 'Zgłaszający',
+        clearField: (fieldName: string) => `Wyczyść pole ${fieldName}`,
     },
     socials: {
         podcast: 'Śledź nas na Podcast',
@@ -1386,6 +1387,13 @@ const translations: TranslationDeepObject<typeof en> = {
             [CONST.INSIGHTS.VIOLATION_STAGE.APPROVED]: 'Zatwierdzający',
             chartTitle: (title: string, stage: string) => `${title} (${stage})`,
         },
+        recentHistory: {
+            title: 'Ostatnia historia',
+            dayAverageFor: (count: number, item: string) => `Średnia z ${count} dni dla ${item}`,
+            weekAverageFor: (count: number, item: string) => `${count}-tygodniowa średnia dla ${item}`,
+            monthAverageFor: (count: number, item: string) => `Średnia z ${count} miesięcy dla ${item}`,
+            quarterAverageFor: (count: number, item: string) => `Średnia z ${count} kwartałów dla ${item}`,
+        },
         flaggedExpenses: 'Oznaczone wydatki',
         noFlaggedExpensesInRange: 'Brak oznaczonych wydatków w tym zakresie',
     },
@@ -1768,6 +1776,11 @@ const translations: TranslationDeepObject<typeof en> = {
         settleInvoicePersonal: (amount?: string, last4Digits?: string) => (amount ? `zapłacono ${amount} z konta osobistego ${last4Digits}` : `Zapłacono z konta osobistego`),
         settleInvoiceBusiness: (amount?: string, last4Digits?: string) => (amount ? `zapłacono ${amount} z firmowego konta ${last4Digits}` : `Zapłacono z konta firmowego`),
         payWithPolicy: (policyName: string, formattedAmount?: string) => (formattedAmount ? `Zapłać ${formattedAmount} przez ${policyName}` : `Zapłać przez ${policyName}`),
+        bankPaySkippedReportsDescription:
+            'Te raporty nie zostały opłacone z konta bankowego, ponieważ albo nie podlegają zwrotowi, albo ich łączna kwota wynosi zero lub mniej. Jeśli wolisz, możesz ręcznie oznaczyć je jako opłacone.',
+        bankPayAllReportsSkippedDescription:
+            'Wybrane raporty są niepodlegające zwrotowi lub mają łączną kwotę równą zero albo mniejszą. Jeśli wolisz, możesz ręcznie oznaczyć te raporty jako opłacone.',
+        bankPayReportSkippedDescription: 'Ten raport nie podlega zwrotowi albo ma łączną kwotę równą zero lub mniejszą. Jeśli wolisz, możesz ręcznie oznaczyć go jako opłacony.',
         businessBankAccount: (amount?: string, last4Digits?: string) => (amount ? `zapłacono ${amount} z konta bankowego ${last4Digits}` : `zapłacono z konta bankowego ${last4Digits}`),
         automaticallyPaidWithBusinessBankAccount: (amount?: string, last4Digits?: string) =>
             `zapłacono ${amount ? `${amount} ` : ''} z konta bankowego ${last4Digits} przez <a href="${CONST.CONFIGURE_EXPENSE_REPORT_RULES_HELP_URL}">zasady przestrzeni roboczej</a>`,
@@ -2229,6 +2242,10 @@ const translations: TranslationDeepObject<typeof en> = {
         payViaABA: 'Zapłać przez ABA',
         missingABADepositAccount: ({name}: {name: string}) => `${name} nie ma konta bankowego w AUD. Poproś, żeby je dodał/dodała i spróbuj ponownie.`,
         submittersMissingABADepositAccount: 'Jedna lub więcej osób przesyłających wydatki nie ma konta bankowego w AUD. Poproś je o dodanie takiego konta i spróbuj ponownie.',
+        waitForABAFile: 'Poczekaj, aż wygenerujemy plik ABA.',
+        successABAFile: 'Twój plik ABA został wygenerowany! Jeśli nie pobrał się automatycznie, użyj przycisku poniżej.',
+        reportsWithNothingToPayViaABA: 'Jeden lub więcej raportów nie ma nic do wypłaty, więc nie zostały uwzględnione w pliku ABA.',
+        reportsLeftOutOfABAFile: 'Jeden lub więcej raportów nie zostało uwzględnionych w pliku ABA. Spróbuj ponownie później.',
     },
     transactionMerge: {
         listPage: {
@@ -4545,9 +4562,10 @@ ${amount} dla ${merchant} - ${date}`,
     },
     welcomeSignUpForm: {
         join: 'Dołącz',
-        transactionalSMSConsent: 'Podając swój numer telefonu, wyrażam zgodę na otrzymywanie od Expensify transakcyjnych powiadomień dotyczących konta.',
-        transactionalSMSConsentFinePrint: 'Mogą obowiązywać standardowe opłaty za wiadomości i transmisję danych. Odpowiedz STOP, aby zrezygnować.',
+        smsConsentIntro: 'Podając swój numer telefonu:',
+        transactionalSMSConsent: 'Wyrażam zgodę na otrzymywanie od Expensify transakcyjnych powiadomień dotyczących konta.',
         marketingSMSConsent: 'Wyrażam zgodę na otrzymywanie marketingowych wiadomości SMS od Expensify.',
+        termsWithSMSRates: `<muted-text-xs>Logując się, wyrażasz zgodę na <a href="${CONST.OLD_DOT_PUBLIC_URLS.TERMS_URL}">Warunki korzystania z usługi</a> oraz <a href="${CONST.OLD_DOT_PUBLIC_URLS.PRIVACY_URL}">Prywatność</a>. Mogą obowiązywać standardowe opłaty za wiadomości i transmisję danych. Częstotliwość wiadomości jest różna. Odpowiedz HELP, aby uzyskać pomoc. Odpowiedz STOP, aby zrezygnować.</muted-text-xs>`,
     },
     detailsPage: {
         localTime: 'Czas lokalny',
@@ -5514,6 +5532,7 @@ ${amount} dla ${merchant} - ${date}`,
                 softApproval: (time: string) => `Zostanie automatycznie zatwierdzone za ${time}. Do tego czasu możesz bezpłatnie anulować.`,
                 hardApproval: (time: string) => `Automatycznie anuluje się za ${time}, jeśli nie zostanie zatwierdzone.`,
             },
+            genericError: 'Nie udało się zaktualizować tej rezerwacji. Spróbuj ponownie.',
         },
         bookingCount: ({count}: {count: number}) => ({
             one: '1 rezerwacja',
@@ -6880,6 +6899,8 @@ _Aby uzyskać bardziej szczegółowe instrukcje, [odwiedź naszą stronę pomocy
                 description: 'Wybierz miejsce eksportu wydatków podlegających zwrotowi.',
                 accountRequiredError: 'Wybierz proszę konto zwrotu Rillet.',
             },
+            autoCreateVendor: 'Automatycznie twórz dostawców',
+            autoCreateVendorDescription: 'Expensify automatycznie utworzy dostawców w Rillet, jeśli jeszcze nie istnieją.',
             achPaymentAccount: {label: 'Konto płatności ACH', description: 'Wybierz, z którego miejsca chcesz opłacać raporty, a my utworzymy płatność w Rillet.'},
         },
         dualEntry: {
@@ -7760,6 +7781,9 @@ _Aby uzyskać bardziej szczegółowe instrukcje, [odwiedź naszą stronę pomocy
             disableVendor: 'Wyłącz dostawcę',
             disableVendors: 'Wyłącz dostawców',
             updateFailureMessage: 'Wystąpił błąd podczas aktualizowania dostawcy, spróbuj ponownie',
+            externalID: 'Zewnętrzny identyfikator',
+            defaultVendorTooltipPrefix: 'Aby wyłączyć tego dostawcę, zmień',
+            accountingExportSettings: 'ustawienia eksportu księgowego',
         },
         tags: {
             tagName: 'Nazwa tagu',
@@ -8721,6 +8745,15 @@ Plan Control zaczyna się od 9 USD za aktywnego członka miesięcznie.`,
                 },
                 noGovernmentRateForOtherCountry: 'Dla tego kraju nie ma jeszcze stawki rządowej.',
                 noGovernmentRateForCountry: (country: string) => `Dla ${country} nie ma jeszcze stawki rządowej.`,
+                unitPaidIn: (unit: string, currency: string) => `${unit}, zapłacone w ${currency}`,
+                governmentRateNotes: {
+                    AU: 'Zwolnione z podatku do 5 000 km rocznie. Powyżej tego limitu zaliczki PAYG są potrącane od nadwyżki',
+                    AT: 'Bez podatku do 30 000 km rocznie. Powyżej tego limitu dodatek jest opodatkowany',
+                    NL: 'Jedna stawka obejmuje każdy rodzaj transportu, w tym rower i chodzenie pieszo',
+                    NO: 'Zwolnione z podatku do 3,50 NOK za km. Reszta to opodatkowane wynagrodzenie',
+                },
+                governmentRateIndexedQuarterly: (date: string) => `Indeksowane co kwartał. To jest stawka z dnia ${date}`,
+                governmentRatePerSwedishMil: (amount: string) => `Skatteverket publikuje stawkę za szwedzką milę (10 km): ${amount} za milę dla samochodu`,
             },
         },
         editor: {
@@ -13400,6 +13433,7 @@ Oto *paragon testowy*, żeby pokazać Ci, jak to działa:`,
         approvingTitle: 'Zatwierdzanie raportów...',
         submittingTitle: 'Wysyłanie raportów...',
         payingTitle: 'Oznaczanie raportów jako opłacone...',
+        payingWithBankTitle: 'Płacenie raportów...',
         holdingTitle: 'Wstrzymywanie wydatków...',
         unholdingTitle: 'Usuwanie blokady wydatków...',
         rejectingTitle: 'Odrzucanie wydatków...',
@@ -13422,6 +13456,10 @@ Oto *paragon testowy*, żeby pokazać Ci, jak to działa:`,
         paidTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
             one: `Oznaczono ${doneCount} z ${count} raportu jako opłacone`,
             other: `Oznaczono ${doneCount} z ${count} raportów jako opłacone`,
+        }),
+        paidWithBankTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
+            one: `Opłacono ${doneCount} z ${count} raportu`,
+            other: `Opłacono ${doneCount} z ${count} raportów`,
         }),
         heldTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
             one: `Wstrzymano wydatki w ${doneCount} z ${count} raportu`,
@@ -13464,6 +13502,10 @@ Oto *paragon testowy*, żeby pokazać Ci, jak to działa:`,
             one: 'Nie udało się oznaczyć 1 raportu jako opłaconego.',
             other: `Nie udało się oznaczyć ${count} raportów jako opłaconych.`,
         }),
+        skippedBankPayBody: ({count}: {count: number}) => ({
+            one: '1 raport nie został opłacony z konta bankowego, ponieważ nie podlega zwrotowi lub jego łączna kwota wynosi zero albo mniej. Jeśli wolisz, możesz oznaczyć go ręcznie jako opłacony.',
+            other: `${count} raporty nie zostały opłacone z konta bankowego, ponieważ są albo niepodlegające zwrotowi, albo ich łączna kwota wynosi zero lub mniej. Jeśli wolisz, możesz ręcznie oznaczyć je jako opłacone.`,
+        }),
         notHeldBody: ({count}: {count: number}) => ({
             one: 'Nie udało się wstrzymać wydatków w 1 raporcie.',
             other: `Nie udało się wstrzymać wydatków w ${count} raportach.`,
@@ -13487,6 +13529,18 @@ Oto *paragon testowy*, żeby pokazać Ci, jak to działa:`,
         notMovedBody: ({count}: {count: number}) => ({
             one: 'Nie udało się przenieść 1 raportu.',
             other: `Nie udało się przenieść ${count} raportów.`,
+        }),
+        skippedNeedsGlobalReimbursementsBody: ({count}: {count: number}) => ({
+            one: '1 raport nie został opłacony, ponieważ najpierw musisz skonfigurować globalne zwroty kosztów dla konta bankowego.',
+            other: `${count} raporty nie zostały opłacone, ponieważ na koncie bankowym trzeba najpierw skonfigurować globalne zwroty.`,
+        }),
+        skippedDepositAccountNeedsGlobalReimbursementsBody: ({count}: {count: number}) => ({
+            one: '1 raport nie został opłacony, ponieważ konto bankowe członka nie jest jeszcze skonfigurowane do globalnych zwrotów.',
+            other: `${count} raporty nie zostały opłacone, ponieważ konta bankowe członków nie są jeszcze skonfigurowane do globalnych zwrotów.`,
+        }),
+        skippedNeedsQuoteBody: ({count}: {count: number}) => ({
+            one: '1 raport nie został opłacony, ponieważ jest wypłacany w innej walucie. Opłać go z poziomu raportu, aby potwierdzić kurs wymiany.',
+            other: `${count} raportów nie zostało opłaconych, ponieważ są wypłacane w innej walucie. Opłać każdy z nich z poziomu raportu, aby potwierdzić kurs wymiany.`,
         }),
     },
     earlyRenewal: {

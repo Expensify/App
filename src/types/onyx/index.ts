@@ -45,6 +45,7 @@ import type {
     FundID,
 } from './CardFeeds';
 import type CardOnWaitlist from './CardOnWaitlist';
+import type CardWalletStatus from './CardWalletStatus';
 import type ChronosTimeTracking from './ChronosTimeTracking';
 import type CloudflareSession from './CloudflareSession';
 import type CompanyCardNumberSearch from './CompanyCardNumberSearch';
@@ -129,9 +130,9 @@ import type ImportedSpreadsheet from './ImportedSpreadsheet';
 import type ImportedSpreadsheetMemberData from './ImportedSpreadsheetMemberData';
 import type InitiatingBankAccountUnlock from './InitiatingBankAccountUnlock';
 import type InsightsDashboard from './InsightsDashboard';
-import type {AIInsight, AIInsightChip, InsightsDashboardID, InsightsFutureExpenses, InsightsGraphKey, InsightsSearchKey} from './InsightsDashboard';
+import type {AIInsight, AIInsightChip, InsightsDashboardID, InsightsFutureExpenses, InsightsGraphKey, InsightsResponseTagLevels, InsightsSearchKey} from './InsightsDashboard';
 import type InsightsDetails from './InsightsDetails';
-import type {InsightsDetailsSummary} from './InsightsDetails';
+import type {InsightsDetailsHistoryPeriod, InsightsDetailsSummary} from './InsightsDetails';
 import type InsightsExplanation from './InsightsExplanation';
 import type IntroSelected from './IntroSelected';
 import type InvitedEmailsToAccountIDs from './InvitedEmailsToAccountIDs';
@@ -330,6 +331,7 @@ export type {
     ExpensifyCardSettingsBase,
     NestedExpensifyCardSettings,
     ExpensifyCardBankAccountMetadata,
+    CardWalletStatus,
     ExpensifyCardLoadingState,
     FrequentlyUsedEmoji,
     FullPolicySnapshot,
@@ -343,10 +345,12 @@ export type {
     InsightsDashboard,
     InsightsDashboardID,
     InsightsDetails,
+    InsightsDetailsHistoryPeriod,
     InsightsDetailsSummary,
     InsightsExplanation,
     InsightsFutureExpenses,
     InsightsGraphKey,
+    InsightsResponseTagLevels,
     InsightsSearchKey,
     IntroSelected,
     IssueNewCard,

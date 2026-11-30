@@ -172,6 +172,9 @@ type TransactionCustomUnit = {
     customUnitID?: string;
     customUnitRateID?: string;
 
+    /** Selected per diem workspace, retained locally before its custom units have loaded */
+    customUnitPolicyID?: string;
+
     /** Custom unit amount */
     quantity?: number | null;
 
@@ -588,6 +591,9 @@ type Transaction = OnyxCommon.OnyxValueWithOfflineFeedback<
 
         /** Whether the date has been explicitly picked by the user */
         isCreatedSet?: boolean;
+
+        /** Only on drafts. Set when the user changes a field that has no flag of its own above (category, tag, tax, billable, ...) */
+        hasUserEdits?: boolean;
 
         /** The original merchant name */
         merchant: string;
