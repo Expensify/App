@@ -3673,7 +3673,7 @@ const staticStyles = (theme: ThemeColors) =>
             height: 22,
             borderRadius: 11,
             position: 'absolute',
-            left: 4,
+            left: 3,
             justifyContent: 'center',
             alignItems: 'center',
             backgroundColor: theme.appBG,
