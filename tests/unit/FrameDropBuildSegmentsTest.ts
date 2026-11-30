@@ -129,7 +129,7 @@ describe('buildSegments', () => {
     });
 
     it('gives the time before the first recorded screen to no screen', () => {
-        // Given a window that starts before the first screen was recorded, e.g. right after resuming before navigation is ready
+        // Given a window that starts before the first screen was recorded, e.g. at launch before navigation reports a screen
         const screens = [{time: 500, screen: 'Report'}];
 
         // When the window is split into segments
