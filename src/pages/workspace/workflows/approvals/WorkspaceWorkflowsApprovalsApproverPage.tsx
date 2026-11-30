@@ -267,14 +267,18 @@ function WorkspaceWorkflowsApprovalsApproverPage({policy, personalDetails, isLoa
         goBack();
     };
 
+    const selectedMemberApprover = isMemberFirstApprover ? allApprovers.find((approver) => approver.login === visibleSelectedApproverEmail) : undefined;
+    const selectedMemberEmployee = visibleSelectedApproverEmail ? employeeList?.[visibleSelectedApproverEmail] : undefined;
+    const canConfirmMemberApprover =
+        !!visibleSelectedApproverEmail && !!selectedMemberApprover && !!selectedMemberEmployee && selectedMemberEmployee.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
+
     const confirmMemberApprover = () => {
-        const selected = allApprovers.find((approver) => approver.login === visibleSelectedApproverEmail);
-        if (!selected || !visibleSelectedApproverEmail || !policy?.employeeList?.[visibleSelectedApproverEmail]) {
+        if (!canConfirmMemberApprover) {
             return;
         }
         const approver: Approver = {
             email: visibleSelectedApproverEmail,
-            displayName: selected.text ?? visibleSelectedApproverEmail,
+            displayName: selectedMemberApprover.text ?? visibleSelectedApproverEmail,
             avatar: personalDetailsByEmail?.[visibleSelectedApproverEmail]?.avatar,
         };
         const matches = approvalWorkflows.filter((workflow) => workflow.approvers.at(0)?.email === approver.email);
@@ -334,7 +338,7 @@ function WorkspaceWorkflowsApprovalsApproverPage({policy, personalDetails, isLoa
                     {isMemberFirstApprover && (
                         <Button
                             variant={CONST.BUTTON_VARIANT.SUCCESS}
-                            isDisabled={!visibleSelectedApproverEmail}
+                            isDisabled={!canConfirmMemberApprover}
                             onPress={confirmMemberApprover}
                             sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.MEMBER_APPROVER_CONFIRM}
                         >

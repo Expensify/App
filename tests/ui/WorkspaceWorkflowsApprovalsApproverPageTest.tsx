@@ -166,12 +166,16 @@ async function startMemberPreview() {
     });
 }
 
-async function confirmMemberSelection() {
+function getMemberConfirmButton() {
     const footer = jest.mocked(ApproverSelectionList).mock.lastCall?.[0].children;
-    if (!React.isValidElement<{onPress: () => void}>(footer)) {
+    if (!React.isValidElement<{onPress: () => void; isDisabled: boolean}>(footer)) {
         throw new Error('Expected a Confirm button');
     }
-    await act(async () => footer.props.onPress());
+    return footer;
+}
+
+async function confirmMemberSelection() {
+    await act(async () => getMemberConfirmButton().props.onPress());
     await waitForBatchedUpdatesWithAct();
 }
 
@@ -210,6 +214,57 @@ describe('WorkspaceWorkflowsApprovalsApproverPage', () => {
         expect(await getApproverEmails()).toEqual([BOB_EMAIL, ERIN_EMAIL, REMOVED_EMAIL]);
         expect((await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW))?.memberWorkflow?.isConfirmed).toBe(true);
         expect(ChooseMemberApprovalWorkflow).not.toHaveBeenCalled();
+    });
+
+    it('disables Members Confirm for an approver who already left the workspace', async () => {
+        // Given a Members preview whose selected first approver is no longer a workspace member
+        await startMemberPreview();
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.APPROVAL_WORKFLOW, {
+                approvers: [{email: REMOVED_EMAIL, displayName: 'removed', isNotWorkspaceMember: true}],
+            });
+        });
+        await renderPage(0, SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_APPROVER);
+        const draft = await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW);
+
+        // When the removed approver remains visible and selected, Confirm cannot be used
+        expect(getRows().find((row) => row.login === REMOVED_EMAIL)?.isSelected).toBe(true);
+        expect(getMemberConfirmButton().props.isDisabled).toBe(true);
+        await confirmMemberSelection();
+
+        // Then even a direct handler invocation leaves the draft and navigation unchanged
+        expect(await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW)).toEqual(draft);
+        expect(Navigation.goBack).not.toHaveBeenCalled();
+        expect(ChooseMemberApprovalWorkflow).not.toHaveBeenCalled();
+    });
+
+    it.each([true, false])('disables Members Confirm when the selected approver leaves while the picker is open (pending=%s)', async (isPendingDeletion) => {
+        // Given a valid provisional selection in the mounted Members picker
+        await startMemberPreview();
+        await renderPage(0, SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_APPROVER);
+        await tapRow(BOB_EMAIL);
+        expect(getMemberConfirmButton().props.isDisabled).toBe(false);
+        const draft = await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW);
+
+        // When that approver is removed or optimistically marked for deletion without remounting
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {
+                employeeList: {[BOB_EMAIL]: isPendingDeletion ? {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE} : null},
+            });
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then Confirm is disabled, cannot change the draft, and recovers after another member is selected
+        expect(getMemberConfirmButton().props.isDisabled).toBe(true);
+        await confirmMemberSelection();
+        expect(await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW)).toEqual(draft);
+        expect(Navigation.goBack).not.toHaveBeenCalled();
+        expect(ChooseMemberApprovalWorkflow).not.toHaveBeenCalled();
+        await tapRow(ADMIN_EMAIL);
+        expect(getMemberConfirmButton().props.isDisabled).toBe(false);
+        await confirmMemberSelection();
+        expect((await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW))?.memberWorkflow?.isConfirmed).toBe(true);
+        expect(Navigation.goBack).toHaveBeenCalled();
     });
 
     it('starts with only the selected first approver when no workflow matches', async () => {
