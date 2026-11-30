@@ -1,5 +1,6 @@
 import {READ_COMMANDS, SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import FraudProtection from '@libs/FraudProtection';
+import {DEVICE_PARTNER_IDS} from '@libs/UserUtils';
 
 import CONST, {FRAUD_PROTECTION_EVENT} from '@src/CONST';
 
@@ -34,6 +35,19 @@ const revealedCardFraudSignal: FraudSignalFactory = (_, responseData) => ({
     event: FRAUD_PROTECTION_EVENT.VIEW_VIRTUAL_CARD_PAN,
     attribute: buildHashedCardNumberAttribute(responseData),
 });
+
+// RevokeDevice is also used for Integration Server API credentials, which should not emit RemoveDevice.
+const createRevokeDeviceSignal: FraudSignalFactory = (requestData) => {
+    const partnerID = requestData?.partnerID;
+    const partnerUserID = requestData?.partnerUserID;
+    if (typeof partnerID !== 'number' || !DEVICE_PARTNER_IDS.has(partnerID)) {
+        return undefined;
+    }
+    if (typeof partnerUserID === 'string' && partnerUserID.startsWith(CONST.INTEGRATION_SERVER_OAUTH_LOGIN_PREFIX)) {
+        return undefined;
+    }
+    return {event: FRAUD_PROTECTION_EVENT.REMOVE_DEVICE};
+};
 
 // Some of these commands only take a magic code in some flows, e.g. UpdateDelegateRole after the user has already validated, so the event is only sent when a code was used.
 const getMagicCodeUsedSignal: FraudSignalFactory = (requestData) => {
@@ -92,7 +106,7 @@ const fraudSignalFactoryByApiCommand: Record<string, FraudSignalFactory> = {
     [WRITE_COMMANDS.REPLACE_TWO_FACTOR_DEVICE]: getTwoFactorDeviceReplacedSignal,
     [WRITE_COMMANDS.ADD_NEW_CONTACT_METHOD]: () => ({event: FRAUD_PROTECTION_EVENT.ADD_SECONDARY_LOGIN}),
     [WRITE_COMMANDS.DELETE_CONTACT_METHOD]: () => ({event: FRAUD_PROTECTION_EVENT.REMOVE_SECONDARY_LOGIN}),
-    [WRITE_COMMANDS.REVOKE_DEVICE]: () => ({event: FRAUD_PROTECTION_EVENT.REMOVE_DEVICE}),
+    [WRITE_COMMANDS.REVOKE_DEVICE]: createRevokeDeviceSignal,
     [WRITE_COMMANDS.SET_CONTACT_METHOD_AS_DEFAULT]: () => ({event: FRAUD_PROTECTION_EVENT.CHANGE_PRIMARY_LOGIN}),
     [READ_COMMANDS.BEGIN_SIGNIN]: getBeginSignInSignal,
     [WRITE_COMMANDS.REQUEST_NEW_VALIDATE_CODE]: () => ({event: FRAUD_PROTECTION_EVENT.REQUEST_MAGIC_CODE}),
