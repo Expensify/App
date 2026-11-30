@@ -2,7 +2,7 @@ import {showOriginalReceipt, showReceiptTranslation, translateReceipt} from '@li
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import Growl from '@libs/Growl';
 // eslint-disable-next-line no-restricted-imports -- Translate receipt is a paid feature.
-import {getPolicyRole, isControlPolicy, isControlPolicyOnlyRole, isPaidGroupPolicy, isWorkflowApprover} from '@libs/PolicyUtils';
+import {getPolicyRole, hasReadOnlyAllReportsAccess, isControlPolicy, isPaidGroupPolicy, isPolicyAdmin, isWorkflowApprover} from '@libs/PolicyUtils';
 import {isOpenExpenseReport, isReportManager} from '@libs/ReportUtils';
 import {hasReceiptSource, isDistanceRequest, isPerDiemRequest, isReceiptScanBlockingEdit} from '@libs/TransactionUtils';
 
@@ -37,20 +37,6 @@ const expenseReportApproverSelector = (report: OnyxEntry<Report>) =>
 
 type ExpenseReportApprover = ReturnType<typeof expenseReportApproverSelector>;
 
-const RECEIPT_REVIEWER_ROLES = new Set<string>([
-    CONST.POLICY.ROLE.ADMIN,
-    CONST.POLICY.ROLE.CARD_ADMIN,
-    CONST.POLICY.ROLE.PAYMENTS_ADMIN,
-    CONST.POLICY.ROLE.PEOPLE_ADMIN,
-    CONST.POLICY.ROLE.AUDITOR,
-]);
-
-// Admin roles and auditors review receipts on the workspace. A Control-only role left from a downgrade doesn't count.
-function hasReceiptReviewerRole(policy: OnyxEntry<Policy>): boolean {
-    const role = getPolicyRole(policy);
-    return !!role && RECEIPT_REVIEWER_ROLES.has(role) && (!isControlPolicyOnlyRole(role) || isControlPolicy(policy));
-}
-
 // A hook of its own so the compiler memoizes the rules selector
 function useIsOpenReportWorkflowApprover(
     expenseReport: ExpenseReportApprover,
@@ -77,7 +63,10 @@ function useReceiptTranslation(transaction: OnyxEntry<Transaction>) {
     const policy = usePolicy(expenseReport?.policyID);
     const [session] = useOnyx(ONYXKEYS.SESSION, {selector: emailAndAccountIDSelector});
     const [ownerLogin] = usePersonalDetail(expenseReport?.ownerAccountID, loginSelector);
-    const isRoleReviewerOrReportApprover = hasReceiptReviewerRole(policy) || isReportManager(expenseReport, session?.accountID);
+
+    // People admins can translate any receipt they can open. A people admin role left over from a downgrade to Collect doesn't count.
+    const isPeopleAdmin = getPolicyRole(policy) === CONST.POLICY.ROLE.PEOPLE_ADMIN && isControlPolicy(policy);
+    const isRoleReviewerOrReportApprover = isPolicyAdmin(policy) || hasReadOnlyAllReportsAccess(policy) || isPeopleAdmin || isReportManager(expenseReport, session?.accountID);
     const isOpenReportWorkflowApprover = useIsOpenReportWorkflowApprover(expenseReport, policy, ownerLogin, session?.email, isRoleReviewerOrReportApprover);
 
     const locale = preferredLocale ?? CONST.LOCALES.DEFAULT;
