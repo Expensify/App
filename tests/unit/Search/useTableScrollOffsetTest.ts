@@ -88,19 +88,45 @@ describe('useTableScrollOffset', () => {
         });
     });
 
-    it('restores the offset a previous search left before paint, and keeps the offset each scroll reaches', () => {
+    it('restores the offset a previous search left once the table mounts', () => {
         // Given a search that was scrolled 90px sideways before the query changed
         const {scroller, containerRef} = buildList();
-        const offsetStore = createOffsetStore(90);
 
-        // When the new results mount and are then scrolled further
+        // When the new results mount
+        renderHook(() => useTableScrollOffset(containerRef, true, createOffsetStore(90), undefined));
+
+        // Then the table opens where it was left
+        expect(scroller.scrollLeft).toBe(90);
+    });
+
+    it('keeps the offset each sideways scroll reaches', () => {
+        // Given a table whose list scrolls both ways
+        const {scroller, containerRef} = buildList();
+        const offsetStore = createOffsetStore();
         renderHook(() => useTableScrollOffset(containerRef, true, offsetStore, undefined));
-        const restoredOffset = scroller.scrollLeft;
+
+        // When the user scrolls it sideways
         scrollSideways(scroller, 130);
 
-        // Then the table opens where it was left, and the next search will open where this one is left
-        expect(restoredOffset).toBe(90);
+        // Then the next search will open where this one is left
         expect(offsetStore.offset).toBe(130);
+    });
+
+    it('restores the kept offset when a new search loads into the same table', () => {
+        // Given a table scrolled 200px sideways, which stays mounted when the next search's results arrive
+        const {scroller, containerRef} = buildList();
+        const offsetStore = createOffsetStore();
+        const {rerender} = renderHook(({dataKey}: {dataKey: string}) => useTableScrollOffset(containerRef, true, offsetStore, dataKey), {
+            initialProps: {dataKey: 'first search'},
+        });
+        scrollSideways(scroller, 200);
+
+        // When the new results reset the scroller to its start, without a scroll event, and reach the hook as a new key
+        scroller.scrollLeft = 0;
+        rerender({dataKey: 'second search'});
+
+        // Then the table is back on the columns the user had scrolled to
+        expect(scroller.scrollLeft).toBe(200);
     });
 
     it("keeps the table's sideways offset when the list scrolls itself vertically", () => {
