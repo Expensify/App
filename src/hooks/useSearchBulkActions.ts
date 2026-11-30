@@ -3413,10 +3413,11 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
         const selectedTransactionsList = Object.values(selectedTransactions)
             .map((transaction) => transaction.transaction)
             .filter((transaction): transaction is Transaction => !!transaction);
+        // Check the beta first, so users without it skip checking edit permissions for every selected expense on each selection change
         const canEditMultiple =
             !hasGroupEntrySelected &&
-            canEditMultipleTransactions(selectedTransactionsList, allReportActions, allReports, policies, rules, isExpenseReportSearch, searchResults?.data) &&
-            isBetaEnabled(CONST.BETAS.BULK_EDIT);
+            isBetaEnabled(CONST.BETAS.BULK_EDIT) &&
+            canEditMultipleTransactions(selectedTransactionsList, allReportActions, allReports, policies, rules, isExpenseReportSearch, searchResults?.data);
 
         if (canEditMultiple) {
             options.push({

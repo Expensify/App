@@ -59,7 +59,6 @@ function renderDateField() {
                         didConfirm={false}
                         isReadOnly={false}
                         fieldError={undefined}
-                        formError=""
                         transactionID={TRANSACTION_ID}
                         action={CONST.IOU.ACTION.CREATE}
                         iouType={CONST.IOU.TYPE.SUBMIT}

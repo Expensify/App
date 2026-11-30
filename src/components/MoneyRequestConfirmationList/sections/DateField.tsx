@@ -47,9 +47,6 @@ type DateFieldProps = {
     /** The date entry of the errors a blocked confirm revealed, from `getConfirmationFieldErrors` */
     fieldError: TranslationPaths | undefined;
 
-    /** The form error, read only for the entry this field could not make sense of, which no other field knows about */
-    formError: string;
-
     transactionID: string | undefined;
     action: IOUAction;
     iouType: Exclude<IOUType, typeof CONST.IOU.TYPE.REQUEST | typeof CONST.IOU.TYPE.SEND>;
@@ -57,9 +54,9 @@ type DateFieldProps = {
     reportActionID: string | undefined;
 };
 
-function DateField({shouldDisplayFieldError, didConfirm, isReadOnly, fieldError, formError, transactionID, action, iouType, reportID, reportActionID}: DateFieldProps) {
+function DateField({shouldDisplayFieldError, didConfirm, isReadOnly, fieldError, transactionID, action, iouType, reportID, reportActionID}: DateFieldProps) {
     const {getCurrencyDecimals, getCurrencySymbol} = useCurrencyListActions();
-    const {isEditingSplitBill, canEnterScanFieldsManually, fieldViewRefs, onDateValidationErrorChange} = useConfirmationFields();
+    const {isEditingSplitBill, canEnterScanFieldsManually, fieldViewRefs, setDateValidationErrorTransactionID} = useConfirmationFields();
     const {shouldUseDropdownRows} = useExpenseFormLayout();
     const styles = useThemeStyles();
     const {translate} = useLocalize();
@@ -96,10 +93,6 @@ function DateField({shouldDisplayFieldError, didConfirm, isReadOnly, fieldError,
 
     const dateErrorText = shouldDisplayFieldError && createdMissing ? translate('common.error.enterDate') : '';
     const inlineDateErrorText = fieldError ? translate(fieldError) : '';
-
-    // The field holds back an entry it cannot read as a date, so it is the only thing that knows one is there. Pressing
-    // Create is what raises it, which is why the message is shown from the form error rather than as the user types.
-    const invalidDateErrorText = formError === 'common.error.dateInvalid' ? translate('common.error.dateInvalid') : '';
 
     const handleDateChange = (newDate: string) => {
         if (!transactionID) {
@@ -160,10 +153,10 @@ function DateField({shouldDisplayFieldError, didConfirm, isReadOnly, fieldError,
                     maxDate={CONST.CALENDAR_PICKER.MAX_DATE}
                     onInputChange={handleDateChange}
                     disabled={didConfirm}
-                    errorText={inlineDateErrorText || invalidDateErrorText || dateErrorText}
+                    errorText={inlineDateErrorText || dateErrorText}
                     onValidationErrorChange={(error) => {
                         setHasUnusableDateEntry(!!error);
-                        onDateValidationErrorChange?.(!!error);
+                        setDateValidationErrorTransactionID?.(error ? transactionID : undefined);
                     }}
                     shouldDeferShowUntilPositioned
                     // The hint only renders while the date is empty, and `TextInput` drops its right-hand-side

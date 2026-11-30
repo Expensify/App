@@ -148,7 +148,6 @@ function ClassificationFields({
                     didConfirm={didConfirm}
                     isReadOnly={isReadOnly}
                     fieldError={errorState.fieldErrors.date}
-                    formError={errorState.formError}
                     transactionID={transactionID}
                     action={action}
                     iouType={iouType}
@@ -194,7 +193,7 @@ function ClassificationFields({
                     iouType={iouType}
                     reportID={reportID}
                     formError={errorState.formError}
-                    clearFormErrors={errorState.clearFormErrors}
+                    taxAmountError={errorState.fieldErrors.taxAmount}
                 />
             )}
 
@@ -206,7 +205,7 @@ function ClassificationFields({
                     action={action}
                     iouType={iouType}
                     reportID={reportID}
-                    formError={errorState.formError}
+                    fieldError={errorState.fieldErrors.attendees}
                 />
             )}
         </>

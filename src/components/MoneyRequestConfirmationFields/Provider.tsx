@@ -71,17 +71,20 @@ type ProviderProps = {
     /** Scrolls the surface so an inline field's input is not hidden behind the keyboard when focused (new manual expense flow) */
     scrollFocusedInputIntoView?: (input: MeasurableInput) => void;
 
-    /** The refs the amount, merchant and date fields attach their outer view to, so a blocked confirm can scroll to them */
+    /** The refs the fields that show their own errors attach their outer view to, so a blocked confirm can scroll to them */
     fieldViewRefs?: ConfirmationFieldViewRefs;
 
     /** Submits the whole expense (used by inline inputs to keep Enter-to-confirm on hardware-keyboard setups) */
     onSubmitForm?: () => void;
 
-    /** Reports whether the inline tax amount field is currently empty, so submission can be blocked when it is left empty */
-    onTaxAmountEmptyChange?: (isEmpty: boolean) => void;
+    /** Records the receipt whose inline tax amount input was emptied, or undefined once it holds a value, so submission can be blocked while it is left empty */
+    setEmptyTaxAmountTransactionID?: (transactionID: string | undefined) => void;
 
-    /** Reports whether the inline date field is holding something that is not a date, so submission can be blocked while it is */
-    onDateValidationErrorChange?: (hasError: boolean) => void;
+    /** Reports whether the inline amount field holds input the draft can't show as the user's: a sign with no digits, or a currency the user picked */
+    onUnsavedAmountInputChange?: (hasUnsavedInput: boolean) => void;
+
+    /** Records the receipt whose inline date input holds something that is not a date, or undefined once it reads as one, so submission can be blocked while it does not */
+    setDateValidationErrorTransactionID?: (transactionID: string | undefined) => void;
 
     /** Block components rendered inside the Provider */
     children: ReactNode;
@@ -110,8 +113,9 @@ function Provider({
     scrollFocusedInputIntoView,
     fieldViewRefs,
     onSubmitForm,
-    onTaxAmountEmptyChange,
-    onDateValidationErrorChange,
+    setEmptyTaxAmountTransactionID,
+    onUnsavedAmountInputChange,
+    setDateValidationErrorTransactionID,
     children,
 }: ProviderProps) {
     const value = {
@@ -137,8 +141,9 @@ function Provider({
         scrollFocusedInputIntoView,
         fieldViewRefs,
         onSubmitForm,
-        onTaxAmountEmptyChange,
-        onDateValidationErrorChange,
+        setEmptyTaxAmountTransactionID,
+        onUnsavedAmountInputChange,
+        setDateValidationErrorTransactionID,
     };
     return <ConfirmationFieldsContext.Provider value={value}>{children}</ConfirmationFieldsContext.Provider>;
 }
