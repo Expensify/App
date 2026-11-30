@@ -1,3 +1,6 @@
+/**
+ * One row on the Connections page that shows a connected Gmail account, its sync status, and a menu to remove it.
+ */
 import Badge from '@components/Badge';
 import FormHelpMessage from '@components/FormHelpMessage';
 import MenuItem from '@components/MenuItem';
