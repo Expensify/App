@@ -312,6 +312,17 @@ describe('WorkspaceWorkflowsApprovalsApproverPage', () => {
         expect(await getApproverEmails()).toEqual([BOB_EMAIL, REMOVED_EMAIL]);
     });
 
+    it('keeps the first step when its approver is unselected, since every workflow needs one', async () => {
+        // Given the edited workflow Bob > Erin > an approver who left the workspace, where the admin opened Bob's place
+        await renderPage(0, SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_APPROVER);
+
+        // When they unselect Bob
+        await tapRow(BOB_EMAIL);
+
+        // Then the first step stays empty for a new first approver, rather than Erin moving up into it
+        expect(await getApproverEmails()).toEqual([undefined, ERIN_EMAIL, REMOVED_EMAIL]);
+    });
+
     it('takes the admin back to a new workflow after removing the approver they were changing', async () => {
         // Given the admin opened Erin's page from a new workflow and went on to change her
         await startNewWorkflowWithOverLimitApprover();
