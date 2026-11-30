@@ -68,6 +68,7 @@ describe('WiseReceiptDownloadButton', () => {
 
     it('stays hidden until Wise provides the receipt', async () => {
         // Given a Wise payment whose transfer has not left Wise yet, so Wise has no receipt for it
+        // When the admin opens the payment details
         await renderButton(false);
 
         // Then there is nothing to download, so the payment details show no download button
@@ -116,6 +117,8 @@ describe('WiseReceiptDownloadButton', () => {
     it('hides while offline, because the server has to fetch the receipt from Wise', async () => {
         // Given an available receipt while the device is offline
         jest.mocked(useNetwork).mockReturnValueOnce({isOffline: true});
+
+        // When the admin opens the payment details
         await renderButton(true);
 
         // Then there is no download button to press
