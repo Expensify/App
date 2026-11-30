@@ -4,6 +4,7 @@ import Icon from '@components/Icon';
 import PressableWithFeedback from '@components/Pressable/PressableWithFeedback';
 import type {ChartPeriod} from '@components/Search/comparisonBuckets';
 import Text from '@components/Text';
+import TextWithTooltip from '@components/TextWithTooltip';
 
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
@@ -108,7 +109,11 @@ function InsightsBiggestChangeRow({change, groupBy, currency, asOfDate, period}:
                 )}
             </View>
             <View style={[styles.flex1, styles.mnw0, styles.gap1]}>
-                <Text numberOfLines={1}>{title}</Text>
+                <TextWithTooltip
+                    text={title ?? ''}
+                    numberOfLines={1}
+                    shouldShowTooltip
+                />
                 <Text
                     variant="label"
                     style={styles.textSupporting}
