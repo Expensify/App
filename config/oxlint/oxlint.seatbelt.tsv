@@ -555,6 +555,7 @@
 "../../src/hooks/useSuggestedAgents.ts"	"rulesdir/no-onyx-loading-status"	1
 "../../src/hooks/useThemePreference.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../src/hooks/useTodoCounts.ts"	"rulesdir/no-onyx-loading-status"	1
+"../../src/hooks/useTodoSearchResults.ts"	"rulesdir/no-onyx-loading-status"	2
 "../../src/hooks/useTransactionViolationOfWorkspace.tsx"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/hooks/useTrialPaymentReminder.ts"	"rulesdir/no-onyx-loading-status"	3
 "../../src/hooks/useUserSecurityGroup.ts"	"rulesdir/no-onyx-loading-status"	1
