@@ -66,7 +66,6 @@ function SummaryLine({icon, children}: SummaryLineProps) {
     );
 }
 
-/** Explains how a new distance rate is calculated, shown at the bottom of Add rate. */
 function DistanceRateCalculationSummary({unit, currency, governmentRateCountry, governmentRate, children}: DistanceRateCalculationSummaryProps) {
     const styles = useThemeStyles();
     const {translate, dateFnsLocale} = useLocalize();
