@@ -7,6 +7,7 @@ import FormHelpMessage from '@components/FormHelpMessage';
 import HeaderWithBackButton from '@components/HeaderWithBackButton';
 import ScreenWrapper from '@components/ScreenWrapper';
 import SelectionList from '@components/SelectionList';
+import type {ListItem} from '@components/SelectionList/ListItem/types';
 import UserListItem from '@components/SelectionList/ListItem/UserListItem';
 import Text from '@components/Text';
 import TextInput from '@components/TextInput';
@@ -78,7 +79,8 @@ function RejectExpenseReportPage({route}: RejectExpenseReportPageProps) {
     const submitterAccountID = report?.ownerAccountID ?? CONST.DEFAULT_NUMBER_ID;
     const hasPreviousApprover = previousApprover !== null;
 
-    const options = [];
+    // The list reads this array inside the input container's render prop, where TypeScript would treat an untyped array as any[].
+    const options: ListItem[] = [];
 
     if (hasPreviousApprover) {
         options.push({
