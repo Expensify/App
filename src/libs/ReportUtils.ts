@@ -6248,7 +6248,7 @@ function resolveCanEditMoneyRequest(
         return true;
     }
 
-    const moneyRequestReportID = reportAction?.reportID ?? (isActionlessReportedExpense ? linkedTransaction.reportID : undefined);
+    const moneyRequestReportID = reportAction?.reportID ?? report?.reportID ?? (isActionlessReportedExpense ? linkedTransaction.reportID : undefined);
     const isActionRequestor = deprecatedCurrentUserAccountID === reportAction?.actorAccountID;
 
     if (!moneyRequestReportID) {
