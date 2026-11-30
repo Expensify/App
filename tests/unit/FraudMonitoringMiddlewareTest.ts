@@ -16,7 +16,7 @@ const mockSendEvent = jest.mocked(FraudProtection.sendEvent);
 const mockSetAttribute = jest.mocked(FraudProtection.setAttribute);
 
 const EMAIL_LOGIN = 'attacker@example.com';
-const MAGIC_CODE = '123456';
+const VALIDATE_CODE = '123456';
 
 function runMiddleware(command: string, data?: Record<string, unknown>, responseData: Response<OnyxKey> = {jsonCode: CONST.JSON_CODE.SUCCESS}) {
     return FraudMonitoring(Promise.resolve(responseData), {command, data}, false);
@@ -87,22 +87,22 @@ describe('FraudMonitoring middleware', () => {
     });
 
     it.each([
-        {command: WRITE_COMMANDS.SET_CONTACT_METHOD_AS_DEFAULT, data: {partnerUserID: EMAIL_LOGIN, validateCode: MAGIC_CODE}, expectedEvent: FRAUD_PROTECTION_EVENT.CHANGE_PRIMARY_LOGIN},
-        {command: WRITE_COMMANDS.ADD_NEW_CONTACT_METHOD, data: {partnerUserID: EMAIL_LOGIN, validateCode: MAGIC_CODE}, expectedEvent: FRAUD_PROTECTION_EVENT.ADD_SECONDARY_LOGIN},
-        {command: WRITE_COMMANDS.RESEND_VALIDATE_CODE, data: {reasonCode: 'add_delegate', reasonTargetEmail: EMAIL_LOGIN}, expectedEvent: FRAUD_PROTECTION_EVENT.REQUEST_MAGIC_CODE},
-        {command: WRITE_COMMANDS.REQUEST_NEW_VALIDATE_CODE, data: {email: EMAIL_LOGIN, reasonCode: 'sign_in'}, expectedEvent: FRAUD_PROTECTION_EVENT.REQUEST_MAGIC_CODE},
-        {command: WRITE_COMMANDS.REQUEST_CONTACT_METHOD_VALIDATE_CODE, data: {email: EMAIL_LOGIN}, expectedEvent: FRAUD_PROTECTION_EVENT.REQUEST_MAGIC_CODE},
-        {command: WRITE_COMMANDS.SIGN_IN_USER, data: {email: EMAIL_LOGIN, validateCode: MAGIC_CODE}, expectedEvent: FRAUD_PROTECTION_EVENT.USE_MAGIC_CODE},
-        {command: WRITE_COMMANDS.SIGN_IN_USER_WITH_LINK, data: {accountID: 1, validateCode: MAGIC_CODE}, expectedEvent: FRAUD_PROTECTION_EVENT.USE_MAGIC_CODE},
-        {command: WRITE_COMMANDS.VALIDATE_SECONDARY_LOGIN, data: {partnerUserID: EMAIL_LOGIN, validateCode: MAGIC_CODE}, expectedEvent: FRAUD_PROTECTION_EVENT.USE_MAGIC_CODE},
-        {command: WRITE_COMMANDS.VERIFY_ADD_SECONDARY_LOGIN_CODE, data: {validateCode: MAGIC_CODE}, expectedEvent: FRAUD_PROTECTION_EVENT.USE_MAGIC_CODE},
-        {command: WRITE_COMMANDS.UPDATE_DELEGATE_ROLE, data: {delegateEmail: EMAIL_LOGIN, role: 'all', validateCode: MAGIC_CODE}, expectedEvent: FRAUD_PROTECTION_EVENT.USE_MAGIC_CODE},
-        {command: WRITE_COMMANDS.UPDATE_PRIVATE_PERSONAL_DETAILS, data: {validateCode: MAGIC_CODE}, expectedEvent: FRAUD_PROTECTION_EVENT.USE_MAGIC_CODE},
-        {command: WRITE_COMMANDS.UPDATE_PERSONAL_DETAILS_FOR_WALLET, data: {validateCode: MAGIC_CODE}, expectedEvent: FRAUD_PROTECTION_EVENT.USE_MAGIC_CODE},
-        {command: WRITE_COMMANDS.SET_PERSONAL_DETAILS_AND_SHIP_EXPENSIFY_CARDS, data: {validateCode: MAGIC_CODE}, expectedEvent: FRAUD_PROTECTION_EVENT.USE_MAGIC_CODE},
-        {command: WRITE_COMMANDS.APPROVE_DIGITAL_WALLET_CARD_ADDITION, data: {cardID: 1, validateCode: MAGIC_CODE}, expectedEvent: FRAUD_PROTECTION_EVENT.USE_MAGIC_CODE},
-        {command: WRITE_COMMANDS.REPLACE_TWO_FACTOR_DEVICE, data: {step: 'verify_new', twoFactorAuthCode: MAGIC_CODE}, expectedEvent: FRAUD_PROTECTION_EVENT.REPLACE_TWO_FACTOR_DEVICE},
-        {command: WRITE_COMMANDS.ADD_DELEGATE, data: {delegateEmail: EMAIL_LOGIN, role: 'all', validateCode: MAGIC_CODE}, expectedEvent: FRAUD_PROTECTION_EVENT.ADD_DELEGATE},
+        {command: WRITE_COMMANDS.SET_CONTACT_METHOD_AS_DEFAULT, data: {partnerUserID: EMAIL_LOGIN, validateCode: VALIDATE_CODE}, expectedEvent: FRAUD_PROTECTION_EVENT.CHANGE_PRIMARY_LOGIN},
+        {command: WRITE_COMMANDS.ADD_NEW_CONTACT_METHOD, data: {partnerUserID: EMAIL_LOGIN, validateCode: VALIDATE_CODE}, expectedEvent: FRAUD_PROTECTION_EVENT.ADD_SECONDARY_LOGIN},
+        {command: WRITE_COMMANDS.RESEND_VALIDATE_CODE, data: {reasonCode: 'add_delegate', reasonTargetEmail: EMAIL_LOGIN}, expectedEvent: FRAUD_PROTECTION_EVENT.REQUEST_VALIDATE_CODE},
+        {command: WRITE_COMMANDS.REQUEST_NEW_VALIDATE_CODE, data: {email: EMAIL_LOGIN, reasonCode: 'sign_in'}, expectedEvent: FRAUD_PROTECTION_EVENT.REQUEST_VALIDATE_CODE},
+        {command: WRITE_COMMANDS.REQUEST_CONTACT_METHOD_VALIDATE_CODE, data: {email: EMAIL_LOGIN}, expectedEvent: FRAUD_PROTECTION_EVENT.REQUEST_VALIDATE_CODE},
+        {command: WRITE_COMMANDS.SIGN_IN_USER, data: {email: EMAIL_LOGIN, validateCode: VALIDATE_CODE}, expectedEvent: FRAUD_PROTECTION_EVENT.USE_VALIDATE_CODE},
+        {command: WRITE_COMMANDS.SIGN_IN_USER_WITH_LINK, data: {accountID: 1, validateCode: VALIDATE_CODE}, expectedEvent: FRAUD_PROTECTION_EVENT.USE_VALIDATE_CODE},
+        {command: WRITE_COMMANDS.VALIDATE_SECONDARY_LOGIN, data: {partnerUserID: EMAIL_LOGIN, validateCode: VALIDATE_CODE}, expectedEvent: FRAUD_PROTECTION_EVENT.USE_VALIDATE_CODE},
+        {command: WRITE_COMMANDS.VERIFY_ADD_SECONDARY_LOGIN_CODE, data: {validateCode: VALIDATE_CODE}, expectedEvent: FRAUD_PROTECTION_EVENT.USE_VALIDATE_CODE},
+        {command: WRITE_COMMANDS.UPDATE_DELEGATE_ROLE, data: {delegateEmail: EMAIL_LOGIN, role: 'all', validateCode: VALIDATE_CODE}, expectedEvent: FRAUD_PROTECTION_EVENT.USE_VALIDATE_CODE},
+        {command: WRITE_COMMANDS.UPDATE_PRIVATE_PERSONAL_DETAILS, data: {validateCode: VALIDATE_CODE}, expectedEvent: FRAUD_PROTECTION_EVENT.USE_VALIDATE_CODE},
+        {command: WRITE_COMMANDS.UPDATE_PERSONAL_DETAILS_FOR_WALLET, data: {validateCode: VALIDATE_CODE}, expectedEvent: FRAUD_PROTECTION_EVENT.USE_VALIDATE_CODE},
+        {command: WRITE_COMMANDS.SET_PERSONAL_DETAILS_AND_SHIP_EXPENSIFY_CARDS, data: {validateCode: VALIDATE_CODE}, expectedEvent: FRAUD_PROTECTION_EVENT.USE_VALIDATE_CODE},
+        {command: WRITE_COMMANDS.APPROVE_DIGITAL_WALLET_CARD_ADDITION, data: {cardID: 1, validateCode: VALIDATE_CODE}, expectedEvent: FRAUD_PROTECTION_EVENT.USE_VALIDATE_CODE},
+        {command: WRITE_COMMANDS.REPLACE_TWO_FACTOR_DEVICE, data: {step: 'verify_new', twoFactorAuthCode: VALIDATE_CODE}, expectedEvent: FRAUD_PROTECTION_EVENT.REPLACE_TWO_FACTOR_DEVICE},
+        {command: WRITE_COMMANDS.ADD_DELEGATE, data: {delegateEmail: EMAIL_LOGIN, role: 'all', validateCode: VALIDATE_CODE}, expectedEvent: FRAUD_PROTECTION_EVENT.ADD_DELEGATE},
         {command: WRITE_COMMANDS.REMOVE_DELEGATE, data: {delegateEmail: EMAIL_LOGIN}, expectedEvent: FRAUD_PROTECTION_EVENT.REMOVE_DELEGATE},
         {command: WRITE_COMMANDS.RESOLVE_FRAUD_ALERT, data: {cardID: 1, isFraud: false}, expectedEvent: FRAUD_PROTECTION_EVENT.RESOLVE_FRAUD_ALERT},
         {command: WRITE_COMMANDS.FREEZE_CARD, data: {cardID: 1}, expectedEvent: FRAUD_PROTECTION_EVENT.FREEZE_CARD},
@@ -122,7 +122,7 @@ describe('FraudMonitoring middleware', () => {
         expect(mockSetAttribute).not.toHaveBeenCalled();
     });
 
-    it('sends RequestMagicCode for BeginSignIn only when the backend sent a magic code', async () => {
+    it('sends RequestValidateCode for BeginSignIn only when the backend sent a magic code', async () => {
         // Given a BeginSignIn for a SAML account, which signs in without a magic code
         // When the middleware processes it
         await runMiddleware(READ_COMMANDS.BEGIN_SIGNIN, {email: EMAIL_LOGIN}, {jsonCode: CONST.JSON_CODE.SUCCESS, validateCodeSent: false});
@@ -135,19 +135,19 @@ describe('FraudMonitoring middleware', () => {
 
         // Then the code request is sent
         expect(mockSendEvent).toHaveBeenCalledTimes(1);
-        expect(mockSendEvent).toHaveBeenCalledWith(FRAUD_PROTECTION_EVENT.REQUEST_MAGIC_CODE);
+        expect(mockSendEvent).toHaveBeenCalledWith(FRAUD_PROTECTION_EVENT.REQUEST_VALIDATE_CODE);
     });
 
-    it('does not send UseMagicCode again on the 2FA step of sign in', async () => {
+    it('does not send UseValidateCode again on the 2FA step of sign in', async () => {
         // Given the 2FA step of sign in, which sends the magic code from the first step again with the 2FA code
         // When the middleware processes it
-        await runMiddleware(WRITE_COMMANDS.SIGN_IN_USER, {email: EMAIL_LOGIN, validateCode: MAGIC_CODE, twoFactorAuthCode: '654321'});
+        await runMiddleware(WRITE_COMMANDS.SIGN_IN_USER, {email: EMAIL_LOGIN, validateCode: VALIDATE_CODE, twoFactorAuthCode: '654321'});
 
         // Then nothing is sent, because the code use was already sent on the first step
         expect(mockSendEvent).not.toHaveBeenCalled();
     });
 
-    it('does not send UseMagicCode when the command ran without a magic code', async () => {
+    it('does not send UseValidateCode when the command ran without a magic code', async () => {
         // Given an UpdateDelegateRole that didn't need a magic code
         // When the middleware processes it
         await runMiddleware(WRITE_COMMANDS.UPDATE_DELEGATE_ROLE, {delegateEmail: EMAIL_LOGIN, role: 'all'});
@@ -159,7 +159,7 @@ describe('FraudMonitoring middleware', () => {
     it('does not send ReplaceTwoFactorDevice when only the old device was verified', async () => {
         // Given the first step of replacing a 2FA device, which doesn't change the device yet
         // When the middleware processes it
-        await runMiddleware(WRITE_COMMANDS.REPLACE_TWO_FACTOR_DEVICE, {step: 'verify_old', twoFactorAuthCode: MAGIC_CODE});
+        await runMiddleware(WRITE_COMMANDS.REPLACE_TWO_FACTOR_DEVICE, {step: 'verify_old', twoFactorAuthCode: VALIDATE_CODE});
 
         // Then nothing is sent
         expect(mockSendEvent).not.toHaveBeenCalled();
@@ -219,7 +219,7 @@ describe('FraudMonitoring middleware', () => {
         const responseData: Response<OnyxKey> = {jsonCode: CONST.JSON_CODE.BAD_REQUEST};
 
         // When the middleware processes it
-        const result = await runMiddleware(command, {partnerUserID: EMAIL_LOGIN, validateCode: MAGIC_CODE, employees: buildEmployees(CONST.POLICY.ROLE.ADMIN)}, responseData);
+        const result = await runMiddleware(command, {partnerUserID: EMAIL_LOGIN, validateCode: VALIDATE_CODE, employees: buildEmployees(CONST.POLICY.ROLE.ADMIN)}, responseData);
 
         // Then nothing is sent, because events mean the action succeeded, and the response passes through unchanged
         expect(mockSendEvent).not.toHaveBeenCalled();

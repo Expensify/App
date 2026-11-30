@@ -50,19 +50,19 @@ const createRevokeDeviceSignal: FraudSignalFactory = (requestData) => {
 };
 
 // Some of these commands only take a magic code in some flows, e.g. UpdateDelegateRole after the user has already validated, so the event is only sent when a code was used.
-const getMagicCodeUsedSignal: FraudSignalFactory = (requestData) => {
+const getValidateCodeUsedSignal: FraudSignalFactory = (requestData) => {
     const validateCode = requestData?.validateCode;
     if (typeof validateCode !== 'string' || !validateCode) {
         return undefined;
     }
-    return {event: FRAUD_PROTECTION_EVENT.USE_MAGIC_CODE};
+    return {event: FRAUD_PROTECTION_EVENT.USE_VALIDATE_CODE};
 };
 
 // The 2FA step of sign in sends the same magic code again with the 2FA code, so only the first step counts as using it.
-const getSignInMagicCodeSignal: FraudSignalFactory = (requestData, responseData) => (requestData?.twoFactorAuthCode ? undefined : getMagicCodeUsedSignal(requestData, responseData));
+const getSignInValidateCodeSignal: FraudSignalFactory = (requestData, responseData) => (requestData?.twoFactorAuthCode ? undefined : getValidateCodeUsedSignal(requestData, responseData));
 
 // BeginSignIn doesn't send a code to SAML accounts, so the backend tells us whether it sent one.
-const getBeginSignInSignal: FraudSignalFactory = (_, responseData) => (responseData?.validateCodeSent === true ? {event: FRAUD_PROTECTION_EVENT.REQUEST_MAGIC_CODE} : undefined);
+const getBeginSignInSignal: FraudSignalFactory = (_, responseData) => (responseData?.validateCodeSent === true ? {event: FRAUD_PROTECTION_EVENT.REQUEST_VALIDATE_CODE} : undefined);
 
 // The first step only checks the old device, the device is replaced once the code from the new one is verified.
 const getTwoFactorDeviceReplacedSignal: FraudSignalFactory = (requestData) => (requestData?.step === 'verify_new' ? {event: FRAUD_PROTECTION_EVENT.REPLACE_TWO_FACTOR_DEVICE} : undefined);
@@ -109,18 +109,18 @@ const fraudSignalFactoryByApiCommand: Record<string, FraudSignalFactory> = {
     [WRITE_COMMANDS.REVOKE_DEVICE]: createRevokeDeviceSignal,
     [WRITE_COMMANDS.SET_CONTACT_METHOD_AS_DEFAULT]: () => ({event: FRAUD_PROTECTION_EVENT.CHANGE_PRIMARY_LOGIN}),
     [READ_COMMANDS.BEGIN_SIGNIN]: getBeginSignInSignal,
-    [WRITE_COMMANDS.REQUEST_NEW_VALIDATE_CODE]: () => ({event: FRAUD_PROTECTION_EVENT.REQUEST_MAGIC_CODE}),
-    [WRITE_COMMANDS.RESEND_VALIDATE_CODE]: () => ({event: FRAUD_PROTECTION_EVENT.REQUEST_MAGIC_CODE}),
-    [WRITE_COMMANDS.REQUEST_CONTACT_METHOD_VALIDATE_CODE]: () => ({event: FRAUD_PROTECTION_EVENT.REQUEST_MAGIC_CODE}),
-    [WRITE_COMMANDS.SIGN_IN_USER]: getSignInMagicCodeSignal,
-    [WRITE_COMMANDS.SIGN_IN_USER_WITH_LINK]: getSignInMagicCodeSignal,
-    [WRITE_COMMANDS.VALIDATE_SECONDARY_LOGIN]: getMagicCodeUsedSignal,
-    [WRITE_COMMANDS.VERIFY_ADD_SECONDARY_LOGIN_CODE]: getMagicCodeUsedSignal,
-    [WRITE_COMMANDS.UPDATE_DELEGATE_ROLE]: getMagicCodeUsedSignal,
-    [WRITE_COMMANDS.UPDATE_PRIVATE_PERSONAL_DETAILS]: getMagicCodeUsedSignal,
-    [WRITE_COMMANDS.UPDATE_PERSONAL_DETAILS_FOR_WALLET]: getMagicCodeUsedSignal,
-    [WRITE_COMMANDS.SET_PERSONAL_DETAILS_AND_SHIP_EXPENSIFY_CARDS]: getMagicCodeUsedSignal,
-    [WRITE_COMMANDS.APPROVE_DIGITAL_WALLET_CARD_ADDITION]: getMagicCodeUsedSignal,
+    [WRITE_COMMANDS.REQUEST_NEW_VALIDATE_CODE]: () => ({event: FRAUD_PROTECTION_EVENT.REQUEST_VALIDATE_CODE}),
+    [WRITE_COMMANDS.RESEND_VALIDATE_CODE]: () => ({event: FRAUD_PROTECTION_EVENT.REQUEST_VALIDATE_CODE}),
+    [WRITE_COMMANDS.REQUEST_CONTACT_METHOD_VALIDATE_CODE]: () => ({event: FRAUD_PROTECTION_EVENT.REQUEST_VALIDATE_CODE}),
+    [WRITE_COMMANDS.SIGN_IN_USER]: getSignInValidateCodeSignal,
+    [WRITE_COMMANDS.SIGN_IN_USER_WITH_LINK]: getSignInValidateCodeSignal,
+    [WRITE_COMMANDS.VALIDATE_SECONDARY_LOGIN]: getValidateCodeUsedSignal,
+    [WRITE_COMMANDS.VERIFY_ADD_SECONDARY_LOGIN_CODE]: getValidateCodeUsedSignal,
+    [WRITE_COMMANDS.UPDATE_DELEGATE_ROLE]: getValidateCodeUsedSignal,
+    [WRITE_COMMANDS.UPDATE_PRIVATE_PERSONAL_DETAILS]: getValidateCodeUsedSignal,
+    [WRITE_COMMANDS.UPDATE_PERSONAL_DETAILS_FOR_WALLET]: getValidateCodeUsedSignal,
+    [WRITE_COMMANDS.SET_PERSONAL_DETAILS_AND_SHIP_EXPENSIFY_CARDS]: getValidateCodeUsedSignal,
+    [WRITE_COMMANDS.APPROVE_DIGITAL_WALLET_CARD_ADDITION]: getValidateCodeUsedSignal,
     [WRITE_COMMANDS.ADD_DELEGATE]: () => ({event: FRAUD_PROTECTION_EVENT.ADD_DELEGATE}),
     [WRITE_COMMANDS.REMOVE_DELEGATE]: () => ({event: FRAUD_PROTECTION_EVENT.REMOVE_DELEGATE}),
     [WRITE_COMMANDS.RESOLVE_FRAUD_ALERT]: () => ({event: FRAUD_PROTECTION_EVENT.RESOLVE_FRAUD_ALERT}),
