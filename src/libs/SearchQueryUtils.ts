@@ -24,7 +24,6 @@ import type {
     SelectedTransactions,
     SyntaxFilterKey,
     UserFriendlyKey,
-    UserFriendlyValue,
 } from '@components/Search/types';
 
 import type {FeedKeysWithAssignedCards} from '@hooks/useFeedKeysWithAssignedCards';
@@ -297,14 +296,34 @@ function getUserFriendlyKey(
     return (keyToUserFriendlyMap.get(keyName) ?? keyName) as UserFriendlyKey;
 }
 
+/** Returns whether a value has a user-friendly spelling, checking only own entries so a value like `constructor` isn't found on the prototype */
+function isUserFriendlyValueKey(value: string): value is keyof typeof CONST.SEARCH.SEARCH_USER_FRIENDLY_VALUES_MAP {
+    return Object.hasOwn(CONST.SEARCH.SEARCH_USER_FRIENDLY_VALUES_MAP, value);
+}
+
 /**
  * Converts a filter value from backend value to user friendly display text.
  *
  * @example
  * getUserFriendlyValues("perDiem") // returns "per-diem"
  */
-function getUserFriendlyValue(value: string | undefined): UserFriendlyValue {
-    return CONST.SEARCH.SEARCH_USER_FRIENDLY_VALUES_MAP[value as keyof typeof CONST.SEARCH.SEARCH_USER_FRIENDLY_VALUES_MAP] ?? value;
+function getUserFriendlyValue(value: string): string {
+    return isUserFriendlyValueKey(value) ? CONST.SEARCH.SEARCH_USER_FRIENDLY_VALUES_MAP[value] : value;
+}
+
+/** Returns whether the parser reads the user-friendly spelling of a value back as that value for the key */
+function isUserFriendlyValueReadBack(key: string, value: string, userFriendlyValue: string): boolean {
+    const queryJSON = buildSearchQueryJSON(`${key}:${sanitizeSearchValue(userFriendlyValue)}`);
+    const filterValues: unknown[] = queryJSON?.flatFilters.find((filter) => filter.key === key)?.filters.map((filter) => filter.value) ?? [];
+    const queryFields: unknown = queryJSON;
+    const rootValues: unknown[] = isRecord(queryFields) ? [queryFields[key]].flat() : [];
+    return [...filterValues, ...rootValues].some((readValue) => (typeof readValue === 'string' || typeof readValue === 'number') && `${readValue}` === value);
+}
+
+/** Converts a value to its user-friendly spelling only when the parser reads that spelling back for the key, so a merchant named `drafts` stays `drafts` */
+function getUserFriendlyValueForKey(key: string, value: string): string {
+    const userFriendlyValue = getUserFriendlyValue(value);
+    return userFriendlyValue !== value && isUserFriendlyValueReadBack(key, value, userFriendlyValue) ? userFriendlyValue : value;
 }
 
 /**
@@ -328,6 +347,11 @@ function sanitizeSearchValue(str: string) {
 function sanitizeFilterValue(str: string) {
     const sanitized = sanitizeSearchValue(str);
     return !sanitized.startsWith('"') && /^["“”]|["“”]$/.test(str) ? `"${sanitized}"` : sanitized;
+}
+
+/** Escapes a dependent tag's parent path like `sanitizeFilterValue`, writing an empty path as `""` so the parser still reads it */
+function sanitizeTagParentValue(tagParent: string) {
+    return sanitizeFilterValue(tagParent) || '""';
 }
 
 function getKeywordQueryForSearchInput(keywords: string[]) {
@@ -1437,7 +1461,7 @@ function buildSearchQueryString(queryJSON?: SearchQueryJSON | Readonly<SearchQue
 
     for (const [, key] of Object.entries(CONST.SEARCH.SYNTAX_ROOT_KEYS)) {
         if (key === CONST.SEARCH.SYNTAX_ROOT_KEYS.TAG_PARENT && queryJSON?.tagParent !== undefined) {
-            queryParts.push(`${key}:${sanitizeSearchValue(queryJSON.tagParent) || '""'}`);
+            queryParts.push(`${key}:${sanitizeTagParentValue(queryJSON.tagParent)}`);
             continue;
         }
         if (key === CONST.SEARCH.SYNTAX_ROOT_KEYS.VIEW && (!isViewExplicitlySet || !queryJSON?.groupBy)) {
@@ -1747,7 +1771,7 @@ function buildQueryStringFromFilterFormValues(filterValues: Partial<SearchAdvanc
     if (tagLevel !== undefined && Number.isSafeInteger(level) && level > 0) {
         filtersString.push(`${CONST.SEARCH.SYNTAX_ROOT_KEYS.TAG_LEVEL}:${level}`);
         if (tagParent !== undefined) {
-            filtersString.push(`${CONST.SEARCH.SYNTAX_ROOT_KEYS.TAG_PARENT}:${sanitizeSearchValue(tagParent) || '""'}`);
+            filtersString.push(`${CONST.SEARCH.SYNTAX_ROOT_KEYS.TAG_PARENT}:${sanitizeTagParentValue(tagParent)}`);
         }
     }
 
@@ -1829,7 +1853,7 @@ function buildQueryStringFromFilterFormValues(filterValues: Partial<SearchAdvanc
                     if (filterKey === FILTER_KEYS.MERCHANT) {
                         return buildMerchantFilterQuery(value, prefix, isNegated, !!supportedFilterValues.merchantNot, merchantOperator, options?.flatFilters);
                     }
-                    return `${prefix}${CONST.SEARCH.SYNTAX_FILTER_KEYS[keyInCorrectForm]}${operatorToCharMap[CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO]}${sanitizeSearchValue(value)}`;
+                    return `${prefix}${CONST.SEARCH.SYNTAX_FILTER_KEYS[keyInCorrectForm]}${operatorToCharMap[CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO]}${sanitizeFilterValue(value)}`;
                 }
             }
             if ((filterKey === FILTER_KEYS.REPORT_ID || filterKey === FILTER_KEYS.TRANSACTION_ID || filterKey === FILTER_KEYS.WITHDRAWAL_ID) && filterValue) {
@@ -1849,7 +1873,7 @@ function buildQueryStringFromFilterFormValues(filterValues: Partial<SearchAdvanc
             }
 
             if (filterKey.startsWith(CONST.SEARCH.REPORT_FIELD.GLOBAL_PREFIX) && filterValue) {
-                const value = sanitizeSearchValue(filterValue as string);
+                const value = sanitizeFilterValue(filterValue as string);
                 const isFieldNegated = filterKey.startsWith(CONST.SEARCH.REPORT_FIELD.NOT_PREFIX);
                 const isTextBasedReportField = filterKey.startsWith(CONST.SEARCH.REPORT_FIELD.DEFAULT_PREFIX) || isNegated;
                 const fieldPrefix = isFieldNegated ? '-' : '';
@@ -1934,7 +1958,7 @@ function buildQueryStringFromFilterFormValues(filterValues: Partial<SearchAdvanc
                 const keyInCorrectForm = (Object.keys(CONST.SEARCH.SYNTAX_FILTER_KEYS) as FilterKeys[]).find((key) => CONST.SEARCH.SYNTAX_FILTER_KEYS[key] === filterKey);
 
                 if (keyInCorrectForm) {
-                    return `${prefix}${CONST.SEARCH.SYNTAX_FILTER_KEYS[keyInCorrectForm]}:${filterValueArray.map((value) => sanitizeSearchValue(value)).join(',')}`;
+                    return `${prefix}${CONST.SEARCH.SYNTAX_FILTER_KEYS[keyInCorrectForm]}:${filterValueArray.map((value) => sanitizeFilterValue(value)).join(',')}`;
                 }
             }
 
@@ -2869,7 +2893,7 @@ function getDisplayQueryFiltersForKey(
         operator: filter.operator,
         value: getFilterDisplayValue({
             filterName: key,
-            filterValue: getUserFriendlyValue(filter.value.toString()),
+            filterValue: getUserFriendlyValueForKey(key, filter.value.toString()),
             personalDetails,
             reports,
             cardList,
@@ -2886,6 +2910,10 @@ function getDisplayQueryFiltersForKey(
 }
 
 function formatDefaultRawFilterSegment(rawFilter: RawQueryFilter, policies: OnyxCollection<OnyxTypes.Policy>, reports?: OnyxCollection<OnyxTypes.Report>) {
+    if (rawFilter.key === CONST.SEARCH.SYNTAX_ROOT_KEYS.TAG_PARENT && typeof rawFilter.value === 'string') {
+        return `${CONST.SEARCH.SYNTAX_ROOT_KEYS.TAG_PARENT}:${sanitizeTagParentValue(rawFilter.value)}`;
+    }
+
     const rawValues = Array.isArray(rawFilter.value) ? rawFilter.value : [rawFilter.value];
     const cleanedValues = rawValues.map((val) => (typeof val === 'string' ? val.trim() : '')).filter((val) => val.length > 0);
 
@@ -2932,7 +2960,7 @@ function formatDefaultRawFilterSegment(rawFilter: RawQueryFilter, policies: Onyx
             break;
     }
 
-    const formattedValues = cleanedValues.map((val) => sanitizeSearchValue(getUserFriendlyValue(val)));
+    const formattedValues = cleanedValues.map((val) => sanitizeSearchValue(getUserFriendlyValueForKey(rawFilter.key, val)));
 
     if (!formattedValues.length) {
         return;
@@ -2980,7 +3008,7 @@ function buildUserReadableQueryString({
     reportAttributes,
     bankAccountList,
 }: BuildUserReadableQueryStringParams) {
-    const {type, groupBy, view, columns, leftPinnedColumns, rightPinnedColumns, rawFilterList, flatFilters: filters = [], limit} = queryJSON;
+    const {type, groupBy, view, columns, leftPinnedColumns, rightPinnedColumns, rawFilterList, flatFilters: filters = [], limit, tagLevel, tagParent} = queryJSON;
 
     if (rawFilterList && rawFilterList.length > 0) {
         const segments: string[] = [];
@@ -3052,6 +3080,13 @@ function buildUserReadableQueryString({
 
     if (view && groupBy && wasViewExplicitlySet(queryJSON)) {
         title += ` view:${getUserFriendlyValue(view)}`;
+    }
+
+    if (tagLevel !== undefined) {
+        title += ` ${CONST.SEARCH.SYNTAX_ROOT_KEYS.TAG_LEVEL}:${tagLevel}`;
+        if (tagParent !== undefined) {
+            title += ` ${CONST.SEARCH.SYNTAX_ROOT_KEYS.TAG_PARENT}:${sanitizeTagParentValue(tagParent)}`;
+        }
     }
 
     for (const [key, columnsValue] of [
@@ -3845,6 +3880,7 @@ export {
     resolvePolicyIDFromName,
     sanitizeSearchValue,
     sanitizeFilterValue,
+    sanitizeTagParentValue,
     getKeywordQueryForSearchInput,
     getQueryWithUpdatedValues,
     getQueryWithPreservedSort,

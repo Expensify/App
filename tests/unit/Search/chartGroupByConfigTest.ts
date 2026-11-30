@@ -263,6 +263,34 @@ describe('CHART_GROUP_BY_CONFIG', () => {
         expect(query).toBe('merchant=I');
     });
 
+    it.each([
+        {
+            name: 'the empty merchant group',
+            item: createMock<TransactionMerchantGroupListItemType>({groupedBy: CONST.SEARCH.GROUP_BY.MERCHANT, merchant: ''}),
+            expectedFilter: {key: CONST.SEARCH.SYNTAX_FILTER_KEYS.MERCHANT, value: CONST.SEARCH.MERCHANT_EMPTY_VALUE},
+        },
+        {
+            name: 'a merchant named Draft',
+            item: createMock<TransactionMerchantGroupListItemType>({groupedBy: CONST.SEARCH.GROUP_BY.MERCHANT, merchant: 'Draft'}),
+            expectedFilter: {key: CONST.SEARCH.SYNTAX_FILTER_KEYS.MERCHANT, value: 'Draft'},
+        },
+        {
+            name: 'a category named Per-Diem',
+            item: createMock<TransactionCategoryGroupListItemType>({groupedBy: CONST.SEARCH.GROUP_BY.CATEGORY, category: 'Per-Diem'}),
+            expectedFilter: {key: CONST.SEARCH.SYNTAX_FILTER_KEYS.CATEGORY, value: 'Per-Diem'},
+        },
+    ])('opens Spend on exactly the expenses of $name', ({item, expectedFilter}) => {
+        // Given a chart group and the query the chart was drawn from
+        const queryJSON = buildSearchQueryJSON('type:expense');
+
+        // When the group drills down to Spend, which parses the filter and rebuilds the query
+        const drillDownQuery = queryJSON && buildChartDrillDownQuery(queryJSON, CHART_GROUP_BY_CONFIG[item.groupedBy].getFilterQuery(item));
+
+        // Then Spend keeps the group's filter, instead of dropping an empty merchant or reading a name as the per diem or drafts keyword
+        const filter = buildSearchQueryJSON(drillDownQuery ?? '')?.flatFilters.find(({key}) => key === expectedFilter.key);
+        expect(filter?.filters).toEqual([{operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, value: expectedFilter.value}]);
+    });
+
     it.each(['', CONST.SEARCH.CATEGORY_EMPTY_VALUE, CONST.SEARCH.CATEGORY_DEFAULT_VALUE])('drills down to expenses without a category for a group named "%s"', (category) => {
         // Given the group of expenses without a category, which Search sends empty and Insights sends as Uncategorized
         const item = createMock<TransactionCategoryGroupListItemType>({groupedBy: CONST.SEARCH.GROUP_BY.CATEGORY, category});

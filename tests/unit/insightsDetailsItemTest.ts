@@ -168,8 +168,9 @@ describe('insightsDetailsItem', () => {
         // When the panel resolves it
         const item = resolve(CONST.SEARCH.GROUP_BY.MERCHANT, '');
 
-        // Then the title reads No merchant, matching the chart's label for that group
+        // Then the title reads No merchant, matching the chart's label for that group, and the filter keeps to expenses without a merchant
         expect(item?.title).toBe('search.noMerchant');
+        expect(item?.filterQuery).toBe(`merchant=${CONST.SEARCH.MERCHANT_EMPTY_VALUE}`);
     });
 
     it('names a dependent tag group by its tag and parents', () => {

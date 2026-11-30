@@ -409,8 +409,6 @@ type SearchAmountFilterKeys =
 type SearchAmountValues = Partial<Record<ValueOf<typeof CONST.SEARCH.AMOUNT_MODIFIERS>, string>>;
 
 type UserFriendlyKey = ValueOf<typeof CONST.SEARCH.SEARCH_USER_FRIENDLY_KEYS>;
-type UserFriendlyValue = ValueOf<typeof CONST.SEARCH.SEARCH_USER_FRIENDLY_VALUES_MAP>;
-
 type QueryFilterKey = SyntaxFilterKey | ReportFieldTextKey;
 type QueryFilters = Array<{
     key: QueryFilterKey;
@@ -597,7 +595,6 @@ export type {
     SearchWithdrawalType,
     SearchWithdrawalStatus,
     SearchPaidStatus,
-    UserFriendlyValue,
     SelectedReports,
     SearchTextFilterKeys,
     BankAccountMenuItem,

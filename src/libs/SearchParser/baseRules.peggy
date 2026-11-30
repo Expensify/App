@@ -13,6 +13,8 @@
   let nameOperator = false;
   let expectingNestedQuote = false;
   let isColumnsContext = false;
+  let isExpenseTypeContext = false;
+  let isStatusContext = false;
 }
 
 // rules to match re-defined search syntax keys.
@@ -51,8 +53,10 @@ bankAccount
 from = "from"i { return "from"; }
 attendee = "attendee"i {return "attendee"}
 expenseType
-  = "expenseType"
-  / "expense-type"i { return "expenseType"; }
+  = ("expenseType" / "expense-type"i) {
+    isExpenseTypeContext = true;
+    return "expenseType";
+  }
 receiptType
   = "receiptType"
   / "receipt-type"i { return "receiptType"; }
@@ -79,7 +83,10 @@ declined = "declined"i { return "declined"; }
 held = "held"i { return "held"; }
 reimbursable = "reimbursable"i { return "reimbursable"; }
 type = "type"i { return "type"; }
-status = "status"i { return "status"; }
+status = "status"i {
+  isStatusContext = true;
+  return "status";
+}
 sortBy
   = "sortBy"
   / "sort-by"i { return "sortBy"; }
@@ -131,8 +138,8 @@ compare = "compare"i {return "compare"}
 // Value transformation rules
 values
   = &{ return isColumnsContext; } columnsValues
-  / perDiem
-  / draft
+  / &{ return isExpenseTypeContext; } perDiem
+  / &{ return isStatusContext; } draft
 
 columnsValues
   = originalAmount
@@ -242,6 +249,8 @@ alphanumeric "word" = chars:(escapedChar / [^ ,\t\n\r\xA0])+ { return chars.join
 
 logicalAnd = _ {
   isColumnsContext = false;
+  isExpenseTypeContext = false;
+  isStatusContext = false;
   return "and";
 }
 

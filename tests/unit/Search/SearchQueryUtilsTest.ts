@@ -62,6 +62,7 @@ import {
     serializeQueryJSONForBackend,
     resolvePolicyIDFromName,
     sanitizeSearchValue,
+    sanitizeTagParentValue,
     shouldHighlight,
     shouldResetSort,
     shouldResetSortForViewChange,
@@ -1013,6 +1014,24 @@ describe('SearchQueryUtils', () => {
     });
 
     describe('buildQueryStringFromFilterFormValues', () => {
+        test('keeps the quotes of names that start or end with one', () => {
+            // Given a filter form naming a category, a description and a report field that start or end with a quote of their own
+            const filterValues: Partial<SearchAdvancedFiltersForm> = {
+                type: 'expense',
+                category: ['"Acme"'],
+                description: '"Acme"',
+                'reportField-project': '“Acme”',
+            };
+
+            // When the query string is built from the form and parsed again
+            const queryJSON = buildSearchQueryJSON(buildQueryStringFromFilterFormValues(filterValues));
+
+            // Then every name keeps its quotes, instead of the parser reading them as the value's own and matching a name without them
+            expect(getFilterFromQuery(queryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.CATEGORY).value).toEqual(['"Acme"']);
+            expect(getFilterFromQuery(queryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.DESCRIPTION).value).toEqual(['"Acme"']);
+            expect(queryJSON?.flatFilters.find(({key}) => key === 'reportField-project')?.filters.at(0)?.value).toBe('“Acme”');
+        });
+
         test('simple filter value', () => {
             const filterValues: Partial<SearchAdvancedFiltersForm> = {
                 type: 'expense',
@@ -1987,6 +2006,79 @@ describe('SearchQueryUtils', () => {
             });
 
             expect(result).toBe('type:expense date:this-month group-by:from tag:travel');
+        });
+
+        test.each([
+            {source: 'a typed query', tagParent: '"Acme"', isTyped: true},
+            {source: 'a typed query', tagParent: '', isTyped: true},
+            {source: 'a chart drill-down', tagParent: '"Acme"', isTyped: false},
+            {source: 'a chart drill-down', tagParent: '', isTyped: false},
+        ])('keeps the tag level and the parent "$tagParent" when $source is shown in the search box and searched again', ({tagParent, isTyped}) => {
+            // Given a search for a dependent tag under a parent, typed by the user or opened from a chart without the typed filters
+            const queryString = buildSearchQueryString(buildSearchQueryJSON(`type:expense tag:Downtown tagLevel:3 tagParent:${sanitizeTagParentValue(tagParent)}`));
+            const queryJSON = isTyped ? buildSearchQueryJSON(queryString, queryString) : buildSearchQueryJSON(queryString);
+
+            if (!queryJSON) {
+                throw new Error('Failed to parse query string');
+            }
+
+            // When the query is shown in the search box and searched again without edits
+            const result = buildUserReadableQueryString({
+                queryJSON,
+                PersonalDetails: undefined,
+                reports: emptyReports,
+                taxRates: emptyTaxRates,
+                cardList: emptyCardList,
+                cardFeeds: emptyCardFeeds,
+                policies: emptyPolicies,
+                currentUserAccountID,
+                autoCompleteWithSpace: false,
+                translate: translateLocal,
+                formatPhoneNumber,
+                reportAttributes: undefined,
+            });
+            const searchedQueryJSON = buildSearchQueryJSON(result);
+
+            // Then the search still matches the tag under the same parent, instead of another parent or every parent
+            expect(searchedQueryJSON?.tagLevel).toBe(queryJSON.tagLevel);
+            expect(searchedQueryJSON?.tagParent).toBe(tagParent);
+        });
+
+        test('keeps names spelled like a keyword or an object property when the search box query is searched again', () => {
+            // Given a typed query naming a merchant, a category and a parent tag like the drafts and per diem keywords, a description like an object property, and filters using those keywords
+            const queryString = 'type:expense merchant=drafts category:perDiem description:constructor tag:A tagLevel:2 tagParent:drafts expense-type:per-diem status:drafts';
+            const queryJSON = buildSearchQueryJSON(getQueryWithUpdatedValues(queryString) ?? '', queryString);
+
+            if (!queryJSON) {
+                throw new Error('Failed to parse query string');
+            }
+
+            // When the query is shown in the search box and searched again without edits
+            const result = buildUserReadableQueryString({
+                queryJSON,
+                PersonalDetails: undefined,
+                reports: emptyReports,
+                taxRates: emptyTaxRates,
+                cardList: emptyCardList,
+                cardFeeds: emptyCardFeeds,
+                policies: emptyPolicies,
+                currentUserAccountID,
+                autoCompleteWithSpace: false,
+                translate: translateLocal,
+                formatPhoneNumber,
+                reportAttributes: undefined,
+            });
+            const searchedQueryJSON = buildSearchQueryJSON(result);
+
+            // Then the names come back unchanged, while the keywords are shown in their user-friendly spelling and still read as keywords
+            expect(result).toContain('expense-type:per-diem');
+            expect(result).toContain('status:draft');
+            expect(getFilterFromQuery(searchedQueryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.MERCHANT).value).toEqual(['drafts']);
+            expect(getFilterFromQuery(searchedQueryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.CATEGORY).value).toEqual(['perDiem']);
+            expect(getFilterFromQuery(searchedQueryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.DESCRIPTION).value).toEqual(['constructor']);
+            expect(searchedQueryJSON?.tagParent).toBe('drafts');
+            expect(getFilterFromQuery(searchedQueryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPENSE_TYPE).value).toEqual([CONST.SEARCH.TRANSACTION_TYPE.PER_DIEM]);
+            expect(getFilterFromQuery(searchedQueryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.STATUS).value).toEqual([CONST.SEARCH.STATUS.EXPENSE.DRAFTS]);
         });
 
         test('preserves status all default value from manual query', () => {
