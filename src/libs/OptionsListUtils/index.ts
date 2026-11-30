@@ -215,6 +215,7 @@ function uniqFast(items: string[]): string[] {
 }
 
 type GetAlternateTextConfig = {
+    report: OnyxEntry<Report>;
     dateFnsLocale: DateFnsLocale | undefined;
     isReportArchived: boolean | undefined;
     personalDetails: OnyxEntry<PersonalDetailsList>;
@@ -260,6 +261,7 @@ function getAlternateText(
     option: OptionData,
     {showChatPreviewLine = false, forcePolicyNamePreview = false}: PreviewConfig,
     {
+        report,
         isReportArchived,
         personalDetails,
         policy,
@@ -282,7 +284,6 @@ function getAlternateText(
         rules,
     }: GetAlternateTextConfig,
 ) {
-    const report = getReportOrDraftReport({reportID: option.reportID});
     const isAdminRoom = reportUtilsIsAdminRoom(report);
     const isAnnounceRoom = reportUtilsIsAnnounceRoom(report);
     const isGroupChat = reportUtilsIsGroupChat(report);
@@ -292,9 +293,14 @@ function getAlternateText(
     const forcePolicyName = forcePolicyNamePreview && ((option.isPolicyExpenseChat ?? false) || isAdminRoom || isAnnounceRoom);
     if (showChatPreviewLine && !forcePolicyName) {
         if (report) {
-            const resolvedCurrentUserAccountID = currentUserAccountID ?? CONST.DEFAULT_NUMBER_ID;
             const oneTransactionThreadReportID = transactionThreadIDs?.[report.reportID];
-            const {lastAction, lastActionReport, movedFromReport, movedToReport} = resolveLastActionContext(report, isReportArchived, visibleReportActionsData, oneTransactionThreadReportID);
+            const {lastAction, lastActionReport, movedFromReport, movedToReport} = resolveLastActionContext(
+                report,
+                isReportArchived,
+                visibleReportActionsData,
+                currentUserAccountID,
+                oneTransactionThreadReportID,
+            );
             return getReportAlternateText({
                 report,
                 lastAction,
@@ -316,7 +322,7 @@ function getAlternateText(
                 // combines one-transaction reports with their thread and drops the IOU action the report preview needs.
                 oneTransactionThreadReportID,
                 lastOriginalAction: lastActions?.[report.reportID],
-                currentUserAccountID: resolvedCurrentUserAccountID,
+                currentUserAccountID,
                 currentUserLogin: currentUserLogin ?? '',
                 isTrackIntentUser,
                 translate: translateFn,
@@ -530,6 +536,7 @@ function createOption({
                       result,
                       {showChatPreviewLine, forcePolicyNamePreview},
                       {
+                          report,
                           dateFnsLocale,
                           isReportArchived: !!result.private_isArchived,
                           personalDetails,
@@ -2067,7 +2074,8 @@ function isValidReport(
         return false;
     }
 
-    if (!canUserPerformWriteAction(option.item, option.private_isArchived) && !includeReadOnly) {
+    // Most option lists keep reports the user cannot write in, so check the flag first to skip the write check for every report in them
+    if (!includeReadOnly && !canUserPerformWriteAction(option.item, option.private_isArchived)) {
         return false;
     }
 
@@ -2287,6 +2295,7 @@ function prepareReportOptionsForDisplay(
                 option,
                 {showChatPreviewLine, forcePolicyNamePreview},
                 {
+                    report,
                     dateFnsLocale: config.dateFnsLocale,
                     isReportArchived: !!option.private_isArchived,
                     personalDetails,
