@@ -2,7 +2,7 @@ import {renderHook} from '@testing-library/react-native';
 
 import type {SearchQueryJSON} from '@components/Search/types';
 
-import {getInsightsDetails} from '@libs/actions/Insights';
+import {getInsightsBiggestChanges, getInsightsDetails} from '@libs/actions/Insights';
 import {search} from '@libs/actions/Search';
 
 import type {InsightsDetailsQuery} from '@pages/Insights/details/buildInsightsDetailsQuery';
@@ -11,6 +11,7 @@ import {buildTopExpensesQueryJSON} from '@pages/Insights/insightsQueries';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import type {InsightsBiggestChangesGroupBy} from '@src/types/onyx';
 
 import Onyx from 'react-native-onyx';
 
@@ -20,7 +21,7 @@ let mockIsOffline = false;
 jest.mock('@hooks/useNetwork', () => jest.fn(() => ({isOffline: mockIsOffline})));
 let mockIsFocused = true;
 jest.mock('@react-navigation/native', () => ({...jest.requireActual<Record<string, unknown>>('@react-navigation/native'), useIsFocused: () => mockIsFocused}));
-jest.mock('@libs/actions/Insights', () => ({...jest.requireActual<Record<string, unknown>>('@libs/actions/Insights'), getInsightsDetails: jest.fn()}));
+jest.mock('@libs/actions/Insights', () => ({...jest.requireActual<Record<string, unknown>>('@libs/actions/Insights'), getInsightsDetails: jest.fn(), getInsightsBiggestChanges: jest.fn()}));
 jest.mock('@libs/actions/Search', () => ({...jest.requireActual<Record<string, unknown>>('@libs/actions/Search'), search: jest.fn()}));
 
 /** Builds a Details request stored under the given hashes. */
@@ -39,10 +40,18 @@ const QUERY = buildDetailsQuery(1, 10);
 const OTHER_QUERY = buildDetailsQuery(2, 20);
 const TOP_EXPENSES_QUERY_JSON = buildTopExpensesQueryJSON('type:expense view:table date>=2026-01-01 date<=2026-03-31');
 
-function renderRequest(query: InsightsDetailsQuery | undefined, topExpensesQueryJSON: Readonly<SearchQueryJSON> | undefined) {
-    return renderHook((props: {query: InsightsDetailsQuery | undefined}) => useRequestInsightsDetails(props.query, topExpensesQueryJSON, false), {
-        initialProps: {query},
-    });
+const BIGGEST_CHANGES_QUERY = buildDetailsQuery(1, 10);
+
+type RequestProps = {
+    query: InsightsDetailsQuery | undefined;
+    groupBy?: InsightsBiggestChangesGroupBy;
+};
+
+function renderRequest(query: InsightsDetailsQuery | undefined, topExpensesQueryJSON: Readonly<SearchQueryJSON> | undefined, groupBy?: InsightsBiggestChangesGroupBy) {
+    return renderHook(
+        (props: RequestProps) => useRequestInsightsDetails(props.query, topExpensesQueryJSON, false, props.groupBy ? {query: BIGGEST_CHANGES_QUERY, groupBy: props.groupBy} : undefined),
+        {initialProps: {query, groupBy}},
+    );
 }
 
 describe('useRequestInsightsDetails', () => {
@@ -176,5 +185,53 @@ describe('useRequestInsightsDetails', () => {
         // Then nothing is sent, since there's no query to send
         expect(getInsightsDetails).not.toHaveBeenCalled();
         expect(search).not.toHaveBeenCalled();
+    });
+
+    it('requests only Biggest changes when the user picks another grouping', async () => {
+        // Given a panel that requested its sections grouped by category
+        const {rerender} = renderRequest(QUERY, TOP_EXPENSES_QUERY_JSON, CONST.SEARCH.GROUP_BY.CATEGORY);
+        await waitForBatchedUpdatesWithAct();
+
+        // When the user groups Biggest changes by merchant
+        rerender({query: QUERY, groupBy: CONST.SEARCH.GROUP_BY.MERCHANT});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then only that section is fetched, since the others don't depend on the grouping
+        expect(getInsightsDetails).toHaveBeenCalledTimes(1);
+        expect(getInsightsBiggestChanges).toHaveBeenCalledTimes(1);
+        expect(getInsightsBiggestChanges).toHaveBeenCalledWith(BIGGEST_CHANGES_QUERY.hash, BIGGEST_CHANGES_QUERY.jsonQuery);
+    });
+
+    it('requests every section once when Apply changes the query and the grouping together', async () => {
+        // Given a panel that requested its sections grouped by category
+        const {rerender} = renderRequest(QUERY, TOP_EXPENSES_QUERY_JSON, CONST.SEARCH.GROUP_BY.CATEGORY);
+        await waitForBatchedUpdatesWithAct();
+
+        // When applied filters change the query in the same render as the grouping
+        rerender({query: OTHER_QUERY, groupBy: CONST.SEARCH.GROUP_BY.MERCHANT});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then only the full request is sent, since it already covers the new grouping
+        expect(getInsightsDetails).toHaveBeenCalledTimes(2);
+        expect(getInsightsDetails).toHaveBeenLastCalledWith(OTHER_QUERY.hash, OTHER_QUERY.jsonQuery, OTHER_QUERY.topExpensesSnapshotHash);
+        expect(getInsightsBiggestChanges).not.toHaveBeenCalled();
+    });
+
+    it('requests every section once when reconnecting coincides with a grouping change', async () => {
+        // Given a panel that requested its sections, then went offline
+        const {rerender} = renderRequest(QUERY, TOP_EXPENSES_QUERY_JSON, CONST.SEARCH.GROUP_BY.CATEGORY);
+        await waitForBatchedUpdatesWithAct();
+        mockIsOffline = true;
+        rerender({query: QUERY, groupBy: CONST.SEARCH.GROUP_BY.CATEGORY});
+        await waitForBatchedUpdatesWithAct();
+
+        // When the device reconnects in the same render as the grouping changes
+        mockIsOffline = false;
+        rerender({query: QUERY, groupBy: CONST.SEARCH.GROUP_BY.MERCHANT});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then a single full request covers both, without a separate Biggest changes request
+        expect(getInsightsDetails).toHaveBeenCalledTimes(2);
+        expect(getInsightsBiggestChanges).not.toHaveBeenCalled();
     });
 });
