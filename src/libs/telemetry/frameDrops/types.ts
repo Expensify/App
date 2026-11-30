@@ -30,7 +30,10 @@ type FrameDropContext = {
      * a Sentry filter like `*[pusher]*` match one operation exactly.
      */
     concurrentOperations: string;
-    /** The user flow (a root telemetry span such as ManualOpenReport) that was running. */
+    /**
+     * The telemetry span from a fixed list (e.g. ManualOpenReport) that was running. It covers the span's duration, e.g.
+     * until the first screen of a flow is ready, not the whole user flow.
+     */
     flow: string;
 };
 

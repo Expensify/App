@@ -37,8 +37,8 @@ function sanitizePressLabel(label: string | undefined): string {
 }
 
 /**
- * Whether a span is a user flow frame drops are attributed to. Helper root spans (request phases, locale loading) would
- * otherwise take a running flow's frames.
+ * Whether a span is one of the telemetry spans frame drops are attributed to. Helper root spans (request phases, locale
+ * loading) would otherwise take the frames of the span that is running.
  */
 function isUserFlowName(name: string): boolean {
     flowNames ??= new Set<string>([

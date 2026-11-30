@@ -444,7 +444,7 @@ function sendAggregates() {
             [CONST.TELEMETRY.FRAME_DROPS.ATTRIBUTE_INTERACTION]: aggregate.interaction,
             [CONST.TELEMETRY.FRAME_DROPS.ATTRIBUTE_OPERATION]: aggregate.operation,
             [CONST.TELEMETRY.FRAME_DROPS.ATTRIBUTE_CONCURRENT_OPERATIONS]: aggregate.concurrentOperations,
-            [CONST.TELEMETRY.FRAME_DROPS.ATTRIBUTE_FLOW]: aggregate.flow,
+            [CONST.TELEMETRY.FRAME_DROPS.ATTRIBUTE_ACTIVE_SPAN]: aggregate.flow,
         };
         if (aggregate.activeTimeMs > 0) {
             Sentry.metrics.count(CONST.TELEMETRY.FRAME_DROPS.METRIC_ACTIVE_TIME, Math.round(aggregate.activeTimeMs), {unit: 'millisecond', attributes});

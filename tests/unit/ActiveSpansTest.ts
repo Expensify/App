@@ -144,7 +144,7 @@ describe('frame drop flows', () => {
         clearFrameDropTimeline();
     });
 
-    it('records a user flow by its static op, even when the span name is built at runtime', () => {
+    it('records a span frame drops are attributed to by its static op, even when the span name is built at runtime', () => {
         // Given a report opened from the LHN, whose span name is the component it was opened from
         startSpan(`${CONST.TELEMETRY.SPAN_OPEN_REPORT}_1`, {name: 'OptionRowLHN', op: CONST.TELEMETRY.SPAN_OPEN_REPORT});
 

@@ -13,7 +13,7 @@ type ActiveSpanEntry = {
     span: ReturnType<typeof Sentry.startInactiveSpan>;
     spanName: string;
     startTimeForLog: number;
-    /** Set for root spans of user flows, which frame drops are attributed to (see isUserFlowName). */
+    /** Set for the root spans frame drops are attributed to (see isUserFlowName). */
     frameDropFlowID?: number;
     /** Set by cancelSpan. endSpan reads this instead of the span's canceled attribute, because it calls spanToJSON only in development builds. */
     isCanceled?: boolean;

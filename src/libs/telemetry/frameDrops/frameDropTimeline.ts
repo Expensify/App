@@ -165,7 +165,7 @@ function endOperation(id: number | undefined) {
     }
 }
 
-/** Starts a user flow, e.g. a root telemetry span. Returns an id to pass to endFlow, or undefined when not recording or the span isn't a user flow. */
+/** Starts an interval for a telemetry span from a fixed list (see isUserFlowName). Returns an id to pass to endFlow, or undefined when not recording or the span isn't on the list. */
 function startFlow(name: string): number | undefined {
     if (!isRecording || !hasRoom() || !isUserFlowName(name)) {
         return undefined;

@@ -152,8 +152,8 @@ describe('frameDropMonitor', () => {
         // Then the native store is asked only once, for the whole window, and the press is counted without a delay sample
         expect(mockFetchFramesDelay).toHaveBeenCalledTimes(1);
         expect(getCountCalls(FRAME_DROPS.METRIC_ACTIVE_TIME)).toEqual([
-            {value: 4_000, attributes: {screen: 'Home', interaction: FRAME_DROPS.NONE, operation: FRAME_DROPS.NONE, flow: FRAME_DROPS.NONE}},
-            {value: 1_000, attributes: {screen: 'Home', interaction: PRESS_LABEL, operation: FRAME_DROPS.NONE, flow: FRAME_DROPS.NONE}},
+            {value: 4_000, attributes: {screen: 'Home', interaction: FRAME_DROPS.NONE, operation: FRAME_DROPS.NONE, [FRAME_DROPS.ATTRIBUTE_ACTIVE_SPAN]: FRAME_DROPS.NONE}},
+            {value: 1_000, attributes: {screen: 'Home', interaction: PRESS_LABEL, operation: FRAME_DROPS.NONE, [FRAME_DROPS.ATTRIBUTE_ACTIVE_SPAN]: FRAME_DROPS.NONE}},
         ]);
         expect(getCountCalls(FRAME_DROPS.METRIC_FRAME_DELAY)).toEqual([]);
         expect(mockDistribution).not.toHaveBeenCalled();
@@ -178,7 +178,7 @@ describe('frameDropMonitor', () => {
         report();
 
         // Then it costs one native query and everything goes to "startup", which ManualAppStartup measures in detail
-        const startup = {screen: FRAME_DROPS.STARTUP, interaction: FRAME_DROPS.STARTUP, operation: FRAME_DROPS.STARTUP, flow: FRAME_DROPS.STARTUP};
+        const startup = {screen: FRAME_DROPS.STARTUP, interaction: FRAME_DROPS.STARTUP, operation: FRAME_DROPS.STARTUP, [FRAME_DROPS.ATTRIBUTE_ACTIVE_SPAN]: FRAME_DROPS.STARTUP};
         expect(mockFetchFramesDelay).toHaveBeenCalledTimes(1);
         expect(getCountCalls(FRAME_DROPS.METRIC_FRAME_DELAY)).toEqual([{value: 1_200, attributes: startup}]);
         expect(getCountCalls(FRAME_DROPS.METRIC_ACTIVE_TIME)).toEqual([{value: 30_000, attributes: startup}]);
@@ -203,8 +203,8 @@ describe('frameDropMonitor', () => {
 
         // Then each part of the delay goes to the context that was active when the frames dropped
         expect(getCountCalls(FRAME_DROPS.METRIC_FRAME_DELAY)).toEqual([
-            {value: 50, attributes: {screen: 'Search_Root', interaction: FRAME_DROPS.NONE, operation: FRAME_DROPS.NONE, flow: FRAME_DROPS.NONE}},
-            {value: 250, attributes: {screen: 'Search_Root', interaction: FRAME_DROPS.NONE, operation: 'api.Search', flow: FRAME_DROPS.NONE}},
+            {value: 50, attributes: {screen: 'Search_Root', interaction: FRAME_DROPS.NONE, operation: FRAME_DROPS.NONE, [FRAME_DROPS.ATTRIBUTE_ACTIVE_SPAN]: FRAME_DROPS.NONE}},
+            {value: 250, attributes: {screen: 'Search_Root', interaction: FRAME_DROPS.NONE, operation: 'api.Search', [FRAME_DROPS.ATTRIBUTE_ACTIVE_SPAN]: FRAME_DROPS.NONE}},
         ]);
     });
 
@@ -254,7 +254,7 @@ describe('frameDropMonitor', () => {
         // Then the whole window, the empty left half and one quarter are queried, and the rest is derived by subtraction
         expect(mockFetchFramesDelay).toHaveBeenCalledTimes(3);
         expect(getCountCalls(FRAME_DROPS.METRIC_FRAME_DELAY)).toEqual([
-            {value: 200, attributes: {screen: 'D', interaction: FRAME_DROPS.NONE, operation: FRAME_DROPS.NONE, flow: FRAME_DROPS.NONE}},
+            {value: 200, attributes: {screen: 'D', interaction: FRAME_DROPS.NONE, operation: FRAME_DROPS.NONE, [FRAME_DROPS.ATTRIBUTE_ACTIVE_SPAN]: FRAME_DROPS.NONE}},
         ]);
     });
 
@@ -275,7 +275,12 @@ describe('frameDropMonitor', () => {
         expect(mockFetchFramesDelay.mock.calls.length).toBeLessThanOrEqual(FRAME_DROPS.MAX_QUERIES_PER_FLUSH);
         expect(sumCounts(FRAME_DROPS.METRIC_FRAME_DELAY)).toBe(200);
         expect(sumCounts(FRAME_DROPS.METRIC_ACTIVE_TIME)).toBe(2_000);
-        const unattributed = {screen: FRAME_DROPS.UNATTRIBUTED, interaction: FRAME_DROPS.UNATTRIBUTED, operation: FRAME_DROPS.UNATTRIBUTED, flow: FRAME_DROPS.UNATTRIBUTED};
+        const unattributed = {
+            screen: FRAME_DROPS.UNATTRIBUTED,
+            interaction: FRAME_DROPS.UNATTRIBUTED,
+            operation: FRAME_DROPS.UNATTRIBUTED,
+            [FRAME_DROPS.ATTRIBUTE_ACTIVE_SPAN]: FRAME_DROPS.UNATTRIBUTED,
+        };
         const unattributedTime = getCountCalls(FRAME_DROPS.METRIC_ACTIVE_TIME).find(({attributes}) => attributes?.screen === FRAME_DROPS.UNATTRIBUTED);
         expect(unattributedTime?.attributes).toEqual(unattributed);
         expect(unattributedTime?.value).toBeGreaterThan(0);
@@ -356,8 +361,8 @@ describe('frameDropMonitor', () => {
         });
     });
 
-    it('attributes frames to the user flow that was running, not to helper spans or runtime names', async () => {
-        // Given a report being opened (a user flow), a request phase span started during it, and a span whose name was built at runtime
+    it('attributes frames to the telemetry span that was running, not to helper spans or runtime names', async () => {
+        // Given a report being opened (a span from the list), a request phase span started during it, and a span whose name was built at runtime
         mockDelays([], 0.2);
         recordScreen('Report');
         startFlow(CONST.TELEMETRY.SPAN_OPEN_REPORT);
@@ -369,9 +374,9 @@ describe('frameDropMonitor', () => {
         await flush(5_000);
         report();
 
-        // Then the delay is grouped under the known flow, and the runtime name never leaves the device
+        // Then the delay is grouped under the known span, and the runtime name never leaves the device
         expect(getCountCalls(FRAME_DROPS.METRIC_FRAME_DELAY)).toEqual([
-            {value: 200, attributes: {screen: 'Report', interaction: FRAME_DROPS.NONE, operation: FRAME_DROPS.NONE, flow: CONST.TELEMETRY.SPAN_OPEN_REPORT}},
+            {value: 200, attributes: {screen: 'Report', interaction: FRAME_DROPS.NONE, operation: FRAME_DROPS.NONE, [FRAME_DROPS.ATTRIBUTE_ACTIVE_SPAN]: CONST.TELEMETRY.SPAN_OPEN_REPORT}},
         ]);
         expect(JSON.stringify(mockCount.mock.calls)).not.toContain('Lincoln');
     });
@@ -407,7 +412,7 @@ describe('frameDropMonitor', () => {
 
         // Then it lands on the press rather than on the idle time before it
         expect(getCountCalls(FRAME_DROPS.METRIC_LONG_TASK_COUNT)).toEqual([
-            {value: 1, attributes: {screen: 'Home', interaction: PRESS_LABEL, operation: FRAME_DROPS.NONE, flow: FRAME_DROPS.NONE}},
+            {value: 1, attributes: {screen: 'Home', interaction: PRESS_LABEL, operation: FRAME_DROPS.NONE, [FRAME_DROPS.ATTRIBUTE_ACTIVE_SPAN]: FRAME_DROPS.NONE}},
         ]);
     });
 

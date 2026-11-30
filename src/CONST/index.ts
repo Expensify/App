@@ -2979,7 +2979,7 @@ const CONST = {
             ATTRIBUTE_SCREEN: 'screen',
             ATTRIBUTE_INTERACTION: 'interaction',
             ATTRIBUTE_OPERATION: 'operation',
-            ATTRIBUTE_FLOW: 'flow',
+            ATTRIBUTE_ACTIVE_SPAN: 'active_span',
             ATTRIBUTE_CONCURRENT_OPERATIONS: 'concurrent_operations',
             ATTRIBUTE_PLATFORM: 'platform',
             ATTRIBUTE_DEVICE_TIER: 'device_tier',
