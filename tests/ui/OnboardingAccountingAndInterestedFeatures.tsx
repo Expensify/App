@@ -19,6 +19,7 @@ import type ResponsiveLayoutResult from '@hooks/useResponsiveLayout/types';
 import * as useThemeModule from '@hooks/useTheme';
 
 import * as Browser from '@libs/Browser';
+import {isOnboardingAccountingWaitlist} from '@libs/IntegrationWaitlistUtils';
 import Navigation from '@libs/Navigation/Navigation';
 
 import AccountingOptionRow from '@pages/OnboardingAccounting/AccountingOptionRow';
@@ -64,6 +65,7 @@ type MockCompleteOnboardingParams = {
     featuresMap: Array<{id: string; enabled: boolean}>;
     userReportedIntegration?: string | null;
     userReportedIntegrationName?: string;
+    waitlistConnectionName?: string;
 };
 
 const mockCompleteOnboardingFlow = jest.fn<void, [MockCompleteOnboardingParams]>();
@@ -457,20 +459,64 @@ describe('Onboarding interested features and accounting pages', () => {
         await waitFor(() => expect(mockCompleteOnboardingFlow).toHaveBeenCalledWith(expect.objectContaining({userReportedIntegration: 'quickbooksOnline'})));
     });
 
-    it.each(['Digits', 'DualEntry', 'Campfire', 'Dynamics 365 Business Central', 'Odoo', 'Exact Online', 'Sage Accounting'])('submits %s using the existing Other contract', async (name) => {
-        // Given a new catalog product without a canonical onboarding value
+    it.each(['Digits', 'DualEntry', 'Campfire', 'Dynamics 365 Business Central', 'Odoo', 'Exact Online', 'Sage Accounting', 'Acumatica'])(
+        'submits %s using the existing Other contract',
+        async (name) => {
+            // Given a new catalog product without a canonical onboarding value
+            renderAccountingPage();
+            await waitForBatchedUpdatesWithAct();
+            searchFor(name);
+            const badge = screen.queryByText(TestHelper.translateLocal('workspace.accounting.integrationWaitlist.comingSoon'));
+            expect(!!badge).toBe(['Odoo', 'Exact Online', 'Sage Accounting', 'Acumatica'].includes(name));
+            // When it is selected and submitted
+            fireEvent.press(screen.getByRole(CONST.ROLE.RADIO, {name}));
+            await waitForBatchedUpdatesWithAct();
+            expect(screen.getByRole(CONST.ROLE.RADIO, {name})).toBeChecked();
+            expect(mockCompleteOnboardingFlow).not.toHaveBeenCalled();
+            continueOnboarding();
+            // Then the name is forwarded without inventing a backend integration value
+            await waitFor(() => expect(mockCompleteOnboardingFlow).toHaveBeenCalledWith(expect.objectContaining({userReportedIntegration: 'other', userReportedIntegrationName: name})));
+            const connectionName = accountingOptions.find((option) => option.name === name)?.connectionName;
+            expect(mockCompleteOnboardingFlow.mock.calls.at(-1)?.at(0)?.waitlistConnectionName).toBe(
+                connectionName && isOnboardingAccountingWaitlist(connectionName) ? connectionName : undefined,
+            );
+        },
+    );
+
+    it('preserves explicit waitlist enrollment across remounts and clears it when choosing a connector', async () => {
+        // Given a waitlist choice saved during an earlier visit
+        const firstVisit = renderAccountingPage();
+        await waitForBatchedUpdatesWithAct();
+        fireEvent.press(screen.getByRole(CONST.ROLE.RADIO, {name: 'Sage Accounting'}));
+        await waitForBatchedUpdatesWithAct();
+        firstVisit.unmount();
         renderAccountingPage();
         await waitForBatchedUpdatesWithAct();
-        searchFor(name);
-        const badge = screen.queryByText(TestHelper.translateLocal('workspace.accounting.integrationWaitlist.comingSoon'));
-        expect(!!badge).toBe(['Odoo', 'Exact Online', 'Sage Accounting'].includes(name));
-        // When it is selected and submitted
-        fireEvent.press(screen.getByRole(CONST.ROLE.RADIO, {name}));
-        await waitForBatchedUpdatesWithAct();
-        expect(screen.getByRole(CONST.ROLE.RADIO, {name})).toBeChecked();
         continueOnboarding();
-        // Then the name is forwarded without inventing a backend integration value
-        await waitFor(() => expect(mockCompleteOnboardingFlow).toHaveBeenCalledWith(expect.objectContaining({userReportedIntegration: 'other', userReportedIntegrationName: name})));
+        await waitFor(() => expect(mockCompleteOnboardingFlow).toHaveBeenCalledWith(expect.objectContaining({waitlistConnectionName: 'sageAccounting'})));
+
+        // When the choice changes to a released connector
+        fireEvent.press(screen.getByRole(CONST.ROLE.RADIO, {name: 'Xero'}));
+        await waitForBatchedUpdatesWithAct();
+        continueOnboarding();
+
+        // Then the previous waitlist intent is not forwarded
+        await waitFor(() =>
+            expect(mockCompleteOnboardingFlow.mock.calls.at(-1)?.at(0)).toEqual(expect.objectContaining({userReportedIntegration: 'xero', waitlistConnectionName: undefined})),
+        );
+    });
+
+    it('does not enroll a saved custom name that matches a waitlist product', async () => {
+        // Given custom text without an explicit catalog selection
+        await act(async () => Onyx.set(ONYXKEYS.ONBOARDING_ACCOUNTING_DRAFT, {integration: 'other', name: 'Odoo'}));
+        renderAccountingPage();
+        await waitForBatchedUpdatesWithAct();
+
+        // When submitting the saved answer
+        continueOnboarding();
+
+        // Then matching a display name alone does not opt the user into a waitlist
+        await waitFor(() => expect(mockCompleteOnboardingFlow).toHaveBeenCalledWith(expect.objectContaining({userReportedIntegrationName: 'Odoo', waitlistConnectionName: undefined})));
     });
 
     it('selects a Coming soon row with Space without scrolling the page', async () => {

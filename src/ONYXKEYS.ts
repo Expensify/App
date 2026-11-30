@@ -6,6 +6,7 @@ import type {TranslationPaths} from './languages/types';
 import type {OnboardingFeatureMapItem} from './libs/actions/Welcome/OnboardingFeatures';
 import type {OnboardingCompanySize} from './libs/actions/Welcome/OnboardingFlow';
 import type Platform from './libs/getPlatform/types';
+import type {OnboardingAccountingWaitlist} from './libs/IntegrationWaitlistUtils';
 import type {TransactionThreadNavigationDescriptor} from './libs/TransactionThreadNavigationUtils';
 import type * as FormTypes from './types/form';
 import type * as OnyxTypes from './types/onyx';
@@ -2170,7 +2171,7 @@ type OnyxValuesMapping = {
     [ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_THREAD_REPORT_IDS]: Record<string, TransactionThreadNavigationDescriptor>;
     [ONYXKEYS.NVP_INTEGRATION_SERVER_EXPORT_TEMPLATES]: OnyxTypes.ExportTemplate[];
     [ONYXKEYS.ONBOARDING_USER_REPORTED_INTEGRATION]: OnboardingAccounting;
-    [ONYXKEYS.ONBOARDING_ACCOUNTING_DRAFT]: {integration: OnboardingAccounting; name?: string};
+    [ONYXKEYS.ONBOARDING_ACCOUNTING_DRAFT]: {integration: OnboardingAccounting; name?: string; waitlistConnectionName?: OnboardingAccountingWaitlist};
     [ONYXKEYS.ONBOARDING_ACCOUNTING_ENABLED]: boolean;
     [ONYXKEYS.ONBOARDING_INTERESTED_FEATURES_MAP]: OnboardingFeatureMapItem[];
     [ONYXKEYS.HYBRID_APP]: OnyxTypes.HybridApp;

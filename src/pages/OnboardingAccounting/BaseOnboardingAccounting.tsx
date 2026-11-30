@@ -30,6 +30,7 @@ import {
 } from '@libs/actions/Welcome';
 import {getDefaultOnboardingFeaturesMap} from '@libs/actions/Welcome/OnboardingFeatures';
 import {isMobileSafari} from '@libs/Browser';
+import {isOnboardingAccountingWaitlist} from '@libs/IntegrationWaitlistUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import {isGroupPolicy, isPolicyAdmin} from '@libs/PolicyUtils';
 
@@ -83,6 +84,7 @@ function BaseOnboardingAccounting({shouldUseNativeStyles}: BaseOnboardingAccount
     const savedIntegration = draft ? draft.integration : onboardingUserReportedIntegration;
     const selectedAnswerIntegration = savedIntegration && (isOnboardingAccountingOption(savedIntegration) ? savedIntegration : 'other');
     const selectedAnswerName = draft?.name;
+    const selectedWaitlistConnectionName = draft?.waitlistConnectionName;
     const selectedOption = availableOptions.find((option) => {
         if (option.integration === 'other') {
             return selectedAnswerIntegration === 'other' && selectedAnswerName === option.name;
@@ -126,6 +128,7 @@ function BaseOnboardingAccounting({shouldUseNativeStyles}: BaseOnboardingAccount
             featuresMap: onboardingFeaturesMap ?? getDefaultOnboardingFeaturesMap(),
             userReportedIntegration: integrationValue,
             userReportedIntegrationName: integrationName,
+            waitlistConnectionName: selectedWaitlistConnectionName,
         });
     };
 
@@ -133,6 +136,7 @@ function BaseOnboardingAccounting({shouldUseNativeStyles}: BaseOnboardingAccount
         setOnboardingAccountingDraft({
             integration: option.integration,
             name: option.integration === 'other' ? option.name : undefined,
+            ...(option.isComingSoon && option.connectionName && isOnboardingAccountingWaitlist(option.connectionName) ? {waitlistConnectionName: option.connectionName} : {}),
         });
         setError('');
     };
