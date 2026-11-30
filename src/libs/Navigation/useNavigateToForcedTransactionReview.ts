@@ -43,6 +43,9 @@ const FORCED_REVIEW_KIND = {
 // Fraud reviews don't expire, so one whose answer never reached the server is shown again after this long
 const FRAUD_REVIEW_RESURFACE_AFTER_MS = 3 * 24 * 60 * 60 * 1000;
 
+// How often the resurface window is re-checked, so a session left open for days still shows such a review again
+const FRAUD_REVIEW_RESURFACE_CHECK_INTERVAL_MS = 60 * 60 * 1000;
+
 type ForcedReviewKind = ValueOf<typeof FORCED_REVIEW_KIND>;
 
 type ForcedReviewConfig = {
@@ -177,8 +180,13 @@ function useNavigateToForcedTransactionReview() {
         cleanUpLocallyProcessedFraudTransactionReviews(transactionIDsToCleanUp);
     }, [transactionsPendingFraudReview, locallyProcessedFraudTransactionReviews]);
 
-    // Fixed at mount so the selection below stays stable between renders
-    const [mountedAt] = useState(() => Date.now());
+    // Kept in state so the selection below stays stable between renders and only moves on the interval
+    const [now, setNow] = useState(() => Date.now());
+
+    useEffect(() => {
+        const interval = setInterval(() => setNow(Date.now()), FRAUD_REVIEW_RESURFACE_CHECK_INTERVAL_MS);
+        return () => clearInterval(interval);
+    }, []);
 
     // It's important not to whisk the user away from a review they're still working on. We add the transaction
     // to the locally processed reviews and clear it from the queue as soon as the review call completes,
@@ -199,7 +207,7 @@ function useNavigateToForcedTransactionReview() {
 
     const threeDSTransactionIDToShow = getPending3DSReviewToShow(transactionsPending3DSReview, locallyProcessed3DSTransactionReviews)?.transactionID;
 
-    const fraudTransactionIDToShow = getPendingFraudReviewToShow(transactionsPendingFraudReview, locallyProcessedFraudTransactionReviews, mountedAt)?.transactionID;
+    const fraudTransactionIDToShow = getPendingFraudReviewToShow(transactionsPendingFraudReview, locallyProcessedFraudTransactionReviews, now)?.transactionID;
 
     useEffect(() => {
         // Review kinds are listed in priority order. The first one this device can actually complete is shown

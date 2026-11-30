@@ -1,4 +1,4 @@
-import {renderHook} from '@testing-library/react-native';
+import {act, renderHook} from '@testing-library/react-native';
 
 import {isTransactionStillPending3DSReview, isTransactionStillPendingFraudReview} from '@libs/actions/MultifactorAuthentication';
 import Navigation from '@libs/Navigation/Navigation';
@@ -124,5 +124,26 @@ describe('useNavigateToForcedTransactionReview', () => {
         expect(isTransactionStillPending3DSReview).toHaveBeenCalledWith(THREE_DS_TRANSACTION_ID);
         expect(Navigation.navigate).toHaveBeenCalledTimes(1);
         expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.MULTIFACTOR_AUTHENTICATION_REVIEW_TRANSACTION.getRoute(FRAUD_TRANSACTION_ID));
+    });
+
+    it('shows a fraud review answered on this device again once its window passes while the handler stays mounted', async () => {
+        // Given a fraud review answered here 30 minutes short of the resurface window, with only the clock and intervals faked
+        jest.useFakeTimers({now: new Date('2026-11-30T12:00:00Z'), doNotFake: ['setImmediate', 'setTimeout', 'clearTimeout', 'nextTick', 'queueMicrotask']});
+        const answeredAt = new Date(Date.now() - (3 * 24 * 60 - 30) * 60 * 1000).toISOString();
+        await Onyx.merge(ONYXKEYS.TRANSACTIONS_PENDING_FRAUD_REVIEW, {[FRAUD_TRANSACTION_ID]: FRAUD_REVIEW});
+        await Onyx.merge(ONYXKEYS.LOCALLY_PROCESSED_FRAUD_TRANSACTION_REVIEWS, {[FRAUD_TRANSACTION_ID]: answeredAt});
+        renderHook(() => useNavigateToForcedTransactionReview());
+        await waitForBatchedUpdates();
+        expect(Navigation.navigate).not.toHaveBeenCalled();
+
+        // When an hour passes without a remount, as in a tab left open for days
+        act(() => {
+            jest.advanceTimersByTime(60 * 60 * 1000);
+        });
+        await waitForBatchedUpdates();
+
+        // Then the review is shown again, since the answer never reached the server
+        expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.MULTIFACTOR_AUTHENTICATION_REVIEW_TRANSACTION.getRoute(FRAUD_TRANSACTION_ID));
+        jest.useRealTimers();
     });
 });
