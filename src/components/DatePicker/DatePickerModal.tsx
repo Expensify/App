@@ -61,6 +61,7 @@ function DatePickerModal({
     withoutOverlay = false,
     shouldAllowWithoutOverlayInNarrowPane = false,
     shouldCloseOnWheel = true,
+    shouldCloseOnBrowserTabChange = true,
     viewDate,
     viewDateVersion,
     onMonthOrYearPickerClose,
@@ -139,6 +140,7 @@ function DatePickerModal({
             withoutOverlay={withoutOverlay}
             shouldAllowWithoutOverlayInNarrowPane={shouldAllowWithoutOverlayInNarrowPane}
             shouldCloseOnWheel={shouldCloseOnWheel}
+            shouldCloseOnBrowserTabChange={shouldCloseOnBrowserTabChange}
         >
             <CalendarPicker
                 minDate={minDate}

@@ -118,6 +118,13 @@ function PopoverContextProvider(props: PopoverContextProps) {
             if (document.hasFocus()) {
                 return;
             }
+
+            // A popover belonging to a field still being edited outlasts a glance at another tab, so the entry is
+            // found as it was left rather than settled by the blur that closing it brings on.
+            if (activePopoverRef.current?.shouldCloseOnBrowserTabChange === false) {
+                return;
+            }
+
             closePopover();
         };
         document.addEventListener('visibilitychange', listener);

@@ -33,6 +33,13 @@ type PopoverProps = BaseModalProps &
          */
         shouldCloseOnWheel?: boolean;
 
+        /**
+         * Whether leaving the browser tab dismisses the popover. Only reaches an overlay-free popover, since the
+         * others are dismissed by the modal layer instead.
+         * @default true
+         */
+        shouldCloseOnBrowserTabChange?: boolean;
+
         popoverDimensions?: Dimensions;
         withoutOverlayRef?: RefObject<ComponentRef<typeof View> | HTMLDivElement>;
 

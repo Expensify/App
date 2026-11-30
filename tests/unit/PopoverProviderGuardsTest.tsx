@@ -14,18 +14,23 @@ jest.mock('@components/PopoverProvider', () => jest.requireActual<typeof Popover
 type OpenPopoverProps = {
     close: () => void;
     shouldCloseOnWheel?: boolean;
+    shouldCloseOnBrowserTabChange?: boolean;
 };
 
 /** Opens a popover through the provider the way a real one does, so the document listeners have something to act on */
-function OpenPopover({close, shouldCloseOnWheel}: OpenPopoverProps) {
+function OpenPopover({close, shouldCloseOnWheel, shouldCloseOnBrowserTabChange}: OpenPopoverProps) {
     const {onOpen} = usePopoverActions();
     const anchorRef = useRef<AnchorType>(null);
     const ref = useRef<AnchorType>(null);
 
     useEffect(() => {
         const popover: AnchorRef = {ref, anchorRef, close};
-        onOpen(shouldCloseOnWheel === undefined ? popover : {...popover, shouldCloseOnWheel});
-    }, [close, onOpen, shouldCloseOnWheel]);
+        onOpen({
+            ...popover,
+            ...(shouldCloseOnWheel !== undefined && {shouldCloseOnWheel}),
+            ...(shouldCloseOnBrowserTabChange !== undefined && {shouldCloseOnBrowserTabChange}),
+        });
+    }, [close, onOpen, shouldCloseOnWheel, shouldCloseOnBrowserTabChange]);
 
     return null;
 }
@@ -36,6 +41,7 @@ function openPopover(props: OpenPopoverProps) {
             <OpenPopover
                 close={props.close}
                 shouldCloseOnWheel={props.shouldCloseOnWheel}
+                shouldCloseOnBrowserTabChange={props.shouldCloseOnBrowserTabChange}
             />
         </PopoverContextProvider>,
     );
@@ -51,6 +57,16 @@ function scroll() {
     act(() => {
         document.dispatchEvent(new Event('wheel'));
     });
+}
+
+// Leaving the tab takes focus off the document before the event is delivered, which is what tells the guard the page
+// was left rather than merely redrawn.
+function leaveBrowserTab() {
+    const hasFocus = jest.spyOn(document, 'hasFocus').mockReturnValue(false);
+    act(() => {
+        document.dispatchEvent(new Event('visibilitychange'));
+    });
+    hasFocus.mockRestore();
 }
 
 describe('PopoverProvider guards', () => {
@@ -126,6 +142,49 @@ describe('PopoverProvider guards', () => {
             scroll();
 
             // Then it stays, so scrolling does not interrupt an edit in progress
+            expect(close).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('leaving the browser tab', () => {
+        it('dismisses a popover that has not asked to stay open', () => {
+            // Given an open popover that has not asked to outlast the tab being left
+            const close = jest.fn();
+            openPopover({close});
+
+            // When the user switches to another browser tab
+            leaveBrowserTab();
+
+            // Then it is dismissed, which is what every popover did before one could opt out
+            expect(close).toHaveBeenCalledTimes(1);
+        });
+
+        it('keeps a popover belonging to a field still being edited', () => {
+            // Given the calendar beside a date the user is part way through typing
+            const close = jest.fn();
+            openPopover({close, shouldCloseOnBrowserTabChange: false});
+
+            // When the user switches to another browser tab
+            leaveBrowserTab();
+
+            // Then it stays, so coming back finds the entry as it was left rather than settled by the blur that
+            // closing the calendar brings on
+            expect(close).not.toHaveBeenCalled();
+        });
+
+        it('leaves an open popover alone while the page merely redraws', () => {
+            // Given an open popover on a page that still has focus
+            const close = jest.fn();
+            openPopover({close});
+
+            // When a visibility change arrives without the page having been left
+            const hasFocus = jest.spyOn(document, 'hasFocus').mockReturnValue(true);
+            act(() => {
+                document.dispatchEvent(new Event('visibilitychange'));
+            });
+            hasFocus.mockRestore();
+
+            // Then nothing is dismissed, since the user never went anywhere
             expect(close).not.toHaveBeenCalled();
         });
     });

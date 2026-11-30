@@ -31,6 +31,13 @@ type PopoverWithoutOverlayProps = ChildrenProps &
          * @default true
          */
         shouldCloseOnWheel?: boolean;
+
+        /**
+         * Whether leaving the browser tab dismisses the popover, which it should unless the field it belongs to is
+         * still being edited.
+         * @default true
+         */
+        shouldCloseOnBrowserTabChange?: boolean;
     };
 
 export default PopoverWithoutOverlayProps;

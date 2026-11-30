@@ -34,6 +34,7 @@ function PopoverWithoutOverlay({
     shouldDisplayBelowModals = false,
     enableEdgeToEdgeBottomSafeAreaPadding,
     shouldCloseOnWheel = true,
+    shouldCloseOnBrowserTabChange = true,
     forwardedFSClass = CONST.FULLSTORY.CLASS.UNMASK,
 }: PopoverWithoutOverlayProps) {
     const styles = useThemeStyles();
@@ -66,6 +67,7 @@ function PopoverWithoutOverlay({
                 close: onClose ?? NOOP,
                 anchorRef,
                 shouldCloseOnWheel,
+                shouldCloseOnBrowserTabChange,
             });
             removeOnClose = setCloseModal(onClose ?? NOOP);
         } else {

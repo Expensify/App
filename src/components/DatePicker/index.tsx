@@ -584,6 +584,7 @@ function DatePicker({
                 withoutOverlay={shouldShowCalendarWhileTyping}
                 shouldAllowWithoutOverlayInNarrowPane={shouldShowCalendarWhileTyping}
                 shouldCloseOnWheel={!shouldShowCalendarWhileTyping}
+                shouldCloseOnBrowserTabChange={!shouldShowCalendarWhileTyping}
                 viewDate={segmentInput.viewDate}
                 viewDateVersion={segmentInput.viewDateVersion}
                 onMonthOrYearSelected={shouldShowCalendarWhileTyping ? commitPickedMonthOrYear : undefined}
