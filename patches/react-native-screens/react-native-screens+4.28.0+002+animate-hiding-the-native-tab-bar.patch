@@ -9,7 +9,7 @@ diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponen
  #import "RNSTabBarController.h"
  #import "RNSTabsBottomAccessoryComponentView.h"
  #import "RNSTabsBottomAccessoryHelper.h"
-@@ -22,6 +23,146 @@
+@@ -22,6 +23,119 @@
  
  namespace react = facebook::react;
  
@@ -29,7 +29,6 @@ diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponen
 +                         edgeView:(UIView *)edgeView
 +                    hiddenPlatter:(UIView *_Nullable)platter
 +                           tabBar:(UITabBar *)tabBar;
-+- (instancetype)initWithLiveTabBar:(UITabBar *)tabBar rootView:(UIView *)rootView edgeView:(UIView *)edgeView;
 +- (void)stop;
 +
 +@end
@@ -44,26 +43,6 @@ diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponen
 +  __weak UIView *_edgeView;
 +  __weak UIView *_hiddenPlatter;
 +  __weak UITabBar *_tabBar;
-+  __weak UITabBar *_liveTabBar;
-+}
-+
-+/**
-+ * Without a picture the bar itself comes back with the root screen: it moves with that screen and fades in as the
-+ * leaving screen uncovers it. Reading both from where the screens are drawn lets it start at any point of a transition.
-+ */
-+- (instancetype)initWithLiveTabBar:(UITabBar *)tabBar rootView:(UIView *)rootView edgeView:(UIView *)edgeView
-+{
-+  if (self = [super init]) {
-+    _width = rootView.superview.bounds.size.width;
-+    _rootView = rootView;
-+    _edgeView = edgeView;
-+    _liveTabBar = tabBar;
-+    _link = [CADisplayLink displayLinkWithTarget:self selector:@selector(step:)];
-+    _link.preferredFrameRateRange = CAFrameRateRangeMake(60, 120, 120);
-+    [_link addToRunLoop:[NSRunLoop mainRunLoop] forMode:NSRunLoopCommonModes];
-+    [self step:nil];
-+  }
-+  return self;
 +}
 +
 +- (instancetype)initWithStripView:(UIView *)stripView
@@ -123,12 +102,6 @@ diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponen
 +  }
 +  CGFloat edgeX = (edgeView.layer.presentationLayer ?: edgeView.layer).frame.origin.x;
 +  CGFloat rootX = (rootView.layer.presentationLayer ?: rootView.layer).frame.origin.x;
-+  UITabBar *liveTabBar = _liveTabBar;
-+  if (liveTabBar != nil) {
-+    liveTabBar.transform = CGAffineTransformMakeTranslation(MIN(0, rootX), 0);
-+    liveTabBar.alpha = _width > 0 ? MAX(0, MIN(1, edgeX / _width)) : 1;
-+    return;
-+  }
 +  [CATransaction begin];
 +  [CATransaction setDisableActions:YES];
 +  _mask.transform = CATransform3DMakeTranslation(MAX(0, MIN(_width, edgeX)), 0, 0);
@@ -156,7 +129,7 @@ diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponen
  #pragma mark - Modified React Subviews extension
  
  @interface RNSTabsHostComponentView ()
-@@ -51,6 +192,15 @@ @implementation RNSTabsHostComponentView {
+@@ -51,6 +165,14 @@ @implementation RNSTabsHostComponentView {
  
    RNSTabsNavigationStateUpdateRequest *_Nullable _navStateRequest;
  
@@ -166,13 +139,12 @@ diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponen
 +  NSUInteger _tabBarStripTabIndex;
 +  CGRect _tabBarStripRect;
 +  NSMapTable<UINavigationController *, NSString *> *_tabBarRootScreenIds;
-+  void (^_Nullable _tabBarPendingReveal)(void);
 +  NSUInteger _tabBarRetryToken;
 +
  #if RNS_TABS_BOTTOM_ACCESSORY_AVAILABLE
    UIView *_Nullable _bottomAccessoryWrapperView;
  #endif // RNS_TABS_BOTTOM_ACCESSORY_AVAILABLE
-@@ -60,6 +210,13 @@ - (instancetype)initWithFrame:(CGRect)frame
+@@ -60,6 +182,13 @@ - (instancetype)initWithFrame:(CGRect)frame
  {
    if (self = [super initWithFrame:frame]) {
      [self initState];
@@ -186,7 +158,7 @@ diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponen
    }
    return self;
  }
-@@ -121,6 +278,315 @@ - (void)invalidateImpl
+@@ -121,6 +250,273 @@ - (void)invalidateImpl
    });
  }
  
@@ -259,15 +231,15 @@ diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponen
 +  // stack pops. Otherwise only JS knows whether the screen is the root, and a swipe back reaches JS after it started.
 +  BOOL showing = popsToFirst &&
 +      (!_tabBarHidden || [[_tabBarRootScreenIds objectForKey:stackController] isEqualToString:RNSStackScreenId(target)]);
-+  BOOL mayShow = popsToFirst && !showing;
 +  // The bar only travels with the screen when the screen hides it, as some screens above the root keep it.
-+  if (!(hiding && _tabBarHidden) && !showing && !mayShow) {
++  if (!(hiding && _tabBarHidden) && !popsToFirst) {
 +    return;
 +  }
 +  _tabBarTransitionCoordinator = coordinator;
 +
-+  if (mayShow) {
-+    [self revealTabBarOncePropShowsItAlongside:coordinator];
++  // The bar comes back under the leaving screen only as its picture, taken when it left this tab for this root.
++  if (popsToFirst && !(showing && _tabBarStripView != nil && _tabBarStripTabIndex == _controller.selectedIndex)) {
++    [self showTabBarAfterPopAlongside:coordinator];
 +    return;
 +  }
 +
@@ -365,67 +337,28 @@ diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponen
 +}
 +
 +/**
-+ * A swipe back to a first screen that is not known to be the root leaves the bar hidden. When the screen is the root, JS
-+ * shows the bar a few frames into the swipe, and the bar joins the transition from there. When it is not, as with a chat
-+ * opened directly and a thread on top of it, the prop stays hidden and nothing moves.
++ * The real bar sits above every screen, so without a picture to put under the leaving screen it would be drawn over that
++ * screen for the whole pop. It stays hidden instead and comes back once the pop ends, if the prop shows it by then. That
++ * covers the first pop after the app started on a pushed screen, where the bar was never on screen to be pictured, and a
++ * pop to a first screen that is not known to be the root, which only JS can confirm.
 + */
-+- (void)revealTabBarOncePropShowsItAlongside:(id<UIViewControllerTransitionCoordinator>)coordinator API_AVAILABLE(ios(26.0))
++- (void)showTabBarAfterPopAlongside:(id<UIViewControllerTransitionCoordinator>)coordinator API_AVAILABLE(ios(26.0))
 +{
-+  RNSTabBarController *tabController = _controller;
-+  UITabBar *tabBar = tabController.tabBar;
 +  __weak auto weakSelf = self;
-+  __block RNSTabBarStripFollower *follower = nil;
-+  [coordinator animateAlongsideTransition:^(id<UIViewControllerTransitionCoordinatorContext> _Nonnull context) {
-+    UIView *container = context.containerView;
-+    UIView *outgoing = RNSDirectChildAncestor(
-+        [context viewForKey:UITransitionContextFromViewKey] ?: [context viewControllerForKey:UITransitionContextFromViewControllerKey].view,
-+        container);
-+    UIView *incoming = RNSDirectChildAncestor(
-+        [context viewForKey:UITransitionContextToViewKey] ?: [context viewControllerForKey:UITransitionContextToViewControllerKey].view,
-+        container);
-+    auto strongSelf = weakSelf;
-+    if (strongSelf == nil || outgoing == nil || incoming == nil) {
-+      return;
-+    }
-+    strongSelf->_tabBarPendingReveal = ^{
-+      [UIView performWithoutAnimation:^{
-+        [tabController setTabBarHidden:NO animated:NO];
-+        follower = [[RNSTabBarStripFollower alloc] initWithLiveTabBar:tabBar rootView:incoming edgeView:outgoing];
-+      }];
-+    };
-+    if (!strongSelf->_tabBarHidden) {
-+      [strongSelf runPendingTabBarReveal];
-+    }
-+  }
-+      completion:^(id<UIViewControllerTransitionCoordinatorContext> _Nonnull context) {
-+        BOOL revealed = follower != nil;
-+        [follower stop];
-+        follower = nil;
-+        tabBar.transform = CGAffineTransformIdentity;
-+        tabBar.alpha = 1;
-+        auto strongSelf = weakSelf;
-+        if (strongSelf != nil) {
-+          strongSelf->_tabBarPendingReveal = nil;
-+          strongSelf->_tabBarTransitionCoordinator = nil;
-+          if (revealed) {
-+            [strongSelf->_controller setTabBarHidden:context.isCancelled animated:NO];
-+          }
-+          if (strongSelf->_controller.isTabBarHidden != strongSelf->_tabBarHidden) {
-+            [strongSelf applyTabBarHiddenWithFade];
-+          }
-+        }
-+      }];
-+}
-+
-+- (BOOL)runPendingTabBarReveal API_AVAILABLE(ios(26.0))
-+{
-+  void (^reveal)(void) = _tabBarPendingReveal;
-+  if (reveal == nil) {
-+    return NO;
-+  }
-+  _tabBarPendingReveal = nil;
-+  reveal();
-+  return YES;
++  [coordinator animateAlongsideTransition:nil
++                               completion:^(id<UIViewControllerTransitionCoordinatorContext> _Nonnull context) {
++                                 auto strongSelf = weakSelf;
++                                 if (strongSelf == nil) {
++                                   return;
++                                 }
++                                 strongSelf->_tabBarTransitionCoordinator = nil;
++                                 if (context.isCancelled || strongSelf->_tabBarHidden) {
++                                   // After a cancelled swipe the prop may still show the bar until JS hears of it.
++                                   [strongSelf applyTabBarHiddenWithFade];
++                                 } else {
++                                   [strongSelf->_controller setTabBarHidden:NO animated:YES];
++                                 }
++                               }];
 +}
 +
 +/**
@@ -436,9 +369,6 @@ diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponen
 +- (void)applyTabBarHiddenWithFade API_AVAILABLE(ios(26.0))
 +{
 +  _tabBarRetryToken++;
-+  if (!_tabBarHidden && [self runPendingTabBarReveal]) {
-+    return;
-+  }
 +  [self attemptTabBarHiddenWithToken:_tabBarRetryToken retriesLeft:12];
 +}
 +
@@ -502,7 +432,7 @@ diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponen
  #pragma mark - UIView methods
  
  - (void)didMoveToWindow
-@@ -242,9 +708,16 @@ - (void)updateProps:(const facebook::react::Props::Shared &)props
+@@ -242,9 +638,16 @@ - (void)updateProps:(const facebook::react::Props::Shared &)props
  
    if (newComponentProps.tabBarHidden != oldComponentProps.tabBarHidden) {
      _tabBarHidden = newComponentProps.tabBarHidden;
