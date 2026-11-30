@@ -1067,6 +1067,7 @@ const SCREENS = {
         CONNECTIONS_ACCOUNTING: 'Workspace_Connections_Accounting',
         CONNECTIONS_HR: 'Workspace_Connections_HR',
         CONNECTIONS_RECRUITING: 'Workspace_Connections_Recruiting',
+        CONNECTIONS_MERGE_EXISTING: 'Workspace_Connections_Merge_Existing',
         CONNECTIONS_RECEIPT_PARTNERS: 'Workspace_Connections_Receipt_Partners',
         RECEIPT_PARTNERS: 'Workspace_Receipt_Partners',
         DYNAMIC_RECEIPT_PARTNERS_INVITE: 'Dynamic_Workspace_Receipt_Partners_Invite',

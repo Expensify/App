@@ -2750,6 +2750,8 @@ const SENTRY_LABEL = {
             MERGE_MENU_COMPLETE_SETUP: 'WorkspaceConnections-MergeMenuCompleteSetup',
             MERGE_MENU_SYNC_NOW: 'WorkspaceConnections-MergeMenuSyncNow',
             MERGE_MENU_DISCONNECT: 'WorkspaceConnections-MergeMenuDisconnect',
+            MERGE_COPY_EXISTING_CONNECTION: 'WorkspaceConnections-MergeCopyExistingConnection',
+            MERGE_CREATE_NEW_CONNECTION: 'WorkspaceConnections-MergeCreateNewConnection',
             RECEIPT_PARTNERS_MENU_ENTER_CREDENTIALS: 'WorkspaceConnections-ReceiptPartnersMenuEnterCredentials',
             RECEIPT_PARTNERS_MENU_DISCONNECT: 'WorkspaceConnections-ReceiptPartnersMenuDisconnect',
             MERGE_CONFIG_ROW: {

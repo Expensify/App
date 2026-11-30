@@ -536,6 +536,11 @@ type WorkspaceSettingsParamList = {
     [SCREENS.WORKSPACE.CONNECTIONS_RECRUITING]: {
         policyID: string;
     };
+    [SCREENS.WORKSPACE.CONNECTIONS_MERGE_EXISTING]: {
+        policyID: string;
+        connectionName: string;
+        providerSlug: string;
+    };
     [SCREENS.WORKSPACE.CONNECTIONS_RECEIPT_PARTNERS]: {
         policyID: string;
     };

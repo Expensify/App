@@ -3873,6 +3873,15 @@ const ROUTES = {
             return `workspaces/${policyID}/connections/recruiting` as const;
         },
     },
+    WORKSPACE_CONNECTIONS_MERGE_EXISTING: {
+        route: 'workspaces/:policyID/connections/merge-existing/:connectionName/:providerSlug',
+        getRoute: (policyID: string | undefined, connectionName: string, providerSlug: string) => {
+            if (!policyID) {
+                Log.warn('Invalid policyID is used to build the WORKSPACE_CONNECTIONS_MERGE_EXISTING route');
+            }
+            return `workspaces/${policyID}/connections/merge-existing/${connectionName}/${providerSlug}` as const;
+        },
+    },
     WORKSPACE_CONNECTIONS_RECEIPT_PARTNERS: {
         route: 'workspaces/:policyID/connections/receipt-partners',
         getRoute: (policyID: string | undefined) => {
