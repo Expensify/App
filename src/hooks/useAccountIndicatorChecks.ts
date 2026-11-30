@@ -44,7 +44,9 @@ function useAccountIndicatorChecks(): AccountIndicatorChecksResult {
     const [ownerTravelBillingGracePeriodEnd] = useOnyx(ONYXKEYS.NVP_PRIVATE_OWNER_TRAVEL_BILLING_GRACE_PERIOD_END);
     const [session] = useOnyx(ONYXKEYS.SESSION);
     const [reimbursementAccount] = useOnyx(ONYXKEYS.REIMBURSEMENT_ACCOUNT);
-    const [policies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
+    const [hasPaymentMethodErrorValue] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {
+        selector: (policies) => hasPaymentMethodError(bankAccountList, fundList, allCards, session, policies),
+    });
     const [hasDeviceManagementErrorValue] = useOnyx(ONYXKEYS.LOGINS, {selector: hasDeviceManagementError});
     const [hasIntegrationServerError] = useOnyx(ONYXKEYS.LOGINS, {selector: hasIntegrationServerLoginError});
     const [hasAgentError] = useOnyx(ONYXKEYS.COLLECTION.AGENT, {selector: hasAgentErrorsSelector});
@@ -58,7 +60,7 @@ function useAccountIndicatorChecks(): AccountIndicatorChecksResult {
 
     const accountChecks: Array<[IndicatorStatus, boolean | undefined]> = [
         [CONST.INDICATOR_STATUS.HAS_USER_WALLET_ERRORS, Object.keys(userWallet?.errors ?? {}).length > 0],
-        [CONST.INDICATOR_STATUS.HAS_PAYMENT_METHOD_ERROR, hasPaymentMethodError(bankAccountList, fundList, allCards, session, policies)],
+        [CONST.INDICATOR_STATUS.HAS_PAYMENT_METHOD_ERROR, hasPaymentMethodErrorValue],
         [
             CONST.INDICATOR_STATUS.HAS_SUBSCRIPTION_ERRORS,
             hasSubscriptionRedDotError(

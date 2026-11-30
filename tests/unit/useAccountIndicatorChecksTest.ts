@@ -884,4 +884,67 @@ describe('useAccountIndicatorChecks', () => {
             expect(result.current.infoStatus).toBe(CONST.INDICATOR_STATUS.HAS_LOGIN_LIST_INFO);
         });
     });
+
+    describe('policy updates', () => {
+        const policyID = '1';
+        const policyKey = `${ONYXKEYS.COLLECTION.POLICY}${policyID}` as const;
+
+        beforeEach(async () => {
+            // A workspace the user is only a member of, whose card feed has a broken connection
+            await act(async () => {
+                await Onyx.clear();
+                await Onyx.multiSet(
+                    createMock<OnyxMultiSetInput>({
+                        [ONYXKEYS.SESSION]: {email: userID},
+                        [policyKey]: {id: policyID, name: 'Workspace', role: CONST.POLICY.ROLE.USER, policyAccountID: cardFeed.policyAccountID},
+                        [ONYXKEYS.CARD_LIST]: {
+                            card1: {
+                                bank: cardFeed.feedName,
+                                fundID: String(cardFeed.policyAccountID),
+                                lastScrapeResult: 403,
+                            },
+                        },
+                    }),
+                );
+                await waitForBatchedUpdatesWithAct();
+            });
+        });
+
+        it('does not render again when a policy field none of the checks read changes', async () => {
+            // Given the Account button shows the employee's card feed error
+            const renders = {count: 0};
+            const {result} = renderHook(() => {
+                renders.count++;
+                return useAccountIndicatorChecks();
+            });
+            await waitForBatchedUpdatesWithAct();
+            expect(result.current.accountStatus).toBe(CONST.INDICATOR_STATUS.HAS_EMPLOYEE_CARD_FEED_ERRORS);
+            const rendersBeforeUpdate = renders.count;
+
+            // When the workspace is renamed, as any unrelated policy update does
+            await act(async () => {
+                await Onyx.merge(policyKey, {name: 'Renamed workspace'});
+                await waitForBatchedUpdatesWithAct();
+            });
+
+            // Then the hook doesn't render, so the tab bar that reads it doesn't either
+            expect(renders.count).toBe(rendersBeforeUpdate);
+        });
+
+        it('stops showing the employee card feed error when the user becomes an admin of the workspace', async () => {
+            // Given the Account button shows the employee's card feed error
+            const {result} = renderHook(() => useAccountIndicatorChecks());
+            await waitForBatchedUpdatesWithAct();
+            expect(result.current.accountStatus).toBe(CONST.INDICATOR_STATUS.HAS_EMPLOYEE_CARD_FEED_ERRORS);
+
+            // When the user becomes an admin, who sees the error on the Workspaces tab instead
+            await act(async () => {
+                await Onyx.merge(policyKey, {role: CONST.POLICY.ROLE.ADMIN});
+                await waitForBatchedUpdatesWithAct();
+            });
+
+            // Then the Account button no longer shows it
+            expect(result.current.accountStatus).toBeUndefined();
+        });
+    });
 });

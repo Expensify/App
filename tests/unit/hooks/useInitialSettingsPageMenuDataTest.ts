@@ -4,19 +4,24 @@ import useOnyx from '@hooks/useOnyx';
 
 import {resetExitSurveyForm} from '@libs/actions/ExitSurvey';
 import {closeReactNativeApp} from '@libs/actions/HybridApp';
+import {getFreeTrialText} from '@libs/SubscriptionUtils';
 import type * as TryNewDotUtils from '@libs/TryNewDotUtils';
 import {isTryNewDotLoading} from '@libs/TryNewDotUtils';
 
 import useInitialSettingsPageMenuData from '@pages/settings/useInitialSettingsPageMenuData';
 
 import CONFIG from '@src/CONFIG';
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {TryNewDot} from '@src/types/onyx';
-import type {CurrentUserPersonalDetails} from '@src/types/onyx/PersonalDetails';
+import type {Policy, TryNewDot} from '@src/types/onyx';
 
+import type {OnyxCollection} from 'react-native-onyx';
+
+import createRandomPolicy from '../../utils/collections/policies';
 import createMock from '../../utils/createMock';
 
 jest.mock('@hooks/useCardFeedErrors', () => () => ({personalCard: {shouldShowRBR: false}}));
+jest.mock('@hooks/useCurrentUserPersonalDetails', () => () => ({accountID: 1}));
 jest.mock('@hooks/useCurrencyList', () => ({useCurrencyListActions: () => ({convertToDisplayString: jest.fn()})}));
 jest.mock('@hooks/useLazyAsset', () => ({useMemoizedLazyExpensifyIcons: () => ({})}));
 jest.mock('@hooks/useLocalize', () => () => ({translate: (key: string) => key}));
@@ -73,7 +78,7 @@ describe('Account settings Classic eligibility', () => {
     });
 
     function renderMenu() {
-        return renderHook(() => useInitialSettingsPageMenuData(createMock<CurrentUserPersonalDetails>({accountID: 1})));
+        return renderHook(() => useInitialSettingsPageMenuData());
     }
 
     function findClassicItem(menu: ReturnType<typeof useInitialSettingsPageMenuData>) {
@@ -153,5 +158,64 @@ describe('Account settings Classic eligibility', () => {
         // Then web still enters its exit survey rather than using the native handoff
         expect(resetExitSurveyForm).toHaveBeenCalled();
         expect(closeReactNativeApp).not.toHaveBeenCalled();
+    });
+});
+
+describe('Account settings policy subscriptions', () => {
+    const ownedPolicy: Policy = {...createRandomPolicy(1, CONST.POLICY.TYPE.CORPORATE), ownerAccountID: 1};
+    let policies: OnyxCollection<Policy>;
+
+    beforeEach(() => {
+        policies = {[`${ONYXKEYS.COLLECTION.POLICY}${ownedPolicy.id}`]: ownedPolicy};
+        jest.mocked(useOnyx).mockImplementation((key, options) => {
+            if (key !== ONYXKEYS.COLLECTION.POLICY) {
+                return [undefined, {status: 'loaded'}];
+            }
+            // `useOnyx` returns undefined, never null, for a missing value
+            return [(options?.selector ? options.selector(policies) : policies) ?? undefined, {status: 'loaded'}];
+        });
+    });
+
+    afterEach(() => {
+        jest.clearAllMocks();
+    });
+
+    /** Runs every selector the hook subscribed to the policy collection with, as `useOnyx` does on every policy write. */
+    function selectFromPolicies(nextPolicies: OnyxCollection<Policy>): unknown[] {
+        return jest
+            .mocked(useOnyx)
+            .mock.calls.filter(([key]) => key === ONYXKEYS.COLLECTION.POLICY)
+            .map(([, options]) => {
+                if (!options?.selector) {
+                    throw new Error('Expected the policy collection to be read through a selector');
+                }
+                return options.selector(nextPolicies);
+            });
+    }
+
+    it('selects the same values when a policy field neither the badge nor the wallet check reads changes', () => {
+        // Given Settings has subscribed to the policies
+        renderHook(() => useInitialSettingsPageMenuData());
+
+        // When the workspace is renamed, as any unrelated policy update does
+        const before = selectFromPolicies(policies);
+        const after = selectFromPolicies({[`${ONYXKEYS.COLLECTION.POLICY}${ownedPolicy.id}`]: {...ownedPolicy, name: 'Renamed workspace'}});
+
+        // Then every selected value is deep-equal, so useOnyx doesn't render the Settings page
+        expect(after).toEqual(before);
+    });
+
+    it.each([
+        {case: 'owns a paid workspace', ownerAccountID: 1, expected: true},
+        {case: 'only belongs to a paid workspace someone else owns', ownerAccountID: 2, expected: false},
+    ])('tells the free trial badge whether the user $case', ({ownerAccountID, expected}) => {
+        // Given a paid workspace with the given owner
+        policies = {[`${ONYXKEYS.COLLECTION.POLICY}${ownedPolicy.id}`]: {...ownedPolicy, ownerAccountID}};
+
+        // When Settings builds its menu
+        renderHook(() => useInitialSettingsPageMenuData());
+
+        // Then the badge text only considers the trial for an owner
+        expect(getFreeTrialText).toHaveBeenLastCalledWith(expected, expect.anything(), undefined, undefined, undefined, undefined);
     });
 });

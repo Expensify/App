@@ -1563,3 +1563,50 @@ describe('useYourSpendData — summary rows are frozen while offline', () => {
         expect(result.current.approvalRowState).toBe(YOUR_SPEND_ROW_STATE.HIDDEN);
     });
 });
+
+// policy subscription
+
+describe('useYourSpendData — policy subscription', () => {
+    /** Runs the selector the hook subscribed to the policy collection with, as `useOnyx` does on every policy write. */
+    function selectFromPolicies(policies: Policy[]): unknown {
+        const policyCall = mockUseOnyx.mock.calls.find(([key]) => key === ONYXKEYS.COLLECTION.POLICY);
+        const selector = policyCall?.[1]?.selector;
+        if (!selector) {
+            throw new Error('Expected the policy collection to be read through a selector');
+        }
+        return selector(Object.fromEntries(policies.map((policy) => [policy.id, policy])));
+    }
+
+    beforeEach(() => {
+        mockedIsPaidGroupPolicy.mockImplementation((policy) => policy?.type !== CONST.POLICY.TYPE.PERSONAL);
+    });
+
+    it('selects the same value when a policy field the rows do not read changes', () => {
+        // Given Home has subscribed to the policies
+        const policy = makeCorporatePolicy();
+        setupPolicies([policy]);
+        renderHook(() => useYourSpendData());
+
+        // When the workspace is renamed, as any unrelated policy update does
+        const before = selectFromPolicies([policy]);
+        const after = selectFromPolicies([{...policy, name: 'Renamed workspace'}]);
+
+        // Then the selected value is deep-equal, so useOnyx doesn't render Home
+        expect(after).toEqual(before);
+    });
+
+    it('selects the workspace when it becomes a paid group workspace', () => {
+        // Given the user only has a personal workspace
+        const policy = makeCorporatePolicy({type: CONST.POLICY.TYPE.PERSONAL});
+        setupPolicies([policy]);
+        renderHook(() => useYourSpendData());
+
+        // When the workspace is upgraded to a paid group workspace
+        const before = selectFromPolicies([policy]);
+        const after = selectFromPolicies([{...policy, type: CONST.POLICY.TYPE.TEAM}]);
+
+        // Then the "Awaiting approval" row becomes applicable and is scoped to that workspace
+        expect(before).toEqual(expect.objectContaining({isApprovalApplicable: false, paidGroupPolicyIDs: []}));
+        expect(after).toEqual(expect.objectContaining({isApprovalApplicable: true, paidGroupPolicyIDs: [policy.id]}));
+    });
+});

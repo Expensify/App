@@ -889,4 +889,94 @@ describe('usePolicyIndicatorChecks', () => {
             expect(result.current.indicatorPolicyID).toBe(SECOND_WORKSPACE.policyID);
         });
     });
+
+    describe('policy updates', () => {
+        const policyKey = `${ONYXKEYS.COLLECTION.POLICY}${WORKSPACE.policyID}` as const;
+
+        async function setWorkspace(policy: Partial<Policy>) {
+            await act(async () => {
+                await Onyx.clear();
+                await Onyx.multiSet({
+                    [ONYXKEYS.SESSION]: {email: userID},
+                    ...createPolicyCollectionDataSet(
+                        createMock<Policy>({
+                            id: WORKSPACE.policyID,
+                            name: WORKSPACE.policyName,
+                            owner: userID,
+                            role: 'admin',
+                            policyAccountID: WORKSPACE.policyAccountID,
+                            ...policy,
+                        }),
+                    ),
+                    [ONYXKEYS.CARD_LIST]: {
+                        card1: {
+                            bank: CONST.COMPANY_CARD.FEED_BANK_NAME.CHASE,
+                            fundID: String(WORKSPACE.policyAccountID),
+                            lastScrapeResult: 403,
+                        },
+                    },
+                } satisfies OnyxMultiSetInput);
+                await waitForBatchedUpdatesWithAct();
+            });
+        }
+
+        function renderCountingHook() {
+            const renders = {count: 0};
+            const {result} = renderHook(() => {
+                renders.count++;
+                return usePolicyIndicatorChecks();
+            });
+            return {result, renders};
+        }
+
+        it('does not render again when a policy field none of the checks read changes', async () => {
+            // Given a workspace the user is only a member of, so its card feed errors don't light the Workspaces tab
+            await setWorkspace({role: CONST.POLICY.ROLE.USER});
+            const {result, renders} = renderCountingHook();
+            await waitForBatchedUpdatesWithAct();
+            const rendersBeforeUpdate = renders.count;
+
+            // When the workspace is renamed, as any unrelated policy update does
+            await act(async () => {
+                await Onyx.merge(policyKey, {name: 'Renamed workspace'});
+                await waitForBatchedUpdatesWithAct();
+            });
+
+            // Then the hook doesn't render, so the tab bar that reads it doesn't either
+            expect(renders.count).toBe(rendersBeforeUpdate);
+            expect(result.current.policyErrorStatus).toBeUndefined();
+        });
+
+        it.each([
+            {
+                case: 'an admin workspace gets an error',
+                // Not linked to the broken card feed, so only the new error can light the indicator
+                initial: {role: CONST.POLICY.ROLE.ADMIN, policyAccountID: WORKSPACE.policyAccountID + 1},
+                update: {errors: {policyError: 'Something went wrong'}},
+                expectedStatus: CONST.INDICATOR_STATUS.HAS_POLICY_ERRORS,
+            },
+            {
+                case: 'the user becomes an admin of a workspace with card feed errors',
+                initial: {role: CONST.POLICY.ROLE.USER},
+                update: {role: CONST.POLICY.ROLE.ADMIN},
+                expectedStatus: CONST.INDICATOR_STATUS.HAS_POLICY_ADMIN_CARD_FEED_ERRORS,
+            },
+        ])('reports the workspace when $case', async ({initial, update, expectedStatus}) => {
+            // Given a workspace with no indicator showing
+            await setWorkspace(initial);
+            const {result} = renderCountingHook();
+            await waitForBatchedUpdatesWithAct();
+            expect(result.current.policyErrorStatus).toBeUndefined();
+
+            // When the workspace changes in a way one of the checks reads
+            await act(async () => {
+                await Onyx.merge(policyKey, update);
+                await waitForBatchedUpdatesWithAct();
+            });
+
+            // Then the indicator shows and leads to that workspace
+            expect(result.current.policyErrorStatus).toBe(expectedStatus);
+            expect(result.current.indicatorPolicyID).toBe(WORKSPACE.policyID);
+        });
+    });
 });

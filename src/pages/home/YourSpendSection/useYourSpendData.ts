@@ -86,6 +86,8 @@ function getYourSpendApplicability(policies: OnyxCollection<Policy> | undefined)
     };
 }
 
+const EMPTY_APPLICABILITY: YourSpendApplicability = {isApprovalApplicable: false, isPaymentApplicable: false, paidGroupPolicyIDs: []};
+
 type YourSpendRowTotals = {
     total: number | undefined;
     currency: string | undefined;
@@ -402,11 +404,11 @@ function useYourSpendData(): UseYourSpendDataReturn {
     const {accountID} = useCurrentUserPersonalDetails();
     const {isOffline} = useNetwork();
 
-    const [policies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
+    const [applicability] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: getYourSpendApplicability});
     const [cardList] = useOnyx(ONYXKEYS.CARD_LIST);
     const [spendDataSignature] = useOnyx(ONYXKEYS.DERIVED.SPEND_DATA_SIGNATURE);
 
-    const {isApprovalApplicable, isPaymentApplicable, paidGroupPolicyIDs} = getYourSpendApplicability(policies);
+    const {isApprovalApplicable, isPaymentApplicable, paidGroupPolicyIDs} = applicability ?? EMPTY_APPLICABILITY;
 
     const awaitingApprovalQuery = buildAwaitingApprovalQuery(accountID, paidGroupPolicyIDs);
     const repaidLast30DaysQuery = buildRepaidLast30DaysQuery(accountID);

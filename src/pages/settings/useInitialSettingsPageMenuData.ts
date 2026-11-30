@@ -3,6 +3,7 @@
  */
 import useCardFeedErrors from '@hooks/useCardFeedErrors';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
+import useHasOwnedPaidPolicy from '@hooks/useHasOwnedPaidPolicy';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useNonPersonalCardList from '@hooks/useNonPersonalCardList';
@@ -36,7 +37,6 @@ import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 import {isActingAsDelegateSelector} from '@src/selectors/Account';
 import {isTrackingSelector} from '@src/selectors/GPSDraftDetails';
-import type {CurrentUserPersonalDetails} from '@src/types/onyx/PersonalDetails';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {ValueOf} from 'type-fest';
@@ -47,7 +47,7 @@ import type {MenuData, MenuSection} from './useSettingsNavigationMenuData';
 
 import useSettingsNavigationMenuData from './useSettingsNavigationMenuData';
 
-function useInitialSettingsPageMenuData(currentUserPersonalDetails: CurrentUserPersonalDetails): {accountMenuItemsData: MenuSection; generalMenuItemsData: MenuSection} {
+function useInitialSettingsPageMenuData(): {accountMenuItemsData: MenuSection; generalMenuItemsData: MenuSection} {
     const {convertToDisplayString} = useCurrencyListActions();
     const openClassic = useOpenClassic();
     const icons = useMemoizedLazyExpensifyIcons(['NewWindow', 'ExpensifyLogoNew', 'TreasureChest', 'Exit']);
@@ -68,9 +68,13 @@ function useInitialSettingsPageMenuData(currentUserPersonalDetails: CurrentUserP
     const [privatePersonalDetails] = useOnyx(ONYXKEYS.PRIVATE_PERSONAL_DETAILS);
     const [vacationDelegate] = useOnyx(ONYXKEYS.NVP_PRIVATE_VACATION_DELEGATE);
     const allCards = useNonPersonalCardList();
-    const [policies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
+    const hasOwnedPaidPolicy = useHasOwnedPaidPolicy();
     const [stripeCustomerId] = useOnyx(ONYXKEYS.NVP_PRIVATE_STRIPE_CUSTOMER_ID);
     const [session] = useOnyx(ONYXKEYS.SESSION);
+    // The policies are only needed to tell which workspace cards count, so the check runs in the selector and a write to any other policy field doesn't render Settings
+    const [hasPaymentMethodErrorValue] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {
+        selector: (policies) => hasPaymentMethodError(bankAccountList, fundList, allCards, session, policies),
+    });
     const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
     const [retryBillingSuccessful] = useOnyx(ONYXKEYS.SUBSCRIPTION_RETRY_BILLING_STATUS_SUCCESSFUL);
     const [billingDisputePending] = useOnyx(ONYXKEYS.NVP_PRIVATE_BILLING_DISPUTE_PENDING);
@@ -99,7 +103,7 @@ function useInitialSettingsPageMenuData(currentUserPersonalDetails: CurrentUserP
     const [isLoadingApp] = useOnyx(ONYXKEYS.IS_LOADING_APP);
     const isLoadingTryNewDot = isTryNewDotLoading(tryNewDot, false, isLoadingApp);
 
-    const freeTrialText = getFreeTrialText(currentUserPersonalDetails.accountID, translate, policies, introSelected, firstDayFreeTrial, lastDayFreeTrial, privateSubscription);
+    const freeTrialText = getFreeTrialText(hasOwnedPaidPolicy, translate, introSelected, firstDayFreeTrial, lastDayFreeTrial, privateSubscription);
 
     const {
         personalCard: {shouldShowRBR: shouldShowRBRForPersonalCard},
@@ -112,7 +116,7 @@ function useInitialSettingsPageMenuData(currentUserPersonalDetails: CurrentUserP
     let walletBrickRoadIndicator: ValueOf<typeof CONST.BRICK_ROAD_INDICATOR_STATUS> | undefined;
     if (
         hasLockedBankAccount ||
-        hasPaymentMethodError(bankAccountList, fundList, allCards, session, policies) ||
+        hasPaymentMethodErrorValue ||
         !isEmptyObject(userWallet?.errors) ||
         !isEmptyObject(walletTerms?.errors) ||
         !isEmptyObject(unsharedBankAccount?.errors) ||
