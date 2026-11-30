@@ -5,6 +5,7 @@ import useOnboardingFlowRouter from '@hooks/useOnboardingFlow';
 import registerMiddlewares from '@libs/Middleware/register';
 import {createGuardContext} from '@libs/Navigation/guards';
 import OnboardingGuard from '@libs/Navigation/guards/OnboardingGuard';
+import {clearPendingNativeShare, setPendingNativeShare} from '@libs/Navigation/helpers/pendingNativeShare';
 import Navigation from '@libs/Navigation/Navigation';
 import {resetQueue, unpause} from '@libs/Network/SequentialQueue';
 
@@ -343,6 +344,52 @@ describe('onboarding and the first sync of a reopened app', () => {
 
             // Then onboarding opens, so a bad connection does not cost a new user their onboarding
             expect(isOnboardingOpened()).toEqual(OPENED);
+        });
+    });
+
+    describe('native share that arrives while onboarding is undecided', () => {
+        const didOpenShareFlow = () => jest.mocked(Navigation.navigate).mock.calls.some(([route]) => route === ROUTES.SHARE_ROOT);
+
+        beforeEach(() => {
+            clearPendingNativeShare();
+            jest.spyOn(Navigation, 'navigate').mockImplementation(() => {});
+        });
+
+        afterEach(() => {
+            jest.mocked(Navigation.navigate).mockRestore();
+        });
+
+        it('opens the shared file for an invited member once a retried OpenApp succeeds', async () => {
+            // Given a file shared from another app, and an OpenApp that the server rejects
+            setPendingNativeShare();
+            await startOpenApp();
+            await respondTo('OpenApp', {jsonCode: 400, message: 'Rejected'});
+            expect(didOpenShareFlow()).toBe(false);
+
+            // When the reconnect sends OpenApp again and it returns the invite
+            reconnectApp(CLIENT_UPDATE_ID);
+            await settle();
+            await respondTo('OpenApp', {onyxData: invitedData});
+
+            // Then the share flow opens, because the share waited for the decision instead of being held for an onboarding that never comes
+            expect(isOnboardingOpened()).toEqual(CLOSED);
+            expect(didOpenShareFlow()).toBe(true);
+        });
+
+        it('holds the shared file for the onboarding exit for a regular new user', async () => {
+            // Given a file shared from another app, and an OpenApp that the server rejects
+            setPendingNativeShare();
+            await startOpenApp();
+            await respondTo('OpenApp', {jsonCode: 400, message: 'Rejected'});
+
+            // When the retried OpenApp says the user was not invited
+            reconnectApp(CLIENT_UPDATE_ID);
+            await settle();
+            await respondTo('OpenApp', {onyxData: regularUserData});
+
+            // Then onboarding opens first, and the share is left for the onboarding exit
+            expect(isOnboardingOpened()).toEqual(OPENED);
+            expect(didOpenShareFlow()).toBe(false);
         });
     });
 
