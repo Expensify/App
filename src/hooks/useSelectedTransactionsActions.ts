@@ -332,6 +332,8 @@ function useSelectedTransactionsActions({
 
         let canHoldTransactions = selectedTransactionsList.length > 0 && isMoneyRequestReport && !isReportReimbursed;
         let canUnholdTransactions = selectedTransactionsList.length > 0 && isMoneyRequestReport;
+        const reportOwnerLogin = getLoginByAccountID(report?.ownerAccountID, personalDetails);
+        const reportManagerLogin = getLoginByAccountID(report?.managerID, personalDetails);
 
         for (const selectedTransaction of selectedTransactionsList) {
             if (!canHoldTransactions && !canUnholdTransactions) {
@@ -353,8 +355,8 @@ function useSelectedTransactionsActions({
                 policy,
                 currentUserAccountID,
                 rules,
-                getLoginByAccountID(report?.ownerAccountID, personalDetails),
-                getLoginByAccountID(report?.managerID, personalDetails),
+                reportOwnerLogin,
+                reportManagerLogin,
             );
 
             canHoldTransactions = canHoldTransactions && canHoldRequest;
