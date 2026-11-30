@@ -45,7 +45,11 @@ type MenuItemRootProps = PropsWithChildren &
         /** Keeps the active row highlighted while a drag or keyboard interaction owns focus */
         isFocused?: boolean;
 
-        /** Leaves the caller's background untouched instead of adding hover, focus or press backgrounds */
+        /**
+         * Leaves the caller's background untouched instead of adding hover, focus or press backgrounds.
+         * Children cannot suppress the parent's background, and applying caller styles last would override
+         * interaction feedback on normal rows with a backgroundColor, so an explicit opt-out is needed here.
+         */
         shouldRemoveBackground?: boolean;
 
         /**
