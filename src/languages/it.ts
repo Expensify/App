@@ -594,6 +594,7 @@ const translations: TranslationDeepObject<typeof en> = {
         }),
         amount: 'Importo',
         submitter: 'Mittente',
+        clearField: (fieldName: string) => `Cancella ${fieldName}`,
     },
     socials: {
         podcast: 'Seguici su Podcast',
@@ -1732,6 +1733,12 @@ const translations: TranslationDeepObject<typeof en> = {
         settleInvoicePersonal: (amount?: string, last4Digits?: string) => (amount ? `pagato ${amount} con conto personale ${last4Digits}` : `Pagato con conto personale`),
         settleInvoiceBusiness: (amount?: string, last4Digits?: string) => (amount ? `ha pagato ${amount} con il conto aziendale ${last4Digits}` : `Pagato con conto aziendale`),
         payWithPolicy: (policyName: string, formattedAmount?: string) => (formattedAmount ? `Paga ${formattedAmount} tramite ${policyName}` : `Paga tramite ${policyName}`),
+        bankPaySkippedReportsDescription:
+            'Questi report non sono stati pagati tramite il conto bancario perché sono non rimborsabili oppure hanno un importo totale pari a zero o inferiore. Puoi contrassegnarli come pagati manualmente se preferisci.',
+        bankPayAllReportsSkippedDescription:
+            'I report selezionati non sono rimborsabili oppure hanno un importo totale pari a zero o inferiore. Se preferisci, puoi contrassegnare manualmente questi report come pagati.',
+        bankPayReportSkippedDescription:
+            'Questo resoconto non è rimborsabile oppure ha un importo totale pari a zero o inferiore. Puoi contrassegnarlo manualmente come pagato se preferisci.',
         businessBankAccount: (amount?: string, last4Digits?: string) => (amount ? `pagato ${amount} con il conto bancario ${last4Digits}` : `pagato con conto bancario ${last4Digits}`),
         automaticallyPaidWithBusinessBankAccount: (amount?: string, last4Digits?: string) =>
             `pagato ${amount ? `${amount} ` : ''} con il conto bancario ${last4Digits} tramite le <a href="${CONST.CONFIGURE_EXPENSE_REPORT_RULES_HELP_URL}">regole dello spazio di lavoro</a>`,
@@ -8714,6 +8721,15 @@ Il piano Control parte da 9 $ al mese per ogni membro attivo.`,
                 },
                 noGovernmentRateForOtherCountry: 'Non esiste ancora una tariffa governativa per questo Paese.',
                 noGovernmentRateForCountry: (country: string) => `Non esiste ancora una tariffa governativa per ${country}.`,
+                unitPaidIn: (unit: string, currency: string) => `${unit}, pagato in ${currency}`,
+                governmentRateNotes: {
+                    AU: 'Esente da imposte fino a 5.000 km all’anno. Oltre tale soglia, il PAYG viene trattenuto sull’eccedenza',
+                    AT: 'Esente da tasse fino a 30.000 km all’anno. Oltre questa soglia, l’indennità è tassabile',
+                    NL: 'Un’unica tariffa copre ogni tipo di trasporto, inclusi bicicletta e camminata',
+                    NO: 'Esente da tasse fino a 3,50 NOK per km. Il resto è salario imponibile',
+                },
+                governmentRateIndexedQuarterly: (date: string) => `Indicizzato ogni trimestre. Questo è il tasso dal ${date}`,
+                governmentRatePerSwedishMil: (amount: string) => `Skatteverket pubblica per miglio svedese (10 km): ${amount} per miglio per un’auto`,
             },
         },
         editor: {
@@ -13397,6 +13413,7 @@ Ecco una *ricevuta di prova* per mostrarti come funziona:`,
         approvingTitle: 'Approvazione dei report in corso...',
         submittingTitle: 'Invio dei report in corso...',
         payingTitle: 'Contrassegno dei report come pagati in corso...',
+        payingWithBankTitle: 'Pagamento delle note spese in corso...',
         holdingTitle: 'Messa in attesa delle spese in corso...',
         unholdingTitle: 'Rimozione del blocco delle spese in corso...',
         rejectingTitle: 'Rifiuto delle spese in corso...',
@@ -13419,6 +13436,10 @@ Ecco una *ricevuta di prova* per mostrarti come funziona:`,
         paidTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
             one: `Contrassegnati ${doneCount} su ${count} report come pagati`,
             other: `Contrassegnati ${doneCount} su ${count} report come pagati`,
+        }),
+        paidWithBankTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
+            one: `Pagati ${doneCount} di ${count} report`,
+            other: `Pagati ${doneCount} report su ${count}`,
         }),
         heldTitle: ({doneCount, count}: {doneCount: number; count: number}) => ({
             one: `Spese messe in attesa in ${doneCount} su ${count} report`,
@@ -13461,6 +13482,10 @@ Ecco una *ricevuta di prova* per mostrarti come funziona:`,
             one: '1 report non può essere pagato.',
             other: `${count} report non hanno potuto essere pagati.`,
         }),
+        skippedBankPayBody: ({count}: {count: number}) => ({
+            one: '1 report non è stato pagato tramite conto bancario perché non è rimborsabile oppure ha un importo totale pari a zero o inferiore. Puoi contrassegnarlo manualmente come pagato se preferisci.',
+            other: `${count} report non sono stati rimborsati tramite il conto bancario perché sono non rimborsabili oppure hanno un importo totale pari a zero o inferiore. Puoi segnarli come pagati manualmente se preferisci.`,
+        }),
         notHeldBody: ({count}: {count: number}) => ({
             one: 'Le spese di 1 report non hanno potuto essere messe in attesa.',
             other: `Le spese di ${count} report non hanno potuto essere messe in attesa.`,
@@ -13484,6 +13509,18 @@ Ecco una *ricevuta di prova* per mostrarti come funziona:`,
         notMovedBody: ({count}: {count: number}) => ({
             one: '1 report non può essere spostato.',
             other: `${count} report non hanno potuto essere spostati.`,
+        }),
+        skippedNeedsGlobalReimbursementsBody: ({count}: {count: number}) => ({
+            one: '1 report non è stato pagato perché prima è necessario configurare i rimborsi globali per il conto bancario.',
+            other: `${count} report non sono stati rimborsati perché è necessario prima configurare i rimborsi globali per il conto bancario.`,
+        }),
+        skippedDepositAccountNeedsGlobalReimbursementsBody: ({count}: {count: number}) => ({
+            one: '1 report non è stato rimborsato perché il conto bancario del membro non è ancora configurato per i rimborsi globali.',
+            other: `${count} report non sono stati pagati perché i conti bancari dei membri non sono ancora configurati per i rimborsi internazionali.`,
+        }),
+        skippedNeedsQuoteBody: ({count}: {count: number}) => ({
+            one: "1 report non è stato pagato perché viene rimborsato in un'altra valuta. Pagalo dal report per confermare il tasso di cambio.",
+            other: `${count} rendiconti non sono stati rimborsati perché sono pagati in un’altra valuta. Rimborsa ciascuno dal rendiconto per confermare il tasso di cambio.`,
         }),
     },
     earlyRenewal: {

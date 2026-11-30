@@ -722,6 +722,14 @@ const CONST = {
             FAILED: 'failed',
         },
         DELETE_EXPENSES: 'deleteExpenses',
+
+        /** Why a bulk bank payment left a report unpaid, as the backend groups the skipped reports */
+        SKIP_REASON: {
+            NOTHING_TO_PAY: 'nothingToPay',
+            NEEDS_GLOBAL_REIMBURSEMENTS: 'needsGlobalReimbursements',
+            DEPOSIT_ACCOUNT_NEEDS_GLOBAL_REIMBURSEMENTS: 'depositAccountNeedsGlobalReimbursements',
+            NEEDS_QUOTE: 'needsQuote',
+        },
     },
 
     SECURE_DOWNLOAD_TYPE: {
@@ -811,7 +819,7 @@ const CONST = {
     ASSIGN_CARD_CARDHOLDER_ROW_TEST_ID: 'assignCardCardholderRowTestID',
     // Sizes needed for report empty state background image handling
     EMPTY_STATE_BACKGROUND: {
-        ASPECT_RATIO: 3.72,
+        ASPECT_RATIO: 3.3,
         OVERLAP: 60,
         SMALL_SCREEN: {
             IMAGE_HEIGHT: 300,
@@ -1664,6 +1672,7 @@ const CONST = {
     COUNTRY: {
         AS: 'AS',
         AU: 'AU',
+        BE: 'BE',
         BR: 'BR',
         CA: 'CA',
         FI: 'FI',
@@ -1678,6 +1687,7 @@ const CONST = {
         MP: 'MP',
         MX: 'MX',
         PR: 'PR',
+        SE: 'SE',
         US: 'US',
         VI: 'VI',
     },
@@ -6082,6 +6092,9 @@ const CONST = {
         DISTANCE_RATE_DEFAULT_EURO_COUNTRY: 'AT',
         // Countries without a government rate whose reason is explained on the Add rate page
         DISTANCE_RATE_COUNTRIES_WITH_NO_GOVERNMENT_RATE_NOTE: ['FR', 'IT', 'GR', 'BG', 'SK', 'CZ', 'HU', 'RO', 'SG', 'HK'] as const,
+        // Countries whose government rate summary on the Add rate page has a fixed note
+        DISTANCE_RATE_COUNTRIES_WITH_GOVERNMENT_RATE_NOTE: ['AU', 'AT', 'NL', 'NO'] as const,
+        KILOMETERS_PER_SWEDISH_MIL: 10,
         DISTANCE_RATE_KIND: {
             GOVERNMENT: 'government',
             CUSTOM: 'custom',
@@ -10989,7 +11002,10 @@ const FRAUD_PROTECTION_EVENT = {
     REQUEST_NEW_VIRTUAL_EXPENSIFY_CARD: 'RequestNewVirtualExpensifyCard',
     MERGE_ACCOUNT: 'MergeAccount',
     TOGGLE_TWO_FACTOR_AUTH: 'ToggleTwoFactorAuth',
+    DISABLE_TWO_FACTOR_AUTH: 'DisableTwoFactorAuth',
     ADD_SECONDARY_LOGIN: 'AddSecondaryLogin',
+    REMOVE_SECONDARY_LOGIN: 'RemoveSecondaryLogin',
+    REMOVE_DEVICE: 'RemoveDevice',
     ADD_BILLING_CARD: 'AddBillingCard',
     VIEW_VIRTUAL_CARD_PAN: 'ViewVirtualCardPAN',
     BUSINESS_BANK_ACCOUNT_SETUP: 'BusinessBankAccountSetup',

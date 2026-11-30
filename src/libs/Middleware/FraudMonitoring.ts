@@ -1,5 +1,6 @@
 import {READ_COMMANDS, SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import FraudProtection from '@libs/FraudProtection';
+import {DEVICE_PARTNER_IDS} from '@libs/UserUtils';
 
 import CONST, {FRAUD_PROTECTION_EVENT} from '@src/CONST';
 
@@ -35,6 +36,19 @@ const revealedCardFraudSignal: FraudSignalFactory = (_, responseData) => ({
     attribute: buildHashedCardNumberAttribute(responseData),
 });
 
+// RevokeDevice is also used for Integration Server API credentials, which should not emit RemoveDevice.
+const createRevokeDeviceSignal: FraudSignalFactory = (requestData) => {
+    const partnerID = requestData?.partnerID;
+    const partnerUserID = requestData?.partnerUserID;
+    if (typeof partnerID !== 'number' || !DEVICE_PARTNER_IDS.has(partnerID)) {
+        return undefined;
+    }
+    if (typeof partnerUserID === 'string' && partnerUserID.startsWith(CONST.INTEGRATION_SERVER_OAUTH_LOGIN_PREFIX)) {
+        return undefined;
+    }
+    return {event: FRAUD_PROTECTION_EVENT.REMOVE_DEVICE};
+};
+
 const fraudSignalFactoryByApiCommand: Record<string, FraudSignalFactory> = {
     [READ_COMMANDS.SIGN_IN_WITH_SUPPORT_AUTH_TOKEN]: () => ({event: FRAUD_PROTECTION_EVENT.START_SUPPORT_SESSION}),
     [SIDE_EFFECT_REQUEST_COMMANDS.CONNECT_AS_DELEGATE]: () => ({event: FRAUD_PROTECTION_EVENT.START_COPILOT_SESSION}),
@@ -45,7 +59,10 @@ const fraudSignalFactoryByApiCommand: Record<string, FraudSignalFactory> = {
     [WRITE_COMMANDS.REPORT_VIRTUAL_EXPENSIFY_CARD_FRAUD]: () => ({event: FRAUD_PROTECTION_EVENT.REQUEST_NEW_VIRTUAL_EXPENSIFY_CARD}),
     [WRITE_COMMANDS.MERGE_WITH_VALIDATE_CODE]: () => ({event: FRAUD_PROTECTION_EVENT.MERGE_ACCOUNT}),
     [WRITE_COMMANDS.ENABLE_TWO_FACTOR_AUTH]: () => ({event: FRAUD_PROTECTION_EVENT.TOGGLE_TWO_FACTOR_AUTH}),
+    [WRITE_COMMANDS.DISABLE_TWO_FACTOR_AUTH]: () => ({event: FRAUD_PROTECTION_EVENT.DISABLE_TWO_FACTOR_AUTH}),
     [WRITE_COMMANDS.ADD_NEW_CONTACT_METHOD]: () => ({event: FRAUD_PROTECTION_EVENT.ADD_SECONDARY_LOGIN}),
+    [WRITE_COMMANDS.DELETE_CONTACT_METHOD]: () => ({event: FRAUD_PROTECTION_EVENT.REMOVE_SECONDARY_LOGIN}),
+    [WRITE_COMMANDS.REVOKE_DEVICE]: createRevokeDeviceSignal,
     [WRITE_COMMANDS.UPDATE_EXPENSIFY_CARD_LIMIT]: (requestData) =>
         requestData?.isVirtualCard === true ? {event: FRAUD_PROTECTION_EVENT.EDIT_LIMIT_ADMIN_ISSUE_VIRTUAL_CARD} : {event: FRAUD_PROTECTION_EVENT.EDIT_EXPENSIFY_CARD_LIMIT},
     [WRITE_COMMANDS.ADD_PAYMENT_CARD]: () => ({event: FRAUD_PROTECTION_EVENT.ADD_BILLING_CARD}),

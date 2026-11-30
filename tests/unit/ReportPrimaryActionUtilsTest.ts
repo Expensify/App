@@ -1301,6 +1301,45 @@ describe('getPrimaryAction', () => {
         ).toBe(CONST.REPORT.PRIMARY_ACTIONS.PAY);
     });
 
+    it('should run the pay check once for a payable expense report with no held expenses', async () => {
+        // Given a payable expense report with no held expense, so only the Pay check for reports that are not fully held can apply
+        const report = createMock<Report>({
+            reportID: REPORT_ID,
+            type: CONST.REPORT.TYPE.EXPENSE,
+            ownerAccountID: CURRENT_USER_ACCOUNT_ID,
+            statusNum: CONST.REPORT.STATUS_NUM.CLOSED,
+            total: -300,
+        });
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
+        const policy = createMock<Policy>({
+            role: CONST.POLICY.ROLE.ADMIN,
+        });
+        const transaction = createMock<Transaction>({
+            reportID: `${REPORT_ID}`,
+        });
+        const isPayBlockedSpy = jest.spyOn(require('@libs/ReportUtils'), 'isPayBlocked');
+
+        // When the primary action is computed
+        const action = getReportPrimaryAction({
+            rules: undefined,
+            currentUserLogin: CURRENT_USER_EMAIL,
+            currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+            report,
+            ownerLogin: '',
+            chatReport,
+            reportTransactions: [transaction],
+            violations: {},
+            bankAccountList: {},
+            policy,
+            isChatReportArchived: false,
+        });
+
+        // Then Pay is returned after a single pay check, because the check for fully held reports cannot apply to it
+        expect(action).toBe(CONST.REPORT.PRIMARY_ACTIONS.PAY);
+        expect(isPayBlockedSpy).toHaveBeenCalledTimes(1);
+        isPayBlockedSpy.mockRestore();
+    });
+
     it('should return PAY for expense report when the report is archived but the policy is not', async () => {
         const report = createMock<Report>({
             reportID: REPORT_ID,
