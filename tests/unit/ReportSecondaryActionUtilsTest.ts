@@ -13,9 +13,10 @@ import * as ReportActionsUtils from '@src/libs/ReportActionsUtils';
 import * as ReportUtils from '@src/libs/ReportUtils';
 import * as TransactionUtils from '@src/libs/TransactionUtils';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {BankAccountList, Policy, Report, ReportAction, ReportNameValuePairs, Transaction, TransactionViolation} from '@src/types/onyx';
+import type {BankAccountList, Policy, Report, ReportAction, ReportNameValuePairs, Rule, Transaction, TransactionViolation} from '@src/types/onyx';
 import type {Connections} from '@src/types/onyx/Policy';
 
+import type {OnyxCollection} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
 import Onyx from 'react-native-onyx';
@@ -1092,6 +1093,80 @@ describe('getSecondaryAction', () => {
         // Then SUBMIT is included, because the report goes to someone other than its owner
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.SUBMIT)).toBe(true);
     });
+
+    it.each([
+        {
+            description: 'an admin who does not own the report',
+            ownerAccountID: MANAGER_ACCOUNT_ID,
+            ownerLogin: MANAGER_EMAIL,
+            currentUserAccountID: ADMIN_ACCOUNT_ID,
+            currentUserLogin: ADMIN_EMAIL,
+            role: CONST.POLICY.ROLE.ADMIN,
+        },
+        {
+            description: 'the submitter',
+            ownerAccountID: EMPLOYEE_ACCOUNT_ID,
+            ownerLogin: EMPLOYEE_EMAIL,
+            currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
+            currentUserLogin: EMPLOYEE_EMAIL,
+            role: CONST.POLICY.ROLE.USER,
+        },
+    ])(
+        'includes SUBMIT option for $description without scanning approval rules when self-approval is allowed',
+        async ({ownerAccountID, ownerLogin, currentUserAccountID, currentUserLogin, role}) => {
+            // Given an open report that submits to its owner on a workspace that allows self-approval, so neither the approver nor the self-approval check can hide SUBMIT
+            const report = createMock<Report>({
+                reportID: REPORT_ID,
+                type: CONST.REPORT.TYPE.EXPENSE,
+                ownerAccountID,
+                stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+                total: 10,
+            });
+            const policy = createMock<Policy>({
+                id: POLICY_ID,
+                role,
+                autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.INSTANT,
+                harvesting: {
+                    enabled: true,
+                },
+                type: CONST.POLICY.TYPE.CORPORATE,
+                approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED,
+                preventSelfApproval: false,
+                employeeList: {
+                    [ownerLogin]: {email: ownerLogin, submitsTo: ownerLogin},
+                },
+            });
+            const rules = new Proxy<NonNullable<OnyxCollection<Rule>>>(
+                {},
+                {
+                    ownKeys: () => {
+                        throw new Error('Approval rules should not be scanned');
+                    },
+                },
+            );
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
+
+            // When the secondary actions are resolved, enumerating the approval rules would fail the test
+            const result = getSecondaryReportActions({
+                currentUserLogin,
+                currentUserAccountID,
+                submitterLogin: ownerLogin,
+                report,
+                chatReport,
+                reportTransactions: [],
+                originalTransaction: createMock<Transaction>({}),
+                violations: {},
+                bankAccountList: {},
+                policy,
+                rules,
+                cardList: undefined,
+            });
+
+            // Then SUBMIT is included without scanning the approval rules, because neither the admin nor the submitter needs the approver check, and self-approval is allowed
+            expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.SUBMIT)).toBe(true);
+        },
+    );
 
     it('excludes SUBMIT option for an approve-only member', async () => {
         // Given an open expense report owned by the current user, who has the approve-only role on the policy
