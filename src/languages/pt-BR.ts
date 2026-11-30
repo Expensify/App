@@ -13057,6 +13057,7 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
             theresAProblemWithAnHRConnection: 'Há um problema com uma conexão de RH',
             theresAProblemWithAWorkspaceReimbursementExport: 'Ocorreu um problema com uma configuração de exportação da conexão do espaço de trabalho.',
             theresAProblemWithYourAgent: 'Há um problema com seu(s) agente(s)',
+            theresAProblemWithAGmailConnection: 'Há um problema com uma conexão do Gmail',
         },
     },
     emptySearchView: {
@@ -13604,6 +13605,24 @@ Aqui está um *comprovante de teste* para mostrar como funciona:`,
         toMarkAsDone: 'marcar como concluída',
         receivedPayment: 'pagamento recebido',
         markedAsManuallyExported: (label: string) => `marcou este relatório como exportado manualmente para ${label}`,
+    },
+    connectionsPage: {
+        title: 'Conexões',
+        gmail: {
+            title: 'Gmail',
+            description: 'Puxe recibos de e-mail diretamente da sua caixa de entrada.',
+            active: 'Ativo',
+            inactive: 'Inativo',
+            notSyncedYet: 'Nunca sincronizado',
+            notSynced: 'Não sincronizado',
+            removeConnection: 'Remover conexão',
+            removeConnectionTitle: 'Remover conexão com o Gmail',
+            removeConnectionPrompt: (email: string) => `Tem certeza de que quer parar de importar recibos para ${email}? Essa ação não pode ser desfeita.`,
+            error: {
+                [CONST.OAUTH_CONNECTIONS.ERROR.INVALID_GRANT]: 'Não foi possível conectar ao Gmail devido a credenciais incorretas.',
+                [CONST.OAUTH_CONNECTIONS.ERROR.ADMIN_RESTRICTED]: 'Seu administrador do Google Workspace precisa aprovar o Expensify.',
+            },
+        },
     },
 };
 export default translations;
