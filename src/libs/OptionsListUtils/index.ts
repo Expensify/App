@@ -2028,7 +2028,6 @@ function isValidReport(
     const isMoneyRequestReport = option.isMoneyRequestReport;
     const isSelfDM = option.isSelfDM;
     const isChatRoom = option.isChatRoom;
-    const accountIDs = getParticipantsAccountIDsForDisplay(option.item, undefined);
 
     if (excludeNonAdminWorkspaces && !isPolicyAdmin(policy)) {
         return false;
@@ -2072,6 +2071,8 @@ function isValidReport(
         return false;
     }
 
+    // Read the participants only after the flag checks above, because most lists leave out threads, tasks and expense reports by default
+    const accountIDs = getParticipantsAccountIDsForDisplay(option.item, undefined);
     if ((!accountIDs || accountIDs.length === 0) && !isChatRoom) {
         return false;
     }
