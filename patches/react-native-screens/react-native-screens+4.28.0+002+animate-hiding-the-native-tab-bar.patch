@@ -158,7 +158,7 @@ diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponen
    }
    return self;
  }
-@@ -121,6 +250,303 @@ - (void)invalidateImpl
+@@ -121,6 +250,314 @@ - (void)invalidateImpl
    });
  }
  
@@ -200,15 +200,16 @@ diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponen
 +}
 +
 +/**
-+ * A foldable iPhone lays the bar out as a column beside the screens and draws its items in the window's own bar
-+ * container, outside the tab bar, where the host can neither picture the bar alone nor hide its glass. The bar then
-+ * stays out of the stack transitions: it fades out when a screen hides it and comes back once a pop ends.
++ * A foldable iPhone lays the bar out as a column beside the screens. On iOS 27.1 its items are then not subviews of the
++ * tab bar but of a bar container of the window, so the host can neither picture the bar alone nor hide its glass, and
++ * the bar's alpha does not reach them. The bar then stays out of the stack transitions: UIKit animates it out when a
++ * screen hides it, and it comes back once a pop ends.
 + */
 +- (BOOL)tabBarTravelsWithStack API_AVAILABLE(ios(26.0))
 +{
 +#if RNS_IPHONE_OS_VERSION_AVAILABLE(27_1)
 +  if (@available(iOS 27.1, *)) {
-+    return _controller.tabBar.traitCollection.verticalBarEdge == UIVerticalBarEdgeUnspecified;
++    return _controller.traitCollection.verticalBarEdge == UIVerticalBarEdgeUnspecified;
 +  }
 +#endif // RNS_IPHONE_OS_VERSION_AVAILABLE(27_1)
 +  return YES;
@@ -240,6 +241,10 @@ diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponen
 +  // A narrow split navigator renders only its last two screens, so the first screen of the stack is not always its root.
 +  // A push between two screens above the root also goes from index 0 to 1, but the bar is already hidden then.
 +  BOOL travels = [self tabBarTravelsWithStack];
++  if (!travels) {
++    // A picture taken before the device was unfolded shows the bar where it no longer is.
++    _tabBarStripView = nil;
++  }
 +  BOOL hiding = travels && toIndex == 1 && fromIndex == 0 && !_controller.isTabBarHidden;
 +  BOOL popsToFirst = toIndex == 0 && fromIndex == NSNotFound && _controller.isTabBarHidden;
 +  // A pop to the first screen comes back to the root when it is the screen the bar left this stack from, or when the
@@ -418,7 +423,8 @@ diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponen
 +      return;
 +    }
 +    // The stack starts its push some turns after the host receives the prop and takes over from there, so the bar is
-+    // only hidden by itself when no transition shows up. No push takes a bar that does not travel.
++    // only hidden by itself when no transition shows up. A push does not take a bar that stays out of the transitions,
++    // so that bar hides without waiting.
 +    if (retriesLeft > 0 && (!_tabBarHidden || [self tabBarTravelsWithStack])) {
 +      __weak auto weakSelf = self;
 +      dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 16 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
@@ -435,6 +441,11 @@ diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponen
 +  }
 +
 +  if (_controller.isTabBarHidden) {
++    return;
++  }
++
++  if (![self tabBarTravelsWithStack]) {
++    [_controller setTabBarHidden:YES animated:YES];
 +    return;
 +  }
 +
@@ -462,7 +473,7 @@ diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponen
  #pragma mark - UIView methods
  
  - (void)didMoveToWindow
-@@ -242,9 +668,16 @@ - (void)updateProps:(const facebook::react::Props::Shared &)props
+@@ -242,9 +679,16 @@ - (void)updateProps:(const facebook::react::Props::Shared &)props
  
    if (newComponentProps.tabBarHidden != oldComponentProps.tabBarHidden) {
      _tabBarHidden = newComponentProps.tabBarHidden;
