@@ -481,6 +481,15 @@ type SearchQueryJSON = {
     isViewExplicitlySet?: boolean;
 } & SearchQueryAST;
 
+/** The query whose results are on screen and the query of the search the user is on, named so the two can't be swapped. */
+type ShownAndCurrentSearchQueries = {
+    /** The query whose results are on screen */
+    shownQueryJSON: SearchQueryJSON;
+
+    /** The query of the search the user is on */
+    currentSearchQueryJSON: SearchQueryJSON;
+};
+
 type SearchAutocompleteResult = {
     autocomplete: SearchAutocompleteQueryRange | null;
     ranges: SearchAutocompleteQueryRange[];
@@ -560,6 +569,7 @@ export type {
     SearchAmountValues,
     SearchQueryJSON,
     SearchQueryString,
+    ShownAndCurrentSearchQueries,
     ReportFieldKey,
     ReportFieldTextKey,
     ReportFieldDateKey,
