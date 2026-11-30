@@ -25,10 +25,9 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Route} from '@src/ROUTES';
 import INPUT_IDS from '@src/types/form/AddPaymentCardForm';
-import type {BankAccountList, CardList, FundList, PolicyMemberBankAccounts} from '@src/types/onyx';
+import type {BankAccountList, Card, CardList, FundList, PolicyMemberBankAccounts} from '@src/types/onyx';
 import type PaymentMethod from '@src/types/onyx/PaymentMethod';
 import type Policy from '@src/types/onyx/Policy';
-import type Session from '@src/types/onyx/Session';
 import type {FilterMethodPaymentType} from '@src/types/onyx/WalletTransfer';
 
 import type {RefObject} from 'react';
@@ -424,34 +423,28 @@ function dismissSuccessfulTransferBalancePage() {
     Navigation.goBack();
 }
 
-/**
- * Looks through each payment method to see if there is an existing error.
- * When session and policies are provided, card list errors are only counted if the current user
- * is a member of that card's workspace (for company cards) or always counted for personal cards.
- * Only cards with non-empty errors are considered (error cards).
- */
-function hasPaymentMethodError(
-    bankList: OnyxEntry<BankAccountList>,
-    fundList: OnyxEntry<FundList>,
-    cardList: OnyxEntry<CardList>,
-    session?: OnyxEntry<Session>,
-    policies?: OnyxCollection<Policy>,
-): boolean {
-    const hasBankOrFundError =
-        Object.values({...(bankList ?? {}), ...(fundList ?? {})}).some((item) => Object.keys(item?.errors ?? {}).length > 0) || hasBrokenPlaidConnectionBankAccount(bankList);
-    const currentUserLogin = session?.email;
-    const cardsWithErrors = Object.values(cardList ?? {}).filter((card) => Object.keys(card?.errors ?? {}).length > 0);
+/** Whether a bank account or fund has an error, or a bank account's Plaid connection is broken. */
+function hasBankOrFundError(bankList: OnyxEntry<BankAccountList>, fundList: OnyxEntry<FundList>): boolean {
+    return Object.values({...(bankList ?? {}), ...(fundList ?? {})}).some((item) => Object.keys(item?.errors ?? {}).length > 0) || hasBrokenPlaidConnectionBankAccount(bankList);
+}
 
+/** Returns the cards with errors that can still light the RBR. Workspace cards among them also need `hasRelevantCardError`. */
+function getCardsWithErrors(cardList: OnyxEntry<CardList>): Card[] {
+    // A card's connection error is surfaced as a card error too, so once the card has gone without a successful
+    // sync past the grace period we stop leading the user to it and it must no longer light the RBR. The threshold
+    // is keyed on the last successful sync rather than `isCardConnectionBroken` because the server sets the
+    // connection error even for scrape statuses that check treats as ignored (e.g. 434). The threshold covers every
+    // error the card carries, because nothing tells that one apart from an error a user action left behind.
+    return Object.values(cardList ?? {}).filter((card) => Object.keys(card?.errors ?? {}).length > 0 && !CardUtils.isLastScrapePastDismissThreshold(card));
+}
+
+/**
+ * Whether one of the cards with errors is the user's to fix: a personal card, or a workspace card of a workspace
+ * the user is a member of.
+ */
+function hasRelevantCardError(cardsWithErrors: Card[], policies: OnyxCollection<Policy>, currentUserLogin: string | undefined): boolean {
     const policyList = Object.values(policies ?? {}).filter(Boolean);
-    const hasRelevantCardError = cardsWithErrors.some((card) => {
-        // A card's connection error is surfaced as a card error too, so once the card has gone without a successful
-        // sync past the grace period we stop leading the user to it and it must no longer light the RBR. The threshold
-        // is keyed on the last successful sync rather than `isCardConnectionBroken` because the server sets the
-        // connection error even for scrape statuses that check treats as ignored (e.g. 434). The threshold covers every
-        // error the card carries, because nothing tells that one apart from an error a user action left behind.
-        if (CardUtils.isLastScrapePastDismissThreshold(card)) {
-            return false;
-        }
+    return cardsWithErrors.some((card) => {
         if (CardUtils.isPersonalCard(card)) {
             return true;
         }
@@ -459,8 +452,6 @@ function hasPaymentMethodError(
         const policy = policyList.find((p) => p?.policyAccountID === workspaceAccountID);
         return !!policy && isPolicyUser(policy, currentUserLogin);
     });
-    // If there is card with errors, we should display the RBR if user is a member of the workspace.
-    return hasRelevantCardError || hasBankOrFundError;
 }
 
 type PaymentListKey =
@@ -633,7 +624,9 @@ export {
     resetWalletTransferData,
     saveWalletTransferAccountTypeAndID,
     saveWalletTransferMethodType,
-    hasPaymentMethodError,
+    getCardsWithErrors,
+    hasBankOrFundError,
+    hasRelevantCardError,
     updateBillingCurrency,
     clearDeletePaymentMethodError,
     clearAddPaymentMethodError,

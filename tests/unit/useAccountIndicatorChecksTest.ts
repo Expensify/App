@@ -311,7 +311,7 @@ describe('useAccountIndicatorChecks', () => {
                             card1: {
                                 cardID: 1,
                                 // No fundID => personal card. The broken connection is also stored as a card error, which is
-                                // what would normally light the Account button via hasPaymentMethodError.
+                                // what would normally light the Account button via useHasPaymentMethodError.
                                 lastScrapeResult: 403,
                                 lastScrape: '2020-01-01 00:00:00', // Broken well beyond the grace period
                                 errors: {connectionError: 'Your card connection is broken.'},

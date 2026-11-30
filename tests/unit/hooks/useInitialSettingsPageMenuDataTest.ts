@@ -24,6 +24,7 @@ jest.mock('@hooks/useCardFeedErrors', () => () => ({personalCard: {shouldShowRBR
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => () => ({accountID: 1}));
 jest.mock('@hooks/useCurrencyList', () => ({useCurrencyListActions: () => ({convertToDisplayString: jest.fn()})}));
 jest.mock('@hooks/useLazyAsset', () => ({useMemoizedLazyExpensifyIcons: () => ({})}));
+jest.mock('@hooks/useHasPaymentMethodError', () => () => false);
 jest.mock('@hooks/useLocalize', () => () => ({translate: (key: string) => key}));
 jest.mock('@hooks/useNonPersonalCardList', () => () => []);
 jest.mock('@hooks/useOnyx', () => jest.fn());
@@ -49,7 +50,6 @@ jest.mock('@pages/home/TimeSensitiveSection/hooks/useTimeSensitiveHomeAddress', 
 jest.mock('@pages/home/TimeSensitiveSection/hooks/useTimeSensitiveWiseMoreInfoNeeded', () => () => ({wiseMoreInfoNeededBankAccounts: []}));
 jest.mock('@pages/settings/useSettingsNavigationMenuData', () => () => ({accountMenuItemsData: {items: []}, generalMenuItemsData: {items: []}}));
 jest.mock('@userActions/Link', () => ({openExternalLink: jest.fn(), openOldDotLink: jest.fn()}));
-jest.mock('@userActions/PaymentMethods', () => ({hasPaymentMethodError: jest.fn()}));
 jest.mock('@userActions/Session', () => ({hasStashedSession: jest.fn(), isSupportAuthToken: jest.fn()}));
 
 describe('Account settings Classic eligibility', () => {
@@ -193,7 +193,7 @@ describe('Account settings policy subscriptions', () => {
             });
     }
 
-    it('selects the same values when a policy field neither the badge nor the wallet check reads changes', () => {
+    it('selects the same value when a policy field the free trial badge does not read changes', () => {
         // Given Settings has subscribed to the policies
         renderHook(() => useInitialSettingsPageMenuData());
 
@@ -201,7 +201,7 @@ describe('Account settings policy subscriptions', () => {
         const before = selectFromPolicies(policies);
         const after = selectFromPolicies({[`${ONYXKEYS.COLLECTION.POLICY}${ownedPolicy.id}`]: {...ownedPolicy, name: 'Renamed workspace'}});
 
-        // Then every selected value is deep-equal, so useOnyx doesn't render the Settings page
+        // Then the selected value is deep-equal, so useOnyx doesn't render the Settings page
         expect(after).toEqual(before);
     });
 

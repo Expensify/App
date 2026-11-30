@@ -1574,7 +1574,7 @@ describe('useYourSpendData — policy subscription', () => {
         if (!selector) {
             throw new Error('Expected the policy collection to be read through a selector');
         }
-        return selector(Object.fromEntries(policies.map((policy) => [policy.id, policy])));
+        return selector(Object.fromEntries(policies.map((policy) => [`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy])));
     }
 
     beforeEach(() => {

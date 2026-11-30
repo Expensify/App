@@ -4,6 +4,7 @@
 import useCardFeedErrors from '@hooks/useCardFeedErrors';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useHasOwnedPaidPolicy from '@hooks/useHasOwnedPaidPolicy';
+import useHasPaymentMethodError from '@hooks/useHasPaymentMethodError';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useNonPersonalCardList from '@hooks/useNonPersonalCardList';
@@ -27,7 +28,6 @@ import useTimeSensitiveHomeAddress from '@pages/home/TimeSensitiveSection/hooks/
 import useTimeSensitiveWiseMoreInfoNeeded from '@pages/home/TimeSensitiveSection/hooks/useTimeSensitiveWiseMoreInfoNeeded';
 
 import {openExternalLink} from '@userActions/Link';
-import {hasPaymentMethodError} from '@userActions/PaymentMethods';
 import {hasStashedSession, isSupportAuthToken} from '@userActions/Session';
 
 import CONFIG from '@src/CONFIG';
@@ -71,10 +71,7 @@ function useInitialSettingsPageMenuData(): {accountMenuItemsData: MenuSection; g
     const hasOwnedPaidPolicy = useHasOwnedPaidPolicy();
     const [stripeCustomerId] = useOnyx(ONYXKEYS.NVP_PRIVATE_STRIPE_CUSTOMER_ID);
     const [session] = useOnyx(ONYXKEYS.SESSION);
-    // The policies are only needed to tell which workspace cards count, so the check runs in the selector and a write to any other policy field doesn't render Settings
-    const [hasPaymentMethodErrorValue] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {
-        selector: (policies) => hasPaymentMethodError(bankAccountList, fundList, allCards, session, policies),
-    });
+    const hasPaymentMethodErrorValue = useHasPaymentMethodError(bankAccountList, fundList, allCards, session?.email);
     const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
     const [retryBillingSuccessful] = useOnyx(ONYXKEYS.SUBSCRIPTION_RETRY_BILLING_STATUS_SUCCESSFUL);
     const [billingDisputePending] = useOnyx(ONYXKEYS.NVP_PRIVATE_BILLING_DISPUTE_PENDING);
