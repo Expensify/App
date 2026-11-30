@@ -114,8 +114,8 @@ describe('DualEntryUtils', () => {
 
             // When each stream is checked
             // Then only GBP is available, because the program never produces EUR settlements
-            expect(isDualEntrySettlementStreamAvailable(cardSettings, undefined, CONST.CURRENCY.GBP)).toBe(true);
-            expect(isDualEntrySettlementStreamAvailable(cardSettings, undefined, CONST.CURRENCY.EUR)).toBe(false);
+            expect(isDualEntrySettlementStreamAvailable(true, cardSettings, undefined, CONST.CURRENCY.GBP)).toBe(true);
+            expect(isDualEntrySettlementStreamAvailable(true, cardSettings, undefined, CONST.CURRENCY.EUR)).toBe(false);
         });
 
         it('offers both streams when an older UK/EU feed has no currency saved', () => {
@@ -124,8 +124,8 @@ describe('DualEntryUtils', () => {
 
             // When each stream is checked
             // Then both are available, otherwise these workspaces could never set up settlement sync
-            expect(isDualEntrySettlementStreamAvailable(cardSettings, undefined, CONST.CURRENCY.GBP)).toBe(true);
-            expect(isDualEntrySettlementStreamAvailable(cardSettings, undefined, CONST.CURRENCY.EUR)).toBe(true);
+            expect(isDualEntrySettlementStreamAvailable(true, cardSettings, undefined, CONST.CURRENCY.GBP)).toBe(true);
+            expect(isDualEntrySettlementStreamAvailable(true, cardSettings, undefined, CONST.CURRENCY.EUR)).toBe(true);
         });
 
         it('ignores a settlement account that belongs to the US program', () => {
@@ -134,16 +134,30 @@ describe('DualEntryUtils', () => {
 
             // When the GBP stream is checked
             // Then it is not available, because the UK/EU program has no settlement account and produces no settlements
-            expect(isDualEntrySettlementStreamAvailable(cardSettings, undefined, CONST.CURRENCY.GBP)).toBe(false);
+            expect(isDualEntrySettlementStreamAvailable(true, cardSettings, undefined, CONST.CURRENCY.GBP)).toBe(false);
         });
 
-        it('keeps a stream that is on available without a UK/EU card program', () => {
-            // Given a workspace with no card settings and a GBP stream that is still on
+        it('offers a configured UK/EU stream even when an incomplete US program block is also present', () => {
+            // Given a feed with an incomplete US block alongside a configured UK/EU block
+            const cardSettings = buildCardSettings({
+                [CONST.COUNTRY.US]: {},
+                [CONST.COUNTRY.GB]: {paymentBankAccountID: 123, currency: CONST.CURRENCY.GBP},
+            });
 
             // When the GBP stream is checked
-            // Then it is available, so the admin can still turn it off
-            expect(isDualEntrySettlementStreamAvailable({}, {enabled: true}, CONST.CURRENCY.GBP)).toBe(true);
-            expect(isDualEntrySettlementStreamAvailable({}, {enabled: false}, CONST.CURRENCY.GBP)).toBe(false);
+            // Then it is available, because the UK/EU block is checked independently of the US block
+            expect(isDualEntrySettlementStreamAvailable(true, cardSettings, undefined, CONST.CURRENCY.GBP)).toBe(true);
+        });
+
+        it('keeps a stream that is on available even when Expensify Cards are disabled or missing a UK/EU program', () => {
+            // Given a workspace with Expensify Cards disabled and stale UK/EU settings
+            const cardSettings = buildCardSettings({[CONST.COUNTRY.GB]: {paymentBankAccountID: 123, currency: CONST.CURRENCY.GBP}});
+
+            // When the GBP stream is checked while on versus off
+            // Then it stays available while on so the admin can turn it off, and is hidden while off
+            expect(isDualEntrySettlementStreamAvailable(false, {}, {enabled: true}, CONST.CURRENCY.GBP)).toBe(true);
+            expect(isDualEntrySettlementStreamAvailable(false, cardSettings, {enabled: false}, CONST.CURRENCY.GBP)).toBe(false);
+            expect(isDualEntrySettlementStreamAvailable(true, {}, {enabled: false}, CONST.CURRENCY.GBP)).toBe(false);
         });
     });
 

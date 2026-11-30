@@ -72,7 +72,7 @@ function DualEntrySettlementStreamAccountPage({
 
     // A link to a stream the workspace can't set up is blocked the same way the advanced page hides its section
     const allCardSettings = useExpensifyCardFeeds(policyID);
-    const isStreamAvailable = !!streamCurrency && isDualEntrySettlementStreamAvailable(allCardSettings, stream, streamCurrency);
+    const isStreamAvailable = !!streamCurrency && isDualEntrySettlementStreamAvailable(policy?.areExpensifyCardsEnabled, allCardSettings, stream, streamCurrency);
     const feedbackKey = streamKey && accountSetting ? getDualEntrySettlementStreamFeedbackKey(streamKey, accountSetting) : undefined;
 
     const data: AccountListItem[] =

@@ -41,7 +41,7 @@ function DualEntrySettlementStreamSection({policyID, currency}: DualEntrySettlem
     const dualentryConfig = policy?.connections?.dualEntry?.config;
     const streamKey = getDualEntrySettlementStreamKey(currency);
     const stream = dualentryConfig?.sync?.settlementStreams?.[streamKey];
-    if (!isDualEntrySettlementStreamAvailable(allCardSettings, stream, currency)) {
+    if (!isDualEntrySettlementStreamAvailable(policy?.areExpensifyCardsEnabled, allCardSettings, stream, currency)) {
         return null;
     }
 

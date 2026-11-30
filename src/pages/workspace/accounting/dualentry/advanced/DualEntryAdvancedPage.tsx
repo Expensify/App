@@ -200,18 +200,18 @@ function DualEntryAdvancedPage({policy}: WithPolicyConnectionsProps) {
                             </MenuItemField>
                         </OfflineWithFeedback>
                     </Accordion>
-                    {!!policyID && (
-                        <>
-                            <DualEntrySettlementStreamSection
-                                policyID={policyID}
-                                currency={CONST.CURRENCY.GBP}
-                            />
-                            <DualEntrySettlementStreamSection
-                                policyID={policyID}
-                                currency={CONST.CURRENCY.EUR}
-                            />
-                        </>
-                    )}
+                </>
+            )}
+            {!!policyID && (
+                <>
+                    <DualEntrySettlementStreamSection
+                        policyID={policyID}
+                        currency={CONST.CURRENCY.GBP}
+                    />
+                    <DualEntrySettlementStreamSection
+                        policyID={policyID}
+                        currency={CONST.CURRENCY.EUR}
+                    />
                 </>
             )}
             {isTravelBillingEnabled && (

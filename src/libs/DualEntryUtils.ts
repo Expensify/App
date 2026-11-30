@@ -37,15 +37,20 @@ function getDualEntrySettlementStreamFeedbackKey(streamKey: DualEntrySettlementS
 
 /**
  * Returns whether a workspace can set up the settlement stream of a currency. A stream that is on is always available,
- * so an admin can still turn it off after the card program stops settling in its currency.
+ * so an admin can still turn it off after Expensify Cards are disabled or the card program stops settling in its currency.
  */
 function isDualEntrySettlementStreamAvailable(
+    areExpensifyCardsEnabled: boolean | undefined,
     allCardSettings: OnyxCollection<ExpensifyCardSettings>,
     stream: DualEntrySettlementStream | undefined,
     currency: DualEntrySettlementStreamCurrency,
 ): boolean {
     if (stream?.enabled) {
         return true;
+    }
+
+    if (!areExpensifyCardsEnabled) {
+        return false;
     }
 
     return Object.values(allCardSettings ?? {}).some((cardSettings) => {

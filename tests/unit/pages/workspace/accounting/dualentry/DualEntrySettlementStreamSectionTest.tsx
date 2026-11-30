@@ -76,9 +76,10 @@ jest.mock('@expensify/react-native-hybrid-app', () => ({
     default: {isHybridApp: jest.fn(() => false)},
 }));
 
-function setPolicy(stream?: DualEntrySettlementStream) {
+function setPolicy(stream?: DualEntrySettlementStream, areExpensifyCardsEnabled = true) {
     mockPolicy = createMock<Policy>({
         id: POLICY_ID,
+        areExpensifyCardsEnabled,
         connections: {
             dualEntry: {
                 config: {sync: {settlementStreams: stream ? {[CONST.DUALENTRY_SETTLEMENT_STREAM.GBP]: stream} : {}}},
@@ -156,10 +157,10 @@ describe('DualEntrySettlementStreamSection', () => {
         expect(updateDualEntrySettlementStreamEnabled).toHaveBeenCalledWith(POLICY_ID, CONST.DUALENTRY_SETTLEMENT_STREAM.GBP, true, false);
     });
 
-    it('stays visible while the stream is on so it can be turned off after the program currency changes', () => {
-        // Given a GBP stream that is still on, in a workspace whose UK/EU cards now settle in EUR
+    it('stays visible while the stream is on so it can be turned off after Expensify Cards are disabled or the program currency changes', () => {
+        // Given a GBP stream that is still on, in a workspace whose Expensify Cards were disabled
         setUkEuCardProgramCurrency(CONST.CURRENCY.EUR);
-        setPolicy({enabled: true, bankAccountID: GBP_BANK_ACCOUNT.id, cardAccountID: GBP_CARD_ACCOUNT.id});
+        setPolicy({enabled: true, bankAccountID: GBP_BANK_ACCOUNT.id, cardAccountID: GBP_CARD_ACCOUNT.id}, false);
 
         // When the GBP section renders and the admin flips the switch
         renderGBPSection();

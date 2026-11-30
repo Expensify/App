@@ -74,6 +74,7 @@ jest.mock('@expensify/react-native-hybrid-app', () => ({
 function buildPolicy(stream: DualEntrySettlementStream = {}): Policy {
     return createMock<Policy>({
         id: POLICY_ID,
+        areExpensifyCardsEnabled: true,
         connections: {
             dualEntry: {
                 config: {sync: {settlementStreams: {[CONST.DUALENTRY_SETTLEMENT_STREAM.GBP]: stream}}},
