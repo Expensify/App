@@ -1,4 +1,4 @@
-import type {EmitterSubscription, ScaledSize} from 'react-native';
+import type {EventSubscription, ScaledSize} from 'react-native';
 
 import {Dimensions} from 'react-native';
 
@@ -19,7 +19,7 @@ const WINDOW_SIZE_CHANGE_DURATION_MS = 250;
 let isWindowSizeChanging = false;
 let lastWidth = 0;
 let stopTimeoutID: NodeJS.Timeout | undefined;
-let dimensionsSubscription: EmitterSubscription | undefined;
+let dimensionsSubscription: EventSubscription | undefined;
 
 const listeners = new Set<() => void>();
 

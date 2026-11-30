@@ -8,6 +8,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
+import type {ComponentRef} from 'react';
 import type {View} from 'react-native';
 
 import React, {createRef} from 'react';
@@ -308,7 +309,7 @@ describe('DropdownFieldRow', () => {
     describe('row ref', () => {
         it('hands the pressable row to the caller', () => {
             // Given a form that scrolls to and focuses its first invalid field through a ref
-            const rowRef = createRef<View>();
+            const rowRef = createRef<ComponentRef<typeof View>>();
             render(
                 <DropdownFieldRow
                     sentryLabel={CONST.SENTRY_LABEL.TEST.LABEL}

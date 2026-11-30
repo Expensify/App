@@ -5,7 +5,7 @@ import useKeyboardShownRef from '@hooks/useKeyboardShownRef';
 import CONST from '@src/CONST';
 
 import type {ComponentRef} from 'react';
-import type {EmitterSubscription, NativeScrollEvent, NativeSyntheticEvent, View} from 'react-native';
+import type {EventSubscription, NativeScrollEvent, NativeSyntheticEvent, View} from 'react-native';
 
 import {useEffect, useRef} from 'react';
 import {KeyboardEvents} from 'react-native-keyboard-controller';
@@ -34,7 +34,7 @@ const useScrollToFocusedInput: UseScrollToFocusedInput = (listRef) => {
     const containerRef = useRef<ComponentRef<typeof View> | null>(null);
     const scrollOffsetRef = useRef(0);
     const isKeyboardShownRef = useKeyboardShownRef();
-    const keyboardListenerRef = useRef<EmitterSubscription | null>(null);
+    const keyboardListenerRef = useRef<EventSubscription | null>(null);
     const scrollTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
     const cleanup = () => {

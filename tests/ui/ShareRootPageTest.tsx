@@ -116,13 +116,15 @@ async function settle(callback: () => void) {
 }
 
 describe('ShareRootPage', () => {
+    let alertSpy: jest.SpiedFunction<typeof Alert.alert>;
+
     beforeAll(() => {
         Onyx.init({keys: ONYXKEYS});
         return IntlStore.load(CONST.LOCALES.EN);
     });
 
     beforeEach(() => {
-        jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+        alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
     });
 
     afterEach(async () => {
@@ -147,7 +149,7 @@ describe('ShareRootPage', () => {
 
         // Then the record is stored as it is, with no parsing and no error shown
         expect(await Onyx.get(ONYXKEYS.SHARE_TEMP_FILE)).toEqual(sharedFile);
-        expect(Alert.alert).not.toHaveBeenCalled();
+        expect(alertSpy).not.toHaveBeenCalled();
     });
 
     it('shows that the attachment was not found when nothing was shared', async () => {
@@ -158,7 +160,7 @@ describe('ShareRootPage', () => {
         await renderShareRootPage();
 
         // Then the user is told the attachment is missing instead of being left on the loading skeleton
-        expect(Alert.alert).toHaveBeenCalledWith(translateLocal('attachmentPicker.attachmentError'), translateLocal('attachmentView.attachmentNotFound'), expect.any(Array));
+        expect(alertSpy).toHaveBeenCalledWith(translateLocal('attachmentPicker.attachmentError'), translateLocal('attachmentView.attachmentNotFound'), expect.any(Array));
         expect(await Onyx.get(ONYXKEYS.SHARE_TEMP_FILE)).toBeUndefined();
     });
 
@@ -170,7 +172,7 @@ describe('ShareRootPage', () => {
         await renderShareRootPage();
 
         // Then the user is told the attachment is missing rather than corrupted, because a read fails when the file or its folder is gone
-        expect(Alert.alert).toHaveBeenCalledWith(translateLocal('attachmentPicker.attachmentError'), translateLocal('attachmentView.attachmentNotFound'), expect.any(Array));
+        expect(alertSpy).toHaveBeenCalledWith(translateLocal('attachmentPicker.attachmentError'), translateLocal('attachmentView.attachmentNotFound'), expect.any(Array));
         expect(await Onyx.get(ONYXKEYS.SHARE_TEMP_FILE)).toBeUndefined();
     });
 
@@ -182,7 +184,7 @@ describe('ShareRootPage', () => {
         await renderShareRootPage();
 
         // Then the user is told the file type is not allowed
-        expect(Alert.alert).toHaveBeenCalledWith(translateLocal('attachmentPicker.wrongFileType'), translateLocal('attachmentPicker.notAllowedExtension'), expect.any(Array));
+        expect(alertSpy).toHaveBeenCalledWith(translateLocal('attachmentPicker.wrongFileType'), translateLocal('attachmentPicker.notAllowedExtension'), expect.any(Array));
     });
 
     it.each([
@@ -255,8 +257,8 @@ describe('ShareRootPage', () => {
         await openDeepLink(emitUrl, SHARE_ROOT_DEEP_LINK);
 
         // Then the user still sees only the first error, not a second alert on top of it
-        expect(Alert.alert).toHaveBeenCalledTimes(1);
-        expect(Alert.alert).toHaveBeenCalledWith(translateLocal('attachmentPicker.wrongFileType'), translateLocal('attachmentPicker.notAllowedExtension'), expect.any(Array));
+        expect(alertSpy).toHaveBeenCalledTimes(1);
+        expect(alertSpy).toHaveBeenCalledWith(translateLocal('attachmentPicker.wrongFileType'), translateLocal('attachmentPicker.notAllowedExtension'), expect.any(Array));
     });
 
     it('keeps the newest share when an older native read finishes last', async () => {
@@ -275,7 +277,7 @@ describe('ShareRootPage', () => {
 
         // Then the newest share stays stored, because an outdated read must not replace it
         expect(await Onyx.get(ONYXKEYS.SHARE_TEMP_FILE)).toEqual(SHARED_PDF);
-        expect(Alert.alert).not.toHaveBeenCalled();
+        expect(alertSpy).not.toHaveBeenCalled();
     });
 
     it('ignores the failure of an older native read once a newer read has started', async () => {
@@ -291,7 +293,7 @@ describe('ShareRootPage', () => {
 
         // Then the new share is kept and no error is shown for the outdated read
         expect(await Onyx.get(ONYXKEYS.SHARE_TEMP_FILE)).toEqual(SHARED_PDF);
-        expect(Alert.alert).not.toHaveBeenCalled();
+        expect(alertSpy).not.toHaveBeenCalled();
     });
 
     it('ignores the size check of an older share once a newer share has been read', async () => {
@@ -308,7 +310,7 @@ describe('ShareRootPage', () => {
 
         // Then no size error is shown for a file the user has already replaced
         expect(await Onyx.get(ONYXKEYS.SHARE_TEMP_FILE)).toEqual(SHARED_IMAGE);
-        expect(Alert.alert).not.toHaveBeenCalled();
+        expect(alertSpy).not.toHaveBeenCalled();
     });
 
     it('does not validate an older HEIC photo once a newer share has been read', async () => {

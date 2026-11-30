@@ -769,7 +769,7 @@ function MenuItem({
                                                 getButtonState({isActive: focused || isHovered, isPressed: pressed, isComplete: success, isDisabled: disabled, isInteractive: interactive}),
                                                 true,
                                             ),
-                                        ...(Array.isArray(wrapperStyle) ? wrapperStyle : [wrapperStyle]),
+                                        ...[wrapperStyle].flat(),
                                         shouldGreyOutWhenDisabled && disabled && styles.buttonOpacityDisabled,
                                         isHovered &&
                                             interactive &&

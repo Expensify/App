@@ -37,7 +37,7 @@ import {getEmptyObject} from '@src/types/utils/EmptyObject';
 import viewRef from '@src/types/utils/viewRef';
 
 import type {ComponentRef} from 'react';
-import type {EmitterSubscription, View} from 'react-native';
+import type {EventSubscription, View} from 'react-native';
 
 import {hasSeenTourSelector} from '@selectors/Onboarding';
 import React, {useCallback, useEffect, useImperativeHandle, useRef, useState} from 'react';
@@ -457,7 +457,7 @@ function KYCWall({
     );
 
     useEffect(() => {
-        let dimensionsSubscription: EmitterSubscription | null = null;
+        let dimensionsSubscription: EventSubscription | null = null;
 
         if (shouldListenForResize) {
             dimensionsSubscription = Dimensions.addEventListener('change', setMenuPosition);

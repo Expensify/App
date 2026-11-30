@@ -11,7 +11,7 @@ function SelectionList<TItem extends ListItem>(props: SelectionListWithSectionsP
             // Props spreading is necessary here to pass through all SelectionList props while adding native-specific behavior
 
             {...props}
-            onScrollBeginDrag={Keyboard.dismiss}
+            onScrollBeginDrag={() => Keyboard.dismiss()}
         />
     );
 }
