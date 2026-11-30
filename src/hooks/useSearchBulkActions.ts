@@ -1863,21 +1863,8 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
             const activeRoute = Navigation.getActiveRoute();
             const searchData = searchResults?.data;
             const policyExpenseChatReportActions = getAllPolicyExpenseChatReportActions(allReports, allReportActions);
-
             // Group once so each selected item doesn't scan every transaction in Onyx.
-            const onyxTransactionsByReportID = new Map<string, Transaction[]>();
-            for (const transaction of Object.values(allTransactions ?? {})) {
-                if (!transaction?.reportID) {
-                    continue;
-                }
-                const reportTransactions = onyxTransactionsByReportID.get(transaction.reportID);
-                if (reportTransactions) {
-                    reportTransactions.push(transaction);
-                } else {
-                    onyxTransactionsByReportID.set(transaction.reportID, [transaction]);
-                }
-            }
-
+            const onyxTransactionsByReportID = getTransactionsByReportID(allTransactions ?? {});
             for (const item of bulkPaySelectedOptions) {
                 const itemPolicyID = item.policyID;
                 const itemReportID = item.reportID;
