@@ -56,7 +56,6 @@ function InsightsBiggestChangeRow({change, groupBy, currency, asOfDate, period}:
 
     const difference = change.total - change.average;
     const isIncrease = difference > 0;
-    const changeColor = StyleUtils.getSpendChangeColor(isIncrease);
     const amount = convertToDisplayString(change.total, currency);
     const differenceAmount = convertToDisplayString(Math.abs(difference), currency);
     const percentage =
@@ -125,12 +124,12 @@ function InsightsBiggestChangeRow({change, groupBy, currency, asOfDate, period}:
                     {difference !== 0 && (
                         <Icon
                             src={isIncrease ? icons.ArrowUpLong : icons.ArrowDownLong}
-                            fill={changeColor}
+                            fill={StyleUtils.getSpendChangeIconColor(isIncrease)}
                             width={variables.iconSizeExtraSmall}
                             height={variables.iconSizeExtraSmall}
                         />
                     )}
-                    <Text style={difference === 0 ? styles.textSupporting : StyleUtils.getColorStyle(changeColor)}>{differenceAmount}</Text>
+                    <Text style={difference === 0 ? styles.textSupporting : StyleUtils.getColorStyle(StyleUtils.getSpendChangeTextColor(isIncrease))}>{differenceAmount}</Text>
                 </View>
                 <Text
                     variant="label"
