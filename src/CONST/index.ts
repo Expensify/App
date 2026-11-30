@@ -136,7 +136,6 @@ type UnofferedOnboardingAccountingConnection =
     // Covered by the Microsoft Dynamics option, and still behind the BUSINESS_CENTRAL beta.
     | typeof CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL
     | typeof CONST.POLICY.CONNECTIONS.NAME.ZOHO_BOOKS
-    // Still behind the DIGITS beta.
     | typeof CONST.POLICY.CONNECTIONS.NAME.DIGITS;
 
 type UnhandledAccountingConnection = Exclude<TupleToUnion<typeof CONST.POLICY.CONNECTIONS.ACCOUNTING_CONNECTION_NAMES>, OnboardingAccountingOption | UnofferedOnboardingAccountingConnection>;
@@ -367,6 +366,15 @@ const CONST = {
         FADE_IN_DURATION: 350,
         PAUSE_DURATION: 250,
         RECOVERY_DURATION: 150,
+    },
+    MARQUEE_ANIMATION: {
+        MS_PER_PIXEL: 25,
+        MIN_DURATION: 600,
+        HOLD_DURATION: 2000,
+    },
+    FLAT_NAV_ROW_ACTION_ANIMATION: {
+        DURATION: 150,
+        HIDDEN_OFFSET: 8,
     },
     ANIMATION_IN_TIMING: 100,
     COMPOSER_FOCUS_DELAY: 150,
@@ -1611,7 +1619,6 @@ const CONST = {
         VENDOR_MATCHING: 'vendorMatching',
         INDIRECT_TAG_UPLOADS: 'indirectTagUploads',
         BUSINESS_CENTRAL: 'businessCentral',
-        DIGITS: 'digits',
         EXACT_ONLINE: 'exactOnline2026',
         ODOO: 'odoo2026',
         SAGE_ACCOUNTING: 'sageAccounting',
@@ -4530,6 +4537,7 @@ const CONST = {
         CREDIT_CARD_ACCOUNTCODE: 'creditCardAccountCode',
         EXPORT_TO_MULTIPLE_ACCOUNTS: 'exportToMultipleAccounts',
         ACCOUNTING_METHOD: 'accountingMethod',
+        AUTO_CREATE_VENDOR: 'autoCreateVendor',
         AUTO_SYNC: 'autoSync',
         SYNC_REIMBURSED_REPORTS: 'syncReimbursedReports',
         BILL_PAYMENT_ACCOUNT_CODE: 'billPaymentAccountCode',
@@ -5099,11 +5107,22 @@ const CONST = {
         VARIANT: {
             VIDEO: 'video',
         },
-        ERROR: {
-            USER_CANCELLED: 'User canceled flow.',
-            USER_TAPPED_BACK: 'User exited by clicking the back button.',
-            USER_EXITED: 'User exited by manual action.',
+        // The backend picks the face report from this value: anything other than "standard" requests a video report, and a
+        // missing value falls back to the photo report and fails the check. "VIDEO" is what the previous native SDK sent.
+        NATIVE_FACE_VARIANT: {
+            VIDEO: 'VIDEO',
         },
+        NATIVE_DOCUMENT_SIDE: {
+            FRONT: 'front',
+            BACK: 'back',
+        },
+        // The native SDK doesn't export its error categories, so this mirrors the one it uses for camera and microphone errors
+        NATIVE_ERROR_CATEGORY: {
+            PERMISSIONS: 'Permissions',
+        },
+        // Lowercase, because iOS sends Swift case names (`cameraPermissionDenied`) while the SDK's types use `PermissionsUnavailable`
+        NATIVE_PERMISSION_ERROR_TYPES: ['camerapermissiondenied', 'microphonepermissiondenied', 'permissionsunavailable'],
+        DOCUMENT_COUNTRY_CODE: 'USA',
     },
 
     KYC_WALL_SOURCE: {
@@ -5125,6 +5144,12 @@ const CONST = {
         CHROME: 'chrome',
         SAFARI: 'safari',
         OTHER: 'other',
+    },
+
+    // Why PayViaABA left a report out of the ABA file
+    ABA_SKIPPED_REPORT_REASON: {
+        MISSING_DEPOSIT_ACCOUNT: 'missingDepositAccount',
+        NOTHING_TO_PAY: 'nothingToPay',
     },
 
     PAYMENT_METHODS: {
@@ -10871,6 +10896,11 @@ const CONST = {
         VIOLATION_STAGE: {
             SUBMITTED: 'submitted',
             APPROVED: 'approved',
+        },
+        DETAILS_SECTION: {
+            SUMMARY: 'summary',
+            RECENT_HISTORY: 'recentHistory',
+            TOP_EXPENSES: 'topExpenses',
         },
     },
 

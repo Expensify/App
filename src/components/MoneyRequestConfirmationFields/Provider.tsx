@@ -74,14 +74,14 @@ type ProviderProps = {
     /** Scrolls the surface so an inline field's input is not hidden behind the keyboard when focused (new manual expense flow) */
     scrollFocusedInputIntoView?: (input: MeasurableInput) => void;
 
-    /** The refs the amount, merchant and date fields attach their outer view to, so a blocked confirm can scroll to them */
+    /** The refs the fields that show their own errors attach their outer view to, so a blocked confirm can scroll to them */
     fieldViewRefs?: ConfirmationFieldViewRefs;
 
     /** Submits the whole expense (used by inline inputs to keep Enter-to-confirm on hardware-keyboard setups) */
     onSubmitForm?: () => void;
 
-    /** Reports whether the inline tax amount field is currently empty, so submission can be blocked when it is left empty */
-    onTaxAmountEmptyChange?: (isEmpty: boolean) => void;
+    /** Records the receipt whose inline tax amount input was emptied, or undefined once it holds a value, so submission can be blocked while it is left empty */
+    setEmptyTaxAmountTransactionID?: (transactionID: string | undefined) => void;
 
     /** Switches the form to another expense type, e.g. to a track expense once the report list moves it off any report. Given by the screen that owns the form's route, which a field inside a tab can't reach with `useRoute` */
     onIOUTypeChange?: (iouType: IOUType) => void;
@@ -117,7 +117,7 @@ function Provider({
     scrollFocusedInputIntoView,
     fieldViewRefs,
     onSubmitForm,
-    onTaxAmountEmptyChange,
+    setEmptyTaxAmountTransactionID,
     onIOUTypeChange,
     onUnsavedAmountInputChange,
     children,
@@ -146,7 +146,7 @@ function Provider({
         scrollFocusedInputIntoView,
         fieldViewRefs,
         onSubmitForm,
-        onTaxAmountEmptyChange,
+        setEmptyTaxAmountTransactionID,
         onIOUTypeChange,
         onUnsavedAmountInputChange,
     };
