@@ -2024,6 +2024,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 other: `${count} raportu`,
             }),
             downloadReceipt: 'Pobierz paragon',
+            paymentServicesProvidedByWise: 'Usługi płatnicze świadczone przez Wise',
         },
         confirmPayAmount: 'Zapłać to, co nie jest wstrzymane, lub zapłać cały raport.',
         confirmPayAllHoldAmount: () => ({

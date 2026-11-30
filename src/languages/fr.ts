@@ -1995,6 +1995,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 other: `${count} notes de frais`,
             }),
             downloadReceipt: 'Télécharger le reçu',
+            paymentServicesProvidedByWise: 'Services de paiement fournis par Wise',
         },
         confirmPayAmount: 'Payez ce qui n’est pas en attente, ou payez l’intégralité de la note de frais.',
         confirmPayAllHoldAmount: () => ({

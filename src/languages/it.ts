@@ -1984,6 +1984,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 other: `${count} resoconti`,
             }),
             downloadReceipt: 'Scarica ricevuta',
+            paymentServicesProvidedByWise: 'Servizi di pagamento forniti da Wise',
         },
         confirmPayAmount: 'Paga le voci non in sospeso oppure paga l’intero resoconto.',
         confirmPayAllHoldAmount: () => ({

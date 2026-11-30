@@ -2040,6 +2040,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 other: `${count} αναφορές`,
             }),
             downloadReceipt: 'Λήψη απόδειξης',
+            paymentServicesProvidedByWise: 'Υπηρεσίες πληρωμών που παρέχονται από τη Wise',
         },
         confirmPayAmount: 'Πληρώστε ό,τι δεν είναι σε αναμονή ή πληρώστε ολόκληρη την αναφορά.',
         confirmPayAllHoldAmount: () => ({

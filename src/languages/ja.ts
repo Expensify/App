@@ -1962,6 +1962,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 other: `${count} 件のレポート`,
             }),
             downloadReceipt: '領収書をダウンロード',
+            paymentServicesProvidedByWise: 'Wise による決済サービス提供',
         },
         confirmPayAmount: '保留されていない金額のみ支払うか、レポート全額を支払ってください。',
         confirmPayAllHoldAmount: () => ({
