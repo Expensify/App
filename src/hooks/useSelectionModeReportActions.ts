@@ -5,7 +5,7 @@ import {useSearchSelectionActions} from '@components/Search/SearchContext';
 
 import {turnOffMobileSelectionMode} from '@libs/actions/MobileSelectionMode';
 import getHoldMenuAmounts from '@libs/HoldMenuUtils';
-import {getTotalAmountForIOUReportPreviewButton, isEveryReportTransactionSelected} from '@libs/MoneyRequestReportUtils';
+import {getSelectedReportTransactionCount, getTotalAmountForIOUReportPreviewButton, isEveryReportTransactionSelected} from '@libs/MoneyRequestReportUtils';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
 import type {KYCFlowEvent, TriggerKYCFlow} from '@libs/PaymentUtils';
 import {isSubmitPolicy} from '@libs/PolicyUtils';
@@ -214,9 +214,9 @@ function useSelectionModeReportActions({
 
     const allExpensesSelected = isEveryReportTransactionSelected(transactions, selectedTransactionIDs);
 
-    const selectedTransactions = transactions.filter((transaction) => selectedTransactionIDs.includes(transaction.transactionID));
-    const hasSelectedTransactionsOnSubmitPolicy = isSubmitPolicy(policy) && selectedTransactions.length > 0;
-    const isBlockSubmitDueToSelectedTransactionsOnSubmitPolicy = hasSelectedTransactionsOnSubmitPolicy && selectedTransactions.length > 1;
+    const selectedCountOnSubmitPolicy = isSubmitPolicy(policy) ? getSelectedReportTransactionCount(transactions, selectedTransactionIDs) : 0;
+    const hasSelectedTransactionsOnSubmitPolicy = selectedCountOnSubmitPolicy > 0;
+    const isBlockSubmitDueToSelectedTransactionsOnSubmitPolicy = selectedCountOnSubmitPolicy > 1;
     const effectiveShouldBlockSubmit = shouldBlockSubmit || isBlockSubmitDueToSelectedTransactionsOnSubmitPolicy;
 
     // Shared payment hook

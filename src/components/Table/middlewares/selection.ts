@@ -82,6 +82,9 @@ type SelectionState<DataType extends TableData> = {
 // While the data is unchanged, only the rows whose selected flag flipped are replaced.
 const selectionStateCache = new WeakMap<WeakKey, SelectionState<TableData>>();
 
+// Every clear sends this same list, so an owner that keeps the keys in state skips the re-render when a clear changes nothing.
+const NO_SELECTED_KEYS: string[] = [];
+
 function getSelectionState<DataType extends TableData>(data: DataType[], selectedKeys: string[]): SelectionState<DataType> {
     // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the entry was stored for this exact data array, so its rows were built from the same item type
     const cachedState = selectionStateCache.get(data) as SelectionState<DataType> | undefined;
@@ -166,7 +169,7 @@ export default function useSelection<DataType extends TableData>({
 
     // The shift anchor deliberately survives clears — a vanished anchor re-resolves and stale deselects are no-ops, so the next shift+click still ranges from the last click.
     const clearSelection = () => {
-        onRowSelectionChange?.([]);
+        onRowSelectionChange?.(NO_SELECTED_KEYS);
     };
 
     // Disable selection mode when the Android hardware back button is pressed. A table that is always in selection mode
@@ -225,7 +228,7 @@ export default function useSelection<DataType extends TableData>({
 
     // When the table unmounts, clear the selection. Should only run on unmount
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    useEffect(() => () => onRowSelectionChange?.([]), []);
+    useEffect(() => () => onRowSelectionChange?.(NO_SELECTED_KEYS), []);
 
     /**
      * When the select all checkbox is toggled, select or deselect all of the
@@ -234,7 +237,7 @@ export default function useSelection<DataType extends TableData>({
     const handleSelectAll = () => {
         // A partial selection is cleared too, so the header checkbox acts as a clear while it is indeterminate.
         if (selectedKeys.length > 0) {
-            onRowSelectionChange?.([]);
+            clearSelection();
             return;
         }
 

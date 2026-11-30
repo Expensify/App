@@ -430,3 +430,27 @@ describe('SearchSelectionProvider clear generation', () => {
         expect(result.current.clearGeneration).toBe(1);
     });
 });
+
+describe('SearchSelectionProvider ID list', () => {
+    it('does not re-render consumers when an empty ID list is written over an empty one', () => {
+        // Given an ID list that was selected and then emptied, as the report list does when its last row is unchecked
+        let renderCount = 0;
+        const {result} = renderHook(
+            () => {
+                renderCount++;
+                return {state: useSearchSelectionContext(), actions: useSearchSelectionActions()};
+            },
+            {wrapper},
+        );
+        act(() => result.current.actions.setSelectedTransactions(['tx_1']));
+        act(() => result.current.actions.setSelectedTransactions([]));
+        expect(result.current.state.selectedTransactionIDs).toEqual([]);
+        const renderCountWhenEmpty = renderCount;
+
+        // When an empty list is written again
+        act(() => result.current.actions.setSelectedTransactions([]));
+
+        // Then nothing re-renders, since the selection didn't change
+        expect(renderCount).toBe(renderCountWhenEmpty);
+    });
+});

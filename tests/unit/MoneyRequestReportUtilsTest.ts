@@ -7,6 +7,7 @@ import {
     getReportRowPolicy,
     getReportRowPolicyCategories,
     getReportRowReport,
+    getSelectedReportTransactionCount,
     getVisibleReportRowViolations,
     isBillableEnabledOnPolicy,
     isEveryReportTransactionSelected,
@@ -251,6 +252,33 @@ describe('MoneyRequestReportUtils', () => {
             // When a selection is left holding its ID
             // Then it does not read covered: `every` over an empty list is vacuously true, which would offer the actions on nothing
             expect(isEveryReportTransactionSelected([rejected], ['3'])).toBe(false);
+        });
+    });
+
+    describe('getSelectedReportTransactionCount', () => {
+        const first = createMock<Transaction>({transactionID: '1'});
+        const second = createMock<Transaction>({transactionID: '2'});
+        const third = createMock<Transaction>({transactionID: '3'});
+
+        test('counts the report expenses that are selected', () => {
+            // Given a report of three expenses
+            // When two of them are selected
+            // Then the count is two, which is what blocks Submit on a Submit workspace
+            expect(getSelectedReportTransactionCount([first, second, third], ['3', '1'])).toBe(2);
+        });
+
+        test('leaves out selected IDs that are not on the report', () => {
+            // Given a report of two expenses
+            // When the selection also holds an expense from somewhere else
+            // Then only the report's own expense counts, so Submit isn't blocked by an expense the report doesn't hold
+            expect(getSelectedReportTransactionCount([first, second], ['1', 'elsewhere'])).toBe(1);
+        });
+
+        test('counts nothing when nothing is selected', () => {
+            // Given a report of two expenses
+            // When nothing is selected
+            // Then the count is zero, so an empty selection never blocks Submit
+            expect(getSelectedReportTransactionCount([first, second], [])).toBe(0);
         });
     });
 
