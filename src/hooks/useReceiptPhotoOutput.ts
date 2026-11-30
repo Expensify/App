@@ -8,6 +8,7 @@
  * (VisionCamera #4156).
  */
 import getCameraAspectRatio from '@libs/cameraCapture/getCameraAspectRatio';
+import isTabletSizedWindow from '@libs/isTablet/isTabletSizedWindow';
 
 import CONST from '@src/CONST';
 
@@ -15,6 +16,8 @@ import type {QualityPrioritization, Size} from 'react-native-vision-camera';
 
 import {useState} from 'react';
 import {usePhotoOutput} from 'react-native-vision-camera';
+
+import useWindowDimensions from './useWindowDimensions';
 
 const PHOTO_TARGET_RESOLUTION = {width: CONST.RECEIPT_CAMERA.PHOTO_WIDTH, height: CONST.RECEIPT_CAMERA.PHOTO_HEIGHT};
 
@@ -24,6 +27,10 @@ const PHOTO_TARGET_RESOLUTION = {width: CONST.RECEIPT_CAMERA.PHOTO_WIDTH, height
 const FULL_SENSOR_PHOTO_TARGET_RESOLUTION = {width: 4032, height: 3024};
 
 function useReceiptPhotoOutput(qualityPrioritization: QualityPrioritization, isInLandscapeMode: boolean, shouldUseFullSensorResolution = false) {
+    const {windowWidth, windowHeight} = useWindowDimensions();
+    // On a tablet-sized window a photo-shaped viewfinder doesn't match the photo: on the iPhone Duo's inner display, which
+    // isn't aligned with the camera, the preview isn't shaped like the photo. So the preview fits the whole frame instead.
+    const shouldShowWholeFrame = isTabletSizedWindow(windowWidth, windowHeight);
     const targetResolution = shouldUseFullSensorResolution ? FULL_SENSOR_PHOTO_TARGET_RESOLUTION : PHOTO_TARGET_RESOLUTION;
     // v5's default 'native' container is HEIC on iOS.
     const photoOutput = usePhotoOutput({targetResolution, containerFormat: 'jpeg', qualityPrioritization});
@@ -38,7 +45,12 @@ function useReceiptPhotoOutput(qualityPrioritization: QualityPrioritization, isI
         setPhotoResolution((previous) => (previous?.width === resolution.width && previous?.height === resolution.height ? previous : {width: resolution.width, height: resolution.height}));
     };
 
-    return {photoOutput, cameraAspectRatio: getCameraAspectRatio(photoResolution ?? targetResolution, isInLandscapeMode), updatePhotoResolution};
+    return {
+        photoOutput,
+        cameraAspectRatio: shouldShowWholeFrame ? undefined : getCameraAspectRatio(photoResolution ?? targetResolution, isInLandscapeMode),
+        shouldShowWholeFrame,
+        updatePhotoResolution,
+    };
 }
 
 export default useReceiptPhotoOutput;

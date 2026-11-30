@@ -1,14 +1,21 @@
 import {act, renderHook} from '@testing-library/react-native';
 
 import useReceiptPhotoOutput from '@hooks/useReceiptPhotoOutput';
+import useWindowDimensions from '@hooks/useWindowDimensions';
 
 import type {CameraPhotoOutput, Size} from 'react-native-vision-camera';
 
 import {usePhotoOutput} from 'react-native-vision-camera';
 
+jest.mock('@hooks/useWindowDimensions', () => jest.fn(() => ({windowWidth: 402, windowHeight: 874})));
+
 function mockOutput(currentResolution: Size | undefined) {
     // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
     jest.mocked(usePhotoOutput).mockReturnValue({currentResolution} as CameraPhotoOutput);
+}
+
+function mockWindow(windowWidth: number, windowHeight: number) {
+    jest.mocked(useWindowDimensions).mockReturnValue({windowWidth, windowHeight});
 }
 
 describe('useReceiptPhotoOutput', () => {
@@ -55,5 +62,46 @@ describe('useReceiptPhotoOutput', () => {
 
         // Then the viewfinder keeps the requested size instead of a broken ratio
         expect(result.current.cameraAspectRatio).toBeCloseTo(3 / 4);
+    });
+
+    describe('viewfinder shape', () => {
+        afterEach(() => {
+            mockWindow(402, 874);
+        });
+
+        it.each([
+            ['an unfolded iPhone Duo in landscape', 951, 669],
+            ['an unfolded iPhone Duo in portrait', 669, 951],
+            ['an iPad in portrait', 820, 1180],
+            ['an iPad in landscape', 1180, 820],
+        ])('shows the whole frame in the whole camera area on %s', (_device, windowWidth, windowHeight) => {
+            // Given a tablet-sized window, whose photo shape can't be told from the window: the iPhone Duo's inner display
+            // isn't aligned with the camera, so its photos are wide in portrait too
+            mockWindow(windowWidth, windowHeight);
+            mockOutput(undefined);
+
+            // When the receipt camera is shown
+            const {result} = renderHook(() => useReceiptPhotoOutput('quality', false));
+
+            // Then the viewfinder has no fixed shape, so it takes the whole area, and the preview shows the whole frame in it
+            expect(result.current.cameraAspectRatio).toBeUndefined();
+            expect(result.current.shouldShowWholeFrame).toBe(true);
+        });
+
+        it.each([
+            ['a phone held upright', 402, 874, false, 3 / 4],
+            ['a phone held sideways', 874, 402, true, 4 / 3],
+        ])('keeps the photo-shaped viewfinder on %s', (_device, windowWidth, windowHeight, isInLandscapeMode, aspectRatio) => {
+            // Given a phone, whose camera is aligned with its display, so the photo's shape follows the orientation
+            mockWindow(windowWidth, windowHeight);
+            mockOutput(undefined);
+
+            // When the receipt camera is shown
+            const {result} = renderHook(() => useReceiptPhotoOutput('quality', isInLandscapeMode));
+
+            // Then the viewfinder is shaped like the photo, as before
+            expect(result.current.cameraAspectRatio).toBeCloseTo(aspectRatio);
+            expect(result.current.shouldShowWholeFrame).toBe(false);
+        });
     });
 });

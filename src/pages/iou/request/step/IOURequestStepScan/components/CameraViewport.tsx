@@ -51,6 +51,9 @@ type CameraViewportProps = {
     /** Whether the device is currently in landscape orientation */
     isInLandscapeMode: boolean;
 
+    /** Whether the preview fits the whole camera frame inside the viewfinder instead of filling it, from useReceiptPhotoOutput */
+    shouldShowWholeFrame?: boolean;
+
     /** Whether a portrait viewfinder should overflow the container to fill the screen (cropping the preview) */
     shouldFillPortraitViewport?: boolean;
 
@@ -116,6 +119,7 @@ function CameraViewport({
     outputs,
     cameraAspectRatio,
     isInLandscapeMode,
+    shouldShowWholeFrame = false,
     shouldFillPortraitViewport = true,
     tapGesture,
     cameraFocusIndicatorAnimatedStyle,
@@ -201,6 +205,7 @@ function CameraViewport({
                         // rotated. Following the UI also matches v4, whose snapshots took the preview's orientation.
                         orientationSource="interface"
                         implementationMode="compatible"
+                        resizeMode={shouldShowWholeFrame ? 'contain' : 'cover'}
                     />
                     {!shouldHidePreview && overlay}
                     <Animated.View style={[styles.cameraFocusIndicator, cameraFocusIndicatorAnimatedStyle]} />

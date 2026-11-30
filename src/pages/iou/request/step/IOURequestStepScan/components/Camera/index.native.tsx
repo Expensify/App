@@ -156,7 +156,11 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
     };
 
     // VisionCamera restarts the session, blanking the preview, whenever an output or the photo size changes.
-    const {photoOutput, cameraAspectRatio, updatePhotoResolution} = useReceiptPhotoOutput(cameraPlatformConfig.scanQualityPrioritization, isInLandscapeMode, canUseReceiptEnhancement);
+    const {photoOutput, cameraAspectRatio, shouldShowWholeFrame, updatePhotoResolution} = useReceiptPhotoOutput(
+        cameraPlatformConfig.scanQualityPrioritization,
+        isInLandscapeMode,
+        canUseReceiptEnhancement,
+    );
 
     // Blink animation for shutter feedback
     const blinkOpacity = useSharedValue(0);
@@ -358,6 +362,7 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
                                 outputs={outputs}
                                 cameraAspectRatio={cameraAspectRatio}
                                 isInLandscapeMode={isInLandscapeMode}
+                                shouldShowWholeFrame={shouldShowWholeFrame}
                                 tapGesture={tapGesture}
                                 cameraFocusIndicatorAnimatedStyle={cameraFocusIndicatorAnimatedStyle}
                                 blinkStyle={blinkStyle}
