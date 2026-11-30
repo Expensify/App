@@ -85,7 +85,7 @@ import {clearAllRelatedReportActionErrors} from '@userActions/ClearReportActionE
 import {cleanUpMoneyRequest} from '@userActions/IOU/DeleteMoneyRequest';
 import {clearReceiptUploadError, replaceReceipt} from '@userActions/IOU/Receipt';
 import {addAttachmentWithComment, navigateToConciergeChatAndDeleteReport, setDeleteTransactionNavigateBackUrl} from '@userActions/Report';
-import {clearError, getLastModifiedExpense, revert} from '@userActions/Transaction';
+import {clearError, getLastFailedModifiedExpense, revert} from '@userActions/Transaction';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -579,7 +579,7 @@ function MoneyRequestReceiptView({
             return;
         }
         if (!isEmptyObject(transactionAndReportActionErrors)) {
-            revert(transaction, getLastModifiedExpense(report?.reportID));
+            revert(transaction, getLastFailedModifiedExpense(report?.reportID));
         }
         if (!isEmptyObject(errorsWithoutReportCreation)) {
             clearError(transaction.transactionID);

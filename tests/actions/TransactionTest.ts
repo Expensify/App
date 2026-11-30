@@ -35,12 +35,18 @@ import Onyx from 'react-native-onyx';
 import {createCashCard} from 'tests/utils/collections/card';
 import createRandomReportAction from 'tests/utils/collections/reportActions';
 
-import {changeTransactionsReport as changeTransactionsReportAction, clearError, undeleteTransactions as undeleteTransactionsAction} from '../../src/libs/actions/Transaction';
+import {
+    changeTransactionsReport as changeTransactionsReportAction,
+    clearError,
+    getLastFailedModifiedExpense,
+    undeleteTransactions as undeleteTransactionsAction,
+} from '../../src/libs/actions/Transaction';
 import {CAROUSEL_SOURCE, clearActiveTransactionIDs, setActiveTransactionIDs} from '../../src/libs/actions/TransactionThreadNavigation';
 import currencyList from '../unit/currencyList.json';
 import createPersonalDetails from '../utils/collections/personalDetails';
 import createRandomPolicy from '../utils/collections/policies';
 import {createRandomReport} from '../utils/collections/reports';
+import createMock from '../utils/createMock';
 import getOnyxValue from '../utils/getOnyxValue';
 import {formatPhoneNumber, getCurrencyDecimalsLocal, getCurrencySymbolLocal, getGlobalFetchMock, getOnyxData} from '../utils/TestHelper';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
@@ -224,6 +230,45 @@ describe('actions/Transaction', () => {
             expect(transaction?.errors).toBeFalsy();
             expect(transaction?.errorFields?.reject).toBeFalsy();
             expect(transaction?.errorFields?.route).toBeFalsy();
+        });
+    });
+
+    describe('getLastFailedModifiedExpense', () => {
+        const THREAD_REPORT_ID = 'threadWithAmountEdit';
+        const EDIT_ACTION_ID = '1';
+        const EDIT_ERROR_TIMESTAMP = '1770000000000000';
+        const buildAmountEdit = (errors?: Record<string, string>) =>
+            createMock<ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.MODIFIED_EXPENSE>>({
+                reportActionID: EDIT_ACTION_ID,
+                actionName: CONST.REPORT.ACTIONS.TYPE.MODIFIED_EXPENSE,
+                message: {oldAmount: 1000, oldCurrency: CONST.CURRENCY.USD, amount: 1500, currency: CONST.CURRENCY.USD},
+                ...(errors && {errors}),
+            });
+
+        it('returns nothing when the latest edit was saved', async () => {
+            // Given the expense's latest edit, from $10 to $15, was accepted by the server
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${THREAD_REPORT_ID}`, {[EDIT_ACTION_ID]: buildAmountEdit()});
+            await waitForBatchedUpdates();
+
+            // When an unrelated error on the expense is dismissed and the edit to revert is looked up
+            const lastFailedEdit = getLastFailedModifiedExpense(THREAD_REPORT_ID);
+
+            // Then nothing is returned, because reverting a saved edit would show $10 while the server has $15
+            expect(lastFailedEdit).toBeUndefined();
+        });
+
+        it('returns the latest edit when it failed', async () => {
+            // Given the expense's latest edit failed, so its action carries the edit error
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${THREAD_REPORT_ID}`, {
+                [EDIT_ACTION_ID]: buildAmountEdit({[EDIT_ERROR_TIMESTAMP]: 'Unexpected error editing this expense.'}),
+            });
+            await waitForBatchedUpdates();
+
+            // When the edit error is dismissed and the edit to revert is looked up
+            const lastFailedEdit = getLastFailedModifiedExpense(THREAD_REPORT_ID);
+
+            // Then the failed edit is returned, so its amount can be reverted to the one the server still has
+            expect(lastFailedEdit).toEqual(expect.objectContaining({oldAmount: 1000, oldCurrency: CONST.CURRENCY.USD}));
         });
     });
 

@@ -92,6 +92,7 @@ import type {Unit} from '@src/types/onyx/Policy';
 import type {OnyxData} from '@src/types/onyx/Request';
 import type {SearchDataTypes} from '@src/types/onyx/SearchResults';
 import type {Waypoint, WaypointCollection} from '@src/types/onyx/Transaction';
+import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import type TransactionState from '@src/types/utils/TransactionStateType';
 
 import type {NullishDeep, OnyxCollection, OnyxEntry, OnyxKey, OnyxUpdate} from 'react-native-onyx';
@@ -781,10 +782,18 @@ function clearErrorWithOriginalTransactionError(transactionID: string, originalT
     clearError(originalTransactionID);
 }
 
-function getLastModifiedExpense(reportID?: string): OriginalMessageModifiedExpense | undefined {
+/**
+ * The latest edit of the expense, but only when that edit failed. Dismissing any error on the expense reverts this edit,
+ * and reverting one the server accepted would show the old amount while the server keeps the new one.
+ */
+function getLastFailedModifiedExpense(reportID?: string): OriginalMessageModifiedExpense | undefined {
     const modifiedExpenseActions = Object.values(getAllReportActions(reportID)).filter(isModifiedExpenseAction);
     modifiedExpenseActions.sort((a, b) => Number(a.reportActionID) - Number(b.reportActionID));
-    return getOriginalMessage(modifiedExpenseActions.at(-1));
+    const lastModifiedExpenseAction = modifiedExpenseActions.at(-1);
+    if (isEmptyObject(lastModifiedExpenseAction?.errors)) {
+        return undefined;
+    }
+    return getOriginalMessage(lastModifiedExpenseAction);
 }
 
 function revert(transaction?: OnyxEntry<Transaction>, originalMessage?: OriginalMessageModifiedExpense | undefined) {
@@ -2440,7 +2449,7 @@ export {
     openDraftDistanceExpense,
     sanitizeWaypointsForAPI,
     stringifyWaypointsForAPI,
-    getLastModifiedExpense,
+    getLastFailedModifiedExpense,
     revert,
     changeTransactionsReport,
     getChangeTransactionsReportOnyxData,
