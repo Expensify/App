@@ -24,9 +24,15 @@ type PrevNextButtonsProps = {
 
     /** Moves a user to the previous item */
     onPrevious: (event?: GestureResponderEvent | KeyboardEvent) => void;
+
+    /** Screen reader label for the previous button, naming the item it moves to */
+    previousAccessibilityLabel?: string;
+
+    /** Screen reader label for the next button, naming the item it moves to */
+    nextAccessibilityLabel?: string;
 };
 
-function PrevNextButtons({isPrevButtonDisabled, isNextButtonDisabled, onNext, onPrevious}: PrevNextButtonsProps) {
+function PrevNextButtons({isPrevButtonDisabled, isNextButtonDisabled, onNext, onPrevious, previousAccessibilityLabel, nextAccessibilityLabel}: PrevNextButtonsProps) {
     const icons = useMemoizedLazyExpensifyIcons(['ArrowRight', 'BackArrow']);
     const styles = useThemeStyles();
     const theme = useTheme();
@@ -37,7 +43,7 @@ function PrevNextButtons({isPrevButtonDisabled, isNextButtonDisabled, onNext, on
             <PressableWithFeedback
                 accessible
                 accessibilityRole={CONST.ROLE.BUTTON}
-                accessibilityLabel={translate('common.previous')}
+                accessibilityLabel={previousAccessibilityLabel ?? translate('common.previous')}
                 disabled={isPrevButtonDisabled}
                 style={[styles.h7, styles.mr1, styles.alignItemsCenter, styles.justifyContentCenter]}
                 onPress={onPrevious}
@@ -55,7 +61,7 @@ function PrevNextButtons({isPrevButtonDisabled, isNextButtonDisabled, onNext, on
             <PressableWithFeedback
                 accessible
                 accessibilityRole={CONST.ROLE.BUTTON}
-                accessibilityLabel={translate('common.next')}
+                accessibilityLabel={nextAccessibilityLabel ?? translate('common.next')}
                 disabled={isNextButtonDisabled}
                 style={[styles.h7, styles.alignItemsCenter, styles.justifyContentCenter]}
                 onPress={onNext}

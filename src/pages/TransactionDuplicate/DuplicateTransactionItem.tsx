@@ -28,6 +28,8 @@ import {fullPolicySnapshotLastModifiedSelector} from '@selectors/Policy';
 import React from 'react';
 import {View} from 'react-native';
 
+import getDuplicateRowSelectionAccessibilityProps from './getDuplicateRowSelectionAccessibilityProps';
+
 type DuplicateTransactionItemProps = {
     transaction: OnyxEntry<Transaction>;
     isLastItem: boolean;
@@ -107,6 +109,7 @@ function DuplicateTransactionItem({transaction, isLastItem, isSelected, shouldSh
                 accessibilityLabel={transaction.comment?.comment ?? ''}
                 role={CONST.ROLE.BUTTON}
                 isNested
+                {...getDuplicateRowSelectionAccessibilityProps(shouldShowSelection, isSelected, translate('common.select'), () => onSelectTransaction(transaction.transactionID))}
                 hoverStyle={styles.hoveredComponentBG}
                 style={[!isLastItem && styles.borderBottom, styles.pt4, styles.pb4, styles.pl4, shouldShowSelection ? styles.pr0 : styles.pr4]}
             >
