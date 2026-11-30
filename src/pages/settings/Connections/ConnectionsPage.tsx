@@ -3,6 +3,7 @@
  */
 import HeaderCentralPane from '@components/Header/composed/HeaderCentralPane';
 import MenuItem from '@components/MenuItem';
+import MenuItemSectionRoot from '@components/MenuItem/presets/MenuItemSectionRoot';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
@@ -100,7 +101,7 @@ function ConnectionsPage() {
                                         />
                                     ))
                                 ) : (
-                                    <MenuItem.Root shouldBeAccessible={false}>
+                                    <MenuItemSectionRoot shouldBeAccessible={false}>
                                         <MenuItem.Row>
                                             <MenuItem.Leading>
                                                 <GmailAvatar />
@@ -110,7 +111,7 @@ function ConnectionsPage() {
                                                 <MenuItem.Description>{translate('connectionsPage.gmail.description')}</MenuItem.Description>
                                             </MenuItem.Content>
                                         </MenuItem.Row>
-                                    </MenuItem.Root>
+                                    </MenuItemSectionRoot>
                                 )}
                             </Section>
                         </View>

@@ -1,6 +1,7 @@
 import Badge from '@components/Badge';
 import FormHelpMessage from '@components/FormHelpMessage';
 import MenuItem from '@components/MenuItem';
+import MenuItemSectionRoot from '@components/MenuItem/presets/MenuItemSectionRoot';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import Text from '@components/Text';
 import ThreeDotsMenu from '@components/ThreeDotsMenu';
@@ -49,7 +50,7 @@ function GmailConnectionRow({connection, onRemove}: GmailConnectionRowProps) {
             onClose={() => clearOAuthConnectionErrors(connection.connectionID)}
         >
             {/* The row has no press action, so it stays out of the accessibility tree and the menu button stays reachable */}
-            <MenuItem.Root shouldBeAccessible={false}>
+            <MenuItemSectionRoot shouldBeAccessible={false}>
                 <MenuItem.Row>
                     <MenuItem.Leading>
                         <GmailAvatar />
@@ -86,7 +87,7 @@ function GmailConnectionRow({connection, onRemove}: GmailConnectionRowProps) {
                         />
                     </MenuItem.Trailing>
                 </MenuItem.Row>
-            </MenuItem.Root>
+            </MenuItemSectionRoot>
             {!!connection.error && (
                 <FormHelpMessage
                     isError
