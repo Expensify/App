@@ -19260,7 +19260,7 @@ var require_package = __commonJS({
   "node_modules/gaxios/package.json"(exports, module) {
     module.exports = {
       name: "gaxios",
-      version: "7.1.3",
+      version: "7.1.4",
       description: "A simple common HTTP client specifically for Google APIs and services.",
       main: "build/cjs/src/index.js",
       types: "build/cjs/src/index.d.ts",
@@ -19319,18 +19319,18 @@ var require_package = __commonJS({
         "@types/mocha": "^10.0.10",
         "@types/multiparty": "4.2.1",
         "@types/mv": "^2.1.0",
-        "@types/ncp": "^2.0.1",
-        "@types/node": "^22.0.0",
-        "@types/sinon": "^17.0.0",
-        "@types/tmp": "0.2.6",
+        "@types/ncp": "^2.0.8",
+        "@types/node": "^22.13.1",
+        "@types/sinon": "^17.0.3",
+        "@types/tmp": "^0.2.6",
         assert: "^2.0.0",
         browserify: "^17.0.0",
-        c8: "^10.0.0",
+        c8: "^10.1.3",
         cors: "^2.8.5",
         express: "^5.0.0",
-        gts: "^6.0.0",
+        gts: "^6.0.2",
         "is-docker": "^3.0.0",
-        jsdoc: "^4.0.0",
+        jsdoc: "^4.0.4",
         "jsdoc-fresh": "^5.0.0",
         "jsdoc-region-tag": "^4.0.0",
         karma: "^6.0.0",
@@ -19346,23 +19346,22 @@ var require_package = __commonJS({
         multiparty: "^4.2.1",
         mv: "^2.1.1",
         ncp: "^2.0.0",
-        nock: "^14.0.0-beta.13",
-        "null-loader": "^4.0.0",
+        nock: "^14.0.5",
+        "null-loader": "^4.0.1",
         "pack-n-play": "^4.0.0",
         puppeteer: "^24.0.0",
         sinon: "^21.0.0",
         "stream-browserify": "^3.0.0",
         tmp: "0.2.5",
         "ts-loader": "^9.5.2",
-        typescript: "^5.8.3",
-        webpack: "^5.35.0",
+        typescript: "5.8.3",
+        webpack: "^5.97.1",
         "webpack-cli": "^6.0.1"
       },
       dependencies: {
         extend: "^3.0.2",
         "https-proxy-agent": "^7.0.1",
-        "node-fetch": "^3.3.2",
-        rimraf: "^5.0.1"
+        "node-fetch": "^3.3.2"
       },
       homepage: "https://github.com/googleapis/google-cloud-node-core/tree/main/packages/gaxios"
     };
@@ -20204,11 +20203,12 @@ var require_browser = __commonJS({
 var require_has_flag = __commonJS({
   "node_modules/has-flag/index.js"(exports, module) {
     "use strict";
-    module.exports = (flag, argv = process.argv) => {
+    module.exports = (flag, argv) => {
+      argv = argv || process.argv;
       const prefix = flag.startsWith("-") ? "" : flag.length === 1 ? "-" : "--";
-      const position = argv.indexOf(prefix + flag);
-      const terminatorPosition = argv.indexOf("--");
-      return position !== -1 && (terminatorPosition === -1 || position < terminatorPosition);
+      const pos = argv.indexOf(prefix + flag);
+      const terminatorPos = argv.indexOf("--");
+      return pos !== -1 && (terminatorPos === -1 ? true : pos < terminatorPos);
     };
   }
 });
@@ -20218,23 +20218,16 @@ var require_supports_color = __commonJS({
   "node_modules/supports-color/index.js"(exports, module) {
     "use strict";
     var os5 = __require("os");
-    var tty = __require("tty");
     var hasFlag = require_has_flag();
-    var { env } = process;
+    var env = process.env;
     var forceColor;
-    if (hasFlag("no-color") || hasFlag("no-colors") || hasFlag("color=false") || hasFlag("color=never")) {
-      forceColor = 0;
+    if (hasFlag("no-color") || hasFlag("no-colors") || hasFlag("color=false")) {
+      forceColor = false;
     } else if (hasFlag("color") || hasFlag("colors") || hasFlag("color=true") || hasFlag("color=always")) {
-      forceColor = 1;
+      forceColor = true;
     }
     if ("FORCE_COLOR" in env) {
-      if (env.FORCE_COLOR === "true") {
-        forceColor = 1;
-      } else if (env.FORCE_COLOR === "false") {
-        forceColor = 0;
-      } else {
-        forceColor = env.FORCE_COLOR.length === 0 ? 1 : Math.min(parseInt(env.FORCE_COLOR, 10), 3);
-      }
+      forceColor = env.FORCE_COLOR.length === 0 || parseInt(env.FORCE_COLOR, 10) !== 0;
     }
     function translateLevel(level) {
       if (level === 0) {
@@ -20247,8 +20240,8 @@ var require_supports_color = __commonJS({
         has16m: level >= 3
       };
     }
-    function supportsColor(haveStream, streamIsTTY) {
-      if (forceColor === 0) {
+    function supportsColor(stream) {
+      if (forceColor === false) {
         return 0;
       }
       if (hasFlag("color=16m") || hasFlag("color=full") || hasFlag("color=truecolor")) {
@@ -20257,22 +20250,19 @@ var require_supports_color = __commonJS({
       if (hasFlag("color=256")) {
         return 2;
       }
-      if (haveStream && !streamIsTTY && forceColor === void 0) {
+      if (stream && !stream.isTTY && forceColor !== true) {
         return 0;
       }
-      const min = forceColor || 0;
-      if (env.TERM === "dumb") {
-        return min;
-      }
+      const min = forceColor ? 1 : 0;
       if (process.platform === "win32") {
         const osRelease = os5.release().split(".");
-        if (Number(osRelease[0]) >= 10 && Number(osRelease[2]) >= 10586) {
+        if (Number(process.versions.node.split(".")[0]) >= 8 && Number(osRelease[0]) >= 10 && Number(osRelease[2]) >= 10586) {
           return Number(osRelease[2]) >= 14931 ? 3 : 2;
         }
         return 1;
       }
       if ("CI" in env) {
-        if (["TRAVIS", "CIRCLECI", "APPVEYOR", "GITLAB_CI", "GITHUB_ACTIONS", "BUILDKITE"].some((sign) => sign in env) || env.CI_NAME === "codeship") {
+        if (["TRAVIS", "CIRCLECI", "APPVEYOR", "GITLAB_CI"].some((sign) => sign in env) || env.CI_NAME === "codeship") {
           return 1;
         }
         return min;
@@ -20301,16 +20291,19 @@ var require_supports_color = __commonJS({
       if ("COLORTERM" in env) {
         return 1;
       }
+      if (env.TERM === "dumb") {
+        return min;
+      }
       return min;
     }
     function getSupportLevel(stream) {
-      const level = supportsColor(stream, stream && stream.isTTY);
+      const level = supportsColor(stream);
       return translateLevel(level);
     }
     module.exports = {
       supportsColor: getSupportLevel,
-      stdout: translateLevel(supportsColor(true, tty.isatty(1))),
-      stderr: translateLevel(supportsColor(true, tty.isatty(2)))
+      stdout: getSupportLevel(process.stdout),
+      stderr: getSupportLevel(process.stderr)
     };
   }
 });
@@ -20500,9 +20493,9 @@ var require_src = __commonJS({
   }
 });
 
-// node_modules/agent-base/dist/helpers.js
+// node_modules/gaxios/node_modules/agent-base/dist/helpers.js
 var require_helpers = __commonJS({
-  "node_modules/agent-base/dist/helpers.js"(exports) {
+  "node_modules/gaxios/node_modules/agent-base/dist/helpers.js"(exports) {
     "use strict";
     var __createBinding = exports && exports.__createBinding || (Object.create ? (function(o, m2, k, k2) {
       if (k2 === void 0) k2 = k;
@@ -20570,9 +20563,9 @@ var require_helpers = __commonJS({
   }
 });
 
-// node_modules/agent-base/dist/index.js
+// node_modules/gaxios/node_modules/agent-base/dist/index.js
 var require_dist = __commonJS({
-  "node_modules/agent-base/dist/index.js"(exports) {
+  "node_modules/gaxios/node_modules/agent-base/dist/index.js"(exports) {
     "use strict";
     var __createBinding = exports && exports.__createBinding || (Object.create ? (function(o, m2, k, k2) {
       if (k2 === void 0) k2 = k;
@@ -20726,9 +20719,9 @@ var require_dist = __commonJS({
   }
 });
 
-// node_modules/https-proxy-agent/dist/parse-proxy-response.js
+// node_modules/gaxios/node_modules/https-proxy-agent/dist/parse-proxy-response.js
 var require_parse_proxy_response = __commonJS({
-  "node_modules/https-proxy-agent/dist/parse-proxy-response.js"(exports) {
+  "node_modules/gaxios/node_modules/https-proxy-agent/dist/parse-proxy-response.js"(exports) {
     "use strict";
     var __importDefault = exports && exports.__importDefault || function(mod) {
       return mod && mod.__esModule ? mod : { "default": mod };
@@ -20822,9 +20815,9 @@ var require_parse_proxy_response = __commonJS({
   }
 });
 
-// node_modules/https-proxy-agent/dist/index.js
+// node_modules/gaxios/node_modules/https-proxy-agent/dist/index.js
 var require_dist2 = __commonJS({
-  "node_modules/https-proxy-agent/dist/index.js"(exports) {
+  "node_modules/gaxios/node_modules/https-proxy-agent/dist/index.js"(exports) {
     "use strict";
     var __createBinding = exports && exports.__createBinding || (Object.create ? (function(o, m2, k, k2) {
       if (k2 === void 0) k2 = k;
@@ -25682,10 +25675,10 @@ var init_esm_min = __esm({
   }
 });
 
-// node_modules/node-fetch/src/errors/base.js
+// node_modules/gaxios/node_modules/node-fetch/src/errors/base.js
 var FetchBaseError;
 var init_base = __esm({
-  "node_modules/node-fetch/src/errors/base.js"() {
+  "node_modules/gaxios/node_modules/node-fetch/src/errors/base.js"() {
     FetchBaseError = class extends Error {
       constructor(message, type) {
         super(message);
@@ -25702,10 +25695,10 @@ var init_base = __esm({
   }
 });
 
-// node_modules/node-fetch/src/errors/fetch-error.js
+// node_modules/gaxios/node_modules/node-fetch/src/errors/fetch-error.js
 var FetchError;
 var init_fetch_error = __esm({
-  "node_modules/node-fetch/src/errors/fetch-error.js"() {
+  "node_modules/gaxios/node_modules/node-fetch/src/errors/fetch-error.js"() {
     init_base();
     FetchError = class extends FetchBaseError {
       /**
@@ -25724,10 +25717,10 @@ var init_fetch_error = __esm({
   }
 });
 
-// node_modules/node-fetch/src/utils/is.js
+// node_modules/gaxios/node_modules/node-fetch/src/utils/is.js
 var NAME, isURLSearchParameters, isBlob, isAbortSignal, isDomainOrSubdomain, isSameProtocol;
 var init_is = __esm({
-  "node_modules/node-fetch/src/utils/is.js"() {
+  "node_modules/gaxios/node_modules/node-fetch/src/utils/is.js"() {
     NAME = Symbol.toStringTag;
     isURLSearchParameters = (object) => {
       return typeof object === "object" && typeof object.append === "function" && typeof object.delete === "function" && typeof object.get === "function" && typeof object.getAll === "function" && typeof object.has === "function" && typeof object.set === "function" && typeof object.sort === "function" && object[NAME] === "URLSearchParams";
@@ -25830,7 +25823,7 @@ var init_from = __esm({
   }
 });
 
-// node_modules/node-fetch/src/utils/multipart-parser.js
+// node_modules/gaxios/node_modules/node-fetch/src/utils/multipart-parser.js
 var multipart_parser_exports = {};
 __export(multipart_parser_exports, {
   toFormData: () => toFormData
@@ -25924,7 +25917,7 @@ async function toFormData(Body2, ct) {
 }
 var s, S, f2, F, LF, CR, SPACE, HYPHEN, COLON, A, Z, lower, noop, MultipartParser;
 var init_multipart_parser = __esm({
-  "node_modules/node-fetch/src/utils/multipart-parser.js"() {
+  "node_modules/gaxios/node_modules/node-fetch/src/utils/multipart-parser.js"() {
     init_from();
     init_esm_min();
     s = 0;
@@ -26192,7 +26185,7 @@ var init_multipart_parser = __esm({
   }
 });
 
-// node_modules/node-fetch/src/body.js
+// node_modules/gaxios/node_modules/node-fetch/src/body.js
 import Stream, { PassThrough } from "node:stream";
 import { types, deprecate, promisify } from "node:util";
 import { Buffer as Buffer2 } from "node:buffer";
@@ -26242,7 +26235,7 @@ async function consumeBody(data) {
 }
 var pipeline, INTERNALS, Body, clone, getNonSpecFormDataBoundary, extractContentType, getTotalBytes, writeToStream;
 var init_body = __esm({
-  "node_modules/node-fetch/src/body.js"() {
+  "node_modules/gaxios/node_modules/node-fetch/src/body.js"() {
     init_fetch_blob();
     init_esm_min();
     init_fetch_error();
@@ -26450,7 +26443,7 @@ var init_body = __esm({
   }
 });
 
-// node_modules/node-fetch/src/headers.js
+// node_modules/gaxios/node_modules/node-fetch/src/headers.js
 import { types as types2 } from "node:util";
 import http from "node:http";
 function fromRawHeaders(headers = []) {
@@ -26473,7 +26466,7 @@ function fromRawHeaders(headers = []) {
 }
 var validateHeaderName, validateHeaderValue, Headers3;
 var init_headers = __esm({
-  "node_modules/node-fetch/src/headers.js"() {
+  "node_modules/gaxios/node_modules/node-fetch/src/headers.js"() {
     validateHeaderName = typeof http.validateHeaderName === "function" ? http.validateHeaderName : (name) => {
       if (!/^[\^`\-\w!#$%&'*+.|~]+$/.test(name)) {
         const error = new TypeError(`Header name must be a valid HTTP token [${name}]`);
@@ -26641,10 +26634,10 @@ var init_headers = __esm({
   }
 });
 
-// node_modules/node-fetch/src/utils/is-redirect.js
+// node_modules/gaxios/node_modules/node-fetch/src/utils/is-redirect.js
 var redirectStatus, isRedirect;
 var init_is_redirect = __esm({
-  "node_modules/node-fetch/src/utils/is-redirect.js"() {
+  "node_modules/gaxios/node_modules/node-fetch/src/utils/is-redirect.js"() {
     redirectStatus = /* @__PURE__ */ new Set([301, 302, 303, 307, 308]);
     isRedirect = (code) => {
       return redirectStatus.has(code);
@@ -26652,10 +26645,10 @@ var init_is_redirect = __esm({
   }
 });
 
-// node_modules/node-fetch/src/response.js
+// node_modules/gaxios/node_modules/node-fetch/src/response.js
 var INTERNALS2, Response;
 var init_response = __esm({
-  "node_modules/node-fetch/src/response.js"() {
+  "node_modules/gaxios/node_modules/node-fetch/src/response.js"() {
     init_headers();
     init_body();
     init_is_redirect();
@@ -26778,10 +26771,10 @@ var init_response = __esm({
   }
 });
 
-// node_modules/node-fetch/src/utils/get-search.js
+// node_modules/gaxios/node_modules/node-fetch/src/utils/get-search.js
 var getSearch;
 var init_get_search = __esm({
-  "node_modules/node-fetch/src/utils/get-search.js"() {
+  "node_modules/gaxios/node_modules/node-fetch/src/utils/get-search.js"() {
     getSearch = (parsedURL) => {
       if (parsedURL.search) {
         return parsedURL.search;
@@ -26793,7 +26786,7 @@ var init_get_search = __esm({
   }
 });
 
-// node_modules/node-fetch/src/utils/referrer.js
+// node_modules/gaxios/node_modules/node-fetch/src/utils/referrer.js
 import { isIP } from "node:net";
 function stripURLForUseAsAReferrer(url, originOnly = false) {
   if (url == null) {
@@ -26922,7 +26915,7 @@ function parseReferrerPolicyFromHeader(headers) {
 }
 var ReferrerPolicy, DEFAULT_REFERRER_POLICY;
 var init_referrer = __esm({
-  "node_modules/node-fetch/src/utils/referrer.js"() {
+  "node_modules/gaxios/node_modules/node-fetch/src/utils/referrer.js"() {
     ReferrerPolicy = /* @__PURE__ */ new Set([
       "",
       "no-referrer",
@@ -26938,12 +26931,12 @@ var init_referrer = __esm({
   }
 });
 
-// node_modules/node-fetch/src/request.js
+// node_modules/gaxios/node_modules/node-fetch/src/request.js
 import { format as formatUrl } from "node:url";
 import { deprecate as deprecate2 } from "node:util";
 var INTERNALS3, isRequest, doBadDataWarn, Request, getNodeRequestOptions;
 var init_request = __esm({
-  "node_modules/node-fetch/src/request.js"() {
+  "node_modules/gaxios/node_modules/node-fetch/src/request.js"() {
     init_headers();
     init_body();
     init_is();
@@ -27143,10 +27136,10 @@ var init_request = __esm({
   }
 });
 
-// node_modules/node-fetch/src/errors/abort-error.js
+// node_modules/gaxios/node_modules/node-fetch/src/errors/abort-error.js
 var AbortError;
 var init_abort_error = __esm({
-  "node_modules/node-fetch/src/errors/abort-error.js"() {
+  "node_modules/gaxios/node_modules/node-fetch/src/errors/abort-error.js"() {
     init_base();
     AbortError = class extends FetchBaseError {
       constructor(message, type = "aborted") {
@@ -27156,7 +27149,7 @@ var init_abort_error = __esm({
   }
 });
 
-// node_modules/node-fetch/src/index.js
+// node_modules/gaxios/node_modules/node-fetch/src/index.js
 var src_exports = {};
 __export(src_exports, {
   AbortError: () => AbortError,
@@ -27442,7 +27435,7 @@ function fixResponseChunkedTransferBadEnding(request, errorCallback) {
 }
 var supportedSchemas;
 var init_src = __esm({
-  "node_modules/node-fetch/src/index.js"() {
+  "node_modules/gaxios/node_modules/node-fetch/src/index.js"() {
     init_dist();
     init_body();
     init_response();
@@ -30356,50 +30349,46 @@ var require_src4 = __commonJS({
       }
       try {
         if (cachedIsAvailableResponse === void 0) {
-          cachedIsAvailableResponse = (async () => {
-            try {
-              await metadataAccessor(
-                "instance",
-                void 0,
-                detectGCPAvailableRetries(),
-                // If the default HOST_ADDRESS has been overridden, we should not
-                // make an effort to try SECONDARY_HOST_ADDRESS (as we are likely in
-                // a non-GCP environment):
-                !(process.env.GCE_METADATA_IP || process.env.GCE_METADATA_HOST)
-              );
-              return true;
-            } catch (e2) {
-              const err = e2;
-              if (process.env.DEBUG_AUTH) {
-                console.info(err);
-              }
-              if (err.type === "request-timeout") {
-                return false;
-              }
-              if (err.response && err.response.status === 404) {
-                return false;
-              } else {
-                const codes = e2 instanceof Error && e2.name === "AggregateError" ? e2.errors.map((error) => error.code ? error.code.toString() : "UNKNOWN") : [err.code ? err.code.toString() : "UNKNOWN"];
-                const isExpected = codes.every((code) => [
-                  "EHOSTDOWN",
-                  "EHOSTUNREACH",
-                  "ENETUNREACH",
-                  "ENOENT",
-                  "ENOTFOUND",
-                  "ECONNREFUSED"
-                ].includes(code));
-                if (!isExpected) {
-                  const code = err.code ? err.code.toString() : "UNKNOWN";
-                  process.emitWarning(`received unexpected error = ${err.message} code = ${code}`, "MetadataLookupWarning");
-                }
-                return false;
-              }
-            }
-          })();
+          cachedIsAvailableResponse = metadataAccessor(
+            "instance",
+            void 0,
+            detectGCPAvailableRetries(),
+            // If the default HOST_ADDRESS has been overridden, we should not
+            // make an effort to try SECONDARY_HOST_ADDRESS (as we are likely in
+            // a non-GCP environment):
+            !(process.env.GCE_METADATA_IP || process.env.GCE_METADATA_HOST)
+          );
         }
-        return await cachedIsAvailableResponse;
+        await cachedIsAvailableResponse;
+        return true;
       } catch (e2) {
-        return false;
+        const err = e2;
+        if (process.env.DEBUG_AUTH) {
+          console.info(err);
+        }
+        if (err.type === "request-timeout") {
+          return false;
+        }
+        if (err.response && err.response.status === 404) {
+          return false;
+        } else {
+          if (!(err.response && err.response.status === 404) && // A warning is emitted if we see an unexpected err.code, or err.code
+          // is not populated:
+          (!err.code || ![
+            "EHOSTDOWN",
+            "EHOSTUNREACH",
+            "ENETUNREACH",
+            "ENOENT",
+            "ENOTFOUND",
+            "ECONNREFUSED"
+          ].includes(err.code.toString()))) {
+            let code = "UNKNOWN";
+            if (err.code)
+              code = err.code.toString();
+            process.emitWarning(`received unexpected error = ${err.message} code = ${code}`, "MetadataLookupWarning");
+          }
+          return false;
+        }
       }
     }
     function resetIsAvailableCache() {
@@ -30576,7 +30565,7 @@ var require_crypto = __commonJS({
         const dataArray = new TextEncoder().encode(data);
         const signatureArray = base64js.toByteArray(_BrowserCrypto.padBase64(signature));
         const cryptoKey = await window.crypto.subtle.importKey("jwk", pubkey, algo, true, ["verify"]);
-        const result = await window.crypto.subtle.verify(algo, cryptoKey, signatureArray, dataArray);
+        const result = await window.crypto.subtle.verify(algo, cryptoKey, Buffer.from(signatureArray), dataArray);
         return result;
       }
       async sign(privateKey, data) {
@@ -30690,7 +30679,12 @@ var require_crypto2 = __commonJS({
     };
     exports.NodeCrypto = NodeCrypto;
     function toArrayBuffer(buffer) {
-      return buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength);
+      const ab = new ArrayBuffer(buffer.length);
+      const view = new Uint8Array(ab);
+      for (let i2 = 0; i2 < buffer.length; ++i2) {
+        view[i2] = buffer[i2];
+      }
+      return ab;
     }
     function toBuffer(arrayBuffer) {
       return Buffer.from(arrayBuffer);
@@ -30755,7 +30749,6 @@ var require_safe_buffer = __commonJS({
     function SafeBuffer(arg, encodingOrOffset, length) {
       return Buffer4(arg, encodingOrOffset, length);
     }
-    SafeBuffer.prototype = Object.create(Buffer4.prototype);
     copyProps(Buffer4, SafeBuffer);
     SafeBuffer.from = function(arg, encodingOrOffset, length) {
       if (typeof arg === "number") {
@@ -31078,7 +31071,7 @@ var require_package2 = __commonJS({
   "node_modules/google-auth-library/package.json"(exports, module) {
     module.exports = {
       name: "google-auth-library",
-      version: "10.5.0",
+      version: "10.6.2",
       author: "Google Inc.",
       description: "Google APIs Authentication Client Library for Node.js",
       engines: {
@@ -31086,7 +31079,11 @@ var require_package2 = __commonJS({
       },
       main: "./build/src/index.js",
       types: "./build/src/index.d.ts",
-      repository: "googleapis/google-auth-library-nodejs.git",
+      repository: {
+        type: "git",
+        directory: "packages/google-auth-library-nodejs",
+        url: "https://github.com/googleapis/google-cloud-node-core.git"
+      },
       keywords: [
         "google",
         "api",
@@ -31097,10 +31094,9 @@ var require_package2 = __commonJS({
       dependencies: {
         "base64-js": "^1.3.0",
         "ecdsa-sig-formatter": "^1.0.11",
-        gaxios: "^7.0.0",
-        "gcp-metadata": "^8.0.0",
-        "google-logging-utils": "^1.0.0",
-        gtoken: "^8.0.0",
+        gaxios: "^7.1.4",
+        "gcp-metadata": "8.1.2",
+        "google-logging-utils": "1.1.3",
         jws: "^4.0.0"
       },
       devDependencies: {
@@ -31108,15 +31104,15 @@ var require_package2 = __commonJS({
         "@types/jws": "^3.1.0",
         "@types/mocha": "^10.0.10",
         "@types/mv": "^2.1.0",
-        "@types/ncp": "^2.0.1",
-        "@types/node": "^22.0.0",
-        "@types/sinon": "^17.0.0",
+        "@types/ncp": "^2.0.8",
+        "@types/node": "^24.0.0",
+        "@types/sinon": "^21.0.0",
         "assert-rejects": "^1.0.0",
-        c8: "^10.0.0",
-        codecov: "^3.0.2",
-        gts: "^6.0.0",
+        c8: "^10.1.3",
+        codecov: "^3.8.3",
+        gts: "^6.0.2",
         "is-docker": "^3.0.0",
-        jsdoc: "^4.0.0",
+        jsdoc: "^4.0.4",
         "jsdoc-fresh": "^5.0.0",
         "jsdoc-region-tag": "^4.0.0",
         karma: "^6.0.0",
@@ -31131,13 +31127,13 @@ var require_package2 = __commonJS({
         mv: "^2.1.1",
         ncp: "^2.0.0",
         nock: "^14.0.5",
-        "null-loader": "^4.0.0",
+        "null-loader": "^4.0.1",
         puppeteer: "^24.0.0",
         sinon: "^21.0.0",
-        "ts-loader": "^8.0.0",
-        typescript: "5.8.2",
-        webpack: "^5.21.2",
-        "webpack-cli": "^4.0.0"
+        "ts-loader": "^9.5.2",
+        typescript: "5.8.3",
+        webpack: "^5.97.1",
+        "webpack-cli": "^6.0.1"
       },
       files: [
         "build/src",
@@ -31162,7 +31158,8 @@ var require_package2 = __commonJS({
         "predocs-test": "npm run docs",
         prelint: "cd samples; npm link ../; npm install"
       },
-      license: "Apache-2.0"
+      license: "Apache-2.0",
+      homepage: "https://github.com/googleapis/google-cloud-node-core/tree/main/packages/google-auth-library-nodejs"
     };
   }
 });
@@ -32908,642 +32905,414 @@ var require_jws = __commonJS({
   }
 });
 
-// node_modules/gtoken/build/cjs/src/index.cjs
-var require_src5 = __commonJS({
-  "node_modules/gtoken/build/cjs/src/index.cjs"(exports) {
+// node_modules/google-auth-library/build/src/gtoken/jwsSign.js
+var require_jwsSign = __commonJS({
+  "node_modules/google-auth-library/build/src/gtoken/jwsSign.js"(exports) {
     "use strict";
-    Object.defineProperty(exports, "__esModule", {
-      value: true
-    });
-    exports.GoogleToken = void 0;
-    var fs4 = _interopRequireWildcard(__require("fs"));
-    var _gaxios = require_src2();
-    var jws = _interopRequireWildcard(require_jws());
-    var path = _interopRequireWildcard(__require("path"));
-    var _util = __require("util");
-    function _interopRequireWildcard(e2, t2) {
-      if ("function" == typeof WeakMap) var r2 = /* @__PURE__ */ new WeakMap(), n = /* @__PURE__ */ new WeakMap();
-      return (_interopRequireWildcard = function _interopRequireWildcard2(e3, t3) {
-        if (!t3 && e3 && e3.__esModule) return e3;
-        var o, i2, f3 = { __proto__: null, "default": e3 };
-        if (null === e3 || "object" != _typeof(e3) && "function" != typeof e3) return f3;
-        if (o = t3 ? n : r2) {
-          if (o.has(e3)) return o.get(e3);
-          o.set(e3, f3);
-        }
-        for (var _t3 in e3) "default" !== _t3 && {}.hasOwnProperty.call(e3, _t3) && ((i2 = (o = Object.defineProperty) && Object.getOwnPropertyDescriptor(e3, _t3)) && (i2.get || i2.set) ? o(f3, _t3, i2) : f3[_t3] = e3[_t3]);
-        return f3;
-      })(e2, t2);
-    }
-    function _typeof(o) {
-      "@babel/helpers - typeof";
-      return _typeof = "function" == typeof Symbol && "symbol" == typeof Symbol.iterator ? function(o2) {
-        return typeof o2;
-      } : function(o2) {
-        return o2 && "function" == typeof Symbol && o2.constructor === Symbol && o2 !== Symbol.prototype ? "symbol" : typeof o2;
-      }, _typeof(o);
-    }
-    function _classPrivateMethodInitSpec(e2, a) {
-      _checkPrivateRedeclaration(e2, a), a.add(e2);
-    }
-    function _classPrivateFieldInitSpec(e2, t2, a) {
-      _checkPrivateRedeclaration(e2, t2), t2.set(e2, a);
-    }
-    function _checkPrivateRedeclaration(e2, t2) {
-      if (t2.has(e2)) throw new TypeError("Cannot initialize the same private elements twice on an object");
-    }
-    function _classPrivateFieldSet(s2, a, r2) {
-      return s2.set(_assertClassBrand(s2, a), r2), r2;
-    }
-    function _classPrivateFieldGet(s2, a) {
-      return s2.get(_assertClassBrand(s2, a));
-    }
-    function _assertClassBrand(e2, t2, n) {
-      if ("function" == typeof e2 ? e2 === t2 : e2.has(t2)) return arguments.length < 3 ? t2 : n;
-      throw new TypeError("Private element is not present on this object");
-    }
-    function _defineProperties(e2, r2) {
-      for (var t2 = 0; t2 < r2.length; t2++) {
-        var o = r2[t2];
-        o.enumerable = o.enumerable || false, o.configurable = true, "value" in o && (o.writable = true), Object.defineProperty(e2, _toPropertyKey(o.key), o);
-      }
-    }
-    function _createClass(e2, r2, t2) {
-      return r2 && _defineProperties(e2.prototype, r2), t2 && _defineProperties(e2, t2), Object.defineProperty(e2, "prototype", { writable: false }), e2;
-    }
-    function _classCallCheck(a, n) {
-      if (!(a instanceof n)) throw new TypeError("Cannot call a class as a function");
-    }
-    function _callSuper(t2, o, e2) {
-      return o = _getPrototypeOf(o), _possibleConstructorReturn(t2, _isNativeReflectConstruct() ? Reflect.construct(o, e2 || [], _getPrototypeOf(t2).constructor) : o.apply(t2, e2));
-    }
-    function _possibleConstructorReturn(t2, e2) {
-      if (e2 && ("object" == _typeof(e2) || "function" == typeof e2)) return e2;
-      if (void 0 !== e2) throw new TypeError("Derived constructors may only return object or undefined");
-      return _assertThisInitialized(t2);
-    }
-    function _assertThisInitialized(e2) {
-      if (void 0 === e2) throw new ReferenceError("this hasn't been initialised - super() hasn't been called");
-      return e2;
-    }
-    function _inherits(t2, e2) {
-      if ("function" != typeof e2 && null !== e2) throw new TypeError("Super expression must either be null or a function");
-      t2.prototype = Object.create(e2 && e2.prototype, { constructor: { value: t2, writable: true, configurable: true } }), Object.defineProperty(t2, "prototype", { writable: false }), e2 && _setPrototypeOf(t2, e2);
-    }
-    function _wrapNativeSuper(t2) {
-      var r2 = "function" == typeof Map ? /* @__PURE__ */ new Map() : void 0;
-      return _wrapNativeSuper = function _wrapNativeSuper2(t3) {
-        if (null === t3 || !_isNativeFunction(t3)) return t3;
-        if ("function" != typeof t3) throw new TypeError("Super expression must either be null or a function");
-        if (void 0 !== r2) {
-          if (r2.has(t3)) return r2.get(t3);
-          r2.set(t3, Wrapper);
-        }
-        function Wrapper() {
-          return _construct(t3, arguments, _getPrototypeOf(this).constructor);
-        }
-        return Wrapper.prototype = Object.create(t3.prototype, { constructor: { value: Wrapper, enumerable: false, writable: true, configurable: true } }), _setPrototypeOf(Wrapper, t3);
-      }, _wrapNativeSuper(t2);
-    }
-    function _construct(t2, e2, r2) {
-      if (_isNativeReflectConstruct()) return Reflect.construct.apply(null, arguments);
-      var o = [null];
-      o.push.apply(o, e2);
-      var p = new (t2.bind.apply(t2, o))();
-      return r2 && _setPrototypeOf(p, r2.prototype), p;
-    }
-    function _isNativeReflectConstruct() {
-      try {
-        var t2 = !Boolean.prototype.valueOf.call(Reflect.construct(Boolean, [], function() {
-        }));
-      } catch (t3) {
-      }
-      return (_isNativeReflectConstruct = function _isNativeReflectConstruct2() {
-        return !!t2;
-      })();
-    }
-    function _isNativeFunction(t2) {
-      try {
-        return -1 !== Function.toString.call(t2).indexOf("[native code]");
-      } catch (n) {
-        return "function" == typeof t2;
-      }
-    }
-    function _setPrototypeOf(t2, e2) {
-      return _setPrototypeOf = Object.setPrototypeOf ? Object.setPrototypeOf.bind() : function(t3, e3) {
-        return t3.__proto__ = e3, t3;
-      }, _setPrototypeOf(t2, e2);
-    }
-    function _getPrototypeOf(t2) {
-      return _getPrototypeOf = Object.setPrototypeOf ? Object.getPrototypeOf.bind() : function(t3) {
-        return t3.__proto__ || Object.getPrototypeOf(t3);
-      }, _getPrototypeOf(t2);
-    }
-    function _defineProperty(e2, r2, t2) {
-      return (r2 = _toPropertyKey(r2)) in e2 ? Object.defineProperty(e2, r2, { value: t2, enumerable: true, configurable: true, writable: true }) : e2[r2] = t2, e2;
-    }
-    function _toPropertyKey(t2) {
-      var i2 = _toPrimitive(t2, "string");
-      return "symbol" == _typeof(i2) ? i2 : i2 + "";
-    }
-    function _toPrimitive(t2, r2) {
-      if ("object" != _typeof(t2) || !t2) return t2;
-      var e2 = t2[Symbol.toPrimitive];
-      if (void 0 !== e2) {
-        var i2 = e2.call(t2, r2 || "default");
-        if ("object" != _typeof(i2)) return i2;
-        throw new TypeError("@@toPrimitive must return a primitive value.");
-      }
-      return ("string" === r2 ? String : Number)(t2);
-    }
-    function _regenerator() {
-      var e2, t2, r2 = "function" == typeof Symbol ? Symbol : {}, n = r2.iterator || "@@iterator", o = r2.toStringTag || "@@toStringTag";
-      function i2(r3, n2, o2, i3) {
-        var c2 = n2 && n2.prototype instanceof Generator ? n2 : Generator, u2 = Object.create(c2.prototype);
-        return _regeneratorDefine2(u2, "_invoke", (function(r4, n3, o3) {
-          var i4, c3, u3, f4 = 0, p = o3 || [], y = false, G = { p: 0, n: 0, v: e2, a: d, f: d.bind(e2, 4), d: function d2(t3, r5) {
-            return i4 = t3, c3 = 0, u3 = e2, G.n = r5, a;
-          } };
-          function d(r5, n4) {
-            for (c3 = r5, u3 = n4, t2 = 0; !y && f4 && !o4 && t2 < p.length; t2++) {
-              var o4, i5 = p[t2], d2 = G.p, l = i5[2];
-              r5 > 3 ? (o4 = l === n4) && (u3 = i5[(c3 = i5[4]) ? 5 : (c3 = 3, 3)], i5[4] = i5[5] = e2) : i5[0] <= d2 && ((o4 = r5 < 2 && d2 < i5[1]) ? (c3 = 0, G.v = n4, G.n = i5[1]) : d2 < l && (o4 = r5 < 3 || i5[0] > n4 || n4 > l) && (i5[4] = r5, i5[5] = n4, G.n = l, c3 = 0));
-            }
-            if (o4 || r5 > 1) return a;
-            throw y = true, n4;
-          }
-          return function(o4, p2, l) {
-            if (f4 > 1) throw TypeError("Generator is already running");
-            for (y && 1 === p2 && d(p2, l), c3 = p2, u3 = l; (t2 = c3 < 2 ? e2 : u3) || !y; ) {
-              i4 || (c3 ? c3 < 3 ? (c3 > 1 && (G.n = -1), d(c3, u3)) : G.n = u3 : G.v = u3);
-              try {
-                if (f4 = 2, i4) {
-                  if (c3 || (o4 = "next"), t2 = i4[o4]) {
-                    if (!(t2 = t2.call(i4, u3))) throw TypeError("iterator result is not an object");
-                    if (!t2.done) return t2;
-                    u3 = t2.value, c3 < 2 && (c3 = 0);
-                  } else 1 === c3 && (t2 = i4["return"]) && t2.call(i4), c3 < 2 && (u3 = TypeError("The iterator does not provide a '" + o4 + "' method"), c3 = 1);
-                  i4 = e2;
-                } else if ((t2 = (y = G.n < 0) ? u3 : r4.call(n3, G)) !== a) break;
-              } catch (t3) {
-                i4 = e2, c3 = 1, u3 = t3;
-              } finally {
-                f4 = 1;
-              }
-            }
-            return { value: t2, done: y };
-          };
-        })(r3, o2, i3), true), u2;
-      }
-      var a = {};
-      function Generator() {
-      }
-      function GeneratorFunction() {
-      }
-      function GeneratorFunctionPrototype() {
-      }
-      t2 = Object.getPrototypeOf;
-      var c = [][n] ? t2(t2([][n]())) : (_regeneratorDefine2(t2 = {}, n, function() {
-        return this;
-      }), t2), u = GeneratorFunctionPrototype.prototype = Generator.prototype = Object.create(c);
-      function f3(e3) {
-        return Object.setPrototypeOf ? Object.setPrototypeOf(e3, GeneratorFunctionPrototype) : (e3.__proto__ = GeneratorFunctionPrototype, _regeneratorDefine2(e3, o, "GeneratorFunction")), e3.prototype = Object.create(u), e3;
-      }
-      return GeneratorFunction.prototype = GeneratorFunctionPrototype, _regeneratorDefine2(u, "constructor", GeneratorFunctionPrototype), _regeneratorDefine2(GeneratorFunctionPrototype, "constructor", GeneratorFunction), GeneratorFunction.displayName = "GeneratorFunction", _regeneratorDefine2(GeneratorFunctionPrototype, o, "GeneratorFunction"), _regeneratorDefine2(u), _regeneratorDefine2(u, o, "Generator"), _regeneratorDefine2(u, n, function() {
-        return this;
-      }), _regeneratorDefine2(u, "toString", function() {
-        return "[object Generator]";
-      }), (_regenerator = function _regenerator2() {
-        return { w: i2, m: f3 };
-      })();
-    }
-    function _regeneratorDefine2(e2, r2, n, t2) {
-      var i2 = Object.defineProperty;
-      try {
-        i2({}, "", {});
-      } catch (e3) {
-        i2 = 0;
-      }
-      _regeneratorDefine2 = function _regeneratorDefine(e3, r3, n2, t3) {
-        if (r3) i2 ? i2(e3, r3, { value: n2, enumerable: !t3, configurable: !t3, writable: !t3 }) : e3[r3] = n2;
-        else {
-          var o = function o2(r4, n3) {
-            _regeneratorDefine2(e3, r4, function(e4) {
-              return this._invoke(r4, n3, e4);
-            });
-          };
-          o("next", 0), o("throw", 1), o("return", 2);
-        }
-      }, _regeneratorDefine2(e2, r2, n, t2);
-    }
-    function asyncGeneratorStep(n, t2, e2, r2, o, a, c) {
-      try {
-        var i2 = n[a](c), u = i2.value;
-      } catch (n2) {
-        return void e2(n2);
-      }
-      i2.done ? t2(u) : Promise.resolve(u).then(r2, o);
-    }
-    function _asyncToGenerator(n) {
-      return function() {
-        var t2 = this, e2 = arguments;
-        return new Promise(function(r2, o) {
-          var a = n.apply(t2, e2);
-          function _next(n2) {
-            asyncGeneratorStep(a, r2, o, _next, _throw, "next", n2);
-          }
-          function _throw(n2) {
-            asyncGeneratorStep(a, r2, o, _next, _throw, "throw", n2);
-          }
-          _next(void 0);
-        });
-      };
-    }
-    var readFile = fs4.readFile ? (0, _util.promisify)(fs4.readFile) : /* @__PURE__ */ _asyncToGenerator(/* @__PURE__ */ _regenerator().m(function _callee() {
-      return _regenerator().w(function(_context) {
-        while (1) switch (_context.n) {
-          case 0:
-            throw new ErrorWithCode("use key rather than keyFile.", "MISSING_CREDENTIALS");
-          case 1:
-            return _context.a(2);
-        }
-      }, _callee);
-    }));
+    Object.defineProperty(exports, "__esModule", { value: true });
+    exports.buildPayloadForJwsSign = buildPayloadForJwsSign;
+    exports.getJwsSign = getJwsSign;
+    var jws_1 = require_jws();
+    var ALG_RS256 = "RS256";
     var GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token";
+    function buildPayloadForJwsSign(tokenOptions) {
+      const iat = Math.floor((/* @__PURE__ */ new Date()).getTime() / 1e3);
+      const payload = {
+        iss: tokenOptions.iss,
+        scope: tokenOptions.scope,
+        aud: GOOGLE_TOKEN_URL,
+        exp: iat + 3600,
+        iat,
+        sub: tokenOptions.sub,
+        ...tokenOptions.additionalClaims
+      };
+      return payload;
+    }
+    function getJwsSign(tokenOptions) {
+      const payload = buildPayloadForJwsSign(tokenOptions);
+      return (0, jws_1.sign)({
+        header: { alg: ALG_RS256 },
+        payload,
+        secret: tokenOptions.key
+      });
+    }
+  }
+});
+
+// node_modules/google-auth-library/build/src/gtoken/getToken.js
+var require_getToken = __commonJS({
+  "node_modules/google-auth-library/build/src/gtoken/getToken.js"(exports) {
+    "use strict";
+    Object.defineProperty(exports, "__esModule", { value: true });
+    exports.getToken = getToken;
+    var jwsSign_1 = require_jwsSign();
+    var GOOGLE_TOKEN_URL = "https://oauth2.googleapis.com/token";
+    var GOOGLE_GRANT_TYPE = "urn:ietf:params:oauth:grant-type:jwt-bearer";
+    var generateRequestOptions = (tokenOptions) => {
+      return {
+        method: "POST",
+        url: GOOGLE_TOKEN_URL,
+        data: new URLSearchParams({
+          grant_type: GOOGLE_GRANT_TYPE,
+          // Grant type for JWT
+          assertion: (0, jwsSign_1.getJwsSign)(tokenOptions)
+        }),
+        responseType: "json",
+        retryConfig: {
+          httpMethodsToRetry: ["POST"]
+        }
+      };
+    };
+    async function getToken(tokenOptions) {
+      if (!tokenOptions.transporter) {
+        throw new Error("No transporter set.");
+      }
+      try {
+        const gaxiosOptions = generateRequestOptions(tokenOptions);
+        const response = await tokenOptions.transporter.request(gaxiosOptions);
+        return response.data;
+      } catch (e2) {
+        const err = e2;
+        const errorData = err.response?.data;
+        if (errorData?.error) {
+          err.message = `${errorData.error}: ${errorData.error_description}`;
+        }
+        throw err;
+      }
+    }
+  }
+});
+
+// node_modules/google-auth-library/build/src/gtoken/errorWithCode.js
+var require_errorWithCode = __commonJS({
+  "node_modules/google-auth-library/build/src/gtoken/errorWithCode.js"(exports) {
+    "use strict";
+    Object.defineProperty(exports, "__esModule", { value: true });
+    exports.ErrorWithCode = void 0;
+    var ErrorWithCode = class extends Error {
+      code;
+      constructor(message, code) {
+        super(message);
+        this.code = code;
+      }
+    };
+    exports.ErrorWithCode = ErrorWithCode;
+  }
+});
+
+// node_modules/google-auth-library/build/src/gtoken/getCredentials.js
+var require_getCredentials = __commonJS({
+  "node_modules/google-auth-library/build/src/gtoken/getCredentials.js"(exports) {
+    "use strict";
+    Object.defineProperty(exports, "__esModule", { value: true });
+    exports.getCredentials = getCredentials;
+    var path = __require("path");
+    var fs4 = __require("fs");
+    var util_1 = __require("util");
+    var errorWithCode_1 = require_errorWithCode();
+    var readFile = fs4.readFile ? (0, util_1.promisify)(fs4.readFile) : async () => {
+      throw new errorWithCode_1.ErrorWithCode("use key rather than keyFile.", "MISSING_CREDENTIALS");
+    };
+    var ExtensionFiles;
+    (function(ExtensionFiles2) {
+      ExtensionFiles2["JSON"] = ".json";
+      ExtensionFiles2["DER"] = ".der";
+      ExtensionFiles2["CRT"] = ".crt";
+      ExtensionFiles2["PEM"] = ".pem";
+      ExtensionFiles2["P12"] = ".p12";
+      ExtensionFiles2["PFX"] = ".pfx";
+    })(ExtensionFiles || (ExtensionFiles = {}));
+    var JsonCredentialsProvider = class {
+      keyFilePath;
+      constructor(keyFilePath) {
+        this.keyFilePath = keyFilePath;
+      }
+      /**
+       * Reads a JSON key file and extracts the private key and client email.
+       * @returns A promise that resolves with the credentials.
+       */
+      async getCredentials() {
+        const key = await readFile(this.keyFilePath, "utf8");
+        let body;
+        try {
+          body = JSON.parse(key);
+        } catch (error) {
+          const err = error;
+          throw new Error(`Invalid JSON key file: ${err.message}`);
+        }
+        const privateKey = body.private_key;
+        const clientEmail = body.client_email;
+        if (!privateKey || !clientEmail) {
+          throw new errorWithCode_1.ErrorWithCode("private_key and client_email are required.", "MISSING_CREDENTIALS");
+        }
+        return { privateKey, clientEmail };
+      }
+    };
+    var PemCredentialsProvider = class {
+      keyFilePath;
+      constructor(keyFilePath) {
+        this.keyFilePath = keyFilePath;
+      }
+      /**
+       * Reads a PEM-like key file.
+       * @returns A promise that resolves with the private key.
+       */
+      async getCredentials() {
+        const privateKey = await readFile(this.keyFilePath, "utf8");
+        return { privateKey };
+      }
+    };
+    var P12CredentialsProvider = class {
+      /**
+       * Throws an error as P12/PFX certificates are not supported.
+       * @returns A promise that rejects with an error.
+       */
+      async getCredentials() {
+        throw new errorWithCode_1.ErrorWithCode("*.p12 certificates are not supported after v6.1.2. Consider utilizing *.json format or converting *.p12 to *.pem using the OpenSSL CLI.", "UNKNOWN_CERTIFICATE_TYPE");
+      }
+    };
+    var CredentialsProviderFactory = class {
+      /**
+       * Creates a credential provider based on the key file extension.
+       * @param keyFilePath The path to the key file.
+       * @returns An instance of a class that implements ICredentialsProvider.
+       */
+      static create(keyFilePath) {
+        const keyFileExtension = path.extname(keyFilePath);
+        switch (keyFileExtension) {
+          case ExtensionFiles.JSON:
+            return new JsonCredentialsProvider(keyFilePath);
+          case ExtensionFiles.DER:
+          case ExtensionFiles.CRT:
+          case ExtensionFiles.PEM:
+            return new PemCredentialsProvider(keyFilePath);
+          case ExtensionFiles.P12:
+          case ExtensionFiles.PFX:
+            return new P12CredentialsProvider();
+          default:
+            throw new errorWithCode_1.ErrorWithCode("Unknown certificate type. Type is determined based on file extension. Current supported extensions are *.json, and *.pem.", "UNKNOWN_CERTIFICATE_TYPE");
+        }
+      }
+    };
+    async function getCredentials(keyFilePath) {
+      const provider = CredentialsProviderFactory.create(keyFilePath);
+      return provider.getCredentials();
+    }
+  }
+});
+
+// node_modules/google-auth-library/build/src/gtoken/tokenHandler.js
+var require_tokenHandler = __commonJS({
+  "node_modules/google-auth-library/build/src/gtoken/tokenHandler.js"(exports) {
+    "use strict";
+    Object.defineProperty(exports, "__esModule", { value: true });
+    exports.TokenHandler = void 0;
+    var getToken_1 = require_getToken();
+    var getCredentials_1 = require_getCredentials();
+    var TokenHandler = class {
+      /** The cached access token. */
+      token;
+      /** The expiration time of the cached access token. */
+      tokenExpiresAt;
+      /** A promise for an in-flight token request. */
+      inFlightRequest;
+      tokenOptions;
+      /**
+       * Creates an instance of TokenHandler.
+       * @param tokenOptions The options for fetching tokens.
+       * @param transporter The transporter to use for making requests.
+       */
+      constructor(tokenOptions) {
+        this.tokenOptions = tokenOptions;
+      }
+      /**
+       * Processes the credentials, loading them from a key file if necessary.
+       * This method is called before any token request.
+       */
+      async processCredentials() {
+        if (!this.tokenOptions.key && !this.tokenOptions.keyFile) {
+          throw new Error("No key or keyFile set.");
+        }
+        if (!this.tokenOptions.key && this.tokenOptions.keyFile) {
+          const credentials = await (0, getCredentials_1.getCredentials)(this.tokenOptions.keyFile);
+          this.tokenOptions.key = credentials.privateKey;
+          this.tokenOptions.email = credentials.clientEmail;
+        }
+      }
+      /**
+       * Checks if the cached token is expired or close to expiring.
+       * @returns True if the token is expiring, false otherwise.
+       */
+      isTokenExpiring() {
+        if (!this.token || !this.tokenExpiresAt) {
+          return true;
+        }
+        const now = (/* @__PURE__ */ new Date()).getTime();
+        const eagerRefreshThresholdMillis = this.tokenOptions.eagerRefreshThresholdMillis ?? 0;
+        return this.tokenExpiresAt <= now + eagerRefreshThresholdMillis;
+      }
+      /**
+       * Returns whether the token has completely expired.
+       *
+       * @returns true if the token has expired, false otherwise.
+       */
+      hasExpired() {
+        const now = (/* @__PURE__ */ new Date()).getTime();
+        if (this.token && this.tokenExpiresAt) {
+          const now2 = (/* @__PURE__ */ new Date()).getTime();
+          return now2 >= this.tokenExpiresAt;
+        }
+        return true;
+      }
+      /**
+       * Fetches an access token, using a cached one if available and not expired.
+       * @param forceRefresh If true, forces a new token to be fetched.
+       * @returns A promise that resolves with the token data.
+       */
+      async getToken(forceRefresh) {
+        await this.processCredentials();
+        if (this.inFlightRequest && !forceRefresh) {
+          return this.inFlightRequest;
+        }
+        if (this.token && !this.isTokenExpiring() && !forceRefresh) {
+          return this.token;
+        }
+        try {
+          this.inFlightRequest = (0, getToken_1.getToken)(this.tokenOptions);
+          const token = await this.inFlightRequest;
+          this.token = token;
+          this.tokenExpiresAt = (/* @__PURE__ */ new Date()).getTime() + (token.expires_in ?? 0) * 1e3;
+          return token;
+        } finally {
+          this.inFlightRequest = void 0;
+        }
+      }
+    };
+    exports.TokenHandler = TokenHandler;
+  }
+});
+
+// node_modules/google-auth-library/build/src/gtoken/revokeToken.js
+var require_revokeToken = __commonJS({
+  "node_modules/google-auth-library/build/src/gtoken/revokeToken.js"(exports) {
+    "use strict";
+    Object.defineProperty(exports, "__esModule", { value: true });
+    exports.revokeToken = revokeToken;
     var GOOGLE_REVOKE_TOKEN_URL = "https://oauth2.googleapis.com/revoke?token=";
-    var ErrorWithCode = /* @__PURE__ */ (function(_Error) {
-      function ErrorWithCode2(message, code) {
-        var _this;
-        _classCallCheck(this, ErrorWithCode2);
-        _this = _callSuper(this, ErrorWithCode2, [message]);
-        _defineProperty(_this, "code", void 0);
-        _this.code = code;
-        return _this;
+    var DEFAULT_RETRY_VALUE = true;
+    async function revokeToken(accessToken, transporter) {
+      const url = GOOGLE_REVOKE_TOKEN_URL + accessToken;
+      return await transporter.request({
+        url,
+        retry: DEFAULT_RETRY_VALUE
+      });
+    }
+  }
+});
+
+// node_modules/google-auth-library/build/src/gtoken/googleToken.js
+var require_googleToken = __commonJS({
+  "node_modules/google-auth-library/build/src/gtoken/googleToken.js"(exports) {
+    "use strict";
+    Object.defineProperty(exports, "__esModule", { value: true });
+    exports.GoogleToken = void 0;
+    var gaxios_1 = require_src2();
+    var tokenHandler_1 = require_tokenHandler();
+    var revokeToken_1 = require_revokeToken();
+    var GoogleToken = class {
+      /** The configuration options for this token instance. */
+      tokenOptions;
+      /** The handler for token fetching and caching logic. */
+      tokenHandler;
+      /**
+       * Create a GoogleToken.
+       *
+       * @param options  Configuration object.
+       */
+      constructor(options) {
+        this.tokenOptions = options || {};
+        this.tokenOptions.transporter = this.tokenOptions.transporter || {
+          request: (opts) => (0, gaxios_1.request)(opts)
+        };
+        if (!this.tokenOptions.iss) {
+          this.tokenOptions.iss = this.tokenOptions.email;
+        }
+        if (typeof this.tokenOptions.scope === "object") {
+          this.tokenOptions.scope = this.tokenOptions.scope.join(" ");
+        }
+        this.tokenHandler = new tokenHandler_1.TokenHandler(this.tokenOptions);
       }
-      _inherits(ErrorWithCode2, _Error);
-      return _createClass(ErrorWithCode2);
-    })(/* @__PURE__ */ _wrapNativeSuper(Error));
-    var _inFlightRequest = /* @__PURE__ */ new WeakMap();
-    var _GoogleToken_brand = /* @__PURE__ */ new WeakSet();
-    var GoogleToken = exports.GoogleToken = /* @__PURE__ */ (function() {
-      function GoogleToken2(_options) {
-        _classCallCheck(this, GoogleToken2);
-        _classPrivateMethodInitSpec(this, _GoogleToken_brand);
-        _defineProperty(this, "expiresAt", void 0);
-        _defineProperty(this, "key", void 0);
-        _defineProperty(this, "keyFile", void 0);
-        _defineProperty(this, "iss", void 0);
-        _defineProperty(this, "sub", void 0);
-        _defineProperty(this, "scope", void 0);
-        _defineProperty(this, "rawToken", void 0);
-        _defineProperty(this, "tokenExpires", void 0);
-        _defineProperty(this, "email", void 0);
-        _defineProperty(this, "additionalClaims", void 0);
-        _defineProperty(this, "eagerRefreshThresholdMillis", void 0);
-        _defineProperty(this, "transporter", {
-          request: function request(opts) {
-            return (0, _gaxios.request)(opts);
-          }
-        });
-        _classPrivateFieldInitSpec(this, _inFlightRequest, void 0);
-        _assertClassBrand(_GoogleToken_brand, this, _configure).call(this, _options);
+      get expiresAt() {
+        return this.tokenHandler.tokenExpiresAt;
       }
-      return _createClass(GoogleToken2, [{
-        key: "accessToken",
-        get: function get() {
-          return this.rawToken ? this.rawToken.access_token : void 0;
-        }
-      }, {
-        key: "idToken",
-        get: function get() {
-          return this.rawToken ? this.rawToken.id_token : void 0;
-        }
-      }, {
-        key: "tokenType",
-        get: function get() {
-          return this.rawToken ? this.rawToken.token_type : void 0;
-        }
-      }, {
-        key: "refreshToken",
-        get: function get() {
-          return this.rawToken ? this.rawToken.refresh_token : void 0;
-        }
-      }, {
-        key: "hasExpired",
-        value: function hasExpired() {
-          var now = (/* @__PURE__ */ new Date()).getTime();
-          if (this.rawToken && this.expiresAt) {
-            return now >= this.expiresAt;
-          } else {
-            return true;
-          }
-        }
-        /**
-         * Returns whether the token will expire within eagerRefreshThresholdMillis
-         *
-         * @return true if the token will be expired within eagerRefreshThresholdMillis, false otherwise.
-         */
-      }, {
-        key: "isTokenExpiring",
-        value: function isTokenExpiring() {
-          var _this$eagerRefreshThr;
-          var now = (/* @__PURE__ */ new Date()).getTime();
-          var eagerRefreshThresholdMillis = (_this$eagerRefreshThr = this.eagerRefreshThresholdMillis) !== null && _this$eagerRefreshThr !== void 0 ? _this$eagerRefreshThr : 0;
-          if (this.rawToken && this.expiresAt) {
-            return this.expiresAt <= now + eagerRefreshThresholdMillis;
-          } else {
-            return true;
-          }
-        }
-        /**
-         * Returns a cached token or retrieves a new one from Google.
-         *
-         * @param callback The callback function.
-         */
-      }, {
-        key: "getToken",
-        value: function getToken(callback) {
-          var opts = arguments.length > 1 && arguments[1] !== void 0 ? arguments[1] : {};
-          if (_typeof(callback) === "object") {
-            opts = callback;
-            callback = void 0;
-          }
-          opts = Object.assign({
-            forceRefresh: false
-          }, opts);
-          if (callback) {
-            var cb = callback;
-            _assertClassBrand(_GoogleToken_brand, this, _getTokenAsync).call(this, opts).then(function(t2) {
-              return cb(null, t2);
-            }, callback);
-            return;
-          }
-          return _assertClassBrand(_GoogleToken_brand, this, _getTokenAsync).call(this, opts);
-        }
-        /**
-         * Given a keyFile, extract the key and client email if available
-         * @param keyFile Path to a json, pem, or p12 file that contains the key.
-         * @returns an object with privateKey and clientEmail properties
-         */
-      }, {
-        key: "getCredentials",
-        value: (function() {
-          var _getCredentials = _asyncToGenerator(/* @__PURE__ */ _regenerator().m(function _callee2(keyFile) {
-            var ext, key, body, privateKey, clientEmail, _privateKey, _t;
-            return _regenerator().w(function(_context2) {
-              while (1) switch (_context2.n) {
-                case 0:
-                  ext = path.extname(keyFile);
-                  _t = ext;
-                  _context2.n = _t === ".json" ? 1 : _t === ".der" ? 4 : _t === ".crt" ? 4 : _t === ".pem" ? 4 : _t === ".p12" ? 6 : _t === ".pfx" ? 6 : 7;
-                  break;
-                case 1:
-                  _context2.n = 2;
-                  return readFile(keyFile, "utf8");
-                case 2:
-                  key = _context2.v;
-                  body = JSON.parse(key);
-                  privateKey = body.private_key;
-                  clientEmail = body.client_email;
-                  if (!(!privateKey || !clientEmail)) {
-                    _context2.n = 3;
-                    break;
-                  }
-                  throw new ErrorWithCode("private_key and client_email are required.", "MISSING_CREDENTIALS");
-                case 3:
-                  return _context2.a(2, {
-                    privateKey,
-                    clientEmail
-                  });
-                case 4:
-                  _context2.n = 5;
-                  return readFile(keyFile, "utf8");
-                case 5:
-                  _privateKey = _context2.v;
-                  return _context2.a(2, {
-                    privateKey: _privateKey
-                  });
-                case 6:
-                  throw new ErrorWithCode("*.p12 certificates are not supported after v6.1.2. Consider utilizing *.json format or converting *.p12 to *.pem using the OpenSSL CLI.", "UNKNOWN_CERTIFICATE_TYPE");
-                case 7:
-                  throw new ErrorWithCode("Unknown certificate type. Type is determined based on file extension. Current supported extensions are *.json, and *.pem.", "UNKNOWN_CERTIFICATE_TYPE");
-                case 8:
-                  return _context2.a(2);
-              }
-            }, _callee2);
-          }));
-          function getCredentials(_x) {
-            return _getCredentials.apply(this, arguments);
-          }
-          return getCredentials;
-        })()
-      }, {
-        key: "revokeToken",
-        value: function revokeToken(callback) {
-          if (callback) {
-            _assertClassBrand(_GoogleToken_brand, this, _revokeTokenAsync).call(this).then(function() {
-              return callback();
-            }, callback);
-            return;
-          }
-          return _assertClassBrand(_GoogleToken_brand, this, _revokeTokenAsync).call(this);
-        }
-      }]);
-    })();
-    function _getTokenAsync(_x2) {
-      return _getTokenAsync2.apply(this, arguments);
-    }
-    function _getTokenAsync2() {
-      _getTokenAsync2 = _asyncToGenerator(/* @__PURE__ */ _regenerator().m(function _callee3(opts) {
-        return _regenerator().w(function(_context3) {
-          while (1) switch (_context3.n) {
-            case 0:
-              if (!(_classPrivateFieldGet(_inFlightRequest, this) && !opts.forceRefresh)) {
-                _context3.n = 1;
-                break;
-              }
-              return _context3.a(2, _classPrivateFieldGet(_inFlightRequest, this));
-            case 1:
-              _context3.p = 1;
-              _context3.n = 2;
-              return _classPrivateFieldSet(_inFlightRequest, this, _assertClassBrand(_GoogleToken_brand, this, _getTokenAsyncInner).call(this, opts));
-            case 2:
-              return _context3.a(2, _context3.v);
-            case 3:
-              _context3.p = 3;
-              _classPrivateFieldSet(_inFlightRequest, this, void 0);
-              return _context3.f(3);
-            case 4:
-              return _context3.a(2);
-          }
-        }, _callee3, this, [[1, , 3, 4]]);
-      }));
-      return _getTokenAsync2.apply(this, arguments);
-    }
-    function _getTokenAsyncInner(_x3) {
-      return _getTokenAsyncInner2.apply(this, arguments);
-    }
-    function _getTokenAsyncInner2() {
-      _getTokenAsyncInner2 = _asyncToGenerator(/* @__PURE__ */ _regenerator().m(function _callee4(opts) {
-        var creds;
-        return _regenerator().w(function(_context4) {
-          while (1) switch (_context4.n) {
-            case 0:
-              if (!(this.isTokenExpiring() === false && opts.forceRefresh === false)) {
-                _context4.n = 1;
-                break;
-              }
-              return _context4.a(2, Promise.resolve(this.rawToken));
-            case 1:
-              if (!(!this.key && !this.keyFile)) {
-                _context4.n = 2;
-                break;
-              }
-              throw new Error("No key or keyFile set.");
-            case 2:
-              if (!(!this.key && this.keyFile)) {
-                _context4.n = 4;
-                break;
-              }
-              _context4.n = 3;
-              return this.getCredentials(this.keyFile);
-            case 3:
-              creds = _context4.v;
-              this.key = creds.privateKey;
-              this.iss = creds.clientEmail || this.iss;
-              if (!creds.clientEmail) {
-                _assertClassBrand(_GoogleToken_brand, this, _ensureEmail).call(this);
-              }
-            case 4:
-              return _context4.a(2, _assertClassBrand(_GoogleToken_brand, this, _requestToken).call(this));
-          }
-        }, _callee4, this);
-      }));
-      return _getTokenAsyncInner2.apply(this, arguments);
-    }
-    function _ensureEmail() {
-      if (!this.iss) {
-        throw new ErrorWithCode("email is required.", "MISSING_CREDENTIALS");
+      /**
+       * The most recent access token obtained by this client.
+       */
+      get accessToken() {
+        return this.tokenHandler.token?.access_token;
       }
-    }
-    function _revokeTokenAsync() {
-      return _revokeTokenAsync2.apply(this, arguments);
-    }
-    function _revokeTokenAsync2() {
-      _revokeTokenAsync2 = _asyncToGenerator(/* @__PURE__ */ _regenerator().m(function _callee5() {
-        var url;
-        return _regenerator().w(function(_context5) {
-          while (1) switch (_context5.n) {
-            case 0:
-              if (this.accessToken) {
-                _context5.n = 1;
-                break;
-              }
-              throw new Error("No token to revoke.");
-            case 1:
-              url = GOOGLE_REVOKE_TOKEN_URL + this.accessToken;
-              _context5.n = 2;
-              return this.transporter.request({
-                url,
-                retry: true
-              });
-            case 2:
-              _assertClassBrand(_GoogleToken_brand, this, _configure).call(this, {
-                email: this.iss,
-                sub: this.sub,
-                key: this.key,
-                keyFile: this.keyFile,
-                scope: this.scope,
-                additionalClaims: this.additionalClaims
-              });
-            case 3:
-              return _context5.a(2);
-          }
-        }, _callee5, this);
-      }));
-      return _revokeTokenAsync2.apply(this, arguments);
-    }
-    function _configure() {
-      var options = arguments.length > 0 && arguments[0] !== void 0 ? arguments[0] : {};
-      this.keyFile = options.keyFile;
-      this.key = options.key;
-      this.rawToken = void 0;
-      this.iss = options.email || options.iss;
-      this.sub = options.sub;
-      this.additionalClaims = options.additionalClaims;
-      if (_typeof(options.scope) === "object") {
-        this.scope = options.scope.join(" ");
-      } else {
-        this.scope = options.scope;
+      /**
+       * The most recent ID token obtained by this client.
+       */
+      get idToken() {
+        return this.tokenHandler.token?.id_token;
       }
-      this.eagerRefreshThresholdMillis = options.eagerRefreshThresholdMillis;
-      if (options.transporter) {
-        this.transporter = options.transporter;
+      /**
+       * The token type of the most recent access token.
+       */
+      get tokenType() {
+        return this.tokenHandler.token?.token_type;
       }
-    }
-    function _requestToken() {
-      return _requestToken2.apply(this, arguments);
-    }
-    function _requestToken2() {
-      _requestToken2 = _asyncToGenerator(/* @__PURE__ */ _regenerator().m(function _callee6() {
-        var iat, additionalClaims, payload, signedJWT, r2, _response, _response2, body, desc, _t2;
-        return _regenerator().w(function(_context6) {
-          while (1) switch (_context6.n) {
-            case 0:
-              iat = Math.floor((/* @__PURE__ */ new Date()).getTime() / 1e3);
-              additionalClaims = this.additionalClaims || {};
-              payload = Object.assign({
-                iss: this.iss,
-                scope: this.scope,
-                aud: GOOGLE_TOKEN_URL,
-                exp: iat + 3600,
-                iat,
-                sub: this.sub
-              }, additionalClaims);
-              signedJWT = jws.sign({
-                header: {
-                  alg: "RS256"
-                },
-                payload,
-                secret: this.key
-              });
-              _context6.p = 1;
-              _context6.n = 2;
-              return this.transporter.request({
-                method: "POST",
-                url: GOOGLE_TOKEN_URL,
-                data: new URLSearchParams({
-                  grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
-                  assertion: signedJWT
-                }),
-                responseType: "json",
-                retryConfig: {
-                  httpMethodsToRetry: ["POST"]
-                }
-              });
-            case 2:
-              r2 = _context6.v;
-              this.rawToken = r2.data;
-              this.expiresAt = r2.data.expires_in === null || r2.data.expires_in === void 0 ? void 0 : (iat + r2.data.expires_in) * 1e3;
-              return _context6.a(2, this.rawToken);
-            case 3:
-              _context6.p = 3;
-              _t2 = _context6.v;
-              this.rawToken = void 0;
-              this.tokenExpires = void 0;
-              body = _t2.response && (_response = _t2.response) !== null && _response !== void 0 && _response.data ? (_response2 = _t2.response) === null || _response2 === void 0 ? void 0 : _response2.data : {};
-              if (body.error) {
-                desc = body.error_description ? ": ".concat(body.error_description) : "";
-                _t2.message = "".concat(body.error).concat(desc);
-              }
-              throw _t2;
-            case 4:
-              return _context6.a(2);
-          }
-        }, _callee6, this, [[1, 3]]);
-      }));
-      return _requestToken2.apply(this, arguments);
-    }
+      /**
+       * The refresh token for the current credentials.
+       */
+      get refreshToken() {
+        return this.tokenHandler.token?.refresh_token;
+      }
+      /**
+       * A boolean indicating if the current token has expired.
+       */
+      hasExpired() {
+        return this.tokenHandler.hasExpired();
+      }
+      /**
+       * A boolean indicating if the current token is expiring soon,
+       * based on the `eagerRefreshThresholdMillis` option.
+       */
+      isTokenExpiring() {
+        return this.tokenHandler.isTokenExpiring();
+      }
+      getToken(callbackOrOptions, opts = { forceRefresh: false }) {
+        let callback;
+        if (typeof callbackOrOptions === "function") {
+          callback = callbackOrOptions;
+        } else if (typeof callbackOrOptions === "object") {
+          opts = callbackOrOptions;
+        }
+        const promise = this.tokenHandler.getToken(opts.forceRefresh ?? false);
+        if (callback) {
+          promise.then((token) => callback(null, token), callback);
+        }
+        return promise;
+      }
+      revokeToken(callback) {
+        if (!this.accessToken) {
+          return Promise.reject(new Error("No token to revoke."));
+        }
+        const promise = (0, revokeToken_1.revokeToken)(this.accessToken, this.tokenOptions.transporter);
+        if (callback) {
+          promise.then(() => callback(), callback);
+        }
+        this.tokenHandler = new tokenHandler_1.TokenHandler(this.tokenOptions);
+      }
+      /**
+       * Returns the configuration options for this token instance.
+       */
+      get googleTokenOptions() {
+        return this.tokenOptions;
+      }
+    };
+    exports.GoogleToken = GoogleToken;
   }
 });
 
@@ -33723,7 +33492,8 @@ var require_jwtclient = __commonJS({
     "use strict";
     Object.defineProperty(exports, "__esModule", { value: true });
     exports.JWT = void 0;
-    var gtoken_1 = require_src5();
+    var googleToken_1 = require_googleToken();
+    var getCredentials_1 = require_getCredentials();
     var jwtaccess_1 = require_jwtaccess();
     var oauth2client_1 = require_oauth2client();
     var authclient_1 = require_authclient();
@@ -33820,7 +33590,7 @@ var require_jwtclient = __commonJS({
        * @param targetAudience the audience for the fetched ID token.
        */
       async fetchIdToken(targetAudience) {
-        const gtoken = new gtoken_1.GoogleToken({
+        const gtoken = new googleToken_1.GoogleToken({
           iss: this.email,
           sub: this.subject,
           scope: this.scopes || this.defaultScopes,
@@ -33870,8 +33640,8 @@ var require_jwtclient = __commonJS({
         }
         this.credentials = result.tokens;
         this.credentials.refresh_token = "jwt-placeholder";
-        this.key = this.gtoken.key;
-        this.email = this.gtoken.iss;
+        this.key = this.gtoken.googleTokenOptions?.key;
+        this.email = this.gtoken.googleTokenOptions?.iss;
         return result.tokens;
       }
       /**
@@ -33898,7 +33668,7 @@ var require_jwtclient = __commonJS({
        */
       createGToken() {
         if (!this.gtoken) {
-          this.gtoken = new gtoken_1.GoogleToken({
+          this.gtoken = new googleToken_1.GoogleToken({
             iss: this.email,
             sub: this.subject,
             scope: this.scopes || this.defaultScopes,
@@ -33978,7 +33748,7 @@ var require_jwtclient = __commonJS({
           return { private_key: this.key, client_email: this.email };
         } else if (this.keyFile) {
           const gtoken = this.createGToken();
-          const creds = await gtoken.getCredentials(this.keyFile);
+          const creds = await (0, getCredentials_1.getCredentials)(this.keyFile);
           return { private_key: creds.privateKey, client_email: creds.clientEmail };
         }
         throw new Error("A key or a keyFile must be provided to getCredentials.");
@@ -34042,7 +33812,8 @@ var require_refreshclient = __commonJS({
             grant_type: "refresh_token",
             refresh_token: this._refreshToken,
             target_audience: targetAudience
-          })
+          }),
+          responseType: "json"
         };
         authclient_1.AuthClient.setMethodName(opts, "fetchIdToken");
         const res = await this.transporter.request(opts);
@@ -34504,7 +34275,8 @@ var require_stscredentials = __commonJS({
           url: this.#tokenExchangeEndpoint.toString(),
           method: "POST",
           headers,
-          data: new URLSearchParams((0, util_1.removeUndefinedValuesInObject)(values))
+          data: new URLSearchParams((0, util_1.removeUndefinedValuesInObject)(values)),
+          responseType: "json"
         };
         authclient_1.AuthClient.setMethodName(opts, "exchangeToken");
         this.applyClientAuthenticationOptions(opts);
@@ -34722,7 +34494,8 @@ var require_baseexternalclient = __commonJS({
           const opts = {
             ..._BaseExternalAccountClient.RETRY_CONFIG,
             headers,
-            url: `${this.cloudResourceManagerURL.toString()}${projectNumber}`
+            url: `${this.cloudResourceManagerURL.toString()}${projectNumber}`,
+            responseType: "json"
           };
           authclient_1.AuthClient.setMethodName(opts, "getProjectId");
           const response = await this.transporter.request(opts);
@@ -34861,7 +34634,8 @@ var require_baseexternalclient = __commonJS({
           data: {
             scope: this.getScopesArray(),
             lifetime: this.serviceAccountImpersonationLifetime + "s"
-          }
+          },
+          responseType: "json"
         };
         authclient_1.AuthClient.setMethodName(opts, "getImpersonatedAccessToken");
         const response = await this.transporter.request(opts);
@@ -35007,7 +34781,8 @@ var require_urlsubjecttokensupplier = __commonJS({
           ...this.additionalGaxiosOptions,
           url: this.url,
           method: "GET",
-          headers: this.headers
+          headers: this.headers,
+          responseType: this.formatType
         };
         authclient_1.AuthClient.setMethodName(opts, "getSubjectToken");
         let subjectToken;
@@ -35522,6 +35297,7 @@ var require_defaultawssecuritycredentialssupplier = __commonJS({
           ...this.additionalGaxiosOptions,
           url: this.regionUrl,
           method: "GET",
+          responseType: "text",
           headers: metadataHeaders
         };
         authclient_1.AuthClient.setMethodName(opts, "getAwsRegion");
@@ -35562,6 +35338,7 @@ var require_defaultawssecuritycredentialssupplier = __commonJS({
           ...this.additionalGaxiosOptions,
           url: this.imdsV2SessionTokenUrl,
           method: "PUT",
+          responseType: "text",
           headers: { "x-aws-ec2-metadata-token-ttl-seconds": "300" }
         };
         authclient_1.AuthClient.setMethodName(opts, "#getImdsV2SessionToken");
@@ -35582,6 +35359,7 @@ var require_defaultawssecuritycredentialssupplier = __commonJS({
           ...this.additionalGaxiosOptions,
           url: this.securityCredentialsUrl,
           method: "GET",
+          responseType: "text",
           headers
         };
         authclient_1.AuthClient.setMethodName(opts, "#getAwsRoleName");
@@ -35601,7 +35379,8 @@ var require_defaultawssecuritycredentialssupplier = __commonJS({
         const opts = {
           ...this.additionalGaxiosOptions,
           url: `${this.securityCredentialsUrl}/${roleName}`,
-          headers
+          headers,
+          responseType: "json"
         };
         authclient_1.AuthClient.setMethodName(opts, "#retrieveAwsSecurityCredentials");
         const response = await transporter.request(opts);
@@ -36231,7 +36010,8 @@ var require_externalAccountAuthorizedUserClient = __commonJS({
           data: new URLSearchParams({
             grant_type: "refresh_token",
             refresh_token: refreshToken
-          })
+          }),
+          responseType: "json"
         };
         authclient_1.AuthClient.setMethodName(opts, "refreshToken");
         this.applyClientAuthenticationOptions(opts);
@@ -37430,9 +37210,25 @@ var require_passthrough = __commonJS({
 });
 
 // node_modules/google-auth-library/build/src/index.js
-var require_src6 = __commonJS({
+var require_src5 = __commonJS({
   "node_modules/google-auth-library/build/src/index.js"(exports) {
     "use strict";
+    var __createBinding = exports && exports.__createBinding || (Object.create ? (function(o, m2, k, k2) {
+      if (k2 === void 0) k2 = k;
+      var desc = Object.getOwnPropertyDescriptor(m2, k);
+      if (!desc || ("get" in desc ? !m2.__esModule : desc.writable || desc.configurable)) {
+        desc = { enumerable: true, get: function() {
+          return m2[k];
+        } };
+      }
+      Object.defineProperty(o, k2, desc);
+    }) : (function(o, m2, k, k2) {
+      if (k2 === void 0) k2 = k;
+      o[k2] = m2[k];
+    }));
+    var __exportStar = exports && exports.__exportStar || function(m2, exports2) {
+      for (var p in m2) if (p !== "default" && !Object.prototype.hasOwnProperty.call(exports2, p)) __createBinding(exports2, m2, p);
+    };
     Object.defineProperty(exports, "__esModule", { value: true });
     exports.GoogleAuth = exports.auth = exports.PassThroughClient = exports.ExternalAccountAuthorizedUserClient = exports.EXTERNAL_ACCOUNT_AUTHORIZED_USER_TYPE = exports.ExecutableError = exports.PluggableAuthClient = exports.DownscopedClient = exports.BaseExternalAccountClient = exports.ExternalAccountClient = exports.IdentityPoolClient = exports.AwsRequestSigner = exports.AwsClient = exports.UserRefreshClient = exports.LoginTicket = exports.ClientAuthentication = exports.OAuth2Client = exports.CodeChallengeMethod = exports.Impersonated = exports.JWT = exports.JWTAccess = exports.IdTokenClient = exports.IAMAuth = exports.GCPEnv = exports.Compute = exports.DEFAULT_UNIVERSE = exports.AuthClient = exports.gaxios = exports.gcpMetadata = void 0;
     var googleauth_1 = require_googleauth();
@@ -37536,6 +37332,7 @@ var require_src6 = __commonJS({
     Object.defineProperty(exports, "PassThroughClient", { enumerable: true, get: function() {
       return passthrough_1.PassThroughClient;
     } });
+    __exportStar(require_googleToken(), exports);
     var auth = new googleauth_1.GoogleAuth();
     exports.auth = auth;
   }
@@ -37584,113 +37381,6 @@ var require_util_inspect = __commonJS({
   }
 });
 
-// node_modules/object-inspect/stringWidthRanges.js
-var require_stringWidthRanges = __commonJS({
-  "node_modules/object-inspect/stringWidthRanges.js"(exports, module) {
-    var $join = Array.prototype.join;
-    module.exports = $join.call([
-      "00.v,02n.w,0gw.33,07n.6,07b.18,01.0,01.1,01.1,01.0,01k.5,0a.a,01.0,01a.k,0g.0,02t.7,01.5,02.1,01.3,",
-      "0x.0,01.0,0u.q,02j.a,01m.8,09.0,0o.3,01.8,01.2,01.4,017.2,01g.1,05.8,016.1k,01j.0,01.0,04.7,04.0,",
-      "03.6,0a.1,0t.0,01m.0,04.3,08.0,0k.1,0q.0,02.1,01l.0,04.1,04.1,02.2,03.0,0u.1,03.0,0b.1,01l.0,04.4,",
-      "01.1,04.0,0k.1,0m.5,01.0,01m.0,02.0,01.3,08.0,07.1,0b.1,0u.0,01p.0,0c.0,01e.0,03.0,01j.0,01.2,05.2,",
-      "01.3,07.1,0b.1,0t.0,01m.0,02.0,06.0,05.1,0k.1,0s.1,01l.1,04.3,08.0,0k.1,0t.0,020.0,07.2,01.0,02i.0,",
-      "02.6,0c.7,02q.0,02.8,0b.6,021.1,0r.0,01.0,01.0,01j.d,01.4,01.1,05.a,01.z,09.0,02u.3,01.5,01.1,02.1,",
-      "0p.1,04.2,0g.3,0d.0,02.1,06.0,0f.0,22q.2n,0e5.2,0qa.2,0t.1,0u.1,0u.1,01s.1,01.6,08.0,02.a,09.0,",
-      "019.4,039.1,0y.0,03a.2,04.1,09.0,06.2,063.1,02.0,01m.0,01.6,01.0,01.0,02.7,06.9,02.0,01c.19,02.b,",
-      "0k.3,01c.0,01.4,01.0,05.0,014.8,0c.1,0w.3,02.1,01.2,01k.0,01.1,03.0,01.2,01m.7,02.1,048.2,01.c,01.6,",
-      "04.0,06.0,03.1,05i.1r,0ej.4,0q.4,01d.4,01.9,02o.w,2fd.1,2d.1,25a.3,23.0,22.0,2eh.1,2l.1,2q.7,2g.b,",
-      "217.0,2a.5,23.0,2d.0,28.1,2h.1,25.1,28.0,25.0,2l.0,27.1,21.0,24.0,22.0,27.0,24.1,2s.0,2z.0,21.0,",
-      "24.2,21.0,21p.2,2o.0,2e.0,2nv.1,21f.0,24.0,0bd.2,03x.0,02o.v,23k.p,21.2g,2c.5x,2q.26,22.2d,22.2u,",
-      "25.16,21.2l,21.2d,29.1b,21.13,28.mkc,23.1i,0bs.3,01.9,0w.1,028.1,07k.0,03.0,04.0,0p.1,05.0,047.1,",
-      "0q.h,0d.0,012.7,0p.a,2e.s,03.2,01c.0,02.3,02.1,013.0,01v.5,02.1,02.1,0c.0,08.0,01b.0,01f.0,01.2,",
-      "02.1,05.1,01.0,016.1,08.0,06m.0,02.0,04.0,2i.8mb,26l8.e7,0u.0,0kh.f,20.9,06.f,20.y,21.i,21.3,043.0,",
-      "21.2n,23j.6,0i.2,0e9.0,06a.0,045.4,01ae.2,01.1,05.3,014.2,04.0,04l.1,0fx.3,01t.4,08t.1,025.5,01y.a,",
-      "01d.3,03f.0,01i.e,015.0,02.1,0a.2,01d.3,02.1,02.0,04.0,0a.0,01e.2,010.4,01.7,01q.0,0c.1,01g.8,0a.3,",
-      "02.0,02n.2,02.0,01.1,06.0,02.0,04d.0,03.7,0l.1,01l.1,03.0,011.6,03.4,01y.5,0d.0,01.0,01.0,0e.1,",
-      "02d.7,02.2,01.0,0n.0,02c.5,01.0,04.1,01.1,06m.3,06.1,01.1,0r.1,02d.7,02.0,01.1,02y.0,01.0,02.5,01.0,",
-      "02t.0,01.0,02.3,01.4,077.8,01.1,074.1,01.0,04.0,040.3,02.1,04.0,0w.9,014.5,02.3,08.0,09.5,02.2,",
-      "01a.c,01.1,05i.0,01.2,01.0,05l.6,01.5,01.0,02a.l,02.6,01.1,01.1,03e.5,03.0,01.1,01.6,01.0,020.1,",
-      "03.0,01.0,09n.1,0b.1,01g.4,05.0,01.0,0n.0,0445.g,06.e,08ug.b,03.2,01xc.4,01n.6,0t4.0,01r.3,225.4,",
-      "2b.6,29.5p1,215.v,22p.36,26pp.3,21.6,21.1,21.82,2f.0,2t.2,22.0,2e.3,28.az,01wh.1,01.3,03mk.19,02.m,",
-      "2ev.1,30.4,02.2,09.f,02.6,0u.3,2d.1,30.3,03l.2,257.2e,29.m,01ah.1i,04.1d,08.0,0e.0,0m.4,01.e,011s.6,",
-      "01.g,02.6,01.1,01.4,02s.0,04g.6,0af.0,01p.3,0e4.3,072.1,06r.0,02.0,07.1,05.0,0d6.6,031.6,21bt.0,",
-      "25m.0,25a.0,22.9,223.s,2d.17,24.8,27.1,2e.5,24a.w,2c.8,21.1x,21.l,2c.16,24.4,2c.g,23.0,23.1y,21.0,",
-      "21.56,22.1q,2d.3,21.n,2i.0,2q.1,2d.0,22e.2c,21c.1x,26.0,23.2,22.3,23.3,2b.1,27.8,26b.b,24.0,27v.1a,",
-      "21.9,21.54,234.c,23.a,23.1k,21.0,24.f,22.b,24.9,2zr.1ekd,22.1ekd,0e1oj.0,0u.2n,03k.6n"
-    ], "");
-  }
-});
-
-// node_modules/object-inspect/stringWidth.js
-var require_stringWidth = __commonJS({
-  "node_modules/object-inspect/stringWidth.js"(exports, module) {
-    var $charCodeAt = String.prototype.charCodeAt;
-    var $indexOf = String.prototype.indexOf;
-    var $normalize = String.prototype.normalize;
-    var $slice = String.prototype.slice;
-    var $split = String.prototype.split;
-    var $floor = Math.floor;
-    var $parseInt = parseInt;
-    var ranges = require_stringWidthRanges();
-    var starts = [];
-    var ends = [];
-    var widths = [];
-    var tokens = $split.call(ranges, ",");
-    var previousEnd = -1;
-    for (t2 = 0; t2 < tokens.length; t2++) {
-      dot = $indexOf.call(tokens[t2], ".");
-      starts[t2] = previousEnd + 1 + $parseInt($slice.call(tokens[t2], 1, dot), 36);
-      previousEnd = starts[t2] + $parseInt($slice.call(tokens[t2], dot + 1), 36);
-      ends[t2] = previousEnd;
-      widths[t2] = Number($slice.call(tokens[t2], 0, 1));
-    }
-    var dot;
-    var t2;
-    function codePointWidth(code) {
-      var low = 0;
-      var high = starts.length - 1;
-      while (low <= high) {
-        var mid = $floor((low + high) / 2);
-        if (code < starts[mid]) {
-          high = mid - 1;
-        } else if (code > ends[mid]) {
-          low = mid + 1;
-        } else {
-          return widths[mid];
-        }
-      }
-      return 1;
-    }
-    function unicodeWidth(str) {
-      var width = 0;
-      for (var i2 = 0; i2 < str.length; i2++) {
-        var code = $charCodeAt.call(str, i2);
-        if (code >= 55296 && code <= 56319 && i2 + 1 < str.length) {
-          var next = $charCodeAt.call(str, i2 + 1);
-          if (next >= 56320 && next <= 57343) {
-            code = (code - 55296) * 1024 + (next - 56320) + 65536;
-            i2 += 1;
-          }
-        }
-        width += codePointWidth(code);
-      }
-      return width;
-    }
-    module.exports = function getStringWidth(str) {
-      var width = 0;
-      for (var i2 = 0; i2 < str.length; i2++) {
-        var code = $charCodeAt.call(str, i2);
-        if (code >= 127) {
-          var rest = $slice.call(str, i2);
-          return width + unicodeWidth($normalize ? $normalize.call(rest, "NFC") : rest);
-        }
-        width += code >= 32 ? 1 : 0;
-      }
-      return width;
-    };
-  }
-});
-
 // node_modules/object-inspect/index.js
 var require_object_inspect = __commonJS({
   "node_modules/object-inspect/index.js"(exports, module) {
@@ -37698,12 +37388,10 @@ var require_object_inspect = __commonJS({
     var mapSizeDescriptor = Object.getOwnPropertyDescriptor && hasMap ? Object.getOwnPropertyDescriptor(Map.prototype, "size") : null;
     var mapSize = hasMap && mapSizeDescriptor && typeof mapSizeDescriptor.get === "function" ? mapSizeDescriptor.get : null;
     var mapForEach = hasMap && Map.prototype.forEach;
-    var mapEntries = hasMap && Map.prototype.entries;
     var hasSet = typeof Set === "function" && Set.prototype;
     var setSizeDescriptor = Object.getOwnPropertyDescriptor && hasSet ? Object.getOwnPropertyDescriptor(Set.prototype, "size") : null;
     var setSize = hasSet && setSizeDescriptor && typeof setSizeDescriptor.get === "function" ? setSizeDescriptor.get : null;
     var setForEach = hasSet && Set.prototype.forEach;
-    var setValues = hasSet && Set.prototype.values;
     var hasWeakMap = typeof WeakMap === "function" && WeakMap.prototype;
     var weakMapHas = hasWeakMap ? WeakMap.prototype.has : null;
     var hasWeakSet = typeof WeakSet === "function" && WeakSet.prototype;
@@ -37723,50 +37411,15 @@ var require_object_inspect = __commonJS({
     var $join = Array.prototype.join;
     var $arrSlice = Array.prototype.slice;
     var $floor = Math.floor;
-    var $max = Math.max;
-    var $min = Math.min;
-    var $round = Math.round;
-    var $sqrt = Math.sqrt;
     var bigIntValueOf = typeof BigInt === "function" ? BigInt.prototype.valueOf : null;
     var gOPS = Object.getOwnPropertySymbols;
     var symToString = typeof Symbol === "function" && typeof Symbol.iterator === "symbol" ? Symbol.prototype.toString : null;
     var hasShammedSymbols = typeof Symbol === "function" && typeof Symbol.iterator === "object";
-    var toStringTag = typeof Symbol === "function" && Symbol.toStringTag && (hasShammedSymbols ? typeof Symbol.toStringTag === "object" : typeof Symbol.toStringTag === "symbol") ? Symbol.toStringTag : null;
+    var toStringTag = typeof Symbol === "function" && Symbol.toStringTag && (typeof Symbol.toStringTag === hasShammedSymbols ? "object" : "symbol") ? Symbol.toStringTag : null;
     var isEnumerable = Object.prototype.propertyIsEnumerable;
     var gPO = (typeof Reflect === "function" ? Reflect.getPrototypeOf : Object.getPrototypeOf) || ([].__proto__ === Array.prototype ? function(O) {
       return O.__proto__;
     } : null);
-    var mapIteratorNext = mapEntries && gPO ? gPO(mapEntries.call(/* @__PURE__ */ new Map())).next : null;
-    var setIteratorNext = setValues && gPO ? gPO(setValues.call(/* @__PURE__ */ new Set())).next : null;
-    var typedArrayProto = typeof Uint8Array === "function" && gPO ? gPO(Uint8Array.prototype) : null;
-    var typedArrayTag = typedArrayProto && toStringTag ? getterOf(typedArrayProto, toStringTag) : null;
-    var typedArrayLength = typedArrayProto ? getterOf(typedArrayProto, "length") : null;
-    var typedArrayToString = /^\[object (?:Int8|Uint8|Uint8Clamped|Int16|Uint16|Int32|Uint32|Float16|Float32|Float64|BigInt64|BigUint64)Array\]$/;
-    var typedArrayLengths = { __proto__: null };
-    if (!typedArrayLength) {
-      TypedArrays = [
-        typeof Int8Array === "function" && Int8Array,
-        typeof Uint8Array === "function" && Uint8Array,
-        typeof Uint8ClampedArray === "function" && Uint8ClampedArray,
-        typeof Int16Array === "function" && Int16Array,
-        typeof Uint16Array === "function" && Uint16Array,
-        typeof Int32Array === "function" && Int32Array,
-        typeof Uint32Array === "function" && Uint32Array,
-        typeof Float32Array === "function" && Float32Array,
-        typeof Float64Array === "function" && Float64Array
-      ];
-      for (ta = 0; ta < TypedArrays.length; ta++) {
-        TypedArray = TypedArrays[ta];
-        lengthGetter = TypedArray && getterOf(TypedArray.prototype, "length");
-        if (lengthGetter) {
-          typedArrayLengths[toStr(new TypedArray(0))] = lengthGetter;
-        }
-      }
-    }
-    var TypedArrays;
-    var TypedArray;
-    var lengthGetter;
-    var ta;
     function addNumericSeparator(num, str) {
       if (num === Infinity || num === -Infinity || num !== num || num && num > -1e3 && num < 1e3 || $test.call(/e/, str)) {
         return str;
@@ -37783,7 +37436,6 @@ var require_object_inspect = __commonJS({
       return $replace.call(str, sepRegex, "$&_");
     }
     var utilInspect = require_util_inspect();
-    var getStringWidth = require_stringWidth();
     var inspectCustom = utilInspect.custom;
     var inspectSymbol = isSymbol(inspectCustom) ? inspectCustom : null;
     var quotes = {
@@ -37796,18 +37448,14 @@ var require_object_inspect = __commonJS({
       "double": /(["\\])/g,
       single: /(['\\])/g
     };
-    module.exports = function inspect_(obj, options, depth, seen, breakState) {
+    module.exports = function inspect_(obj, options, depth, seen) {
       var opts = options || {};
       if (has(opts, "quoteStyle") && !has(quotes, opts.quoteStyle)) {
         throw new TypeError('option "quoteStyle" must be "single" or "double"');
       }
       if (has(opts, "maxStringLength") && (typeof opts.maxStringLength === "number" ? opts.maxStringLength < 0 && opts.maxStringLength !== Infinity : opts.maxStringLength !== null)) {
-        throw new TypeError('option "maxStringLength", if provided, must be a non-negative integer, Infinity, or `null`');
+        throw new TypeError('option "maxStringLength", if provided, must be a positive integer, Infinity, or `null`');
       }
-      if (has(opts, "maxCollectionLength") && opts.maxCollectionLength !== null && opts.maxCollectionLength !== Infinity && !(typeof opts.maxCollectionLength === "number" && opts.maxCollectionLength >= 0 && $floor(opts.maxCollectionLength) === opts.maxCollectionLength)) {
-        throw new TypeError('option "maxCollectionLength", if provided, must be a non-negative integer, Infinity, or `null`');
-      }
-      var maxCollectionLength = typeof opts.maxCollectionLength === "number" ? opts.maxCollectionLength : Infinity;
       var customInspect = has(opts, "customInspect") ? opts.customInspect : true;
       if (typeof customInspect !== "boolean" && customInspect !== "symbol") {
         throw new TypeError("option \"customInspect\", if provided, must be `true`, `false`, or `'symbol'`");
@@ -37819,13 +37467,6 @@ var require_object_inspect = __commonJS({
         throw new TypeError('option "numericSeparator", if provided, must be `true` or `false`');
       }
       var numericSeparator = opts.numericSeparator;
-      if (has(opts, "multilineStrings") && typeof opts.multilineStrings !== "boolean") {
-        throw new TypeError('option "multilineStrings", if provided, must be `true` or `false`');
-      }
-      var hasBreakLength = has(opts, "breakLength");
-      if (hasBreakLength && opts.breakLength !== Infinity && (typeof opts.breakLength !== "number" || opts.breakLength < 0 || parseInt(opts.breakLength, 10) !== opts.breakLength)) {
-        throw new TypeError('option "breakLength", if provided, must be a non-negative integer or `Infinity`');
-      }
       if (typeof obj === "undefined") {
         return "undefined";
       }
@@ -37856,60 +37497,31 @@ var require_object_inspect = __commonJS({
       if (depth >= maxDepth && maxDepth > 0 && typeof obj === "object") {
         return isArray(obj) ? "[Array]" : "[Object]";
       }
-      var indent = getIndent(hasBreakLength && (typeof opts.indent === "undefined" || opts.indent === null) ? { indent: 2 } : opts, depth);
-      var layout = hasBreakLength ? {
-        breakLength: opts.breakLength,
-        depth,
-        indent,
-        maxCollectionLength,
-        state: breakState || { currentDepth: depth }
-      } : null;
+      var indent = getIndent(opts, depth);
       if (typeof seen === "undefined") {
         seen = [];
       } else if (indexOf(seen, obj) >= 0) {
         return "[Circular]";
       }
       function inspect(value, from, noIndent) {
-        var nextSeen = seen;
         if (from) {
-          nextSeen = $arrSlice.call(seen);
-          nextSeen.push(from);
+          seen = $arrSlice.call(seen);
+          seen.push(from);
         }
-        if (noIndent && !layout) {
+        if (noIndent) {
           var newOpts = {
             depth: opts.depth
           };
           if (has(opts, "quoteStyle")) {
             newOpts.quoteStyle = opts.quoteStyle;
           }
-          if (has(opts, "maxCollectionLength")) {
-            newOpts.maxCollectionLength = opts.maxCollectionLength;
-          }
-          return inspect_(value, newOpts, depth + 1, nextSeen);
+          return inspect_(value, newOpts, depth + 1, seen);
         }
-        return inspect_(value, opts, depth + 1, nextSeen, layout ? layout.state : breakState);
-      }
-      function enter() {
-        if (layout) {
-          var previousDepth = layout.state.currentDepth;
-          layout.state.currentDepth = depth;
-          return previousDepth;
-        }
-        return null;
-      }
-      function leaveIfEmpty(entries, previousDepth) {
-        if (layout && entries.length === 0) {
-          layout.state.currentDepth = previousDepth;
-        }
+        return inspect_(value, opts, depth + 1, seen);
       }
       if (typeof obj === "function" && !isRegExp(obj)) {
         var name = nameOf(obj);
-        var fnDepth = enter();
         var keys = arrObjKeys(obj, inspect);
-        leaveIfEmpty(keys, fnDepth);
-        if (layout && keys.length > 0) {
-          return breakLines(keys, bracesOf("{", "}", "[Function" + (name ? ": " + name : " (anonymous)") + "]", " "), layout);
-        }
         return "[Function" + (name ? ": " + name : " (anonymous)") + "]" + (keys.length > 0 ? " { " + $join.call(keys, ", ") + " }" : "");
       }
       if (isSymbol(obj)) {
@@ -37933,28 +37545,19 @@ var require_object_inspect = __commonJS({
         if (obj.length === 0) {
           return "[]";
         }
-        enter();
-        var xs = arrObjKeys(obj, inspect, maxCollectionLength);
-        if (layout) {
-          return breakLines(xs, bracesOf("[", "]", "", " "), layout, obj);
-        }
+        var xs = arrObjKeys(obj, inspect);
         if (indent && !singleLineValues(xs)) {
           return "[" + indentedJoin(xs, indent) + "]";
         }
         return "[ " + $join.call(xs, ", ") + " ]";
       }
       if (isError(obj)) {
-        var errorDepth = enter();
         var parts = arrObjKeys(obj, inspect);
         if (!("cause" in Error.prototype) && "cause" in obj && !isEnumerable.call(obj, "cause")) {
-          parts = $concat.call(["[cause]: " + inspect(obj.cause)], parts);
+          return "{ [" + String(obj) + "] " + $join.call($concat.call("[cause]: " + inspect(obj.cause), parts), ", ") + " }";
         }
-        leaveIfEmpty(parts, errorDepth);
         if (parts.length === 0) {
           return "[" + String(obj) + "]";
-        }
-        if (layout) {
-          return breakLines(parts, bracesOf("{ [" + String(obj) + "]", "}", "", " "), layout);
         }
         return "{ [" + String(obj) + "] " + $join.call(parts, ", ") + " }";
       }
@@ -37967,55 +37570,21 @@ var require_object_inspect = __commonJS({
       }
       if (isMap(obj)) {
         var mapParts = [];
-        var mapDepth = enter();
-        if (mapIteratorNext && maxCollectionLength < mapSize.call(obj)) {
-          var mapIterator = mapEntries.call(obj);
-          var mapStep;
-          while (mapParts.length < maxCollectionLength && !(mapStep = mapIteratorNext.call(mapIterator)).done) {
-            mapParts.push(inspect(mapStep.value[0], obj, true) + " => " + inspect(mapStep.value[1], obj));
-          }
-        } else if (mapForEach) {
+        if (mapForEach) {
           mapForEach.call(obj, function(value, key) {
-            if (mapParts.length < maxCollectionLength) {
-              mapParts.push(inspect(key, obj, true) + " => " + inspect(value, obj));
-            }
+            mapParts.push(inspect(key, obj, true) + " => " + inspect(value, obj));
           });
         }
-        var mapLength = mapSize.call(obj);
-        if (maxCollectionLength !== Infinity && mapLength > mapParts.length) {
-          mapParts.push(moreItems(mapLength - mapParts.length));
-        }
-        leaveIfEmpty(mapParts, mapDepth);
-        if (layout) {
-          return breakLines(mapParts, bracesOf("Map (" + mapLength + ") {", "}", "", ""), layout);
-        }
-        return collectionOf("Map", mapLength, mapParts, indent);
+        return collectionOf("Map", mapSize.call(obj), mapParts, indent);
       }
       if (isSet(obj)) {
         var setParts = [];
-        var setDepth = enter();
-        if (setIteratorNext && maxCollectionLength < setSize.call(obj)) {
-          var setIterator = setValues.call(obj);
-          var setStep;
-          while (setParts.length < maxCollectionLength && !(setStep = setIteratorNext.call(setIterator)).done) {
-            setParts.push(inspect(setStep.value, obj));
-          }
-        } else if (setForEach) {
+        if (setForEach) {
           setForEach.call(obj, function(value) {
-            if (setParts.length < maxCollectionLength) {
-              setParts.push(inspect(value, obj));
-            }
+            setParts.push(inspect(value, obj));
           });
         }
-        var setLength = setSize.call(obj);
-        if (maxCollectionLength !== Infinity && setLength > setParts.length) {
-          setParts.push(moreItems(setLength - setParts.length));
-        }
-        leaveIfEmpty(setParts, setDepth);
-        if (layout) {
-          return breakLines(setParts, bracesOf("Set (" + setLength + ") {", "}", "", ""), layout);
-        }
-        return collectionOf("Set", setLength, setParts, indent);
+        return collectionOf("Set", setSize.call(obj), setParts, indent);
       }
       if (isWeakMap(obj)) {
         return weakCollectionOf("WeakMap");
@@ -38045,19 +37614,14 @@ var require_object_inspect = __commonJS({
         return "{ [object globalThis] }";
       }
       if (!isDate(obj) && !isRegExp(obj)) {
-        var objectDepth = enter();
-        var ys = arrObjKeys(obj, inspect, maxCollectionLength);
-        leaveIfEmpty(ys, objectDepth);
+        var ys = arrObjKeys(obj, inspect);
         var isPlainObject = gPO ? gPO(obj) === Object.prototype : obj instanceof Object || obj.constructor === Object;
-        var protoTag = (gPO ? gPO(obj) === null : !(obj instanceof Object)) ? "null prototype" : "";
+        var protoTag = obj instanceof Object ? "" : "null prototype";
         var stringTag = !isPlainObject && toStringTag && Object(obj) === obj && toStringTag in obj ? $slice.call(toStr(obj), 8, -1) : protoTag ? "Object" : "";
         var constructorTag = isPlainObject || typeof obj.constructor !== "function" ? "" : obj.constructor.name ? obj.constructor.name + " " : "";
         var tag = constructorTag + (stringTag || protoTag ? "[" + $join.call($concat.call([], stringTag || [], protoTag || []), ": ") + "] " : "");
         if (ys.length === 0) {
           return tag + "{}";
-        }
-        if (layout) {
-          return breakLines(ys, bracesOf(tag + "{", "}", "", " "), layout);
         }
         if (indent) {
           return tag + "{" + indentedJoin(ys, indent) + "}";
@@ -38134,26 +37698,6 @@ var require_object_inspect = __commonJS({
     }
     function toStr(obj) {
       return objectToString.call(obj);
-    }
-    function isTypedArray(obj) {
-      if (typedArrayTag) {
-        return !!typedArrayTag.call(obj);
-      }
-      return !toStringTag && $test.call(typedArrayToString, toStr(obj));
-    }
-    function getTypedArrayLength(obj) {
-      if (typedArrayLength) {
-        return typedArrayLength.call(obj);
-      }
-      var getter = typedArrayLengths[toStr(obj)];
-      return getter ? getter.call(obj) : obj.length;
-    }
-    function getterOf(obj, key) {
-      var descriptor = Object.getOwnPropertyDescriptor ? Object.getOwnPropertyDescriptor(obj, key) : null;
-      return descriptor && typeof descriptor.get === "function" ? descriptor.get : null;
-    }
-    function moreItems(count) {
-      return "... " + count + " more item" + (count > 1 ? "s" : "");
     }
     function nameOf(f3) {
       if (f3.name) {
@@ -38268,7 +37812,7 @@ var require_object_inspect = __commonJS({
       }
       var quoteRE = quoteREs[opts.quoteStyle || "single"];
       quoteRE.lastIndex = 0;
-      var s2 = $replace.call($replace.call(str, quoteRE, "\\$1"), opts.multilineStrings ? /[\x00-\x09\x0b-\x1f]/g : /[\x00-\x1f]/g, lowbyte);
+      var s2 = $replace.call($replace.call(str, quoteRE, "\\$1"), /[\x00-\x1f]/g, lowbyte);
       return wrapQuotes(s2, "single", opts);
     }
     function lowbyte(c) {
@@ -38294,112 +37838,6 @@ var require_object_inspect = __commonJS({
     function collectionOf(type, size, entries, indent) {
       var joinedEntries = indent ? indentedJoin(entries, indent) : $join.call(entries, ", ");
       return type + " (" + size + ") {" + joinedEntries + "}";
-    }
-    function isBelowBreakLength(entries, start, breakLength) {
-      if (breakLength === Infinity) {
-        return singleLineValues(entries);
-      }
-      var totalLength = entries.length + start;
-      if (totalLength + entries.length > breakLength) {
-        return false;
-      }
-      for (var i2 = 0; i2 < entries.length; i2++) {
-        totalLength += entries[i2].length;
-        if (totalLength > breakLength) {
-          return false;
-        }
-      }
-      return true;
-    }
-    function padTo(str, width, atStart) {
-      var fill = width > str.length ? $join.call(Array(width - str.length + 1), " ") : "";
-      return atStart ? fill + str : str + fill;
-    }
-    function groupArrayElements(entries, layout, value) {
-      var separatorSpace = 2;
-      var totalLength = 0;
-      var maxLength = 0;
-      var outputLength = entries.length;
-      if (layout.maxCollectionLength < entries.length) {
-        outputLength -= 1;
-      }
-      var dataLen = [];
-      for (var i2 = 0; i2 < outputLength; i2++) {
-        dataLen[i2] = getStringWidth(entries[i2]);
-        totalLength += dataLen[i2] + separatorSpace;
-        if (maxLength < dataLen[i2]) {
-          maxLength = dataLen[i2];
-        }
-      }
-      var actualMax = maxLength + separatorSpace;
-      var indentationLvl = layout.indent.prev.length;
-      if (actualMax * 3 + indentationLvl >= layout.breakLength || totalLength / actualMax <= 5 && maxLength > 6) {
-        return entries;
-      }
-      var averageBias = $sqrt(actualMax - totalLength / entries.length);
-      var biasedMax = $max(actualMax - 3 - averageBias, 1);
-      var columns = $min(
-        $round($sqrt(2.5 * biasedMax * outputLength) / biasedMax),
-        $floor((layout.breakLength - indentationLvl) / actualMax),
-        12,
-        // `compact` * 4
-        15
-      );
-      if (columns <= 1) {
-        return entries;
-      }
-      var maxLineLength = [];
-      for (var c = 0; c < columns; c++) {
-        var lineMaxLength = 0;
-        for (var j = c; j < entries.length; j += columns) {
-          if (dataLen[j] > lineMaxLength) {
-            lineMaxLength = dataLen[j];
-          }
-        }
-        maxLineLength[c] = lineMaxLength + separatorSpace;
-      }
-      var numeric = true;
-      for (var k = 0; k < entries.length && numeric; k++) {
-        numeric = typeof value[k] === "number" || typeof value[k] === "bigint";
-      }
-      var grouped = [];
-      for (var row = 0; row < outputLength; row += columns) {
-        var max = $min(row + columns, outputLength);
-        var str = "";
-        var col = row;
-        for (; col < max - 1; col++) {
-          str += padTo(entries[col] + ", ", maxLineLength[col - row] + (entries[col].length - dataLen[col]), numeric);
-        }
-        var lastPadding = maxLineLength[col - row] + (entries[col].length - dataLen[col]) - separatorSpace;
-        str += numeric ? padTo(entries[col], lastPadding, true) : entries[col];
-        grouped.push(str);
-      }
-      if (outputLength < entries.length) {
-        grouped.push(entries[outputLength]);
-      }
-      return grouped;
-    }
-    function bracesOf(opening, closing, base, padding) {
-      return [
-        opening,
-        closing,
-        base,
-        padding
-      ];
-    }
-    function breakLines(entries, braces, layout, arrayValue) {
-      var output = arrayValue && entries.length > 6 ? groupArrayElements(entries, layout, arrayValue) : entries;
-      var base = braces[2] ? braces[2] + " " : "";
-      if (layout.state.currentDepth - layout.depth < 3 && output.length === entries.length) {
-        var start = output.length + layout.indent.prev.length + braces[0].length + braces[2].length + 10;
-        if (isBelowBreakLength(output, start, layout.breakLength)) {
-          var joined = $join.call(output, ", ");
-          if (indexOf(joined, "\n") < 0) {
-            return base + braces[0] + braces[3] + joined + braces[3] + braces[1];
-          }
-        }
-      }
-      return base + braces[0] + indentedJoin(output, layout.indent) + braces[1];
     }
     function singleLineValues(xs) {
       for (var i2 = 0; i2 < xs.length; i2++) {
@@ -38430,27 +37868,14 @@ var require_object_inspect = __commonJS({
       var lineJoiner = "\n" + indent.prev + indent.base;
       return lineJoiner + $join.call(xs, "," + lineJoiner) + "\n" + indent.prev;
     }
-    function arrObjKeys(obj, inspect, maxLength) {
+    function arrObjKeys(obj, inspect) {
       var isArr = isArray(obj);
-      var limit = typeof maxLength === "number" ? maxLength : Infinity;
-      var typedLength = !isArr && limit !== Infinity && isTypedArray(obj) ? getTypedArrayLength(obj) : null;
-      if (typeof typedLength !== "number" || typedLength <= limit) {
-        typedLength = null;
-      }
       var xs = [];
       if (isArr) {
-        xs.length = obj.length < limit ? obj.length : limit;
-        for (var i2 = 0; i2 < obj.length && i2 < limit; i2++) {
+        xs.length = obj.length;
+        for (var i2 = 0; i2 < obj.length; i2++) {
           xs[i2] = has(obj, i2) ? inspect(obj[i2], obj) : "";
         }
-        if (obj.length > limit) {
-          xs.push(moreItems(obj.length - limit));
-        }
-      } else if (typedLength !== null) {
-        for (var t2 = 0; t2 < limit; t2++) {
-          xs.push(t2 + ": " + inspect(obj[t2], obj));
-        }
-        xs.push(moreItems(typedLength - limit));
       }
       var syms = typeof gOPS === "function" ? gOPS(obj) : [];
       var symMap;
@@ -38465,9 +37890,6 @@ var require_object_inspect = __commonJS({
           continue;
         }
         if (isArr && String(Number(key)) === key && key < obj.length) {
-          continue;
-        }
-        if (typedLength !== null && String(Number(key)) === key && key < typedLength) {
           continue;
         }
         if (hasShammedSymbols && symMap["$" + key] instanceof Symbol) {
@@ -38552,8 +37974,9 @@ var require_side_channel_list = __commonJS({
           }
         },
         "delete": function(key) {
+          var root = $o && $o.next;
           var deletedNode = listDelete($o, key);
-          if (deletedNode && $o && !$o.next) {
+          if (deletedNode && root && root === deletedNode) {
             $o = void 0;
           }
           return !!deletedNode;
@@ -39545,8 +38968,7 @@ var require_side_channel = __commonJS({
       var channel = {
         assert: function(key) {
           if (!channel.has(key)) {
-            var keyDesc = key && Object(key) === key ? "the given object key" : inspect(key);
-            throw new $TypeError("Side channel does not contain " + keyDesc);
+            throw new $TypeError("Side channel does not contain " + inspect(key));
           }
         },
         "delete": function(key) {
@@ -40691,12 +40113,12 @@ var require_package3 = __commonJS({
   "node_modules/googleapis-common/package.json"(exports, module) {
     module.exports = {
       name: "googleapis-common",
-      version: "8.0.3",
+      version: "8.0.1",
       description: "A common tooling library used by the googleapis npm module. You probably don't want to use this directly.",
       repository: {
         type: "git",
-        directory: "core/packages/nodejs-googleapis-common",
-        url: "https://github.com/googleapis/google-cloud-node.git"
+        directory: "packages/nodejs-googleapis-common",
+        url: "https://github.com/googleapis/google-cloud-node-core.git"
       },
       main: "build/src/index.js",
       types: "build/src/index.d.ts",
@@ -40717,6 +40139,8 @@ var require_package3 = __commonJS({
         lint: "gts check",
         "samples-test": "mocha build/samples-test",
         docs: "jsdoc -c .jsdoc.js",
+        "predocs-test": "npm run docs",
+        "docs-test": "linkinator docs",
         webpack: "webpack",
         "browser-test": "karma start",
         prelint: "cd samples; npm link ../; npm install",
@@ -40728,9 +40152,8 @@ var require_package3 = __commonJS({
       license: "Apache-2.0",
       dependencies: {
         extend: "^3.0.2",
-        gaxios: "7.1.3",
-        "google-auth-library": "10.5.0",
-        "google-logging-utils": "1.1.3",
+        gaxios: "^7.0.0-rc.4",
+        "google-auth-library": "^10.1.0",
         qs: "^6.7.0",
         "url-template": "^2.0.8"
       },
@@ -40739,21 +40162,21 @@ var require_package3 = __commonJS({
         "@types/extend": "^3.0.1",
         "@types/mocha": "^10.0.10",
         "@types/mv": "^2.1.0",
-        "@types/ncp": "^2.0.8",
+        "@types/ncp": "^2.0.1",
         "@types/nock": "^11.0.0",
-        "@types/proxyquire": "^1.3.31",
+        "@types/proxyquire": "^1.3.28",
         "@types/qs": "^6.5.3",
-        "@types/sinon": "^21.0.0",
-        "@types/tmp": "^0.2.6",
+        "@types/sinon": "^17.0.0",
+        "@types/tmp": "0.2.6",
         "@types/url-template": "^2.0.28",
         c8: "^10.1.3",
-        codecov: "^3.8.3",
+        codecov: "^3.5.0",
         gts: "^6.0.2",
         http2spy: "^2.0.0",
-        "is-docker": "^3.0.0",
-        jsdoc: "^4.0.4",
-        "jsdoc-fresh": "^5.0.0",
-        "jsdoc-region-tag": "^4.0.0",
+        "is-docker": "^2.0.0",
+        jsdoc: "^4.0.0",
+        "jsdoc-fresh": "^3.0.0",
+        "jsdoc-region-tag": "^3.0.0",
         karma: "^6.0.0",
         "karma-chrome-launcher": "^3.0.0",
         "karma-coverage": "^2.0.0",
@@ -40761,26 +40184,27 @@ var require_package3 = __commonJS({
         "karma-mocha": "^2.0.0",
         "karma-remap-coverage": "^0.1.5",
         "karma-sourcemap-loader": "^0.4.0",
-        "karma-webpack": "^5.0.1",
+        "karma-webpack": "^4.0.0",
+        linkinator: "^6.1.2",
         mocha: "^11.1.0",
         mv: "^2.1.1",
         ncp: "^2.0.0",
-        nock: "^14.0.5",
-        "null-loader": "^4.0.1",
+        nock: "^14.0.1",
+        "null-loader": "^4.0.0",
         "path-to-regexp": "^6.0.0",
         proxyquire: "^2.1.3",
-        puppeteer: "^24.0.0",
-        sinon: "21.0.3",
-        tmp: "0.2.5",
-        "ts-loader": "^9.5.2",
-        typescript: "5.8.3",
-        webpack: "^5.97.1",
-        "webpack-cli": "^6.0.1"
+        puppeteer: "^18.2.1",
+        sinon: "^17.0.0",
+        tmp: "^0.2.0",
+        "ts-loader": "^8.0.0",
+        typescript: "^5.8.2",
+        webpack: "^4.0.0",
+        "webpack-cli": "^4.0.0"
       },
       engines: {
-        node: ">=18"
+        node: ">=18.0.0"
       },
-      homepage: "https://github.com/googleapis/google-cloud-node/tree/main/core/packages/nodejs-googleapis-common"
+      homepage: "https://github.com/googleapis/google-cloud-node-core/tree/main/packages/nodejs-googleapis-common"
     };
   }
 });
@@ -41054,7 +40478,7 @@ var require_authplus = __commonJS({
     "use strict";
     Object.defineProperty(exports, "__esModule", { value: true });
     exports.AuthPlus = void 0;
-    var google_auth_library_1 = require_src6();
+    var google_auth_library_1 = require_src5();
     var AuthPlus = class extends google_auth_library_1.GoogleAuth {
       JWT = google_auth_library_1.JWT;
       Compute = google_auth_library_1.Compute;
@@ -41327,7 +40751,7 @@ var require_discovery = __commonJS({
 });
 
 // node_modules/googleapis-common/build/src/index.js
-var require_src7 = __commonJS({
+var require_src6 = __commonJS({
   "node_modules/googleapis-common/build/src/index.js"(exports) {
     "use strict";
     var __createBinding = exports && exports.__createBinding || (Object.create ? (function(o, m2, k, k2) {
@@ -41348,9 +40772,9 @@ var require_src7 = __commonJS({
     };
     Object.defineProperty(exports, "__esModule", { value: true });
     exports.Endpoint = exports.Discovery = exports.AuthPlus = exports.createAPIRequest = exports.getAPI = exports.GaxiosError = exports.Gaxios = exports.AwsClient = exports.IdentityPoolClient = exports.BaseExternalAccountClient = exports.ExternalAccountClient = exports.GoogleAuth = exports.UserRefreshClient = exports.Compute = exports.JWT = exports.OAuth2Client = exports.gaxios = exports.googleAuthLibrary = void 0;
-    exports.googleAuthLibrary = require_src6();
+    exports.googleAuthLibrary = require_src5();
     exports.gaxios = require_src2();
-    var google_auth_library_1 = require_src6();
+    var google_auth_library_1 = require_src5();
     Object.defineProperty(exports, "OAuth2Client", { enumerable: true, get: function() {
       return google_auth_library_1.OAuth2Client;
     } });
@@ -41415,7 +40839,7 @@ var require_v1_1 = __commonJS({
     "use strict";
     Object.defineProperty(exports, "__esModule", { value: true });
     exports.androidpublisher_v1_1 = void 0;
-    var googleapis_common_1 = require_src7();
+    var googleapis_common_1 = require_src6();
     var androidpublisher_v1_1;
     (function(androidpublisher_v1_12) {
       class Androidpublisher {
@@ -41498,7 +40922,7 @@ var require_v2 = __commonJS({
     "use strict";
     Object.defineProperty(exports, "__esModule", { value: true });
     exports.androidpublisher_v2 = void 0;
-    var googleapis_common_1 = require_src7();
+    var googleapis_common_1 = require_src6();
     var androidpublisher_v2;
     (function(androidpublisher_v22) {
       class Androidpublisher {
@@ -41606,7 +41030,7 @@ var require_v3 = __commonJS({
     "use strict";
     Object.defineProperty(exports, "__esModule", { value: true });
     exports.androidpublisher_v3 = void 0;
-    var googleapis_common_1 = require_src7();
+    var googleapis_common_1 = require_src6();
     var androidpublisher_v3;
     (function(androidpublisher_v32) {
       class Androidpublisher {
@@ -46394,7 +45818,7 @@ var require_build = __commonJS({
     Object.defineProperty(exports, "__esModule", { value: true });
     exports.AuthPlus = exports.androidpublisher_v3 = exports.androidpublisher_v2 = exports.androidpublisher_v1 = exports.androidpublisher_v1_1 = exports.auth = exports.VERSIONS = void 0;
     exports.androidpublisher = androidpublisher2;
-    var googleapis_common_1 = require_src7();
+    var googleapis_common_1 = require_src6();
     var v1_1_1 = require_v1_1();
     Object.defineProperty(exports, "androidpublisher_v1_1", { enumerable: true, get: function() {
       return v1_1_1.androidpublisher_v1_1;
@@ -46422,7 +45846,7 @@ var require_build = __commonJS({
     }
     var auth = new googleapis_common_1.AuthPlus();
     exports.auth = auth;
-    var googleapis_common_2 = require_src7();
+    var googleapis_common_2 = require_src6();
     Object.defineProperty(exports, "AuthPlus", { enumerable: true, get: function() {
       return googleapis_common_2.AuthPlus;
     } });
@@ -46955,12 +46379,6 @@ fetch-blob/index.js:
 
 node-domexception/index.js:
   (*! node-domexception. MIT License. Jimmy Wärting <https://jimmy.warting.se/opensource> *)
-
-safe-buffer/index.js:
-  (*! safe-buffer. MIT License. Feross Aboukhadijeh <https://feross.org/opensource> *)
-
-gtoken/build/cjs/src/index.cjs:
-  (*! regenerator-runtime -- Copyright (c) 2014-present, Facebook, Inc. -- license (MIT): https://github.com/babel/babel/blob/main/packages/babel-helpers/LICENSE *)
 
 @googleapis/androidpublisher/build/index.js:
   (*! THIS FILE IS AUTO-GENERATED *)
