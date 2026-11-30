@@ -1,4 +1,5 @@
 import ColumnsSettingsList from '@components/ColumnsSettingsList';
+import FullscreenLoadingIndicator from '@components/FullscreenLoadingIndicator';
 import type {SearchCustomColumnIds} from '@components/Search/types';
 
 import useLocalize from '@hooks/useLocalize';
@@ -74,7 +75,7 @@ function ReportDetailsColumnsPage() {
     // Wait for transactions to load before rendering. ColumnsSettingsList snapshots
     // currentColumns in useState on mount and does not sync prop updates, so we must
     // pass the final value on first render.
-    const isLoading = !reportTransactions || (!!policyID && !policy);
+    const isLoading = !reportTransactions || (!!effectivePolicyID && !policy);
 
     // When no custom columns are saved, compute which columns getColumnsToShow would
     // return for this report so data-driven columns (e.g. Exchange rate, Original amount,
@@ -103,6 +104,8 @@ function ReportDetailsColumnsPage() {
         (column) => isColumnAvailable(column) && (!isCustomizeFields || column !== CONST.SEARCH.TABLE_COLUMNS.RECEIPT),
     );
     const currentColumns = effectiveColumns.filter((column) => isColumnAvailable(column) && allColumns.includes(column));
+    // The picker treats undefined as no saved selection, so preserve [] when valid saved fields are hidden here.
+    const pickerCurrentColumns = currentColumns.length > 0 || (isCustomizeFields && savedColumns.length > 0) ? currentColumns : undefined;
     const requiredColumns = isCustomizeFields
         ? new Set<SearchCustomColumnIds>([CONST.SEARCH.TABLE_COLUMNS.DATE, CONST.SEARCH.TABLE_COLUMNS.MERCHANT, CONST.SEARCH.TABLE_COLUMNS.TOTAL_AMOUNT])
         : getRequiredReportDetailsColumns();
@@ -154,7 +157,7 @@ function ReportDetailsColumnsPage() {
     };
 
     if (isLoading) {
-        return null;
+        return <FullscreenLoadingIndicator shouldUseGoBackButton />;
     }
 
     return (
@@ -162,7 +165,7 @@ function ReportDetailsColumnsPage() {
             title={isCustomizeFields ? translate('iou.customizeFields') : undefined}
             allColumns={allColumns}
             defaultSelectedColumns={REPORT_DETAILS_DEFAULT_COLUMNS}
-            currentColumns={currentColumns}
+            currentColumns={pickerCurrentColumns}
             requiredColumns={requiredColumns}
             onSave={handleSave}
         />

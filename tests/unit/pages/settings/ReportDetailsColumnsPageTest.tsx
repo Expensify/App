@@ -26,6 +26,8 @@ jest.mock('@libs/Navigation/Navigation', () => ({goBack: jest.fn()}));
 jest.mock('@react-navigation/native', () => ({...jest.requireActual<typeof ReactNavigation>('@react-navigation/native'), useRoute: jest.fn()}));
 let mockSavedColumns: string[] | undefined;
 let mockIsCustomizeFields = false;
+let mockRoutePolicyID: string | undefined;
+let mockReportPolicyID: string | undefined;
 function renderColumns(savedColumns: string[] | undefined) {
     mockSavedColumns = savedColumns;
     render(<ReportDetailsColumnsPage />);
@@ -35,13 +37,19 @@ function renderColumns(savedColumns: string[] | undefined) {
     }
     return props;
 }
-jest.mocked(useRoute).mockImplementation(() => ({key: 'columns', name: 'columns', params: {reportID: 'report-1', isCustomizeFields: mockIsCustomizeFields}}));
+jest.mocked(useRoute).mockImplementation(() => ({
+    key: 'columns',
+    name: 'columns',
+    params: {reportID: 'report-1', isCustomizeFields: mockIsCustomizeFields, policyID: mockRoutePolicyID},
+}));
 jest.mocked(useOnyx).mockImplementation((key) => {
     switch (key) {
         case ONYXKEYS.NVP_REPORT_DETAILS_COLUMNS:
             return [mockSavedColumns, {status: 'loaded'}];
         case ONYXKEYS.COLLECTION.TRANSACTION:
             return [[], {status: 'loaded'}];
+        case `${ONYXKEYS.COLLECTION.REPORT}report-1`:
+            return [mockReportPolicyID ? {reportID: 'report-1', policyID: mockReportPolicyID} : undefined, {status: 'loaded'}];
         default:
             return [undefined, {status: 'loaded'}];
     }
@@ -50,7 +58,7 @@ it('filters unsupported saved columns, defaults invalid-only storage, and preser
     const mixedProps = renderColumns(['invalid', CONST.SEARCH.TABLE_COLUMNS.MERCHANT, 'foreign', CONST.SEARCH.TABLE_COLUMNS.DATE]);
     expect(mixedProps.currentColumns).toEqual([CONST.SEARCH.TABLE_COLUMNS.MERCHANT, CONST.SEARCH.TABLE_COLUMNS.DATE]);
     const defaultProps = renderColumns(['invalid', 'foreign']);
-    expect([defaultProps.currentColumns, defaultProps.currentColumns.includes(CONST.SEARCH.TABLE_COLUMNS.TOTAL_AMOUNT)]).toEqual([defaultProps.defaultSelectedColumns, true]);
+    expect([defaultProps.currentColumns, defaultProps.currentColumns?.includes(CONST.SEARCH.TABLE_COLUMNS.TOTAL_AMOUNT)]).toEqual([defaultProps.defaultSelectedColumns, true]);
     const savedColumns = [CONST.SEARCH.TABLE_COLUMNS.DATE, CONST.SEARCH.TABLE_COLUMNS.TOTAL_AMOUNT];
     const props = renderColumns(savedColumns);
     expect([props.currentColumns, jest.mocked(setReportDetailsColumns).mock.calls.length]).toEqual([mockSavedColumns, 0]);
@@ -142,4 +150,34 @@ it('keeps Receipt at the beginning when saving the first custom field selection'
         undefined,
     );
     mockIsCustomizeFields = false;
+});
+
+it('does not seed defaults for a saved preference containing only Receipt', () => {
+    // Given a valid saved preference that only contains Receipt, which Customize fields hides from its list.
+    mockIsCustomizeFields = true;
+    const savedColumns = [CONST.SEARCH.TABLE_COLUMNS.RECEIPT];
+    jest.mocked(setReportDetailsColumns).mockClear();
+
+    // When the picker saves its required fields without selecting any optional fields.
+    const props = renderColumns(savedColumns);
+    expect(props.currentColumns).toEqual([]);
+    props.onSave([CONST.SEARCH.TABLE_COLUMNS.DATE, CONST.SEARCH.TABLE_COLUMNS.MERCHANT, CONST.SEARCH.TABLE_COLUMNS.TOTAL_AMOUNT]);
+
+    // Then no default fields are added to the shared preference.
+    expect(jest.mocked(setReportDetailsColumns)).not.toHaveBeenCalled();
+    mockIsCustomizeFields = false;
+});
+
+it('waits for the report policy before mounting the picker when no policy ID is in the route', () => {
+    // Given transactions are loaded but the report's known workspace policy has not arrived in Onyx.
+    mockRoutePolicyID = undefined;
+    mockReportPolicyID = 'policy-1';
+    jest.mocked(ColumnsSettingsList).mockClear();
+
+    // When the columns route renders before that policy is available.
+    render(<ReportDetailsColumnsPage />);
+
+    // Then the picker stays unmounted until the policy can determine whether Vendor is available.
+    expect(jest.mocked(ColumnsSettingsList)).not.toHaveBeenCalled();
+    mockReportPolicyID = undefined;
 });

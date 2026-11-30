@@ -74,6 +74,7 @@ function SearchColumnsPage() {
     const renderedColumns = tableColumns.filter((column): column is SearchCustomColumnIds => selectableColumns.has(column));
 
     const currentColumns = savedColumns.length > 0 ? savedColumns : renderedColumns;
+    const currentColumnsForPicker = currentColumns.length > 0 ? currentColumns : undefined;
 
     // A sort swaps in a new snapshot that has no data until the server responds, while the table keeps showing
     // the previous rows. ColumnsSettingsList only reads its seed on mount, so wait for the snapshot instead of
@@ -123,7 +124,7 @@ function SearchColumnsPage() {
         <ColumnsSettingsList
             allColumns={allTypeCustomColumns}
             defaultSelectedColumns={defaultTypeCustomColumns}
-            currentColumns={currentColumns}
+            currentColumns={currentColumnsForPicker}
             requiredColumns={requiredColumns}
             groupBy={groupBy}
             groupColumns={allGroupCustomColumns}

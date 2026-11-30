@@ -56,8 +56,8 @@ type ColumnsSettingsListProps = {
     /** The default set of selected columns when no customization has been applied */
     defaultSelectedColumns: SearchCustomColumnIds[];
 
-    /** The currently selected and ordered columns */
-    currentColumns: SearchCustomColumnIds[];
+    /** The saved selection; undefined uses defaults, while an empty array means no selectable columns are saved. */
+    currentColumns: SearchCustomColumnIds[] | undefined;
 
     /** Columns that cannot be deselected by the user */
     requiredColumns: Set<SearchCustomColumnIds>;
@@ -128,11 +128,15 @@ function ColumnsSettingsList({
     }));
 
     const [columns, setColumns] = useState(() => {
-        const currentGroupColumns = currentColumns.filter((columnId) => groupColumns.includes(columnId));
-        const currentTypeColumns = currentColumns.filter((columnId) => allColumns.includes(columnId));
+        const currentGroupColumns = currentColumns?.filter((columnId) => groupColumns.includes(columnId)) ?? [];
+        const currentTypeColumns = currentColumns?.filter((columnId) => allColumns.includes(columnId)) ?? [];
 
-        if (!currentGroupColumns.length && !currentTypeColumns.length) {
+        if (currentColumns === undefined) {
             return defaultColumns;
+        }
+
+        if (!currentColumns.length) {
+            return allCustomColumns.map((columnId) => ({columnId, isSelected: false}));
         }
 
         // A search can save columns for only one of the sections, and the table shows the other section's defaults then.

@@ -212,18 +212,6 @@ const perDiemPoliciesSelector = (policies: OnyxCollection<OnyxTypes.Policy>) => 
     );
 };
 
-type ReportDetailsFieldVisibilityProps = {
-    isVisible: boolean;
-    children: React.ReactNode;
-};
-
-function ReportDetailsFieldVisibility({isVisible, children}: ReportDetailsFieldVisibilityProps) {
-    if (!isVisible) {
-        return null;
-    }
-
-    return children;
-}
 
 function MoneyRequestView({
     transactionThreadReport,
@@ -1414,7 +1402,7 @@ function MoneyRequestView({
                         isTitleSelectable={!!amountCopyValue}
                     />
                 </OfflineWithFeedback>
-                <ReportDetailsFieldVisibility isVisible={!shouldHideEmptyDescription && shouldShowReportDetailsColumn(CONST.SEARCH.TABLE_COLUMNS.DESCRIPTION)}>
+                {!shouldHideEmptyDescription && shouldShowReportDetailsColumn(CONST.SEARCH.TABLE_COLUMNS.DESCRIPTION) && (
                     <OfflineWithFeedback pendingAction={getPendingFieldAction('comment')}>
                         <MenuItemWithTopDescription
                             sentryLabel={CONST.SENTRY_LABEL.MONEY_REQUEST_VIEW.DESCRIPTION_FIELD}
@@ -1442,11 +1430,11 @@ function MoneyRequestView({
                             isTitleSelectable={!!descriptionCopyValue}
                         />
                     </OfflineWithFeedback>
-                </ReportDetailsFieldVisibility>
+                )}
                 {isManualDistanceRequest || isGPSDistanceRequest || isOdometerDistanceRequest || (isMapDistanceRequest && transaction?.comment?.waypoints) ? (
                     distanceRequestFields
                 ) : (
-                    <ReportDetailsFieldVisibility isVisible={shouldShowReportDetailsColumn(CONST.SEARCH.TABLE_COLUMNS.MERCHANT)}>
+                    shouldShowReportDetailsColumn(CONST.SEARCH.TABLE_COLUMNS.MERCHANT) && (
                         <OfflineWithFeedback pendingAction={getPendingFieldAction('merchant')}>
                             <MenuItem.Root
                                 sentryLabel={CONST.SENTRY_LABEL.MONEY_REQUEST_VIEW.MERCHANT_FIELD}
@@ -1502,9 +1490,9 @@ function MoneyRequestView({
                                 )}
                             </MenuItem.Root>
                         </OfflineWithFeedback>
-                    </ReportDetailsFieldVisibility>
+                    )
                 )}
-                <ReportDetailsFieldVisibility isVisible={shouldShowReportDetailsColumn(CONST.SEARCH.TABLE_COLUMNS.DATE)}>
+                {shouldShowReportDetailsColumn(CONST.SEARCH.TABLE_COLUMNS.DATE) && (
                     <OfflineWithFeedback pendingAction={getPendingFieldAction('created')}>
                         <MenuItem.Root
                             sentryLabel={CONST.SENTRY_LABEL.MONEY_REQUEST_VIEW.DATE_FIELD}
@@ -1544,8 +1532,8 @@ function MoneyRequestView({
                             )}
                         </MenuItem.Root>
                     </OfflineWithFeedback>
-                </ReportDetailsFieldVisibility>
-                <ReportDetailsFieldVisibility isVisible={!!shouldShowCategory && shouldShowReportDetailsColumn(CONST.SEARCH.TABLE_COLUMNS.CATEGORY)}>
+                )}
+                {!!shouldShowCategory && shouldShowReportDetailsColumn(CONST.SEARCH.TABLE_COLUMNS.CATEGORY) && (
                     <OfflineWithFeedback pendingAction={getPendingFieldAction('category')}>
                         <MenuItem.Root
                             sentryLabel={CONST.SENTRY_LABEL.MONEY_REQUEST_VIEW.CATEGORY_FIELD}
@@ -1627,8 +1615,8 @@ function MoneyRequestView({
                             {!!reservationNightsHintText && <MenuItem.HelpText message={reservationNightsHintText} />}
                         </MenuItem.Root>
                     </OfflineWithFeedback>
-                </ReportDetailsFieldVisibility>
-                <ReportDetailsFieldVisibility isVisible={shouldShowVendor && shouldShowReportDetailsColumn(CONST.SEARCH.TABLE_COLUMNS.VENDOR)}>
+                )}
+                {shouldShowVendor && shouldShowReportDetailsColumn(CONST.SEARCH.TABLE_COLUMNS.VENDOR) && (
                     <OfflineWithFeedback pendingAction={getPendingFieldAction('vendor')}>
                         <MenuItem.Root
                             sentryLabel={CONST.SENTRY_LABEL.MONEY_REQUEST_VIEW.VENDOR_FIELD}
@@ -1670,9 +1658,9 @@ function MoneyRequestView({
                             )}
                         </MenuItem.Root>
                     </OfflineWithFeedback>
-                </ReportDetailsFieldVisibility>
-                <ReportDetailsFieldVisibility isVisible={!!shouldShowTag && shouldShowReportDetailsColumn(CONST.SEARCH.TABLE_COLUMNS.TAG)}>{tagList}</ReportDetailsFieldVisibility>
-                <ReportDetailsFieldVisibility isVisible={!!shouldShowCard && shouldShowReportDetailsColumn(CONST.SEARCH.TABLE_COLUMNS.CARD)}>
+                )}
+                {!!shouldShowTag && shouldShowReportDetailsColumn(CONST.SEARCH.TABLE_COLUMNS.TAG) && tagList}
+                {!!shouldShowCard && shouldShowReportDetailsColumn(CONST.SEARCH.TABLE_COLUMNS.CARD) && (
                     <OfflineWithFeedback pendingAction={getPendingFieldAction('cardID')}>
                         <MenuItem.Root shouldAllowTextSelection={!!cardCopyValue}>
                             <MenuItemField.Row
@@ -1685,8 +1673,8 @@ function MoneyRequestView({
                             </MenuItemField.Row>
                         </MenuItem.Root>
                     </OfflineWithFeedback>
-                </ReportDetailsFieldVisibility>
-                <ReportDetailsFieldVisibility isVisible={shouldShowTax && shouldShowReportDetailsColumn(CONST.SEARCH.TABLE_COLUMNS.TAX_RATE)}>
+                )}
+                {shouldShowTax && shouldShowReportDetailsColumn(CONST.SEARCH.TABLE_COLUMNS.TAX_RATE) && (
                     <OfflineWithFeedback pendingAction={getPendingFieldAction('taxCode')}>
                         <MenuItem.Root
                             sentryLabel={CONST.SENTRY_LABEL.MONEY_REQUEST_VIEW.TAX_RATE_FIELD}
@@ -1731,8 +1719,8 @@ function MoneyRequestView({
                             )}
                         </MenuItem.Root>
                     </OfflineWithFeedback>
-                </ReportDetailsFieldVisibility>
-                <ReportDetailsFieldVisibility isVisible={shouldShowTax && shouldShowReportDetailsColumn(CONST.SEARCH.TABLE_COLUMNS.TAX_AMOUNT)}>
+                )}
+                {shouldShowTax && shouldShowReportDetailsColumn(CONST.SEARCH.TABLE_COLUMNS.TAX_AMOUNT) && (
                     <OfflineWithFeedback pendingAction={getPendingFieldAction('taxAmount')}>
                         <MenuItem.Root
                             sentryLabel={CONST.SENTRY_LABEL.MONEY_REQUEST_VIEW.TAX_AMOUNT_FIELD}
@@ -1770,8 +1758,8 @@ function MoneyRequestView({
                             </MenuItemField.Row>
                         </MenuItem.Root>
                     </OfflineWithFeedback>
-                </ReportDetailsFieldVisibility>
-                <ReportDetailsFieldVisibility isVisible={shouldShowAttendees && shouldShowReportDetailsColumn(CONST.SEARCH.TABLE_COLUMNS.ATTENDEES)}>
+                )}
+                {shouldShowAttendees && shouldShowReportDetailsColumn(CONST.SEARCH.TABLE_COLUMNS.ATTENDEES) && (
                     <OfflineWithFeedback pendingAction={getPendingFieldAction('attendees')}>
                         <MenuItemWithTopDescription
                             sentryLabel={CONST.SENTRY_LABEL.MONEY_REQUEST_VIEW.ATTENDEES_FIELD}
@@ -1816,8 +1804,8 @@ function MoneyRequestView({
                             isTitleSelectable={areAttendeesCopyable}
                         />
                     </OfflineWithFeedback>
-                </ReportDetailsFieldVisibility>
-                <ReportDetailsFieldVisibility isVisible={shouldShowReimbursable && shouldShowReportDetailsColumn(CONST.SEARCH.TABLE_COLUMNS.REIMBURSABLE)}>
+                )}
+                {shouldShowReimbursable && shouldShowReportDetailsColumn(CONST.SEARCH.TABLE_COLUMNS.REIMBURSABLE) && (
                     <OfflineWithFeedback
                         pendingAction={getPendingFieldAction('reimbursable')}
                         contentContainerStyle={[styles.flexRow, styles.optionRow, styles.justifyContentBetween, styles.alignItemsCenter, styles.mh5]}
@@ -1857,8 +1845,8 @@ function MoneyRequestView({
                             disabled={!canEditReimbursable}
                         />
                     </OfflineWithFeedback>
-                </ReportDetailsFieldVisibility>
-                <ReportDetailsFieldVisibility isVisible={shouldShowBillable && shouldShowReportDetailsColumn(CONST.SEARCH.TABLE_COLUMNS.BILLABLE)}>
+                )}
+                {shouldShowBillable && shouldShowReportDetailsColumn(CONST.SEARCH.TABLE_COLUMNS.BILLABLE) && (
                     <OfflineWithFeedback
                         pendingAction={getPendingFieldAction('billable')}
                         contentContainerStyle={[styles.flexRow, styles.optionRow, styles.justifyContentBetween, styles.alignItemsCenter, styles.mh5]}
@@ -1898,7 +1886,7 @@ function MoneyRequestView({
                             disabled={!canEdit}
                         />
                     </OfflineWithFeedback>
-                </ReportDetailsFieldVisibility>
+                )}
                 {shouldShowReport && (
                     <OfflineWithFeedback pendingAction={getPendingFieldAction('reportID')}>
                         <MenuItemWithTopDescription
