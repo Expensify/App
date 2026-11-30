@@ -2008,22 +2008,9 @@ describe('SearchQueryUtils', () => {
             expect(result).toBe('type:expense date:this-month group-by:from tag:travel');
         });
 
-        test.each([
-            {source: 'a typed query', tagParent: '"Acme"', isTyped: true},
-            {source: 'a typed query', tagParent: '', isTyped: true},
-            {source: 'a chart drill-down', tagParent: '"Acme"', isTyped: false},
-            {source: 'a chart drill-down', tagParent: '', isTyped: false},
-        ])('keeps the tag level and the parent "$tagParent" when $source is shown in the search box and searched again', ({tagParent, isTyped}) => {
-            // Given a search for a dependent tag under a parent, typed by the user or opened from a chart without the typed filters
-            const queryString = buildSearchQueryString(buildSearchQueryJSON(`type:expense tag:Downtown tagLevel:3 tagParent:${sanitizeTagParentValue(tagParent)}`));
-            const queryJSON = isTyped ? buildSearchQueryJSON(queryString, queryString) : buildSearchQueryJSON(queryString);
-
-            if (!queryJSON) {
-                throw new Error('Failed to parse query string');
-            }
-
-            // When the query is shown in the search box and searched again without edits
-            const result = buildUserReadableQueryString({
+        /** Shows a query in the search box and parses that text again, as when the user presses Enter without edits */
+        function searchAgainFromSearchBox(queryJSON: SearchQueryJSON) {
+            const searchBoxQuery = buildUserReadableQueryString({
                 queryJSON,
                 PersonalDetails: undefined,
                 reports: emptyReports,
@@ -2037,10 +2024,39 @@ describe('SearchQueryUtils', () => {
                 formatPhoneNumber,
                 reportAttributes: undefined,
             });
-            const searchedQueryJSON = buildSearchQueryJSON(result);
+            return buildSearchQueryJSON(searchBoxQuery);
+        }
+
+        test.each(['"Acme"', ''])('keeps the tag level and the parent "%s" when a typed query is searched again from the search box', (tagParent) => {
+            // Given a dependent tag search the user typed, so the search box is built from the typed filters
+            const queryString = `type:expense tag:Downtown tagLevel:3 tagParent:${sanitizeTagParentValue(tagParent)}`;
+            const queryJSON = buildSearchQueryJSON(queryString, queryString);
+
+            if (!queryJSON) {
+                throw new Error('Failed to parse query string');
+            }
+
+            // When the query is shown in the search box and searched again without edits
+            const searchedQueryJSON = searchAgainFromSearchBox(queryJSON);
 
             // Then the search still matches the tag under the same parent, instead of another parent or every parent
-            expect(searchedQueryJSON?.tagLevel).toBe(queryJSON.tagLevel);
+            expect(searchedQueryJSON?.tagLevel).toBe(3);
+            expect(searchedQueryJSON?.tagParent).toBe(tagParent);
+        });
+
+        test.each(['"Acme"', ''])('keeps the tag level and the parent "%s" when a chart drill-down is searched again from the search box', (tagParent) => {
+            // Given a dependent tag search opened from a chart, so there are no typed filters and the search box is built from the parsed query
+            const queryJSON = buildSearchQueryJSON(`type:expense tag:Downtown tagLevel:3 tagParent:${sanitizeTagParentValue(tagParent)}`);
+
+            if (!queryJSON) {
+                throw new Error('Failed to parse query string');
+            }
+
+            // When the query is shown in the search box and searched again without edits
+            const searchedQueryJSON = searchAgainFromSearchBox(queryJSON);
+
+            // Then the search still matches the tag under the same parent, instead of another parent or every parent
+            expect(searchedQueryJSON?.tagLevel).toBe(3);
             expect(searchedQueryJSON?.tagParent).toBe(tagParent);
         });
 

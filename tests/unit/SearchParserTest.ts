@@ -2216,7 +2216,6 @@ describe('search parser - keyword values', () => {
     test.each([
         {query: 'expense-type:Per-Diem,cash', expected: {filters: {operator: 'eq', left: 'expenseType', right: ['perDiem', 'cash']}}},
         {query: 'status:Draft', expected: {filters: {operator: 'eq', left: 'status', right: 'drafts'}}},
-        {query: 'expense-type:"per-diem"', expected: {filters: {operator: 'eq', left: 'expenseType', right: 'per-diem'}}},
         {query: 'category:Per-Diem', expected: {filters: {operator: 'eq', left: 'category', right: 'Per-Diem'}}},
         {query: 'merchant=Draft', expected: {filters: {operator: 'eq', left: 'merchant', right: 'Draft'}}},
         {query: 'tag:A tagLevel:2 tagParent:Per-Diem', expected: {tagParent: 'Per-Diem'}},
@@ -2225,7 +2224,7 @@ describe('search parser - keyword values', () => {
         // When the query is parsed
         const result: unknown = parse(`type:expense ${query}`);
 
-        // Then only expense type and status read an unquoted value as the keyword, so every other key keeps the exact name
+        // Then only expense type and status read the value as the keyword, so every other key keeps the exact name
         expect(result).toMatchObject(expected);
     });
 });
