@@ -845,7 +845,7 @@ function getFilterFromQuery(queryJSON: SearchQueryJSON | undefined, filterKey: S
 /**
  * The Spend footer's display selections, read off the query the footer is showing. A value the footer cannot render is
  * dropped rather than displayed, so a hand-typed one behaves like no selection at all. The currency is upper-cased so
- * `footerCurrency:eur` and `footerCurrency:EUR` are one selection rather than two.
+ * `footer-currency:eur` and `footer-currency:EUR` are one selection rather than two.
  */
 function getFooterSelectionFromQuery(queryJSON: SearchQueryJSON | undefined) {
     const count = getFilterFromQuery(queryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.FOOTER_COUNT).value?.at(0);
