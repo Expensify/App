@@ -1,5 +1,5 @@
 import isTablet from '@libs/isTablet';
-import TABLET_MIN_SCREEN_DIMENSION from '@libs/isTablet/TABLET_MIN_SCREEN_DIMENSION';
+import isTabletSizedWindow from '@libs/isTablet/isTabletSizedWindow';
 
 const isTabletDevice = isTablet();
 const isMobilePhoneWeb = false;
@@ -15,7 +15,7 @@ export default function isInLandscapeMode(windowWidth: number, windowHeight: num
 
     // A foldable phone always reports itself as a phone, so the window is checked on every call: unfolded, it has room for
     // the regular layout, and the landscape layout is meant for a window that is short.
-    if (Math.min(windowWidth, windowHeight) >= TABLET_MIN_SCREEN_DIMENSION) {
+    if (isTabletSizedWindow(windowWidth, windowHeight)) {
         return false;
     }
 
