@@ -97,12 +97,16 @@ function MoneyReportHeaderActions({reportID, primaryAction, isReportInSearch, ba
             {!!primaryAction && (
                 <View
                     style={!shouldDisplayNarrowMoreButton ? [styles.flex1] : undefined}
-                    onLayout={(event) => {
-                        if (shouldShowHomeTodoResult) {
-                            return;
-                        }
-                        setPrimaryActionWidth(event.nativeEvent.layout.width);
-                    }}
+                    onLayout={
+                        isInHomeTodoReview
+                            ? (event) => {
+                                  if (shouldShowHomeTodoResult) {
+                                      return;
+                                  }
+                                  setPrimaryActionWidth(event.nativeEvent.layout.width);
+                              }
+                            : undefined
+                    }
                 >
                     {shouldShowHomeTodoResult ? (
                         <HomeTodoActionResultButton

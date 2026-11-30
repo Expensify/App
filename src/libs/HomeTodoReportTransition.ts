@@ -25,6 +25,31 @@ const handlers = new Map<string, HomeTodoReportTransitionHandler>();
 /** The report screen whose swap is moving the panel right now. Only it may put the panel back when it unmounts. */
 let activeRouteKey: string | undefined;
 
+const panelMovingListeners = new Set<() => void>();
+
+/** Whether a swap is moving the panel, so the RHP frame applies the panel values only then */
+function isHomeTodoPanelMoving() {
+    return activeRouteKey !== undefined;
+}
+
+function subscribeToHomeTodoPanelMoving(listener: () => void) {
+    panelMovingListeners.add(listener);
+    return () => {
+        panelMovingListeners.delete(listener);
+    };
+}
+
+function setActiveRouteKey(routeKey: string | undefined) {
+    const wasMoving = isHomeTodoPanelMoving();
+    activeRouteKey = routeKey;
+    if (wasMoving === isHomeTodoPanelMoving()) {
+        return;
+    }
+    for (const listener of panelMovingListeners) {
+        listener();
+    }
+}
+
 function registerHomeTodoReportTransition(routeKey: string, handler: HomeTodoReportTransitionHandler) {
     handlers.set(routeKey, handler);
     return () => {
@@ -47,7 +72,7 @@ function playHomeTodoReportTransition(routeKey: string, showNextReport: () => vo
         return;
     }
 
-    activeRouteKey = routeKey;
+    setActiveRouteKey(routeKey);
     handler.playExit(() => {
         // The exit also ends when the screen unmounts, and a screen that is gone must not open another report.
         const currentHandler = handlers.get(routeKey);
@@ -70,7 +95,7 @@ function playHomeTodoReportExit(routeKey: string, onExited: () => void, {isFocus
         return;
     }
 
-    activeRouteKey = routeKey;
+    setActiveRouteKey(routeKey);
     handler.playExit(() => {
         // The exit also ends when the screen unmounts, and a screen that is gone must not close whatever is open now.
         if (!handlers.has(routeKey)) {
@@ -85,7 +110,7 @@ function finishHomeTodoReportTransition(routeKey: string) {
     if (activeRouteKey !== routeKey) {
         return;
     }
-    activeRouteKey = undefined;
+    setActiveRouteKey(undefined);
 }
 
 /**
@@ -96,7 +121,7 @@ function resetHomeTodoReportTransition(routeKey: string) {
     if (activeRouteKey !== routeKey) {
         return;
     }
-    activeRouteKey = undefined;
+    setActiveRouteKey(undefined);
     homeTodoPanelOpacity.set(1);
     homeTodoPanelTranslateX.set(0);
 }
@@ -107,6 +132,8 @@ export {
     playHomeTodoReportExit,
     finishHomeTodoReportTransition,
     resetHomeTodoReportTransition,
+    isHomeTodoPanelMoving,
+    subscribeToHomeTodoPanelMoving,
     homeTodoPanelOpacity,
     homeTodoPanelTranslateX,
 };

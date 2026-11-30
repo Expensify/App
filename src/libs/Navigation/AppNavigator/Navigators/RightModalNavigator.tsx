@@ -14,7 +14,7 @@ import useWindowDimensions from '@hooks/useWindowDimensions';
 
 import {abandonReviewDuplicateTransactions} from '@libs/actions/Transaction';
 import {clearTwoFactorAuthData} from '@libs/actions/TwoFactorAuthActions';
-import {homeTodoPanelOpacity, homeTodoPanelTranslateX} from '@libs/HomeTodoReportTransition';
+import {homeTodoPanelOpacity, homeTodoPanelTranslateX, isHomeTodoPanelMoving, subscribeToHomeTodoPanelMoving} from '@libs/HomeTodoReportTransition';
 import hideKeyboardOnSwipe from '@libs/Navigation/AppNavigator/hideKeyboardOnSwipe';
 import * as ModalStackNavigators from '@libs/Navigation/AppNavigator/ModalStackNavigators';
 import useModalStackScreenOptions from '@libs/Navigation/AppNavigator/ModalStackNavigators/useModalStackScreenOptions';
@@ -49,7 +49,7 @@ import type {NavigatorScreenParams} from '@react-navigation/native';
 import type {ComponentRef} from 'react';
 import type {StyleProp, ViewStyle} from 'react-native';
 
-import React, {useEffect, useRef, useState} from 'react';
+import React, {useEffect, useRef, useState, useSyncExternalStore} from 'react';
 // eslint-disable-next-line no-restricted-imports
 import {Animated, DeviceEventEmitter, StyleSheet, View} from 'react-native';
 import Reanimated, {useAnimatedStyle} from 'react-native-reanimated';
@@ -138,7 +138,9 @@ function RightModalDialogFrame({hasDialogSemantics, style, contentStyle, onConta
     const isDialogAroundHandle = !!resizeHandle;
     const isCardDialog = hasDialogSemantics && !isDialogAroundHandle;
     const isOuterDialog = hasDialogSemantics && isDialogAroundHandle;
-    // Moves the whole panel when a Home to-do review swaps reports, and rests at full opacity otherwise.
+    // Moves the whole panel when a Home to-do review swaps reports. It applies only during the swap, because on web a
+    // transform changes where the panel's `position: fixed` children are placed.
+    const isHomeTodoPanelMovingNow = useSyncExternalStore(subscribeToHomeTodoPanelMoving, isHomeTodoPanelMoving);
     const homeTodoPanelStyle = useAnimatedStyle(() => ({
         opacity: homeTodoPanelOpacity.get(),
         transform: [{translateX: homeTodoPanelTranslateX.get()}],
@@ -153,7 +155,7 @@ function RightModalDialogFrame({hasDialogSemantics, style, contentStyle, onConta
             aria-label={isOuterDialog && hasName ? dialogAriaLabel : undefined}
             // Focusable so SRs / claimDialogFocus can land on the dialog when it has no nested controls.
             tabIndex={isOuterDialog ? -1 : undefined}
-            style={[resizeHandle?.dialogStyle ?? [StyleSheet.absoluteFill, styles.pointerEventsBoxNone], homeTodoPanelStyle]}
+            style={[resizeHandle?.dialogStyle ?? [StyleSheet.absoluteFill, styles.pointerEventsBoxNone], isHomeTodoPanelMovingNow && homeTodoPanelStyle]}
         >
             <Animated.View
                 ref={isDialogAroundHandle ? undefined : onContainerRef}

@@ -2,10 +2,12 @@ import {
     finishHomeTodoReportTransition,
     homeTodoPanelOpacity,
     homeTodoPanelTranslateX,
+    isHomeTodoPanelMoving,
     playHomeTodoReportExit,
     playHomeTodoReportTransition,
     registerHomeTodoReportTransition,
     resetHomeTodoReportTransition,
+    subscribeToHomeTodoPanelMoving,
 } from '@libs/HomeTodoReportTransition';
 
 const ROUTE_KEY = 'report-route';
@@ -111,5 +113,43 @@ describe('HomeTodoReportTransition', () => {
         expect(homeTodoPanelOpacity.get()).toBe(0.5);
         screen.unregister();
         homeTodoPanelOpacity.set(1);
+    });
+
+    it('marks the panel as moving only while a swap plays', () => {
+        // Given an RHP frame listening for swaps, so it applies the panel transform only during one
+        const screen = registerScreen(ROUTE_KEY);
+        const listener = jest.fn();
+        const unsubscribe = subscribeToHomeTodoPanelMoving(listener);
+
+        // When a swap starts
+        playHomeTodoReportTransition(ROUTE_KEY, jest.fn());
+
+        // Then the frame learns the panel is moving
+        expect(isHomeTodoPanelMoving()).toBe(true);
+        expect(listener).toHaveBeenCalledTimes(1);
+
+        // When the next report has moved in
+        screen.finishExit();
+        finishHomeTodoReportTransition(ROUTE_KEY);
+
+        // Then the frame drops the transform again, so `position: fixed` children of other RHP screens stay in place
+        expect(isHomeTodoPanelMoving()).toBe(false);
+        expect(listener).toHaveBeenCalledTimes(2);
+
+        unsubscribe();
+        screen.unregister();
+    });
+
+    it('does not mark the panel as moving for a report hidden behind another screen', () => {
+        // Given a report screen that is not focused
+        const screen = registerScreen(ROUTE_KEY);
+
+        // When the review swaps it
+        playHomeTodoReportTransition(ROUTE_KEY, jest.fn(), {isFocused: false});
+
+        // Then the panel stays untouched, because the swap plays without an animation
+        expect(isHomeTodoPanelMoving()).toBe(false);
+
+        screen.unregister();
     });
 });
