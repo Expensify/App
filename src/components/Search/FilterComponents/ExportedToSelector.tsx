@@ -135,20 +135,19 @@ function ExportedToSelector({value = [], policyID, selectionListTextInputStyle, 
             });
         }
 
-        // Saved template filters can outlive the cached template list.
+        // Saved destinations can outlive connections and cached templates.
         for (const selectedValue of value) {
             if (usedPickerValueKeys.has(selectedValue)) {
                 continue;
             }
             const displayName = getExportedToDisplayName(selectedValue);
-            const filterKey = selectedValue.startsWith(EXPORT_TEMPLATE_SEARCH_PREFIX)
-                ? CONST.SEARCH.SEARCH_USER_FRIENDLY_KEYS.EXPORTED_TO_TEMPLATE
-                : CONST.SEARCH.SEARCH_USER_FRIENDLY_KEYS.EXPORTED_TO;
+            const isTemplate = selectedValue.startsWith(EXPORT_TEMPLATE_SEARCH_PREFIX);
+            const filterKey = isTemplate ? CONST.SEARCH.SEARCH_USER_FRIENDLY_KEYS.EXPORTED_TO_TEMPLATE : CONST.SEARCH.SEARCH_USER_FRIENDLY_KEYS.EXPORTED_TO;
             standardAndIntegrationCustomTemplatePickerItems.push({
                 text: displayName,
                 accessibilityLabel: `${filterKey}:${displayName}`,
                 value: selectedValue,
-                leftElement: tableIconForExportOption(expensifyIcons.TablePencil),
+                leftElement: tableIconForExportOption(isTemplate ? expensifyIcons.TablePencil : expensifyIcons.Table),
             });
         }
 

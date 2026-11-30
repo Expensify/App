@@ -3068,7 +3068,7 @@ describe('SearchQueryUtils', () => {
                 throw new Error('Failed to parse query string');
             }
 
-            const result = buildFilterFormValuesFromQuery(queryJSON, policyCategories, currencyList, personalDetails, cardList, reports, taxRates, undefined, currentUserAccountID);
+            const result = buildFilterFormValuesFromQuery(queryJSON, policyCategories, currencyList, personalDetails, cardList, reports, taxRates, currentUserAccountID);
 
             expect(result.from).toEqual(['12345']);
         });
@@ -3121,7 +3121,7 @@ describe('SearchQueryUtils', () => {
                 throw new Error('Failed to parse query string');
             }
 
-            const result = buildFilterFormValuesFromQuery(queryJSON, policyCategories, currencyList, personalDetails, cardList, reports, taxRates, undefined, currentUserAccountID);
+            const result = buildFilterFormValuesFromQuery(queryJSON, policyCategories, currencyList, personalDetails, cardList, reports, taxRates, currentUserAccountID);
 
             expect(result.to).toEqual(['99999']);
         });
@@ -7744,6 +7744,21 @@ describe('SearchQueryUtils', () => {
 });
 
 describe('template destination queries', () => {
+    it.each(['NetSuite', 'COUNT'])('preserves a saved %s integration filter when reapplying Advanced Filters', (name) => {
+        // Given a saved integration filter for a destination the picker may not list
+        const query = buildSearchQueryJSON(`exported-to:${name}`);
+        if (!query) {
+            throw new Error('Expected valid query');
+        }
+
+        // When reopening and applying Advanced Filters
+        const form = buildFilterFormValuesFromQuery(query, {}, {}, {}, {}, {}, {});
+        const updatedQuery = buildSearchQueryJSON(buildQueryStringFromFilterFormValues(form));
+
+        // Then keep the integration constraint so applying the form cannot broaden the search
+        expect(updatedQuery?.filters).toEqual(query.filters);
+    });
+
     it.each(['template:Budget', 'template:NetSuite'])('preserves an existing literal template name %s when applying filters', (name) => {
         // Given a saved search for a template whose name already contains the old marker
         const query = buildSearchQueryJSON(`exported-to:${name}`);
@@ -7751,7 +7766,7 @@ describe('template destination queries', () => {
             throw new Error('Expected valid query');
         }
         // When opening and applying Advanced filters
-        const form = buildFilterFormValuesFromQuery(query, {}, {}, {}, {}, {}, {}, [`template:${name}`]);
+        const form = buildFilterFormValuesFromQuery(query, {}, {}, {}, {}, {}, {});
         const updatedQuery = buildSearchQueryJSON(buildQueryStringFromFilterFormValues(form));
         // Then preserve the complete template name in the backend filter
         expect(form.exportedTo).toEqual([`template:${name}`]);
@@ -7767,7 +7782,7 @@ describe('template destination queries', () => {
         if (!query) {
             throw new Error('Expected valid query');
         }
-        const form = buildFilterFormValuesFromQuery(query, {}, {}, {}, {}, {}, {}, ['NetSuite', 'template:NetSuite']);
+        const form = buildFilterFormValuesFromQuery(query, {}, {}, {}, {}, {}, {});
         // Then positive selections match either destination and negative selections exclude both
         expect(query.filters).toEqual({
             operator: isNegated ? 'and' : 'or',
@@ -7777,14 +7792,14 @@ describe('template destination queries', () => {
         expect(form[key]).toEqual(['NetSuite', 'template:NetSuite']);
     });
 
-    it.each(['NetSuite', 'Budget', 'template:Budget'])('keeps explicit template %s while cached templates load', (name) => {
-        // Given an explicit template filter and no cached picker options
+    it.each(['NetSuite', 'Budget', 'template:Budget'])('reapplies explicit template %s from a saved search', (name) => {
+        // Given a saved search with an explicit template filter
         const query = buildSearchQueryJSON(`exported-to-template:${name}`);
         if (!query) {
             throw new Error('Expected valid query');
         }
         // When opening Advanced filters
-        const form = buildFilterFormValuesFromQuery(query, {}, {}, {}, {}, {}, {}, []);
+        const form = buildFilterFormValuesFromQuery(query, {}, {}, {}, {}, {}, {});
         // Then applying the form cannot silently remove the template constraint
         expect(form.exportedTo).toEqual([`template:${name}`]);
         expect(buildSearchQueryJSON(buildQueryStringFromFilterFormValues(form))?.filters).toEqual(query.filters);

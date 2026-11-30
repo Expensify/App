@@ -57,7 +57,12 @@ const STANDARD_EXPORT_TEMPLATE_NAME_MAPPING = {
 const STANDARD_EXPORT_TEMPLATE_LABELS = new Set<string>(Object.values(STANDARD_EXPORT_TEMPLATE_NAME_MAPPING));
 
 const EXPORT_TEMPLATE_SEARCH_PREFIX = 'template:';
-const ACCOUNTING_EXPORT_SEARCH_VALUES = new Set<string>([...Object.values(CONST.EXPORT_LABELS), ...CONST.POLICY.CONNECTIONS.EXPORTED_TO_INTEGRATION_DISPLAY_NAMES]);
+const ACCOUNTING_EXPORT_SEARCH_VALUES = new Set<string>([
+    ...Object.values(CONST.EXPORT_LABELS),
+    ...CONST.POLICY.CONNECTIONS.EXPORTED_TO_INTEGRATION_DISPLAY_NAMES,
+    // Auth supports searching COUNT exports even though App does not list the connection.
+    'COUNT',
+]);
 
 /** Returns a picker ID distinct from accounting destinations, even for identical names. */
 function getExportTemplateSearchValue(label: string): string {
