@@ -250,7 +250,7 @@ function SearchListViewLayout(props: SearchListViewLayoutProps) {
     // The header is left out so crossing the wide breakpoint doesn't remount the list.
     const canResizeColumns = !!props.data && canMeasureText() && isBetaEnabled(CONST.BETAS.RESIZABLE_TABLE_COLUMNS);
 
-    // Only for the pinned columns' beta, so nobody else gets the new structure until pinning ships.
+    // Only pinned columns need the shared scroller, so it stays behind their beta.
     const shouldListScrollBothAxes = !!props.shouldListScrollBothAxes && isBetaEnabled(CONST.BETAS.PINNABLE_TABLE_COLUMNS);
 
     // Only tables that can resize subscribe to stored widths.
