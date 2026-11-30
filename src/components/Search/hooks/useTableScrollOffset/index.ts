@@ -27,8 +27,8 @@ function useTableScrollOffset(containerRef: RefObject<View | null>, isListScroll
             return;
         }
 
-        // FlashList scrolls a vertical list with `{x: 0, y}` (arrow keys, focus restore, scroll to end), and react-native-web scrolls
-        // both axes to that, so its scrolls keep the table's sideways offset.
+        // react-native-web scrolls both axes to FlashList's `{x: 0, y}` (arrow keys, focus restore, scroll to end), so a call with
+        // `x: 0` keeps the current `scrollLeft`.
         // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- react-native-web puts getScrollResponder on the scrolling element
         const scrollResponder = (scroller as unknown as ReactNativeWebScrollNode).getScrollResponder?.();
         const reactNativeWebScrollTo = scrollResponder?.scrollResponderScrollTo;
