@@ -7,6 +7,7 @@ import useOnyx from '@hooks/useOnyx';
 import useSubPage from '@hooks/useSubPage';
 
 import Navigation from '@libs/Navigation/Navigation';
+import {hasInProgressVBBA} from '@libs/ReimbursementAccountUtils';
 
 import NotFoundPage from '@pages/ErrorPage/NotFoundPage';
 import type NonUSDPageProps from '@pages/ReimbursementAccount/NonUSD/types';
@@ -54,6 +55,12 @@ function BankInfo({onBackButtonPress, onSubmit, policyID, stepNames, backTo}: No
     const isSubmittingRef = useRef(false);
 
     const submit = () => {
+        // The bank account already exists and Corpay has no update call, so creating it again only gets a backend error
+        if (hasInProgressVBBA(reimbursementAccount?.achData, true, policyID)) {
+            onSubmit();
+            return;
+        }
+
         const {formFields, isLoading, isSuccess, ...corpayData} = corpayFields ?? {};
 
         isSubmittingRef.current = true;
@@ -144,6 +151,7 @@ function BankInfo({onBackButtonPress, onSubmit, policyID, stepNames, backTo}: No
                 onMove={moveTo}
                 currentPageName={currentPageName}
                 corpayFields={corpayFields}
+                policyID={policyID}
             />
         </InteractiveStepWrapper>
     );
