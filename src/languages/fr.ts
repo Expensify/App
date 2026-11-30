@@ -9444,6 +9444,12 @@ Rendez obligatoires des informations de dépense comme les reçus et les descrip
                 amountMatchTypeEqualTo: 'Égal à',
                 amountMatchTypeGreaterThan: 'Supérieur à',
                 amountMatchTypeLessThan: 'Inférieur à',
+                cardClearsAmountTitle: 'Supprimer la condition de montant ?',
+                cardClearsAmountPrompt: 'Les dépenses de carte ont déjà un montant. Choisir une carte supprimera la condition de montant de cette règle.',
+                removeAmount: 'Supprimer le montant',
+                amountClearsCardTitle: 'Supprimer la condition de carte ?',
+                amountClearsCardPrompt: 'Les dépenses par carte ont déjà un montant. Définir un montant supprimera la condition liée à la carte de cette règle.',
+                removeCard: 'Supprimer la carte',
             },
             categoryRules: {
                 title: 'Règles de catégorie',

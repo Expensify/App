@@ -9383,6 +9383,12 @@ Wymagaj szczegółów wydatków, takich jak paragony i opisy, ustawiaj limity i 
                 amountMatchTypeEqualTo: 'Równe',
                 amountMatchTypeGreaterThan: 'Większe niż',
                 amountMatchTypeLessThan: 'Mniej niż',
+                cardClearsAmountTitle: 'Usunąć warunek kwoty?',
+                cardClearsAmountPrompt: 'Wydatki kartą mają już określoną kwotę. Wybranie karty usunie warunek kwoty z tej reguły.',
+                removeAmount: 'Usuń kwotę',
+                amountClearsCardTitle: 'Usunąć warunek karty?',
+                amountClearsCardPrompt: 'Wydatki kartą mają już kwotę. Ustawienie kwoty spowoduje usunięcie warunku dotyczącego karty z tej reguły.',
+                removeCard: 'Usuń kartę',
             },
             categoryRules: {
                 title: 'Reguły kategorii',

@@ -9420,6 +9420,12 @@ Fordern Sie Spesendetails wie Belege und Beschreibungen an, legen Sie Limits und
                 amountMatchTypeEqualTo: 'Gleich',
                 amountMatchTypeGreaterThan: 'Größer als',
                 amountMatchTypeLessThan: 'Weniger als',
+                cardClearsAmountTitle: 'Betragsbedingung entfernen?',
+                cardClearsAmountPrompt: 'Kartenausgaben haben bereits einen Betrag. Wenn Sie eine Karte auswählen, wird die Betragsbedingung aus dieser Regel entfernt.',
+                removeAmount: 'Betrag entfernen',
+                amountClearsCardTitle: 'Kartenbedingung entfernen?',
+                amountClearsCardPrompt: 'Kartenausgaben haben bereits einen Betrag. Wenn Sie einen Betrag festlegen, wird die Kartenbedingung aus dieser Regel entfernt.',
+                removeCard: 'Karte entfernen',
             },
             categoryRules: {
                 title: 'Kategorienregeln',

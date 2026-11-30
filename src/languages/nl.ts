@@ -9340,6 +9340,12 @@ Vereis onkostendetails zoals bonnen en beschrijvingen, stel limieten en standaar
                 amountMatchTypeEqualTo: 'Gelijk aan',
                 amountMatchTypeGreaterThan: 'Groter dan',
                 amountMatchTypeLessThan: 'Minder dan',
+                cardClearsAmountTitle: 'Voorwaarde voor bedrag verwijderen?',
+                cardClearsAmountPrompt: 'Kaartuitgaven hebben al een bedrag. Als je een kaart kiest, wordt de bedragvoorwaarde uit deze regel verwijderd.',
+                removeAmount: 'Bedrag verwijderen',
+                amountClearsCardTitle: 'Kaartvoorwaarde verwijderen?',
+                amountClearsCardPrompt: 'Kaartuitgaven hebben al een bedrag. Als je een bedrag instelt, wordt de kaartvoorwaarde uit deze regel verwijderd.',
+                removeCard: 'Kaart verwijderen',
             },
             categoryRules: {
                 title: 'Categorisatieregels',

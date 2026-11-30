@@ -9359,6 +9359,12 @@ Exija dados de despesas como recibos e descrições, defina limites e padrões e
                 amountMatchTypeEqualTo: 'Igual a',
                 amountMatchTypeGreaterThan: 'Maior que',
                 amountMatchTypeLessThan: 'Menor que',
+                cardClearsAmountTitle: 'Remover condição de valor?',
+                cardClearsAmountPrompt: 'As despesas do cartão já têm um valor. Escolher um cartão vai remover a condição de valor desta regra.',
+                removeAmount: 'Remover valor',
+                amountClearsCardTitle: 'Remover condição do cartão?',
+                amountClearsCardPrompt: 'Despesas do cartão já têm um valor. Definir um valor vai remover a condição de cartão desta regra.',
+                removeCard: 'Remover cartão',
             },
             categoryRules: {
                 title: 'Regras de categoria',
