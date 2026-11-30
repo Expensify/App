@@ -25,7 +25,7 @@ import type {InsightsBiggestChangesGroupBy, InsightsDetailsBiggestChange} from '
 import React from 'react';
 import {View} from 'react-native';
 
-import {getRankingItemKey, resolveInsightsDetailsItem} from './insightsDetailsItem';
+import {getBiggestChangeItemKey, resolveInsightsDetailsItem} from './insightsDetailsItem';
 
 /** A pressed row opens the item's panel from the chart that ranks it, e.g. Top categories for a category */
 const ITEM_GRAPH_KEYS = {
@@ -51,8 +51,8 @@ function InsightsBiggestChangeRow({change, groupBy, currency, asOfDate, period}:
     const icons = useMemoizedLazyExpensifyIcons(['ArrowUpLong', 'ArrowDownLong', 'Folder', 'Basket']);
     const accountID = 'accountID' in change ? change.accountID : undefined;
     const [member] = usePersonalDetail(accountID);
-    const itemKey = getRankingItemKey(groupBy, change);
-    const title = itemKey === undefined ? undefined : resolveInsightsDetailsItem({groupBy, itemKey, member, dateFnsLocale, translate})?.title;
+    const itemKey = getBiggestChangeItemKey(change);
+    const title = resolveInsightsDetailsItem({groupBy, itemKey, member, dateFnsLocale, translate})?.title;
 
     const difference = change.total - change.average;
     const isIncrease = difference > 0;
@@ -64,9 +64,6 @@ function InsightsBiggestChangeRow({change, groupBy, currency, asOfDate, period}:
             : format(preferredLocale, difference / Math.abs(change.average), {style: 'percent', maximumFractionDigits: 1, signDisplay: 'exceptZero'});
 
     const openItem = () => {
-        if (itemKey === undefined) {
-            return;
-        }
         Navigation.navigate(
             ROUTES.INSIGHTS_DETAILS.getRoute({
                 dashboardID: CONST.INSIGHTS.DASHBOARD.SPEND,

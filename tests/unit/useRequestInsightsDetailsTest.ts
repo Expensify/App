@@ -48,8 +48,8 @@ type RequestProps = {
 };
 
 function renderRequest(query: InsightsDetailsQuery | undefined, topExpensesQueryJSON: Readonly<SearchQueryJSON> | undefined, groupBy?: InsightsBiggestChangesGroupBy) {
-    return renderHook(
-        (props: RequestProps) => useRequestInsightsDetails(props.query, topExpensesQueryJSON, false, props.groupBy ? {query: BIGGEST_CHANGES_QUERY, groupBy: props.groupBy} : undefined),
+    return renderHook<ReturnType<typeof useRequestInsightsDetails>, RequestProps>(
+        (props) => useRequestInsightsDetails(props.query, topExpensesQueryJSON, false, props.groupBy ? {query: BIGGEST_CHANGES_QUERY, groupBy: props.groupBy} : undefined),
         {initialProps: {query, groupBy}},
     );
 }

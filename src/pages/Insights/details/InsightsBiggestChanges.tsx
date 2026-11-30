@@ -16,7 +16,7 @@ import type {InsightsDetailsSectionState} from './insightsDetailsSectionState';
 import InsightsBiggestChangeRow from './InsightsBiggestChangeRow';
 import InsightsBiggestChangesControl from './InsightsBiggestChangesControl';
 import InsightsBiggestChangesSkeleton from './InsightsBiggestChangesSkeleton';
-import {getRankingItemKey} from './insightsDetailsItem';
+import {getBiggestChangeItemKey} from './insightsDetailsItem';
 import InsightsDetailsSectionHeader from './InsightsDetailsSectionHeader';
 import {INSIGHTS_DETAILS_SECTION_STATE} from './insightsDetailsSectionState';
 
@@ -63,7 +63,7 @@ function InsightsBiggestChanges({changes, groupBy, groupByOptions, onGroupByChan
             {state === INSIGHTS_DETAILS_SECTION_STATE.READY &&
                 rows.map((change, index) => (
                     <View
-                        key={getRankingItemKey(groupBy, change) ?? index}
+                        key={getBiggestChangeItemKey(change)}
                         style={index < rows.length - 1 && styles.borderBottom}
                     >
                         <InsightsBiggestChangeRow

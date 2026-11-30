@@ -10,7 +10,7 @@ import {adjustTimeRangeToDateFilters, getTagGroupLabel} from '@libs/SearchUIUtil
 import {isInvalidMerchantValue, isValidDate} from '@libs/ValidationUtils';
 
 import CONST from '@src/CONST';
-import type {PersonalDetails} from '@src/types/onyx';
+import type {InsightsDetailsBiggestChange, PersonalDetails} from '@src/types/onyx';
 
 import type {Locale as DateFnsLocale} from 'date-fns';
 import type {OnyxEntry} from 'react-native-onyx';
@@ -74,6 +74,14 @@ function getRankingItemKey(groupBy: SearchGroupBy, group: RankingGroup): string 
         default:
             return undefined;
     }
+}
+
+/** Returns the key the Details panel's URL names a Biggest changes item by */
+function getBiggestChangeItemKey(change: InsightsDetailsBiggestChange): string {
+    if ('accountID' in change) {
+        return String(change.accountID);
+    }
+    return 'merchant' in change ? change.merchant : change.category;
 }
 
 /** Returns the URL params the Details panel names a clicked group by. A period is trimmed to the chart's date range, as the chart labels it. */
@@ -174,5 +182,5 @@ function resolveInsightsDetailsItem({
     }
 }
 
-export {getInsightsDetailsItemParams, getPeriodTitle, getRankingItemKey, resolveInsightsDetailsItem};
+export {getBiggestChangeItemKey, getInsightsDetailsItemParams, getPeriodTitle, getRankingItemKey, resolveInsightsDetailsItem};
 export type {InsightsDetailsItem, RankingGroup};

@@ -30,16 +30,21 @@ type InsightsDetailsHistoryPeriod = {
     count: number;
 } & ({year: number; month: number} | {year: number; quarter: number} | {year: number} | {week: string} | {day: string});
 
+/** The field each Biggest changes item is named by, for each grouping */
+type InsightsBiggestChangeItemByGroupBy = Record<typeof CONST.SEARCH.GROUP_BY.CATEGORY, {category: string}> &
+    Record<typeof CONST.SEARCH.GROUP_BY.MERCHANT, {merchant: string}> &
+    Record<typeof CONST.SEARCH.GROUP_BY.FROM, {accountID: number}>;
+
 /** What the Biggest changes section groups the period's spend by */
-type InsightsBiggestChangesGroupBy = typeof CONST.SEARCH.GROUP_BY.CATEGORY | typeof CONST.SEARCH.GROUP_BY.MERCHANT | typeof CONST.SEARCH.GROUP_BY.FROM;
+type InsightsBiggestChangesGroupBy = keyof InsightsBiggestChangeItemByGroupBy;
 
 /** One item of the Biggest changes section, with its spend in the summarized period and its own average */
-type InsightsDetailsBiggestChange = {
+type InsightsDetailsBiggestChange<TGroupBy extends InsightsBiggestChangesGroupBy = InsightsBiggestChangesGroupBy> = {
     total: number;
     count: number;
     currency: string;
     average: number;
-} & ({category: string} | {merchant: string} | {accountID: number});
+} & InsightsBiggestChangeItemByGroupBy[TGroupBy];
 
 /** Data of one Insights Details panel */
 type InsightsDetails = {
@@ -49,7 +54,7 @@ type InsightsDetails = {
     recentHistory?: InsightsDetailsHistoryPeriod[];
 
     /** Items with the largest change from their own average, largest first, by each grouping fetched so far */
-    biggestChanges?: Partial<Record<InsightsBiggestChangesGroupBy, InsightsDetailsBiggestChange[]>>;
+    biggestChanges?: {[TGroupBy in InsightsBiggestChangesGroupBy]?: Array<InsightsDetailsBiggestChange<TGroupBy>>};
 
     errors?: Errors;
 
