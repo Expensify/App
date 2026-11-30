@@ -5,7 +5,10 @@ type ScreenChange = {
     screen: string;
 };
 
-/** A press (fixed window after it) or a scroll (open until it ends). The latest-started active interaction owns a frame. */
+/**
+ * A press (fixed window after it), typing (until a moment after the last text change) or a scroll (open until it ends).
+ * The latest-started active interaction owns a frame.
+ */
 type Interaction = {
     id: number;
     label: string;

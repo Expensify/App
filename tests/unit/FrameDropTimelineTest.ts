@@ -2,11 +2,13 @@ import {
     clear,
     endModal,
     getTimeline,
+    pauseRecording,
     pruneBefore,
     recordNavigationStart,
     recordPress,
     recordScreen,
     recordScroll,
+    recordTyping,
     setRecording,
     startModal,
 } from '@libs/telemetry/frameDrops/frameDropTimeline';
@@ -112,6 +114,79 @@ describe('frameDropTimeline', () => {
 
         // Then there is nothing to attribute frames to later
         expect(getTimeline().interactions).toEqual([]);
+    });
+
+    it('counts quick text changes as one typing interaction and starts a new one after a pause', () => {
+        // Given the user typing two characters quickly
+        setRecording(true);
+        recordTyping();
+        now = 300;
+        recordTyping();
+
+        // When they stop for longer than the typing window and type again
+        now = 300 + CONST.TELEMETRY.FRAME_DROPS.TYPING_WINDOW_MS + 500;
+        recordTyping();
+
+        // Then the first two changes are one interaction that ends a window after the last of them, and the next one starts a new interaction
+        const {TYPING_WINDOW_MS, INTERACTION_TYPING} = CONST.TELEMETRY.FRAME_DROPS;
+        expect(getTimeline().interactions).toMatchObject([
+            {label: INTERACTION_TYPING, start: 0, end: 300 + TYPING_WINDOW_MS},
+            {label: INTERACTION_TYPING, start: now, end: now + TYPING_WINDOW_MS},
+        ]);
+    });
+
+    it('starts new typing after a press in the middle of typing, so the press does not take the next keystrokes', () => {
+        // Given the user typing and then pressing something, e.g. a mention suggestion
+        setRecording(true);
+        recordTyping();
+        now = 200;
+        recordPress(undefined);
+
+        // When they keep typing within the typing window
+        now = 400;
+        recordTyping();
+
+        // Then the new keystrokes start a new typing interaction that started after the press
+        const {TYPING_WINDOW_MS, INTERACTION_TYPING, INTERACTION_UNLABELED_PRESS, PRESS_WINDOW_MS} = CONST.TELEMETRY.FRAME_DROPS;
+        expect(getTimeline().interactions).toMatchObject([
+            {label: INTERACTION_TYPING, start: 0, end: TYPING_WINDOW_MS},
+            {label: INTERACTION_UNLABELED_PRESS, start: 200, end: 200 + PRESS_WINDOW_MS},
+            {label: INTERACTION_TYPING, start: 400, end: 400 + TYPING_WINDOW_MS},
+        ]);
+    });
+
+    it('ends typing when recording pauses, so the last flush counts it and typing after resuming is a new interaction', () => {
+        // Given the user typing right before the app leaves the foreground
+        setRecording(true);
+        recordTyping();
+        now = 300;
+        pauseRecording();
+
+        // When they come back and type again within the typing window
+        now = 500;
+        setRecording(true);
+        recordTyping();
+
+        // Then the first typing ended at the pause, and the new keystrokes start a new interaction
+        const {TYPING_WINDOW_MS, INTERACTION_TYPING} = CONST.TELEMETRY.FRAME_DROPS;
+        expect(getTimeline().interactions).toMatchObject([
+            {label: INTERACTION_TYPING, start: 0, end: 300},
+            {label: INTERACTION_TYPING, start: 500, end: 500 + TYPING_WINDOW_MS},
+        ]);
+    });
+
+    it('does not extend typing that was cleared from the timeline', () => {
+        // Given typing that is still within its window when the timeline is cleared
+        setRecording(true);
+        recordTyping();
+        clear();
+
+        // When the user types again
+        now = 100;
+        recordTyping();
+
+        // Then a new interaction is recorded instead of extending one that is no longer on the timeline
+        expect(getTimeline().interactions).toMatchObject([{label: CONST.TELEMETRY.FRAME_DROPS.INTERACTION_TYPING, start: 100, end: 100 + CONST.TELEMETRY.FRAME_DROPS.TYPING_WINDOW_MS}]);
     });
 
     it('keeps a modal that stays open longer than an unclosed interval may, but not a scroll whose end was lost', () => {

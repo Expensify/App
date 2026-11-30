@@ -7,7 +7,7 @@ import {isUserFlowName, sanitizePressLabel} from './staticLabels';
 /**
  * Records what the app is doing, so frame drops measured natively can later be attributed to it.
  *
- * Recording only pushes an entry on context transitions (screen change, press, scroll start/end, operation start/end).
+ * Recording only pushes an entry on context transitions (screen change, press, typing, scroll start/end, operation start/end).
  * Nothing runs per frame and nothing crosses the bridge here: the timeline is matched against the native frame delay
  * store in batches, when the app is idle (see frameDropMonitor).
  */
@@ -21,6 +21,7 @@ const operations: Operation[] = [];
 const flows: Operation[] = [];
 const modals: Operation[] = [];
 let activeScroll: Interaction | undefined;
+let activeTyping: Interaction | undefined;
 // Several lists can report scrolling at once, so the scroll interaction lasts until the last of them stops.
 let scrollingListCount = 0;
 // Kept while not recording too (e.g. the app became inactive for a permission prompt during navigation), so the
@@ -113,6 +114,26 @@ function recordPress(label: string | undefined) {
     }
     const start = performance.now();
     interactions.push({id: nextID++, label: sanitizePressLabel(label), start, end: start + CONST.TELEMETRY.FRAME_DROPS.PRESS_WINDOW_MS});
+}
+
+/**
+ * Records a text change. A change before the current typing interaction ends extends it instead of adding a new one,
+ * unless another interaction started in the meantime, because the latest started interaction owns the frames.
+ */
+function recordTyping() {
+    if (!isRecording) {
+        return;
+    }
+    const now = performance.now();
+    if (activeTyping?.end !== undefined && activeTyping.end > now && interactions.at(-1) === activeTyping) {
+        activeTyping.end = now + CONST.TELEMETRY.FRAME_DROPS.TYPING_WINDOW_MS;
+        return;
+    }
+    if (!hasRoom()) {
+        return;
+    }
+    activeTyping = {id: nextID++, label: CONST.TELEMETRY.FRAME_DROPS.INTERACTION_TYPING, start: now, end: now + CONST.TELEMETRY.FRAME_DROPS.TYPING_WINDOW_MS};
+    interactions.push(activeTyping);
 }
 
 function endScroll() {
@@ -211,9 +232,18 @@ function pruneBefore(time: number) {
     }
 }
 
-/** Ends the open scroll and stops recording, e.g. when the app leaves the foreground. */
+function endTyping() {
+    const now = performance.now();
+    if (activeTyping?.end !== undefined && activeTyping.end > now) {
+        activeTyping.end = now;
+    }
+    activeTyping = undefined;
+}
+
+/** Ends the open scroll and typing and stops recording, e.g. when the app leaves the foreground. */
 function pauseRecording() {
     endScroll();
+    endTyping();
     isRecording = false;
 }
 
@@ -225,6 +255,7 @@ function clear() {
     modals.length = 0;
     navigationStartTime = undefined;
     activeScroll = undefined;
+    activeTyping = undefined;
     scrollingListCount = 0;
     currentScreen = undefined;
 }
@@ -247,6 +278,7 @@ export {
     recordPress,
     recordScreen,
     recordScroll,
+    recordTyping,
     setRecording,
     startFlow,
     startModal,

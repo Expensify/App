@@ -2931,6 +2931,8 @@ const CONST = {
             REPORT_INTERVAL_MS: 5 * 60_000,
             // How long after a press its frames are attributed to it (the same idle window Sentry uses for ui.action spans).
             PRESS_WINDOW_MS: 1_000,
+            // Text changes less than this far apart count as one typing interaction, which ends this long after the last change.
+            TYPING_WINDOW_MS: 1_000,
             // A list counts as scrolling until it sends no scroll event for this long (the same delay useScrollEventEmitter uses).
             SCROLL_END_DELAY_MS: 250,
             // Upper bound of native queries per flush. On iOS each one runs on the UI thread (a sub-millisecond lookup), so a
@@ -2966,6 +2968,7 @@ const CONST = {
             STARTUP: 'startup',
             INTERACTION_SCROLL: 'scroll',
             INTERACTION_UNLABELED_PRESS: 'press',
+            INTERACTION_TYPING: 'typing',
             OPERATION_API_PREFIX: 'api.',
             OPERATION_PUSHER: 'pusher',
             // Queued responses are applied together once the request queue is empty, so they aren't split by command.

@@ -13,6 +13,7 @@ import getDeviceOrientationAwareImageSize from '@libs/cropOrRotateImage/getDevic
 import {containsOnlyEmojisInDraft} from '@libs/EmojiUtils';
 import {getExtensionFromMimeType, splitExtensionFromFileName} from '@libs/fileDownload/FileUtils';
 import getLandscapeTextInputRefProxy from '@libs/getLandscapeTextInputRefProxy';
+import {recordTyping} from '@libs/telemetry/frameDrops/frameDropTimeline';
 
 import getFileSize from '@pages/Share/getFileSize';
 
@@ -66,6 +67,7 @@ function Composer({
     selection,
     value,
     isGroupPolicyReport = false,
+    onChangeText: onChangeTextProp,
     ref,
     ...props
 }: ComposerProps) {
@@ -140,6 +142,11 @@ function Composer({
             .finally(() => onPasteFile(file));
     };
 
+    const onChangeText = (text: string) => {
+        recordTyping();
+        onChangeTextProp?.(text);
+    };
+
     const maxHeightStyle = StyleUtils.getComposerMaxHeightStyle(isInLandscapeMode ? CONST.COMPOSER.MAX_LINES_LANDSCAPE_MODE : maxLines, isComposerFullSize);
     const composerStyle = StyleSheet.flatten([style, textContainsOnlyEmojis ? styles.onlyEmojisTextLineHeight : {}]);
 
@@ -159,6 +166,7 @@ function Composer({
             {...props}
             autoFocus={isInLandscapeMode ? false : props.autoFocus}
             readOnly={isDisabled}
+            onChangeText={onChangeText}
             onPaste={pasteFile}
             onClear={onClear}
             disableFullscreenUI
