@@ -11,7 +11,13 @@ import usePersonalDetailsByEmail from '@hooks/usePersonalDetailsByEmail';
 import useShouldUseApprovalWorkflowRules from '@hooks/useShouldUseApprovalWorkflowRules';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {clearApprovalWorkflowApprover, clearApprovalWorkflowApprovers, setApprovalWorkflowApprover, setApprovalWorkflowIsInitialFlow} from '@libs/actions/Workflow';
+import {
+    clearApprovalWorkflowApprover,
+    clearApprovalWorkflowApprovers,
+    removeApprovalWorkflowApprover,
+    setApprovalWorkflowApprover,
+    setApprovalWorkflowIsInitialFlow,
+} from '@libs/actions/Workflow';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
@@ -183,7 +189,13 @@ function WorkspaceWorkflowsApprovalsApproverPage({policy, personalDetails, isLoa
 
         if (isRemovingApprover) {
             setRemovingApprover(visibleSelectedApprover);
-            clearApprovalWorkflowApprover({approverIndex, currentApprovalWorkflow: approvalWorkflow});
+            // Unselecting an approver after the first on their own page removes their step, the same as Remove approver there, so no empty step is left
+            // between the approvers before and after them. The first approver's step stays, since every workflow needs one.
+            if (isChangeApproverRoute && approverIndex > 0) {
+                removeApprovalWorkflowApprover({approverIndex, currentApprovalWorkflow: approvalWorkflow});
+            } else {
+                clearApprovalWorkflowApprover({approverIndex, currentApprovalWorkflow: approvalWorkflow});
+            }
             // The page the approver was changed from has nothing left to edit once they're removed, so the admin goes back to the workflow
             if (isChangeApproverRoute) {
                 const workflowRoute =

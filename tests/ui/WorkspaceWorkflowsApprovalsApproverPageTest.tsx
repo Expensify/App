@@ -301,6 +301,17 @@ describe('WorkspaceWorkflowsApprovalsApproverPage', () => {
         expect(Navigation.goBack).toHaveBeenCalledWith(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_APPROVAL_LIMIT.getRoute(POLICY_ID, 1), {compareParams: false});
     });
 
+    it('removes the step of an approver unselected on their own page instead of leaving it empty', async () => {
+        // Given the edited workflow Bob > Erin > an approver who left the workspace, where the admin opened Erin's page and went on to change her
+        await renderPage(1);
+
+        // When they unselect Erin
+        await tapRow(ERIN_EMAIL);
+
+        // Then her step is gone and the approver after her moves up, rather than an empty step staying between Bob and them
+        expect(await getApproverEmails()).toEqual([BOB_EMAIL, REMOVED_EMAIL]);
+    });
+
     it('takes the admin back to a new workflow after removing the approver they were changing', async () => {
         // Given the admin opened Erin's page from a new workflow and went on to change her
         await startNewWorkflowWithOverLimitApprover();
