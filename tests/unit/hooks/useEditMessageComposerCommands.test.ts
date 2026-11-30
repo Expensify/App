@@ -27,7 +27,9 @@ jest.mock('@libs/actions/Report', () => ({
     clearAllReportActionDrafts: jest.fn<ReturnType<typeof ReportModule.clearAllReportActionDrafts>, Parameters<typeof ReportModule.clearAllReportActionDrafts>>(),
     editReportComment: jest.fn<ReturnType<typeof ReportModule.editReportComment>, Parameters<typeof ReportModule.editReportComment>>(),
 }));
-jest.mock('@pages/inbox/report/ReportActionEditMessageContext', () => ({useReportActionActiveEditActions: () => ({stopEditing: jest.fn<void, []>(), submitEdit: jest.fn<void, []>()})}));
+jest.mock('@pages/inbox/report/ReportActionEditMessageContext', () => ({
+    useReportActionActiveEditActions: () => ({stopEditing: () => true, isActiveEdit: () => true, submitEdit: () => true}),
+}));
 jest.mock('@pages/inbox/report/useDraftMessageVideoAttributeCache', () => ({draftMessageVideoAttributeCache: new Map()}));
 jest.mock('@pages/inbox/report/ContextMenu/ReportActionContextMenu', () => ({showDeleteModal: jest.fn<ReturnType<typeof showDeleteModal>, Parameters<typeof showDeleteModal>>()}));
 

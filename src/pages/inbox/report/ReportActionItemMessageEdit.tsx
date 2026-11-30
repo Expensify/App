@@ -52,7 +52,6 @@ import useEditMessage from './ReportActionCompose/useEditMessage';
 import {useReportActionActiveEdit, useReportActionActiveEditActions} from './ReportActionEditMessageContext';
 import ReportActionIndexContext, {ReportActionScrollToNewestContext} from './ReportActionIndexContext';
 import shouldUseEmojiPickerSelection from './shouldUseEmojiPickerSelection';
-import useDebouncedSaveReportActionDraft from './useDebouncedSaveReportActionDraft';
 import useDraftMessageVideoAttributeCache from './useDraftMessageVideoAttributeCache';
 
 type ReportActionItemMessageEditProps = {
@@ -100,7 +99,7 @@ function ReportActionItemMessageEdit({action, reportID, originalReportID, policy
     const icons = useMemoizedLazyExpensifyIcons(['Checkmark']);
 
     const {currentEditMessageSelection, editingMessage} = useReportActionActiveEdit();
-    const {setEditingMessage, setCurrentEditMessageSelection} = useReportActionActiveEditActions();
+    const {isActiveEdit, setEditingMessage, setCurrentEditMessageSelection, debouncedSaveReportActionDraft, isEditDraftSavePending} = useReportActionActiveEditActions();
     const [draft, setDraft] = useState(() => {
         if (editingMessage) {
             emojisPresentBefore.current = extractEmojis(editingMessage);
@@ -146,16 +145,12 @@ function ReportActionItemMessageEdit({action, reportID, originalReportID, policy
         measureParentContainer: (callback) => containerRef.current?.measureInWindow(callback),
     });
 
-    // Save the draft of the comment. This debounced so that we're not ceaselessly saving your edit. Saving the draft
-    // allows one to navigate somewhere else and come back to the comment and still have it in edit mode.
-    const {saveDraft, isSavePending: isDraftSavePending} = useDebouncedSaveReportActionDraft();
-
     useDraftMessageVideoAttributeCache({
         draftMessage: editingMessage ?? '',
         isEditing: true,
         editingReportAction: action,
         updateDraftMessage: setDraft,
-        isEditInProgressRef: isDraftSavePending,
+        isEditInProgressRef: isEditDraftSavePending,
     });
 
     useEffect(() => {
@@ -215,6 +210,9 @@ function ReportActionItemMessageEdit({action, reportID, originalReportID, policy
      */
     const updateDraft = useCallback(
         (newDraftInput: string) => {
+            if (!isActiveEdit()) {
+                return;
+            }
             raiseIsScrollLayoutTriggered();
             const {text: emojiConvertedText, emojis, cursorPosition} = replaceAndExtractEmojis(newDraftInput, preferredSkinTone, preferredLocale);
             const newDraft = insertTextVSBetweenDigitAndEmoji(emojiConvertedText);
@@ -240,9 +238,21 @@ function ReportActionItemMessageEdit({action, reportID, originalReportID, policy
             setEditingMessage(newDraft);
 
             // We want to escape the draft message to differentiate the HTML from the report action and the HTML the user drafted.
-            saveDraft(reportID, action, reportActions, newDraft);
+            debouncedSaveReportActionDraft(reportID, action, reportActions, newDraft);
         },
-        [action, preferredLocale, preferredSkinTone, raiseIsScrollLayoutTriggered, reportID, reportActions, selection.end, setEditingMessage, setSelection, saveDraft],
+        [
+            action,
+            isActiveEdit,
+            preferredLocale,
+            preferredSkinTone,
+            raiseIsScrollLayoutTriggered,
+            reportID,
+            reportActions,
+            selection.end,
+            setEditingMessage,
+            setSelection,
+            debouncedSaveReportActionDraft,
+        ],
     );
 
     useEffect(() => {

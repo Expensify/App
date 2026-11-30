@@ -8,9 +8,10 @@ import type * as OnyxTypes from '@src/types/onyx';
 import type {Dispatch, SetStateAction} from 'react';
 import type {ValueOf} from 'type-fest';
 
-import React, {createContext, useContext, useState} from 'react';
+import React, {createContext, useContext, useEffectEvent, useLayoutEffect, useReducer, useRef} from 'react';
 
 import useActiveDraftReportAction from './useActiveDraftReportAction';
+import useDebouncedSaveReportActionDraft from './useDebouncedSaveReportActionDraft';
 
 function noop() {
     return null;
@@ -34,8 +35,11 @@ type ReportActionEditMessageContextValue = ReportActionActiveEdit & {
 type ReportActionEditMessageContextActions = {
     setEditingMessage: Dispatch<SetStateAction<string | null>>;
     setCurrentEditMessageSelection: Dispatch<SetStateAction<TextSelection | null>>;
-    submitEdit: () => void;
-    stopEditing: () => void;
+    isActiveEdit: () => boolean;
+    debouncedSaveReportActionDraft: ReturnType<typeof useDebouncedSaveReportActionDraft>['saveDraft'];
+    isEditDraftSavePending: React.RefObject<boolean>;
+    submitEdit: () => boolean;
+    stopEditing: () => boolean;
 };
 
 const ReportActionEditMessageContext = createContext<ReportActionEditMessageContextValue>({
@@ -59,8 +63,11 @@ const ReportActionEditingReportActionIDContext = createContext<string | null>(nu
 const ReportActionEditMessageActionsContext = createContext<ReportActionEditMessageContextActions>({
     setEditingMessage: noop,
     setCurrentEditMessageSelection: noop,
-    submitEdit: noop,
-    stopEditing: noop,
+    isActiveEdit: () => false,
+    debouncedSaveReportActionDraft: noop,
+    isEditDraftSavePending: {current: false},
+    submitEdit: () => false,
+    stopEditing: () => false,
 });
 
 type ReportActionEditMessageContextProviderProps = {
@@ -75,71 +82,110 @@ type ReportActionEditMessageContextProviderProps = {
     children: React.ReactNode;
 };
 
+type EditSessionTarget = {
+    editingReportID: string | null;
+    editingReportActionID: string;
+};
+
+type EditSession =
+    | {editingState: typeof CONST.REPORT_ACTION_EDIT_MESSAGE_STATE.OFF; target: null; editingMessage: null; selection: null}
+    | {
+          editingState: typeof CONST.REPORT_ACTION_EDIT_MESSAGE_STATE.EDITING | typeof CONST.REPORT_ACTION_EDIT_MESSAGE_STATE.SUBMITTED;
+          target: EditSessionTarget;
+          editingMessage: string | null;
+          selection: TextSelection | null;
+      };
+
+type EditSessionEvent =
+    | {type: 'reconcile'; activeDraft: ReturnType<typeof useActiveDraftReportAction>}
+    | {type: 'message'; target: EditSessionTarget | null; message: SetStateAction<string | null>}
+    | {type: 'selection'; target: EditSessionTarget | null; selection: SetStateAction<TextSelection | null>}
+    | {type: 'submit' | 'stop'; target: EditSessionTarget | null};
+
+const OFF_EDIT_SESSION: EditSession = {editingState: CONST.REPORT_ACTION_EDIT_MESSAGE_STATE.OFF, target: null, editingMessage: null, selection: null};
+
+function reduceEditSession(state: EditSession, event: EditSessionEvent): EditSession {
+    if (event.type === 'reconcile') {
+        const {activeDraft} = event;
+        if (!activeDraft) {
+            return OFF_EDIT_SESSION;
+        }
+
+        return {
+            editingState: CONST.REPORT_ACTION_EDIT_MESSAGE_STATE.EDITING,
+            target: {editingReportID: activeDraft.editingReportID, editingReportActionID: activeDraft.editingReportActionID},
+            editingMessage: activeDraft.draftMessage,
+            selection: {start: activeDraft.draftMessage.length, end: activeDraft.draftMessage.length},
+        };
+    }
+
+    // Delayed input callbacks belong to the session that created them, even when the next session edits the same action.
+    if (state.editingState !== CONST.REPORT_ACTION_EDIT_MESSAGE_STATE.EDITING || state.target !== event.target) {
+        return state;
+    }
+
+    switch (event.type) {
+        case 'stop':
+            return OFF_EDIT_SESSION;
+        case 'submit':
+            return {...state, editingState: CONST.REPORT_ACTION_EDIT_MESSAGE_STATE.SUBMITTED};
+        case 'message':
+            return {...state, editingMessage: typeof event.message === 'function' ? event.message(state.editingMessage) : event.message};
+        case 'selection':
+            return {...state, selection: typeof event.selection === 'function' ? event.selection(state.selection) : event.selection};
+        default: {
+            const exhaustiveEvent: never = event;
+            return exhaustiveEvent;
+        }
+    }
+}
+
 function ReportActionEditMessageContextProvider({reportID, effectiveTransactionThreadReportID, children}: ReportActionEditMessageContextProviderProps) {
     const activeDraftEditResolution = useActiveDraftReportAction({effectiveTransactionThreadReportID, reportID});
 
-    const [editingState, setEditingState] = useState<ReportActionEditMessageState>(CONST.REPORT_ACTION_EDIT_MESSAGE_STATE.OFF);
-    const [prevEditingReportActionID, setPrevEditingReportActionID] = useState<string | null>(null);
-    const [editingMessage, setEditingMessage] = useState<string | null>(null);
-    const [currentEditMessageSelection, setCurrentEditMessageSelectionState] = useState<TextSelection | null>(null);
+    const [editSession, dispatch] = useReducer(reduceEditSession, OFF_EDIT_SESSION);
+    // Initialize a different target before rendering its editor. A write to the same Onyx draft can lag behind typing.
+    if (
+        editSession.target?.editingReportID !== activeDraftEditResolution?.editingReportID ||
+        editSession.target?.editingReportActionID !== activeDraftEditResolution?.editingReportActionID
+    ) {
+        dispatch({type: 'reconcile', activeDraft: activeDraftEditResolution});
+    }
 
-    let editingReportID: string | null = null;
-    let editingReportActionID: string | null = null;
-    let editingReportAction: OnyxTypes.ReportAction | null = null;
-
-    const syncComposerDraftFromPersistedOnyxDraft = (activePersistedDraftReportActionID: string, persistedDraftMessagePreview: string | null) => {
-        if (persistedDraftMessagePreview == null) {
-            return;
-        }
-
-        const didFocusShiftToDistinctReportAction = prevEditingReportActionID !== activePersistedDraftReportActionID;
-        if (!didFocusShiftToDistinctReportAction) {
-            return;
-        }
-
-        setEditingMessage(persistedDraftMessagePreview);
-        setPrevEditingReportActionID(activePersistedDraftReportActionID);
-        const defaultSelection: TextSelection = {
-            start: persistedDraftMessagePreview.length,
-            end: persistedDraftMessagePreview.length,
+    const editingReportID = activeDraftEditResolution?.editingReportID ?? null;
+    const editingReportActionID = activeDraftEditResolution?.editingReportActionID ?? null;
+    const editingReportAction = activeDraftEditResolution?.editingReportAction ?? null;
+    const {editingState, target, editingMessage, selection: currentEditMessageSelection} = editSession;
+    const activeTargetRef = useRef<EditSessionTarget | null>(null);
+    // Both editors write the same draft. Resizing can unmount the inline input before its debounce expires.
+    const {saveDraft: debouncedSaveReportActionDraft, isSavePending: isEditDraftSavePending, cancelSaveDraft} = useDebouncedSaveReportActionDraft();
+    const cancelPreviousDraftSave = useEffectEvent(cancelSaveDraft);
+    useLayoutEffect(() => {
+        cancelPreviousDraftSave();
+        activeTargetRef.current = target;
+        return () => {
+            activeTargetRef.current = null;
         };
-        setCurrentEditMessageSelectionState(defaultSelection);
+    }, [target]);
+
+    const setEditingMessage: ReportActionEditMessageContextActions['setEditingMessage'] = (message) => {
+        dispatch({type: 'message', target, message});
     };
 
-    // Bridge resolved Onyx drafts into composing state (`useActiveDraftReportAction` encapsulates ancestry / visible / transaction-thread precedence).
-    if (activeDraftEditResolution !== null) {
-        editingReportID = activeDraftEditResolution.editingReportID;
-        editingReportActionID = activeDraftEditResolution.editingReportActionID;
-        editingReportAction = activeDraftEditResolution.editingReportAction;
+    const setCurrentEditMessageSelection: ReportActionEditMessageContextActions['setCurrentEditMessageSelection'] = (selection) => {
+        dispatch({type: 'selection', target, selection});
+    };
 
-        if (editingState === CONST.REPORT_ACTION_EDIT_MESSAGE_STATE.OFF) {
-            setEditingState(CONST.REPORT_ACTION_EDIT_MESSAGE_STATE.EDITING);
+    const isActiveEdit = () => target !== null && activeTargetRef.current === target;
+    const finishEdit = (type: 'submit' | 'stop') => {
+        // Two input events can arrive before React commits. Only the first may edit the message or clear its draft.
+        if (!isActiveEdit()) {
+            return false;
         }
-
-        syncComposerDraftFromPersistedOnyxDraft(activeDraftEditResolution.editingReportActionID, activeDraftEditResolution.draftMessage);
-    }
-
-    const submitEdit = () => {
-        setEditingState(CONST.REPORT_ACTION_EDIT_MESSAGE_STATE.SUBMITTED);
-    };
-
-    const stopEditing = () => {
-        setEditingState(CONST.REPORT_ACTION_EDIT_MESSAGE_STATE.OFF);
-        setEditingMessage(null);
-        setPrevEditingReportActionID(null);
-        setCurrentEditMessageSelectionState(null);
-    };
-
-    if (editingReportID == null && editingState !== CONST.REPORT_ACTION_EDIT_MESSAGE_STATE.OFF) {
-        stopEditing();
-    }
-
-    const setCurrentEditMessageSelection = (setSelectionStateAction: SetStateAction<TextSelection | null>) => {
-        if (editingState !== CONST.REPORT_ACTION_EDIT_MESSAGE_STATE.EDITING) {
-            return;
-        }
-
-        setCurrentEditMessageSelectionState(setSelectionStateAction);
+        activeTargetRef.current = null;
+        cancelSaveDraft();
+        dispatch({type, target});
+        return true;
     };
 
     const reportActionEditMessageContextValue: ReportActionEditMessageContextValue = {
@@ -154,8 +200,11 @@ function ReportActionEditMessageContextProvider({reportID, effectiveTransactionT
     const actions: ReportActionEditMessageContextActions = {
         setEditingMessage,
         setCurrentEditMessageSelection,
-        submitEdit,
-        stopEditing,
+        isActiveEdit,
+        debouncedSaveReportActionDraft,
+        isEditDraftSavePending,
+        submitEdit: () => finishEdit('submit'),
+        stopEditing: () => finishEdit('stop'),
     };
 
     return (

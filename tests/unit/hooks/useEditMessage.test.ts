@@ -27,10 +27,12 @@ jest.mock('@libs/actions/Report', () => {
     };
 });
 
+const mockIsActiveEdit = jest.fn(() => true);
 jest.mock('@pages/inbox/report/ReportActionEditMessageContext', () => ({
     useReportActionActiveEditActions: () => ({
-        submitEdit: jest.fn(),
-        stopEditing: jest.fn(),
+        isActiveEdit: mockIsActiveEdit,
+        submitEdit: () => true,
+        stopEditing: () => true,
     }),
 }));
 
@@ -131,6 +133,20 @@ describe('useEditMessage', () => {
 
         expect(mockEditReportComment).toHaveBeenCalledTimes(0);
         expect(mockShowDeleteModal).toHaveBeenCalledTimes(0);
+    });
+
+    it('ignores a queued empty save after its session ends', () => {
+        // Given a queued Save still holds the callback for the previous message.
+        const {hook} = renderUseEditMessage();
+        const publishPreviousDraft = hook.result.current.publishDraft;
+        mockIsActiveEdit.mockReturnValueOnce(false);
+
+        // When that callback reads the empty composer after switching away.
+        act(() => publishPreviousDraft(''));
+
+        // Then the previous message stays out of the delete confirmation.
+        expect(mockShowDeleteModal).not.toHaveBeenCalled();
+        expect(mockEditReportComment).not.toHaveBeenCalled();
     });
 
     it('should open delete modal when publishing an empty (trimmed) message', async () => {

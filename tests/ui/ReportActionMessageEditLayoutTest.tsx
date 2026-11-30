@@ -8,6 +8,8 @@ import {KeyboardStateProvider} from '@components/withKeyboardState';
 
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 
+import {editReportComment} from '@libs/actions/Report';
+
 import type {ReportActionComposeProps} from '@pages/inbox/report/ReportActionCompose/ReportActionCompose';
 import ReportActionCompose from '@pages/inbox/report/ReportActionCompose/ReportActionCompose';
 import {ReportActionEditMessageContextProvider} from '@pages/inbox/report/ReportActionEditMessageContext';
@@ -343,6 +345,75 @@ describe('ReportActionMessageEdit layout and draft (narrow vs wide)', () => {
         expect(screen.getByTestId(testIds.MESSAGE_EDIT_CANCEL_MAIN_COMPOSER)).toBeOnTheScreen();
         const mainCompose = screen.getByTestId(testIds.REPORT_ACTION_COMPOSE);
         expect(within(mainCompose).getByTestId(CONST.COMPOSER.NATIVE_ID).props.value).toBe('Narrow body');
+    });
+
+    it('submits an edit only once when two save events arrive before the editor closes', async () => {
+        // Given the inline editor has a draft ready to save.
+        await seedReportAndActions();
+        await setReportActionDraftWithMessage('Updated comment');
+        mockUseResponsiveLayout.mockReturnValue(wideLayout);
+        render(<MessageEditLayoutHost layout="wide" />);
+        await waitForBatchedUpdatesWithAct();
+        const inline = within(screen.getByTestId(testIds.REPORT_ACTION_ITEM_MESSAGE_EDIT));
+        const save = inline.getByRole('button', {name: 'common.saveChanges'});
+        jest.mocked(editReportComment).mockClear();
+
+        // When the user triggers Save twice in the same event batch.
+        // eslint-disable-next-line testing-library/no-unnecessary-act -- Both presses must reach the editor before React commits the first submission.
+        act(() => {
+            fireEvent.press(save);
+            fireEvent.press(save);
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then only one edit is sent and the persisted draft closes.
+        expect(editReportComment).toHaveBeenCalledTimes(1);
+        expect(await getReportActionDraftMessage(defaultReport.reportID, commentAction.reportActionID)).toBeUndefined();
+    });
+
+    it('moves an active edit between the two inputs on resize while keeping both drafts and their selections', async () => {
+        // Given the bottom composer already holds an unsent comment with a selection.
+        const LayoutContext = React.createContext(narrowLayout);
+        const useTestLayout = () => React.useContext(LayoutContext);
+        mockUseResponsiveLayout.mockImplementation(useTestLayout);
+        const host = (layout: LayoutMode) => (
+            <LayoutContext.Provider value={layout === 'wide' ? wideLayout : narrowLayout}>
+                <MessageEditLayoutHost layout={layout} />
+            </LayoutContext.Provider>
+        );
+        await seedReportAndActions();
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_DRAFT_COMMENT}${defaultReport.reportID}`, 'Unsent comment');
+        });
+        const {rerender} = render(host('narrow'));
+        await waitForBatchedUpdatesWithAct();
+        const bottom = within(screen.getByTestId(testIds.REPORT_ACTION_COMPOSE));
+        const input = bottom.getByTestId(CONST.COMPOSER.NATIVE_ID);
+        fireEvent(input, 'selectionChange', {nativeEvent: {selection: {start: 2, end: 5}}});
+        await setReportActionDraftWithMessage('Original message');
+        await waitForBatchedUpdatesWithAct();
+        fireEvent.changeText(input, 'Edited message');
+        fireEvent(input, 'selectionChange', {nativeEvent: {selection: {start: 4, end: 8}}});
+
+        // When the same report becomes wide, the inline editor takes over the edit.
+        rerender(host('wide'));
+        await waitForBatchedUpdatesWithAct();
+        const inline = within(screen.getByTestId(testIds.REPORT_ACTION_ITEM_MESSAGE_EDIT));
+        expect(inline.getByTestId(CONST.COMPOSER.NATIVE_ID).props.value).toBe('Edited message');
+        expect(inline.UNSAFE_getByType(Composer).props.selection).toMatchObject({start: 4, end: 8});
+        expect(input.props.value).toBe('Unsent comment');
+        expect(bottom.UNSAFE_getByType(Composer).props.selection).toMatchObject({start: 2, end: 5});
+
+        // Then narrowing before the inline input's next save keeps the latest edit, including its pending Onyx write.
+        fireEvent.changeText(inline.getByTestId(CONST.COMPOSER.NATIVE_ID), 'Last inline change');
+        rerender(host('narrow'));
+        await act(async () => {
+            await jest.advanceTimersByTimeAsync(CONST.TIMING.DRAFT_SAVE_DEBOUNCE_TIME + 1);
+        });
+        await waitForBatchedUpdatesWithAct();
+        expect(input.props.value).toBe('Last inline change');
+        expect(bottom.UNSAFE_getByType(Composer).props.selection).toMatchObject({start: 4, end: 8});
+        expect(await getReportActionDraftMessage(defaultReport.reportID, commentAction.reportActionID)).toBe('Last inline change');
     });
 
     it('when the draft is cleared, message edit mode ends and normal draft action row returns', async () => {

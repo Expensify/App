@@ -19,7 +19,6 @@ import {
 
 import ReportActionItemMessage from '@pages/inbox/report/ReportActionItemMessage';
 import ReportActionItemMessageEdit from '@pages/inbox/report/ReportActionItemMessageEdit';
-import useShouldEditInComposer from '@pages/inbox/report/useShouldEditInComposer';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -38,7 +37,7 @@ type ChatMessageContentProps = {
     reportID: string | undefined;
     originalReportID?: string;
     displayAsGroup: boolean;
-    draftMessage: string | undefined;
+    isEditingInline: boolean;
     isHidden: boolean;
     updateHiddenState: (isHiddenValue: boolean) => void;
     isOnSearch: boolean;
@@ -51,7 +50,7 @@ function ChatMessageContent({
     reportID,
     originalReportID,
     displayAsGroup,
-    draftMessage,
+    isEditingInline,
     isHidden,
     updateHiddenState,
     isOnSearch,
@@ -59,9 +58,6 @@ function ChatMessageContent({
 }: ChatMessageContentProps) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
-
-    const shouldEditInComposer = useShouldEditInComposer();
-    const isEditingInline = !shouldEditInComposer && draftMessage !== undefined;
 
     const mentionReportContextValue = {currentReportID: reportID, exactlyMatch: true};
     const attachmentContextValue = isOnSearch ? {type: CONST.ATTACHMENT_TYPE.SEARCH} : {reportID, type: CONST.ATTACHMENT_TYPE.REPORT};
