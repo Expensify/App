@@ -2048,7 +2048,6 @@
 "../../tests/unit/hooks/useSearchBulkActionsDownloadReceiptsTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../tests/unit/hooks/useSearchBulkActionsDuplicateTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../tests/unit/hooks/useSearchBulkActionsExportTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	1
-"../../tests/unit/hooks/useSeedMyExpensesSearch.test.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../tests/unit/hooks/useSelectedTransactionsActions.test.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	4
 "../../tests/unit/hooks/useSelectionModeReportActions.test.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	2
 "../../tests/unit/hooks/useShouldAddOrReplaceReceipt.test.ts"	"@typescript-eslint/no-deprecated/originalMessage"	1
