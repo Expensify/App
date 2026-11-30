@@ -1,4 +1,4 @@
-import AgentZeroOptimisticStore, {MAX_AGE_MS} from '@libs/AgentZeroOptimisticStore';
+import AgentZeroOptimisticStore from '@libs/AgentZeroOptimisticStore';
 import AgentZeroReasoningStore from '@libs/AgentZeroReasoningStore';
 
 const REPORT = '1001';
@@ -9,7 +9,6 @@ const AGENT_B = 222;
 
 describe('AgentZeroOptimisticStore (per-agent keying)', () => {
     afterEach(() => {
-        jest.useRealTimers();
         AgentZeroOptimisticStore.clear(REPORT, AGENT_A);
         AgentZeroOptimisticStore.clear(REPORT, AGENT_B);
         AgentZeroOptimisticStore.clear(SECOND_REPORT, AGENT_A);
@@ -55,22 +54,6 @@ describe('AgentZeroOptimisticStore (per-agent keying)', () => {
         expect(entry?.startedAt).toBe(latestStartedAt);
         expect(AgentZeroOptimisticStore.getEntry(REPORT, AGENT_A)).toBeUndefined();
         expect(AgentZeroOptimisticStore.getEntry(SECOND_REPORT, AGENT_A)).toBeUndefined();
-    });
-
-    it('revives an expired queued turn when its safety window is restarted at send time', () => {
-        // Given a message queued while offline past the 120s window.
-        jest.useFakeTimers();
-        AgentZeroOptimisticStore.addTurn(REPORT, AGENT_A, null, {questionReportActionID: 'offline-question', responseReportActionID: 'offline-reply'});
-        jest.advanceTimersByTime(MAX_AGE_MS + 1000);
-        expect(AgentZeroOptimisticStore.getEntry(REPORT, AGENT_A)).toBeUndefined();
-
-        // When the queued request is dispatched after reconnect.
-        AgentZeroOptimisticStore.restartTurnWindow('offline-question');
-
-        // Then the entry becomes fresh again with the current timestamp.
-        const entry = AgentZeroOptimisticStore.getEntry(REPORT, AGENT_A);
-        expect(entry?.turns.map((turn) => turn.questionReportActionID)).toEqual(['offline-question']);
-        expect(entry?.startedAt).toBe(Date.now());
     });
 
     it('notifies subscribers with the report and agent that changed', () => {

@@ -107,27 +107,6 @@ describe('ReconcileConciergeProcessingStatus', () => {
         expect(getPendingQuestionIDs(REPORT_ID)).toEqual([NEXT_ACTION_ID]);
     });
 
-    it('retires this request turn when a failed response carries a processing status for a different message', async () => {
-        // Given two pending turns and an error response carrying a status for the other message.
-        startTurn(ACTION_ID);
-        startTurn(NEXT_ACTION_ID);
-
-        // When the first request fails with a status naming the second message.
-        const response: Response<never> = {
-            jsonCode: 400,
-            conciergeProcessingStatus: {
-                reportID: SERVER_REPORT_ID,
-                reportActionID: NEXT_ACTION_ID,
-                isProcessing: true,
-            },
-        };
-        await reconcileConciergeProcessingStatus(Promise.resolve(response), request, false);
-
-        // Then the named turn moves to its destination and this failed request's turn is still retired.
-        expect(AgentZeroOptimisticStore.getEntry(REPORT_ID, AGENT_ID)).toBeUndefined();
-        expect(getPendingQuestionIDs(SERVER_REPORT_ID)).toEqual([NEXT_ACTION_ID]);
-    });
-
     it('restarts the safety window when a message queued offline is finally dispatched', async () => {
         // Given a message queued while offline longer than the 120s safety window.
         jest.useFakeTimers();

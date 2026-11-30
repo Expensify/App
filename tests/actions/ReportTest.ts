@@ -2600,30 +2600,27 @@ describe('actions/Report', () => {
         const report = {...createRandomReport(1, undefined), reportID: '100'};
         const replyReportID = '9003';
 
-        try {
-            // When Explain opens a fresh Concierge thread.
-            Report.addComment({
-                report,
-                notifyReportID: report.reportID,
-                ancestors: [],
-                text: 'Explain this insight',
-                sidePanelContext: {insightsScope: {searchKey: CONST.INSIGHTS.SEARCH_KEY.SPEND, policyIDs: [], date: {preset: 'this-month'}, groupCurrency: CONST.CURRENCY.USD}},
-                timezoneParam: CONST.DEFAULT_TIME_ZONE,
-                currentUserAccountID: 1,
-                delegateAccountID: undefined,
-                conciergeReportID: report.reportID,
-                conciergeThreadReportID: replyReportID,
-                shouldNavigateToConciergeThread: false,
-            });
+        // When Explain opens a fresh Concierge thread.
+        Report.addComment({
+            report,
+            notifyReportID: report.reportID,
+            ancestors: [],
+            text: 'Explain this insight',
+            sidePanelContext: {insightsScope: {searchKey: CONST.INSIGHTS.SEARCH_KEY.SPEND, policyIDs: [], date: {preset: 'this-month'}, groupCurrency: CONST.CURRENCY.USD}},
+            timezoneParam: CONST.DEFAULT_TIME_ZONE,
+            currentUserAccountID: 1,
+            delegateAccountID: undefined,
+            conciergeReportID: report.reportID,
+            conciergeThreadReportID: replyReportID,
+            shouldNavigateToConciergeThread: false,
+        });
 
-            // Then thinking starts immediately in the new thread as a tracked turn, not the parent chat.
-            const entry = AgentZeroOptimisticStore.getEntry(replyReportID, CONST.ACCOUNT_ID.CONCIERGE);
-            expect(AgentZeroOptimisticStore.getPendingCount(entry)).toBe(1);
-            expect(entry?.turns).toHaveLength(1);
-            expect(AgentZeroOptimisticStore.getEntry(report.reportID, CONST.ACCOUNT_ID.CONCIERGE)).toBeUndefined();
-        } finally {
-            AgentZeroOptimisticStore.clear(replyReportID, CONST.ACCOUNT_ID.CONCIERGE);
-        }
+        // Then thinking starts immediately in the new thread, not the parent chat.
+        const entry = AgentZeroOptimisticStore.getEntry(replyReportID, CONST.ACCOUNT_ID.CONCIERGE);
+        expect(AgentZeroOptimisticStore.getPendingCount(entry)).toBe(1);
+        expect(entry?.turns).toHaveLength(1);
+        expect(AgentZeroOptimisticStore.getEntry(report.reportID, CONST.ACCOUNT_ID.CONCIERGE)).toBeUndefined();
+        AgentZeroOptimisticStore.clear(replyReportID, CONST.ACCOUNT_ID.CONCIERGE);
     });
 
     it('should post several attachments as one action when Concierge answers in a thread', async () => {

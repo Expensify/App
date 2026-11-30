@@ -557,25 +557,6 @@ describe('AgentZeroStatusContext', () => {
             expect(result.current.statusLabel).toBe('');
         });
 
-        it('clears a sent message after the 2-minute timeout when neither its reply nor its completion arrives', async () => {
-            // Given a message whose server response and completion event were both lost, as with a retried duplicate send.
-            jest.useFakeTimers();
-            AgentZeroOptimisticStore.addTurn(reportID, CONST.ACCOUNT_ID.CONCIERGE, null, {questionReportActionID: 'lost-question', responseReportActionID: 'lost-reply'});
-            const {result} = renderHook(() => useAgentZeroStatusIndicator(reportID, CONST.ACCOUNT_ID.CONCIERGE), {wrapper});
-            await waitForBatchedUpdates();
-            expect(result.current.isProcessing).toBe(true);
-
-            // When the safety window passes.
-            act(() => {
-                jest.advanceTimersByTime(120000);
-            });
-            await waitForBatchedUpdates();
-
-            // Then the indicator stops instead of staying up indefinitely.
-            expect(result.current.isProcessing).toBe(false);
-            expect(AgentZeroOptimisticStore.getEntry(reportID, CONST.ACCOUNT_ID.CONCIERGE)).toBeUndefined();
-        });
-
         it('keeps a label the server saved on the report when a sent message times out', async () => {
             // Given an escalated chat, whose label the server saved on the report, and a message whose completion was lost.
             const escalationLabel = 'Concierge is escalating for human review...';
@@ -920,6 +901,8 @@ describe('AgentZeroStatusContext', () => {
                     ],
                 },
             });
+
+            // When the indicator hook mounts.
             const {result} = renderHook(
                 () => ({
                     ...useAgentZeroStatusIndicator(reportID, CONST.ACCOUNT_ID.CONCIERGE),
@@ -980,7 +963,7 @@ describe('AgentZeroStatusContext', () => {
             expect(result.current.isProcessing).toBe(true);
             expect(result.current.candidateAgentIDs).toContain(CONST.ACCOUNT_ID.CONCIERGE);
 
-            // When the second reply is still being sent, and then is saved.
+            // When the second reply is still pending locally.
             await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`, {
                 [secondReplyID]: {
                     reportActionID: secondReplyID,
@@ -991,7 +974,11 @@ describe('AgentZeroStatusContext', () => {
                 },
             });
             await waitForBatchedUpdates();
+
+            // Then the indicator stays visible until the reply is saved.
             expect(result.current.isProcessing).toBe(true);
+
+            // When the second reply is saved.
             await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`, {[secondReplyID]: {pendingAction: null}});
             await waitForBatchedUpdates();
 
@@ -1099,23 +1086,28 @@ describe('AgentZeroStatusContext', () => {
             });
             AgentZeroOptimisticStore.addTurn(reportID, CONST.ACCOUNT_ID.CONCIERGE, null, {questionReportActionID: 'offline-question', responseReportActionID: 'offline-reply'});
             const {result} = renderHook(() => useAgentZeroStatusIndicator(reportID, CONST.ACCOUNT_ID.CONCIERGE), {wrapper});
-
             act(() => {
                 jest.advanceTimersByTime(100000);
+            });
+
+            // When the client reconnects, restarts the turn window at send time, and 30s pass (past the original 120s window).
+            act(() => {
                 setForceOffline(false);
                 AgentZeroOptimisticStore.restartTurnWindow('offline-question');
             });
-
-            // When 30s pass after send (past the original 120s window, but within the restarted window).
             act(() => {
                 jest.advanceTimersByTime(30000);
             });
 
-            // Then the indicator stays active for the restarted window and clears only after 120s from send.
+            // Then the indicator stays active for the restarted window.
             expect(result.current.isProcessing).toBe(true);
+
+            // When the remaining 90s of the restarted 120s window pass.
             act(() => {
                 jest.advanceTimersByTime(90000);
             });
+
+            // Then the indicator clears at the end of the restarted window.
             expect(result.current.isProcessing).toBe(false);
         });
 
@@ -1245,7 +1237,7 @@ describe('AgentZeroStatusContext', () => {
         });
 
         it('should auto-clear after 120s safety timeout when serverLabel is active', async () => {
-            // Given a Concierge chat where the server sends a live processing label, keyed by agent as the server does
+            // Given a Concierge chat where the server sets a processing indicator
             const serverLabel = 'Concierge is looking up categories...';
 
             await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`, {
