@@ -811,6 +811,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
         'CampfireSquare',
         'ZohoBooksSquare',
         'BusinessCentralSquare',
+        'OdooSquare',
         'GustoSquare',
         'Pencil',
         'Workflows',

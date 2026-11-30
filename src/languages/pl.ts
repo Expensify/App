@@ -8241,6 +8241,8 @@ Plan Control zaczyna się od 9 USD za aktywnego członka miesięcznie.`,
                         return 'Zoho Books';
                     case CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL:
                         return 'Dynamics 365 Business Central';
+                    case CONST.POLICY.CONNECTIONS.NAME.ODOO:
+                        return 'Odoo';
                     default: {
                         return '';
                     }
@@ -8475,6 +8477,18 @@ Plan Control zaczyna się od 9 USD za aktywnego członka miesięcznie.`,
                             return 'Synchronizowanie danych Zoho Books';
                         case 'zohoBooksSyncConnection':
                             return 'Inicjowanie połączenia z Zoho Books';
+                        case 'odooSyncSubsidiaries':
+                            return 'Synchronizowanie firm';
+                        case 'odooSyncAccounts':
+                            return 'Synchronizowanie planu kont';
+                        case 'odooSyncAnalyticPlans':
+                            return 'Synchronizowanie planów analitycznych';
+                        case 'odooSyncTaxRates':
+                            return 'Synchronizowanie stawek podatkowych';
+                        case 'odooSyncVendors':
+                            return 'Synchronizowanie dostawców';
+                        case 'odooSyncConnection':
+                            return 'Inicjowanie połączenia z Odoo';
                         case 'campfireSyncImportData':
                             return 'Wczytywanie danych';
                         case 'campfireSyncPayments':
@@ -8547,6 +8561,7 @@ Plan Control zaczyna się od 9 USD za aktywnego członka miesięcznie.`,
             continuousReconciliationFeedSelection:
                 '<muted-text-label>Ciągłe uzgadnianie jest konfigurowane dla każdego źródła kart osobno. Wybierz źródło, aby zmienić, które konfigurujesz.</muted-text-label>',
             businessCentral: 'Dynamics 365 Business Central',
+            odoo: 'Odoo',
             qboConnectionExpiring: ({date}: {date: string}) => `Twoje połączenie z QuickBooks Online wygaśnie ${date}.`,
             qboConnectionExpired: ({date}: {date: string}) => `Twoje połączenie z QuickBooks Online wygasło ${date}.`,
             netSuiteOAuthMigrationRequired: 'Zaktualizuj swoje połączenie z NetSuite do OAuth 2.0 do lutego 2027.',
@@ -10178,6 +10193,17 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
             },
             travelBillingPayableAccount: {label: 'Konto zobowiązań skonsolidowanego rozliczania podróży'},
             missingSettlementAccount: (accountName: string) => `Rozliczenia nie będą się synchronizować, dopóki nie wybierzesz ${accountName}.`,
+        },
+        odoo: {
+            odooSetup: 'Konfiguracja Odoo',
+            enterCredentials: 'Wpisz swój adres URL Odoo i klucz API',
+            howToFindAPIKey:
+                '<strong>Znajdowanie klucza API.</strong><ol><li>Zaloguj się do Odoo</li><li>Przejdź do Mój profil -> Zabezpieczenia konta</li><li>Kliknij Nowy klucz API</li><li>Potwierdź hasło, nadaj kluczowi opisową nazwę i ustaw Czas trwania na Klucz trwały. Jeśli Odoo poprosi o zakres, wybierz RPC</li><li>Skopiuj klucz API z Odoo i wklej go poniżej</li></ol>',
+            persistentKeyNote:
+                'Tylko administratorzy Odoo mogą wybrać klucz trwały (Persistent Key). Pozostali użytkownicy mogą wybrać maksymalnie 3 miesiące, więc ich klucz wygasa i muszą połączyć się ponownie, używając nowego klucza.',
+            odooURL: 'Adres URL Odoo',
+            odooURLHint: 'Na przykład: https://acme.odoo.com',
+            invalidURL: 'Wprowadź prawidłowy adres URL Odoo, na przykład https://acme.odoo.com',
         },
         zohoBooks: {
             organization: 'Organizacja Zoho Books',

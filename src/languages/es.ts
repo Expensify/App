@@ -8132,6 +8132,8 @@ El plan Controlar empieza en 9 $ por miembro activo al mes.`,
                         return 'Zoho Books';
                     case CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL:
                         return 'Dynamics 365 Business Central';
+                    case CONST.POLICY.CONNECTIONS.NAME.ODOO:
+                        return 'Odoo';
                     default: {
                         return '';
                     }
@@ -8367,6 +8369,18 @@ El plan Controlar empieza en 9 $ por miembro activo al mes.`,
                             return 'Sincronizando datos de Zoho Books';
                         case 'zohoBooksSyncConnection':
                             return 'Iniciando conexión con Zoho Books';
+                        case 'odooSyncSubsidiaries':
+                            return 'Sincronizando empresas';
+                        case 'odooSyncAccounts':
+                            return 'Sincronizando el plan de cuentas';
+                        case 'odooSyncAnalyticPlans':
+                            return 'Sincronizando planes analíticos';
+                        case 'odooSyncTaxRates':
+                            return 'Sincronizando tasas de impuestos';
+                        case 'odooSyncVendors':
+                            return 'Sincronizando proveedores';
+                        case 'odooSyncConnection':
+                            return 'Inicializando la conexión con Odoo';
                         case 'campfireSyncImportData':
                             return 'Cargando datos';
                         case 'campfireSyncPayments':
@@ -8440,6 +8454,7 @@ El plan Controlar empieza en 9 $ por miembro activo al mes.`,
             continuousReconciliationFeedSelection:
                 '<muted-text-label>La conciliación continua se configura por cada fuente de tarjetas. Selecciona una fuente para cambiar cuál estás configurando.</muted-text-label>',
             businessCentral: 'Dynamics 365 Business Central',
+            odoo: 'Odoo',
             qboConnectionExpiring: ({date}: {date: string}) => `Tu conexión con QuickBooks Online caduca el ${date}.`,
             qboConnectionExpired: ({date}: {date: string}) => `Tu conexión con QuickBooks Online caducó el ${date}.`,
             netSuiteOAuthMigrationRequired: 'Actualiza tu conexión con NetSuite a OAuth 2.0 antes de febrero de 2027.',
@@ -10119,6 +10134,17 @@ ${reportName}`,
             },
             travelBillingPayableAccount: {label: 'Cuenta por pagar de facturación de viajes consolidada'},
             missingSettlementAccount: (accountName: string) => `Los pagos no se sincronizarán hasta que elijas ${accountName}.`,
+        },
+        odoo: {
+            odooSetup: 'Configuración de Odoo',
+            enterCredentials: 'Introduce tu URL de Odoo y tu clave de API',
+            howToFindAPIKey:
+                '<strong>Encontrar tu clave API.</strong><ol><li>Inicia sesión en Odoo</li><li>Ve a Mi perfil -> Seguridad de la cuenta</li><li>Haz clic en Nueva clave API</li><li>Confirma tu contraseña, ponle un nombre descriptivo a tu clave y establece Duración en Clave persistente. Si Odoo pide un alcance, elige RPC</li><li>Copia la clave API de Odoo y pégala abajo</li></ol>',
+            persistentKeyNote:
+                'Solo los administradores de Odoo pueden elegir Clave persistente. El resto de usuarios puede elegir como máximo 3 meses, así su clave caduca y necesitan volver a conectarse con una nueva.',
+            odooURL: 'URL de Odoo',
+            odooURLHint: 'Por ejemplo, https://acme.odoo.com',
+            invalidURL: 'Introduce una URL de Odoo válida, como https://acme.odoo.com',
         },
         zohoBooks: {
             organization: 'Organización Zoho Books',

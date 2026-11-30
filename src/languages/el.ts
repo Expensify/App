@@ -8382,6 +8382,8 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
                         return 'Zoho Books';
                     case CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL:
                         return 'Dynamics 365 Business Central';
+                    case CONST.POLICY.CONNECTIONS.NAME.ODOO:
+                        return 'Odoo';
                     default: {
                         return '';
                     }
@@ -8617,6 +8619,18 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
                             return 'Γίνεται συγχρονισμός δεδομένων Zoho Books';
                         case 'zohoBooksSyncConnection':
                             return 'Γίνεται αρχικοποίηση σύνδεσης με το Zoho Books';
+                        case 'odooSyncSubsidiaries':
+                            return 'Γίνεται συγχρονισμός εταιρειών';
+                        case 'odooSyncAccounts':
+                            return 'Γίνεται συγχρονισμός του λογιστικού σχεδίου';
+                        case 'odooSyncAnalyticPlans':
+                            return 'Γίνεται συγχρονισμός αναλυτικών πλάνων';
+                        case 'odooSyncTaxRates':
+                            return 'Γίνεται συγχρονισμός φορολογικών συντελεστών';
+                        case 'odooSyncVendors':
+                            return 'Γίνεται συγχρονισμός προμηθευτών';
+                        case 'odooSyncConnection':
+                            return 'Γίνεται προετοιμασία σύνδεσης με το Odoo';
                         case 'campfireSyncImportData':
                             return 'Φόρτωση δεδομένων';
                         case 'campfireSyncPayments':
@@ -8690,6 +8704,7 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
             continuousReconciliationFeedSelection:
                 '<muted-text-label>Η συνεχής συμφωνία είναι ρυθμισμένη ανά ροή καρτών. Επιλέξτε μια ροή για να αλλάξετε ποια ρυθμίζετε.</muted-text-label>',
             businessCentral: 'Dynamics 365 Business Central',
+            odoo: 'Odoo',
             qboConnectionExpiring: ({date}: {date: string}) => `Η σύνδεσή σας με το QuickBooks Online λήγει στις ${date}.`,
             qboConnectionExpired: ({date}: {date: string}) => `Η σύνδεσή σας με το QuickBooks Online έληξε στις ${date}.`,
             netSuiteOAuthMigrationRequired: 'Αναβαθμίστε τη σύνδεσή σας με το NetSuite σε OAuth 2.0 έως τον Φεβρουάριο 2027.',
@@ -10384,6 +10399,17 @@ ${reportName}`,
             },
             travelBillingPayableAccount: {label: 'Λογαριασμός πληρωτέων για ενοποιημένη χρέωση ταξιδιών'},
             missingSettlementAccount: (accountName: string) => `Οι διακανονισμοί δεν θα συγχρονιστούν μέχρι να επιλέξετε τον/την ${accountName}.`,
+        },
+        odoo: {
+            odooSetup: 'Ρύθμιση Odoo',
+            enterCredentials: 'Εισαγάγετε το URL και το κλειδί API του Odoo σας',
+            howToFindAPIKey:
+                '<strong>Εύρεση του κλειδιού API σας.</strong><ol><li>Συνδεθείτε στο Odoo</li><li>Μεταβείτε στο My Profile -> Account Security</li><li>Κάντε κλικ στο New API Key</li><li>Επιβεβαιώστε τον κωδικό πρόσβασής σας, δώστε στο κλειδί σας ένα περιγραφικό όνομα και ορίστε το Duration σε Persistent Key. Αν το Odoo ζητήσει scope, επιλέξτε RPC</li><li>Αντιγράψτε το κλειδί API από το Odoo και επικολλήστε το παρακάτω</li></ol>',
+            persistentKeyNote:
+                'Μόνο οι διαχειριστές του Odoo μπορούν να επιλέξουν μόνιμο κλειδί. Οι υπόλοιποι χρήστες μπορούν να επιλέξουν το πολύ 3 μήνες, ώστε το κλειδί τους να λήγει και να χρειάζεται να επανασυνδεθούν με ένα νέο.',
+            odooURL: 'URL Odoo',
+            odooURLHint: 'Για παράδειγμα, https://acme.odoo.com',
+            invalidURL: 'Παρακαλούμε εισαγάγετε ένα έγκυρο URL Odoo, όπως https://acme.odoo.com',
         },
         zohoBooks: {
             organization: 'Οργανισμός Zoho Books',

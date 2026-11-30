@@ -15056,6 +15056,7 @@ function getIntegrationIcon(
                   | 'DigitsSquare'
                   | 'ZohoBooksSquare'
                   | 'BusinessCentralSquare'
+                  | 'OdooSquare'
                   | 'GustoSquare'
                   | 'IntuitSquare',
                   IconAsset
@@ -15102,6 +15103,9 @@ function getIntegrationIcon(
     }
     if (connectionName === CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL) {
         return expensifyIcons?.BusinessCentralSquare;
+    }
+    if (connectionName === CONST.POLICY.CONNECTIONS.NAME.ODOO) {
+        return expensifyIcons?.OdooSquare;
     }
     if (connectionName === CONST.POLICY.CONNECTIONS.NAME.GUSTO) {
         return expensifyIcons?.GustoSquare;
