@@ -104,7 +104,6 @@ Before or alongside early screen migrations, these two cross-cutting behaviors s
 
 The new primitives intentionally ship with a clean, minimal API rather than porting legacy props on speculation. If a migrated screen genuinely needs a prop or style that the new primitive does not yet expose, **add that prop to the shared primitive in the PR that migrates that specific screen, accompanied by unit tests**.
 
-- **`AmountField` / `AmountFilterInput`:** Pass `ref` to `AmountCurrencyPickerButton` (to restore focus after the currency picker modal closes) and `shouldUseBorderlessStyle` to it and to `AmountSignFlipButton`.
 - **Split rows (`SplitAmountInput`, `useSplitParticipants`):** Require `prefixStyle` (to avoid muted color) and `containerStyle` on `AmountFormField.Input`.
 - **`InlineNumberEditCell`:** Combines `prefixStyle`, `containerStyle`, `autoGrow={isRightAligned}`, and empty-area click refocusing (`scrollViewStyle`). Commit `f64d6fa7060` fixed amount jumping in left-aligned cells with these four properties working together; reproduce them in that cell's migration PR.
 - **Dead code to delete:** `OptionRow.amountInputProps` is dead code (`shouldShowAmountInput` is never set anywhere in the app); delete the branch in `OptionRow.tsx` and the two `OptionData` fields in `src/libs/ReportUtils.ts` instead of porting them.
