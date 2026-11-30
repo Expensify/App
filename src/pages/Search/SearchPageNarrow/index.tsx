@@ -4,6 +4,7 @@ import CollapsibleHeaderOnKeyboardGroupMember from '@components/CollapsibleHeade
 import HeaderWithBackButton from '@components/HeaderWithBackButton';
 import {useHorizontalSafeAreaClipBleed} from '@components/HorizontalSafeArea/useHorizontalSafeAreaReach';
 import NAVIGATION_TABS from '@components/Navigation/NavigationTabBar/NAVIGATION_TABS';
+import useIsTabBarUnderKeyboard from '@components/Navigation/TabBarBottomContent/useIsTabBarUnderKeyboard';
 import useTabBarCoveredHeight from '@components/Navigation/TabBarBottomContent/useTabBarCoveredHeight';
 import useTabRootKeyboardVerticalOffset from '@components/Navigation/TabBarBottomContent/useTabRootKeyboardVerticalOffset';
 import useTabRootScreenWrapperProps from '@components/Navigation/TabBarBottomContent/useTabRootScreenWrapperProps';
@@ -113,6 +114,7 @@ function SearchPageNarrow({
     const {pageGutterMargin} = useLayoutSpacing();
     const tabRootScreenWrapperProps = useTabRootScreenWrapperProps(NAVIGATION_TABS.SEARCH);
     const tabBarCoveredHeight = useTabBarCoveredHeight();
+    const isTabBarUnderKeyboard = useIsTabBarUnderKeyboard();
     const tabRootKeyboardVerticalOffset = useTabRootKeyboardVerticalOffset();
     // The footer is shown and hidden by its own selection state, so its height is read from layout.
     const [footerHeight, setFooterHeight] = useState(0);
@@ -466,7 +468,8 @@ function SearchPageNarrow({
                         >
                             <SearchSelectionFooter
                                 searchResults={searchResults}
-                                style={styles.tabRootFooter(tabBarCoveredHeight)}
+                                // The tab bar is under the keyboard on iOS web, so there's nothing left to pad past
+                                style={styles.tabRootFooter(isTabBarUnderKeyboard ? 0 : tabBarCoveredHeight)}
                             />
                         </View>
                     </View>

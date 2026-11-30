@@ -1,4 +1,4 @@
-/** Android reserves a row for its bar and the web tab bar stays above the keyboard, so nothing of a footer goes under it. */
+/** Android reserves a row for its bar, and on web the footer drops its tab bar padding while the bar is under the keyboard instead. */
 function useTabRootKeyboardVerticalOffset(): number {
     return 0;
 }
