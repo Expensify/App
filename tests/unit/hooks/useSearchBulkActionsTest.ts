@@ -108,6 +108,7 @@ jest.mock('@libs/actions/PaymentMethods', () => ({
 jest.mock('@libs/Navigation/Navigation', () => ({
     navigate: jest.fn(),
     getActiveRoute: jest.fn(() => '/test'),
+    navigationRef: {getCurrentRoute: jest.fn(() => undefined)},
 }));
 
 const mockTranslate = jest.fn((key: string) => key);
@@ -299,7 +300,6 @@ function makeSelectedTransaction(overrides: Partial<SelectedTransactions[string]
         canHold: false,
         canSplit: false,
         hasBeenSplit: false,
-        canChangeReport: false,
         isHeld: false,
         canUnhold: false,
         action: CONST.SEARCH.ACTION_TYPES.VIEW,
@@ -1083,7 +1083,7 @@ describe('useSearchBulkActions - CSV export flow', () => {
             transaction.transactionID = transactionID;
             transaction.reportID = CONST.REPORT.UNREPORTED_REPORT_ID;
             transaction.cardID = cardID;
-            return makeSelectedTransaction({canChangeReport: true, reportID: CONST.REPORT.UNREPORTED_REPORT_ID, policyID: undefined, transaction});
+            return makeSelectedTransaction({reportID: CONST.REPORT.UNREPORTED_REPORT_ID, policyID: undefined, transaction});
         }
 
         it('offers Move expenses for several unreported card expenses that belong to the same cardholder', async () => {
@@ -1119,6 +1119,41 @@ describe('useSearchBulkActions - CSV export flow', () => {
                 expect(result.current.headerButtonsOptions.length).toBeGreaterThan(0);
             });
             expect(result.current.headerButtonsOptions.find((option) => option.value === CONST.SEARCH.BULK_ACTION_TYPES.CHANGE_REPORT)).toBeUndefined();
+        });
+
+        it.each([
+            ['offers', CONST.REPORT.STATE_NUM.OPEN, CONST.REPORT.STATUS_NUM.OPEN, true],
+            ['hides', CONST.REPORT.STATE_NUM.APPROVED, CONST.REPORT.STATUS_NUM.APPROVED, false],
+        ])('%s Move expenses for the user own expense on a report with state %s', async (_label, stateNum, statusNum, isMoveOffered) => {
+            // Given the user's own expense on a workspace expense report, so whether it can move depends on the report's state
+            const report = {
+                reportID: 'report1',
+                policyID: 'policy1',
+                type: CONST.REPORT.TYPE.EXPENSE,
+                ownerAccountID: CURRENT_USER_ACCOUNT_ID,
+                stateNum,
+                statusNum,
+            };
+            const transaction = createRandomTransaction(1);
+            transaction.transactionID = 'tx1';
+            transaction.reportID = report.reportID;
+            mockSelectedTransactions = {tx1: makeSelectedTransaction({transaction, report})};
+            mockCurrentSearchResults = {
+                search: {type: CONST.SEARCH.DATA_TYPES.EXPENSE},
+                data: {
+                    [`${ONYXKEYS.COLLECTION.REPORT}report1`]: report,
+                    [`${ONYXKEYS.COLLECTION.POLICY}policy1`]: {id: 'policy1', type: CONST.POLICY.TYPE.TEAM, role: CONST.POLICY.ROLE.ADMIN},
+                },
+            };
+
+            // When the bulk actions are created for the Expenses search
+            const {result} = renderHook(() => useSearchBulkActions({queryJSON: baseQueryJSON}), {wrapper: OnyxListItemProvider});
+
+            // Then Move expenses follows the report: offered while it is open, hidden once it is approved
+            await waitFor(() => {
+                expect(result.current.headerButtonsOptions.length).toBeGreaterThan(0);
+            });
+            expect(result.current.headerButtonsOptions.some((option) => option.value === CONST.SEARCH.BULK_ACTION_TYPES.CHANGE_REPORT)).toBe(isMoveOffered);
         });
     });
 });
@@ -1286,9 +1321,7 @@ describe('useSearchBulkActions - a group checked through its header while its ro
     it('offers Move under Select all next to a group that is still loading, since the move is sent as the query', async () => {
         // Given Select all, with two movable rows of one submitter loaded from a 692-expense group
         mockAreAllMatchingItemsSelected = true;
-        mockSelectedTransactions = Object.fromEntries(
-            Object.entries(mockSelectedTransactions).map(([key, entry]) => [key, {...entry, canChangeReport: true, ownerAccountID: CURRENT_USER_ACCOUNT_ID}]),
-        );
+        mockSelectedTransactions = Object.fromEntries(Object.entries(mockSelectedTransactions).map(([key, entry]) => [key, {...entry, ownerAccountID: CURRENT_USER_ACCOUNT_ID}]));
 
         // When the bulk actions are built
         const values = await getOfferedActions(692);
