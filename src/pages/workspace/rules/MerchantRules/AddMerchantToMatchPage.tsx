@@ -26,6 +26,7 @@ import type SCREENS from '@src/SCREENS';
 import MERCHANT_RULE_INPUT_IDS from '@src/types/form/MerchantRuleForm';
 
 import React from 'react';
+import {View} from 'react-native';
 
 import {getMatchTypeLabel} from './matchTypeOptions';
 import useMatchTypeDiscard from './useMatchTypeDiscard';
@@ -107,36 +108,41 @@ function AddMerchantToMatchPage({route}: AddMerchantToMatchPageProps) {
                 submitButtonStyles={[styles.ph5]}
                 shouldUseStrictHtmlTagValidation
             >
-                <AutoGrowHeightInputContainer
-                    shouldKeepMinimumHeight
-                    style={styles.mb5}
-                >
+                <AutoGrowHeightInputContainer shouldKeepMinimumHeight>
                     {(maxAutoGrowHeight) => (
-                        <InputWrapper
-                            InputComponent={TextInput}
-                            inputID={MERCHANT_RULE_INPUT_IDS.MERCHANT_TO_MATCH}
-                            name={MERCHANT_RULE_INPUT_IDS.MERCHANT_TO_MATCH}
-                            defaultValue={currentValue}
-                            label={translate('common.merchant')}
-                            accessibilityLabel={translate('common.merchant')}
-                            role={CONST.ROLE.PRESENTATION}
-                            ref={inputCallbackRef}
-                            containerStyles={[styles.ph5]}
-                            maxAutoGrowHeight={maxAutoGrowHeight}
-                            autoGrowSingleLine
-                        />
+                        <>
+                            <View style={styles.mb5}>
+                                <InputWrapper
+                                    InputComponent={TextInput}
+                                    inputID={MERCHANT_RULE_INPUT_IDS.MERCHANT_TO_MATCH}
+                                    name={MERCHANT_RULE_INPUT_IDS.MERCHANT_TO_MATCH}
+                                    defaultValue={currentValue}
+                                    label={translate('common.merchant')}
+                                    accessibilityLabel={translate('common.merchant')}
+                                    role={CONST.ROLE.PRESENTATION}
+                                    ref={inputCallbackRef}
+                                    containerStyles={[styles.ph5]}
+                                    maxAutoGrowHeight={maxAutoGrowHeight}
+                                    autoGrowSingleLine
+                                />
+                            </View>
+                            {/* Match type stays right under the input, inside the measured content, so the input only grows into the space left below it. */}
+                            <MenuItemField
+                                sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.RULES.MERCHANT_RULE_MATCH_TYPE}
+                                name={translate('workspace.rules.merchantRules.matchType')}
+                                onPress={() =>
+                                    Navigation.navigate(
+                                        getRuleRoute(
+                                            DYNAMIC_ROUTES.RULES_MERCHANT_MATCH_TYPE_FROM_EXPENSE.path,
+                                            ROUTES.RULES_MERCHANT_MATCH_TYPE.getRoute(policyID, isEditing ? ruleID : undefined),
+                                        ),
+                                    )
+                                }
+                                value={getMatchTypeLabel('matchType', form?.matchType, translate)}
+                            />
+                        </>
                     )}
                 </AutoGrowHeightInputContainer>
-                <MenuItemField
-                    sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.RULES.MERCHANT_RULE_MATCH_TYPE}
-                    name={translate('workspace.rules.merchantRules.matchType')}
-                    onPress={() =>
-                        Navigation.navigate(
-                            getRuleRoute(DYNAMIC_ROUTES.RULES_MERCHANT_MATCH_TYPE_FROM_EXPENSE.path, ROUTES.RULES_MERCHANT_MATCH_TYPE.getRoute(policyID, isEditing ? ruleID : undefined)),
-                        )
-                    }
-                    value={getMatchTypeLabel('matchType', form?.matchType, translate)}
-                />
             </FormProvider>
         </ScreenWrapper>
     );

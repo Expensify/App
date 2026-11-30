@@ -174,42 +174,44 @@ function RejectExpenseReportPage({route}: RejectExpenseReportPageProps) {
                 <View style={styles.mb3}>
                     <Text>{translate('iou.rejectReport.description')}</Text>
                 </View>
-                <AutoGrowHeightInputContainer
-                    shouldKeepMinimumHeight
-                    style={styles.mb6}
-                >
+                <AutoGrowHeightInputContainer shouldKeepMinimumHeight>
                     {(maxAutoGrowHeight) => (
-                        <InputWrapper
-                            InputComponent={TextInput}
-                            inputID={INPUT_IDS.COMMENT}
-                            valueType="string"
-                            name="comment"
-                            defaultValue={undefined}
-                            label={translate('iou.rejectReport.rejectReason')}
-                            accessibilityLabel={translate('iou.rejectReport.rejectReason')}
-                            ref={inputCallbackRef}
-                            autoGrowHeight
-                            shouldSubmitForm
-                            maxAutoGrowHeight={maxAutoGrowHeight}
-                        />
+                        <>
+                            <View style={styles.mb6}>
+                                <InputWrapper
+                                    InputComponent={TextInput}
+                                    inputID={INPUT_IDS.COMMENT}
+                                    valueType="string"
+                                    name="comment"
+                                    defaultValue={undefined}
+                                    label={translate('iou.rejectReport.rejectReason')}
+                                    accessibilityLabel={translate('iou.rejectReport.rejectReason')}
+                                    ref={inputCallbackRef}
+                                    autoGrowHeight
+                                    shouldSubmitForm
+                                    maxAutoGrowHeight={maxAutoGrowHeight}
+                                />
+                            </View>
+                            {/* The approver choice stays right under the input, inside the measured content, so the input only grows into the space left below it. */}
+                            {hasPreviousApprover && (
+                                <View style={styles.mb6}>
+                                    <Text style={[styles.mb3]}>{translate('iou.rejectReport.selectTarget')}</Text>
+                                    <View style={styles.mhn5}>
+                                        <SelectionList
+                                            data={options}
+                                            ListItem={UserListItem}
+                                            onSelectRow={(item) => {
+                                                setSelectedTargetAccountID(item.keyForList ?? '');
+                                                setSelectionError('');
+                                            }}
+                                            initiallyFocusedItemKey={selectedTargetAccountID}
+                                        />
+                                    </View>
+                                </View>
+                            )}
+                        </>
                     )}
                 </AutoGrowHeightInputContainer>
-                {hasPreviousApprover && (
-                    <View style={styles.mb6}>
-                        <Text style={[styles.mb3]}>{translate('iou.rejectReport.selectTarget')}</Text>
-                        <View style={styles.mhn5}>
-                            <SelectionList
-                                data={options}
-                                ListItem={UserListItem}
-                                onSelectRow={(item) => {
-                                    setSelectedTargetAccountID(item.keyForList ?? '');
-                                    setSelectionError('');
-                                }}
-                                initiallyFocusedItemKey={selectedTargetAccountID}
-                            />
-                        </View>
-                    </View>
-                )}
             </FormProvider>
         </ScreenWrapper>
     );
