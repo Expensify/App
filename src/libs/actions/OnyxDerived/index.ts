@@ -24,6 +24,7 @@ import OnyxKeys from 'react-native-onyx/dist/OnyxKeys';
 
 import type {DerivedValueContext} from './types';
 
+import dropUnchangedCollectionMembers from './dropUnchangedCollectionMembers';
 import ONYX_DERIVED_VALUES from './ONYX_DERIVED_VALUES';
 import {setDerivedValue} from './utils';
 
@@ -36,7 +37,7 @@ function getSharedCollectionDelta(collectionKey: OnyxKey, current: OnyxCollectio
     if (cached && cached.current === current && cached.previous === previous) {
         return cached.delta;
     }
-    const delta = getCollectionDelta<unknown>(current, previous);
+    const delta = dropUnchangedCollectionMembers(getCollectionDelta<unknown>(current, previous), previous);
     lastCollectionDeltas.set(collectionKey, {current, previous, delta});
     return delta;
 }
