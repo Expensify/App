@@ -2112,12 +2112,15 @@ const SENTRY_LABEL = {
         },
         VENDORS: {
             ROW_ENABLE_SWITCH: 'WorkspaceVendors-RowEnableSwitch',
+            ROW_ACCOUNTING_EXPORT_SETTINGS_LINK: 'WorkspaceVendors-RowAccountingExportSettingsLink',
             BULK_ACTIONS: {
                 ENABLE: 'WorkspaceVendors-BulkActions-Enable',
                 DISABLE: 'WorkspaceVendors-BulkActions-Disable',
             },
             ROW: 'WorkspaceVendors-Row',
             BULK_ACTIONS_DROPDOWN: 'WorkspaceVendors-BulkActionsDropdown',
+            DETAILS_ENABLE_SWITCH: 'WorkspaceVendors-DetailsEnableSwitch',
+            DETAILS_ACCOUNTING_EXPORT_SETTINGS_LINK: 'WorkspaceVendors-DetailsAccountingExportSettingsLink',
         },
         DISTANCE_RATES: {
             ROW: 'WorkspaceDistanceRates-Row',
@@ -2650,6 +2653,7 @@ const SENTRY_LABEL = {
                 IMPORT_CUSTOM_FIELD_HELP_LINK: 'WorkspaceAccountingNetSuite-ImportCustomFieldHelpLink',
             },
             RILLET: {
+                AUTO_CREATE_VENDOR_SWITCH: 'WorkspaceAccountingRillet-AutoCreateVendorSwitch',
                 AUTO_SYNC_SWITCH: 'WorkspaceAccountingRillet-AutoSyncSwitch',
                 ACCOUNTING_METHOD: 'WorkspaceAccountingRillet-AccountingMethod',
                 ACH_PAYMENT_ACCOUNT: 'WorkspaceAccountingRillet-ACHPaymentAccount',
