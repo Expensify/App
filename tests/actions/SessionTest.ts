@@ -125,8 +125,8 @@ describe('Session', () => {
         resolveOpenApp();
         const result = await merge;
 
-        // Then response-backed eligibility and the completion marker are available only after initialization.
-        expect(result).toEqual(expect.objectContaining({didMerge: true, shouldSkipOnboardingAfterMerge: true}));
+        // Then the caller can evaluate final destination eligibility only after initialization.
+        expect(result).toEqual(expect.objectContaining({didMerge: true}));
         expect((await getOnyxValue(ONYXKEYS.NVP_ONBOARDING))?.isMergeAccountStepCompleted).toBe(true);
         mergeRequest.mockRestore();
         openDestination.mockRestore();

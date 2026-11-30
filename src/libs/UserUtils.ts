@@ -208,7 +208,7 @@ function getProfilePageBrickRoadIndicator(
 function hasMissingDisplayName(personalDetails: Pick<PersonalDetails, 'firstName' | 'lastName' | 'displayName'> | undefined): boolean {
     // The current-user provider supplies an account ID before the personal-details record arrives.
     const hasLoadedName = personalDetails?.firstName !== undefined || personalDetails?.lastName !== undefined || personalDetails?.displayName !== undefined;
-    return hasLoadedName && (!personalDetails?.firstName?.trim() || !personalDetails?.lastName?.trim());
+    return hasLoadedName && !personalDetails?.firstName?.trim();
 }
 
 /**

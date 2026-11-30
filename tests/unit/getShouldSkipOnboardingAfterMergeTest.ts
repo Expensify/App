@@ -1,52 +1,40 @@
 import getShouldSkipOnboardingAfterMerge from '@libs/getShouldSkipOnboardingAfterMerge';
 
-import ONYXKEYS from '@src/ONYXKEYS';
+import CONST from '@src/CONST';
+import type {Onboarding} from '@src/types/onyx';
 
-import Onyx from 'react-native-onyx';
+import createMock from '../utils/createMock';
 
 describe('getShouldSkipOnboardingAfterMerge', () => {
     it.each([
-        {name: 'completed onboarding', key: ONYXKEYS.NVP_ONBOARDING, value: {hasCompletedGuidedSetupFlow: true}},
-        {name: 'empty onboarding', key: ONYXKEYS.NVP_ONBOARDING, value: {}},
-        {name: 'removed onboarding', key: ONYXKEYS.NVP_ONBOARDING, value: null},
-        {name: 'invited account', key: ONYXKEYS.NVP_INTRO_SELECTED, value: {inviteType: 'workspace'}},
-        {name: 'group workspace', key: ONYXKEYS.HAS_NON_PERSONAL_POLICY, value: true},
-    ])('skips for $name from the destination response', ({key, value}) => {
-        // Given an established destination, independently of the source account's cached values.
-        const updates = [{onyxMethod: Onyx.METHOD.SET, key, value}];
-        // When deciding whether to continue onboarding from the merge response.
-        const shouldSkip = getShouldSkipOnboardingAfterMerge(updates);
-        // Then onboarding is dismissed without completing it again.
+        {name: 'completed onboarding', onboarding: {hasCompletedGuidedSetupFlow: true}},
+        {name: 'empty onboarding', onboarding: {}},
+        {name: 'removed onboarding', onboarding: undefined},
+        {name: 'legacy onboarding without a completion flag', onboarding: {hasCompletedGuidedSetupFlow: undefined, testDriveModalDismissed: true}},
+    ])('uses the shared completion selector for $name', ({onboarding}) => {
+        // Given the final onboarding value loaded for the destination account.
+        // When evaluating eligibility without a separate list of legacy onboarding keys.
+        const shouldSkip = getShouldSkipOnboardingAfterMerge(onboarding ? createMock<Onboarding>(onboarding) : undefined, undefined, false);
+        // Then the decision matches OnboardingGuard, including legacy NVPs without an explicit flag.
         expect(shouldSkip).toBe(true);
     });
 
     it.each([
-        {updates: []},
-        {updates: [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.NVP_ONBOARDING, value: {isMergeAccountStepCompleted: true}}]},
-        {updates: [{onyxMethod: Onyx.METHOD.SET, key: ONYXKEYS.NVP_ONBOARDING, value: {isMergeAccountStepCompleted: true}}]},
-        {updates: [{onyxMethod: Onyx.METHOD.SET, key: ONYXKEYS.NVP_ONBOARDING, value: {hasCompletedGuidedSetupFlow: false}}]},
-    ])('does not infer completion from incomplete or omitted destination data (%#)', ({updates}) => {
-        // Given a response without evidence of an established destination.
-        // When evaluating eligibility without falling back to source-account state.
-        const shouldSkip = getShouldSkipOnboardingAfterMerge(updates);
-        // Then the response does not authorize skipping onboarding.
-        expect(shouldSkip).toBe(false);
+        {name: 'invited destination', introSelected: {inviteType: CONST.ONBOARDING_INVITE_TYPES.WORKSPACE}, hasNonPersonalPolicy: false},
+        {name: 'group workspace destination', introSelected: undefined, hasNonPersonalPolicy: true},
+    ])('skips for a $name even with explicitly incomplete onboarding', ({introSelected, hasNonPersonalPolicy}) => {
+        // Given destination eligibility delivered by OpenApp, not necessarily the merge response.
+        // When the destination has not explicitly completed guided setup.
+        const shouldSkip = getShouldSkipOnboardingAfterMerge(createMock<Onboarding>({hasCompletedGuidedSetupFlow: false}), introSelected, hasNonPersonalPolicy);
+        // Then invitation or group membership is sufficient to skip.
+        expect(shouldSkip).toBe(true);
     });
 
-    it('applies ordered SET and MERGE updates without retaining overwritten fields', () => {
-        // Given a completed, invited account whose later response updates reset both states.
-        const updates = [
-            {onyxMethod: Onyx.METHOD.SET, key: ONYXKEYS.NVP_ONBOARDING, value: {hasCompletedGuidedSetupFlow: true}},
-            {onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.NVP_ONBOARDING, value: {hasCompletedGuidedSetupFlow: false}},
-            {onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.NVP_ONBOARDING, value: {isMergeAccountStepCompleted: true}},
-            {onyxMethod: Onyx.METHOD.SET, key: ONYXKEYS.NVP_INTRO_SELECTED, value: {inviteType: 'workspace'}},
-            {onyxMethod: Onyx.METHOD.SET, key: ONYXKEYS.NVP_INTRO_SELECTED, value: {}},
-            {onyxMethod: Onyx.METHOD.SET, key: ONYXKEYS.HAS_NON_PERSONAL_POLICY, value: true},
-            {onyxMethod: Onyx.METHOD.SET, key: ONYXKEYS.HAS_NON_PERSONAL_POLICY, value: false},
-        ];
-        // When the updates are evaluated in server order.
-        const shouldSkip = getShouldSkipOnboardingAfterMerge(updates);
-        // Then obsolete eligibility values do not skip the destination's onboarding.
+    it('continues onboarding for an incomplete, uninvited destination without a group workspace', () => {
+        // Given an explicit incomplete destination and no other eligibility.
+        // When evaluating its final state rather than source-account eligibility.
+        const shouldSkip = getShouldSkipOnboardingAfterMerge(createMock<Onboarding>({hasCompletedGuidedSetupFlow: false}), {}, false);
+        // Then the normal onboarding flow remains available.
         expect(shouldSkip).toBe(false);
     });
 });

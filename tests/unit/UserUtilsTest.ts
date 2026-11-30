@@ -8,16 +8,16 @@ describe('UserUtils', () => {
     describe('missing display name indicators', () => {
         it.each([
             {firstName: '', lastName: '', expected: true},
-            {firstName: 'Ada', lastName: '', expected: true},
+            {firstName: 'Ada', lastName: '', expected: false},
             {firstName: '', lastName: 'Lovelace', expected: true},
             {firstName: ' ', lastName: 'Lovelace', expected: true},
             {firstName: 'Ada', lastName: 'Lovelace', expected: false},
         ])('shows INFO for missing names: %j', ({firstName, lastName, expected}) => {
-            // Given loaded personal details with either or both names missing.
+            // Given loaded personal details with a required first name and optional last name.
             const personalDetails = {firstName, lastName};
             // When calculating the Profile indicator from current personal details.
             const status = UserUtils.getProfilePageBrickRoadIndicator(undefined, undefined, undefined, undefined, false, UserUtils.hasMissingDisplayName(personalDetails));
-            // Then INFO persists until both names have been saved.
+            // Then a valid first name clears INFO even when the optional last name is empty.
             expect(status).toBe(expected ? CONST.BRICK_ROAD_INDICATOR_STATUS.INFO : undefined);
         });
 

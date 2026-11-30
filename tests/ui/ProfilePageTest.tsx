@@ -269,7 +269,7 @@ describe('ProfilePage - agent account', () => {
         await waitForBatchedUpdatesWithAct();
     }
 
-    it('clears the Display name indicator after both names are saved', async () => {
+    it('clears the Display name indicator after only a first name is saved', async () => {
         // Given a loaded user without a first or last name.
         await setupUser('user@expensify.com');
         const accountID = 123;
@@ -280,9 +280,9 @@ describe('ProfilePage - agent account', () => {
         await waitForBatchedUpdatesWithAct();
         expect(screen.getByTestId('display-name-menu-item')).toHaveTextContent(/info-brickRoadIndicator/);
 
-        // When saving both names updates the personal-details record.
+        // When saving the required first name updates the record while the optional last name stays empty.
         await act(async () => {
-            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[accountID]: {firstName: 'Ada', lastName: 'Lovelace'}});
+            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[accountID]: {firstName: 'Ada', lastName: ''}});
         });
 
         // Then the Display name indicator clears reactively.

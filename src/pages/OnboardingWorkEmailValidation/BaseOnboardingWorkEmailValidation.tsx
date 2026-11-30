@@ -19,11 +19,13 @@ import AccountUtils from '@libs/AccountUtils';
 import {openOldDotLink} from '@libs/actions/Link';
 import {
     clearOnboardingMergeAccountBlocked,
+    completeOnboardingAfterAccountMerge,
     createJoinWorkspaceOnboardingContent,
     setOnboardingErrorMessage,
     setOnboardingMergeAccountStepValue,
     updateOnboardingValuesAndNavigation,
 } from '@libs/actions/Welcome';
+import getShouldSkipOnboardingAfterMerge from '@libs/getShouldSkipOnboardingAfterMerge';
 import {getEmailDomain} from '@libs/LoginUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import {getValidateEmailTaskDescription} from '@libs/ReportUtils';
@@ -42,7 +44,7 @@ import type {Onboarding} from '@src/types/onyx';
 
 import {useIsFocused} from '@react-navigation/native';
 import {hasCompletedGuidedSetupFlowSelector} from '@selectors/Onboarding';
-import React, {useEffect, useEffectEvent, useRef} from 'react';
+import React, {useEffect, useEffectEvent, useRef, useState} from 'react';
 import {View} from 'react-native';
 import Onyx from 'react-native-onyx';
 
@@ -78,8 +80,9 @@ function BaseOnboardingWorkEmailValidation({shouldUseNativeStyles, route}: BaseO
         parentReportAction: validateEmailTaskParentReportAction,
     } = useOnboardingTaskInformation(CONST.ONBOARDING_TASK_TYPE.VALIDATE_EMAIL);
     const createdValidateEmailTaskReportID = useRef<string | undefined>(undefined);
-    const isSubmittingAccountMerge = useRef(false);
+    const [isSubmittingAccountMerge, setIsSubmittingAccountMerge] = useState(false);
     const hasHandledAccountMerge = useRef(false);
+    const mergedAccountResult = useRef<Awaited<ReturnType<typeof MergeIntoAccountAndLogin>> | undefined>(undefined);
     const shouldContinueAfterAccountMerge = useRef(false);
     const delegateAccountID = useDelegateAccountID();
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
@@ -101,16 +104,16 @@ function BaseOnboardingWorkEmailValidation({shouldUseNativeStyles, route}: BaseO
     const isVsb = onboardingValues && 'signupQualifier' in onboardingValues && onboardingValues.signupQualifier === CONST.ONBOARDING_SIGNUP_QUALIFIERS.VSB;
     const isSmb = onboardingValues?.signupQualifier === CONST.ONBOARDING_SIGNUP_QUALIFIERS.SMB;
     const [onboardingErrorMessage] = useOnyx(ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY);
-    const isValidateCodeFormSubmitting = AccountUtils.isValidateCodeFormSubmitting(account);
+    const isValidateCodeFormSubmitting = isSubmittingAccountMerge || AccountUtils.isValidateCodeFormSubmitting(account);
     const isFocused = useIsFocused();
 
     useEffect(() => {
-        if (!isConciergeTaskFlow || !isCurrentPrimaryValidated || isSubmittingAccountMerge.current || hasHandledAccountMerge.current) {
+        if (!isConciergeTaskFlow || !isCurrentPrimaryValidated || isSubmittingAccountMerge || hasHandledAccountMerge.current || mergedAccountResult.current) {
             return;
         }
 
         Navigation.navigate(ROUTES.ONBOARDING_WORKSPACES.getRoute(undefined, true, true), {forceReplace: true});
-    }, [isConciergeTaskFlow, isCurrentPrimaryValidated]);
+    }, [isConciergeTaskFlow, isCurrentPrimaryValidated, isSubmittingAccountMerge]);
 
     const continueOnboarding = (values: Partial<Onboarding> | undefined = onboardingValues) => {
         // Once we verify that shouldValidate is false, we need to force replace the screen
@@ -143,7 +146,7 @@ function BaseOnboardingWorkEmailValidation({shouldUseNativeStyles, route}: BaseO
     useEffect(() => {
         // Server updates can publish the completion marker before destination initialization finishes.
         // Submitted merges navigate in their response handler; this effect still handles skipping the step.
-        if (onboardingValues?.isMergeAccountStepCompleted === undefined || isSubmittingAccountMerge.current || hasHandledAccountMerge.current) {
+        if (onboardingValues?.isMergeAccountStepCompleted === undefined || isSubmittingAccountMerge || hasHandledAccountMerge.current || mergedAccountResult.current) {
             return;
         }
         setOnboardingErrorMessage(null);
@@ -161,6 +164,7 @@ function BaseOnboardingWorkEmailValidation({shouldUseNativeStyles, route}: BaseO
         isFocused,
         isConciergeTaskFlow,
         onboardingIntent,
+        isSubmittingAccountMerge,
     ]);
 
     const handleBackPress = () => {
@@ -178,35 +182,50 @@ function BaseOnboardingWorkEmailValidation({shouldUseNativeStyles, route}: BaseO
     useAndroidBackButtonHandler(handleBackPress);
 
     const sendValidateCode = () => {
-        if (!credentials?.login) {
+        if (isValidateCodeFormSubmitting || !credentials?.login) {
             return;
         }
         resendValidateCode({reasonCode: null}, credentials.login);
     };
 
     const validateAccountAndMerge = (validateCode: string) => {
+        if (isValidateCodeFormSubmitting || hasHandledAccountMerge.current) {
+            return;
+        }
         setOnboardingErrorMessage(null);
-        isSubmittingAccountMerge.current = true;
+        setIsSubmittingAccountMerge(true);
         shouldContinueAfterAccountMerge.current = true;
-        MergeIntoAccountAndLogin(workEmail, validateCode, session?.accountID, onboardingEmail?.completedTaskReportActionID).then(
-            async ({didMerge, shouldRedirectToClassicAfterMerge, shouldSkipOnboardingAfterMerge, conciergeReportID: mergedConciergeReportID}) => {
-                isSubmittingAccountMerge.current = false;
+        // After a successful merge, retry only navigation preparation, never the already-consumed validation code.
+        const merge = mergedAccountResult.current
+            ? Promise.resolve(mergedAccountResult.current)
+            : MergeIntoAccountAndLogin(workEmail, validateCode, session?.accountID, onboardingEmail?.completedTaskReportActionID);
+        merge
+            .then(async (result) => {
+                const {didMerge, shouldRedirectToClassicAfterMerge, conciergeReportID: mergedConciergeReportID} = result;
                 const shouldContinue = shouldContinueAfterAccountMerge.current;
                 shouldContinueAfterAccountMerge.current = false;
                 if (!didMerge || !shouldContinue) {
                     return;
                 }
+                mergedAccountResult.current = result;
                 hasHandledAccountMerge.current = true;
 
                 if (!isConciergeTaskFlow) {
                     if (shouldRedirectToClassicAfterMerge) {
                         openOldDotLink(CONST.OLDDOT_URLS.INBOX, true);
-                    } else if (shouldSkipOnboardingAfterMerge) {
-                        Navigation.dismissModal();
                     } else {
                         // OpenApp has finished applying destination data; the submit closure still contains source values.
-                        const destinationOnboarding = await Onyx.get(ONYXKEYS.NVP_ONBOARDING);
-                        continueOnboarding({...destinationOnboarding, isMergeAccountStepSkipped: false});
+                        const [destinationOnboarding, destinationIntroSelected, hasNonPersonalPolicy] = await Onyx.multiGet([
+                            ONYXKEYS.NVP_ONBOARDING,
+                            ONYXKEYS.NVP_INTRO_SELECTED,
+                            ONYXKEYS.HAS_NON_PERSONAL_POLICY,
+                        ]);
+                        if (getShouldSkipOnboardingAfterMerge(destinationOnboarding, destinationIntroSelected, hasNonPersonalPolicy)) {
+                            await completeOnboardingAfterAccountMerge();
+                            Navigation.dismissModal();
+                        } else {
+                            continueOnboarding({...destinationOnboarding, isMergeAccountStepSkipped: false});
+                        }
                     }
                     return;
                 }
@@ -239,15 +258,25 @@ function BaseOnboardingWorkEmailValidation({shouldUseNativeStyles, route}: BaseO
                 }
                 getAccessiblePolicies();
                 Navigation.navigate(ROUTES.ONBOARDING_WORKSPACES.getRoute(undefined, true, true), {forceReplace: true});
-            },
-            () => {
-                isSubmittingAccountMerge.current = false;
+            })
+            .catch(() => {
+                hasHandledAccountMerge.current = false;
+                setOnboardingErrorMessage('common.genericErrorMessage');
+            })
+            .finally(() => {
                 shouldContinueAfterAccountMerge.current = false;
-            },
-        );
+                // A handled merge is leaving this screen; keep its controls locked through the navigation transition.
+                if (hasHandledAccountMerge.current) {
+                    return;
+                }
+                setIsSubmittingAccountMerge(false);
+            });
     };
 
     const handleConciergeTaskExit = () => {
+        if (isValidateCodeFormSubmitting) {
+            return;
+        }
         shouldContinueAfterAccountMerge.current = false;
         setOnboardingErrorMessage(null);
         if (!isConciergeTaskFlow) {
@@ -318,6 +347,13 @@ function BaseOnboardingWorkEmailValidation({shouldUseNativeStyles, route}: BaseO
                         buttonStyles={[styles.flex2, styles.justifyContentEnd, styles.mb5]}
                         shouldShowSkipButton
                         handleSkipButtonPress={() => {
+                            if (isValidateCodeFormSubmitting) {
+                                return;
+                            }
+                            if (mergedAccountResult.current) {
+                                validateAccountAndMerge('');
+                                return;
+                            }
                             if (isConciergeTaskFlow) {
                                 handleConciergeTaskExit();
                                 return;
