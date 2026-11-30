@@ -74,7 +74,6 @@ import {canPayViaABA, getConnectedIntegration, hasDynamicExternalWorkflow, isAdm
 import {getReportName} from '@libs/ReportNameUtils';
 import {getReportAccountingExportActions, isMergeActionForSelectedTransactions} from '@libs/ReportSecondaryActionUtils';
 import {
-    canEditFieldOfMoneyRequest,
     canEditMultipleTransactions,
     canIOUBePaid,
     canMergeReports,
@@ -184,6 +183,7 @@ import type {RejectModalAction} from './useHoldRejectEducationalModal';
 
 import useAllTransactions from './useAllTransactions';
 import useBulkPayOptions from './useBulkPayOptions';
+import useCanMoveSelectedTransactions from './useCanMoveSelectedTransactions';
 import useConfirmModal from './useConfirmModal';
 import {useCurrencyListActions} from './useCurrencyList';
 import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
@@ -682,6 +682,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
         () => mergeRowsIntoPartlyLoadedGroups(loadedSelection, currentSearchResults?.data, areAllMatchingItemsSelected),
         [loadedSelection, currentSearchResults?.data, areAllMatchingItemsSelected],
     );
+    const canAllTransactionsBeMoved = useCanMoveSelectedTransactions(selectedTransactions);
     const {currentSearchKey, currentSearchQueryJSON} = useSearchQueryContext();
     const shouldReturnTripRooms = useShouldReturnTripRooms(currentSearchQueryJSON?.type);
     const {clearSelectedTransactions, selectAllMatchingItems} = useSearchSelectionActions();
@@ -776,7 +777,6 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     const [cardList] = useOnyx(ONYXKEYS.CARD_LIST);
     const [nonPersonalAndWorkspaceCards] = useOnyx(ONYXKEYS.DERIVED.NON_PERSONAL_AND_WORKSPACE_CARD_LIST);
-    const [outstandingReportsByPolicyID] = useOnyx(ONYXKEYS.DERIVED.OUTSTANDING_REPORTS_BY_POLICY_ID);
     // "Auto report" cannot read a card's absence as no access until every card has arrived.
     const {areCardsLoaded: isSearchCardListComplete} = useLoadSearchCardData();
     const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
@@ -2935,27 +2935,6 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                 return !(isPerDiemRequest(transaction) || isManualDistanceRequest(transaction) || isOdometerDistanceRequest(transaction));
             });
 
-        // `every` returns true for an empty selection, so check the length too. The destination page has nothing to move.
-        const canAllTransactionsBeMoved =
-            selectedTransactionsKeys.length > 0 &&
-            selectedTransactionsKeys.every((id) => {
-                const entry = selectedTransactions[id];
-                // A group selected under its own key has no transaction to move
-                if (!entry?.transaction) {
-                    return false;
-                }
-                const policyKey = `${ONYXKEYS.COLLECTION.POLICY}${entry.policyID}` as const;
-                return canEditFieldOfMoneyRequest({
-                    reportAction: entry.reportAction,
-                    fieldToEdit: CONST.EDIT_REQUEST_FIELD.REPORT,
-                    outstandingReportsByPolicyID,
-                    transaction: entry.transaction,
-                    report: entry.report,
-                    policy: currentSearchResults?.data?.[policyKey] ?? policies?.[policyKey],
-                    reportNameValuePairs: allReportNameValuePairs,
-                    rules,
-                });
-            });
         const canMoveExpenses = canAllTransactionsBeMoved && !isExpenseReportType && (!moveHasMultipleOwners || canAutoReportAcrossSubmitters);
 
         const moveExpensesOption: DropdownOption<SearchHeaderOptionValue> = {
@@ -3984,7 +3963,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
         allReportNameValuePairs,
         showReportPDFDownloadModal,
         getPersonalDetailsByLogin,
-        outstandingReportsByPolicyID,
+        canAllTransactionsBeMoved,
     ]);
 
     // When the dropdown surfaces the export options directly there is no "Export" row above them, so on its own the
