@@ -22,12 +22,6 @@ type BiggestChangesGroupBy = {
 
 function useBiggestChangesGroupBy(policyIDs: string[]): BiggestChangesGroupBy {
     const [savedGroupBy] = useOnyx(ONYXKEYS.NVP_INSIGHTS_BIGGEST_CHANGES_GROUP_BY);
-
-    // The saved choice is read once, so a pick made in another session doesn't switch the open panel
-    const [pickedGroupBy, setPickedGroupBy] = useState<InsightsBiggestChangesGroupBy>();
-    if (pickedGroupBy === undefined && savedGroupBy !== undefined) {
-        setPickedGroupBy(savedGroupBy);
-    }
     const {login} = useCurrentUserPersonalDetails();
     // Spenders is offered only to people who can see Top spenders in one of the workspaces in scope
     const [canSeeSpenders = false] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {
@@ -41,6 +35,8 @@ function useBiggestChangesGroupBy(policyIDs: string[]): BiggestChangesGroupBy {
         ? [CONST.SEARCH.GROUP_BY.CATEGORY, CONST.SEARCH.GROUP_BY.MERCHANT, CONST.SEARCH.GROUP_BY.FROM]
         : [CONST.SEARCH.GROUP_BY.CATEGORY, CONST.SEARCH.GROUP_BY.MERCHANT];
 
+    // Read once, so a pick made in another session doesn't switch the open panel
+    const [pickedGroupBy, setPickedGroupBy] = useState(savedGroupBy);
     const groupBy = pickedGroupBy && options.includes(pickedGroupBy) ? pickedGroupBy : CONST.SEARCH.GROUP_BY.CATEGORY;
     const setGroupBy = (newGroupBy: InsightsBiggestChangesGroupBy) => {
         setPickedGroupBy(newGroupBy);

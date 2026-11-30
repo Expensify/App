@@ -43,7 +43,7 @@ describe('buildInsightsDetailsQueries', () => {
     it('keeps the dashboard filters for an item opened from its chart', () => {
         // Given a category opened from Top categories, so the URL carries no period
         // When the panel's requests are built
-        const {requestFilters, buildBiggestChangesQuery} = buildInsightsDetailsQueries({
+        const {requestFilters, biggestChangesQuery} = buildInsightsDetailsQueries({
             chartSpec: getTopCategories(),
             filters: FILTERS,
             item: ITEM,
@@ -56,6 +56,6 @@ describe('buildInsightsDetailsQueries', () => {
 
         // Then the panel covers the dashboard's Date range, and makes no Biggest changes request since ranking panels don't show it
         expect(requestFilters).toBe(FILTERS);
-        expect(buildBiggestChangesQuery).toBeUndefined();
+        expect(biggestChangesQuery).toBeUndefined();
     });
 });
