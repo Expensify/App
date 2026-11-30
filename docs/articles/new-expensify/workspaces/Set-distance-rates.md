@@ -220,7 +220,7 @@ UK businesses can reclaim VAT on the fuel portion of mileage. HMRC publishes Adv
 - **Taxes**
 - **Track tax** on **Distance rates**
 
-Instead of the single standard HMRC mileage rate, the workspace gets 8 rates, such as **Cars & Vans (Diesel/Hybrid) - Up to 1600cc** and **Cars & Vans (Electric) - Home charged**. Each rate:
+The workspace gets 8 rates, such as **Cars & Vans (Diesel/Hybrid) - Up to 1600cc** and **Cars & Vans (Electric) - Home charged**. Each rate:
 
 - Uses the standard HMRC mileage rate as its amount, for example £0.55 per mile.
 - Uses the band's Advisory Fuel Rate as its **Tax reclaimable on** amount, for example £0.15.
@@ -228,7 +228,9 @@ Instead of the single standard HMRC mileage rate, the workspace gets 8 rates, su
 
 Expensify adds new rates when HMRC publishes new Advisory Fuel Rates, on 1 March, 1 June, 1 September, and 1 December, or a new standard mileage rate. Each earlier rate gets an **End date**, and its name shows the dates it applied, such as **Cars & Vans (Diesel/Hybrid) - Up to 1600cc - 9/1/26 - 11/30/26**.
 
-To hide rates your members don't need, disable them instead of deleting them. A disabled rate's replacement is added disabled too, but a deleted rate is added again with the next update.
+The standard HMRC mileage rate stays enabled alongside them, without a tax rate. If you want members to use only the Advisory Fuel Rates, disable the standard rate.
+
+To hide rates your members don't need, disable them instead of deleting them. If you haven't edited a disabled rate, its replacement is added disabled too, but a deleted rate is added again with the next update.
 
 If you disable **Taxes** or **Track tax**, future updates add the single standard HMRC mileage rate instead. The Advisory Fuel Rate distance rates already in the workspace stay.
 
@@ -248,9 +250,9 @@ To fix the error, add a 20% tax rate:
 - **With an accounting integration:** Add a 20% tax rate in the accounting integration, then sync the connection in Expensify.
 - **Without an accounting integration:** Add a 20% tax rate in **Workspaces > [workspace name] > Taxes**.
 
-Expensify links the Advisory Fuel Rate distance rates to the 20% tax rate, and the error clears.
+While **Auto-update government rate** is enabled, Expensify links the Advisory Fuel Rate distance rates to the 20% tax rate, and the error clears. Otherwise, select the 20% tax rate in each rate's **Tax rate** field.
 
-If you want the Advisory Fuel Rate distance rates without VAT, select the **Close** icon on the error to dismiss it. This hides the error for every admin on the workspace.
+If you want the Advisory Fuel Rate distance rates without VAT, select the **Close** icon on the error to dismiss it. This hides the error for every admin on the workspace, and it won't appear again.
 
 [Learn how to track taxes](/articles/new-expensify/workspaces/Track-Taxes).
 
