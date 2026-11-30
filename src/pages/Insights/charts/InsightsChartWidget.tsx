@@ -225,7 +225,9 @@ function InsightsChartWidget({
     const openDetails =
         INSIGHTS_DASHBOARD_SPECS[dashboardID].hasDetailsPanel && queryJSON
             ? (item: GroupedItem) => {
-                  const itemParams = getInsightsDetailsItemParams(item, queryJSON, chart.dateFilterKey);
+                  const violationPeriod =
+                      chart.graphKey === CONST.INSIGHTS.GRAPH.VIOLATIONS_OVER_TIME ? {date: filters.date, lastDay: today, trackedFrom, isRunningTotal: shouldShowRunningTotal} : undefined;
+                  const itemParams = getInsightsDetailsItemParams(item, queryJSON, chart.dateFilterKey, violationPeriod);
                   if (!itemParams) {
                       return;
                   }

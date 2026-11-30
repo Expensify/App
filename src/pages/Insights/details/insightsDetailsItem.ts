@@ -1,6 +1,7 @@
 /** Converts a clicked chart group to the URL params the Details panel names it by, and back to its title and Spend filter. */
 import type {LocalizedTranslate} from '@components/LocaleContextProvider';
 import CHART_GROUP_BY_CONFIG, {buildCategoryFilterQuery, buildMerchantFilterQuery, buildTagFilterQuery} from '@components/Search/chartGroupByConfig';
+import {isTimeGroupBy} from '@components/Search/comparisonBuckets';
 import type {GroupedItem, SearchDateFilterKeys, SearchGroupBy, SearchQueryJSON} from '@components/Search/types';
 
 import {getDecodedCategoryName} from '@libs/CategoryUtils';
@@ -9,6 +10,9 @@ import {getViolationDisplayName} from '@libs/SearchQueryUtils';
 import {adjustTimeRangeToDateFilters, getTagGroupLabel} from '@libs/SearchUIUtils';
 import {isInvalidMerchantValue, isValidDate} from '@libs/ValidationUtils';
 
+import getInsightsDateRange from '@pages/Insights/getInsightsDateRange';
+import type {InsightsFilters} from '@pages/Insights/insightsFilters';
+
 import CONST from '@src/CONST';
 import type {PersonalDetails} from '@src/types/onyx';
 
@@ -16,6 +20,8 @@ import type {Locale as DateFnsLocale} from 'date-fns';
 import type {OnyxEntry} from 'react-native-onyx';
 
 import {getMonth, getQuarter, getYear, parseISO} from 'date-fns';
+
+import getCalendarPeriod from './getCalendarPeriod';
 
 type InsightsDetailsItem = {
     /** Name of the item, or the label of the period */
@@ -81,6 +87,7 @@ function getInsightsDetailsItemParams(
     item: GroupedItem,
     queryJSON: Readonly<SearchQueryJSON>,
     dateFilterKey: SearchDateFilterKeys = CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE,
+    violationPeriod?: {date: InsightsFilters['date']; trackedFrom?: string; lastDay: string; isRunningTotal: boolean},
 ): InsightsDetailsItemParams | undefined {
     const rankingItemKey = getRankingItemKey(item.groupedBy, item);
     if (rankingItemKey !== undefined) {
@@ -98,6 +105,15 @@ function getInsightsDetailsItemParams(
     if (!range) {
         return undefined;
     }
+    if (violationPeriod) {
+        // Resolve presets against the chart's snapshot so reopening a cached point keeps the dates it counted.
+        const {start, end} = getInsightsDateRange(violationPeriod.date, violationPeriod.lastDay);
+        const firstDay = violationPeriod.trackedFrom && violationPeriod.trackedFrom > start ? violationPeriod.trackedFrom : start;
+        const lastDay = end && end < violationPeriod.lastDay ? end : violationPeriod.lastDay;
+        const itemKey = violationPeriod.isRunningTotal || range.start < firstDay ? firstDay : range.start;
+        const periodEnd = range.end < lastDay ? range.end : lastDay;
+        return itemKey && itemKey <= periodEnd ? {itemKey, periodEnd} : undefined;
+    }
     const {start, end} = adjustTimeRangeToDateFilters(
         range,
         queryJSON.flatFilters.filter((filter) => filter.key === dateFilterKey),
@@ -107,6 +123,10 @@ function getInsightsDetailsItemParams(
 
 /** Returns the label of a period, worded like the chart's tooltip. */
 function getPeriodTitle(groupBy: SearchGroupBy, range: {start: string; end: string}, dateFnsLocale: DateFnsLocale | undefined): string {
+    const firstPeriod = isTimeGroupBy(groupBy) ? getCalendarPeriod(groupBy, range.start) : undefined;
+    if (firstPeriod && range.end > firstPeriod.end) {
+        return DateUtils.getFormattedDateRangeForSearch(range.start, range.end, dateFnsLocale);
+    }
     const date = parseISO(range.start);
     switch (groupBy) {
         case CONST.SEARCH.GROUP_BY.DAY:

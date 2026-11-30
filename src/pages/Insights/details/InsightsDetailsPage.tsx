@@ -99,11 +99,14 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
               })
             : undefined;
     const canSearchExpenses = !isCompliance || !!compliancePolicyIDs?.length;
+    const pointDate = graphKey === CONST.INSIGHTS.GRAPH.VIOLATIONS_OVER_TIME && periodEnd ? {from: itemKey, to: periodEnd} : undefined;
     const queryJSONThroughToday =
-        chartSpec && isResolved && canSearchExpenses
-            ? buildSearchQueryJSON(applyInsightsFilters(chartSpec, {...filters, policyIDs: compliancePolicyIDs ?? filters.policyIDs}, undefined, getInsightsLastDay(asOf)))
+        chartSpec && item && canSearchExpenses
+            ? buildSearchQueryJSON(
+                  applyInsightsFilters(chartSpec, {...filters, date: pointDate ?? filters.date, policyIDs: compliancePolicyIDs ?? filters.policyIDs}, undefined, getInsightsLastDay(asOf)),
+              )
             : undefined;
-    const drillDownQuery = queryJSONThroughToday && item ? buildChartDrillDownQuery(queryJSONThroughToday, item.filterQuery) : undefined;
+    const drillDownQuery = queryJSONThroughToday && item ? buildChartDrillDownQuery(queryJSONThroughToday, pointDate ? '' : item.filterQuery) : undefined;
     const topExpensesQueryJSON = chartSpec && drillDownQuery ? withInsightsSnapshotHash(buildTopExpensesQueryJSON(drillDownQuery), chartSpec.graphKey) : undefined;
     const topExpensesSnapshotHash = topExpensesQueryJSON?.hash;
     const detailsQuery =
