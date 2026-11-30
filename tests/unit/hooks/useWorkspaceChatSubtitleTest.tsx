@@ -153,4 +153,43 @@ describe('useWorkspaceChatSubtitle', () => {
         // Then it follows, because it subscribes to that approver's personal details
         expect(result.current).toBe('Submits to Jane Doe');
     });
+
+    it('updates when the policy approver changes', async () => {
+        // Given the subtitle of a workspace chat that names its approver
+        const {result} = await renderSubtitle(REPORT_ID);
+        expect(result.current).toBe('Submits to Jane Approver');
+
+        // When the policy's approver becomes the owner
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {approver: OWNER_LOGIN});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then it names the new approver, because the policy selector still tracks every field the approver comes from
+        expect(result.current).toBe('Submits to Owner');
+    });
+
+    it('does not rerender for chat or policy updates that cannot change the subtitle', async () => {
+        // Given a rendered subtitle and a count of how often the hook renders
+        let renderCount = 0;
+        renderHook(
+            () => {
+                renderCount++;
+                return useWorkspaceChatSubtitle(REPORT_ID);
+            },
+            {wrapper},
+        );
+        await waitForBatchedUpdatesWithAct();
+        const renderCountAfterLoad = renderCount;
+
+        // When the chat gets a new message and the policy changes a field the approver does not depend on
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {lastMessageText: 'New message', lastReadTime: '2026-11-30 10:00:00.000'});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {name: 'Renamed workspace', outputCurrency: CONST.CURRENCY.EUR});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the hook does not render again, because it only selects the fields that decide who the chat submits to
+        expect(renderCount).toBe(renderCountAfterLoad);
+    });
 });
