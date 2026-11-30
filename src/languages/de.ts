@@ -8931,6 +8931,25 @@ Wenn du die Abrechnung für das gesamte Abonnement übernehmen willst, bitte sie
             successDescription: 'Sie sind jetzt der/die Besitzer:in dieses Arbeitsbereichs.',
             errorTitle: 'Ups! Nicht so schnell ...',
             errorDescription: `<muted-text><centered-text>Beim Übertragen der Inhaberschaft für diesen Workspace ist ein Problem aufgetreten. Versuche es erneut oder <concierge-link>wende dich für Hilfe an Concierge</concierge-link>.</centered-text></muted-text>`,
+            takeOverAllWorkspacesTitle: 'Arbeitsbereiche übernehmen',
+            takeOverAllWorkspacesText: ({ownerName}: {ownerName: string}) => ({
+                one: `${ownerName} besitzt 1 Arbeitsbereich, in dem Sie Administrator sind. Möchten Sie ihn übernehmen?`,
+                other: (count: number) => `${ownerName} besitzt ${count} Arbeitsbereiche, in denen Sie Administrator sind. Möchten Sie alle übernehmen oder nur diesen einen?`,
+            }),
+            takeOverAllWorkspacesButtonText: () => ({
+                one: 'Ja, übernehmen',
+                other: (count: number) => `Ja, alle ${count}`,
+            }),
+            takeOverThisWorkspaceButtonText: 'Nein, nur diesen',
+            successAllWorkspacesDescription: () => ({
+                one: 'Sie werden in wenigen Minuten Eigentümer dieses Arbeitsbereichs sein.',
+                other: (count: number) => `Sie werden in wenigen Minuten Eigentümer aller ${count} Arbeitsbereiche sein.`,
+            }),
+            takeOverAllWorkspacesSubscriptionText: ({finalCount}: {finalCount: number}) => ({
+                one: `Wenn Sie alle übernehmen, wird das Jahresabonnement des Eigentümers mit Ihrem zusammengeführt. Dadurch erhöht sich Ihre Abonnementgröße um 1 Mitglied, sodass Ihre neue Abonnementgröße ${finalCount} beträgt.`,
+                other: (count: number) =>
+                    `Wenn Sie alle übernehmen, wird das Jahresabonnement des Eigentümers mit Ihrem zusammengeführt. Dadurch erhöht sich Ihre Abonnementgröße um ${count} Mitglieder, sodass Ihre neue Abonnementgröße ${finalCount} beträgt.`,
+            }),
         },
         exportAgainModal: {
             title: 'Vorsicht!',
@@ -13128,6 +13147,7 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             completeHrSetup: 'HR-Einrichtung abschließen',
             theresAProblemWithAnHRConnection: 'Es gibt ein Problem mit einer HR-Verbindung',
             theresAProblemWithYourAgent: 'Es gibt ein Problem mit Ihrem/Ihren Agent(en)',
+            theresAProblemWithAGmailConnection: 'Es gibt ein Problem mit einer Gmail-Verbindung',
         },
     },
     emptySearchView: {
@@ -13675,6 +13695,24 @@ Hier ist ein *Testbeleg*, um dir zu zeigen, wie es funktioniert:`,
         toMarkAsDone: 'als erledigt markieren',
         receivedPayment: 'Zahlung erhalten',
         markedAsManuallyExported: (label: string) => `hat diesen Bericht als manuell exportiert nach ${label} markiert`,
+    },
+    connectionsPage: {
+        title: 'Verbindungen',
+        gmail: {
+            title: 'Gmail',
+            description: 'E-Mail-Belege direkt aus Ihrem Posteingang abrufen.',
+            active: 'Aktiv',
+            inactive: 'Inaktiv',
+            notSyncedYet: 'Nie synchronisiert',
+            notSynced: 'Nicht synchronisiert',
+            removeConnection: 'Verbindung entfernen',
+            removeConnectionTitle: 'Gmail-Verbindung entfernen',
+            removeConnectionPrompt: (email: string) => `Sind Sie sicher, dass Sie den Import von Belegen für ${email} beenden möchten? Diese Aktion kann nicht rückgängig gemacht werden.`,
+            error: {
+                [CONST.OAUTH_CONNECTIONS.ERROR.INVALID_GRANT]: 'Es konnte keine Verbindung zu Gmail hergestellt werden, da die Zugangsdaten falsch sind.',
+                [CONST.OAUTH_CONNECTIONS.ERROR.ADMIN_RESTRICTED]: 'Ihre Google Workspace-Admin muss Expensify genehmigen.',
+            },
+        },
     },
 };
 export default translations;

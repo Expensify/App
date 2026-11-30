@@ -8897,6 +8897,25 @@ Jeśli chcesz przejąć rozliczenia za całą ich subskrypcję, poproś ich najp
             successDescription: 'Jesteś teraz właścicielem tego workspace’u.',
             errorTitle: 'Ups! Nie tak szybko...',
             errorDescription: `<muted-text><centered-text>Wystąpił problem z przeniesieniem własności tego workspace’u. Spróbuj ponownie lub <concierge-link>skontaktuj się z Concierge</concierge-link>, aby uzyskać pomoc.</centered-text></muted-text>`,
+            takeOverAllWorkspacesTitle: 'Przejmij przestrzenie robocze',
+            takeOverAllWorkspacesText: ({ownerName}: {ownerName: string}) => ({
+                one: `${ownerName} jest właścicielem 1 przestrzeni roboczej, w której jesteś administratorem. Czy chcesz ją przejąć?`,
+                other: (count: number) => `${ownerName} jest właścicielem ${count} przestrzeni roboczych, w których jesteś administratorem. Chcesz przejąć wszystkie, czy tylko tę jedną?`,
+            }),
+            takeOverAllWorkspacesButtonText: () => ({
+                one: 'Tak, przejmij ją',
+                other: (count: number) => `Tak, wszystkie ${count}`,
+            }),
+            takeOverThisWorkspaceButtonText: 'Nie, tylko tę',
+            successAllWorkspacesDescription: () => ({
+                one: 'Za kilka minut będziesz właścicielem tej przestrzeni roboczej.',
+                other: (count: number) => `Za kilka minut będziesz właścicielem wszystkich ${count} przestrzeni roboczych.`,
+            }),
+            takeOverAllWorkspacesSubscriptionText: ({finalCount}: {finalCount: number}) => ({
+                one: `Przejęcie wszystkich spowoduje połączenie rocznej subskrypcji właściciela z twoją. Zwiększy to rozmiar twojej subskrypcji o 1 członka, dzięki czemu nowy rozmiar twojej subskrypcji wyniesie ${finalCount}.`,
+                other: (count: number) =>
+                    `Przejęcie wszystkich spowoduje połączenie rocznej subskrypcji właściciela z twoją. Zwiększy to rozmiar twojej subskrypcji o ${count} członków, dzięki czemu nowy rozmiar twojej subskrypcji wyniesie ${finalCount}.`,
+            }),
         },
         exportAgainModal: {
             title: 'Uwaga!',
@@ -13089,6 +13108,7 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
             completeHrSetup: 'Dokończ konfigurację HR',
             theresAProblemWithAnHRConnection: 'Wystąpił problem z połączeniem HR',
             theresAProblemWithYourAgent: 'Wystąpił problem z twoim(i) agentem(ami)',
+            theresAProblemWithAGmailConnection: 'Wystąpił problem z połączeniem z Gmail}',
         },
     },
     emptySearchView: {
@@ -13636,6 +13656,24 @@ Oto *paragon testowy*, żeby pokazać Ci, jak to działa:`,
         toMarkAsDone: 'oznacz jako wykonane',
         receivedPayment: 'otrzymano płatność',
         markedAsManuallyExported: (label: string) => `oznaczył ten raport jako ręcznie wyeksportowany do ${label}`,
+    },
+    connectionsPage: {
+        title: 'Połączenia',
+        gmail: {
+            title: 'Gmail',
+            description: 'Pobieraj paragony z e-maili bezpośrednio ze swojej skrzynki odbiorczej.',
+            active: 'Aktywne',
+            inactive: 'Nieaktywne',
+            notSyncedYet: 'Nigdy nie zsynchronizowano',
+            notSynced: 'Nie zsynchronizowano',
+            removeConnection: 'Usuń połączenie',
+            removeConnectionTitle: 'Usuń połączenie z Gmailem',
+            removeConnectionPrompt: (email: string) => `Czy na pewno chcesz zatrzymać importowanie paragonów dla ${email}? Tej czynności nie da się cofnąć.`,
+            error: {
+                [CONST.OAUTH_CONNECTIONS.ERROR.INVALID_GRANT]: 'Nie udało się połączyć z Gmailem z powodu nieprawidłowych danych logowania.',
+                [CONST.OAUTH_CONNECTIONS.ERROR.ADMIN_RESTRICTED]: 'Twój administrator Google Workspace musi zatwierdzić Expensify.',
+            },
+        },
     },
 };
 export default translations;

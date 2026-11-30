@@ -8855,6 +8855,25 @@ Als je de facturering voor hun volledige abonnement wilt overnemen, laat hen je 
             successDescription: 'Je bent nu de eigenaar van deze werkruimte.',
             errorTitle: 'Oeps! Niet zo snel...',
             errorDescription: `<muted-text><centered-text>Er is een probleem opgetreden bij het overdragen van het eigendom van deze werkruimte. Probeer het opnieuw of <concierge-link>neem contact op met Concierge</concierge-link> voor hulp.</centered-text></muted-text>`,
+            takeOverAllWorkspacesTitle: 'Werkruimtes overnemen',
+            takeOverAllWorkspacesText: ({ownerName}: {ownerName: string}) => ({
+                one: `${ownerName} is eigenaar van 1 werkruimte waar jij beheerder bent. Wil je die overnemen?`,
+                other: (count: number) => `${ownerName} is eigenaar van ${count} werkruimtes waar jij beheerder bent. Wil je ze allemaal overnemen, of alleen deze?`,
+            }),
+            takeOverAllWorkspacesButtonText: () => ({
+                one: 'Ja, overnemen',
+                other: (count: number) => `Ja, alle ${count}`,
+            }),
+            takeOverThisWorkspaceButtonText: 'Nee, alleen deze',
+            successAllWorkspacesDescription: () => ({
+                one: 'Je bent over een paar minuten de eigenaar van deze werkruimte.',
+                other: (count: number) => `Je wordt over een paar minuten de eigenaar van alle ${count} werkruimtes.`,
+            }),
+            takeOverAllWorkspacesSubscriptionText: ({finalCount}: {finalCount: number}) => ({
+                one: `Als je ze allemaal overneemt, wordt het jaarabonnement van de eigenaar samengevoegd met dat van jou. Hierdoor wordt je abonnement met 1 lid vergroot en wordt je nieuwe abonnementsomvang ${finalCount}.`,
+                other: (count: number) =>
+                    `Als je ze allemaal overneemt, wordt het jaarabonnement van de eigenaar samengevoegd met dat van jou. Hierdoor wordt je abonnement met ${count} leden vergroot en wordt je nieuwe abonnementsomvang ${finalCount}.`,
+            }),
         },
         exportAgainModal: {
             title: 'Voorzichtig!',
@@ -13035,6 +13054,7 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
             completeHrSetup: 'HR-configuratie voltooien',
             theresAProblemWithAnHRConnection: 'Er is een probleem met een HR-verbinding',
             theresAProblemWithYourAgent: 'Er is een probleem met je agent(en)',
+            theresAProblemWithAGmailConnection: 'Er is een probleem met een Gmail-verbinding',
         },
     },
     emptySearchView: {
@@ -13583,6 +13603,24 @@ Hier is een *proefbon* om je te laten zien hoe het werkt:`,
         toMarkAsDone: 'markeren als voltooid',
         receivedPayment: 'betaling ontvangen',
         markedAsManuallyExported: (label: string) => `heeft dit rapport gemarkeerd als handmatig geëxporteerd naar ${label}`,
+    },
+    connectionsPage: {
+        title: 'Verbindingen',
+        gmail: {
+            title: 'Gmail',
+            description: 'Haal e-mailbonnen direct uit je inbox.',
+            active: 'Actief',
+            inactive: 'Inactief',
+            notSyncedYet: 'Nooit gesynchroniseerd',
+            notSynced: 'Niet gesynchroniseerd',
+            removeConnection: 'Verbinding verwijderen',
+            removeConnectionTitle: 'Gmail-koppeling verwijderen',
+            removeConnectionPrompt: (email: string) => `Weet je zeker dat je wilt stoppen met het importeren van bonnen voor ${email}? Deze actie kan niet ongedaan worden gemaakt.`,
+            error: {
+                [CONST.OAUTH_CONNECTIONS.ERROR.INVALID_GRANT]: 'Er kon geen verbinding worden gemaakt met Gmail vanwege onjuiste inloggegevens.',
+                [CONST.OAUTH_CONNECTIONS.ERROR.ADMIN_RESTRICTED]: 'Je Google Workspace-beheerder moet Expensify goedkeuren.',
+            },
+        },
     },
 };
 export default translations;

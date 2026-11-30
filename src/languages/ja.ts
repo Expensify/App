@@ -8753,6 +8753,26 @@ Control プランは、アクティブメンバー1人あたり月額 $9 から�
             successDescription: 'あなたはこのワークスペースのオーナーになりました。',
             errorTitle: 'おっと！ちょっと待って…',
             errorDescription: `<muted-text><centered-text>このワークスペースの所有権の移譲中に問題が発生しました。もう一度お試しいただくか、サポートが必要な場合は<concierge-link>Concierge にお問い合わせください</concierge-link>。</centered-text></muted-text>`,
+            takeOverAllWorkspacesTitle: 'ワークスペースを引き継ぐ',
+            takeOverAllWorkspacesText: ({ownerName}: {ownerName: string}) => ({
+                one: `${ownerName} さんは、あなたが管理者になっているワークスペースを 1 つ所有しています。引き継ぎますか？`,
+                other: (count: number) =>
+                    `${ownerName} さんは、あなたが管理者になっているワークスペースを ${count} 件所有しています。すべて引き継ぎますか、それともこのワークスペースだけにしますか？`,
+            }),
+            takeOverAllWorkspacesButtonText: () => ({
+                one: 'はい、引き継ぎます',
+                other: (count: number) => `はい、${count} 件すべて`,
+            }),
+            takeOverThisWorkspaceButtonText: 'いいえ、このワークスペースだけ',
+            successAllWorkspacesDescription: () => ({
+                one: '数分後に、あなたがこのワークスペースのオーナーになります。',
+                other: (count: number) => `数分後には、${count} 個すべてのワークスペースのオーナーになります。`,
+            }),
+            takeOverAllWorkspacesSubscriptionText: ({finalCount}: {finalCount: number}) => ({
+                one: `すべて引き継ぐと、オーナーの年額サブスクリプションがあなたのサブスクリプションに統合されます。これによりサブスクリプションの人数が1名増え、新しいサブスクリプションの人数は${finalCount}名になります。`,
+                other: (count: number) =>
+                    `すべて引き継ぐと、オーナーの年額サブスクリプションがあなたのサブスクリプションに統合されます。これによりサブスクリプションの人数が${count}名増え、新しいサブスクリプションの人数は${finalCount}名になります。`,
+            }),
         },
         exportAgainModal: {
             title: '注意！',
@@ -12861,6 +12881,7 @@ ${reportName}`,
             theresAProblemWithAnHRConnection: '人事連携に問題が発生しています',
             theresAProblemWithAWorkspaceReimbursementExport: 'ワークスペース接続のエクスポート設定で問題が発生しました。',
             theresAProblemWithYourAgent: 'エージェントに問題があります',
+            theresAProblemWithAGmailConnection: 'Gmail 連携に問題が発生しています',
         },
     },
     emptySearchView: {
@@ -13405,6 +13426,24 @@ ${reportName}`,
         toMarkAsDone: '完了としてマークする',
         receivedPayment: '支払いを受け取りました',
         markedAsManuallyExported: (label: string) => `このレポートを ${label} へ手動でエクスポート済みとしてマークしました`,
+    },
+    connectionsPage: {
+        title: '接続',
+        gmail: {
+            title: 'Gmail',
+            description: '受信トレイからメールのレシートを直接取得します。',
+            active: '有効',
+            inactive: '無効',
+            notSyncedYet: '同期なし',
+            notSynced: '未同期',
+            removeConnection: '接続を削除',
+            removeConnectionTitle: 'Gmail 連携を削除',
+            removeConnectionPrompt: (email: string) => `${email} のレシートの取り込みを停止してもよろしいですか？この操作は元に戻せません。`,
+            error: {
+                [CONST.OAUTH_CONNECTIONS.ERROR.INVALID_GRANT]: '認証情報が正しくないため、Gmail に接続できませんでした。',
+                [CONST.OAUTH_CONNECTIONS.ERROR.ADMIN_RESTRICTED]: 'Google Workspace の管理者が Expensify を承認する必要があります。',
+            },
+        },
     },
 };
 export default translations;

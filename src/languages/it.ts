@@ -8875,6 +8875,25 @@ Se vuoi assumere la fatturazione per l'intero abbonamento, chiedi loro di aggiun
             successDescription: 'Ora sei il proprietario di questo spazio di lavoro.',
             errorTitle: 'Ops! Non così in fretta...',
             errorDescription: `<muted-text><centered-text>Si è verificato un problema durante il trasferimento della proprietà di questo spazio di lavoro. Riprova oppure <concierge-link>contatta Concierge</concierge-link> per assistenza.</centered-text></muted-text>`,
+            takeOverAllWorkspacesTitle: 'Assumi il controllo degli spazi di lavoro',
+            takeOverAllWorkspacesText: ({ownerName}: {ownerName: string}) => ({
+                one: `${ownerName} possiede 1 spazio di lavoro in cui sei amministratore. Vuoi prenderne il controllo?`,
+                other: (count: number) => `${ownerName} possiede ${count} spazi di lavoro in cui sei amministratore. Vuoi prendere il controllo di tutti o solo di questo?`,
+            }),
+            takeOverAllWorkspacesButtonText: () => ({
+                one: 'Sì, prendine il controllo',
+                other: (count: number) => `Sì, tutti e ${count}`,
+            }),
+            takeOverThisWorkspaceButtonText: 'No, solo questo',
+            successAllWorkspacesDescription: () => ({
+                one: 'Tra pochi minuti sarai il proprietario di questo spazio di lavoro.',
+                other: (count: number) => `Sarai il proprietario di tutti i ${count} spazi di lavoro tra pochi minuti.`,
+            }),
+            takeOverAllWorkspacesSubscriptionText: ({finalCount}: {finalCount: number}) => ({
+                one: `Prendere il controllo di tutti unirà l’abbonamento annuale del proprietario al tuo. Questo aumenterà le dimensioni del tuo abbonamento di 1 membro, portando la nuova dimensione del tuo abbonamento a ${finalCount}.`,
+                other: (count: number) =>
+                    `Prendere il controllo di tutti unirà l’abbonamento annuale del proprietario al tuo. Questo aumenterà le dimensioni del tuo abbonamento di ${count} membri, portando la nuova dimensione del tuo abbonamento a ${finalCount}.`,
+            }),
         },
         exportAgainModal: {
             title: 'Attenzione!',
@@ -13071,6 +13090,7 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
             completeHrSetup: 'Completa la configurazione HR',
             theresAProblemWithAnHRConnection: 'C’è un problema con una connessione HR',
             theresAProblemWithYourAgent: "C'è un problema con il tuo agente/i tuoi agenti",
+            theresAProblemWithAGmailConnection: 'Si è verificato un problema con una connessione Gmail',
         },
     },
     emptySearchView: {
@@ -13620,6 +13640,24 @@ Ecco una *ricevuta di prova* per mostrarti come funziona:`,
         toMarkAsDone: 'segnare come completato',
         receivedPayment: 'pagamento ricevuto',
         markedAsManuallyExported: (label: string) => `ha contrassegnato questo resoconto come esportato manualmente su ${label}`,
+    },
+    connectionsPage: {
+        title: 'Connessioni',
+        gmail: {
+            title: 'Gmail',
+            description: 'Recupera automaticamente le ricevute via email direttamente dalla tua casella di posta.',
+            active: 'Attivo',
+            inactive: 'Inattivo',
+            notSyncedYet: 'Mai sincronizzato',
+            notSynced: 'Non sincronizzato',
+            removeConnection: 'Rimuovi connessione',
+            removeConnectionTitle: 'Rimuovi connessione Gmail',
+            removeConnectionPrompt: (email: string) => `Sei sicuro di voler interrompere l’importazione delle ricevute per ${email}? Questa azione non può essere annullata.`,
+            error: {
+                [CONST.OAUTH_CONNECTIONS.ERROR.INVALID_GRANT]: 'Impossibile connettersi a Gmail a causa di credenziali non corrette.',
+                [CONST.OAUTH_CONNECTIONS.ERROR.ADMIN_RESTRICTED]: 'Il tuo amministratore di Google Workspace deve approvare Expensify.',
+            },
+        },
     },
 };
 export default translations;
