@@ -3,6 +3,8 @@ import {act, renderHook} from '@testing-library/react-native';
 import useRootNavigationState from '@hooks/useRootNavigationState';
 import useTrialPaymentReminder from '@hooks/useTrialPaymentReminder';
 
+import {KEYS_TO_PRESERVE} from '@userActions/App';
+import clearOnyxAndSeedFullReconnect from '@userActions/clearOnyxAndSeedFullReconnect';
 import {setNameValuePair} from '@userActions/User';
 
 import CONST from '@src/CONST';
@@ -212,6 +214,38 @@ describe('useTrialPaymentReminder', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Then account A is still in its first session, so the reminder stays hidden
+        expect(result.current.isEligibleToShow).toBe(false);
+    });
+
+    it('stays hidden after Clear cache and restart in the first session', async () => {
+        // Given a new user who went through onboarding and then finished it
+        mockTopmostRootRoute(NAVIGATORS.ONBOARDING_MODAL_NAVIGATOR);
+        await setUpTrialUser(ACCOUNT_ID, 10 * MINUTE_MS, {
+            hasCompletedGuidedSetupFlow: false,
+        });
+        const {result} = renderHook(() => useTrialPaymentReminder());
+        await waitForBatchedUpdatesWithAct();
+        mockTopmostRootRoute(NAVIGATORS.REPORTS_SPLIT_NAVIGATOR);
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {
+                hasCompletedGuidedSetupFlow: true,
+            });
+        });
+        await waitForBatchedUpdatesWithAct();
+        expect(result.current.isEligibleToShow).toBe(false);
+
+        // When they use Clear cache and restart, which clears Onyx the same way without reloading the app, and OpenApp loads their data again
+        await act(async () => {
+            await clearOnyxAndSeedFullReconnect(KEYS_TO_PRESERVE);
+        });
+        await act(async () => {
+            await setUpTrialUser(ACCOUNT_ID, 10 * MINUTE_MS, {
+                hasCompletedGuidedSetupFlow: true,
+            });
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then it's still the same session, so the reminder stays hidden
         expect(result.current.isEligibleToShow).toBe(false);
     });
 
