@@ -11,7 +11,6 @@ import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
-import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -46,6 +45,8 @@ import {Str} from 'expensify-common';
 import React from 'react';
 import {View} from 'react-native';
 
+import TripReservationIcon from './TripReservationIcon';
+
 type ReservationViewProps = {
     reservation: Reservation;
     transactionID: string;
@@ -59,7 +60,6 @@ type ReservationViewProps = {
 function ReservationView({reservation, transactionID, tripRoomReportID, sequenceIndex, shouldShowArrowIcon = true, shouldCenterIcon = false, isCancelled}: ReservationViewProps) {
     const theme = useTheme();
     const styles = useThemeStyles();
-    const StyleUtils = useStyleUtils();
     const session = useSession();
     const {translate, dateFnsLocale} = useLocalize();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
@@ -172,14 +172,10 @@ function ReservationView({reservation, transactionID, tripRoomReportID, sequence
         >
             <MenuItem.Row>
                 <MenuItem.Leading>
-                    <View style={[StyleUtils.getTripReservationIconContainer(false), shouldCenterIcon && styles.alignSelfCenter]}>
-                        <Icon
-                            src={reservationIcon}
-                            width={variables.iconSizeNormal}
-                            height={variables.iconSizeNormal}
-                            fill={theme.icon}
-                        />
-                    </View>
+                    <TripReservationIcon
+                        src={reservationIcon}
+                        style={shouldCenterIcon && styles.alignSelfCenter}
+                    />
                 </MenuItem.Leading>
                 <MenuItem.Content>
                     <MenuItem.FieldName style={styles.lh16}>{descriptionWithStatus}</MenuItem.FieldName>

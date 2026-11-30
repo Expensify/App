@@ -1,5 +1,4 @@
 import Button from '@components/Button';
-import Icon from '@components/Icon';
 import MenuItem from '@components/MenuItem';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import {useSession} from '@components/OnyxListItemProvider';
@@ -14,7 +13,6 @@ import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
-import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useTripTransactions from '@hooks/useTripTransactions';
@@ -36,8 +34,6 @@ import {
     getTripTotal,
 } from '@libs/TripReservationUtils';
 
-import variables from '@styles/variables';
-
 import {callIfAuthenticated} from '@userActions/Session';
 
 import CONST from '@src/CONST';
@@ -52,6 +48,8 @@ import type {OnyxEntry} from 'react-native-onyx';
 import {Str} from 'expensify-common';
 import React from 'react';
 import {FlatList, View} from 'react-native';
+
+import TripReservationIcon from './TripReservationIcon';
 
 type TripRoomPreviewProps = {
     action: ReportAction;
@@ -72,9 +70,7 @@ type ReservationViewProps = {
 };
 
 function ReservationView({reservation, onPress, isCancelled}: ReservationViewProps) {
-    const theme = useTheme();
     const styles = useThemeStyles();
-    const StyleUtils = useStyleUtils();
     const session = useSession();
     const {translate} = useLocalize();
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['Plane', 'PlaneCircleSlash', 'Bed', 'BedCircleSlash', 'CarWithKey', 'CarCircleSlash', 'Train', 'TrainCircleSlash', 'Luggage']);
@@ -123,14 +119,7 @@ function ReservationView({reservation, onPress, isCancelled}: ReservationViewPro
         >
             <MenuItem.Row>
                 <MenuItem.Leading>
-                    <View style={StyleUtils.getTripReservationIconContainer(false)}>
-                        <Icon
-                            src={reservationIcon}
-                            width={variables.iconSizeNormal}
-                            height={variables.iconSizeNormal}
-                            fill={theme.icon}
-                        />
-                    </View>
+                    <TripReservationIcon src={reservationIcon} />
                 </MenuItem.Leading>
                 <MenuItem.Content>
                     <MenuItem.FieldName style={styles.lh16}>{displayDescription}</MenuItem.FieldName>
@@ -153,7 +142,6 @@ type BookingViewProps = {
 function BookingView({booking, bookingApproval, onPress}: BookingViewProps) {
     const theme = useTheme();
     const styles = useThemeStyles();
-    const StyleUtils = useStyleUtils();
     const session = useSession();
     const {translate} = useLocalize();
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['Plane', 'PlaneCircleSlash', 'Bed', 'BedCircleSlash', 'CarWithKey', 'CarCircleSlash', 'Train', 'TrainCircleSlash', 'Luggage']);
@@ -174,14 +162,7 @@ function BookingView({booking, bookingApproval, onPress}: BookingViewProps) {
         >
             <MenuItem.Row>
                 <MenuItem.Leading>
-                    <View style={StyleUtils.getTripReservationIconContainer(false)}>
-                        <Icon
-                            src={getTripReservationIcon(expensifyIcons, firstReservation?.type, isCancelled)}
-                            width={variables.iconSizeNormal}
-                            height={variables.iconSizeNormal}
-                            fill={theme.icon}
-                        />
-                    </View>
+                    <TripReservationIcon src={getTripReservationIcon(expensifyIcons, firstReservation?.type, isCancelled)} />
                 </MenuItem.Leading>
                 <MenuItem.Content>
                     <MenuItem.FieldName style={styles.lh16}>{description}</MenuItem.FieldName>
