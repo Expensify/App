@@ -13961,11 +13961,12 @@ function getOutstandingReportsForUser(
     if (!reports) {
         return [];
     }
+    // Check the owner before isReportOutstanding, which can scan approval rules and read the current route for each report in the workspace
     return Object.values(reports).filter(
         (report) =>
             report?.pendingFields?.preview !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE &&
-            isReportOutstanding(report, policyID, rules, reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${report?.reportID}`], allowSubmitted) &&
-            report?.ownerAccountID === reportOwnerAccountID,
+            report?.ownerAccountID === reportOwnerAccountID &&
+            isReportOutstanding(report, policyID, rules, reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${report?.reportID}`], allowSubmitted),
     );
 }
 
