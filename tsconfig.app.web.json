@@ -10,11 +10,11 @@
         "types": ["react-native", "react-native-web"],
         "lib": ["DOM", "ESNext"],
         "moduleSuffixes": [".web", ""],
-        // `expo/tsconfig.base` sets `["react-native"]`, which the web bundler (Rsbuild) never uses.
+        // `tsconfig.base.json` adds the `react-native` condition, which the web bundler (Rsbuild) never uses.
         // With it, packages whose `exports` map the `react-native` condition to raw sources
         // (e.g. `react-native-nitro-sqlite`) get typechecked from those sources instead of their
-        // published typings.
-        "customConditions": []
+        // published typings. The legacy deep-imports condition stays, for React Native's legacy types.
+        "customConditions": ["react-native-legacy-deep-imports"]
     },
     "include": [
         "src",
