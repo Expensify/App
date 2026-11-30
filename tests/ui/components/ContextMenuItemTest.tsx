@@ -121,8 +121,11 @@ describe.each([false, true])('ContextMenuItem (mini: %s)', (isMini) => {
             />,
         );
 
-        // When the item is pressed
+        // When duplicate presses arrive before the synchronous action's async completion
         fireEvent.press(screen.getByText('Copy'), event);
+        fireEvent.press(screen.getByText('Copy'), event);
+        expect(onPress).toHaveBeenCalledTimes(1);
+        expect(screen.queryByText('Copied!')).toBeNull();
         await act(() => Promise.resolve());
 
         // Then void remains compatible with the previous success behavior

@@ -7,7 +7,7 @@ import Tooltip from '@components/Tooltip';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
-import useThrottledButtonState from '@hooks/useThrottledButtonState';
+import useThrottledPress from '@hooks/useThrottledPress';
 
 import getButtonState from '@libs/getButtonState';
 
@@ -18,7 +18,7 @@ import type {WithRequiredSentryLabel} from '@src/types/utils/SentryLabel';
 import type {StyleProp, TextProps, TextStyle, ViewStyle} from 'react-native';
 import type {DistributedOmit} from 'type-fest';
 
-import React, {useEffect, useRef} from 'react';
+import React from 'react';
 
 import type {PressableRef} from './GenericPressable/types';
 import type PressableProps from './GenericPressable/types';
@@ -101,36 +101,9 @@ function PressableWithDelayToggle({
 }: PressableWithDelayToggleProps) {
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
-    const [isActive, temporarilyDisableInteractions] = useThrottledButtonState();
+    const [isActive, updatePressState] = useThrottledPress(() => onPress?.());
     const lazyIcons = useMemoizedLazyExpensifyIcons(['Checkmark']);
     const resolvedIconChecked = iconChecked ?? lazyIcons.Checkmark;
-    const isPendingRef = useRef(false);
-    const isMountedRef = useRef(false);
-
-    useEffect(() => {
-        isMountedRef.current = true;
-        return () => {
-            isMountedRef.current = false;
-        };
-    }, []);
-
-    const updatePressState = async () => {
-        if (!isActive || isPendingRef.current) {
-            return;
-        }
-        // Both nested pressables can receive the same press before React renders again.
-        isPendingRef.current = true;
-        try {
-            const result = onPress?.();
-            const didSucceed = result instanceof Promise ? await result : result;
-            if (didSucceed !== false && isMountedRef.current) {
-                temporarilyDisableInteractions();
-            }
-        } catch {
-            // Failed actions must not display checked feedback or delay a retry.
-        }
-        isPendingRef.current = false;
-    };
 
     const tooltipTexts = !isActive ? tooltipTextChecked : tooltipText;
     // Using || intentionally so empty string tooltip/text values fall through to the next fallback

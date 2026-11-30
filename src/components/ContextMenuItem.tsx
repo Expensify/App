@@ -1,6 +1,6 @@
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
-import useThrottledButtonState from '@hooks/useThrottledButtonState';
+import useThrottledPress from '@hooks/useThrottledPress';
 import useWindowDimensions from '@hooks/useWindowDimensions';
 
 import getButtonState from '@libs/getButtonState';
@@ -12,7 +12,7 @@ import type {WithRequiredSentryLabel} from '@src/types/utils/SentryLabel';
 import type {ComponentRef} from 'react';
 import type {GestureResponderEvent, StyleProp, View, ViewStyle} from 'react-native';
 
-import React, {useEffect, useRef} from 'react';
+import React from 'react';
 
 import BaseMiniContextMenuItem from './BaseMiniContextMenuItem';
 import FocusableMenuItem from './FocusableMenuItem';
@@ -83,32 +83,11 @@ function ContextMenuItem({
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
     const {windowWidth} = useWindowDimensions();
-    const [isThrottledButtonActive, setThrottledButtonInactive] = useThrottledButtonState();
-    const isPendingRef = useRef(false);
-    const isMountedRef = useRef(false);
-
-    useEffect(() => {
-        isMountedRef.current = true;
-        return () => {
-            isMountedRef.current = false;
-        };
-    }, []);
-
-    const triggerPressAndUpdateSuccess = async (event?: GestureResponderEvent | MouseEvent | KeyboardEvent) => {
-        if (!isThrottledButtonActive || isPendingRef.current) {
-            return;
-        }
-        isPendingRef.current = true;
-        try {
-            const didSucceed = await onPress(event);
-            if (didSucceed !== false && (successIcon || successText) && isMountedRef.current) {
-                setThrottledButtonInactive();
-            }
-        } catch {
-            // A failed action must not show success or delay a retry.
-        }
-        isPendingRef.current = false;
-    };
+    // Menu actions retain asynchronous completion, including callbacks returning void.
+    const [isThrottledButtonActive, triggerPressAndUpdateSuccess] = useThrottledPress(
+        async (event?: GestureResponderEvent | MouseEvent | KeyboardEvent) => onPress(event),
+        !!(successIcon || successText),
+    );
 
     const itemIcon = !isThrottledButtonActive && successIcon ? successIcon : icon;
     const itemText = !isThrottledButtonActive && successText ? successText : text;
