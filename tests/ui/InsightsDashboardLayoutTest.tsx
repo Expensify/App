@@ -4,10 +4,13 @@ import {render, screen, within} from '@testing-library/react-native';
 import ScrollView from '@components/ScrollView';
 import MockText from '@components/Text';
 
+import * as useIsTabVisibleModule from '@hooks/useIsTabVisible';
 import * as useMultipleSnapshotsModule from '@hooks/useMultipleSnapshots';
 import * as useNetworkModule from '@hooks/useNetwork';
 import * as useOnyxModule from '@hooks/useOnyx';
 import * as useResponsiveLayoutModule from '@hooks/useResponsiveLayout';
+
+import * as insightsActions from '@libs/actions/Insights';
 
 import * as chartWidgetModule from '@pages/Insights/charts/InsightsChartWidget';
 import InsightsDashboard from '@pages/Insights/InsightsDashboard';
@@ -34,7 +37,7 @@ jest.mock('@components/Navigation/TabBarBottomContent/TabRootScrollViewMarker', 
 jest.mock('@components/Navigation/TabBarBottomContent/useTabRootScreenWrapperProps', () => () => ({}));
 jest.mock('@components/Navigation/TabBarBottomContent/useTabRootScrollProps', () => (contentContainerStyle: unknown) => ({contentContainerStyle}));
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => () => ({}));
-jest.mock('@hooks/useIsTabVisible', () => () => false);
+jest.mock('@hooks/useIsTabVisible', () => ({__esModule: true, default: () => false}));
 jest.mock('@hooks/useLocalize', () => () => ({translate: (key: string) => key, numberFormat: String}));
 jest.mock('@hooks/useMultipleSnapshots', () => ({__esModule: true, default: () => ({})}));
 jest.mock('@hooks/useNetwork', () => ({__esModule: true, default: () => ({isOffline: false})}));
@@ -48,10 +51,9 @@ jest.mock('@react-navigation/native', () => ({
 jest.mock('@pages/Insights/charts/InsightsChartWidget', () => ({__esModule: true, default: () => <MockText>Chart</MockText>}));
 jest.mock('@pages/Insights/controls/InsightsPageControls', () => () => <MockText>Page controls</MockText>);
 jest.mock('@pages/Insights/InsightsTabSelector', () => () => <MockText>Dashboard tabs</MockText>);
-jest.mock('@pages/Insights/InsightsTagPolicyLoader', () => () => null);
 jest.mock('@pages/Insights/states/InsightsEmptyState', () => () => <MockText>No chart data</MockText>);
 jest.mock('@pages/Insights/states/InsightsUpsellState', () => () => <MockText>Upgrade</MockText>);
-jest.mock('@pages/Insights/useInsightsFilters', () => ({__esModule: true, default: () => ({filters: {policyIDs: []}, isResolved: false, tagLevelOptions: []})}));
+jest.mock('@pages/Insights/useInsightsFilters', () => ({__esModule: true, default: () => ({filters: {policyIDs: [], date: {preset: 'this-month'}}, isResolved: false})}));
 jest.mock('@pages/Insights/useInsightsExport', () => () => ({}));
 
 const DASHBOARDS = [CONST.INSIGHTS.DASHBOARD.SPEND, CONST.INSIGHTS.DASHBOARD.COMPLIANCE];
@@ -127,6 +129,32 @@ describe('Insights dashboard header layout', () => {
 describe('Insights Spend headline cache', () => {
     afterEach(() => jest.restoreAllMocks());
 
+    it('refreshes the headline once when Search replaces its snapshot', () => {
+        // Given an open Spend dashboard with a stamped headline snapshot
+        const dashboardID = CONST.INSIGHTS.DASHBOARD.SPEND;
+        const filters = {...DEFAULT_INSIGHTS_FILTERS[dashboardID], groupCurrency: CONST.CURRENCY.USD};
+        const query = buildInsightsJsonQuery(dashboardID, filters, []);
+        const snapshotHash = String(query?.headlineChart.queryJSON?.hash);
+        let snapshot = createMock<SearchResults>({insightsResponseID: 'spend-response', data: {}});
+        mockLayout(false);
+        jest.spyOn(useIsTabVisibleModule, 'default').mockReturnValue(true);
+        jest.spyOn(useInsightsFiltersModule, 'default').mockReturnValue(createMock<ReturnType<typeof useInsightsFiltersModule.default>>({filters, isResolved: true}));
+        jest.spyOn(useOnyxModule, 'default').mockImplementation((key) => createMock<ReturnType<typeof useOnyxModule.default>>([key === ONYXKEYS.COLLECTION.POLICY ? {} : undefined]));
+        jest.spyOn(useMultipleSnapshotsModule, 'default').mockImplementation(() => ({[snapshotHash]: snapshot}));
+        const getInsights = jest.spyOn(insightsActions, 'getInsights').mockReturnValue(undefined);
+        const {rerender} = render(getDashboard());
+        expect(getInsights).toHaveBeenCalledTimes(1);
+        getInsights.mockClear();
+
+        // When Search replaces the rows without an Insights response ID
+        snapshot = {...snapshot, insightsResponseID: undefined};
+        rerender(getDashboard());
+        rerender(getDashboard());
+
+        // Then Insights requests a matching summary without refreshing again on render
+        expect(getInsights).toHaveBeenCalledTimes(1);
+    });
+
     it.each([false, true])('switches back offline after level two refreshes (legacy level one: %s)', (isLegacy) => {
         // Given level one was cached before level two loaded a higher Spend total
         const dashboardID = CONST.INSIGHTS.DASHBOARD.SPEND;
@@ -162,9 +190,7 @@ describe('Insights Spend headline cache', () => {
         let filters = levelTwoFilters;
         mockLayout(false);
         jest.spyOn(useNetworkModule, 'default').mockReturnValue(createMock<ReturnType<typeof useNetworkModule.default>>({isOffline: true}));
-        jest.spyOn(useInsightsFiltersModule, 'default').mockImplementation(() =>
-            createMock<ReturnType<typeof useInsightsFiltersModule.default>>({filters, isResolved: true, tagLevelOptions: []}),
-        );
+        jest.spyOn(useInsightsFiltersModule, 'default').mockImplementation(() => createMock<ReturnType<typeof useInsightsFiltersModule.default>>({filters, isResolved: true}));
         jest.spyOn(useOnyxModule, 'default').mockImplementation((key) => createMock<ReturnType<typeof useOnyxModule.default>>([key === ONYXKEYS.COLLECTION.POLICY ? {} : graphs[key]]));
         jest.spyOn(useMultipleSnapshotsModule, 'default').mockImplementation((hashes) =>
             Object.fromEntries(hashes.filter((hash) => hash in snapshots).map((hash) => [hash, snapshots[hash]])),

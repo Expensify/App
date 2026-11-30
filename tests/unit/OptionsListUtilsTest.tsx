@@ -1482,6 +1482,44 @@ describe('OptionsListUtils', () => {
             expect(results.recentReports).toEqual(expect.arrayContaining([expect.objectContaining({login: 'concierge@expensify.com'})]));
         });
 
+        it('should only check write access for each report when the list hides reports the user cannot write in', () => {
+            // Given the default config, which keeps reports the user cannot write in, so write access cannot change which reports are shown
+            const canUserPerformWriteActionSpy = jest.spyOn(require('@libs/ReportUtils'), 'canUserPerformWriteAction');
+            const getOptions = (includeReadOnly?: boolean) =>
+                getValidOptions(
+                    {reports: OPTIONS.reports, personalDetails: OPTIONS.personalDetails},
+                    allPolicies,
+                    {},
+                    loginList,
+                    CURRENT_USER_ACCOUNT_ID,
+                    CURRENT_USER_EMAIL,
+                    undefined,
+                    {
+                        lastActions: undefined,
+                        getReportByID: getReportByIDFromOnyx,
+                        dateFnsLocale: undefined,
+                        convertToDisplayString,
+                        includeReadOnly,
+                    },
+                    {translate: translateLocal, formatPhoneNumber},
+                    undefined,
+                );
+
+            // When the options are built with the default config
+            const {options: results} = getOptions();
+
+            // Then the reports are listed without a write check for any of them, because write access cannot remove a report from this list
+            expect(results.recentReports.length).toBeGreaterThan(0);
+            expect(canUserPerformWriteActionSpy).not.toHaveBeenCalled();
+
+            // When the options are built for a list that hides reports the user cannot write in, like the share page
+            getOptions(false);
+
+            // Then each report is still checked, because only writable reports may appear there
+            expect(canUserPerformWriteActionSpy).toHaveBeenCalled();
+            canUserPerformWriteActionSpy.mockRestore();
+        });
+
         it('includes the owned workspace chat when its expense report is waiting on a bank account', async () => {
             // Given an owned workspace chat with a payment waiting for the current user to add a bank account
             const waitingReport: Report = {

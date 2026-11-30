@@ -90,14 +90,17 @@ type InsightsChartWidgetProps = {
     /** Keeps the summary skeleton visible when cached chart data is ready but the dashboard response is pending. */
     shouldWaitForSummary?: boolean;
 
-    /** Whether GetInsights answered the dashboard's query */
-    isDashboardLoaded: boolean | undefined;
+    /** Whether the GetInsights response the chart's average comes from has loaded, from the current GetInsights response or the last loaded one */
+    isAverageLoaded: boolean | undefined;
 
     /** Workspaces the Spend drill-down is limited to so it matches the Top spenders ranking */
     eligiblePolicyIDs?: string[];
 
     /** The chart's stages some workspace in scope is eligible for, set when the chart declares stages */
     stages?: InsightsChartStage[];
+
+    /** Whether new data is on its way, so an empty chart shows its loading state instead */
+    isAwaitingData?: boolean;
 
     /** Page-level filters every chart on the dashboard is narrowed by */
     filters: InsightsFilters;
@@ -151,9 +154,10 @@ function InsightsChartWidget({
     headlineSummary,
     isHeadline = false,
     shouldWaitForSummary = false,
-    isDashboardLoaded,
+    isAverageLoaded,
     eligiblePolicyIDs,
     stages,
+    isAwaitingData,
     filters,
     insightsScope,
     countDimension,
@@ -185,7 +189,7 @@ function InsightsChartWidget({
     const efficiencyAverage = getEfficiencyHeadlineAverage(getEfficiencyHeadlineStages(headlineSummary?.current, stages));
     const chartAverage = efficiencyAverage === undefined ? average : {...average, [CONST.SEARCH.CHART_METRIC.DURATION]: efficiencyAverage};
     const {data, state, comparison} = useInsightsChartData(
-        {chart, queryJSON, snapshot, previousPeriodQueryJSON, previousPeriodSnapshot, averageQueryJSON, averageSnapshot, average: chartAverage, isDashboardLoaded, stages},
+        {chart, queryJSON, snapshot, previousPeriodQueryJSON, previousPeriodSnapshot, averageQueryJSON, averageSnapshot, average: chartAverage, isAverageLoaded, stages, isAwaitingData},
         filters,
     );
     const groupBy = chart.groupBy ?? getQueryGroupBy(filters);

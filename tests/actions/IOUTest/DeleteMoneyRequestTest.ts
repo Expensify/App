@@ -595,7 +595,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             expect(iouReport).toHaveProperty('chatReportID');
         });
 
-        it('cleanUpMoneyRequest forwards the reports parameter to clearAllRelatedReportActionErrors', async () => {
+        it('cleanUpMoneyRequest forwards the reports and report actions parameters to clearAllRelatedReportActionErrors', async () => {
             // Given a second expense on the IOU report, so the report is not deleted and the error
             // clearing runs synchronously instead of inside the navigation transition callback
             requestMoney({
@@ -634,13 +634,14 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             });
             await waitForBatchedUpdates();
 
-            // Given a spy on the error-clearing function and the report hierarchy data a component caller would pass
+            // Given a spy on the error-clearing function and the report hierarchy and report actions a component caller would pass
             const spy = jest.spyOn(ClearReportActionErrorsActions, 'clearAllRelatedReportActionErrors');
             const parentHierarchicalReports = {
                 [`${ONYXKEYS.COLLECTION.REPORT}${iouReport?.reportID}`]: {parentReportID: iouReport?.parentReportID, parentReportActionID: iouReport?.parentReportActionID},
             };
+            const relatedReportActions = createIOUAction ? {[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${iouReport?.reportID}`]: {[createIOUAction.reportActionID]: createIOUAction}} : undefined;
 
-            // When cleaning up the expense with the parentHierarchicalReports parameter supplied
+            // When cleaning up the expense with the parentHierarchicalReports and relatedReportActions parameters supplied
             if (transaction && createIOUAction && iouReport?.reportID) {
                 cleanUpMoneyRequest({
                     transactionID: transaction.transactionID,
@@ -657,12 +658,15 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
                     isOffline: false,
                     isSingleTransactionView: true,
                     parentHierarchicalReports,
+                    relatedReportActions,
                 });
             }
             await waitForBatchedUpdates();
 
-            // Then the parentHierarchicalReports parameter should be forwarded so the ancestor walk reads the caller's data
-            expect(spy).toHaveBeenCalledWith(expect.objectContaining({reportID: iouReport?.reportID, isOffline: false, reports: parentHierarchicalReports}));
+            // Then both parameters should be forwarded so the walk reads the caller's data instead of the module-level fallback
+            expect(spy).toHaveBeenCalledWith(
+                expect.objectContaining({reportID: iouReport?.reportID, isOffline: false, reports: parentHierarchicalReports, reportActions: relatedReportActions}),
+            );
             spy.mockRestore();
         });
 
