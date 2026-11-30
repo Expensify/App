@@ -1,13 +1,14 @@
 import useIsInSidePanel from '@hooks/useIsInSidePanel';
 import type useReportScrollManager from '@hooks/useReportScrollManager';
 
-import {openReport, pruneReportActionPagesToNewestWindow} from '@libs/actions/Report';
+import {clearLiveTailRequestResult, openReport, pruneExpiredLiveTailResults, pruneReportActionPagesToNewestWindow} from '@libs/actions/Report';
 import {subscribeToNewActionEvent} from '@libs/actions/Report/reportActionSubscribers';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import isReportTopmostSplitNavigator from '@libs/Navigation/helpers/isReportTopmostSplitNavigator';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackNavigationProp} from '@libs/Navigation/PlatformStackNavigation/types';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
+import {rand64} from '@libs/NumberUtils';
 
 import type {ReportsSplitNavigatorParamList} from '@navigation/types';
 
@@ -16,11 +17,10 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type SCREENS from '@src/SCREENS';
 import type * as OnyxTypes from '@src/types/onyx';
 
-import type {OnyxEntry} from 'react-native-onyx';
-
 import {useNavigation} from '@react-navigation/native';
 import {guidedSetupAndTourStatusSelector} from '@selectors/Onboarding';
 import {fullPolicySnapshotLastModifiedSelector} from '@selectors/Policy';
+import {millisecondsInWeek} from 'date-fns/constants';
 import {useEffect, useEffectEvent, useRef, useState} from 'react';
 import Onyx from 'react-native-onyx';
 
@@ -31,10 +31,6 @@ import Onyx from 'react-native-onyx';
 const newActionUnsubscribeMap: Record<string, () => void> = {};
 
 type ReportScrollManager = ReturnType<typeof useReportScrollManager>;
-
-type RAMOnlyReportLoadingState = OnyxEntry<{
-    isLoadingInitialReportActions?: boolean;
-}>;
 
 type UseReportActionsNewActionLiveTailParams = {
     reportID: string;
@@ -52,11 +48,10 @@ type UseReportActionsNewActionLiveTailParams = {
     reportActionPages: OnyxTypes.Pages | undefined;
     setTreatAsNoPaginationAnchor: (value: boolean) => void;
     treatAsNoPaginationAnchor: boolean;
-    prevIsLoadingInitialReportActions: boolean | undefined;
-    reportLoadingState: RAMOnlyReportLoadingState;
+    liveTailRequestResults: OnyxTypes.ReportPaginationState['liveTailRequestResults'];
 };
 
-type LiveTailJumpStage = 'idle' | 'open_report' | 'await_scroll' | 'await_prune';
+type LiveTailJump = {stage: 'idle' | 'await_prune'} | {stage: 'open_report'; requestID: string; expiresAt: number} | {stage: 'await_scroll'; newestActionID: string};
 
 /**
  * Owns subscribe-to-new-action scrolling, live-tail jump (openReport → scroll → prune), and the
@@ -80,15 +75,14 @@ function useReportActionsNewActionLiveTail({
     reportActionPages,
     setTreatAsNoPaginationAnchor,
     treatAsNoPaginationAnchor,
-    prevIsLoadingInitialReportActions,
-    reportLoadingState,
+    liveTailRequestResults,
 }: UseReportActionsNewActionLiveTailParams) {
     const navigation = useNavigation<PlatformStackNavigationProp<ReportsSplitNavigatorParamList, typeof SCREENS.REPORT>>();
     const isInSidePanel = useIsInSidePanel();
-    const liveTailJumpRef = useRef<{stage: LiveTailJumpStage}>({stage: 'idle'});
+    const liveTailJumpRef = useRef<LiveTailJump>({stage: 'idle'});
     const [isScrollToBottomEnabled, setIsScrollToBottomEnabled] = useState(false);
 
-    const openReportAtLiveTail = async () => {
+    const openReportAtLiveTail = async (liveTailRequestID?: string) => {
         const [conciergeReportID, introSelected, onboarding, session, fullPolicySnapshotData] = await Onyx.multiGet([
             ONYXKEYS.CONCIERGE_REPORT_ID,
             ONYXKEYS.NVP_INTRO_SELECTED,
@@ -101,6 +95,7 @@ function useReportActionsNewActionLiveTail({
         const fullPolicySnapshotLastModified = fullPolicySnapshotLastModifiedSelector(fullPolicySnapshotData);
         openReport({
             reportID,
+            liveTailRequestID,
             introSelected,
             conciergeChat,
             hasReportActions: true,
@@ -128,10 +123,15 @@ function useReportActionsNewActionLiveTail({
                     (hasNewerActions || !!linkedReportActionID || (!!unreadMarkerReportActionID && !hasNewestReportAction));
 
                 if (shouldJumpToLiveTail) {
-                    if (liveTailJumpRef.current.stage === 'idle') {
-                        liveTailJumpRef.current = {stage: 'open_report'};
-                        openReportAtLiveTail();
+                    const now = Date.now();
+                    const jump = liveTailJumpRef.current;
+                    if ((jump.stage === 'open_report' && jump.expiresAt > now) || jump.stage === 'await_prune') {
+                        return;
                     }
+                    const requestID = rand64();
+                    pruneExpiredLiveTailResults(reportID, liveTailRequestResults, now);
+                    liveTailJumpRef.current = {stage: 'open_report', requestID, expiresAt: now + millisecondsInWeek};
+                    openReportAtLiveTail(requestID);
                     return;
                 }
 
@@ -191,36 +191,61 @@ function useReportActionsNewActionLiveTail({
     });
 
     useEffect(() => {
-        if (liveTailJumpRef.current.stage !== 'open_report') {
-            return;
+        if (liveTailJumpRef.current.stage === 'open_report') {
+            const {requestID} = liveTailJumpRef.current;
+            const result = liveTailRequestResults?.[requestID];
+            if (!result?.settled) {
+                return;
+            }
+
+            clearLiveTailRequestResult(reportID, requestID);
+            if (!result.newestActionID) {
+                // Keep the historical route when this request failed or the update manager discarded its page.
+                liveTailJumpRef.current = {stage: 'idle'};
+                if (treatAsNoPaginationAnchor) {
+                    setTreatAsNoPaginationAnchor(false);
+                }
+                return;
+            }
+
+            liveTailJumpRef.current = {stage: 'await_scroll', newestActionID: result.newestActionID};
         }
 
-        const finishedInitialLoad = prevIsLoadingInitialReportActions === true && reportLoadingState?.isLoadingInitialReportActions === false;
-
-        if (!finishedInitialLoad) {
-            return;
-        }
-
-        setTreatAsNoPaginationAnchor(true);
-        clearLinkedActionParam();
-        liveTailJumpRef.current = {stage: 'await_scroll'};
-    }, [prevIsLoadingInitialReportActions, reportLoadingState?.isLoadingInitialReportActions, setTreatAsNoPaginationAnchor]);
-
-    useEffect(() => {
         if (liveTailJumpRef.current.stage !== 'await_scroll') {
             return;
         }
-        if (!hasNewestReportAction) {
+        const {newestActionID} = liveTailJumpRef.current;
+        // A follower can receive the receipt, page keys, and actions separately. Hidden actions still belong to the page.
+        const hasRequestedPage = reportActionPages?.some((page) => page.at(0) === CONST.PAGINATION_START_ID && page.includes(newestActionID));
+        if (!hasRequestedPage || !sortedAllReportActionsForPagination.some((action) => action.reportActionID === newestActionID)) {
+            return;
+        }
+        if (!treatAsNoPaginationAnchor) {
+            setTreatAsNoPaginationAnchor(true);
+            return;
+        }
+        if (!isOffline && !hasNewestReportAction) {
             return;
         }
 
+        clearLinkedActionParam();
         liveTailJumpRef.current = {stage: 'await_prune'};
         setIsFloatingMessageCounterVisible(false);
         // Defer so this effect does not synchronously chain a second render from setState (eslint react-hooks/set-state-in-effect).
         queueMicrotask(() => {
             setIsScrollToBottomEnabled(true);
         });
-    }, [hasNewestReportAction, treatAsNoPaginationAnchor, setIsFloatingMessageCounterVisible]);
+    }, [
+        hasNewestReportAction,
+        isOffline,
+        liveTailRequestResults,
+        reportActionPages,
+        reportID,
+        setIsFloatingMessageCounterVisible,
+        setTreatAsNoPaginationAnchor,
+        sortedAllReportActionsForPagination,
+        treatAsNoPaginationAnchor,
+    ]);
 
     useEffect(() => {
         // Why are we doing this, when in the cleanup of the useEffect we are already calling the unsubscribe function?
