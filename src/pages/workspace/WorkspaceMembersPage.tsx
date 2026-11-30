@@ -364,6 +364,19 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
             return;
         }
 
+        const memberWithOutstandingApprovalsEmail = selectedEmployees.find((email) => isApproverOfOutstandingPolicyReports(policyMemberEmailsToAccountIDs[email], outstandingReportsForPolicy, privateIsArchivedMap));
+        if (memberWithOutstandingApprovalsEmail) {
+            showConfirmModal({
+                shouldShowCancelButton: false,
+                buttonVariant: CONST.BUTTON_VARIANT.SUCCESS,
+                title: translate('workspace.people.removeMembersTitle', {count: selectedEmployees.length}),
+                prompt: translate('workspace.people.removeMemberPromptPendingApproval', getDisplayNameForParticipant({accountID: policyMemberEmailsToAccountIDs[memberWithOutstandingApprovalsEmail], formatPhoneNumber, hiddenTranslation: translate('common.hidden')})),
+                confirmText: translate('common.buttonConfirm'),
+                cancelText: translate('common.cancel'),
+            });
+            return;
+        }
+
         const cardholderEmail = selectedEmployees.find((email) => hasActiveExpensifyCard(policy, email));
         if (cardholderEmail) {
             showConfirmModal({

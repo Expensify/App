@@ -314,7 +314,8 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
     // the bank name can be an empty string
     const memberBankName = memberBankNameKey ? CONST.BANK_NAMES_USER_FRIENDLY[memberBankNameKey] : memberBankAccount?.bankName || translate('common.bankAccount');
 
-    const isApprover = isPolicyApprover(policy, memberLogin) || isApproverOfOutstandingPolicyReports(accountID, outstandingReportsForPolicy, privateIsArchivedMap);
+    const isApprover = isPolicyApprover(policy, memberLogin);
+    const hasOutstandingApprovals = isApproverOfOutstandingPolicyReports(accountID, outstandingReportsForPolicy, privateIsArchivedMap);
     const isTechnicalContact = policy?.technicalContact === details?.login;
     const exporters = [
         policy?.connections?.intacct?.config?.export?.exporter,
@@ -327,7 +328,9 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
 
     let confirmModalPrompt = translate('workspace.people.removeMembersWarningPrompt', displayName, policyOwnerDisplayName);
 
-    if (isExpensifyCardholder) {
+    if (hasOutstandingApprovals) {
+        confirmModalPrompt = translate('workspace.people.removeMemberPromptPendingApproval', displayName);
+    } else if (isExpensifyCardholder) {
         confirmModalPrompt = translate('workspace.people.removeMemberPromptExpensifyCard', {
             memberName: displayName,
         });
@@ -421,7 +424,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
             showRuleBotGuardModal('remove', policyID);
             return;
         }
-        if (isExpensifyCardholder || isReimburser) {
+        if (hasOutstandingApprovals || isExpensifyCardholder || isReimburser) {
             showConfirmModal({
                 shouldShowCancelButton: false,
                 buttonVariant: CONST.BUTTON_VARIANT.SUCCESS,
