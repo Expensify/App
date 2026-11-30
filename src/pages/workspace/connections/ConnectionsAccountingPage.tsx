@@ -132,10 +132,10 @@ function ConnectionsAccountingPage({policy}: ConnectionsAccountingPageProps) {
                                                 )}
                                                 <MenuItem.Content>
                                                     {menuItem.shouldShowDescriptionOnTop ? (
-                                                        <View>
+                                                        <>
                                                             {!!menuItem.description && <MenuItem.FieldName>{menuItem.description}</MenuItem.FieldName>}
                                                             {!!menuItem.title && <MenuItem.FieldValue style={menuItem.titleStyle}>{menuItem.title}</MenuItem.FieldValue>}
-                                                        </View>
+                                                        </>
                                                     ) : (
                                                         <MenuItem.Title style={menuItem.titleStyle}>{menuItem.title ?? ''}</MenuItem.Title>
                                                     )}

@@ -1,7 +1,5 @@
-import Icon from '@components/Icon';
 import type {LocaleContextProps} from '@components/LocaleContextProvider';
 import MenuItem from '@components/MenuItem';
-import {useMenuItemInteraction} from '@components/MenuItem/MenuItemContext';
 import Popover from '@components/Popover';
 
 import useArrowKeyFocusManager from '@hooks/useArrowKeyFocusManager';
@@ -11,14 +9,11 @@ import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
-import useStyleUtils from '@hooks/useStyleUtils';
-import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {cleanFileName, isLabelledDng, showCameraPermissionsAlert} from '@libs/fileDownload/FileUtils';
 import processPickedAssetsSequentially from '@libs/fileDownload/processPickedAssets';
 import fileURIToPath from '@libs/fileURIToPath';
-import getButtonState from '@libs/getButtonState';
 import ReceiptStorage from '@libs/ReceiptStorage';
 import {getPickerCaptureSource, logReceiptAdoptFailed} from '@libs/telemetry/ReceiptObservability';
 
@@ -94,25 +89,6 @@ type Item = {
       }
 );
 
-type AttachmentMenuIconProps = {
-    icon: IconAsset;
-    isFocused: boolean;
-};
-
-function AttachmentMenuIcon({icon, isFocused}: AttachmentMenuIconProps) {
-    const styles = useThemeStyles();
-    const StyleUtils = useStyleUtils();
-    const {isHovered, isPressed} = useMenuItemInteraction();
-    const fill = StyleUtils.getIconFillColor({buttonState: getButtonState({isActive: isFocused || isHovered, isPressed, isInteractive: true}), isMenuIcon: true, isPane: true});
-    return (
-        <View style={styles.popoverMenuIcon}>
-            <Icon
-                src={icon}
-                fill={fill}
-            />
-        </View>
-    );
-}
 /**
  * Return imagePickerOptions based on the type
  */
@@ -245,8 +221,6 @@ function AttachmentPicker({
     // animation. Unmounting on close cuts the animation off midway and the modal vanishes abruptly.
     const [isAttachmentCameraMounted, setIsAttachmentCameraMounted] = useState(false);
     const [isAttachmentCameraVisible, setIsAttachmentCameraVisible] = useState(false);
-    const StyleUtils = useStyleUtils();
-    const theme = useTheme();
 
     const completeAttachmentSelection = useRef<(data: FileObject[]) => void>(() => {});
     const onModalHide = useRef<(() => void) | undefined>(undefined);
@@ -685,14 +659,11 @@ function AttachmentPicker({
                             sentryLabel={item.sentryLabel}
                             key={item.textTranslationKey}
                             onPress={() => callIfAuthenticated(() => selectItem(item), session)()}
-                            style={StyleUtils.getItemBackgroundColorStyle(false, focusedIndex === menuIndex, false, theme.activeComponentBG, theme.hoverComponentBG)}
+                            isFocused={focusedIndex === menuIndex}
                         >
                             <MenuItem.Row>
                                 <MenuItem.Leading>
-                                    <AttachmentMenuIcon
-                                        icon={item.icon}
-                                        isFocused={focusedIndex === menuIndex}
-                                    />
+                                    <MenuItem.Icon src={item.icon} />
                                 </MenuItem.Leading>
                                 <MenuItem.Content>
                                     <MenuItem.Title>{translate(item.textTranslationKey)}</MenuItem.Title>

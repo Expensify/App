@@ -165,7 +165,7 @@ describe('AttachmentPicker document picker DNG transcoding', () => {
         expect(onPicked).toHaveBeenCalledWith([expect.objectContaining({name: PDF_DOCUMENT.name})]);
     });
 
-    it('retains the keyboard-focused option background and active icon color', () => {
+    it('uses the shared MenuItem keyboard-focus background and icon styling', () => {
         // Given keyboard navigation has focused the first attachment option without pointer hover.
         mockFocusedIndex = 0;
         const {result} = renderHook(() => useTheme());
@@ -175,9 +175,11 @@ describe('AttachmentPicker document picker DNG transcoding', () => {
         fireEvent.press(screen.getByRole('button', {name: 'Open picker'}), {nativeEvent: {}});
         const row = screen.getByRole('button', {name: translateLocal('attachmentPicker.takePhoto')});
 
-        // Then both the focus background and icon keep the legacy keyboard-focus colors.
-        expect(row).toHaveStyle({backgroundColor: result.current.hoverComponentBG});
-        expect(within(row).UNSAFE_getByType(Icon).props.fill).toBe(result.current.iconMenu);
+        // Then the focused row uses the shared highlight while the standard icon owns its interaction colors.
+        expect(row).toHaveStyle({backgroundColor: result.current.border});
+        expect(within(row).UNSAFE_getByType(Icon).props.fill).toBe(result.current.icon);
+        const unfocusedRow = screen.getByRole('button', {name: translateLocal('attachmentPicker.chooseDocument')});
+        expect(unfocusedRow).not.toHaveStyle({backgroundColor: result.current.border});
     });
 
     it('passes a selection with no DNG through without attempting a transcode', async () => {
