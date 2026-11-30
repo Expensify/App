@@ -5663,16 +5663,16 @@ describe('ReportUtils', () => {
         });
 
         it('should not read approval rules for a policy expense chat when the workspace name is shown', () => {
-            // Given the user's own workspace chat, and a rules collection that records whether anything lists its keys
+            // Given the user's own workspace chat and a rules collection that records any read of its keys
             const report = createPolicyExpenseChat(1);
             report.policyID = policy.id;
             const readRuleKeys = jest.fn(() => [] as string[]);
             const rulesThatRecordReads = new Proxy({}, {ownKeys: readRuleKeys}) as OnyxCollection<Rule>;
 
-            // When the subtitle is built without preferring the "submits to" text, as the LHN and the report header do
+            // When the subtitle is built without preferring the "submits to" text, as the LHN and report header do
             const result = getChatRoomSubtitle(report, policy, undefined, translateLocal, rulesThatRecordReads, false);
 
-            // Then the workspace name is returned without scanning the rules, because on large accounts that scan costs tens of milliseconds per row
+            // Then the workspace name comes back without a rules scan, which costs tens of milliseconds per row on large accounts
             expect(result).toBe(policy.name);
             expect(readRuleKeys).not.toHaveBeenCalled();
         });

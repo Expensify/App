@@ -7680,7 +7680,7 @@ function getChatRoomSubtitle(
         return report?.reportName?.substring(1) ?? '';
     }
     if ((isPolicyExpenseChat(report) && !!report?.isOwnPolicyExpenseChat) || isExpenseReport(report)) {
-        // Finding the approver walks every approval rule in the account, so skip it when the workspace name is shown anyway
+        // Finding the approver scans every approval rule, so skip it when the workspace name is shown anyway
         if (!isPolicyNamePreferred) {
             return getPolicyName({report, policy, unavailableTranslation: translate('workspace.common.unavailable')});
         }
