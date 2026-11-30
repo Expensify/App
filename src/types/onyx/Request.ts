@@ -85,7 +85,7 @@ type RequestDataBase<TKey extends OnyxKey> = {
     /** Command name for logging purposes */
     commandName?: string;
 
-    /** Server the request is sent to in place of the active one, for a request that must reach a server the app may have switched away from by the time it is sent. A request pinned to another server is not reauthenticated on a 407 */
+    /** Server to send the request to instead of the active one, so a server switch made before it is sent doesn't redirect it */
     server?: ValueOf<typeof CONST.SERVER>;
 
     /** Additional parameters that can be sent with the request */

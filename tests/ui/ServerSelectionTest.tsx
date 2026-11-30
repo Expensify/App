@@ -16,6 +16,7 @@ import {setActiveServer} from '@userActions/User';
 
 import CONST from '@src/CONST';
 import NAVIGATORS from '@src/NAVIGATORS';
+import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 
@@ -27,6 +28,8 @@ import createMock from '../utils/createMock';
 
 // jest.mock factories cannot close over non-`mock`-prefixed module scope
 const mockQAServer = CONST.SERVER.QA;
+const mockSessionKey = ONYXKEYS.SESSION;
+const mockSession = {authToken: 'authToken', email: 'tester@example.com', accountID: 1};
 let mockActiveServer: ValueOf<typeof CONST.SERVER> = CONST.SERVER.PRODUCTION;
 let mockIsPinnedByEnvironment = false;
 let mockIsStagingIgnored = false;
@@ -51,7 +54,10 @@ jest.mock('@libs/ApiUtils', () => ({
 
 jest.mock('@hooks/useOnyx', () => ({
     __esModule: true,
-    default: () => [undefined, {status: 'loaded'}],
+    default: (key: string, options?: {selector?: (value: unknown) => unknown}) => {
+        const value = key === mockSessionKey ? mockSession : undefined;
+        return [value && options?.selector ? options.selector(value) : value, {status: 'loaded'}];
+    },
 }));
 
 jest.mock('@libs/CloudflareAccess/Config', () => ({isQAAuthConfigured: jest.fn()}));
@@ -214,7 +220,7 @@ describe('Server selection', () => {
             act(() => getSelectionListProps().onSelectRow({keyForList: CONST.SERVER.STAGING}));
             pressSave();
 
-            expect(setActiveServer).toHaveBeenCalledWith(CONST.SERVER.STAGING);
+            expect(setActiveServer).toHaveBeenCalledWith(CONST.SERVER.STAGING, mockSession);
             expect(Navigation.goBack).toHaveBeenCalledWith(undefined, {compareParams: false});
         });
 
@@ -276,7 +282,7 @@ describe('Server selection', () => {
             act(() => getSelectionListProps().onSelectRow({keyForList: CONST.SERVER.QA}));
             pressSave();
 
-            expect(setActiveServer).toHaveBeenCalledWith(CONST.SERVER.QA);
+            expect(setActiveServer).toHaveBeenCalledWith(CONST.SERVER.QA, mockSession);
         });
     });
 

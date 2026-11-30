@@ -639,7 +639,6 @@ describe('Session', () => {
     });
 
     test('SignOut should clear native startup prefetch state before LOG_OUT', async () => {
-        await TestHelper.signInWithTestUser();
         const clearTokenRefreshMock = jest.mocked(clearTokenRefresh);
         const removeAllFromAutoprefetchMock = jest.mocked(removeAllFromAutoprefetch);
         const makeRequestSpy = jest.spyOn(API, 'makeRequestWithSideEffects').mockResolvedValue(undefined);
@@ -926,8 +925,8 @@ describe('Session', () => {
             jest.restoreAllMocks();
         });
 
-        test('signOut sends no LogOut when no one is signed in', async () => {
-            // Given no stored session, as when the server is switched from the test tools while signed out
+        test('signOut sends no LogOut without a token', async () => {
+            // Given no token to invalidate, as when the server is switched from the test tools while signed out
             const makeRequestSpy = jest.spyOn(API, 'makeRequestWithSideEffects').mockResolvedValue(undefined);
 
             // When signing out
@@ -977,7 +976,7 @@ describe('Session', () => {
         });
 
         test('signOutAndRedirectToSignIn still redirects to sign in when no one is signed in', async () => {
-            // Given no stored session
+            // Given no session
             const redirectToSignInSpy = jest.spyOn(SignInRedirect, 'default').mockImplementation(() => Promise.resolve());
             const makeRequestSpy = jest.spyOn(API, 'makeRequestWithSideEffects').mockResolvedValue(undefined);
 
