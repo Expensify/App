@@ -207,8 +207,7 @@ function BaseSearchList({
 
     const extraData = [columns, newTransactions, nonPersonalAndWorkspaceCards, isAttendeesEnabledForMovingPolicy];
 
-    // Where the page header scrolls away, the select-all bar scrolls with the rows too, rather than staying pinned above them. Where the
-    // list scrolls both ways, the bar holds the column header, which sticks inside the list's scroller.
+    // The top bar scrolls with the rows under a scroll-away header, and when it holds the sticky column header.
     const isTopBarInList = isUnderScrollAwayHeader || isListScrollingBothAxes;
 
     const getOverrideProps = () => {
