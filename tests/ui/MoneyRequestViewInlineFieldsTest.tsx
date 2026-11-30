@@ -110,14 +110,36 @@ describe('saved expense inline fields', () => {
     });
 
     describe('MerchantInputField', () => {
-        const renderMerchant = (errorText?: string) =>
-            renderField(
+        const merchantField = (errorText?: string, merchant = transaction.merchant) => (
+            <Providers>
                 <MerchantInputField
-                    transaction={transaction}
+                    transaction={{...transaction, merchant}}
                     updateParams={updateParams}
                     errorText={errorText}
-                />,
-            );
+                />
+            </Providers>
+        );
+        const renderMerchant = (errorText?: string) => render(merchantField(errorText));
+
+        it('drops the error once a merchant saved elsewhere replaces the refused text', async () => {
+            // Given a merchant input left with a merchant the field refused, so it shows an error
+            const {rerender} = renderMerchant();
+            await waitForBatchedUpdatesWithAct();
+            const input = screen.getByLabelText('Merchant');
+            fireEvent(input, 'focus');
+            fireEvent.changeText(input, CONST.TRANSACTION.PARTIAL_TRANSACTION_MERCHANT);
+            fireEvent(input, 'blur');
+            await waitForBatchedUpdatesWithAct();
+            expect(screen.getByText('Please enter a valid merchant')).toBeOnTheScreen();
+
+            // When another device changes the expense's merchant
+            rerender(merchantField(undefined, 'Tea House'));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the input shows the new merchant without the error, which was about the text it replaced
+            expect(screen.getByLabelText('Merchant').props.value).toBe('Tea House');
+            expect(screen.queryByText('Please enter a valid merchant')).not.toBeOnTheScreen();
+        });
 
         it('saves the typed merchant when the input loses focus', async () => {
             // Given a saved expense whose merchant is shown in the input
@@ -223,17 +245,39 @@ describe('saved expense inline fields', () => {
 
     describe('DescriptionInputField', () => {
         // A hint is rendered as HTML, which needs the HTML engine around the field
-        const renderDescription = (hint?: string) =>
-            renderField(
+        const descriptionField = (hint?: string, comment = 'Team lunch') => (
+            <Providers>
                 <HTMLEngineProvider>
                     <DescriptionInputField
-                        transaction={transaction}
+                        transaction={{...transaction, comment: {comment}}}
                         updateParams={updateParams}
                         isReportInGroupPolicy
                         hint={hint}
                     />
-                </HTMLEngineProvider>,
-            );
+                </HTMLEngineProvider>
+            </Providers>
+        );
+        const renderDescription = (hint?: string) => render(descriptionField(hint));
+
+        it('drops the error once a description saved elsewhere replaces the refused text', async () => {
+            // Given a description input left with a description over the length limit, so it shows an error
+            const {rerender} = renderDescription();
+            await waitForBatchedUpdatesWithAct();
+            const input = screen.getByLabelText('Description');
+            fireEvent(input, 'focus');
+            fireEvent.changeText(input, 'a'.repeat(CONST.DESCRIPTION_LIMIT + 1));
+            fireEvent(input, 'blur');
+            await waitForBatchedUpdatesWithAct();
+            expect(screen.getByText(/Character limit exceeded/)).toBeOnTheScreen();
+
+            // When another device changes the expense's description
+            rerender(descriptionField(undefined, 'Client dinner'));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the input shows the new description without the error, which was about the text it replaced
+            expect(screen.getByLabelText('Description').props.value).toBe('Client dinner');
+            expect(screen.queryByText(/Character limit exceeded/)).not.toBeOnTheScreen();
+        });
 
         it('renders the formatting of a category hint instead of showing its tags', async () => {
             // Given a category whose description hint has bold text, which is stored as HTML

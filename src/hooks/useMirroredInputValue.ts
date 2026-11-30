@@ -25,7 +25,11 @@ type UseMirroredInputValueResult = {
     finishEditing: () => string | undefined;
 };
 
-function useMirroredInputValue(storedValue: string): UseMirroredInputValueResult {
+/**
+ * @param onStoredValueShown - Called when an outside change to the stored value replaces what the input shows, e.g. to
+ * drop an error that was about the replaced text
+ */
+function useMirroredInputValue(storedValue: string, onStoredValueShown?: () => void): UseMirroredInputValueResult {
     const [isFocused, setIsFocused] = useState(false);
     const [inputValue, setInputValue] = useState(storedValue);
     const [prevStoredValue, setPrevStoredValue] = useState(storedValue);
@@ -38,6 +42,7 @@ function useMirroredInputValue(storedValue: string): UseMirroredInputValueResult
         if (!isFocused || inputValue === valueAtFocus) {
             setInputValue(storedValue);
             setValueAtFocus(storedValue);
+            onStoredValueShown?.();
         }
     }
 

@@ -45,8 +45,8 @@ function MerchantInputField({transaction, updateParams, errorText = '', children
 
     const merchant = getTransactionDetails(transaction)?.merchant;
     const savedMerchant = isInvalidMerchantValue(merchant) ? '' : (merchant ?? '');
-    const {inputValue, setInputValue, startEditing, finishEditing} = useMirroredInputValue(savedMerchant);
     const [inputError, setInputError] = useState('');
+    const {inputValue, setInputValue, startEditing, finishEditing} = useMirroredInputValue(savedMerchant, () => setInputError(''));
 
     const saveMerchant = () => {
         const typedMerchant = finishEditing();
