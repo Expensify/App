@@ -145,14 +145,16 @@ function CreateDistanceRatePage({
     // An integration's next sync deletes tax rates it didn't import, so a workspace that imports them never gets one added
     const shouldAddUKFuelVATTaxRate = isReclaimVATOn && !isTaxEnabled && !isTaxImported && !ukFuelVATTaxRateCode;
     const newUKFuelVATTaxRateCode = getNextTaxCode(CONST.CUSTOM_UNITS.UK_FUEL_VAT_TAX_RATE_NAME, policy?.taxRates?.taxes);
+    // The fuel bands' reclaimable amounts assume 20% VAT, so a government rate can only use a 20% tax rate
     const taxRateOptions = [
         ...Object.entries(policy?.taxRates?.taxes ?? {})
-            .filter(([, taxRate]) => isSelectableTaxRate(taxRate))
+            .filter(([, taxRate]) => isSelectableTaxRate(taxRate) && (!isGovernmentKind || parseFloat(taxRate.value) === CONST.CUSTOM_UNITS.UK_FUEL_VAT_PERCENTAGE))
             .map(([code, taxRate]) => ({value: code, label: formatTaxRateName(taxRate.name, taxRate.value)})),
         ...(shouldAddUKFuelVATTaxRate ? [{value: newUKFuelVATTaxRateCode, label: CONST.CUSTOM_UNITS.UK_FUEL_VAT_TAX_RATE_NAME}] : []),
     ];
     const [pickedTaxRateCode, setPickedTaxRateCode] = useState<string>();
-    const taxRateCode = pickedTaxRateCode ?? ukFuelVATTaxRateCode ?? (shouldAddUKFuelVATTaxRate ? newUKFuelVATTaxRateCode : undefined);
+    const isPickedTaxRateAvailable = taxRateOptions.some((option) => option.value === pickedTaxRateCode);
+    const taxRateCode = isPickedTaxRateAvailable ? pickedTaxRateCode : (ukFuelVATTaxRateCode ?? (shouldAddUKFuelVATTaxRate ? newUKFuelVATTaxRateCode : undefined));
 
     // Without a code, distance expenses fall back to the workspace default tax rate, which may not be VAT
     const isTaxRateMissing = isReclaimVATOn && !isGovernmentKind && !taxRateCode;
@@ -589,28 +591,28 @@ function CreateDistanceRatePage({
                                         onToggleReclaimVAT={toggleReclaimVAT}
                                     >
                                         {!!taxNote && <DistanceRateTaxNote>{taxNote}</DistanceRateTaxNote>}
+                                        {isReclaimVATOn && (!isGovernmentKind || taxRateOptions.length > 0) && (
+                                            <View style={[styles.mhn4, styles.mt4]}>
+                                                <DistanceRateTaxRateDropdown
+                                                    label={translate('workspace.taxes.taxRate')}
+                                                    selectedTaxRateCode={taxRateCode}
+                                                    taxRates={taxRateOptions}
+                                                    onSelectTaxRate={setPickedTaxRateCode}
+                                                    errorText={hasTriedSavingWithoutTaxRate && isTaxRateMissing ? translate('common.error.fieldRequired') : undefined}
+                                                />
+                                            </View>
+                                        )}
                                         {isReclaimVATOn && isGovernmentKind && <FuelBandTaxTable fuelBands={fuelBands} />}
                                         {isReclaimVATOn && !isGovernmentKind && (
-                                            <>
-                                                <View style={[styles.mhn4, styles.mt4]}>
-                                                    <DistanceRateTaxRateDropdown
-                                                        label={translate('workspace.taxes.taxRate')}
-                                                        selectedTaxRateCode={taxRateCode}
-                                                        taxRates={taxRateOptions}
-                                                        onSelectTaxRate={setPickedTaxRateCode}
-                                                        errorText={hasTriedSavingWithoutTaxRate && isTaxRateMissing ? translate('common.error.fieldRequired') : undefined}
-                                                    />
-                                                </View>
-                                                <View style={styles.mt4}>
-                                                    <InputWrapper
-                                                        InputComponent={AmountFormInline}
-                                                        inputID={INPUT_IDS.TAX_CLAIMABLE_VALUE}
-                                                        decimals={CONST.MAX_TAX_RATE_DECIMAL_PLACES}
-                                                        currency={currency}
-                                                        label={translate('workspace.taxes.taxReclaimableOn')}
-                                                    />
-                                                </View>
-                                            </>
+                                            <View style={styles.mt4}>
+                                                <InputWrapper
+                                                    InputComponent={AmountFormInline}
+                                                    inputID={INPUT_IDS.TAX_CLAIMABLE_VALUE}
+                                                    decimals={CONST.MAX_TAX_RATE_DECIMAL_PLACES}
+                                                    currency={currency}
+                                                    label={translate('workspace.taxes.taxReclaimableOn')}
+                                                />
+                                            </View>
                                         )}
                                     </DistanceRateTaxSection>
                                 )}
