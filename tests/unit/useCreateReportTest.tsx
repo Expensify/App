@@ -471,7 +471,7 @@ describe('useCreateReport', () => {
 
     describe('direct report creation', () => {
         it('passes the stored session and billing data to the anonymous-user guard and the billing check', async () => {
-            // Given a single workspace and a stored session and billing data with non-default values, which decide whether the user is anonymous or billing-restricted
+            // Given a stored session and billing data with non-default values and a single workspace to create the report on
             const policy = makePaidPolicy();
             setEligiblePolicies([policy]);
             await Onyx.multiSet({
@@ -487,7 +487,7 @@ describe('useCreateReport', () => {
                 await result.current.createReport();
             });
 
-            // Then the stored session still reaches the anonymous-user guard, and the stored billing data still reaches the billing check
+            // Then the anonymous-user guard gets the stored session and the billing check gets the stored billing data
             expect(interceptAnonymousUser).toHaveBeenCalledWith(expect.any(Function), SESSION);
             expect(mockShouldRestrictUserBillableActions).toHaveBeenCalledWith(
                 policy,

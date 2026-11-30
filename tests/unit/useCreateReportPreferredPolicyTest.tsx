@@ -112,8 +112,8 @@ async function renderAndPress(wrapper?: (props: PropsWithChildren) => ReactNode)
     const {result} = renderHook(() => useCreateReport({onCreateReport}), {wrapper});
     await waitFor(() => expect(result.current.isVisible).toBe(true));
 
-    act(() => {
-        result.current.createReport();
+    await act(async () => {
+        await result.current.createReport();
     });
     return onCreateReport;
 }

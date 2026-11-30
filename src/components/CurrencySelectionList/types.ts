@@ -11,7 +11,7 @@ type CurrencySelectionListProps = Partial<SelectionListWithSectionsProps<Currenc
 
     initiallySelectedCurrencyCode?: string;
     recentlyUsedCurrencies?: string[];
-    onSelect: (item: CurrencyListItem) => void;
+    onSelect: (item: CurrencyListItem) => void | Promise<void>;
 
     /** The array of selected currencies. This prop should be used when multiple currencies can be selected */
     selectedCurrencies?: string[];

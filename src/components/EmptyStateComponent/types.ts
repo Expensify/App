@@ -13,7 +13,7 @@ import type {ValueOf} from 'type-fest';
 type HeaderMedia = IconAsset;
 type EmptyStateButton = WithRequiredSentryLabel & {
     buttonText?: string;
-    buttonAction?: () => void;
+    buttonAction?: () => void | Promise<void>;
     buttonVariant?: ButtonVariant;
     icon?: IconAsset;
     isDisabled?: boolean;

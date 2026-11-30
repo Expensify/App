@@ -53,7 +53,7 @@ function WorkspaceOverviewCurrencyGovernmentRateCountryPage({route}: WorkspaceOv
             return;
         }
 
-        applyWorkspaceCurrencyChange(currencyCode, {
+        return applyWorkspaceCurrencyChange(currencyCode, {
             isForcedToChangeCurrency,
             shouldStartExpensifyCardEnrollment,
             governmentRateCountry: selectedCountry,
