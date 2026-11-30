@@ -313,7 +313,8 @@ function useSelectedTransactionsActions({
     if (selectedTransactionIDs.length) {
         const options = [];
 
-        const canEditMultiple = canEditMultipleTransactions(selectedTransactionsList, allReportActions, allReports, allPolicies, rules) && isBetaEnabled(CONST.BETAS.BULK_EDIT);
+        // Check the beta first, so users without it skip checking edit permissions for every selected expense on each selection change
+        const canEditMultiple = isBetaEnabled(CONST.BETAS.BULK_EDIT) && canEditMultipleTransactions(selectedTransactionsList, allReportActions, allReports, allPolicies, rules);
 
         if (canEditMultiple) {
             options.push({
