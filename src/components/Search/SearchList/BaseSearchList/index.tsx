@@ -173,6 +173,8 @@ function BaseSearchList({
         onSelectRow(focusedItem);
     };
 
+    // A checkbox can have focus while focusedIndex still points to an expense row.
+    // Disable row activation so Enter on the checkbox cannot open that remembered expense.
     useKeyboardShortcut(CONST.KEYBOARD_SHORTCUTS.ENTER, selectFocusedOption, {
         captureOnInputs: true,
         shouldBubble: false,
