@@ -14,6 +14,7 @@ type UseDiscardChangesConfirmationOptions = {
     /**
      * Use on the first screen of a multi-step flow. The screen keeps prompting while the flow's other steps are open on top of it,
      * so closing the RHP from any step asks first. Going back between steps never removes the first screen, so it doesn't prompt.
+     * Call it from that screen itself, not from a screen nested in it such as a tab, since the checks use the stack the caller is in.
      * Code that closes the flow on purpose from a later step, such as a submit, must call `suppressFlowDiscardPrompt` first.
      * It also acts as `shouldCloseRHPOnDiscard`, so Discard after a click outside closes the whole flow.
      */
