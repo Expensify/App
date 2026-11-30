@@ -20,7 +20,7 @@ import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavig
 import type {WorkspaceSplitNavigatorParamList} from '@libs/Navigation/types';
 import {canMemberWrite, goBackFromInvalidPolicy, isControlPolicy, isPendingDeletePolicy, shouldHideDynamicExternalWorkflowPeople} from '@libs/PolicyUtils';
 import {getApprovalWorkflowRulesForPolicy} from '@libs/RuleUtils';
-import {extractSubmitterEmails, hasHiddenEmployeeRoutes, isApprovalWorkflowLockedByIntegration} from '@libs/WorkflowUtils';
+import {extractSubmitterEmails, getUnsafeLegacyMemberWorkflowFirstApprovers, hasHiddenEmployeeRoutes, isApprovalWorkflowLockedByIntegration} from '@libs/WorkflowUtils';
 
 import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
 import type {WithPolicyAndFullscreenLoadingProps} from '@pages/workspace/withPolicyAndFullscreenLoading';
@@ -53,6 +53,8 @@ function MemberApprovalWorkflowPage({policy, route}: MemberApprovalWorkflowPageP
     const formRef = useRef<ComponentRef<typeof ScrollView>>(null);
     const context = approvalWorkflow?.memberWorkflow;
     const isCreate = context?.isConfirmed && !context.destination;
+    const hasUnsafeLegacyDestination =
+        isCreate && !shouldUseApprovalWorkflowRules && getUnsafeLegacyMemberWorkflowFirstApprovers(policy, context.member.email).has(approvalWorkflow?.approvers.at(0)?.email ?? '');
     const isPermissionDenied =
         !!policy &&
         (!canMemberWrite(policy, login, CONST.POLICY.POLICY_FEATURE.WORKFLOWS_APPROVALS) || isApprovalWorkflowLockedByIntegration(policy) || shouldHideDynamicExternalWorkflowPeople(policy));
@@ -66,7 +68,7 @@ function MemberApprovalWorkflowPage({policy, route}: MemberApprovalWorkflowPageP
         isPermissionDenied;
 
     const saveWorkflow = async () => {
-        if (shouldShowNotFoundView || !approvalWorkflow || !context?.isConfirmed || !validateApprovalWorkflow(approvalWorkflow)) {
+        if (shouldShowNotFoundView || hasUnsafeLegacyDestination || !approvalWorkflow || !context?.isConfirmed || !validateApprovalWorkflow(approvalWorkflow)) {
             return;
         }
         if (isCreate && !isControlPolicy(policy)) {
@@ -152,7 +154,7 @@ function MemberApprovalWorkflowPage({policy, route}: MemberApprovalWorkflowPageP
                                     onPress={saveWorkflow}
                                     variant={CONST.BUTTON_VARIANT.SUCCESS}
                                     size={CONST.BUTTON_SIZE.LARGE}
-                                    isDisabled={!context?.isConfirmed}
+                                    isDisabled={!context?.isConfirmed || hasUnsafeLegacyDestination}
                                     isLoading={isLoading}
                                     shouldShowLoadingImmediatelyOnPress={false}
                                     sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.APPROVALS_EDIT_SAVE}

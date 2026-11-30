@@ -190,6 +190,41 @@ function getApproverEmailsReachedByOtherMembers(employees: PolicyEmployeeList, e
     return reachedEmails;
 }
 
+/** A fresh one-approver legacy chain must not end routing that another member still needs. */
+function getUnsafeLegacyMemberWorkflowFirstApprovers(policy: OnyxEntry<Policy>, movedMemberEmail: string): Set<string> {
+    const employees = policy?.employeeList ?? {};
+    const defaultApprover = getDefaultApprover(policy);
+    const startingApprovers = new Set<string>();
+    for (const employee of Object.values(employees)) {
+        if (!employee?.email || employee.email === movedMemberEmail || employee.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE) {
+            continue;
+        }
+        const firstApprover = employee.submitsTo || defaultApprover;
+        if (isApproverEmail(firstApprover)) {
+            startingApprovers.add(firstApprover);
+        }
+    }
+
+    const {amounts} = getApprovalLimitAmounts(Object.values(employees).map((employee) => getEmployeeApprovalLimit(employee)));
+    const unsafeApprovers = new Set<string>();
+    for (const amount of amounts) {
+        for (const firstApprover of startingApprovers) {
+            const visited = new Set<string>();
+            let email: string | undefined = firstApprover;
+            while (email && !visited.has(email)) {
+                visited.add(email);
+                const nextEmail = getEmployeeNextApproverEmail(employees[email], amount);
+                if (!nextEmail || visited.has(nextEmail)) {
+                    break;
+                }
+                unsafeApprovers.add(email);
+                email = nextEmail;
+            }
+        }
+    }
+    return unsafeApprovers;
+}
+
 /** Report totals, in cents. A missing bound means there's no limit on that side. */
 type AmountRange = {
     /** Exclusive */
@@ -2362,6 +2397,7 @@ export {
     hasApprovalWorkflowWithNonMemberApprover,
     hasMultiLevelApprovalWorkflow,
     getFirstApproverLabel,
+    getUnsafeLegacyMemberWorkflowFirstApprovers,
     hasRuleBasedDefaultWorkflow,
     includesEveryWorkspaceMember,
     isApprovalWorkflowLockedByIntegration,

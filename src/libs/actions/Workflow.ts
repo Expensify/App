@@ -15,6 +15,7 @@ import {
     getApproverChainKey,
     getApproversFromImportedApprovers,
     getNonMemberApproverError,
+    getUnsafeLegacyMemberWorkflowFirstApprovers,
     getWorkflowMemberEmails,
     hasRuleBasedDefaultWorkflow,
     includesEveryWorkspaceMember,
@@ -832,7 +833,17 @@ function selectMemberApprovalWorkflowDestination(currentWorkflow: ApprovalWorkfl
 /** Save the destination, never treating the hidden source members or approvers as removals. */
 function saveMemberApprovalWorkflow({approvalWorkflow, policy, rules, shouldUseApprovalWorkflowRules}: SaveFastEditApprovalWorkflowParams) {
     const context = approvalWorkflow.memberWorkflow;
-    if (!policy || context?.policyID !== policy.id || !context.isConfirmed || !validateApprovalWorkflow(approvalWorkflow)) {
+    if (!policy || context?.policyID !== policy.id || !context.isConfirmed) {
+        return;
+    }
+    if (
+        !shouldUseApprovalWorkflowRules &&
+        !context.destination &&
+        getUnsafeLegacyMemberWorkflowFirstApprovers(policy, context.member.email).has(approvalWorkflow.approvers.at(0)?.email ?? '')
+    ) {
+        return;
+    }
+    if (!validateApprovalWorkflow(approvalWorkflow)) {
         return;
     }
     const workflow: ApprovalWorkflow = {

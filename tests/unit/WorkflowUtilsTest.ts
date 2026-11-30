@@ -25,6 +25,7 @@ import {
     getEnforcedApprovalWorkflowsForMembers,
     getFirstApproverByMemberEmail,
     getFirstApproverLabel,
+    getUnsafeLegacyMemberWorkflowFirstApprovers,
     getRulesSubmitterToFirstApprover,
     hasMultiLevelApprovalWorkflow,
     getRulesSubmitterToWorkflowKey,
@@ -65,6 +66,103 @@ import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
 const personalDetails: PersonalDetailsList = {};
 const personalDetailsByEmail: PersonalDetailsList = {};
+
+describe('getUnsafeLegacyMemberWorkflowFirstApprovers', () => {
+    const memberEmail = 'member@example.com';
+    const peerEmail = 'peer@example.com';
+    const firstEmail = 'first@example.com';
+    const intermediateEmail = 'intermediate@example.com';
+    const finalEmail = 'final@example.com';
+
+    function buildPolicy(): Policy {
+        return createMock<Policy>({
+            approver: finalEmail,
+            employeeList: {
+                [memberEmail]: {email: memberEmail, submitsTo: firstEmail},
+                [peerEmail]: {email: peerEmail, submitsTo: firstEmail},
+                [firstEmail]: {email: firstEmail, submitsTo: finalEmail, forwardsTo: intermediateEmail},
+                [intermediateEmail]: {email: intermediateEmail, submitsTo: finalEmail, forwardsTo: finalEmail},
+                [finalEmail]: {email: finalEmail, submitsTo: finalEmail},
+            },
+        });
+    }
+
+    it('protects a shared intermediate route but allows a terminal approver', () => {
+        // Given two submitters share an onward chain
+        const policy = buildPolicy();
+        // When one member moves to a fresh workflow
+        const unsafe = getUnsafeLegacyMemberWorkflowFirstApprovers(policy, memberEmail);
+        // Then only approvers whose routing would truncate the peer are unsafe
+        expect(unsafe).toEqual(new Set([firstEmail, intermediateEmail]));
+        expect(unsafe.has(finalEmail)).toBe(false);
+    });
+
+    it.each([false, true])('allows onward routing needed only by the moved member (peerPendingDelete=%s)', (isPeerPendingDeletion) => {
+        // Given the other member no longer needs the chain, or is being removed
+        const policy = buildPolicy();
+        policy.employeeList = {
+            ...policy.employeeList,
+            [peerEmail]: {
+                email: peerEmail,
+                submitsTo: isPeerPendingDeletion ? firstEmail : finalEmail,
+                pendingAction: isPeerPendingDeletion ? CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE : undefined,
+            },
+        };
+        // When dependencies outside the moved member are checked
+        const unsafe = getUnsafeLegacyMemberWorkflowFirstApprovers(policy, memberEmail);
+        // Then orphaned or moved-member-only routing can be replaced
+        expect(unsafe.size).toBe(0);
+    });
+
+    it.each([undefined, ''])('includes members with implicit default routing (submitsTo=%s)', (submitsTo) => {
+        // Given the peer inherits the default approver rather than an explicit submitsTo
+        const policy = buildPolicy();
+        policy.approver = firstEmail;
+        policy.employeeList = {...policy.employeeList, [peerEmail]: {email: peerEmail, submitsTo}};
+        // When the moved member is excluded
+        const unsafe = getUnsafeLegacyMemberWorkflowFirstApprovers(policy, memberEmail);
+        // Then the peer still protects the intermediate onward chain
+        expect(unsafe.has(intermediateEmail)).toBe(true);
+    });
+
+    it.each([false, true])('honors Classic every-report forwarding and self termination (terminates=%s)', (terminatesAtSelf) => {
+        // Given Classic uses an every-report limit with either an onward or self approver
+        const policy = buildPolicy();
+        policy.employeeList = {
+            ...policy.employeeList,
+            [intermediateEmail]: {
+                email: intermediateEmail,
+                submitsTo: CONST.POLICY.EMPLOYEE_NO_ONE,
+                approvalLimit: CONST.POLICY.EVERY_REPORT_OVER_LIMIT_APPROVAL_LIMIT,
+                overLimitForwardsTo: terminatesAtSelf ? intermediateEmail : finalEmail,
+            },
+        };
+        // When a fresh chain would terminate at that intermediate approver
+        const unsafe = getUnsafeLegacyMemberWorkflowFirstApprovers(policy, memberEmail);
+        // Then only an effective onward route needs protection
+        expect(unsafe.has(intermediateEmail)).toBe(!terminatesAtSelf);
+    });
+
+    it.each([false, true])('follows compatible amount branches only (compatible=%s)', (isCompatible) => {
+        // Given the peer reaches the intermediate approver only above the first limit
+        const policy = buildPolicy();
+        policy.employeeList = {
+            ...policy.employeeList,
+            [firstEmail]: {email: firstEmail, submitsTo: finalEmail, approvalLimit: 10000, overLimitForwardsTo: intermediateEmail},
+            [intermediateEmail]: {
+                email: intermediateEmail,
+                submitsTo: finalEmail,
+                forwardsTo: isCompatible ? undefined : finalEmail,
+                approvalLimit: 5000,
+                overLimitForwardsTo: isCompatible ? finalEmail : intermediateEmail,
+            },
+        };
+        // When reachability is evaluated at a constant report amount through the whole route
+        const unsafe = getUnsafeLegacyMemberWorkflowFirstApprovers(policy, memberEmail);
+        // Then an onward branch matters only if the peer can actually take it
+        expect(unsafe.has(intermediateEmail)).toBe(isCompatible);
+    });
+});
 
 describe('sortApprovalWorkflowsByErrors', () => {
     it.each([false, true])('pins Everyone first when its broken state is %s and preserves order within groups', (isDefaultBroken) => {

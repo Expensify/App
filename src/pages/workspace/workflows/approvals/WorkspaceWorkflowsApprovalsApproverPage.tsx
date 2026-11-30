@@ -25,7 +25,7 @@ import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavig
 import type {WorkspaceSplitNavigatorParamList} from '@libs/Navigation/types';
 import {addSMSDomainIfPhoneNumber} from '@libs/PhoneNumber';
 import {getDefaultApprover, getMemberAccountIDsForWorkspace, isExpensifyTeam, shouldFilterExpensifyTeam, shouldHideDynamicExternalWorkflowPeople} from '@libs/PolicyUtils';
-import {isApprovalWorkflowLockedByIntegration} from '@libs/WorkflowUtils';
+import {getUnsafeLegacyMemberWorkflowFirstApprovers, isApprovalWorkflowLockedByIntegration} from '@libs/WorkflowUtils';
 
 import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
 import MemberRightIcon from '@pages/workspace/MemberRightIcon';
@@ -85,6 +85,16 @@ function WorkspaceWorkflowsApprovalsApproverPage({policy, personalDetails, isLoa
 
     const shouldShowNotFoundView = isApprovalWorkflowLockedByIntegration(policy) || shouldHideDynamicExternalWorkflowPeople(policy);
     const shouldFilterOutExpensifyTeam = shouldFilterExpensifyTeam(policy?.owner, currentUserLogin);
+    const unsafeLegacyFirstApprovers =
+        isMemberFirstApprover && !shouldUseApprovalWorkflowRules
+            ? getUnsafeLegacyMemberWorkflowFirstApprovers(policy, approvalWorkflow.memberWorkflow?.member.email ?? '')
+            : new Set<string>();
+    // Joining an existing destination loads its full chain instead of clearing onward routing.
+    if (unsafeLegacyFirstApprovers.size > 0) {
+        for (const workflow of approvalWorkflows) {
+            unsafeLegacyFirstApprovers.delete(workflow.approvers.at(0)?.email ?? '');
+        }
+    }
 
     let allApprovers: SelectionListApprover[];
     if (!employeeList) {
@@ -99,6 +109,9 @@ function WorkspaceWorkflowsApprovalsApproverPage({policy, personalDetails, isLoa
                     return null;
                 }
                 if (employee.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE) {
+                    return null;
+                }
+                if (unsafeLegacyFirstApprovers.has(email)) {
                     return null;
                 }
                 if (shouldFilterOutExpensifyTeam && isExpensifyTeam(email) && visibleSelectedApproverEmail !== email) {
@@ -270,7 +283,11 @@ function WorkspaceWorkflowsApprovalsApproverPage({policy, personalDetails, isLoa
     const selectedMemberApprover = isMemberFirstApprover ? allApprovers.find((approver) => approver.login === visibleSelectedApproverEmail) : undefined;
     const selectedMemberEmployee = visibleSelectedApproverEmail ? employeeList?.[visibleSelectedApproverEmail] : undefined;
     const canConfirmMemberApprover =
-        !!visibleSelectedApproverEmail && !!selectedMemberApprover && !!selectedMemberEmployee && selectedMemberEmployee.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
+        !!visibleSelectedApproverEmail &&
+        !!selectedMemberApprover &&
+        !!selectedMemberEmployee &&
+        selectedMemberEmployee.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE &&
+        !unsafeLegacyFirstApprovers.has(visibleSelectedApproverEmail);
 
     const confirmMemberApprover = () => {
         if (!canConfirmMemberApprover) {

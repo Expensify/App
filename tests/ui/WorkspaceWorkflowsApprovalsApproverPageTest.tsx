@@ -267,6 +267,66 @@ describe('WorkspaceWorkflowsApprovalsApproverPage', () => {
         expect(Navigation.goBack).toHaveBeenCalled();
     });
 
+    it.each([false, true])('blocks a shared legacy intermediate approver without changing rules-based creation (rules=%s)', async (useRules) => {
+        // Given another member still needs Bob to forward through Erin
+        await act(async () => {
+            if (useRules) {
+                await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.MULTIPLE_APPROVERS]);
+            }
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {
+                employeeList: {[REMOVED_EMAIL]: {email: REMOVED_EMAIL, submitsTo: BOB_EMAIL}},
+            });
+        });
+        await startMemberPreview();
+        // When Dave's first-approver picker opens
+        await renderPage(0, SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_APPROVER);
+        // Then legacy cannot terminate Erin's shared route, but rules can create an independent fresh chain
+        expect(getRows().some((row) => row.login === ERIN_EMAIL)).toBe(useRules);
+        if (useRules) {
+            await tapRow(ERIN_EMAIL);
+            await confirmMemberSelection();
+            expect(await getApproverEmails()).toEqual([ERIN_EMAIL]);
+        }
+    });
+
+    it('disables Confirm if a provisional legacy destination becomes shared while the picker is open', async () => {
+        // Given only Dave needs Erin's onward routing, so a fresh chain is initially safe
+        await startMemberPreview();
+        await renderPage(0, SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_APPROVER);
+        await tapRow(ERIN_EMAIL);
+        expect(getMemberConfirmButton().props.isDisabled).toBe(false);
+        const draft = await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW);
+        // When another member starts depending on that onward route
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {
+                employeeList: {[REMOVED_EMAIL]: {email: REMOVED_EMAIL, submitsTo: BOB_EMAIL}},
+            });
+        });
+        await waitForBatchedUpdatesWithAct();
+        // Then Confirm disables and its handler cannot accept the now-unsafe selection
+        expect(getMemberConfirmButton().props.isDisabled).toBe(true);
+        await confirmMemberSelection();
+        expect(await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW)).toEqual(draft);
+        expect(Navigation.goBack).not.toHaveBeenCalled();
+    });
+
+    it('still joins a matching legacy destination with its complete chain', async () => {
+        // Given a member submits directly to Erin, providing an existing destination
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {
+                employeeList: {[REMOVED_EMAIL]: {email: REMOVED_EMAIL, submitsTo: ERIN_EMAIL}},
+            });
+        });
+        await startMemberPreview();
+        await renderPage(0, SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_APPROVER);
+        // When Erin is confirmed instead of creating an unmatched one-step chain
+        await tapRow(ERIN_EMAIL);
+        await confirmMemberSelection();
+        // Then joining retains her onward chain and the existing destination's members
+        expect(await getApproverEmails()).toEqual([ERIN_EMAIL, REMOVED_EMAIL]);
+        expect((await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW))?.members.map((member) => member.email)).toEqual([REMOVED_EMAIL, DAVE_EMAIL]);
+    });
+
     it('starts with only the selected first approver when no workflow matches', async () => {
         // Given Dave can be picked but no workflow starts with him
         await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {preventSelfApproval: false});

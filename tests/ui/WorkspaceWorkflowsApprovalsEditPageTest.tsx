@@ -222,6 +222,38 @@ describe('WorkspaceWorkflowsApprovalsEditPage', () => {
         expect(screen.queryByText(translateLocal('common.delete'))).not.toBeOnTheScreen();
     });
 
+    it('disables fresh legacy Save when another member starts needing its onward route after Confirm', async () => {
+        // Given a confirmed one-approver draft whose onward routing was needed only by Bob
+        const draft: ApprovalWorkflowOnyx = {
+            action: CONST.APPROVAL_WORKFLOW.ACTION.EDIT,
+            members: [{email: BOB_EMAIL, displayName: 'bob'}],
+            approvers: [{email: CAROL_EMAIL, displayName: 'carol'}],
+            originalApprovers: [{email: CAROL_EMAIL, displayName: 'carol'}],
+            availableMembers: [],
+            usedApproverEmails: [],
+            isDefault: false,
+            memberWorkflow: {policyID: POLICY_ID, member: {email: BOB_EMAIL, displayName: 'bob'}, isConfirmed: true},
+        };
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.APPROVAL_WORKFLOW, draft);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {employeeList: {[CAROL_EMAIL]: {forwardsTo: ALICE_EMAIL}}});
+        });
+        renderEditPage({...mockRoute, params: {...mockRoute.params, ...{memberToMove: BOB_EMAIL}}});
+        await waitForBatchedUpdatesWithAct();
+        expect(screen.getByRole('button', {name: translateLocal('workflowsCreateApprovalsPage.submitButton')})).not.toBeDisabled();
+        // When Alice starts submitting through Carol while the editor remains open
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {employeeList: {[ALICE_EMAIL]: {submitsTo: CAROL_EMAIL}}});
+        });
+        await waitForBatchedUpdatesWithAct();
+        // Then Save disables before navigating away, preserving the draft for correction
+        const save = screen.getByRole('button', {name: translateLocal('workflowsCreateApprovalsPage.submitButton')});
+        expect(save).toBeDisabled();
+        fireEvent.press(save);
+        expect(Navigation.goBack).not.toHaveBeenCalled();
+        expect(await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW)).toEqual(draft);
+    });
+
     it.each([true, false])('uses the appropriate Members not-found subtitle for a permission failure (denied=%s)', async (isPermissionDenied) => {
         // Given a valid member draft, with either restricted workflows or a mismatched route
         const draft: ApprovalWorkflowOnyx = {

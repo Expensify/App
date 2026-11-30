@@ -96,6 +96,46 @@ describe('Members approval workflow', () => {
         expect(write).not.toHaveBeenCalled();
     });
 
+    it.each([
+        {shared: true, rules: false},
+        {shared: false, rules: false},
+        {shared: true, rules: true},
+    ])('protects peers when saving a fresh intermediate destination (shared=$shared, rules=$rules)', async ({shared, rules}) => {
+        // Given a safe fresh chain was confirmed before another member could start depending on its onward routing
+        const intermediate = {email: 'intermediate@example.com', displayName: 'Intermediate'};
+        const policy = buildPolicy();
+        policy.approver = finalApprover.email;
+        policy.employeeList = {
+            ...policy.employeeList,
+            [sourceApprover.email]: {email: sourceApprover.email, forwardsTo: intermediate.email},
+            [intermediate.email]: {email: intermediate.email, forwardsTo: finalApprover.email},
+            [peer.email]: {email: peer.email, submitsTo: finalApprover.email},
+        };
+        selectMemberApprovalWorkflowDestination(buildPreview(), intermediate);
+        await waitForBatchedUpdates();
+        const draft = await getDraft();
+        expect(draft.approvers).toEqual([intermediate]);
+        if (shared) {
+            policy.employeeList[peer.email] = {email: peer.email, submitsTo: sourceApprover.email};
+        }
+        await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, policy);
+        // When Save rechecks the current policy rather than trusting the earlier Confirm
+        saveMemberApprovalWorkflow({approvalWorkflow: draft, policy, rules: {}, shouldUseApprovalWorkflowRules: rules});
+        await waitForBatchedUpdates();
+        // Then only an unsafe legacy save is rejected without a request or discarding the draft
+        if (shared && !rules) {
+            expect(write).not.toHaveBeenCalled();
+            expect(await getDraft()).toEqual(draft);
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`)).toEqual(policy);
+        } else {
+            expect(write).toHaveBeenCalledWith(rules ? WRITE_COMMANDS.SET_APPROVAL_WORKFLOW : WRITE_COMMANDS.CREATE_WORKSPACE_APPROVAL, expect.anything(), expect.anything());
+            await Onyx.update(jest.mocked(write).mock.lastCall?.[2]?.optimisticData ?? []);
+            if (!rules) {
+                expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`))?.employeeList?.[intermediate.email]?.forwardsTo).toBe('');
+            }
+        }
+    });
+
     it('loads all target members and conditions without duplicating a member already there', async () => {
         // Given a destination that already includes this member
         const target = {...destination, members: [destinationMember, member]};
