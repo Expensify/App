@@ -43,11 +43,7 @@ const translations: TranslationDeepObject<typeof en> = {
         invoiceSubmitted: ({receiver}) => `この請求書を ${receiver} に送信しました`,
     },
     common: {
-        dateSegments: {
-            year: '年',
-            month: '月',
-            day: '日',
-        },
+        dateSegments: {year: '年', month: '月', day: '日'},
         durationDays: ({count}: {count: number}) => ({
             one: `1 日`,
             other: `${count} 日`,
@@ -599,6 +595,7 @@ const translations: TranslationDeepObject<typeof en> = {
         amount: '金額',
         submitter: '申請者',
         clearField: (fieldName: string) => `${fieldName}を消去`,
+        showCalendar: 'カレンダーを表示',
     },
     socials: {
         podcast: 'ポッドキャストでフォロー',

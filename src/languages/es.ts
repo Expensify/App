@@ -515,11 +515,7 @@ const translations: TranslationDeepObject<typeof en> = {
         amountDebited: 'Importe debitado',
         amountReimbursed: 'Importe reembolsado',
         opensInNewTab: 'Se abre en una nueva pestaña',
-        dateSegments: {
-            year: 'Año',
-            month: 'Mes',
-            day: 'Día',
-        },
+        dateSegments: {year: 'Año', month: 'Mes', day: 'Día'},
         locked: 'Bloqueado',
         month: 'Monat',
         week: 'Semana',
@@ -584,6 +580,7 @@ const translations: TranslationDeepObject<typeof en> = {
         amount: 'Importe',
         submitter: 'Remitente',
         clearField: (fieldName: string) => `Borrar ${fieldName}`,
+        showCalendar: 'Mostrar calendario',
     },
     socials: {
         podcast: 'Síguenos en Podcast',

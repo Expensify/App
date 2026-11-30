@@ -43,11 +43,7 @@ const translations: TranslationDeepObject<typeof en> = {
         invoiceSubmitted: ({receiver}) => `heeft deze factuur verzonden naar ${receiver}`,
     },
     common: {
-        dateSegments: {
-            year: 'Jaar',
-            month: 'Maand',
-            day: 'Dag',
-        },
+        dateSegments: {year: 'Jaar', month: 'Maand', day: 'Dag'},
         durationDays: ({count}: {count: number}) => ({
             one: `1 dag`,
             other: `${count} dagen`,
@@ -600,6 +596,7 @@ const translations: TranslationDeepObject<typeof en> = {
         amount: 'Bedrag',
         submitter: 'Indiener',
         clearField: (fieldName: string) => `Wis ${fieldName}`,
+        showCalendar: 'Kalender weergeven',
     },
     socials: {
         podcast: 'Volg ons op Podcast',

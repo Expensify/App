@@ -43,11 +43,7 @@ const translations: TranslationDeepObject<typeof en> = {
         invoiceSubmitted: ({receiver}) => `enviou esta fatura para ${receiver}`,
     },
     common: {
-        dateSegments: {
-            year: 'Ano',
-            month: 'Mês',
-            day: 'Dia',
-        },
+        dateSegments: {year: 'Ano', month: 'Mês', day: 'Dia'},
         durationDays: ({count}: {count: number}) => ({
             one: `${count} dia`,
             other: `${count} dias`,
@@ -599,6 +595,7 @@ const translations: TranslationDeepObject<typeof en> = {
         amount: 'Valor',
         submitter: 'Remetente',
         clearField: (fieldName: string) => `Limpar ${fieldName}`,
+        showCalendar: 'Mostrar calendário',
     },
     socials: {
         podcast: 'Siga-nos no Podcast',
