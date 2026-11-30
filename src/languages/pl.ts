@@ -13025,6 +13025,7 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
             completeHrSetup: 'Dokończ konfigurację HR',
             theresAProblemWithAnHRConnection: 'Wystąpił problem z połączeniem HR',
             theresAProblemWithYourAgent: 'Wystąpił problem z twoim(i) agentem(ami)',
+            theresAProblemWithAGmailConnection: 'Wystąpił problem z połączeniem z Gmail}',
         },
     },
     emptySearchView: {
@@ -13552,6 +13553,24 @@ Oto *paragon testowy*, żeby pokazać Ci, jak to działa:`,
         toMarkAsDone: 'oznacz jako wykonane',
         receivedPayment: 'otrzymano płatność',
         markedAsManuallyExported: (label: string) => `oznaczył ten raport jako ręcznie wyeksportowany do ${label}`,
+    },
+    connectionsPage: {
+        title: 'Połączenia',
+        gmail: {
+            title: 'Gmail',
+            description: 'Pobieraj paragony z e-maili bezpośrednio ze swojej skrzynki odbiorczej.',
+            active: 'Aktywne',
+            inactive: 'Nieaktywne',
+            notSyncedYet: 'Nigdy nie zsynchronizowano',
+            notSynced: 'Nie zsynchronizowano',
+            removeConnection: 'Usuń połączenie',
+            removeConnectionTitle: 'Usuń połączenie z Gmailem',
+            removeConnectionPrompt: (email: string) => `Czy na pewno chcesz zatrzymać importowanie paragonów dla ${email}? Tej czynności nie da się cofnąć.`,
+            error: {
+                [CONST.OAUTH_CONNECTIONS.ERROR.INVALID_GRANT]: 'Nie udało się połączyć z Gmailem z powodu nieprawidłowych danych logowania.',
+                [CONST.OAUTH_CONNECTIONS.ERROR.ADMIN_RESTRICTED]: 'Twój administrator Google Workspace musi zatwierdzić Expensify.',
+            },
+        },
     },
 };
 export default translations;

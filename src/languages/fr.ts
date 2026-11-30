@@ -13092,6 +13092,7 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
             completeHrSetup: 'Terminer la configuration RH',
             theresAProblemWithAnHRConnection: 'Un problème est survenu avec une connexion RH',
             theresAProblemWithYourAgent: 'Il y a un problème avec votre/vos agent(s)',
+            theresAProblemWithAGmailConnection: 'Un problème est survenu avec une connexion Gmail',
         },
     },
     emptySearchView: {
@@ -13622,6 +13623,24 @@ Voici un *reçu test* pour vous montrer comment ça fonctionne :`,
         toMarkAsDone: 'marquer comme terminé',
         receivedPayment: 'paiement reçu',
         markedAsManuallyExported: (label: string) => `a marqué cette note de frais comme exportée manuellement vers ${label}`,
+    },
+    connectionsPage: {
+        title: 'Connexions',
+        gmail: {
+            title: 'Gmail',
+            description: 'Récupérez automatiquement les reçus par e-mail directement depuis votre boîte de réception.',
+            active: 'Actif',
+            inactive: 'Inactif',
+            notSyncedYet: 'Jamais synchronisé',
+            notSynced: 'Non synchronisé',
+            removeConnection: 'Supprimer la connexion',
+            removeConnectionTitle: 'Supprimer la connexion Gmail',
+            removeConnectionPrompt: (email: string) => `Voulez-vous vraiment arrêter d’importer des reçus pour ${email} ? Cette action est irréversible.`,
+            error: {
+                [CONST.OAUTH_CONNECTIONS.ERROR.INVALID_GRANT]: "Connexion à Gmail impossible en raison d'identifiants incorrects.",
+                [CONST.OAUTH_CONNECTIONS.ERROR.ADMIN_RESTRICTED]: 'Votre administrateur Google Workspace doit approuver Expensify.',
+            },
+        },
     },
 };
 export default translations;
