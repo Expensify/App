@@ -2,6 +2,7 @@ import FormAlertWithSubmitButton from '@components/FormAlertWithSubmitButton';
 import FullScreenLoadingIndicator from '@components/FullscreenLoadingIndicator';
 import Header from '@components/Header';
 import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
+import type {LocalizedTranslate} from '@components/LocaleContextProvider';
 import MenuItem from '@components/MenuItem';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import Picker from '@components/Picker';
@@ -30,6 +31,7 @@ import {completeReviewWorkspaceSettingsTask} from '@libs/actions/Task';
 import {clearDraftFlagForReviewRule, setDraftFlagForReviewRule, updateDraftFlagForReviewRule} from '@libs/actions/User';
 import {getDecodedCategoryName} from '@libs/CategoryUtils';
 import {convertToBackendAmount} from '@libs/CurrencyUtils';
+import type {CategoryFlagLimits} from '@libs/FlagForReviewRulesUtils';
 import {
     buildFlagForReviewRule,
     canMatchFlagRuleCategory,
@@ -62,6 +64,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES, getFlagForReviewRuleAmountRoute, getFlagForReviewRuleCategoryRoute, getWorkspaceCategorySettingsRoute} from '@src/ROUTES';
 import INPUT_IDS from '@src/types/form/FlagForReviewRuleForm';
+import type {PolicyCategory} from '@src/types/onyx';
 import type IconAsset from '@src/types/utils/IconAsset';
 
 import {authTokenTypeSelector} from '@selectors/Session';
@@ -116,6 +119,52 @@ function FlagCategoryField({categoryName, icon, onPress}: FlagCategoryFieldProps
     );
 }
 
+function useFlagRuleCategoryLimits(policyID: string, category: PolicyCategory | undefined, editRuleID: string | undefined) {
+    const {categoryFlagLimits, areCategoryFlagLimitsLoading, haveCategoryFlagLimitsLoaded} = useCategoryFlagLimits(policyID);
+    // Cache the fallback lookup before the editor subscribes to the rule by ID.
+    const ruleID = editRuleID ?? getCategoryFlagLimit(category, categoryFlagLimits)?.ruleID;
+    return {categoryFlagLimits, areCategoryFlagLimitsLoading, haveCategoryFlagLimitsLoaded, ruleID};
+}
+
+type CategoryValidationParams = {
+    categoryName: string | undefined;
+    category: PolicyCategory | undefined;
+    categoryFlagLimits: CategoryFlagLimits | undefined;
+    ruleID: string | undefined;
+    isCategoryRequired: boolean;
+    hasCategoryChanged: boolean;
+    isCategoryOnlyLimit: boolean;
+    shouldWaitForCategoryLimits: boolean;
+    translate: LocalizedTranslate;
+};
+
+function getCategoryValidationError({
+    categoryName,
+    category,
+    categoryFlagLimits,
+    ruleID,
+    isCategoryRequired,
+    hasCategoryChanged,
+    isCategoryOnlyLimit,
+    shouldWaitForCategoryLimits,
+    translate,
+}: CategoryValidationParams) {
+    if (isCategoryRequired && !categoryName) {
+        return translate('workspace.rules.flagForReviewRule.confirmErrorCategory');
+    }
+    if ((isCategoryRequired || (categoryName && hasCategoryChanged)) && !canMatchFlagRuleCategory(category)) {
+        return translate('common.genericErrorMessage');
+    }
+    if (!isCategoryOnlyLimit) {
+        return undefined;
+    }
+    if (shouldWaitForCategoryLimits) {
+        return translate('common.genericErrorMessage');
+    }
+    const otherCategoryLimit = getCategoryFlagLimit(category, categoryFlagLimits);
+    return otherCategoryLimit && otherCategoryLimit.ruleID !== ruleID ? translate('workspace.rules.newRule.promptErrors.categoryHasRule') : undefined;
+}
+
 function FlagForReviewRulePageBase({
     policyID,
     ruleID: editRuleID,
@@ -147,9 +196,7 @@ function FlagForReviewRulePageBase({
     const shouldLoadPolicyCategories = !!policy?.areCategoriesEnabled && (!policyCategories || (!!scopedCategoryName && !category));
     // A category read can fail without clearing its loading flag, so only wait on GetRules here.
     useLoadPolicyCategories(shouldLoadPolicyCategories ? policyID : undefined);
-    const {categoryFlagLimits, areCategoryFlagLimitsLoading, haveCategoryFlagLimitsLoaded} = useCategoryFlagLimits(policyID);
-    const scopedLimit = getCategoryFlagLimit(category, categoryFlagLimits);
-    const ruleID = editRuleID ?? scopedLimit?.ruleID;
+    const {categoryFlagLimits, areCategoryFlagLimitsLoading, haveCategoryFlagLimitsLoaded, ruleID} = useFlagRuleCategoryLimits(policyID, category, editRuleID);
     const draftKey = getFlagForReviewDraftKey(policyID, ruleID, initialCategoryName);
     const form = storedDraft?.draftKey === draftKey ? storedDraft : undefined;
     const [rule] = useOnyx(`${ONYXKEYS.COLLECTION.RULE}${ruleID}`);
@@ -211,22 +258,25 @@ function FlagForReviewRulePageBase({
     ]);
 
     const selectedCategory = selectedCategoryName ? policyCategories?.[selectedCategoryName] : undefined;
-    const otherCategoryLimit = getCategoryFlagLimit(selectedCategory, categoryFlagLimits);
-    const amountError = usesCategoryLimitEditor ? getFlagForReviewRuleAmountError(draftMaxExpenseAmount, translate, expenseLimitType) : undefined;
+    const hasCategoryChanged = selectedCategoryName !== originalCategoryName;
     const draftForSave = usesCategoryLimitEditor ? {category: selectedCategoryName, maxExpenseAmount: draftMaxExpenseAmount, expenseLimitType} : {...form, category: selectedCategoryName};
     const ruleBody = form && buildFlagForReviewRule(draftForSave, currency, enforcement === LEGACY_ENFORCEMENT ? undefined : enforcement);
-    const isCategoryOnlyLimit = !!getFlagCategoryLimit(getFlagForReviewConditions(ruleBody));
+    const categoryError = getCategoryValidationError({
+        categoryName: selectedCategoryName,
+        category: selectedCategory,
+        categoryFlagLimits,
+        ruleID,
+        isCategoryRequired: usesCategoryLimitEditor,
+        hasCategoryChanged,
+        isCategoryOnlyLimit: !!getFlagCategoryLimit(getFlagForReviewConditions(ruleBody)),
+        // An existing category-only rule can keep its category even if the list could not load.
+        shouldWaitForCategoryLimits: !haveCategoryFlagLimitsLoaded && (!getFlagCategoryLimit(conditions) || hasCategoryChanged),
+        translate,
+    });
+    const amountError = usesCategoryLimitEditor ? getFlagForReviewRuleAmountError(draftMaxExpenseAmount, translate, expenseLimitType) : undefined;
     let errorMessage: string | undefined;
-    if (usesCategoryLimitEditor && !selectedCategoryName) {
-        errorMessage = translate('workspace.rules.flagForReviewRule.confirmErrorCategory');
-    } else if (selectedCategoryName && selectedCategoryName !== originalCategoryName && !canMatchFlagRuleCategory(selectedCategory)) {
-        errorMessage = translate('common.genericErrorMessage');
-    } else if (usesCategoryLimitEditor && !canMatchFlagRuleCategory(selectedCategory)) {
-        errorMessage = translate('common.genericErrorMessage');
-    } else if (isCategoryOnlyLimit && !haveCategoryFlagLimitsLoaded && (!getFlagCategoryLimit(conditions) || selectedCategoryName !== originalCategoryName)) {
-        errorMessage = translate('common.genericErrorMessage');
-    } else if (isCategoryOnlyLimit && otherCategoryLimit && otherCategoryLimit.ruleID !== ruleID) {
-        errorMessage = translate('workspace.rules.newRule.promptErrors.categoryHasRule');
+    if (categoryError) {
+        errorMessage = categoryError;
     } else if (form?.dailyBudgetToMatch && form.hasToMatch?.some(isUnsupportedDailyBudgetHasValue)) {
         errorMessage = translate('common.error.invalidField', translate('common.attachment'));
     } else if (form?.dailyBudgetToMatch && !hasValidFlagBudgetSelectors(form)) {
