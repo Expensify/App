@@ -33,13 +33,8 @@ jest.mock('@hooks/useOnyx', () => ({
         if (key === 'hasRulesFetchFailed') {
             return [mockHasFetchFailed];
         }
-        return [mockHasBeenFetched, {status: 'loaded'}];
+        return [mockHasBeenFetched];
     },
-}));
-
-jest.mock('@src/types/utils/isLoadingOnyxValue', () => ({
-    __esModule: true,
-    default: () => false,
 }));
 
 const mockGetRules = jest.mocked(getRules);
