@@ -47,5 +47,10 @@ function isLatestWiseReceiptAvailable(reportActions: OnyxEntry<ReportActions>): 
     return !!getOriginalMessage(reportAction)?.isWiseReceiptAvailable;
 }
 
+/** Whoever paid the report through Wise, who may download the receipt of the transfer they sent */
+function getLatestWisePayerAccountID(reportActions: OnyxEntry<ReportActions>): number | undefined {
+    return getLatestPaidWiseAction(reportActions)?.actorAccountID;
+}
+
 export default getPaidWisePaymentAmounts;
-export {getLatestPaidWisePaymentAmounts, isLatestWiseReceiptAvailable};
+export {getLatestPaidWisePaymentAmounts, getLatestWisePayerAccountID, isLatestWiseReceiptAvailable};
