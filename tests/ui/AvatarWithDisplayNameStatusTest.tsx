@@ -79,4 +79,17 @@ describe('AvatarWithDisplayName', () => {
         expect(screen.queryByRole(CONST.ROLE.BUTTON, {name: 'Expense Report 2026-11-25, Paid'})).not.toBeOnTheScreen();
         expect(screen.getAllByRole(CONST.ROLE.BUTTON, {name: 'Expense Report 2026-11-25'}).length).toBeGreaterThan(0);
     });
+
+    it('leaves the status out when the parent subtitle has no name to show, because the subtitle and its badge render nothing then', async () => {
+        // Given a paid report whose owner has no display name, so the parent subtitle data has an empty name
+        mockGetParentNavigationSubtitle.mockReturnValue({reportName: ''});
+
+        // When its header renders
+        renderHeader(buildPaidReport());
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the label does not announce a status that is not on screen
+        expect(screen.queryByRole(CONST.ROLE.BUTTON, {name: 'Expense Report 2026-11-25, Paid'})).not.toBeOnTheScreen();
+        expect(screen.getAllByRole(CONST.ROLE.BUTTON, {name: 'Expense Report 2026-11-25'}).length).toBeGreaterThan(0);
+    });
 });
