@@ -15,6 +15,7 @@ const amounts: WisePaymentAmounts = {
     creditedAmount: 741,
     currency: CONST.CURRENCY.USD,
     paymentCurrency: CONST.CURRENCY.GBP,
+    expectedDate: '2026-11-26T12:30:00Z',
 };
 
 const fullyReimbursableReport: Pick<Report, 'currency' | 'total' | 'reimbursableTotal' | 'nonReimbursableTotal'> = {
@@ -53,7 +54,17 @@ describe('getWisePaymentSummaryRows', () => {
             {label: 'Company will pay', value: '$10.10'},
             {label: 'Employee will receive', value: '£7.41'},
             {label: 'FX rate', value: '$1 = £0.7407'},
+            {label: 'Should arrive', value: 'Nov 26, 2026'},
         ]);
+    });
+
+    it('leaves out the expected date when Wise sends none', () => {
+        // Given a quote without an expected date
+        // When the rows are built before Pay
+        const rows = getRows({amounts: {...amounts, expectedDate: undefined}});
+
+        // Then no "Should arrive" row is shown, since an empty date would tell the admin nothing
+        expect(rows.map(({label}) => label)).not.toContain('Should arrive');
     });
 
     it('shows only the reimbursable part of a report with non-reimbursable expenses', () => {
@@ -123,7 +134,7 @@ describe('getWisePaymentSummaryRows', () => {
         const rows = getRows({amounts: {...amounts, rate: 1, creditedAmount: 1000, paymentCurrency: CONST.CURRENCY.USD}});
 
         // Then the FX rate row stays, so every card has the same rows, but shows N/A since nothing is converted
-        expect(rows.at(-1)).toEqual({label: 'FX rate', value: 'N/A'});
+        expect(rows).toContainEqual({label: 'FX rate', value: 'N/A'});
     });
 
     describe('getAmountsWithoutQuote', () => {

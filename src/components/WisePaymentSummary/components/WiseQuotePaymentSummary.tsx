@@ -32,10 +32,10 @@ type WiseQuotePaymentSummaryProps = {
     shouldShowLoadingIndicator?: boolean;
 };
 
-/** The payment summary filled from the report's Wise quote. While the quote loads, a loader covers an empty card as tall as a loaded card without tax */
+/** The payment summary filled from the report's Wise quote. While the quote loads, a loader covers an empty card as tall as a loaded quote card without tax */
 function WiseQuotePaymentSummary({reportID, searchReport, isPayingUnheldOnly, isQuoteRequired = true, shouldShowLoadingIndicator = true}: WiseQuotePaymentSummaryProps) {
     const styles = useThemeStyles();
-    const {translate} = useLocalize();
+    const {translate, dateFnsLocale} = useLocalize();
     const {convertToDisplayString} = useCurrencyListActions();
     const [onyxReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(reportID)}`);
     // The quote is read from Onyx only, since a refetch clears it there and the copy from Search would show the old quote under the loader
@@ -53,7 +53,7 @@ function WiseQuotePaymentSummary({reportID, searchReport, isPayingUnheldOnly, is
             <WisePaymentSummary
                 reportID={reportID}
                 report={report}
-                rows={amounts && !quoteErrors ? getWisePaymentSummaryRows({report, amounts, isPayingUnheldOnly, translate, convertToDisplayString}) : []}
+                rows={amounts && !quoteErrors ? getWisePaymentSummaryRows({report, amounts, isPayingUnheldOnly, translate, convertToDisplayString, dateFnsLocale}) : []}
                 errors={quoteErrors}
             />
         );

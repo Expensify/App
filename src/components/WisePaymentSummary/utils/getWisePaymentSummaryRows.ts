@@ -4,6 +4,7 @@ import type {WisePaymentAmounts, WisePaymentSummaryRow} from '@components/WisePa
 import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
 
 import {convertAmountToDisplayString, convertToShortDisplayString} from '@libs/CurrencyUtils';
+import DateUtils from '@libs/DateUtils';
 import {getReimbursableTotal, getUnheldReimbursableTotal} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
@@ -21,10 +22,13 @@ type GetWisePaymentSummaryRowsParams = {
 
     translate: LocaleContextProps['translate'];
     convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'];
+
+    /** Formats the expected date in the user's language. Only the rows before payment show that date */
+    dateFnsLocale?: LocaleContextProps['dateFnsLocale'];
 };
 
-/** Rows every card shows: reimbursable amount, fees, company amount, employee amount and FX rate. Wise adds a tax row in some corridors */
-const WISE_PAYMENT_SUMMARY_ROW_COUNT = 5;
+/** Rows a quote card shows: reimbursable amount, fees, company amount, employee amount, FX rate and expected date. Wise adds a tax row in some corridors */
+const WISE_PAYMENT_SUMMARY_ROW_COUNT = 6;
 
 type AmountBeingPaidParams = Pick<GetWisePaymentSummaryRowsParams, 'report' | 'isPayingUnheldOnly'>;
 
@@ -78,7 +82,7 @@ function getPaidWisePaymentSummaryRows({report, amounts, translate, convertToDis
 
 /** Rows in the order Wise requires before payment */
 function getWisePaymentSummaryRows(params: GetWisePaymentSummaryRowsParams): WisePaymentSummaryRow[] {
-    const {report, amounts, isPayingUnheldOnly, isPaid = false, translate, convertToDisplayString} = params;
+    const {report, amounts, isPayingUnheldOnly, isPaid = false, translate, convertToDisplayString, dateFnsLocale} = params;
     if (isPaid) {
         return getPaidWisePaymentSummaryRows(params);
     }
@@ -97,6 +101,12 @@ function getWisePaymentSummaryRows(params: GetWisePaymentSummaryRowsParams): Wis
         {label: translate('iou.wisePaymentSummary.employeeWillReceive'), value: convertToDisplayString(amounts.creditedAmount, amounts.paymentCurrency)},
         {label: translate('iou.wisePaymentSummary.fxRate'), value: getFXRate(amounts, translate)},
     );
+
+    // Wise asks for "should arrive" rather than "will arrive", since the date is only an estimate
+    const expectedDate = amounts.expectedDate ? DateUtils.formatWithUTCTimeZone(amounts.expectedDate, CONST.DATE.MONTH_DAY_YEAR_ABBR_FORMAT, dateFnsLocale) : '';
+    if (expectedDate) {
+        rows.push({label: translate('iou.wisePaymentSummary.shouldArrive'), value: expectedDate});
+    }
 
     return rows;
 }

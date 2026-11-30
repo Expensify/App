@@ -1,8 +1,8 @@
 import type {Report, WiseQuote} from '@src/types/onyx';
 import type {Errors} from '@src/types/onyx/OnyxCommon';
 
-/** Amounts shown for a Wise payment. The reimbursement row stores them under the same names as the quote */
-type WisePaymentAmounts = Pick<WiseQuote, 'fee' | 'rate' | 'debitedAmount' | 'creditedAmount' | 'currency' | 'paymentCurrency' | 'tax'>;
+/** Amounts shown for a Wise payment. The reimbursement row stores them under the same names as the quote, and only a quote has the expected date */
+type WisePaymentAmounts = Pick<WiseQuote, 'fee' | 'rate' | 'debitedAmount' | 'creditedAmount' | 'currency' | 'paymentCurrency' | 'tax'> & Partial<Pick<WiseQuote, 'expectedDate'>>;
 
 type WisePaymentSummaryRow = {
     label: string;
