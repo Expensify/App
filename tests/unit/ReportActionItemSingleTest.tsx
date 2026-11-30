@@ -150,6 +150,9 @@ describe('ReportActionItemSingle', () => {
                 expect(screen.getByText('Manager Person & Owner Person')).toBeOnTheScreen();
             });
             expect(screen.getByTestId('Avatar-MultipleAvatars')).toBeOnTheScreen();
+
+            // And the avatar and name buttons read both names too, so screen readers match the header
+            expect(screen.getAllByLabelText('Manager Person & Owner Person')).toHaveLength(2);
         });
     });
 
