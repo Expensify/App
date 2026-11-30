@@ -14,8 +14,8 @@ import usePolicyForMovingExpenses from '@hooks/usePolicyForMovingExpenses';
 import useReportAttributes from '@hooks/useReportAttributes';
 import useShouldReturnTripRooms from '@hooks/useShouldReturnTripRooms';
 
-import {getEffectiveSortBy} from '@libs/SearchQueryUtils';
-import {getSections, getSortedSections, getSortedTransactionData, getValidGroupBy, isSearchDataLoaded, isTransactionEntry, isTransactionGroupListItemType} from '@libs/SearchUIUtils';
+import {getEffectiveSortBy, getValidGroupBy} from '@libs/SearchQueryUtils';
+import {getSections, getSortedSections, getSortedTransactionData, isSearchDataLoaded, isTransactionEntry, isTransactionGroupListItemType} from '@libs/SearchUIUtils';
 import {shouldShowAttendees} from '@libs/TransactionUtils';
 
 import CONST from '@src/CONST';

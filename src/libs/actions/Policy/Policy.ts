@@ -132,6 +132,7 @@ import type {OnboardingCompanySize, OnboardingPurpose} from '@userActions/Welcom
 
 import CONST from '@src/CONST';
 import type {OnboardingAccounting} from '@src/CONST';
+import type {TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {PolicySelector} from '@src/selectors/Policy';
 import type {
@@ -420,6 +421,9 @@ function hasActiveGroupPolicies(policies: Array<OnyxEntry<PolicySelector>> | Ony
     return true;
 }
 
+/** The blockers the delete flow can detect locally. Any other translation key would skip the delete and show an unrelated error on the workspace. */
+type DeleteWorkspaceBlockedErrorKey = Extract<TranslationPaths, 'workspace.common.deleteOpenExpensifyCardsError' | 'workspace.common.deleteTravelBillingError'>;
+
 type DeleteWorkspaceActionParams = {
     policies: OnyxCollection<Policy>;
     policyID: string;
@@ -435,7 +439,8 @@ type DeleteWorkspaceActionParams = {
     reimbursementAccountError: Errors | undefined;
     lastUsedPaymentMethods?: LastPaymentMethod;
     localeCompare: LocaleContextProps['localeCompare'];
-    hasDeleteWorkspaceExpensifyCardsError?: boolean;
+    /** Translation key of the blocker error to surface when the delete is already known to be rejected while offline */
+    deleteWorkspaceBlockedErrorKey?: DeleteWorkspaceBlockedErrorKey;
     currentUserAccountID: number;
     accountIDToLogin: Record<number, string>;
 };
@@ -459,22 +464,22 @@ function deleteWorkspace(params: DeleteWorkspaceActionParams) {
         lastUsedPaymentMethods,
         localeCompare,
         personalPolicyID,
-        hasDeleteWorkspaceExpensifyCardsError,
+        deleteWorkspaceBlockedErrorKey,
         currentUserAccountID,
         accountIDToLogin,
     } = params;
 
-    const policy = policies?.[`${ONYXKEYS.COLLECTION.POLICY}${policyID}`];
-    const filteredPolicies = Object.values(policies ?? {}).filter((p): p is Policy => p?.id !== policyID);
-    const workspaceAccountID = policy?.policyAccountID;
-
-    // Offline pre-flight guard: we already know locally the workspace has active Expensify Cards, so surface the error instead of queuing a delete that the backend will reject on reconnect.
-    if (hasDeleteWorkspaceExpensifyCardsError) {
+    // Offline pre-flight guard: we already know locally the workspace has active Expensify Cards or Consolidated Travel Billing, so surface the error instead of queuing a delete that the backend will reject on reconnect.
+    if (deleteWorkspaceBlockedErrorKey) {
         Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {
-            errors: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('workspace.common.deleteOpenExpensifyCardsError'),
+            errors: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey(deleteWorkspaceBlockedErrorKey),
         });
         return;
     }
+
+    const policy = policies?.[`${ONYXKEYS.COLLECTION.POLICY}${policyID}`];
+    const filteredPolicies = Object.values(policies ?? {}).filter((p): p is Policy => p?.id !== policyID);
+    const workspaceAccountID = policy?.policyAccountID;
 
     const optimisticData: Array<
         OnyxUpdate<
@@ -5143,6 +5148,16 @@ function createWorkspaceFromIOUPayment({
                         },
                     ],
                     created: DateUtils.getDBTime(),
+                    pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
+                },
+            },
+        });
+        successData.push({
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${memberData.workspaceChatReportID}`,
+            value: {
+                [reportPreviewAction.reportActionID]: {
+                    pendingAction: null,
                 },
             },
         });
@@ -8839,4 +8854,4 @@ export {
     setPolicyTimeTrackingDefaultRate,
     upgradeSubmit,
 };
-export type {BuildPolicyDataKeys, CurrentUser, PolicyOwner};
+export type {BuildPolicyDataKeys, CurrentUser, DeleteWorkspaceBlockedErrorKey, PolicyOwner};

@@ -45,7 +45,14 @@ import {
     resolveLastActionContext,
     shouldShowLastActorDisplayName,
 } from '@libs/ReportAlternateTextUtils';
-import {formatReportLastMessageText, getMovedActionMessage, getMovedTransactionMessage, getReportPreviewMessage, parseMovedTransactionReportIDs} from '@libs/ReportUtils';
+import {
+    buildOptimisticIOUReportAction,
+    formatReportLastMessageText,
+    getMovedActionMessage,
+    getMovedTransactionMessage,
+    getReportPreviewMessage,
+    parseMovedTransactionReportIDs,
+} from '@libs/ReportUtils';
 import {isScanning} from '@libs/TransactionUtils';
 
 import initOnyxDerivedValues from '@userActions/OnyxDerived';
@@ -63,7 +70,7 @@ import {createRandomReport} from '../utils/collections/reports';
 import createRandomTransaction from '../utils/collections/transaction';
 import createMock from '../utils/createMock';
 import * as LHNTestUtils from '../utils/LHNTestUtils';
-import {convertToDisplayString, convertToDisplayStringWithoutCurrency, formatPhoneNumber, localeCompare, translateLocal} from '../utils/TestHelper';
+import {convertToDisplayString, convertToDisplayStringWithoutCurrency, formatPhoneNumber, getCurrencyDecimalsLocal, localeCompare, translateLocal} from '../utils/TestHelper';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
@@ -609,7 +616,7 @@ describe('ReportAlternateTextUtils', () => {
         it('returns the transaction thread action when the one-transaction thread ID is passed', () => {
             // Given the caller resolved the one-transaction thread ID from the sorted report actions derived value
             // When the last action context is resolved
-            const {lastAction} = resolveLastActionContext(expenseReport, false, undefined, transactionThreadReportID);
+            const {lastAction} = resolveLastActionContext(expenseReport, false, undefined, CURRENT_USER_ACCOUNT_ID, transactionThreadReportID);
 
             // Then the newer action from the transaction thread wins
             expect(lastAction?.reportActionID).toBe(threadComment.reportActionID);
@@ -618,7 +625,7 @@ describe('ReportAlternateTextUtils', () => {
         it('only uses the parent report actions when the report has no one-transaction thread', () => {
             // Given the caller has no one-transaction thread for the report (e.g. the derived value has no entry for it)
             // When the last action context is resolved without a thread ID
-            const {lastAction} = resolveLastActionContext(expenseReport, false, undefined, undefined);
+            const {lastAction} = resolveLastActionContext(expenseReport, false, undefined, CURRENT_USER_ACCOUNT_ID, undefined);
 
             // Then only the parent's own actions are considered, because the thread ID is no longer read from a module-level cache
             expect(lastAction?.reportActionID).toBe(parentComment.reportActionID);
@@ -661,9 +668,79 @@ describe('ReportAlternateTextUtils', () => {
             expect(alternateText).toBe('added an expense policy document in Workspace > Overview');
         });
 
+        it('names a room that the last comment mentions by reportID when the preview is computed from the action', () => {
+            // Given no precomputed last message and a last comment that mentions a room by reportID, whose name is only in the derived report names
+            const mentionedRoomID = '777';
+            const lastAction = makeAction(CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT, {
+                message: [{type: 'COMMENT', html: `see <mention-report reportID="${mentionedRoomID}"></mention-report>`, text: 'see', isDeletedParentAction: false, deleted: ''}],
+            });
+
+            // When the LHN builds its preview
+            const alternateText = getReportAlternateText({
+                report: makeReport(),
+                lastAction,
+                lastOriginalAction: lastAction,
+                lastActionReport: undefined,
+                card: undefined,
+                lastMessageTextFromReport: '',
+                personalDetails: PERSONAL_DETAILS,
+                policy: undefined,
+                invoiceReceiverPolicy: undefined,
+                isReportArchived: false,
+                privateIsArchived: false,
+                conciergeReportID: '999',
+                reportAttributesDerived: {[mentionedRoomID]: {reportName: '#mentioned-room', rawReportName: '#mentioned-room'}},
+                currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+                currentUserLogin: CURRENT_USER_LOGIN,
+                translate: translateLocal,
+                localeCompare,
+                formatPhoneNumber,
+                dateFnsLocale: undefined,
+                convertToDisplayString,
+                convertToDisplayStringWithoutCurrency,
+                rules: undefined,
+            });
+
+            // Then the preview shows the room name instead of #Hidden
+            expect(alternateText).toBe('Alice: see #mentioned-room');
+        });
+
         it('should return the plain last message for a report preview in a workspace chat', () => {
             const report = makeReport({chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT, reportName: 'Workspace chat'});
             expect(getAlternateText({report, lastAction: makeAction(CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW), lastMessageTextFromReport: 'owes $1.00'})).toBe('owes $1.00');
+        });
+    });
+
+    describe('resolveLastActionContext', () => {
+        it("resolves the last action from the current user's own whisper visibility", async () => {
+            const REPORT_ID = '77001';
+            const WHISPER_TARGET_ACCOUNT_ID = 959;
+            const report = makeReport({reportID: REPORT_ID});
+            const olderComment = makeAction(CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT, {reportActionID: '77002', reportID: REPORT_ID, created: '2024-01-01 10:00:00.000'});
+            /** Newer than `olderComment`, and only the whispered-to account can see it. */
+            const whisper = makeAction(CONST.REPORT.ACTIONS.TYPE.MODIFIED_EXPENSE, {
+                reportActionID: '77003',
+                reportID: REPORT_ID,
+                created: '2024-01-01 12:00:00.000',
+                message: [{type: 'COMMENT', html: 'changed the amount', text: 'changed the amount', whisperedTo: [WHISPER_TARGET_ACCOUNT_ID]}],
+            });
+
+            // Given a report whose newest action is a whisper aimed at one account, after an older visible comment
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {
+                [olderComment.reportActionID]: olderComment,
+                [whisper.reportActionID]: whisper,
+            });
+            await waitForBatchedUpdates();
+
+            // When the last action context is resolved for a given user
+            const getLastActionIDFor = (currentUserAccountID: number) => resolveLastActionContext(report, false, undefined, currentUserAccountID, undefined).lastAction?.reportActionID;
+
+            // Then the whisper's target gets the whisper as the last action
+            expect(getLastActionIDFor(WHISPER_TARGET_ACCOUNT_ID)).toBe(whisper.reportActionID);
+
+            // Then anyone else cannot see the whisper, so the older comment is the last action
+            expect(getLastActionIDFor(WHISPER_TARGET_ACCOUNT_ID + 1)).toBe(olderComment.reportActionID);
         });
     });
 
@@ -700,6 +777,217 @@ describe('ReportAlternateTextUtils', () => {
     });
 
     describe('getLastMessageTextForReport', () => {
+        it("falls back to the parent's last action from the current user's own whisper visibility when the thread's newest action is the expense itself", async () => {
+            const REPORT_ID = '81001';
+            const THREAD_REPORT_ID = '81002';
+            const WHISPER_TARGET_ACCOUNT_ID = 979;
+            const report = makeReport({reportID: REPORT_ID});
+            const olderComment = makeAction(CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT, {
+                reportActionID: '81003',
+                reportID: REPORT_ID,
+                created: '2024-01-01 10:00:00.000',
+                message: [{type: 'COMMENT', html: 'Older comment', text: 'Older comment'}],
+            });
+            /** Newer than `olderComment` in the parent, and only the whispered-to account can see it. */
+            const parentWhisper = makeAction(CONST.REPORT.ACTIONS.TYPE.MODIFIED_EXPENSE, {
+                reportActionID: '81004',
+                reportID: REPORT_ID,
+                created: '2024-01-01 12:00:00.000',
+                message: [{type: 'COMMENT', html: 'changed the amount', text: 'changed the amount', whisperedTo: [WHISPER_TARGET_ACCOUNT_ID]}],
+            });
+            /** The thread's newest action is the expense's own IOU CREATE, which the preview skips in favor of the parent's last action. */
+            const threadExpense = buildOptimisticIOUReportAction({
+                type: CONST.IOU.REPORT_ACTION_TYPE.CREATE,
+                amount: 100,
+                currency: CONST.CURRENCY.USD,
+                comment: '',
+                participants: [],
+                transactionID: '81006',
+                iouReportID: THREAD_REPORT_ID,
+                created: '2024-01-01 13:00:00.000',
+                reportActionID: '81005',
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+            });
+
+            // Given a one-transaction report whose thread ends with the expense, and whose parent ends with a whisper aimed at one account
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {[olderComment.reportActionID]: olderComment, [parentWhisper.reportActionID]: parentWhisper});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${THREAD_REPORT_ID}`, {[threadExpense.reportActionID]: threadExpense});
+            await waitForBatchedUpdates();
+
+            // When the last message text is resolved with the last action each account can see, as callers resolve it
+            const getLastMessageFor = (currentUserAccountID: number) =>
+                getLastMessageTextForReport({
+                    formatPhoneNumber,
+                    dateFnsLocale: undefined,
+                    conciergeReportID: undefined,
+                    currentUserAccountID,
+                    personalDetails: PERSONAL_DETAILS,
+                    translate: translateLocal,
+                    convertToDisplayString,
+                    report,
+                    lastActorDetails: null,
+                    isReportArchived: false,
+                    currentUserLogin: CURRENT_USER_LOGIN,
+                    oneTransactionThreadReportID: THREAD_REPORT_ID,
+                    lastAction: resolveLastActionContext(report, false, undefined, currentUserAccountID, THREAD_REPORT_ID).lastAction,
+                    lastOriginalAction: undefined,
+                    rules: undefined,
+                });
+
+            // Then the whisper's target gets the parent's whisper, not the older comment, as the last message
+            expect(getLastMessageFor(WHISPER_TARGET_ACCOUNT_ID)).not.toBe('Older comment');
+
+            // Then anyone else cannot see the whisper, so the parent's older comment is the last message
+            expect(getLastMessageFor(WHISPER_TARGET_ACCOUNT_ID + 1)).toBe('Older comment');
+        });
+
+        it('has no last message for a one-transaction report when its only action is a whisper aimed at somebody else', async () => {
+            const REPORT_ID = '82001';
+            const THREAD_REPORT_ID = '82002';
+            const WHISPER_TARGET_ACCOUNT_ID = 989;
+            const report = makeReport({reportID: REPORT_ID});
+            /** The report's only action, and only the whispered-to account can see it. */
+            const whisper = makeAction(CONST.REPORT.ACTIONS.TYPE.MODIFIED_EXPENSE, {
+                reportActionID: '82003',
+                reportID: REPORT_ID,
+                created: '2024-01-01 12:00:00.000',
+                message: [{type: 'COMMENT', html: 'changed the amount', text: 'changed the amount', whisperedTo: [WHISPER_TARGET_ACCOUNT_ID]}],
+            });
+
+            // Given a one-transaction report with an empty thread, whose only action is a whisper aimed at the signed-in account
+            await Onyx.merge(ONYXKEYS.SESSION, {accountID: WHISPER_TARGET_ACCOUNT_ID});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {[whisper.reportActionID]: whisper});
+            await waitForBatchedUpdates();
+
+            // When the last message text is resolved for an account the whisper does not target
+            const lastMessage = getLastMessageTextForReport({
+                formatPhoneNumber,
+                dateFnsLocale: undefined,
+                conciergeReportID: undefined,
+                currentUserAccountID: WHISPER_TARGET_ACCOUNT_ID + 1,
+                personalDetails: PERSONAL_DETAILS,
+                translate: translateLocal,
+                convertToDisplayString,
+                report,
+                lastActorDetails: null,
+                isReportArchived: false,
+                currentUserLogin: CURRENT_USER_LOGIN,
+                oneTransactionThreadReportID: THREAD_REPORT_ID,
+                lastAction: resolveLastActionContext(report, false, undefined, WHISPER_TARGET_ACCOUNT_ID + 1, THREAD_REPORT_ID).lastAction,
+                lastOriginalAction: undefined,
+                rules: undefined,
+            });
+
+            // Then the passed account cannot see the whisper, so there is no last message, even though the signed-in account could see it
+            expect(lastMessage).toBe('');
+        });
+
+        it("resolves the last message across the transaction thread from the current user's own whisper visibility", async () => {
+            const REPORT_ID = '78001';
+            const THREAD_REPORT_ID = '78002';
+            const WHISPER_TARGET_ACCOUNT_ID = 969;
+            const report = makeReport({reportID: REPORT_ID});
+            const olderComment = makeAction(CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT, {
+                reportActionID: '78003',
+                reportID: REPORT_ID,
+                created: '2024-01-01 10:00:00.000',
+                message: [{type: 'COMMENT', html: 'Older comment', text: 'Older comment'}],
+            });
+            /** Lives in the one-transaction thread, is newer than `olderComment`, and only the whispered-to account can see it. */
+            const threadWhisper = makeAction(CONST.REPORT.ACTIONS.TYPE.MODIFIED_EXPENSE, {
+                reportActionID: '78004',
+                reportID: THREAD_REPORT_ID,
+                created: '2024-01-01 12:00:00.000',
+                message: [{type: 'COMMENT', html: 'changed the amount', text: 'changed the amount', whisperedTo: [WHISPER_TARGET_ACCOUNT_ID]}],
+            });
+
+            // Given a one-transaction report whose thread's newest action is a whisper aimed at one account, newer than the parent's comment
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {[olderComment.reportActionID]: olderComment});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${THREAD_REPORT_ID}`, {[threadWhisper.reportActionID]: threadWhisper});
+            await waitForBatchedUpdates();
+
+            // When the last message text is resolved with the last action each account can see, as callers resolve it
+            const getLastMessageFor = (currentUserAccountID: number) =>
+                getLastMessageTextForReport({
+                    formatPhoneNumber,
+                    dateFnsLocale: undefined,
+                    conciergeReportID: undefined,
+                    currentUserAccountID,
+                    personalDetails: PERSONAL_DETAILS,
+                    translate: translateLocal,
+                    convertToDisplayString,
+                    report,
+                    lastActorDetails: null,
+                    isReportArchived: false,
+                    currentUserLogin: CURRENT_USER_LOGIN,
+                    oneTransactionThreadReportID: THREAD_REPORT_ID,
+                    lastAction: resolveLastActionContext(report, false, undefined, currentUserAccountID, THREAD_REPORT_ID).lastAction,
+                    lastOriginalAction: undefined,
+                    rules: undefined,
+                });
+
+            // Then the whisper's target gets the thread's whisper, not the parent's comment, as the last message
+            expect(getLastMessageFor(WHISPER_TARGET_ACCOUNT_ID)).not.toBe('Older comment');
+
+            // Then anyone else cannot see the whisper, so the parent's comment is the last message
+            expect(getLastMessageFor(WHISPER_TARGET_ACCOUNT_ID + 1)).toBe('Older comment');
+        });
+
+        it("resolves the last message from the current user's own whisper visibility", async () => {
+            const REPORT_ID = '76001';
+            const WHISPER_TARGET_ACCOUNT_ID = 949;
+            const report = makeReport({reportID: REPORT_ID});
+            const olderComment = makeAction(CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT, {
+                reportActionID: '76002',
+                reportID: REPORT_ID,
+                created: '2024-01-01 10:00:00.000',
+                message: [{type: 'COMMENT', html: 'Older comment', text: 'Older comment'}],
+            });
+            /** Newer than `olderComment`, and only the whispered-to account can see it. */
+            const whisper = makeAction(CONST.REPORT.ACTIONS.TYPE.MODIFIED_EXPENSE, {
+                reportActionID: '76003',
+                reportID: REPORT_ID,
+                created: '2024-01-01 12:00:00.000',
+                message: [{type: 'COMMENT', html: 'changed the amount', text: 'changed the amount', whisperedTo: [WHISPER_TARGET_ACCOUNT_ID]}],
+            });
+
+            // Given a report whose newest action is a whisper aimed at one account, after an older visible comment
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {
+                [olderComment.reportActionID]: olderComment,
+                [whisper.reportActionID]: whisper,
+            });
+            await waitForBatchedUpdates();
+
+            // When the last message text is resolved with the last action each account can see, as callers resolve it
+            const getLastMessageFor = (currentUserAccountID: number) =>
+                getLastMessageTextForReport({
+                    formatPhoneNumber,
+                    dateFnsLocale: undefined,
+                    conciergeReportID: undefined,
+                    currentUserAccountID,
+                    personalDetails: PERSONAL_DETAILS,
+                    translate: translateLocal,
+                    convertToDisplayString,
+                    report,
+                    lastActorDetails: null,
+                    isReportArchived: false,
+                    currentUserLogin: CURRENT_USER_LOGIN,
+                    lastAction: resolveLastActionContext(report, false, undefined, currentUserAccountID, undefined).lastAction,
+                    lastOriginalAction: undefined,
+                    rules: undefined,
+                });
+
+            // Then the whisper's target gets the whisper, not the older comment, as the last message
+            expect(getLastMessageFor(WHISPER_TARGET_ACCOUNT_ID)).not.toBe('Older comment');
+
+            // Then anyone else cannot see the whisper, so the older comment is the last message
+            expect(getLastMessageFor(WHISPER_TARGET_ACCOUNT_ID + 1)).toBe('Older comment');
+        });
+
         it('formats an agent prompt update from its original message', () => {
             const report: Report = createRandomReport(0, undefined);
             const agentPromptUpdatedAction: ReportAction = {
@@ -733,6 +1021,109 @@ describe('ReportAlternateTextUtils', () => {
             expect(lastMessage).toBe(
                 `${CURRENT_USER_LOGIN} updated this agent's instructions.\nPrevious instructions:\nSummarize expenses.\nNew instructions:\nSummarize expenses and flag policy exceptions.`,
             );
+        });
+
+        it('names a room that the last comment mentions by reportID', () => {
+            // Given a last comment that mentions a room by reportID, as the server sends it, and the room's name only in the derived report names
+            const mentionedRoomID = '777';
+            const lastAction = makeAction(CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT, {
+                message: [{type: 'COMMENT', html: `see <mention-report reportID="${mentionedRoomID}"></mention-report>`, text: 'see', isDeletedParentAction: false, deleted: ''}],
+            });
+
+            // When the LHN builds the last message text
+            const lastMessage = getLastMessageTextForReport({
+                dateFnsLocale: undefined,
+                conciergeReportID: undefined,
+                currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+                personalDetails: undefined,
+                translate: translateLocal,
+                convertToDisplayString,
+                report: makeReport(),
+                lastActorDetails: null,
+                isReportArchived: false,
+                lastAction,
+                lastOriginalAction: lastAction,
+                reportAttributesDerived: {[mentionedRoomID]: {reportName: '#mentioned-room', rawReportName: '#mentioned-room'}},
+                currentUserLogin: CURRENT_USER_LOGIN,
+                formatPhoneNumber,
+                rules: undefined,
+            });
+
+            // Then the room keeps its name instead of showing as #Hidden
+            expect(lastMessage).toBe('see #mentioned-room');
+        });
+
+        it('names a room that the parent action mentions when a one-expense report swaps it in for the expense action', async () => {
+            // Given a one-expense report whose last action is the expense's IOU CREATE, and whose newest visible action is a comment
+            // that mentions a room by reportID. The IOU CREATE is filtered out, so the preview is built from that comment instead.
+            const report = makeReport({reportID: '200'});
+            const swappedInRoomID = '888';
+            const expenseAction = makeAction(CONST.REPORT.ACTIONS.TYPE.IOU, {
+                reportActionID: '2',
+                created: '2024-01-01 00:00:00.000',
+                // eslint-disable-next-line @typescript-eslint/no-deprecated -- the fixture must carry an IOU CREATE originalMessage so the one-expense filter swaps in the parent's action
+                originalMessage: {amount: 100, currency: CONST.CURRENCY.USD, type: CONST.IOU.REPORT_ACTION_TYPE.CREATE},
+            });
+            const parentComment = makeAction(CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT, {
+                reportActionID: '3',
+                created: '2024-01-02 00:00:00.000',
+                message: [{type: 'COMMENT', html: `see <mention-report reportID="${swappedInRoomID}"></mention-report>`, text: 'see', isDeletedParentAction: false, deleted: ''}],
+            });
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.reportID}`, {[parentComment.reportActionID]: parentComment});
+            await waitForBatchedUpdates();
+
+            // When the LHN builds the last message text, with the room's name only in the derived report names
+            const lastMessage = getLastMessageTextForReport({
+                dateFnsLocale: undefined,
+                conciergeReportID: undefined,
+                currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+                personalDetails: undefined,
+                translate: translateLocal,
+                convertToDisplayString,
+                report,
+                lastActorDetails: null,
+                isReportArchived: false,
+                lastAction: expenseAction,
+                lastOriginalAction: expenseAction,
+                oneTransactionThreadReportID: '201',
+                reportAttributesDerived: {[swappedInRoomID]: {reportName: '#swapped-in-room', rawReportName: '#swapped-in-room'}},
+                currentUserLogin: CURRENT_USER_LOGIN,
+                formatPhoneNumber,
+                rules: undefined,
+            });
+
+            // Then the room in the swapped-in comment keeps its name instead of showing as #Hidden
+            expect(lastMessage).toBe('see #swapped-in-room');
+        });
+
+        it('names a mentioned archived room the same way the message does', () => {
+            // Given a last comment that mentions an archived room, whose derived display name carries the archived suffix while its raw report name does not
+            const archivedRoomID = '555';
+            const lastAction = makeAction(CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT, {
+                message: [{type: 'COMMENT', html: `see <mention-report reportID="${archivedRoomID}"></mention-report>`, text: 'see', isDeletedParentAction: false, deleted: ''}],
+            });
+
+            // When the LHN builds the last message text
+            const lastMessage = getLastMessageTextForReport({
+                dateFnsLocale: undefined,
+                conciergeReportID: undefined,
+                currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+                personalDetails: undefined,
+                translate: translateLocal,
+                convertToDisplayString,
+                report: makeReport(),
+                lastActorDetails: null,
+                isReportArchived: false,
+                lastAction,
+                lastOriginalAction: lastAction,
+                reportAttributesDerived: {[archivedRoomID]: {reportName: '#archived-room (archived) ', rawReportName: '#archived-room'}},
+                currentUserLogin: CURRENT_USER_LOGIN,
+                formatPhoneNumber,
+                rules: undefined,
+            });
+
+            // Then the preview uses the raw report name, matching the rendered mention and the thread title, not the derived display name
+            expect(lastMessage).toBe('see #archived-room');
         });
 
         describe('getReportPreviewMessage', () => {

@@ -550,7 +550,7 @@ function WorkspacesListPage() {
                     <LeaveWorkspaceFlow
                         policyID={activeFlow.policyID}
                         onDismiss={dismissActiveFlow}
-                        onLeaveComplete={clearSelection}
+                        onLeave={clearSelection}
                     />
                 )}
                 {!!policyIDsToLeave && (
