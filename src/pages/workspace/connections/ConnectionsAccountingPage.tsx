@@ -57,7 +57,9 @@ function ConnectionsAccountingPage({policy}: ConnectionsAccountingPageProps) {
         // These settings have nothing to show once the integration is gone
         onDisconnectConfirmed: (disconnect) => Navigation.goBack(ROUTES.WORKSPACE_CONNECTIONS.getRoute(policyID), {afterTransition: disconnect}),
     });
-    const connectionsMenuItems = connectionDetails?.settingsMenuItems ?? [];
+    const entityRow = connectionDetails?.entityRow;
+    const configurationRows = connectionDetails?.configurationRows ?? [];
+    const entityPressProps = entityRow?.onPress ? {onPress: callIfAuthenticated(entityRow.onPress, session), sentryLabel: entityRow.sentryLabel} : {};
     const connectionHint = qboTokenExpiryHint ?? netSuiteOAuthMigrationHint;
 
     return (
@@ -111,11 +113,30 @@ function ConnectionsAccountingPage({policy}: ConnectionsAccountingPageProps) {
                                 style={[styles.ph5, styles.mb3]}
                             />
                         )}
+                        {!hasUnsupportedNDIntegration && !!entityRow && (
+                            <OfflineWithFeedback
+                                pendingAction={entityRow.pendingAction}
+                                shouldDisableStrikeThrough
+                            >
+                                <MenuItem.Root {...entityPressProps}>
+                                    <MenuItem.Row>
+                                        <MenuItem.Content>
+                                            <MenuItem.FieldName>{entityRow.description}</MenuItem.FieldName>
+                                            {!!entityRow.title && <MenuItem.FieldValue style={styles.fontWeightNormal}>{entityRow.title}</MenuItem.FieldValue>}
+                                        </MenuItem.Content>
+                                        {(!!entityRow.brickRoadIndicator || !!entityRow.onPress) && (
+                                            <MenuItem.Trailing>
+                                                {!!entityRow.brickRoadIndicator && <MenuItem.BrickRoadIndicator status={entityRow.brickRoadIndicator} />}
+                                                {!!entityRow.onPress && <MenuItem.Chevron />}
+                                            </MenuItem.Trailing>
+                                        )}
+                                    </MenuItem.Row>
+                                </MenuItem.Root>
+                            </OfflineWithFeedback>
+                        )}
                         {!hasUnsupportedNDIntegration &&
-                            connectionsMenuItems.map((menuItem) => {
-                                const pressProps = menuItem.onPress
-                                    ? {onPress: menuItem.interactive === false ? undefined : callIfAuthenticated(menuItem.onPress, session), sentryLabel: menuItem.sentryLabel}
-                                    : {};
+                            configurationRows.map((menuItem) => {
+                                const pressProps = menuItem.onPress ? {onPress: callIfAuthenticated(menuItem.onPress, session), sentryLabel: menuItem.sentryLabel} : {};
 
                                 return (
                                     <OfflineWithFeedback
@@ -125,27 +146,16 @@ function ConnectionsAccountingPage({policy}: ConnectionsAccountingPageProps) {
                                     >
                                         <MenuItem.Root {...pressProps}>
                                             <MenuItem.Row>
-                                                {!!menuItem.icon && typeof menuItem.icon !== 'string' && !Array.isArray(menuItem.icon) && (
-                                                    <MenuItem.Leading>
-                                                        <MenuItem.Icon src={menuItem.icon} />
-                                                    </MenuItem.Leading>
-                                                )}
+                                                <MenuItem.Leading>
+                                                    <MenuItem.Icon src={menuItem.icon} />
+                                                </MenuItem.Leading>
                                                 <MenuItem.Content>
-                                                    {menuItem.shouldShowDescriptionOnTop ? (
-                                                        <>
-                                                            {!!menuItem.description && <MenuItem.FieldName>{menuItem.description}</MenuItem.FieldName>}
-                                                            {!!menuItem.title && <MenuItem.FieldValue style={menuItem.titleStyle}>{menuItem.title}</MenuItem.FieldValue>}
-                                                        </>
-                                                    ) : (
-                                                        <MenuItem.Title style={menuItem.titleStyle}>{menuItem.title ?? ''}</MenuItem.Title>
-                                                    )}
+                                                    <MenuItem.Title>{menuItem.title}</MenuItem.Title>
                                                 </MenuItem.Content>
-                                                {(!!menuItem.brickRoadIndicator || !!menuItem.shouldShowRightIcon) && (
-                                                    <MenuItem.Trailing>
-                                                        {!!menuItem.brickRoadIndicator && <MenuItem.BrickRoadIndicator status={menuItem.brickRoadIndicator} />}
-                                                        {!!menuItem.shouldShowRightIcon && <MenuItem.Chevron />}
-                                                    </MenuItem.Trailing>
-                                                )}
+                                                <MenuItem.Trailing>
+                                                    {!!menuItem.brickRoadIndicator && <MenuItem.BrickRoadIndicator status={menuItem.brickRoadIndicator} />}
+                                                    <MenuItem.Chevron />
+                                                </MenuItem.Trailing>
                                             </MenuItem.Row>
                                         </MenuItem.Root>
                                     </OfflineWithFeedback>
