@@ -4,6 +4,8 @@ import TabSelectorBase from '@components/TabSelector/TabSelectorBase';
 import TabSelectorContextProvider from '@components/TabSelector/TabSelectorContext';
 import Tooltip from '@components/Tooltip';
 
+import getTabListAccessibilityProps from '@libs/Accessibility/getTabListAccessibilityProps';
+
 import CONST from '@src/CONST';
 
 import React from 'react';
@@ -39,7 +41,7 @@ describe('TabSelectorBase', () => {
 
         // When a screen reader looks for the row
         // RNTL's role queries only match focusable elements, and a tab list is a container, so it is found by its props
-        const tabList = screen.UNSAFE_getByProps({role: CONST.ROLE.TABLIST});
+        const tabList = screen.UNSAFE_getByProps(getTabListAccessibilityProps());
 
         // Then every tab sits inside it, and the active one is marked as selected
         expect(within(tabList).getAllByRole(CONST.ROLE.TAB)).toHaveLength(TABS.length);
@@ -53,7 +55,7 @@ describe('TabSelectorBase', () => {
 
         // When a screen reader looks for a tab list
         // Then there is none, since radio buttons belong to a radio group
-        expect(screen.UNSAFE_queryByProps({role: CONST.ROLE.TABLIST})).toBeNull();
+        expect(screen.UNSAFE_queryByProps(getTabListAccessibilityProps())).toBeNull();
         expect(screen.getAllByRole(CONST.ROLE.RADIO)).toHaveLength(TABS.length);
     });
 });

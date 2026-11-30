@@ -5,6 +5,8 @@ import useScrollEventEmitter from '@hooks/useScrollEventEmitter';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import getTabListAccessibilityProps from '@libs/Accessibility/getTabListAccessibilityProps';
+
 import CONST from '@src/CONST';
 
 import React, {useEffect, useRef, useState} from 'react';
@@ -100,8 +102,8 @@ function TabSelectorBase<K extends string = string>({
                     updateScrollFade({offset: e.nativeEvent.contentOffset.x});
                 }}
                 ref={containerRef}
-                // VoiceOver reads the tab role and position of each item only inside a tab bar. Radio items get their group from the caller.
-                role={itemRole === CONST.ROLE.RADIO ? undefined : CONST.ROLE.TABLIST}
+                // Radio items get their group from the caller
+                {...(itemRole === CONST.ROLE.RADIO ? {} : getTabListAccessibilityProps())}
                 contentOffset={initialContentOffset}
                 style={styles.scrollableTabSelector}
                 // On iOS a horizontal ScrollView lays out its content along an unbounded main axis, so flex-1 tabs

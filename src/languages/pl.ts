@@ -4060,7 +4060,9 @@ ${amount} dla ${merchant} - ${date}`,
         },
         requestNewCodeAccessibilityLabel: ({count}: {count: number}) => ({
             one: 'Poproś o nowy kod za 1 sekundę',
-            other: `Poproś o nowy kod za ${count} sekund`,
+            few: `Poproś o nowy kod za ${count} sekundy`,
+            many: `Poproś o nowy kod za ${count} sekund`,
+            other: `Poproś o nowy kod za ${count} sekundy`,
         }),
     },
     passwordForm: {
