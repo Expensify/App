@@ -116,21 +116,13 @@ const setHtml: SetHtml = (html: string, text: string) => {
             .replaceAll(/<mention-report reportID="(\d+)" *\/>/gi, '<mention-report reportID="$1"></mention-report>')
             .replaceAll(/<mention-user accountID="(\d+)" *\/>/gi, '<mention-user accountID="$1"></mention-user>');
 
-        navigator.clipboard
-            .write([
-                new ClipboardItem({
-                    /* eslint-disable @typescript-eslint/naming-convention */
-                    'text/html': new Blob([htmlNonClosingTags], {type: 'text/html'}),
-                    'text/plain': new Blob([text], {type: 'text/plain'}),
-                }),
-            ])
-            .catch(() => {
-                try {
-                    setHTMLSync(html, text);
-                } catch {
-                    // A failed selection restoration must not create another rejected promise.
-                }
-            });
+        navigator.clipboard.write([
+            new ClipboardItem({
+                /* eslint-disable @typescript-eslint/naming-convention */
+                'text/html': new Blob([htmlNonClosingTags], {type: 'text/html'}),
+                'text/plain': new Blob([text], {type: 'text/plain'}),
+            }),
+        ]);
     }
 };
 
