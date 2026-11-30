@@ -129,7 +129,7 @@ describe('canSubmitAndIsAwaitingForCurrentUser', () => {
     it('does not check whether the report can be submitted when it is not waiting on the current user', () => {
         // Given a report whose workspace chat is not waiting for the current user to submit, so the submit checks cannot change the result
         const otherChatReport = createPolicyExpenseChat(1, false);
-        const allHavePendingRTERViolationSpy = jest.spyOn(require('@libs/TransactionUtils'), 'allHavePendingRTERViolation');
+        const allHavePendingRTERViolationSpy = jest.spyOn(require('@libs/TransactionUtils/violations'), 'allHavePendingRTERViolation');
 
         // When the badge logic asks whether the report is waiting on the current user to submit it
         const result = canSubmitAndIsAwaitingForCurrentUser(iouReport, otherChatReport, basePolicy, transactions, {}, 'user@test.com', CURRENT_USER_ACCOUNT_ID, undefined);
