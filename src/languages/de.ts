@@ -13039,7 +13039,6 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             completeHrSetup: 'HR-Einrichtung abschließen',
             theresAProblemWithAnHRConnection: 'Es gibt ein Problem mit einer HR-Verbindung',
             theresAProblemWithYourAgent: 'Es gibt ein Problem mit Ihrem/Ihren Agent(en)',
-            theresAProblemWithAGmailConnection: 'Es gibt ein Problem mit einer Gmail-Verbindung',
         },
     },
     emptySearchView: {
@@ -13567,24 +13566,6 @@ Hier ist ein *Testbeleg*, um dir zu zeigen, wie es funktioniert:`,
         toMarkAsDone: 'als erledigt markieren',
         receivedPayment: 'Zahlung erhalten',
         markedAsManuallyExported: (label: string) => `hat diesen Bericht als manuell exportiert nach ${label} markiert`,
-    },
-    connectionsPage: {
-        title: 'Verbindungen',
-        gmail: {
-            title: 'Gmail',
-            description: 'E-Mail-Belege direkt aus Ihrem Posteingang abrufen.',
-            active: 'Aktiv',
-            inactive: 'Inaktiv',
-            notSyncedYet: 'Nie synchronisiert',
-            notSynced: 'Nicht synchronisiert',
-            removeConnection: 'Verbindung entfernen',
-            removeConnectionTitle: 'Gmail-Verbindung entfernen',
-            removeConnectionPrompt: (email: string) => `Sind Sie sicher, dass Sie den Import von Belegen für ${email} beenden möchten? Diese Aktion kann nicht rückgängig gemacht werden.`,
-            error: {
-                [CONST.OAUTH_CONNECTIONS.ERROR.INVALID_GRANT]: 'Es konnte keine Verbindung zu Gmail hergestellt werden, da die Zugangsdaten falsch sind.',
-                [CONST.OAUTH_CONNECTIONS.ERROR.ADMIN_RESTRICTED]: 'Ihre Google Workspace-Admin muss Expensify genehmigen.',
-            },
-        },
     },
 };
 export default translations;

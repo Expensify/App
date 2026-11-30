@@ -12774,7 +12774,6 @@ ${reportName}`,
             theresAProblemWithAnHRConnection: '人事連携に問題が発生しています',
             theresAProblemWithAWorkspaceReimbursementExport: 'ワークスペース接続のエクスポート設定で問題が発生しました。',
             theresAProblemWithYourAgent: 'エージェントに問題があります',
-            theresAProblemWithAGmailConnection: 'Gmail 連携に問題が発生しています',
         },
     },
     emptySearchView: {
@@ -13299,24 +13298,6 @@ ${reportName}`,
         toMarkAsDone: '完了としてマークする',
         receivedPayment: '支払いを受け取りました',
         markedAsManuallyExported: (label: string) => `このレポートを ${label} へ手動でエクスポート済みとしてマークしました`,
-    },
-    connectionsPage: {
-        title: '接続',
-        gmail: {
-            title: 'Gmail',
-            description: '受信トレイからメールのレシートを直接取得します。',
-            active: '有効',
-            inactive: '無効',
-            notSyncedYet: '同期なし',
-            notSynced: '未同期',
-            removeConnection: '接続を削除',
-            removeConnectionTitle: 'Gmail 連携を削除',
-            removeConnectionPrompt: (email: string) => `${email} のレシートの取り込みを停止してもよろしいですか？この操作は元に戻せません。`,
-            error: {
-                [CONST.OAUTH_CONNECTIONS.ERROR.INVALID_GRANT]: '認証情報が正しくないため、Gmail に接続できませんでした。',
-                [CONST.OAUTH_CONNECTIONS.ERROR.ADMIN_RESTRICTED]: 'Google Workspace の管理者が Expensify を承認する必要があります。',
-            },
-        },
     },
 };
 export default translations;

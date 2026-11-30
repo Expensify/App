@@ -13251,7 +13251,6 @@ ${reportName}`,
             completeHrSetup: 'Ολοκληρώστε τη ρύθμιση HR',
             theresAProblemWithAnHRConnection: 'Υπάρχει πρόβλημα με μια σύνδεση HR',
             theresAProblemWithYourAgent: 'Υπάρχει πρόβλημα με τον/τους εκπρόσωπό σας',
-            theresAProblemWithAGmailConnection: 'Υπάρχει πρόβλημα με μια σύνδεση Gmail',
         },
     },
     emptySearchView: {
@@ -13801,24 +13800,6 @@ ${reportName}`,
         toMarkAsDone: 'να επισημάνετε ως ολοκληρωμένο',
         receivedPayment: 'λάβατε πληρωμή',
         markedAsManuallyExported: (label: string) => `σήμανε αυτήν την αναφορά ως μη αυτόματα εξαχθείσα σε ${label}`,
-    },
-    connectionsPage: {
-        title: 'Συνδέσεις',
-        gmail: {
-            title: 'Gmail',
-            description: 'Αντλήστε αποδείξεις email απευθείας από τα εισερχόμενά σας.',
-            active: 'Ενεργό',
-            inactive: 'Ανενεργό',
-            notSyncedYet: 'Δεν συγχρονίστηκε ποτέ',
-            notSynced: 'Μη συγχρονισμένο',
-            removeConnection: 'Κατάργηση σύνδεσης',
-            removeConnectionTitle: 'Κατάργηση σύνδεσης Gmail',
-            removeConnectionPrompt: (email: string) => `Είστε βέβαιοι ότι θέλετε να σταματήσετε την εισαγωγή αποδείξεων για ${email}; Αυτή η ενέργεια δεν μπορεί να αναιρεθεί.`,
-            error: {
-                [CONST.OAUTH_CONNECTIONS.ERROR.INVALID_GRANT]: 'Αδυναμία σύνδεσης στο Gmail λόγω λανθασμένων διαπιστευτηρίων.',
-                [CONST.OAUTH_CONNECTIONS.ERROR.ADMIN_RESTRICTED]: 'Ο διαχειριστής του Google Workspace σας πρέπει να εγκρίνει το Expensify.',
-            },
-        },
     },
 };
 export default translations;

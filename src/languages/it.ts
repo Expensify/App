@@ -12983,7 +12983,6 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
             completeHrSetup: 'Completa la configurazione HR',
             theresAProblemWithAnHRConnection: 'C’è un problema con una connessione HR',
             theresAProblemWithYourAgent: "C'è un problema con il tuo agente/i tuoi agenti",
-            theresAProblemWithAGmailConnection: 'Si è verificato un problema con una connessione Gmail',
         },
     },
     emptySearchView: {
@@ -13513,24 +13512,6 @@ Ecco una *ricevuta di prova* per mostrarti come funziona:`,
         toMarkAsDone: 'segnare come completato',
         receivedPayment: 'pagamento ricevuto',
         markedAsManuallyExported: (label: string) => `ha contrassegnato questo resoconto come esportato manualmente su ${label}`,
-    },
-    connectionsPage: {
-        title: 'Connessioni',
-        gmail: {
-            title: 'Gmail',
-            description: 'Recupera automaticamente le ricevute via email direttamente dalla tua casella di posta.',
-            active: 'Attivo',
-            inactive: 'Inattivo',
-            notSyncedYet: 'Mai sincronizzato',
-            notSynced: 'Non sincronizzato',
-            removeConnection: 'Rimuovi connessione',
-            removeConnectionTitle: 'Rimuovi connessione Gmail',
-            removeConnectionPrompt: (email: string) => `Sei sicuro di voler interrompere l’importazione delle ricevute per ${email}? Questa azione non può essere annullata.`,
-            error: {
-                [CONST.OAUTH_CONNECTIONS.ERROR.INVALID_GRANT]: 'Impossibile connettersi a Gmail a causa di credenziali non corrette.',
-                [CONST.OAUTH_CONNECTIONS.ERROR.ADMIN_RESTRICTED]: 'Il tuo amministratore di Google Workspace deve approvare Expensify.',
-            },
-        },
     },
 };
 export default translations;
