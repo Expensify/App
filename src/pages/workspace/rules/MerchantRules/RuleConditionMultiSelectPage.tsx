@@ -152,7 +152,9 @@ function RuleConditionMultiSelectPage({
         initialSelectedValues,
     );
 
-    const [inputValue, setInputValue, filteredItems] = useSearchResults(sortedItems, filterItem);
+    // A value the workspace no longer has is listed only while it is ticked, so unticking one shrinks the list. The
+    // search box is shown whatever the list holds, so the default threshold would clear the query under the admin.
+    const [inputValue, setInputValue, filteredItems] = useSearchResults(sortedItems, filterItem, undefined, undefined, 0);
 
     const toggleItem = (item: RuleConditionListItem) => toggleValue(item.value);
     const toggleSelectAll = () => toggleAll(filteredItems.map((item) => item.value));
