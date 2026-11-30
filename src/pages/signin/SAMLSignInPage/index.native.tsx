@@ -3,27 +3,25 @@ import HeaderWithBackButton from '@components/HeaderWithBackButton';
 import SAMLLoadingIndicator from '@components/SAMLLoadingIndicator';
 import ScreenWrapper from '@components/ScreenWrapper';
 
+import useAndroidBackButtonHandler from '@hooks/useAndroidBackButtonHandler';
 import useAppState from '@hooks/useAppState';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 
 import getPlatform from '@libs/getPlatform';
 import Log from '@libs/Log';
-import {postSAMLLogin} from '@libs/LoginUtils';
+import {getNativeSAMLCallbackCode, redeemNativeSAMLCode, startNativeSAMLAttempt} from '@libs/NativeSAMLHandoff.native';
 import Navigation from '@libs/Navigation/Navigation';
 import {rand64} from '@libs/NumberUtils';
 import Visibility from '@libs/Visibility';
 
 import {clearSignInData, setAccountError, setIsAuthenticatingWithShortLivedToken, signInWithShortLivedAuthToken} from '@userActions/Session';
 
-import CONFIG from '@src/CONFIG';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import ROUTES from '@src/ROUTES';
 import {authTokenSelector} from '@src/selectors/Session';
 
 import type {SeverityLevel} from '@sentry/react-native';
-import type {WebBrowserAuthSessionResult} from 'expo-web-browser';
 import type {AppStateStatus} from 'react-native';
 
 import * as Sentry from '@sentry/react-native';
@@ -35,6 +33,7 @@ import handleSAMLLoginError from './handleSAMLLoginError';
 
 type AuthSessionDismissReason = 'exit' | 'unmount';
 type ExitSAMLFlowReason = 'cancel' | 'error' | 'back';
+type PendingSAMLExchange = {code: string; codeVerifier: string; login: string};
 
 /**
  * Sentry breadcrumbs around the in-app auth session. The SSO sheet crashes inside its own dismissal after a long
@@ -58,18 +57,19 @@ function SAMLSignInPage() {
     const [credentials] = useOnyx(ONYXKEYS.CREDENTIALS);
     const [authToken] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenSelector});
     const [lastVisitedPath] = useOnyx(ONYXKEYS.LAST_VISITED_PATH);
-    const [showNavigation, shouldShowNavigation] = useState(true);
-    const [SAMLUrl, setSAMLUrl] = useState('');
     const {translate} = useLocalize();
-    const hasOpenedAuthSession = useRef(false);
+    const startedLogin = useRef<string | null>(null);
+    const [isFinalizingSignIn, setIsFinalizingSignIn] = useState(false);
+    const hasStartedFinalSignIn = useRef(false);
+    const isMounted = useRef(false);
     const isAuthSessionOpen = useRef(false);
     const hasExitedSAMLFlow = useRef(false);
     const authSessionOpenedAt = useRef<number | null>(null);
     const backgroundedAt = useRef<number | null>(null);
     const lastBackgroundMs = useRef<number | undefined>(undefined);
-    const shortLivedAuthTokenWaitingForActiveApp = useRef<string | null>(null);
+    const pendingExchange = useRef<PendingSAMLExchange | null>(null);
+    const exchangeController = useRef<AbortController | null>(null);
     const attemptID = useRef('');
-    const attemptLogin = useRef<string | undefined>(undefined);
     const foregroundedAt = useRef<number | null>(null);
     const backgroundCount = useRef(0);
     const totalBackgroundMs = useRef(0);
@@ -78,25 +78,95 @@ function SAMLSignInPage() {
     // The person is signed out while the sheet is open, so the login is what matches these logs to the server's SAML logs
     const getAuthSessionLogParams = () => ({
         attemptID: attemptID.current,
-        login: attemptLogin.current,
+        login: startedLogin.current ?? undefined,
         openForMs: msSince(authSessionOpenedAt.current),
         lastBackgroundMs: lastBackgroundMs.current,
         backgroundCount: backgroundCount.current,
         totalBackgroundMs: totalBackgroundMs.current,
     });
 
-    const signInWithToken = (shortLivedAuthToken: string) => {
-        Log.info('SAMLSignInPage - Successfully received shortLivedAuthToken. Signing in...', false, getAuthSessionLogParams());
-        signInWithShortLivedAuthToken(shortLivedAuthToken, authToken, true, lastVisitedPath, credentials?.login).catch((error) => {
-            Log.hmmm('SAMLSignInPage - Failed to sign in with shortLivedAuthToken', {error, attemptID: attemptID.current});
+    // An in-app browser left open blocks the next sign-in attempt from opening one, and only iOS can close it.
+    const dismissOpenAuthSession = (reason: AuthSessionDismissReason) => {
+        if (!isAuthSessionOpen.current || getPlatform() !== CONST.PLATFORM.IOS) {
+            return;
+        }
+        isAuthSessionOpen.current = false;
+        addBreadcrumb('dismiss', {reason, openForMs: msSince(authSessionOpenedAt.current)});
+        Log.info('SAMLSignInPage - Closing the auth session', false, {
+            attemptID: attemptID.current,
+            login: startedLogin.current ?? undefined,
+            reason,
+            openForMs: msSince(authSessionOpenedAt.current),
         });
+        dismissAuthSession();
+    };
+
+    const handleExitSAMLFlow = (reason: ExitSAMLFlowReason, errorMessage?: string) => {
+        // Closing a stuck in-app browser settles its promise, which lands here a second time.
+        if (hasExitedSAMLFlow.current) {
+            return;
+        }
+        // Final sign-in can update the session before React hides the Back button.
+        if (reason === 'back' && hasStartedFinalSignIn.current) {
+            return;
+        }
+        hasExitedSAMLFlow.current = true;
+        pendingExchange.current = null;
+        exchangeController.current?.abort();
+        dismissOpenAuthSession('exit');
+
+        setIsAuthenticatingWithShortLivedToken(false);
+        Navigation.isNavigationReady().then(() => {
+            addBreadcrumb('goBack', {reason, openForMs: msSince(authSessionOpenedAt.current), lastBackgroundMs: lastBackgroundMs.current});
+            Navigation.goBack();
+            clearSignInData();
+            if (errorMessage) {
+                setAccountError(errorMessage);
+            }
+        });
+    };
+
+    useAndroidBackButtonHandler(() => {
+        handleExitSAMLFlow('back');
+        return true;
+    });
+
+    const completeSAMLSignIn = async ({code, codeVerifier, login}: PendingSAMLExchange) => {
+        const controller = new AbortController();
+        exchangeController.current = controller;
+        let failureMessage = 'SAMLSignInPage - Could not redeem the native SAML code';
+        try {
+            const shortLivedAuthToken = await redeemNativeSAMLCode(code, codeVerifier, controller.signal);
+            if (controller.signal.aborted) {
+                return;
+            }
+            exchangeController.current = null;
+            hasStartedFinalSignIn.current = true;
+            setIsFinalizingSignIn(true);
+            Log.info('SAMLSignInPage - Successfully received shortLivedAuthToken. Signing in...', false, getAuthSessionLogParams());
+            failureMessage = 'SAMLSignInPage - Could not finish sign-in with shortLivedAuthToken';
+            const response = await signInWithShortLivedAuthToken(shortLivedAuthToken, authToken, true, lastVisitedPath, login);
+            if (response?.jsonCode === CONST.JSON_CODE.SUCCESS) {
+                return;
+            }
+            Log.hmmm(failureMessage, {...getAuthSessionLogParams(), jsonCode: response?.jsonCode});
+        } catch {
+            if (controller.signal.aborted || !isMounted.current) {
+                return;
+            }
+            Log.hmmm(failureMessage, getAuthSessionLogParams());
+        }
+        exchangeController.current = null;
+        if (isMounted.current) {
+            handleExitSAMLFlow('error', translate('common.error.login'));
+        }
     };
 
     useAppState({
         onAppStateChange: (nextAppState: AppStateStatus) => {
-            if (nextAppState === 'background') {
+            if (nextAppState === CONST.APP_STATE.BACKGROUND) {
                 backgroundedAt.current = Date.now();
-                // The token can come back from an authenticator app before the app is active, which closes the sheet first
+                // The browser can close before the app returns from an authenticator app.
                 wasAuthSessionOpenWhenBackgrounded.current = isAuthSessionOpen.current;
                 addBreadcrumb('background', {authSessionOpen: isAuthSessionOpen.current});
                 return;
@@ -114,145 +184,72 @@ function SAMLSignInPage() {
                 }
                 addBreadcrumb('foreground', {elapsedMs: lastBackgroundMs.current, authSessionOpen: isAuthSessionOpen.current});
             }
-            if (shortLivedAuthTokenWaitingForActiveApp.current) {
-                const shortLivedAuthToken = shortLivedAuthTokenWaitingForActiveApp.current;
-                shortLivedAuthTokenWaitingForActiveApp.current = null;
-                signInWithToken(shortLivedAuthToken);
+            if (pendingExchange.current) {
+                const exchange = pendingExchange.current;
+                pendingExchange.current = null;
+                completeSAMLSignIn(exchange);
             }
         },
     });
 
-    // An in-app browser left open blocks the next sign-in attempt from opening one, and only iOS can close it.
-    const dismissOpenAuthSession = (reason: AuthSessionDismissReason) => {
-        if (!isAuthSessionOpen.current || getPlatform() !== CONST.PLATFORM.IOS) {
-            return false;
-        }
-        isAuthSessionOpen.current = false;
-        addBreadcrumb('dismiss', {reason, openForMs: msSince(authSessionOpenedAt.current)});
-        Log.info('SAMLSignInPage - Closing the auth session', false, {attemptID: attemptID.current, login: attemptLogin.current, reason, openForMs: msSince(authSessionOpenedAt.current)});
-        dismissAuthSession();
-        return true;
-    };
-
-    const handleExitSAMLFlow = (reason: ExitSAMLFlowReason) => {
-        // Closing a stuck in-app browser settles its promise, which lands here a second time.
-        if (hasExitedSAMLFlow.current) {
-            return;
-        }
-        hasExitedSAMLFlow.current = true;
-        dismissOpenAuthSession('exit');
-
-        // Clear the guard we set before opening the in-app browser so we don't block future reauthentication
-        setIsAuthenticatingWithShortLivedToken(false);
-        Navigation.isNavigationReady().then(() => {
-            addBreadcrumb('goBack', {reason, openForMs: msSince(authSessionOpenedAt.current), lastBackgroundMs: lastBackgroundMs.current});
-            Navigation.goBack();
-            clearSignInData();
-        });
-    };
-
-    useEffect(
-        () => () => {
-            // Leaving the page must not leave the in-app browser open, or the next sign-in attempt cannot open one.
+    useEffect(() => {
+        isMounted.current = true;
+        return () => {
+            isMounted.current = false;
+            const shouldResetSignIn = !!pendingExchange.current || !!exchangeController.current || isAuthSessionOpen.current;
+            pendingExchange.current = null;
+            exchangeController.current?.abort();
             addBreadcrumb('unmount', {authSessionOpen: isAuthSessionOpen.current});
-            if (!dismissOpenAuthSession('unmount')) {
-                return;
+            dismissOpenAuthSession('unmount');
+            if (shouldResetSignIn) {
+                setIsAuthenticatingWithShortLivedToken(false);
             }
-            hasExitedSAMLFlow.current = true;
-
-            // The exit that normally clears this guard is skipped above, and a stuck guard blocks the next SAML attempt.
-            setIsAuthenticatingWithShortLivedToken(false);
-        },
-        [],
-    );
-
-    /**
-     * Handles in-app navigation once we get a response back from Expensify
-     */
-    const handleNavigationStateChange = (url: string) => {
-        // If we've gotten a callback then remove the option to navigate back to the sign-in page
-        if (url.includes('loginCallback')) {
-            shouldShowNavigation(false);
-        }
-
-        const searchParams = new URLSearchParams(new URL(url).search);
-        const jsonParam = searchParams.get('json');
-
-        let shortLivedAuthToken: string | null = null;
-        if (jsonParam) {
-            try {
-                const decodedData = JSON.parse(jsonParam) as Record<string, string | null>;
-                shortLivedAuthToken = decodedData.shortLivedAuthToken ?? null;
-                if (decodedData.error) {
-                    Log.hmmm('SAMLSignInPage - SAML login returned error', {...getAuthSessionLogParams(), error: decodedData.error});
-                }
-            } catch (parseError) {
-                Log.hmmm('SAMLSignInPage - Failed to parse JSON parameter', {...getAuthSessionLogParams(), error: parseError});
-            }
-        } else {
-            Log.hmmm('SAMLSignInPage - No JSON parameter found in callback URL', getAuthSessionLogParams());
-        }
-
-        // A forced re-auth leaves account.isLoading true until sign-in, so the token alone decides here.
-        if (credentials?.login && shortLivedAuthToken) {
-            // Coming back from an authenticator app hands over the token before the app is active, and iOS cancels a request sent then.
-            if (!Visibility.isVisible()) {
-                Log.info('SAMLSignInPage - Received shortLivedAuthToken while the app is not active. Waiting to sign in...', false, getAuthSessionLogParams());
-                shortLivedAuthTokenWaitingForActiveApp.current = shortLivedAuthToken;
-                return;
-            }
-            signInWithToken(shortLivedAuthToken);
-            return;
-        }
-
-        // The browser returned but we couldn't sign in (no JSON parameter, a parse failure, or no token), so clear
-        // the guard we set before opening it and send the user back to a clean state. Otherwise the guard stays
-        // true, and since loginCallback URLs hide the back button and leave account.isLoading true, the user gets
-        // stuck on the loading screen with future reauthenticate() calls aborting.
-        setIsAuthenticatingWithShortLivedToken(false);
-        clearSignInData();
-        setAccountError(translate('common.error.login'));
-        Navigation.isNavigationReady().then(() => {
-            // We must call goBack() to remove the /transition route from history
-            Navigation.goBack();
-            Navigation.navigate(ROUTES.HOME);
-        });
-    };
+        };
+    }, []);
 
     useEffect(() => {
-        // Don't open auth session more than once. If user cancels it we should navigate back to ROUTES.HOME
-        if (!SAMLUrl || hasOpenedAuthSession.current) {
+        const login = credentials?.login;
+        if (hasExitedSAMLFlow.current || isFinalizingSignIn) {
             return;
         }
-        hasOpenedAuthSession.current = true;
-        // Opening the in-app browser backgrounds the app. When it returns, the app resumes and fires
-        // reconnectApp() with the expired authToken, which 407s and triggers reauthenticate() -> redirectToSignIn(),
-        // wiping the session before the SAML callback can sign the user back in. Setting this guard up front makes
-        // reauthenticate() abort while the SAML sign-in is in progress. signInWithShortLivedAuthToken() resets it on
-        // success; the cancel/error/failure paths reset it via handleExitSAMLFlow and handleNavigationStateChange.
-        setIsAuthenticatingWithShortLivedToken(true);
-        isAuthSessionOpen.current = true;
-        authSessionOpenedAt.current = Date.now();
-        // A background that ended before the sheet opened says nothing about the sheet, so it must not leak into the result/goBack crumbs.
-        lastBackgroundMs.current = undefined;
-        foregroundedAt.current = null;
-        attemptID.current = rand64();
-        addBreadcrumb('open');
+        if (startedLogin.current && startedLogin.current !== login) {
+            handleExitSAMLFlow('error', translate('common.error.login'));
+            return;
+        }
+        if (!login) {
+            handleSAMLLoginError(translate('common.error.email'), true);
+            return;
+        }
+        if (startedLogin.current) {
+            return;
+        }
+        startedLogin.current = login;
 
-        // Sent right away, so an attempt that never logs a result shows the app was closed while the sheet was open
-        Log.info('SAMLSignInPage - Opening the auth session', true, getAuthSessionLogParams());
-        openAuthSessionAsync(SAMLUrl, CONST.SAML_REDIRECT_URL)
-            .then((response: WebBrowserAuthSessionResult) => {
+        startNativeSAMLAttempt(login)
+            .then(async ({startURL, callbackURL, useHTTPSCallback, state, codeVerifier}) => {
+                if (!isMounted.current || hasExitedSAMLFlow.current) {
+                    return;
+                }
+                // Reconnect can run with an expired session when the browser returns.
+                setIsAuthenticatingWithShortLivedToken(true);
+                isAuthSessionOpen.current = true;
+                authSessionOpenedAt.current = Date.now();
+                lastBackgroundMs.current = undefined;
+                foregroundedAt.current = null;
+                attemptID.current = rand64();
+                addBreadcrumb('open');
+                // Send this immediately so attempts that end without a result can still be tracked.
+                Log.info('SAMLSignInPage - Opening the auth session', true, getAuthSessionLogParams());
+                const response = await openAuthSessionAsync(startURL, callbackURL, {preferUniversalLinks: useHTTPSCallback});
+                if (!isMounted.current || hasExitedSAMLFlow.current) {
+                    return;
+                }
+
                 isAuthSessionOpen.current = false;
                 addBreadcrumb('result', {type: response.type, openForMs: msSince(authSessionOpenedAt.current), lastBackgroundMs: lastBackgroundMs.current});
                 if (response.type !== 'success') {
-                    // The auth session closed without handing a callback URL back to the app (e.g. the in-app browser
-                    // was dismissed/cancelled, or the redirect to the custom scheme never fired). Log the result type so
-                    // we can distinguish "browser never returned a success result" from "returned but had no token"
-                    // (which is already logged in handleNavigationStateChange) when debugging SAML sign-in loops.
                     const error = 'error' in response && typeof response.error === 'string' ? response.error : undefined;
-
-                    // iOS gives the same error whoever closed the sheet, and a person can only tap Cancel while the app is in front
+                    // iOS reports the same error for a system dismissal and a person tapping Cancel.
                     Log.hmmm('SAMLSignInPage - Auth session closed without a successful result', {
                         ...getAuthSessionLogParams(),
                         type: response.type,
@@ -264,46 +261,33 @@ function SAMLSignInPage() {
                     handleExitSAMLFlow('cancel');
                     return;
                 }
-                handleNavigationStateChange(response.url);
-            })
-            .catch((error: unknown) => {
-                isAuthSessionOpen.current = false;
-                addBreadcrumb('error', {message: error instanceof Error ? error.message : String(error), openForMs: msSince(authSessionOpenedAt.current)}, 'warning');
-                Log.hmmm('SAML sign in failed', {...getAuthSessionLogParams(), error});
-                handleExitSAMLFlow('error');
-            });
-    }, [SAMLUrl, handleNavigationStateChange, handleExitSAMLFlow]);
 
-    useEffect(() => {
-        // If we don't have a valid login to pass here, direct the user back to a clean sign in state to try again
-        if (!credentials?.login) {
-            handleSAMLLoginError(translate('common.error.email'), true);
-            return;
-        }
-
-        // If we've already gotten a url back to log into the user's Identity Provider (IdP), then don't re-fetch it
-        if (SAMLUrl) {
-            return;
-        }
-
-        attemptLogin.current = credentials.login;
-        const body = new FormData();
-        body.append('email', credentials.login);
-        body.append('referer', CONFIG.EXPENSIFY.EXPENSIFY_CASH_REFERER);
-        body.append('platform', getPlatform());
-        body.append('useBrowser', 'true');
-        postSAMLLogin(body)
-            .then((response) => {
-                if (!response || !response.url) {
-                    handleSAMLLoginError(translate('common.error.login'), false);
+                const code = getNativeSAMLCallbackCode(response.url, callbackURL, state);
+                if (!code) {
+                    Log.hmmm('SAMLSignInPage - Browser returned without a matching SAML code', getAuthSessionLogParams());
+                    handleExitSAMLFlow('error', translate('common.error.login'));
                     return;
                 }
-                setSAMLUrl(response.url);
+
+                const exchange = {code, codeVerifier, login};
+                // iOS cancels requests sent before the app becomes active.
+                if (!Visibility.isVisible()) {
+                    Log.info('SAMLSignInPage - Received SAML code while the app is not active. Waiting to sign in...', false, getAuthSessionLogParams());
+                    pendingExchange.current = exchange;
+                    return;
+                }
+                await completeSAMLSignIn(exchange);
             })
-            .catch((error: Error) => {
-                handleSAMLLoginError(error.message ?? translate('common.error.login'), false);
+            .catch(() => {
+                if (!isMounted.current || hasExitedSAMLFlow.current) {
+                    return;
+                }
+                isAuthSessionOpen.current = false;
+                addBreadcrumb('error', {reason: 'open', openForMs: msSince(authSessionOpenedAt.current)}, 'warning');
+                Log.hmmm('SAMLSignInPage - Could not open the auth session', getAuthSessionLogParams());
+                handleExitSAMLFlow('error', translate('common.error.login'));
             });
-    }, [credentials?.login, SAMLUrl, translate]);
+    }, [credentials?.login, completeSAMLSignIn, handleExitSAMLFlow, isFinalizingSignIn, translate]);
 
     return (
         <ScreenWrapper
@@ -311,7 +295,7 @@ function SAMLSignInPage() {
             includeSafeAreaPaddingBottom={false}
             testID="SAMLSignInPage"
         >
-            {showNavigation && (
+            {!isFinalizingSignIn && (
                 <HeaderWithBackButton
                     title=""
                     onBackButtonPress={() => handleExitSAMLFlow('back')}

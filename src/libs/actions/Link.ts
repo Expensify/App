@@ -16,7 +16,7 @@ import {setPendingNativeShare, shouldParkNativeShare} from '@libs/Navigation/hel
 import shouldOpenOnAdminRoom from '@libs/Navigation/helpers/shouldOpenOnAdminRoom';
 import swapBackgroundTabForRHPTarget from '@libs/Navigation/helpers/swapBackgroundTabForRHPTarget';
 import willRouteNavigateToRHP from '@libs/Navigation/helpers/willRouteNavigateToRHP';
-import isNativeOAuthCallbackURL from '@libs/Navigation/linkingConfig/isNativeOAuthCallbackURL';
+import isNativeAuthCallbackURL from '@libs/Navigation/linkingConfig/isNativeAuthCallbackURL';
 import Navigation from '@libs/Navigation/Navigation';
 import navigationRef from '@libs/Navigation/navigationRef';
 import REPORT_LINK_ROUTE_PARAMS from '@libs/Navigation/reportLinkRouteParams';
@@ -514,9 +514,9 @@ function openReportFromDeepLink(
         return;
     }
 
-    // The native OAuth callback is consumed by the auth session that opened it. linkingConfig.filter already drops
-    // it for signed-in users, but this post-sign-in navigate runs outside react-navigation's linking.
-    if (isNativeOAuthCallbackURL(url)) {
+    // Native auth callbacks are consumed by the session that opened them. linkingConfig.filter already drops
+    // them for signed-in users, but this post-sign-in navigate runs outside react-navigation's linking.
+    if (isNativeAuthCallbackURL(url)) {
         return;
     }
 

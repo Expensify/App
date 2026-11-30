@@ -209,6 +209,7 @@
                 <data android:scheme="https" android:host="new.expensify.com" android:pathPrefix="/money2020"/>
                 <data android:scheme="https" android:host="new.expensify.com" android:pathPrefix="/track-expense"/>
                 <data android:scheme="https" android:host="new.expensify.com" android:pathPrefix="/submit-expense"/>
+                <data android:scheme="https" android:host="new.expensify.com" android:path="/saml/native-callback"/>
 
                 <!-- Staging URLs -->
                 <data android:scheme="https" android:host="staging.new.expensify.com" android:pathPrefix="/r"/>
@@ -233,6 +234,7 @@
                 <data android:scheme="https" android:host="staging.new.expensify.com" android:pathPrefix="/money2020"/>
                 <data android:scheme="https" android:host="staging.new.expensify.com" android:pathPrefix="/track-expense"/>
                 <data android:scheme="https" android:host="staging.new.expensify.com" android:pathPrefix="/submit-expense"/>
+                <data android:scheme="https" android:host="staging.new.expensify.com" android:path="/saml/native-callback"/>
             </intent-filter>
         </activity-alias>
 
