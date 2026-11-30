@@ -1,4 +1,4 @@
-import AmountForm from '@components/AmountForm';
+import AmountFormInline from '@components/AmountFormAdapters/AmountFormInline';
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import FullScreenLoadingIndicator from '@components/FullscreenLoadingIndicator';
@@ -117,14 +117,12 @@ function DynamicCategoryFlagAmountsOverPage({
                             <Text style={styles.pb5}>{translate('workspace.rules.categoryRules.flagAmountsOverDescription', decodedCategoryName)}</Text>
                             <InputWrapper
                                 label={translate('iou.amount')}
-                                InputComponent={AmountForm}
+                                InputComponent={AmountFormInline}
                                 inputID={INPUT_IDS.MAX_EXPENSE_AMOUNT}
                                 currency={currency}
                                 defaultValue={defaultValue}
-                                isCurrencyPressable={false}
                                 disabled={hasCurrencyMismatch}
                                 ref={inputCallbackRef}
-                                displayAsTextInput
                             />
                             <Text style={[styles.mutedTextLabel, styles.mt2]}>
                                 {expenseLimitType === CONST.POLICY.EXPENSE_LIMIT_TYPES.DAILY
