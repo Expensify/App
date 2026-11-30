@@ -389,7 +389,6 @@
 "../../src/components/Tables/WorkspaceCompanyCardsTable/index.tsx"	"rulesdir/no-onyx-loading-status"	3
 "../../src/components/Tables/WorkspaceListTable/LeaveWorkspaceFlow.tsx"	"rulesdir/no-onyx-loading-status"	1
 "../../src/components/Tables/WorkspaceListTable/TransferOwnershipFlow.tsx"	"@typescript-eslint/no-unnecessary-type-assertion"	1
-"../../src/components/Tables/WorkspaceListTable/TransferOwnershipFlow.tsx"	"rulesdir/no-onyx-loading-status"	1
 "../../src/components/TabSelector/getBackground.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/components/TagPicker/index.tsx"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../src/components/TagPicker/index.tsx"	"@typescript-eslint/no-unsafe-type-assertion"	1
