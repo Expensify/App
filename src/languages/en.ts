@@ -2131,6 +2131,7 @@ const translations = {
             downloadReceipt: 'Download receipt',
             debitedAmount: 'Debited amount',
             employeeReceived: 'Employee received',
+            paymentServicesProvidedByWise: 'Payment services provided by Wise',
             paymentDisclosure: ({buttonText}: {buttonText: string}) =>
                 `<muted-text-micro>Recipient may receive less due to fees charged by the recipient’s bank and foreign taxes. By clicking ${buttonText}, I accept Wise’s <a href="${CONST.WISE.TERMS_URL}">Terms of Use</a> and <a href="${CONST.WISE.PRIVACY_URL}">Privacy Policy</a>.</muted-text-micro>`,
             payAll: 'Pay all',
