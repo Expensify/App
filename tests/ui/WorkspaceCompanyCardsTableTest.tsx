@@ -25,8 +25,6 @@ const DOMAIN_OR_WORKSPACE_ACCOUNT_ID = 11111111;
 const FEED_NAME = `${CONST.COMPANY_CARD.FEED_BANK_NAME.CHASE}#${DOMAIN_OR_WORKSPACE_ACCOUNT_ID}` as CompanyCardFeedWithDomainID;
 const BANK_NAME = CONST.COMPANY_CARD.FEED_BANK_NAME.CHASE as CompanyCardFeedWithNumber;
 
-const LOADED_METADATA = {status: 'loaded'} as const;
-
 type NoResultsProps = {title?: string; buttons?: Array<{buttonText?: string; buttonAction?: () => void}>};
 const mockNoResultsState = jest.fn<void, [NoResultsProps]>();
 
@@ -136,15 +134,9 @@ function buildCompanyCards({
         companyCardEntries: [],
         workspaceCardFeedsStatus,
         selectedFeed,
-        isInitiallyLoadingFeeds: false,
         isNoFeed,
         isFeedPending: false,
         isFeedAdded: !isNoFeed,
-        onyxMetadata: {
-            cardListMetadata: LOADED_METADATA,
-            allCardFeedsMetadata: LOADED_METADATA,
-            lastSelectedFeedMetadata: LOADED_METADATA,
-        },
     };
 }
 

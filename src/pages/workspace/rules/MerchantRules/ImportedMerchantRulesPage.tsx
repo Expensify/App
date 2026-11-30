@@ -333,7 +333,7 @@ function ImportedMerchantRulesPage({route}: ImportedMerchantRulesPageProps) {
     const {isBetaEnabled} = usePermissions();
     const isVendorFeatureAvailable = hasVendorFeature(policy, isBetaEnabled(CONST.BETAS.VENDOR_MATCHING));
 
-    const {isFetchNeeded: isVendorConnectionsFetchNeeded, isLoadingFetchedFlag: isVendorConnectionsFetchedFlagLoading} = usePolicyConnectionsPrefetch(policy, true);
+    const {isFetchNeeded: isVendorConnectionsFetchNeeded} = usePolicyConnectionsPrefetch(policy, true);
 
     // Fetch categories if they're not loaded (e.g. after a cache clear) so imported category cells are
     // validated against the policy's real category list instead of an empty one
@@ -365,7 +365,7 @@ function ImportedMerchantRulesPage({route}: ImportedMerchantRulesPageProps) {
     );
 
     const isVendorPolicyListLoading = isVendorFeatureAvailable && !isOffline && policyVendors === undefined;
-    const isVendorListLoading = isVendorConnectionsFetchNeeded || isVendorConnectionsFetchedFlagLoading || isVendorPolicyListLoading;
+    const isVendorListLoading = isVendorConnectionsFetchNeeded || isVendorPolicyListLoading;
 
     const {setIsClosing} = useCloseImportPage();
     const showImportSpreadsheetConfirmModal = useImportSpreadsheetConfirmModal();

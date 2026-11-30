@@ -14,7 +14,6 @@ import {getLeaveWorkspaceConfirmationPrompt} from '@libs/WorkspacesSettingsUtils
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {displayNameSelector} from '@src/selectors/PersonalDetails';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import {useEffect, useRef} from 'react';
 
@@ -35,17 +34,15 @@ function LeaveWorkspaceFlow({policyID, onDismiss}: LeaveWorkspaceFlowProps) {
     const {translate} = useLocalize();
     const {showConfirmModal} = useConfirmModal();
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
-    const [policy, policyResult] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
+    const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
     const ownerAccountID = policy?.ownerAccountID ?? CONST.DEFAULT_NUMBER_ID;
     const [policyOwnerDisplayName = ''] = usePersonalDetail(ownerAccountID, displayNameSelector);
     const isApproverOfOutstandingReports = useIsApproverOfOutstandingPolicyReports(policyID);
 
-    const isLoadingData = isLoadingOnyxValue(policyResult);
-
-    // Closes the row popover (if still open) and shows the confirmation modal once the policy entry has loaded.
+    // Closes the row popover (if still open) and shows the confirmation modal once, when the flow mounts.
     const hasStartedRef = useRef(false);
     useEffect(() => {
-        if (hasStartedRef.current || isLoadingData) {
+        if (hasStartedRef.current) {
             return;
         }
         hasStartedRef.current = true;

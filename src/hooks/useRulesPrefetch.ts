@@ -1,7 +1,6 @@
 import {getRules, resetRulesFetchState} from '@libs/actions/Policy/Rules';
 
 import ONYXKEYS from '@src/ONYXKEYS';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import {useEffect, useState} from 'react';
 
@@ -41,11 +40,10 @@ function useRulesPrefetch(enabled = true): {areRulesLoading: boolean; haveRulesL
             resetRulesFetchState();
         },
     });
-    const [hasBeenFetched, hasBeenFetchedResult] = useOnyx(ONYXKEYS.RAM_ONLY_HAS_RULES_DATA_BEEN_FETCHED);
+    const [hasBeenFetched] = useOnyx(ONYXKEYS.RAM_ONLY_HAS_RULES_DATA_BEEN_FETCHED);
     const [isLoadingRules] = useOnyx(ONYXKEYS.RAM_ONLY_IS_LOADING_RULES);
     const [hasFetchFailed] = useOnyx(ONYXKEYS.RAM_ONLY_HAS_RULES_FETCH_FAILED);
-    const isFlagLoading = isLoadingOnyxValue(hasBeenFetchedResult);
-    const isFetchNeeded = enabled && !isFlagLoading && !isOffline && !hasBeenFetched && !isLoadingRules && !hasAsked;
+    const isFetchNeeded = enabled && !isOffline && !hasBeenFetched && !isLoadingRules && !hasAsked;
     // A fetch this mount sent is still on its way until one of the flags says otherwise. The request writes the
     // in-flight flag a tick after it is sent, and the collection must not read as settled in between.
     const isAwaitingResponse = hasAsked && !hasBeenFetched && !hasFetchFailed;
@@ -59,11 +57,11 @@ function useRulesPrefetch(enabled = true): {areRulesLoading: boolean; haveRulesL
         getRules();
     }, [isFetchNeeded]);
 
-    // `isFetchNeeded` and `isFlagLoading` cover the renders before the effect has run, which are the ones a
+    // `isFetchNeeded` covers the renders before the effect has run, which are the ones a
     // guard reading the collection would otherwise resolve against nothing. Offline there is nothing to wait for.
     // A failed fetch settles the wait rather than holding every reader of the collection for the rest of the
     // session, which is what telling it apart from a fetch still to send buys.
-    return {areRulesLoading: enabled && !isOffline && (isFlagLoading || isFetchNeeded || isAwaitingResponse || !!isLoadingRules), haveRulesLoaded: !!hasBeenFetched};
+    return {areRulesLoading: enabled && !isOffline && (isFetchNeeded || isAwaitingResponse || !!isLoadingRules), haveRulesLoaded: !!hasBeenFetched};
 }
 
 export default useRulesPrefetch;
