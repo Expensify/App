@@ -29,6 +29,8 @@ import {getEmptyObject, isEmptyObject} from '@src/types/utils/EmptyObject';
 import React, {useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
 
+import ActivatePhysicalCardSuccess from './ActivatePhysicalCardSuccess/ActivatePhysicalCardSuccess';
+
 type ActivatePhysicalCardPageBaseProps = {
     cardID?: string;
     navigateBackTo?: Route;
@@ -49,9 +51,13 @@ function ActivatePhysicalCardPageBase({cardID = '', navigateBackTo, cardDetailsP
     const [formError, setFormError] = useState('');
     const [lastFourDigits, setLastFourDigits] = useState('');
     const [canShowError, setCanShowError] = useState<boolean>(false);
+    const [submittedCardID, setSubmittedCardID] = useState<number>();
 
     const inactiveCard = cardList?.[cardID];
     const cardError = getLatestErrorMessage(inactiveCard ?? {});
+    const hasSubmittedActivation = submittedCardID !== undefined && submittedCardID === inactiveCard?.cardID;
+    const isActivationPending = !!inactiveCard?.pendingFields?.isActivationSuccessful;
+    const isActivated = hasSubmittedActivation && inactiveCard?.isActivationSuccessful && !isActivationPending && !cardError && inactiveCard?.state === CONST.EXPENSIFY_CARD.STATE.OPEN;
 
     const activateCardCodeInputRef = useRef<ValidateCodeInputHandle>(null);
 
@@ -59,14 +65,14 @@ function ActivatePhysicalCardPageBase({cardID = '', navigateBackTo, cardDetailsP
      * If state of the card is CONST.EXPENSIFY_CARD.STATE.OPEN, return to the card details screen.
      */
     useEffect(() => {
-        if (inactiveCard?.state !== CONST.EXPENSIFY_CARD.STATE.OPEN || inactiveCard?.isLoading) {
+        if (hasSubmittedActivation || inactiveCard?.state !== CONST.EXPENSIFY_CARD.STATE.OPEN || inactiveCard?.isLoading) {
             return;
         }
 
         // Collapse the activate flow back onto the existing card route instead of pushing a new one, so the user is not left
         // with a duplicate card details screen and a stale route to back through.
         Navigation.goBack(cardDetailsPath ?? createDynamicRoute(DYNAMIC_ROUTES.WALLET_DOMAIN_CARD.getRoute(cardID), ROUTES.SETTINGS_WALLET), {compareParams: false});
-    }, [cardID, cardList, inactiveCard?.isLoading, inactiveCard?.state, cardDetailsPath]);
+    }, [cardID, cardList, inactiveCard?.isLoading, inactiveCard?.state, cardDetailsPath, hasSubmittedActivation]);
 
     useEffect(() => {
         if (!inactiveCard?.cardID) {
@@ -89,6 +95,9 @@ function ActivatePhysicalCardPageBase({cardID = '', navigateBackTo, cardDetailsP
     };
 
     const submitAndNavigateToNextPage = () => {
+        if (inactiveCard?.isLoading || isActivationPending || inactiveCard?.state !== CONST.EXPENSIFY_CARD.STATE.NOT_ACTIVATED) {
+            return;
+        }
         setCanShowError(true);
         activateCardCodeInputRef.current?.blur();
 
@@ -100,11 +109,16 @@ function ActivatePhysicalCardPageBase({cardID = '', navigateBackTo, cardDetailsP
             return;
         }
 
-        activatePhysicalExpensifyCard(lastFourDigits, inactiveCard?.cardID);
+        setSubmittedCardID(inactiveCard.cardID);
+        activatePhysicalExpensifyCard(lastFourDigits, inactiveCard.cardID);
     };
 
     if (isEmptyObject(inactiveCard)) {
         return <NotFoundPage />;
+    }
+
+    if (isActivated) {
+        return <ActivatePhysicalCardSuccess />;
     }
 
     return (

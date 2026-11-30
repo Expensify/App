@@ -113,6 +113,9 @@ type Card = OnyxValueWithOfflineFeedback<{
     /** Is card data loading */
     isLoading?: boolean;
 
+    /** Set only by a successful physical card activation response, reset before each attempt. */
+    isActivationSuccessful?: boolean;
+
     /** Cardholder account ID */
     accountID?: number;
 

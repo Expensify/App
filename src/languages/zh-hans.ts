@@ -3612,6 +3612,10 @@ ${amount}，商户：${merchant} - 日期：${date}`,
         buttonText: '明白了，谢谢！',
     },
     activateCardPage: {
+        success: {
+            title: '您的卡已激活！',
+            description: '您现在即可使用 Expensify 卡进行店内和在线购物。',
+        },
         activateCard: '激活卡片',
         pleaseEnterLastFour: '请输入您银行卡的后四位数字。',
         activatePhysicalCard: '激活实体卡',

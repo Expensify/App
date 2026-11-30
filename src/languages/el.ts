@@ -3818,6 +3818,10 @@ ${amount} για ${merchant} - ${date}`,
         buttonText: 'Το κατάλαβα, ευχαριστώ!',
     },
     activateCardPage: {
+        success: {
+            title: 'Η κάρτα σας ενεργοποιήθηκε!',
+            description: 'Μπορείτε να αρχίσετε αμέσως να χρησιμοποιείτε την Κάρτα Expensify σας για αγορές σε καταστήματα και online.',
+        },
         activateCard: 'Ενεργοποίηση κάρτας',
         pleaseEnterLastFour: 'Παρακαλούμε εισαγάγετε τα τελευταία τέσσερα ψηφία της κάρτας σας.',
         activatePhysicalCard: 'Ενεργοποίηση φυσικής κάρτας',

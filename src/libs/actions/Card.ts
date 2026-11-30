@@ -231,7 +231,24 @@ function activatePhysicalExpensifyCard(cardLastFourDigits: string, cardID: numbe
         cardID,
     };
 
-    API.write(WRITE_COMMANDS.ACTIVATE_PHYSICAL_EXPENSIFY_CARD, parameters, buildCardLoadingOnyxData(cardID));
+    const onyxData = buildCardLoadingOnyxData(cardID);
+    const mergeActivationResult = (isActivationSuccessful: boolean, isPending: boolean): OnyxUpdate<typeof ONYXKEYS.CARD_LIST> => ({
+        onyxMethod: Onyx.METHOD.MERGE,
+        key: ONYXKEYS.CARD_LIST,
+        value: {
+            [cardID]: {
+                isActivationSuccessful,
+                pendingFields: {isActivationSuccessful: isPending ? CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE : null},
+            },
+        },
+    });
+
+    // Card state can also change through another session; only this request's success may show the confirmation.
+    API.write(WRITE_COMMANDS.ACTIVATE_PHYSICAL_EXPENSIFY_CARD, parameters, {
+        optimisticData: [...onyxData.optimisticData, mergeActivationResult(false, true)],
+        successData: [...onyxData.successData, mergeActivationResult(true, false)],
+        failureData: [...onyxData.failureData, mergeActivationResult(false, false)],
+    });
 }
 
 /**

@@ -3774,6 +3774,10 @@ ${amount} pour ${merchant} - ${date}`,
         buttonText: 'Compris, merci !',
     },
     activateCardPage: {
+        success: {
+            title: 'Votre carte est activée !',
+            description: 'Vous pouvez commencer à utiliser votre Carte Expensify dès maintenant pour vos achats en magasin et en ligne.',
+        },
         activateCard: 'Activer la carte',
         pleaseEnterLastFour: 'Veuillez saisir les quatre derniers chiffres de votre carte.',
         activatePhysicalCard: 'Activer la carte physique',
