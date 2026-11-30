@@ -11,7 +11,7 @@ import type {QuadPoint} from './types';
 const CROP_MARGIN_SHARE = 0.01;
 
 // Below this share of the image the detection is more likely a label or a card than the receipt.
-const MIN_RECEIPT_AREA_SHARE = 0.1;
+const MIN_RECEIPT_AREA_SHARE = 0.03;
 
 // Above this share of the image the crop trims only a sliver, not worth a re-encode, and usually means the detector found
 // the edge of the frame rather than the paper.
@@ -169,5 +169,5 @@ function getReceiptCropQuad(detection: ReceiptDetection, image: ImageSize, minCo
 }
 
 export default getReceiptCropQuad;
-export {CROP_MARGIN_SHARE};
+export {CROP_MARGIN_SHARE, MIN_RECEIPT_AREA_SHARE, getSignedDoubledArea};
 export type {ReceiptDetection};

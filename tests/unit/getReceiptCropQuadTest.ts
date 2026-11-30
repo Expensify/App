@@ -1,4 +1,4 @@
-import getReceiptCropQuad, {CROP_MARGIN_SHARE} from '@pages/iou/request/step/IOURequestStepScan/documentDetection/getReceiptCropQuad';
+import getReceiptCropQuad, {CROP_MARGIN_SHARE, MIN_RECEIPT_AREA_SHARE} from '@pages/iou/request/step/IOURequestStepScan/documentDetection/getReceiptCropQuad';
 import type {ReceiptDetection} from '@pages/iou/request/step/IOURequestStepScan/documentDetection/getReceiptCropQuad';
 import type DocumentQuad from '@pages/iou/request/step/IOURequestStepScan/documentDetection/types';
 import type {QuadPoint} from '@pages/iou/request/step/IOURequestStepScan/documentDetection/types';
@@ -198,7 +198,23 @@ describe('getReceiptCropQuad', () => {
 
         // Then the full frame is kept, because a crop to the wrong thing would lose the receipt for good
         expect(quad).toBeUndefined();
-        expect(getQuadArea(corners)).toBeLessThan(0.1);
+        expect(getQuadArea(corners)).toBeLessThan(MIN_RECEIPT_AREA_SHARE);
+    });
+
+    it("crops a receipt photographed from arm's length", () => {
+        // Given a receipt a quarter of the frame wide and a third of it tall, as when the phone is held back from a table
+        const corners: DocumentQuad = [
+            {x: 0.375, y: 0.33},
+            {x: 0.625, y: 0.33},
+            {x: 0.625, y: 0.66},
+            {x: 0.375, y: 0.66},
+        ];
+
+        // When the crop is worked out
+        const quad = getReceiptCropQuad(detect(corners), SQUARE_IMAGE, MIN_CONFIDENCE);
+
+        // Then it is cropped, because the live outline already showed on it and the user expects the crop
+        expect(quad).toBeDefined();
     });
 
     it('skips the crop when the corners cross over each other', () => {

@@ -47,6 +47,8 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {FileObject} from '@src/types/utils/Attachment';
 
+import type {LayoutChangeEvent} from 'react-native';
+
 import {useFocusEffect, useNavigation} from '@react-navigation/native';
 import React, {useEffect, useRef, useState} from 'react';
 import {Alert, View} from 'react-native';
@@ -172,6 +174,11 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
     // VisionCamera restarts the session, blanking the preview, whenever an output or the photo size changes.
     const {photoOutput, cameraAspectRatio, updatePhotoResolution} = useReceiptPhotoOutput(cameraPlatformConfig.scanQualityPrioritization, isInLandscapeMode, canUseReceiptEnhancement);
 
+    const previewSize = useSharedValue({width: 0, height: 0});
+    const updatePreviewSize = (event: LayoutChangeEvent) => {
+        previewSize.set({width: event.nativeEvent.layout.width, height: event.nativeEvent.layout.height});
+    };
+
     // Blink animation for shutter feedback
     const blinkOpacity = useSharedValue(0);
     const blinkStyle = useAnimatedStyle(() => ({
@@ -282,6 +289,12 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
 
         const shouldUpgradeToPhoto = canUpgradeReceiptQuality && !isMultiScanEnabled && !isPhotoCapture;
         let isCaptureCropped = false;
+        // The full-resolution crop uses a lower bar once the snapshot was cropped, so it waits for the snapshot's result. A
+        // failed capture resolves false, so it never waits forever.
+        let resolveSnapshotCropped: (isCropped: boolean) => void = () => {};
+        const snapshotCropped = new Promise<boolean>((resolve) => {
+            resolveSnapshotCropped = resolve;
+        });
         let capturedAspectRatio = 1;
 
         // The snapshot goes first so its request reaches the native queue ahead of the still.
@@ -307,6 +320,7 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
                     startReceiptPrepareSpan(CONST.TELEMETRY.SPAN_PLATFORM.NATIVE);
                 }
                 isCaptureCropped = !!photo.isTransformed;
+                resolveSnapshotCropped(isCaptureCropped);
                 capturedAspectRatio = photo.width / photo.height;
                 return ReceiptStorage.adopt(photo.path);
             })
@@ -354,6 +368,7 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
                 onCapture(cameraFile, source);
             })
             .catch((error: unknown) => {
+                resolveSnapshotCropped(false);
                 isCapturingPhoto.current = false;
                 setIsProcessingReceipt(false);
                 setIsReceiptCaptureShown(false);
@@ -373,7 +388,7 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
             });
 
         if (shouldUpgradeToPhoto) {
-            startPhotoCapture(photoOutput, shouldDetectDocument ? enhanceUpgradePhoto : undefined);
+            startPhotoCapture(photoOutput, shouldDetectDocument ? (image) => snapshotCropped.then((isSnapshotCropped) => enhanceUpgradePhoto(image, isSnapshotCropped)) : undefined);
         }
     };
 
@@ -410,6 +425,7 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
                             <CaptureZoomView
                                 isZoomed={shouldDetectDocument && (isProcessingReceipt || didCapturePhoto)}
                                 edge={detection?.edge}
+                                previewSize={previewSize}
                             >
                                 <CameraViewport
                                     camera={camera}
@@ -426,6 +442,7 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
                                     onConfigured={finishCameraSetup}
                                     onStarted={relightTorchAfterRestart}
                                     onSessionConfigSelected={handleSessionConfigSelected}
+                                    onLayout={updatePreviewSize}
                                     // With receipt enhancement, the controls bar shows flash next to the shutter, so the viewport doesn't show it too.
                                     shouldShowFlashButton={canUseMultiScan && !canUseReceiptEnhancement}
                                     cameraPermissionStatus={cameraPermissionStatus}

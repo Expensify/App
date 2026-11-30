@@ -34,9 +34,14 @@ function enhanceCapture(image: Image): Promise<TransformedImage> {
     });
 }
 
-function enhanceUpgradePhoto(image: Image): Promise<TransformedImage> {
-    return enhanceReceipt(image, documentReader.minConfidence, UPGRADE_ENHANCE_TIMEOUT_MS).then(toTransformedImage);
+// Once the snapshot was cropped, a small confidence dip on the full-resolution photo must not leave the receipt with the
+// low-resolution snapshot crop.
+const CROPPED_SNAPSHOT_CONFIDENCE_SHARE = 0.8;
+
+function enhanceUpgradePhoto(image: Image, isSnapshotCropped: boolean): Promise<TransformedImage> {
+    const minConfidence = isSnapshotCropped ? documentReader.minConfidence * CROPPED_SNAPSHOT_CONFIDENCE_SHARE : documentReader.minConfidence;
+    return enhanceReceipt(image, minConfidence, UPGRADE_ENHANCE_TIMEOUT_MS).then(toTransformedImage);
 }
 
 export default enhanceCapture;
-export {enhanceUpgradePhoto};
+export {CROPPED_SNAPSHOT_CONFIDENCE_SHARE, enhanceUpgradePhoto};

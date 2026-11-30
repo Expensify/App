@@ -8,7 +8,10 @@ import type {SharedValue} from 'react-native-reanimated';
 import React, {useEffect} from 'react';
 import Animated, {Easing, useAnimatedStyle, useSharedValue, withTiming} from 'react-native-reanimated';
 
+import type {ViewSize, ZoomBox} from './getCaptureZoomBox';
 import type {DocumentEdge} from './types';
+
+import getCaptureZoomBox from './getCaptureZoomBox';
 
 const ZOOM_DURATION_MS = 250;
 
@@ -16,42 +19,20 @@ const ZOOM_FILL_SHARE = 0.9;
 
 const MAX_ZOOM = 2.5;
 
-type ZoomBox = {
-    centerX: number;
-    centerY: number;
-    width: number;
-    height: number;
-};
-
 type CaptureZoomViewProps = {
     /** Zooms to where the outline was when this turned true, and back out when it turns false */
     isZoomed: boolean;
 
-    /** The live outline, in the camera view's points. Without one there is nothing to zoom to */
+    /** The live outline, in the camera preview's points. Without one there is nothing to zoom to */
     edge: SharedValue<DocumentEdge | null> | undefined;
+
+    /** The camera preview's size. The preview can be larger than this view, which clips it */
+    previewSize: SharedValue<ViewSize>;
 
     children: ReactNode;
 };
 
-function getZoomBox(edge: DocumentEdge | null | undefined): ZoomBox | null {
-    if (!edge?.length) {
-        return null;
-    }
-    const xs = edge.map((point) => point.x);
-    const ys = edge.map((point) => point.y);
-    const left = Math.min(...xs);
-    const right = Math.max(...xs);
-    const top = Math.min(...ys);
-    const bottom = Math.max(...ys);
-    return {
-        centerX: (left + right) / 2,
-        centerY: (top + bottom) / 2,
-        width: right - left,
-        height: bottom - top,
-    };
-}
-
-function CaptureZoomView({isZoomed, edge, children}: CaptureZoomViewProps) {
+function CaptureZoomView({isZoomed, edge, previewSize, children}: CaptureZoomViewProps) {
     const styles = useThemeStyles();
     const progress = useSharedValue(0);
     const box = useSharedValue<ZoomBox | null>(null);
@@ -62,14 +43,14 @@ function CaptureZoomView({isZoomed, edge, children}: CaptureZoomViewProps) {
             progress.set(0);
             return;
         }
-        box.set(getZoomBox(edge?.get()));
+        box.set(getCaptureZoomBox(edge?.get(), previewSize.get(), size.get()));
         progress.set(
             withTiming(1, {
                 duration: ZOOM_DURATION_MS,
                 easing: Easing.out(Easing.cubic),
             }),
         );
-    }, [isZoomed, edge, box, progress]);
+    }, [isZoomed, edge, previewSize, size, box, progress]);
 
     const zoomStyle = useAnimatedStyle(() => {
         const target = box.get();
