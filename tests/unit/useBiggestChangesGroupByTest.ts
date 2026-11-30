@@ -1,4 +1,4 @@
-import {renderHook} from '@testing-library/react-native';
+import {act, renderHook} from '@testing-library/react-native';
 
 import useBiggestChangesGroupBy from '@pages/Insights/details/useBiggestChangesGroupBy';
 
@@ -29,7 +29,7 @@ describe('useBiggestChangesGroupBy', () => {
     beforeAll(() => Onyx.init({keys: ONYXKEYS}));
 
     afterEach(async () => {
-        await Onyx.clear();
+        await act(() => Onyx.clear());
         await waitForBatchedUpdatesWithAct();
     });
 
