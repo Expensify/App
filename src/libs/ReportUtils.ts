@@ -1820,6 +1820,13 @@ function isGroupPolicyExpenseReport(report: OnyxEntry<Report>, policyType: strin
 }
 
 /**
+ * Checks if a report is an expense report or a bill on a group policy. Their report history pages show the same steps.
+ */
+function isGroupPolicyExpenseOrBillReport(report: OnyxEntry<Report>, policyType: string | undefined): boolean {
+    return isExpenseOrBillReport(report) && isGroupPolicyByType(policyType);
+}
+
+/**
  * Checks if the supplied report is an invoice report in Open state and status.
  */
 function isOpenInvoiceReport(report: OnyxEntry<Report>): boolean {
@@ -16468,6 +16475,7 @@ export {
     isSupportTicket,
     isOptimisticPersonalDetail,
     isGroupPolicyExpenseReport,
+    isGroupPolicyExpenseOrBillReport,
     isPayer,
     isPolicyAdmin,
     isPolicyExpenseChat,

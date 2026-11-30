@@ -25,15 +25,12 @@ import RenderHTML from './RenderHTML';
 type MoneyReportHeaderStatusBarProps = {
     nextStep: ReportNextStep | undefined;
     reportType: Report['type'];
-
-    /** Shows a chevron after the message, for a next step that opens the report history */
-    shouldShowCaret?: boolean;
 };
 
 type IconName = ValueOf<typeof CONST.NEXT_STEP.ICONS>;
 type IconMap = Record<IconName, IconAsset>;
 
-function MoneyReportHeaderStatusBar({nextStep, reportType, shouldShowCaret = true}: MoneyReportHeaderStatusBarProps) {
+function MoneyReportHeaderStatusBar({nextStep, reportType}: MoneyReportHeaderStatusBarProps) {
     const styles = useThemeStyles();
     const theme = useTheme();
     const {translate, formatPhoneNumber, dateFnsLocale} = useLocalize();
@@ -49,11 +46,6 @@ function MoneyReportHeaderStatusBar({nextStep, reportType, shouldShowCaret = tru
     const currentUserAccountID = currentUserPersonalDetails.accountID;
 
     const messageContent = !nextStep ? '' : buildNextStepMessage(nextStep, translate, dateFnsLocale, currentUserAccountID, formatPhoneNumber, reportType);
-    const message = (
-        <View style={[styles.dFlex, styles.flexRow, styles.flexShrink1, styles.breakWord]}>
-            <RenderHTML html={messageContent} />
-        </View>
-    );
 
     return (
         <View style={[styles.dFlex, styles.flexRow, styles.alignItemsCenter, styles.overflowHidden, styles.w100]}>
@@ -65,7 +57,11 @@ function MoneyReportHeaderStatusBar({nextStep, reportType, shouldShowCaret = tru
                     fill={nextStep?.iconFill ?? theme.icon}
                 />
             </View>
-            {shouldShowCaret ? <CaretWrapper style={styles.flexShrink1}>{message}</CaretWrapper> : message}
+            <CaretWrapper style={styles.flexShrink1}>
+                <View style={[styles.dFlex, styles.flexRow, styles.flexShrink1, styles.breakWord]}>
+                    <RenderHTML html={messageContent} />
+                </View>
+            </CaretWrapper>
         </View>
     );
 }

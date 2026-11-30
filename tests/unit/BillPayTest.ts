@@ -15,6 +15,7 @@ import {
     canEditReportTitle,
     getMoneyRequestSpendBreakdown,
     isExpenseOrBillReport,
+    isGroupPolicyExpenseOrBillReport,
     isExpenseReport,
     isMoneyRequestReport,
     isReportOutstanding,
@@ -188,6 +189,15 @@ describe('Bill Pay', () => {
         // Then the approver can rename the bill like an expense report
         expect(canEditReportTitle(bill, policy, accountID, undefined, email)).toBe(canEditReportTitle(expenseReport, policy, accountID, undefined, email));
         expect(canEditReportTitle(bill, policy, accountID, undefined, email)).toBe(true);
+    });
+
+    it('opens the report history of a bill on a group policy', () => {
+        // Given a bill and an expense report on a group policy, and a bill on a personal policy
+        // When the app checks whether the report history page can show them
+        // Then it shows the bill like the expense report, and only on a group policy
+        expect(isGroupPolicyExpenseOrBillReport(bill, CONST.POLICY.TYPE.CORPORATE)).toBe(true);
+        expect(isGroupPolicyExpenseOrBillReport(expenseReport, CONST.POLICY.TYPE.CORPORATE)).toBe(true);
+        expect(isGroupPolicyExpenseOrBillReport(bill, CONST.POLICY.TYPE.PERSONAL)).toBe(false);
     });
 
     it('lets only the approver approve a submitted bill', () => {
