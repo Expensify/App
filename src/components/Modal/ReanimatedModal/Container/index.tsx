@@ -54,6 +54,9 @@ function Container({
                 onSwipeComplete={onSwipeComplete}
             >
                 <Animated.View
+                    // The wrapper spans the window, while a modal narrower than the window sits in it as a card. A tap beside
+                    // the card passes through to the backdrop under it, so it closes the modal.
+                    pointerEvents="box-none"
                     style={[styles.modalAnimatedContainer, type !== CONST.MODAL.MODAL_TYPE.BOTTOM_DOCKED && styles.flex1]}
                     entering={Entering}
                     exiting={Exiting}

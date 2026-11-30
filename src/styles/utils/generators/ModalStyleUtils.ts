@@ -30,6 +30,9 @@ type WindowDimensions = {
     windowHeight: number;
     isSmallScreenWidth: boolean;
     shouldUseNarrowLayout?: boolean;
+
+    /** Whether a phone is held sideways, from useResponsiveLayout. A phone keeps its full width sheets then, even in a window wider than the mobile breakpoint. */
+    isInLandscapeMode?: boolean;
 };
 
 type GetModalStyles = {
@@ -43,6 +46,9 @@ type GetModalStyles = {
     shouldAddBottomSafeAreaMargin: boolean;
     shouldAddBottomSafeAreaPadding: boolean;
     shouldAddTopSafeAreaPadding: boolean;
+
+    /** Whether the modal reaches the sides of the window and needs padding for their safe area. A card in the middle of the window doesn't. */
+    shouldAddSideSafeAreaPadding: boolean;
 };
 
 type GetModalStylesOptions = {
@@ -82,7 +88,12 @@ const createModalStyleUtils: StyleUtilGenerator<GetModalStylesStyleUtil> = ({the
         isStackedOnRHP = false,
         stackedResizableRHPWidth,
     }): GetModalStyles => {
-        const {windowWidth, isSmallScreenWidth} = windowDimensions;
+        const {windowWidth, isSmallScreenWidth, isInLandscapeMode = false} = windowDimensions;
+
+        // A tablet or an unfolded foldable phone is the only small screen width device whose window is wider than the mobile
+        // breakpoint outside landscape mode. A sheet across its whole window would be too wide to read, so it becomes a card in
+        // the middle of the window that still rises from the bottom edge, as iOS shows sheets on an iPad.
+        const shouldShowBottomDockedModalAsCard = isSmallScreenWidth && !isInLandscapeMode && windowWidth > variables.mobileResponsiveWidthBreakpoint;
 
         let modalStyle: GetModalStyles['modalStyle'] = {
             margin: 0,
@@ -256,6 +267,8 @@ const createModalStyleUtils: StyleUtilGenerator<GetModalStylesStyleUtil> = ({the
                     // This allows better scrolling experience after keyboard shows for modals with input, that are larger than remaining screen height.
                     // More info https://github.com/Expensify/App/pull/62799#issuecomment-2943136220.
                     ...(isMobile() ? toViewStyle({maxHeight: `${windowDimensions.windowHeight}px`, height: 'fit-content'}) : {}),
+                    // The modal's animated wrapper stretches its child across the window, so the card centers itself.
+                    ...(shouldShowBottomDockedModalAsCard ? {maxWidth: variables.wideMobileBottomDockedModalMaxWidth, alignSelf: 'center'} : {}),
                 };
 
                 if (shouldUseModalPaddingStyle) {
@@ -367,6 +380,7 @@ const createModalStyleUtils: StyleUtilGenerator<GetModalStylesStyleUtil> = ({the
             shouldAddBottomSafeAreaMargin,
             shouldAddBottomSafeAreaPadding,
             shouldAddTopSafeAreaPadding,
+            shouldAddSideSafeAreaPadding: !(type === CONST.MODAL.MODAL_TYPE.BOTTOM_DOCKED && shouldShowBottomDockedModalAsCard),
         };
     },
 });

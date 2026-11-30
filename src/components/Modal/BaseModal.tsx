@@ -281,6 +281,7 @@ function BaseModal({
         shouldAddBottomSafeAreaMargin,
         shouldAddTopSafeAreaPadding,
         shouldAddBottomSafeAreaPadding,
+        shouldAddSideSafeAreaPadding,
         hideBackdrop,
     } = StyleUtils.getModalStyles({
         type,
@@ -289,6 +290,7 @@ function BaseModal({
             windowHeight,
             isSmallScreenWidth,
             shouldUseNarrowLayout,
+            isInLandscapeMode,
         },
         popoverAnchorPosition,
         innerContainerStyle,
@@ -315,6 +317,7 @@ function BaseModal({
         shouldAddTopSafeAreaPadding,
         modalContainerStyle,
         insets,
+        shouldAddSideSafeAreaPadding,
     });
     const modalPaddingStyles = shouldUseModalPaddingStyle ? paddings : {paddingLeft: paddings.paddingLeft, paddingRight: paddings.paddingRight};
 

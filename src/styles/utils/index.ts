@@ -734,6 +734,9 @@ type ModalPaddingStylesParams = {
     shouldAddTopSafeAreaPadding: boolean;
     modalContainerStyle: ViewStyle;
     insets: EdgeInsets;
+
+    /** Whether the modal reaches the sides of the window, from getModalStyles. Defaults to true. */
+    shouldAddSideSafeAreaPadding?: boolean;
 };
 
 function getModalPaddingStyles({
@@ -743,6 +746,7 @@ function getModalPaddingStyles({
     shouldAddTopSafeAreaPadding,
     modalContainerStyle,
     insets,
+    shouldAddSideSafeAreaPadding = true,
 }: ModalPaddingStylesParams): ViewStyle {
     const {paddingTop: safeAreaPaddingTop, paddingBottom: safeAreaPaddingBottom, paddingLeft: safeAreaPaddingLeft, paddingRight: safeAreaPaddingRight} = getPlatformSafeAreaPadding(insets);
 
@@ -754,8 +758,8 @@ function getModalPaddingStyles({
         marginBottom: getCombinedSpacing(modalContainerStyle.marginBottom, safeAreaPaddingBottomWithFallback, shouldAddBottomSafeAreaMargin),
         paddingTop: getCombinedSpacing(modalContainerStyle.paddingTop, safeAreaPaddingTop, shouldAddTopSafeAreaPadding),
         paddingBottom: getCombinedSpacing(modalContainerStyle.paddingBottom, safeAreaPaddingBottom, shouldAddBottomSafeAreaPadding),
-        paddingLeft: safeAreaPaddingLeft ?? 0,
-        paddingRight: safeAreaPaddingRight ?? 0,
+        paddingLeft: shouldAddSideSafeAreaPadding ? (safeAreaPaddingLeft ?? 0) : 0,
+        paddingRight: shouldAddSideSafeAreaPadding ? (safeAreaPaddingRight ?? 0) : 0,
     };
 }
 

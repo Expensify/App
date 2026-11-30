@@ -54,7 +54,10 @@ function FeatureTrainingModal({
     children,
 }: FeatureTrainingModalProps) {
     const styles = useThemeStyles();
-    const {onboardingIsMediumOrLargerScreenWidth, isInLandscapeMode} = useResponsiveLayout();
+    const {onboardingIsMediumOrLargerScreenWidth, isInLandscapeMode, shouldUseNarrowLayout} = useResponsiveLayout();
+    // A tablet or an unfolded foldable phone is wide, but its native layout is narrow, and there a centered modal fills the
+    // window. The training shows there as a bottom docked modal instead, which such a window shows as a card that fits it.
+    const shouldUseCenteredModal = onboardingIsMediumOrLargerScreenWidth && !shouldUseNarrowLayout;
     const shouldUseScrollView = shouldUseScrollViewProp || isInLandscapeMode;
     const [isModalVisible, setIsModalVisible] = useState(false);
     const pendingCloseRef = useRef(false);
@@ -98,7 +101,7 @@ function FeatureTrainingModal({
         <Modal
             isVisible={isModalVisible}
             shouldTreatModalAsCovering
-            type={onboardingIsMediumOrLargerScreenWidth ? CONST.MODAL.MODAL_TYPE.CENTERED_UNSWIPEABLE : CONST.MODAL.MODAL_TYPE.BOTTOM_DOCKED}
+            type={shouldUseCenteredModal ? CONST.MODAL.MODAL_TYPE.CENTERED_UNSWIPEABLE : CONST.MODAL.MODAL_TYPE.BOTTOM_DOCKED}
             onClose={closeModal}
             shouldHandleNavigationBack={shouldHandleNavigationBack}
             innerContainerStyle={{
