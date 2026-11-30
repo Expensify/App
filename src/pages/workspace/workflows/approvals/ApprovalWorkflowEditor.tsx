@@ -100,7 +100,7 @@ function ApprovalWorkflowEditor({approvalWorkflow, removeApprovalWorkflow, polic
         return previousMember?.pendingFields?.forwardsTo;
     };
 
-    const shouldShowEveryone = approvalWorkflow.isDefault && !approvalWorkflow.memberWorkflow;
+    const shouldShowEveryone = approvalWorkflow.isDefault && (!approvalWorkflow.memberWorkflow || approvalWorkflow.memberWorkflow.isConfirmed);
     const sortedMembers = shouldShowEveryone ? [] : sortAlphabetically(approvalWorkflow.members, 'displayName', localeCompare);
 
     const members = shouldShowEveryone

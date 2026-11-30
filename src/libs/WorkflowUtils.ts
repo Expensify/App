@@ -225,6 +225,30 @@ function getUnsafeLegacyMemberWorkflowFirstApprovers(policy: OnyxEntry<Policy>, 
     return unsafeApprovers;
 }
 
+/** Compare only persisted chain and membership data, not display metadata or ordering of member pills. */
+function hasMemberApprovalWorkflowChanges(workflow: ApprovalWorkflowOnyx): boolean {
+    const context = workflow.memberWorkflow;
+    if (!context?.isConfirmed) {
+        return false;
+    }
+    const destination = context.destination;
+    if (!destination) {
+        return true;
+    }
+    const memberEmails = new Set(workflow.members.map((member) => member.email));
+    const destinationEmails = new Set(destination.members.map((member) => member.email));
+    return (
+        !!workflow.isDefault !== !!destination.isDefault ||
+        memberEmails.size !== destinationEmails.size ||
+        [...memberEmails].some((email) => !destinationEmails.has(email)) ||
+        workflow.approvers.length !== destination.approvers.length ||
+        workflow.approvers.some((approver, index) => {
+            const original = destination.approvers.at(index);
+            return !approver || !original || approver.email !== original.email || approver.overLimitAmount !== original.overLimitAmount;
+        })
+    );
+}
+
 /** Report totals, in cents. A missing bound means there's no limit on that side. */
 type AmountRange = {
     /** Exclusive */
@@ -2587,6 +2611,7 @@ export {
     hasMultiLevelApprovalWorkflow,
     getFirstApproverLabel,
     getUnsafeLegacyMemberWorkflowFirstApprovers,
+    hasMemberApprovalWorkflowChanges,
     hasRuleBasedDefaultWorkflow,
     includesEveryWorkspaceMember,
     isApprovalWorkflowLockedByIntegration,

@@ -182,7 +182,7 @@ function ApproverSelectionList({
                     initiallyFocusedItemKey={initiallyFocusedApproverKey}
                     shouldShowTextInput={shouldShowTextInput}
                     shouldShowLoadingPlaceholder={shouldShowLoadingPlaceholder}
-                    footerContent={children ?? footerContent}
+                    footerContent={(children === false ? undefined : children) ?? footerContent}
                     shouldFooterBeInsideList={shouldFooterBeInsideList}
                     addBottomSafeAreaPadding
                     shouldUpdateFocusedIndex={shouldUpdateFocusedIndex}

@@ -21,6 +21,7 @@ import {
     getUnsafeLegacyMemberWorkflowFirstApprovers,
     getWorkflowMemberEmails,
     hasRuleBasedDefaultWorkflow,
+    hasMemberApprovalWorkflowChanges,
     includesEveryWorkspaceMember,
     mergeApprovalWorkflowRulesDiffs,
     mergeWorkflowMembersWithAvailableMembers,
@@ -853,9 +854,9 @@ function selectMemberApprovalWorkflowDestination(currentWorkflow: ApprovalWorkfl
 }
 
 /** Save the destination, never treating the hidden source members or approvers as removals. */
-function saveMemberApprovalWorkflow({approvalWorkflow, policy, rules, shouldUseApprovalWorkflowRules}: SaveFastEditApprovalWorkflowParams) {
+function saveMemberApprovalWorkflow({approvalWorkflow, policy, rules, shouldUseApprovalWorkflowRules, currentUserLogin}: SaveFastEditApprovalWorkflowParams) {
     const context = approvalWorkflow.memberWorkflow;
-    if (!policy || context?.policyID !== policy.id || !context.isConfirmed) {
+    if (!policy || context?.policyID !== policy.id || !hasMemberApprovalWorkflowChanges(approvalWorkflow)) {
         return;
     }
     if (
@@ -880,7 +881,7 @@ function saveMemberApprovalWorkflow({approvalWorkflow, policy, rules, shouldUseA
             createApprovalWorkflow(params);
         }
     } else if (shouldUseApprovalWorkflowRules) {
-        updateApprovalWorkflowRules({approvalWorkflow: workflow, initialApprovalWorkflow: context.destination, policy, rules, memberEmail: context.member.email});
+        updateApprovalWorkflowRules({approvalWorkflow: workflow, initialApprovalWorkflow: context.destination, policy, rules, memberEmail: context.member.email, currentUserLogin});
     } else {
         const approversToRemove = context.destination.approvers.filter((approver) => !workflow.approvers.some((updated) => updated.email === approver.email));
         updateApprovalWorkflow(workflow, [], approversToRemove, policy, context.member.email);

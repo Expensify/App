@@ -3,7 +3,6 @@ import ApproverSelectionList from '@components/ApproverSelectionList';
 import Button from '@components/Button';
 import Text from '@components/Text';
 
-import useApprovalWorkflows from '@hooks/useApprovalWorkflows';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
@@ -11,6 +10,7 @@ import useOnyx from '@hooks/useOnyx';
 import {usePersonalDetailsByLogins} from '@hooks/usePersonalDetailByLogin';
 import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
 import usePersonalDetailsByEmail from '@hooks/usePersonalDetailsByEmail';
+import useShouldUseApprovalWorkflowRules from '@hooks/useShouldUseApprovalWorkflowRules';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {
@@ -26,7 +26,14 @@ import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavig
 import type {WorkspaceSplitNavigatorParamList} from '@libs/Navigation/types';
 import {addSMSDomainIfPhoneNumber} from '@libs/PhoneNumber';
 import {getDefaultApprover, getMemberAccountIDsForWorkspace, isExpensifyTeam, shouldFilterExpensifyTeam, shouldHideDynamicExternalWorkflowPeople} from '@libs/PolicyUtils';
-import {getUnsafeLegacyMemberWorkflowFirstApprovers, isApprovalWorkflowLockedByIntegration} from '@libs/WorkflowUtils';
+import {filterRulesForPolicy, getApprovalWorkflowRulesForPolicy} from '@libs/RuleUtils';
+import {
+    convertApprovalWorkflowRulesToWorkflows,
+    convertPolicyEmployeesToApprovalWorkflows,
+    getUnsafeLegacyMemberWorkflowFirstApprovers,
+    hasMemberApprovalWorkflowChanges,
+    isApprovalWorkflowLockedByIntegration,
+} from '@libs/WorkflowUtils';
 
 import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
 import MemberRightIcon from '@pages/workspace/MemberRightIcon';
@@ -39,6 +46,9 @@ import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 import type {Approver} from '@src/types/onyx/ApprovalWorkflow';
 import type ApprovalWorkflow from '@src/types/onyx/ApprovalWorkflow';
+import type Rule from '@src/types/onyx/Rule';
+
+import type {OnyxCollection} from 'react-native-onyx';
 
 import {useNavigationState} from '@react-navigation/native';
 import React, {useState} from 'react';
@@ -51,15 +61,26 @@ type WorkspaceWorkflowsApprovalsApproverPageProps = WithPolicyAndFullscreenLoadi
 function WorkspaceWorkflowsApprovalsApproverPage({policy, isLoadingReportData = true, route}: WorkspaceWorkflowsApprovalsApproverPageProps) {
     const [personalDetails] = useAllPersonalDetails();
     const styles = useThemeStyles();
-    const {translate} = useLocalize();
+    const {translate, localeCompare} = useLocalize();
     const icons = useMemoizedLazyExpensifyIcons(['FallbackAvatar']);
     const [approvalWorkflow] = useOnyx(ONYXKEYS.APPROVAL_WORKFLOW);
     const personalDetailsByEmail = usePersonalDetailsByEmail();
     const employeePersonalDetails = usePersonalDetailsByLogins(Object.keys(policy?.employeeList ?? {}));
-    const {approvalWorkflows, shouldUseApprovalWorkflowRules} = useApprovalWorkflows(policy);
+    const shouldUseApprovalWorkflowRules = useShouldUseApprovalWorkflowRules(policy);
     const {login: currentUserLogin = ''} = useCurrentUserPersonalDetails();
     const approverIndex = Number(route.params.approverIndex) ?? 0;
     const isMemberFirstApprover = !!approvalWorkflow?.memberWorkflow && approverIndex === 0;
+    const [rulesCollection] = useOnyx(ONYXKEYS.COLLECTION.RULE, {
+        selector: (rules: OnyxCollection<Rule>) => (isMemberFirstApprover ? filterRulesForPolicy(rules, policy?.id) : undefined),
+    });
+    const getMemberApprovalWorkflows = () => {
+        if (!isMemberFirstApprover) {
+            return [];
+        }
+        const params = {policy, personalDetails: personalDetails ?? {}, localeCompare, currentUserLogin, rules: getApprovalWorkflowRulesForPolicy(rulesCollection, policy?.id)};
+        return (shouldUseApprovalWorkflowRules ? convertApprovalWorkflowRulesToWorkflows(params) : convertPolicyEmployeesToApprovalWorkflows(params)).approvalWorkflows;
+    };
+    const approvalWorkflows = getMemberApprovalWorkflows();
     const [selectedEmail, setSelectedEmail] = useState<string>();
     const [choosingApprover, setChoosingApprover] = useState<Approver>();
     const rhpRoutes = useNavigationState((state) => state.routes);
@@ -75,6 +96,7 @@ function WorkspaceWorkflowsApprovalsApproverPage({policy, isLoadingReportData = 
     const currentApprover = approvalWorkflow?.approvers[approverIndex];
     const visibleSelectedApprover = removingApprover ?? currentApprover;
     const visibleSelectedApproverEmail = isMemberFirstApprover ? (selectedEmail ?? visibleSelectedApprover?.email) : visibleSelectedApprover?.email;
+    const matchingWorkflows = approvalWorkflows.filter((workflow) => workflow.approvers.at(0)?.email === (choosingApprover?.email ?? visibleSelectedApproverEmail));
 
     // An approver who left the workspace isn't on employeeList, so they get their own selected row the admin can tap
     // to remove them. It only exists while they hold this slot, so once removed or replaced they can't be picked again.
@@ -278,6 +300,13 @@ function WorkspaceWorkflowsApprovalsApproverPage({policy, isLoadingReportData = 
         if (!approvalWorkflow) {
             return;
         }
+        const context = approvalWorkflow.memberWorkflow;
+        // Compare the chosen persisted destination, not the edited draft, so returning to it preserves pending edits.
+        const isSameDestination = destination ? !hasMemberApprovalWorkflowChanges({...approvalWorkflow, ...destination}) : !context?.destination;
+        if (context?.isConfirmed && approver.email === currentApprover?.email && isSameDestination) {
+            goBack();
+            return;
+        }
         selectMemberApprovalWorkflowDestination(approvalWorkflow, approver, destination);
         goBack();
     };
@@ -300,12 +329,11 @@ function WorkspaceWorkflowsApprovalsApproverPage({policy, isLoadingReportData = 
             displayName: selectedMemberApprover.text ?? visibleSelectedApproverEmail,
             avatar: personalDetailsByEmail?.[visibleSelectedApproverEmail]?.avatar,
         };
-        const matches = approvalWorkflows.filter((workflow) => workflow.approvers.at(0)?.email === approver.email);
-        if (shouldUseApprovalWorkflowRules && matches.length > 1) {
+        if (shouldUseApprovalWorkflowRules && matchingWorkflows.length > 1) {
             setChoosingApprover(approver);
             return;
         }
-        selectDestination(approver, matches.at(0));
+        selectDestination(approver, matchingWorkflows.at(0));
     };
 
     const isAddingAdditionalApprover = approverIndex > 0 && !isChangeApproverRoute;
@@ -332,8 +360,8 @@ function WorkspaceWorkflowsApprovalsApproverPage({policy, isLoadingReportData = 
         >
             {choosingApprover ? (
                 <ChooseMemberApprovalWorkflow
-                    policyID={route.params.policyID}
-                    firstApproverEmail={choosingApprover.email}
+                    matches={matchingWorkflows}
+                    currency={policy?.outputCurrency}
                     onSelect={(workflow) => selectDestination(choosingApprover, workflow)}
                     onBack={() => setChoosingApprover(undefined)}
                 />
@@ -357,10 +385,14 @@ function WorkspaceWorkflowsApprovalsApproverPage({policy, isLoadingReportData = 
                     {isMemberFirstApprover && (
                         <Button
                             variant={CONST.BUTTON_VARIANT.SUCCESS}
+                            size={CONST.BUTTON_SIZE.LARGE}
+                            style={styles.w100}
                             isDisabled={!canConfirmMemberApprover}
+                            shouldShowLoadingImmediatelyOnPress={false}
                             onPress={confirmMemberApprover}
                             sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.MEMBER_APPROVER_CONFIRM}
                         >
+                            <Button.KeyboardShortcut />
                             <Button.Text>{translate('common.confirm')}</Button.Text>
                         </Button>
                     )}

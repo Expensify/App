@@ -1,15 +1,12 @@
 /** Prevent saving Members workflow edits until the admin can see a confirmed destination and its affected members. */
 import FullPageNotFoundView from '@components/BlockingViews/FullPageNotFoundView';
-import Button from '@components/Button';
 import FixedFooter from '@components/FixedFooter';
-import FormHelpMessage from '@components/FormHelpMessage';
+import FormAlertWithSubmitButton from '@components/FormAlertWithSubmitButton';
 import Header from '@components/Header';
-import {ModalActions} from '@components/Modal/Global/ModalContext';
 import ScreenWrapper from '@components/ScreenWrapper';
-import TextLink from '@components/TextLink';
 
 import useApprovalWorkflows from '@hooks/useApprovalWorkflows';
-import useConfirmModal from '@hooks/useConfirmModal';
+import useConfirmHiddenApprovalWorkflowRoutes from '@hooks/useConfirmHiddenApprovalWorkflowRoutes';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
@@ -19,8 +16,7 @@ import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {WorkspaceSplitNavigatorParamList} from '@libs/Navigation/types';
 import {canMemberWrite, goBackFromInvalidPolicy, isControlPolicy, isPendingDeletePolicy, shouldHideDynamicExternalWorkflowPeople} from '@libs/PolicyUtils';
-import {getApprovalWorkflowRulesForPolicy} from '@libs/RuleUtils';
-import {extractSubmitterEmails, getUnsafeLegacyMemberWorkflowFirstApprovers, hasHiddenEmployeeRoutes, isApprovalWorkflowLockedByIntegration} from '@libs/WorkflowUtils';
+import {getUnsafeLegacyMemberWorkflowFirstApprovers, hasMemberApprovalWorkflowChanges, isApprovalWorkflowLockedByIntegration} from '@libs/WorkflowUtils';
 
 import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
 import type {WithPolicyAndFullscreenLoadingProps} from '@pages/workspace/withPolicyAndFullscreenLoading';
@@ -45,7 +41,7 @@ type MemberApprovalWorkflowPageProps = WithPolicyAndFullscreenLoadingProps & Pla
 
 function MemberApprovalWorkflowPage({policy, route}: MemberApprovalWorkflowPageProps) {
     const {translate} = useLocalize();
-    const {showConfirmModal} = useConfirmModal();
+    const confirmHiddenRoutes = useConfirmHiddenApprovalWorkflowRoutes();
     const [approvalWorkflow] = useOnyx(ONYXKEYS.APPROVAL_WORKFLOW);
     const {rulesCollection, shouldUseApprovalWorkflowRules} = useApprovalWorkflows(policy);
     const {login = ''} = useCurrentUserPersonalDetails();
@@ -53,6 +49,8 @@ function MemberApprovalWorkflowPage({policy, route}: MemberApprovalWorkflowPageP
     const formRef = useRef<ComponentRef<typeof ScrollView>>(null);
     const context = approvalWorkflow?.memberWorkflow;
     const isCreate = context?.isConfirmed && !context.destination;
+    const requiresUpgrade = !!context?.isConfirmed && !isControlPolicy(policy) && (!context.destination || !context.destination.isDefault);
+    const hasChanges = !!approvalWorkflow && hasMemberApprovalWorkflowChanges(approvalWorkflow);
     const hasUnsafeLegacyDestination =
         isCreate && !shouldUseApprovalWorkflowRules && getUnsafeLegacyMemberWorkflowFirstApprovers(policy, context.member.email).has(approvalWorkflow?.approvers.at(0)?.email ?? '');
     const isPermissionDenied =
@@ -68,10 +66,17 @@ function MemberApprovalWorkflowPage({policy, route}: MemberApprovalWorkflowPageP
         isPermissionDenied;
 
     const saveWorkflow = async () => {
-        if (shouldShowNotFoundView || hasUnsafeLegacyDestination || !approvalWorkflow || !context?.isConfirmed || !validateApprovalWorkflow(approvalWorkflow)) {
+        if (
+            shouldShowNotFoundView ||
+            hasUnsafeLegacyDestination ||
+            (!hasChanges && !requiresUpgrade) ||
+            !approvalWorkflow ||
+            !context?.isConfirmed ||
+            !validateApprovalWorkflow(approvalWorkflow)
+        ) {
             return;
         }
-        if (isCreate && !isControlPolicy(policy)) {
+        if (requiresUpgrade) {
             Navigation.navigate(
                 ROUTES.WORKSPACE_UPGRADE.getRoute(
                     route.params.policyID,
@@ -81,28 +86,12 @@ function MemberApprovalWorkflowPage({policy, route}: MemberApprovalWorkflowPageP
             );
             return;
         }
-        const destination = context.destination;
-        const listedSubmitters = new Set(Object.values(getApprovalWorkflowRulesForPolicy(rulesCollection, route.params.policyID)).flatMap(extractSubmitterEmails));
-        // Joining can convert a shared employee chain to rules, just like editing it from Workflows.
-        if (
-            shouldUseApprovalWorkflowRules &&
-            destination &&
-            !destination.members.some((member) => listedSubmitters.has(member.email)) &&
-            hasHiddenEmployeeRoutes(destination.approvers, policy?.employeeList ?? {})
-        ) {
-            const result = await showConfirmModal({
-                title: translate('workflowsEditApprovalsPage.hiddenRoutesTitle'),
-                prompt: translate('workflowsEditApprovalsPage.hiddenRoutesPrompt'),
-                confirmText: translate('common.save'),
-                cancelText: translate('common.cancel'),
-            });
-            if (result.action !== ModalActions.CONFIRM) {
-                return;
-            }
+        if (!(await confirmHiddenRoutes({workflow: context.destination, policy, rules: rulesCollection, shouldUseApprovalWorkflowRules}))) {
+            return;
         }
         startWithLoading(() =>
             Navigation.goBack(undefined, {
-                afterTransition: () => saveMemberApprovalWorkflow({approvalWorkflow, policy, rules: rulesCollection, shouldUseApprovalWorkflowRules}),
+                afterTransition: () => saveMemberApprovalWorkflow({approvalWorkflow, policy, rules: rulesCollection, shouldUseApprovalWorkflowRules, currentUserLogin: login}),
             }),
         );
     };
@@ -137,31 +126,17 @@ function MemberApprovalWorkflowPage({policy, route}: MemberApprovalWorkflowPageP
                                 ref={formRef}
                             />
                             <FixedFooter addBottomSafeAreaPadding>
-                                {!isEmptyObject(approvalWorkflow.errors) && (
-                                    <FormHelpMessage
-                                        isError
-                                        message={translate('common.fixTheErrors')}
-                                    >
-                                        <TextLink
-                                            onPress={() => formRef.current?.scrollTo({y: 0, animated: true})}
-                                            sentryLabel={CONST.SENTRY_LABEL.FORM_ALERT_WRAPPER.FIX_ERRORS_LINK}
-                                        >
-                                            {translate('common.fixTheErrors')}
-                                        </TextLink>
-                                    </FormHelpMessage>
-                                )}
-                                <Button
-                                    onPress={saveWorkflow}
-                                    variant={CONST.BUTTON_VARIANT.SUCCESS}
-                                    size={CONST.BUTTON_SIZE.LARGE}
-                                    isDisabled={!context?.isConfirmed || hasUnsafeLegacyDestination}
+                                <FormAlertWithSubmitButton
+                                    isAlertVisible={!isEmptyObject(approvalWorkflow.errors)}
+                                    onSubmit={saveWorkflow}
+                                    onFixTheErrorsLinkPressed={() => formRef.current?.scrollTo({y: 0, animated: true})}
+                                    buttonText={translate(isCreate ? 'workflowsCreateApprovalsPage.submitButton' : 'common.save')}
+                                    enabledWhenOffline
+                                    isDisabled={!context?.isConfirmed || hasUnsafeLegacyDestination || (!hasChanges && !requiresUpgrade)}
                                     isLoading={isLoading}
                                     shouldShowLoadingImmediatelyOnPress={false}
-                                    sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.APPROVALS_EDIT_SAVE}
-                                >
-                                    <Button.KeyboardShortcut />
-                                    <Button.Text>{translate(isCreate ? 'workflowsCreateApprovalsPage.submitButton' : 'common.save')}</Button.Text>
-                                </Button>
+                                    sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.MEMBER_WORKFLOW_SAVE}
+                                />
                             </FixedFooter>
                         </>
                     )}

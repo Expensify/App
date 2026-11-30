@@ -148,6 +148,30 @@ describe('Members approval workflow', () => {
         expect(write).not.toHaveBeenCalled();
     });
 
+    it.each([false, true])('does not write an unchanged destination already containing the member (default=%s)', async (isDefault) => {
+        // Given Confirm resolved the same persisted chain and membership
+        const target = {...destination, isDefault, members: [member, destinationMember]};
+        selectMemberApprovalWorkflowDestination(buildPreview(), destinationApprover, target);
+        await waitForBatchedUpdates();
+        const draft = await getDraft();
+        // When Save is invoked directly, bypassing the disabled UI
+        saveMemberApprovalWorkflow({approvalWorkflow: draft, policy: buildPolicy(), rules: {}, shouldUseApprovalWorkflowRules: false});
+        await waitForBatchedUpdates();
+        // Then no API call is sent and the unchanged draft is retained
+        expect(write).not.toHaveBeenCalled();
+        expect(await getDraft()).toEqual(draft);
+    });
+
+    it('saves a membership-only join even when the destination chain is unchanged', async () => {
+        // Given the moved member is not yet in the destination
+        selectMemberApprovalWorkflowDestination(buildPreview(), destinationApprover, destination);
+        await waitForBatchedUpdates();
+        // When the unchanged chain is saved with its new member
+        saveMemberApprovalWorkflow({approvalWorkflow: await getDraft(), policy: buildPolicy(), rules: {}, shouldUseApprovalWorkflowRules: false});
+        // Then this is a real membership change rather than a no-op
+        expect(write).toHaveBeenCalledWith(WRITE_COMMANDS.UPDATE_WORKSPACE_APPROVAL, expect.anything(), expect.anything());
+    });
+
     it('rolls back routing that was absent before a failed save', async () => {
         // Given a member without routing and an approver without an onward step
         const policy = buildPolicy();

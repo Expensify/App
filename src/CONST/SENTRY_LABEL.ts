@@ -2183,6 +2183,7 @@ const SENTRY_LABEL = {
             AUTHORIZED_PAYER: 'WorkspaceWorkflows-AuthorizedPayer',
             BUSINESS_BANK_ACCOUNT_COUNTRIES: 'WorkspaceWorkflows-BusinessBankAccountCountries',
             APPROVALS_EDIT_SAVE: 'WorkspaceWorkflows-ApprovalsEditSave',
+            MEMBER_WORKFLOW_SAVE: 'WorkspaceWorkflows-MemberWorkflowSave',
             MEMBER_APPROVER_CONFIRM: 'WorkspaceWorkflows-MemberApproverConfirm',
             MEMBER_WORKFLOW_CREATE: 'WorkspaceWorkflows-MemberWorkflowCreate',
             APPROVAL_EDITOR_MEMBERS: 'WorkspaceWorkflows-ApprovalEditorMembers',
