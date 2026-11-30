@@ -488,15 +488,31 @@ function getQueryWithAutocompleteSelection(textInputValue: string, fieldKey: str
     if (fieldKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORTED_TO && selectedValue.startsWith(EXPORT_TEMPLATE_SEARCH_PREFIX)) {
         value = getExportedToDisplayName(selectedValue);
         const templateKey = CONST.SEARCH.SEARCH_USER_FRIENDLY_KEYS.EXPORTED_TO_TEMPLATE;
-        const header = /(?:exported-to|exportedTo)\s*[:=]\s*$/i;
+        const header = /(?:exported-to|exportedTo)\s*(!=|[:=])\s*$/i;
+        const headerMatch = queryPrefix.match(header);
         // Template values use a separate key so an existing name beginning with "template:" stays literal.
-        if (header.test(queryPrefix)) {
-            queryPrefix = queryPrefix.replace(header, `${templateKey}:`);
+        if (headerMatch) {
+            queryPrefix = queryPrefix.replace(header, `${templateKey}${headerMatch[1] === '!=' ? '!=' : ':'}`);
         } else {
             const parsedQuery = parseForAutocomplete(textInputValue);
             const activeRange = parsedQuery?.autocomplete ?? parsedQuery?.ranges.at(-1);
+            const ranges = parsedQuery?.ranges ?? [];
+            let firstValueStart = activeRange?.start ?? queryPrefix.length;
+
+            // Comma-separated destinations share the operator before the first value.
+            for (let index = ranges.length - 1; index >= 0; index--) {
+                const range = ranges[index];
+                if (!range || range.start >= firstValueStart) {
+                    continue;
+                }
+                if (range.key !== fieldKey || textInputValue.slice(range.start + range.length, firstValueStart).trim() !== ',') {
+                    break;
+                }
+                firstValueStart = range.start;
+            }
+            const operator = textInputValue.slice(0, firstValueStart).match(header)?.[1] === '!=' ? '!=' : ':';
             const negation = activeRange?.negated ? CONST.SEARCH.NOT_PREFIX : '';
-            queryPrefix = `${queryPrefix.replace(/,\s*$/, '')} ${negation}${templateKey}:`;
+            queryPrefix = `${queryPrefix.replace(/,\s*$/, '')} ${negation}${templateKey}${operator}`;
         }
     }
     return `${queryPrefix}${sanitizeSearchValue(value)}\u00A0`;
