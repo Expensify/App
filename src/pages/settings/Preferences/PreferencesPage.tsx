@@ -1,4 +1,4 @@
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderCentralPane from '@components/Header/composed/HeaderCentralPane';
 import LottieAnimations from '@components/LottieAnimations';
 import MenuItem from '@components/MenuItem';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
@@ -69,13 +69,9 @@ function PreferencesPage() {
             shouldShowOfflineIndicatorInWideScreen
             testID="PreferencesPage"
         >
-            <HeaderWithBackButton
+            <HeaderCentralPane
                 title={translate('common.preferences')}
-                shouldUseHeadlineHeader
-                shouldShowBackButton={shouldUseNarrowLayout}
                 shouldDisplaySearchRouter
-                shouldDisplayHelpButton
-                onBackButtonPress={Navigation.goBack}
             />
             <ScrollView
                 contentContainerStyle={styles.pt3}

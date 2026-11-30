@@ -7,6 +7,7 @@ import type {DotLottie} from '@lottiefiles/dotlottie-react';
 
 import {DotLottieReact} from '@lottiefiles/dotlottie-react';
 import {useEffect, useImperativeHandle, useState} from 'react';
+import {Image} from 'react-native';
 
 import type {LottieViewProps} from './types';
 
@@ -17,10 +18,14 @@ const USE_FRAME_INTERPOLATION = false;
 // Rendering at the screen's full pixel density multiplies the canvas size (4x on a 2x display) and its raster cost.
 const RENDER_CONFIG = {devicePixelRatio: 1};
 
-// Local assets resolve to a URL string on web, remote ones come as {uri}, and anything else is the animation JSON itself.
+// Local assets resolve to a URL string on web (or an asset id the bundler registered), remote ones come as {uri},
+// and anything else is the animation JSON itself.
 function getDotLottieSource(source: LottieViewProps['source']): {src?: string; data?: string} {
     if (typeof source === 'string') {
         return {src: source};
+    }
+    if (typeof source === 'number') {
+        return {src: Image.resolveAssetSource(source)?.uri};
     }
     if ('uri' in source) {
         return {src: source.uri};
