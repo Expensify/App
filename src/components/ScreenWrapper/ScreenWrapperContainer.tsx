@@ -5,6 +5,7 @@ import ModalContext from '@components/Modal/ModalContext';
 
 import useBottomSafeSafeAreaPaddingStyle from '@hooks/useBottomSafeSafeAreaPaddingStyle';
 import useInitialDimensions from '@hooks/useInitialWindowDimensions';
+import useIsInSelectedTab from '@hooks/useIsInSelectedTab';
 import useSafeAreaPaddings from '@hooks/useSafeAreaPaddings';
 import useTackInputFocus from '@hooks/useTackInputFocus';
 import useTestToolsTapResponder from '@hooks/useTestToolsTapResponder';
@@ -127,6 +128,9 @@ function ScreenWrapperContainer({
     // since Modals are drawn in separate native view hierarchy we should always add paddings
     const ignoreInsetsConsumption = !useContext(ModalContext).default;
 
+    // A bottom tab that is not selected stays mounted. Following the keyboard there would lay out its screens again on every frame of the keyboard's movement, for a padding nobody can see.
+    const isInSelectedTab = useIsInSelectedTab();
+
     const paddingTopStyle: StyleProp<ViewStyle> = !includePaddingTop
         ? {}
         : {
@@ -202,7 +206,7 @@ function ScreenWrapperContainer({
                 <KeyboardAvoidingView
                     style={[styles.w100, styles.h100, !isBlurred ? {maxHeight} : undefined, isAvoidingViewportScroll ? [styles.overflowAuto, styles.overscrollBehaviorContain] : {}]}
                     behavior={keyboardAvoidingViewBehavior}
-                    enabled={shouldEnableKeyboardAvoidingView}
+                    enabled={shouldEnableKeyboardAvoidingView && isInSelectedTab}
                     // Whether the mobile offline indicator or the content in general
                     // should be offset by the bottom safe area padding when the keyboard is open.
                     shouldOffsetBottomSafeAreaPadding={shouldKeyboardOffsetBottomSafeAreaPadding}
