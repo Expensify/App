@@ -10,8 +10,6 @@ import {search} from '@libs/actions/Search';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {InsightsBiggestChangesGroupBy} from '@src/types/onyx';
 
-import type {ValueOf} from 'type-fest';
-
 import {useIsFocused} from '@react-navigation/native';
 import {useEffect, useEffectEvent, useRef} from 'react';
 
@@ -21,37 +19,6 @@ type BiggestChangesRequest = {
     query: InsightsDetailsQuery;
     groupBy: InsightsBiggestChangesGroupBy;
 };
-
-/** What the panel last requested */
-type RequestedState = {
-    /** Changes whenever the sections need fetching again */
-    refreshKey: string;
-
-    biggestChangesGroupBy: InsightsBiggestChangesGroupBy | undefined;
-
-    /** Whether the panel was visible at the last check, so a return to it can be told apart */
-    isFocused: boolean;
-};
-
-const REQUEST_TYPE = {
-    NONE: 'none',
-    FULL: 'full',
-    BIGGEST_CHANGES: 'biggestChanges',
-} as const;
-
-/** Decides between fetching every section, only Biggest changes, or nothing. */
-function getRequestType(previous: RequestedState | undefined, current: RequestedState, shouldRequestOnEveryReturn: boolean): ValueOf<typeof REQUEST_TYPE> {
-    if (!current.isFocused) {
-        return REQUEST_TYPE.NONE;
-    }
-    if (!previous || previous.refreshKey !== current.refreshKey || (shouldRequestOnEveryReturn && !previous.isFocused)) {
-        return REQUEST_TYPE.FULL;
-    }
-    if (current.biggestChangesGroupBy !== undefined && previous.biggestChangesGroupBy !== current.biggestChangesGroupBy) {
-        return REQUEST_TYPE.BIGGEST_CHANGES;
-    }
-    return REQUEST_TYPE.NONE;
-}
 
 /**
  * Fetches the Details panel's sections and returns a function to fetch them again. Without a Details request, only the Top expenses are fetched, using Search.
@@ -92,27 +59,28 @@ function useRequestInsightsDetails(
     // A change made while an expense is open on top waits until the user is back on the panel.
     const refreshKey = [query?.hash, topExpensesQueryJSON?.hash, isOffline, spendDataSignature?.expenses ?? 0].join('|');
     const biggestChangesGroupBy = biggestChangesRequest?.groupBy;
-    const lastRequestedRef = useRef<RequestedState | undefined>(undefined);
+    const lastRefreshKeyRef = useRef<string | undefined>(undefined);
+    const lastBiggestChangesGroupByRef = useRef<InsightsBiggestChangesGroupBy | undefined>(undefined);
 
-    const onRequestedStateChange = useEffectEvent((current: RequestedState) => {
-        const requestType = getRequestType(lastRequestedRef.current, current, shouldRequestOnEveryReturn);
-        if (requestType === REQUEST_TYPE.NONE) {
-            // Keeps what was last requested, so an expense edited while the panel is hidden gets fetched when the user comes back
-            if (lastRequestedRef.current) {
-                lastRequestedRef.current = {...lastRequestedRef.current, isFocused: current.isFocused};
-            }
+    const onRequestInputsChange = useEffectEvent(() => {
+        if (shouldRequestOnEveryReturn || refreshKey !== lastRefreshKeyRef.current) {
+            // A full request covers the grouping too, so a grouping that changed with it isn't fetched again
+            lastRefreshKeyRef.current = refreshKey;
+            lastBiggestChangesGroupByRef.current = biggestChangesGroupBy;
+            request();
             return;
         }
-        lastRequestedRef.current = current;
-        if (requestType === REQUEST_TYPE.BIGGEST_CHANGES) {
+        if (biggestChangesGroupBy !== lastBiggestChangesGroupByRef.current) {
+            lastBiggestChangesGroupByRef.current = biggestChangesGroupBy;
             requestBiggestChanges();
-            return;
         }
-        request();
     });
     useEffect(() => {
-        onRequestedStateChange({refreshKey, biggestChangesGroupBy, isFocused});
-    }, [refreshKey, biggestChangesGroupBy, isFocused]);
+        if (!isFocused) {
+            return;
+        }
+        onRequestInputsChange();
+    }, [refreshKey, biggestChangesGroupBy, isFocused, shouldRequestOnEveryReturn]);
 
     return request;
 }
