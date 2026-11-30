@@ -2040,6 +2040,7 @@ function getTransactionsSections({
     } = classifyAndPreprocess(data);
 
     const personalDetailsMap = new Map(Object.entries(data.personalDetailsList ?? {}));
+    const mergedPersonalDetails = mergePersonalDetailsLists(onyxPersonalDetailsList, data.personalDetailsList);
 
     const transactionsSections: TransactionListItemType[] = [];
 
@@ -2137,7 +2138,7 @@ function getTransactionsSections({
                 holdReportAction: holdReportActionsByTransactionID.get(transactionItem.transactionID),
                 from,
                 to,
-                reportManagerLogin: getLoginByAccountID(report?.managerID, data.personalDetailsList),
+                reportManagerLogin: getLoginByAccountID(report?.managerID, mergedPersonalDetails),
                 formattedFrom,
                 formattedTo: shouldShowBlankTo ? '' : formattedTo,
                 formattedTotal,
