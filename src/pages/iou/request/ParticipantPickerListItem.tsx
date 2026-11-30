@@ -24,8 +24,7 @@ function WorkspaceChatPickerListItem({item, ...props}: ParticipantPickerListItem
 }
 
 function ParticipantPickerListItem({item, ...props}: ParticipantPickerListItemProps) {
-    // A selected workspace chat keeps the "Workspace" subtitle getPolicyExpenseReportOption gives it, and an archived one keeps its own.
-    if (item.isPolicyExpenseChat && !item.isSelected && !item.private_isArchived) {
+    if (item.isPolicyExpenseChat && !item.private_isArchived) {
         return (
             <WorkspaceChatPickerListItem
                 {...props}

@@ -89,15 +89,33 @@ describe('ParticipantPickerListItem', () => {
         expect(screen.getByTestId(ALTERNATE_TEXT_TEST_ID)).toHaveTextContent('Submits to Jane Approver');
     });
 
-    it('keeps the subtitle of the workspace chat the user already picked', async () => {
-        // Given the selected workspace chat, whose option getPolicyExpenseReportOption already labels as a workspace
-        const item = createMock<OptionWithKey>({keyForList: REPORT_ID, reportID: REPORT_ID, isPolicyExpenseChat: true, isSelected: true, alternateText: 'Workspace'});
+    it('shows who the highlighted current destination submits to when the picker is reopened', async () => {
+        // Given the workspace chat the expense already goes to, highlighted as selected when the picker is reopened, whose option still carries the workspace name as its subtitle
+        const item = createMock<OptionWithKey>({keyForList: REPORT_ID, reportID: REPORT_ID, isPolicyExpenseChat: true, isSelected: true, alternateText: 'Acme'});
 
         // When the row renders
         renderRow(item);
         await waitForBatchedUpdatesWithAct();
 
-        // Then it keeps that subtitle, as the picker showed before the subtitle moved to the row
+        // Then it still names the approver, because being highlighted does not make it a row of the selected-participants section
+        expect(screen.getByTestId(ALTERNATE_TEXT_TEST_ID)).toHaveTextContent('Submits to Jane Approver');
+    });
+
+    it('says Workspace for the highlighted current destination when the submitter has no approver', async () => {
+        // Given the highlighted current destination on an advanced-approval workspace where the submitter submits to nobody
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {
+            approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED,
+            approver: null,
+            owner: null,
+            employeeList: {[OWNER_LOGIN]: {email: OWNER_LOGIN, submitsTo: ''}},
+        });
+        const item = createMock<OptionWithKey>({keyForList: REPORT_ID, reportID: REPORT_ID, isPolicyExpenseChat: true, isSelected: true, alternateText: 'Acme'});
+
+        // When the row renders
+        renderRow(item);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then it says Workspace rather than repeating the workspace name under the title
         expect(screen.getByTestId(ALTERNATE_TEXT_TEST_ID)).toHaveTextContent('Workspace');
     });
 
