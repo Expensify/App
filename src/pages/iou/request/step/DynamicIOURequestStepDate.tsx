@@ -128,6 +128,7 @@ function DynamicIOURequestStepDate({
             return;
         }
 
+        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces maybeUpdateReportNameForFormulaTitle's module-level Onyx.connect fallback, which never read a Search snapshot
         const [rules, lastSelectedDistanceRates, policyCategories, policyTags, reportPolicyTags, introSelected, parentReportNameValuePairs] = await Onyx.multiGet([
             ONYXKEYS.COLLECTION.RULE,
             ONYXKEYS.NVP_LAST_SELECTED_DISTANCE_RATES,
