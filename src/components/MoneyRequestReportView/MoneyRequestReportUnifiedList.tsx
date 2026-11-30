@@ -374,7 +374,7 @@ function MoneyRequestReportUnifiedList({
     // Where it can, the browser pins the column header by sticking this list's header box, so the header keeps up with
     // the scroll instead of trailing it by a frame. A horizontally scrolling table keeps its header inside its own
     // scroller, where vertical sticking has nothing to stick to, so that header is still moved from the scroll offset.
-    const isColumnHeaderSticky = canUseCssPositionSticky() && !isHorizontalTable && !!controller.tableColumnHeader;
+    const isColumnHeaderSticky = canUseCssPositionSticky() && !isHorizontalTable && !!controller.tableColumnHeader && tableOffsetTop > 0;
 
     const tableColumnHeader = controller.tableColumnHeader ? (
         <StickyReportTableHeader
@@ -409,7 +409,11 @@ function MoneyRequestReportUnifiedList({
             onStartReached={onStartReached}
             onStartReachedThreshold={0.75}
             // The fields and controls above the column header scroll off, leaving the header flush against the top.
-            ListHeaderComponentStyle={[!!tableColumnHeader && styles.zIndex1, isColumnHeaderSticky && StyleUtils.getStickyListHeaderStyle(tableOffsetTop)]}
+            ListHeaderComponentStyle={[
+                !!tableColumnHeader && styles.zIndex1,
+                isColumnHeaderSticky && StyleUtils.getStickyListHeaderStyle(tableOffsetTop),
+                isColumnHeaderSticky && styles.pointerEventsBoxNone,
+            ]}
             ListHeaderComponent={
                 isHorizontalTable ? (
                     <>
