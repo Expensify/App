@@ -79,6 +79,7 @@ function MultiSelectFilterListItem(props: ListItemProps<MultiSelectFilterListIte
         <Tooltip
             text={props.item.tooltipText}
             shouldRender={!!props.item.tooltipText}
+            shouldUseNativeHoverEvents
         >
             <View>
                 {/* SelectionList leaves selected items enabled for removal, but required items must stay disabled. */}

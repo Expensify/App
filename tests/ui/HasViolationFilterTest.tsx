@@ -94,8 +94,8 @@ describe('Has filter required violation stages', () => {
             />,
         );
 
-        // Then only the required stage enables the hover wrapper
-        expect(jest.mocked(Tooltip).mock.lastCall?.[0].shouldRender).toBe(shouldRender);
+        // Then only the required stage enables the tooltip, whose native hover events bypass row propagation stops
+        expect(jest.mocked(Tooltip).mock.lastCall?.[0]).toEqual(expect.objectContaining({shouldRender, shouldUseNativeHoverEvents: true}));
     });
 
     it.each(VIOLATION_HAS_VALUES)('disables Has negation while the %s stage is positively selected', (stage) => {
