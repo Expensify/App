@@ -33,7 +33,7 @@ function useTableScrollOffset(containerRef: RefObject<View | null>, isListScroll
         const scrollResponder = (scroller as unknown as ReactNativeWebScrollNode).getScrollResponder?.();
         const reactNativeWebScrollTo = scrollResponder?.scrollResponderScrollTo;
         if (scrollResponder && reactNativeWebScrollTo) {
-            scrollResponder.scrollResponderScrollTo = (options?: ReactNativeWebScrollToOptions) => reactNativeWebScrollTo({...options, x: scroller.scrollLeft});
+            scrollResponder.scrollResponderScrollTo = (options?: ReactNativeWebScrollToOptions) => reactNativeWebScrollTo({...options, x: options?.x || scroller.scrollLeft});
         }
 
         const savedOffset = scrollOffset.get();

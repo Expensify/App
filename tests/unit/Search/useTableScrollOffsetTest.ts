@@ -103,6 +103,19 @@ describe('useTableScrollOffset', () => {
         expect(scroller.scrollTop).toBe(480);
     });
 
+    it('still scrolls sideways when asked for a sideways offset', () => {
+        // Given a table scrolled 200px sideways
+        const {scroller, containerRef} = buildList();
+        renderHook(() => useTableScrollOffset(containerRef, true, createOffsetStore(), undefined));
+        scrollSideways(scroller, 200);
+
+        // When something scrolls its list to another sideways offset
+        callScrollTo(scroller, {x: 150, y: 0});
+
+        // Then the table moves there, since only FlashList's vertical scrolls, which ask for `x: 0`, keep the current offset
+        expect(scroller.scrollLeft).toBe(150);
+    });
+
     it("keeps the table's sideways offset when the list scrolls to its end", () => {
         // Given a table scrolled 200px sideways, whose list then scrolls to its end, as FlashList does when a scroll to a row runs out of rows
         const {scroller, containerRef} = buildList();
