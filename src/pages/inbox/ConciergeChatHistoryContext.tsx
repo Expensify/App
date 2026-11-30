@@ -102,7 +102,7 @@ function useConciergeChatHistoryState(): ConciergeChatHistoryStateContextType {
 
 /**
  * Acts on the history of the pane this hook renders in.
- * Callers outside the side panel that open the Concierge chat there pass `isInSidePanel` to act on the side panel instead.
+ * Callers outside the side panel that open the Concierge chat there pass `isInSidePanelOverride` to act on the side panel instead.
  */
 function useConciergeChatHistoryActions(isInSidePanelOverride?: boolean): ConciergeChatHistoryActionsContextType {
     const isInSidePanel = useIsInSidePanel();
