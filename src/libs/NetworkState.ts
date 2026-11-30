@@ -32,10 +32,10 @@ let configuredReachabilityUrl: string | undefined;
 const listeners = new Set<() => void>();
 const reconnectListeners = new Set<() => void>();
 
-// Wire FailureTracker → NetworkState so sustained failures trigger offline state and a
-// successful request clears the INTERNET_UNREACHABLE hard stop. Without the latter only
-// the Ping could clear it. Reads and side-effect commands bypass the paused queue, so the
-// app could keep succeeding at real requests while staying stuck offline.
+// Wire FailureTracker to NetworkState so sustained failures trigger offline state and a
+// successful request clears the NO_RADIO and INTERNET_UNREACHABLE hard stops. Without the
+// latter only NetInfo could clear them. Reads and side-effect commands bypass the paused
+// queue, so the app could keep succeeding at real requests while staying stuck offline.
 onSustainedFailureChange((active) => setSustainedFailures(active));
 // A server response proves the network works, same as a passing Ping.
 // prevIsInternetReachable stays false on purpose: the Ping may keep failing, and a repeated
@@ -48,6 +48,7 @@ onRequestSuccess(() => {
     if (!hasRadio) {
         Log.info('[NetworkState] NO_RADIO cleared — a successful request proved connectivity');
         hasRadio = true;
+        // NetInfo keeps the final say: if it still reports no connection, the re-read sets NO_RADIO again
         NetInfo.refresh();
     }
     if (internetUnreachable) {

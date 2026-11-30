@@ -153,7 +153,7 @@ describe('ReimbursementAccountPage offline', () => {
         // Given the account key has never been written, as when a workspace opens the page for the first time
         await seedOnyx();
 
-        // When the page is opened offline and its mount writes plus the failed fetch settle
+        // When the page is opened offline and its mount writes settle while the fetch stays paused
         await renderPage();
 
         // Then the `{achData: {}}` shell those writes leave behind does not swap the offline view for the entry point
