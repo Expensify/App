@@ -87,8 +87,8 @@ function ABADepositDetails({onBackButtonPress, onSuccess}: ABADepositDetailsProp
 
     const validate = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.ABA_DEPOSIT_ACCOUNT_FORM>): FormInputErrors<typeof ONYXKEYS.FORMS.ABA_DEPOSIT_ACCOUNT_FORM> => {
         const errors = getFieldRequiredErrors(values, REQUIRED_FIELDS, translate);
-        const bsbNumber = values[INPUT_IDS.BSB_NUMBER]?.trim();
-        const accountNumber = values[INPUT_IDS.ACCOUNT_NUMBER]?.trim();
+        const bsbNumber = values[INPUT_IDS.BSB_NUMBER];
+        const accountNumber = values[INPUT_IDS.ACCOUNT_NUMBER];
 
         if (bsbNumber && !CONST.BANK_ACCOUNT.REGEX.AU_BSB_NUMBER.test(bsbNumber)) {
             errors[INPUT_IDS.BSB_NUMBER] = translate('abaWithdrawalDetailsStep.error.bsbNumber');
@@ -106,11 +106,11 @@ function ABADepositDetails({onBackButtonPress, onSuccess}: ABADepositDetailsProp
     const submit = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.ABA_DEPOSIT_ACCOUNT_FORM>) => {
         createDepositABAAccount({
             bsbNumber: normalizeBSB(values[INPUT_IDS.BSB_NUMBER]),
-            accountNumber: values[INPUT_IDS.ACCOUNT_NUMBER].trim(),
-            firstName: values[INPUT_IDS.FIRST_NAME].trim(),
-            lastName: values[INPUT_IDS.LAST_NAME].trim(),
-            billingAddress: values[INPUT_IDS.BILLING_ADDRESS].trim(),
-            city: values[INPUT_IDS.CITY].trim(),
+            accountNumber: values[INPUT_IDS.ACCOUNT_NUMBER],
+            firstName: values[INPUT_IDS.FIRST_NAME],
+            lastName: values[INPUT_IDS.LAST_NAME],
+            billingAddress: values[INPUT_IDS.BILLING_ADDRESS],
+            city: values[INPUT_IDS.CITY],
         });
     };
 

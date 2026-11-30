@@ -42,7 +42,7 @@ function getLastFourDigits(bankAccountNumber: string): string {
  * Normalizes a BSB entered without a dash to match the backend's expected xxx-xxx form.
  */
 function normalizeBSB(bsbNumber: string): string {
-    const digits = bsbNumber.trim().replace('-', '');
+    const digits = bsbNumber.replace('-', '');
     return `${digits.slice(0, 3)}-${digits.slice(3)}`;
 }
 

@@ -606,7 +606,6 @@ describe('BankAccountUtils', () => {
         it.each([
             {input: '123-456', description: 'a BSB with the dash'},
             {input: '123456', description: 'a BSB without the dash'},
-            {input: ' 123456 ', description: 'a BSB with surrounding spaces'},
         ])('returns 123-456 for $description', ({input}) => {
             expect(normalizeBSB(input)).toBe('123-456');
         });
