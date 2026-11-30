@@ -24,7 +24,6 @@ import type {
     TransactionsPending3DSReview,
     TransactionsPendingFraudReview,
 } from '@src/types/onyx';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import type {SeverityLevel} from '@sentry/react-native';
 import type {OnyxEntry} from 'react-native-onyx';
@@ -164,30 +163,19 @@ function getPendingFraudReviewToShow(
 /** Listens to the pending transaction review queues (as well as the currently focused route)
  * and navigates the user to the review screen of the next pending transaction if necessary */
 function useNavigateToForcedTransactionReview() {
-    const [locallyProcessed3DSTransactionReviews, locallyProcessedReviewsResult] = useOnyx(ONYXKEYS.LOCALLY_PROCESSED_3DS_TRANSACTION_REVIEWS);
-    const [transactionsPending3DSReview, transactionsPending3DSReviewResult] = useOnyx(ONYXKEYS.TRANSACTIONS_PENDING_3DS_REVIEW);
-    const [locallyProcessedFraudTransactionReviews, locallyProcessedFraudReviewsResult] = useOnyx(ONYXKEYS.LOCALLY_PROCESSED_FRAUD_TRANSACTION_REVIEWS);
-    const [transactionsPendingFraudReview, transactionsPendingFraudReviewResult] = useOnyx(ONYXKEYS.TRANSACTIONS_PENDING_FRAUD_REVIEW);
-
-    // Until these are read from storage, an empty value does not mean the server has no reviews for us
-    const isLoadingReviewData = isLoadingOnyxValue(
-        locallyProcessedReviewsResult,
-        transactionsPending3DSReviewResult,
-        locallyProcessedFraudReviewsResult,
-        transactionsPendingFraudReviewResult,
-    );
+    const [locallyProcessed3DSTransactionReviews] = useOnyx(ONYXKEYS.LOCALLY_PROCESSED_3DS_TRANSACTION_REVIEWS);
+    const [transactionsPending3DSReview] = useOnyx(ONYXKEYS.TRANSACTIONS_PENDING_3DS_REVIEW);
+    const [locallyProcessedFraudTransactionReviews] = useOnyx(ONYXKEYS.LOCALLY_PROCESSED_FRAUD_TRANSACTION_REVIEWS);
+    const [transactionsPendingFraudReview] = useOnyx(ONYXKEYS.TRANSACTIONS_PENDING_FRAUD_REVIEW);
 
     // Drop local answers once the server stops listing their review. The server sends null for an empty queue
     useEffect(() => {
-        if (isLoadingReviewData) {
-            return;
-        }
         const transactionIDsToCleanUp = getLocallyProcessedFraudReviewIDsToCleanUp(transactionsPendingFraudReview, locallyProcessedFraudTransactionReviews);
         if (transactionIDsToCleanUp.length === 0) {
             return;
         }
         cleanUpLocallyProcessedFraudTransactionReviews(transactionIDsToCleanUp);
-    }, [isLoadingReviewData, transactionsPendingFraudReview, locallyProcessedFraudTransactionReviews]);
+    }, [transactionsPendingFraudReview, locallyProcessedFraudTransactionReviews]);
 
     // Fixed at mount so the selection below stays stable between renders
     const [mountedAt] = useState(() => Date.now());
@@ -209,11 +197,9 @@ function useNavigateToForcedTransactionReview() {
 
     const {deviceVerificationType, doesDeviceSupportAuthenticationMethod} = useBiometrics();
 
-    const threeDSTransactionIDToShow = isLoadingReviewData ? undefined : getPending3DSReviewToShow(transactionsPending3DSReview, locallyProcessed3DSTransactionReviews)?.transactionID;
+    const threeDSTransactionIDToShow = getPending3DSReviewToShow(transactionsPending3DSReview, locallyProcessed3DSTransactionReviews)?.transactionID;
 
-    const fraudTransactionIDToShow = isLoadingReviewData
-        ? undefined
-        : getPendingFraudReviewToShow(transactionsPendingFraudReview, locallyProcessedFraudTransactionReviews, mountedAt)?.transactionID;
+    const fraudTransactionIDToShow = getPendingFraudReviewToShow(transactionsPendingFraudReview, locallyProcessedFraudTransactionReviews, mountedAt)?.transactionID;
 
     useEffect(() => {
         // Review kinds are listed in priority order. The first one this device can actually complete is shown
