@@ -185,7 +185,7 @@ describe('IOURequestStepHours', () => {
 
             await waitForBatchedUpdatesWithAct();
 
-            // Then the KeypadAmountEditor input is seeded with the saved hours, so editing starts from the current value instead of an empty field
+            // Then the input is seeded with the saved hours, so editing starts from the current value
             expect(screen.getByDisplayValue(String(existingHours))).toBeDefined();
         });
     });
@@ -237,7 +237,7 @@ describe('IOURequestStepHours', () => {
 
             await waitForBatchedUpdatesWithAct();
 
-            // Where pressing Next has already surfaced the validation error
+            // And pressing Next has already surfaced the validation error
             fireEvent.press(screen.getByText(/next|save/i));
 
             await waitFor(() => {

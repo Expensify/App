@@ -91,7 +91,7 @@ describe('AmountField composed with the real AmountFormField', () => {
         renderAmountField(CONST.IOU.TYPE.SUBMIT);
         await waitForBatchedUpdatesWithAct();
 
-        // Then the input carries the Amount label and the $ prefix, and blurs on Enter like the legacy inline field did
+        // Then the input has the Amount label and the $ prefix, and blurs on Enter
         const input = screen.getByLabelText('iou.amount');
         expect(input).toBeOnTheScreen();
         expect(input.props.submitBehavior).toBe('blurAndSubmit');

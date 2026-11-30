@@ -436,7 +436,7 @@ describe('AmountFormField.Input', () => {
         renderAmountFormFieldInput({testID: INPUT_TEST_ID}, {value: '10'});
         await waitForBatchedUpdatesWithAct();
 
-        // Then its interactions are grouped under the amount field label instead of the generic text input fallback, so they stay apart from every other text field in Sentry
+        // Then it uses the AmountFormField Sentry label, not the generic text input one
         expect(screen.UNSAFE_getByType(TextInput).props.sentryLabel).toBe(CONST.SENTRY_LABEL.AMOUNT_FORM_FIELD.INPUT);
     });
 
