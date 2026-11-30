@@ -25,6 +25,7 @@ import {addErrorMessage} from '@libs/ErrorUtils';
 import focusComposerWithDelay from '@libs/focusComposerWithDelay';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {shouldUseTransactionDraft} from '@libs/IOUUtils';
+import isValidMoneyRequestDescription from '@libs/isValidMoneyRequestDescription';
 import Parser from '@libs/Parser';
 import {arePolicyRulesEnabled} from '@libs/PolicyUtils';
 import shouldForceKeyboardIfAlreadyFocused from '@libs/shouldForceKeyboardIfAlreadyFocused';
@@ -115,8 +116,13 @@ function DynamicIOURequestStepDescription({
     const validate = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.MONEY_REQUEST_DESCRIPTION_FORM>): FormInputErrors<typeof ONYXKEYS.FORMS.MONEY_REQUEST_DESCRIPTION_FORM> => {
         const errors = {};
 
-        if (values.moneyRequestComment.length > CONST.DESCRIPTION_LIMIT) {
-            addErrorMessage(errors, 'moneyRequestComment', translate('common.error.characterLimitExceedCounter', values.moneyRequestComment.length, CONST.DESCRIPTION_LIMIT));
+        // Unchanged descriptions navigate back without submitting, including legacy values above the limit.
+        if (values.moneyRequestComment.trim() === currentDescriptionInMarkdown) {
+            return errors;
+        }
+
+        if (!isValidMoneyRequestDescription(values.moneyRequestComment)) {
+            addErrorMessage(errors, 'moneyRequestComment', translate('iou.error.descriptionTooLong'));
         }
 
         return errors;

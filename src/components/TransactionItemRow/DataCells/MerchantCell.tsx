@@ -9,6 +9,7 @@ import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {moveSelectionToEnd, scrollToBottom} from '@libs/InputUtils';
+import isValidMoneyRequestDescription from '@libs/isValidMoneyRequestDescription';
 import Parser from '@libs/Parser';
 import StringUtils from '@libs/StringUtils';
 
@@ -17,7 +18,7 @@ import CONST from '@src/CONST';
 import type {ComponentRef} from 'react';
 import type {TextInput as RNTextInput} from 'react-native';
 
-import React, {useRef} from 'react';
+import React, {useRef, useState} from 'react';
 
 type MerchantOrDescriptionCellProps = {
     merchantOrDescription: string;
@@ -30,6 +31,7 @@ function MerchantOrDescriptionCell({merchantOrDescription, shouldShowTooltip, sh
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const inputRef = useRef<ComponentRef<typeof RNTextInput> | null>(null);
+    const [errorText, setErrorText] = useState('');
 
     const text = !isDescription ? merchantOrDescription : StringUtils.lineBreaksToSpaces(Parser.htmlToText(merchantOrDescription));
 
@@ -39,13 +41,23 @@ function MerchantOrDescriptionCell({merchantOrDescription, shouldShowTooltip, sh
     const {isEditing, localValue, setLocalValue, startEditing, save, cancelEditing} = useInlineEditState(
         canEdit,
         text,
-        onSave ? (value) => onSave(getNormalizedValue(value)) : undefined,
+        onSave
+            ? (value) => {
+                  if (isDescription && !isValidMoneyRequestDescription(value)) {
+                      setErrorText(translate('iou.error.descriptionTooLong'));
+                      return false;
+                  }
+                  setErrorText('');
+                  return onSave(getNormalizedValue(value));
+              }
+            : undefined,
         (value, originalValue) => getNormalizedValue(value) === getNormalizedValue(originalValue),
     );
 
     const isMultilineInput = isDescription;
 
     const handleChangeText = (value: string) => {
+        setErrorText('');
         // Sanitize line breaks on change for single line inputs.
         if (!isMultilineInput) {
             setLocalValue(StringUtils.lineBreaksToSpaces(value));
@@ -72,6 +84,7 @@ function MerchantOrDescriptionCell({merchantOrDescription, shouldShowTooltip, sh
     };
 
     const handleEscape = () => {
+        setErrorText('');
         cancelEditing();
         inputRef.current?.blur();
     };
@@ -87,7 +100,9 @@ function MerchantOrDescriptionCell({merchantOrDescription, shouldShowTooltip, sh
                 <TextInput
                     ref={handleRef}
                     accessibilityLabel={translate(isDescription ? 'common.description' : 'common.merchant')}
+                    sentryLabel={CONST.SENTRY_LABEL.TEXT_INPUT.FIELD}
                     value={localValue}
+                    errorText={errorText}
                     onChangeText={handleChangeText}
                     onBlur={save}
                     onSubmitEditing={save}
