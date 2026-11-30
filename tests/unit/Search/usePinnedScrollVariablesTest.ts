@@ -1,7 +1,7 @@
 import {renderHook} from '@testing-library/react-native';
 
 import type UsePinnedScrollVariables from '@components/Search/hooks/usePinnedScrollVariables';
-import {STICKY_HEADER_HEIGHT_VARIABLE} from '@components/Search/pinnedCellStyles/pinnedScrollVariables';
+import {PINNED_HEADER_ROW_DATA_SET, PINNED_TABLE_SCROLLER_DATA_SET, STICKY_HEADER_HEIGHT_VARIABLE} from '@components/Search/pinnedCellStyles/pinnedScrollVariables';
 
 import type {RefObject} from 'react';
 import type {View} from 'react-native';
@@ -35,22 +35,38 @@ function setProperty(element: HTMLElement, key: string, value: unknown) {
     Object.defineProperty(element, key, {value, configurable: true, writable: true});
 }
 
-/** A scroller holding the column header row, inside the view around the list. jsdom has no layout, so the header reports its height. */
+/** Marks an element the way react-native-web renders a `dataSet` prop, so the tests carry the app's own markers. */
+function applyDataSet(element: HTMLElement, dataSet: Record<string, boolean>) {
+    for (const [key, value] of Object.entries(dataSet)) {
+        // eslint-disable-next-line no-param-reassign -- marking the element is the point
+        element.dataset[key] = String(value);
+    }
+}
+
+/** jsdom has no layout, so an element reports the height a test gives it. */
+function setReportedHeight(element: HTMLElement, height: number) {
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- only `height` is read from the element's rect
+    setProperty(element, 'getBoundingClientRect', () => ({height}) as DOMRect);
+}
+
+function createHeaderRow(height: number) {
+    const headerRow = document.createElement('div');
+    applyDataSet(headerRow, PINNED_HEADER_ROW_DATA_SET);
+    setReportedHeight(headerRow, height);
+    return headerRow;
+}
+
+/** A scroller holding the column header row, inside the view around the list. */
 function buildTable() {
     const container = document.createElement('div');
     const scroller = document.createElement('div');
-    scroller.dataset.pinnedTableScroller = 'true';
-    const headerRow = document.createElement('div');
-    headerRow.dataset.pinnedHeaderRow = 'true';
+    applyDataSet(scroller, PINNED_TABLE_SCROLLER_DATA_SET);
+    const headerRow = createHeaderRow(HEADER_HEIGHT);
     scroller.append(headerRow);
     container.append(scroller);
     document.body.append(container);
 
-    const setHeaderHeight = (height: number) => {
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- only `height` is read from the header's rect
-        setProperty(headerRow, 'getBoundingClientRect', () => ({height}) as DOMRect);
-    };
-    setHeaderHeight(HEADER_HEIGHT);
+    const setHeaderHeight = (height: number) => setReportedHeight(headerRow, height);
 
     // The hook reads the DOM node behind the ref, which is what react-native-web hands it on web.
     // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- a DOM node stands in for the react-native-web View
@@ -105,10 +121,7 @@ describe('usePinnedScrollVariables', () => {
         const {rerender} = renderHook(({dataKey}: {dataKey: string}) => usePinnedScrollVariables(containerRef, true, dataKey), {initialProps: {dataKey: 'first search'}});
 
         // When the next search's results come with a new, taller header while the list keeps scrolling both ways
-        const newHeaderRow = document.createElement('div');
-        newHeaderRow.dataset.pinnedHeaderRow = 'true';
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- only `height` is read from the header's rect
-        setProperty(newHeaderRow, 'getBoundingClientRect', () => ({height: 52}) as DOMRect);
+        const newHeaderRow = createHeaderRow(52);
         headerRow.replaceWith(newHeaderRow);
         rerender({dataKey: 'second search'});
 
