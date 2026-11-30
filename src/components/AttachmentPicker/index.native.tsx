@@ -247,7 +247,6 @@ function AttachmentPicker({
     const [isAttachmentCameraVisible, setIsAttachmentCameraVisible] = useState(false);
     const StyleUtils = useStyleUtils();
     const theme = useTheme();
-    const menuItemTextContainerStyle = StyleUtils.getMenuItemTextContainerStyle(false);
 
     const completeAttachmentSelection = useRef<(data: FileObject[]) => void>(() => {});
     const onModalHide = useRef<(() => void) | undefined>(undefined);
@@ -688,19 +687,17 @@ function AttachmentPicker({
                             onPress={() => callIfAuthenticated(() => selectItem(item), session)()}
                             style={StyleUtils.getItemBackgroundColorStyle(false, focusedIndex === menuIndex, false, theme.activeComponentBG, theme.hoverComponentBG)}
                         >
-                            <View style={[styles.flexRow, menuItemTextContainerStyle]}>
+                            <MenuItem.Row>
                                 <MenuItem.Leading>
-                                    <View style={styles.mr3}>
-                                        <AttachmentMenuIcon
-                                            icon={item.icon}
-                                            isFocused={focusedIndex === menuIndex}
-                                        />
-                                    </View>
+                                    <AttachmentMenuIcon
+                                        icon={item.icon}
+                                        isFocused={focusedIndex === menuIndex}
+                                    />
                                 </MenuItem.Leading>
                                 <MenuItem.Content>
                                     <MenuItem.Title>{translate(item.textTranslationKey)}</MenuItem.Title>
                                 </MenuItem.Content>
-                            </View>
+                            </MenuItem.Row>
                         </MenuItem.Root>
                     ))}
                 </View>

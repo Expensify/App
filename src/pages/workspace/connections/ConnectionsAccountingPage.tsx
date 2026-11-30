@@ -37,19 +37,15 @@ type AccountingSettingsRowProps = {
 };
 
 function AccountingSettingsRow({menuItem}: AccountingSettingsRowProps) {
-    const styles = useThemeStyles();
-    const StyleUtils = useStyleUtils();
     const session = useSession();
     const pressProps = menuItem.onPress ? {onPress: menuItem.interactive === false ? undefined : callIfAuthenticated(menuItem.onPress, session), sentryLabel: menuItem.sentryLabel} : {};
 
     return (
         <MenuItem.Root {...pressProps}>
-            <View style={[styles.flexRow, StyleUtils.getMenuItemTextContainerStyle(false)]}>
+            <MenuItem.Row>
                 {!!menuItem.icon && typeof menuItem.icon !== 'string' && !Array.isArray(menuItem.icon) && (
                     <MenuItem.Leading>
-                        <View style={styles.mr3}>
-                            <MenuItem.Icon src={menuItem.icon} />
-                        </View>
+                        <MenuItem.Icon src={menuItem.icon} />
                     </MenuItem.Leading>
                 )}
                 <MenuItem.Content>
@@ -68,7 +64,7 @@ function AccountingSettingsRow({menuItem}: AccountingSettingsRowProps) {
                         {!!menuItem.shouldShowRightIcon && <MenuItem.Chevron />}
                     </MenuItem.Trailing>
                 )}
-            </View>
+            </MenuItem.Row>
         </MenuItem.Root>
     );
 }

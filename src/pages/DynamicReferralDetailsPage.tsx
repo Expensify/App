@@ -29,7 +29,6 @@ import type SCREENS from '@src/SCREENS';
 
 import {authTokenTypeSelector} from '@selectors/Session';
 import React from 'react';
-import {View} from 'react-native';
 
 type DynamicReferralDetailsPageProps = PlatformStackScreenProps<ReferralDetailsNavigatorParamList, typeof SCREENS.DYNAMIC_REFERRAL_DETAILS>;
 
@@ -96,11 +95,9 @@ function DynamicReferralDetailsPage({route}: DynamicReferralDetailsPageProps) {
                     session,
                 )}
             >
-                <View style={[styles.flexRow, StyleUtils.getMenuItemTextContainerStyle(false)]}>
+                <MenuItem.Row>
                     <MenuItem.Leading>
-                        <View style={styles.mr3}>
-                            <MenuItem.Icon src={icons.QuestionMark} />
-                        </View>
+                        <MenuItem.Icon src={icons.QuestionMark} />
                     </MenuItem.Leading>
                     <MenuItem.Content>
                         <MenuItem.Title>{translate('requestorStep.learnMore')}</MenuItem.Title>
@@ -108,7 +105,7 @@ function DynamicReferralDetailsPage({route}: DynamicReferralDetailsPageProps) {
                     <MenuItem.Trailing>
                         <MenuItem.ExternalLink link={CONST.REFERRAL_PROGRAM.LEARN_MORE_LINK} />
                     </MenuItem.Trailing>
-                </View>
+                </MenuItem.Row>
             </MenuItem.Root>
         </HeaderPageLayout>
     );
