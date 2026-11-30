@@ -418,6 +418,7 @@ type CleanUpMoneyRequestParams = {
     isSingleTransactionView?: boolean;
     policy?: OnyxEntry<OnyxTypes.Policy>;
     parentHierarchicalReports: OnyxCollection<ReportHierarchyInfo>;
+    relatedReportActions: OnyxCollection<OnyxTypes.ReportActions>;
     chatReportActions?: OnyxEntry<OnyxTypes.ReportActions>;
 };
 
@@ -437,6 +438,7 @@ function cleanUpMoneyRequest({
     isSingleTransactionView = false,
     policy,
     parentHierarchicalReports,
+    relatedReportActions,
     chatReportActions,
 }: CleanUpMoneyRequestParams) {
     const {shouldDeleteTransactionThread, shouldDeleteIOUReport, updatedReportAction, updatedIOUReport, updatedReportPreviewAction, transactionThreadID, reportPreviewAction} =
@@ -628,7 +630,7 @@ function cleanUpMoneyRequest({
     }
 
     if (!shouldDeleteIOUReport) {
-        clearAllRelatedReportActionErrors({reportID, reportAction, originalReportID, isOffline, reports: parentHierarchicalReports});
+        clearAllRelatedReportActionErrors({reportID, reportAction, originalReportID, isOffline, reports: parentHierarchicalReports, reportActions: relatedReportActions});
     }
 
     // First, update the reportActions to ensure related actions are not displayed.
@@ -636,7 +638,7 @@ function cleanUpMoneyRequest({
         Navigation.goBack(urlToNavigateBack, {
             afterTransition: () => {
                 if (shouldDeleteIOUReport) {
-                    clearAllRelatedReportActionErrors({reportID, reportAction, originalReportID, isOffline, reports: parentHierarchicalReports});
+                    clearAllRelatedReportActionErrors({reportID, reportAction, originalReportID, isOffline, reports: parentHierarchicalReports, reportActions: relatedReportActions});
                 }
                 Onyx.update(onyxUpdates);
             },
