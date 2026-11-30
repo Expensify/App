@@ -65,7 +65,7 @@ function TaxFields({policy, policyForMovingExpenses, iouCurrencyCode, canModifyT
     const {translate, preferredLocale} = useLocalize();
     const {convertToDisplayString, getCurrencyDecimals, getCurrencySymbol} = useCurrencyListActions();
     const {isEditingSplitBill, setEmptyTaxAmountTransactionID, fieldViewRefs} = useConfirmationFields();
-    const numberFormRef = useRef<AmountEditingRef>(null);
+    const taxAmountFieldRef = useRef<AmountEditingRef>(null);
 
     const taxSlice = useTransactionSelector(transactionID, taxSliceSelector);
     const {baseTransaction} = useSplitDraftBaseTransaction(transactionID);
@@ -123,14 +123,14 @@ function TaxFields({policy, policyForMovingExpenses, iouCurrencyCode, canModifyT
         // empty field) represents the same stored amount as the re-padded "5.00", so it must not be overwritten
         // while the user is typing. Only refresh the field when the stored tax amount genuinely differs (e.g. the
         // tax rate changed and the amount was recalculated externally).
-        const currentInput = numberFormRef.current?.getNumber();
+        const currentInput = taxAmountFieldRef.current?.getNumber();
         if (currentInput !== undefined) {
             const currentBackendAmount = toBackendTaxAmount(currentInput);
             if (currentBackendAmount === taxAmount) {
                 return;
             }
         }
-        numberFormRef.current?.updateNumber(taxAmountInput);
+        taxAmountFieldRef.current?.updateNumber(taxAmountInput);
         setEmptyTaxAmountTransactionID?.(undefined);
     }, [taxAmount, taxAmountInput, setEmptyTaxAmountTransactionID]);
 
@@ -244,7 +244,7 @@ function TaxFields({policy, policyForMovingExpenses, iouCurrencyCode, canModifyT
                     style={[styles.mh4, styles.mv2]}
                 >
                     <AmountFormField
-                        ref={numberFormRef}
+                        ref={taxAmountFieldRef}
                         key={taxAmountInputKey}
                         value={taxAmountInput}
                         decimals={decimals}
