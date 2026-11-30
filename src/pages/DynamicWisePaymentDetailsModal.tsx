@@ -2,6 +2,7 @@ import FullPageNotFoundView from '@components/BlockingViews/FullPageNotFoundView
 import Button from '@components/Button';
 import CenteredModalLayout from '@components/CenteredModalLayout';
 import HeaderTitle from '@components/HeaderTitle';
+import {ModalProvider} from '@components/Modal/Global/ModalContext';
 import ScrollView from '@components/ScrollView';
 import WisePaymentSummary from '@components/WisePaymentSummary';
 import WiseReceiptDownloadButton from '@components/WisePaymentSummary/components/WiseReceiptDownloadButton';
@@ -44,43 +45,47 @@ function DynamicWisePaymentDetailsModal({route}: DynamicWisePaymentDetailsModalP
     const close = () => Navigation.goBack(backPath);
 
     return (
-        <FullPageNotFoundView
-            shouldShow={!report || !amounts}
-            onBackButtonPress={close}
-        >
-            <CenteredModalLayout
-                onBackdropPress={close}
-                width={variables.sideBarWidth}
-                contentStyle={[styles.pb0, styles.flexShrink1]}
+        // iOS presents this screen as a native modal, and can't present the app's global modal over it, because that one is rendered at the app root.
+        // Modals opened from inside the screen are rendered here instead, so they're presented from this screen.
+        <ModalProvider>
+            <FullPageNotFoundView
+                shouldShow={!report || !amounts}
+                onBackButtonPress={close}
             >
-                {/* The rows can outgrow a short window, so they scroll while Got it stays in view */}
-                <ScrollView
-                    style={styles.flexShrink1}
-                    contentContainerStyle={[styles.ph5, styles.pt5]}
+                <CenteredModalLayout
+                    onBackdropPress={close}
+                    width={variables.sideBarWidth}
+                    contentStyle={[styles.pb0, styles.flexShrink1]}
                 >
-                    <View style={[styles.flexRow, styles.alignItemsCenter, styles.justifyContentBetween, styles.mb5]}>
-                        <HeaderTitle>
-                            <HeaderTitle.Text>{translate('iou.wisePaymentSummary.paymentDetails')}</HeaderTitle.Text>
-                        </HeaderTitle>
-                        <WiseReceiptDownloadButton reportID={reportID} />
-                    </View>
-                    {!!report && !!amounts && (
-                        <WisePaymentSummary
-                            reportID={reportID}
-                            rows={getWisePaymentSummaryRows({report, amounts, isPayingUnheldOnly: false, isPaid: true, translate, convertToDisplayString})}
-                        />
-                    )}
-                </ScrollView>
-                <Button
-                    style={styles.m5}
-                    onPress={close}
-                    size={CONST.BUTTON_SIZE.LARGE}
-                    sentryLabel={CONST.SENTRY_LABEL.WISE_PAYMENT_DETAILS.GOT_IT}
-                >
-                    <Button.Text>{translate('common.buttonConfirm')}</Button.Text>
-                </Button>
-            </CenteredModalLayout>
-        </FullPageNotFoundView>
+                    {/* The rows can outgrow a short window, so they scroll while Got it stays in view */}
+                    <ScrollView
+                        style={styles.flexShrink1}
+                        contentContainerStyle={[styles.ph5, styles.pt5]}
+                    >
+                        <View style={[styles.flexRow, styles.alignItemsCenter, styles.justifyContentBetween, styles.mb5]}>
+                            <HeaderTitle>
+                                <HeaderTitle.Text>{translate('iou.wisePaymentSummary.paymentDetails')}</HeaderTitle.Text>
+                            </HeaderTitle>
+                            <WiseReceiptDownloadButton reportID={reportID} />
+                        </View>
+                        {!!report && !!amounts && (
+                            <WisePaymentSummary
+                                reportID={reportID}
+                                rows={getWisePaymentSummaryRows({report, amounts, isPayingUnheldOnly: false, isPaid: true, translate, convertToDisplayString})}
+                            />
+                        )}
+                    </ScrollView>
+                    <Button
+                        style={styles.m5}
+                        onPress={close}
+                        size={CONST.BUTTON_SIZE.LARGE}
+                        sentryLabel={CONST.SENTRY_LABEL.WISE_PAYMENT_DETAILS.GOT_IT}
+                    >
+                        <Button.Text>{translate('common.buttonConfirm')}</Button.Text>
+                    </Button>
+                </CenteredModalLayout>
+            </FullPageNotFoundView>
+        </ModalProvider>
     );
 }
 
