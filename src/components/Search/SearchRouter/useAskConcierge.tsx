@@ -44,6 +44,9 @@ function useAskConcierge({forceConcierge = false}: {forceConcierge?: boolean} = 
     const shouldShowAskConcierge = !!targetReportID && !!targetReport;
 
     const shouldRespondInThread = targetReportID === conciergeReportID;
+    const openThreadInSidePanel = isInSidePanel
+        ? (threadReportID: string, reportActionID?: string) => openConciergeAnywhere({forceConcierge, reportID: threadReportID, ...(reportActionID && {reportActionID})})
+        : undefined;
 
     const askConcierge = (searchQuery: string, sidePanelContext?: SidePanelContext, preloadedResponse?: string) => {
         const trimmedQuery = searchQuery.trim();
@@ -73,10 +76,10 @@ function useAskConcierge({forceConcierge = false}: {forceConcierge?: boolean} = 
             delegateAccountID,
             conciergeReportID,
             conciergeThreadReportID,
-            shouldNavigateToConciergeThread: !isInSidePanel,
+            openInSidePanel: openThreadInSidePanel,
         });
-        if (!conciergeThreadReportID || isInSidePanel) {
-            openConciergeAnywhere({forceConcierge, reportID: conciergeThreadReportID, ...(reportActionID && {reportActionID})});
+        if (!conciergeThreadReportID) {
+            openConciergeAnywhere({forceConcierge, ...(reportActionID && {reportActionID})});
         }
     };
 
@@ -99,10 +102,10 @@ function useAskConcierge({forceConcierge = false}: {forceConcierge?: boolean} = 
             delegateAccountID,
             conciergeReportID,
             conciergeThreadReportID,
-            shouldNavigateToConciergeThread: !isInSidePanel,
+            openInSidePanel: openThreadInSidePanel,
         });
-        if (!conciergeThreadReportID || isInSidePanel) {
-            openConciergeAnywhere({forceConcierge, reportID: conciergeThreadReportID});
+        if (!conciergeThreadReportID) {
+            openConciergeAnywhere({forceConcierge});
         }
     };
 

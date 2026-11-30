@@ -456,7 +456,9 @@ type AddCommentParams = {
     delegateAccountID: number | undefined;
     conciergeReportID: string | undefined;
     conciergeThreadReportID?: string;
-    shouldNavigateToConciergeThread?: boolean;
+
+    /** Opens the Concierge thread in the side panel instead of navigating the main pane to it */
+    openInSidePanel?: (reportID: string, reportActionID?: string) => void;
 };
 
 type AddActionsParams = {
@@ -477,7 +479,9 @@ type AddActionsParams = {
     delegateAccountID: number | undefined;
     conciergeReportID: string | undefined;
     conciergeThreadReportID?: string;
-    shouldNavigateToConciergeThread?: boolean;
+
+    /** Opens the Concierge thread in the side panel instead of navigating the main pane to it */
+    openInSidePanel?: (reportID: string, reportActionID?: string) => void;
 };
 
 type AddAttachmentWithCommentParams = {
@@ -494,7 +498,9 @@ type AddAttachmentWithCommentParams = {
     sidePanelContext?: SidePanelContext;
     conciergeReportID: string | undefined;
     conciergeThreadReportID?: string;
-    shouldNavigateToConciergeThread?: boolean;
+
+    /** Opens the Concierge thread in the side panel instead of navigating the main pane to it */
+    openInSidePanel?: (reportID: string, reportActionID?: string) => void;
 };
 
 type MergeReportsProps = {
@@ -934,7 +940,7 @@ function addActions({
     delegateAccountID,
     conciergeReportID,
     conciergeThreadReportID,
-    shouldNavigateToConciergeThread = true,
+    openInSidePanel,
 }: AddActionsParams) {
     if (!report?.reportID) {
         return;
@@ -1393,10 +1399,12 @@ function addActions({
             AgentZeroOptimisticStore.increment(conciergeThreadReportID, CONST.ACCOUNT_ID.CONCIERGE, null);
         }
         Onyx.update(conciergeThreadOnyxData).then(() => {
-            if (!shouldNavigateToConciergeThread) {
+            const conciergeReportActionID = preloadedConciergeAction?.reportAction.reportActionID;
+            if (openInSidePanel) {
+                openInSidePanel(conciergeThreadReportID, conciergeReportActionID);
                 return;
             }
-            Navigation.navigate(getReportRouteForCurrentContext({reportID: conciergeThreadReportID, reportActionID: preloadedConciergeAction?.reportAction.reportActionID}));
+            Navigation.navigate(getReportRouteForCurrentContext({reportID: conciergeThreadReportID, reportActionID: conciergeReportActionID}));
         });
     }
     notifyNewAction(resolvedNotifyReportID, lastAction, lastAction?.actorAccountID === currentUserAccountID);
@@ -1418,7 +1426,7 @@ function addAttachmentWithComment({
     sidePanelContext,
     conciergeReportID,
     conciergeThreadReportID,
-    shouldNavigateToConciergeThread,
+    openInSidePanel,
 }: AddAttachmentWithCommentParams) {
     if (!report?.reportID) {
         return;
@@ -1447,7 +1455,7 @@ function addAttachmentWithComment({
             sidePanelContext,
             conciergeReportID,
             conciergeThreadReportID,
-            shouldNavigateToConciergeThread,
+            openInSidePanel,
         });
         handlePlaySound();
         return;
@@ -1505,7 +1513,7 @@ function addComment({
     delegateAccountID,
     conciergeReportID,
     conciergeThreadReportID,
-    shouldNavigateToConciergeThread,
+    openInSidePanel,
 }: AddCommentParams) {
     if (shouldPlaySound) {
         playSound(SOUNDS.DONE);
@@ -1525,7 +1533,7 @@ function addComment({
         sidePanelContext,
         conciergeReportID,
         conciergeThreadReportID,
-        shouldNavigateToConciergeThread,
+        openInSidePanel,
     });
 }
 

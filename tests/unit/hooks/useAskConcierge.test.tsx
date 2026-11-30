@@ -50,10 +50,19 @@ jest.mock('@hooks/useDelegateAccountID', () => ({
     default: () => '99',
 }));
 
-jest.mock('@userActions/Report', () => ({
-    addComment: jest.fn(),
-    addAttachmentWithComment: jest.fn(),
-}));
+// Like the real actions, open the new thread through the callback once its data is written
+jest.mock('@userActions/Report', () => {
+    const mockOpenThread = ({conciergeThreadReportID, openInSidePanel}: {conciergeThreadReportID?: string; openInSidePanel?: (reportID: string) => void}) => {
+        if (!conciergeThreadReportID) {
+            return;
+        }
+        openInSidePanel?.(conciergeThreadReportID);
+    };
+    return {
+        addComment: jest.fn(mockOpenThread),
+        addAttachmentWithComment: jest.fn(mockOpenThread),
+    };
+});
 
 jest.mock('@userActions/Task', () => ({
     createTaskFromMarkdown: jest.fn(() => false),
@@ -162,7 +171,12 @@ describe('useAskConcierge', () => {
         it('passes a preloaded answer through the existing Concierge thread flow', async () => {
             // Given a loaded Concierge report and an answer generated before the click.
             mockIsInSidePanel = true;
-            mockAddComment.mockReturnValueOnce('901');
+            mockAddComment.mockImplementationOnce(({conciergeThreadReportID, openInSidePanel}) => {
+                if (conciergeThreadReportID) {
+                    openInSidePanel?.(conciergeThreadReportID, '901');
+                }
+                return '901';
+            });
             await seedReports();
             const {result} = renderAskConcierge({forceConcierge: true});
 
@@ -367,7 +381,7 @@ describe('useAskConcierge', () => {
             // Then a thread is created without navigating to it
             const conciergeThreadReportID = mockAddComment.mock.calls.at(0)?.at(0)?.conciergeThreadReportID;
             expect(conciergeThreadReportID).toEqual(expect.any(String));
-            expect(mockAddComment).toHaveBeenCalledWith(expect.objectContaining({shouldNavigateToConciergeThread: false}));
+            expect(typeof mockAddComment.mock.calls.at(0)?.at(0)?.openInSidePanel).toBe('function');
 
             // And the side panel shows that thread
             expect(mockOpenConciergeAnywhere).toHaveBeenCalledWith({forceConcierge: true, reportID: conciergeThreadReportID});
@@ -384,7 +398,7 @@ describe('useAskConcierge', () => {
 
             // Then the thread is created and navigated to, and no side panel is opened
             expect(mockAddComment.mock.calls.at(0)?.at(0)?.conciergeThreadReportID).toEqual(expect.any(String));
-            expect(mockAddComment).toHaveBeenCalledWith(expect.objectContaining({shouldNavigateToConciergeThread: true}));
+            expect(mockAddComment).toHaveBeenCalledWith(expect.objectContaining({openInSidePanel: undefined}));
             expect(mockOpenConciergeAnywhere).not.toHaveBeenCalled();
         });
 

@@ -2462,6 +2462,61 @@ describe('actions/Report', () => {
         expect(relevant.slice(1).every((r) => r.command === WRITE_COMMANDS.ADD_ATTACHMENT)).toBe(true);
     });
 
+    it('opens the new Concierge thread in the side panel instead of navigating the main pane', async () => {
+        // Given a question sent to Concierge from the side panel, which opens the thread itself
+        setHasRadio(false);
+        await waitForBatchedUpdates();
+        const mockNavigation: {navigate: jest.Mock} = jest.requireMock('@libs/Navigation/Navigation');
+        mockNavigation.navigate.mockClear();
+        const report = {...createRandomReport(1, undefined), reportID: '100'};
+        const openInSidePanel = jest.fn();
+
+        // When the question is posted in a new thread
+        Report.addComment({
+            report,
+            notifyReportID: report.reportID,
+            ancestors: [],
+            text: 'Where is my expense?',
+            timezoneParam: CONST.DEFAULT_TIME_ZONE,
+            currentUserAccountID: 1,
+            delegateAccountID: undefined,
+            conciergeReportID: report.reportID,
+            conciergeThreadReportID: '9003',
+            openInSidePanel,
+        });
+        await waitForBatchedUpdates();
+
+        // Then the side panel opens the thread and the main pane stays where it is
+        expect(openInSidePanel).toHaveBeenCalledWith('9003', undefined);
+        expect(mockNavigation.navigate).not.toHaveBeenCalled();
+    });
+
+    it('navigates the main pane to the new Concierge thread when it is not in the side panel', async () => {
+        // Given a question sent to Concierge from the main pane
+        setHasRadio(false);
+        await waitForBatchedUpdates();
+        const mockNavigation: {navigate: jest.Mock} = jest.requireMock('@libs/Navigation/Navigation');
+        mockNavigation.navigate.mockClear();
+        const report = {...createRandomReport(1, undefined), reportID: '100'};
+
+        // When the question is posted in a new thread
+        Report.addComment({
+            report,
+            notifyReportID: report.reportID,
+            ancestors: [],
+            text: 'Where is my expense?',
+            timezoneParam: CONST.DEFAULT_TIME_ZONE,
+            currentUserAccountID: 1,
+            delegateAccountID: undefined,
+            conciergeReportID: report.reportID,
+            conciergeThreadReportID: '9004',
+        });
+        await waitForBatchedUpdates();
+
+        // Then the main pane opens the thread
+        expect(mockNavigation.navigate).toHaveBeenCalledWith(expect.stringContaining('9004'));
+    });
+
     it('shows a preloaded Concierge answer in the new thread and rolls it back if the question fails', async () => {
         // Given a Concierge chat while offline so the optimistic question and answer remain in the queue.
         setHasRadio(false);
@@ -2482,7 +2537,7 @@ describe('actions/Report', () => {
             delegateAccountID: undefined,
             conciergeReportID: report.reportID,
             conciergeThreadReportID: replyReportID,
-            shouldNavigateToConciergeThread: false,
+            openInSidePanel: () => {},
         });
         await waitForBatchedUpdates();
         const request = PersistedRequests.getAll().find((item) => item.command === WRITE_COMMANDS.ADD_COMMENT);
@@ -2524,7 +2579,7 @@ describe('actions/Report', () => {
             delegateAccountID: undefined,
             conciergeReportID: report.reportID,
             conciergeThreadReportID: replyReportID,
-            shouldNavigateToConciergeThread: false,
+            openInSidePanel: () => {},
         });
 
         // Then thinking starts immediately in the new thread, not the parent chat.
@@ -2554,7 +2609,7 @@ describe('actions/Report', () => {
             delegateAccountID: undefined,
             conciergeReportID: undefined,
             conciergeThreadReportID,
-            shouldNavigateToConciergeThread: false,
+            openInSidePanel: () => {},
         });
         await waitForBatchedUpdates();
 
