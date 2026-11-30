@@ -96,6 +96,7 @@ function processHTTPRequest<TKey extends OnyxKey>(
 
     const {prefetchKey, prefetchHeaders} = shouldSkipPrefetch ? {prefetchKey: undefined, prefetchHeaders: undefined} : preparePrefetchRequest(command);
     let isPrefetchedResponse = false;
+    // Requests with neither header source keep sending no headers object, as before.
     const headers = authorizationHeaders || prefetchHeaders ? {...authorizationHeaders, ...prefetchHeaders} : undefined;
 
     const fetchParams: NonNullable<Parameters<typeof nitroFetch>[1]> = {
