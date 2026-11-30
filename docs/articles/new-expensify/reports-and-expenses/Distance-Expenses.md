@@ -1,7 +1,7 @@
 ---
 title: Distance Expenses
 description: Learn how to create a distance expense and understand reimbursement rates, home-and-office commute exclusions, and work arrangements in New Expensify.
-keywords: [New Expensify, distance expense, mileage, mileage reimbursement, create expense, distance rate, workspace rate, map route, reuse route, reuse prior route, reimbursement rate, manual mileage, manual distance, global create, track distance, GPS, GPS tracking, start GPS, track route, track mileage, mileage tracking, calculate mileage reimbursement, mileage rate, odometer, odometer reading, odometer image, odometer mileage, odometer distance, start reading, end reading, save for later, in-progress odometer, incomplete odometer, edit distance, edit waypoints, manual edit distance, edit stop, trim trip, edit GPS trip, shorten GPS route, GPS slider, total distance, stop GPS trip, stop without moving, resume GPS trip, discard GPS trip, zero distance trip, same start and stop location, no edit icon, can't create expense, change distance rate, edit distance rate, move distance expense, move expense to another workspace, rate not valid for this workspace, distance rate violation, frequent trips, recent routes, fix stop location, change stop address, auto-update government rate, require GPS or map entry, manual entry disabled, odometer disabled]
+keywords: [New Expensify, distance expense, mileage, mileage reimbursement, create expense, distance rate, workspace rate, map route, reuse route, reuse prior route, reimbursement rate, manual mileage, manual distance, global create, track distance, GPS, GPS tracking, start GPS, track route, track mileage, mileage tracking, calculate mileage reimbursement, mileage rate, odometer, odometer reading, odometer image, odometer mileage, odometer distance, start reading, end reading, save for later, in-progress odometer, incomplete odometer, edit distance, edit waypoints, manual edit distance, edit stop, trim trip, edit GPS trip, shorten GPS route, GPS slider, total distance, stop GPS trip, stop without moving, resume GPS trip, discard GPS trip, zero distance trip, same start and stop location, no edit icon, can't create expense, change distance rate, edit distance rate, move distance expense, move expense to another workspace, rate not valid for this workspace, distance rate violation, frequent trips, recent routes, fix stop location, change stop address, auto-update government rate, require GPS or map entry, manual entry disabled, odometer disabled, UK Advisory Fuel Rates, HMRC advisory fuel rates, VAT on mileage, fuel type, engine size]
 internalScope: Audience is all members. Covers creating Distance expenses using GPS tracking, map-based routes, manual entry, and odometer readings, plus how reimbursement rates are applied. Does not cover configuring Workspace distance rates in detail or broader report submission workflows.
 ---
 
@@ -201,6 +201,22 @@ Your home address is kept private and is not displayed on your profile.
 On Control workspaces, workspace admins can enable **Auto-update government rate** so the workspace's mileage rate stays current. When a supported government publishes a new rate, such as the IRS standard mileage rate, Expensify adds it to the workspace with the date it takes effect. Your Distance expenses then use the rate that matches the expense date, with no manual updates needed.
 
 [Learn how to automatically update distance rates when government rates change](/articles/new-expensify/workspaces/Set-distance-rates#how-to-automatically-update-distance-rates-when-government-rates-change)
+
+---
+
+## How to choose a UK Advisory Fuel Rate for a distance expense
+
+UK workspaces that reclaim VAT on mileage can have a distance rate for each HMRC Advisory Fuel Rate, named by fuel type and engine size, such as **Cars & Vans (Petrol/Hybrid) - Up to 1400cc**.
+
+1. On the confirmation screen of a Distance expense, select the **Rate** field.
+2. Choose the rate that matches your vehicle's fuel type and engine size.
+3. Select **Create expense**.
+
+Expensify remembers the last rate you chose on the workspace. When new rates take effect each quarter, check that the **Rate** field still shows your vehicle's rate.
+
+Every rate reimburses the same amount per mile. The rates differ only in how much of that amount is fuel, and the expense's tax is the VAT on that fuel. For example, 100 miles at £0.55 with a £0.14 Advisory Fuel Rate reimburses £55, which includes £14 of fuel and £2.33 of VAT.
+
+[Learn how UK workspaces get a distance rate for each Advisory Fuel Rate](/articles/new-expensify/workspaces/Set-distance-rates#how-uk-workspaces-get-a-distance-rate-for-each-advisory-fuel-rate)
 
 ---
 
