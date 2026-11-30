@@ -52,6 +52,9 @@ function BaseTextInput({
     errorText = '',
     iconLeft = null,
     icon = null,
+    onIconPress,
+    iconAccessibilityLabel,
+    iconSentryLabel = CONST.SENTRY_LABEL.TEXT_INPUT.ICON_BUTTON,
     textInputContainerStyles,
     shouldApplyPaddingToContainer = true,
     touchableInputWrapperStyle,
@@ -310,6 +313,13 @@ function BaseTextInput({
     // Height fix is needed only for Text single line inputs
     const shouldApplyHeight = !shouldUseFullInputHeight && !isMultiline && !isMarkdownEnabled;
     const accessibilityLabel = [label, hint].filter(Boolean).join(', ');
+
+    const isIconPressable = !!onIconPress && !isReadOnly;
+    const iconContainerStyles = [
+        StyleUtils.getTextInputIconContainerStyles(hasLabel, true, verticalPaddingDiff),
+        !isReadOnly ? styles.cursorPointer : styles.pointerEventsNone,
+        iconContainerStyle,
+    ];
     const resolvedAccessibilityLabel = inputProps.accessibilityLabel ?? accessibilityLabel;
     const {accessibilityValue, accessibilityLabelledBy, hiddenLabel} = useTextInputAccessibility(value, resolvedAccessibilityLabel);
     const isKeyboardType = props.keyboardType ? undefined : props.inputMode;
@@ -511,19 +521,33 @@ function BaseTextInput({
                                     />
                                 </Checkbox>
                             )}
-                            {!inputProps.secureTextEntry && !!icon && (
-                                <View
-                                    style={[
-                                        StyleUtils.getTextInputIconContainerStyles(hasLabel, true, verticalPaddingDiff),
-                                        !isReadOnly ? styles.cursorPointer : styles.pointerEventsNone,
-                                        iconContainerStyle,
-                                    ]}
-                                >
+                            {!inputProps.secureTextEntry && !!icon && !isIconPressable && (
+                                <View style={iconContainerStyles}>
                                     <Icon
                                         src={icon}
                                         fill={theme.icon}
                                     />
                                 </View>
+                            )}
+                            {!inputProps.secureTextEntry && !!icon && isIconPressable && (
+                                <PressableWithoutFeedback
+                                    style={iconContainerStyles}
+                                    role={CONST.ROLE.BUTTON}
+                                    accessibilityLabel={iconAccessibilityLabel ?? accessibilityLabel}
+                                    // The field around it answers a press by focusing the input, which is the opposite of what a
+                                    // button in the field is for, so the press is kept from reaching it.
+                                    onMouseDown={(event) => {
+                                        event.preventDefault();
+                                        event.stopPropagation();
+                                    }}
+                                    onPress={onIconPress}
+                                    sentryLabel={iconSentryLabel}
+                                >
+                                    <Icon
+                                        src={icon}
+                                        fill={theme.icon}
+                                    />
+                                </PressableWithoutFeedback>
                             )}
                         </View>
                     </View>

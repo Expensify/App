@@ -6,6 +6,7 @@ import type {DateInputWithPickerProps} from '@components/DatePicker/types';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
+import type * as UseLazyAsset from '@hooks/useLazyAsset';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 
 import type * as DeviceCapabilities from '@libs/DeviceCapabilities';
@@ -51,6 +52,12 @@ jest.mock('@react-navigation/native', () => ({
 
 // The window's own width is what decides whether there is room to show a calendar beside the field
 jest.mock('@hooks/useResponsiveLayout', () => jest.fn());
+
+// Icons are fetched asynchronously, so the calendar button would be missing from the field for the whole of a test
+jest.mock('@hooks/useLazyAsset', () => ({
+    ...jest.requireActual<typeof UseLazyAsset>('@hooks/useLazyAsset'),
+    useMemoizedLazyExpensifyIcons: (names: string[]) => Object.fromEntries(names.map((name) => [name, () => null])),
+}));
 
 // The calendar is measured against a layout jest never performs, so it is rendered in place of its popover
 jest.mock('@components/PopoverWithMeasuredContent', () => jest.fn(({isVisible, children}: PropsWithChildren<{isVisible: boolean}>) => (isVisible ? children : null)));
@@ -127,20 +134,24 @@ async function renderDatePicker(props: Partial<DateInputWithPickerProps> = {}) {
 
 describe('DatePicker typing', () => {
     beforeEach(() => {
+        mockWindowWidth(false);
+    });
+
+    function mockWindowWidth(isSmallScreenWidth: boolean) {
         jest.mocked(useResponsiveLayout).mockReturnValue({
-            isSmallScreenWidth: false,
-            shouldUseNarrowLayout: false,
+            isSmallScreenWidth,
             isInNarrowPaneModal: false,
             isExtraSmallScreenHeight: false,
             isMediumScreenWidth: false,
-            isLargeScreenWidth: true,
             isExtraSmallScreenWidth: false,
             isSmallScreen: false,
             onboardingIsMediumOrLargerScreenWidth: true,
             isExtraLargeScreenWidth: false,
             isInLandscapeMode: false,
+            shouldUseNarrowLayout: isSmallScreenWidth,
+            isLargeScreenWidth: !isSmallScreenWidth,
         });
-    });
+    }
 
     // The segments are found by the accessibility labels the locale gives them
     beforeAll(async () => {
@@ -343,5 +354,69 @@ describe('DatePicker typing', () => {
 
         // Then the year is whole again, rather than being left behind because the date never changed
         expect(screen.getByLabelText(SEGMENT_LABELS.year).props.value).toBe('1990');
+    });
+
+    describe('the calendar button', () => {
+        it('closes a calendar that is already open', async () => {
+            // Given a wide window, where the calendar sits beside the field with no overlay to press outside of
+            const onPickerVisibilityChange = jest.fn();
+            await renderDatePicker({onPickerVisibilityChange, shouldHideClearButton: true});
+            focusSegment(SEGMENT_LABELS.year);
+            expect(onPickerVisibilityChange).toHaveBeenLastCalledWith(true);
+
+            // When the calendar button is pressed
+            fireEvent.press(screen.getByLabelText('Show calendar'));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then it closes, rather than the press being taken as another request to open it
+            expect(onPickerVisibilityChange).toHaveBeenLastCalledWith(false);
+        });
+
+        it('is what opens the calendar on a narrow window', async () => {
+            // Given a narrow window, where the calendar would cover the field it is opened from
+            mockWindowWidth(true);
+            const onPickerVisibilityChange = jest.fn();
+            await renderDatePicker({onPickerVisibilityChange});
+
+            // When the field is typed in
+            focusSegment(SEGMENT_LABELS.year);
+            pressKeys(SEGMENT_LABELS.year, ['2']);
+
+            // Then the calendar stays closed, so the digits being typed are not hidden behind it
+            expect(onPickerVisibilityChange).not.toHaveBeenCalledWith(true);
+
+            // When the calendar button is pressed instead
+            fireEvent.press(screen.getByLabelText('Show calendar'));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then it opens, since asking for it outright is the only thing that brings it up there
+            expect(onPickerVisibilityChange).toHaveBeenLastCalledWith(true);
+        });
+
+        it('stays in the field on a narrow window once a date has been typed', async () => {
+            // Given a narrow window and a field holding a date, which on a wide window gives the slot to the clear button
+            mockWindowWidth(true);
+            await renderDatePicker({value: '2026-11-12', minDate: new Date('1900-01-01'), maxDate: new Date('2100-12-31')});
+
+            // When the field is looked at
+            // Then the calendar button is still there, since it is the only way to reach the calendar
+            expect(screen.getByLabelText('Show calendar')).toBeOnTheScreen();
+        });
+    });
+
+    it('can be typed into on a narrow window', async () => {
+        // Given a narrow window, which has no room for a calendar beside the field but a keyboard all the same
+        mockWindowWidth(true);
+        const onInputChange = jest.fn();
+        await renderDatePicker({onInputChange});
+
+        // When a whole date is typed
+        focusSegment(SEGMENT_LABELS.year);
+        pressKeys(SEGMENT_LABELS.year, ['2', '0', '2', '4']);
+        pressKeys(SEGMENT_LABELS.month, ['0', '3']);
+        pressKeys(SEGMENT_LABELS.day, ['1', '7']);
+
+        // Then the field reports it, the same as it would with room for the calendar
+        expect(onInputChange).toHaveBeenLastCalledWith('2024-03-17');
     });
 });

@@ -53,6 +53,15 @@ type CustomBaseTextInputProps = ForwardedFSClassProps &
         /** Icon to display in right side of text input */
         icon?: IconAsset | null;
 
+        /** Makes the right-hand icon a button of its own, so a press on it is told apart from a press on the field */
+        onIconPress?: () => void;
+
+        /** What the right-hand icon button does, for screen readers. Required when `onIconPress` is given. */
+        iconAccessibilityLabel?: string;
+
+        /** Sentry label of the right-hand icon button. Defaults to `CONST.SENTRY_LABEL.TEXT_INPUT.ICON_BUTTON` */
+        iconSentryLabel?: SentryLabel;
+
         /** Icon to display in left side of text input */
         iconLeft?: IconAsset | null;
 

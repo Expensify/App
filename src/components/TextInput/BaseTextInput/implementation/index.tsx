@@ -56,6 +56,9 @@ function BaseTextInput({
     placeholder = '',
     errorText = '',
     icon = null,
+    onIconPress,
+    iconAccessibilityLabel,
+    iconSentryLabel = CONST.SENTRY_LABEL.TEXT_INPUT.ICON_BUTTON,
     iconLeft = null,
     includeIconPadding = true,
     textInputContainerStyles,
@@ -381,6 +384,13 @@ function BaseTextInput({
 
     const verticalPaddingDiff = StyleUtils.getVerticalPaddingDiffFromStyle(newTextInputContainerStyles);
     const autoGrowVerticalInset = StyleUtils.getAutoGrowHeightInputVerticalInset(newTextInputContainerStyles, isMultiline && hasLabel);
+    const isIconPressable = !!onIconPress && !isReadOnly;
+    const iconContainerStyles = [
+        StyleUtils.getTextInputIconContainerStyles(hasLabel, includeIconPadding, verticalPaddingDiff),
+        !isReadOnly ? styles.cursorPointer : styles.pointerEventsNone,
+        iconContainerStyle,
+    ];
+
     const inputPaddingLeft = !!prefixCharacter && StyleUtils.getPaddingLeft(prefixCharacterPadding + styles.pl1.paddingLeft);
     const inputPaddingRight = !!suffixCharacter && StyleUtils.getPaddingRight(StyleUtils.getCharacterPadding(suffixCharacter) + styles.pr1.paddingRight);
     // This is workaround for https://github.com/Expensify/App/issues/47939: in case when user is using Chrome on Android we set inputMode to 'search' to disable autocomplete bar above the keyboard.
@@ -643,19 +653,33 @@ function BaseTextInput({
                                         />
                                     </Checkbox>
                                 )}
-                                {!inputProps.secureTextEntry && !!icon && (
-                                    <View
-                                        style={[
-                                            StyleUtils.getTextInputIconContainerStyles(hasLabel, includeIconPadding, verticalPaddingDiff),
-                                            !isReadOnly ? styles.cursorPointer : styles.pointerEventsNone,
-                                            iconContainerStyle,
-                                        ]}
-                                    >
+                                {!inputProps.secureTextEntry && !!icon && !isIconPressable && (
+                                    <View style={iconContainerStyles}>
                                         <Icon
                                             src={icon}
                                             fill={theme.icon}
                                         />
                                     </View>
+                                )}
+                                {!inputProps.secureTextEntry && !!icon && isIconPressable && (
+                                    <PressableWithoutFeedback
+                                        style={iconContainerStyles}
+                                        role={CONST.ROLE.BUTTON}
+                                        accessibilityLabel={iconAccessibilityLabel ?? accessibilityLabel}
+                                        // The field around it answers a press by focusing the input, which is the opposite of what a
+                                        // button in the field is for, so the press is kept from reaching it.
+                                        onMouseDown={(event) => {
+                                            event.preventDefault();
+                                            event.stopPropagation();
+                                        }}
+                                        onPress={onIconPress}
+                                        sentryLabel={iconSentryLabel}
+                                    >
+                                        <Icon
+                                            src={icon}
+                                            fill={theme.icon}
+                                        />
+                                    </PressableWithoutFeedback>
                                 )}
                             </View>
                         </View>

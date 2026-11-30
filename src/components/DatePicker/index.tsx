@@ -108,9 +108,12 @@ function DatePicker({
     const isFieldFocusedRef = useRef(false);
     const hasPendingFieldBlurRef = useRef(false);
 
-    // Touch devices keep the calendar on its own, so the soft keyboard does not cover it. A narrow window has no room
-    // to show the calendar beside the field either, so it covers what is being typed.
-    const shouldAllowTyping = !canUseTouchScreen() && !isSmallScreenWidth;
+    // Touch devices keep the calendar on its own, so the soft keyboard does not cover it.
+    const shouldAllowTyping = !canUseTouchScreen();
+
+    // A narrow window has no room to put the calendar beside the field, so it covers what is being typed. There it is
+    // asked for from the icon alone, and typing carries on with it closed.
+    const shouldShowCalendarWhileTyping = shouldAllowTyping && !isSmallScreenWidth;
     const dateMask = translate('common.dateFormat');
 
     // The calendar falls back to these bounds when it is given none, so validation follows the range it offers
@@ -304,10 +307,26 @@ function DatePicker({
                 event.preventDefault();
             }
 
+            // A press on a field that can be typed into is the user reaching for a segment, so it only brings up a
+            // calendar that leaves the field in view.
+            if (shouldAllowTyping && !shouldShowCalendarWhileTyping) {
+                return;
+            }
+
             showDatePickerModal();
         },
-        [showDatePickerModal],
+        [showDatePickerModal, shouldAllowTyping, shouldShowCalendarWhileTyping],
     );
+
+    // Without an overlay there is nothing to press outside of, so the icon is what dismisses the calendar as well.
+    const toggleDatePicker = () => {
+        if (isModalVisible) {
+            closeDatePicker();
+            return;
+        }
+
+        showDatePickerModal();
+    };
 
     const handleInputKeyPress = useCallback(
         (event: TextInputKeyPressEvent) => {
@@ -331,7 +350,7 @@ function DatePicker({
 
     // Only the typing calendar stays open while the page scrolls. Every other one is dismissed instead, so it never
     // has to follow the field, and following it keeps an edit in progress from being interrupted.
-    useRemeasureOnScroll({isActive: shouldAllowTyping && isModalVisible, remeasure: calculatePopoverPosition});
+    useRemeasureOnScroll({isActive: shouldShowCalendarWhileTyping && isModalVisible, remeasure: calculatePopoverPosition});
 
     // The error text renders inside the anchor, so showing or hiding it changes the height the calendar was positioned
     // from. Remeasuring on the anchor's own layout covers that without having to name each thing that can resize it.
@@ -419,6 +438,11 @@ function DatePicker({
         isFieldFocusedRef.current = true;
         setIsFieldFocused(true);
         hasPendingFieldBlurRef.current = false;
+
+        if (!shouldShowCalendarWhileTyping) {
+            return;
+        }
+
         showDatePickerModal();
     };
 
@@ -428,6 +452,10 @@ function DatePicker({
         const key = event.nativeEvent.key;
 
         if (!isNumeric(key) && key !== CONST.KEYBOARD_SHORTCUTS.BACKSPACE.shortcutKey && key !== CONST.KEYBOARD_SHORTCUTS.DELETE.shortcutKey) {
+            return;
+        }
+
+        if (!shouldShowCalendarWhileTyping) {
             return;
         }
 
@@ -470,6 +498,15 @@ function DatePicker({
         [autoFocus, shouldAllowTyping],
     );
 
+    // The icon, the clear button and any `rightHandSideComponent` share the right-hand slot. The icon gives way when
+    // the caller asks for the slot outright, or to a clear button that will actually render. A date part way through
+    // being typed reads as no date at all, so typed digits count as a value here. It stays put where it is the only
+    // way to reach a calendar that covers the field, since the field's own press is taken by the segments there.
+    const hasValueInField = !!selectedDate || segmentInput.hasTypedDigits;
+    const isIconTheOnlyWayToTheCalendar = shouldAllowTyping && !shouldShowCalendarWhileTyping;
+    const isIconReplacedByClearButton = hasValueInField && !shouldHideClearButton && !isIconTheOnlyWayToTheCalendar;
+    const rightHandSideIcon = shouldHideCalendarIcon || isIconReplacedByClearButton ? null : (icon ?? icons.Calendar);
+
     return (
         <>
             <View
@@ -481,10 +518,9 @@ function DatePicker({
                     ref={combinedTextInputRef}
                     inputID={inputID}
                     forceActiveLabel
-                    // The icon, the clear button and any `rightHandSideComponent` share the right-hand slot. The icon
-                    // gives way when the caller asks for the slot outright, or to a clear button that will actually render.
-                    // A date part way through being typed reads as no date at all, so typed digits count as a value here.
-                    icon={shouldHideCalendarIcon || ((selectedDate || segmentInput.hasTypedDigits) && !shouldHideClearButton) ? null : (icon ?? icons.Calendar)}
+                    icon={rightHandSideIcon}
+                    onIconPress={shouldAllowTyping ? toggleDatePicker : undefined}
+                    iconAccessibilityLabel={translate('common.showCalendar')}
                     iconContainerStyle={styles.pr0}
                     label={label}
                     accessibilityLabel={label}
@@ -546,13 +582,13 @@ function DatePicker({
                 forwardedFSClass={calendarFSClass}
                 shouldCloseWhenBrowserNavigationChanged
                 anchorRef={anchorRef}
-                withoutOverlay={shouldAllowTyping}
-                shouldAllowWithoutOverlayInNarrowPane={shouldAllowTyping}
-                shouldCloseOnWheel={!shouldAllowTyping}
+                withoutOverlay={shouldShowCalendarWhileTyping}
+                shouldAllowWithoutOverlayInNarrowPane={shouldShowCalendarWhileTyping}
+                shouldCloseOnWheel={!shouldShowCalendarWhileTyping}
                 viewDate={segmentInput.viewDate}
                 viewDateVersion={segmentInput.viewDateVersion}
-                onMonthOrYearSelected={shouldAllowTyping ? commitPickedMonthOrYear : undefined}
-                onMonthOrYearPickerClose={shouldAllowTyping ? returnFocusFromMonthOrYearPicker : undefined}
+                onMonthOrYearSelected={shouldShowCalendarWhileTyping ? commitPickedMonthOrYear : undefined}
+                onMonthOrYearPickerClose={shouldShowCalendarWhileTyping ? returnFocusFromMonthOrYearPicker : undefined}
                 shouldEnableMonthYearBackdropInNarrowPane={shouldEnableMonthYearBackdropInNarrowPane}
             />
         </>
