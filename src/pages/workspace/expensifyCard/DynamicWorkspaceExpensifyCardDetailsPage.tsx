@@ -40,6 +40,7 @@ import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/crea
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
 import {temporaryGetDisplayNameOrDefault} from '@libs/PersonalDetailsUtils';
+import {parsePhoneNumber} from '@libs/PhoneNumber';
 import {arePolicyRulesEnabled, canMemberWrite, getConnectedIntegration, isArchivedPolicy} from '@libs/PolicyUtils';
 import {getIntegrationIcon} from '@libs/ReportUtils';
 import {getSpendRuleByCardID, getSpendRuleSummaryText} from '@libs/SpendRulesUtils';
@@ -65,6 +66,7 @@ import type {NavigationProp} from '@react-navigation/native';
 
 import {useNavigation} from '@react-navigation/native';
 import {cardByIdSelector} from '@selectors/Card';
+import {Str} from 'expensify-common';
 import React, {useEffect} from 'react';
 import {View} from 'react-native';
 
@@ -149,6 +151,9 @@ function DynamicWorkspaceExpensifyCardDetailsPage({route}: DynamicWorkspaceExpen
         fundID: defaultFundID,
     });
     const [cardholder] = usePersonalDetail(card?.accountID);
+    const cardholderLogin = cardholder?.login ?? '';
+    const cardholderPhoneNumber = Str.isSMSLogin(cardholderLogin) ? Str.removeSMSDomain(cardholderLogin) : undefined;
+    const cardholderContact = cardholderPhoneNumber ? (parsePhoneNumber(cardholderPhoneNumber).number?.international ?? cardholderPhoneNumber) : cardholderLogin;
     const isVirtual = !!card?.nameValuePairs?.isVirtual;
     const formattedAvailableSpendAmount = convertToDisplayString(card?.availableSpend, currency);
     const formattedLimit = convertToDisplayString(card?.nameValuePairs?.unapprovedExpenseLimit, currency);
@@ -398,6 +403,14 @@ function DynamicWorkspaceExpensifyCardDetailsPage({route}: DynamicWorkspaceExpen
                             value={card?.nameValuePairs?.cardTitle}
                         />
                     </OfflineWithFeedback>
+                    {!!cardholderContact && (
+                        <MenuItemField
+                            name={translate('workspace.card.issueNewCard.cardholderContact')}
+                            value={cardholderContact}
+                            numberOfLinesValue={0}
+                            isValueSelectable
+                        />
+                    )}
                     <MenuItemField
                         name={translate(isVirtual ? 'cardPage.virtualCardNumber' : 'cardPage.physicalCardNumber')}
                         value={maskCard(card?.lastFourPAN)}

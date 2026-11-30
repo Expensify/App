@@ -8862,6 +8862,7 @@ const translations = {
                 willBeReadyToUse: 'This card will be ready to use immediately.',
                 willBeReadyToShip: 'This card will be ready to ship immediately.',
                 cardholder: 'Cardholder',
+                cardholderContact: 'Cardholder contact',
                 cardType: 'Card type',
                 limit: 'Limit',
                 limitType: 'Limit type',
