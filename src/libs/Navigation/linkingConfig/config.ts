@@ -359,6 +359,10 @@ const config: LinkingOptions<RootNavigatorParamList>['config'] = {
                                 accountID: Number,
                             },
                         },
+                        [SCREENS.SETTINGS.CONNECTIONS.CONNECT_GMAIL]: {
+                            path: ROUTES.SETTINGS_CONNECTIONS_CONNECT_GMAIL,
+                            exact: true,
+                        },
                         [SCREENS.SETTINGS.RULES.ADD]: {
                             path: ROUTES.SETTINGS_RULES_ADD.route,
                             exact: true,

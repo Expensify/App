@@ -138,6 +138,7 @@ import Car from '@assets/images/simple-illustrations/simple-illustration__car.sv
 import CardDenied from '@assets/images/simple-illustrations/simple-illustration__carddenied.svg';
 import CardIntoWallet from '@assets/images/simple-illustrations/simple-illustration__cardintowallet.svg';
 import CardReaderAlt from '@assets/images/simple-illustrations/simple-illustration__cardreader-alt.svg';
+import CardReconciliation from '@assets/images/simple-illustrations/simple-illustration__cardreconciliation.svg';
 import Chair from '@assets/images/simple-illustrations/simple-illustration__chair.svg';
 import Chalkboard from '@assets/images/simple-illustrations/simple-illustration__chalkboard.svg';
 import Chart from '@assets/images/simple-illustrations/simple-illustration__chart.svg';
@@ -373,6 +374,7 @@ const Illustrations = {
     Coins,
     CardDenied,
     CardIntoWallet,
+    CardReconciliation,
     CreditCardsNew,
     FolderOpen,
     FolderSync,

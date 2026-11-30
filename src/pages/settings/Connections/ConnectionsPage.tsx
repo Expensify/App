@@ -1,6 +1,7 @@
 /**
  * Lists the Gmail accounts the current user connected for receipt sync, with their sync status and a way to remove each.
  */
+import Button from '@components/Button';
 import HeaderCentralPane from '@components/Header/composed/HeaderCentralPane';
 import MenuItem from '@components/MenuItem';
 import MenuItemSectionRoot from '@components/MenuItem/presets/MenuItemSectionRoot';
@@ -18,6 +19,7 @@ import usePermissions from '@hooks/usePermissions';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import Navigation from '@libs/Navigation/Navigation';
 import {getGmailConnections} from '@libs/OAuthConnectionUtils';
 import type {GmailConnection} from '@libs/OAuthConnectionUtils';
 
@@ -29,6 +31,7 @@ import {disconnectGmail} from '@userActions/OAuthConnections';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import ROUTES from '@src/ROUTES';
 
 import React from 'react';
 import {View} from 'react-native';
@@ -110,6 +113,16 @@ function ConnectionsPage() {
                                                 <MenuItem.Title>{translate('connectionsPage.gmail.title')}</MenuItem.Title>
                                                 <MenuItem.Description>{translate('connectionsPage.gmail.description')}</MenuItem.Description>
                                             </MenuItem.Content>
+                                            <MenuItem.Trailing>
+                                                <Button
+                                                    variant={CONST.BUTTON_VARIANT.SUCCESS}
+                                                    size={CONST.BUTTON_SIZE.SMALL}
+                                                    onPress={() => Navigation.navigate(ROUTES.SETTINGS_CONNECTIONS_CONNECT_GMAIL)}
+                                                    sentryLabel={CONST.SENTRY_LABEL.SETTINGS_CONNECTIONS.GMAIL_CONNECT}
+                                                >
+                                                    <Button.Text>{translate('connectionsPage.gmail.connect')}</Button.Text>
+                                                </Button>
+                                            </MenuItem.Trailing>
                                         </MenuItem.Row>
                                     </MenuItemSectionRoot>
                                 )}

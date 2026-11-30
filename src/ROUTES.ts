@@ -2903,6 +2903,7 @@ const ROUTES = {
         getRoute: (reportID: string) => `settings/agents/r/${reportID}` as const,
     },
     SETTINGS_CONNECTIONS: 'settings/connections',
+    SETTINGS_CONNECTIONS_CONNECT_GMAIL: 'settings/connections/gmail/connect',
     SETTINGS_RULES: 'settings/rules',
     SETTINGS_RULES_ADD: {
         route: 'settings/rules/new/:field?/:index?',

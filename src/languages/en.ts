@@ -4000,7 +4000,17 @@ const translations = {
                 [CONST.OAUTH_CONNECTIONS.ERROR.INVALID_GRANT]: "Couldn't connect to Gmail due to incorrect credentials.",
                 [CONST.OAUTH_CONNECTIONS.ERROR.ADMIN_RESTRICTED]: 'Your Google Workspace admin needs to approve Expensify.',
             },
+            connect: 'Connect',
         },
+    },
+    connectGmailPage: {
+        title: 'Connect to Gmail',
+        heading: 'Import matching card expenses from Gmail',
+        description: 'We only look for receipts that match your card transactions and you can disconnect anytime.',
+        setUpNow: 'Set up now',
+        successHeading: 'Setup complete',
+        successDescription: "Your connection is active. We'll attach matching receipts from Gmail to your card transactions.",
+        letsGo: "Let's go",
     },
     agentPromptUpdated: ({updatedBy, previousPrompt, newPrompt}: {updatedBy: string; previousPrompt: string; newPrompt: string}) =>
         `${updatedBy} updated this agent's instructions.\nPrevious instructions:\n${previousPrompt}\nNew instructions:\n${newPrompt}`,

@@ -159,6 +159,9 @@ type Response<TKey extends OnyxKey> = {
 
     /** Human-readable summary of the parsed filters returned by ParseExpenseFilters on success */
     humanReadableSummary?: string;
+
+    /** Google sign-in URL returned by GetGmailOAuthURL */
+    oauthURL?: string;
 };
 
 export default Response;
