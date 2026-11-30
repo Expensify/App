@@ -72,7 +72,7 @@ function ProductMarketingWindowManager({topmostRouteName}: ProductMarketingWindo
         setAccountIDsWithObservedActiveOnboarding((accountIDs) => new Set(accountIDs).add(currentAccountID));
     }
 
-    // The variant is chosen only after OpenApp finishes. Otherwise an admin could briefly see
+    // The window shows only after OpenApp finishes. Otherwise an admin could briefly see
     // (and dismiss, via the shared update key) the member variant while policies are still loading.
     const [currentUserLogin] = useOnyx(ONYXKEYS.SESSION, {selector: emailSelector});
     const [hasActiveAdminPolicies = false] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {

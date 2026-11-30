@@ -20,9 +20,7 @@ const FIVE_MINUTES_MS = 5 * 60 * 1000;
 const ONE_MINUTE_MS = 60 * 1000;
 const TWENTY_FOUR_HOURS_IN_SECONDS = 24 * 60 * 60;
 
-/** Onyx values not yet resolved */
-const READINESS_LOADING = 'loading';
-/** Onyx loaded, no trial yet */
+/** No trial yet */
 const READINESS_PRE_TRIAL = 'preTrial';
 /** Trial just appeared, 5-minute settle window before showing the modal */
 const READINESS_TRIAL_STARTUP_GRACE = 'trialStartupGrace';
@@ -30,7 +28,6 @@ const READINESS_TRIAL_STARTUP_GRACE = 'trialStartupGrace';
 const READINESS_READY = 'ready';
 
 const READINESS_STATE = {
-    LOADING: READINESS_LOADING,
     PRE_TRIAL: READINESS_PRE_TRIAL,
     TRIAL_STARTUP_GRACE: READINESS_TRIAL_STARTUP_GRACE,
     READY: READINESS_READY,
@@ -155,27 +152,21 @@ function useTrialPaymentReminder() {
     const [currentUserAccountID] = useOnyx(ONYXKEYS.SESSION, {selector: (session) => session?.accountID});
     const [hasLoadedApp] = useOnyx(ONYXKEYS.HAS_LOADED_APP);
 
-    const [readinessState, setReadinessState] = useState<ReadinessState>(READINESS_STATE.LOADING);
+    const [readinessState, setReadinessState] = useState<ReadinessState>(() => {
+        if (!firstDayFreeTrial) {
+            return READINESS_STATE.PRE_TRIAL;
+        }
+        // Trial is already present on first observation — apply the grace window if it just started
+        // (e.g., the modal manager mounted right after first-workspace creation), otherwise it's safe to show.
+        return getTrialStartupGraceRemainingMs(firstDayFreeTrial) > 0 ? READINESS_STATE.TRIAL_STARTUP_GRACE : READINESS_STATE.READY;
+    });
 
     useEffect(() => {
-        if (readinessState === READINESS_STATE.LOADING) {
-            // The first run picks the starting state (pre-trial, startup grace or ready) from the trial start date. It lives in
-            // this effect with the later transitions, so every change of the readiness state happens in one place.
-            if (!firstDayFreeTrial) {
-                // eslint-disable-next-line react-hooks/set-state-in-effect
-                setReadinessState(READINESS_STATE.PRE_TRIAL);
-                return;
-            }
-            // Trial is already present on first observation — apply the grace window if it just started
-            // (e.g., the modal manager mounted right after first-workspace creation), otherwise it's safe to show.
-            setReadinessState(getTrialStartupGraceRemainingMs(firstDayFreeTrial) > 0 ? READINESS_STATE.TRIAL_STARTUP_GRACE : READINESS_STATE.READY);
-            return;
-        }
-
         if (readinessState === READINESS_STATE.PRE_TRIAL && firstDayFreeTrial) {
             // PRE_TRIAL → TRIAL_STARTUP_GRACE fires when firstDayFreeTrial appears mid-session
             // (trial was just created); this can only be detected by reacting to the Onyx change,
             // hence setState inside the effect.
+            // eslint-disable-next-line react-hooks/set-state-in-effect
             setReadinessState(READINESS_STATE.TRIAL_STARTUP_GRACE);
             return;
         }
