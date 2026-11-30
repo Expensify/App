@@ -49,7 +49,7 @@ function AddCardToMatchPage({route}: AddCardToMatchPageProps) {
         const result = await showConfirmModal({
             title: translate('workspace.rules.merchantRules.cardClearsAmountTitle'),
             prompt: translate('workspace.rules.merchantRules.cardClearsAmountPrompt'),
-            confirmText: translate('common.continue'),
+            confirmText: translate('workspace.rules.merchantRules.removeAmount'),
             cancelText: translate('common.cancel'),
         });
         return result.action === ModalActions.CONFIRM;

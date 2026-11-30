@@ -67,7 +67,7 @@ function AddAmountPage({route}: AddAmountPageProps) {
         showConfirmModal({
             title: translate('workspace.rules.merchantRules.amountClearsCardTitle'),
             prompt: translate('workspace.rules.merchantRules.amountClearsCardPrompt'),
-            confirmText: translate('common.continue'),
+            confirmText: translate('workspace.rules.merchantRules.removeCard'),
             cancelText: translate('common.cancel'),
         }).then((result) => {
             if (result.action !== ModalActions.CONFIRM) {
