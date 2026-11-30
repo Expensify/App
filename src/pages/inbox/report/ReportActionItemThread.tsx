@@ -10,7 +10,7 @@ import {useAllPersonalDetailsWithoutSnapshots} from '@hooks/usePersonalDetails';
 import useSidePanelActions from '@hooks/useSidePanelActions';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {createChildReport, navigateToAndOpenChildReport, navigateToSupportTicket} from '@libs/actions/Report';
+import {navigateToAndOpenChildReport, navigateToSupportTicket} from '@libs/actions/Report';
 import {getParticipantsPersonalDetails} from '@libs/PersonalDetailsUtils';
 import {isCreatedSupportTicketReportAction} from '@libs/ReportActionsUtils';
 
@@ -90,14 +90,18 @@ function ReportActionItemThread({report, reportAction, isHovered, onSecondaryInt
                             return;
                         }
                         const participantsPersonalDetails = getParticipantsPersonalDetails(participantAccountIDs, personalDetails);
-                        if (isInSidePanel) {
-                            const threadReport =
-                                childReport ??
-                                createChildReport(childReport, reportAction, report, currentUserAccountID, introSelected, isSelfTourViewed, participantsPersonalDetails, conciergeChat);
-                            openSidePanel({reportID: threadReport.reportID});
-                            return;
-                        }
-                        navigateToAndOpenChildReport(childReport, reportAction, report, currentUserAccountID, introSelected, participantsPersonalDetails, isSelfTourViewed, conciergeChat);
+                        navigateToAndOpenChildReport(
+                            childReport,
+                            reportAction,
+                            report,
+                            currentUserAccountID,
+                            introSelected,
+                            participantsPersonalDetails,
+                            isSelfTourViewed,
+                            conciergeChat,
+                            undefined,
+                            isInSidePanel ? (threadReportID) => openSidePanel({reportID: threadReportID}) : undefined,
+                        );
                     }}
                     role={CONST.ROLE.BUTTON}
                     accessibilityLabel={`${numberOfReplies} ${replyText}`}

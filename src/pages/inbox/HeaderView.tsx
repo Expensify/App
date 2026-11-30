@@ -300,7 +300,7 @@ function HeaderView({onNavigationMenuButtonClicked, reportID}: HeaderViewProps) 
     const shouldShowTalkToHuman = isConciergeChat;
     const shouldShowCallAction = shouldShowTalkToHuman || shouldShowBookCall;
 
-    // Render the call and New chat buttons full width below the header whenever the available space is narrow, which includes the side panel (e.g. Concierge third-panel)
+    // Render the button full width below the header whenever the available space is narrow, which includes the side panel (e.g. Concierge third-panel)
     const shouldStackCallAction = shouldUseNarrowLayout || isInSidePanel;
 
     // A single 1:1 chat can only match one of these roles, so precedence (account manager, then partner manager, then guide) resolves any overlap
@@ -354,9 +354,10 @@ function HeaderView({onNavigationMenuButtonClicked, reportID}: HeaderViewProps) 
             sentryLabel={CONST.SENTRY_LABEL.HEADER_VIEW.NEW_CONCIERGE_CHAT_BUTTON}
             variant={CONST.BUTTON_VARIANT.SUCCESS}
             onPress={startNewConciergeChat}
+            accessibilityLabel={translate('common.concierge.newChat')}
         >
             <Button.Icon src={icons.Plus} />
-            <Button.Text>{translate('common.concierge.newChat')}</Button.Text>
+            {!isInSidePanel && <Button.Text>{translate('common.concierge.newChat')}</Button.Text>}
         </Button>
     );
 
@@ -543,7 +544,7 @@ function HeaderView({onNavigationMenuButtonClicked, reportID}: HeaderViewProps) 
                                     )}
                                 </PressableWithoutFeedback>
                                 <View style={[styles.reportOptions, styles.flexRow, styles.alignItemsCenter, styles.gap2]}>
-                                    {isConciergeThread && !shouldStackCallAction && newConciergeChatButton}
+                                    {isConciergeThread && (isInSidePanel || !shouldUseNarrowLayout) && newConciergeChatButton}
                                     {shouldShowCallAction && !shouldStackCallAction && callActionButton}
                                     {shouldShowOnBoardingHelpDropdownButton && !shouldUseNarrowLayout && onboardingHelpDropdownButton}
                                     {!shouldUseNarrowLayout && !isConciergeChat && !shouldShowDiscount && isChatUsedForOnboarding && (
@@ -582,7 +583,7 @@ function HeaderView({onNavigationMenuButtonClicked, reportID}: HeaderViewProps) 
                 {!isParentReportLoading && !isLoading && canJoin && shouldUseNarrowLayout && (
                     <View style={[styles.ph5, shouldUseCompactJoinRow ? styles.pb1 : styles.pb2]}>{joinButton}</View>
                 )}
-                {!isLoading && isConciergeThread && shouldStackCallAction && <View style={[styles.ph5, stackedRowBottomPadding]}>{newConciergeChatButton}</View>}
+                {!isLoading && !isInSidePanel && isConciergeThread && shouldUseNarrowLayout && <View style={[styles.ph5, stackedRowBottomPadding]}>{newConciergeChatButton}</View>}
                 {shouldGroupConciergeActions && (
                     <View style={[styles.flexRow, styles.flexWrap, styles.gap2, styles.ph5, stackedRowBottomPadding]}>
                         <View style={[styles.flex1, styles.minWidthAuto, styles.mw100]}>{callActionButton}</View>

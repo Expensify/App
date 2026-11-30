@@ -13,6 +13,9 @@ type ShowContextMenuStateContextType = {
     isDisabled: boolean;
     shouldDisplayContextMenu?: boolean;
     originalReportID?: string;
+
+    /** Whether the report action is shown in the side panel, so the long press menu opens threads there */
+    isInSidePanel?: boolean;
 };
 
 type ShowContextMenuActionsContextType = {

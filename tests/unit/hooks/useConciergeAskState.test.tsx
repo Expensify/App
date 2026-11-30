@@ -21,6 +21,7 @@ const CURRENT_USER_ACCOUNT_ID = 100;
 
 let mockShowFullHistory = false;
 let mockRouteParams: {reportActionID?: string} = {};
+let mockIsInSidePanel = false;
 
 jest.mock('@react-navigation/native', () => ({
     ...jest.requireActual<typeof NativeNavigation>('@react-navigation/native'),
@@ -31,6 +32,10 @@ jest.mock('@hooks/useCurrentUserPersonalDetails', () => ({
     __esModule: true,
     default: jest.fn(() => ({accountID: 100})),
 }));
+
+jest.mock('@hooks/useResponsiveLayout', () => jest.fn(() => ({shouldUseNarrowLayout: false})));
+
+jest.mock('@hooks/useIsInSidePanel', () => jest.fn(() => mockIsInSidePanel));
 
 jest.mock('@pages/inbox/ConciergeChatHistoryContext', () => ({
     useConciergeChatHistoryState: () => ({showFullHistory: mockShowFullHistory}),
@@ -60,6 +65,7 @@ describe('useConciergeAskState', () => {
     afterEach(async () => {
         mockShowFullHistory = false;
         mockRouteParams = {};
+        mockIsInSidePanel = false;
         await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${CONCIERGE_REPORT_ID}`, null);
         await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${CONCIERGE_REPORT_ID}`, null);
         await waitForBatchedUpdates();
@@ -145,6 +151,30 @@ describe('useConciergeAskState', () => {
         // Then the linked message shows instead of the welcome screen
         expect(result.current.shouldShowWelcome).toBe(false);
         expect(result.current.isHistoryExpanded).toBe(true);
+    });
+
+    it('centers the welcome screen with the composer in the wide Inbox', async () => {
+        // Given a chat with only Concierge's messages on a wide layout
+        await setReportActions([createdAction, conciergeMessage]);
+
+        // When the Concierge chat renders in the Inbox
+        const {result} = renderHook(() => useConciergeAskState(CONCIERGE_REPORT_ID), {wrapper});
+
+        // Then the composer floats up to the center with the welcome screen, since there is room for it
+        expect(result.current.shouldCenterWelcomeWithComposer).toBe(true);
+    });
+
+    it('keeps the composer docked to the bottom in the side panel', async () => {
+        // Given a chat with only Concierge's messages on a wide layout
+        await setReportActions([createdAction, conciergeMessage]);
+        mockIsInSidePanel = true;
+
+        // When the Concierge chat renders in the side panel
+        const {result} = renderHook(() => useConciergeAskState(CONCIERGE_REPORT_ID), {wrapper});
+
+        // Then the welcome screen shows but the composer stays at the bottom, because the side panel is as narrow as a phone
+        expect(result.current.shouldShowWelcome).toBe(true);
+        expect(result.current.shouldCenterWelcomeWithComposer).toBe(false);
     });
 
     it('stays off outside the Concierge report', () => {

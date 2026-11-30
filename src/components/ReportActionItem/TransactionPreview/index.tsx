@@ -44,7 +44,7 @@ function TransactionPreview(props: TransactionPreviewProps) {
     const {convertToDisplayString} = useCurrencyListActions();
     const {action, chatReport, reportID, transactionID: transactionIDFromProps, onPreviewPressed, shouldHighlight, reportPreviewAction, contextAction} = props;
     const chatReportID = chatReport?.reportID;
-    const {anchor: contextMenuAnchorRef, shouldDisplayContextMenu, originalReportID} = useShowContextMenuState();
+    const {anchor: contextMenuAnchorRef, shouldDisplayContextMenu, originalReportID, isInSidePanel} = useShowContextMenuState();
     const {checkIfContextMenuActive} = useShowContextMenuActions();
 
     const route = useRoute<PlatformStackRouteProp<TransactionDuplicateNavigatorParamList, typeof SCREENS.TRANSACTION_DUPLICATE.DYNAMIC_REVIEW>>();
@@ -78,7 +78,7 @@ function TransactionPreview(props: TransactionPreviewProps) {
         if (!shouldDisplayContextMenu) {
             return;
         }
-        showContextMenuForReport(event, contextMenuAnchorRef, contextMenuReportID, contextMenuAction, checkIfContextMenuActive, originalReportID);
+        showContextMenuForReport(event, contextMenuAnchorRef, contextMenuReportID, contextMenuAction, checkIfContextMenuActive, originalReportID, isInSidePanel);
     };
 
     const offlineWithFeedbackOnClose = () => {

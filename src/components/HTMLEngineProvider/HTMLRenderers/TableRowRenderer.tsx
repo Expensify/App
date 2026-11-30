@@ -52,7 +52,7 @@ function TableRowRenderer({tnode}: CustomRendererProps<TBlock>) {
     const session = useSession();
     const icons = useMemoizedLazyExpensifyIcons(['ArrowRight']);
     const {hovered, bind} = useHover();
-    const {anchor, report, action, originalReportID} = useShowContextMenuState();
+    const {anchor, report, action, originalReportID, isInSidePanel} = useShowContextMenuState();
     const {onShowContextMenu, checkIfContextMenuActive} = useShowContextMenuActions();
 
     // Header rows (inside <thead>) use header padding; body rows use the compact min-height.
@@ -93,7 +93,7 @@ function TableRowRenderer({tnode}: CustomRendererProps<TBlock>) {
             style={rowStyle}
             hoverStyle={styles.htmlTableRowHovered}
             onPress={() => openLink(rowLinkURL, environmentURL, false, session)}
-            onLongPress={(event) => onShowContextMenu(() => showContextMenuForReport(event, anchor, report?.reportID, action, checkIfContextMenuActive, originalReportID))}
+            onLongPress={(event) => onShowContextMenu(() => showContextMenuForReport(event, anchor, report?.reportID, action, checkIfContextMenuActive, originalReportID, isInSidePanel))}
             role={CONST.ROLE.BUTTON}
             accessibilityLabel={getRowCellsText(tnode) || translate('iou.viewDetails')}
             accessibilityHint={translate('iou.viewDetails')}

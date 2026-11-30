@@ -104,6 +104,19 @@ describe('ConciergeChatHistoryContext', () => {
         expect(readNewestAction).toHaveBeenCalledWith(MOCK_CONCIERGE_REPORT_ID, true);
     });
 
+    it('does not rerender the main pane when the side panel opens its history', () => {
+        // Given both panes show the Concierge welcome screen
+        const {main, sidePanel} = renderPanes();
+        const mainRenderCount = main.renderCount;
+
+        // When the side panel opens its history
+        act(() => sidePanel.setShowFullHistory?.(true));
+
+        // Then the main pane doesn't rerender, because its own history state did not change
+        expect(sidePanel.showFullHistory).toBe(true);
+        expect(main.renderCount).toBe(mainRenderCount);
+    });
+
     it('does not rerender either pane when the history is set to the value it already has', () => {
         // Given the side panel history is open
         const {main, sidePanel} = renderPanes();

@@ -48,7 +48,9 @@ const DEFAULT_HISTORY_BY_PANE: ConciergeChatHistoryByPane = {
     sidePanel: DEFAULT_HISTORY_STATE,
 };
 
-const ConciergeChatHistoryStateContext = createContext<ConciergeChatHistoryByPane>(DEFAULT_HISTORY_BY_PANE);
+// One context per pane, so a change in one pane doesn't rerender the other pane's consumers.
+const ConciergeChatHistoryMainStateContext = createContext<ConciergeChatHistoryStateContextType>(DEFAULT_HISTORY_STATE);
+const ConciergeChatHistorySidePanelStateContext = createContext<ConciergeChatHistoryStateContextType>(DEFAULT_HISTORY_STATE);
 
 const ConciergeChatHistoryActionsContext = createContext<ConciergeChatHistoryActionsByPaneContextType>({
     setShowFullHistory: () => {},
@@ -85,16 +87,17 @@ function ConciergeChatHistoryProvider({children}: PropsWithChildren) {
     const actionsValue = {setShowFullHistory, collapseHistory};
 
     return (
-        <ConciergeChatHistoryStateContext.Provider value={historyByPane}>
-            <ConciergeChatHistoryActionsContext.Provider value={actionsValue}>{children}</ConciergeChatHistoryActionsContext.Provider>
-        </ConciergeChatHistoryStateContext.Provider>
+        <ConciergeChatHistoryMainStateContext.Provider value={historyByPane.main}>
+            <ConciergeChatHistorySidePanelStateContext.Provider value={historyByPane.sidePanel}>
+                <ConciergeChatHistoryActionsContext.Provider value={actionsValue}>{children}</ConciergeChatHistoryActionsContext.Provider>
+            </ConciergeChatHistorySidePanelStateContext.Provider>
+        </ConciergeChatHistoryMainStateContext.Provider>
     );
 }
 
 function useConciergeChatHistoryState(): ConciergeChatHistoryStateContextType {
     const isInSidePanel = useIsInSidePanel();
-    const historyByPane = useContext(ConciergeChatHistoryStateContext);
-    return isInSidePanel ? historyByPane.sidePanel : historyByPane.main;
+    return useContext(isInSidePanel ? ConciergeChatHistorySidePanelStateContext : ConciergeChatHistoryMainStateContext);
 }
 
 /**

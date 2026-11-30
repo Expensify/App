@@ -8630,6 +8630,41 @@ describe('actions/Report', () => {
             expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.REPORT_WITH_ID.getRoute(MOCK_NEW_THREAD_REPORT_ID));
         });
 
+        it('opens a new thread in the side panel instead of navigating the main pane', async () => {
+            // Given a parent action with no thread yet, pressed from the side panel
+            const PARENT_REPORT = createRandomReport(1, undefined);
+            const PARENT_REPORT_ACTION: OnyxTypes.ReportAction = {
+                ...createRandomReportAction(REPORT_ACTION_ID),
+                reportActionID: '1',
+                actorAccountID: TEST_USER_ACCOUNT_ID,
+            };
+            const openInSidePanel = jest.fn();
+
+            await TestHelper.signInWithTestUser(TEST_USER_ACCOUNT_ID, TEST_USER_LOGIN);
+            await TestHelper.setPersonalDetails(TEST_USER_LOGIN, TEST_USER_ACCOUNT_ID);
+            Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${PARENT_REPORT_ID}`, PARENT_REPORT);
+            await waitForBatchedUpdates();
+
+            // When the thread is opened with a side panel opener
+            Report.navigateToAndOpenChildReport(
+                undefined,
+                PARENT_REPORT_ACTION,
+                PARENT_REPORT,
+                TEST_USER_ACCOUNT_ID,
+                INTRO_SELECTED,
+                undefined,
+                undefined,
+                undefined,
+                undefined,
+                openInSidePanel,
+            );
+            await waitForBatchedUpdates();
+
+            // Then the created thread opens in the side panel and the main pane stays where it was
+            expect(openInSidePanel).toHaveBeenCalledWith(MOCK_NEW_THREAD_REPORT_ID);
+            expect(Navigation.navigate).not.toHaveBeenCalled();
+        });
+
         it('threads the conciergeChat report into the guided setup data sent with OpenReport', async () => {
             // Given a signed-in user with onboarding still pending and an existing Concierge chat
             const PARENT_REPORT = createRandomReport(1, undefined);

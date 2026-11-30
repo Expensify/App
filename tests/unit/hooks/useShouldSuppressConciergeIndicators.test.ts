@@ -40,8 +40,12 @@ describe('useShouldSuppressConciergeIndicators', () => {
     });
 
     it('returns false by default (no flag, not the Concierge chat)', async () => {
+        // Given a report that isn't the Concierge chat and has no followup-list pending flag
+
+        // When the hook evaluates suppression for it
         const {result} = renderHook(() => useShouldSuppressConciergeIndicators(REPORT_ID));
 
+        // Then the indicators stay visible, since nothing is pending
         await waitFor(() => {
             expect(result.current).toBe(false);
         });

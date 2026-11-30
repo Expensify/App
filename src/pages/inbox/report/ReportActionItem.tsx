@@ -487,6 +487,7 @@ function ReportActionItem({
         isDisabled: false,
         shouldDisplayContextMenu,
         originalReportID,
+        isInSidePanel,
     };
 
     const contextMenuActionsValue: ShowContextMenuActionsContextType = {

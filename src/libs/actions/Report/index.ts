@@ -3085,6 +3085,8 @@ function navigateToAndOpenChildReport(
     conciergeChat: OnyxEntry<Report>,
     // TODO: This will be made required once all callers thread the value. Refactor issue: https://github.com/Expensify/App/issues/66425
     delegateAccountID?: number,
+    // Passed from the side panel, so the thread opens there instead of in the main pane.
+    openInSidePanel?: (reportID: string) => void,
 ) {
     const report =
         childReport ??
@@ -3099,6 +3101,10 @@ function navigateToAndOpenChildReport(
             conciergeChat,
             delegateAccountID,
         );
+    if (openInSidePanel) {
+        openInSidePanel(report.reportID);
+        return;
+    }
     const backTo = Navigation.getActiveRoute();
 
     // A money-request/expense/invoice child report must open in the wide/super-wide RHP (SEARCH_MONEY_REQUEST_REPORT in

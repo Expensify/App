@@ -228,7 +228,6 @@ import {setDownload} from '@userActions/Download';
 import toggleEmojiReaction from '@userActions/EmojiReactions';
 import {openOldDotLink} from '@userActions/Link';
 import {
-    createChildReport,
     explain,
     markCommentAsUnread,
     navigateToAndOpenChildReport,
@@ -577,14 +576,18 @@ const ContextMenuActions: ContextMenuAction[] = [
         ) => {
             const participantsPersonalDetails = getParticipantsPersonalDetails([currentUserAccountID, Number(reportAction.actorAccountID)], personalDetails);
             const openThread = () => {
-                if (isInSidePanel) {
-                    const threadReport =
-                        childReport ??
-                        createChildReport(childReport, reportAction, originalReport, currentUserAccountID, introSelected, isSelfTourViewed, participantsPersonalDetails, conciergeChat);
-                    openSidePanel?.({reportID: threadReport.reportID});
-                    return;
-                }
-                navigateToAndOpenChildReport(childReport, reportAction, originalReport, currentUserAccountID, introSelected, participantsPersonalDetails, isSelfTourViewed, conciergeChat);
+                navigateToAndOpenChildReport(
+                    childReport,
+                    reportAction,
+                    originalReport,
+                    currentUserAccountID,
+                    introSelected,
+                    participantsPersonalDetails,
+                    isSelfTourViewed,
+                    conciergeChat,
+                    undefined,
+                    isInSidePanel && openSidePanel ? (threadReportID) => openSidePanel({reportID: threadReportID}) : undefined,
+                );
             };
             if (closePopover) {
                 hideContextMenu(false, () => {

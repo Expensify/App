@@ -3,8 +3,10 @@ import {act, fireEvent, render, screen, waitFor} from '@testing-library/react-na
 import ComposeProviders from '@components/ComposeProviders';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
+import {SidePanelActionsContext} from '@components/SidePanel/SidePanelContextProvider';
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
+import {IsInSidePanelContext} from '@hooks/useIsInSidePanel';
 import useNetwork from '@hooks/useNetwork';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 
@@ -177,6 +179,54 @@ describe('HeaderView', () => {
 
         // Then the user is taken back to the Concierge chat to ask another question
         expect(navigateSpy).toHaveBeenCalledWith(expect.stringContaining(`r/${conciergeReportID}`));
+    });
+
+    it('should show New chat as an icon in the side panel and open the Concierge chat there', async () => {
+        // Given the header of a Concierge thread open in the side panel
+        const conciergeReportID = '10';
+        const questionAction: ReportAction = {
+            reportActionID: '100',
+            actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+            created: '2024-06-01 10:00:00.000',
+            actorAccountID: currentUserAccountID,
+            childReportID: '11',
+            message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, html: 'How do I submit an expense?', text: 'How do I submit an expense?'}],
+        };
+        const threadReport: Report = {
+            ...createRandomReport(11, undefined),
+            type: CONST.REPORT.TYPE.CHAT,
+            parentReportID: conciergeReportID,
+            parentReportActionID: questionAction.reportActionID,
+        };
+        await Onyx.set(ONYXKEYS.CONCIERGE_REPORT_ID, conciergeReportID);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${conciergeReportID}`, {[questionAction.reportActionID]: questionAction});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${threadReport.reportID}`, threadReport);
+        await waitForBatchedUpdates();
+        navigateSpy = jest.spyOn(NavigationActions, 'navigate').mockImplementation(() => {});
+        const openSidePanel = jest.fn();
+
+        render(
+            <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
+                <SidePanelActionsContext.Provider value={{openSidePanel, closeSidePanel: () => {}}}>
+                    <IsInSidePanelContext.Provider value>
+                        <HeaderView
+                            onNavigationMenuButtonClicked={() => {}}
+                            reportID={threadReport.reportID}
+                        />
+                    </IsInSidePanelContext.Provider>
+                </SidePanelActionsContext.Provider>
+            </ComposeProviders>,
+        );
+        await waitForBatchedUpdatesWithAct();
+
+        // When the user presses the New chat icon
+        const newChatLabel = translateLocal('common.concierge.newChat');
+        expect(screen.queryByText(newChatLabel)).toBeNull();
+        fireEvent.press(screen.getByLabelText(newChatLabel));
+
+        // Then the side panel goes back to the Concierge chat, and the main pane stays where it was
+        expect(openSidePanel).toHaveBeenCalledWith({forceConcierge: true});
+        expect(navigateSpy).not.toHaveBeenCalled();
     });
 
     it('should display join button', async () => {

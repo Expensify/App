@@ -42,7 +42,7 @@ type MentionUserLinkProps = Omit<MentionUserRendererProps, 'TDefaultRenderer' | 
 function MentionUserLink({style, tnode, accountID, mentionDisplayText, navigationRoute, currentUserAccountID, ...defaultRendererProps}: MentionUserLinkProps) {
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
-    const {anchor, report, action, isDisabled, shouldDisplayContextMenu, originalReportID} = useShowContextMenuState();
+    const {anchor, report, action, isDisabled, shouldDisplayContextMenu, originalReportID, isInSidePanel} = useShowContextMenuState();
     const {onShowContextMenu, checkIfContextMenuActive} = useShowContextMenuActions();
     const htmlAttribAccountID = tnode.attributes.accountid;
 
@@ -58,7 +58,7 @@ function MentionUserLink({style, tnode, accountID, mentionDisplayText, navigatio
                 if (isDisabled || !shouldDisplayContextMenu) {
                     return;
                 }
-                return onShowContextMenu(() => showContextMenuForReport(event, anchor, report?.reportID, action, checkIfContextMenuActive, originalReportID));
+                return onShowContextMenu(() => showContextMenuForReport(event, anchor, report?.reportID, action, checkIfContextMenuActive, originalReportID, isInSidePanel));
             }}
             onPress={(event) => {
                 event.preventDefault();
