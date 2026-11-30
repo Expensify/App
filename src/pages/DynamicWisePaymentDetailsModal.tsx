@@ -33,7 +33,7 @@ type DynamicWisePaymentDetailsModalProps = PlatformStackScreenProps<FeatureTrain
 function DynamicWisePaymentDetailsModal({route}: DynamicWisePaymentDetailsModalProps) {
     const reportID = route.params.reportID;
     const styles = useThemeStyles();
-    const {translate} = useLocalize();
+    const {translate, dateFnsLocale} = useLocalize();
     const {convertToDisplayString} = useCurrencyListActions();
     const backPath = useDynamicBackPath(DYNAMIC_ROUTES.PAYMENT_DETAILS.path);
     const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(reportID)}`);
@@ -62,7 +62,7 @@ function DynamicWisePaymentDetailsModal({route}: DynamicWisePaymentDetailsModalP
                     {!!report && !!amounts && (
                         <WisePaymentSummary
                             reportID={reportID}
-                            rows={getWisePaymentSummaryRows({report, amounts, isPayingUnheldOnly: false, isPaid: true, translate, convertToDisplayString})}
+                            rows={getWisePaymentSummaryRows({report, amounts, isPayingUnheldOnly: false, isPaid: true, translate, convertToDisplayString, dateFnsLocale})}
                         />
                     )}
                 </ScrollView>

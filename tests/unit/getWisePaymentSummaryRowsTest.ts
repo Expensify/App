@@ -15,7 +15,8 @@ const amounts: WisePaymentAmounts = {
     creditedAmount: 741,
     currency: CONST.CURRENCY.USD,
     paymentCurrency: CONST.CURRENCY.GBP,
-    expectedDate: '2026-11-26T12:30:00Z',
+    // Close to midnight UTC, so formatting in the local timezone instead of UTC would show another day
+    expectedDate: '2026-11-26T23:30:00Z',
 };
 
 const fullyReimbursableReport: Pick<Report, 'currency' | 'total' | 'reimbursableTotal' | 'nonReimbursableTotal'> = {
@@ -32,6 +33,7 @@ function getRows(params: Partial<Parameters<typeof getWisePaymentSummaryRows>[0]
         isPayingUnheldOnly: false,
         translate: translateLocal,
         convertToDisplayString,
+        dateFnsLocale: IntlStore.getDateFnsLocale(CONST.LOCALES.EN),
         ...params,
     });
 }
@@ -58,12 +60,35 @@ describe('getWisePaymentSummaryRows', () => {
         ]);
     });
 
-    it('leaves out the expected date when Wise sends none', () => {
-        // Given a quote without an expected date
-        // When the rows are built before Pay
-        const rows = getRows({amounts: {...amounts, expectedDate: undefined}});
+    it('leaves out the expected date when it is missing or unreadable', () => {
+        // Given a quote without an expected date and one with a date the app can't read
+        // When the rows are built before Pay for both
+        const rowsWithoutDate = getRows({amounts: {...amounts, expectedDate: undefined}});
+        const rowsWithUnreadableDate = getRows({amounts: {...amounts, expectedDate: 'not a date'}});
 
-        // Then no "Should arrive" row is shown, since an empty date would tell the admin nothing
+        // Then neither shows a "Should arrive" row, since an empty date would tell the admin nothing
+        expect(rowsWithoutDate.map(({label}) => label)).not.toContain('Should arrive');
+        expect(rowsWithUnreadableDate.map(({label}) => label)).not.toContain('Should arrive');
+    });
+
+    it('shows the expected date in the language of the user', async () => {
+        // Given a user who uses the app in Spanish. English is loaded back for the labels, since only en.ts is written by hand
+        await IntlStore.load(CONST.LOCALES.ES);
+        await IntlStore.load(CONST.LOCALES.EN);
+
+        // When the rows are built with the Spanish locale
+        const rows = getRows({dateFnsLocale: IntlStore.getDateFnsLocale(CONST.LOCALES.ES)});
+
+        // Then the date follows Spanish order and month names, so it reads naturally next to the translated labels
+        expect(rows.at(-1)?.value).toBe('26 nov 2026');
+    });
+
+    it('leaves the expected date out of the payment details', () => {
+        // Given a quote with an expected date
+        // When the rows are built for View details after payment
+        const rows = getRows({isPaid: true});
+
+        // Then no "Should arrive" row is shown, since the money has already been sent and the payment message tracks the date
         expect(rows.map(({label}) => label)).not.toContain('Should arrive');
     });
 
@@ -134,7 +159,7 @@ describe('getWisePaymentSummaryRows', () => {
         const rows = getRows({amounts: {...amounts, rate: 1, creditedAmount: 1000, paymentCurrency: CONST.CURRENCY.USD}});
 
         // Then the FX rate row stays, so every card has the same rows, but shows N/A since nothing is converted
-        expect(rows).toContainEqual({label: 'FX rate', value: 'N/A'});
+        expect(rows.at(4)).toEqual({label: 'FX rate', value: 'N/A'});
     });
 
     describe('getAmountsWithoutQuote', () => {
@@ -172,7 +197,7 @@ describe('getWisePaymentSummaryRows', () => {
             ['a fully reimbursable report', fullyReimbursableReport, false],
             ['a report with non-reimbursable expenses', {...fullyReimbursableReport, total: -660, reimbursableTotal: -100, nonReimbursableTotal: -560}, false],
             ['a payment of only the expenses not on hold', {...fullyReimbursableReport, unheldReimbursableTotal: -100}, true],
-        ])('matches the rows of a quote without tax for %s', (_label, report, isPayingUnheldOnly) => {
+        ])('matches the rows of a quote with an expected date and without tax for %s', (_label, report, isPayingUnheldOnly) => {
             // Given a report the card reserves rows for before its quote loads
             // When the rows of its loaded quote without tax are built
             const rows = getRows({report, isPayingUnheldOnly});

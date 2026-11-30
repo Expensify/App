@@ -23,11 +23,11 @@ type GetWisePaymentSummaryRowsParams = {
     translate: LocaleContextProps['translate'];
     convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'];
 
-    /** Formats the expected date in the user's language. Only the rows before payment show that date */
-    dateFnsLocale?: LocaleContextProps['dateFnsLocale'];
+    /** Locale for the expected date, so month names follow the user's language */
+    dateFnsLocale: LocaleContextProps['dateFnsLocale'];
 };
 
-/** Rows a quote card shows: reimbursable amount, fees, company amount, employee amount, FX rate and expected date. Wise adds a tax row in some corridors */
+/** Rows a quote card shows: reimbursable amount, fees, company amount, employee amount, FX rate and expected date. Wise adds a tax row in some corridors, and a date the app can't read leaves its row out */
 const WISE_PAYMENT_SUMMARY_ROW_COUNT = 6;
 
 type AmountBeingPaidParams = Pick<GetWisePaymentSummaryRowsParams, 'report' | 'isPayingUnheldOnly'>;
@@ -102,9 +102,10 @@ function getWisePaymentSummaryRows(params: GetWisePaymentSummaryRowsParams): Wis
         {label: translate('iou.wisePaymentSummary.fxRate'), value: getFXRate(amounts, translate)},
     );
 
-    // Wise asks for "should arrive" rather than "will arrive", since the date is only an estimate
+    // Formatted in UTC like the expected date in the payment message after Pay, so both show the same day. An unreadable date formats to an empty string
     const expectedDate = amounts.expectedDate ? DateUtils.formatWithUTCTimeZone(amounts.expectedDate, CONST.DATE.MONTH_DAY_YEAR_ABBR_FORMAT, dateFnsLocale) : '';
     if (expectedDate) {
+        // Wise asks for "should arrive" rather than "will arrive", since the date is only an estimate
         rows.push({label: translate('iou.wisePaymentSummary.shouldArrive'), value: expectedDate});
     }
 
