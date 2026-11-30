@@ -35,8 +35,6 @@ const REQUIRED_FIELDS = [INPUT_IDS.BSB_NUMBER, INPUT_IDS.ACCOUNT_NUMBER, INPUT_I
 type ABAWithdrawalDetailsProps = {
     policyID: string;
 
-    currency?: string;
-
     onBackButtonPress: () => void;
 
     /** Called once the account has been created */
@@ -58,7 +56,7 @@ function TermsAndPrivacyLabel() {
 /**
  * Collects the details of an AU bank account that a workspace pays from outside of Expensify, with ABA files.
  */
-function ABAWithdrawalDetails({policyID, currency, onBackButtonPress, onSuccess}: ABAWithdrawalDetailsProps) {
+function ABAWithdrawalDetails({policyID, onBackButtonPress, onSuccess}: ABAWithdrawalDetailsProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const {inputCallbackRef} = useAutoFocusInput();
@@ -79,9 +77,9 @@ function ABAWithdrawalDetails({policyID, currency, onBackButtonPress, onSuccess}
 
     const validate = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.ABA_WITHDRAWAL_ACCOUNT_FORM>): FormInputErrors<typeof ONYXKEYS.FORMS.ABA_WITHDRAWAL_ACCOUNT_FORM> => {
         const errors = getFieldRequiredErrors(values, REQUIRED_FIELDS, translate);
-        const bsbNumber = values[INPUT_IDS.BSB_NUMBER]?.trim();
-        const accountNumber = values[INPUT_IDS.ACCOUNT_NUMBER]?.trim();
-        const bankUserIdentificationNumber = values[INPUT_IDS.BANK_USER_IDENTIFICATION_NUMBER]?.trim();
+        const bsbNumber = values[INPUT_IDS.BSB_NUMBER];
+        const accountNumber = values[INPUT_IDS.ACCOUNT_NUMBER];
+        const bankUserIdentificationNumber = values[INPUT_IDS.BANK_USER_IDENTIFICATION_NUMBER];
 
         if (bsbNumber && !CONST.BANK_ACCOUNT.REGEX.AU_BSB_NUMBER.test(bsbNumber)) {
             errors[INPUT_IDS.BSB_NUMBER] = translate('abaWithdrawalDetailsStep.error.bsbNumber');
@@ -102,9 +100,9 @@ function ABAWithdrawalDetails({policyID, currency, onBackButtonPress, onSuccess}
     const submit = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.ABA_WITHDRAWAL_ACCOUNT_FORM>) => {
         createWithdrawalABAAccount({
             bsbNumber: normalizeBSB(values[INPUT_IDS.BSB_NUMBER]),
-            accountNumber: values[INPUT_IDS.ACCOUNT_NUMBER].trim(),
-            bankUserIdentificationNumber: values[INPUT_IDS.BANK_USER_IDENTIFICATION_NUMBER].trim(),
-            companyName: values[INPUT_IDS.COMPANY_NAME].trim(),
+            accountNumber: values[INPUT_IDS.ACCOUNT_NUMBER],
+            bankUserIdentificationNumber: values[INPUT_IDS.BANK_USER_IDENTIFICATION_NUMBER],
+            companyName: values[INPUT_IDS.COMPANY_NAME],
             shouldIncludeSelfBalancingTransaction: values[INPUT_IDS.SHOULD_INCLUDE_SELF_BALANCING_TRANSACTION],
             policyID,
         });
@@ -129,7 +127,7 @@ function ABAWithdrawalDetails({policyID, currency, onBackButtonPress, onSuccess}
                 <Text style={[styles.textHeadlineLineHeightXXL, styles.ph5, styles.mb3]}>{translate('abaWithdrawalDetailsStep.title')}</Text>
                 <MenuItemField
                     name={translate('common.currency')}
-                    value={currency}
+                    value={CONST.CURRENCY.AUD}
                 />
                 <View style={styles.ph5}>
                     <InputWrapper
