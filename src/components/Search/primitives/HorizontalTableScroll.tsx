@@ -4,11 +4,9 @@ import useTableScrollOffset from '@components/Search/hooks/useTableScrollOffset'
 import type HorizontalScrollOffsetStore from '@components/Search/hooks/useTableScrollOffset/types';
 import {PINNED_TABLE_SCROLLER_DATA_SET} from '@components/Search/pinnedCellStyles/pinnedScrollVariables';
 import {useLeftPinnedColumns} from '@components/Search/PinnedColumnsContext';
-import {PinnedGutterMask} from '@components/Search/PinnedCovers';
 import type {SearchColumnType, SearchQueryJSON} from '@components/Search/types';
 import {TABLE_COLUMN_SCROLLER_DATA_SET} from '@components/Table/columnResize/columnWidthExpressions';
 
-import useLayoutSpacing from '@hooks/useLayoutSpacing';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 import type {ScrollableNodeHolder} from '@hooks/useVerticalScrollbarWidth/types';
@@ -110,7 +108,6 @@ function HorizontalTableScroll({
     measureScrollbarRef,
 }: HorizontalTableScrollProps) {
     const styles = useThemeStyles();
-    const {pageGutter} = useLayoutSpacing().values;
     const StyleUtils = useStyleUtils();
     const {windowWidth} = useWindowDimensions();
     // The row chrome is counted only alongside real column widths, which is the same thing as saying only for a table
@@ -160,13 +157,12 @@ function HorizontalTableScroll({
                 <ListScrollerContext.Provider
                     value={{contentWidthStyle, scrollerDataSet: resizableScrollWidth ? RESIZABLE_LIST_SCROLLER_DATA_SET : PINNED_TABLE_SCROLLER_DATA_SET, measureScrollbarRef}}
                 >
-                    {/* Carries the table's variables to the rows and to the mask beside them. */}
+                    {/* Carries the table's variables to the rows. */}
                     <View
                         ref={containerRef}
                         style={styles.flex1}
                     >
                         {children}
-                        <PinnedGutterMask gutterWidth={pageGutter} />
                     </View>
                 </ListScrollerContext.Provider>
             </ListScrollAxesContext.Provider>

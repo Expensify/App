@@ -1,17 +1,10 @@
 /** Hides the columns scrolling beneath the left pins. Styled from CSS variables, so scrolling repaints it without a render. */
 import {getPinnedInset} from '@components/Search/pinnedCellStyles';
-import {
-    PINNED_GUTTER_MASK_VISIBILITY_VARIABLE,
-    PINNED_LEFT_EDGE_VARIABLE,
-    PINNED_SCROLLBAR_HEIGHT_VARIABLE,
-    PINNED_START_EDGE_OPACITY_VARIABLE,
-    PINNED_START_WIDTH_VARIABLE,
-} from '@components/Search/pinnedCellStyles/pinnedScrollVariables';
-import {useLeftPinnedColumns, useShouldHoldPins} from '@components/Search/PinnedColumnsContext';
+import {PINNED_LEFT_EDGE_VARIABLE, PINNED_START_EDGE_OPACITY_VARIABLE, PINNED_START_WIDTH_VARIABLE} from '@components/Search/pinnedCellStyles/pinnedScrollVariables';
+import {useShouldHoldPins} from '@components/Search/PinnedColumnsContext';
 
 import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
-import useThemeStyles from '@hooks/useThemeStyles';
 
 import variables from '@styles/variables';
 
@@ -90,39 +83,4 @@ function PinnedRowCover({isSelected = false, isHovered = false, shouldRoundTop =
     );
 }
 
-type PinnedGutterMaskProps = {
-    gutterWidth: number;
-};
-
-const MASK_STYLE: React.CSSProperties = {
-    position: 'absolute',
-    top: 0,
-    // Stops above the horizontal scrollbar, so it stays visible and usable.
-    bottom: `var(${PINNED_SCROLLBAR_HEIGHT_VARIABLE}, 0px)`,
-    left: 0,
-    // Above the scroller, whose rows slide into the margin.
-    zIndex: 1,
-    // Lets wheel scrolling and the scrollbar under the margin reach the table's scroller.
-    pointerEvents: 'none',
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- a CSS variable holds the value, which csstype's keyword union doesn't model
-    visibility: `var(${PINNED_GUTTER_MASK_VISIBILITY_VARIABLE}, hidden)` as React.CSSProperties['visibility'],
-};
-
-/** Masks the page margin the rows slide into while they scroll. */
-function PinnedGutterMask({gutterWidth}: PinnedGutterMaskProps) {
-    const styles = useThemeStyles();
-    const leftPinned = useLeftPinnedColumns();
-
-    if (leftPinned.length === 0) {
-        return null;
-    }
-
-    return (
-        <div
-            aria-hidden
-            style={{...MASK_STYLE, ...styles.appBG, width: gutterWidth}}
-        />
-    );
-}
-
-export {PinnedRowCover, PinnedGutterMask};
+export default PinnedRowCover;

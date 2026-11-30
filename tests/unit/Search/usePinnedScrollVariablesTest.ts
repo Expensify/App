@@ -3,13 +3,11 @@ import {renderHook} from '@testing-library/react-native';
 import type UsePinnedScrollVariables from '@components/Search/hooks/usePinnedScrollVariables';
 import {
     getPinnedLeftVariable,
-    PINNED_GUTTER_MASK_VISIBILITY_VARIABLE,
     PINNED_HEADER_ROW_DATA_SET,
     PINNED_HEADING_DATA_SET,
     PINNED_LEFT_EDGE_VARIABLE,
     PINNED_LEFT_LEAD_VARIABLE,
     PINNED_LINE_WIDTH_VARIABLE,
-    PINNED_SCROLLBAR_HEIGHT_VARIABLE,
     PINNED_START_EDGE_OPACITY_VARIABLE,
     PINNED_START_WIDTH_VARIABLE,
     PINNED_TABLE_SCROLLER_DATA_SET,
@@ -183,27 +181,21 @@ describe('usePinnedScrollVariables', () => {
     });
 
     it('cuts the line under a row to the pinned region only while columns can pass beneath the pins', () => {
-        // Given one table wider than its scroller and one that fits, both with pins and a 12px horizontal scrollbar
+        // Given one table wider than its scroller and one that fits, both with pins
         const overflowing = buildTable();
         const fitting = buildTable();
         setProperty(overflowing.scroller, 'scrollWidth', 1400);
         setProperty(fitting.scroller, 'scrollWidth', 900);
-        for (const {scroller} of [overflowing, fitting]) {
-            setProperty(scroller, 'offsetHeight', 512);
-            setProperty(scroller, 'clientHeight', 500);
-        }
 
         // When the hook runs for both
         renderHook(() => usePinnedScrollVariables(overflowing.containerRef, true, PINNED_COLUMNS, undefined));
         renderHook(() => usePinnedScrollVariables(fitting.containerRef, true, PINNED_COLUMNS, undefined));
 
         // Then only the overflowing table truncates its error lines at the divider, since nothing passes beneath the pins of one that
-        // fits, and both tell the page margin's mask to leave the scrollbar visible
+        // fits
         const regionEnd = HEADINGS_START + DATE_WIDTH + COLUMN_GAP + MERCHANT_WIDTH + COLUMN_GAP;
         expect(readVariable(overflowing.container, PINNED_LINE_WIDTH_VARIABLE)).toBe(`${regionEnd - ROW_EDGE}px`);
         expect(readVariable(fitting.container, PINNED_LINE_WIDTH_VARIABLE)).toBe('');
-        expect(readVariable(overflowing.container, PINNED_SCROLLBAR_HEIGHT_VARIABLE)).toBe('12px');
-        expect(readVariable(fitting.container, PINNED_SCROLLBAR_HEIGHT_VARIABLE)).toBe('12px');
     });
 
     it('measures the same offsets while the table is scrolled, since it only measures boxes that never stick', () => {
@@ -220,7 +212,7 @@ describe('usePinnedScrollVariables', () => {
         expect(readVariable(container, PINNED_LEFT_EDGE_VARIABLE)).toBe(`${ROW_EDGE}px`);
     });
 
-    it('writes only when a scroll flips the divider or the mask, and never the scroll offset itself', () => {
+    it('writes only when a scroll flips the divider, and never the scroll offset itself', () => {
         // Given a table with pins at rest
         const {container, scroller, containerRef} = buildTable();
         renderHook(() => usePinnedScrollVariables(containerRef, true, PINNED_COLUMNS, undefined));
@@ -234,11 +226,10 @@ describe('usePinnedScrollVariables', () => {
         const writesWhileScrolled = setPropertySpy.mock.calls.length - writesOnFirstScroll;
         scrollTo(scroller, 0);
 
-        // Then the first scroll shows the divider and the mask, the next ones write nothing, and the way back hides both again
-        expect(writesOnFirstScroll).toBe(2);
+        // Then the first scroll shows the divider, the next ones write nothing, and the way back hides it again
+        expect(writesOnFirstScroll).toBe(1);
         expect(writesWhileScrolled).toBe(0);
         expect(readVariable(container, PINNED_START_EDGE_OPACITY_VARIABLE)).toBe('0');
-        expect(readVariable(container, PINNED_GUTTER_MASK_VISIBILITY_VARIABLE)).toBe('hidden');
     });
 
     it('re-measures the region when a pinned heading is resized', () => {

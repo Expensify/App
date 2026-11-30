@@ -1,13 +1,11 @@
-/** Publishes the CSS variables the sticky header and pinned cells need. A scroll only flips the divider and the mask. */
+/** Publishes the CSS variables the sticky header and pinned cells need. A scroll only flips the divider. */
 import {
     getPinnedLeftVariable,
-    PINNED_GUTTER_MASK_VISIBILITY_VARIABLE,
     PINNED_HEADER_ROW_SELECTOR,
     PINNED_HEADING_SELECTOR,
     PINNED_LEFT_EDGE_VARIABLE,
     PINNED_LEFT_LEAD_VARIABLE,
     PINNED_LINE_WIDTH_VARIABLE,
-    PINNED_SCROLLBAR_HEIGHT_VARIABLE,
     PINNED_START_EDGE_OPACITY_VARIABLE,
     PINNED_START_WIDTH_VARIABLE,
     STICKY_HEADER_HEIGHT_VARIABLE,
@@ -89,14 +87,13 @@ function usePinnedScrollVariables(containerRef: RefObject<View | null>, isListSc
             if (!pinCount) {
                 return;
             }
-            // Columns pass beneath the pins and rows slide into the page margin as soon as the table leaves its start.
+            // Columns pass beneath the pins as soon as the table leaves its start.
             const isScrolled = scroller.scrollLeft > 0;
             if (isScrolled === isScrolledAway) {
                 return;
             }
             isScrolledAway = isScrolled;
             container.style.setProperty(PINNED_START_EDGE_OPACITY_VARIABLE, String(Number(isScrolled)));
-            container.style.setProperty(PINNED_GUTTER_MASK_VISIBILITY_VARIABLE, isScrolled ? 'visible' : 'hidden');
         };
         const writeLayout = () => {
             const headerRow = getHTMLElement(container.querySelector(PINNED_HEADER_ROW_SELECTOR));
@@ -105,7 +102,6 @@ function usePinnedScrollVariables(containerRef: RefObject<View | null>, isListSc
             }
             // Focus scrolling clears the sticky header with or without pins.
             container.style.setProperty(STICKY_HEADER_HEIGHT_VARIABLE, `${headerRow.getBoundingClientRect().height}px`);
-            container.style.setProperty(PINNED_SCROLLBAR_HEIGHT_VARIABLE, `${scroller.offsetHeight - scroller.clientHeight}px`);
             if (pinCount) {
                 writePinnedLayoutVariables(container, scroller, headerRow, pinCount);
             }

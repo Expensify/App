@@ -3,8 +3,4 @@ function PinnedRowCover() {
     return null;
 }
 
-function PinnedGutterMask() {
-    return null;
-}
-
-export {PinnedRowCover, PinnedGutterMask};
+export default PinnedRowCover;

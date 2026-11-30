@@ -1,6 +1,6 @@
 import {PINNED_HEADER_ROW_DATA_SET} from '@components/Search/pinnedCellStyles/pinnedScrollVariables';
 import {usePinnedColumnStyles} from '@components/Search/PinnedColumnsContext';
-import {PinnedRowCover} from '@components/Search/PinnedCovers';
+import PinnedRowCover from '@components/Search/PinnedCovers';
 import SearchSelectAllMenu from '@components/Search/SearchList/SearchSelectAllMenu';
 import {useColumnResizeController} from '@components/Table/columnResize/ColumnResizeContext';
 import {TABLE_ROW_DATA_SET} from '@components/Table/columnResize/columnWidthExpressions';
