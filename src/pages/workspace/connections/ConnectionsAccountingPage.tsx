@@ -19,7 +19,7 @@ import Navigation from '@navigation/Navigation';
 
 import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
 import {AccountingContextProvider} from '@pages/workspace/accounting/AccountingContext';
-import type {ConnectionsAccountingPageProps, MenuItemData} from '@pages/workspace/accounting/types';
+import type {ConnectionsAccountingPageProps} from '@pages/workspace/accounting/types';
 import useConnectedAccountingIntegration from '@pages/workspace/accounting/useConnectedAccountingIntegration';
 import withPolicyConnections from '@pages/workspace/withPolicyConnections';
 
@@ -32,49 +32,13 @@ import ROUTES from '@src/ROUTES';
 import React from 'react';
 import {View} from 'react-native';
 
-type AccountingSettingsRowProps = {
-    menuItem: MenuItemData;
-};
-
-function AccountingSettingsRow({menuItem}: AccountingSettingsRowProps) {
-    const session = useSession();
-    const pressProps = menuItem.onPress ? {onPress: menuItem.interactive === false ? undefined : callIfAuthenticated(menuItem.onPress, session), sentryLabel: menuItem.sentryLabel} : {};
-
-    return (
-        <MenuItem.Root {...pressProps}>
-            <MenuItem.Row>
-                {!!menuItem.icon && typeof menuItem.icon !== 'string' && !Array.isArray(menuItem.icon) && (
-                    <MenuItem.Leading>
-                        <MenuItem.Icon src={menuItem.icon} />
-                    </MenuItem.Leading>
-                )}
-                <MenuItem.Content>
-                    {menuItem.shouldShowDescriptionOnTop ? (
-                        <View>
-                            {!!menuItem.description && <MenuItem.FieldName>{menuItem.description}</MenuItem.FieldName>}
-                            {!!menuItem.title && <MenuItem.FieldValue style={menuItem.titleStyle}>{menuItem.title}</MenuItem.FieldValue>}
-                        </View>
-                    ) : (
-                        <MenuItem.Title style={menuItem.titleStyle}>{menuItem.title ?? ''}</MenuItem.Title>
-                    )}
-                </MenuItem.Content>
-                {(!!menuItem.brickRoadIndicator || !!menuItem.shouldShowRightIcon) && (
-                    <MenuItem.Trailing>
-                        {!!menuItem.brickRoadIndicator && <MenuItem.BrickRoadIndicator status={menuItem.brickRoadIndicator} />}
-                        {!!menuItem.shouldShowRightIcon && <MenuItem.Chevron />}
-                    </MenuItem.Trailing>
-                )}
-            </MenuItem.Row>
-        </MenuItem.Root>
-    );
-}
-
 /** Settings for the workspace's connected accounting integration, opened from the Connections page. */
 function ConnectionsAccountingPage({policy}: ConnectionsAccountingPageProps) {
     useWorkspaceDocumentTitle(policy?.name, 'workspace.common.accounting');
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
     const {translate} = useLocalize();
+    const session = useSession();
     const policyID = policy?.id;
     const {
         connectedIntegration,
@@ -148,15 +112,45 @@ function ConnectionsAccountingPage({policy}: ConnectionsAccountingPageProps) {
                             />
                         )}
                         {!hasUnsupportedNDIntegration &&
-                            connectionsMenuItems.map((menuItem) => (
-                                <OfflineWithFeedback
-                                    pendingAction={menuItem.pendingAction}
-                                    key={menuItem.title}
-                                    shouldDisableStrikeThrough
-                                >
-                                    <AccountingSettingsRow menuItem={menuItem} />
-                                </OfflineWithFeedback>
-                            ))}
+                            connectionsMenuItems.map((menuItem) => {
+                                const pressProps = menuItem.onPress
+                                    ? {onPress: menuItem.interactive === false ? undefined : callIfAuthenticated(menuItem.onPress, session), sentryLabel: menuItem.sentryLabel}
+                                    : {};
+
+                                return (
+                                    <OfflineWithFeedback
+                                        pendingAction={menuItem.pendingAction}
+                                        key={menuItem.title}
+                                        shouldDisableStrikeThrough
+                                    >
+                                        <MenuItem.Root {...pressProps}>
+                                            <MenuItem.Row>
+                                                {!!menuItem.icon && typeof menuItem.icon !== 'string' && !Array.isArray(menuItem.icon) && (
+                                                    <MenuItem.Leading>
+                                                        <MenuItem.Icon src={menuItem.icon} />
+                                                    </MenuItem.Leading>
+                                                )}
+                                                <MenuItem.Content>
+                                                    {menuItem.shouldShowDescriptionOnTop ? (
+                                                        <View>
+                                                            {!!menuItem.description && <MenuItem.FieldName>{menuItem.description}</MenuItem.FieldName>}
+                                                            {!!menuItem.title && <MenuItem.FieldValue style={menuItem.titleStyle}>{menuItem.title}</MenuItem.FieldValue>}
+                                                        </View>
+                                                    ) : (
+                                                        <MenuItem.Title style={menuItem.titleStyle}>{menuItem.title ?? ''}</MenuItem.Title>
+                                                    )}
+                                                </MenuItem.Content>
+                                                {(!!menuItem.brickRoadIndicator || !!menuItem.shouldShowRightIcon) && (
+                                                    <MenuItem.Trailing>
+                                                        {!!menuItem.brickRoadIndicator && <MenuItem.BrickRoadIndicator status={menuItem.brickRoadIndicator} />}
+                                                        {!!menuItem.shouldShowRightIcon && <MenuItem.Chevron />}
+                                                    </MenuItem.Trailing>
+                                                )}
+                                            </MenuItem.Row>
+                                        </MenuItem.Root>
+                                    </OfflineWithFeedback>
+                                );
+                            })}
                         {hasUnsupportedNDIntegration && hasSyncError && !!policyID && (
                             <FormHelpMessage
                                 isError
