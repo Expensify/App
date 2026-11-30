@@ -22,6 +22,7 @@ import useIsInLandscapeMode from './useIsInLandscapeMode';
 import useKeyboardState from './useKeyboardState';
 import useOnyx from './useOnyx';
 import {usePersonalDetail} from './usePersonalDetails';
+import usePolicyRules from './usePolicyRules';
 import usePopoverPosition from './usePopoverPosition';
 import usePrevious from './usePrevious';
 import useResponsiveLayout from './useResponsiveLayout';
@@ -106,7 +107,7 @@ function useReportSubmitToPopover({reportID, onSubmitSuccess, anchorAlignment = 
     const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${getNonEmptyStringOnyxID(report?.policyID)}`);
     const [isLoadingReportData] = useOnyx(ONYXKEYS.IS_LOADING_REPORT_DATA);
     const [ownerLogin] = usePersonalDetail(report?.ownerAccountID, loginSelector);
-    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
+    const rules = usePolicyRules(report?.policyID);
     const [willAlertModalBecomeVisible] = useOnyx(ONYXKEYS.MODAL, {
         selector: willAlertModalBecomeVisibleSelector,
     });

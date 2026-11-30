@@ -49,7 +49,12 @@ type UseLiveRowCapabilitiesParams<T> = {
 function useLiveRowCapabilities<T extends LiveRowItem>(params: UseLiveRowCapabilitiesParams<T>): T {
     const {item, reportID, itemKey, snapshotData, snapshotActions, enabled} = params;
     const {currentSearchKey} = useSearchQueryContext();
-    const {currentSearchTransactionsByReportID, currentSearchViolations, approvalWorkflowRules} = useSearchResultsContext();
+    const {currentSearchTransactionsByReportID, currentSearchViolations} = useSearchResultsContext();
+    const policyID = snapshotData?.[`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(reportID)}`]?.policyID;
+    // Only this row's workspace, so a rule change in another workspace doesn't re-render the row
+    const [rulesByPolicyID] = useOnyx(ONYXKEYS.DERIVED.RAM_ONLY_RULES_BY_POLICY_ID, {
+        selector: (allRulesByPolicyID) => (policyID && allRulesByPolicyID?.[policyID] ? {[policyID]: allRulesByPolicyID[policyID]} : undefined),
+    });
     const currentUserDetails = useCurrentUserPersonalDetails();
     const [liveReportActions] = useOnyxWithoutSnapshots(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(reportID)}`);
     const [liveReportMetadata] = useOnyxWithoutSnapshots(`${ONYXKEYS.COLLECTION.REPORT_METADATA}${getNonEmptyStringOnyxID(reportID)}`);
@@ -70,7 +75,7 @@ function useLiveRowCapabilities<T extends LiveRowItem>(params: UseLiveRowCapabil
         currentUserDetails.accountID ?? CONST.DEFAULT_NUMBER_ID,
         bankAccountList,
         liveReportMetadata,
-        approvalWorkflowRules,
+        rulesByPolicyID,
         liveActionsArray,
         transactionsForReport,
     );

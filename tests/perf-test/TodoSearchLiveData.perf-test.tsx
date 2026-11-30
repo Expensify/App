@@ -118,7 +118,7 @@ function TodoList() {
         formatPhoneNumber: (phoneNumber: string) => phoneNumber,
         bankAccountList: undefined,
         convertToDisplayString: () => '',
-        rules: undefined,
+        rulesByPolicyID: undefined,
         currentSearch: CONST.SEARCH.SEARCH_KEYS.APPROVE,
         conciergeReportID: undefined,
         reportAttributesDerivedValue: undefined,

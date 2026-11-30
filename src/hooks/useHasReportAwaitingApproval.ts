@@ -24,7 +24,7 @@ function useHasReportAwaitingApproval(shouldWatchForApprovals = true): boolean {
     const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
     const [allReportMetadata] = useOnyx(ONYXKEYS.COLLECTION.REPORT_METADATA);
     const [session] = useOnyx(ONYXKEYS.SESSION);
-    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
+    const [rulesByPolicyID] = useOnyx(ONYXKEYS.DERIVED.RAM_ONLY_RULES_BY_POLICY_ID);
 
     // Holds the last computed result so a frozen (inactive) consumer can keep returning it without recomputing.
     const [frozen, setFrozen] = useState<boolean | null>(null);
@@ -47,7 +47,7 @@ function useHasReportAwaitingApproval(shouldWatchForApprovals = true): boolean {
         currentUserAccountID,
         login: '',
         areTransactionsLoaded: transactionsMetadata.status === 'loaded',
-        rules,
+        rulesByPolicyID,
     });
     const hasReportAwaitingApproval = reports.length > 0;
 

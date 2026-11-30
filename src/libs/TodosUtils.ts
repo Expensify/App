@@ -1,6 +1,17 @@
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {BankAccountList, PersonalDetailsList, Policy, Report, ReportActions, ReportMetadata, ReportNameValuePairs, Rule, Transaction} from '@src/types/onyx';
+import type {
+    BankAccountList,
+    PersonalDetailsList,
+    Policy,
+    Report,
+    ReportActions,
+    ReportMetadata,
+    ReportNameValuePairs,
+    Rule,
+    RulesByPolicyIDDerivedValue,
+    Transaction,
+} from '@src/types/onyx';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
@@ -45,8 +56,8 @@ type CreateTodosReportsAndTransactionsParams = {
     /** Whether the transaction collection has hydrated - an empty `reportTransactions` doesn't mean zero expenses until this is true */
     areTransactionsLoaded: boolean;
 
-    /** Every approval workflow rule, keyed by rule Onyx key - the submit predicate uses them to resolve rule-based approvers */
-    rules: OnyxCollection<Rule>;
+    /** The workspace rules grouped by policy ID - the submit predicate uses them to resolve rule-based approvers */
+    rulesByPolicyID: OnyxEntry<RulesByPolicyIDDerivedValue>;
 };
 
 /**
@@ -106,7 +117,7 @@ type TodoBucketContext = {
     /** Whether the transaction collection has hydrated - an empty `reportTransactions` doesn't mean zero expenses until this is true */
     areTransactionsLoaded: boolean;
 
-    /** Every approval workflow rule, keyed by rule Onyx key - the submit predicate uses them to resolve rule-based approvers */
+    /** The rules of the report's workspace, keyed by rule Onyx key - the submit predicate uses them to resolve rule-based approvers */
     rules: OnyxCollection<Rule>;
 };
 
@@ -193,7 +204,7 @@ function createTodosReportsAndTransactions({
     currentUserAccountID,
     login,
     areTransactionsLoaded,
-    rules,
+    rulesByPolicyID,
 }: CreateTodosReportsAndTransactionsParams) {
     const reportsToSubmit: Report[] = [];
     const reportsToApprove: Report[] = [];
@@ -230,7 +241,7 @@ function createTodosReportsAndTransactions({
             currentUserAccountID,
             login,
             areTransactionsLoaded,
-            rules,
+            rules: report.policyID ? rulesByPolicyID?.[report.policyID] : undefined,
         };
         if (reportMatchesTodoBucket(CONST.SEARCH.SEARCH_KEYS.SUBMIT, report, context)) {
             reportsToSubmit.push(report);
@@ -267,7 +278,7 @@ function getTodoReportsForSearchKey(
         currentUserAccountID,
         login,
         areTransactionsLoaded,
-        rules,
+        rulesByPolicyID,
     }: CreateTodosReportsAndTransactionsParams,
 ) {
     const reports: Report[] = [];
@@ -295,7 +306,7 @@ function getTodoReportsForSearchKey(
             currentUserAccountID,
             login,
             areTransactionsLoaded,
-            rules,
+            rules: report.policyID ? rulesByPolicyID?.[report.policyID] : undefined,
         };
 
         if (reportMatchesTodoBucket(searchKey, report, context)) {

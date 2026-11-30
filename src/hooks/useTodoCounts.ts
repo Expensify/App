@@ -44,7 +44,7 @@ function useTodoCounts(enabled = true): {counts: TodoCounts; singleReportIDs: To
     const [bankAccountList] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
     const [session] = useOnyx(ONYXKEYS.SESSION);
     const [personalDetailsList] = useAllPersonalDetailsWithoutSnapshots();
-    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
+    const [rulesByPolicyID] = useOnyx(ONYXKEYS.DERIVED.RAM_ONLY_RULES_BY_POLICY_ID);
 
     // Holds the most recent result so a frozen (inactive) consumer can keep returning it without recomputing.
     const [frozen, setFrozen] = useState<{counts: TodoCounts; singleReportIDs: TodoSingleReportIDs} | null>(null);
@@ -69,7 +69,7 @@ function useTodoCounts(enabled = true): {counts: TodoCounts; singleReportIDs: To
         currentUserAccountID: userAccountID,
         login,
         areTransactionsLoaded: transactionsMetadata.status === 'loaded',
-        rules,
+        rulesByPolicyID,
     });
 
     const counts: TodoCounts = {

@@ -12,11 +12,23 @@ import createMock from '../../utils/createMock';
 
 const mockLoadingKeys = new Set<string>();
 const mockReportCollectionKey = ONYXKEYS.COLLECTION.REPORT;
+const mockRulesByPolicyIDKey = ONYXKEYS.DERIVED.RAM_ONLY_RULES_BY_POLICY_ID;
 let mockReports: Record<string, {reportID: string}> = {};
+
+// The derived rules are kept in memory only: they read as loaded but stay undefined until first computed
+function mockOnyxValue(key: string) {
+    if (key === mockReportCollectionKey) {
+        return mockReports;
+    }
+    if (key === mockRulesByPolicyIDKey) {
+        return mockLoadingKeys.has(key) ? undefined : {};
+    }
+    return undefined;
+}
 jest.mock('react-native-onyx', () => ({
     __esModule: true,
     ...jest.requireActual<Record<string, unknown>>('react-native-onyx'),
-    useOnyx: (key: string) => [key === mockReportCollectionKey ? mockReports : undefined, {status: mockLoadingKeys.has(key) ? 'loading' : 'loaded'}],
+    useOnyx: (key: string) => [mockOnyxValue(key), {status: mockLoadingKeys.has(key) && key !== mockRulesByPolicyIDKey ? 'loading' : 'loaded'}],
 }));
 
 jest.mock('@hooks/usePersonalDetails', () => ({
@@ -126,7 +138,7 @@ describe('useTodoSearchResults', () => {
         ONYXKEYS.BANK_ACCOUNT_LIST,
         ONYXKEYS.SESSION,
         'personalDetailsList',
-        ONYXKEYS.COLLECTION.RULE,
+        ONYXKEYS.DERIVED.RAM_ONLY_RULES_BY_POLICY_ID,
     ])("keeps the server's count while %s is still loading", (loadingKey) => {
         // Given Drafts that listed all three counted reports
         listReports(['A', 'B', 'C']);

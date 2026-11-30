@@ -194,7 +194,7 @@ function useTodoSearchResults(
     const [session, sessionResult] = useOnyx(ONYXKEYS.SESSION);
     const [personalDetailsList, personalDetailsResult] = useAllPersonalDetailsWithoutSnapshots();
     const [allTransactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
-    const [rules, rulesResult] = useOnyx(ONYXKEYS.COLLECTION.RULE);
+    const [rulesByPolicyID] = useOnyx(ONYXKEYS.DERIVED.RAM_ONLY_RULES_BY_POLICY_ID);
     const [seenReportIDsBySearchKey, setSeenReportIDsBySearchKey] = useState<SeenReportIDsBySearchKey>({});
 
     if (!searchKey) {
@@ -205,18 +205,20 @@ function useTodoSearchResults(
     const login = personalDetailsList?.[userAccountID]?.login ?? session?.email ?? '';
     const areTransactionsLoaded = transactionsMetadata.status === 'loaded';
     // Every input of getTodoReportsForSearchKey must be listed here, or a report still loading counts as left.
-    const isLoaded = !isLoadingOnyxValue(
-        reportsResult,
-        policiesResult,
-        reportNameValuePairsResult,
-        transactionsMetadata,
-        reportActionsResult,
-        reportMetadataResult,
-        bankAccountListResult,
-        sessionResult,
-        personalDetailsResult,
-        rulesResult,
-    );
+    // The derived rules are kept in memory only, so their status reads loaded before the first compute: undefined means not computed yet.
+    const isLoaded =
+        rulesByPolicyID !== undefined &&
+        !isLoadingOnyxValue(
+            reportsResult,
+            policiesResult,
+            reportNameValuePairsResult,
+            transactionsMetadata,
+            reportActionsResult,
+            reportMetadataResult,
+            bankAccountListResult,
+            sessionResult,
+            personalDetailsResult,
+        );
 
     const {reports, transactionsByReportID} = getTodoReportsForSearchKey(searchKey, {
         allReports,
@@ -230,7 +232,7 @@ function useTodoSearchResults(
         currentUserAccountID: userAccountID,
         login,
         areTransactionsLoaded,
-        rules,
+        rulesByPolicyID,
     });
 
     const data = buildSearchResultsData(reports, transactionsByReportID, allPolicies, allReportActions, allReportNameValuePairs, personalDetailsList, allTransactionViolations);

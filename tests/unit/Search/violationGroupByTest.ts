@@ -52,7 +52,7 @@ function getViolationSections(queryJSON: SearchQueryJSON): TransactionViolationG
         translate: translateLocal,
         formatPhoneNumber,
         bankAccountList: {},
-        rules: undefined,
+        rulesByPolicyID: undefined,
         groupBy: CONST.SEARCH.GROUP_BY.VIOLATION,
         conciergeReportID: undefined,
         convertToDisplayString,
