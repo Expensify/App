@@ -52,6 +52,7 @@ jest.mock('@libs/actions/Report', () => ({
 }));
 
 jest.mock('@libs/actions/Search', () => ({
+    getPolicyFromSearchSnapshot: jest.requireActual<typeof SearchActions>('@libs/actions/Search').getPolicyFromSearchSnapshot,
     openSearchCardFiltersPage: jest.fn(),
     getReportFromSearchSnapshot: jest.requireActual<typeof SearchActions>('@libs/actions/Search').getReportFromSearchSnapshot,
     getReportActionsFromSearchSnapshot: jest.requireActual<typeof SearchActions>('@libs/actions/Search').getReportActionsFromSearchSnapshot,
@@ -177,7 +178,6 @@ jest.mock('@libs/SearchUIUtils', () => ({
     isGroupEntry: jest.requireActual<typeof SearchUIUtilsModule>('@libs/SearchUIUtils').isGroupEntry,
     getSelectedGroupFilterEntry: jest.fn(),
     navigateToSearchRHP: jest.fn(),
-    getValidGroupBy: jest.fn(),
     getColumnsToShow: jest.fn(() => []),
     getSearchColumnTranslationKey: jest.fn(),
     // The bulk pay check reads each report's expenses from the search snapshot, so keep the real lookup

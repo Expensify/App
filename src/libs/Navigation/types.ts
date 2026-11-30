@@ -1048,6 +1048,7 @@ type SettingsSplitNavigatorParamList = {
     };
     [SCREENS.SETTINGS.WALLET.ROOT]: undefined;
     [SCREENS.SETTINGS.AGENTS.ROOT]: undefined;
+    [SCREENS.SETTINGS.CONNECTIONS.ROOT]: undefined;
     [SCREENS.SETTINGS.RULES.ROOT]: undefined;
     [SCREENS.SETTINGS.ABOUT]: undefined;
     [SCREENS.SETTINGS.HELP]: undefined;
@@ -1089,6 +1090,7 @@ type WorkspaceSplitNavigatorParamList = {
         shouldDisconnectIntegrationBeforeConnecting?: boolean;
         isIntuitEnterpriseSuite?: string;
         tab?: ValueOf<typeof CONST.TAB.CONNECTIONS>;
+        isSandbox?: string;
     };
     [SCREENS.WORKSPACE.DYNAMIC_RECEIPT_PARTNERS_INVITE]: {
         policyID: string;
@@ -1360,6 +1362,9 @@ type TabNavigatorParamList = {
               dashboardID: string;
           }
         | undefined;
+    [SCREENS.NATIVE_TAB_ITEM.EXPENSES]: undefined;
+    [SCREENS.NATIVE_TAB_ITEM.REPORTS]: undefined;
+    [SCREENS.NATIVE_TAB_ITEM.MORE]: undefined;
 };
 
 type SharedScreensParamList = {
@@ -1612,7 +1617,7 @@ type InsightsDetailsParamList = {
         /** Chart the clicked point was plotted on */
         graphKey: string;
 
-        /** The clicked member's account ID, merchant, category, tag, or the first day of the clicked period */
+        /** The clicked member's account ID, merchant, category, tag, violation, or the first day of the clicked period */
         item: string;
 
         /** Last day of the clicked period, trimmed to the date range like the chart's label */
@@ -1626,6 +1631,9 @@ type InsightsDetailsParamList = {
 
         /** Last day the dashboard counted expenses through, so Top expenses stops on the same day as the chart. Missing when the panel is opened from a link. */
         asOf?: string;
+
+        /** Whether the clicked chart counted the submitters' or the approvers' violations, absent for charts without a violation stage control */
+        stage?: string;
     };
 };
 
