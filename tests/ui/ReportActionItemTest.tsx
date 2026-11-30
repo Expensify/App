@@ -1750,6 +1750,18 @@ describe('ReportActionItem', () => {
     });
 
     describe('IOU PAY actions', () => {
+        const wisePayment = {
+            type: CONST.IOU.REPORT_ACTION_TYPE.PAY,
+            paymentType: CONST.IOU.PAYMENT_TYPE.VBBA,
+            amount: 10000,
+            currency: CONST.CURRENCY.USD,
+            creditedAmount: 7743,
+            creditedCurrency: CONST.CURRENCY.GBP,
+            fee: 129,
+            rate: 0.7743,
+            debitedAmount: 10129,
+        };
+
         it('IOU PAY with ELSEWHERE payment type', async () => {
             const action = createReportAction(CONST.REPORT.ACTIONS.TYPE.IOU, {
                 type: CONST.IOU.REPORT_ACTION_TYPE.PAY,
@@ -1825,6 +1837,56 @@ describe('ReportActionItem', () => {
             // Then the message shows without View details, since there are no fees or rate to show behind it
             expect(screen.getByText(/paid £77.43/i)).toBeOnTheScreen();
             expect(screen.queryByText(translateLocal('iou.viewDetails'))).toBeNull();
+        });
+
+        it('IOU PAY through Wise shows the expected completion date while the transfer is not sent', async () => {
+            // Given a Wise payment with an expected completion date, whose transfer Wise has not sent yet
+            const action = createReportAction(CONST.REPORT.ACTIONS.TYPE.IOU, {...wisePayment, expectedDate: '2024-01-15'});
+
+            // When the paid message is rendered in its report
+            renderItemWithAction(action, false, createMock<Report>({reportID: '1'}));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the payment is still on its way, so the message and its label say by when it completes
+            expect(screen.getByText(/Waiting for payment to complete by Jan 15, 2024/i)).toBeOnTheScreen();
+            expect(screen.getByLabelText(/Waiting for payment to complete by Jan 15, 2024/i)).toBeOnTheScreen();
+        });
+
+        it('IOU PAY through Wise drops the expected completion date once the transfer is sent', async () => {
+            // Given a Wise payment with an expected completion date, whose transfer Wise has sent
+            const action = createReportAction(CONST.REPORT.ACTIONS.TYPE.IOU, {...wisePayment, expectedDate: '2024-01-15', isWiseReceiptAvailable: true});
+
+            // When the paid message is rendered in its report
+            renderItemWithAction(action, false, createMock<Report>({reportID: '1'}));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the transfer is sent, so the message and its label drop the waiting sentence
+            expect(screen.getByText(/paid £77.43/i)).toBeOnTheScreen();
+            expect(screen.queryByText(/Waiting for payment to complete/i)).toBeNull();
+            expect(screen.queryByLabelText(/Waiting for payment to complete/i)).toBeNull();
+        });
+
+        it('IOU PAY through Wise ignores the reimbursed action date once the transfer is sent', async () => {
+            // Given a sent Wise payment whose expected date only exists on the preceding reimbursed action
+            const reportID = 'testReport';
+            const action = createReportAction(CONST.REPORT.ACTIONS.TYPE.IOU, {...wisePayment, isWiseReceiptAvailable: true});
+            const reimbursedAction = createReportAction(CONST.REPORT.ACTIONS.TYPE.REIMBURSED, {expectedDate: '2024-01-15'});
+            reimbursedAction.reportActionID = 'reimbursed';
+            reimbursedAction.created = '2025-07-12 09:03:16.653';
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`, {
+                    [reimbursedAction.reportActionID]: reimbursedAction,
+                    [action.reportActionID]: action,
+                });
+            });
+
+            // When the paid message is rendered in its report
+            renderItemWithAction(action, false, createMock<Report>({reportID}));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the message does not fall back to that date, since the transfer is already sent
+            expect(screen.getByText(/paid £77.43/i)).toBeOnTheScreen();
+            expect(screen.queryByText(/Waiting for payment to complete/i)).toBeNull();
         });
     });
 
