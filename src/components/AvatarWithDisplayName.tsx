@@ -219,7 +219,7 @@ function AvatarWithDisplayName({
     const [personalDetails] = useAllPersonalDetails() ?? CONST.EMPTY_OBJECT;
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
-    // Only the title edit button reads these, and it never shows without detail page navigation, so Search rows skip the subscription
+    // Only the title edit button reads these, and it only shows with detail page navigation, so headers without it skip the subscription
     const submittedAndForwardedActions = useSubmittedAndForwardedReportActions(shouldEnableDetailPageNavigation ? report?.reportID : undefined);
     const policy = usePolicy(report?.policyID);
     const invoiceReceiverPolicy = usePolicy(invoiceReceiverPolicyID);
