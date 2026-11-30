@@ -1,6 +1,7 @@
 import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
+import {useDelegateNoAccessActions, useDelegateNoAccessState} from '@components/DelegateNoAccessModalProvider';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import ValidateCodeActionContent from '@components/ValidateCodeActionModal/ValidateCodeActionContent';
@@ -63,6 +64,10 @@ jest.mock('@userActions/User', () => ({
 }));
 
 jest.mock('@components/ValidateCodeActionModal/ValidateCodeActionContent', () => jest.fn(() => null));
+jest.mock('@components/DelegateNoAccessModalProvider', () => ({
+    useDelegateNoAccessState: jest.fn(),
+    useDelegateNoAccessActions: jest.fn(),
+}));
 
 const SUB_PAGE_NAMES = CONST.ADD_PERSONAL_BANK_ACCOUNT.SUB_PAGE_NAMES;
 
@@ -78,6 +83,7 @@ const MANUAL_BANK_ACCOUNT_DRAFT = {
     routingNumber: '011000015',
     accountNumber: '1234567890',
 };
+const showDelegateNoAccessModal = jest.fn();
 
 const closeRHPFlowSpy = jest.spyOn(Navigation, 'closeRHPFlow').mockImplementation(() => {});
 const goBackSpy = jest.spyOn(Navigation, 'goBack').mockImplementation(() => {});
@@ -181,6 +187,8 @@ describe('AddPersonalBankAccountPage', () => {
 
     beforeEach(async () => {
         jest.clearAllMocks();
+        jest.mocked(useDelegateNoAccessState).mockReturnValue({isActingAsDelegate: false, isDelegateAccessRestricted: false});
+        jest.mocked(useDelegateNoAccessActions).mockReturnValue({showDelegateNoAccessModal});
         await act(async () => {
             await Onyx.clear();
             await Onyx.set(ONYXKEYS.NVP_PREFERRED_LOCALE, CONST.LOCALES.EN);
@@ -328,6 +336,41 @@ describe('AddPersonalBankAccountPage', () => {
             // Then they are sent to the magic code step first, as in Profile > Private, and nothing is submitted yet
             expect(navigateSpy).toHaveBeenCalledWith(ROUTES.BANK_ACCOUNT_PERSONAL.getRoute(SUB_PAGE_NAMES.VALIDATE_CODE, undefined));
             expect(addPersonalBankAccount).not.toHaveBeenCalled();
+        });
+
+        it('shows the Copilot restriction before asking for a magic code to change the phone number', async () => {
+            // Given a Limited Copilot entered a different phone number
+            jest.mocked(useDelegateNoAccessState).mockReturnValue({isActingAsDelegate: true, isDelegateAccessRestricted: true});
+            await act(async () => {
+                await Onyx.set(ONYXKEYS.PRIVATE_PERSONAL_DETAILS, SAVED_PRIVATE_PERSONAL_DETAILS);
+                await Onyx.set(ONYXKEYS.FORMS.PERSONAL_BANK_ACCOUNT_FORM_DRAFT, {...MANUAL_BANK_ACCOUNT_DRAFT, phoneNumber: '+14155550199'});
+            });
+            await renderPageOverTab(settingsTabIndex, SUB_PAGE_NAMES.CONFIRMATION);
+
+            // When they confirm the bank account
+            fireEvent.press(screen.getByText('Confirm'));
+
+            // Then the owner must finish the change before a magic code can be requested
+            expect(showDelegateNoAccessModal).toHaveBeenCalledTimes(1);
+            expect(navigateSpy).not.toHaveBeenCalled();
+            expect(addPersonalBankAccount).not.toHaveBeenCalled();
+        });
+
+        it('adds the bank account as a Limited Copilot using the phone number already on file', async () => {
+            // Given the Copilot confirmed the owner's existing phone number in the edit step
+            jest.mocked(useDelegateNoAccessState).mockReturnValue({isActingAsDelegate: true, isDelegateAccessRestricted: true});
+            await act(async () => {
+                await Onyx.set(ONYXKEYS.PRIVATE_PERSONAL_DETAILS, {...SAVED_PRIVATE_PERSONAL_DETAILS, phoneNumber: '(415) 555-0123'});
+                await Onyx.set(ONYXKEYS.FORMS.PERSONAL_BANK_ACCOUNT_FORM_DRAFT, {...MANUAL_BANK_ACCOUNT_DRAFT, phoneNumber: '+14155550123'});
+            });
+            await renderPageOverTab(settingsTabIndex, SUB_PAGE_NAMES.CONFIRMATION);
+
+            // When the Copilot confirms without editing the phone number
+            fireEvent.press(screen.getByText('Confirm'));
+
+            // Then the original number is sent without requiring a profile change
+            expect(addPersonalBankAccount).toHaveBeenCalledWith(expect.objectContaining({phoneNumber: '(415) 555-0123'}), undefined);
+            expect(navigateSpy).not.toHaveBeenCalled();
         });
 
         it('adds the bank account without a magic code when only the legal name and address change', async () => {
