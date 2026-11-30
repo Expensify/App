@@ -223,14 +223,14 @@ function replaceOptimisticReportWithActualReport(report: Report, draftReportComm
                         callback();
 
                         // We are already on the parent one expense report, so just call the API to fetch report data
-                        // conciergeChat is safe to pass as undefined because introSelected is undefined, so the
-                        // guided-setup code path that uses it is never reached. Passing it explicitly so the compiler
-                        // flags this when it becomes required. Refactor issues: https://github.com/Expensify/App/issues/66424
+                        // conciergeChat and hasCompletedGuidedSetupFlow are safe to pass as undefined because introSelected
+                        // is undefined, so the guided-setup code path that reads them is never reached.
                         // personalDetails is undefined because the parent report already exists, so no optimistic report is created and they are never read.
                         openReport({
                             reportID: parentReportID,
                             introSelected: undefined,
                             conciergeChat: undefined,
+                            hasCompletedGuidedSetupFlow: undefined,
                             personalDetails: undefined,
                             hasReportActions,
                             currentUserAccountID,
@@ -240,14 +240,14 @@ function replaceOptimisticReportWithActualReport(report: Report, draftReportComm
                     callback();
 
                     // We are already on the parent one expense report, so just call the API to fetch report data
-                    // conciergeChat is safe to pass as undefined because introSelected is undefined, so the
-                    // guided-setup code path that uses it is never reached. Passing it explicitly so the compiler
-                    // flags this when it becomes required. Refactor issues: https://github.com/Expensify/App/issues/66424
+                    // conciergeChat and hasCompletedGuidedSetupFlow are safe to pass as undefined because introSelected
+                    // is undefined, so the guided-setup code path that reads them is never reached.
                     // personalDetails is undefined because the parent report already exists, so no optimistic report is created and they are never read.
                     openReport({
                         reportID: parentReportID,
                         introSelected: undefined,
                         conciergeChat: undefined,
+                        hasCompletedGuidedSetupFlow: undefined,
                         personalDetails: undefined,
                         hasReportActions,
                         currentUserAccountID,

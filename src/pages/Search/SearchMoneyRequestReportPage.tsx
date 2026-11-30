@@ -225,6 +225,7 @@ function SearchMoneyRequestReportPage({route}: SearchMoneyRequestPageProps) {
                 iouReport: report,
                 iouReportAction: iouAction,
                 personalDetails,
+                hasCompletedGuidedSetupFlow: guidedSetupAndTourStatus?.hasCompletedGuidedSetupFlow,
                 fullPolicySnapshotLastModified,
             });
             return;

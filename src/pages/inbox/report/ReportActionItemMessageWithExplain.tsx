@@ -21,7 +21,7 @@ import type {Report, ReportAction} from '@src/types/onyx';
 import type {GestureResponderEvent} from 'react-native';
 import type {OnyxEntry} from 'react-native-onyx';
 
-import {hasSeenTourSelector} from '@selectors/Onboarding';
+import {hasCompletedGuidedSetupFlowSelector, hasSeenTourSelector} from '@selectors/Onboarding';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
@@ -64,6 +64,7 @@ function ReportActionItemMessageWithExplain({message, action, childReport, origi
             introSelected,
             conciergeChat,
             isSelfTourViewed: hasSeenTourSelector(onboarding),
+            hasCompletedGuidedSetupFlow: hasCompletedGuidedSetupFlowSelector(onboarding),
             delegateAccountID,
             participantsPersonalDetails,
             timezone: personalDetail?.timezone,

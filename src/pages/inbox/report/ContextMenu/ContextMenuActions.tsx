@@ -566,7 +566,10 @@ const ContextMenuActions: ContextMenuAction[] = [
             }
             return !isSupportTicket(report) && !isCreatedSupportTicketReportAction(reportAction) && !shouldDisableThread(reportAction, isThreadReportParentAction, isArchivedRoom);
         },
-        onPress: (closePopover, {reportAction, childReport, originalReport, currentUserAccountID, introSelected, isSelfTourViewed, personalDetails, conciergeChat}) => {
+        onPress: (
+            closePopover,
+            {reportAction, childReport, originalReport, currentUserAccountID, introSelected, isSelfTourViewed, hasCompletedGuidedSetupFlow, personalDetails, conciergeChat},
+        ) => {
             const participantsPersonalDetails = getParticipantsPersonalDetails([currentUserAccountID, Number(reportAction.actorAccountID)], personalDetails);
             if (closePopover) {
                 hideContextMenu(false, () => {
@@ -579,13 +582,24 @@ const ContextMenuActions: ContextMenuAction[] = [
                             introSelected,
                             participantsPersonalDetails,
                             isSelfTourViewed,
+                            hasCompletedGuidedSetupFlow,
                             conciergeChat,
                         );
                     });
                 });
                 return;
             }
-            navigateToAndOpenChildReport(childReport, reportAction, originalReport, currentUserAccountID, introSelected, participantsPersonalDetails, isSelfTourViewed, conciergeChat);
+            navigateToAndOpenChildReport(
+                childReport,
+                reportAction,
+                originalReport,
+                currentUserAccountID,
+                introSelected,
+                participantsPersonalDetails,
+                isSelfTourViewed,
+                hasCompletedGuidedSetupFlow,
+                conciergeChat,
+            );
         },
         getDescription: () => {},
         sentryLabel: CONST.SENTRY_LABEL.CONTEXT_MENU.REPLY_IN_THREAD,
@@ -621,7 +635,19 @@ const ContextMenuActions: ContextMenuAction[] = [
         },
         onPress: (
             closePopover,
-            {reportAction, childReport, originalReport, translate, currentUserPersonalDetails, introSelected, isSelfTourViewed, delegateAccountID, personalDetails, conciergeChat},
+            {
+                reportAction,
+                childReport,
+                originalReport,
+                translate,
+                currentUserPersonalDetails,
+                introSelected,
+                isSelfTourViewed,
+                hasCompletedGuidedSetupFlow,
+                delegateAccountID,
+                personalDetails,
+                conciergeChat,
+            },
         ) => {
             if (!originalReport?.reportID) {
                 return;
@@ -641,6 +667,7 @@ const ContextMenuActions: ContextMenuAction[] = [
                             introSelected,
                             conciergeChat,
                             isSelfTourViewed,
+                            hasCompletedGuidedSetupFlow,
                             delegateAccountID,
                             participantsPersonalDetails,
                             timezone: currentUserPersonalDetails?.timezone,
@@ -659,6 +686,7 @@ const ContextMenuActions: ContextMenuAction[] = [
                 introSelected,
                 conciergeChat,
                 isSelfTourViewed,
+                hasCompletedGuidedSetupFlow,
                 delegateAccountID,
                 participantsPersonalDetails,
                 timezone: currentUserPersonalDetails?.timezone,
@@ -702,6 +730,7 @@ const ContextMenuActions: ContextMenuAction[] = [
                 reportAction,
                 moneyRequestAction,
                 introSelected,
+                hasCompletedGuidedSetupFlow,
                 childReportActions,
                 currentUserAccountID,
                 conciergeChat,
@@ -718,7 +747,16 @@ const ContextMenuActions: ContextMenuAction[] = [
                     const childReportID = reportAction?.childReportID;
                     // The child report shares the policy of the report the action lives in
                     const fullPolicySnapshot = report?.policyID && fullPolicySnapshotLastModified ? {policyID: report.policyID, lastModified: fullPolicySnapshotLastModified} : undefined;
-                    openReport({reportID: childReportID, introSelected, personalDetails, hasReportActions: !!childReportActions, currentUserAccountID, conciergeChat, fullPolicySnapshot});
+                    openReport({
+                        reportID: childReportID,
+                        introSelected,
+                        personalDetails,
+                        hasReportActions: !!childReportActions,
+                        currentUserAccountID,
+                        hasCompletedGuidedSetupFlow,
+                        conciergeChat,
+                        fullPolicySnapshot,
+                    });
                     Navigation.navigate(ROUTES.REPORT_WITH_ID.getRoute(childReportID));
                 };
                 if (closePopover) {
