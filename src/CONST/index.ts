@@ -3865,6 +3865,12 @@ const CONST = {
         },
         EVENT: {
             CONCIERGE_MESSAGE_SENT: 'Concierge_message_sent',
+            MERGE_REPORTS_SUGGESTION: 'Merge_reports_suggestion',
+        },
+        MERGE_REPORTS_SUGGESTION_OUTCOME: {
+            SHOWN: 'shown',
+            MERGED: 'merged',
+            MOVED_ANYWAY: 'moved_anyway',
         },
     },
 
@@ -10431,6 +10437,7 @@ const CONST = {
 
     INBOX_TAB_STALE_UNREAD_MONTHS: 3,
     CHANGE_POLICY_TRAINING_MODAL: 'changePolicyModal',
+    MERGE_REPORTS_SUGGESTION_TRAINING_MODAL: 'mergeReportsSuggestionModal',
     AGENTS_RULES_BANNER: 'agentsRulesBanner',
     NEW_WORKSPACE_ROLES_BANNER: 'newWorkspaceRolesBanner',
     WISE_GLOBAL_REIMBURSEMENTS_WALLET_BANNER: 'wiseGlobalReimbursementsWalletBanner',

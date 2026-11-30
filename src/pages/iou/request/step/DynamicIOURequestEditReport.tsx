@@ -1,5 +1,5 @@
 import {usePersonalDetails} from '@components/OnyxListItemProvider';
-import {useSearchResultsContext, useSearchSelectionActions, useSearchSelectionContext} from '@components/Search/SearchContext';
+import {useSearchQueryContext, useSearchResultsContext, useSearchSelectionActions, useSearchSelectionContext} from '@components/Search/SearchContext';
 import type {ListItem} from '@components/SelectionList/types';
 
 import useChangeTransactionsReportReports from '@hooks/useChangeTransactionsReportReports';
@@ -10,6 +10,7 @@ import useDelegateAccountID from '@hooks/useDelegateAccountID';
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import useHasPerDiemTransactions from '@hooks/useHasPerDiemTransactions';
 import useHydrateReportsFromSnapshot from '@hooks/useHydrateReportsFromSnapshot';
+import useMergeReportsSuggestion from '@hooks/useMergeReportsSuggestion';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
 import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
@@ -21,9 +22,10 @@ import {turnOffMobileSelectionMode} from '@libs/actions/MobileSelectionMode';
 import {changeTransactionsReport} from '@libs/actions/Transaction';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
+import isSearchTopmostFullScreenRoute from '@libs/Navigation/helpers/isSearchTopmostFullScreenRoute';
 import setNavigationActionToMicrotaskQueue from '@libs/Navigation/helpers/setNavigationActionToMicrotaskQueue';
 import Navigation from '@libs/Navigation/Navigation';
-import {getPersonalDetailsForAccountID, hasViolations as hasViolationsReportUtils} from '@libs/ReportUtils';
+import {getPersonalDetailsForAccountID, hasViolations as hasViolationsReportUtils, navigateOnDeleteExpense} from '@libs/ReportUtils';
 import {shouldRestrictUserBillableActions} from '@libs/SubscriptionUtils';
 import {
     isDistanceRequest as isDistanceRequestUtil,
@@ -43,7 +45,7 @@ import type {PersonalDetails, Report} from '@src/types/onyx';
 import type {OnyxEntry} from 'react-native-onyx';
 
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
-import React from 'react';
+import React, {useLayoutEffect, useRef} from 'react';
 import Onyx from 'react-native-onyx';
 
 import type {WithWritableReportOrNotFoundProps} from './withWritableReportOrNotFound';
@@ -66,6 +68,7 @@ function DynamicIOURequestEditReport({route}: DynamicIOURequestEditReportProps) 
     const {clearSelectedTransactions} = useSearchSelectionActions();
     const [allReports] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}`);
     const {currentSearchResults} = useSearchResultsContext();
+    const {currentSearchHash} = useSearchQueryContext();
     useHydrateReportsFromSnapshot(currentSearchResults, allReports);
     const [selectedReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
     const {isBetaEnabled, isBetaEnabledOrUnknown} = usePermissions();
@@ -98,54 +101,123 @@ function DynamicIOURequestEditReport({route}: DynamicIOURequestEditReportProps) 
     const [selfDMReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(selfDMReportID)}`);
     const {getCurrencyDecimals, getCurrencySymbol} = useCurrencyListActions();
     const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
+    const {suggestMergeReports} = useMergeReportsSuggestion(transactionIDs);
+    const getMoveParams = (item: TransactionGroupListItem, report?: OnyxEntry<Report>) => {
+        const reportKey = `${ONYXKEYS.COLLECTION.REPORT}${item.value}` as const;
+        const liveReport = allReports?.[reportKey];
+        const newReport = liveReport ?? report;
+        if (transactionIDs.length === 0 || !newReport?.reportID) {
+            return;
+        }
+        const reportForMove = report
+            ? {
+                  ...newReport,
+                  transactionCount: newReport.transactionCount ?? report.transactionCount,
+                  unheldNonReimbursableTotal: newReport.unheldNonReimbursableTotal ?? report.unheldNonReimbursableTotal,
+              }
+            : newReport;
+        const policyID = reportForMove.policyID ?? item.policyID;
+        return {
+            isVendorMatchingBetaEnabled,
+            transactionIDs,
+            isASAPSubmitBetaEnabled,
+            accountID: currentUserPersonalDetails.accountID ?? CONST.DEFAULT_NUMBER_ID,
+            email: currentUserPersonalDetails.email ?? '',
+            currentUserPersonalDetails,
+            newReport: reportForMove,
+            policy: allPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${policyID}`],
+            policies: allPolicies,
+            transactions,
+            allTransactionViolation: transactionViolations,
+            reports: {...reports, [reportKey]: reportForMove},
+            personalPolicyOutputCurrency: personalPolicy?.outputCurrency,
+            selfDMReportActions,
+            delegateAccountID,
+            getCurrencyDecimals,
+            getCurrencySymbol,
+            personalDetailsByLogins: getPersonalDetailsByLogin(),
+        };
+    };
+    const getMoveParamsRef = useRef(getMoveParams);
+    // Read current subscriptions when the queued move runs, after the modal and any asynchronous reads.
+    useLayoutEffect(() => {
+        getMoveParamsRef.current = getMoveParams;
+    }, [getMoveParams]);
+
     const selectReport = async (item: TransactionGroupListItem, report?: OnyxEntry<Report>) => {
         if (transactionIDs.length === 0 || item.value === reportID) {
             Navigation.dismissToSuperWideRHP();
             return;
         }
 
-        const [allPolicyCategories, allPolicyTags, rules, cardList, introSelected] = await Onyx.multiGet([
-            ONYXKEYS.COLLECTION.POLICY_CATEGORIES,
-            ONYXKEYS.COLLECTION.POLICY_TAGS,
-            ONYXKEYS.COLLECTION.RULE,
-            ONYXKEYS.CARD_LIST,
-            ONYXKEYS.NVP_INTRO_SELECTED,
-        ]);
         const newReport = report ?? allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${item.value}`];
-        const policyTagList = item?.policyID ? allPolicyTags?.[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${item.policyID}`] : {};
-        const reportsForCall = newReport?.reportID ? {[`${ONYXKEYS.COLLECTION.REPORT}${newReport.reportID}`]: newReport, ...reports} : reports;
-
-        setNavigationActionToMicrotaskQueue(() => {
-            changeTransactionsReport({
-                isVendorMatchingBetaEnabled,
-                transactionIDs,
-                isASAPSubmitBetaEnabled,
-                accountID: currentUserPersonalDetails.accountID ?? CONST.DEFAULT_NUMBER_ID,
-                email: currentUserPersonalDetails.email ?? '',
-                currentUserPersonalDetails,
-                newReport,
-                policy: allPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${item.policyID}`],
-                policies: allPolicies,
-                policyCategories: allPolicyCategories?.[`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${item.policyID}`],
-                policyTagList,
-                transactions,
-                allTransactionViolation: transactionViolations,
-                reports: reportsForCall,
-                rules,
-                cardList,
-                isTrackIntentUser: isTrackIntentUserSelector(introSelected),
-                personalPolicyOutputCurrency: personalPolicy?.outputCurrency,
-                selfDMReportActions,
-                delegateAccountID,
-                getCurrencyDecimals,
-                getCurrencySymbol,
-                personalDetailsByLogins: getPersonalDetailsByLogin(),
+        const moveTransactions = async () => {
+            const [allPolicyCategories, allPolicyTags, rules, cardList, introSelected] = await Onyx.multiGet([
+                ONYXKEYS.COLLECTION.POLICY_CATEGORIES,
+                ONYXKEYS.COLLECTION.POLICY_TAGS,
+                ONYXKEYS.COLLECTION.RULE,
+                ONYXKEYS.CARD_LIST,
+                ONYXKEYS.NVP_INTRO_SELECTED,
+            ]);
+            setNavigationActionToMicrotaskQueue(() => {
+                const moveParams = getMoveParamsRef.current(item, report);
+                if (!moveParams) {
+                    return;
+                }
+                const policyID = moveParams.newReport.policyID ?? item.policyID;
+                changeTransactionsReport({
+                    ...moveParams,
+                    policyCategories: allPolicyCategories?.[`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`],
+                    policyTagList: policyID ? allPolicyTags?.[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${policyID}`] : {},
+                    rules,
+                    cardList,
+                    isTrackIntentUser: isTrackIntentUserSelector(introSelected),
+                });
+                turnOffMobileSelectionMode();
+                clearSelectedTransactions(true);
             });
-            turnOffMobileSelectionMode();
-            clearSelectedTransactions(true);
-        });
 
-        Navigation.dismissToSuperWideRHP();
+            Navigation.dismissToSuperWideRHP();
+        };
+
+        const isSearchContext = isSearchTopmostFullScreenRoute();
+        const wasIntercepted =
+            !report &&
+            !!selectedReport &&
+            !!newReport &&
+            (await suggestMergeReports({
+                sourceReport: selectedReport,
+                destinationReport: newReport,
+                selectedTransactionIDs: transactionIDs,
+                selectedTransactions: transactions,
+                searchData: isSearchContext ? currentSearchResults?.data : undefined,
+                hash: isSearchContext ? currentSearchHash : undefined,
+                onMove: () => {
+                    moveTransactions();
+                },
+                onMerge: (performMerge) => {
+                    turnOffMobileSelectionMode();
+                    clearSelectedTransactions(true);
+                    Navigation.dismissToSuperWideRHP({
+                        afterTransition: () => {
+                            if (Navigation.getFocusedReportId() !== selectedReport.reportID) {
+                                performMerge();
+                                return;
+                            }
+
+                            if (selectedReport.parentReportID) {
+                                navigateOnDeleteExpense(ROUTES.REPORT_WITH_ID.getRoute(selectedReport.parentReportID), performMerge);
+                                return;
+                            }
+
+                            Navigation.goBack(undefined, {afterTransition: performMerge});
+                        },
+                    });
+                },
+            }));
+        if (!wasIntercepted) {
+            await moveTransactions();
+        }
     };
 
     const removeFromReport = async () => {

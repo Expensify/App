@@ -11628,6 +11628,14 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
         },
         chartValueUnavailable: 'Nicht verfügbar',
         seriesInPeriod: ({series, period}: {series: string; period: string}) => `${series} ${period}`,
+        mergeReportsSuggestion: {
+            title: 'Diese Berichte stattdessen zusammenführen?',
+            description: 'Du verschiebst alle Ausgaben aus diesem Bericht in einen anderen. Durch das Zusammenführen geht das in einem Schritt.',
+            findMergeReports: 'Gehe beim nächsten Mal zu Ausgaben > Berichte, wähle beide Berichte aus und dann Berichte zusammenführen.',
+            deletesEmptyReport: 'Beim Zusammenführen wird auch der leere Bericht gelöscht.',
+            justMove: 'Nur verschieben',
+            mergeReports: 'Berichte zusammenführen',
+        },
     },
     genericErrorPage: {
         title: 'Ups, da ist etwas schiefgelaufen!',

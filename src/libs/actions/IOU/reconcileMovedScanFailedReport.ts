@@ -2,13 +2,11 @@
  * Builds the Onyx updates that retire the optimistic report created for scan-failed expenses on payment, and points
  * navigation, the moved transactions and their threads at the report the backend created for them instead.
  */
-import Navigation, {navigationRef} from '@libs/Navigation/Navigation';
-import type {NavigationRoute} from '@libs/Navigation/types';
+import replaceReportIDInNavigationState from '@libs/Navigation/helpers/replaceReportIDInNavigationState';
 import {getAllReportActions, getOriginalMessage, isMoneyRequestAction} from '@libs/ReportActionsUtils';
 
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report} from '@src/types/onyx';
-import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {OnyxUpdate} from 'react-native-onyx';
 
@@ -18,55 +16,6 @@ import {getAllReports} from '.';
 
 /** Every key this reconciliation writes to, so the updates it builds are checked against the real Onyx value types. */
 type ReconciliationUpdate = OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS | typeof ONYXKEYS.COLLECTION.TRANSACTION>;
-
-const REPORT_ID_ROUTE_SEGMENTS = ['r', 'e', 'search/r', 'search/view'];
-
-function escapeForRegExp(value: string): string {
-    return value.replaceAll(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
-/**
- * Swaps a report ID inside a route path, matching only a whole `<report route segment>/<reportID>` pair. The leading
- * slash is optional because the `ROUTES` helpers build paths without one while `Navigation.getActiveRoute` returns
- * them with one. A plain substring swap would also corrupt a longer ID that merely starts with the same digits.
- */
-function replaceReportIDInPath(path: string, oldReportID: string, newReportID: string): string {
-    const pattern = new RegExp(`(^|/)(${REPORT_ID_ROUTE_SEGMENTS.map(escapeForRegExp).join('|')})/${escapeForRegExp(oldReportID)}(?=$|[/?#])`, 'g');
-    return path.replaceAll(pattern, `$1$2/${newReportID}`);
-}
-
-/**
- * Points every route that still references the report at `oldReportID`, through its own `reportID` param or through an
- * encoded `backTo`, at `newReportID`. Patching only the focused route is not enough: with an RHP open, the report
- * screen underneath keeps the stale ID and renders the not-found page once the RHP is dismissed.
- */
-function pointRoutesToReport(routes: NavigationRoute[], oldReportID: string, newReportID: string) {
-    for (const route of routes) {
-        const params: unknown = route.params;
-        const hasParams = !!params && typeof params === 'object';
-        const routeReportID = hasParams && 'reportID' in params && typeof params.reportID === 'string' ? params.reportID : undefined;
-        const routeBackTo = hasParams && 'backTo' in params && typeof params.backTo === 'string' ? params.backTo : undefined;
-
-        const updatedParams: {reportID?: string; backTo?: string} = {};
-        if (routeReportID === oldReportID) {
-            updatedParams.reportID = newReportID;
-        }
-        if (routeBackTo) {
-            const updatedBackTo = replaceReportIDInPath(routeBackTo, oldReportID, newReportID);
-            if (updatedBackTo !== routeBackTo) {
-                updatedParams.backTo = updatedBackTo;
-            }
-        }
-
-        if (!isEmptyObject(updatedParams) && route.key) {
-            Navigation.setParams(updatedParams, route.key);
-        }
-
-        if (route.state?.routes) {
-            pointRoutesToReport(route.state.routes, oldReportID, newReportID);
-        }
-    }
-}
 
 /** The expenses the client optimistically moved into `optimisticReportID`, read back from the actions it created there. */
 function getMovedScanFailedTransactionIDs(optimisticReportID: string): Set<string> {
@@ -193,12 +142,10 @@ function reconcileMovedScanFailedReport(
         );
     }
 
-    if (navigationRef.isReady()) {
-        pointRoutesToReport(navigationRef.getRootState()?.routes ?? [], optimisticReportID, realReportID);
-    }
+    replaceReportIDInNavigationState(optimisticReportID, realReportID);
 
     return updates;
 }
 
 export default reconcileMovedScanFailedReport;
-export {getMovedScanFailedTransactionIDs, replaceReportIDInPath};
+export {getMovedScanFailedTransactionIDs};

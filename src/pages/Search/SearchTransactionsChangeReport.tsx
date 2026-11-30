@@ -11,6 +11,7 @@ import useDelegateAccountID from '@hooks/useDelegateAccountID';
 import useHasPerDiemTransactions from '@hooks/useHasPerDiemTransactions';
 import useHydrateReportsFromSnapshot from '@hooks/useHydrateReportsFromSnapshot';
 import useLoadSearchCardData from '@hooks/useLoadSearchCardData';
+import useMergeReportsSuggestion from '@hooks/useMergeReportsSuggestion';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
@@ -44,7 +45,7 @@ import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type {PersonalDetails, Transaction} from '@src/types/onyx';
 
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
-import React from 'react';
+import React, {useLayoutEffect, useRef} from 'react';
 
 type TransactionGroupListItem = ListItem & {
     /** reportID of the report */
@@ -56,7 +57,7 @@ function SearchTransactionsChangeReport() {
     const delegateAccountID = useDelegateAccountID();
     const {clearSelectedTransactions} = useSearchSelectionActions();
     const {currentSearchResults} = useSearchResultsContext();
-    const {currentSearchQueryJSON} = useSearchQueryContext();
+    const {currentSearchHash, currentSearchQueryJSON} = useSearchQueryContext();
     const selectedTransactionsKeys = Object.keys(selectedTransactions);
     const {isOffline} = useNetwork();
     const {showOfflineModal} = useAlertModals();
@@ -69,10 +70,13 @@ function SearchTransactionsChangeReport() {
      */
     const shouldBlockOfflineAllMatchingMove = () => isOffline && !!allMatchingQueryParams.jsonQuery;
 
-    // Search-selected transactions are not in COLLECTION.TRANSACTION — extract from `selectedTransactions` directly.
+    const {suggestMergeReports, transactions: liveTransactions} = useMergeReportsSuggestion(selectedTransactionsKeys);
+    const liveTransactionsByID = new Map(liveTransactions.map((transaction) => [transaction.transactionID, transaction]));
+    // Search expenses may not be hydrated into Onyx yet, so retain the selection snapshot as a fallback.
     const transactions = Object.values(selectedTransactions)
         .map((transactionItem) => transactionItem.transaction)
-        .filter((transaction): transaction is Transaction => !!transaction);
+        .filter((transaction): transaction is Transaction => !!transaction)
+        .map((transaction) => liveTransactionsByID.get(transaction.transactionID) ?? transaction);
     const [allReports] = useOnyx(ONYXKEYS.COLLECTION.REPORT);
     const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
     const [allPolicyCategories] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}`);
@@ -275,24 +279,20 @@ function SearchTransactionsChangeReport() {
         handleCreateReport();
     };
 
-    const selectReport = (item: TransactionGroupListItem) => {
+    const getMoveParams = (item: TransactionGroupListItem) => {
         if (selectedTransactionsKeys.length === 0) {
             return;
         }
-        if (shouldBlockOfflineAllMatchingMove()) {
-            showOfflineModal();
-            return;
-        }
-
         const destinationReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${item.value}`];
-        const policyTagList = item?.policyID ? allPolicyTags?.[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${item.policyID}`] : {};
+        const policyID = destinationReport?.policyID ?? item.policyID;
+        const policyTagList = policyID ? allPolicyTags?.[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${policyID}`] : {};
         const reportsForCall = destinationReport?.reportID
             ? {
                   [`${ONYXKEYS.COLLECTION.REPORT}${destinationReport.reportID}`]: destinationReport,
                   ...reports,
               }
             : reports;
-        changeTransactionsReport({
+        return {
             isVendorMatchingBetaEnabled,
             transactionIDs: selectedTransactionsKeys,
             isASAPSubmitBetaEnabled,
@@ -300,9 +300,9 @@ function SearchTransactionsChangeReport() {
             email: session?.email ?? '',
             currentUserPersonalDetails,
             newReport: destinationReport,
-            policy: allPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${item.policyID}`],
+            policy: allPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${policyID}`],
             policies: allPolicies,
-            policyCategories: allPolicyCategories?.[`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${item.policyID}`],
+            policyCategories: allPolicyCategories?.[`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`],
             policyTagList,
             transactions,
             allTransactionViolation: transactionViolations,
@@ -317,8 +317,53 @@ function SearchTransactionsChangeReport() {
             getCurrencySymbol,
             ...allMatchingQueryParams,
             personalDetailsByLogins: getPersonalDetailsByLogin(),
-        });
-        Navigation.goBack(undefined, {afterTransition: clearSelectedTransactions});
+        };
+    };
+    const getMoveParamsRef = useRef(getMoveParams);
+    // The training modal retains its original callback while report and expense subscriptions keep updating.
+    useLayoutEffect(() => {
+        getMoveParamsRef.current = getMoveParams;
+    }, [getMoveParams]);
+
+    const selectReport = async (item: TransactionGroupListItem) => {
+        if (selectedTransactionsKeys.length === 0) {
+            return;
+        }
+        if (shouldBlockOfflineAllMatchingMove()) {
+            showOfflineModal();
+            return;
+        }
+
+        const destinationReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${item.value}`];
+        const moveTransactions = () => {
+            const moveParams = getMoveParamsRef.current(item);
+            if (!moveParams) {
+                return;
+            }
+            changeTransactionsReport(moveParams);
+            Navigation.goBack(undefined, {afterTransition: clearSelectedTransactions});
+        };
+        const sourceReport = selectedReportID ? allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${selectedReportID}`] : undefined;
+        const wasIntercepted =
+            !areAllMatchingItemsSelected &&
+            !!sourceReport &&
+            !!destinationReport &&
+            (await suggestMergeReports({
+                sourceReport,
+                destinationReport,
+                selectedTransactionIDs: selectedTransactionsKeys,
+                selectedTransactions: transactions,
+                searchData: currentSearchResults?.data,
+                hash: currentSearchHash,
+                onMove: moveTransactions,
+                onMerge: (performMerge) => {
+                    performMerge();
+                    Navigation.goBack(undefined, {afterTransition: clearSelectedTransactions});
+                },
+            }));
+        if (!wasIntercepted) {
+            moveTransactions();
+        }
     };
 
     const autoReport = () => {

@@ -11657,6 +11657,14 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
         },
         chartValueUnavailable: 'Indisponible',
         seriesInPeriod: ({series, period}: {series: string; period: string}) => `${series} ${period}`,
+        mergeReportsSuggestion: {
+            title: 'Fusionner plutôt ces notes de frais ?',
+            description: 'Vous déplacez toutes les dépenses de cette note de frais vers une autre. La fusion permet de tout faire en une seule étape.',
+            findMergeReports: 'La prochaine fois, allez dans Dépenses > Notes de frais, sélectionnez les deux notes de frais, puis choisissez Fusionner des notes de frais.',
+            deletesEmptyReport: 'La fusion supprime également la note de frais vide.',
+            justMove: 'Déplacer uniquement',
+            mergeReports: 'Fusionner des notes de frais',
+        },
     },
     genericErrorPage: {
         title: 'Oups, quelque chose s’est mal passé !',

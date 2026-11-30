@@ -1,5 +1,5 @@
-import {replaceReportIDInPath} from '@libs/actions/IOU/reconcileMovedScanFailedReport';
 import handleMovedScanFailedExpenses from '@libs/Middleware/HandleMovedScanFailedExpenses';
+import replaceReportIDInPath from '@libs/Navigation/helpers/replaceReportIDInPath';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -393,6 +393,11 @@ describe('replaceReportIDInPath', () => {
         expect(replaceReportIDInPath('/r/1234', '123', '456')).toBe('/r/1234');
         expect(replaceReportIDInPath('/e/1234', '123', '456')).toBe('/e/1234');
         expect(replaceReportIDInPath('/search/r/1234', '123', '456')).toBe('/search/r/1234');
+    });
+
+    it('updates an encoded backTo while preserving the entry route', () => {
+        expect(replaceReportIDInPath('search/view/999?backTo=%2Fr%2F123', '123', '456')).toBe('search/view/999?backTo=%2Fr%2F456');
+        expect(replaceReportIDInPath('e/999?backTo=search%2Fview%2F888%3FbackTo%3D%252Fr%252F123', '123', '456')).toBe('e/999?backTo=search%2Fview%2F888%3FbackTo%3D%252Fr%252F456');
     });
 
     it('leaves an unrelated path alone', () => {

@@ -1,4 +1,4 @@
-import {fireEvent, render, screen} from '@testing-library/react-native';
+import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
 import {CurrentUserPersonalDetailsProvider} from '@components/CurrentUserPersonalDetailsProvider';
 import HTMLEngineProvider from '@components/HTMLEngineProvider';
@@ -6,9 +6,12 @@ import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import {SearchResultsContext} from '@components/Search/SearchContext';
 
+import type {SuggestMergeReportsParams} from '@hooks/useMergeReportsSuggestion';
+
 import initOnyxDerivedValues from '@libs/actions/OnyxDerived';
 import {fetchOutstandingReports} from '@libs/actions/OutstandingReports';
 import {setTransactionReport} from '@libs/actions/Transaction';
+import Navigation from '@libs/Navigation/Navigation';
 
 import DynamicIOURequestEditReportWithWritableReportOrNotFound from '@pages/iou/request/step/DynamicIOURequestEditReport';
 import DynamicIOURequestStepReportWithWritableReportOrNotFound from '@pages/iou/request/step/DynamicIOURequestStepReport';
@@ -27,10 +30,30 @@ import {signInWithTestUser} from '../../utils/TestHelper';
 import waitForBatchedUpdates from '../../utils/waitForBatchedUpdates';
 import waitForBatchedUpdatesWithAct from '../../utils/waitForBatchedUpdatesWithAct';
 
+const mockSuggestMergeReports = jest.fn<Promise<boolean>, [SuggestMergeReportsParams]>();
+type GoBackOptions = {afterTransition?: () => void};
+
+type DismissToSuperWideRHPOptions = {afterTransition?: () => void};
+
+const mockChangeTransactionsReport = jest.fn<void, [unknown]>();
+const mockGoBack = jest.fn<void, [route: unknown, options: GoBackOptions | undefined]>();
+const mockDismissToSuperWideRHP = jest.fn<void, [options: DismissToSuperWideRHPOptions | undefined]>();
+let mockFocusedReportID: string | undefined;
+let mockIsSearchTopmostFullScreenRoute = false;
+let mockDynamicBackPath = '';
+
+jest.mock('@expensify/react-native-hybrid-app', () => ({
+    __esModule: true,
+    default: {isHybridApp: () => false},
+}));
+
 jest.mock('@components/ProductTrainingContext', () => ({
     useProductTrainingContext: () => [false],
 }));
 jest.mock('@src/hooks/useResponsiveLayout');
+jest.mock('@hooks/useDynamicBackPath', () => ({__esModule: true, default: () => mockDynamicBackPath}));
+jest.mock('@hooks/useMergeReportsSuggestion', () => ({__esModule: true, default: () => ({suggestMergeReports: mockSuggestMergeReports})}));
+jest.mock('@libs/Navigation/helpers/isSearchTopmostFullScreenRoute', () => ({__esModule: true, default: () => mockIsSearchTopmostFullScreenRoute}));
 
 jest.mock('@libs/Navigation/navigationRef', () => ({
     getCurrentRoute: jest.fn(() => ({
@@ -49,14 +72,19 @@ jest.mock('@libs/Navigation/Navigation', () => {
             params: {},
         })),
         getState: jest.fn(() => ({})),
+        getRootState: jest.fn(() => ({routes: []})),
+        isReady: jest.fn(() => true),
     };
     return {
         navigate: jest.fn(),
-        goBack: jest.fn(),
+        goBack: (route?: unknown, options?: GoBackOptions) => mockGoBack(route, options),
         navigationRef: mockRef,
         getActiveRoute: () => '',
         getActiveRouteWithoutParams: jest.fn(() => ''),
+        getFocusedReportId: jest.fn(() => mockFocusedReportID),
         isNavigationReady: jest.fn(() => Promise.resolve()),
+        dismissToSuperWideRHP: (options?: DismissToSuperWideRHPOptions) => mockDismissToSuperWideRHP(options),
+        dismissModalWithReport: jest.fn(),
     };
 });
 
@@ -81,6 +109,9 @@ jest.mock('@react-navigation/native', () => {
 jest.mock('@libs/actions/Transaction', () => {
     return {
         setTransactionReport: jest.fn(),
+        changeTransactionsReport: (params: unknown) => {
+            mockChangeTransactionsReport(params);
+        },
     };
 });
 
@@ -92,6 +123,7 @@ const ACCOUNT_ID = 1;
 const ACCOUNT_LOGIN = 'test@user.com';
 const REPORT_ID_1 = '1';
 const REPORT_ID_2 = '2';
+const PARENT_REPORT_ID = '3';
 const PARTICIPANT_ACCOUNT_ID = 2;
 const TRANSACTION_ID = '1';
 const POLICY_ID_1 = '1';
@@ -136,6 +168,13 @@ describe('IOURequestStepReport', () => {
 
     beforeEach(() => {
         jest.clearAllTimers();
+        mockSuggestMergeReports.mockReset().mockResolvedValue(false);
+        mockChangeTransactionsReport.mockClear();
+        mockGoBack.mockClear();
+        mockDismissToSuperWideRHP.mockClear();
+        mockFocusedReportID = undefined;
+        mockIsSearchTopmostFullScreenRoute = false;
+        mockDynamicBackPath = '';
         return Onyx.clear().then(waitForBatchedUpdates);
     });
 
@@ -422,5 +461,120 @@ describe('IOURequestStepReport', () => {
 
         // Then the member's report from the search results is listed
         expect(await screen.findByTestId(`${CONST.BASE_LIST_ITEM_TEST_ID}${REPORT_ID_2}`)).toBeTruthy();
+    });
+
+    it.each(['merge', 'move'])('checks an existing destination before choosing %s in the suggestion', async (choice) => {
+        await signInWithTestUser(ACCOUNT_ID, ACCOUNT_LOGIN);
+        mockSuggestMergeReports.mockResolvedValue(true);
+        if (choice === 'merge') {
+            mockDynamicBackPath = `r/${REPORT_ID_1}`;
+        }
+        const fakePolicy = {...createRandomPolicy(Number(POLICY_ID_1)), role: CONST.POLICY.ROLE.ADMIN, type: CONST.POLICY.TYPE.TEAM};
+        const buildReport = (reportID: string) => ({
+            ...createRandomReport(Number(reportID), undefined),
+            stateNum: CONST.REPORT.STATE_NUM.OPEN,
+            statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+            type: CONST.REPORT.TYPE.EXPENSE,
+            policyID: fakePolicy.id,
+            ownerAccountID: ACCOUNT_ID,
+            transactionCount: reportID === REPORT_ID_1 ? 1 : 0,
+        });
+        const sourceReport = {...buildReport(REPORT_ID_1), parentReportID: PARENT_REPORT_ID};
+        const destinationReport = buildReport(REPORT_ID_2);
+        const transaction = {...DEFAULT_SPLIT_TRANSACTION, reportID: REPORT_ID_1};
+        await Onyx.merge(ONYXKEYS.IS_LOADING_APP, false);
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}`, fakePolicy);
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${sourceReport.reportID}`, sourceReport);
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${destinationReport.reportID}`, destinationReport);
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`, transaction);
+
+        // Given an existing destination and a move that the suggestion intercepts
+        render(
+            <OnyxListItemProvider>
+                <HTMLProviderWrapper>
+                    <CurrentUserPersonalDetailsProvider>
+                        <LocaleContextProvider>
+                            <DynamicIOURequestEditReportWithWritableReportOrNotFound
+                                route={{
+                                    key: 'Dynamic_Money_Request_Edit_Report--30aPPAdjWan56sE5OpcG',
+                                    name: 'Dynamic_Money_Request_Edit_Report',
+                                    params: {
+                                        action: 'edit',
+                                        iouType: 'submit',
+                                        reportID: REPORT_ID_1,
+                                        transactionID: TRANSACTION_ID,
+                                    },
+                                }}
+                                // @ts-expect-error we don't need navigation param here.
+                                navigation={undefined}
+                            />
+                        </LocaleContextProvider>
+                    </CurrentUserPersonalDetailsProvider>
+                </HTMLProviderWrapper>
+            </OnyxListItemProvider>,
+        );
+
+        // When the user selects that destination
+        fireEvent.press(await screen.findByTestId(`${CONST.BASE_LIST_ITEM_TEST_ID}${REPORT_ID_2}`));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then suggestion receives the explicit source set and no normal move runs behind it
+        expect(mockSuggestMergeReports).toHaveBeenCalledWith(
+            expect.objectContaining({
+                sourceReport: expect.objectContaining({reportID: REPORT_ID_1}),
+                destinationReport: expect.objectContaining({reportID: REPORT_ID_2}),
+                selectedTransactionIDs: [TRANSACTION_ID],
+                selectedTransactions: [expect.objectContaining({transactionID: TRANSACTION_ID})],
+                hash: undefined,
+                searchData: undefined,
+            }),
+        );
+        expect(mockChangeTransactionsReport).not.toHaveBeenCalled();
+
+        if (choice === 'move') {
+            // When report and expense updates arrive before the original Just move callback runs
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID_1}`, {transactionCount: 2, total: -400});
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID_2}`, {transactionCount: 2, total: -500});
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${TRANSACTION_ID}`, {amount: 150});
+            });
+            await waitForBatchedUpdatesWithAct();
+            act(() => mockSuggestMergeReports.mock.calls.at(0)?.at(0)?.onMove());
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the delayed move reads the updated source, destination, and selected expense
+            expect(mockChangeTransactionsReport).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    reports: expect.objectContaining({[`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID_1}`]: expect.objectContaining({transactionCount: 2, total: -400})}),
+                    newReport: expect.objectContaining({reportID: REPORT_ID_2, transactionCount: 2, total: -500}),
+                    transactions: [expect.objectContaining({transactionID: TRANSACTION_ID, amount: 150})],
+                }),
+            );
+            return;
+        }
+
+        // When the user confirms merging
+        mockFocusedReportID = REPORT_ID_1;
+        const performMerge = jest.fn();
+        act(() => mockSuggestMergeReports.mock.calls.at(0)?.at(0)?.onMerge(performMerge));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the report picker is dismissed before the optimistic merge removes the source report
+        expect(mockDismissToSuperWideRHP).toHaveBeenCalledTimes(1);
+        const dismissTransitionCallback = mockDismissToSuperWideRHP.mock.calls[0]?.[0]?.afterTransition;
+        expect(typeof dismissTransitionCallback).toBe('function');
+        expect(mockGoBack).not.toHaveBeenCalled();
+        expect(performMerge).not.toHaveBeenCalled();
+
+        // When dismissing the picker exposes the source report, navigate back once more to the screen before it
+        act(() => dismissTransitionCallback?.());
+        expect(mockGoBack).toHaveBeenCalledWith(`r/${PARENT_REPORT_ID}`, {afterTransition: performMerge});
+        expect(performMerge).not.toHaveBeenCalled();
+        expect(Navigation.dismissModalWithReport).not.toHaveBeenCalled();
+
+        // When that second navigation finishes, the source can be merged away safely
+        const goBackTransitionCallback = mockGoBack.mock.calls[0]?.[1]?.afterTransition;
+        act(() => goBackTransitionCallback?.());
+        expect(performMerge).toHaveBeenCalledTimes(1);
     });
 });

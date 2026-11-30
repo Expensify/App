@@ -3902,6 +3902,10 @@ const SENTRY_LABEL = {
     HOLD_OR_REJECT_EDUCATIONAL_MODAL: {
         CONFIRM_BUTTON: 'HoldOrRejectEducationalModal-ConfirmButton',
     },
+    MERGE_REPORTS_SUGGESTION: {
+        JUST_MOVE_BUTTON: 'MergeReportsSuggestion-JustMove',
+        MERGE_REPORTS_BUTTON: 'MergeReportsSuggestion-MergeReports',
+    },
     HOLD_SUBMITTER_EDUCATIONAL_MODAL: {
         CONFIRM_BUTTON: 'HoldSubmitterEducationalModal-ConfirmButton',
     },
