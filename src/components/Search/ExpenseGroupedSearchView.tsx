@@ -3,6 +3,7 @@ import type {ExtendedTargetedEvent} from '@components/SelectionList/ListItem/typ
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
+import useShowSearchSnapshots from '@hooks/useShowSearchSnapshots';
 import useWindowDimensions from '@hooks/useWindowDimensions';
 
 import getPlatform from '@libs/getPlatform';
@@ -173,6 +174,15 @@ function ExpenseGroupedSearchView({
             setExpandedGroups(nextExpandedGroups);
         }
     }
+
+    // Expanded groups' rows unmount when scrolled away, so their snapshots are kept here for as long as the groups stay expanded
+    useShowSearchSnapshots(
+        shouldSplit
+            ? data.flatMap((item) =>
+                  isTransactionGroupListItemType(item) && item.transactionsQueryJSON && item.keyForList && expandedGroups.has(item.keyForList) ? [item.transactionsQueryJSON.hash] : [],
+              )
+            : undefined,
+    );
 
     // Only the split layout renders children as their own rows.
     useOpenGroupsForShiftRange(shouldSplit ? expandedGroups : NO_OPEN_GROUPS);
