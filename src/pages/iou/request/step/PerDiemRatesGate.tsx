@@ -16,14 +16,13 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import {fetchPerDiemRates} from '@libs/actions/Policy/PerDiem';
 import Navigation from '@libs/Navigation/Navigation';
-import {getAvailablePerDiemRate} from '@libs/PolicyPerDiemUtils';
+import {hasAvailablePerDiemRates} from '@libs/PolicyPerDiemUtils';
 import {getPerDiemCustomUnit, isPolicyAdmin} from '@libs/PolicyUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type {Route} from '@src/ROUTES';
-import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {ReactNode} from 'react';
 
@@ -37,34 +36,33 @@ type PerDiemRatesGateProps = {
     /** Where an admin comes back to after adding rates from the empty state. Defaults to the current page. */
     backToRoute?: Route;
 
+    /** An action to show below the empty state, alongside any workspace admin action. */
+    emptyStateAction?: ReactNode;
+
     /** Rendered once the workspace has per diem rates */
     children: ReactNode;
 };
 
-function PerDiemRatesGate({policyID, backToRoute, children}: PerDiemRatesGateProps) {
+function PerDiemRatesGate({policyID, backToRoute, emptyStateAction, children}: PerDiemRatesGateProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const {isOffline} = useNetwork();
     const illustrations = useMemoizedLazyIllustrations(['EmptyStateExpenses']);
     const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
     const customUnit = getPerDiemCustomUnit(policy);
-    const hasRates = !isEmptyObject(customUnit?.rates);
-    // Rates pending deletion can't be picked, so a workspace with only those counts as having none
-    const hasAvailableRates = Object.values(customUnit?.rates ?? {}).some((rate) => getAvailablePerDiemRate(rate) !== undefined);
+    const hasLoadedRates = !!customUnit?.rates;
+    const hasAvailableRates = hasAvailablePerDiemRates(customUnit?.rates);
 
-    const isLoading = !isOffline && !customUnit?.rates;
+    const isLoading = !isOffline && !hasLoadedRates;
     const shouldShowEmptyState = !hasAvailableRates && !isOffline && !isLoading;
     const shouldShowOfflineView = !hasAvailableRates && isOffline;
 
     useEffect(() => {
-        if (hasRates || isOffline) {
+        if (!policyID || hasLoadedRates || isOffline) {
             return;
         }
         fetchPerDiemRates(policyID);
-        // Only refetch when coming back online or when the content moves to another workspace. The fetch fills in the
-        // rates, which must not trigger another one.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [isOffline, policyID]);
+    }, [hasLoadedRates, isOffline, policyID]);
 
     if (isLoading) {
         return (
@@ -80,35 +78,39 @@ function PerDiemRatesGate({policyID, backToRoute, children}: PerDiemRatesGatePro
     }
 
     if (shouldShowEmptyState) {
+        const isAdmin = isPolicyAdmin(policy);
         return (
             <View style={[styles.flex1]}>
                 <WorkspaceEmptyStateSection
                     shouldStyleAsCard={false}
                     icon={illustrations.EmptyStateExpenses}
                     title={translate('workspace.perDiem.requestEmptyList.title')}
-                    subtitle={isPolicyAdmin(policy) ? translate('workspace.perDiem.requestEmptyList.adminSubtitle') : translate('workspace.perDiem.requestEmptyList.subtitle', policy?.name)}
+                    subtitle={isAdmin ? translate('workspace.perDiem.requestEmptyList.adminSubtitle') : translate('workspace.perDiem.requestEmptyList.subtitle', policy?.name)}
                     containerStyle={[styles.flex1, styles.justifyContentCenter, styles.alignSelfCenter]}
                 />
-                {isPolicyAdmin(policy) && (
-                    <FixedFooter style={[styles.mtAuto, styles.pt5]}>
-                        <Button
-                            variant={CONST.BUTTON_VARIANT.SUCCESS}
-                            size={CONST.BUTTON_SIZE.LARGE}
-                            style={[styles.w100]}
-                            onPress={() => {
-                                if (!policy?.id) {
-                                    return;
-                                }
-                                const workspacePerDiemRoute = ROUTES.WORKSPACE_PER_DIEM.getRoute(policy.id, backToRoute ?? Navigation.getActiveRoute());
-                                requestAnimationFrame(() => {
-                                    Navigation.navigate(workspacePerDiemRoute);
-                                });
-                            }}
-                            sentryLabel={CONST.SENTRY_LABEL.IOU_REQUEST_STEP.EDIT_PER_DIEM_RATES_BUTTON}
-                        >
-                            <Button.KeyboardShortcut />
-                            <Button.Text>{translate('workspace.perDiem.editPerDiemRates')}</Button.Text>
-                        </Button>
+                {(isAdmin || !!emptyStateAction) && (
+                    <FixedFooter style={[styles.mtAuto, styles.pt5, styles.gap3]}>
+                        {isAdmin && (
+                            <Button
+                                variant={CONST.BUTTON_VARIANT.SUCCESS}
+                                size={CONST.BUTTON_SIZE.LARGE}
+                                style={[styles.w100]}
+                                onPress={() => {
+                                    if (!policy?.id) {
+                                        return;
+                                    }
+                                    const workspacePerDiemRoute = ROUTES.WORKSPACE_PER_DIEM.getRoute(policy.id, backToRoute ?? Navigation.getActiveRoute());
+                                    requestAnimationFrame(() => {
+                                        Navigation.navigate(workspacePerDiemRoute);
+                                    });
+                                }}
+                                sentryLabel={CONST.SENTRY_LABEL.IOU_REQUEST_STEP.EDIT_PER_DIEM_RATES_BUTTON}
+                            >
+                                <Button.KeyboardShortcut />
+                                <Button.Text>{translate('workspace.perDiem.editPerDiemRates')}</Button.Text>
+                            </Button>
+                        )}
+                        {emptyStateAction}
                     </FixedFooter>
                 )}
             </View>

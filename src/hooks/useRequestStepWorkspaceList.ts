@@ -34,7 +34,7 @@ type UseRequestStepWorkspaceListParams = {
     getPolicies: (allPolicies: OnyxCollection<Policy>, currentUserLogin: string | undefined) => Policy[];
 
     /** Runs once a workspace is chosen and the user isn't blocked from billable actions on it */
-    onSelectWorkspace: (policy: OnyxEntry<Policy>) => void;
+    onSelectWorkspace: (policy: Policy) => void | Promise<void>;
 
     /** Row the user marked but hasn't confirmed yet. Without one, the workspace the draft already points at is selected. */
     markedPolicyID?: string;
@@ -45,12 +45,12 @@ function useRequestStepWorkspaceList({transaction, getPolicies, onSelectWorkspac
     const {login: currentUserLogin, accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
     const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
     useOpenRecipientPicker();
-    const selectedWorkspace = transaction?.participants?.[0];
-    const customUnitPolicy = getPolicyByCustomUnitID(transaction, allPolicies);
-    const initiallyFocusedKey = selectedWorkspace?.policyID ?? customUnitPolicy?.id;
-    const selectedPolicyID = markedPolicyID ?? initiallyFocusedKey;
-
     const availableWorkspaces = getPolicies(allPolicies, currentUserLogin);
+    const draftPolicyID = transaction?.participants?.[0]?.policyID ?? getPolicyByCustomUnitID(transaction, allPolicies)?.id ?? transaction?.comment?.customUnit?.customUnitPolicyID;
+    const initiallyFocusedKey = availableWorkspaces.find((policy) => policy.id === draftPolicyID)?.id;
+    const candidatePolicyID = markedPolicyID ?? initiallyFocusedKey;
+    const selectedPolicyID = availableWorkspaces.find((policy) => policy.id === candidatePolicyID)?.id;
+
     const workspaceOptions: WorkspaceListItem[] = availableWorkspaces
         .sort((policy1, policy2) =>
             sortWorkspacesBySelected({policyID: policy1.id, name: policy1.name}, {policyID: policy2.id, name: policy2.name}, initiallyFocusedKey ? [initiallyFocusedKey] : [], localeCompare),
@@ -70,10 +70,10 @@ function useRequestStepWorkspaceList({transaction, getPolicies, onSelectWorkspac
     const [inputValue, setInputValue, filteredWorkspaceOptions] = useSearchResults(workspaceOptions, filterWorkspace, sortWorkspaces);
 
     const selectWorkspace = async (policyID: string | undefined) => {
-        if (!policyID) {
+        const policy = availableWorkspaces.find((workspace) => workspace.id === policyID);
+        if (!policyID || !policy) {
             return;
         }
-        const policy = allPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${policyID}`];
         const [userBillingGracePeriodEnds, ownerBillingGracePeriodEnd, amountOwed] = await Onyx.multiGet([
             ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END,
             ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END,
@@ -83,7 +83,7 @@ function useRequestStepWorkspaceList({transaction, getPolicies, onSelectWorkspac
             Navigation.navigate(ROUTES.RESTRICTED_ACTION.getRoute(policyID));
             return;
         }
-        onSelectWorkspace(policy);
+        await onSelectWorkspace(policy);
     };
 
     return {initiallyFocusedKey, selectedPolicyID, workspaceOptions, filteredWorkspaceOptions, inputValue, setInputValue, selectWorkspace};

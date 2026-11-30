@@ -246,7 +246,7 @@ describe('IOURequestStepPerDiem', () => {
         // Given the real rates gate, and a second per diem workspace with no rates in Onyx
         jest.mocked(PerDiemRatesGate).mockImplementation(jest.requireActual<{default: typeof PerDiemRatesGate}>('@pages/iou/request/step/PerDiemRatesGate').default);
         await act(async () => {
-            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${OTHER_POLICY_ID}`, createPerDiemPolicy(OTHER_POLICY_ID));
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${OTHER_POLICY_ID}`, {...createPerDiemPolicy(OTHER_POLICY_ID), customUnits: {}});
         });
         const report = {...createRandomReport(1), reportID: REPORT_ID, policyID: POLICY_ID};
         const customUnit = {customUnitID: CUSTOM_UNIT_ID, name: CONST.CUSTOM_UNITS.NAME_PER_DIEM_INTERNATIONAL};

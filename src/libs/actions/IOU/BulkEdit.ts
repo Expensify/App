@@ -4,7 +4,7 @@ import * as API from '@libs/API';
 import {WRITE_COMMANDS} from '@libs/API/types';
 import {convertToBackendAmount} from '@libs/CurrencyUtils';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
-import * as NumberUtils from '@libs/NumberUtils';
+import {getServerAnchoredDBTime} from '@libs/NetworkState';
 import {getLoginByAccountID} from '@libs/PersonalDetailsUtils';
 import {getDistanceRateCustomUnitRate, getPolicyForDistanceRateID, getTagLists, hasDependentTags} from '@libs/PolicyUtils';
 import {getIOUActionForTransactionID} from '@libs/ReportActionsUtils';
@@ -105,6 +105,42 @@ function mergeBulkEditOnyxData(first: BulkEditWriteOnyxData, second: BulkEditWri
         successData: [...first.successData, ...second.successData],
         failureData: [...first.failureData, ...second.failureData],
         bulkEditActionContext: first.bulkEditActionContext ?? second.bulkEditActionContext,
+    };
+}
+
+function buildBulkEditReportActionOnyxData(
+    action: ReturnType<typeof buildOptimisticModifiedExpenseReportAction>,
+    threadContext: Omit<BulkEditActionContext, 'actionID'>,
+    backfilledCreatedAction?: ReturnType<typeof buildOptimisticCreatedReportAction>,
+): BulkEditWriteOnyxData {
+    const key = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${threadContext.threadReportID}` as const;
+    const {reportActionID} = action;
+    // OpenReport supplies the authoritative CREATED action once the thread is loaded.
+    const clearBackfill = backfilledCreatedAction ? {[backfilledCreatedAction.reportActionID]: null} : {};
+
+    return {
+        bulkEditActionContext: {...threadContext, actionID: reportActionID},
+        optimisticData: [
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key,
+                value: {
+                    ...(backfilledCreatedAction && {[backfilledCreatedAction.reportActionID]: {...backfilledCreatedAction, pendingAction: null}}),
+                    [reportActionID]: action,
+                },
+            },
+        ],
+        successData: [{onyxMethod: Onyx.METHOD.MERGE, key, value: {[reportActionID]: {pendingAction: null}, ...clearBackfill}}],
+        failureData: [
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key,
+                value: {
+                    [reportActionID]: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD, errors: getMicroSecondOnyxErrorWithTranslationKey('iou.error.genericEditFailureMessage')},
+                    ...clearBackfill,
+                },
+            },
+        ],
     };
 }
 
@@ -441,13 +477,10 @@ function updateMultipleMoneyRequests({
               )
             : undefined;
 
-        // Skip if no updates
-        if (Object.keys(updates).length === 0 && !serializedAttendees) {
+        const hasGenericUpdates = Object.keys(updates).length > 0;
+        if (!hasGenericUpdates && !serializedAttendees) {
             continue;
         }
-
-        // Generate optimistic report action ID
-        const modifiedExpenseReportActionID = NumberUtils.rand64();
 
         const optimisticData: Array<
             OnyxUpdate<
@@ -723,19 +756,12 @@ function updateMultipleMoneyRequests({
             }
         }
 
-        // To build proper offline update message, we need to include the currency
-        const optimisticTransactionChanges =
-            transactionChanges?.amount !== undefined && !transactionChanges?.currency ? {...transactionChanges, currency: getCurrency(transaction)} : transactionChanges;
-
-        // Build optimistic modified expense report action
-        const optimisticReportAction = buildOptimisticModifiedExpenseReportAction(
-            transactionThread,
-            transaction,
-            optimisticTransactionChanges,
-            isFromExpenseReport,
-            transactionPolicy,
-            delegateAccountID,
-            updatedTransaction,
+        const buildModifiedExpenseAction = (actionChanges: TransactionChanges) =>
+            buildOptimisticModifiedExpenseReportAction(transactionThread, transaction, actionChanges, isFromExpenseReport, transactionPolicy, delegateAccountID, updatedTransaction);
+        const actionChanges = hasGenericUpdates ? genericChanges : transactionChanges;
+        // The offline amount message needs the transaction currency even when only the amount changed.
+        const optimisticReportAction = buildModifiedExpenseAction(
+            actionChanges.amount !== undefined && !actionChanges.currency ? {...actionChanges, currency: getCurrency(transaction)} : actionChanges,
         );
 
         const reportIDForTracking = iouReport?.reportID;
@@ -797,49 +823,6 @@ function updateMultipleMoneyRequests({
             });
         }
 
-        // Optimistic report action
-        let backfilledCreatedActionID: string | undefined;
-        if (transactionThreadReportID) {
-            // Backfill a CREATED action for threads never opened locally so
-            // MoneyRequestView renders and the skeleton doesn't loop offline.
-            const threadReportActions = reportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${transactionThreadReportID}`] ?? {};
-            const hasCreatedAction = Object.values(threadReportActions).some((action) => action?.actionName === CONST.REPORT.ACTIONS.TYPE.CREATED);
-            const optimisticCreatedValue: Record<string, Partial<OnyxTypes.ReportAction>> = {};
-            if (!hasCreatedAction) {
-                const optimisticCreatedAction = buildOptimisticCreatedReportAction({emailCreatingAction: CONST.REPORT.OWNER_EMAIL_FAKE});
-                optimisticCreatedAction.pendingAction = null;
-                backfilledCreatedActionID = optimisticCreatedAction.reportActionID;
-                optimisticCreatedValue[optimisticCreatedAction.reportActionID] = optimisticCreatedAction;
-            }
-
-            optimisticData.push({
-                onyxMethod: Onyx.METHOD.MERGE,
-                key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${transactionThreadReportID}`,
-                value: {
-                    ...optimisticCreatedValue,
-                    [modifiedExpenseReportActionID]: {
-                        ...optimisticReportAction,
-                        reportActionID: modifiedExpenseReportActionID,
-                    },
-                },
-            });
-            optimisticData.push({
-                onyxMethod: Onyx.METHOD.MERGE,
-                key: `${ONYXKEYS.COLLECTION.REPORT}${transactionThreadReportID}`,
-                value: {
-                    lastReadTime: optimisticReportAction.created,
-                    reportID: transactionThreadReportID,
-                },
-            });
-            failureData.push({
-                onyxMethod: Onyx.METHOD.MERGE,
-                key: `${ONYXKEYS.COLLECTION.REPORT}${transactionThreadReportID}`,
-                value: {
-                    lastReadTime: transactionThread?.lastReadTime,
-                },
-            });
-        }
-
         // Success data - clear pending fields
         successData.push({
             onyxMethod: Onyx.METHOD.MERGE,
@@ -848,18 +831,6 @@ function updateMultipleMoneyRequests({
                 pendingFields: clearedPendingFields,
             },
         });
-
-        if (transactionThreadReportID) {
-            successData.push({
-                onyxMethod: Onyx.METHOD.MERGE,
-                key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${transactionThreadReportID}`,
-                value: {
-                    [modifiedExpenseReportActionID]: {pendingAction: null},
-                    // Remove the backfilled CREATED action so it doesn't duplicate one from OpenReport
-                    ...(backfilledCreatedActionID ? {[backfilledCreatedActionID]: null} : {}),
-                },
-            });
-        }
 
         // Failure data - revert transaction
         failureData.push({
@@ -875,49 +846,59 @@ function updateMultipleMoneyRequests({
             },
         });
 
-        // Failure data - remove optimistic report action
-        if (transactionThreadReportID) {
-            failureData.push({
-                onyxMethod: Onyx.METHOD.MERGE,
-                key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${transactionThreadReportID}`,
-                value: {
-                    [modifiedExpenseReportActionID]: {
-                        pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
-                        errors: getMicroSecondOnyxErrorWithTranslationKey('iou.error.genericEditFailureMessage'),
-                    },
-                    ...(backfilledCreatedActionID ? {[backfilledCreatedActionID]: null} : {}),
-                },
-            });
-        }
-
-        // The other fields plus the report, thread and MODIFIED_EXPENSE updates that describe the whole edit.
-        const sharedOnyxData: BulkEditWriteOnyxData = {
+        let sharedOnyxData: BulkEditWriteOnyxData = {
             optimisticData: [...optimisticData, ...snapshotOptimisticData],
             successData: [...successData, ...snapshotSuccessData],
             failureData: [...failureData, ...snapshotFailureData],
-            ...(transactionThreadReportID && {
-                bulkEditActionContext: {
-                    actionID: modifiedExpenseReportActionID,
-                    threadReportID: transactionThreadReportID,
-                    parentReportID: iouReport?.reportID,
-                    parentActionID: reportAction?.reportActionID,
-                    isOptimisticThread: didCreateThreadInThisIteration || transactionThread?.ownerAccountID === CONST.POLICY.OWNER_ACCOUNT_ID_FAKE,
-                },
-            }),
         };
-        const attendeesOnyxData: BulkEditWriteOnyxData = {
+        let attendeesOnyxData: BulkEditWriteOnyxData = {
             optimisticData: attendeesOptimisticData,
             successData: attendeesSuccessData,
             failureData: attendeesFailureData,
         };
 
-        const hasGenericUpdates = Object.keys(updates).length > 0;
+        let attendeesReportActionID = !hasGenericUpdates && !didCreateThreadInThisIteration ? optimisticReportAction.reportActionID : undefined;
+        if (transactionThreadReportID) {
+            const threadContext = {
+                threadReportID: transactionThreadReportID,
+                parentReportID: iouReport?.reportID,
+                parentActionID: reportAction?.reportActionID,
+                isOptimisticThread: didCreateThreadInThisIteration || transactionThread?.ownerAccountID === CONST.POLICY.OWNER_ACCOUNT_ID_FAKE,
+            };
+            // MoneyRequestView needs a CREATED action to render an unopened thread offline.
+            const threadReportActions = reportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${transactionThreadReportID}`];
+            const hasCreatedAction = Object.values(threadReportActions ?? {}).some((action) => action?.actionName === CONST.REPORT.ACTIONS.TYPE.CREATED);
+            const backfilledCreatedAction = hasCreatedAction ? undefined : buildOptimisticCreatedReportAction({emailCreatingAction: CONST.REPORT.OWNER_EMAIL_FAKE});
+            sharedOnyxData = mergeBulkEditOnyxData(sharedOnyxData, buildBulkEditReportActionOnyxData(optimisticReportAction, threadContext, backfilledCreatedAction));
+
+            let lastReadTime = optimisticReportAction.created;
+            // The server can replace a local thread. A queued attendee action would keep that thread alive during reconciliation.
+            if (hasGenericUpdates && hasAttendeesUpdate && !threadContext.isOptimisticThread) {
+                const attendeesAction = buildModifiedExpenseAction({attendees: updatedAttendees});
+                // Keep the offline history in request order even when both actions are built in the same millisecond.
+                attendeesAction.created = getServerAnchoredDBTime('', optimisticReportAction.created);
+                attendeesOnyxData = mergeBulkEditOnyxData(attendeesOnyxData, buildBulkEditReportActionOnyxData(attendeesAction, threadContext));
+                attendeesReportActionID = attendeesAction.reportActionID;
+                lastReadTime = attendeesAction.created;
+            }
+
+            sharedOnyxData.optimisticData.push({
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.REPORT}${transactionThreadReportID}`,
+                value: {lastReadTime, reportID: transactionThreadReportID},
+            });
+            sharedOnyxData.failureData.push({
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.REPORT}${transactionThreadReportID}`,
+                value: {lastReadTime: transactionThread?.lastReadTime},
+            });
+        }
 
         if (hasGenericUpdates) {
             writeBulkEditMoneyRequest(
                 {
                     transactionID,
-                    reportActionID: modifiedExpenseReportActionID,
+                    reportActionID: optimisticReportAction.reportActionID,
                     updates: JSON.stringify(updates),
                 },
                 sharedOnyxData,
@@ -929,9 +910,7 @@ function updateMultipleMoneyRequests({
                 {
                     transactionID,
                     reportID: iouReport?.reportID,
-                    // UpdateMoneyRequestAttendees does not create transaction threads. Only attach
-                    // reportActionID when a real thread already exists (not one we just seeded locally).
-                    ...(!hasGenericUpdates && !didCreateThreadInThisIteration ? {reportActionID: modifiedExpenseReportActionID} : {}),
+                    ...(attendeesReportActionID && {reportActionID: attendeesReportActionID}),
                     attendees: serializedAttendees,
                 },
                 // When attendees are the only change there is no UpdateMoneyRequest to carry the shared updates.

@@ -13,7 +13,7 @@ import Navigation from '@libs/Navigation/Navigation';
 import {getPerDiemCustomUnit, getPolicyByCustomUnitID} from '@libs/PolicyUtils';
 import {shouldRestrictUserBillableActions} from '@libs/SubscriptionUtils';
 
-import {getIOURequestPolicyID, setCustomUnitRateID, setMoneyRequestCurrency} from '@userActions/IOU/MoneyRequest';
+import {getIOURequestPolicyID, setCustomUnitRateID, setDraftHasUserEdits, setMoneyRequestCurrency} from '@userActions/IOU/MoneyRequest';
 import {clearSubrates} from '@userActions/IOU/PerDiem';
 
 import CONST from '@src/CONST';
@@ -21,6 +21,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
+import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import React from 'react';
 import Onyx from 'react-native-onyx';
@@ -44,20 +45,21 @@ function DynamicIOURequestStepDestination({
     transaction,
 }: DynamicIOURequestStepDestinationProps) {
     const editBackPath = useDynamicBackPath(DYNAMIC_ROUTES.MONEY_REQUEST_STEP_DESTINATION_EDIT.path);
-    const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
+    const [customUnitPolicyID, allPoliciesMetadata] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: (policies) => getPolicyByCustomUnitID(transaction, policies)?.id});
     const reportPolicyID = getIOURequestPolicyID(transaction, report);
     // The workspace picked in the form's "To" row wins, since the route report stays on the one the flow started from.
     // From global create that report is a placeholder with no policy, and from a self DM it is the fake one. Either way
     // the per diem form has already pointed the draft at the workspace's custom unit, which identifies the policy.
-    const routePolicyID = !reportPolicyID || reportPolicyID === CONST.POLICY.ID_FAKE ? getPolicyByCustomUnitID(transaction, allPolicies)?.id : reportPolicyID;
+    const routePolicyID = !reportPolicyID || reportPolicyID === CONST.POLICY.ID_FAKE ? (customUnitPolicyID ?? transaction?.comment?.customUnit?.customUnitPolicyID) : reportPolicyID;
     const policyID = getSelectedWorkspacePolicyID(transaction, action) ?? routePolicyID;
-    const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
+    const [policy, policyMetadata] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
     const {accountID} = useCurrentUserPersonalDetails();
     const personalPolicy = usePersonalPolicy();
     const customUnit = getPerDiemCustomUnit(policy);
     const selectedDestination = transaction?.comment?.customUnit?.customUnitRateID;
 
     const {translate} = useLocalize();
+    const shouldShowNotFoundPage = !isLoadingOnyxValue(policyMetadata, allPoliciesMetadata) && isEmptyObject(policy);
 
     const navigateBack = () => {
         Navigation.goBack(editBackPath);
@@ -81,6 +83,9 @@ function DynamicIOURequestStepDestination({
             return;
         }
         if (selectedDestination !== destination.keyForList) {
+            if (action === CONST.IOU.ACTION.CREATE) {
+                setDraftHasUserEdits(transactionID);
+            }
             setCustomUnitRateID(transactionID, destination.keyForList ?? '', transaction, policy, false, personalPolicy?.outputCurrency);
             setMoneyRequestCurrency(transactionID, destination.currency);
             clearSubrates(transactionID);
@@ -99,7 +104,7 @@ function DynamicIOURequestStepDestination({
                 headerTitle={translate('common.destination')}
                 onBackButtonPress={navigateBack}
                 shouldShowWrapper
-                shouldShowNotFoundPage={isEmptyObject(policy)}
+                shouldShowNotFoundPage={shouldShowNotFoundPage}
                 testID="DynamicIOURequestStepDestination"
             >
                 <PerDiemRatesGate policyID={policy?.id}>

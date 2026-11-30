@@ -592,6 +592,25 @@ describe('getBestMatchingPath', () => {
         expect(getMatchingNewRoute('/create/submit/destination/123/456')).toBe('/create/submit/start/123/456/per-diem');
     });
 
+    it.each([
+        ['per-diem-destination', 'per-diem'],
+        ['per-diem-time', 'per-diem'],
+        ['per-diem-time/per-diem-subrate/0', 'per-diem'],
+        ['per-diem-destination/per-diem-time', 'per-diem'],
+        ['per-diem-destination/per-diem-time/per-diem-subrate/1', 'per-diem'],
+        ['per-diem/per-diem-time/per-diem-subrate/2', 'per-diem'],
+        ['789/per-diem/per-diem-time/per-diem-subrate/3?backTo=home', '789/per-diem?backTo=home'],
+    ])('redirects the removed per diem path %s to %s', (oldPath, newPath) => {
+        // Given a URL for a retired creation step under the start route
+        const startPath = '/create/submit/start/123/456';
+
+        // When the URL is opened after the steps moved into the form
+        const redirectedPath = getMatchingNewRoute(`${startPath}/${oldPath}`);
+
+        // Then it opens the per diem tab with any return parameters intact
+        expect(redirectedPath).toBe(`${startPath}/${newPath}`);
+    });
+
     it('redirects legacy per diem destination edit step to the new confirmation-based dynamic route (#83850)', () => {
         expect(getMatchingNewRoute('/create/submit/destination/123/456/edit')).toBe('/create/submit/confirmation/123/456/per-diem-destination-edit');
     });

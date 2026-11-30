@@ -5,7 +5,14 @@ import {getDistanceRateCustomUnit, getPerDiemCustomUnit} from '@libs/PolicyUtils
 import {generateReportID, getReportOrDraftReport} from '@libs/ReportUtils';
 import {isPerDiemRequest} from '@libs/TransactionUtils';
 
-import {setCustomUnitRateID, setMoneyRequestCategory, setMoneyRequestParticipants, setMoneyRequestParticipantsFromReport, setMoneyRequestTag} from '@userActions/IOU/MoneyRequest';
+import {
+    setCustomUnitRateID,
+    setMoneyRequestCategory,
+    setDraftHasUserEdits,
+    setMoneyRequestParticipants,
+    setMoneyRequestParticipantsFromReport,
+    setMoneyRequestTag,
+} from '@userActions/IOU/MoneyRequest';
 import {resetPerDiemCustomUnit} from '@userActions/IOU/PerDiem';
 
 import CONST from '@src/CONST';
@@ -84,6 +91,7 @@ function useConfirmationParticipantSelection({
         if (blockDistanceRequestIfNeeded(selectedPolicyID)) {
             return false;
         }
+        setDraftHasUserEdits(transactionID);
         // P2P chats don't support negative amounts, so a negative expense picked for a P2P recipient stays on the
         // self DM instead of failing at submit. An expense already on a workspace chat keeps its workspace.
         const isTransactionOnPolicyExpenseChat = transaction?.participants?.some((participant) => participant?.isPolicyExpenseChat);
@@ -176,7 +184,7 @@ function useConfirmationParticipantSelection({
                         // Per diem rates belong to a workspace, so the form starts over on the new workspace's per diem unit.
                         const perDiemUnit = isPerDiemRequest(transactionToUpdate) ? getPerDiemCustomUnit(workspacePolicy) : undefined;
                         if (perDiemUnit) {
-                            resetPerDiemCustomUnit(transactionIDToUpdate, perDiemUnit.customUnitID);
+                            resetPerDiemCustomUnit(transactionIDToUpdate, perDiemUnit.customUnitID, workspacePolicy?.id);
                         }
                         let defaultCategory = '';
                         if (isDistanceRequest) {

@@ -1,5 +1,4 @@
-import ActivityIndicator from '@components/ActivityIndicator';
-import FullPageOfflineBlockingView from '@components/BlockingViews/FullPageOfflineBlockingView';
+import Button from '@components/Button';
 import SelectionList from '@components/SelectionList';
 import UserListItem from '@components/SelectionList/ListItem/UserListItem';
 
@@ -9,13 +8,11 @@ import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import usePersonalPolicy from '@hooks/usePersonalPolicy';
-import usePrevious from '@hooks/usePrevious';
 import useRequestStepWorkspaceList from '@hooks/useRequestStepWorkspaceList';
-import useThemeStyles from '@hooks/useThemeStyles';
 
-import {fetchPerDiemRates} from '@libs/actions/Policy/PerDiem';
 import {getInitialPerDiemTargetReport} from '@libs/IOUUtils';
 import Navigation from '@libs/Navigation/Navigation';
+import {hasAvailablePerDiemRates} from '@libs/PolicyPerDiemUtils';
 import {getActivePoliciesWithExpenseChatAndPerDiemEnabled, getPerDiemCustomUnit} from '@libs/PolicyUtils';
 import {findSelfDMReportID, getPolicyExpenseChat} from '@libs/ReportUtils';
 
@@ -27,53 +24,56 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
-import type {Policy} from '@src/types/onyx';
+import type {Policy, Report} from '@src/types/onyx';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
-import React, {useEffect, useState} from 'react';
-import {View} from 'react-native';
+import {useNavigation} from '@react-navigation/native';
+import React, {useEffect, useEffectEvent, useState} from 'react';
+import Onyx from 'react-native-onyx';
 
 import type {WithFullTransactionOrNotFoundProps} from './withFullTransactionOrNotFound';
 
+import PerDiemRatesGate from './PerDiemRatesGate';
 import RequestStepWorkspaceListHeader from './RequestStepWorkspaceListHeader';
 import withFullTransactionOrNotFound from './withFullTransactionOrNotFound';
 
 type IOURequestStepPerDiemWorkspaceProps = WithFullTransactionOrNotFoundProps<typeof SCREENS.MONEY_REQUEST.CREATE>;
 
+type PendingWorkspace = {policyID: string; expenseChat: OnyxEntry<Report>};
+
 function IOURequestStepPerDiemWorkspace({route, transaction}: IOURequestStepPerDiemWorkspaceProps) {
-    const styles = useThemeStyles();
     const {translate} = useLocalize();
+    const tabNavigation = useNavigation();
     const {
-        params: {action, iouType, transactionID},
+        params: {action, iouType, transactionID, reportID, backToReport},
     } = route;
     const {accountID} = useCurrentUserPersonalDetails();
     const [selfDMReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${findSelfDMReportID()}`);
     const defaultExpensePolicy = useDefaultExpensePolicy();
     const personalPolicy = usePersonalPolicy();
     const {isOffline} = useNetwork();
-    const [pendingPolicyID, setPendingPolicyID] = useState<string>();
-    const [pendingPolicy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${pendingPolicyID}`);
-    const [isLoadingPerDiemRates] = useOnyx(ONYXKEYS.RAM_ONLY_IS_LOADING_PER_DIEM_RATES);
-    const wasOffline = usePrevious(isOffline);
-    // Picking a row only marks it and the footer button moves on, so a workspace that starts out selected can be kept
-    // without having to tap it again.
     const [markedPolicyID, setMarkedPolicyID] = useState<string>();
-    const [prevIsLoadingPerDiemRates, setPrevIsLoadingPerDiemRates] = useState(isLoadingPerDiemRates);
+    const [pendingWorkspace, setPendingWorkspace] = useState<PendingWorkspace>();
+    const pendingPolicyID = pendingWorkspace?.policyID;
+    const [pendingPolicy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${pendingPolicyID}`);
+    const [isLoadingRates] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_IS_LOADING_PER_DIEM_RATES}${pendingPolicyID}`);
+    const pendingUnit = getPerDiemCustomUnit(pendingPolicy);
+    const [wasLoadingRates, setWasLoadingRates] = useState(isLoadingRates);
 
-    if (isLoadingPerDiemRates !== prevIsLoadingPerDiemRates) {
-        setPrevIsLoadingPerDiemRates(isLoadingPerDiemRates);
-        // The fetch finished without giving the workspace a per diem unit, e.g. it failed, so stop waiting on it and show
-        // the list again. Otherwise going offline would hide the list and reconnecting would refetch and open that
-        // workspace even after the user marked another one. Offline, the fetch was only dropped and is asked again on reconnect.
-        if (prevIsLoadingPerDiemRates && isLoadingPerDiemRates === false && !isOffline && pendingPolicyID && !getPerDiemCustomUnit(pendingPolicy)) {
-            setPendingPolicyID(undefined);
+    if (wasLoadingRates !== isLoadingRates) {
+        setWasLoadingRates(isLoadingRates);
+        // A fetch can be dropped offline. Keep waiting so the rates gate can retry on reconnect.
+        if (wasLoadingRates && isLoadingRates === false && !isOffline && !pendingUnit?.rates) {
+            setPendingWorkspace(undefined);
         }
     }
 
-    const selectWorkspace = (policy: OnyxEntry<Policy>) => {
+    const applyWorkspace = (policy: Policy, policyExpenseChat: OnyxEntry<Report>) => {
+        setPendingWorkspace(undefined);
+        const perDiemUnit = getPerDiemCustomUnit(policy);
         const {targetReport, targetIouType, transactionReportID} = getInitialPerDiemTargetReport(
-            getPolicyExpenseChat(accountID, policy?.id),
+            policyExpenseChat,
             selfDMReport,
             iouType,
             defaultExpensePolicy,
@@ -81,22 +81,9 @@ function IOURequestStepPerDiemWorkspace({route, transaction}: IOURequestStepPerD
             transaction?.isFromGlobalCreate ?? false,
         );
 
-        if (!targetReport) {
+        if (!targetReport || !perDiemUnit) {
             return;
         }
-
-        const perDiemUnit = getPerDiemCustomUnit(policy);
-        if (!perDiemUnit && policy?.id) {
-            fetchPerDiemRates(policy.id);
-        }
-
-        // The form opens straight after this, and nothing there points the draft at the per diem unit once the rates load,
-        // so wait for them here before setting the draft up.
-        if (!perDiemUnit) {
-            setPendingPolicyID(policy?.id);
-            return;
-        }
-        setPendingPolicyID(undefined);
 
         // Per diem unit IDs are generated per workspace, so the unit alone tells the workspace apart. The participants can't,
         // since the self DM a draft from global create sits on has no policyID.
@@ -112,19 +99,35 @@ function IOURequestStepPerDiemWorkspace({route, transaction}: IOURequestStepPerD
                     accountID: 0,
                     isPolicyExpenseChat: true,
                     reportID: targetReport.reportID,
-                    policyID: policy?.id,
+                    policyID: policy.id,
                 },
             ]);
         }
         if (isSameWorkspace) {
-            setCustomUnitID(transactionID, perDiemUnit.customUnitID);
+            setCustomUnitID(transactionID, perDiemUnit.customUnitID, policy.id);
         } else {
-            // The destination and subrates filled in for the previous workspace are its rates, which don't exist in this one
-            resetPerDiemCustomUnit(transactionID, perDiemUnit.customUnitID);
+            // The destination and subrates belong to the previous workspace.
+            resetPerDiemCustomUnit(transactionID, perDiemUnit.customUnitID, policy.id);
         }
         setMoneyRequestCategory(transactionID, perDiemUnit.defaultCategory ?? '', undefined);
 
         Navigation.navigate(ROUTES.MONEY_REQUEST_STEP_CONFIRMATION.getRoute(action, targetIouType, transactionID, targetReport.reportID));
+    };
+
+    const selectWorkspace = async (policy: Policy) => {
+        // The workspace chat is only needed on selection, so read it once here instead of subscribing to every report.
+        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces getPolicyExpenseChat's module-level Onyx.connect fallback, which never read a Search snapshot
+        const reports = await Onyx.get(ONYXKEYS.COLLECTION.REPORT);
+        if (!tabNavigation.isFocused()) {
+            return;
+        }
+        const expenseChat = getPolicyExpenseChat(accountID, policy.id, reports);
+        if (hasAvailablePerDiemRates(getPerDiemCustomUnit(policy)?.rates)) {
+            applyWorkspace(policy, expenseChat);
+            return;
+        }
+        setWasLoadingRates(undefined);
+        setPendingWorkspace({policyID: policy.id, expenseChat});
     };
 
     const {
@@ -142,32 +145,47 @@ function IOURequestStepPerDiemWorkspace({route, transaction}: IOURequestStepPerD
         markedPolicyID,
     });
 
-    useEffect(() => {
-        if (!pendingPolicyID || !getPerDiemCustomUnit(pendingPolicy)) {
+    const applyPendingWorkspace = useEffectEvent(() => {
+        if (!pendingPolicy || !pendingWorkspace || !tabNavigation.isFocused()) {
             return;
         }
-        const frame = requestAnimationFrame(() => selectWorkspace(pendingPolicy));
-        return () => cancelAnimationFrame(frame);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [pendingPolicy, pendingPolicyID]);
-
+        applyWorkspace(pendingPolicy, pendingWorkspace.expenseChat);
+    });
+    const hasPendingRates = hasAvailablePerDiemRates(pendingUnit?.rates);
     useEffect(() => {
-        // The fetch was dropped while offline, so ask again once back online rather than leave the loader up.
-        if (!pendingPolicyID || getPerDiemCustomUnit(pendingPolicy) || !wasOffline || isOffline) {
+        if (!pendingPolicyID || !hasPendingRates) {
             return;
         }
-        fetchPerDiemRates(pendingPolicyID);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [isOffline]);
+        const scheduleConfirmation = () => requestAnimationFrame(() => applyPendingWorkspace());
+        let frame = scheduleConfirmation();
+        // An admin can add a rate while the workspace settings screen is on top of this one.
+        const unsubscribe = tabNavigation.addListener('focus', () => {
+            cancelAnimationFrame(frame);
+            frame = scheduleConfirmation();
+        });
+        return () => {
+            cancelAnimationFrame(frame);
+            unsubscribe();
+        };
+    }, [tabNavigation, pendingPolicyID, hasPendingRates]);
 
     if (pendingPolicyID) {
-        if (isOffline) {
-            return <FullPageOfflineBlockingView>{null}</FullPageOfflineBlockingView>;
-        }
         return (
-            <View style={[styles.flex1, styles.fullScreenLoading]}>
-                <ActivityIndicator size={CONST.ACTIVITY_INDICATOR_SIZE.LARGE} />
-            </View>
+            <PerDiemRatesGate
+                policyID={pendingPolicyID}
+                backToRoute={ROUTES.MONEY_REQUEST_CREATE_TAB_PER_DIEM.getRoute(action, iouType, transactionID, reportID, backToReport)}
+                emptyStateAction={
+                    <Button
+                        size={CONST.BUTTON_SIZE.LARGE}
+                        onPress={() => setPendingWorkspace(undefined)}
+                        sentryLabel={CONST.SENTRY_LABEL.IOU_REQUEST_STEP.CHANGE_PER_DIEM_WORKSPACE}
+                    >
+                        <Button.Text>{translate('iou.changeWorkspace')}</Button.Text>
+                    </Button>
+                }
+            >
+                {null}
+            </PerDiemRatesGate>
         );
     }
 
@@ -186,9 +204,7 @@ function IOURequestStepPerDiemWorkspace({route, transaction}: IOURequestStepPerD
                 confirmButtonOptions={{
                     showButton: true,
                     text: translate('common.next'),
-                    onConfirm: () => {
-                        confirmWorkspace(selectedPolicyID);
-                    },
+                    onConfirm: () => confirmWorkspace(selectedPolicyID),
                     isDisabled: !selectedPolicyID,
                 }}
                 ListItem={UserListItem}
