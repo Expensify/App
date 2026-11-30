@@ -12,7 +12,7 @@ import shouldSuggestMergeReports, {hasFullSourceReportSelection} from '@libs/sho
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {isTrackIntentUserSelector} from '@src/selectors/Onboarding';
-import type {Report, Transaction} from '@src/types/onyx';
+import type {DismissedProductTraining, Report, Transaction} from '@src/types/onyx';
 import type SearchResults from '@src/types/onyx/SearchResults';
 
 import type {OnyxEntry} from 'react-native-onyx';
@@ -30,6 +30,9 @@ import {useGetPersonalDetailsByLogin} from './usePersonalDetailByLogin';
 import usePersonalPolicy from './usePersonalPolicy';
 import useShouldSuppressPromotionalUI from './useShouldSuppressPromotionalUI';
 import useTransactionsByID from './useTransactionsByID';
+
+const mergeReportsSuggestionDismissedSelector = (dismissedProductTraining: OnyxEntry<DismissedProductTraining>): boolean =>
+    !!dismissedProductTraining?.[CONST.MERGE_REPORTS_SUGGESTION_TRAINING_MODAL];
 
 type SuggestMergeReportsParams = {
     sourceReport: OnyxEntry<Report>;
@@ -72,7 +75,7 @@ function useMergeReportsSuggestion(transactionIDs: string[]) {
     const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
     const [allReportNameValuePairs] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS);
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
-    const [isTrainingDismissed = false] = [];
+    const [isTrainingDismissed = false] = useOnyx(ONYXKEYS.NVP_DISMISSED_PRODUCT_TRAINING, {selector: mergeReportsSuggestionDismissedSelector});
     const [transactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
     const [selfDMReportID] = useOnyx(ONYXKEYS.SELF_DM_REPORT_ID);
     const [transactions] = useTransactionsByID(transactionIDs);

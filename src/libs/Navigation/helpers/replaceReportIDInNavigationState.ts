@@ -34,7 +34,7 @@ function pointRoutesToReport(routes: NavigationRoute[], oldReportID: string, new
 }
 
 /**
- * Repoints mounted navigation routes from a report that is being removed to its replacement.
+ * Updates mounted navigation routes from a report that is being removed to its replacement.
  * This preserves the user's current entry point while ensuring Back cannot reveal the removed report.
  */
 function replaceReportIDInNavigationState(oldReportID: string, newReportID: string) {

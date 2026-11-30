@@ -88,4 +88,3 @@ function MergeReportsSuggestionModalContent({onMove}: MergeReportsSuggestionModa
 }
 
 export default MergeReportsSuggestionModalContent;
-export type {MergeReportsSuggestionModalContentProps};

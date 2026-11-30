@@ -161,6 +161,24 @@ describe('useMergeReportsSuggestion', () => {
         expect(mockShowFeatureTrainingModal).not.toHaveBeenCalled();
     });
 
+    it('does not show the suggestion again after the training has been dismissed', async () => {
+        // Given this account has already seen the merge reports suggestion
+        mockOnyxValues[ONYXKEYS.NVP_DISMISSED_PRODUCT_TRAINING] = {
+            [CONST.MERGE_REPORTS_SUGGESTION_TRAINING_MODAL]: {timestamp: '2026-11-30 00:00:00.000', dismissedMethod: 'click'},
+        };
+        mockShouldSuggestMergeReports.mockImplementation((params) => !params.isTrainingDismissed);
+        const {result} = renderHook(() => useMergeReportsSuggestion([transaction.transactionID]));
+
+        // When another otherwise eligible move is checked
+        const wasIntercepted = await result.current.suggestMergeReports(getParams());
+
+        // Then the one-time training state suppresses the modal
+        expect(wasIntercepted).toBe(false);
+        expect(mockShouldSuggestMergeReports).toHaveBeenCalledWith(expect.objectContaining({isTrainingDismissed: true}));
+        expect(mockDismissProductTraining).not.toHaveBeenCalled();
+        expect(mockShowFeatureTrainingModal).not.toHaveBeenCalled();
+    });
+
     it.each([
         ['reports', ONYXKEYS.COLLECTION.REPORT],
         ['report actions', ONYXKEYS.COLLECTION.REPORT_ACTIONS],
