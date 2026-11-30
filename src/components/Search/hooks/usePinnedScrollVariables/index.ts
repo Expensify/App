@@ -7,7 +7,8 @@ import type {View} from 'react-native';
 
 import {useLayoutEffect} from 'react';
 
-function usePinnedScrollVariables(containerRef: RefObject<View | null>, isListScrollingBothAxes: boolean) {
+/** @param remeasureKey Finds and measures the header again whenever it changes (typically the list data), in case the header was replaced. */
+function usePinnedScrollVariables(containerRef: RefObject<View | null>, isListScrollingBothAxes: boolean, remeasureKey: unknown) {
     useLayoutEffect(() => {
         const table = getTableScroller(containerRef, isListScrollingBothAxes);
         const headerRow = table?.container.querySelector(PINNED_HEADER_ROW_SELECTOR);
@@ -24,7 +25,7 @@ function usePinnedScrollVariables(containerRef: RefObject<View | null>, isListSc
         const resizeObserver = new ResizeObserver(writeHeaderHeight);
         resizeObserver.observe(headerRow);
         return () => resizeObserver.disconnect();
-    }, [containerRef, isListScrollingBothAxes]);
+    }, [containerRef, isListScrollingBothAxes, remeasureKey]);
 }
 
 export default usePinnedScrollVariables;

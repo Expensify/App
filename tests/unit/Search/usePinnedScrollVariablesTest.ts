@@ -78,7 +78,7 @@ describe('usePinnedScrollVariables', () => {
         const {container, containerRef} = buildTable();
 
         // When the hook runs for it
-        renderHook(() => usePinnedScrollVariables(containerRef, true));
+        renderHook(() => usePinnedScrollVariables(containerRef, true, undefined));
 
         // Then the header's height is on the view around the list, where every row's focus scrolling reads it
         expect(readVariable(container, STICKY_HEADER_HEIGHT_VARIABLE)).toBe(`${HEADER_HEIGHT}px`);
@@ -87,7 +87,7 @@ describe('usePinnedScrollVariables', () => {
     it('re-measures the header when it changes size', () => {
         // Given a list whose header height has been published
         const {container, headerRow, containerRef, setHeaderHeight} = buildTable();
-        renderHook(() => usePinnedScrollVariables(containerRef, true));
+        renderHook(() => usePinnedScrollVariables(containerRef, true, undefined));
         const resizeObserver = MockResizeObserver.instances.at(0);
 
         // When the header grows, e.g. because a heading wraps, which fires no scroll event
@@ -99,12 +99,31 @@ describe('usePinnedScrollVariables', () => {
         expect(readVariable(container, STICKY_HEADER_HEIGHT_VARIABLE)).toBe('52px');
     });
 
+    it('measures a header that replaced the old one once the data changes', () => {
+        // Given a list whose header height has been published for one search
+        const {container, headerRow, containerRef} = buildTable();
+        const {rerender} = renderHook(({dataKey}: {dataKey: string}) => usePinnedScrollVariables(containerRef, true, dataKey), {initialProps: {dataKey: 'first search'}});
+
+        // When the next search's results come with a new, taller header while the list keeps scrolling both ways
+        const newHeaderRow = document.createElement('div');
+        newHeaderRow.dataset.pinnedHeaderRow = 'true';
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- only `height` is read from the header's rect
+        setProperty(newHeaderRow, 'getBoundingClientRect', () => ({height: 52}) as DOMRect);
+        headerRow.replaceWith(newHeaderRow);
+        rerender({dataKey: 'second search'});
+
+        // Then the new header is measured and observed, and the old one is let go, so focus scrolling clears the header on screen
+        expect(readVariable(container, STICKY_HEADER_HEIGHT_VARIABLE)).toBe('52px');
+        expect(MockResizeObserver.instances.at(-1)?.observed).toContain(newHeaderRow);
+        expect(MockResizeObserver.instances.at(0)?.disconnect).toHaveBeenCalled();
+    });
+
     it('measures nothing for a list that only scrolls vertically', () => {
         // Given a list whose table an outer ScrollView scrolls sideways, so its header sits above the rows rather than over them
         const {container, containerRef} = buildTable();
 
         // When the hook runs for it
-        renderHook(() => usePinnedScrollVariables(containerRef, false));
+        renderHook(() => usePinnedScrollVariables(containerRef, false, undefined));
 
         // Then nothing is published or observed, so such lists pay nothing
         expect(readVariable(container, STICKY_HEADER_HEIGHT_VARIABLE)).toBe('');
@@ -114,7 +133,7 @@ describe('usePinnedScrollVariables', () => {
     it('stops observing once the table unmounts', () => {
         // Given a list with its header measured
         const {containerRef} = buildTable();
-        const {unmount} = renderHook(() => usePinnedScrollVariables(containerRef, true));
+        const {unmount} = renderHook(() => usePinnedScrollVariables(containerRef, true, undefined));
 
         // When it unmounts
         unmount();

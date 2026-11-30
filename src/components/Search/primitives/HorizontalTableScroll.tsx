@@ -140,7 +140,7 @@ function HorizontalTableScroll({
     }, [dataKey, shouldScrollHorizontally, isListScrollingBothAxes]);
 
     useTableScrollOffset(containerRef, isListScrollingBothAxes, savedHorizontalScrollOffsetStore, dataKey);
-    usePinnedScrollVariables(containerRef, isListScrollingBothAxes);
+    usePinnedScrollVariables(containerRef, isListScrollingBothAxes, dataKey);
 
     if (!shouldScrollHorizontally) {
         return children;
