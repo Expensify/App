@@ -158,7 +158,7 @@ diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponen
    }
    return self;
  }
-@@ -121,6 +250,273 @@ - (void)invalidateImpl
+@@ -121,6 +250,289 @@ - (void)invalidateImpl
    });
  }
  
@@ -200,6 +200,21 @@ diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponen
 +}
 +
 +/**
++ * A foldable iPhone lays the bar out as a column beside the screens and draws its items in the window's own bar
++ * container, outside the tab bar, where the host can neither picture the bar alone nor hide its glass. The bar then
++ * stays out of the stack transitions: it fades out when a screen hides it and comes back once a pop ends.
++ */
++- (BOOL)tabBarTravelsWithStack API_AVAILABLE(ios(26.0))
++{
++#if RNS_IPHONE_OS_VERSION_AVAILABLE(27_1)
++  if (@available(iOS 27.1, *)) {
++    return _controller.tabBar.traitCollection.verticalBarEdge == UIVerticalBarEdgeUnspecified;
++  }
++#endif // RNS_IPHONE_OS_VERSION_AVAILABLE(27_1)
++  return YES;
++}
++
++/**
 + * A screen pushed in the selected tab's stack slides over the bar, so the bar travels with the screen it leaves, the way
 + * a screen pushed above the whole tab navigator takes the bar along: it moves with that screen and the screen sliding
 + * in covers it, a little more with every step of an interactive swipe back. The real bar sits above every screen, so a
@@ -224,7 +239,8 @@ diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponen
 +  NSUInteger fromIndex = [stackController.viewControllers indexOfObject:from];
 +  // A narrow split navigator renders only its last two screens, so the first screen of the stack is not always its root.
 +  // A push between two screens above the root also goes from index 0 to 1, but the bar is already hidden then.
-+  BOOL hiding = toIndex == 1 && fromIndex == 0 && !_controller.isTabBarHidden;
++  BOOL travels = [self tabBarTravelsWithStack];
++  BOOL hiding = travels && toIndex == 1 && fromIndex == 0 && !_controller.isTabBarHidden;
 +  BOOL popsToFirst = toIndex == 0 && fromIndex == NSNotFound && _controller.isTabBarHidden;
 +  // A pop to the first screen comes back to the root when it is the screen the bar left this stack from, or when the
 +  // prop already shows the bar, as a pop started from JS, like the header back button, updates the prop before the
@@ -238,7 +254,7 @@ diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponen
 +  _tabBarTransitionCoordinator = coordinator;
 +
 +  // The bar comes back under the leaving screen only as its picture, taken when it left this tab for this root.
-+  if (popsToFirst && !(showing && _tabBarStripView != nil && _tabBarStripTabIndex == _controller.selectedIndex)) {
++  if (popsToFirst && !(travels && showing && _tabBarStripView != nil && _tabBarStripTabIndex == _controller.selectedIndex)) {
 +    [self showTabBarAfterPopAlongside:coordinator];
 +    return;
 +  }
@@ -388,8 +404,8 @@ diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponen
 +      return;
 +    }
 +    // The stack starts its push some turns after the host receives the prop and takes over from there, so the bar is
-+    // only hidden by itself when no transition shows up.
-+    if (retriesLeft > 0) {
++    // only hidden by itself when no transition shows up. No push takes a bar that does not travel.
++    if (retriesLeft > 0 && (!_tabBarHidden || [self tabBarTravelsWithStack])) {
 +      __weak auto weakSelf = self;
 +      dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 16 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
 +        [weakSelf attemptTabBarHiddenWithToken:token retriesLeft:retriesLeft - 1];
@@ -432,7 +448,7 @@ diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponen
  #pragma mark - UIView methods
  
  - (void)didMoveToWindow
-@@ -242,9 +638,16 @@ - (void)updateProps:(const facebook::react::Props::Shared &)props
+@@ -242,9 +654,16 @@ - (void)updateProps:(const facebook::react::Props::Shared &)props
  
    if (newComponentProps.tabBarHidden != oldComponentProps.tabBarHidden) {
      _tabBarHidden = newComponentProps.tabBarHidden;
