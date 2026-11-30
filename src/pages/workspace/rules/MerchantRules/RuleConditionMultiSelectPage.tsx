@@ -79,6 +79,12 @@ type RuleConditionMultiSelectPageProps = {
     onSave: (values: string[]) => void;
 
     /**
+     * Asked before saving, so a page can warn that the picked values clear another field of the rule. Resolving
+     * false leaves the page open with the picks untouched.
+     */
+    confirmSave?: (values: string[]) => Promise<boolean>;
+
+    /**
      * Builds the row for a saved value the page has no row for, which defaults to the stored value itself.
      *
      * A value can outlive the workspace that named it, such as a card of a feed the workspace no longer has, and
@@ -96,7 +102,19 @@ type RuleConditionMultiSelectPageProps = {
  * A rule keeps matching on a value the workspace has since dropped. Listing it is the only way to see what the
  * rule matches on and the only way to take it off, so such a value is added back rather than left out.
  */
-function RuleConditionMultiSelectPage({field, title, testID, sentryLabel, backToRoute, items, resolveValue, onSave, getFallbackItem, isLoading}: RuleConditionMultiSelectPageProps) {
+function RuleConditionMultiSelectPage({
+    field,
+    title,
+    testID,
+    sentryLabel,
+    backToRoute,
+    items,
+    resolveValue,
+    onSave,
+    confirmSave,
+    getFallbackItem,
+    isLoading,
+}: RuleConditionMultiSelectPageProps) {
     const styles = useThemeStyles();
     const theme = useTheme();
     const {translate, localeCompare} = useLocalize();
@@ -142,7 +160,10 @@ function RuleConditionMultiSelectPage({field, title, testID, sentryLabel, backTo
     const goBackToRule = () => Navigation.goBack(backToRoute);
 
     // Clearing every value leaves the rule matching on whatever its other conditions are.
-    const handleSave = () => {
+    const handleSave = async () => {
+        if (confirmSave && !(await confirmSave(selectedValues))) {
+            return;
+        }
         onSave(selectedValues);
         Navigation.goBack(backToRoute, {shouldSkipFocusRestore: true});
     };

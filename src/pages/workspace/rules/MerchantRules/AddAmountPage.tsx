@@ -3,9 +3,11 @@ import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormOnyxValues} from '@components/Form/types';
 import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
+import {ModalActions} from '@components/Modal/Global/ModalContext';
 import ScreenWrapper from '@components/ScreenWrapper';
 
 import useAutoFocusInput from '@hooks/useAutoFocusInput';
+import useConfirmModal from '@hooks/useConfirmModal';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
@@ -37,6 +39,7 @@ function AddAmountPage({route}: AddAmountPageProps) {
     const {translate} = useLocalize();
     const {inputCallbackRef} = useAutoFocusInput();
     const {getCurrencyDecimals} = useCurrencyListActions();
+    const {showConfirmModal} = useConfirmModal();
     const policy = usePolicy(policyID);
     const {backToRoute} = useMerchantRuleRoute(DYNAMIC_ROUTES.RULES_MERCHANT_AMOUNT_FROM_EXPENSE.path, policyID, ruleID);
 
@@ -47,9 +50,22 @@ function AddAmountPage({route}: AddAmountPageProps) {
 
     const goBack = () => Navigation.goBack(backToRoute);
 
-    const onSubmit = ({amount}: FormOnyxValues<typeof ONYXKEYS.FORMS.MERCHANT_RULE_FORM>) => {
+    const onSubmit = async ({amount}: FormOnyxValues<typeof ONYXKEYS.FORMS.MERCHANT_RULE_FORM>) => {
+        // A card expense takes its amount from the card, so the two cannot both be set and the admin says which to keep.
+        const shouldClearCards = !!amount && !!form?.cardsToMatch?.length;
+        if (shouldClearCards) {
+            const result = await showConfirmModal({
+                title: translate('workspace.rules.merchantRules.amountClearsCardTitle'),
+                prompt: translate('workspace.rules.merchantRules.amountClearsCardPrompt'),
+                confirmText: translate('common.continue'),
+                cancelText: translate('common.cancel'),
+            });
+            if (result.action !== ModalActions.CONFIRM) {
+                return;
+            }
+        }
         // An empty input clears the default, which is not the same as a default of zero.
-        updateDraftMerchantRule({amount: amount ? String(convertToBackendAmount(Number(amount))) : ''});
+        updateDraftMerchantRule({amount: amount ? String(convertToBackendAmount(Number(amount))) : '', ...(shouldClearCards && {cardsToMatch: []})});
         goBack();
     };
 

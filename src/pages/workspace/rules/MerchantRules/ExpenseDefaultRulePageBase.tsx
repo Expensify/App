@@ -247,9 +247,7 @@ function ExpenseDefaultRulePageBase({
         if (!formValues) {
             return;
         }
-        // A rule saved before cards could be matched on, or saved from elsewhere, can carry an amount default it
-        // will never apply. The editor has no row for it, so the draft drops it rather than saving it back unseen.
-        setDraftMerchantRule(formValues.cardsToMatch?.length ? {...formValues, amount: ''} : formValues);
+        setDraftMerchantRule(formValues);
         // `policy` only names the rule's tax rate while it is read. Seeding again every time the policy is written
         // to would overwrite whatever the admin has typed since.
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -638,17 +636,13 @@ function ExpenseDefaultRulePageBase({
         {
             titleTranslationKey: 'workspace.rules.merchantRules.applyUpdates',
             items: [
-                // The amount of a card expense comes from the card, so a rule that matches on one has no amount to
-                // set and the row is left out rather than offering a default that never applies.
-                cardsToMatch.length === 0
-                    ? {
-                          key: 'amount',
-                          description: translate('iou.amount'),
-                          title: amountDisplayName,
-                          onPress: () => Navigation.navigate(getRuleRoute(DYNAMIC_ROUTES.RULES_MERCHANT_AMOUNT_FROM_EXPENSE.path, ROUTES.RULES_MERCHANT_AMOUNT.getRoute(policyID, ruleID))),
-                          icon: icons.Cash,
-                      }
-                    : undefined,
+                {
+                    key: 'amount',
+                    description: translate('iou.amount'),
+                    title: amountDisplayName,
+                    onPress: () => Navigation.navigate(getRuleRoute(DYNAMIC_ROUTES.RULES_MERCHANT_AMOUNT_FROM_EXPENSE.path, ROUTES.RULES_MERCHANT_AMOUNT.getRoute(policyID, ruleID))),
+                    icon: icons.Cash,
+                },
                 {
                     key: 'merchant',
                     description: translate('common.merchant'),
