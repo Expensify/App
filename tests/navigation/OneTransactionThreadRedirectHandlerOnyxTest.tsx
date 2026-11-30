@@ -3,6 +3,8 @@ import {act, render, waitFor} from '@testing-library/react-native';
 
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
+import type useOnyx from '@hooks/useOnyx';
+
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import OneTransactionThreadRedirectHandler from '@src/pages/inbox/OneTransactionThreadRedirectHandler';
@@ -20,6 +22,22 @@ const THREAD_REPORT_ID = 'thread1';
 const SECOND_THREAD_REPORT_ID = 'thread2';
 
 const mockNavigate = jest.fn();
+let mockIsPreferenceLoading = false;
+
+jest.mock('@hooks/useOnyx', () => {
+    const actual = jest.requireActual<{default: typeof useOnyx}>('@hooks/useOnyx');
+    const keys = jest.requireActual<{default: typeof ONYXKEYS}>('@src/ONYXKEYS').default;
+    return {
+        __esModule: true,
+        default: (key: Parameters<typeof actual.default>[0], options?: Parameters<typeof actual.default>[1]) => {
+            const result = actual.default(key, options);
+            if (key === keys.NVP_SINGLE_EXPENSE_REPORT_VIEW && mockIsPreferenceLoading) {
+                return [undefined, {status: 'loading'}];
+            }
+            return result;
+        },
+    };
+});
 
 jest.mock('@libs/Navigation/Navigation', () => ({
     __esModule: true,
@@ -103,6 +121,7 @@ describe('OneTransactionThreadRedirectHandler with real Onyx data', () => {
 
     beforeEach(() => {
         mockNavigate.mockClear();
+        mockIsPreferenceLoading = false;
     });
 
     afterEach(() => {
@@ -116,6 +135,39 @@ describe('OneTransactionThreadRedirectHandler with real Onyx data', () => {
 
         await waitFor(() => expect(mockNavigate).toHaveBeenCalledTimes(1));
         expect(mockNavigate).toHaveBeenCalledWith(`r/${EXPENSE_REPORT_ID}`, {forceReplace: true});
+    });
+
+    it.each([undefined, 'expense', 'table'] as const)('waits for preference hydration before resolving the thread route for %s', async (storedView) => {
+        // Given beta access and all report data are ready before the preference subscription
+        await seedOnyx(1, [createIOUAction('action1', 'transaction1', THREAD_REPORT_ID)]);
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.SINGLE_EXPENSE_TABLE_VIEW]);
+            await Onyx.set(ONYXKEYS.NVP_SINGLE_EXPENSE_REPORT_VIEW, storedView ?? null);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}transaction1`, {
+                transactionID: 'transaction1',
+                reportID: EXPENSE_REPORT_ID,
+                amount: 10402,
+                currency: CONST.CURRENCY.USD,
+                created: '2025-02-14',
+                merchant: 'Merchant',
+            });
+        });
+        mockIsPreferenceLoading = true;
+        const {rerender} = render(<OneTransactionThreadRedirectHandler />, {wrapper: OnyxListItemProvider});
+        await waitForBatchedUpdatesWithAct();
+        expect(mockNavigate).not.toHaveBeenCalled();
+
+        // When the saved preference finishes hydrating
+        mockIsPreferenceLoading = false;
+        rerender(<OneTransactionThreadRedirectHandler />);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then table view preserves the requested expense, while the loaded default still redirects
+        if (storedView === CONST.REPORT_LAYOUT.SINGLE_EXPENSE_VIEW.TABLE) {
+            expect(mockNavigate).not.toHaveBeenCalled();
+        } else {
+            await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith(`r/${EXPENSE_REPORT_ID}`, {forceReplace: true}));
+        }
     });
 
     it('keeps a table row expense open, including while its parent transaction is loading', async () => {

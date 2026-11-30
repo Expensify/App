@@ -6,7 +6,7 @@ import useOnyx from './useOnyx';
 import usePermissions from './usePermissions';
 
 function useSingleExpenseReportView() {
-    const [singleExpenseReportView] = useOnyx(ONYXKEYS.NVP_SINGLE_EXPENSE_REPORT_VIEW);
+    const [singleExpenseReportView, singleExpenseReportViewMetadata] = useOnyx(ONYXKEYS.NVP_SINGLE_EXPENSE_REPORT_VIEW);
     const {isBetaEnabled, isBetaEnabledOrUnknown} = usePermissions();
     const isSingleExpenseTableViewEnabled = isBetaEnabled(CONST.BETAS.SINGLE_EXPENSE_TABLE_VIEW);
 
@@ -14,7 +14,8 @@ function useSingleExpenseReportView() {
         singleExpenseReportView,
         isSingleExpenseTableViewEnabled,
         shouldUseSingleExpenseTableView: isSingleExpenseTableViewEnabled && singleExpenseReportView === CONST.REPORT_LAYOUT.SINGLE_EXPENSE_VIEW.TABLE,
-        isLoading: isBetaEnabledOrUnknown(CONST.BETAS.SINGLE_EXPENSE_TABLE_VIEW) === undefined,
+        // eslint-disable-next-line rulesdir/no-onyx-loading-status -- Route replacement must distinguish a missing preference from one that has not hydrated yet.
+        isLoading: singleExpenseReportViewMetadata.status === 'loading' || isBetaEnabledOrUnknown(CONST.BETAS.SINGLE_EXPENSE_TABLE_VIEW) === undefined,
     };
 }
 
