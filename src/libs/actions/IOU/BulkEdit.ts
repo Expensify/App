@@ -970,6 +970,18 @@ function updateMultipleMoneyRequests({
             optimisticData: attendeesOptimisticData,
             successData: attendeesSuccessData,
             failureData: attendeesFailureData,
+            // The attendees command's own action is reconciled like the generic one, so a thread seeded by an
+            // earlier offline edit does not keep that action after the server answers with its own thread.
+            ...(attendeesReportActionID &&
+                transactionThreadReportID && {
+                    bulkEditActionContext: {
+                        actionID: attendeesReportActionID,
+                        threadReportID: transactionThreadReportID,
+                        parentReportID: iouReport?.reportID,
+                        parentActionID: reportAction?.reportActionID,
+                        isOptimisticThread,
+                    },
+                }),
         };
 
         if (hasGenericUpdates) {

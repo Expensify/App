@@ -3488,6 +3488,96 @@ describe('actions/IOU/BulkEdit', () => {
             const attendeesMessages = getOptimisticExpenseMessages(writeSpy, 1);
             expect(attendeesMessages).toHaveLength(1);
             expect(writeSpy.mock.calls.at(1)?.[1]).toEqual(expect.objectContaining({reportActionID: attendeesMessages.at(0)?.actionID}));
+            const [, , attendeesOnyxData] = getRequiredWriteCall(writeSpy.mock.calls, 1);
+            expect(attendeesOnyxData.bulkEditActionContext).toEqual(expect.objectContaining({actionID: attendeesMessages.at(0)?.actionID, threadReportID: transactionThreadReportID}));
+
+            writeSpy.mockRestore();
+            canEditFieldSpy.mockRestore();
+        });
+        it('lets the reconcile middleware retire the attendees action on a thread seeded by an earlier offline edit', () => {
+            // Given a workspace expense whose thread was seeded locally by an earlier offline bulk edit
+            const transactionID = 'transaction-attendees-earlier-seed-1';
+            const transactionThreadReportID = 'thread-attendees-earlier-seed-1';
+            const iouReportID = 'iou-attendees-earlier-seed-1';
+            const policy = {
+                ...createRandomPolicy(111, CONST.POLICY.TYPE.CORPORATE),
+                isAttendeeTrackingEnabled: true,
+            };
+            const transactionThread: Report = {
+                ...createRandomReport(112, undefined),
+                reportID: transactionThreadReportID,
+                parentReportID: iouReportID,
+                ownerAccountID: CONST.POLICY.OWNER_ACCOUNT_ID_FAKE,
+                policyID: policy.id,
+            };
+            const iouReport: Report = {
+                ...createRandomReport(113, undefined),
+                reportID: iouReportID,
+                policyID: policy.id,
+                type: CONST.REPORT.TYPE.EXPENSE,
+            };
+            const reports = {
+                [`${ONYXKEYS.COLLECTION.REPORT}${transactionThreadReportID}`]: transactionThread,
+                [`${ONYXKEYS.COLLECTION.REPORT}${iouReportID}`]: iouReport,
+            };
+            const transaction: Transaction = {
+                ...createRandomTransaction(111),
+                transactionID,
+                reportID: iouReportID,
+                transactionThreadReportID,
+                amount: -5000,
+                currency: CONST.CURRENCY.USD,
+                merchant: 'Old merchant',
+                comment: {attendees: [{avatarUrl: '', displayName: 'Original Attendee', email: 'original@example.com'}]},
+            };
+            const transactions = {
+                [`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`]: transaction,
+            };
+            const nextAttendees = [{avatarUrl: '', displayName: 'Alice', email: 'alice@example.com'}];
+
+            const canEditFieldSpy = jest.spyOn(require('@libs/ReportUtils'), 'canEditFieldOfMoneyRequest').mockReturnValue(true);
+            // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Spying on API.write to assert the reconcile context each command carries.
+            const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
+
+            // When merchant and attendees are saved in a second bulk edit
+            updateMultipleMoneyRequests({
+                isVendorMatchingBetaEnabled: false,
+                personalDetailsList: undefined,
+                transactionIDs: [transactionID],
+                changes: {merchant: 'New merchant', attendees: nextAttendees},
+                policy,
+                reports,
+                transactions,
+                reportActions: {},
+                policyCategories: undefined,
+                policyTags: {},
+                violations: undefined,
+                hash: undefined,
+                currentUserAccountID: RORY_ACCOUNT_ID,
+                delegateAccountID: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                getCurrencySymbol: getCurrencySymbolLocal,
+                allPolicies: {
+                    [`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`]: policy,
+                },
+                rules: undefined,
+            });
+
+            // Then the attendees command carries a reconcile context for its own action that marks the thread
+            // as optimistic, the same way the generic command does, so neither action outlives the local thread
+            expect(writeSpy.mock.calls.at(1)?.[0]).toBe('UpdateMoneyRequestAttendees');
+            const [attendeesAction] = getOptimisticExpenseMessages(writeSpy, 1);
+            const [, , genericOnyxData] = getRequiredWriteCall(writeSpy.mock.calls, 0);
+            const [, attendeesParams, attendeesOnyxData] = getRequiredWriteCall(writeSpy.mock.calls, 1);
+            expect(attendeesParams.reportActionID).toBe(attendeesAction?.actionID);
+            expect(attendeesOnyxData.bulkEditActionContext).toEqual({
+                actionID: attendeesAction?.actionID,
+                threadReportID: transactionThreadReportID,
+                parentReportID: iouReportID,
+                parentActionID: undefined,
+                isOptimisticThread: true,
+            });
+            expect(genericOnyxData.bulkEditActionContext).toEqual(expect.objectContaining({isOptimisticThread: true}));
 
             writeSpy.mockRestore();
             canEditFieldSpy.mockRestore();
