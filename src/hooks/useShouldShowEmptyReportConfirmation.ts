@@ -23,17 +23,6 @@ function reportIDsWithActiveTransactionsSelector(transactions: OnyxCollection<Tr
     return result;
 }
 
-/** Whether to warn before creating a report: the user owns an open or submitted expense report on the workspace with no expenses, and hasn't turned the warning off */
-function getShouldShowEmptyReportConfirmation(
-    reports: Parameters<typeof hasEmptyReportsForPolicy>[0],
-    policyID: string | undefined,
-    reportIDsWithActiveTransactions: Record<string, boolean>,
-    accountID: number | undefined,
-    hasDismissedConfirmation: boolean | undefined,
-): boolean {
-    return !hasDismissedConfirmation && hasEmptyReportsForPolicy(reports, policyID, reportIDsWithActiveTransactions, accountID);
-}
-
 function useShouldShowEmptyReportConfirmation(policyID: string | undefined, skip?: boolean): boolean {
     const [hasDismissedConfirmation] = useOnyx(ONYXKEYS.NVP_EMPTY_REPORTS_CONFIRMATION_DISMISSED);
     const [accountID] = useOnyx(ONYXKEYS.SESSION, {selector: accountIDSelector});
@@ -47,10 +36,10 @@ function useShouldShowEmptyReportConfirmation(policyID: string | undefined, skip
 
     const [hasEmptyReport = false] = useOnyx(ONYXKEYS.COLLECTION.REPORT, {
         selector: (reports: Parameters<typeof hasEmptyReportsForPolicy>[0]) => {
-            if (skip) {
+            if (skip || hasDismissedConfirmation) {
                 return false;
             }
-            return getShouldShowEmptyReportConfirmation(reports, policyID, reportIDsWithActiveTransactions ?? {}, accountID, hasDismissedConfirmation);
+            return hasEmptyReportsForPolicy(reports, policyID, reportIDsWithActiveTransactions ?? {}, accountID);
         },
     });
 
@@ -58,4 +47,4 @@ function useShouldShowEmptyReportConfirmation(policyID: string | undefined, skip
 }
 
 export default useShouldShowEmptyReportConfirmation;
-export {getShouldShowEmptyReportConfirmation, reportIDsWithActiveTransactionsSelector};
+export {reportIDsWithActiveTransactionsSelector};
