@@ -12062,7 +12062,9 @@ const translations = {
             description: "Whoa, that's a lot of items! We'll bundle them up, and Concierge will send you a file shortly.",
         },
         exportedTo: 'Exported to',
+        // @context Screen reader label for an accounting integration destination. The name is a product name such as NetSuite.
         exportIntegrationAccessibilityLabel: (name: string) => `${name}, integration`,
+        // @context Screen reader label for a saved CSV export template. “Export template” is the noun for a reusable file format, never an instruction to export a template.
         exportTemplateAccessibilityLabel: (name: string) => `${name}, export template`,
         exportAll: {
             selectAllMatchingItems: 'Select all matching items',

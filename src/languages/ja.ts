@@ -11419,7 +11419,7 @@ ${reportName}`,
             description: 'おっと、アイテムがたくさんありますね！まとめて整理して、間もなくConciergeからファイルをお送りします。',
         },
         exportedTo: 'エクスポート先',
-        exportIntegrationAccessibilityLabel: (name: string) => `${name}、連携先`,
+        exportIntegrationAccessibilityLabel: (name: string) => `${name}、インテグレーション`,
         exportTemplateAccessibilityLabel: (name: string) => `${name}、エクスポートテンプレート`,
         exportAll: {selectAllMatchingItems: '一致する項目をすべて選択', allMatchingItemsSelected: '一致する項目をすべて選択済み', selectAllOnThisPage: 'このページのすべてを選択'},
         errors: {
