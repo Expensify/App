@@ -1,4 +1,5 @@
 import {getReviewWorkspaceSettingsTaskCompletionData} from '@libs/actions/Task';
+import type {OnboardingTaskCompletionOnyxData} from '@libs/actions/Task';
 import {isSupportedPendingInviteOnboarding} from '@libs/OnboardingUtils';
 
 import CONST from '@src/CONST';
@@ -17,7 +18,9 @@ import useOpenReport from './useOpenReport';
  * `reportActionID` on every call, so it must run at save time (not eagerly per render).
  *
  * An invited admin who changes a setting before opening Concierge has no onboarding tasks yet, because only the guided
- * setup inside `openReport` creates them. The getter then runs that setup right away with this task already completed.
+ * setup inside `openReport` creates them. The getter then returns that setup, with this task already completed, for the
+ * settings command to start once it is sent. Many settings send no command when the value did not change, and the task
+ * must stay open then.
  */
 function useReviewWorkspaceSettingsTaskCompletion() {
     const {accountID} = useCurrentUserPersonalDetails();
@@ -27,18 +30,20 @@ function useReviewWorkspaceSettingsTaskCompletion() {
     const [hasConciergeReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${conciergeReportID}`, {selector: Boolean});
     const openReport = useOpenReport();
 
-    return () => {
+    return (): OnboardingTaskCompletionOnyxData => {
         // Only the admin invite flow has this task, so other invite flows keep waiting for the user to open a chat.
         const isPendingAdminInviteOnboarding = introSelected?.choice === CONST.ONBOARDING_CHOICES.ADMIN && isSupportedPendingInviteOnboarding(introSelected);
         if (!taskInformation.taskReport && conciergeReportID && isPendingAdminInviteOnboarding) {
-            openReport({
-                reportID: conciergeReportID,
-                hasReportActions: hasConciergeReportActions,
-                // The user has not opened Concierge, so it stays unread.
-                shouldMarkAsRead: false,
-                shouldAutoCompleteReviewWorkspaceSettingsTask: true,
-            });
-            return {};
+            return {
+                startGuidedSetup: () =>
+                    openReport({
+                        reportID: conciergeReportID,
+                        hasReportActions: hasConciergeReportActions,
+                        // The user has not opened Concierge, so it stays unread.
+                        shouldMarkAsRead: false,
+                        shouldAutoCompleteReviewWorkspaceSettingsTask: true,
+                    }),
+            };
         }
 
         return getReviewWorkspaceSettingsTaskCompletionData(taskInformation, accountID);

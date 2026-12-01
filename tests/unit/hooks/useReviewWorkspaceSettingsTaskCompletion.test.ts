@@ -51,17 +51,23 @@ describe('useReviewWorkspaceSettingsTaskCompletion', () => {
         await waitForBatchedUpdates();
     });
 
-    it('should create the task already completed when an invited admin saves a setting before opening Concierge', async () => {
+    it('should create the task already completed once the settings command of an invited admin who has not opened Concierge is sent', async () => {
         // Given an invited admin whose guided setup has not run, so the task does not exist yet
         const result = await renderWithIntroSelected({choice: CONST.ONBOARDING_CHOICES.ADMIN, inviteType: CONST.ONBOARDING_INVITE_TYPES.WORKSPACE, isInviteOnboardingComplete: false});
 
         // When the admin saves a workspace setting
         const taskData = result.current();
 
-        // Then the guided setup runs now with the task completed, and Concierge stays unread because the admin has not opened it
-        expect(mockOpenReport).toHaveBeenCalledWith(expect.objectContaining({reportID: CONCIERGE_REPORT_ID, shouldMarkAsRead: false, shouldAutoCompleteReviewWorkspaceSettingsTask: true}));
-        expect(taskData).toEqual({});
+        // Then the guided setup waits, because a setting saved unchanged sends no command and must leave the task open
+        expect(mockOpenReport).not.toHaveBeenCalled();
         expect(getReviewWorkspaceSettingsTaskCompletionData).not.toHaveBeenCalled();
+
+        // When the settings command is sent and starts the guided setup
+        taskData.startGuidedSetup?.();
+
+        // Then the guided setup runs with the task completed, and Concierge stays unread because the admin has not opened it
+        expect(mockOpenReport).toHaveBeenCalledTimes(1);
+        expect(mockOpenReport).toHaveBeenCalledWith(expect.objectContaining({reportID: CONCIERGE_REPORT_ID, shouldMarkAsRead: false, shouldAutoCompleteReviewWorkspaceSettingsTask: true}));
     });
 
     it('should not run the guided setup early for an invite flow that has no review task', async () => {
@@ -69,10 +75,10 @@ describe('useReviewWorkspaceSettingsTaskCompletion', () => {
         const result = await renderWithIntroSelected({choice: CONST.ONBOARDING_CHOICES.SUBMIT, inviteType: CONST.ONBOARDING_INVITE_TYPES.WORKSPACE, isInviteOnboardingComplete: false});
 
         // When they save a workspace setting
-        result.current();
+        const taskData = result.current();
 
         // Then their guided setup still waits for them to open a chat
-        expect(mockOpenReport).not.toHaveBeenCalled();
+        expect(taskData.startGuidedSetup).toBeUndefined();
         expect(getReviewWorkspaceSettingsTaskCompletionData).toHaveBeenCalled();
     });
 
@@ -87,7 +93,6 @@ describe('useReviewWorkspaceSettingsTaskCompletion', () => {
         const taskData = result.current();
 
         // Then the settings command carries the completion, and no second guided setup is sent
-        expect(mockOpenReport).not.toHaveBeenCalled();
         expect(taskData).toEqual({completedTaskReportActionID: 'completedAction'});
     });
 });
