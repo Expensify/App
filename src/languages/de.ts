@@ -1515,6 +1515,8 @@ const translations: TranslationDeepObject<typeof en> = {
         multiScan: 'Mehrfachscan',
         receiptEnhancements: 'Beleg-Optimierungen',
         receiptEnhancementsEnabled: 'Beleg-Optimierungen aktiviert',
+        processingReceipt: 'Beleg wird verarbeitet...',
+        receiptCaptured: 'Beleg erfasst',
         shutter: 'Verschluss',
         gallery: 'Galerie',
         deleteReceipt: 'Beleg löschen',
@@ -8263,6 +8265,8 @@ Der Control-Tarif beginnt bei 9 $ pro aktivem Mitglied und Monat.`,
                         return 'Zoho Books';
                     case CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL:
                         return 'Dynamics 365 Business Central';
+                    case CONST.POLICY.CONNECTIONS.NAME.ODOO:
+                        return 'Odoo';
                     default: {
                         return '';
                     }
@@ -8497,6 +8501,18 @@ Der Control-Tarif beginnt bei 9 $ pro aktivem Mitglied und Monat.`,
                             return 'Zoho Books-Daten werden synchronisiert';
                         case 'zohoBooksSyncConnection':
                             return 'Verbindung zu Zoho Books wird initialisiert';
+                        case 'odooSyncSubsidiaries':
+                            return 'Unternehmen werden synchronisiert';
+                        case 'odooSyncAccounts':
+                            return 'Kontenplan wird synchronisiert';
+                        case 'odooSyncAnalyticPlans':
+                            return 'Analytische Pläne werden synchronisiert';
+                        case 'odooSyncTaxRates':
+                            return 'Steuersätze werden synchronisiert';
+                        case 'odooSyncVendors':
+                            return 'Anbieter werden synchronisiert';
+                        case 'odooSyncConnection':
+                            return 'Verbindung zu Odoo wird initialisiert';
                         case 'campfireSyncImportData':
                             return 'Daten werden geladen';
                         case 'campfireSyncPayments':
@@ -8570,11 +8586,19 @@ Der Control-Tarif beginnt bei 9 $ pro aktivem Mitglied und Monat.`,
             continuousReconciliationFeedSelection:
                 '<muted-text-label>Die fortlaufende Abstimmung wird pro Kartenfeed konfiguriert. Wählen Sie einen Feed aus, um zu ändern, welchen Sie konfigurieren.</muted-text-label>',
             businessCentral: 'Dynamics 365 Business Central',
+            odoo: 'Odoo',
             qboConnectionExpiring: ({date}: {date: string}) => `Ihre QuickBooks Online-Verbindung läuft am ${date} ab.`,
             qboConnectionExpired: ({date}: {date: string}) => `Ihre QuickBooks Online-Verbindung ist am ${date} abgelaufen.`,
             netSuiteOAuthMigrationRequired: 'Aktualisieren Sie Ihre NetSuite-Verbindung bis Februar 2027 auf OAuth 2.0.',
             netSuiteOAuthMigrationRequiredUrgent: 'Ihre NetSuite-Verbindung muss umgehend auf OAuth 2.0 aktualisiert werden.',
             netSuiteOAuthUpgradeNow: 'Jetzt upgraden',
+            connectPage: {
+                title: (integrationName: string) => `Mit ${integrationName} verbinden`,
+                importChartOfAccounts: 'Kontenplan importieren',
+                importCodingFields: 'Kontierungsfelder importieren',
+                exportApprovedExpenses: 'Genehmigte Ausgaben exportieren',
+                exportPaymentsAndSettlements: 'Zahlungen und Abrechnungen exportieren',
+            },
         },
         export: {
             notReadyHeading: 'Nicht bereit zum Export',
@@ -8907,6 +8931,25 @@ Wenn du die Abrechnung für das gesamte Abonnement übernehmen willst, bitte sie
             successDescription: 'Sie sind jetzt der/die Besitzer:in dieses Arbeitsbereichs.',
             errorTitle: 'Ups! Nicht so schnell ...',
             errorDescription: `<muted-text><centered-text>Beim Übertragen der Inhaberschaft für diesen Workspace ist ein Problem aufgetreten. Versuche es erneut oder <concierge-link>wende dich für Hilfe an Concierge</concierge-link>.</centered-text></muted-text>`,
+            takeOverAllWorkspacesTitle: 'Arbeitsbereiche übernehmen',
+            takeOverAllWorkspacesText: ({ownerName}: {ownerName: string}) => ({
+                one: `${ownerName} besitzt 1 Arbeitsbereich, in dem Sie Administrator sind. Möchten Sie ihn übernehmen?`,
+                other: (count: number) => `${ownerName} besitzt ${count} Arbeitsbereiche, in denen Sie Administrator sind. Möchten Sie alle übernehmen oder nur diesen einen?`,
+            }),
+            takeOverAllWorkspacesButtonText: () => ({
+                one: 'Ja, übernehmen',
+                other: (count: number) => `Ja, alle ${count}`,
+            }),
+            takeOverThisWorkspaceButtonText: 'Nein, nur diesen',
+            successAllWorkspacesDescription: () => ({
+                one: 'Sie werden in wenigen Minuten Eigentümer dieses Arbeitsbereichs sein.',
+                other: (count: number) => `Sie werden in wenigen Minuten Eigentümer aller ${count} Arbeitsbereiche sein.`,
+            }),
+            takeOverAllWorkspacesSubscriptionText: ({finalCount}: {finalCount: number}) => ({
+                one: `Wenn Sie alle übernehmen, wird das Jahresabonnement des Eigentümers mit Ihrem zusammengeführt. Dadurch erhöht sich Ihre Abonnementgröße um 1 Mitglied, sodass Ihre neue Abonnementgröße ${finalCount} beträgt.`,
+                other: (count: number) =>
+                    `Wenn Sie alle übernehmen, wird das Jahresabonnement des Eigentümers mit Ihrem zusammengeführt. Dadurch erhöht sich Ihre Abonnementgröße um ${count} Mitglieder, sodass Ihre neue Abonnementgröße ${finalCount} beträgt.`,
+            }),
         },
         exportAgainModal: {
             title: 'Vorsicht!',
@@ -10221,6 +10264,17 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             },
             travelBillingPayableAccount: {label: 'Konto für konsolidierte Reisekostenverbindlichkeiten'},
             missingSettlementAccount: (accountName: string) => `Abrechnungen werden nicht synchronisiert, bis Sie ${accountName} auswählen.`,
+        },
+        odoo: {
+            odooSetup: 'Odoo-Einrichtung',
+            enterCredentials: 'Geben Sie Ihre Odoo-URL und Ihren API-Schlüssel ein',
+            howToFindAPIKey:
+                '<strong>Ihre API-Schlüssel finden.</strong><ol><li>Melden Sie sich bei Odoo an</li><li>Navigieren Sie zu Mein Profil -> Kontosicherheit</li><li>Klicken Sie auf Neue API-Schlüssel</li><li>Bestätigen Sie Ihr Passwort, geben Sie Ihrem Schlüssel einen aussagekräftigen Namen und setzen Sie Dauer auf Persistenter Schlüssel. Wenn Odoo nach einem Scope fragt, wählen Sie RPC</li><li>Kopieren Sie den API-Schlüssel aus Odoo und fügen Sie ihn unten ein</li></ol>',
+            persistentKeyNote:
+                'Nur Odoo-Administrator*innen können „Persistent Key“ auswählen. Andere Benutzer*innen können höchstens 3 Monate auswählen, sodass ihr Schlüssel abläuft und sie sich mit einem neuen erneut verbinden müssen.',
+            odooURL: 'Odoo-URL',
+            odooURLHint: 'Zum Beispiel https://acme.odoo.com',
+            invalidURL: 'Bitte geben Sie eine gültige Odoo-URL ein, z. B. https://acme.odoo.com',
         },
         zohoBooks: {
             organization: 'Zoho Books-Organisation',
@@ -13093,6 +13147,7 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             completeHrSetup: 'HR-Einrichtung abschließen',
             theresAProblemWithAnHRConnection: 'Es gibt ein Problem mit einer HR-Verbindung',
             theresAProblemWithYourAgent: 'Es gibt ein Problem mit Ihrem/Ihren Agent(en)',
+            theresAProblemWithAGmailConnection: 'Es gibt ein Problem mit einer Gmail-Verbindung',
         },
     },
     emptySearchView: {
@@ -13141,7 +13196,6 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
         mileageRateAutoUpdated: '<tooltip>Wir haben den Kurs basierend auf Ihrem Reisedatum aktualisiert.</tooltip>',
         markAllAsRead: '<tooltip>Rechtsklick, um <strong>alles als gelesen zu markieren</strong>.</tooltip>',
         markAllAsReadTouchScreen: '<tooltip>Lange drücken, um <strong>alles als gelesen zu markieren</strong>.</tooltip>',
-        accountMovedToTopBar: '<tooltip>Greifen Sie auf Ihr Konto und Ihre persönlichen Einstellungen zu.</tooltip>',
         connectionsMoved: 'Alle Ihre Verbindungen an einem Ort',
     },
     discardChangesConfirmation: {
@@ -13641,6 +13695,24 @@ Hier ist ein *Testbeleg*, um dir zu zeigen, wie es funktioniert:`,
         toMarkAsDone: 'als erledigt markieren',
         receivedPayment: 'Zahlung erhalten',
         markedAsManuallyExported: (label: string) => `hat diesen Bericht als manuell exportiert nach ${label} markiert`,
+    },
+    connectionsPage: {
+        title: 'Verbindungen',
+        gmail: {
+            title: 'Gmail',
+            description: 'E-Mail-Belege direkt aus Ihrem Posteingang abrufen.',
+            active: 'Aktiv',
+            inactive: 'Inaktiv',
+            notSyncedYet: 'Nie synchronisiert',
+            notSynced: 'Nicht synchronisiert',
+            removeConnection: 'Verbindung entfernen',
+            removeConnectionTitle: 'Gmail-Verbindung entfernen',
+            removeConnectionPrompt: (email: string) => `Sind Sie sicher, dass Sie den Import von Belegen für ${email} beenden möchten? Diese Aktion kann nicht rückgängig gemacht werden.`,
+            error: {
+                [CONST.OAUTH_CONNECTIONS.ERROR.INVALID_GRANT]: 'Es konnte keine Verbindung zu Gmail hergestellt werden, da die Zugangsdaten falsch sind.',
+                [CONST.OAUTH_CONNECTIONS.ERROR.ADMIN_RESTRICTED]: 'Ihre Google Workspace-Admin muss Expensify genehmigen.',
+            },
+        },
     },
 };
 export default translations;

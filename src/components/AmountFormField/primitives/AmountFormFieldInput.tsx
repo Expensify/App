@@ -26,6 +26,7 @@ function AmountFormFieldInput({
     label,
     onFocus,
     prefixContainerStyle,
+    readOnly,
     shouldApplyPaddingToContainer,
     shouldUseDefaultLineHeightForPrefix,
     onSubmitEditing,
@@ -68,6 +69,7 @@ function AmountFormFieldInput({
             onSubmitEditing={onSubmitEditing}
             prefixCharacter={prefixCharacter}
             prefixContainerStyle={prefixContainerStyle}
+            readOnly={readOnly}
             prefixStyle={styles.colorMuted}
             ref={ref}
             // BaseTextInput only exposes the area inside its border through this prop

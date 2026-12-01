@@ -545,7 +545,6 @@ export default {
     navigationTabBarInboxTooltipShiftHorizontal: 36,
     accountSwitcherTooltipShiftVertical: 7,
     accountSwitcherTooltipShiftHorizontal: 4,
-    accountAvatarTooltipShiftHorizontal: -4,
     expenseReportsTypeTooltipShiftHorizontal: 10,
     hasFilterNegationTooltipShiftHorizontal: -16,
     hasFilterNegationTooltipShiftVertical: 40,
@@ -702,4 +701,6 @@ export default {
     // How short a value has to be before that edit button is worth reserving room for.
     narrowEditableContentWidth: 60,
     pieChartLegendMargin: 32,
+    connectionOrbitDiameter: 160,
+    connectionOrbitBadgeSize: 56,
 } as const;

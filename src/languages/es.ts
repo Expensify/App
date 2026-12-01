@@ -1508,6 +1508,8 @@ const translations: TranslationDeepObject<typeof en> = {
         multiScan: 'escaneo múltiple',
         receiptEnhancements: 'Mejoras de recibos',
         receiptEnhancementsEnabled: 'Mejoras de recibos activadas',
+        processingReceipt: 'Procesando recibo...',
+        receiptCaptured: 'Recibo capturado',
         shutter: 'obturador',
         gallery: 'galería',
         deleteReceipt: 'Eliminar recibo',
@@ -8130,6 +8132,8 @@ El plan Controlar empieza en 9 $ por miembro activo al mes.`,
                         return 'Zoho Books';
                     case CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL:
                         return 'Dynamics 365 Business Central';
+                    case CONST.POLICY.CONNECTIONS.NAME.ODOO:
+                        return 'Odoo';
                     default: {
                         return '';
                     }
@@ -8365,6 +8369,18 @@ El plan Controlar empieza en 9 $ por miembro activo al mes.`,
                             return 'Sincronizando datos de Zoho Books';
                         case 'zohoBooksSyncConnection':
                             return 'Iniciando conexión con Zoho Books';
+                        case 'odooSyncSubsidiaries':
+                            return 'Sincronizando empresas';
+                        case 'odooSyncAccounts':
+                            return 'Sincronizando el plan de cuentas';
+                        case 'odooSyncAnalyticPlans':
+                            return 'Sincronizando planes analíticos';
+                        case 'odooSyncTaxRates':
+                            return 'Sincronizando tasas de impuestos';
+                        case 'odooSyncVendors':
+                            return 'Sincronizando proveedores';
+                        case 'odooSyncConnection':
+                            return 'Inicializando la conexión con Odoo';
                         case 'campfireSyncImportData':
                             return 'Cargando datos';
                         case 'campfireSyncPayments':
@@ -8438,11 +8454,19 @@ El plan Controlar empieza en 9 $ por miembro activo al mes.`,
             continuousReconciliationFeedSelection:
                 '<muted-text-label>La conciliación continua se configura por cada fuente de tarjetas. Selecciona una fuente para cambiar cuál estás configurando.</muted-text-label>',
             businessCentral: 'Dynamics 365 Business Central',
+            odoo: 'Odoo',
             qboConnectionExpiring: ({date}: {date: string}) => `Tu conexión con QuickBooks Online caduca el ${date}.`,
             qboConnectionExpired: ({date}: {date: string}) => `Tu conexión con QuickBooks Online caducó el ${date}.`,
             netSuiteOAuthMigrationRequired: 'Actualiza tu conexión con NetSuite a OAuth 2.0 antes de febrero de 2027.',
             netSuiteOAuthMigrationRequiredUrgent: 'Tu conexión con NetSuite requiere una actualización inmediata a OAuth 2.0.',
             netSuiteOAuthUpgradeNow: 'Mejorar ahora',
+            connectPage: {
+                title: (integrationName: string) => `Conectar con ${integrationName}`,
+                importChartOfAccounts: 'Importar plan de cuentas',
+                importCodingFields: 'Importar campos de codificación',
+                exportApprovedExpenses: 'Exportar gastos aprobados',
+                exportPaymentsAndSettlements: 'Exportar pagos y liquidaciones',
+            },
         },
         card: {
             issueCard: 'Emitir tarjeta',
@@ -8986,6 +9010,25 @@ El plan Controlar empieza en 9 $ por miembro activo al mes.`,
             successDescription: 'Ahora eres el propietario de este espacio de trabajo.',
             errorTitle: '¡Ups! No tan rapido...',
             errorDescription: `<muted-text><centered-text>Hubo un problema al transferir la propiedad de este espacio de trabajo. Inténtalo de nuevo, o <concierge-link>contacta con Concierge</concierge-link> por ayuda.</centered-text></muted-text>`,
+            takeOverAllWorkspacesTitle: 'Hacerse cargo de espacios de trabajo',
+            takeOverAllWorkspacesText: ({ownerName}: {ownerName: string}) => ({
+                one: `${ownerName} es propietario de 1 espacio de trabajo en el que eres administrador. ¿Quieres hacerte cargo de él?`,
+                other: (count: number) => `${ownerName} es propietario de ${count} espacios de trabajo en los que eres administrador. ¿Quieres hacerte cargo de todos o solo de este?`,
+            }),
+            takeOverAllWorkspacesButtonText: () => ({
+                one: 'Sí, hacerme cargo',
+                other: (count: number) => `Sí, los ${count}`,
+            }),
+            takeOverThisWorkspaceButtonText: 'No, solo este',
+            successAllWorkspacesDescription: () => ({
+                one: 'Serás el propietario de este espacio de trabajo en unos minutos.',
+                other: (count: number) => `Serás el propietario de los ${count} espacios de trabajo en unos minutos.`,
+            }),
+            takeOverAllWorkspacesSubscriptionText: ({finalCount}: {finalCount: number}) => ({
+                one: `Al hacerte cargo de todos, su suscripción anual se fusionará con la tuya. Esto aumentará el tamaño de tu suscripción en 1 miembro, y el nuevo tamaño de tu suscripción será de ${finalCount}.`,
+                other: (count: number) =>
+                    `Al hacerte cargo de todos, su suscripción anual se fusionará con la tuya. Esto aumentará el tamaño de tu suscripción en ${count} miembros, y el nuevo tamaño de tu suscripción será de ${finalCount}.`,
+            }),
         },
         exportAgainModal: {
             title: '¡Cuidado!',
@@ -10110,6 +10153,17 @@ ${reportName}`,
             },
             travelBillingPayableAccount: {label: 'Cuenta por pagar de facturación de viajes consolidada'},
             missingSettlementAccount: (accountName: string) => `Los pagos no se sincronizarán hasta que elijas ${accountName}.`,
+        },
+        odoo: {
+            odooSetup: 'Configuración de Odoo',
+            enterCredentials: 'Introduce tu URL de Odoo y tu clave de API',
+            howToFindAPIKey:
+                '<strong>Encontrar tu clave API.</strong><ol><li>Inicia sesión en Odoo</li><li>Ve a Mi perfil -> Seguridad de la cuenta</li><li>Haz clic en Nueva clave API</li><li>Confirma tu contraseña, ponle un nombre descriptivo a tu clave y establece Duración en Clave persistente. Si Odoo pide un alcance, elige RPC</li><li>Copia la clave API de Odoo y pégala abajo</li></ol>',
+            persistentKeyNote:
+                'Solo los administradores de Odoo pueden elegir Clave persistente. El resto de usuarios puede elegir como máximo 3 meses, así su clave caduca y necesitan volver a conectarse con una nueva.',
+            odooURL: 'URL de Odoo',
+            odooURLHint: 'Por ejemplo, https://acme.odoo.com',
+            invalidURL: 'Introduce una URL de Odoo válida, como https://acme.odoo.com',
         },
         zohoBooks: {
             organization: 'Organización Zoho Books',
@@ -13346,6 +13400,7 @@ ${reportName}`,
             completeHrSetup: 'Completa la configuración de RR. HH.',
             theresAProblemWithAnHRConnection: 'Hay un problema con una conexión de RR. HH.',
             theresAProblemWithYourAgent: 'Hay un problema con tu(s) agente(s)',
+            theresAProblemWithAGmailConnection: 'Hay un problema con una conexión de Gmail',
         },
     },
     emptySearchView: {
@@ -13394,7 +13449,6 @@ ${reportName}`,
         mileageRateAutoUpdated: '<tooltip>Hemos actualizado la tasa según tu fecha de viaje.</tooltip>',
         markAllAsRead: '<tooltip>Haz clic derecho para <strong>marcar todo como leído</strong>.</tooltip>',
         markAllAsReadTouchScreen: '<tooltip>Mantén pulsado para <strong>marcar todo como leído</strong>.</tooltip>',
-        accountMovedToTopBar: '<tooltip>Accede a tu cuenta y a tu configuración personal.</tooltip>',
         connectionsMoved: 'Todas tus conexiones en un solo lugar',
     },
     discardChangesConfirmation: {
@@ -13972,6 +14026,24 @@ ${reportName}`,
         offlineMessage: 'Estás sin conexión. El historial de informes puede estar desactualizado.',
         receivedPayment: 'pago recibido',
         markedAsManuallyExported: (label: string) => `marcó este informe como exportado manualmente a ${label}`,
+    },
+    connectionsPage: {
+        title: 'Conexiones',
+        gmail: {
+            title: 'Gmail',
+            description: 'Extrae recibos de correo electrónico directamente de tu bandeja de entrada.',
+            active: 'Activo',
+            inactive: 'Inactivo',
+            notSyncedYet: 'Nunca sincronizado',
+            notSynced: 'No sincronizado',
+            removeConnection: 'Eliminar conexión',
+            removeConnectionTitle: 'Eliminar conexión de Gmail',
+            removeConnectionPrompt: (email: string) => `¿Seguro que quieres dejar de importar recibos para ${email}? Esta acción no se puede deshacer.`,
+            error: {
+                [CONST.OAUTH_CONNECTIONS.ERROR.INVALID_GRANT]: 'No se pudo conectar a Gmail debido a credenciales incorrectas.',
+                [CONST.OAUTH_CONNECTIONS.ERROR.ADMIN_RESTRICTED]: 'Tu administrador de Google Workspace tiene que aprobar Expensify.',
+            },
+        },
     },
 };
 export default translations;

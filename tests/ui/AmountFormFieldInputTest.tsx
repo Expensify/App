@@ -430,6 +430,24 @@ describe('AmountFormField.Input', () => {
         expect(screen.getByTestId(INPUT_TEST_ID).props.submitBehavior).toBe('blurAndSubmit');
     });
 
+    it('keeps a disabled input locked when no readOnly is passed', async () => {
+        // Given a disabled AmountFormField.Input whose caller does not pass readOnly, since BaseTextInput reads readOnly over disabled
+        renderAmountFormFieldInput({testID: INPUT_TEST_ID, disabled: true}, {value: '10'});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the native input stays read-only, so forwarding readOnly does not unlock disabled inputs
+        expect(screen.getByTestId(INPUT_TEST_ID).props.readOnly).toBe(true);
+    });
+
+    it('makes an enabled input read-only when its caller passes readOnly', async () => {
+        // Given an enabled AmountFormField.Input that a covering prompt makes read-only
+        renderAmountFormFieldInput({testID: INPUT_TEST_ID, readOnly: true}, {value: '10'});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the native input does not take typing
+        expect(screen.getByTestId(INPUT_TEST_ID).props.readOnly).toBe(true);
+    });
+
     it('labels the input for Sentry with its own label', async () => {
         // Given an AmountFormField.Input
         // When it renders

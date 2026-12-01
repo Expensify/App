@@ -1446,6 +1446,7 @@ const SENTRY_LABEL = {
         PROFILE: 'Account-Profile',
         WALLET: 'Account-Wallet',
         AGENTS: 'Account-Agents',
+        CONNECTIONS: 'Account-Connections',
         RULES: 'Account-Rules',
         PREFERENCES: 'Account-Preferences',
         COPILOT: 'Account-Copilot',
@@ -1972,11 +1973,17 @@ const SENTRY_LABEL = {
             OWNER_CHANGE_ERROR_CONFIRM: 'WorkspaceMembers-OwnerChangeErrorConfirm',
             BULK_ACTIONS_DROPDOWN: 'WorkspaceMembers-BulkActionsDropdown',
             MORE_DROPDOWN: 'WorkspaceMembers-MoreDropdown',
+            LEAVE_WORKSPACE: 'WorkspaceMembers-LeaveWorkspace',
+            DETAILS_LEAVE_WORKSPACE: 'WorkspaceMemberDetails-LeaveWorkspace',
             LIST_ROW: 'WorkspaceMembers-ListRow',
             ROLE_SAVE_BUTTON: 'WorkspaceMembers-RoleSaveButton',
             CATEGORY_VISIBILITY: 'WorkspaceMemberDetails-CategoryVisibility',
             ROLE_FEEDBACK_CONCIERGE_LINK: 'WorkspaceMembers-RoleFeedbackConciergeLink',
             CONFIGURE_HR_SYNC_LINK: 'WorkspaceMembers-ConfigureHRSyncLink',
+        },
+        OWNER_CHANGE: {
+            TAKE_OVER_ALL_WORKSPACES: 'WorkspaceOwnerChange-TakeOverAllWorkspaces',
+            TAKE_OVER_THIS_WORKSPACE: 'WorkspaceOwnerChange-TakeOverThisWorkspace',
         },
         CATEGORIES: {
             ROW: 'WorkspaceCategories-Row',
@@ -2211,6 +2218,8 @@ const SENTRY_LABEL = {
                 XERO: 'WorkspaceAccounting-ClaimOfferConnect-Xero',
                 UBER: 'WorkspaceAccounting-ClaimOfferConnect-Uber',
             },
+            CONNECT_PAGE_CONNECT: 'WorkspaceAccounting-ConnectPageConnect',
+            CONNECT_PAGE_CONNECT_SANDBOX: 'WorkspaceAccounting-ConnectPageConnectSandbox',
             TRAVEL_BILLING_RECONCILIATION_ACCOUNT: {
                 QBO: 'WorkspaceAccounting-TravelBillingReconciliationAccount-QBO',
                 XERO: 'WorkspaceAccounting-TravelBillingReconciliationAccount-Xero',
@@ -3525,6 +3534,10 @@ const SENTRY_LABEL = {
         NEW_RULE: 'SettingsRules-NewRule',
         CREATE_REPORT_SWITCH: 'SettingsRules-CreateReportSwitch',
         APPLY_TO_EXISTING_EXPENSES_SWITCH: 'SettingsRules-ApplyToExistingExpensesSwitch',
+    },
+    SETTINGS_CONNECTIONS: {
+        GMAIL_MENU: 'SettingsConnections-GmailMenu',
+        GMAIL_MENU_REMOVE: 'SettingsConnections-GmailMenuRemove',
     },
     SETTINGS_TEACHERS_UNITE: {
         I_KNOW_A_TEACHER: 'SettingsTeachersUnite-IKnowATeacher',
