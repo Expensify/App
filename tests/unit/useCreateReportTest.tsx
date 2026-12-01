@@ -169,9 +169,6 @@ async function setupUseCreateReportOnyx({activePolicy, preferredPolicy, preferre
         if (key === ONYXKEYS.NVP_ACTIVE_POLICY_ID) {
             return [activePolicy?.id, {status: 'loaded'}];
         }
-        if (activePolicy && key === `${ONYXKEYS.COLLECTION.POLICY}${activePolicy.id}`) {
-            return [activePolicy, {status: 'loaded'}];
-        }
         if (preferredPolicy && key === `${ONYXKEYS.COLLECTION.POLICY}${preferredPolicy.id}`) {
             return [preferredPolicy, {status: preferredPolicyLoadStatus}];
         }
@@ -198,10 +195,6 @@ function setPreferredPolicyRestriction(preferredPolicyID: string | undefined, is
 // ── Tests ──────────────────────────────────────────────────────────────────────
 
 describe('useCreateReport', () => {
-    beforeAll(() => {
-        Onyx.init({keys: ONYXKEYS});
-    });
-
     beforeEach(async () => {
         await Onyx.clear();
         jest.clearAllMocks();

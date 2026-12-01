@@ -90,10 +90,6 @@ jest.mock('@hooks/useLocalize', () => ({
     __esModule: true,
     default: () => ({translate: (key: string) => key}),
 }));
-jest.mock('@hooks/useOnyx', () => ({
-    __esModule: true,
-    default: (): unknown[] => [undefined],
-}));
 jest.mock('@hooks/usePermissions', () => ({
     __esModule: true,
     default: () => ({isBetaEnabled: () => mockIsBetaEnabled}),
@@ -160,10 +156,6 @@ function renderPage(shouldStartExpensifyCardEnrollment = true, screenName: strin
 }
 
 describe('WorkspaceOverviewCurrencyPage', () => {
-    beforeAll(() => {
-        Onyx.init({keys: ONYXKEYS});
-    });
-
     beforeEach(async () => {
         await Onyx.clear();
         jest.clearAllMocks();
