@@ -5,6 +5,8 @@ import {
     RESIZE_GRIP_HOVER_VARIABLE,
     RESIZE_INDICATOR_HEIGHT_VARIABLE,
     RESIZE_INDICATOR_OPACITY_VARIABLE,
+    SCROLL_EXTENT_FLOOR_VARIABLE,
+    TABLE_COLUMN_SCROLLER_DATA_SET,
     getColumnWidthVariableName,
 } from '@components/Table/columnResize/columnWidthExpressions';
 import type UseColumnResize from '@components/Table/columnResize/useColumnResize';
@@ -509,6 +511,28 @@ describe('useColumnResize', () => {
 
         // Then it follows the pointer with no upper bound, since the table scrolls to reach later columns
         expect(readWidth(NAME_COLUMN_KEY)).toBe('5100px');
+    });
+
+    it('holds the scroll position when the content starts before its scroller', () => {
+        // Given a table scrolled fully right in a scroller whose content starts 20px before it, as the Spend list's does to hide its page margin
+        const {scopeElement, handleElement, getHandleProps} = renderColumnResize();
+        const scroller = document.createElement('div');
+        const content = document.createElement('div');
+        Object.assign(scroller.dataset, TABLE_COLUMN_SCROLLER_DATA_SET);
+        scroller.appendChild(content);
+        content.appendChild(scopeElement);
+        // jsdom has no layout.
+        Object.defineProperties(scroller, {scrollLeft: {value: 910}, clientWidth: {value: 1073}});
+        Object.defineProperty(content, 'offsetLeft', {value: -20});
+
+        // When a column's edge is dragged past the slop
+        act(() => {
+            getHandleProps().onPointerDown?.(createPointerEvent(handleElement, {clientX: 100}));
+            getHandleProps().onPointerMove?.(createPointerEvent(handleElement, {clientX: 40}));
+        });
+
+        // Then the content is held wide enough to reach the viewport's right edge from where it starts, so the browser has no scroll to take back
+        expect(scopeElement.style.getPropertyValue(SCROLL_EXTENT_FLOOR_VARIABLE)).toBe('2003px');
     });
 
     it('ignores the secondary button', () => {

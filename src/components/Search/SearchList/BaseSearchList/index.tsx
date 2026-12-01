@@ -8,6 +8,7 @@ import type {ExtendedTargetedEvent} from '@components/SelectionList/ListItem/typ
 import useActiveElementRole from '@hooks/useActiveElementRole';
 import useArrowKeyFocusManager from '@hooks/useArrowKeyFocusManager';
 import useKeyboardShortcut from '@hooks/useKeyboardShortcut';
+import useLayoutSpacing from '@hooks/useLayoutSpacing';
 import useOnyx from '@hooks/useOnyx';
 import useStableIndexedHandler from '@hooks/useStableIndexedHandler';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -90,6 +91,7 @@ function BaseSearchList({
     const tabRootScrollProps = useTabRootScrollProps(contentContainerStyle);
     const isListScrollingBothAxes = useIsListScrollingBothAxes();
     const listScroller = useListScroller();
+    const {pageGutterMarginLeft, pageGutterEdgeToEdgeLeft} = useLayoutSpacing();
     // Chrome ends a drag at the first scroller with `overscroll-behavior` set even when that scroller can't move,
     // so a list shorter than its viewport would keep a pull on its rows from reaching the outer scroller that brings the header back.
     const isUnderScrollAwayHeader = useContext(SearchListScrollLockContext) !== undefined;
@@ -216,8 +218,9 @@ function BaseSearchList({
 
     const getOverrideProps = () => {
         if (isListScrollingBothAxes) {
-            // Reserves the scrollbar's width up front, before the columns are sized.
-            return {style: [scrollLockStyle, styles.overflowXAuto, styles.scrollbarGutterStable], dataSet: listScroller?.scrollerDataSet};
+            // Reserves the scrollbar's width up front, before the columns are sized. The scroller starts after the page margin, so the
+            // rows it scrolls sideways are cut off at the table's edge instead of sliding into the margin.
+            return {style: [scrollLockStyle, styles.overflowXAuto, styles.scrollbarGutterStable, pageGutterMarginLeft], dataSet: listScroller?.scrollerDataSet};
         }
         return scrollLockStyle ? {style: scrollLockStyle} : undefined;
     };
@@ -246,8 +249,11 @@ function BaseSearchList({
                 removeClippedSubviews
                 drawDistance={250}
                 {...tabRootScrollProps}
-                // Absolutely positioned rows don't widen the scroller's content, so it's held at the table's width.
-                contentContainerStyle={isListScrollingBothAxes ? [tabRootScrollProps.contentContainerStyle, listScroller?.contentWidthStyle] : tabRootScrollProps.contentContainerStyle}
+                // Absolutely positioned rows don't widen the scroller's content, so it's held at the table's width. It starts a page margin
+                // early, which puts the rows' own left margin outside the scroller that now begins after it.
+                contentContainerStyle={
+                    isListScrollingBothAxes ? [tabRootScrollProps.contentContainerStyle, listScroller?.contentWidthStyle, pageGutterEdgeToEdgeLeft] : tabRootScrollProps.contentContainerStyle
+                }
                 maintainVisibleContentPosition={{disabled: true}}
                 stickyHeaderIndices={stickyHeaderIndices}
                 stickyHeaderConfig={stickyHeaderConfig}
