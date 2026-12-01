@@ -1877,6 +1877,10 @@ const translations = {
             other: 'Are you sure that you want to delete these reports?',
         }),
         deleteExpenseReportConfirmation: 'Are you sure that you want to delete this report? All expenses in this report will become unreported.',
+        deleteAllSelectedExpensesConfirmation: "Are you sure that you want to delete all selected expenses, including any that haven't loaded yet?",
+        deleteAllSelectedExpensesSomePendingConfirmation:
+            "Are you sure that you want to delete all selected expenses, including any that haven't loaded yet? Some of them are pending and we may import them again if they post.",
+        deleteAllSelectedReportsConfirmation: "Are you sure that you want to delete all selected reports, including any that haven't loaded yet?",
         settledExpensify: 'Paid',
         paidStatusMarkedAsPaid: 'Marked as paid',
         paidStatusWithdrawing: 'Withdrawing',
@@ -5432,6 +5436,25 @@ const translations = {
                 `This bank account must be linked to a workspace. Go to <a href="${workspaceRoute}">Workspaces</a>, select your workspace, then navigate to Workflows > Payments > Add bank account.`,
         },
     },
+    reimbursementIntentStep: {
+        title: 'How do you usually wanna pay?',
+        subtitle: "Don't worry, you can set up both ways later.",
+        payViaExpensify: 'Pay via Expensify',
+        payViaExpensifyDescription: 'Fast, secure, and easy',
+        payViaABAFile: 'Pay elsewhere via ABA file',
+        payViaABAFileDescription: 'For manual payments',
+    },
+    abaWithdrawalDetailsStep: {
+        title: 'What are your account details?',
+        bsbNumber: 'BSB',
+        bankUserIdentificationNumber: 'Bank user identification number',
+        companyName: 'Company name',
+        includeSelfBalancingTransaction: 'Include self-balancing transaction in the ABA file',
+        error: {
+            bsbNumber: 'Please enter a valid BSB, like 123-456',
+            bankUserIdentificationNumber: 'Please enter a valid bank user identification number of up to 6 digits',
+        },
+    },
     bankInfoStep: {
         whatAreYour: 'What are your business bank account details?',
         letsDoubleCheck: 'Let’s double check that everything looks fine.',
@@ -7135,7 +7158,7 @@ const translations = {
             autoCreateVendor: 'Auto-create vendors',
             autoCreateVendorDescription: "Expensify will automatically create vendors in Rillet if they don't exist already.",
             syncReimbursedReports: 'Sync reimbursed reports',
-            syncReimbursedReportsDescription: 'When a report is paid via ACH, a payment will be generated in this account.',
+            syncReimbursedReportsDescription: 'When a report is paid via ACH or marked as paid, a payment will be generated in this account.',
             achPaymentAccount: {
                 label: 'ACH payment account',
                 description: "Choose where to pay reports from and we'll create the payment in Rillet.",
@@ -7258,7 +7281,7 @@ const translations = {
                 },
             },
             syncReimbursedReports: 'Sync reimbursed reports',
-            syncReimbursedReportsDescription: 'When a report is paid via ACH, a bill payment will be generated in this account.',
+            syncReimbursedReportsDescription: 'When a report is paid via ACH or marked as paid, a bill payment will be generated in this account.',
             billPaymentAccount: {
                 label: 'Bill payment account',
                 description: "Choose where to pay bills from and we'll create the payment in DualEntry.",
@@ -7476,7 +7499,7 @@ const translations = {
                 },
             },
             syncReimbursedReports: 'Sync reimbursed reports',
-            syncReimbursedReportsDescription: 'When a report is paid via ACH, a bill payment will be generated in this account.',
+            syncReimbursedReportsDescription: 'When a report is paid via ACH or marked as paid, a bill payment will be generated in this account.',
             billPaymentAccount: {
                 label: 'Bill payment account',
                 description: "Choose where to pay bills from and we'll create the payment in Digits.",
@@ -12748,6 +12771,7 @@ const translations = {
         nonDefaultReimbursable: 'Reimbursable differs from workspace default',
         nonDefaultTag: 'Tag differs from workspace default',
         nonDefaultTax: 'Tax differs from workspace default',
+        nonDefaultVendor: 'Vendor differs from workspace default',
         modifiedAmount: (type?: ViolationDataType, displayPercentVariance?: number) => {
             switch (type) {
                 case 'distance':
@@ -13001,6 +13025,7 @@ const translations = {
             nonDefaultReimbursable: 'Non-default reimbursable setting',
             nonDefaultTag: 'Non-default tag',
             nonDefaultTax: 'Non-default tax',
+            nonDefaultVendor: 'Non-default vendor',
             nonExpensiworksExpense: 'Non-Expensiworks expense',
             overAutoApprovalLimit: 'Over auto-approval limit',
             overCategoryLimit: 'Over category limit',
@@ -13786,6 +13811,7 @@ const translations = {
             other: `Expenses on ${count} reports couldn't be deleted.`,
         }),
         viewFailedReports: 'View reports',
+        viewUnreportedExpenses: 'View unreported expenses',
         failedTitle: 'Something went wrong',
         failedBody: 'This action could not be started. Please try again later.',
     },
