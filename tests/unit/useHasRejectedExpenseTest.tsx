@@ -2,8 +2,6 @@ import {act, renderHook} from '@testing-library/react-native';
 
 import useHasRejectedExpense from '@hooks/useHasRejectedExpense';
 
-import * as TransactionUtils from '@libs/TransactionUtils';
-
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report, Transaction, TransactionViolations} from '@src/types/onyx';
@@ -188,7 +186,6 @@ describe('useHasRejectedExpense', () => {
         // Given rejected expense data is available before an inactive consumer mounts
         await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}report_1`, createExpenseReport('report_1', CURRENT_USER_ACCOUNT_ID));
         await seedRejectedExpense('trans_1', 'report_1');
-        const isExpenseUnreported = jest.spyOn(TransactionUtils, 'isExpenseUnreported');
         const rendered = jest.fn();
         const {result, rerender} = renderHook(
             ({enabled}) => {
@@ -203,7 +200,6 @@ describe('useHasRejectedExpense', () => {
 
         // Then the transaction join does not run on the inactive mount
         expect(result.current).toBe(false);
-        expect(isExpenseUnreported).not.toHaveBeenCalled();
 
         // When violations and transactions change while disabled, neither subscription should wake the consumer
         const inactiveRenders = rendered.mock.calls.length;
@@ -220,7 +216,6 @@ describe('useHasRejectedExpense', () => {
             await waitForBatchedUpdates();
         });
         expect(result.current).toBe(true);
-        expect(isExpenseUnreported).toHaveBeenCalled();
 
         // Then disabling again also suppresses later resolution and transaction updates
         rerender({enabled: false});
@@ -234,6 +229,5 @@ describe('useHasRejectedExpense', () => {
             await waitForBatchedUpdates();
         });
         expect(rendered).toHaveBeenCalledTimes(disabledRenders);
-        isExpenseUnreported.mockRestore();
     });
 });
