@@ -275,11 +275,17 @@ function SidebarOrderedReportsContextProvider({
             reportsToUpdate.add(`${ONYXKEYS.COLLECTION.REPORT}${parentReportID}`);
         }
 
-        // A thread can show or hide when its parent changes, e.g. a report left with one expense hides that expense's thread
-        const updatedParentKeys = new Set(reportsToUpdate);
-        for (const [key, report] of Object.entries(chatReports ?? {})) {
-            if (report?.parentReportID && updatedParentKeys.has(`${ONYXKEYS.COLLECTION.REPORT}${report.parentReportID}`)) {
-                reportsToUpdate.add(key);
+        // The thread of a report's only expense is hidden, so recheck the thread a report gained or lost as its only one
+        for (const reportID of reportAttributesUpdates ?? []) {
+            const previousThreadReportID = prevReportAttributes?.[reportID]?.oneTransactionThreadReportID;
+            const threadReportID = reportAttributes?.[reportID]?.oneTransactionThreadReportID;
+            if (previousThreadReportID === threadReportID) {
+                continue;
+            }
+            for (const changedThreadReportID of [previousThreadReportID, threadReportID]) {
+                if (changedThreadReportID) {
+                    reportsToUpdate.add(`${ONYXKEYS.COLLECTION.REPORT}${changedThreadReportID}`);
+                }
             }
         }
 
@@ -296,6 +302,8 @@ function SidebarOrderedReportsContextProvider({
     }, [
         reportUpdates,
         reportNameValuePairsUpdates,
+        reportAttributes,
+        prevReportAttributes,
         reportAttributesUpdates,
         transactionsUpdates,
         transactionViolationsUpdates,
