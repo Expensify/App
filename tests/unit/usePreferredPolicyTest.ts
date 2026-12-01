@@ -8,6 +8,8 @@ import Onyx from 'react-native-onyx';
 
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
+const OWNER_ACCOUNT_ID = 42;
+
 describe('usePreferredPolicy', () => {
     beforeAll(() => {
         Onyx.init({
@@ -42,41 +44,15 @@ describe('usePreferredPolicy', () => {
         const securityGroupID = 'securityGroup123';
         const restrictedPolicyID = 'policy456';
 
-        await Onyx.set(ONYXKEYS.SESSION, {
-            email: 'user@example.com',
-        });
-
-        const domainSecurityGroups: Record<string, string> = {};
-        domainSecurityGroups['example.com'] = securityGroupID;
-        await Onyx.set(ONYXKEYS.MY_DOMAIN_SECURITY_GROUPS, domainSecurityGroups);
-
-        const securityGroupKey = `${ONYXKEYS.COLLECTION.SECURITY_GROUP}${securityGroupID}` as const;
-        await Onyx.set(securityGroupKey, {
-            enableRestrictedPrimaryPolicy: true,
-            restrictedPrimaryPolicyID: restrictedPolicyID,
-        });
-
-        const {result} = renderHook(() => usePreferredPolicy());
-
-        expect(result.current.isRestrictedToPreferredPolicy).toBe(true);
-        expect(result.current.preferredPolicyID).toBe(restrictedPolicyID);
-    });
-
-    it('should return restricted workspace when the security group is under the sharedNVP key and has enableRestrictedPrimaryPolicy enabled', async () => {
-        const securityGroupID = '123456';
-        const ownerAccountID = 42;
-        const restrictedPolicyID = 'C3D4E5F6A7B8C9D0';
-
         // Given a signed-in user with an object membership for their domain
         await Onyx.set(ONYXKEYS.SESSION, {
             email: 'user@example.com',
         });
 
-        const domain = 'example.com';
-        await Onyx.set(ONYXKEYS.MY_DOMAIN_SECURITY_GROUPS, {[domain]: {securityGroupID, ownerAccountID}});
+        await Onyx.set(ONYXKEYS.MY_DOMAIN_SECURITY_GROUPS, {['example.com']: {securityGroupID, ownerAccountID: OWNER_ACCOUNT_ID}});
 
-        // Given the group restricts the primary workspace, stored under the sharedNVP key
-        const securityGroupKey = `${ONYXKEYS.COLLECTION.SHARED_NVP_SECURITY_GROUP}${securityGroupID}_${ownerAccountID}` as const;
+        // Given the group restricts the primary workspace
+        const securityGroupKey = `${ONYXKEYS.COLLECTION.SHARED_NVP_SECURITY_GROUP}${securityGroupID}_${OWNER_ACCOUNT_ID}` as const;
         await Onyx.set(securityGroupKey, {
             enableRestrictedPrimaryPolicy: true,
             restrictedPrimaryPolicyID: restrictedPolicyID,
@@ -98,11 +74,9 @@ describe('usePreferredPolicy', () => {
             email: 'user@example.com',
         });
 
-        const domainSecurityGroups: Record<string, string> = {};
-        domainSecurityGroups['example.com'] = securityGroupID;
-        await Onyx.set(ONYXKEYS.MY_DOMAIN_SECURITY_GROUPS, domainSecurityGroups);
+        await Onyx.set(ONYXKEYS.MY_DOMAIN_SECURITY_GROUPS, {['example.com']: {securityGroupID, ownerAccountID: OWNER_ACCOUNT_ID}});
 
-        const securityGroupKey = `${ONYXKEYS.COLLECTION.SECURITY_GROUP}${securityGroupID}` as const;
+        const securityGroupKey = `${ONYXKEYS.COLLECTION.SHARED_NVP_SECURITY_GROUP}${securityGroupID}_${OWNER_ACCOUNT_ID}` as const;
         await Onyx.set(securityGroupKey, {
             enableRestrictedPrimaryPolicy: false,
             restrictedPrimaryPolicyID: restrictedPolicyID,
@@ -121,9 +95,7 @@ describe('usePreferredPolicy', () => {
             email: 'user@example.com',
         });
 
-        const domainSecurityGroups: Record<string, string> = {};
-        domainSecurityGroups['example.com'] = securityGroupID;
-        await Onyx.set(ONYXKEYS.MY_DOMAIN_SECURITY_GROUPS, domainSecurityGroups);
+        await Onyx.set(ONYXKEYS.MY_DOMAIN_SECURITY_GROUPS, {['example.com']: {securityGroupID, ownerAccountID: OWNER_ACCOUNT_ID}});
 
         const {result} = renderHook(() => usePreferredPolicy());
 
@@ -140,11 +112,9 @@ describe('usePreferredPolicy', () => {
                 email: 'user@example.com',
             });
 
-            const domainSecurityGroups: Record<string, string> = {};
-            domainSecurityGroups['example.com'] = securityGroupID;
-            await Onyx.set(ONYXKEYS.MY_DOMAIN_SECURITY_GROUPS, domainSecurityGroups);
+            await Onyx.set(ONYXKEYS.MY_DOMAIN_SECURITY_GROUPS, {['example.com']: {securityGroupID, ownerAccountID: OWNER_ACCOUNT_ID}});
 
-            const securityGroupKey = `${ONYXKEYS.COLLECTION.SECURITY_GROUP}${securityGroupID}` as const;
+            const securityGroupKey = `${ONYXKEYS.COLLECTION.SHARED_NVP_SECURITY_GROUP}${securityGroupID}_${OWNER_ACCOUNT_ID}` as const;
             await Onyx.set(securityGroupKey, {
                 enableRestrictedPrimaryPolicy: null,
                 restrictedPrimaryPolicyID: restrictedPolicyID,
@@ -164,11 +134,9 @@ describe('usePreferredPolicy', () => {
                 email: 'user@example.com',
             });
 
-            const domainSecurityGroups: Record<string, string> = {};
-            domainSecurityGroups['example.com'] = securityGroupID;
-            await Onyx.set(ONYXKEYS.MY_DOMAIN_SECURITY_GROUPS, domainSecurityGroups);
+            await Onyx.set(ONYXKEYS.MY_DOMAIN_SECURITY_GROUPS, {['example.com']: {securityGroupID, ownerAccountID: OWNER_ACCOUNT_ID}});
 
-            const securityGroupKey = `${ONYXKEYS.COLLECTION.SECURITY_GROUP}${securityGroupID}` as const;
+            const securityGroupKey = `${ONYXKEYS.COLLECTION.SHARED_NVP_SECURITY_GROUP}${securityGroupID}_${OWNER_ACCOUNT_ID}` as const;
             await Onyx.set(securityGroupKey, {
                 restrictedPrimaryPolicyID: restrictedPolicyID,
             });
@@ -186,11 +154,9 @@ describe('usePreferredPolicy', () => {
                 email: 'user@example.com',
             });
 
-            const domainSecurityGroups: Record<string, string> = {};
-            domainSecurityGroups['example.com'] = securityGroupID;
-            await Onyx.set(ONYXKEYS.MY_DOMAIN_SECURITY_GROUPS, domainSecurityGroups);
+            await Onyx.set(ONYXKEYS.MY_DOMAIN_SECURITY_GROUPS, {['example.com']: {securityGroupID, ownerAccountID: OWNER_ACCOUNT_ID}});
 
-            const securityGroupKey = `${ONYXKEYS.COLLECTION.SECURITY_GROUP}${securityGroupID}` as const;
+            const securityGroupKey = `${ONYXKEYS.COLLECTION.SHARED_NVP_SECURITY_GROUP}${securityGroupID}_${OWNER_ACCOUNT_ID}` as const;
             await Onyx.set(securityGroupKey, {
                 enableRestrictedPrimaryPolicy: true,
             });
@@ -208,11 +174,9 @@ describe('usePreferredPolicy', () => {
                 email: 'user@example.com',
             });
 
-            const domainSecurityGroups: Record<string, string> = {};
-            domainSecurityGroups['example.com'] = securityGroupID;
-            await Onyx.set(ONYXKEYS.MY_DOMAIN_SECURITY_GROUPS, domainSecurityGroups);
+            await Onyx.set(ONYXKEYS.MY_DOMAIN_SECURITY_GROUPS, {['example.com']: {securityGroupID, ownerAccountID: OWNER_ACCOUNT_ID}});
 
-            const securityGroupKey = `${ONYXKEYS.COLLECTION.SECURITY_GROUP}${securityGroupID}` as const;
+            const securityGroupKey = `${ONYXKEYS.COLLECTION.SHARED_NVP_SECURITY_GROUP}${securityGroupID}_${OWNER_ACCOUNT_ID}` as const;
             await Onyx.set(securityGroupKey, {
                 enableRestrictedPrimaryPolicy: true,
                 restrictedPrimaryPolicyID: null,
@@ -231,11 +195,9 @@ describe('usePreferredPolicy', () => {
                 email: 'user@example.com',
             });
 
-            const domainSecurityGroups: Record<string, string> = {};
-            domainSecurityGroups['example.com'] = securityGroupID;
-            await Onyx.set(ONYXKEYS.MY_DOMAIN_SECURITY_GROUPS, domainSecurityGroups);
+            await Onyx.set(ONYXKEYS.MY_DOMAIN_SECURITY_GROUPS, {['example.com']: {securityGroupID, ownerAccountID: OWNER_ACCOUNT_ID}});
 
-            const securityGroupKey = `${ONYXKEYS.COLLECTION.SECURITY_GROUP}${securityGroupID}` as const;
+            const securityGroupKey = `${ONYXKEYS.COLLECTION.SHARED_NVP_SECURITY_GROUP}${securityGroupID}_${OWNER_ACCOUNT_ID}` as const;
             await Onyx.set(securityGroupKey, {
                 enableRestrictedPrimaryPolicy: true,
                 restrictedPrimaryPolicyID: '',
