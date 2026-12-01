@@ -6,7 +6,7 @@ import EmojiPickerButton from '@components/EmojiPicker/EmojiPickerButton';
 import ExceededCommentLength from '@components/ExceededCommentLength';
 import {useBlockedFromConcierge} from '@components/OnyxListItemProvider';
 
-import useKeyboardState from '@hooks/useKeyboardState';
+import useKeyboardShownRef from '@hooks/useKeyboardShownRef';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
@@ -17,8 +17,8 @@ import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {clearActive, isActive as isEmojiPickerActive} from '@libs/actions/EmojiPickerAction';
-import {composerFocusKeepFocusOn} from '@libs/actions/InputFocus';
-import {clearAllReportActionDrafts, saveReportActionDraft} from '@libs/actions/Report';
+import {composerFocusKeepFocusOn, inputFocusChange} from '@libs/actions/InputFocus';
+import {clearAllReportActionDrafts} from '@libs/actions/Report';
 import {isMobileChrome} from '@libs/Browser';
 import {canSkipTriggerHotkeys, insertText} from '@libs/ComposerUtils';
 import DomUtils from '@libs/DomUtils';
@@ -36,6 +36,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type * as OnyxTypes from '@src/types/onyx';
 
+import type {ComponentRef} from 'react';
 import type {TextInputKeyPressEvent} from 'react-native';
 
 import React, {useCallback, useContext, useEffect, useMemo, useRef, useState} from 'react';
@@ -51,7 +52,7 @@ import useEditMessage from './ReportActionCompose/useEditMessage';
 import {useReportActionActiveEdit, useReportActionActiveEditActions} from './ReportActionEditMessageContext';
 import ReportActionIndexContext, {ReportActionScrollToNewestContext} from './ReportActionIndexContext';
 import shouldUseEmojiPickerSelection from './shouldUseEmojiPickerSelection';
-import useDebouncedSaveDraft from './useDebouncedSaveDraft';
+import useDebouncedSaveReportActionDraft from './useDebouncedSaveReportActionDraft';
 import useDraftMessageVideoAttributeCache from './useDraftMessageVideoAttributeCache';
 
 type ReportActionItemMessageEditProps = {
@@ -90,10 +91,10 @@ function ReportActionItemMessageEdit({action, reportID, originalReportID, policy
     const shouldDisableEmojiPicker = (chatIncludesConcierge(report) && isBlockedFromConcierge(blockedFromConcierge)) || isArchivedNonExpenseReport(report, isArchivedRoom);
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
-    const containerRef = useRef<View>(null);
+    const containerRef = useRef<ComponentRef<typeof View>>(null);
     const reportScrollManager = useReportScrollManager();
     const {translate, preferredLocale} = useLocalize();
-    const {isKeyboardShown} = useKeyboardState();
+    const isKeyboardShownRef = useKeyboardShownRef();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const emojisPresentBefore = useRef<Emoji[]>([]);
     const icons = useMemoizedLazyExpensifyIcons(['Checkmark']);
@@ -119,10 +120,12 @@ function ReportActionItemMessageEdit({action, reportID, originalReportID, policy
     );
 
     useEffect(() => {
-        // When the current edit message selection changes, we need to update the selection state
+        // When the current edit message selection changes, we need to update the selection state.
+        // Keep the previous object when start and end are unchanged, so React can skip the extra render.
+        const nextSelection = currentEditMessageSelection ?? defaultSelection;
         // eslint-disable-next-line react-hooks/set-state-in-effect
-        setSelectionState(currentEditMessageSelection ?? defaultSelection);
-    }, [currentEditMessageSelection, defaultSelection, draft.length, setSelection]);
+        setSelectionState((prevSelection) => (prevSelection.start === nextSelection.start && prevSelection.end === nextSelection.end ? prevSelection : nextSelection));
+    }, [currentEditMessageSelection, defaultSelection]);
 
     const [isFocused, setIsFocused] = useState<boolean>(false);
     const {debouncedCommentMaxLengthValidation, isExceedingMaxLength, exceededMaxLength} = useDebouncedCommentMaxLengthValidation({
@@ -145,7 +148,7 @@ function ReportActionItemMessageEdit({action, reportID, originalReportID, policy
 
     // Save the draft of the comment. This debounced so that we're not ceaselessly saving your edit. Saving the draft
     // allows one to navigate somewhere else and come back to the comment and still have it in edit mode.
-    const {saveDraft, isSavePending: isDraftSavePending} = useDebouncedSaveDraft(saveReportActionDraft);
+    const {saveDraft, isSavePending: isDraftSavePending} = useDebouncedSaveReportActionDraft();
 
     useDraftMessageVideoAttributeCache({
         draftMessage: editingMessage ?? '',
@@ -169,7 +172,7 @@ function ReportActionItemMessageEdit({action, reportID, originalReportID, policy
     }, [action, reportID]);
 
     useEffect(() => {
-        composerFocusKeepFocusOn(composerRef.current as HTMLElement, isFocused, modal, onyxInputFocused);
+        composerFocusKeepFocusOn(composerRef.current, isFocused, modal, onyxInputFocused);
     }, [isFocused, modal, onyxInputFocused]);
 
     useEffect(
@@ -179,6 +182,7 @@ function ReportActionItemMessageEdit({action, reportID, originalReportID, policy
                 ReportActionComposeFocusManager.editComposerRef.current = composerRef.current;
             }
             return () => {
+                inputFocusChange(false);
                 if (ReportActionComposeFocusManager.editComposerRef.current !== composerRef.current) {
                     return;
                 }
@@ -283,7 +287,7 @@ function ReportActionItemMessageEdit({action, reportID, originalReportID, policy
      */
     const triggerSaveOrCancel = useCallback(
         (e: TextInputKeyPressEvent | KeyboardEvent) => {
-            if (!e || canSkipTriggerHotkeys(shouldUseNarrowLayout, isKeyboardShown)) {
+            if (!e || canSkipTriggerHotkeys(shouldUseNarrowLayout, isKeyboardShownRef.current)) {
                 return;
             }
             const keyEvent = e as KeyboardEvent;
@@ -306,7 +310,7 @@ function ReportActionItemMessageEdit({action, reportID, originalReportID, policy
                 deleteDraft();
             }
         },
-        [shouldUseNarrowLayout, isKeyboardShown, hideSuggestionMenu, publishDraft, draft, deleteDraft, suggestionsRef],
+        [shouldUseNarrowLayout, isKeyboardShownRef, hideSuggestionMenu, publishDraft, draft, deleteDraft, suggestionsRef],
     );
 
     useEffect(() => {

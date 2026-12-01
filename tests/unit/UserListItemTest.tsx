@@ -102,6 +102,20 @@ describe('UserListItem', () => {
         });
     });
 
+    it.each([
+        [undefined, 1],
+        [2, 2],
+    ])('uses titleNumberOfLines %s with an effective limit of %s', (titleNumberOfLines, expectedNumberOfLines) => {
+        // Given existing rows must stay on one line unless their page explicitly opts into wrapping.
+        const item = buildItem();
+
+        // When the row renders with the page's line limit.
+        renderItem(item, {titleNumberOfLines});
+
+        // Then the default remains unchanged and an explicit limit reaches the text.
+        expect(screen.getByText('Test User')).toHaveProp('numberOfLines', expectedNumberOfLines);
+    });
+
     it('renders item.rightElement as a plain child', () => {
         renderItem(buildItem({rightElement: <View testID="right-element" />}));
 
@@ -124,10 +138,10 @@ describe('UserListItem', () => {
     });
 
     it.each([
-        ['disables the row accessibility grouping when a right-side component renders without multi-select', false, false],
+        ['disables the row accessibility grouping when an action element renders without multi-select', false, false],
         ['keeps the row accessibility grouping with multi-select', true, true],
     ])('%s', (_label, canSelectMultiple, isRowAccessible) => {
-        renderItem(buildItem(), {canSelectMultiple, rightHandSideComponent: <View testID="rhs" />});
+        renderItem(buildItem({actionElement: <View testID="action" />}), {canSelectMultiple});
 
         const rowAccessible: unknown = screen.getByTestId(ROW_TEST_ID).props.accessible;
         if (isRowAccessible) {

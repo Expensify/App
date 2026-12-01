@@ -11,9 +11,8 @@ import type {PolicyReportField, PolicyReportFieldType} from '@src/types/onyx/Pol
 import type {OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
-import type {FormulaPart} from './Formula';
-
 import {addErrorMessage} from './ErrorUtils';
+import {FORMULA_PART_TYPES, parse} from './FormulaParser';
 import {isRequiredFulfilled} from './ValidationUtils';
 
 /**
@@ -103,19 +102,18 @@ function hasFormulaPartsInInitialValue(initialValue?: string): boolean {
         return false;
     }
 
-    // Dynamically require to avoid circular dependency with ReportActionsUtils
-    const {parse, FORMULA_PART_TYPES} = require('./Formula') as {
-        parse: (formula?: string) => FormulaPart[];
-        FORMULA_PART_TYPES: {FREETEXT: string};
-    };
     return parse(initialValue).some((part) => part.type !== FORMULA_PART_TYPES.FREETEXT);
 }
 
 /**
- * Checks if a report field name already exists in the policy's field list (case-insensitive).
+ * Finds an existing report field with the specified name in the policy's field list (case-insensitive).
  */
-function isReportFieldNameExisting(fieldList: Record<string, PolicyReportField> | undefined, fieldName: string, expectedTarget?: ValueOf<typeof CONST.REPORT_FIELD_TARGETS>): boolean {
-    return Object.values(fieldList ?? {}).some((reportField) => {
+function getExistingReportFieldByName(
+    fieldList: Record<string, PolicyReportField> | undefined,
+    fieldName: string,
+    expectedTarget?: ValueOf<typeof CONST.REPORT_FIELD_TARGETS>,
+): PolicyReportField | undefined {
+    return Object.values(fieldList ?? {}).find((reportField) => {
         if (!isReportFieldTargetValid(reportField, expectedTarget)) {
             return false;
         }
@@ -176,12 +174,6 @@ function getUnsupportedReportFieldFormulaParts(initialValue?: string): string[] 
     if (!initialValue || typeof initialValue !== 'string') {
         return [];
     }
-
-    // Dynamically require to avoid circular dependency with ReportActionsUtils
-    const {parse, FORMULA_PART_TYPES} = require('./Formula') as {
-        parse: (formula?: string) => FormulaPart[];
-        FORMULA_PART_TYPES: {REPORT: string};
-    };
 
     // cspell:ignore oldid
     const supportedReportFields = new Set([
@@ -275,7 +267,7 @@ export {
     getReportFieldInitialValue,
     getUnsupportedReportFieldFormulaParts,
     hasFormulaPartsInInitialValue,
-    isReportFieldNameExisting,
+    getExistingReportFieldByName,
     isReportFieldTargetValid,
     getReportFieldsForTarget,
     isReportFieldImportedFromIntegration,

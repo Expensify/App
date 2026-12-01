@@ -18,8 +18,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {Route as Routes} from '@src/ROUTES';
 import type {FileObject} from '@src/types/utils/Attachment';
 
-import type {TupleToUnion} from 'type-fest';
-
+import {format, isValid} from 'date-fns';
 import React, {useRef, useState} from 'react';
 import {PanResponder, PixelRatio, Platform, View} from 'react-native';
 import RNFetchBlob from 'react-native-blob-util';
@@ -32,6 +31,7 @@ import HeaderWithBackButton from './HeaderWithBackButton';
 import ImageSVG from './ImageSVG';
 import RenderHTML from './RenderHTML';
 import ScreenWrapper from './ScreenWrapper';
+import ScrollView from './ScrollView';
 import Text from './Text';
 
 type ImportSpreadsheetProps = {
@@ -46,6 +46,9 @@ type ImportSpreadsheetProps = {
 
     isImportingMultiLevelTags?: boolean;
 
+    /** Whether the imported tag lists are appended to the existing (accounting connection) tag lists */
+    isAppendingToExistingLists?: boolean;
+
     /** Whether an OFX/QFX bank statement can be picked alongside a spreadsheet */
     shouldAllowBankStatements?: boolean;
 
@@ -53,7 +56,15 @@ type ImportSpreadsheetProps = {
     onStatementPicked?: (file: FileObject) => Promise<void>;
 };
 
-function ImportSpreadsheet({backTo, goTo, shouldForceReplaceNavigation = false, isImportingMultiLevelTags, shouldAllowBankStatements, onStatementPicked}: ImportSpreadsheetProps) {
+function ImportSpreadsheet({
+    backTo,
+    goTo,
+    shouldForceReplaceNavigation = false,
+    isImportingMultiLevelTags,
+    isAppendingToExistingLists,
+    shouldAllowBankStatements,
+    onStatementPicked,
+}: ImportSpreadsheetProps) {
     const [importedSpreadsheet] = useOnyx(ONYXKEYS.IMPORTED_SPREADSHEET);
     const icons = useMemoizedLazyExpensifyIcons(['SpreadsheetComputer']);
     const styles = useThemeStyles();
@@ -108,12 +119,13 @@ function ImportSpreadsheet({backTo, goTo, shouldForceReplaceNavigation = false, 
         return true;
     };
 
-    const readFile = (file: File) => {
-        if (!validateFile(file)) {
+    const readFile = (file: FileObject) => {
+        if (!validateFile(file) || typeof file.name !== 'string') {
             return;
         }
 
-        const {fileExtension} = splitExtensionFromFileName(file?.name ?? '');
+        const fileName = file.name;
+        const {fileExtension} = splitExtensionFromFileName(fileName);
         const statementExtensions: readonly string[] = CONST.OFX_STATEMENT_EXTENSIONS;
 
         // A statement carries its own columns, so the backend parses it and the column mapping step is skipped.
@@ -129,14 +141,14 @@ function ImportSpreadsheet({backTo, goTo, shouldForceReplaceNavigation = false, 
             return;
         }
 
-        let fileURI = file.uri ?? URL.createObjectURL(file);
+        let fileURI = file.uri ?? (file instanceof Blob ? URL.createObjectURL(file) : undefined);
         if (!fileURI) {
             return;
         }
         if (Platform.OS === 'ios') {
             fileURI = fileURI.replaceAll(/^.*\/Documents\//g, `${RNFetchBlob.fs.dirs.DocumentDir}/`);
         }
-        const shouldReadAsText = CONST.TEXT_SPREADSHEET_EXTENSIONS.includes(fileExtension as TupleToUnion<typeof CONST.TEXT_SPREADSHEET_EXTENSIONS>);
+        const shouldReadAsText = CONST.TEXT_SPREADSHEET_EXTENSIONS.some((extension) => extension === fileExtension);
 
         setIsReadingFile(true);
 
@@ -150,21 +162,27 @@ function ImportSpreadsheet({backTo, goTo, shouldForceReplaceNavigation = false, 
                             })
                             .then((text) => XLSX.read(text, {type: 'string', raw: true}));
                     }
+                    // cellDates is only set on the binary read: it turns date-formatted cells into Date objects instead of Excel serial
+                    // numbers. The text read above keeps raw: true so CSV values are passed through untouched.
                     return fetch(fileURI)
                         .then((data) => {
                             return data.arrayBuffer();
                         })
-                        .then((arrayBuffer) => XLSX.read(new Uint8Array(arrayBuffer), {type: 'buffer', raw: true}));
+                        .then((arrayBuffer) => XLSX.read(new Uint8Array(arrayBuffer), {type: 'buffer', raw: true, cellDates: true}));
                 };
                 readWorkbook()
                     .then((workbook) => {
                         const worksheet = workbook.Sheets[workbook.SheetNames[0]];
                         // Use raw: true to preserve original string values from CSV (especially dates)
-                        const data = XLSX.utils.sheet_to_json(worksheet, {header: 1, blankrows: false, raw: true}) as string[][] | unknown[][];
+                        const data = XLSX.utils.sheet_to_json<unknown[]>(worksheet, {header: 1, blankrows: false, raw: true});
                         const formattedSpreadsheetData = data.map((row) =>
                             row.map((cell) => {
                                 if (cell == null) {
                                     return '';
+                                }
+                                // xlsx builds cellDates values at midnight in the local time zone, so format them locally too
+                                if (cell instanceof Date) {
+                                    return isValid(cell) ? format(cell, CONST.DATE.FNS_FORMAT_STRING) : '';
                                 }
                                 // Handle primitives (string, number, boolean) directly
                                 if (typeof cell === 'string' || typeof cell === 'number' || typeof cell === 'boolean') {
@@ -178,9 +196,10 @@ function ImportSpreadsheet({backTo, goTo, shouldForceReplaceNavigation = false, 
                             formattedSpreadsheetData,
                             fileURI,
                             file.type,
-                            file.name,
+                            fileName,
                             isImportingMultiLevelTags ?? false,
                             importedSpreadsheet?.importTransactionSettings,
+                            isAppendingToExistingLists,
                         );
                     })
                     .then(() => {
@@ -218,7 +237,15 @@ function ImportSpreadsheet({backTo, goTo, shouldForceReplaceNavigation = false, 
 
     const desktopView = (
         <>
-            <View onLayout={({nativeEvent}) => setFileTopPosition(PixelRatio.roundToNearestPixel((nativeEvent.layout as DOMRect).top))}>
+            <View
+                onLayout={({nativeEvent}) => {
+                    const {layout} = nativeEvent;
+                    // Only web layout events include the element's top position
+                    if ('top' in layout && typeof layout.top === 'number') {
+                        setFileTopPosition(PixelRatio.roundToNearestPixel(layout.top));
+                    }
+                }}
+            >
                 <ImageSVG
                     src={icons.SpreadsheetComputer}
                     contentFit="contain"
@@ -239,6 +266,7 @@ function ImportSpreadsheet({backTo, goTo, shouldForceReplaceNavigation = false, 
             <FilePicker acceptableFileTypes={acceptableFileTypes}>
                 {({openPicker}) => (
                     <Button
+                        sentryLabel={CONST.SENTRY_LABEL.IMPORT_SPREADSHEET.CHOOSE_FILE}
                         variant={CONST.BUTTON_VARIANT.SUCCESS}
                         accessibilityLabel={translate('common.chooseFile')}
                         style={[styles.pt9]}
@@ -246,7 +274,7 @@ function ImportSpreadsheet({backTo, goTo, shouldForceReplaceNavigation = false, 
                         onPress={() => {
                             openPicker({
                                 onPicked: (file) => {
-                                    readFile(file as File);
+                                    readFile(file);
                                 },
                             });
                         }}
@@ -278,33 +306,35 @@ function ImportSpreadsheet({backTo, goTo, shouldForceReplaceNavigation = false, 
                             }}
                         />
 
-                        <View style={[styles.flex1, styles.uploadFileView, styles.uploadFileViewBorderWidth(isSmallScreenWidth)]}>
-                            {!(isDraggingOver ?? isDraggingOver) && desktopView}
+                        <ScrollView contentContainerStyle={[styles.flexGrow1, styles.flexShrink0]}>
+                            <View style={[styles.flex1, styles.uploadFileView, styles.uploadFileViewBorderWidth(isSmallScreenWidth)]}>
+                                {!(isDraggingOver ?? isDraggingOver) && desktopView}
 
-                            <DragAndDropConsumer
-                                onDrop={(e) => {
-                                    const file = e?.dataTransfer?.files[0];
-                                    if (!file || isReadingFile) {
-                                        return;
-                                    }
-                                    readFile(file);
-                                }}
-                            >
-                                <View style={[styles.fileDropOverlay, styles.w100, styles.h100, styles.justifyContentCenter, styles.alignItemsCenter]}>
-                                    <View style={[styles.pAbsolute, styles.fileUploadImageWrapper(fileTopPosition)]}>
-                                        <ImageSVG
-                                            src={icons.SpreadsheetComputer}
-                                            contentFit="contain"
-                                            style={styles.mb4}
-                                            width={CONST.IMPORT_SPREADSHEET.ICON_WIDTH}
-                                            height={CONST.IMPORT_SPREADSHEET.ICON_HEIGHT}
-                                        />
-                                        <Text style={[styles.textFileUpload]}>{translate('common.dropTitle')}</Text>
-                                        <Text style={[styles.subTextFileUpload, styles.themeTextColor]}>{translate('common.dropMessage')}</Text>
+                                <DragAndDropConsumer
+                                    onDrop={(e) => {
+                                        const file = e?.dataTransfer?.files[0];
+                                        if (!file || isReadingFile) {
+                                            return;
+                                        }
+                                        readFile(file);
+                                    }}
+                                >
+                                    <View style={[styles.fileDropOverlay, styles.w100, styles.h100, styles.justifyContentCenter, styles.alignItemsCenter]}>
+                                        <View style={[styles.pAbsolute, styles.fileUploadImageWrapper(fileTopPosition)]}>
+                                            <ImageSVG
+                                                src={icons.SpreadsheetComputer}
+                                                contentFit="contain"
+                                                style={styles.mb4}
+                                                width={CONST.IMPORT_SPREADSHEET.ICON_WIDTH}
+                                                height={CONST.IMPORT_SPREADSHEET.ICON_HEIGHT}
+                                            />
+                                            <Text style={[styles.textFileUpload]}>{translate('common.dropTitle')}</Text>
+                                            <Text style={[styles.subTextFileUpload, styles.themeTextColor]}>{translate('common.dropMessage')}</Text>
+                                        </View>
                                     </View>
-                                </View>
-                            </DragAndDropConsumer>
-                        </View>
+                                </DragAndDropConsumer>
+                            </View>
+                        </ScrollView>
                     </View>
                 </DragAndDropProvider>
             )}

@@ -1,13 +1,14 @@
 import type {SearchQueryJSON} from '@components/Search/types';
 
+import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useOnyx from '@hooks/useOnyx';
 import usePreviousDefined from '@hooks/usePreviousDefined';
 import useRootNavigationState from '@hooks/useRootNavigationState';
 
 import Navigation, {getDeepestFocusedScreen} from '@libs/Navigation/Navigation';
 import type {SearchKey} from '@libs/SearchKeyUtils';
-import {getSearchKeyForDataType, isExistingSearchKey, savedSearchIDToSearchKey} from '@libs/SearchKeyUtils';
-import {buildSearchQueryJSON, doesQueryMatchDefaultFilterKeysAndType} from '@libs/SearchQueryUtils';
+import {getSearchKeyForDataType, isExistingSearchKey, savedSearchIDToSearchKey, searchKeyToSavedSearchID} from '@libs/SearchKeyUtils';
+import {buildSearchQueryJSON, doesQueryMatchSearchContext, normalizeDatePresetsInQuery} from '@libs/SearchQueryUtils';
 import type {SearchTypeMenuItem} from '@libs/SearchUIUtils';
 import {getLastSearchQuery} from '@libs/SearchUIUtils';
 
@@ -47,8 +48,9 @@ function selectSearchKeyParam(state: NavigationState | undefined) {
  */
 function useSearchKeyParam(currentSearchQueryJSON: SearchQueryJSON | undefined, suggestedSearches: Record<SearchKey, SearchTypeMenuItem>) {
     const navigation = useNavigation();
+    const {accountID} = useCurrentUserPersonalDetails();
     const searchKeyParam = useRootNavigationState((state) => selectSearchKeyParam(state ?? navigation.getState()));
-    const definedSearchKeyParam = usePreviousDefined(searchKeyParam);
+    const definedSearchKeyParam = usePreviousDefined(searchKeyParam, accountID);
     const isSearchScreenFocused = searchKeyParam !== undefined;
 
     const [searchFilters] = useOnyx(ONYXKEYS.SEARCH_FILTERS);
@@ -72,7 +74,7 @@ function useSearchKeyParam(currentSearchQueryJSON: SearchQueryJSON | undefined, 
             const lastSavedSearchQuery = getLastSearchQuery(searchFilters, savedSearchIDToSearchKey(id));
 
             return (
-                (savedSearchQuery ? buildSearchQueryJSON(savedSearchQuery)?.hash === queryJSON?.hash : false) ||
+                (savedSearchQuery ? buildSearchQueryJSON(normalizeDatePresetsInQuery(savedSearchQuery))?.hash === queryJSON?.hash : false) ||
                 (lastSavedSearchQuery ? buildSearchQueryJSON(lastSavedSearchQuery)?.hash === queryJSON?.hash : false)
             );
         });
@@ -85,8 +87,13 @@ function useSearchKeyParam(currentSearchQueryJSON: SearchQueryJSON | undefined, 
     };
 
     const getDefaultSearchQueryJSON = (searchKey: SearchKey | undefined) => {
-        const defaultSearchQueryString = searchKey ? suggestedSearches[searchKey]?.searchQuery : undefined;
-        return defaultSearchQueryString ? buildSearchQueryJSON(defaultSearchQueryString) : undefined;
+        if (!searchKey) {
+            return undefined;
+        }
+
+        const savedSearchID = searchKeyToSavedSearchID(searchKey);
+        const defaultSearchQueryString = savedSearchID ? savedSearches?.[savedSearchID]?.query : suggestedSearches[searchKey]?.searchQuery;
+        return defaultSearchQueryString ? buildSearchQueryJSON(normalizeDatePresetsInQuery(defaultSearchQueryString)) : undefined;
     };
 
     // The `searchKey` param is sticky: it survives a `Navigation.setParams({q})`, so tweaking a filter keeps the
@@ -96,7 +103,10 @@ function useSearchKeyParam(currentSearchQueryJSON: SearchQueryJSON | undefined, 
     // query. The same guard covers a stale or hand-written key arriving through a shared link/deeplink.
     const searchKeyFromParam = isExistingSearchKey(definedSearchKeyParam, suggestedSearchKeys, savedSearchIDs) ? definedSearchKeyParam : undefined;
     const paramDefaultSearchQueryJSON = getDefaultSearchQueryJSON(searchKeyFromParam);
-    const isSearchKeyFromParamValid = !!searchKeyFromParam && doesQueryMatchDefaultFilterKeysAndType(currentSearchQueryJSON, paramDefaultSearchQueryJSON);
+    // A saved search is exempt from that validation, because it's the user's own query and they're free to change
+    // it however they like without it becoming a different search.
+    const isSearchKeyFromParamValid =
+        !!searchKeyFromParam && (!!searchKeyToSavedSearchID(searchKeyFromParam) || doesQueryMatchSearchContext(currentSearchQueryJSON, paramDefaultSearchQueryJSON, searchKeyFromParam));
 
     const currentSearchKey = isSearchKeyFromParamValid ? searchKeyFromParam : getSearchKeyForQuery(currentSearchQueryJSON);
     const currentDefaultSearchQueryJSON = isSearchKeyFromParamValid ? paramDefaultSearchQueryJSON : getDefaultSearchQueryJSON(currentSearchKey);

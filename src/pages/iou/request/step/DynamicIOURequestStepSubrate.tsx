@@ -23,6 +23,7 @@ import {addErrorMessage} from '@libs/ErrorUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
+import {getAvailablePerDiemRate} from '@libs/PolicyPerDiemUtils';
 import {getActivePoliciesWithExpenseChatAndPerDiemEnabled, getPerDiemCustomUnit} from '@libs/PolicyUtils';
 
 import {getIOURequestPolicyID} from '@userActions/IOU/MoneyRequest';
@@ -41,7 +42,7 @@ import type {OnyxEntry} from 'react-native-onyx';
 
 import {useNavigation} from '@react-navigation/native';
 import {SafeString} from 'expensify-common';
-import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
 
 import type {WithWritableReportOrNotFoundProps} from './withWritableReportOrNotFound';
@@ -88,7 +89,7 @@ function DynamicIOURequestStepSubrate({
     const styles = useThemeStyles();
     const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
     const {login: currentUserLogin} = useCurrentUserPersonalDetails();
-    const policiesWithPerDiemEnabled = useMemo(() => getActivePoliciesWithExpenseChatAndPerDiemEnabled(allPolicies, currentUserLogin), [allPolicies, currentUserLogin]);
+    const policiesWithPerDiemEnabled = getActivePoliciesWithExpenseChatAndPerDiemEnabled(allPolicies, currentUserLogin);
     const hasMoreThanOnePolicyWithPerDiemEnabled = policiesWithPerDiemEnabled.length > 1;
     const iouPolicyID = getIOURequestPolicyID(transaction, report);
     const {policy} = usePolicyForTransaction({
@@ -109,19 +110,18 @@ function DynamicIOURequestStepSubrate({
     const parsedIndex = parseInt(pageIndex, 10);
     const selectedDestination = transaction?.comment?.customUnit?.customUnitRateID;
     const allSubrates = transaction?.comment?.customUnit?.subRates ?? [];
-    const allPossibleSubrates = selectedDestination ? (customUnit?.rates?.[selectedDestination]?.subRates ?? []) : [];
+    const allPossibleSubrates = getAvailablePerDiemRate(selectedDestination ? customUnit?.rates?.[selectedDestination] : undefined)?.subRates ?? [];
     const currentSubrate: CommentSubrate | undefined = allSubrates.at(parsedIndex) ?? undefined;
-    const totalSubrateCount = allPossibleSubrates.length;
     const filledSubrateCount = allSubrates.length;
     const [subrateValue, setSubrateValue] = useState(currentSubrate?.id);
     const [quantityValue, setQuantityValue] = useState(() => (currentSubrate?.quantity ? String(currentSubrate.quantity) : undefined));
 
-    const onChangeQuantity = useCallback((newValue: string) => {
+    const onChangeQuantity = (newValue: string) => {
         // replace all characters that are not spaces or digits
         let validQuantity = newValue.replaceAll(/[^0-9]/g, '');
         validQuantity = validQuantity.match(/(?:\d *){1,12}/)?.[0] ?? '';
         setQuantityValue(validQuantity);
-    }, []);
+    };
 
     useEffect(() => {
         setSubrateValue(currentSubrate?.id);
@@ -130,9 +130,10 @@ function DynamicIOURequestStepSubrate({
 
     // Hide the menu when there is only one subrate
     const shouldShowThreeDotsButton = filledSubrateCount > 1 && !isEmptyObject(currentSubrate);
-    const shouldDisableEditor = isFocused && (Number.isNaN(parsedIndex) || parsedIndex < 0 || parsedIndex >= totalSubrateCount || parsedIndex > filledSubrateCount);
-
     const validOptions = getSubrateOptions(allPossibleSubrates, allSubrates, currentSubrate?.id);
+    // Existing expense rows must remain reachable for removal even when their workspace rate is pending deletion.
+    const shouldDisableEditor =
+        isFocused && (Number.isNaN(parsedIndex) || parsedIndex < 0 || parsedIndex > filledSubrateCount || (parsedIndex === filledSubrateCount && validOptions.length === 0));
 
     const goBack = () => {
         if (isEditPage) {
@@ -236,6 +237,7 @@ function DynamicIOURequestStepSubrate({
                         {
                             icon: expensifyIcons.Trashcan,
                             text: translate('iou.deleteSubrate'),
+                            sentryLabel: CONST.SENTRY_LABEL.IOU_REQUEST_STEP.SUBRATE_DELETE,
                             onSelected: () => {
                                 handleDeleteSubrate();
                             },

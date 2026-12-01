@@ -1,9 +1,11 @@
+import {useEditingCellState} from '@components/EditableCell';
 import useRowLongPressMenu from '@components/Search/primitives/useRowLongPressMenu';
 import useScrollRestoration from '@components/Search/primitives/useScrollRestoration';
 import {useSearchRowSelectionActions, useSearchSelectionContext} from '@components/Search/SearchContext';
 import type {SearchListItem} from '@components/Search/SearchList/ListItem/types';
-import {useEditingCellState} from '@components/TransactionItemRow/EditableCell';
+import {useRegisterSearchListScroller} from '@components/Search/SearchListScrollLockContext';
 
+import useIsMobileWebLandscape from '@hooks/useIsMobileWebLandscape';
 import useKeyboardState from '@hooks/useKeyboardState';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
@@ -19,7 +21,7 @@ import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Transaction} from '@src/types/onyx';
+import type {PersonalDetailsList, Transaction} from '@src/types/onyx';
 
 import type {FlashListRef} from '@shopify/flash-list';
 
@@ -37,7 +39,7 @@ type UseSearchListViewStateParams = {
     isMobileSelectionModeEnabled: boolean;
 
     /** The navigation/thread-creation handler for a row tap (owned by the router). */
-    onSelectRow: (item: SearchListItem, transactionPreviewData?: TransactionPreviewData, event?: ModifiedMouseEvent) => void;
+    onSelectRow: (item: SearchListItem, transactionPreviewData?: TransactionPreviewData, event?: ModifiedMouseEvent, rowPersonalDetails?: PersonalDetailsList) => void;
 
     /** Whether long press is suppressed for this view (chat/task lists set this). */
     shouldPreventLongPressRow?: boolean;
@@ -65,6 +67,7 @@ function useSearchListViewState({data, listData = data, isMobileSelectionModeEna
     const {isSmallScreenWidth, isLargeScreenWidth} = useResponsiveLayout();
     const contentHeaderHeight = isSmallScreenWidth ? variables.contentHeaderNarrowHeight : variables.contentHeaderHeight;
     const {isEditingCell, wasRecentlyEditingCell} = useEditingCellState();
+    const shouldScrollMainHeader = useIsMobileWebLandscape();
 
     const listRef = useRef<FlashListRef<SearchListItem>>(null);
     const prevDataLength = usePrevious(data.length);
@@ -78,12 +81,12 @@ function useSearchListViewState({data, listData = data, isMobileSelectionModeEna
 
     const handleUndelete = (transaction: Transaction) => undeleteTransactions([transaction]);
 
-    const {onLongPressRow, modal} = useRowLongPressMenu({shouldPreventLongPressRow, isSmallScreenWidth, isMobileSelectionModeEnabled});
+    const {onLongPressRow} = useRowLongPressMenu({shouldPreventLongPressRow, isSmallScreenWidth, isMobileSelectionModeEnabled});
 
     // In mobile selection mode a row tap toggles selection. This must live inside the providers (not in the
     // router) because the `toggle` it reads is the default no-op outside SearchWriteActionsProvider; here it
     // resolves to the real action.
-    const handleSelectRow = (item: SearchListItem, transactionPreviewData?: TransactionPreviewData, event?: ModifiedMouseEvent) => {
+    const handleSelectRow = (item: SearchListItem, transactionPreviewData?: TransactionPreviewData, event?: ModifiedMouseEvent, rowPersonalDetails?: PersonalDetailsList) => {
         if (isMobileSelectionModeEnabled) {
             if (item.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE) {
                 return;
@@ -91,7 +94,7 @@ function useSearchListViewState({data, listData = data, isMobileSelectionModeEna
             toggle(item);
             return;
         }
-        onSelectRow(item, transactionPreviewData, event);
+        onSelectRow(item, transactionPreviewData, event, rowPersonalDetails);
     };
 
     const scrollToListIndex = (index: number, animated = true) => {
@@ -103,10 +106,17 @@ function useSearchListViewState({data, listData = data, isMobileSelectionModeEna
         if (isEditingCell || wasRecentlyEditingCell) {
             return;
         }
-        listRef.current.scrollToIndex({index, animated, viewOffset: -contentHeaderHeight});
+        // Where the header scrolls as part of the list's content there is nothing pinned to clear.
+        listRef.current.scrollToIndex({index, animated, viewOffset: shouldScrollMainHeader ? 0 : -contentHeaderHeight});
     };
 
     useScrollRestoration(listRef);
+
+    // Lets a fling that hides the scroll-away header carry on into the rows (see SearchListScrollLockContext).
+    useRegisterSearchListScroller({
+        getOffset: () => listRef.current?.getAbsoluteLastScrollOffset() ?? 0,
+        scrollTo: (offset) => listRef.current?.scrollToOffset({offset, animated: false}),
+    });
 
     return {
         isOffline,
@@ -124,7 +134,6 @@ function useSearchListViewState({data, listData = data, isMobileSelectionModeEna
         ownerBillingGracePeriodEnd,
         handleUndelete,
         onLongPressRow,
-        modal,
         handleSelectRow,
         scrollToListIndex,
     };

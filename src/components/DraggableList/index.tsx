@@ -9,6 +9,7 @@ import DragCursor from '@libs/DragCursor';
 import CONST from '@src/CONST';
 
 import type {DragEndEvent, DragStartEvent} from '@dnd-kit/core';
+import type {ComponentRef} from 'react';
 // eslint-disable-next-line no-restricted-imports
 import type {ScrollView as RNScrollView} from 'react-native';
 
@@ -43,7 +44,7 @@ function DraggableList<T>({
     disableScroll,
     focusedIndex: controlledFocusedIndex,
     ref,
-}: DraggableListProps<T> & {ref?: React.ForwardedRef<RNScrollView>}) {
+}: DraggableListProps<T> & {ref?: React.ForwardedRef<ComponentRef<typeof RNScrollView>>}) {
     const styles = useThemeStyles();
     const isControlled = controlledFocusedIndex !== undefined;
     const hasKeyboardNav = !isControlled && !!onSelectRow;
@@ -89,6 +90,12 @@ function DraggableList<T>({
         // A keyboard drag is driven by arrow keys, so forcing a cursor the user isn't holding would be noise.
         if (event.activatorEvent instanceof KeyboardEvent) {
             return;
+        }
+
+        // Rows prevent the default mouse-down focus change, so a pointer drag must explicitly end text input focus.
+        const activeElement = document.activeElement;
+        if (activeElement instanceof HTMLInputElement || activeElement instanceof HTMLTextAreaElement) {
+            activeElement.blur();
         }
         DragCursor.show();
     };

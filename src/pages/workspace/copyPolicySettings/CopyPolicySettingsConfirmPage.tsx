@@ -2,13 +2,14 @@ import Button from '@components/Button';
 import CheckboxWithLabel from '@components/CheckboxWithLabel';
 import FixedFooter from '@components/FixedFooter';
 import HeaderWithBackButton from '@components/HeaderWithBackButton';
-import MenuItemWithTopDescription from '@components/MenuItemWithTopDescription';
+import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import RenderHTML from '@components/RenderHTML';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
 import Text from '@components/Text';
 
 import useLocalize from '@hooks/useLocalize';
+import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -25,11 +26,11 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 import type {Policy} from '@src/types/onyx';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import {useRoute} from '@react-navigation/native';
 import React, {useEffect, useState} from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 function CopyPolicySettingsConfirmPage() {
     const route = useRoute<PlatformStackRouteProp<PolicyCopySettingsNavigatorParamList, typeof SCREENS.POLICY_COPY_SETTINGS.CONFIRM>>();
@@ -37,16 +38,14 @@ function CopyPolicySettingsConfirmPage() {
 
     const styles = useThemeStyles();
     const {translate} = useLocalize();
+    const {isOffline} = useNetwork();
 
-    const [policies, policiesMetadata] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
-    const [copyPolicySettingsState, copyPolicySettingsMetadata] = useOnyx(ONYXKEYS.COPY_POLICY_SETTINGS);
-    const [allPolicyCategories] = useOnyx(ONYXKEYS.COLLECTION.POLICY_CATEGORIES);
-    const [allPolicyTags] = useOnyx(ONYXKEYS.COLLECTION.POLICY_TAGS);
+    const [policies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
+    const [copyPolicySettingsState] = useOnyx(ONYXKEYS.COPY_POLICY_SETTINGS);
 
     const sourcePolicy = sourcePolicyID ? policies?.[`${ONYXKEYS.COLLECTION.POLICY}${sourcePolicyID}`] : undefined;
     const targetPolicyIDs = copyPolicySettingsState?.targetPolicyIDs ?? [];
     const parts = copyPolicySettingsState?.parts ?? [];
-    const isDataLoaded = !isLoadingOnyxValue(policiesMetadata, copyPolicySettingsMetadata);
 
     const targetPolicies = targetPolicyIDs.map((id) => policies?.[`${ONYXKEYS.COLLECTION.POLICY}${id}`]).filter((policy): policy is Policy => policy !== undefined);
 
@@ -58,7 +57,7 @@ function CopyPolicySettingsConfirmPage() {
     const [hasAcceptedTravelTerms, setHasAcceptedTravelTerms] = useState(false);
 
     useEffect(() => {
-        if (!sourcePolicyID || !isDataLoaded) {
+        if (!sourcePolicyID) {
             return;
         }
 
@@ -70,7 +69,7 @@ function CopyPolicySettingsConfirmPage() {
         if (!parts.length && targetPolicyIDs.length) {
             Navigation.navigate(ROUTES.POLICY_COPY_SETTINGS_SELECT_FEATURES.getRoute(sourcePolicyID));
         }
-    }, [isDataLoaded, parts.length, sourcePolicyID, targetPolicyIDs.length]);
+    }, [parts.length, sourcePolicyID, targetPolicyIDs.length]);
 
     const translatedParts = parts
         .map((part) => {
@@ -80,8 +79,8 @@ function CopyPolicySettingsConfirmPage() {
         .filter(Boolean)
         .join(', ');
 
-    const handleCopyPolicySettings = () => {
-        if (!sourcePolicy || !sourcePolicyID || !isDataLoaded || !areAllTargetPoliciesResolved) {
+    const confirmCopy = async () => {
+        if (!sourcePolicy || !sourcePolicyID || !areAllTargetPoliciesResolved) {
             return;
         }
         // Editing the workspace selection from this screen can introduce a Collect (Team) target that
@@ -91,7 +90,8 @@ function CopyPolicySettingsConfirmPage() {
             Navigation.navigate(ROUTES.POLICY_COPY_SETTINGS_UPGRADE.getRoute(sourcePolicyID));
             return;
         }
-        copyPolicySettings(sourcePolicy, targetPolicies, parts, allPolicyCategories, allPolicyTags);
+        const [allPolicyCategories, allPolicyTags, allRules] = await Onyx.multiGet([ONYXKEYS.COLLECTION.POLICY_CATEGORIES, ONYXKEYS.COLLECTION.POLICY_TAGS, ONYXKEYS.COLLECTION.RULE]);
+        copyPolicySettings(sourcePolicy, targetPolicies, parts, allPolicyCategories, allPolicyTags, allRules, isOffline);
         Navigation.dismissModal();
     };
 
@@ -133,19 +133,19 @@ function CopyPolicySettingsConfirmPage() {
                         </View>
                     </View>
                     <View style={[styles.mt4]}>
-                        <MenuItemWithTopDescription
-                            title={translatedParts}
-                            description={translate('common.settings')}
+                        <MenuItemField
+                            sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.COPY_SETTINGS_CONFIRM_SETTINGS}
+                            name={translate('common.settings')}
+                            value={translatedParts}
+                            numberOfLinesValue={0}
                             onPress={navigateToSelectFeatures}
-                            shouldShowRightIcon
-                            numberOfLinesTitle={0}
                         />
-                        <MenuItemWithTopDescription
-                            title={targetPolicies.map((policy) => policy?.name).join(', ')}
-                            description={translate('common.workspaces')}
+                        <MenuItemField
+                            sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.COPY_SETTINGS_CONFIRM_WORKSPACES}
+                            name={translate('common.workspaces')}
+                            value={targetPolicies.map((policy) => policy?.name).join(', ')}
+                            numberOfLinesValue={0}
                             onPress={navigateToSelectWorkspaces}
-                            shouldShowRightIcon
-                            numberOfLinesTitle={0}
                         />
                     </View>
                 </ScrollView>
@@ -168,9 +168,10 @@ function CopyPolicySettingsConfirmPage() {
                         </>
                     )}
                     <Button
+                        sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.COPY_SETTINGS_CONFIRM_SUBMIT}
                         variant={CONST.BUTTON_VARIANT.SUCCESS}
                         size={CONST.BUTTON_SIZE.LARGE}
-                        onPress={handleCopyPolicySettings}
+                        onPress={confirmCopy}
                         isDisabled={parts.length === 0 || targetPolicyIDs.length === 0 || (requiresTravelTermsConsent && !hasAcceptedTravelTerms)}
                     >
                         <Button.Text>{translate('workspace.copyPolicySettings.title')}</Button.Text>

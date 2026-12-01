@@ -13,9 +13,12 @@ import {flush as flushSequentialQueue} from './SequentialQueue';
 let processQueueInterval: NodeJS.Timeout | number;
 
 function startMainQueue() {
-    // We must wait until the ActiveClientManager is ready so that we ensure only the "leader" tab processes any persisted requests
+    // Start after client initialization. SequentialQueue checks leadership before sending persisted requests.
     ActiveClientManager.isReady().then(() => {
         flushSequentialQueue();
+
+        // A tab that becomes the leader later must send what was queued while another tab led
+        ActiveClientManager.onBecomeLeader(() => flushSequentialQueue());
 
         // Start main queue and process once every n ms delay
         processQueueInterval = setInterval(processMainQueue, CONST.NETWORK.PROCESS_REQUEST_DELAY_MS);

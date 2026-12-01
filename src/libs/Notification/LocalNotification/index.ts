@@ -1,3 +1,5 @@
+import type {LocaleContextProps} from '@components/LocaleContextProvider';
+
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Policy, PolicyTagLists, Report, ReportAction} from '@src/types/onyx';
 
@@ -29,12 +31,15 @@ Onyx.connectWithoutView({
     },
 });
 
-function showCommentNotification(report: Report, reportAction: ReportAction, onClick: LocalNotificationClickHandler, derivedReportName: string | undefined) {
-    BrowserNotifications.pushReportCommentNotification(report, reportAction, onClick, derivedReportName, true);
-}
-
-function showUpdateAvailableNotification() {
-    BrowserNotifications.pushUpdateAvailableNotification();
+function showCommentNotification(
+    report: Report,
+    reportAction: ReportAction,
+    onClick: LocalNotificationClickHandler,
+    derivedReportName: string | undefined,
+    formatPhoneNumber: LocaleContextProps['formatPhoneNumber'],
+    reportIDToName?: Record<string, string>,
+) {
+    BrowserNotifications.pushReportCommentNotification(report, reportAction, onClick, derivedReportName, formatPhoneNumber, true, reportIDToName);
 }
 
 function showModifiedExpenseNotification({
@@ -46,6 +51,7 @@ function showModifiedExpenseNotification({
     currentUserAccountID,
     currentUserLogin,
     derivedMovedFromReportName,
+    formatPhoneNumber,
 }: LocalNotificationModifiedExpenseParams) {
     const policyID = report.policyID;
     const policyTags = policyID ? allPolicyTags?.[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${policyID}`] : undefined;
@@ -62,6 +68,7 @@ function showModifiedExpenseNotification({
         currentUserAccountID,
         currentUserLogin,
         derivedMovedFromReportName,
+        formatPhoneNumber,
     });
 }
 
@@ -74,7 +81,6 @@ function clearReportNotifications(reportID: string | undefined) {
 
 const LocalNotification: LocalNotificationModule = {
     showCommentNotification,
-    showUpdateAvailableNotification,
     showModifiedExpenseNotification,
     clearReportNotifications,
 };

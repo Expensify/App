@@ -1,19 +1,16 @@
 import ActivityIndicator from '@components/ActivityIndicator';
 import AccountAvatar from '@components/Avatar/connected/AccountAvatar';
 import ReportAvatar from '@components/Avatar/connected/ReportAvatar';
+import type {AvatarCommonProps} from '@components/Avatar/types';
 import UserAvatar from '@components/Avatar/UserAvatar';
 import WorkspaceAvatar from '@components/Avatar/WorkspaceAvatar';
 import Badge from '@components/Badge';
 import {useIsCompactMenu} from '@components/CompactMenuContext';
 import CopyTextToClipboard from '@components/CopyTextToClipboard';
-import DisplayNames from '@components/DisplayNames';
-import type {DisplayNameWithTooltip} from '@components/DisplayNames/types';
 import FormHelpMessage from '@components/FormHelpMessage';
 import Hoverable from '@components/Hoverable';
 import type HoverableProps from '@components/Hoverable/types';
 import Icon from '@components/Icon';
-import InlineIcon from '@components/Icon/InlineIcon';
-import {useMenuItemGroupActions, useMenuItemGroupState} from '@components/MenuItemGroup';
 import PlaidCardFeedIcon from '@components/PlaidCardFeedIcon';
 import type {PressableRef} from '@components/Pressable/GenericPressable/types';
 import PressableWithSecondaryInteraction from '@components/PressableWithSecondaryInteraction';
@@ -24,21 +21,26 @@ import EducationalTooltip from '@components/Tooltip/EducationalTooltip';
 import getContextMenuAccessibilityHint from '@components/utils/getContextMenuAccessibilityHint';
 import getContextMenuAccessibilityProps from '@components/utils/getContextMenuAccessibilityProps';
 
+import useCopyableTextRowPress from '@hooks/useCopyableTextRowPress';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
+import useOnyx from '@hooks/useOnyx';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import castToSentryLabel from '@libs/castToSentryLabel';
 import ControlSelection from '@libs/ControlSelection';
 import convertToLTR from '@libs/convertToLTR';
 import {canUseTouchScreen, hasHoverSupport} from '@libs/DeviceCapabilities';
 import {containsCustomEmoji, containsOnlyCustomEmoji} from '@libs/EmojiUtils';
 import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
 import getButtonState from '@libs/getButtonState';
+import getPlatform from '@libs/getPlatform';
 import mergeRefs from '@libs/mergeRefs';
 import Parser from '@libs/Parser';
+import {COPYABLE_TEXT_DATA_SET} from '@libs/SelectionScraper';
 import type {AvatarSource} from '@libs/UserAvatarUtils';
 import {getAccountIDFromAvatarID} from '@libs/UserAvatarUtils';
 
@@ -48,21 +50,23 @@ import {showContextMenu} from '@pages/inbox/report/ContextMenu/ReportActionConte
 import {fontScale, lineHeightScale} from '@styles/typography';
 import variables from '@styles/variables';
 
-import {callFunctionIfActionIsAllowed} from '@userActions/Session';
+import {callIfAuthenticated} from '@userActions/Session';
 
 import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
 import type {Icon as IconType} from '@src/types/onyx/OnyxCommon';
 import type {TooltipAnchorAlignment} from '@src/types/utils/AnchorAlignment';
 import type IconAsset from '@src/types/utils/IconAsset';
-import type WithSentryLabel from '@src/types/utils/SentryLabel';
+import type {WithSentryLabelWhenPressable} from '@src/types/utils/SentryLabel';
 
 import type {ImageContentFit} from 'expo-image';
-import type {ReactElement, ReactNode, Ref} from 'react';
-import type {GestureResponderEvent, Role, StyleProp, TextStyle, ViewStyle} from 'react-native';
+import type {ComponentRef, ReactElement, ReactNode, Ref} from 'react';
+import type {AccessibilityState, GestureResponderEvent, Role, StyleProp, TextStyle, ViewStyle} from 'react-native';
 import type {AnimatedStyle} from 'react-native-reanimated';
 import type {ValueOf} from 'type-fest';
 
-import React, {useMemo, useRef} from 'react';
+import {authTokenTypeSelector} from '@selectors/Session';
+import React, {useRef} from 'react';
 import {View} from 'react-native';
 
 import useRemoveNonInteractiveClickHandler from './hooks/useRemoveNonInteractiveClickHandler';
@@ -88,9 +92,9 @@ type NoIcon = {
 };
 
 type MenuItemBaseProps = ForwardedFSClassProps &
-    WithSentryLabel &
+    WithSentryLabelWhenPressable<'onPress' | 'onSecondaryInteraction'> &
     Pick<HoverableProps, 'shouldUseNativeHoverEvents'> & {
-        ref?: PressableRef | Ref<View>;
+        ref?: PressableRef | Ref<ComponentRef<typeof View>>;
         onPress?: (event: GestureResponderEvent | KeyboardEvent) => void | Promise<void>;
         interactive?: boolean;
 
@@ -109,19 +113,15 @@ type MenuItemBaseProps = ForwardedFSClassProps &
         isBadgeCondensed?: boolean;
 
         isBadgeError?: boolean;
-        onBadgePress?: (event?: GestureResponderEvent | KeyboardEvent) => void;
 
         /** Used to apply offline styles to child text components */
         style?: StyleProp<ViewStyle>;
 
         outerWrapperStyle?: StyleProp<AnimatedStyle<ViewStyle>>;
         wrapperStyle?: StyleProp<ViewStyle>;
-        titleWrapperStyle?: StyleProp<ViewStyle>;
 
         /** Styles to apply on the inner row containing the icon and text content */
         innerContainerStyle?: StyleProp<ViewStyle>;
-
-        containerStyle?: StyleProp<ViewStyle>;
 
         /** Used to apply styles specifically to the title */
         titleStyle?: StyleProp<TextStyle>;
@@ -154,9 +154,6 @@ type MenuItemBaseProps = ForwardedFSClassProps &
         /** A fallback avatar icon to display when there is an error on loading avatar from remote URL. */
         fallbackIcon?: IconAsset;
 
-        /** An icon to display under the main item */
-        furtherDetailsIcon?: IconAsset;
-
         /** Boolean whether to display the title right icon */
         shouldShowTitleIcon?: boolean;
 
@@ -178,10 +175,11 @@ type MenuItemBaseProps = ForwardedFSClassProps &
         /** Optional component to render before the description text (e.g. a badge pill) */
         descriptionAddon?: ReactNode;
 
+        /** Content shown right after the title, on the same line */
+        titleAddon?: ReactNode;
+
         /** Text to show below menu item. This text is not interactive */
         helperText?: string;
-
-        helperTextStyle?: StyleProp<TextStyle>;
 
         /** Should the description be shown above the title (instead of the other way around) */
         shouldShowDescriptionOnTop?: boolean;
@@ -189,10 +187,16 @@ type MenuItemBaseProps = ForwardedFSClassProps &
         /** Error to display at the bottom of the component */
         errorText?: string | ReactNode;
 
+        /** Whether screen readers hear the error with the row's name, since the row hides the error line from them on native */
+        shouldReadErrorWithLabel?: boolean;
+
         errorTextStyle?: StyleProp<ViewStyle>;
 
         /** Hint to display at the bottom of the component */
         hintText?: string | ReactNode;
+
+        /** Any additional styles to pass to hint text. */
+        hintTextStyle?: StyleProp<TextStyle>;
 
         /** Should the error text red dot indicator be shown */
         shouldShowRedDotIndicator?: boolean;
@@ -209,9 +213,6 @@ type MenuItemBaseProps = ForwardedFSClassProps &
         /** Text that appears above the title */
         label?: string;
 
-        /** Character limit after which the menu item text will be truncated */
-        characterLimit?: number;
-
         isLabelHoverable?: boolean;
         rightLabel?: string;
         rightLabelIcon?: IconAsset;
@@ -225,7 +226,6 @@ type MenuItemBaseProps = ForwardedFSClassProps &
         titleAccessibilityRole?: typeof CONST.ROLE.HEADER;
 
         titleComponent?: ReactElement;
-        titleContainerStyle?: StyleProp<ViewStyle>;
 
         /** A right-aligned subtitle for this menu option */
         subtitle?: string | number;
@@ -235,11 +235,13 @@ type MenuItemBaseProps = ForwardedFSClassProps &
         /** Should the title show with normal font weight (not bold) */
         shouldShowBasicTitle?: boolean;
 
-        shouldTruncateTitle?: boolean;
         isSelected?: boolean;
 
         /** Prop to represent the size of the avatar images to be shown */
         avatarSize?: ValueOf<typeof CONST.AVATAR_SIZE>;
+
+        /** Additional styles for the avatar image when the icon type is an avatar */
+        avatarImageStyles?: AvatarCommonProps['imageStyles'];
 
         /** Affects avatar size  */
         viewMode?: ValueOf<typeof CONST.OPTION_MODE>;
@@ -258,7 +260,6 @@ type MenuItemBaseProps = ForwardedFSClassProps &
         /** Should render the content in HTML format. A title without HTML content is rendered as plain text even when this is set. */
         shouldRenderAsHTML?: boolean;
 
-        shouldEscapeText?: boolean;
         shouldGreyOutWhenDisabled?: boolean;
 
         /** Should we remove the background color of the menu item */
@@ -267,9 +268,14 @@ type MenuItemBaseProps = ForwardedFSClassProps &
         /** Should we remove the hover background color of the menu item */
         shouldRemoveHoverBackground?: boolean;
 
+        /** Background of the hovered item in place of the default hover background */
+        hoveredStyle?: StyleProp<ViewStyle>;
+
+        /** Added to the title's style while the item is hovered. Applies to plain text titles, not HTML ones. */
+        hoveredTitleStyle?: StyleProp<TextStyle>;
+
         rightIconAccountID?: number | string;
 
-        iconAccountID?: number;
         shouldUseDefaultCursorWhenDisabled?: boolean;
 
         /** The action accept for anonymous user or not */
@@ -278,43 +284,17 @@ type MenuItemBaseProps = ForwardedFSClassProps &
         /** Flag to indicate whether or not text selection should be disabled from long-pressing the menu item. */
         shouldBlockSelection?: boolean;
 
-        /** Whether should render title as HTML or as Text */
-        shouldParseTitle?: boolean;
-
-        /** Whether should render helper text as HTML or as Text */
-        shouldParseHelperText?: boolean;
-
         /** Whether should render hint text as HTML or as Text */
         shouldRenderHintAsHTML?: boolean;
 
-        /** Whether should render error text as HTML or as Text */
-        shouldRenderErrorAsHTML?: boolean;
-
-        /** List of markdown rules that will be ignored */
-        excludedMarkdownRules?: string[];
-
         /** Should check anonymous user in onPress function */
         shouldCheckActionAllowedOnPress?: boolean;
-
-        /** Text to display under the main item */
-        furtherDetails?: string;
-
-        /** The maximum number of lines for further details text */
-        furtherDetailsNumberOfLines?: number;
-
-        furtherDetailsStyle?: StyleProp<TextStyle>;
-
-        /** Render custom content under the main item */
-        furtherDetailsComponent?: ReactElement;
 
         /** The function that should be called when this component is LongPressed or right-clicked. */
         onSecondaryInteraction?: (event: GestureResponderEvent | MouseEvent) => void;
 
         /** Whether the accessibility hint should announce that a context menu is available. */
         shouldShowContextMenuHint?: boolean;
-
-        /** Array of objects that map display names to their corresponding tooltip */
-        titleWithTooltips?: DisplayNameWithTooltip[] | undefined;
 
         /** Icon should be displayed in its own color */
         displayInDefaultIconColor?: boolean;
@@ -323,9 +303,6 @@ type MenuItemBaseProps = ForwardedFSClassProps &
         contentFit?: ImageContentFit;
 
         isPaneMenu?: boolean;
-
-        /** Adds padding to the left of the text when there is no icon. */
-        shouldPutLeftPaddingWhenNoIcon?: boolean;
 
         /** Whether to apply icon left padding to HTML-rendered titles. */
         shouldApplyIconPaddingToHTMLTitle?: boolean;
@@ -358,6 +335,12 @@ type MenuItemBaseProps = ForwardedFSClassProps &
         /** Whether the tooltip should hide on scroll */
         shouldHideOnScroll?: boolean;
 
+        /** Whether the tooltip should stay hidden on first display when the item starts off screen */
+        shouldCheckTooltipVisibilityOnFirstDisplay?: boolean;
+
+        /** Whether the tooltip should hide when the screen loses navigation focus */
+        shouldHideTooltipOnNavigate?: boolean;
+
         shouldShowLoadingSpinnerIcon?: boolean;
         shouldShowRadioButton?: boolean;
 
@@ -378,11 +361,11 @@ type MenuItemBaseProps = ForwardedFSClassProps &
         /** Should enable copy to clipboard action */
         copyable?: boolean;
 
+        /** Whether the title text should be directly selectable */
+        isTitleSelectable?: boolean;
+
         /** Plaid image for the bank */
         plaidUrl?: string;
-
-        /** Report ID for the avatar */
-        iconReportID?: string;
 
         /** Report ID for the avatar on the right */
         rightIconReportID?: string;
@@ -393,22 +376,16 @@ type MenuItemBaseProps = ForwardedFSClassProps &
         /** Whether the screen containing the item is focused */
         isFocused?: boolean;
 
-        rootWrapperStyle?: StyleProp<ViewStyle>;
-
         /** The accessibility role to use for this menu item */
         role?: Role;
 
-        shouldShowBadgeInSeparateRow?: boolean;
-
-        /** Whether to show the badge below the title */
-        shouldShowBadgeBelow?: boolean;
+        /** Overrides the computed accessibilityState (e.g. `{checked}` for a row that acts as a switch) */
+        accessibilityState?: AccessibilityState;
 
         shouldBeAccessible?: boolean;
 
         /** Whether item should be focusable with keyboard */
         tabIndex?: 0 | -1;
-
-        rightIconWrapperStyle?: StyleProp<ViewStyle>;
 
         /** Whether to ignore compact popover menu styling for this item */
         shouldIgnoreCompactStyle?: boolean;
@@ -416,15 +393,7 @@ type MenuItemBaseProps = ForwardedFSClassProps &
 
 type MenuItemProps = (IconProps | AvatarProps | NoIcon) & MenuItemBaseProps;
 
-const getSubscriptAvatarBackgroundColor = (isHovered: boolean, isPressed: boolean, hoveredBackgroundColor: string, pressedBackgroundColor: string) => {
-    if (isPressed) {
-        return pressedBackgroundColor;
-    }
-    if (isHovered) {
-        return hoveredBackgroundColor;
-    }
-};
-
+/** @deprecated Compose `MenuItem.Root` with its leaves, or use a preset from `@components/MenuItem/presets/`, for new usages. */
 function MenuItem({
     interactive = true,
     onPress,
@@ -434,15 +403,10 @@ function MenuItem({
     isBadgeStrong,
     isBadgeCondensed,
     isBadgeError,
-    onBadgePress,
-    shouldShowBadgeInSeparateRow = false,
-    shouldShowBadgeBelow = false,
     style,
     wrapperStyle,
-    titleWrapperStyle,
     innerContainerStyle,
     outerWrapperStyle,
-    containerStyle,
     titleStyle,
     labelStyle,
     descriptionTextStyle,
@@ -463,37 +427,29 @@ function MenuItem({
     shouldShowTitleIcon = false,
     titleIcon,
     rightIconAccountID,
-    iconAccountID,
     shouldShowRightIcon = false,
     iconRight,
-    furtherDetailsIcon,
-    furtherDetails,
-    furtherDetailsNumberOfLines = 2,
-    furtherDetailsStyle,
-    furtherDetailsComponent,
     description,
     descriptionAddon,
+    titleAddon,
     helperText,
-    helperTextStyle,
     errorText,
+    shouldReadErrorWithLabel = false,
     errorTextStyle,
     shouldShowRedDotIndicator,
     hintText,
+    hintTextStyle,
     success = false,
-    iconReportID,
     focused = false,
     disabled = false,
     title,
     accessibilityLabel,
     titleComponent,
-    titleContainerStyle,
     subtitle,
     subtitleStyle,
     shouldShowBasicTitle,
     rightLabelIcon,
     label,
-    shouldTruncateTitle = false,
-    characterLimit = 200,
     isLabelHoverable = true,
     rightLabel,
     isSelected = false,
@@ -503,30 +459,26 @@ function MenuItem({
     leftComponent,
     rightIconReportID,
     avatarSize = CONST.AVATAR_SIZE.DEFAULT,
+    avatarImageStyles,
     isSmallAvatarSubscriptMenu = false,
     brickRoadIndicator,
     shouldRenderAsHTML = false,
-    shouldEscapeText = undefined,
     shouldGreyOutWhenDisabled = true,
     shouldRemoveBackground = false,
     shouldRemoveHoverBackground = false,
+    hoveredStyle,
+    hoveredTitleStyle,
     shouldUseDefaultCursorWhenDisabled = false,
     shouldShowLoadingSpinnerIcon = false,
     isAnonymousAction = false,
     shouldBlockSelection = false,
-    shouldParseTitle = false,
-    shouldParseHelperText = false,
     shouldRenderHintAsHTML = false,
-    shouldRenderErrorAsHTML = false,
-    excludedMarkdownRules = [],
     shouldCheckActionAllowedOnPress = true,
     onSecondaryInteraction,
     shouldShowContextMenuHint = false,
-    titleWithTooltips,
     displayInDefaultIconColor = false,
     contentFit = 'cover',
     isPaneMenu = true,
-    shouldPutLeftPaddingWhenNoIcon = false,
     shouldApplyIconPaddingToHTMLTitle = false,
     onFocus,
     onBlur,
@@ -534,6 +486,8 @@ function MenuItem({
     shouldRenderTooltip = false,
     shouldDisplayEducationalTooltip,
     shouldHideOnScroll = false,
+    shouldCheckTooltipVisibilityOnFirstDisplay = false,
+    shouldHideTooltipOnNavigate = true,
     tooltipAnchorAlignment,
     tooltipWrapperStyle = {},
     tooltipShiftHorizontal = 0,
@@ -549,20 +503,21 @@ function MenuItem({
     plaidUrl,
     copyValue = title,
     copyable = false,
+    isTitleSelectable = false,
     hasSubMenuItems = false,
     forwardedFSClass,
     ref,
     isFocused,
     shouldUseNativeHoverEvents = false,
     sentryLabel,
-    rootWrapperStyle,
     role = CONST.ROLE.BUTTON,
+    accessibilityState,
     shouldBeAccessible = true,
     tabIndex = 0,
-    rightIconWrapperStyle,
     titleAccessibilityRole,
     shouldIgnoreCompactStyle = false,
 }: MenuItemProps) {
+    const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
     const icons = useMemoizedLazyExpensifyIcons(['ArrowRight', 'FallbackAvatar', 'DotIndicator', 'Checkmark', 'NewWindow']);
     const {translate} = useLocalize();
     const theme = useTheme();
@@ -571,10 +526,17 @@ function MenuItem({
     const combinedStyle = [styles.popoverMenuItem, style];
     // eslint-disable-next-line rulesdir/prefer-shouldUseNarrowLayout-instead-of-isSmallScreenWidth
     const {shouldUseNarrowLayout, isSmallScreenWidth} = useResponsiveLayout();
-    const {isExecuting} = useMenuItemGroupState() ?? {};
-    const {singleExecution, waitForNavigate} = useMenuItemGroupActions() ?? {};
-    const popoverAnchor = useRef<View>(null);
-    const pressableRef = useRef<View>(null);
+    const popoverAnchor = useRef<ComponentRef<typeof View>>(null);
+    const pressableRef = useRef<ComponentRef<typeof View>>(null);
+    const {
+        didTouchStartOnCopyableText,
+        handleCopyableTextRowPressIn,
+        isPressStartOnCopyableText,
+        markMouseDownOnCopyableText,
+        markTouchStartOnCopyableText,
+        shouldSuppressCopyableTextRowLongPress,
+        shouldSuppressCopyableTextRowPress,
+    } = useCopyableTextRowPress({shouldTrackTouchStart: true});
     useRemoveNonInteractiveClickHandler(pressableRef, interactive);
     const deviceHasHoverSupport = hasHoverSupport();
     const isCompactMenu = useIsCompactMenu();
@@ -595,7 +557,13 @@ function MenuItem({
         enhancedAccessibilityLabel = `${enhancedAccessibilityLabel}. ${translate('common.opensInNewTab')}`;
     }
 
-    const combinedAccessibilityLabel = [enhancedAccessibilityLabel, brickRoadIndicator ? translate('common.yourReviewIsRequired') : ''].filter(Boolean).join('. ');
+    const combinedAccessibilityLabel = [
+        enhancedAccessibilityLabel,
+        brickRoadIndicator ? translate('common.yourReviewIsRequired') : '',
+        shouldReadErrorWithLabel && typeof errorText === 'string' ? errorText : '',
+    ]
+        .filter(Boolean)
+        .join('. ');
     const contextMenuHint = shouldShowContextMenuHint ? getContextMenuAccessibilityHint({translate}) : undefined;
     const {accessibilityLabel: accessibilityLabelWithContextMenuHint, accessibilityHint} = getContextMenuAccessibilityProps({
         accessibilityLabel: combinedAccessibilityLabel,
@@ -604,35 +572,37 @@ function MenuItem({
     const shouldDimIconRight = iconRight === icons.ArrowRight || !iconRight;
 
     const hasIcon = (!!icon || iconType === CONST.ICON_TYPE_WORKSPACE) && !Array.isArray(icon);
-    // eslint-disable-next-line no-nested-ternary -- Selects ml2/ml3/empty based on icon presence and avatar size
-    const iconLeftPadding = shouldPutLeftPaddingWhenNoIcon || hasIcon ? (avatarSize === CONST.AVATAR_SIZE.SMALL ? styles.ml2 : styles.ml3) : {};
+    let iconLeftPadding;
+    if (hasIcon) {
+        iconLeftPadding = avatarSize === CONST.AVATAR_SIZE.SMALL ? styles.ml2 : styles.ml3;
+    } else {
+        iconLeftPadding = {};
+    }
 
-    const combinedTitleTextStyle = StyleUtils.combineStyles<TextStyle>(
-        [
-            styles.flexShrink1,
-            styles.popoverMenuText,
-            iconLeftPadding,
-            shouldShowBasicTitle ? {} : styles.textStrong,
-            numberOfLinesTitle !== 1 ? styles.preWrap : styles.pre,
-            interactive && disabled ? {...styles.userSelectNone} : {},
-            styles.ltr,
-            isDeleted ? styles.offlineFeedbackDeleted : {},
-            shouldBreakWord ? styles.breakWord : {},
-            styles.mw100,
-        ],
-        (titleStyle ?? {}) as TextStyle,
-    );
+    const titleTextStyles: Array<StyleProp<TextStyle>> = [
+        styles.flexShrink1,
+        styles.popoverMenuText,
+        iconLeftPadding,
+        shouldShowBasicTitle ? {} : styles.textStrong,
+        numberOfLinesTitle !== 1 ? styles.preWrap : styles.pre,
+        interactive && disabled ? {...styles.userSelectNone} : {},
+        styles.ltr,
+        isDeleted ? styles.offlineFeedbackDeleted : {},
+        shouldBreakWord ? styles.breakWord : {},
+        styles.mw100,
+    ];
+    const combinedTitleTextStyle = titleTextStyles.concat(titleStyle ?? {});
 
-    const descriptionTextStyles = StyleUtils.combineStyles<TextStyle>([
+    const descriptionTextStyles: StyleProp<TextStyle> = [
         styles.textLabelSupporting,
         styles.flex1,
         title ? {} : StyleUtils.getFontSizeStyle(fontScale.text),
         title ? styles.textLineHeightNormal : StyleUtils.getLineHeightStyle(lineHeightScale.text),
         !descriptionAddon && hasIcon ? styles.ml3 : {},
         descriptionAddon ? styles.ml2 : {},
-        (descriptionTextStyle as TextStyle) || styles.breakWord,
+        descriptionTextStyle || styles.breakWord,
         isDeleted ? styles.offlineFeedbackDeleted : {},
-    ]);
+    ];
 
     const descriptionContainerStyle = StyleUtils.combineStyles<ViewStyle>([
         styles.flexRow,
@@ -652,6 +622,10 @@ function MenuItem({
                     <Text
                         style={descriptionTextStyles}
                         numberOfLines={numberOfLinesDescription}
+                        dataSet={{[CONST.SELECTION_SCRAPER_HIDDEN_ELEMENT]: isTitleSelectable}}
+                        // A description on top labels the field, so it stays readable in session recordings even inside a masked container.
+                        // A description below the title can hold user data, like an email, so it keeps the class of its container
+                        fsClass={shouldShowDescriptionOnTop ? CONST.FULLSTORY.CLASS.UNMASK : undefined}
                     >
                         {description}
                     </Text>
@@ -660,65 +634,17 @@ function MenuItem({
         );
     };
 
-    const html = useMemo(() => {
-        if (!title || !shouldParseTitle) {
-            return '';
-        }
-        return Parser.replace(title, {shouldEscapeText, disabledRules: excludedMarkdownRules});
-    }, [title, shouldParseTitle, shouldEscapeText, excludedMarkdownRules]);
-
-    const helperHtml = useMemo(() => {
-        if (!helperText || !shouldParseHelperText) {
-            return '';
-        }
-        return Parser.replace(helperText, {shouldEscapeText});
-    }, [helperText, shouldParseHelperText, shouldEscapeText]);
-
     const shouldRenderTitleAsHTML = shouldRenderAsHTML && !!title && Parser.isHTML(title);
+    const shouldEnableTextSelection = isTitleSelectable && getPlatform() === CONST.PLATFORM.WEB;
 
-    const processedTitle = useMemo(() => {
-        let titleToWrap = '';
-        if (shouldRenderAsHTML) {
-            titleToWrap = title ?? '';
-        }
-
-        if (shouldParseTitle) {
-            titleToWrap = html;
-        }
-
-        if (shouldTruncateTitle) {
-            titleToWrap = Parser.truncateHTML(`<comment>${titleToWrap}</comment>`, characterLimit, {ellipsis: '...'});
-            return titleToWrap;
-        }
-
-        return titleToWrap ? `<comment>${titleToWrap}</comment>` : '';
-    }, [title, shouldRenderAsHTML, shouldParseTitle, characterLimit, shouldTruncateTitle, html]);
-
-    const processedHelperText = useMemo(() => {
-        let textToWrap = '';
-
-        if (shouldParseHelperText) {
-            textToWrap = helperHtml;
-        }
-
-        return textToWrap ? `<comment><muted-text-label>${textToWrap}</muted-text-label></comment>` : '';
-    }, [shouldParseHelperText, helperHtml]);
+    const processedTitle = shouldRenderAsHTML && title ? `<comment>${title}</comment>` : '';
 
     const hasPressableRightComponent = (iconRight ?? icons.ArrowRight) || (shouldShowRightComponent && rightComponent);
 
-    const renderTitleContent = () => {
-        if (title && titleWithTooltips && Array.isArray(titleWithTooltips) && titleWithTooltips.length > 0) {
-            return (
-                <DisplayNames
-                    fullTitle={title}
-                    shouldParseFullTitle={!shouldRenderAsHTML}
-                    displayNamesWithTooltips={titleWithTooltips}
-                    tooltipEnabled
-                    numberOfLines={1}
-                />
-            );
-        }
+    const hasTrailingElementAfterBrickRoad =
+        (!title && !!rightLabel && !errorText) || shouldShowRightIcon || (shouldShowRightComponent && !!rightComponent) || (copyable && !!copyValue && !interactive);
 
+    const renderTitleContent = () => {
         const titleContainsTextAndCustomEmoji = containsCustomEmoji(title ?? '') && !containsOnlyCustomEmoji(title ?? '');
 
         if (title && titleContainsTextAndCustomEmoji) {
@@ -739,24 +665,27 @@ function MenuItem({
             return;
         }
 
+        if (shouldSuppressCopyableTextRowPress(isTitleSelectable)) {
+            return;
+        }
+
         if (event?.type === 'click') {
-            (event.currentTarget as HTMLElement).blur();
+            const target = event.currentTarget;
+            // On web the target is a DOM element that can lose focus; native targets have no blur method
+            if (target && typeof target === 'object' && 'blur' in target && typeof target.blur === 'function') {
+                target.blur();
+            }
         }
 
         if (onPress && event) {
-            if (!singleExecution || !waitForNavigate) {
-                onPress(event);
-                return;
-            }
-            singleExecution(
-                waitForNavigate(() => {
-                    onPress(event);
-                }),
-            )();
+            onPress(event);
         }
     };
 
     const secondaryInteraction = (event: GestureResponderEvent | MouseEvent) => {
+        if (isTitleSelectable && (shouldSuppressCopyableTextRowLongPress() || isPressStartOnCopyableText(event))) {
+            return;
+        }
         if (!copyValue) {
             return;
         }
@@ -768,18 +697,18 @@ function MenuItem({
         });
         onSecondaryInteraction?.(event);
     };
+    const secondaryInteractionHandler = copyable && !deviceHasHoverSupport ? secondaryInteraction : onSecondaryInteraction;
 
-    const isIDPassed = !!iconReportID || !!iconAccountID || iconAccountID === CONST.DEFAULT_NUMBER_ID;
+    // A copyable row without a label of its own still opens the copy menu on a long press, so it reports that under the
+    // copy label.
+    const pressableSentryLabel = sentryLabel ?? (copyable ? CONST.SENTRY_LABEL.MENU_ITEM.COPY_LONG_PRESS : undefined);
 
     // A known account renders straight from the personal-details context. Only the report-derived avatars need `ReportAvatar`.
     const rightIconAccountIDNumber = Number(rightIconAccountID);
     const hasRightIconAccount = !!rightIconAccountID && rightIconAccountIDNumber > 0;
 
     return (
-        <View
-            style={rootWrapperStyle}
-            onBlur={onBlur}
-        >
+        <View onBlur={onBlur}>
             {!!label && !isLabelHoverable && (
                 <View style={[styles.ph5, labelStyle]}>
                     <Text style={StyleUtils.combineStyles([styles.sidebarLinkText, styles.optionAlternateText, styles.textLabelSupporting, styles.pre])}>{label}</Text>
@@ -796,6 +725,8 @@ function MenuItem({
                 shouldTeleportPortalToModalLayer={shouldTeleportPortalToModalLayer}
                 onTooltipPress={onEducationTooltipPress}
                 shouldHideOnScroll={shouldHideOnScroll}
+                shouldCheckVisibilityOnFirstDisplay={shouldCheckTooltipVisibilityOnFirstDisplay}
+                shouldHideOnNavigate={shouldHideTooltipOnNavigate}
             >
                 <View>
                     <Hoverable
@@ -804,17 +735,30 @@ function MenuItem({
                     >
                         {(isHovered) => (
                             <PressableWithSecondaryInteraction
-                                onPress={shouldCheckActionAllowedOnPress ? callFunctionIfActionIsAllowed(onPressAction, isAnonymousAction) : onPressAction}
-                                onPressIn={() => shouldBlockSelection && shouldUseNarrowLayout && canUseTouchScreen() && ControlSelection.block()}
+                                onPress={shouldCheckActionAllowedOnPress && !isAnonymousAction ? callIfAuthenticated(onPressAction, session) : onPressAction}
+                                onMouseDown={(event) => {
+                                    markMouseDownOnCopyableText(event?.target, isTitleSelectable);
+                                }}
+                                onTouchStart={(event) => {
+                                    markTouchStartOnCopyableText(event, shouldEnableTextSelection && isPressStartOnCopyableText(event));
+                                }}
+                                shouldAllowTextSelection={isTitleSelectable}
+                                preventDefaultContextMenu={(event) => deviceHasHoverSupport || !isTitleSelectable || !isPressStartOnCopyableText(event)}
+                                onPressIn={() =>
+                                    handleCopyableTextRowPressIn({
+                                        shouldEnableTextSelection,
+                                        shouldBlockSelection: shouldBlockSelection && shouldUseNarrowLayout && canUseTouchScreen(),
+                                    })
+                                }
                                 onPressOut={ControlSelection.unblock}
-                                onSecondaryInteraction={copyable && !deviceHasHoverSupport ? secondaryInteraction : onSecondaryInteraction}
+                                // Keep the native selection menu available through press-out; reset on the next pointer start.
+                                onSecondaryInteraction={shouldEnableTextSelection && didTouchStartOnCopyableText ? undefined : secondaryInteractionHandler}
                                 wrapperStyle={outerWrapperStyle}
                                 activeOpacity={!interactive ? 1 : variables.pressDimValue}
                                 opacityAnimationDuration={variables.instantAnimationDuration}
                                 testID={pressableTestID}
                                 style={({pressed}) =>
                                     [
-                                        containerStyle,
                                         combinedStyle,
                                         !interactive && styles.cursorDefault,
                                         isCompact && styles.alignItemsCenter,
@@ -827,27 +771,35 @@ function MenuItem({
                                             ),
                                         ...(Array.isArray(wrapperStyle) ? wrapperStyle : [wrapperStyle]),
                                         shouldGreyOutWhenDisabled && disabled && styles.buttonOpacityDisabled,
-                                        isHovered && interactive && !focused && !pressed && !shouldRemoveBackground && !shouldRemoveHoverBackground && styles.hoveredComponentBG,
+                                        isHovered &&
+                                            interactive &&
+                                            !focused &&
+                                            !pressed &&
+                                            !shouldRemoveBackground &&
+                                            !shouldRemoveHoverBackground &&
+                                            (hoveredStyle ?? styles.hoveredComponentBG),
                                     ] as StyleProp<ViewStyle>
                                 }
                                 disabledStyle={shouldUseDefaultCursorWhenDisabled && [styles.cursorDefault]}
-                                disabled={disabled || isExecuting}
+                                disabled={disabled}
                                 ref={mergeRefs(ref, popoverAnchor, pressableRef)}
                                 role={interactive ? role : undefined}
                                 accessibilityLabel={accessibilityLabelWithContextMenuHint}
                                 accessibilityHint={accessibilityHint}
+                                // The label repeats the title, so a masked title also masks the row that carries the label
+                                forwardedFSClass={forwardedFSClass === CONST.FULLSTORY.CLASS.MASK ? forwardedFSClass : undefined}
                                 accessible={shouldBeAccessible}
-                                accessibilityState={role === CONST.ROLE.TAB ? {selected: focused} : undefined}
+                                accessibilityState={accessibilityState ?? (role === CONST.ROLE.TAB ? {selected: focused} : undefined)}
                                 tabIndex={interactive ? tabIndex : -1}
                                 onFocus={onFocus}
-                                sentryLabel={sentryLabel}
+                                sentryLabel={castToSentryLabel(pressableSentryLabel)}
                             >
                                 {({pressed}) => (
                                     <View style={[styles.flex1]}>
                                         <View style={[styles.flexRow]}>
                                             <View style={[styles.flexColumn, styles.flex1]}>
                                                 {!!label && isLabelHoverable && (
-                                                    <View style={[isIDPassed ? styles.mb2 : null, labelStyle]}>
+                                                    <View style={[labelStyle]}>
                                                         <Text style={StyleUtils.combineStyles([styles.sidebarLinkText, styles.optionAlternateText, styles.textLabelSupporting, styles.pre])}>
                                                             {label}
                                                         </Text>
@@ -863,31 +815,6 @@ function MenuItem({
                                                     ]}
                                                 >
                                                     {!!leftComponent && <View style={[styles.mr3]}>{leftComponent}</View>}
-                                                    {isIDPassed &&
-                                                        (iconAccountID ? (
-                                                            <AccountAvatar
-                                                                accountID={iconAccountID}
-                                                                size={avatarSize}
-                                                                containerStyle={[styles.actionAvatar, styles.mr3]}
-                                                            />
-                                                        ) : (
-                                                            <ReportAvatar
-                                                                backdropColor={getSubscriptAvatarBackgroundColor(isHovered, pressed, theme.hoverComponentBG, theme.buttonHoveredBG)}
-                                                                singleAvatarContainerStyle={[styles.actionAvatar, styles.mr3]}
-                                                                size={avatarSize}
-                                                                reportID={iconReportID}
-                                                            />
-                                                        ))}
-                                                    {!icon && iconType !== CONST.ICON_TYPE_WORKSPACE && shouldPutLeftPaddingWhenNoIcon && (
-                                                        <View
-                                                            style={[
-                                                                styles.popoverMenuIcon,
-                                                                iconStyles,
-                                                                shouldIconUseAutoWidthStyle ? styles.wAuto : StyleUtils.getAvatarWidthStyle(avatarSize),
-                                                                compactIconStyle,
-                                                            ]}
-                                                        />
-                                                    )}
                                                     {hasIcon && (
                                                         <View
                                                             style={[
@@ -941,7 +868,7 @@ function MenuItem({
                                                             )}
                                                             {iconType === CONST.ICON_TYPE_AVATAR && (
                                                                 <UserAvatar
-                                                                    imageStyles={styles.alignSelfCenter}
+                                                                    imageStyles={[styles.alignSelfCenter, avatarImageStyles]}
                                                                     source={icon}
                                                                     accountID={getAccountIDFromAvatarID(avatarID)}
                                                                     fallbackIcon={fallbackIcon ?? icons.FallbackAvatar}
@@ -975,36 +902,45 @@ function MenuItem({
                                                         </View>
                                                     )}
                                                     <View
-                                                        style={[
-                                                            styles.justifyContentCenter,
-                                                            styles.flex1,
-                                                            StyleUtils.getMenuItemTextContainerStyle(isSmallAvatarSubscriptMenu || isCompact),
-                                                            titleContainerStyle,
-                                                        ]}
+                                                        style={[styles.justifyContentCenter, styles.flex1, StyleUtils.getMenuItemTextContainerStyle(isSmallAvatarSubscriptMenu || isCompact)]}
                                                     >
                                                         {shouldShowDescriptionOnTop && renderDescriptionView()}
                                                         {(!!title || !!shouldShowTitleIcon) && (
                                                             <View
-                                                                style={[styles.flexRow, styles.alignItemsCenter, styles.mw100, titleWrapperStyle]}
+                                                                style={[styles.flexRow, styles.alignItemsCenter, styles.mw100]}
                                                                 fsClass={forwardedFSClass}
                                                             >
-                                                                {!!title && (shouldRenderAsHTML || (shouldParseTitle && !!html.length)) && (
-                                                                    <View style={[styles.renderHTMLTitle, styles.textAlignLeft, shouldApplyIconPaddingToHTMLTitle && iconLeftPadding]}>
+                                                                {!!title && shouldRenderAsHTML && (
+                                                                    <View
+                                                                        style={[
+                                                                            styles.renderHTMLTitle,
+                                                                            styles.textAlignLeft,
+                                                                            isTitleSelectable && styles.userSelectText,
+                                                                            shouldApplyIconPaddingToHTMLTitle && iconLeftPadding,
+                                                                        ]}
+                                                                        dataSet={isTitleSelectable ? COPYABLE_TEXT_DATA_SET : undefined}
+                                                                    >
                                                                         {/* Use Text instead of RenderHTML when the title is plain text.
                                                                             Titles with shouldRenderAsHTML use baseFontStyle, which differs from combinedTitleTextStyle below.
                                                                         */}
-                                                                        {shouldRenderTitleAsHTML || shouldParseTitle ? (
-                                                                            <RenderHTML html={processedTitle} />
+                                                                        {shouldRenderTitleAsHTML ? (
+                                                                            <RenderHTML
+                                                                                html={processedTitle}
+                                                                                isSelectable={shouldEnableTextSelection ? true : undefined}
+                                                                            />
                                                                         ) : (
                                                                             <Text style={styles.webViewStyles.baseFontStyle}>{convertToLTR(Parser.htmlToText(processedTitle))}</Text>
                                                                         )}
                                                                     </View>
                                                                 )}
-                                                                {!shouldRenderAsHTML && !shouldParseTitle && !!title && (
+                                                                {!shouldRenderAsHTML && !!title && (
                                                                     <Text
-                                                                        style={combinedTitleTextStyle}
+                                                                        style={[combinedTitleTextStyle, isHovered && hoveredTitleStyle]}
                                                                         numberOfLines={numberOfLinesTitle || undefined}
-                                                                        dataSet={{[CONST.SELECTION_SCRAPER_HIDDEN_ELEMENT]: interactive && disabled}}
+                                                                        dataSet={{
+                                                                            [CONST.SELECTION_SCRAPER_HIDDEN_ELEMENT]: interactive && disabled,
+                                                                            ...(isTitleSelectable ? COPYABLE_TEXT_DATA_SET : {}),
+                                                                        }}
                                                                         accessibilityRole={titleAccessibilityRole}
                                                                     >
                                                                         {renderTitleContent()}
@@ -1018,53 +954,16 @@ function MenuItem({
                                                                         />
                                                                     </View>
                                                                 )}
+                                                                {titleAddon}
                                                             </View>
                                                         )}
                                                         {!shouldShowDescriptionOnTop && renderDescriptionView()}
-                                                        {!!furtherDetails && (
-                                                            <View style={[styles.flexRow, styles.mt1, styles.alignItemsCenter]}>
-                                                                {!!furtherDetailsIcon && (
-                                                                    <InlineIcon
-                                                                        src={furtherDetailsIcon}
-                                                                        size={CONST.ICON_SIZE.MEDIUM}
-                                                                    />
-                                                                )}
-                                                                <Text
-                                                                    style={[
-                                                                        furtherDetailsIcon ? [styles.furtherDetailsText, styles.ph2, styles.pt1] : styles.textLabelSupporting,
-                                                                        furtherDetailsStyle,
-                                                                    ]}
-                                                                    numberOfLines={furtherDetailsNumberOfLines}
-                                                                >
-                                                                    {furtherDetails}
-                                                                </Text>
-                                                            </View>
-                                                        )}
-                                                        {!!badgeText && shouldShowBadgeBelow && (
-                                                            <Badge
-                                                                text={badgeText}
-                                                                icon={badgeIcon}
-                                                                badgeStyles={[
-                                                                    badgeStyle,
-                                                                    styles.alignSelfStart,
-                                                                    styles.ml3,
-                                                                    styles.mt2,
-                                                                    focused && !isBadgeSuccess && styles.badgeDefaultActive,
-                                                                ]}
-                                                                success={isBadgeSuccess}
-                                                                isStrong={isBadgeStrong}
-                                                                isCondensed={isBadgeCondensed}
-                                                                onPress={onBadgePress}
-                                                                pressable={!!onBadgePress}
-                                                            />
-                                                        )}
-                                                        {furtherDetailsComponent}
                                                         {titleComponent}
                                                     </View>
                                                 </View>
                                             </View>
                                             <View style={[styles.flexRow, StyleUtils.getMenuItemTextContainerStyle(isCompact), !hasPressableRightComponent && styles.pointerEventsNone]}>
-                                                {!!badgeText && !shouldShowBadgeInSeparateRow && !shouldShowBadgeBelow && (
+                                                {!!badgeText && (
                                                     <Badge
                                                         text={badgeText}
                                                         icon={badgeIcon}
@@ -1077,8 +976,6 @@ function MenuItem({
                                                         isStrong={isBadgeStrong}
                                                         isCondensed={isBadgeCondensed}
                                                         error={isBadgeError}
-                                                        onPress={onBadgePress}
-                                                        pressable={!!onBadgePress}
                                                     />
                                                 )}
                                                 {/* Since subtitle can be of type number, we should allow 0 to be shown */}
@@ -1106,7 +1003,7 @@ function MenuItem({
                                                     </View>
                                                 )}
                                                 {!!brickRoadIndicator && (
-                                                    <View style={[styles.alignItemsCenter, styles.justifyContentCenter, styles.ml1, badgeText ? undefined : styles.mr2]}>
+                                                    <View style={[styles.alignItemsCenter, styles.justifyContentCenter, styles.ml1, hasTrailingElementAfterBrickRoad && styles.mr2]}>
                                                         <Icon
                                                             src={icons.DotIndicator}
                                                             fill={brickRoadIndicator === CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR ? theme.danger : theme.success}
@@ -1135,7 +1032,6 @@ function MenuItem({
                                                             hasSubMenuItems && styles.pl6,
                                                             !isHovered && shouldDimIconRight && styles.opacitySemiTransparent,
                                                             styles.alignItemsEnd,
-                                                            rightIconWrapperStyle,
                                                         ]}
                                                     >
                                                         <Icon
@@ -1184,25 +1080,14 @@ function MenuItem({
                                                 )}
                                             </View>
                                         </View>
-                                        {!!badgeText && shouldShowBadgeInSeparateRow && (
-                                            <Badge
-                                                text={badgeText}
-                                                icon={badgeIcon}
-                                                badgeStyles={[badgeStyle, styles.alignSelfStart, styles.ml13, styles.mt2, focused && !isBadgeSuccess && styles.badgeDefaultActive]}
-                                                success={isBadgeSuccess}
-                                                isStrong={isBadgeStrong}
-                                                isCondensed={isBadgeCondensed}
-                                                onPress={onBadgePress}
-                                                pressable={!!onBadgePress}
-                                            />
-                                        )}
                                         {!!errorText && (
                                             <FormHelpMessage
                                                 isError
                                                 shouldShowRedDotIndicator={!!shouldShowRedDotIndicator}
                                                 message={errorText}
                                                 style={[styles.menuItemError, errorTextStyle]}
-                                                shouldRenderMessageAsHTML={shouldRenderErrorAsHTML}
+                                                dataSet={isTitleSelectable ? {[CONST.SELECTION_SCRAPER_HIDDEN_ELEMENT]: true} : undefined}
+                                                shouldRenderMessageAsHTML={false}
                                             />
                                         )}
                                         {!!hintText && (
@@ -1211,6 +1096,8 @@ function MenuItem({
                                                 shouldShowRedDotIndicator={false}
                                                 message={hintText}
                                                 style={styles.menuItemError}
+                                                messageStyle={hintTextStyle}
+                                                dataSet={isTitleSelectable ? {[CONST.SELECTION_SCRAPER_HIDDEN_ELEMENT]: true} : undefined}
                                                 shouldRenderMessageAsHTML={shouldRenderHintAsHTML}
                                             />
                                         )}
@@ -1219,14 +1106,7 @@ function MenuItem({
                             </PressableWithSecondaryInteraction>
                         )}
                     </Hoverable>
-                    {!!helperText &&
-                        (shouldParseHelperText ? (
-                            <View style={[styles.flexRow, styles.renderHTML, styles.ph5, styles.pb5]}>
-                                <RenderHTML html={processedHelperText} />
-                            </View>
-                        ) : (
-                            <Text style={[styles.mutedNormalTextLabel, styles.ph5, styles.pb5, helperTextStyle]}>{helperText}</Text>
-                        ))}
+                    {!!helperText && <Text style={[styles.mutedNormalTextLabel, styles.ph5, styles.pb5]}>{helperText}</Text>}
                 </View>
             </EducationalTooltip>
         </View>
@@ -1234,4 +1114,5 @@ function MenuItem({
 }
 
 export type {MenuItemBaseProps, MenuItemProps};
+// eslint-disable-next-line @typescript-eslint/no-deprecated -- Exporting the deprecated component itself is not a usage.
 export default MenuItem;

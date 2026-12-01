@@ -22,6 +22,7 @@ import CONST from '@src/CONST';
 import ROUTES from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 
+import type {ComponentRef} from 'react';
 import type {GestureResponderEvent} from 'react-native';
 
 import React, {useRef} from 'react';
@@ -34,13 +35,14 @@ function BusinessCentralPrerequisitesPage({route}: BusinessCentralPrerequisitesP
     const styles = useThemeStyles();
     const icons = useMemoizedLazyExpensifyIcons(['NewWindow', 'Task']);
     const illustrations = useMemoizedLazyIllustrations(['Computer']);
-    const popoverAnchor = useRef<View>(null);
+    const popoverAnchor = useRef<ComponentRef<typeof View>>(null);
     const policyID: string = route.params.policyID;
 
     const menuItems = [
         {
             title: translate('workspace.businessCentral.followSteps'),
             key: 'workspace.businessCentral.followSteps',
+            sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.BUSINESS_CENTRAL.PREREQUISITES_FOLLOW_STEPS,
             icon: icons.Task,
             iconRight: icons.NewWindow,
             shouldShowRightIcon: true,
@@ -87,6 +89,7 @@ function BusinessCentralPrerequisitesPage({route}: BusinessCentralPrerequisitesP
                 addBottomSafeAreaPadding
             >
                 <Button
+                    sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.BUSINESS_CENTRAL.PREREQUISITES_NEXT}
                     variant={CONST.BUTTON_VARIANT.SUCCESS}
                     onPress={() => Navigation.navigate(ROUTES.POLICY_ACCOUNTING_BUSINESS_CENTRAL_SETUP.getRoute(policyID))}
                     size={CONST.BUTTON_SIZE.LARGE}

@@ -2,35 +2,26 @@ import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
 
 import CONST from '@src/CONST';
 import type {PersonalDetails, Policy, PolicyReportField, Report, Transaction} from '@src/types/onyx';
+import type {AutoReportingOffset} from '@src/types/onyx/Policy';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {OnyxEntry} from 'react-native-onyx';
-import type {ValueOf} from 'type-fest';
 
-import {endOfDay, endOfMonth, endOfWeek, getDay, lastDayOfMonth, set, startOfMonth, startOfWeek, subDays} from 'date-fns';
+import {addDays, addMonths, endOfDay, endOfMonth, getDay, lastDayOfMonth, parseISO, set, startOfDay, startOfMonth, subDays, subMonths} from 'date-fns';
+
+import type {FormulaPart} from './FormulaParser';
 
 import {convertToDisplayStringEnLocale, convertToDisplayStringWithoutCurrencyEnLocale, isValidCurrencyCode} from './CurrencyUtils';
 import {getCurrentUserEmail} from './CurrentUserStore';
 import formatDate from './FormulaDatetime';
+import {extract, FORMULA_PART_TYPES, parse, parsePart} from './FormulaParser';
 import getBase62ReportID from './getBase62ReportID';
 import Log from './Log';
+import {isDelayedSubmissionEnabled} from './PolicyUtils/workflows';
 import {getAllReportActions} from './ReportActionsUtils';
 import {getHumanReadableStatus, getMoneyRequestSpendBreakdown, getReportTransactions} from './ReportUtils';
+import {getAutoReportingOffsetsForFrequency, sortSemiMonthlyOffsets} from './SubmissionScheduleUtils';
 import {getCreated, isPartialTransaction, isTransactionPendingDelete} from './TransactionUtils';
-
-type FormulaPart = {
-    /** The original definition from the formula */
-    definition: string;
-
-    /** The type of formula part (report, field, user, etc.) */
-    type: ValueOf<typeof FORMULA_PART_TYPES>;
-
-    /** The field path for accessing data (e.g., ['type'], ['startdate'], ['total']) */
-    fieldPath: string[];
-
-    /** Functions to apply to the computed value (e.g., ['frontPart']) */
-    functions: string[];
-};
 
 // Minimal shape callers build for optimistic-title formula computation.
 type MinimalTransaction = Pick<Transaction, 'transactionID' | 'reportID' | 'created' | 'amount' | 'currency' | 'merchant'>;
@@ -49,167 +40,6 @@ type FormulaContext = {
 };
 
 type FieldList = Record<string, {name: string; defaultValue: string}>;
-
-const FORMULA_PART_TYPES = {
-    REPORT: 'report',
-    FIELD: 'field',
-    USER: 'user',
-    FREETEXT: 'freetext',
-} as const;
-
-/**
- * Extract formula parts from a formula string, handling nested braces and escapes
- * Based on OldDot Formula.extract method
- */
-function extract(formula?: string, opener = '{', closer = '}'): string[] {
-    if (!formula || typeof formula !== 'string') {
-        return [];
-    }
-
-    const letters = formula.split('');
-    const sections: string[] = [];
-    let nesting = 0;
-    let start = 0;
-
-    for (let i = 0; i < letters.length; i++) {
-        // Found an escape character, skip the next character
-        if (letters.at(i) === '\\') {
-            i++;
-            continue;
-        }
-
-        // Found an opener, save the spot
-        if (letters.at(i) === opener) {
-            if (nesting === 0) {
-                start = i;
-            }
-            nesting++;
-        }
-
-        // Found a closer, decrement the nesting and possibly extract it
-        if (letters.at(i) === closer && nesting > 0) {
-            nesting--;
-            if (nesting === 0) {
-                sections.push(formula.substring(start, i + 1));
-            }
-        }
-    }
-
-    return sections;
-}
-
-/**
- * Parse a formula string into an array of formula parts
- * Based on OldDot Formula.parse method
- */
-function parse(formula?: string): FormulaPart[] {
-    if (!formula || typeof formula !== 'string') {
-        return [];
-    }
-
-    const parts: FormulaPart[] = [];
-    const formulaParts = extract(formula);
-
-    // If no formula parts found, treat the entire string as free text
-    if (formulaParts.length === 0) {
-        if (formula.trim()) {
-            parts.push({
-                definition: formula,
-                type: FORMULA_PART_TYPES.FREETEXT,
-                fieldPath: [],
-                functions: [],
-            });
-        }
-        return parts;
-    }
-
-    // Process the formula by splitting on formula parts to preserve free text
-    let lastIndex = 0;
-
-    for (const part of formulaParts) {
-        const partIndex = formula.indexOf(part, lastIndex);
-
-        // Add any free text before this formula part
-        if (partIndex > lastIndex) {
-            const freeText = formula.substring(lastIndex, partIndex);
-            if (freeText) {
-                parts.push({
-                    definition: freeText,
-                    type: FORMULA_PART_TYPES.FREETEXT,
-                    fieldPath: [],
-                    functions: [],
-                });
-            }
-        }
-
-        // Add the formula part
-        parts.push(parsePart(part));
-        lastIndex = partIndex + part.length;
-    }
-
-    // Add any remaining free text after the last formula part
-    if (lastIndex < formula.length) {
-        const freeText = formula.substring(lastIndex);
-        if (freeText) {
-            parts.push({
-                definition: freeText,
-                type: FORMULA_PART_TYPES.FREETEXT,
-                fieldPath: [],
-                functions: [],
-            });
-        }
-    }
-
-    return parts;
-}
-
-/**
- * Parse a single formula part definition into a FormulaPart object
- * Based on OldDot Formula.parsePart method
- */
-function parsePart(definition: string): FormulaPart {
-    const part: FormulaPart = {
-        definition,
-        type: FORMULA_PART_TYPES.FREETEXT,
-        fieldPath: [],
-        functions: [],
-    };
-
-    // If it doesn't start and end with braces, it's free text
-    if (!definition.startsWith('{') || !definition.endsWith('}')) {
-        return part;
-    }
-
-    // Remove the braces and trim
-    const cleanDefinition = definition.slice(1, -1).trim();
-    if (!cleanDefinition) {
-        return part;
-    }
-
-    // Split on | to separate functions
-    const segments = cleanDefinition.split('|');
-    const fieldSegment = segments.at(0);
-    const functions = segments.slice(1);
-
-    // Split the field segment on : to get the field path
-    const fieldPath = fieldSegment?.split(':');
-    const type = fieldPath?.at(0)?.toLowerCase();
-
-    // Determine the formula part type
-    if (type === 'report') {
-        part.type = FORMULA_PART_TYPES.REPORT;
-    } else if (type === 'field') {
-        part.type = FORMULA_PART_TYPES.FIELD;
-    } else if (type === 'user') {
-        part.type = FORMULA_PART_TYPES.USER;
-    }
-
-    // Set field path (excluding the type)
-    part.fieldPath = fieldPath?.slice(1) ?? [];
-    part.functions = functions;
-
-    return part;
-}
 
 /**
  * Check if the report field formula value is containing circular references, e.g example:  A -> A,  A->B->A,  A->B->C->A, etc
@@ -353,9 +183,9 @@ function computeAutoReportingInfo(part: FormulaPart, context: FormulaContext, su
 
     switch (subField.toLowerCase()) {
         case 'start':
-            return formatDate(startDate?.toISOString(), format);
+            return formatDate(startDate, format);
         case 'end':
-            return formatDate(endDate?.toISOString(), format);
+            return formatDate(endDate, format);
         default:
             return part.definition;
     }
@@ -735,9 +565,6 @@ function getOldestTransactionDate(reportID: string, context?: FormulaContext): s
     }
 
     const transactions = getAllReportTransactionsWithContext(reportID, context);
-    if (!transactions || transactions.length === 0) {
-        return new Date().toISOString();
-    }
 
     let oldestDate: string | undefined;
 
@@ -760,6 +587,39 @@ function getOldestTransactionDate(reportID: string, context?: FormulaContext): s
     }
 
     return oldestDate;
+}
+
+/**
+ * Calculate twice a month reporting period, where each period ends on one of the two submission days
+ */
+function getSemiMonthlyReportingPeriod(currentDate: Date, firstOffset: AutoReportingOffset | undefined, secondOffset: AutoReportingOffset | undefined): {startDate: Date; endDate: Date} {
+    const {offset, secondOffset: sortedSecondOffset} = sortSemiMonthlyOffsets(
+        getAutoReportingOffsetsForFrequency(CONST.POLICY.AUTO_REPORTING_FREQUENCIES.SEMI_MONTHLY, {offset: firstOffset, secondOffset}),
+    );
+
+    // A day past the end of a short month resolves to its last day
+    const getSubmissionDate = (monthDate: Date, day: AutoReportingOffset | undefined) => {
+        const monthDays = lastDayOfMonth(monthDate).getDate();
+        return set(monthDate, {date: typeof day === 'number' ? Math.min(day, monthDays) : monthDays});
+    };
+
+    const firstSubmissionDate = getSubmissionDate(currentDate, offset);
+    const secondSubmissionDate = getSubmissionDate(currentDate, sortedSecondOffset);
+
+    let previousSubmissionDate = secondSubmissionDate;
+    let nextSubmissionDate = getSubmissionDate(addMonths(currentDate, 1), offset);
+    if (currentDate.getDate() <= firstSubmissionDate.getDate()) {
+        previousSubmissionDate = getSubmissionDate(subMonths(currentDate, 1), sortedSecondOffset);
+        nextSubmissionDate = firstSubmissionDate;
+    } else if (currentDate.getDate() <= secondSubmissionDate.getDate()) {
+        previousSubmissionDate = firstSubmissionDate;
+        nextSubmissionDate = secondSubmissionDate;
+    }
+
+    return {
+        startDate: startOfDay(addDays(previousSubmissionDate, 1)),
+        endDate: endOfDay(nextSubmissionDate),
+    };
 }
 
 /**
@@ -826,11 +686,30 @@ function getMonthlyLastBusinessDayPeriod(currentDate: Date): {startDate: Date; e
  * Calculate the start and end dates for auto-reporting based on the frequency and current date
  */
 function getAutoReportingDates(policy: OnyxEntry<Policy>, report: Report, currentDate = new Date(), context?: FormulaContext): {startDate: Date | undefined; endDate: Date | undefined} {
-    const frequency = policy?.autoReportingFrequency;
-    const offset = policy?.autoReportingOffset;
+    if (!policy) {
+        return {startDate: undefined, endDate: undefined};
+    }
+
+    const frequency = policy.autoReportingFrequency;
+    const offset = policy.autoReportingOffset;
+
+    // Trip reports use the actual first and last expense dates. So do workspaces with no reporting period, matching the
+    // backend, so the title never shows a date unrelated to the report. That is auto-reporting off, instant, or
+    // "immediate", which is daily or manual submission.
+    const hasAutoReportingPeriod = isDelayedSubmissionEnabled(policy) && frequency !== CONST.POLICY.AUTO_REPORTING_FREQUENCIES.IMMEDIATE;
+    if (!hasAutoReportingPeriod || frequency === CONST.POLICY.AUTO_REPORTING_FREQUENCIES.TRIP) {
+        // Like the backend, a report without expenses uses the date it was created
+        const startDateString = getOldestTransactionDate(report.reportID, context) ?? report.created;
+        const endDateString = getNewestTransactionDate(report.reportID, context) ?? report.created;
+        // Parse these the same way formatDate does, so a date stored without a time keeps its day west of UTC
+        return {
+            startDate: startDateString ? parseISO(startDateString) : currentDate,
+            endDate: endDateString ? parseISO(endDateString) : currentDate,
+        };
+    }
 
     // Return undefined if no frequency is set
-    if (!frequency || !policy) {
+    if (!frequency) {
         return {startDate: undefined, endDate: undefined};
     }
 
@@ -839,23 +718,19 @@ function getAutoReportingDates(policy: OnyxEntry<Policy>, report: Report, curren
 
     switch (frequency) {
         case CONST.POLICY.AUTO_REPORTING_FREQUENCIES.WEEKLY: {
-            // Weekly: use the app's configured week start convention (Monday)
-            const weekStartsOn = CONST.WEEK_STARTS_ON;
-            startDate = startOfWeek(currentDate, {weekStartsOn});
-            endDate = endOfWeek(currentDate, {weekStartsOn});
+            // The period is the 7 days ending on the next submission day, so it starts 6 days before that day.
+            // The offset counts Sunday as 7 while getDay counts it as 0, which the modulo reconciles.
+            const {offset: submissionWeekday} = getAutoReportingOffsetsForFrequency(frequency, {offset});
+            const daysUntilSubmission = (Number(submissionWeekday) - getDay(currentDate) + 7) % 7;
+            endDate = endOfDay(addDays(currentDate, daysUntilSubmission));
+            startDate = startOfDay(subDays(endDate, 6));
             break;
         }
 
         case CONST.POLICY.AUTO_REPORTING_FREQUENCIES.SEMI_MONTHLY: {
-            // Semi-monthly: 1st-15th or 16th-end of month
-            const dayOfMonth = currentDate.getDate();
-            if (dayOfMonth <= 15) {
-                startDate = startOfMonth(currentDate);
-                endDate = set(currentDate, {date: 15, hours: 23, minutes: 59, seconds: 59, milliseconds: 999});
-            } else {
-                startDate = set(currentDate, {date: 16, hours: 0, minutes: 0, seconds: 0, milliseconds: 0});
-                endDate = endOfMonth(currentDate);
-            }
+            const period = getSemiMonthlyReportingPeriod(currentDate, offset, policy.autoReportingOffsetSecondSemiMonthly);
+            startDate = period.startDate;
+            endDate = period.endDate;
             break;
         }
 
@@ -874,14 +749,6 @@ function getAutoReportingDates(policy: OnyxEntry<Policy>, report: Report, curren
                 startDate = startOfMonth(currentDate);
                 endDate = endOfMonth(currentDate);
             }
-            break;
-        }
-
-        case CONST.POLICY.AUTO_REPORTING_FREQUENCIES.TRIP: {
-            const oldestTransactionDateString = getOldestTransactionDate(report.reportID, context);
-            const newestTransactionDateString = getNewestTransactionDate(report.reportID, context);
-            startDate = oldestTransactionDateString ? new Date(oldestTransactionDateString) : currentDate;
-            endDate = newestTransactionDateString ? new Date(newestTransactionDateString) : currentDate;
             break;
         }
 
@@ -904,9 +771,6 @@ function getNewestTransactionDate(reportID: string, context?: FormulaContext): s
     }
 
     const transactions = getAllReportTransactionsWithContext(reportID, context);
-    if (!transactions || transactions.length === 0) {
-        return new Date().toISOString();
-    }
 
     let newestDate: string | undefined;
 
@@ -971,13 +835,10 @@ function computePersonalDetailsField(path: string[], personalDetails: PersonalDe
 
     switch (field.toLowerCase()) {
         case 'firstname':
-            // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
             return personalDetails.firstName || personalDetails.login || '';
         case 'lastname':
-            // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
             return personalDetails.lastName || personalDetails.login || '';
         case 'fullname':
-            // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
             return personalDetails.displayName || personalDetails.login || '';
         case 'email':
             return personalDetails.login ?? '';
@@ -1028,6 +889,6 @@ function resolveReportFieldValue(
     return compute(field.defaultValue, {report, policy, fieldValues, fieldsByName, getCurrencyDecimals});
 }
 
-export {FORMULA_PART_TYPES, compute, computeWithMetadata, parse, hasCircularReferences, resolveReportFieldValue};
+export {compute, computeWithMetadata, parse, hasCircularReferences, resolveReportFieldValue};
 
-export type {FormulaContext, FieldList, FormulaPart, MinimalTransaction};
+export type {FormulaContext, FieldList, MinimalTransaction};

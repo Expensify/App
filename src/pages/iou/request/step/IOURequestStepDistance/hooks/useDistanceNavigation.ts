@@ -8,6 +8,7 @@ import useMoneyRequestPolicyTagsForReport from '@hooks/useMoneyRequestPolicyTags
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
+import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
 
 import {rand64} from '@libs/NumberUtils';
 import {generateReportID, isMoneyRequestReport as isMoneyRequestReportReportUtils} from '@libs/ReportUtils';
@@ -18,9 +19,10 @@ import type {IOUAction, IOUType} from '@src/CONST';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Route} from '@src/ROUTES';
-import type {Beta, IntroSelected, PersonalDetailsList, Policy, RecentWaypoint, Report, Transaction} from '@src/types/onyx';
+import type {IntroSelected, PersonalDetailsList, Policy, RecentWaypoint, Report, Transaction} from '@src/types/onyx';
 import type {ReportAttributesDerivedValue} from '@src/types/onyx/DerivedValues';
 import type {Participant} from '@src/types/onyx/IOU';
+import type {CurrentUserPersonalDetails} from '@src/types/onyx/PersonalDetails';
 import type {WaypointCollection} from '@src/types/onyx/Transaction';
 
 import type {OnyxEntry} from 'react-native-onyx';
@@ -65,6 +67,9 @@ type UseDistanceNavigationParams = {
     /** Current user's account ID — passed through to the navigation util. */
     currentUserAccountID: number;
 
+    /** Current user's personal details — passed through to the navigation util. */
+    currentUserPersonalDetails: CurrentUserPersonalDetails;
+
     /** Current user's localCurrencyCode — passed through to the navigation util for draft-workspace creation. */
     currentUserLocalCurrency: string | undefined;
 
@@ -101,9 +106,6 @@ type UseDistanceNavigationParams = {
     /** Resolved policy from `usePolicyForMovingExpenses` — the workspace a new report should land in. */
     policyForMovingExpenses: OnyxEntry<Policy>;
 
-    /** Enabled betas — passed through to downstream API calls. */
-    betas: OnyxEntry<Beta[]>;
-
     /** Recently-used waypoints — passed through so the next screen can suggest them. */
     recentWaypoints: OnyxEntry<RecentWaypoint[]>;
 
@@ -124,6 +126,7 @@ function useDistanceNavigation({
     waypoints,
     currentUserLogin,
     currentUserAccountID,
+    currentUserPersonalDetails,
     currentUserLocalCurrency,
     backTo,
     backToReport,
@@ -136,7 +139,6 @@ function useDistanceNavigation({
     translate,
     selfDMReport,
     policyForMovingExpenses,
-    betas,
     recentWaypoints,
     introSelected,
 }: UseDistanceNavigationParams): () => void {
@@ -158,6 +160,8 @@ function useDistanceNavigation({
     const [reportDraft] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_DRAFT}${reportIDToCheck}`);
     const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
+    const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
+    const [reusableDistanceRoutes] = useOnyx(ONYXKEYS.REUSABLE_DISTANCE_ROUTES);
 
     const delegateAccountID = useDelegateAccountID();
     const {formatPhoneNumber, dateFnsLocale} = useLocalize();
@@ -196,6 +200,7 @@ function useDistanceNavigation({
             waypoints,
             currentUserLogin,
             currentUserAccountID,
+            currentUserPersonalDetails,
             currentUserLocalCurrency,
             backTo,
             backToReport,
@@ -214,7 +219,6 @@ function useDistanceNavigation({
             isOffline,
             selfDMReport,
             policyForMovingExpenses,
-            betas,
             recentWaypoints,
             draftTransactionIDs,
             isSelfTourViewed: !!isSelfTourViewed,
@@ -232,6 +236,8 @@ function useDistanceNavigation({
             participants,
             participantsPolicyTags,
             rules,
+            personalDetailsByLogins: getPersonalDetailsByLogin(),
+            reusableDistanceRoutes,
         });
     };
 }

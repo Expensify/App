@@ -3,34 +3,45 @@ import type {LocaleContextProps} from '@components/LocaleContextProvider';
 import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
 
 import CONST from '@src/CONST';
-import ONYXKEYS from '@src/ONYXKEYS';
+import type {TranslationPaths} from '@src/languages/types';
+import ROUTES from '@src/ROUTES';
+import type {Route} from '@src/ROUTES';
 import type {BankAccountList} from '@src/types/onyx';
 import type {ApprovalWorkflowOnyx, Approver, Member} from '@src/types/onyx/ApprovalWorkflow';
 import type ApprovalWorkflow from '@src/types/onyx/ApprovalWorkflow';
-import type {
-    ApprovalWorkflowAction,
-    ApprovalWorkflowActions,
-    ApprovalWorkflowFilter,
-    ApprovalWorkflowFilterComparison,
-    ApprovalWorkflowRule,
-    ApprovalWorkflowTriggers,
-} from '@src/types/onyx/ApprovalWorkflowRules';
+import type {ApprovalWorkflowActions, ApprovalWorkflowRule, ApprovalWorkflowTriggers} from '@src/types/onyx/ApprovalWorkflowRules';
+import type {ImportedSpreadsheetApprover} from '@src/types/onyx/ImportedSpreadsheetMemberData';
+import type {PendingAction} from '@src/types/onyx/OnyxCommon';
 import type {PersonalDetailsList} from '@src/types/onyx/PersonalDetails';
 import type PersonalDetails from '@src/types/onyx/PersonalDetails';
 import type Policy from '@src/types/onyx/Policy';
 import type PolicyEmployee from '@src/types/onyx/PolicyEmployee';
 import type {PolicyEmployeeList} from '@src/types/onyx/PolicyEmployee';
 import type Rule from '@src/types/onyx/Rule';
+import type {RuleFilter, RuleFilterComparison, RuleFilterNode} from '@src/types/onyx/RuleFilters';
+import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
-import {Str} from 'expensify-common';
+import type {ApprovalWorkflowRulesDiff} from './RuleUtils';
 
 import {isBankAccountPartiallySetup} from './BankAccountUtils';
-import {getHRAdvancedModeFinalApprover, getHRFinalApprover} from './merge/HRUtils';
+import {getConnectedHRProvider, getHRAdvancedModeFinalApprover, getHRFinalApprover, isAnyHRConnected, isHRAdvancedMode, isAnyHRReadOnlyWorkflowMode} from './merge/HRUtils';
+import {getConnectedATSProvider, isAnyRecruitingReadOnlyWorkflowMode} from './merge/RecruitingUtils';
 import {rand64} from './NumberUtils';
-import {getDefaultApprover, isExpensifyTeam, shouldFilterExpensifyTeam} from './PolicyUtils';
+import {
+    canMemberWrite,
+    evaluateApprovalWorkflowRule,
+    getApprovalWorkflow,
+    getDefaultApprover,
+    isExpensifyTeam,
+    isNonMemberApprover,
+    isSubmitPolicy,
+    shouldFilterExpensifyTeam,
+    shouldHideDynamicExternalWorkflowPeople,
+} from './PolicyUtils';
+import {fromIndexMap, getApprovalWorkflowRulesForPolicy, isApprovalWorkflowRule, isRuleFilterComparison, toIndexMap} from './RuleUtils';
 
 const INITIAL_APPROVAL_WORKFLOW: ApprovalWorkflowOnyx = {
     members: [],
@@ -42,6 +53,35 @@ const INITIAL_APPROVAL_WORKFLOW: ApprovalWorkflowOnyx = {
     originalApprovers: [],
     isInitialFlow: true,
 };
+
+/** The integration a policy's approval workflow comes from, when it comes from one instead of being built here. */
+type ApprovalWorkflowSource = {
+    /** Provider to name as the workflow's source (e.g. `'Workday'`, `'Greenhouse'`). */
+    providerName: string;
+
+    /** The Connections tab that lists that connection, where the routing is actually configured. */
+    settingsRoute: Route;
+};
+
+function getApprovalWorkflowSource(policy: OnyxEntry<Policy>, policyID: string | undefined): ApprovalWorkflowSource | undefined {
+    if (isAnyHRConnected(policy)) {
+        return {
+            providerName: getConnectedHRProvider(policy)?.displayName ?? '',
+            settingsRoute: ROUTES.WORKSPACE_CONNECTIONS.getRoute(policyID, undefined, undefined, undefined, undefined, CONST.TAB.CONNECTIONS.PEOPLE),
+        };
+    }
+    if (isAnyRecruitingReadOnlyWorkflowMode(policy)) {
+        return {
+            providerName: getConnectedATSProvider(policy)?.displayName ?? '',
+            settingsRoute: ROUTES.WORKSPACE_CONNECTIONS.getRoute(policyID, undefined, undefined, undefined, undefined, CONST.TAB.CONNECTIONS.RECRUITING),
+        };
+    }
+    return undefined;
+}
+
+function isApprovalWorkflowLockedByIntegration(policy: OnyxEntry<Policy>): boolean {
+    return isAnyHRReadOnlyWorkflowMode(policy) || isAnyRecruitingReadOnlyWorkflowMode(policy);
+}
 
 type GetApproversParams = {
     /**
@@ -58,54 +98,311 @@ type GetApproversParams = {
      * Email of the first approver
      */
     firstEmail: string;
+
+    /**
+     * Policy the chain belongs to. When passed, an approver who is no longer on the workspace is kept at the end of
+     * the chain, flagged, instead of the chain silently stopping before them.
+     */
+    policy?: OnyxEntry<Policy>;
 };
 
-/** Resolve the display name for an over-limit forwarder email, falling back to the email itself */
-function getOverLimitForwardsToDisplayName(overLimitForwardsTo: string | undefined, personalDetailsByEmail: PersonalDetailsList): string | undefined {
-    if (!overLimitForwardsTo) {
-        return undefined;
+/** Whether the approver only gets the reports over an amount, which makes them an optional over-limit approver */
+function isOptionalOverLimitApprover(approver: Approver | undefined): boolean {
+    return approver?.overLimitAmount !== undefined;
+}
+
+/**
+ * The approvers of a workflow imported from a spreadsheet. A spreadsheet lists an over-limit approver along with the approver
+ * whose approval limit adds them, and they get the reports over it right after that approver.
+ */
+function getApproversFromImportedApprovers(importedApprovers: ImportedSpreadsheetApprover[]): Approver[] {
+    return importedApprovers.flatMap(({email, approvalLimit, overLimitForwardsTo}) => [
+        {email, displayName: email},
+        ...(approvalLimit && approvalLimit > 0 && overLimitForwardsTo ? [{email: overLimitForwardsTo, displayName: overLimitForwardsTo, overLimitAmount: approvalLimit}] : []),
+    ]);
+}
+
+/** Whether the email names someone, rather than the "no one" Expensify Classic can store for nobody */
+function isApproverEmail(email: string | undefined): email is string {
+    return !!email && email.toLowerCase() !== CONST.POLICY.EMPLOYEE_NO_ONE;
+}
+
+/**
+ * Whether the employee sends every report to their over-limit approver. Expensify Classic admins set an approval limit of
+ * $1.00 or less for that, since it's over almost any report total, so it's read as `forwardsTo` pointing at them.
+ */
+function sendsEveryReportOverLimit(employee: PolicyEmployee | undefined): boolean {
+    return (
+        employee?.approvalLimit !== undefined &&
+        employee.approvalLimit !== null &&
+        employee.approvalLimit <= CONST.POLICY.EVERY_REPORT_OVER_LIMIT_APPROVAL_LIMIT &&
+        isApproverEmail(employee.overLimitForwardsTo)
+    );
+}
+
+/** The employee's approval limit, when it sends the reports over it to someone */
+function getEmployeeApprovalLimit(employee: PolicyEmployee | undefined): number | undefined {
+    return !!employee?.approvalLimit && !sendsEveryReportOverLimit(employee) && isApproverEmail(employee.overLimitForwardsTo) ? employee.approvalLimit : undefined;
+}
+
+/**
+ * Where an employee sends a report for `amount` once they approve it, the way the backend routes reports without approval
+ * workflow rules: to their over-limit approver when it's over their approval limit, and to `forwardsTo` otherwise.
+ */
+function getEmployeeNextApproverEmail(employee: PolicyEmployee | undefined, amount: number): string | undefined {
+    const approvalLimit = getEmployeeApprovalLimit(employee);
+    const isOverLimit = sendsEveryReportOverLimit(employee) || (approvalLimit !== undefined && amount > approvalLimit);
+    const nextEmail = isOverLimit ? employee?.overLimitForwardsTo : employee?.forwardsTo;
+
+    // Expensify Classic ends a report's approvals at an employee whose over-limit approver is themselves
+    const isOverLimitToThemselves = isOverLimit && nextEmail === employee?.email;
+    return isApproverEmail(nextEmail) && !isOverLimitToThemselves ? nextEmail : undefined;
+}
+
+/**
+ * The approvers that reports from members outside `excludedMemberEmails` can reach without approval workflow rules. Members
+ * without an approver of their own submit to the default approver, so everyone the default approver's reports reach counts too.
+ */
+function getApproverEmailsReachedByOtherMembers(employees: PolicyEmployeeList, excludedMemberEmails: Set<string>, defaultApprover: string | undefined): Set<string> {
+    const reachedEmails = new Set<string>();
+    const emailsToVisit = isApproverEmail(defaultApprover) ? [defaultApprover] : [];
+    for (const employee of Object.values(employees)) {
+        if (!employee.email || excludedMemberEmails.has(employee.email) || !isApproverEmail(employee.submitsTo)) {
+            continue;
+        }
+        emailsToVisit.push(employee.submitsTo);
     }
-    return personalDetailsByEmail[overLimitForwardsTo]?.displayName ?? overLimitForwardsTo;
+
+    for (let email = emailsToVisit.pop(); email !== undefined; email = emailsToVisit.pop()) {
+        if (reachedEmails.has(email)) {
+            continue;
+        }
+        reachedEmails.add(email);
+
+        // A report within the approver's limit and one over it can go to different approvers
+        for (const amount of [0, Number.MAX_SAFE_INTEGER]) {
+            const nextEmail = getEmployeeNextApproverEmail(employees[email], amount);
+            if (nextEmail) {
+                emailsToVisit.push(nextEmail);
+            }
+        }
+    }
+    return reachedEmails;
+}
+
+/** Report totals, in cents. A missing bound means there's no limit on that side. */
+type AmountRange = {
+    /** Exclusive */
+    over?: number;
+
+    /** Inclusive */
+    upTo?: number;
+};
+
+/**
+ * The amount ranges the routes at `routeIndexes` cover. Each route covers the amounts over the approval limit before its
+ * index and up to the one at it.
+ *
+ * @param canExtendOver - whether a range can also cover the amounts of the route at an index, which makes it simpler when
+ * those amounts don't matter
+ */
+function getAmountRanges(routeIndexes: number[], approvalLimits: number[], canExtendOver: (routeIndex: number) => boolean): AmountRange[] {
+    const ranges: AmountRange[] = [];
+    let rangeStart: number | undefined;
+    let hasCoveredRoute = false;
+
+    // Going one past the last route closes the range still open at the end
+    for (let routeIndex = 0; routeIndex <= approvalLimits.length + 1; routeIndex++) {
+        const isCovered = routeIndexes.includes(routeIndex);
+        if (routeIndex <= approvalLimits.length && (isCovered || canExtendOver(routeIndex))) {
+            rangeStart ??= routeIndex;
+            hasCoveredRoute ||= isCovered;
+            continue;
+        }
+
+        if (rangeStart !== undefined && hasCoveredRoute) {
+            const rangeEnd = routeIndex - 1;
+            ranges.push({
+                ...(rangeStart > 0 ? {over: approvalLimits.at(rangeStart - 1)} : {}),
+                ...(rangeEnd < approvalLimits.length ? {upTo: approvalLimits.at(rangeEnd)} : {}),
+            });
+        }
+        rangeStart = undefined;
+        hasCoveredRoute = false;
+    }
+    return ranges;
+}
+
+/** An approver a report goes through */
+type RouteApprover = {
+    email: string;
+
+    /** Whether the report already went through them, which ends its route */
+    isCircularReference: boolean;
+};
+
+type BuildApproversFromRoutesParams = {
+    firstEmail: string | undefined;
+
+    /** Amounts a report's total is compared to, beyond the approval limits `getApprovalLimit` finds */
+    approvalLimits?: number[];
+
+    /** Where a report for `amount` goes once the approver approves it, or undefined when they approve it */
+    getNextApproverEmail: (email: string, amount: number) => string | undefined;
+
+    /** The approver's own approval limit, when where they send a report depends on it */
+    getApprovalLimit: (email: string) => number | undefined;
+
+    /** Whether a report can go to the approver, rather than its approvals ending before them */
+    canRouteTo: (email: string) => boolean;
+
+    buildApprover: (email: string) => Approver;
+};
+
+/**
+ * Build a workflow's approvers from the routes reports take through it. Only the approval limits change where a report goes,
+ * so a report up to the lowest one, one between each pair, and one over the highest cover every route. The route of the
+ * reports within every limit gives the approvers everyone gets. An approver a report over a limit goes through on top of
+ * them is an optional over-limit approver for that limit, right after the approver who sends them the report. Where a
+ * report over a limit leaves the route of the reports within it, it's taken to come back to it, so approvers it skips
+ * still get every report.
+ */
+function buildApproversFromRoutes({firstEmail, approvalLimits = [], getNextApproverEmail, getApprovalLimit, canRouteTo, buildApprover}: BuildApproversFromRoutesParams): Approver[] {
+    const limits = new Set(approvalLimits);
+    const getRoute = (amount: number): RouteApprover[] => {
+        const route: RouteApprover[] = [];
+        let email = firstEmail;
+        while (email && canRouteTo(email)) {
+            // A report never goes to the same approver twice, so its approvals end there. The approver is kept, flagged, for the
+            // admin to fix.
+            const isCircularReference = route.map((routeApprover) => routeApprover.email).includes(email);
+            route.push({email, isCircularReference});
+            if (isCircularReference) {
+                break;
+            }
+
+            const approvalLimit = getApprovalLimit(email);
+            if (approvalLimit !== undefined) {
+                limits.add(approvalLimit);
+            }
+            email = getNextApproverEmail(email, amount);
+        }
+        return route;
+    };
+
+    // An approval limit only shows up once a report reaches its approver, so the routes are walked again until they find no new one
+    let sortedLimits: number[] = [];
+    let routes: RouteApprover[][] = [];
+    let limitCount: number;
+    do {
+        limitCount = limits.size;
+        sortedLimits = [...limits].sort((a, b) => a - b);
+        routes = [...sortedLimits, (sortedLimits.at(-1) ?? 0) + 1].map(getRoute);
+    } while (limits.size > limitCount);
+
+    const [routeWithinLimits = [], ...routesOverLimits] = routes;
+    const approvers: Approver[] = routeWithinLimits.map(({email, isCircularReference}) => ({...buildApprover(email), isCircularReference}));
+    for (const [routeIndex, route] of routesOverLimits.entries()) {
+        // The same approver can approve at different steps for different amounts, so each step of the route is looked for
+        // after the approver before it rather than anywhere in the workflow
+        let previousIndex = 0;
+        const approvedEmails = new Set(route.slice(0, 1).map(({email}) => email));
+        for (const [position, {email, isCircularReference}] of route.entries()) {
+            if (position === 0) {
+                continue;
+            }
+            if (isCircularReference) {
+                break;
+            }
+
+            // A report skips the optional over-limit approvers it isn't over, and any approver who already approved it
+            let index = previousIndex + 1;
+            while (index < approvers.length && approvers.at(index)?.email !== email) {
+                const approver = approvers.at(index);
+                if (!isOptionalOverLimitApprover(approver) && !approvedEmails.has(approver?.email ?? '')) {
+                    break;
+                }
+                index++;
+            }
+
+            // A route that skips an approver the workflow has, and never comes back to them, forks from the workflow, which only
+            // shows the route within every limit, so it goes on from the approver it skips to
+            const skippedEmail = approvers.at(index)?.email;
+            const laterIndex = skippedEmail === email ? -1 : approvers.findIndex((approver, approverIndex) => approverIndex > index && approver.email === email);
+            const isForkSkippingApprover = laterIndex !== -1 && !route.slice(position + 1).some((routeApprover) => routeApprover.email === skippedEmail);
+            if (isForkSkippingApprover) {
+                index = laterIndex;
+            } else if (skippedEmail !== email) {
+                // Optional over-limit approvers for higher limits go after the ones already after the same approver
+                index = previousIndex + 1;
+                while (isOptionalOverLimitApprover(approvers.at(index))) {
+                    index++;
+                }
+                approvers.splice(index, 0, {...buildApprover(email), isCircularReference: false, overLimitAmount: sortedLimits.at(routeIndex)});
+            }
+            previousIndex = index;
+            approvedEmails.add(email);
+        }
+    }
+    return approvers;
 }
 
 /** Get the list of approvers for a given email */
-function calculateApprovers({employees, firstEmail, personalDetailsByEmail}: GetApproversParams): Approver[] {
-    const approvers: Approver[] = [];
-    // Keep track of approver emails to detect circular references
-    const currentApproverEmails = new Set<string>();
+function calculateApprovers({employees, firstEmail, personalDetailsByEmail, policy}: GetApproversParams): Approver[] {
+    // Reports still route to an approver who left the workspace, so show them flagged for the admin to replace
+    const isFlaggedNonMember = (email: string) => !employees[email] && !!policy && isNonMemberApprover(policy, email);
 
-    let nextEmail: string | undefined = firstEmail;
-    while (nextEmail) {
-        if (!employees[nextEmail]) {
-            break;
-        }
+    return buildApproversFromRoutes({
+        firstEmail,
+        getNextApproverEmail: (email, amount) => getEmployeeNextApproverEmail(employees[email], amount),
+        getApprovalLimit: (email) => getEmployeeApprovalLimit(employees[email]),
+        canRouteTo: (email) => !!employees[email] || isFlaggedNonMember(email),
+        buildApprover: (email) => {
+            const employee = employees[email];
+            return {
+                email,
+                forwardsTo: sendsEveryReportOverLimit(employee) ? employee?.overLimitForwardsTo : employee?.forwardsTo,
+                avatar: personalDetailsByEmail[email]?.avatar,
+                displayName: personalDetailsByEmail[email]?.displayName ?? email,
+                ...(isFlaggedNonMember(email) ? {isNotWorkspaceMember: true} : {pendingAction: employee?.pendingAction, errors: employee?.errors}),
+            };
+        },
+    });
+}
 
-        const isCircularReference = currentApproverEmails.has(nextEmail);
-        const employee = employees[nextEmail];
-        approvers.push({
-            email: nextEmail,
-            forwardsTo: employee.forwardsTo,
-            avatar: personalDetailsByEmail[nextEmail]?.avatar,
-            displayName: personalDetailsByEmail[nextEmail]?.displayName ?? nextEmail,
-            isCircularReference,
-            approvalLimit: employee.approvalLimit,
-            overLimitForwardsTo: employee.overLimitForwardsTo,
-            overLimitForwardsToDisplayName: getOverLimitForwardsToDisplayName(employee.overLimitForwardsTo, personalDetailsByEmail),
-            pendingAction: employee.pendingAction,
-            errors: employee.errors,
-        });
-
-        // If we've already seen this approver, break to prevent infinite loop
-        if (isCircularReference) {
-            break;
-        }
-        currentApproverEmails.add(nextEmail);
-
-        // If there is a forwardsTo, set the next approver to the forwardsTo
-        nextEmail = employees[nextEmail].forwardsTo;
+/**
+ * Whether the employee settings route some of a workflow's reports differently from its approvers. It happens when an
+ * over-limit approver sends reports somewhere other than back to the approvers after the one who sent them, so a report
+ * skips some of the approvers shown, or goes to approvers who aren't. Saved as rules, every report goes through the
+ * approvers shown.
+ */
+function hasHiddenEmployeeRoutes(approvers: Approver[], employees: PolicyEmployeeList): boolean {
+    const firstEmail = approvers.at(0)?.email;
+    if (!firstEmail) {
+        return false;
     }
 
-    return approvers;
+    const limits = [...Object.values(employees).map((employee) => getEmployeeApprovalLimit(employee)), ...approvers.map((approver) => approver.overLimitAmount)].filter(
+        (limit): limit is number => limit !== undefined,
+    );
+    const amounts = [...new Set([0, ...limits, ...limits.map((limit) => limit + 1)])];
+    return amounts.some((amount) => {
+        const employeeRoute: string[] = [];
+        let email: string | undefined = firstEmail;
+        while (email && !employeeRoute.includes(email)) {
+            employeeRoute.push(email);
+            email = getEmployeeNextApproverEmail(employees[email], amount);
+        }
+
+        const approverRoute = [
+            ...new Set(
+                approvers
+                    .filter((approver) => !approver.isCircularReference && (approver.overLimitAmount === undefined || amount > approver.overLimitAmount))
+                    .map((approver) => approver.email),
+            ),
+        ];
+        return employeeRoute.join(',') !== approverRoute.join(',');
+    });
 }
 
 /** Build a Member from a policy employee using personal details for avatar/displayName */
@@ -163,7 +460,7 @@ function findFirstNonExpensifyApprover(employees: PolicyEmployeeList, startEmail
             return email;
         }
         visited.add(email);
-        email = employees[email]?.forwardsTo;
+        email = getEmployeeNextApproverEmail(employees[email], 0);
     }
 
     return undefined;
@@ -186,6 +483,11 @@ function convertPolicyEmployeesToApprovalWorkflows({policy, personalDetails, fir
     const hrAdvancedModeFinalApproverEmail = getHRAdvancedModeFinalApprover(policy);
 
     for (const employee of Object.values(employees)) {
+        // The type doesn't allow it, but `employeeList` can hold a null entry at runtime, so skip it rather than crash
+        if (!employee) {
+            continue;
+        }
+
         const {email, submitsTo, pendingAction} = employee;
         if (!email) {
             continue;
@@ -196,13 +498,19 @@ function convertPolicyEmployeesToApprovalWorkflows({policy, personalDetails, fir
             continue;
         }
 
-        const member = buildMemberFromEmployee(employee, personalDetailsByEmail, email);
-
-        if (pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE) {
-            availableMembers.push(member);
+        // A member that is pending deletion keeps a stale submitsTo until the backend confirms the removal.
+        // Skip them entirely so they can't create a workflow they will never be a member of, or mark their
+        // stale approver as used. See https://github.com/Expensify/App/issues/99357
+        if (pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE) {
+            continue;
         }
 
-        if (!submitsTo || (!employees[submitsTo] && !hrAdvancedModeFinalApproverEmail)) {
+        const member = buildMemberFromEmployee(employee, personalDetailsByEmail, email);
+        availableMembers.push(member);
+
+        // A member who submits to someone no longer on the workspace is still shown under that approver, flagged,
+        // so the admin can see the broken workflow and fix it instead of it being hidden.
+        if (!submitsTo) {
             continue;
         }
 
@@ -210,7 +518,9 @@ function convertPolicyEmployeesToApprovalWorkflows({policy, personalDetails, fir
         const effectiveSubmitsTo = shouldFilterOutExpensifyTeam && employees[submitsTo] ? (findFirstNonExpensifyApprover(employees, submitsTo) ?? submitsTo) : submitsTo;
 
         if (!approvalWorkflows[effectiveSubmitsTo]) {
-            let approvers = calculateApprovers({employees, firstEmail: effectiveSubmitsTo, personalDetailsByEmail});
+            let approvers = calculateApprovers({employees, firstEmail: effectiveSubmitsTo, personalDetailsByEmail, policy});
+            // The first approver isn't on employeeList but isn't flagged either, e.g. the owner or an HR advanced mode
+            // manager, so still show them as the approver
             if (approvers.length === 0) {
                 approvers = [
                     {
@@ -223,7 +533,9 @@ function convertPolicyEmployeesToApprovalWorkflows({policy, personalDetails, fir
                 ];
             }
             if (shouldFilterOutExpensifyTeam) {
-                approvers = approvers.filter((approver) => !isExpensifyTeam(approver.email));
+                // Keep a non-member approver even when it is an Expensify team email, so the workflow never ends up
+                // without approvers and the admin can still see and fix it.
+                approvers = approvers.filter((approver) => !!approver.isNotWorkspaceMember || !isExpensifyTeam(approver.email));
             }
             if (hrAdvancedModeFinalApproverEmail) {
                 const lastApprover = approvers.at(-1);
@@ -244,26 +556,16 @@ function convertPolicyEmployeesToApprovalWorkflows({policy, personalDetails, fir
                 }
             }
 
-            // Only set ADD/UPDATE pending actions on the workflow, not DELETE
-            // When a member is being deleted from the workspace, their DELETE pending action
-            // should not affect the workflow's display state
-            const workflowPendingAction = pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE ? pendingAction : undefined;
-
             approvalWorkflows[effectiveSubmitsTo] = {
                 members: [],
                 approvers,
                 isDefault: defaultApprover === effectiveSubmitsTo,
-                pendingAction: workflowPendingAction,
+                pendingAction,
             };
         }
 
-        if (pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE) {
-            approvalWorkflows[effectiveSubmitsTo].members.push(member);
-        }
-        // Only propagate ADD/UPDATE pending actions to the workflow, not DELETE
-        // When a member is being deleted from the workspace, their DELETE pending action
-        // should not affect the workflow's display state (e.g., strikethrough styling)
-        if (pendingAction && pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE) {
+        approvalWorkflows[effectiveSubmitsTo].members.push(member);
+        if (pendingAction) {
             approvalWorkflows[effectiveSubmitsTo].pendingAction = pendingAction;
         }
     }
@@ -286,7 +588,7 @@ function convertPolicyEmployeesToApprovalWorkflows({policy, personalDetails, fir
     if (firstWorkflow && !firstWorkflow.isDefault) {
         sortedApprovalWorkflows.unshift({
             members: [],
-            approvers: calculateApprovers({employees, firstEmail: defaultApprover, personalDetailsByEmail}),
+            approvers: calculateApprovers({employees, firstEmail: defaultApprover, personalDetailsByEmail, policy}),
             isDefault: true,
         });
     }
@@ -297,6 +599,71 @@ function convertPolicyEmployeesToApprovalWorkflows({policy, personalDetails, fir
     availableMembers.sort((a, b) => localeCompare(a.displayName ?? a.email, b.displayName ?? b.email));
 
     return {approvalWorkflows: sortedApprovalWorkflows, usedApproverEmails: [...usedApproverEmails], availableMembers};
+}
+
+/**
+ * The workflows a workspace actually enforces. Approval workflow rules route every workflow whatever the approval mode.
+ * On `employeeList` only the advanced approval modes run more than one workflow, so under every other mode the default
+ * workflow is the only one in force and the rest are inert. They can still be derived from `employeeList`, because
+ * downgrading a workspace leaves each member's `submitsTo` in place.
+ */
+function getEnforcedApprovalWorkflows(approvalWorkflows: ApprovalWorkflow[], policy: OnyxEntry<Policy>, shouldUseRules: boolean): ApprovalWorkflow[] {
+    if (shouldUseRules || policy?.approvalMode === CONST.POLICY.APPROVAL_MODE.ADVANCED || policy?.approvalMode === CONST.POLICY.APPROVAL_MODE.DYNAMICEXTERNAL || isHRAdvancedMode(policy)) {
+        return approvalWorkflows;
+    }
+
+    return approvalWorkflows.filter((workflow) => workflow.isDefault);
+}
+
+/**
+ * The enforced workflows seen from a member's side. A member left on an inert workflow by a downgrade submits to the
+ * default approver like everyone else, so they move onto the default workflow rather than ending up on no workflow.
+ */
+function getEnforcedApprovalWorkflowsForMembers(approvalWorkflows: ApprovalWorkflow[], policy: OnyxEntry<Policy>, shouldUseRules: boolean): ApprovalWorkflow[] {
+    const enforcedApprovalWorkflows = getEnforcedApprovalWorkflows(approvalWorkflows, policy, shouldUseRules);
+    if (enforcedApprovalWorkflows.length === approvalWorkflows.length) {
+        return enforcedApprovalWorkflows;
+    }
+
+    const membersOfInertWorkflows = approvalWorkflows.filter((workflow) => !workflow.isDefault).flatMap((workflow) => workflow.members);
+
+    return enforcedApprovalWorkflows.map((workflow) => (workflow.isDefault ? {...workflow, members: [...workflow.members, ...membersOfInertWorkflows]} : workflow));
+}
+
+/**
+ * Map every workflow member's email to the first approver of the workflow they belong to.
+ * A member who approves their own expenses maps to themselves, matching what the Workflows tab shows.
+ */
+function getFirstApproverByMemberEmail(approvalWorkflows: ApprovalWorkflow[]): Record<string, Approver> {
+    const firstApproverByMemberEmail: Record<string, Approver> = {};
+
+    for (const workflow of approvalWorkflows) {
+        const firstApprover = workflow.approvers.at(0);
+
+        if (!firstApprover?.email) {
+            continue;
+        }
+
+        for (const member of workflow.members) {
+            if (!member.email) {
+                continue;
+            }
+
+            firstApproverByMemberEmail[member.email] = firstApprover;
+        }
+    }
+
+    return firstApproverByMemberEmail;
+}
+
+/** Whether any approval workflow in the workspace has more than one approver */
+function hasMultiLevelApprovalWorkflow(approvalWorkflows: ApprovalWorkflow[]): boolean {
+    return approvalWorkflows.some((workflow) => workflow.approvers.length > 1);
+}
+
+/** Label for a member's first approver: "1st approver" when their workflow has more than one level, "Approver" otherwise. */
+function getFirstApproverLabel(isMultiLevelWorkflow: boolean, translate: LocaleContextProps['translate'], toLocaleOrdinalWithWords: LocaleContextProps['toLocaleOrdinalWithWords']): string {
+    return isMultiLevelWorkflow ? `${toLocaleOrdinalWithWords(1)} ${translate('workflowsPage.approver').toLowerCase()}` : translate('workflowsPage.approver');
 }
 
 type ConvertApprovalWorkflowToPolicyEmployeesParams = {
@@ -339,11 +706,15 @@ type UpdateWorkflowDataOnApproverRemovalParams = {
     /**
      * The email of the approver being removed
      */
-    removedApprover: PersonalDetails;
+    removedApproverEmail: string;
     /**
      * The email of the workspace owner
      */
-    ownerDetails: PersonalDetails;
+    ownerEmail: string;
+    /**
+     * Personal details of the workspace owner, used for the owner's avatar and display name when they replace the removed approver
+     */
+    ownerDetails?: PersonalDetails | null;
 };
 
 type UpdateWorkflowDataOnApproverRemovalResult = Array<
@@ -378,14 +749,33 @@ function convertApprovalWorkflowToPolicyEmployees({
 
     const pendingAction = type === CONST.APPROVAL_WORKFLOW.TYPE.CREATE ? CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD : CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE;
 
+    const isRemoving = type === CONST.APPROVAL_WORKFLOW.TYPE.REMOVE;
+    const nextHopsByApprover = isRemoving ? [] : getApproversNextHops(approvalWorkflow.approvers);
+    const approvalLimits = isRemoving ? [] : getApprovalWorkflowRoutes(approvalWorkflow.approvers).approvalLimits;
+
+    // An approver's employee settings route the reports of every workflow they're in. Removing this workflow leaves alone the
+    // settings of approvers that other members' reports still reach, and saving it keeps the routes those reports take. Members
+    // this save moves out of the workflow submit to the default approver from now on, and members without an approver of their
+    // own submit to this workflow when it's the default one, so neither counts as another member.
+    const memberEmails = new Set([...approvalWorkflow.members, ...(membersToRemove ?? [])].map(({email}) => email));
+    const approverEmailsReachedByOthers = getApproverEmailsReachedByOtherMembers(previousEmployeeList, memberEmails, approvalWorkflow.isDefault ? undefined : defaultApprover);
     for (const [index, approver] of approvalWorkflow.approvers.entries()) {
-        const nextApprover = approvalWorkflow.approvers.at(index + 1);
-        const forwardsTo = type === CONST.APPROVAL_WORKFLOW.TYPE.REMOVE ? '' : (nextApprover?.email ?? '');
-        const approvalLimit = type === CONST.APPROVAL_WORKFLOW.TYPE.REMOVE ? null : approver.approvalLimit;
-        const overLimitForwardsTo = type === CONST.APPROVAL_WORKFLOW.TYPE.REMOVE ? '' : (approver.overLimitForwardsTo ?? '');
+        const isReachedByOthers = approverEmailsReachedByOthers.has(approver.email);
+
+        // A non-member approver has no employee entry to update, and sending one would add a fake employee
+        if (approver.isNotWorkspaceMember || (isRemoving && isReachedByOthers)) {
+            continue;
+        }
+
+        // When a single approval limit can't route this workflow's reports and also keep the routes other members' reports take
+        // through the approver, the approver's settings follow this workflow alone, so those other reports take its routes too
+        const previousEmployee = previousEmployeeList[approver.email];
+        const keptRouting = isReachedByOthers ? getEmployeeRoutingKeepingOtherWorkflows(approvalWorkflow.approvers, approvalLimits, approver.email, previousEmployee) : undefined;
+        const {forwardsTo, approvalLimit, overLimitForwardsTo} = isRemoving
+            ? {forwardsTo: '', approvalLimit: null, overLimitForwardsTo: ''}
+            : (keptRouting ?? getEmployeeRoutingFromNextHops(nextHopsByApprover.at(index), approvalWorkflow.approvers.at(index + 1)?.email));
 
         // For every approver, we check if the forwardsTo, approvalLimit, or overLimitForwardsTo fields have changed.
-        const previousEmployee = previousEmployeeList[approver.email];
         const forwardsToChanged = previousEmployee?.forwardsTo !== forwardsTo;
         const approvalLimitChanged = previousEmployee?.approvalLimit !== approvalLimit;
         const overLimitForwardsToChanged = previousEmployee?.overLimitForwardsTo !== overLimitForwardsTo;
@@ -432,10 +822,12 @@ function convertApprovalWorkflowToPolicyEmployees({
     // which will set the submitsTo field to the default approver email on backend.
     if (membersToRemove) {
         for (const {email} of membersToRemove) {
+            const existing = updatedEmployeeList[email];
             updatedEmployeeList[email] = {
-                ...(updatedEmployeeList[email] ? updatedEmployeeList[email] : {email}),
+                ...(existing ?? {email}),
                 submitsTo: defaultApprover,
                 pendingAction,
+                pendingFields: {...existing?.pendingFields, submitsTo: pendingAction},
             };
         }
     }
@@ -443,11 +835,17 @@ function convertApprovalWorkflowToPolicyEmployees({
     // For each approver to remove, we update the employee list with forwardsTo set to ''
     // which will reset the forwardsTo on the backend.
     if (approversToRemove) {
-        for (const {email} of approversToRemove) {
+        for (const {email, isNotWorkspaceMember} of approversToRemove) {
+            if (isNotWorkspaceMember) {
+                continue;
+            }
+
+            const existing = updatedEmployeeList[email];
             updatedEmployeeList[email] = {
-                ...(updatedEmployeeList[email] ? updatedEmployeeList[email] : {email}),
+                ...(existing ?? {email}),
                 forwardsTo: '',
                 pendingAction,
+                pendingFields: {...existing?.pendingFields, forwardsTo: pendingAction},
             };
         }
     }
@@ -455,12 +853,15 @@ function convertApprovalWorkflowToPolicyEmployees({
     return updatedEmployeeList;
 }
 
-function updateWorkflowDataOnApproverRemoval({approvalWorkflows, removedApprover, ownerDetails}: UpdateWorkflowDataOnApproverRemovalParams): UpdateWorkflowDataOnApproverRemovalResult {
+function updateWorkflowDataOnApproverRemoval({
+    approvalWorkflows,
+    removedApproverEmail,
+    ownerEmail,
+    ownerDetails,
+}: UpdateWorkflowDataOnApproverRemovalParams): UpdateWorkflowDataOnApproverRemovalResult {
     const defaultWorkflow = approvalWorkflows.find((workflow) => workflow.isDefault);
-    const removedApproverEmail = removedApprover.login;
-    const ownerEmail = ownerDetails.login;
-    const ownerAvatar = ownerDetails.avatar ?? '';
-    const ownerDisplayName = ownerDetails.displayName ?? '';
+    const ownerAvatar = ownerDetails?.avatar ?? '';
+    const ownerDisplayName = ownerDetails?.displayName ?? ownerEmail;
 
     return approvalWorkflows.flatMap((workflow) => {
         // Drop any workflow that has no approvers. There is nothing to update on it, and passing it to
@@ -469,9 +870,14 @@ function updateWorkflowDataOnApproverRemoval({approvalWorkflows, removedApprover
             return [];
         }
 
-        const [currentApprover] = workflow.approvers;
-        const isSingleApprover = workflow.approvers.length === 1;
-        const isMultipleApprovers = workflow.approvers.length > 1;
+        // Reports over an amount only went to a removed optional over-limit approver on top of the other approvers, so they go
+        // without them
+        const approvers = workflow.approvers.filter((approver) => approver.email !== removedApproverEmail || !isOptionalOverLimitApprover(approver));
+        const updatedWorkflow = approvers.length < workflow.approvers.length ? {...workflow, approvers} : workflow;
+
+        const [currentApprover] = approvers;
+        const isSingleApprover = approvers.length === 1;
+        const isMultipleApprovers = approvers.length > 1;
         const isApproverToRemove = currentApprover?.email === removedApproverEmail;
         const defaultHasOwner = defaultWorkflow?.approvers.some((approver) => approver.email === ownerEmail);
 
@@ -485,73 +891,43 @@ function updateWorkflowDataOnApproverRemoval({approvalWorkflows, removedApprover
                             ...currentApprover,
                             avatar: ownerAvatar,
                             displayName: ownerDisplayName,
-                            email: ownerEmail ?? '',
+                            email: ownerEmail,
                         },
                     ],
                 };
             }
 
-            const hasOverLimitToRemovedApprover = workflow.approvers.some((item) => item.overLimitForwardsTo === removedApproverEmail);
-            const isMultiApproverWithRemovedInList = isMultipleApprovers && workflow.approvers.some((item) => item.email === removedApproverEmail);
-            if (hasOverLimitToRemovedApprover && !isMultiApproverWithRemovedInList) {
-                const approversWithClearedOverLimit = workflow.approvers.map((item) =>
-                    item.overLimitForwardsTo === removedApproverEmail ? {...item, overLimitForwardsTo: '', overLimitForwardsToDisplayName: undefined, approvalLimit: null} : item,
-                );
-                return {
-                    ...workflow,
-                    approvers: approversWithClearedOverLimit,
-                };
-            }
+            if (isMultipleApprovers && approvers.some((item) => item.email === removedApproverEmail)) {
+                const removedApproverIndex = approvers.findIndex((item) => item.email === removedApproverEmail);
 
-            if (isMultiApproverWithRemovedInList) {
-                const removedApproverIndex = workflow.approvers.findIndex((item) => item.email === removedApproverEmail);
-
-                const updateApprovers = workflow.approvers.slice(0, removedApproverIndex);
+                const updateApprovers = approvers.slice(0, removedApproverIndex);
                 const updateApproversHasOwner = updateApprovers.some((approver) => approver.email === ownerEmail);
 
                 // If the removed approver is the first in the list, keep the remaining chain
                 if (removedApproverIndex === 0) {
-                    const remainingApprovers = workflow.approvers
-                        .slice(1)
-                        .map((item) =>
-                            item.overLimitForwardsTo === removedApproverEmail ? {...item, overLimitForwardsTo: '', overLimitForwardsToDisplayName: undefined, approvalLimit: null} : item,
-                        );
                     return {
                         ...workflow,
-                        approvers: remainingApprovers,
+                        approvers: approvers.slice(1),
                     };
                 }
 
                 // If the owner is already in the approvers list, return the workflow with the updated approvers
-                // but still clear overLimitForwardsTo if it points to the removed member
                 if (updateApproversHasOwner) {
-                    const approversWithClearedOverLimit = updateApprovers.map((item) =>
-                        item.overLimitForwardsTo === removedApproverEmail ? {...item, overLimitForwardsTo: '', overLimitForwardsToDisplayName: undefined, approvalLimit: null} : item,
-                    );
                     return {
                         ...workflow,
-                        approvers: approversWithClearedOverLimit,
+                        approvers: updateApprovers,
                     };
                 }
 
-                // Update forwardsTo and overLimitForwardsTo if necessary and prepare the new approver object
-                const updatedApprovers = updateApprovers.map((item) => {
-                    let updatedItem = item;
-                    if (item.forwardsTo === removedApproverEmail) {
-                        updatedItem = {...updatedItem, forwardsTo: ownerEmail};
-                    }
-                    if (item.overLimitForwardsTo === removedApproverEmail) {
-                        updatedItem = {...updatedItem, overLimitForwardsTo: '', overLimitForwardsToDisplayName: undefined, approvalLimit: null};
-                    }
-                    return updatedItem;
-                });
+                // Update forwardsTo if necessary and prepare the new approver object
+                const updatedApprovers = updateApprovers.map((item) => (item.forwardsTo === removedApproverEmail ? {...item, forwardsTo: ownerEmail} : item));
 
                 const newApprover = {
-                    email: ownerEmail ?? '',
+                    email: ownerEmail,
                     forwardsTo: undefined,
-                    avatar: ownerDetails?.avatar ?? '',
-                    displayName: ownerDetails?.displayName ?? '',
-                    isCircularReference: workflow.approvers.at(removedApproverIndex)?.isCircularReference,
+                    avatar: ownerAvatar,
+                    displayName: ownerDisplayName,
+                    isCircularReference: approvers.at(removedApproverIndex)?.isCircularReference,
                 };
 
                 return {
@@ -560,14 +936,14 @@ function updateWorkflowDataOnApproverRemoval({approvalWorkflows, removedApprover
                 };
             }
 
-            return workflow;
+            return updatedWorkflow;
         }
 
         if (isSingleApprover) {
             // Remove workflows with a single approver when owner is the approver
             if (currentApprover?.email === ownerEmail) {
                 return {
-                    ...workflow,
+                    ...updatedWorkflow,
                     removeApprovalWorkflow: true,
                 };
             }
@@ -577,7 +953,7 @@ function updateWorkflowDataOnApproverRemoval({approvalWorkflows, removedApprover
                 // Remove workflow if the default workflow includes the owner or approver is to be replaced
                 if (defaultHasOwner) {
                     return {
-                        ...workflow,
+                        ...updatedWorkflow,
                         removeApprovalWorkflow: true,
                     };
                 }
@@ -590,15 +966,15 @@ function updateWorkflowDataOnApproverRemoval({approvalWorkflows, removedApprover
                             ...currentApprover,
                             avatar: ownerAvatar,
                             displayName: ownerDisplayName,
-                            email: ownerEmail ?? '',
+                            email: ownerEmail,
                         },
                     ],
                 };
             }
         }
 
-        if (isMultipleApprovers && workflow.approvers.some((item) => item.email === removedApproverEmail)) {
-            const removedApproverIndex = workflow.approvers.findIndex((item) => item.email === removedApproverEmail);
+        if (isMultipleApprovers && approvers.some((item) => item.email === removedApproverEmail)) {
+            const removedApproverIndex = approvers.findIndex((item) => item.email === removedApproverEmail);
 
             // If the removed approver is the first in the list, return an empty array
             if (removedApproverIndex === 0) {
@@ -608,39 +984,26 @@ function updateWorkflowDataOnApproverRemoval({approvalWorkflows, removedApprover
                 };
             }
 
-            const updateApprovers = workflow.approvers.slice(0, removedApproverIndex);
+            const updateApprovers = approvers.slice(0, removedApproverIndex);
             const updateApproversHasOwner = updateApprovers.some((approver) => approver.email === ownerEmail);
 
             // If the owner is already in the approvers list, return the workflow with the updated approvers
-            // but still clear overLimitForwardsTo if it points to the removed member
             if (updateApproversHasOwner) {
-                const approversWithClearedOverLimit = updateApprovers.map((item) =>
-                    item.overLimitForwardsTo === removedApproverEmail ? {...item, overLimitForwardsTo: '', overLimitForwardsToDisplayName: undefined, approvalLimit: null} : item,
-                );
                 return {
                     ...workflow,
-                    approvers: approversWithClearedOverLimit,
+                    approvers: updateApprovers,
                 };
             }
 
-            // Update forwardsTo and overLimitForwardsTo if necessary and prepare the new approver object
-            const updatedApprovers = updateApprovers.flatMap((item) => {
-                let updatedItem = item;
-                if (item.forwardsTo === removedApproverEmail) {
-                    updatedItem = {...updatedItem, forwardsTo: ownerEmail};
-                }
-                if (item.overLimitForwardsTo === removedApproverEmail) {
-                    updatedItem = {...updatedItem, overLimitForwardsTo: '', overLimitForwardsToDisplayName: undefined, approvalLimit: null};
-                }
-                return updatedItem;
-            });
+            // Update forwardsTo if necessary and prepare the new approver object
+            const updatedApprovers = updateApprovers.map((item) => (item.forwardsTo === removedApproverEmail ? {...item, forwardsTo: ownerEmail} : item));
 
             const newApprover = {
-                email: ownerEmail ?? '',
+                email: ownerEmail,
                 forwardsTo: undefined,
-                avatar: ownerDetails?.avatar ?? '',
-                displayName: ownerDetails?.displayName ?? '',
-                isCircularReference: workflow.approvers.at(removedApproverIndex)?.isCircularReference,
+                avatar: ownerAvatar,
+                displayName: ownerDisplayName,
+                isCircularReference: approvers.at(removedApproverIndex)?.isCircularReference,
             };
 
             return {
@@ -649,20 +1012,7 @@ function updateWorkflowDataOnApproverRemoval({approvalWorkflows, removedApprover
             };
         }
 
-        // For any other workflow, check if any approver has overLimitForwardsTo pointing to the removed member
-        const hasOverLimitToRemovedApprover = workflow.approvers.some((item) => item.overLimitForwardsTo === removedApproverEmail);
-        if (hasOverLimitToRemovedApprover) {
-            const approversWithClearedOverLimit = workflow.approvers.map((item) =>
-                item.overLimitForwardsTo === removedApproverEmail ? {...item, overLimitForwardsTo: '', overLimitForwardsToDisplayName: undefined, approvalLimit: null} : item,
-            );
-            return {
-                ...workflow,
-                approvers: approversWithClearedOverLimit,
-            };
-        }
-
-        // Return the unchanged workflow in other cases
-        return workflow;
+        return updatedWorkflow;
     });
 }
 
@@ -689,29 +1039,172 @@ function getEligibleExistingBusinessBankAccounts(
     });
 }
 
-type GetApprovalLimitDescriptionParams = {
-    approver: Approver | undefined;
-    currency: string;
-    translate: LocaleContextProps['translate'];
-    formatPhoneNumber: LocaleContextProps['formatPhoneNumber'];
-    convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'];
+/** The indexes of the approvers a report for `amount` goes through */
+function getApprovalWorkflowRoute(approvers: Approver[], amount: number): number[] {
+    const route: number[] = [];
+    const approvedEmails = new Set<string>();
+    for (const [index, approver] of approvers.entries()) {
+        const getsReport = approver.overLimitAmount === undefined || amount > approver.overLimitAmount;
+
+        // A report skips an approver who already approved it
+        if (getsReport && !approvedEmails.has(approver.email)) {
+            route.push(index);
+            approvedEmails.add(approver.email);
+        }
+    }
+    return route;
+}
+
+/** Where a report on `route` goes once the approver at `position` approves it: the next approver's email, or an empty string when nobody approves after them */
+function getRouteNextApproverEmail(approvers: Approver[], route: number[], position: number): string {
+    const nextApproverIndex = route.at(position + 1);
+    return nextApproverIndex === undefined ? '' : (approvers.at(nextApproverIndex)?.email ?? '');
+}
+
+/**
+ * The approval limits, lowest first, and a report total up to each of them and one over the highest. Only the limits change
+ * where a report goes, so those totals cover every route.
+ */
+function getApprovalLimitAmounts(limits: Array<number | undefined>): {approvalLimits: number[]; amounts: number[]} {
+    const approvalLimits = [...new Set(limits.filter((limit): limit is number => limit !== undefined))].sort((a, b) => a - b);
+    return {approvalLimits, amounts: [...approvalLimits, (approvalLimits.at(-1) ?? 0) + 1]};
+}
+
+/**
+ * The routes reports take through a workflow's approvers, as the indexes of the approvers they go through. Only the amounts
+ * optional over-limit approvers get the reports over change where a report goes, so a report up to the lowest one, one between
+ * each pair, and one over the highest cover every route.
+ */
+function getApprovalWorkflowRoutes(approvers: Approver[]): {approvalLimits: number[]; routes: number[][]} {
+    const {approvalLimits, amounts} = getApprovalLimitAmounts(approvers.map(({overLimitAmount}) => overLimitAmount));
+    const routes = amounts.map((amount) => getApprovalWorkflowRoute(approvers, amount));
+    return {approvalLimits, routes};
+}
+
+/** Where an approver sends the reports with totals in `amountRanges`: the next approver's email, or an empty string when they approve them */
+type ApproverNextHop = {
+    nextEmail: string;
+    amountRanges: AmountRange[];
 };
 
 /**
- * Get the approval limit description for an approver (e.g., "Reports above $1,000 forward to John Doe")
+ * Where each of a workflow's approvers sends the reports they approve, by index, lowest totals first, or undefined for an approver
+ * no report reaches. An approver reports reach in a single place never gets the reports of the routes that skip them, so their
+ * ranges also cover those, which keeps them to a single split on an approval limit. The ranges of an approver reports reach in
+ * several places tell those places apart.
  */
-function getApprovalLimitDescription({approver, currency, translate, formatPhoneNumber, convertToDisplayString}: GetApprovalLimitDescriptionParams): string | undefined {
-    if (approver?.approvalLimit == null || !approver?.overLimitForwardsTo) {
-        return undefined;
+function getApproversNextHops(approvers: Approver[]): Array<ApproverNextHop[] | undefined> {
+    const {approvalLimits, routes} = getApprovalWorkflowRoutes(approvers);
+    const routeIndexesByNextEmailByApprover = approvers.map(() => new Map<string, number[]>());
+    for (const [routeIndex, route] of routes.entries()) {
+        for (const [position, approverIndex] of route.entries()) {
+            const nextEmail = getRouteNextApproverEmail(approvers, route, position);
+            const routeIndexesByNextEmail = routeIndexesByNextEmailByApprover.at(approverIndex);
+            routeIndexesByNextEmail?.set(nextEmail, [...(routeIndexesByNextEmail.get(nextEmail) ?? []), routeIndex]);
+        }
     }
 
-    const formattedAmount = convertToDisplayString(approver.approvalLimit, currency);
-    const approverName = approver.overLimitForwardsToDisplayName ?? approver.overLimitForwardsTo;
-    const approverDisplayName = Str.isSMSLogin(approverName) ? formatPhoneNumber(approverName) : approverName;
+    return routeIndexesByNextEmailByApprover.map((routeIndexesByNextEmail, approverIndex) => {
+        if (routeIndexesByNextEmail.size === 0) {
+            return undefined;
+        }
 
-    return translate('workflowsApprovalLimitPage.forwardLimitDescription', {
-        approvalLimit: formattedAmount,
-        approverName: approverDisplayName,
+        const email = approvers.at(approverIndex)?.email;
+        const isReachedOnce = approvers.every((approver, otherIndex) => otherIndex === approverIndex || approver.email !== email || !routeIndexesByNextEmailByApprover.at(otherIndex)?.size);
+        const reachedRouteIndexes = new Set([...routeIndexesByNextEmail.values()].flat());
+        return [...routeIndexesByNextEmail.entries()].map(([nextEmail, routeIndexes]) => ({
+            nextEmail,
+            amountRanges: getAmountRanges(routeIndexes, approvalLimits, (routeIndex) => isReachedOnce && !reachedRouteIndexes.has(routeIndex)),
+        }));
+    });
+}
+
+/** The employee fields that decide where an employee sends the reports they approve */
+type EmployeeRouting = Pick<PolicyEmployee, 'forwardsTo' | 'approvalLimit' | 'overLimitForwardsTo'>;
+
+/**
+ * The settings that send the reports an approver approves on to the approvers after them, from the next hops
+ * `getApproversNextHops` finds. An employee sends the reports they approve to `forwardsTo`, or to `overLimitForwardsTo` once
+ * they're over their approval limit.
+ */
+function getEmployeeRoutingFromNextHops(nextHops: ApproverNextHop[] | undefined, nextApproverEmail: string | undefined): EmployeeRouting {
+    const [withinLimitHop, overLimitHop, ...otherHops] = nextHops ?? [];
+    const withinLimitRange = withinLimitHop?.amountRanges.length === 1 ? withinLimitHop.amountRanges.at(0) : undefined;
+    const overLimitRange = overLimitHop?.amountRanges.length === 1 ? overLimitHop.amountRanges.at(0) : undefined;
+    const splitLimit = withinLimitRange?.over === undefined ? withinLimitRange?.upTo : undefined;
+
+    // The employee fields can only say where the reports up to one limit go, and where the ones over it go
+    const isSplitOnLimit = otherHops.length === 0 && !!overLimitHop?.nextEmail && splitLimit !== undefined && overLimitRange?.over === splitLimit && overLimitRange.upTo === undefined;
+    return {
+        forwardsTo: withinLimitHop?.nextEmail ?? nextApproverEmail ?? '',
+        approvalLimit: isSplitOnLimit ? splitLimit : undefined,
+        overLimitForwardsTo: isSplitOnLimit ? (overLimitHop?.nextEmail ?? '') : '',
+    };
+}
+
+/**
+ * Where a report for `amount` goes once `email` approves it in a workflow: the next approver's email, an empty string when
+ * nobody approves after them, or undefined when the report never reaches them there
+ */
+function getWorkflowNextApproverEmail(approvers: Approver[], email: string, amount: number): string | undefined {
+    const route = getApprovalWorkflowRoute(approvers, amount);
+    const position = route.findIndex((approverIndex) => approvers.at(approverIndex)?.email === email);
+    return position === -1 ? undefined : getRouteNextApproverEmail(approvers, route, position);
+}
+
+/**
+ * The settings that send a workflow's reports on from an approver the way the workflow does, while every report total that never
+ * reaches the approver in the workflow keeps going where their current settings send it. An employee's settings route the
+ * reports of every workflow they're in, so a save only changes them where this workflow needs it. Returns the current settings
+ * when they already route the workflow's reports, and undefined when a single approval limit can't do both.
+ */
+function getEmployeeRoutingKeepingOtherWorkflows(approvers: Approver[], approvalLimits: number[], email: string, employee: PolicyEmployee | undefined): EmployeeRouting | undefined {
+    // The employee's own approval limit also changes where their reports go, so it splits the totals along with the workflow's
+    const {approvalLimits: limits, amounts} = getApprovalLimitAmounts([...approvalLimits, getEmployeeApprovalLimit(employee)]);
+    const currentNextEmails = amounts.map((amount) => getEmployeeNextApproverEmail(employee, amount) ?? '');
+    const nextEmails = amounts.map((amount, index) => getWorkflowNextApproverEmail(approvers, email, amount) ?? currentNextEmails.at(index) ?? '');
+    if (nextEmails.every((nextEmail, index) => nextEmail === currentNextEmails.at(index))) {
+        return {forwardsTo: employee?.forwardsTo, approvalLimit: employee?.approvalLimit, overLimitForwardsTo: employee?.overLimitForwardsTo};
+    }
+
+    // This fits the routes into the employee fields total by total instead of reusing `getEmployeeRoutingFromNextHops`, whose
+    // ranges only cover this workflow's routes, and it gives up rather than fall back so the caller can use that function instead
+    const [splitIndex, ...otherSplitIndexes] = nextEmails.flatMap((nextEmail, index) => (index > 0 && nextEmail !== nextEmails.at(index - 1) ? [index] : []));
+    if (splitIndex === undefined) {
+        return {forwardsTo: nextEmails.at(0) ?? '', approvalLimit: undefined, overLimitForwardsTo: ''};
+    }
+
+    // The employee fields can only send the reports over one approval limit on to someone other than where the rest go
+    const overLimitForwardsTo = nextEmails.at(splitIndex);
+    if (otherSplitIndexes.length > 0 || !overLimitForwardsTo) {
+        return undefined;
+    }
+    return {forwardsTo: nextEmails.at(0) ?? '', approvalLimit: limits.at(splitIndex - 1), overLimitForwardsTo};
+}
+
+type GetApproverTitlesParams = {
+    approvers: Array<Approver | undefined>;
+
+    /** Names an approver who isn't an optional over-limit approver, from their position among those approvers, how many there are, and whether anyone approves after them */
+    getTitle: (position: number, count: number, approver: Approver | undefined, isLast: boolean) => string;
+
+    currency: string;
+    translate: LocaleContextProps['translate'];
+    convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'];
+};
+
+/** The title of each of a workflow's approvers. An optional over-limit approver's names the amount they get the reports over. */
+function getApproverTitles({approvers, getTitle, currency, translate, convertToDisplayString}: GetApproverTitlesParams): string[] {
+    const count = approvers.filter((approver) => !isOptionalOverLimitApprover(approver)).length;
+    let position = 0;
+    return approvers.map((approver, index) => {
+        if (approver?.overLimitAmount !== undefined) {
+            return translate('workflowsPage.ifReportIsOver', {amount: convertToDisplayString(approver.overLimitAmount, currency)});
+        }
+
+        const title = getTitle(position, count, approver, index === approvers.length - 1);
+        position++;
+        return title;
     });
 }
 
@@ -749,62 +1242,62 @@ function mergeWorkflowMembersWithAvailableMembers(workflowMembers: Member[], all
     return [...workflowMembers, ...additionalMembers];
 }
 
-type ApprovalWorkflowRulesDiff = Record<string, ApprovalWorkflowRule | null>;
+/**
+ * True when `memberEmails` includes every workspace member. A workflow with these members leaves every other
+ * workflow empty, so it is the only workflow left and has to be the default one.
+ */
+function includesEveryWorkspaceMember(memberEmails: Array<string | null | undefined>, employeeList: PolicyEmployeeList | undefined): boolean {
+    const memberEmailSet = new Set(memberEmails);
+    // `employeeList` can hold a null entry at runtime, so read it optionally
+    const workspaceMembers = Object.values(employeeList ?? {}).filter((employee) => !!employee?.email && employee.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
+    return workspaceMembers.length > 0 && workspaceMembers.every((employee) => memberEmailSet.has(employee.email));
+}
 
-function buildComparison(
-    left: ApprovalWorkflowFilterComparison['left'],
-    operator: ValueOf<typeof CONST.SEARCH.SYNTAX_OPERATORS>,
-    right: ApprovalWorkflowFilterComparison['right'],
-): ApprovalWorkflowFilterComparison {
+function buildComparison(left: RuleFilterComparison['left'], operator: ValueOf<typeof CONST.SEARCH.SYNTAX_OPERATORS>, right: RuleFilterComparison['right']): RuleFilterComparison {
     return {operator, left, right};
 }
 
-function buildAnd(left: ApprovalWorkflowFilter['left'], right: ApprovalWorkflowFilter['right']): ApprovalWorkflowFilter {
+function buildAnd(left: RuleFilter['left'], right: RuleFilter['right']): RuleFilter {
     return {operator: CONST.SEARCH.SYNTAX_OPERATORS.AND, left, right};
 }
 
-function buildSubmitterFilter(memberEmails: string[]): ApprovalWorkflowFilterComparison {
+function buildOr(left: RuleFilter['left'], right: RuleFilter['right']): RuleFilter {
+    return {operator: CONST.SEARCH.SYNTAX_OPERATORS.OR, left, right};
+}
+
+function buildSubmitterFilter(memberEmails: string[]): RuleFilterComparison {
     return buildComparison(CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM, CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, [...memberEmails]);
 }
 
-function buildToComparison(email: string): ApprovalWorkflowFilterComparison {
+function buildToComparison(email: string): RuleFilterComparison {
     return buildComparison(CONST.SEARCH.SYNTAX_FILTER_KEYS.TO, CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, email);
 }
 
-/**
- * The index-keyed object shape the rules API uses for lists (`['a', 'b'] -> {'1': 'a', '2': 'b'}`). The indices
- * start at 1 because PHP decodes a 0-keyed JSON object as a list and re-encodes it as a JSON array, which loses
- * the object shape the rules API expects.
- */
-function toIndexMap<T>(values: T[]): Record<string, T> {
-    return Object.fromEntries(values.map((value, index) => [String(index + 1), value]));
-}
-
 function buildSubmitTriggers(): ApprovalWorkflowTriggers {
-    return toIndexMap([CONST.RULES.APPROVAL_WORKFLOW.TRIGGER.REPORT_SUBMIT]);
+    return toIndexMap([CONST.RULES.TRIGGERS.REPORT_SUBMIT]);
 }
 
 function buildApproveTriggers(): ApprovalWorkflowTriggers {
-    return toIndexMap([CONST.RULES.APPROVAL_WORKFLOW.TRIGGER.REPORT_APPROVE]);
+    return toIndexMap([CONST.RULES.TRIGGERS.REPORT_APPROVE]);
 }
 
 function buildForwardActions(approver: string): ApprovalWorkflowActions {
-    return toIndexMap([{name: CONST.RULES.APPROVAL_WORKFLOW.ACTION.FORWARD_TO, approver}]);
+    return toIndexMap([{name: CONST.RULES.ACTIONS.FORWARD_TO, approver}]);
 }
 
 function buildApproveActions(): ApprovalWorkflowActions {
-    return toIndexMap([{name: CONST.RULES.APPROVAL_WORKFLOW.ACTION.APPROVE_REPORT}]);
+    return toIndexMap([{name: CONST.RULES.ACTIONS.APPROVE_REPORT}]);
 }
 
-/**
- * Build the AST rule chain for a single `ApprovalWorkflow`: a `ReportSubmit` rule forwarding members'
- * reports to the first approver, plus a `ReportApprove` rule per approver describing the next hop
- * (forward to the next approver, approve if last, or split on the approver's over-limit target).
- */
 function getWorkflowMemberEmails(members: Member[]): string[] {
     return members.map((member) => member.email).filter((email): email is string => !!email);
 }
 
+/**
+ * Build the AST rule chain for a single `ApprovalWorkflow`: a `ReportSubmit` rule forwarding members'
+ * reports to the first approver, plus `ReportApprove` rules for every approver describing the next hop
+ * (forward to the next approver or approve), split on the amount where the approvers' amounts route reports apart.
+ */
 function buildApprovalWorkflowRules(approvalWorkflow: ApprovalWorkflow): ApprovalWorkflowRule[] {
     const memberEmails = getWorkflowMemberEmails(approvalWorkflow.members);
     const approvers = approvalWorkflow.approvers;
@@ -819,77 +1312,36 @@ function buildApprovalWorkflowRules(approvalWorkflow: ApprovalWorkflow): Approva
     }
 
     const fromComparison = buildSubmitterFilter(memberEmails);
-    const rules: ApprovalWorkflowRule[] = [];
-
-    /**
-     * An approver's approval limit decides who holds the report at that position, not where it goes afterwards: a
-     * report over the limit is received by `overLimitForwardsTo` *instead of* the approver, and then carries on to the
-     * next approver as normal. So each position has one or two people who can hold it, and the hop into the position
-     * is what branches on the amount.
-     */
-    const holdersAtPosition = approvers.map((approver) => {
-        const hasLimitSplit = !!approver.approvalLimit && approver.approvalLimit > 0 && !!approver.overLimitForwardsTo;
-        return {
-            underLimitEmail: approver.email,
-            overLimitEmail: hasLimitSplit ? approver.overLimitForwardsTo : undefined,
-            limit: hasLimitSplit ? approver.approvalLimit : undefined,
-        };
-    });
-
-    /** The rules routing a report into `position`, from either submission or the approvers at the position before. */
-    const buildRulesIntoPosition = (position: number): ApprovalWorkflowRule[] => {
-        const holders = holdersAtPosition.at(position);
-        if (!holders?.underLimitEmail) {
-            return [];
-        }
-
-        const isFirstPosition = position === 0;
-        const triggers = isFirstPosition ? buildSubmitTriggers() : buildApproveTriggers();
-
-        // Everyone who can hold the previous position routes onward the same way, so each of them needs a rule.
-        const previousHolders = isFirstPosition ? [undefined] : [holdersAtPosition.at(position - 1)?.underLimitEmail, holdersAtPosition.at(position - 1)?.overLimitEmail];
-
-        const rulesIntoPosition: ApprovalWorkflowRule[] = [];
-        for (const previousHolderEmail of previousHolders) {
-            if (!isFirstPosition && !previousHolderEmail) {
-                continue;
-            }
-
-            const source = previousHolderEmail ? buildAnd(fromComparison, buildToComparison(previousHolderEmail)) : fromComparison;
-
-            if (holders.overLimitEmail == null || holders.limit == null) {
-                rulesIntoPosition.push({triggers, filters: source, actions: buildForwardActions(holders.underLimitEmail)});
-                continue;
-            }
-
-            const underAmount = buildComparison(CONST.SEARCH.SYNTAX_FILTER_KEYS.AMOUNT, CONST.SEARCH.SYNTAX_OPERATORS.LOWER_THAN, holders.limit);
-            const overAmount = buildComparison(CONST.SEARCH.SYNTAX_FILTER_KEYS.AMOUNT, CONST.SEARCH.SYNTAX_OPERATORS.GREATER_THAN_OR_EQUAL_TO, holders.limit);
-
-            rulesIntoPosition.push({triggers, filters: buildAnd(source, underAmount), actions: buildForwardActions(holders.underLimitEmail)});
-            rulesIntoPosition.push({triggers, filters: buildAnd(source, overAmount), actions: buildForwardActions(holders.overLimitEmail)});
-        }
-
-        return rulesIntoPosition;
-    };
-
-    for (let position = 0; position < holdersAtPosition.length; position++) {
-        rules.push(...buildRulesIntoPosition(position));
-    }
-
-    // Whoever holds the last position finalizes the report.
-    const lastHolders = holdersAtPosition.at(-1);
-    for (const lastHolderEmail of [lastHolders?.underLimitEmail, lastHolders?.overLimitEmail]) {
-        if (!lastHolderEmail) {
+    const rules: ApprovalWorkflowRule[] = [{triggers: buildSubmitTriggers(), filters: fromComparison, actions: buildForwardActions(firstApproverEmail)}];
+    for (const [approverIndex, nextHops] of getApproversNextHops(approvers).entries()) {
+        const email = approvers.at(approverIndex)?.email;
+        if (!email || !nextHops) {
             continue;
         }
-        rules.push({
-            triggers: buildApproveTriggers(),
-            filters: buildAnd(fromComparison, buildToComparison(lastHolderEmail)),
-            actions: buildApproveActions(),
-        });
+
+        const source = buildAnd(fromComparison, buildToComparison(email));
+        for (const {nextEmail, amountRanges} of nextHops) {
+            const rangeFilters = amountRanges.flatMap(({over, upTo}): RuleFilterNode[] => {
+                const overComparison = over === undefined ? undefined : buildComparison(CONST.SEARCH.SYNTAX_FILTER_KEYS.AMOUNT, CONST.SEARCH.SYNTAX_OPERATORS.GREATER_THAN, over);
+                const upToComparison = upTo === undefined ? undefined : buildComparison(CONST.SEARCH.SYNTAX_FILTER_KEYS.AMOUNT, CONST.SEARCH.SYNTAX_OPERATORS.LOWER_THAN_OR_EQUAL_TO, upTo);
+                if (overComparison && upToComparison) {
+                    return [buildAnd(overComparison, upToComparison)];
+                }
+                const comparison = overComparison ?? upToComparison;
+                return comparison ? [comparison] : [];
+            });
+
+            // A range without bounds covers every report, so the rule doesn't need to look at the amount
+            const amountFilter = rangeFilters.length < amountRanges.length ? undefined : rangeFilters.reduce((left, right) => buildOr(left, right));
+            rules.push({
+                triggers: buildApproveTriggers(),
+                filters: amountFilter ? buildAnd(source, amountFilter) : source,
+                actions: nextEmail ? buildForwardActions(nextEmail) : buildApproveActions(),
+            });
+        }
     }
 
-    // Different approvers may share an `overLimitForwardsTo`, which would emit identical terminal rules.
+    // An approver listed more than once would emit the same rule more than once.
     const seen = new Set<string>();
     const dedupedRules = rules.filter((rule) => {
         const serializedRule = JSON.stringify(sortObjectKeysDeep(rule));
@@ -906,39 +1358,25 @@ function buildApprovalWorkflowRules(approvalWorkflow: ApprovalWorkflow): Approva
     return dedupedRules.map((rule) => ({...rule, isDefaultApprovalWorkflow: true}));
 }
 
-/**
- * True when this node is a single comparison like `from = alice@expensify.com`, rather than an `AND` that
- * joins two other nodes.
- *
- * Both look the same (`{operator, left, right}`), so the giveaway is `left`: a comparison points at a field
- * name, an `AND` points at another node.
- */
-function isComparisonLeaf(node: ApprovalWorkflowFilter | ApprovalWorkflowFilterComparison | undefined): node is ApprovalWorkflowFilterComparison {
-    return !!node && typeof node.left === 'string';
-}
-
 /** True when a comparison node targets the `from` field with an equality operator. */
-function isSubmitterFilter(node: ApprovalWorkflowFilter | ApprovalWorkflowFilterComparison): boolean {
-    return isComparisonLeaf(node) && node.operator === CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO && node.left === CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM;
+function isSubmitterFilter(node: RuleFilterNode): boolean {
+    return isRuleFilterComparison(node) && node.operator === CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO && node.left === CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM;
 }
 
 /** Return the first comparison leaf in the filter tree whose `left` field matches. */
-function getFilter(node: ApprovalWorkflowFilter | ApprovalWorkflowFilterComparison | undefined, leftKey: string): ApprovalWorkflowFilterComparison | undefined {
+function getFilter(node: RuleFilterNode | undefined, leftKey: string): RuleFilterComparison | undefined {
     if (!node) {
         return undefined;
     }
-    if (isComparisonLeaf(node)) {
+    if (isRuleFilterComparison(node)) {
         return node.left === leftKey ? node : undefined;
     }
     return getFilter(node.left, leftKey) ?? getFilter(node.right, leftKey);
 }
 
 /** Rebuild a filter tree, replacing every comparison leaf with the result of `mapLeaf`. */
-function mapFilters(
-    node: ApprovalWorkflowFilter | ApprovalWorkflowFilterComparison,
-    mapLeaf: (leaf: ApprovalWorkflowFilterComparison) => ApprovalWorkflowFilterComparison,
-): ApprovalWorkflowFilter | ApprovalWorkflowFilterComparison {
-    if (isComparisonLeaf(node)) {
+function mapFilters(node: RuleFilterNode, mapLeaf: (leaf: RuleFilterComparison) => RuleFilterComparison): RuleFilterNode {
+    if (isRuleFilterComparison(node)) {
         return mapLeaf(node);
     }
     return {...node, left: mapFilters(node.left, mapLeaf), right: mapFilters(node.right, mapLeaf)};
@@ -984,11 +1422,11 @@ function sortObjectKeysDeep(value: unknown): unknown {
  * which is what we look for when deciding whether to merge two workflows into a shared rule.
  */
 function getRuleShape(rule: ApprovalWorkflowRule): string {
-    const stripFromValues = (node: ApprovalWorkflowFilter | ApprovalWorkflowFilterComparison | undefined): unknown => {
+    const stripFromValues = (node: RuleFilterNode | undefined): unknown => {
         if (!node) {
             return node;
         }
-        if (isComparisonLeaf(node)) {
+        if (isRuleFilterComparison(node)) {
             if (isSubmitterFilter(node)) {
                 return {operator: node.operator, left: node.left};
             }
@@ -1068,7 +1506,7 @@ function buildApprovalWorkflowRulesForSave(
     // `employeeList` chain would produce. A rule's shape ignores its `from` list, so the members these are built
     // against don't affect the comparison.
     const defaultWorkflowRules = hasRuleBasedDefault
-        ? Object.values(existingRules).filter((rule) => !!rule.isDefaultApprovalWorkflow)
+        ? Object.values(getDefaultWorkflowRules(existingRules, defaultApprover))
         : buildApprovalWorkflowRules({
               members: approvalWorkflow.members,
               approvers: calculateApprovers({employees, firstEmail: defaultApprover, personalDetailsByEmail: {}}),
@@ -1140,8 +1578,14 @@ function reconcileApprovalWorkflowRulesForEdit(newRules: ApprovalWorkflowRule[],
 
         const ruleShape = getRuleShape(existingRule);
         if (newRuleShapes.has(ruleShape)) {
-            // Structurally identical to a new rule: leave it alone but remember it as "covered".
+            // Structurally identical to a new rule, so it stands in for it. It can list only some of the members, such as
+            // a step of another chain that lists the submitters carried along with the default workflow, so it gets the rest.
             matchedExistingIDs.add(ruleID);
+            const ruleEmailSet = new Set(ruleEmails);
+            const missingMemberEmails = memberEmails.filter((email) => !ruleEmailSet.has(email));
+            if (missingMemberEmails.length > 0) {
+                diff[ruleID] = addMembersToRule(existingRule, missingMemberEmails);
+            }
             continue;
         }
 
@@ -1248,29 +1692,19 @@ function applyApprovalWorkflowRulesDiff(existingRules: Record<string, ApprovalWo
     return result;
 }
 
-/** The triggers of a rule as a flat list. */
-function getRuleTriggers(rule: ApprovalWorkflowRule): Array<ValueOf<typeof CONST.RULES.APPROVAL_WORKFLOW.TRIGGER>> {
-    return Object.values(rule.triggers ?? {});
-}
-
-/** The actions of a rule as a flat list. */
-function getRuleActions(rule: ApprovalWorkflowRule): ApprovalWorkflowAction[] {
-    return Object.values(rule.actions ?? {});
-}
-
 /** True when the rule fires on report submission. */
 function isSubmitRule(rule: ApprovalWorkflowRule): boolean {
-    return getRuleTriggers(rule).includes(CONST.RULES.APPROVAL_WORKFLOW.TRIGGER.REPORT_SUBMIT);
+    return fromIndexMap(rule.triggers).includes(CONST.RULES.TRIGGERS.REPORT_SUBMIT);
 }
 
 /** True when the rule approves (finalizes) the report. */
 function isApproveReportRule(rule: ApprovalWorkflowRule): boolean {
-    return getRuleActions(rule).some((action) => action.name === CONST.RULES.APPROVAL_WORKFLOW.ACTION.APPROVE_REPORT);
+    return fromIndexMap(rule.actions).some((action) => action.name === CONST.RULES.ACTIONS.APPROVE_REPORT);
 }
 
 /** The approver a `ForwardTo` rule routes to, if any. */
 function getForwardApprover(rule: ApprovalWorkflowRule): string | undefined {
-    return getRuleActions(rule).find((action) => action.name === CONST.RULES.APPROVAL_WORKFLOW.ACTION.FORWARD_TO)?.approver;
+    return fromIndexMap(rule.actions).find((action) => action.name === CONST.RULES.ACTIONS.FORWARD_TO)?.approver;
 }
 
 /**
@@ -1281,39 +1715,40 @@ function getForwardApprover(rule: ApprovalWorkflowRule): string | undefined {
  * we fall back to the older `submitsTo` field on the employee.
  */
 function resolveFirstApprover(submitter: string, rules: Record<string, ApprovalWorkflowRule>, employees: PolicyEmployeeList): string | undefined {
-    const firstPosition = resolvePositionHolders(submitter, rules, undefined);
-    if (firstPosition?.underLimitEmail) {
-        return firstPosition.underLimitEmail;
+    const submission = resolveApprovalHop(submitter, rules, undefined);
+    if (submission?.nextEmail) {
+        return submission.nextEmail;
     }
     return employees[submitter]?.submitsTo;
 }
 
-/** Who can hold one position in a submitter's approval chain. */
-type PositionHolders = {
-    /** Who holds the position for a report under the limit, or for any report when there is no limit. */
-    underLimitEmail?: string;
+/** Where the rules send a submitter's report from one step of their approval chain. */
+type ApprovalHop = {
+    /**
+     * Who receives the report next, or who receives it within the approval limit when there is one. Undefined when the
+     * rules approve the report here.
+     */
+    nextEmail?: string;
 
-    /** Who holds it instead once the report reaches the limit. */
+    /** Who receives the report next instead once it is over the approval limit. */
     overLimitEmail?: string;
 
-    /** The limit that decides between the two. */
+    /** The approval limit of whoever approves the report at this step. */
     approvalLimit?: number;
-
-    /** True when the routing rules approve the report at this point rather than passing it on. */
-    isTerminal: boolean;
 };
 
 /**
- * Read who holds the position a report reaches from `sourceApprover` — or from submission when `sourceApprover` is
- * undefined.
+ * Read where the rules send a report once `sourceApprover` approves it, or once it is submitted when `sourceApprover`
+ * is undefined.
  *
- * An approval limit belongs to the position it guards, not to the approver before it: the rules routing into a
- * position carry the amount split, so a report at or over the limit is received by `overLimitEmail` *instead of*
- * `underLimitEmail`. Returns undefined when no rule covers this step, so callers can fall back to `employeeList`.
+ * An approval limit belongs to the approver whose rules split on the amount: once they approve a report over the
+ * limit, it goes to `overLimitEmail` instead of `nextEmail`. Returns undefined when no rule covers this step, so
+ * callers can fall back to `employeeList`.
  */
-function resolvePositionHolders(submitter: string, rules: Record<string, ApprovalWorkflowRule>, sourceApprover: string | undefined): PositionHolders | undefined {
-    const holders: PositionHolders = {isTerminal: false};
+function resolveApprovalHop(submitter: string, rules: Record<string, ApprovalWorkflowRule>, sourceApprover: string | undefined): ApprovalHop | undefined {
+    const hop: ApprovalHop = {};
     let didMatchRule = false;
+    let doesApproveReport = false;
 
     for (const rule of Object.values(rules)) {
         if (!extractSubmitterEmails(rule).includes(submitter)) {
@@ -1332,23 +1767,19 @@ function resolvePositionHolders(submitter: string, rules: Record<string, Approva
 
         didMatchRule = true;
 
-        if (isApproveReportRule(rule)) {
-            holders.isTerminal = true;
-            continue;
-        }
-
         const amountLeaf = getFilter(rule.filters, CONST.SEARCH.SYNTAX_FILTER_KEYS.AMOUNT);
-        const isOverLimitBranch =
-            !!amountLeaf && (amountLeaf.operator === CONST.SEARCH.SYNTAX_OPERATORS.GREATER_THAN_OR_EQUAL_TO || amountLeaf.operator === CONST.SEARCH.SYNTAX_OPERATORS.GREATER_THAN);
+        const isOverLimitBranch = amountLeaf?.operator === CONST.SEARCH.SYNTAX_OPERATORS.GREATER_THAN;
 
         if (amountLeaf && typeof amountLeaf.right === 'number') {
-            holders.approvalLimit = holders.approvalLimit ?? amountLeaf.right;
+            hop.approvalLimit = hop.approvalLimit ?? amountLeaf.right;
         }
 
         if (isOverLimitBranch) {
-            holders.overLimitEmail = getForwardApprover(rule) ?? holders.overLimitEmail;
+            hop.overLimitEmail = getForwardApprover(rule) ?? hop.overLimitEmail;
+        } else if (isApproveReportRule(rule)) {
+            doesApproveReport = true;
         } else {
-            holders.underLimitEmail = getForwardApprover(rule) ?? holders.underLimitEmail;
+            hop.nextEmail = getForwardApprover(rule) ?? hop.nextEmail;
         }
     }
 
@@ -1356,12 +1787,16 @@ function resolvePositionHolders(submitter: string, rules: Record<string, Approva
         return undefined;
     }
 
-    // A limit only means anything when both halves of the split are known.
-    if (!holders.overLimitEmail) {
-        holders.approvalLimit = undefined;
+    if (doesApproveReport) {
+        hop.nextEmail = undefined;
     }
 
-    return holders;
+    // A limit only means anything when both halves of the split are known.
+    if (!hop.overLimitEmail) {
+        hop.approvalLimit = undefined;
+    }
+
+    return hop;
 }
 
 type BuildApproverChainFromRulesParams = {
@@ -1371,63 +1806,73 @@ type BuildApproverChainFromRulesParams = {
     personalDetailsByEmail: PersonalDetailsList;
 };
 
+/** The amounts a filter compares a report's total to */
+function getFilterAmounts(node: RuleFilterNode): number[] {
+    if (isRuleFilterComparison(node)) {
+        return node.left === CONST.SEARCH.SYNTAX_FILTER_KEYS.AMOUNT && typeof node.right === 'number' ? [node.right] : [];
+    }
+    return [...getFilterAmounts(node.left), ...getFilterAmounts(node.right)];
+}
+
 /**
- * Walk a submitter's approval chain forward. The first approver comes from the `ReportSubmit` rule;
- * for each approver we look at the `to == approver` rules to learn that approver's own
- * `approvalLimit` / `overLimitForwardsTo` and where the report goes next (or whether it is approved).
- * Any step the rules don't cover falls back to the legacy `employeeList` fields.
+ * Group rules by the submitters they list. A rule listing several submitters lands in each of their groups.
+ */
+function groupApprovalWorkflowRulesBySubmitter(rules: Record<string, ApprovalWorkflowRule>): Map<string, Record<string, ApprovalWorkflowRule>> {
+    const rulesBySubmitter = new Map<string, Record<string, ApprovalWorkflowRule>>();
+    for (const [ruleID, rule] of Object.entries(rules)) {
+        for (const submitter of extractSubmitterEmails(rule)) {
+            let submitterRules = rulesBySubmitter.get(submitter);
+            if (!submitterRules) {
+                submitterRules = {};
+                rulesBySubmitter.set(submitter, submitterRules);
+            }
+            submitterRules[ruleID] = rule;
+        }
+    }
+    return rulesBySubmitter;
+}
+
+/**
+ * Build a submitter's approvers from the routes their reports take. The first approver comes from the `ReportSubmit` rule, and
+ * each approver's `to == approver` rules say where a report goes once they approve it, for its amount. Any step the rules don't
+ * cover falls back to the legacy `employeeList` fields.
+ *
+ * Only rules listing `submitter` are read, even for later steps: an approver's own submit rules never route this submitter's
+ * report. So passing just the submitter's group from `groupApprovalWorkflowRulesBySubmitter` gives the same chain as all rules.
  */
 function buildApproverChainFromRules({submitter, rules, employees, personalDetailsByEmail}: BuildApproverChainFromRulesParams): Approver[] {
-    // Walk the positions forward first: an approver's own row needs to name the next position's holder, which is only
-    // known once that position has been read.
-    const positions: PositionHolders[] = [];
-    const seenEmails = new Set<string>();
-    let sourceApprover: string | undefined;
-    let isFirstPosition = true;
+    const submission = resolveApprovalHop(submitter, rules, undefined);
+    const approvalRules = Object.values(rules).filter((rule) => !isSubmitRule(rule) && extractSubmitterEmails(rule).includes(submitter));
+    const getApproverRules = (email: string) => approvalRules.filter((rule) => getFilter(rule.filters, CONST.SEARCH.SYNTAX_FILTER_KEYS.TO)?.right === email);
 
-    while (true) {
-        const holders = resolvePositionHolders(submitter, rules, sourceApprover);
+    return buildApproversFromRoutes({
+        firstEmail: submission ? submission.nextEmail : employees[submitter]?.submitsTo,
+        approvalLimits: approvalRules.flatMap((rule) => getFilterAmounts(rule.filters)),
+        getNextApproverEmail: (email, amount) => {
+            const approverRules = getApproverRules(email);
 
-        // Nothing covers this step, so fall back to the legacy employeeList fields for it.
-        const fallbackEmail = isFirstPosition ? employees[submitter]?.submitsTo : employees[sourceApprover ?? '']?.forwardsTo;
-        const nextEmail = holders?.isTerminal ? undefined : (holders?.underLimitEmail ?? (holders ? undefined : fallbackEmail));
-        if (!nextEmail) {
-            break;
-        }
+            // When no rule covers a step, fall back to the legacy employeeList fields for it
+            if (approverRules.length === 0) {
+                return getEmployeeNextApproverEmail(employees[email], amount);
+            }
 
-        const fallbackEmployee: PolicyEmployee | undefined = employees[nextEmail];
-        positions.push({
-            isTerminal: false,
-            underLimitEmail: nextEmail,
-            overLimitEmail: holders?.overLimitEmail ?? (holders ? undefined : fallbackEmployee?.overLimitForwardsTo),
-            approvalLimit: holders?.approvalLimit ?? (holders ? undefined : (fallbackEmployee?.approvalLimit ?? undefined)),
-        });
-
-        if (seenEmails.has(nextEmail)) {
-            break;
-        }
-        seenEmails.add(nextEmail);
-        sourceApprover = nextEmail;
-        isFirstPosition = false;
-    }
-
-    return positions.map((position, index) => {
-        const email = position.underLimitEmail ?? '';
-        const employee: PolicyEmployee | undefined = employees[email];
-        const isCircularReference = positions.findIndex((other) => other.underLimitEmail === email) !== index;
-
-        return {
-            email,
-            forwardsTo: isCircularReference ? undefined : positions.at(index + 1)?.underLimitEmail,
-            avatar: personalDetailsByEmail[email]?.avatar,
-            displayName: personalDetailsByEmail[email]?.displayName ?? email,
-            isCircularReference,
-            approvalLimit: position.approvalLimit ?? null,
-            overLimitForwardsTo: position.overLimitEmail,
-            overLimitForwardsToDisplayName: getOverLimitForwardsToDisplayName(position.overLimitEmail, personalDetailsByEmail),
-            pendingAction: employee?.pendingAction,
-            errors: employee?.errors,
-        };
+            // No matching rule means the backend approves the report here
+            const matchingRule = approverRules.find((rule) => evaluateApprovalWorkflowRule(rule, {submitterEmail: submitter, currentApproverEmail: email, reportTotal: amount}));
+            return matchingRule ? getForwardApprover(matchingRule) : undefined;
+        },
+        getApprovalLimit: (email) => (getApproverRules(email).length === 0 ? getEmployeeApprovalLimit(employees[email]) : undefined),
+        canRouteTo: () => true,
+        buildApprover: (email) => {
+            const hop = resolveApprovalHop(submitter, rules, email);
+            return {
+                email,
+                forwardsTo: hop ? hop.nextEmail : employees[email]?.forwardsTo,
+                avatar: personalDetailsByEmail[email]?.avatar,
+                displayName: personalDetailsByEmail[email]?.displayName ?? email,
+                pendingAction: employees[email]?.pendingAction,
+                errors: employees[email]?.errors,
+            };
+        },
     });
 }
 
@@ -1436,8 +1881,7 @@ function getApproverChainKey(chain: Approver[]): string {
     return JSON.stringify(
         chain.map((approver) => ({
             email: approver.email,
-            approvalLimit: approver.approvalLimit ?? null,
-            overLimitForwardsTo: approver.overLimitForwardsTo ?? null,
+            overLimitAmount: approver.overLimitAmount ?? null,
             isCircularReference: !!approver.isCircularReference,
         })),
     );
@@ -1456,74 +1900,331 @@ function hasRuleBasedDefaultWorkflow(rules: Record<string, ApprovalWorkflowRule>
 }
 
 /**
- * Keep only the rules belonging to `policyID`, preserving the collection shape so the result can still be
- * handed to anything that takes the whole rules collection.
+ * The rules of the policy's default workflow.
+ *
+ * A policy has a single default workflow, but rules saved before the backend refused a second one can declare several.
+ * The first one starting at the default approver wins, as on the Workflows page, or else the first one. That workflow is
+ * its submit rule plus the approve rules its chain reaches, found by walking from the first approver.
+ *
+ * Steps that route the same way are saved as one rule listing every submitter they route, so a step can list more
+ * submitters than the workflow, or the submit rule more than each of the chains after it. At each approver, the walk keeps
+ * the rules listing the most of the workflow's submitters, and carries on with only the submitters those rules list.
  */
-function filterRulesForPolicy(rulesCollection: OnyxCollection<Rule>, policyID: string | undefined): NonNullable<OnyxCollection<Rule>> {
-    const result: NonNullable<OnyxCollection<Rule>> = {};
-    if (!rulesCollection || !policyID) {
-        return result;
+function getDefaultWorkflowRules(rules: Record<string, ApprovalWorkflowRule>, defaultApprover: string): Record<string, ApprovalWorkflowRule> {
+    const defaultRuleEntries = Object.entries(rules).filter(([, rule]) => !!rule.isDefaultApprovalWorkflow);
+    const defaultSubmitEntries = defaultRuleEntries.filter(([, rule]) => isSubmitRule(rule));
+    const chosenSubmitEntry = defaultSubmitEntries.find(([, rule]) => getForwardApprover(rule) === defaultApprover) ?? defaultSubmitEntries.at(0);
+    if (!chosenSubmitEntry) {
+        return {};
     }
 
-    for (const [onyxKey, rule] of Object.entries(rulesCollection)) {
-        if (rule?.scope !== CONST.RULES.SCOPE.POLICY || rule.scopeID !== policyID) {
+    const [chosenSubmitRuleID, chosenSubmitRule] = chosenSubmitEntry;
+    const getSubmittersKey = (rule: ApprovalWorkflowRule) => [...extractSubmitterEmails(rule)].sort().join(',');
+    let workflowSubmitters = new Set(extractSubmitterEmails(chosenSubmitRule));
+    const workflowRules: Record<string, ApprovalWorkflowRule> = {[chosenSubmitRuleID]: chosenSubmitRule};
+    const reachedApprovers = new Set<string>();
+    const approversToVisit = [getForwardApprover(chosenSubmitRule)];
+    while (approversToVisit.length > 0) {
+        const approver = approversToVisit.shift();
+        if (!approver || reachedApprovers.has(approver)) {
             continue;
         }
-        result[onyxKey] = rule;
+        reachedApprovers.add(approver);
+
+        const submittersToFollow = workflowSubmitters;
+        const stepEntries = defaultRuleEntries
+            .filter(([, rule]) => !isSubmitRule(rule) && getFilter(rule.filters, CONST.SEARCH.SYNTAX_FILTER_KEYS.TO)?.right === approver)
+            .map(([ruleID, rule]) => ({ruleID, rule, listedWorkflowSubmitters: extractSubmitterEmails(rule).filter((email) => submittersToFollow.has(email))}))
+            .filter(({listedWorkflowSubmitters}) => listedWorkflowSubmitters.length > 0);
+        let bestStepEntry = stepEntries.at(0);
+        for (const stepEntry of stepEntries) {
+            if (bestStepEntry && stepEntry.listedWorkflowSubmitters.length > bestStepEntry.listedWorkflowSubmitters.length) {
+                bestStepEntry = stepEntry;
+            }
+        }
+        if (!bestStepEntry) {
+            continue;
+        }
+
+        // Rules splitting this step on the report amount list the same submitters, so they all stay in the workflow.
+        const bestSubmittersKey = getSubmittersKey(bestStepEntry.rule);
+        for (const {ruleID, rule} of stepEntries) {
+            if (getSubmittersKey(rule) !== bestSubmittersKey) {
+                continue;
+            }
+            workflowRules[ruleID] = rule;
+            approversToVisit.push(getForwardApprover(rule));
+        }
+        workflowSubmitters = new Set(bestStepEntry.listedWorkflowSubmitters);
     }
 
+    return workflowRules;
+}
+
+/**
+ * Whether approval workflow rules route the reports of the given policy.
+ */
+function hasApprovalWorkflowRules(rulesCollection: OnyxCollection<Rule> | undefined, policyID: string | undefined): boolean {
+    return !isEmptyObject(getApprovalWorkflowRulesForPolicy(rulesCollection, policyID));
+}
+
+/**
+ * Whether the policy's approval workflows are read from and saved as approval workflow rules.
+ *
+ * Under the `MULTIPLE_APPROVERS` beta, saving a workflow writes rules, and from then on the rules route the policy's
+ * reports instead of `employeeList`. A policy without rules stays on `employeeList` while its reports reach an over-limit
+ * approver: `employeeList` sends a report over the approval limit on down the over-limit approver's own chain, while
+ * rules bring it back to the workflow after them, so writing rules would change where those reports go.
+ *
+ * Only the advanced approval chain sends reports over the limit, and only from an approver a member's reports reach.
+ * Turning approvals off resets `submitsTo` and `forwardsTo` but leaves `approvalLimit` and `overLimitForwardsTo` behind,
+ * so those leftovers don't keep a policy off rules.
+ *
+ * @param hasRules whether approval workflow rules route the policy's reports, see `hasApprovalWorkflowRules`
+ */
+function shouldUseApprovalWorkflowRules(policy: OnyxEntry<Policy>, hasRules: boolean, isMultipleApproversBetaEnabled: boolean): boolean {
+    if (!isMultipleApproversBetaEnabled) {
+        return false;
+    }
+
+    const approvalMode = getApprovalWorkflow(policy);
+    if (hasRules || approvalMode === CONST.POLICY.APPROVAL_MODE.OPTIONAL || approvalMode === CONST.POLICY.APPROVAL_MODE.BASIC) {
+        return true;
+    }
+
+    // A member without a submitsTo submits to the default approver. `employeeList` can hold a null entry at runtime, so read it optionally
+    const employees = policy?.employeeList ?? {};
+    const reachedApproverEmails = new Set<string>();
+    for (const firstApproverEmail of [getDefaultApprover(policy), ...Object.values(employees).map((employee) => employee?.submitsTo)]) {
+        let approverEmail = firstApproverEmail;
+        while (approverEmail && !reachedApproverEmails.has(approverEmail)) {
+            if (employees[approverEmail]?.overLimitForwardsTo) {
+                return false;
+            }
+            reachedApproverEmails.add(approverEmail);
+            approverEmail = employees[approverEmail]?.forwardsTo;
+        }
+    }
+
+    return true;
+}
+
+/**
+ * Map every member whose approver is mid-change to that change's pending state.
+ *
+ * A change lands on the policy's employee list or, when the policy uses them, on the approval workflow rules, so a
+ * surface showing a member's approver has to read whichever one the save went to.
+ *
+ * @param approvalWorkflows the workflows being shown, used to reach the first approver each member submits to.
+ * @param rules the policy's rules, or nothing when the employee list holds the approver.
+ */
+function getApproverPendingActionByMemberEmail(
+    policy: OnyxEntry<Policy>,
+    approvalWorkflows: ApprovalWorkflow[],
+    rules: NonNullable<OnyxCollection<Rule>> | undefined,
+): Record<string, PendingAction> {
+    const pendingActionByMemberEmail: Record<string, PendingAction> = {};
+    const employees = policy?.employeeList ?? {};
+
+    // Turning approvals on or off rewrites who every member submits to, so the whole column is mid-change. The members
+    // themselves are never marked, the policy is, so this is the only signal that the change is in flight.
+    const approvalModePendingAction = policy?.pendingFields?.approvalMode;
+    if (approvalModePendingAction) {
+        for (const email of Object.keys(employees)) {
+            pendingActionByMemberEmail[email] = approvalModePendingAction;
+        }
+    }
+
+    for (const employee of Object.values(employees)) {
+        const pendingAction = employee.pendingFields?.submitsTo;
+        if (!employee.email || !pendingAction) {
+            continue;
+        }
+
+        pendingActionByMemberEmail[employee.email] ??= pendingAction;
+    }
+
+    // A change anywhere up the chain lands on the `forwardsTo` of whichever approver precedes it, leaving every
+    // submitter's `submitsTo` alone. It still changes what their row shows, since the label follows how deep their
+    // chain runs, so every approver of the chain counts.
+    for (const workflow of approvalWorkflows) {
+        const pendingAction = workflow.approvers.reduce<PendingAction | undefined>((found, approver) => found ?? employees[approver.email]?.pendingFields?.forwardsTo, undefined);
+        if (!pendingAction) {
+            continue;
+        }
+
+        for (const member of workflow.members) {
+            if (!member.email) {
+                continue;
+            }
+
+            pendingActionByMemberEmail[member.email] ??= pendingAction;
+        }
+    }
+
+    for (const rule of Object.values(rules ?? {})) {
+        if (!rule?.pendingAction || !isApprovalWorkflowRule(rule)) {
+            continue;
+        }
+
+        for (const submitter of extractSubmitterEmails(rule)) {
+            pendingActionByMemberEmail[submitter] ??= rule.pendingAction;
+        }
+    }
+
+    // A member's approver is only ever changed, never taken away, since deleting the workflow they are on falls them
+    // back to the default approver. Passing DELETE through would strike the name out as though it were going away.
+    for (const [email, pendingAction] of Object.entries(pendingActionByMemberEmail)) {
+        if (pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE) {
+            continue;
+        }
+
+        pendingActionByMemberEmail[email] = CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE;
+    }
+
+    return pendingActionByMemberEmail;
+}
+
+/**
+ * The submitters of the policy's default workflow, see `getDefaultWorkflowRules`. A rule can be shared with another
+ * workflow, so they are the submitters every one of its rules lists.
+ */
+function getDefaultWorkflowSubmitterEmails(rules: Record<string, ApprovalWorkflowRule>, defaultApprover: string): Set<string> {
+    let defaultWorkflowSubmitters: Set<string> | undefined;
+    for (const rule of Object.values(getDefaultWorkflowRules(rules, defaultApprover))) {
+        const ruleSubmitters = extractSubmitterEmails(rule);
+        const previousSubmitters = defaultWorkflowSubmitters;
+        defaultWorkflowSubmitters = new Set(previousSubmitters ? ruleSubmitters.filter((email) => previousSubmitters.has(email)) : ruleSubmitters);
+    }
+    return defaultWorkflowSubmitters ?? new Set();
+}
+
+/** Members for emails the Workflows page has no details for, such as submitters it doesn't show */
+function buildMembersFromEmails(emails: string[]): Member[] {
+    return emails.map((email) => ({email, displayName: email}));
+}
+
+/** The default workflow's rules, see `getDefaultWorkflowRules`, with `memberEmails` added to each of them */
+function addMembersToDefaultWorkflowRules(rules: Record<string, ApprovalWorkflowRule>, defaultApprover: string, memberEmails: string[]): Record<string, ApprovalWorkflowRule> {
+    return Object.fromEntries(Object.entries(getDefaultWorkflowRules(rules, defaultApprover)).map(([ruleID, rule]) => [ruleID, addMembersToRule(rule, memberEmails)]));
+}
+
+/**
+ * Whether the Workflows page lists this employee in its workflows. It leaves out Expensify team accounts hidden from the
+ * policy's admins, and members pending removal, since they keep a stale `submitsTo` and grouping them would build a
+ * workflow with no members.
+ */
+function isEmployeeShownInApprovalWorkflows(employee: PolicyEmployee | null | undefined, shouldFilterOutExpensifyTeam: boolean): employee is PolicyEmployee & {email: string} {
+    if (!employee?.email) {
+        return false;
+    }
+    if (shouldFilterOutExpensifyTeam && isExpensifyTeam(employee.email)) {
+        return false;
+    }
+    return employee.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
+}
+
+type DefaultFlaggedSubmittersOutsideWorkflow = {
+    /** Submitters the Workflows page doesn't show, such as members removed from the policy whose rules keep their workflow for when they rejoin */
+    unlistedSubmitterEmails: string[];
+
+    /** Submitters the Workflows page shows in a workflow other than the default one */
+    listedSubmitterEmails: string[];
+};
+
+/**
+ * The submitters rules flagged as the default workflow's list, other than `workflowMemberEmails`, the members of the default
+ * workflow being saved. The page shows a single default workflow, so these are either submitters it doesn't show or members
+ * it shows in another workflow. Each of them keeps a default `ReportSubmit` rule alive unless the save moves them.
+ */
+function getDefaultFlaggedSubmittersOutsideWorkflow(
+    rules: Record<string, ApprovalWorkflowRule>,
+    employees: PolicyEmployeeList,
+    shouldFilterOutExpensifyTeam: boolean,
+    workflowMemberEmails: string[],
+): DefaultFlaggedSubmittersOutsideWorkflow {
+    const workflowMemberEmailSet = new Set(workflowMemberEmails);
+    const submitterEmails = new Set(
+        Object.values(rules)
+            .filter((rule) => !!rule.isDefaultApprovalWorkflow)
+            .flatMap(extractSubmitterEmails)
+            .filter((email) => !workflowMemberEmailSet.has(email)),
+    );
+    const result: DefaultFlaggedSubmittersOutsideWorkflow = {unlistedSubmitterEmails: [], listedSubmitterEmails: []};
+    for (const email of submitterEmails) {
+        if (isEmployeeShownInApprovalWorkflows(employees[email], shouldFilterOutExpensifyTeam)) {
+            result.listedSubmitterEmails.push(email);
+        } else {
+            result.unlistedSubmitterEmails.push(email);
+        }
+    }
     return result;
 }
 
 /**
- * Convert the `ONYXKEYS.COLLECTION.RULE` collection into the `ruleID -> rule body` map used by the
- * builder, reconcilers and converters, keeping only non-deleted rules scoped to `policyID`.
+ * Save as normal workflows the members the Workflows page shows outside the default workflow although rules flagged as the
+ * default one list them. Rules can flag several chains as the default, and the page only shows one of them as the default
+ * workflow. Each member keeps the chain their rules route them through, rewritten into rules that aren't flagged.
  */
-function getApprovalWorkflowRulesForPolicy(rulesCollection: OnyxCollection<Rule> | undefined, policyID: string | undefined): Record<string, ApprovalWorkflowRule> {
-    const result: Record<string, ApprovalWorkflowRule> = {};
-
-    for (const [onyxKey, rule] of Object.entries(filterRulesForPolicy(rulesCollection, policyID))) {
-        if (!rule || rule.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE) {
-            continue;
-        }
-        const ruleID = onyxKey.slice(ONYXKEYS.COLLECTION.RULE.length);
-        result[ruleID] = {
-            triggers: toIndexMap(Object.values(rule.triggers ?? {})),
-            filters: rule.filters,
-            actions: toIndexMap(Object.values(rule.actions ?? {})),
-            ...(rule.isDefaultApprovalWorkflow ? {isDefaultApprovalWorkflow: true} : {}),
-        };
+function buildApprovalWorkflowRulesDiffToUnflagMembers(
+    memberEmails: string[],
+    existingRules: Record<string, ApprovalWorkflowRule>,
+    employees: PolicyEmployeeList,
+): ApprovalWorkflowRulesDiff {
+    const rulesBySubmitter = groupApprovalWorkflowRulesBySubmitter(existingRules);
+    const workflowsByChain = new Map<string, ApprovalWorkflow>();
+    for (const email of memberEmails) {
+        const approvers = buildApproverChainFromRules({submitter: email, rules: rulesBySubmitter.get(email) ?? {}, employees, personalDetailsByEmail: {}});
+        const chainKey = getApproverChainKey(approvers);
+        const workflow = workflowsByChain.get(chainKey) ?? {members: [], approvers, isDefault: false};
+        workflow.members.push(...buildMembersFromEmails([email]));
+        workflowsByChain.set(chainKey, workflow);
     }
 
-    return result;
+    let rules = existingRules;
+    const diffs: ApprovalWorkflowRulesDiff[] = [];
+    for (const workflow of workflowsByChain.values()) {
+        const workflowMemberEmails = getWorkflowMemberEmails(workflow.members);
+        const removeDiff = reconcileApprovalWorkflowRulesForRemove(workflowMemberEmails, {existingRules: rules});
+        rules = applyApprovalWorkflowRulesDiff(rules, removeDiff);
+        const createDiff = reconcileApprovalWorkflowRulesForCreate(buildApprovalWorkflowRules(workflow), workflowMemberEmails, {existingRules: rules});
+        rules = applyApprovalWorkflowRulesDiff(rules, createDiff);
+        diffs.push(removeDiff, createDiff);
+    }
+    return mergeApprovalWorkflowRulesDiffs(existingRules, diffs);
+}
+
+/**
+ * Merge diffs that were each worked out on the rules the previous ones left, so the last body written for a rule wins. A rule
+ * one of them creates and a later one removes never reached the backend, so there is nothing to delete.
+ */
+function mergeApprovalWorkflowRulesDiffs(existingRules: Record<string, ApprovalWorkflowRule>, diffs: ApprovalWorkflowRulesDiff[]): ApprovalWorkflowRulesDiff {
+    const mergedDiff: ApprovalWorkflowRulesDiff = {};
+    for (const diff of diffs) {
+        Object.assign(mergedDiff, diff);
+    }
+    return Object.fromEntries(Object.entries(mergedDiff).filter(([ruleID, rule]) => rule !== null || ruleID in existingRules));
 }
 
 /**
  * Map every submitter found in the rules to their workflow's first approver.
  */
 function getRulesSubmitterToFirstApprover(rules: Record<string, ApprovalWorkflowRule>, employees: PolicyEmployeeList = {}, defaultApprover?: string): Record<string, string> {
-    const submitters = new Set<string>();
-    const defaultWorkflowSubmitters = new Set<string>();
-    for (const rule of Object.values(rules)) {
-        for (const email of extractSubmitterEmails(rule)) {
-            submitters.add(email);
-            if (rule.isDefaultApprovalWorkflow) {
-                defaultWorkflowSubmitters.add(email);
-            }
-        }
-    }
-
     const shouldExcludeDefaultWorkflow = defaultApprover !== undefined;
     const canReadDefaultWorkflowFromRules = shouldExcludeDefaultWorkflow && hasRuleBasedDefaultWorkflow(rules);
 
+    // Rules can mark more than one workflow as the default, but only one is, so the members of the others still count as
+    // being in a workflow.
+    const defaultWorkflowSubmitters = canReadDefaultWorkflowFromRules ? getDefaultWorkflowSubmitterEmails(rules, defaultApprover) : undefined;
+
     const result: Record<string, string> = {};
-    for (const submitter of submitters) {
+    for (const [submitter, submitterRules] of groupApprovalWorkflowRulesBySubmitter(rules)) {
         // Resolving the chain is the expensive part, so skip it for submitters the rules already exclude.
-        if (canReadDefaultWorkflowFromRules && defaultWorkflowSubmitters.has(submitter)) {
+        if (canReadDefaultWorkflowFromRules && defaultWorkflowSubmitters?.has(submitter)) {
             continue;
         }
 
-        const firstApprover = resolveFirstApprover(submitter, rules, employees);
+        const firstApprover = resolveFirstApprover(submitter, submitterRules, employees);
         if (!firstApprover) {
             continue;
         }
@@ -1542,17 +2243,10 @@ function getRulesSubmitterToFirstApprover(rules: Record<string, ApprovalWorkflow
  * treating "same first approver" as "same workflow".
  */
 function getRulesSubmitterToWorkflowKey(rules: Record<string, ApprovalWorkflowRule>, employees: PolicyEmployeeList = {}): Record<string, string> {
-    const submitters = new Set<string>();
-    for (const rule of Object.values(rules)) {
-        for (const email of extractSubmitterEmails(rule)) {
-            submitters.add(email);
-        }
-    }
-
     const result: Record<string, string> = {};
-    for (const submitter of submitters) {
+    for (const [submitter, submitterRules] of groupApprovalWorkflowRulesBySubmitter(rules)) {
         // The key ignores display/avatar fields, so personal details aren't needed here.
-        const chain = buildApproverChainFromRules({submitter, rules, employees, personalDetailsByEmail: {}});
+        const chain = buildApproverChainFromRules({submitter, rules: submitterRules, employees, personalDetailsByEmail: {}});
         if (chain.length > 0) {
             result[submitter] = getApproverChainKey(chain);
         }
@@ -1565,6 +2259,9 @@ type WorkflowGroup = {
     chain: Approver[];
     members: Member[];
     isDefault: boolean;
+
+    /** Whether rules route these members, rather than `employeeList`. */
+    hasRuleBasedChain: boolean;
     pendingAction: ApprovalWorkflow['pendingAction'];
 };
 
@@ -1592,51 +2289,45 @@ function convertApprovalWorkflowRulesToWorkflows({
         personalDetailsByEmail[value?.login ?? key] = value;
     }
 
+    const rulesBySubmitter = groupApprovalWorkflowRulesBySubmitter(rules);
+
     // Keyed by a source-tagged workflow key so a legacy chain and a rule-based chain with the same shape stay
     // in separate workflows.
-    const ruleBackedSubmitters = new Set<string>();
-    const defaultWorkflowSubmitters = new Set<string>();
-    for (const rule of Object.values(rules)) {
-        for (const submitter of extractSubmitterEmails(rule)) {
-            ruleBackedSubmitters.add(submitter);
-            if (rule.isDefaultApprovalWorkflow) {
-                defaultWorkflowSubmitters.add(submitter);
-            }
-        }
-    }
-
     const groupedByWorkflowKey = new Map<string, WorkflowGroup>();
     const usedApproverEmails = new Set<string>();
     const availableMembers: Member[] = [];
 
     for (const employee of Object.values(employees)) {
+        // The type doesn't allow it, but `employeeList` can hold a null entry at runtime, so skip it rather than crash
+        if (!employee) {
+            continue;
+        }
+
+        if (!isEmployeeShownInApprovalWorkflows(employee, shouldFilterOutExpensifyTeam)) {
+            continue;
+        }
         const {email, submitsTo, pendingAction} = employee;
-        if (!email) {
-            continue;
-        }
-        if (shouldFilterOutExpensifyTeam && isExpensifyTeam(email)) {
-            continue;
-        }
 
         const member = buildMemberFromEmployee(employee, personalDetailsByEmail, email);
+        availableMembers.push(member);
 
-        if (pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE) {
-            availableMembers.push(member);
-        }
-
-        const hasInitialRule = !!resolveFirstApprover(email, rules, {});
-        if (!hasInitialRule && (!submitsTo || (!employees[submitsTo] && !hrAdvancedModeFinalApproverEmail))) {
-            // Mirrors the existing legacy filter: skip submitters whose first approver isn't reachable.
+        // Mirrors the legacy builder: a submitter whose approver is no longer on the workspace is still shown, flagged.
+        const submitterRules = rulesBySubmitter.get(email) ?? {};
+        const hasInitialRule = !!resolveFirstApprover(email, submitterRules, {});
+        if (!hasInitialRule && !submitsTo) {
             continue;
         }
 
-        let chain = buildApproverChainFromRules({submitter: email, rules, employees, personalDetailsByEmail});
+        let chain = buildApproverChainFromRules({submitter: email, rules: submitterRules, employees, personalDetailsByEmail}).map((approver) => ({
+            ...approver,
+            ...(isNonMemberApprover(policy, approver.email) ? {isNotWorkspaceMember: true} : {}),
+        }));
         if (chain.length === 0) {
             continue;
         }
 
         if (shouldFilterOutExpensifyTeam) {
-            chain = chain.filter((approver) => !isExpensifyTeam(approver.email));
+            chain = chain.filter((approver) => !!approver.isNotWorkspaceMember || !isExpensifyTeam(approver.email));
         }
         if (hrAdvancedModeFinalApproverEmail) {
             const last = chain.at(-1);
@@ -1662,30 +2353,50 @@ function convertApprovalWorkflowRulesToWorkflows({
             }
         }
 
-        const hasRuleBasedChain = ruleBackedSubmitters.has(email);
-        const isDefaultWorkflowChain = hasRuleBasedChain ? defaultWorkflowSubmitters.has(email) : firstApproverEmail === defaultApprover;
+        const hasRuleBasedChain = rulesBySubmitter.has(email);
+        const isDefaultWorkflowChain = hasRuleBasedChain ? hasRuleBasedDefaultWorkflow(submitterRules) : firstApproverEmail === defaultApprover;
 
         const chainKey = getApproverChainKey(chain);
         const workflowKey = `${hasRuleBasedChain ? 'r' : 'l'}${isDefaultWorkflowChain ? 'd' : ''}|${chainKey}`;
         const existingGroup = groupedByWorkflowKey.get(workflowKey);
 
         if (existingGroup) {
-            if (pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE) {
-                existingGroup.members.push(member);
-            }
-            if (pendingAction && pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE) {
+            existingGroup.members.push(member);
+            if (pendingAction) {
                 existingGroup.pendingAction = pendingAction;
             }
             continue;
         }
 
-        const workflowPendingAction = pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE ? pendingAction : undefined;
         groupedByWorkflowKey.set(workflowKey, {
             chain,
-            members: pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE ? [member] : [],
+            members: [member],
             isDefault: isDefaultWorkflowChain,
-            pendingAction: workflowPendingAction,
+            hasRuleBasedChain,
+            pendingAction,
         });
+    }
+
+    // Once rules declare the default workflow, it is the only default one. A member no rule covers is routed by
+    // `employeeList` instead, so starting at the default approver only puts them in it when `employeeList` sends them
+    // down its exact chain. Rules that declare two different default chains keep a single default too, preferring the
+    // one that starts at the default approver.
+    const ruleBasedDefaultGroups = Array.from(groupedByWorkflowKey.values()).filter((group) => group.isDefault && group.hasRuleBasedChain);
+    const ruleBasedDefaultGroup = ruleBasedDefaultGroups.find((group) => group.chain.at(0)?.email === defaultApprover) ?? ruleBasedDefaultGroups.at(0);
+    if (ruleBasedDefaultGroup) {
+        const defaultChainKey = getApproverChainKey(ruleBasedDefaultGroup.chain);
+        for (const [workflowKey, group] of groupedByWorkflowKey) {
+            if (group === ruleBasedDefaultGroup || !group.isDefault) {
+                continue;
+            }
+            if (!group.hasRuleBasedChain && getApproverChainKey(group.chain) === defaultChainKey) {
+                ruleBasedDefaultGroup.members.push(...group.members);
+                ruleBasedDefaultGroup.pendingAction = group.pendingAction ?? ruleBasedDefaultGroup.pendingAction;
+                groupedByWorkflowKey.delete(workflowKey);
+                continue;
+            }
+            group.isDefault = false;
+        }
     }
 
     const workflowGroups = Array.from(groupedByWorkflowKey.values());
@@ -1718,7 +2429,7 @@ function convertApprovalWorkflowRulesToWorkflows({
     if (firstWorkflow && !firstWorkflow.isDefault) {
         sortedApprovalWorkflows.unshift({
             members: [],
-            approvers: calculateApprovers({employees, firstEmail: defaultApprover, personalDetailsByEmail}),
+            approvers: calculateApprovers({employees, firstEmail: defaultApprover, personalDetailsByEmail, policy}),
             isDefault: true,
         });
     }
@@ -1728,32 +2439,131 @@ function convertApprovalWorkflowRulesToWorkflows({
     return {approvalWorkflows: sortedApprovalWorkflows, usedApproverEmails: [...usedApproverEmails], availableMembers};
 }
 
+type HasApprovalWorkflowWithNonMemberApproverParams = {
+    /** Policy whose approval workflows are checked */
+    policy: OnyxEntry<Policy>;
+
+    /** Current user's login, used to check they can edit approvals and whether Expensify team members are filtered out */
+    currentUserLogin: string | undefined;
+
+    /** The policy's approval-workflow rules keyed by ruleID, which route the workflows under the `MULTIPLE_APPROVERS` beta */
+    rules?: Record<string, ApprovalWorkflowRule>;
+
+    /** Whether the `MULTIPLE_APPROVERS` beta is enabled, which builds the workflows from rules, see `shouldUseApprovalWorkflowRules` */
+    isMultipleApproversBetaEnabled: boolean;
+};
+
+/**
+ * Whether the Workflows page shows the current user a workflow they can fix whose approver is no longer on the workspace.
+ * The workflows are built with the same builder and approval-mode filter as the page, so the red dot shows exactly
+ * when a flagged card does.
+ */
+function hasApprovalWorkflowWithNonMemberApprover({policy, currentUserLogin, rules, isMultipleApproversBetaEnabled}: HasApprovalWorkflowWithNonMemberApproverParams): boolean {
+    // Only flag workflows the page shows with an Edit button: approvals are on, an integration doesn't own the
+    // workflows, a Dynamic External Workflow doesn't hide them, and the user can edit approvals
+    const areApprovalsEnabled = !!policy?.approvalMode && policy.approvalMode !== CONST.POLICY.APPROVAL_MODE.OPTIONAL && !isSubmitPolicy(policy);
+    if (
+        !areApprovalsEnabled ||
+        isApprovalWorkflowLockedByIntegration(policy) ||
+        shouldHideDynamicExternalWorkflowPeople(policy) ||
+        !canMemberWrite(policy, currentUserLogin ?? '', CONST.POLICY.POLICY_FEATURE.WORKFLOWS_APPROVALS)
+    ) {
+        return false;
+    }
+
+    const shouldUseRules = shouldUseApprovalWorkflowRules(policy, !isEmptyObject(rules), isMultipleApproversBetaEnabled);
+
+    // Without rules, an approver is only flagged when the default approver or some employee's `submitsTo`,
+    // `forwardsTo` or `overLimitForwardsTo` points at a non-member, so skip building the workflows when none does
+    if (!shouldUseRules) {
+        const hasNonMemberRoute =
+            isNonMemberApprover(policy, getHRFinalApprover(policy) ?? getDefaultApprover(policy)) ||
+            Object.values(policy?.employeeList ?? {}).some(
+                // `employeeList` can hold a null entry at runtime, so read it optionally
+                (employee) =>
+                    isNonMemberApprover(policy, employee?.submitsTo) || isNonMemberApprover(policy, employee?.forwardsTo) || isNonMemberApprover(policy, employee?.overLimitForwardsTo),
+            );
+        if (!hasNonMemberRoute) {
+            return false;
+        }
+    }
+
+    // Only the approver flags are read, so personal details and sorting are skipped
+    const params = {policy, personalDetails: {}, localeCompare: () => 0, currentUserLogin, rules};
+    const {approvalWorkflows} = shouldUseRules ? convertApprovalWorkflowRulesToWorkflows(params) : convertPolicyEmployeesToApprovalWorkflows(params);
+    const shownApprovalWorkflows = getEnforcedApprovalWorkflows(approvalWorkflows, policy, shouldUseRules);
+
+    return shownApprovalWorkflows.some(hasNonMemberApprover);
+}
+
+/** Whether a workflow has an invalid approver, including its over-limit approver. */
+function hasNonMemberApprover(workflow: ApprovalWorkflow): boolean {
+    return workflow.approvers.some((approver) => !!getNonMemberApproverError(approver, workflow.isDefault));
+}
+
+/** Pin Everyone first, then surface broken workflows without changing the order within either group. */
+function sortApprovalWorkflowsByErrors(workflows: ApprovalWorkflow[]): ApprovalWorkflow[] {
+    return workflows.toSorted((first, second) => Number(!!second.isDefault) - Number(!!first.isDefault) || Number(hasNonMemberApprover(second)) - Number(hasNonMemberApprover(first)));
+}
+
+/**
+ * The error for an approver who is no longer on the workspace, or undefined when they are. The default workflow can't be
+ * deleted, so its copy only asks for a new approver.
+ */
+function getNonMemberApproverError(approver: Approver | undefined, isDefaultWorkflow: boolean | undefined): TranslationPaths | undefined {
+    if (!approver?.isNotWorkspaceMember) {
+        return undefined;
+    }
+    return isDefaultWorkflow ? 'workflowsPage.defaultWorkflowApproverNotWorkspaceMember' : 'workflowsPage.approverNotWorkspaceMember';
+}
+
 export {
     applyApprovalWorkflowRulesDiff,
+    buildApproverChainFromRules,
     getApproverChainKey,
     buildApprovalWorkflowRules,
     buildApprovalWorkflowRulesForSave,
     calculateApprovers,
+    hasHiddenEmployeeRoutes,
     convertApprovalWorkflowRulesToWorkflows,
     convertPolicyEmployeesToApprovalWorkflows,
     convertApprovalWorkflowToPolicyEmployees,
     extractSubmitterEmails,
-    getApprovalLimitDescription,
-    getApprovalWorkflowRulesForPolicy,
-    filterRulesForPolicy,
+    getApproverTitles,
+    getApproversFromImportedApprovers,
+    getDefaultWorkflowRules,
+    getDefaultFlaggedSubmittersOutsideWorkflow,
+    buildMembersFromEmails,
+    addMembersToDefaultWorkflowRules,
+    buildApprovalWorkflowRulesDiffToUnflagMembers,
+    mergeApprovalWorkflowRulesDiffs,
+    getFirstApproverByMemberEmail,
+    getEnforcedApprovalWorkflows,
+    getEnforcedApprovalWorkflowsForMembers,
+    getApprovalWorkflowSource,
+    getNonMemberApproverError,
+    getApproverPendingActionByMemberEmail,
     getRulesSubmitterToFirstApprover,
     getRulesSubmitterToWorkflowKey,
+    groupApprovalWorkflowRulesBySubmitter,
     getWorkflowMemberEmails,
+    hasApprovalWorkflowRules,
+    hasApprovalWorkflowWithNonMemberApprover,
+    hasMultiLevelApprovalWorkflow,
+    getFirstApproverLabel,
     hasRuleBasedDefaultWorkflow,
+    includesEveryWorkspaceMember,
+    isApprovalWorkflowLockedByIntegration,
     getEligibleExistingBusinessBankAccounts,
     getOpenConnectedToPolicyBusinessBankAccounts,
-    getOverLimitForwardsToDisplayName,
+    isOptionalOverLimitApprover,
     INITIAL_APPROVAL_WORKFLOW,
     mergeWorkflowMembersWithAvailableMembers,
     reconcileApprovalWorkflowRulesForCreate,
     reconcileApprovalWorkflowRulesForEdit,
     reconcileApprovalWorkflowRulesForMembersChange,
     reconcileApprovalWorkflowRulesForRemove,
+    shouldUseApprovalWorkflowRules,
+    sortApprovalWorkflowsByErrors,
     updateWorkflowDataOnApproverRemoval,
 };
-export type {ApprovalWorkflowRulesDiff};

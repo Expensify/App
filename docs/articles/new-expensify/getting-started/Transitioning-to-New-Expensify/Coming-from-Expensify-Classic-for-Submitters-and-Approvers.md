@@ -28,7 +28,7 @@ Many core Expensify concepts stay the same in New Expensify, but the navigation 
 | In Expensify Classic | In New Expensify | What changed |
 |---|---|---|
 | **Reports** tab and **Expenses** tab | **Spend** tab | Expenses, reports, reimbursements, and card activity now appear together on the **Spend** tab. Use views and filters to switch between different workflows while keeping related activity in one place. |
-| Inbox task list | **For you** section on the **Home** tab | Items that need your attention are surfaced automatically on the **Home** tab. The **For you** section highlights reports that need your attention, including reports to submit, approve, or pay. |
+| Inbox task list | **To-dos** section on the **Home** tab | Items that need your attention are surfaced automatically on the **Home** tab. The **To-dos** section highlights reports that need your attention, including reports to submit, approve, or pay. |
 | System alerts and operational issues | **Time sensitive** section on the **Home** tab | Important issues like failed reimbursements and broken bank connections are highlighted directly in the **Time sensitive** section so they are easier to find and resolve quickly. |
 | Manual navigation and menu hunting | Concierge-assisted workflows | Instead of remembering where features live, you can ask Concierge questions, get guidance, or have Concierge help complete actions for you directly inside Expensify. |
 
@@ -91,11 +91,11 @@ For a full rundown of the most useful improvements available in New Expensify, s
 
 The Inbox shows a quick overview of what needs your attention. You’ll see 🟢 on actions to take, and 🔴 on errors to review.
 
-The **Home** tab also highlights important tasks and issues that need your attention through the **For you** and **Time sensitive** sections.
+The **Home** tab also highlights important tasks and issues that need your attention through the **Time sensitive** and **To-dos** sections.
 
 ## Can I use both New Expensify and Expensify Classic?
 
-Yes. You can switch between them unless it has been disabled for your organization. [Learn how to switch between New Expensify and Expensify Classic](/articles/new-expensify/settings/Switch-between-New-Expensify-and-Expensify-Classic).
+Yes, you can switch between New Expensify and Expensify Classic as long as your account is eligible. Switching may be unavailable if your account or domain has been migrated to New Expensify. [Learn how to switch between New Expensify and Expensify Classic](/articles/new-expensify/settings/Switch-between-New-Expensify-and-Expensify-Classic).
 
 ## Will my data carry over when I switch to New Expensify?
 
@@ -111,5 +111,4 @@ Historical reports created in Expensify Classic are available in the **Spend** t
 
 ## Do I have to use New Expensify?
 
-Your domain admin may require it. If your account still supports both experiences, you can continue using Expensify Classic, although new features and workflow improvements are focused on New Expensify.
-
+Not necessarily. If your account is eligible, you can continue using Expensify Classic. However, new features and workflow improvements are focused on New Expensify. [Learn who can switch to Expensify Classic](/articles/new-expensify/settings/Switch-between-New-Expensify-and-Expensify-Classic#who-can-switch-between-new-expensify-and-expensify-classic).

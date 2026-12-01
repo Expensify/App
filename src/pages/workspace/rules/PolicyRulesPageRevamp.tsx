@@ -1,6 +1,7 @@
 import Button from '@components/Button';
 import ButtonWithDropdownMenu from '@components/ButtonWithDropdownMenu';
 import type {DropdownOption} from '@components/ButtonWithDropdownMenu/types';
+import useHorizontalSafeAreaReach from '@components/HorizontalSafeArea/useHorizontalSafeAreaReach';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
 import TabSelectorBase from '@components/TabSelector/TabSelectorBase';
 import TabSelectorContextProvider from '@components/TabSelector/TabSelectorContext';
@@ -8,19 +9,22 @@ import type {TabSelectorBaseItem} from '@components/TabSelector/types';
 
 import useCleanupSelectedOptions from '@hooks/useCleanupSelectedOptions';
 import useConfirmModal from '@hooks/useConfirmModal';
+import useLayoutSpacing from '@hooks/useLayoutSpacing';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useMobileSelectionMode from '@hooks/useMobileSelectionMode';
+import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import usePolicy from '@hooks/usePolicy';
 import usePolicyFeatureWriteAccess from '@hooks/usePolicyFeatureWriteAccess';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
+import useRulesPrefetch from '@hooks/useRulesPrefetch';
 import useShouldDisplayButtonsInSeparateLine from '@hooks/useShouldDisplayButtonsInSeparateLine';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useWorkspaceDocumentTitle from '@hooks/useWorkspaceDocumentTitle';
 
 import {turnOffMobileSelectionMode} from '@libs/actions/MobileSelectionMode';
-import {openPolicyRulesPage} from '@libs/actions/Policy/Rules';
+import {getRules, openPolicyRulesPage} from '@libs/actions/Policy/Rules';
 import Tab from '@libs/actions/Tab';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
@@ -39,7 +43,7 @@ import type DeepValueOf from '@src/types/utils/DeepValueOf';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
-import React, {useCallback, useEffect, useState} from 'react';
+import React, {useEffect, useState} from 'react';
 import {View} from 'react-native';
 
 import type {RulesTab, TableSelectionTab} from './tabs/useRulesTableBulkActions';
@@ -79,7 +83,12 @@ function PolicyRulesPageRevamp({route}: PolicyRulesPageRevampProps) {
     const policy = usePolicy(policyID);
     useWorkspaceDocumentTitle(policy?.name, 'workspace.common.rules');
     const styles = useThemeStyles();
+    const horizontalSafeAreaReach = useHorizontalSafeAreaReach();
+    // A row keeps the tab row as wide as its tabs, but it also keeps the row from stretching to the screen edge
+    // through the horizontal safe area, so the tabs reaching that edge lay out in a column instead.
+    const doesTabRowReachScreenEdge = !!horizontalSafeAreaReach.left || !!horizontalSafeAreaReach.right;
     const {shouldUseNarrowLayout} = useResponsiveLayout();
+    const {pageGutter} = useLayoutSpacing();
     const icons = useMemoizedLazyExpensifyIcons(['Plus', 'Feed', 'CreditCardExclamation', 'DocumentMagicWand', 'Task', 'Flag', 'Bot', 'Trashcan', 'Table']);
     const {canWrite: canWriteRules, showReadOnlyModal} = usePolicyFeatureWriteAccess(policy, CONST.POLICY.POLICY_FEATURE.RULES);
     const isMobileSelectionModeEnabled = useMobileSelectionMode();
@@ -95,9 +104,26 @@ function PolicyRulesPageRevamp({route}: PolicyRulesPageRevampProps) {
     const {showConfirmModal} = useConfirmModal();
 
     useEffect(() => {
-        // Fetch once on mount (and when policyID changes). setPolicyCodingRule already updates Onyx — refetching after saves can overwrite a newly added rule with stale data.
+        // Fetch once on mount and whenever policyID changes. setRule already updates Onyx, so refetching
+        // after a save can overwrite a newly added rule with stale data.
         openPolicyRulesPage(policyID);
+        // The mount fetch is this page's own, rather than the shared hook's once per session, because this page
+        // lists the rules themselves and a stale collection here is visible to the admin.
+        getRules();
     }, [policyID]);
+
+    // Clearing the cache empties the collection without remounting anything, so the mount fetch above never runs
+    // again and the list stays empty. The hook's flags are cleared along with the collection, so it refills it.
+    useRulesPrefetch();
+
+    // A read issued while offline is discarded rather than queued, so the mount fetch can leave this page with
+    // nothing to list. Pending writes flush before the read, so this cannot overwrite a rule saved offline.
+    useNetwork({
+        onReconnect: () => {
+            openPolicyRulesPage(policyID);
+            getRules();
+        },
+    });
 
     useEffect(() => {
         // Collect can only use the General tab; keep them there if a non-General tab is persisted.
@@ -118,14 +144,14 @@ function PolicyRulesPageRevamp({route}: PolicyRulesPageRevampProps) {
         Tab.setSelectedTab(CONST.TAB.RULES_TAB_TYPE, requestedTab);
     }, [requestedTab]);
 
-    const clearAllTableSelection = useCallback(() => {
+    const clearAllTableSelection = () => {
         setSelectedRuleKeysByTab((prev) => (Object.keys(prev).length > 0 ? {} : prev));
         turnOffMobileSelectionMode();
-    }, []);
+    };
 
     useCleanupSelectedOptions(clearAllTableSelection);
 
-    const clearTableSelection = useCallback(() => {
+    const clearTableSelection = () => {
         if (!isTableSelectionTab(activeTab)) {
             return;
         }
@@ -138,9 +164,9 @@ function PolicyRulesPageRevamp({route}: PolicyRulesPageRevampProps) {
             return {...prev, [activeTab]: []};
         });
         turnOffMobileSelectionMode();
-    }, [activeTab]);
+    };
 
-    const updateTabSelectionKeys = useCallback((tab: TableSelectionTab, selectedRowKeys: string[]) => {
+    const updateTabSelectionKeys = (tab: TableSelectionTab, selectedRowKeys: string[]) => {
         setSelectedRuleKeysByTab((prev) => {
             const nextKeys = updateSelectionKeysIfChanged(prev[tab] ?? [], selectedRowKeys);
             if (prev[tab] === nextKeys) {
@@ -149,12 +175,12 @@ function PolicyRulesPageRevamp({route}: PolicyRulesPageRevampProps) {
 
             return {...prev, [tab]: nextKeys};
         });
-    }, []);
+    };
 
-    const handleSpendRuleSelectionChange = useCallback((selectedRowKeys: string[]) => updateTabSelectionKeys(RULES_TAB.CARD_RESTRICTIONS, selectedRowKeys), [updateTabSelectionKeys]);
-    const handleExpenseDefaultSelectionChange = useCallback((selectedRowKeys: string[]) => updateTabSelectionKeys(RULES_TAB.EXPENSE_DEFAULTS, selectedRowKeys), [updateTabSelectionKeys]);
-    const handleRequireFieldsRuleSelectionChange = useCallback((selectedRowKeys: string[]) => updateTabSelectionKeys(RULES_TAB.REQUIRE_FIELDS, selectedRowKeys), [updateTabSelectionKeys]);
-    const handleFlagForReviewRuleSelectionChange = useCallback((selectedRowKeys: string[]) => updateTabSelectionKeys(RULES_TAB.FLAG_FOR_REVIEW, selectedRowKeys), [updateTabSelectionKeys]);
+    const handleSpendRuleSelectionChange = (selectedRowKeys: string[]) => updateTabSelectionKeys(RULES_TAB.CARD_RESTRICTIONS, selectedRowKeys);
+    const handleExpenseDefaultSelectionChange = (selectedRowKeys: string[]) => updateTabSelectionKeys(RULES_TAB.EXPENSE_DEFAULTS, selectedRowKeys);
+    const handleRequireFieldsRuleSelectionChange = (selectedRowKeys: string[]) => updateTabSelectionKeys(RULES_TAB.REQUIRE_FIELDS, selectedRowKeys);
+    const handleFlagForReviewRuleSelectionChange = (selectedRowKeys: string[]) => updateTabSelectionKeys(RULES_TAB.FLAG_FOR_REVIEW, selectedRowKeys);
 
     const {selectedRuleKeys, getFilteredSelectedKeys, deleteSelectedForActiveTab} = useRulesTableBulkActions({
         policyID,
@@ -165,12 +191,14 @@ function PolicyRulesPageRevamp({route}: PolicyRulesPageRevampProps) {
     });
 
     const selectionModeHeader = isMobileSelectionModeEnabled && shouldUseNarrowLayout;
-    const hasSelectedRules = selectedRuleKeys.length > 0;
     const isTableTab =
         activeTab === RULES_TAB.CARD_RESTRICTIONS || activeTab === RULES_TAB.EXPENSE_DEFAULTS || activeTab === RULES_TAB.REQUIRE_FIELDS || activeTab === RULES_TAB.FLAG_FOR_REVIEW;
     const isAgentsTab = activeTab === RULES_TAB.AGENTS;
     const isGeneralTab = activeTab === RULES_TAB.GENERAL;
-    const shouldShowBulkActions = canWriteRules && isTableTab && (shouldUseNarrowLayout ? isMobileSelectionModeEnabled : hasSelectedRules);
+
+    // The wide layout offers these actions in the floating bar over the table instead, so its header keeps the
+    // page's own buttons no matter what is selected.
+    const shouldShowBulkActions = canWriteRules && isTableTab && shouldUseNarrowLayout && isMobileSelectionModeEnabled;
     const shouldShowAddRuleButton = isGeneralTab || !shouldShowBulkActions;
 
     const handleBackButtonPress = () => {
@@ -190,6 +218,7 @@ function PolicyRulesPageRevamp({route}: PolicyRulesPageRevampProps) {
                     count: selectedRuleKeys.length,
                 }),
                 value: CONST.POLICY.BULK_ACTION_TYPES.DELETE,
+                sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.RULES.BULK_ACTIONS_DELETE,
                 shouldSkipFocusRestore: true,
                 onSelected: async () => {
                     const {action} = await showConfirmModal({
@@ -213,31 +242,37 @@ function PolicyRulesPageRevamp({route}: PolicyRulesPageRevampProps) {
     const tabs: TabSelectorBaseItem[] = [
         {
             key: RULES_TAB.GENERAL,
+            sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.RULES.TAB.GENERAL,
             title: translate('workspace.rules.tabs.general'),
             icon: icons.Feed,
         },
         {
             key: RULES_TAB.CARD_RESTRICTIONS,
+            sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.RULES.TAB.CARD_RESTRICTIONS,
             title: translate('workspace.rules.tabs.cardRestrictions'),
             icon: icons.CreditCardExclamation,
         },
         {
             key: RULES_TAB.EXPENSE_DEFAULTS,
+            sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.RULES.TAB.EXPENSE_DEFAULTS,
             title: translate('workspace.rules.tabs.expenseDefaults'),
             icon: icons.DocumentMagicWand,
         },
         {
             key: RULES_TAB.REQUIRE_FIELDS,
+            sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.RULES.TAB.REQUIRE_FIELDS,
             title: translate('workspace.rules.tabs.requireFields'),
             icon: icons.Task,
         },
         {
             key: RULES_TAB.FLAG_FOR_REVIEW,
+            sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.RULES.TAB.FLAG_FOR_REVIEW,
             title: translate('workspace.rules.tabs.flagForReview'),
             icon: icons.Flag,
         },
         {
             key: RULES_TAB.AGENTS,
+            sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.RULES.TAB.AGENTS,
             title: translate('workspace.rules.tabs.agents'),
             icon: icons.Bot,
         },
@@ -317,6 +352,7 @@ function PolicyRulesPageRevamp({route}: PolicyRulesPageRevampProps) {
                     variant={CONST.BUTTON_VARIANT.SUCCESS}
                     onPress={handleNewRule}
                     style={[shouldDisplayButtonsInSeparateLine && styles.flex1]}
+                    sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.RULES.NEW_RULE_BUTTON}
                 >
                     <Button.Icon src={icons.Plus} />
                     <Button.Text>{translate('workspace.rules.merchantRules.addRuleTitle')}</Button.Text>
@@ -329,6 +365,7 @@ function PolicyRulesPageRevamp({route}: PolicyRulesPageRevampProps) {
                     options={moreOptions}
                     isSplitButton={false}
                     wrapperStyle={styles.flexGrow0}
+                    sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.RULES.IMPORT_MERCHANT_RULES}
                 />
             </View>
         );
@@ -337,24 +374,23 @@ function PolicyRulesPageRevamp({route}: PolicyRulesPageRevampProps) {
     const headerButtons = getHeaderContent();
     const rulesTabSelector = (
         <View style={[styles.flexShrink0, styles.w100]}>
-            <View style={[styles.flexRow, styles.mb1, styles.w100]}>
-                <TabSelectorContextProvider activeTabKey={activeTab}>
-                    <TabSelectorBase
-                        tabs={tabs}
-                        activeTabKey={activeTab}
-                        onTabPress={handleTabPress}
-                    />
-                </TabSelectorContextProvider>
+            <View style={[!doesTabRowReachScreenEdge && styles.flexRow, styles.mb1, styles.w100]}>
+                <TabSelectorBase
+                    contentContainerStyles={pageGutter}
+                    tabs={tabs}
+                    activeTabKey={activeTab}
+                    onTabPress={handleTabPress}
+                />
             </View>
         </View>
     );
     // Outside the list so it stays pinned: it counts selected rows, which is useless once it scrolls away.
-    const separateLineButtons =
-        shouldDisplayButtonsInSeparateLine && !!headerButtons ? <View style={[styles.flexShrink0, styles.pl5, styles.pr5, styles.pb5, styles.w100]}>{headerButtons}</View> : null;
+    const separateLineButtons = shouldDisplayButtonsInSeparateLine && !!headerButtons ? <View style={[styles.flexShrink0, pageGutter, styles.pb5, styles.w100]}>{headerButtons}</View> : null;
     const sharedTableTabProps = {
         policyID,
         canWriteRules,
         headerComponent: rulesTabSelector,
+        bulkActionOptions: canWriteRules ? getBulkActionsButtonOptions() : undefined,
     };
 
     return (
@@ -377,72 +413,76 @@ function PolicyRulesPageRevamp({route}: PolicyRulesPageRevampProps) {
                 addBottomSafeAreaPadding
                 headerContent={!shouldDisplayButtonsInSeparateLine && headerButtons}
             >
-                <View style={[styles.flex1, styles.w100, styles.mnh0]}>
-                    {separateLineButtons}
-                    <View
-                        style={[
-                            styles.flex1,
-                            styles.mnh0,
-                            styles.w100,
-                            shouldUseNarrowLayout ? styles.workspaceSectionMobile : styles.workspaceSection,
-                            (isTableTab || isAgentsTab || isGeneralTab) && styles.mw100,
-                        ]}
-                    >
-                        {isGeneralTab && (
-                            <RulesGeneralTab
-                                policyID={policyID}
-                                canWriteRules={canWriteRules}
-                                isAgentsRulesBannerDismissed={isAgentsRulesBannerDismissed}
-                                onOpenAgentsTab={() => handleTabPress(RULES_TAB.AGENTS)}
-                                headerComponent={rulesTabSelector}
-                            />
-                        )}
-                        {isTableTab && (
-                            <View style={[styles.flex1, styles.mnh0]}>
-                                {activeTab === RULES_TAB.CARD_RESTRICTIONS && (
-                                    <RulesCardRestrictionsTab
-                                        {...sharedTableTabProps}
-                                        selectedKeys={getFilteredSelectedKeys(RULES_TAB.CARD_RESTRICTIONS)}
-                                        onSelectionChange={handleSpendRuleSelectionChange}
-                                    />
-                                )}
-                                {activeTab === RULES_TAB.EXPENSE_DEFAULTS && (
-                                    <RulesExpenseDefaultsTab
-                                        {...sharedTableTabProps}
-                                        selectedKeys={getFilteredSelectedKeys(RULES_TAB.EXPENSE_DEFAULTS)}
-                                        onSelectionChange={handleExpenseDefaultSelectionChange}
-                                    />
-                                )}
-                                {activeTab === RULES_TAB.REQUIRE_FIELDS && (
-                                    <RulesRequireFieldsTab
-                                        {...sharedTableTabProps}
-                                        selectedKeys={getFilteredSelectedKeys(RULES_TAB.REQUIRE_FIELDS)}
-                                        onSelectionChange={handleRequireFieldsRuleSelectionChange}
-                                        showReadOnlyModal={showReadOnlyModal}
-                                    />
-                                )}
-                                {activeTab === RULES_TAB.FLAG_FOR_REVIEW && (
-                                    <RulesFlagForReviewTab
-                                        {...sharedTableTabProps}
-                                        selectedKeys={getFilteredSelectedKeys(RULES_TAB.FLAG_FOR_REVIEW)}
-                                        onSelectionChange={handleFlagForReviewRuleSelectionChange}
-                                        showReadOnlyModal={showReadOnlyModal}
-                                    />
-                                )}
-                            </View>
-                        )}
-                        {isAgentsTab && (
-                            <View style={[styles.flex1, styles.mnh0, styles.w100]}>
-                                <RulesAgentsTab
+                {/* Each tab renders its own copy of the tab row in its list header, so the provider sits above the tabs to
+                keep the row's scroll offset across tab changes. */}
+                <TabSelectorContextProvider activeTabKey={activeTab}>
+                    <View style={[styles.flex1, styles.w100, styles.mnh0]}>
+                        {separateLineButtons}
+                        <View
+                            style={[
+                                styles.flex1,
+                                styles.mnh0,
+                                styles.w100,
+                                shouldUseNarrowLayout ? styles.workspaceSectionMobile : styles.workspaceSection,
+                                (isTableTab || isAgentsTab || isGeneralTab) && styles.mw100,
+                            ]}
+                        >
+                            {isGeneralTab && (
+                                <RulesGeneralTab
                                     policyID={policyID}
                                     canWriteRules={canWriteRules}
-                                    showReadOnlyModal={showReadOnlyModal}
+                                    isAgentsRulesBannerDismissed={isAgentsRulesBannerDismissed}
+                                    onOpenAgentsTab={() => handleTabPress(RULES_TAB.AGENTS)}
                                     headerComponent={rulesTabSelector}
                                 />
-                            </View>
-                        )}
+                            )}
+                            {isTableTab && (
+                                <View style={[styles.flex1, styles.mnh0]}>
+                                    {activeTab === RULES_TAB.CARD_RESTRICTIONS && (
+                                        <RulesCardRestrictionsTab
+                                            {...sharedTableTabProps}
+                                            selectedKeys={getFilteredSelectedKeys(RULES_TAB.CARD_RESTRICTIONS)}
+                                            onSelectionChange={handleSpendRuleSelectionChange}
+                                        />
+                                    )}
+                                    {activeTab === RULES_TAB.EXPENSE_DEFAULTS && (
+                                        <RulesExpenseDefaultsTab
+                                            {...sharedTableTabProps}
+                                            selectedKeys={getFilteredSelectedKeys(RULES_TAB.EXPENSE_DEFAULTS)}
+                                            onSelectionChange={handleExpenseDefaultSelectionChange}
+                                        />
+                                    )}
+                                    {activeTab === RULES_TAB.REQUIRE_FIELDS && (
+                                        <RulesRequireFieldsTab
+                                            {...sharedTableTabProps}
+                                            selectedKeys={getFilteredSelectedKeys(RULES_TAB.REQUIRE_FIELDS)}
+                                            onSelectionChange={handleRequireFieldsRuleSelectionChange}
+                                            showReadOnlyModal={showReadOnlyModal}
+                                        />
+                                    )}
+                                    {activeTab === RULES_TAB.FLAG_FOR_REVIEW && (
+                                        <RulesFlagForReviewTab
+                                            {...sharedTableTabProps}
+                                            selectedKeys={getFilteredSelectedKeys(RULES_TAB.FLAG_FOR_REVIEW)}
+                                            onSelectionChange={handleFlagForReviewRuleSelectionChange}
+                                            showReadOnlyModal={showReadOnlyModal}
+                                        />
+                                    )}
+                                </View>
+                            )}
+                            {isAgentsTab && (
+                                <View style={[styles.flex1, styles.mnh0, styles.w100]}>
+                                    <RulesAgentsTab
+                                        policyID={policyID}
+                                        canWriteRules={canWriteRules}
+                                        showReadOnlyModal={showReadOnlyModal}
+                                        headerComponent={rulesTabSelector}
+                                    />
+                                </View>
+                            )}
+                        </View>
                     </View>
-                </View>
+                </TabSelectorContextProvider>
             </WorkspacePageWithSections>
         </AccessOrNotFoundWrapper>
     );

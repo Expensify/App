@@ -7,7 +7,7 @@ import type {OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
 /* eslint-disable @typescript-eslint/naming-convention */
-import {areAllExpensifyCardsShipped, defaultExpensifyCardSelector, filterCardsHiddenFromSearch, filterOutPersonalCards, hasIssuedExpensifyCardSelector} from '@selectors/Card';
+import {defaultExpensifyCardSelector, filterCardsHiddenFromSearch, filterOutPersonalCards, hasActiveExpensifyCardSelector, hasIssuedExpensifyCardSelector} from '@selectors/Card';
 
 import createRandomCard, {createRandomCompanyCard, createRandomExpensifyCard} from '../../utils/collections/card';
 import createMock from '../../utils/createMock';
@@ -662,86 +662,6 @@ describe('timeSensitiveCardsSelector', () => {
     });
 });
 
-describe('areAllExpensifyCardsShipped', () => {
-    it('returns true when cardList is undefined or empty', () => {
-        expect(areAllExpensifyCardsShipped(undefined)).toBe(true);
-        expect(areAllExpensifyCardsShipped({})).toBe(true);
-    });
-
-    it('returns true when all Expensify cards are shipped (not STATE_NOT_ISSUED)', () => {
-        const cardList: CardList = {
-            '1': createRandomExpensifyCard(1, {state: CONST.EXPENSIFY_CARD.STATE.NOT_ACTIVATED}),
-            '2': createRandomExpensifyCard(2, {state: CONST.EXPENSIFY_CARD.STATE.OPEN}),
-        };
-        expect(areAllExpensifyCardsShipped(cardList)).toBe(true);
-    });
-
-    it('returns false when any Expensify card is in STATE_NOT_ISSUED', () => {
-        const cardList: CardList = {
-            '1': createRandomExpensifyCard(1, {state: CONST.EXPENSIFY_CARD.STATE.OPEN}),
-            '2': createRandomExpensifyCard(2, {state: CONST.EXPENSIFY_CARD.STATE.STATE_NOT_ISSUED}),
-        };
-        expect(areAllExpensifyCardsShipped(cardList)).toBe(false);
-    });
-
-    // CRITICAL: This test ensures the personal cards should not affect the result
-    it('returns true when Expensify cards are shipped even if user has personal cards', () => {
-        const personalCard = createRandomCard(1, {bank: CONST.PERSONAL_CARDS.BANK_NAME.CSV});
-        const expensifyCard = createRandomExpensifyCard(2, {state: CONST.EXPENSIFY_CARD.STATE.NOT_ACTIVATED});
-
-        const cardList: CardList = {
-            '1': personalCard,
-            '2': expensifyCard,
-        };
-        expect(areAllExpensifyCardsShipped(cardList)).toBe(true);
-    });
-
-    // CRITICAL: This test ensures the company cards should not affect the result
-    it('returns true when Expensify cards are shipped even if user has company cards', () => {
-        const companyCard = createRandomCompanyCard(1, {bank: 'vcf'});
-        const expensifyCard = createRandomExpensifyCard(2, {state: CONST.EXPENSIFY_CARD.STATE.OPEN});
-
-        const cardList: CardList = {
-            '1': companyCard,
-            '2': expensifyCard,
-        };
-        expect(areAllExpensifyCardsShipped(cardList)).toBe(true);
-    });
-
-    it('ignores invalid card entries (missing cardID or bank)', () => {
-        const validCard = createRandomExpensifyCard(1, {state: CONST.EXPENSIFY_CARD.STATE.OPEN});
-        const invalidCard = {cardID: 2}; // Missing bank
-
-        const cardList = {
-            '1': validCard,
-            '2': invalidCard,
-        };
-        // @ts-expect-error -- intentionally passes a malformed card to exercise the selector's runtime validation.
-        expect(areAllExpensifyCardsShipped(cardList)).toBe(true);
-    });
-
-    it('returns true when only non-Expensify cards exist', () => {
-        const cardList: CardList = {
-            '1': createRandomCompanyCard(1, {bank: 'vcf'}),
-            '2': createRandomCard(2, {bank: CONST.PERSONAL_CARDS.BANK_NAME.CSV}),
-        };
-        expect(areAllExpensifyCardsShipped(cardList)).toBe(true);
-    });
-
-    it('returns false when mixing shipped and unshipped Expensify cards with other card types', () => {
-        const companyCard = createRandomCompanyCard(1, {bank: 'vcf'});
-        const shippedExpensifyCard = createRandomExpensifyCard(2, {state: CONST.EXPENSIFY_CARD.STATE.OPEN});
-        const unshippedExpensifyCard = createRandomExpensifyCard(3, {state: CONST.EXPENSIFY_CARD.STATE.STATE_NOT_ISSUED});
-
-        const cardList: CardList = {
-            '1': companyCard,
-            '2': shippedExpensifyCard,
-            '3': unshippedExpensifyCard,
-        };
-        expect(areAllExpensifyCardsShipped(cardList)).toBe(false);
-    });
-});
-
 describe('filterOutPersonalCards', () => {
     it('should return only cards with a valid fundID', () => {
         const cardList: CardList = {
@@ -925,5 +845,71 @@ describe('hasIssuedExpensifyCardSelector', () => {
         Object.assign(cardsList, {cardList: {'9999': 'Card to assign'}});
 
         expect(hasIssuedExpensifyCardSelector(cardsList)).toBe(true);
+    });
+});
+
+describe('hasActiveExpensifyCardSelector', () => {
+    it('returns true when the user holds an active Expensify Card', () => {
+        // Given a cardholder with an open Expensify Card
+        const cardList: CardList = {'1': createRandomExpensifyCard(1, {state: CONST.EXPENSIFY_CARD.STATE.OPEN})};
+
+        // When the card list is reduced to a boolean
+        const result = hasActiveExpensifyCardSelector(cardList);
+
+        // Then the surfaces that prompt for a pending wallet approval know there is a card worth asking about
+        expect(result).toBe(true);
+    });
+
+    it('counts a card in any of the states the Wallet and Home surfaces display', () => {
+        // Given cards in each state those surfaces still render, none of them open
+        // When each one is reduced on its own
+        // Then every one counts, because a card the cardholder can still see can carry a pending wallet approval
+        expect(hasActiveExpensifyCardSelector({'1': createRandomExpensifyCard(1, {state: CONST.EXPENSIFY_CARD.STATE.STATE_NOT_ISSUED})})).toBe(true);
+        expect(hasActiveExpensifyCardSelector({'1': createRandomExpensifyCard(1, {state: CONST.EXPENSIFY_CARD.STATE.NOT_ACTIVATED})})).toBe(true);
+        expect(hasActiveExpensifyCardSelector({'1': createRandomExpensifyCard(1, {state: CONST.EXPENSIFY_CARD.STATE.STATE_SUSPENDED})})).toBe(true);
+    });
+
+    it('returns false when the only Expensify Cards are closed or deactivated', () => {
+        // Given a cardholder whose Expensify Cards are all gone
+        const cardList: CardList = {
+            '1': createRandomExpensifyCard(1, {state: CONST.EXPENSIFY_CARD.STATE.CLOSED}),
+            '2': createRandomExpensifyCard(2, {state: CONST.EXPENSIFY_CARD.STATE.STATE_DEACTIVATED}),
+        };
+
+        // When the card list is reduced to a boolean
+        const result = hasActiveExpensifyCardSelector(cardList);
+
+        // Then nothing asks the backend for a pending wallet approval, which only a live card can have
+        expect(result).toBe(false);
+    });
+
+    it('returns false when the user only holds company cards', () => {
+        // Given a cardholder with a company card but no Expensify Card
+        const cardList: CardList = {'1': createRandomCompanyCard(1, {bank: 'vcf'})};
+
+        // When the card list is reduced to a boolean
+        const result = hasActiveExpensifyCardSelector(cardList);
+
+        // Then it stays false, because the wallet approval flow is Expensify Card only
+        expect(result).toBe(false);
+    });
+
+    it('ignores the cardList of cards still available to assign', () => {
+        // Given a card list carrying only unassigned cards, which are keyed under `cardList` rather than by cardID
+        const cardList: CardList = {};
+        Object.assign(cardList, {cardList: {'1111': 'Card 1'}});
+
+        // When the card list is reduced to a boolean
+        const result = hasActiveExpensifyCardSelector(cardList);
+
+        // Then it stays false, since a card nobody holds yet cannot have a wallet addition waiting
+        expect(result).toBe(false);
+    });
+
+    it('returns false when there is no card list at all', () => {
+        // Given Onyx has not delivered the card list yet
+        // When the missing value is reduced
+        // Then it stays false rather than throwing, so the surfaces render before the card list arrives
+        expect(hasActiveExpensifyCardSelector(undefined)).toBe(false);
     });
 });

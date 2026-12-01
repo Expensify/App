@@ -1,4 +1,4 @@
-import {isPolicyAdmin} from '@libs/PolicyUtils';
+import {isPolicyAdmin, shouldCheckPolicyForErrors} from '@libs/PolicyUtils';
 
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Policy} from '@src/types/onyx';
@@ -10,9 +10,7 @@ function usePoliciesWithCardFeedErrors() {
     const [policies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
     const [session] = useOnyx(ONYXKEYS.SESSION);
 
-    // If a policy was just deleted from Onyx, then Onyx will pass a null value to the props, and
-    // those should be cleaned out before doing any error checking
-    const cleanPolicies = Object.values(policies ?? {}).filter((policy) => policy?.id);
+    const cleanPolicies = Object.values(policies ?? {}).filter(shouldCheckPolicyForErrors);
 
     const {shouldShowRbrForWorkspaceAccountID} = useCardFeedErrors();
     const policiesWithCardFeedErrors: Policy[] = [];

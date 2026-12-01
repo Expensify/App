@@ -18,10 +18,12 @@ import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct'
 jest.mock('@sentry/react-native', () => ({
     setTag: jest.fn(),
     setContext: jest.fn(),
+    setUser: jest.fn(),
 }));
 
 jest.mock('@libs/PolicyUtils', () => ({
     getActivePolicies: jest.fn(),
+    getHighestPolicyRole: jest.requireActual<Record<string, unknown>>('@libs/PolicyUtils/permissions').getHighestPolicyRole,
 }));
 
 jest.mock('@libs/telemetry/sendMemoryContext', () => ({
@@ -167,6 +169,33 @@ describe('TelemetrySynchronizer', () => {
         });
     });
 
+    describe('Sentry user', () => {
+        it('should set the Sentry user from the session', async () => {
+            // Given a signed-in session, which is the only source of the user every span is tagged with
+            const session: Session = {email: 'test@example.com', accountID: 1};
+
+            // When the session reaches Onyx
+            await Onyx.set(ONYXKEYS.SESSION, session);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then Sentry gets the account ID and email so spans are attributed to this user
+            expect(Sentry.setUser).toHaveBeenLastCalledWith({id: 1, email: 'test@example.com'});
+        });
+
+        it('should clear the Sentry user when the session is removed', async () => {
+            // Given a signed-in user that Sentry already knows about
+            await Onyx.set(ONYXKEYS.SESSION, {email: 'test@example.com', accountID: 1});
+            await waitForBatchedUpdatesWithAct();
+
+            // When the user signs out and the session is cleared
+            await Onyx.set(ONYXKEYS.SESSION, null);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the Sentry user is cleared so later spans are not attributed to the signed-out account
+            expect(Sentry.setUser).toHaveBeenLastCalledWith({id: undefined, email: undefined});
+        });
+    });
+
     describe('sendTryNewDotCohortTag', () => {
         it('should call Sentry.setTag when cohort exists', async () => {
             const mockTryNewDot: TryNewDot = {
@@ -223,6 +252,8 @@ describe('TelemetrySynchronizer', () => {
             await waitForBatchedUpdatesWithAct();
 
             expect(getGlobalSpanAttributes()[CONST.TELEMETRY.ATTRIBUTE_REPORTS_COUNT_RAW]).toBe(3);
+            // Then the tier tag rides along with the raw count, so dashboards can group by one and drill into the other
+            expect(Sentry.setTag).toHaveBeenCalledWith(CONST.TELEMETRY.TAGS.REPORTS_COUNT, CONST.TELEMETRY.SIZE_TIER.SMALL);
         });
 
         it('should register personal_details_count_raw when the personal details list changes', async () => {
@@ -232,6 +263,7 @@ describe('TelemetrySynchronizer', () => {
             await waitForBatchedUpdatesWithAct();
 
             expect(getGlobalSpanAttributes()[CONST.TELEMETRY.ATTRIBUTE_PERSONAL_DETAILS_COUNT_RAW]).toBe(2);
+            expect(Sentry.setTag).toHaveBeenCalledWith(CONST.TELEMETRY.TAGS.PERSONAL_DETAILS_COUNT, CONST.TELEMETRY.SIZE_TIER.SMALL);
         });
 
         it('should register transactions_count_raw when the transaction collection changes', async () => {
@@ -242,6 +274,7 @@ describe('TelemetrySynchronizer', () => {
             await waitForBatchedUpdatesWithAct();
 
             expect(getGlobalSpanAttributes()[CONST.TELEMETRY.ATTRIBUTE_TRANSACTIONS_COUNT_RAW]).toBe(2);
+            expect(Sentry.setTag).toHaveBeenCalledWith(CONST.TELEMETRY.TAGS.TRANSACTIONS_COUNT, CONST.TELEMETRY.SIZE_TIER.SMALL);
         });
 
         it('should register policies_count_raw with the active policies count', async () => {
@@ -263,6 +296,7 @@ describe('TelemetrySynchronizer', () => {
             await waitForBatchedUpdatesWithAct();
 
             expect(getGlobalSpanAttributes()[CONST.TELEMETRY.ATTRIBUTE_POLICIES_COUNT_RAW]).toBe(2);
+            expect(Sentry.setTag).toHaveBeenCalledWith(CONST.TELEMETRY.TAGS.POLICIES_COUNT, CONST.TELEMETRY.SIZE_TIER.MEDIUM);
         });
 
         it('clears the span attributes on sign-out without touching the Sentry tags', async () => {

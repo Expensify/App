@@ -1,12 +1,12 @@
+import ActivityIndicator from '@components/ActivityIndicator';
 import FullPageOfflineBlockingView from '@components/BlockingViews/FullPageOfflineBlockingView';
-import FullScreenLoadingIndicator from '@components/FullscreenLoadingIndicator';
 
-import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useDefaultExpensePolicy from '@hooks/useDefaultExpensePolicy';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import usePersonalPolicy from '@hooks/usePersonalPolicy';
+import useThemeStyles from '@hooks/useThemeStyles';
 
 import {fetchPerDiemRates} from '@libs/actions/Policy/PerDiem';
 import {getInitialPerDiemTargetReport} from '@libs/IOUUtils';
@@ -22,11 +22,13 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
-import type {Policy} from '@src/types/onyx';
+import type {Policy, Report} from '@src/types/onyx';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
+import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 import type {WithFullTransactionOrNotFoundProps} from './withFullTransactionOrNotFound';
 
@@ -36,7 +38,7 @@ import withFullTransactionOrNotFound from './withFullTransactionOrNotFound';
 type IOURequestStepPerDiemWorkspaceProps = WithFullTransactionOrNotFoundProps<typeof SCREENS.MONEY_REQUEST.CREATE>;
 
 function IOURequestStepPerDiemWorkspace({route, navigation, transaction}: IOURequestStepPerDiemWorkspaceProps) {
-    const {getCurrencyDecimals} = useCurrencyListActions();
+    const styles = useThemeStyles();
     const {
         params: {action, iouType, transactionID},
     } = route;
@@ -47,10 +49,12 @@ function IOURequestStepPerDiemWorkspace({route, navigation, transaction}: IOUReq
     const {isOffline} = useNetwork();
     const [pendingPolicyID, setPendingPolicyID] = useState<string>();
     const [pendingPolicy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${pendingPolicyID}`);
+    // Workspace chat read on selection, reused when the pending policy's per diem rates arrive
+    const pendingPolicyExpenseChat = useRef<OnyxEntry<Report>>(undefined);
 
-    const selectWorkspace = (policy: OnyxEntry<Policy>) => {
+    const applyWorkspace = (policy: OnyxEntry<Policy>, policyExpenseChat: OnyxEntry<Report>) => {
         const {targetReport, targetIouType, transactionReportID} = getInitialPerDiemTargetReport(
-            getPolicyExpenseChat(accountID, policy?.id),
+            policyExpenseChat,
             selfDMReport,
             iouType,
             defaultExpensePolicy,
@@ -89,18 +93,27 @@ function IOURequestStepPerDiemWorkspace({route, navigation, transaction}: IOUReq
             ]);
         }
         setCustomUnitID(transactionID, perDiemUnit?.customUnitID ?? CONST.CUSTOM_UNITS.FAKE_P2P_ID);
-        setMoneyRequestCategory(transactionID, perDiemUnit?.defaultCategory ?? '', undefined, getCurrencyDecimals);
+        setMoneyRequestCategory(transactionID, perDiemUnit?.defaultCategory ?? '', undefined);
 
         Navigation.navigate(
             createDynamicRoute(DYNAMIC_ROUTES.MONEY_REQUEST_STEP_DESTINATION.path, ROUTES.MONEY_REQUEST_CREATE.getRoute(action, targetIouType, transactionID, targetReport.reportID)),
         );
     };
 
+    const selectWorkspace = async (policy: OnyxEntry<Policy>) => {
+        // The workspace chat is only needed on selection, so read it once here instead of subscribing to every report
+        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces getPolicyExpenseChat's module-level Onyx.connect fallback, which never read a Search snapshot
+        const reports = await Onyx.get(ONYXKEYS.COLLECTION.REPORT);
+        const policyExpenseChat = getPolicyExpenseChat(accountID, policy?.id, reports);
+        pendingPolicyExpenseChat.current = policyExpenseChat;
+        applyWorkspace(policy, policyExpenseChat);
+    };
+
     useEffect(() => {
         if (!pendingPolicyID || !getPerDiemCustomUnit(pendingPolicy)) {
             return;
         }
-        const frame = requestAnimationFrame(() => selectWorkspace(pendingPolicy));
+        const frame = requestAnimationFrame(() => applyWorkspace(pendingPolicy, pendingPolicyExpenseChat.current));
         return () => cancelAnimationFrame(frame);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [pendingPolicy, pendingPolicyID]);
@@ -109,7 +122,11 @@ function IOURequestStepPerDiemWorkspace({route, navigation, transaction}: IOUReq
         if (isOffline) {
             return <FullPageOfflineBlockingView>{null}</FullPageOfflineBlockingView>;
         }
-        return <FullScreenLoadingIndicator />;
+        return (
+            <View style={[styles.flex1, styles.fullScreenLoading]}>
+                <ActivityIndicator size={CONST.ACTIVITY_INDICATOR_SIZE.LARGE} />
+            </View>
+        );
     }
 
     return (
@@ -117,7 +134,9 @@ function IOURequestStepPerDiemWorkspace({route, navigation, transaction}: IOUReq
             route={route}
             navigation={navigation}
             getPolicies={getActivePoliciesWithExpenseChatAndPerDiemEnabled}
-            onSelectWorkspace={selectWorkspace}
+            onSelectWorkspace={(policy) => {
+                selectWorkspace(policy);
+            }}
         />
     );
 }

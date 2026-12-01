@@ -1,5 +1,6 @@
 import FullPageNotFoundView from '@components/BlockingViews/FullPageNotFoundView';
 import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import InlineIcon from '@components/Icon/InlineIcon';
 import MenuItem from '@components/MenuItem';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
@@ -10,6 +11,7 @@ import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails'
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
+import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -18,16 +20,18 @@ import Navigation from '@libs/Navigation/Navigation';
 import {canFlagReportAction, getOriginalReportID, isChatThread, shouldShowFlagComment} from '@libs/ReportUtils';
 
 import {flagComment as flagCommentUtil} from '@userActions/Report';
-import {callFunctionIfActionIsAllowed} from '@userActions/Session';
+import {callIfAuthenticated} from '@userActions/Session';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type IconAsset from '@src/types/utils/IconAsset';
+import type {SentryLabel} from '@src/types/utils/SentryLabel';
 
 import type {SvgProps} from 'react-native-svg';
 import type {ValueOf} from 'type-fest';
 
+import {authTokenTypeSelector} from '@selectors/Session';
 import React from 'react';
 import {View} from 'react-native';
 
@@ -46,13 +50,16 @@ type SeverityItem = {
     description: string;
     furtherDetails: string;
     furtherDetailsIcon: React.FC<SvgProps> | IconAsset;
+    sentryLabel: SentryLabel;
 };
 
 type SeverityItemList = SeverityItem[];
 
 function DynamicFlagCommentPage({parentReportAction, report, parentReport, reportAction}: DynamicFlagCommentPageProps) {
+    const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
     const styles = useThemeStyles();
     const {translate} = useLocalize();
+    const {isOffline} = useNetwork();
     const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
     const backPath = useDynamicBackPath(DYNAMIC_ROUTES.FLAG_COMMENT.path);
     const isReportArchived = useReportIsArchived(report?.reportID);
@@ -63,7 +70,7 @@ function DynamicFlagCommentPage({parentReportAction, report, parentReport, repor
         reportID = parentReport?.reportID;
     }
     const [reportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`);
-    const originalReportID = getOriginalReportID(reportID, reportAction, reportActions);
+    const originalReportID = getOriginalReportID(reportID, reportAction, reportActions, isOffline);
     const [originalReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${originalReportID}`);
     const isOriginalReportArchived = useReportIsArchived(originalReportID);
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
@@ -72,6 +79,7 @@ function DynamicFlagCommentPage({parentReportAction, report, parentReport, repor
     const severities: SeverityItemList = [
         {
             severity: CONST.MODERATION.FLAG_SEVERITY_SPAM,
+            sentryLabel: CONST.SENTRY_LABEL.REPORT.FLAG_COMMENT_OPTION.SPAM,
             name: translate('moderation.spam'),
             icon: expensifyIcons.FlagLevelOne,
             description: translate('moderation.spamDescription'),
@@ -80,6 +88,7 @@ function DynamicFlagCommentPage({parentReportAction, report, parentReport, repor
         },
         {
             severity: CONST.MODERATION.FLAG_SEVERITY_INCONSIDERATE,
+            sentryLabel: CONST.SENTRY_LABEL.REPORT.FLAG_COMMENT_OPTION.INCONSIDERATE,
             name: translate('moderation.inconsiderate'),
             icon: expensifyIcons.FlagLevelOne,
             description: translate('moderation.inconsiderateDescription'),
@@ -88,6 +97,7 @@ function DynamicFlagCommentPage({parentReportAction, report, parentReport, repor
         },
         {
             severity: CONST.MODERATION.FLAG_SEVERITY_INTIMIDATION,
+            sentryLabel: CONST.SENTRY_LABEL.REPORT.FLAG_COMMENT_OPTION.INTIMIDATION,
             name: translate('moderation.intimidation'),
             icon: expensifyIcons.FlagLevelTwo,
             description: translate('moderation.intimidationDescription'),
@@ -96,6 +106,7 @@ function DynamicFlagCommentPage({parentReportAction, report, parentReport, repor
         },
         {
             severity: CONST.MODERATION.FLAG_SEVERITY_BULLYING,
+            sentryLabel: CONST.SENTRY_LABEL.REPORT.FLAG_COMMENT_OPTION.BULLYING,
             name: translate('moderation.bullying'),
             icon: expensifyIcons.FlagLevelTwo,
             description: translate('moderation.bullyingDescription'),
@@ -104,6 +115,7 @@ function DynamicFlagCommentPage({parentReportAction, report, parentReport, repor
         },
         {
             severity: CONST.MODERATION.FLAG_SEVERITY_HARASSMENT,
+            sentryLabel: CONST.SENTRY_LABEL.REPORT.FLAG_COMMENT_OPTION.HARASSMENT,
             name: translate('moderation.harassment'),
             icon: expensifyIcons.FlagLevelThree,
             description: translate('moderation.harassmentDescription'),
@@ -112,6 +124,7 @@ function DynamicFlagCommentPage({parentReportAction, report, parentReport, repor
         },
         {
             severity: CONST.MODERATION.FLAG_SEVERITY_ASSAULT,
+            sentryLabel: CONST.SENTRY_LABEL.REPORT.FLAG_COMMENT_OPTION.ASSAULT,
             name: translate('moderation.assault'),
             icon: expensifyIcons.FlagLevelThree,
             description: translate('moderation.assaultDescription'),
@@ -122,7 +135,7 @@ function DynamicFlagCommentPage({parentReportAction, report, parentReport, repor
 
     const flagComment = (severity: Severity) => {
         if (reportAction && canFlagReportAction(reportAction, reportID, currentUserAccountID)) {
-            flagCommentUtil(reportAction, severity, originalReport, isOriginalReportArchived);
+            flagCommentUtil(reportAction, severity, originalReport, isOriginalReportArchived, currentUserAccountID);
         }
 
         if (superWideRHPRouteKeys.length > 0 || wideRHPRouteKeys.length > 0) {
@@ -133,16 +146,34 @@ function DynamicFlagCommentPage({parentReportAction, report, parentReport, repor
     };
 
     const severityMenuItems = severities.map((item) => (
-        <MenuItem
+        <MenuItem.Root
+            sentryLabel={item.sentryLabel}
             key={`${item.severity}`}
-            shouldShowRightIcon
-            title={item.name}
-            description={item.description}
-            onPress={callFunctionIfActionIsAllowed(() => flagComment(item.severity))}
+            onPress={callIfAuthenticated(() => flagComment(item.severity), session)}
             style={[styles.pt2, styles.pb4, styles.ph5, styles.flexRow]}
-            furtherDetails={item.furtherDetails}
-            furtherDetailsIcon={item.furtherDetailsIcon}
-        />
+        >
+            <MenuItem.Row>
+                <MenuItem.Content>
+                    <MenuItem.Title>{item.name}</MenuItem.Title>
+                    <MenuItem.Description>{item.description}</MenuItem.Description>
+                    <View style={[styles.flexRow, styles.alignItemsCenter]}>
+                        <InlineIcon
+                            src={item.furtherDetailsIcon}
+                            size={CONST.ICON_SIZE.MEDIUM}
+                        />
+                        <Text
+                            style={[styles.furtherDetailsText, styles.pl2, styles.pt1]}
+                            numberOfLines={2}
+                        >
+                            {item.furtherDetails}
+                        </Text>
+                    </View>
+                </MenuItem.Content>
+                <MenuItem.Trailing>
+                    <MenuItem.Chevron />
+                </MenuItem.Trailing>
+            </MenuItem.Row>
+        </MenuItem.Root>
     ));
 
     return (

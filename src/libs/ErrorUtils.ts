@@ -11,7 +11,8 @@ import type {OnyxEntry, OnyxKey} from 'react-native-onyx';
 import mapValues from 'lodash/mapValues';
 
 import DateUtils from './DateUtils';
-import {translate, translateLocal} from './Localize';
+import {translate} from './Localize';
+import {isRecord} from './ObjectUtils';
 
 function getAuthenticateErrorMessage<TKey extends OnyxKey>(response: Response<TKey>): TranslationPaths {
     switch (response.jsonCode) {
@@ -42,12 +43,26 @@ function getAuthenticateErrorMessage<TKey extends OnyxKey>(response: Response<TK
     }
 }
 
+/** Returns the localized message key for a rejected search query. */
+function getSearchErrorMessage<TKey extends OnyxKey>(response: Response<TKey>): TranslationPaths {
+    switch (response.UUID) {
+        case CONST.SEARCH.QUERY_ERROR_UUID.TOO_MANY_KEYWORDS:
+            return 'search.searchResults.tooManyKeywords';
+        case CONST.SEARCH.QUERY_ERROR_UUID.INVALID_REPORT_ID:
+            return 'search.searchResults.invalidReportID';
+        case CONST.SEARCH.QUERY_ERROR_UUID.UNSUPPORTED_FILTER:
+            return 'search.searchResults.unsupportedFilter';
+        default:
+            return 'errorPage.wrongTypeSubtitle';
+    }
+}
+
 /**
  * Creates an error object with a timestamp (in microseconds) as the key and the translated error message as the value.
  * @param error - The translation key for the error message.
  */
 function getMicroSecondOnyxErrorWithTranslationKey(error: TranslationPaths, errorKey?: number): Errors {
-    return {[errorKey ?? DateUtils.getMicroseconds()]: translateLocal(error)};
+    return {[errorKey ?? DateUtils.getMicroseconds()]: translate(IntlStore.getCurrentLocale(), error)};
 }
 
 /**
@@ -249,9 +264,33 @@ function isTranslationKeyError(message: unknown): message is TranslationKeyError
     return (message as Record<string, unknown>)?.translationKey !== undefined;
 }
 
+function isNonEmptyStringError(error: unknown): error is string {
+    return typeof error === 'string' && error.trim().length > 0;
+}
+
+/** Returns the latest string error with empty entries ignored from an error map that may also contain ReceiptError entries. */
+function getLatestStringErrorMessage(errors: unknown): string | undefined {
+    if (!isRecord(errors)) {
+        return undefined;
+    }
+
+    const latestKey = Object.keys(errors)
+        .sort()
+        .reverse()
+        .find((key) => isNonEmptyStringError(errors[key]));
+
+    if (!latestKey) {
+        return undefined;
+    }
+
+    const error = errors[latestKey];
+    return isNonEmptyStringError(error) ? error : undefined;
+}
+
 export {
     addErrorMessage,
     getAuthenticateErrorMessage,
+    getSearchErrorMessage,
     getEarliestErrorField,
     getErrorMessage,
     getErrorsWithTranslationData,
@@ -260,6 +299,7 @@ export {
     getLatestErrorMessage,
     getLatestErrorMessageField,
     getLatestError,
+    getLatestStringErrorMessage,
     getMicroSecondOnyxErrorWithTranslationKey,
     getMicroSecondOnyxErrorWithMessage,
     getMicroSecondOnyxErrorObject,

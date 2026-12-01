@@ -1,5 +1,5 @@
 import * as API from '@libs/API';
-import {WRITE_COMMANDS} from '@libs/API/types';
+import {READ_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import type {CustomRNImageManipulatorResult} from '@libs/cropOrRotateImage/types';
 import Navigation from '@libs/Navigation/Navigation';
 import * as PersonalDetailsUtils from '@libs/PersonalDetailsUtils';
@@ -48,6 +48,54 @@ describe('actions/PersonalDetails', () => {
 
     afterEach(() => {
         jest.restoreAllMocks();
+    });
+
+    describe('setPersonalDetailsAndRevealExpensifyCard', () => {
+        const personalDetails = {
+            legalFirstName: 'Test',
+            legalLastName: 'User',
+            phoneNumber: '+15005550006',
+            addressCity: 'San Francisco',
+            addressStreet: '123 Main St',
+            addressStreet2: '',
+            addressZip: '94105',
+            addressCountry: 'US',
+            dob: '1990-01-01',
+            addressState: 'CA',
+            addressProvince: '',
+        };
+
+        it.each([
+            [CONST.JSON_CODE.TOO_MANY_REQUESTS, 'validateCodeForm.error.tooManyAttempts'],
+            [CONST.JSON_CODE.INCORRECT_VALIDATE_CODE, 'validateCodeForm.error.incorrectSecurityCode'],
+            [CONST.HTTP_STATUS.INTERNAL_SERVER_ERROR, 'cardPage.unexpectedError'],
+            [CONST.HTTP_STATUS.UNAUTHORIZED, 'cardPage.cardDetailsLoadingFailure'],
+        ])('maps response %s to %s', async (jsonCode, translationKey) => {
+            mockAPI.makeRequestWithSideEffects.mockResolvedValue({jsonCode});
+
+            await expect(PersonalDetailsActions.setPersonalDetailsAndRevealExpensifyCard(personalDetails, 123, '123456')).rejects.toBe(translationKey);
+            expect(mockAPI.makeRequestWithSideEffects).toHaveBeenCalledTimes(1);
+        });
+
+        it('returns card details after a successful reveal', async () => {
+            const cardDetails = {
+                pan: '4111111111111111',
+                expiration: '12/30',
+                cvv: '123',
+            };
+            mockAPI.makeRequestWithSideEffects.mockResolvedValue({
+                jsonCode: CONST.JSON_CODE.SUCCESS,
+                ...cardDetails,
+            });
+
+            await expect(PersonalDetailsActions.setPersonalDetailsAndRevealExpensifyCard(personalDetails, 123, '123456')).resolves.toEqual(cardDetails);
+        });
+
+        it('preserves the connection error for failed requests', async () => {
+            mockAPI.makeRequestWithSideEffects.mockRejectedValue(new Error('Network error'));
+
+            await expect(PersonalDetailsActions.setPersonalDetailsAndRevealExpensifyCard(personalDetails, 123, '123456')).rejects.toBe('cardPage.cardDetailsLoadingFailure');
+        });
     });
 
     describe('updateAddress', () => {
@@ -824,6 +872,32 @@ describe('actions/PersonalDetails', () => {
             await waitForBatchedUpdates();
 
             expect(mockAPI.write).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('openPublicProfilePage', () => {
+        it('sets the account loading state to true, then to false once the request finishes', () => {
+            // Given an account whose public profile has not been requested yet, so it has no loading state
+            const accountID = 123;
+            const loadingStateKey = `${ONYXKEYS.COLLECTION.RAM_ONLY_PERSONAL_DETAILS_LOADING_STATE}${accountID}`;
+
+            // When the public profile of that account is opened
+            PersonalDetailsActions.openPublicProfilePage(accountID);
+            const [command, parameters, onyxData] = getRequiredWriteCall(mockAPI.read.mock.calls);
+
+            // Then it requests that account's profile
+            expect(command).toBe(READ_COMMANDS.OPEN_PUBLIC_PROFILE_PAGE);
+            expect(parameters).toEqual({accountID});
+
+            // And it marks only that account as loading, in its own collection member, so other open profiles don't re-render
+            expect(getRequiredOnyxUpdates(onyxData, 'optimisticData')).toHaveLength(1);
+            expect(getRequiredOnyxUpdate(onyxData, 'optimisticData', loadingStateKey, Onyx.METHOD.MERGE).value).toEqual({isLoading: true});
+
+            // And the response clears it, whether the request succeeds or fails, so the page never stays on a loader
+            expect(onyxData).not.toHaveProperty('successData');
+            expect(onyxData).not.toHaveProperty('failureData');
+            expect(getRequiredOnyxUpdates(onyxData, 'finallyData')).toHaveLength(1);
+            expect(getRequiredOnyxUpdate(onyxData, 'finallyData', loadingStateKey, Onyx.METHOD.MERGE).value).toEqual({isLoading: false});
         });
     });
 

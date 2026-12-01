@@ -5,17 +5,19 @@ import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {sortAlphabetically} from '@libs/OptionsListUtils';
-import {getApprovalLimitDescription} from '@libs/WorkflowUtils';
+import sortAlphabetically from '@libs/sortAlphabetically';
+import {getApproverTitles, getNonMemberApproverError} from '@libs/WorkflowUtils';
 
 import CONST from '@src/CONST';
 import type ApprovalWorkflow from '@src/types/onyx/ApprovalWorkflow';
+import type {Approver} from '@src/types/onyx/ApprovalWorkflow';
 
 import {Str} from 'expensify-common';
 import React from 'react';
 import {View} from 'react-native';
 
 import Button from './Button';
+import FormHelpMessage from './FormHelpMessage';
 import Icon from './Icon';
 import MenuItem from './MenuItem';
 import OfflineWithFeedback from './OfflineWithFeedback';
@@ -39,11 +41,14 @@ type ApprovalWorkflowSectionProps = {
     /** Whether the workflow should be shown as read-only */
     isDisabled?: boolean;
 
-    /** HR provider display name, used in advanced (manager) mode to show "Manager (from {provider})" */
-    hrProviderName?: string;
+    /** Display name of the integration the workflow comes from, used to name that integration in the approver labels, e.g. "Manager (from {provider})" */
+    providerName?: string;
 
     /** When true, uses HR advanced (manager) mode labels: "Manager (from {provider})" then "Final approver" */
     isHRAdvancedMode?: boolean;
+
+    /** When true, uses recruiting (ATS) advanced mode labels: the usual approver labels, with "(from {provider})" appended to the first approver */
+    isRecruitingAdvancedMode?: boolean;
 
     /** Email of the configured final approver in HR advanced (manager) mode, used to correctly label a sole approver who is the final approver */
     hrFinalApproverEmail?: string;
@@ -55,34 +60,50 @@ function ApprovalWorkflowSection({
     onShowAllMembersPress,
     currency = CONST.CURRENCY.USD,
     isDisabled = false,
-    hrProviderName,
+    providerName,
     isHRAdvancedMode = false,
+    isRecruitingAdvancedMode = false,
     hrFinalApproverEmail,
 }: ApprovalWorkflowSectionProps) {
-    const icons = useMemoizedLazyExpensifyIcons(['ArrowRight', 'Lightbulb', 'Pencil', 'Users', 'UserCheck']);
+    const icons = useMemoizedLazyExpensifyIcons(['ArrowRight', 'DotIndicator', 'Lightbulb', 'Pencil', 'Users', 'UserCheck']);
     const styles = useThemeStyles();
     const theme = useTheme();
     const {translate, toLocaleOrdinalWithWords, localeCompare, formatPhoneNumber} = useLocalize();
     const {convertToDisplayString} = useCurrencyListActions();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
-    const approverTitle = (index: number) => {
-        if (isHRAdvancedMode) {
-            const isLast = index === approvalWorkflow.approvers.length - 1;
-            const approver = approvalWorkflow.approvers.at(index);
-            const isConfiguredFinalApprover = !!hrFinalApproverEmail && approver?.email === hrFinalApproverEmail;
-            if (isLast && isConfiguredFinalApprover) {
-                return translate('workflowsPage.finalApprover');
+    const fromProviderSuffix = providerName ? ` (${translate('workflowsPage.approverFromProvider', {provider: providerName})})` : '';
+    const approverTitles = getApproverTitles({
+        approvers: approvalWorkflow.approvers,
+        getTitle: (position, count, approver, isLast) => {
+            if (isHRAdvancedMode) {
+                const isConfiguredFinalApprover = !!hrFinalApproverEmail && approver?.email === hrFinalApproverEmail;
+                if (isLast && isConfiguredFinalApprover) {
+                    return translate('workflowsPage.finalApprover');
+                }
+                if (count <= 1) {
+                    return translate('workflowsPage.approver');
+                }
+                return `${translate('workflowsPage.manager')}${fromProviderSuffix}`;
             }
+
             if (approvalWorkflow.approvers.length <= 1) {
                 return translate('workflowsPage.approver');
             }
-            const fromProviderSuffix = hrProviderName ? ` (${translate('workflowsPage.approverFromProvider', {provider: hrProviderName})})` : '';
-            return `${translate('workflowsPage.manager')}${fromProviderSuffix}`;
-        }
-        return approvalWorkflow.approvers.length > 1 ? `${toLocaleOrdinalWithWords(index + 1)} ${translate('workflowsPage.approver').toLowerCase()}` : translate('workflowsPage.approver');
-    };
 
-    const sortedMembers = approvalWorkflow.isDefault ? [] : sortAlphabetically(approvalWorkflow.members, 'displayName', localeCompare);
+            const title =
+                position > 0 && isLast ? translate('workflowsPage.finalApprover') : `${toLocaleOrdinalWithWords(position + 1)} ${translate('workflowsPage.approver').toLowerCase()}`;
+            if (isRecruitingAdvancedMode && position === 0) {
+                return `${title}${fromProviderSuffix}`;
+            }
+            return title;
+        },
+        currency,
+        translate,
+        convertToDisplayString,
+    });
+
+    // Sort a copy, since the Approvals list keys each workflow by its first member.
+    const sortedMembers = approvalWorkflow.isDefault ? [] : sortAlphabetically([...approvalWorkflow.members], 'displayName', localeCompare);
 
     // Mirror the approver row's pending opacity on the "Expenses from" row so both fade together while
     // the workflow (e.g. a member invited offline) is still pending server confirmation.
@@ -98,6 +119,17 @@ function ApprovalWorkflowSection({
         email: m.email,
     }));
     const pressAction = isDisabled ? undefined : onPress;
+
+    // Only shown to someone who can fix it, since the copy asks them to pick a new approver
+    const getApproverError = (approver: Approver) => {
+        const error = isDisabled ? undefined : getNonMemberApproverError(approver, approvalWorkflow.isDefault);
+        return error ? translate(error) : undefined;
+    };
+    const nonMemberApproverError = approvalWorkflow.approvers.map(getApproverError).find(Boolean);
+    const editWorkflowText = translate('workflowsPage.editWorkflowAction');
+
+    // The approver rows aren't exposed to screen readers, so the Edit button reads the error out instead
+    const editButtonAccessibilityLabel = nonMemberApproverError ? `${editWorkflowText}, ${nonMemberApproverError}` : editWorkflowText;
     const accessibilityLabel = translate('workflowsPage.accessibilityLabel', {
         members,
         approvers: approvalWorkflow?.approvers
@@ -172,7 +204,7 @@ function ApprovalWorkflowSection({
                         <View>
                             <View style={styles.workflowApprovalVerticalLine} />
                             <MenuItem
-                                title={approverTitle(index)}
+                                title={approverTitles.at(index)}
                                 style={styles.p0}
                                 titleStyle={styles.textLabelSupportingNormal}
                                 descriptionTextStyle={[styles.textNormalThemeText, styles.lineHeightXLarge]}
@@ -195,10 +227,30 @@ function ApprovalWorkflowSection({
                                         />
                                     </View>
                                 }
-                                helperText={getApprovalLimitDescription({approver, currency, translate, formatPhoneNumber, convertToDisplayString})}
-                                helperTextStyle={styles.workflowApprovalLimitText}
                                 sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.APPROVAL_SECTION_APPROVER}
                             />
+                            {!!getApproverError(approver) && (
+                                // Uses the approver row's own icon column and title margin, so the dot sits under its icon and the text starts under its title
+                                <View style={[styles.flexRow, styles.alignItemsStart, styles.mt1]}>
+                                    <View
+                                        accessible
+                                        role={CONST.ROLE.IMG}
+                                        accessibilityLabel={CONST.ACCESSIBILITY_LABELS.ERROR}
+                                        style={styles.popoverMenuIcon}
+                                    >
+                                        <Icon
+                                            src={icons.DotIndicator}
+                                            fill={theme.danger}
+                                        />
+                                    </View>
+                                    <FormHelpMessage
+                                        message={getApproverError(approver)}
+                                        isError
+                                        shouldShowRedDotIndicator={false}
+                                        style={[styles.flex1, styles.ml3, styles.mt0, styles.mb0]}
+                                    />
+                                </View>
+                            )}
                         </View>
                     </OfflineWithFeedback>
                 ))}
@@ -208,11 +260,11 @@ function ApprovalWorkflowSection({
                     <Button
                         size={CONST.BUTTON_SIZE.SMALL}
                         onPress={onPress}
-                        accessibilityLabel={translate('workflowsPage.editWorkflowAction')}
+                        accessibilityLabel={editButtonAccessibilityLabel}
                         sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.APPROVAL_WORKFLOW_SECTION}
                     >
                         <Button.Icon src={icons.Pencil} />
-                        <Button.Text>{translate('workflowsPage.editWorkflowAction')}</Button.Text>
+                        <Button.Text>{editWorkflowText}</Button.Text>
                     </Button>
                 </View>
             )}

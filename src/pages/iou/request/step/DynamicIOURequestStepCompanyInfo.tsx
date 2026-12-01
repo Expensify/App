@@ -16,7 +16,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import {getDefaultCompanyWebsite} from '@libs/BankAccountUtils';
 import cleanupAndNavigateAfterExpenseCreate from '@libs/Navigation/helpers/cleanupAndNavigateAfterExpenseCreate';
-import reserveSearchChannelIfGlobalCreate from '@libs/Navigation/helpers/reserveSearchChannelIfGlobalCreate';
+import markPendingWriteForSearchPage from '@libs/Navigation/helpers/markPendingWriteForSearchPage';
 import {startTracking} from '@libs/telemetry/submitFollowUpAction';
 import {getIsFromGlobalCreate} from '@libs/TransactionUtils';
 import {extractUrlDomain} from '@libs/Url';
@@ -35,7 +35,8 @@ import INPUT_IDS from '@src/types/form/MoneyRequestCompanyInfoForm';
 
 import {validTransactionDraftIDsSelector} from '@selectors/TransactionDraft';
 import {Str} from 'expensify-common';
-import React, {useCallback, useMemo} from 'react';
+import React from 'react';
+import Onyx from 'react-native-onyx';
 
 import type {WithFullTransactionOrNotFoundProps} from './withFullTransactionOrNotFound';
 import type {WithWritableReportOrNotFoundProps} from './withWritableReportOrNotFound';
@@ -59,43 +60,34 @@ function DynamicIOURequestStepCompanyInfo({route, report, transaction}: DynamicI
     const delegateAccountID = useDelegateAccountID();
     const [session] = useOnyx(ONYXKEYS.SESSION);
     const [account] = useOnyx(ONYXKEYS.ACCOUNT);
-    const defaultWebsiteExample = useMemo(() => getDefaultCompanyWebsite(session, account), [session, account]);
+    const defaultWebsiteExample = getDefaultCompanyWebsite(session, account);
 
     const policyID = getIOURequestPolicyID(transaction, report);
     const policy = usePolicy(policyID);
-    const [policyRecentlyUsedCategories] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_RECENTLY_USED_CATEGORIES}${policyID}`);
-    const [policyCategories] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`);
-    const [policyRecentlyUsedTags] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_RECENTLY_USED_TAGS}${policyID}`);
-    const [policyTags] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${policyID}`);
-    const [policyRecentlyUsedCurrencies] = useOnyx(ONYXKEYS.RECENTLY_USED_CURRENCIES);
-    const [draftTransactionIDs] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_DRAFT, {selector: validTransactionDraftIDsSelector});
 
     const formattedAmount = convertToDisplayString(Math.abs(transaction?.amount ?? 0), transaction?.currency);
 
-    const validate = useCallback(
-        (values: FormOnyxValues<typeof ONYXKEYS.FORMS.MONEY_REQUEST_COMPANY_INFO_FORM>): FormInputErrors<typeof ONYXKEYS.FORMS.MONEY_REQUEST_COMPANY_INFO_FORM> => {
-            const errors = getFieldRequiredErrors(values, [INPUT_IDS.COMPANY_NAME, INPUT_IDS.COMPANY_WEBSITE], translate);
-            if (values.companyWebsite) {
-                const companyWebsite = Str.sanitizeURL(values.companyWebsite, CONST.COMPANY_WEBSITE_DEFAULT_SCHEME);
-                if (!isValidWebsite(companyWebsite)) {
-                    errors.companyWebsite = translate('bankAccount.error.website');
-                } else {
-                    const domain = extractUrlDomain(companyWebsite);
+    const validate = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.MONEY_REQUEST_COMPANY_INFO_FORM>): FormInputErrors<typeof ONYXKEYS.FORMS.MONEY_REQUEST_COMPANY_INFO_FORM> => {
+        const errors = getFieldRequiredErrors(values, [INPUT_IDS.COMPANY_NAME, INPUT_IDS.COMPANY_WEBSITE], translate);
+        if (values.companyWebsite) {
+            const companyWebsite = Str.sanitizeURL(values.companyWebsite, CONST.COMPANY_WEBSITE_DEFAULT_SCHEME);
+            if (!isValidWebsite(companyWebsite)) {
+                errors.companyWebsite = translate('bankAccount.error.website');
+            } else {
+                const domain = extractUrlDomain(companyWebsite);
 
-                    if (!domain || !Str.isValidDomainName(domain)) {
-                        errors.companyWebsite = translate('iou.invalidDomainError');
-                    } else if (isPublicDomain(domain)) {
-                        errors.companyWebsite = translate('iou.publicDomainError');
-                    }
+                if (!domain || !Str.isValidDomainName(domain)) {
+                    errors.companyWebsite = translate('iou.invalidDomainError');
+                } else if (isPublicDomain(domain)) {
+                    errors.companyWebsite = translate('iou.publicDomainError');
                 }
             }
+        }
 
-            return errors;
-        },
-        [translate],
-    );
+        return errors;
+    };
 
-    const submit = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.MONEY_REQUEST_COMPANY_INFO_FORM>) => {
+    const submit = async (values: FormOnyxValues<typeof ONYXKEYS.FORMS.MONEY_REQUEST_COMPANY_INFO_FORM>) => {
         const companyWebsite = Str.sanitizeURL(values.companyWebsite, CONST.COMPANY_WEBSITE_DEFAULT_SCHEME);
         const isFromGlobalCreate = getIsFromGlobalCreate(transaction);
         startTracking(
@@ -108,11 +100,20 @@ function DynamicIOURequestStepCompanyInfo({route, report, transaction}: DynamicI
             },
             {skipSubmitExpenseSpan: true},
         );
-        reserveSearchChannelIfGlobalCreate(!!isFromGlobalCreate);
+        markPendingWriteForSearchPage(!!isFromGlobalCreate);
         const invoiceChatReportID = report?.reportID ? undefined : reportID;
+        const [policyRecentlyUsedCategories, policyCategories, policyRecentlyUsedTags, policyTags, policyRecentlyUsedCurrencies, transactionDrafts] = await Onyx.multiGet([
+            `${ONYXKEYS.COLLECTION.POLICY_RECENTLY_USED_CATEGORIES}${policyID}`,
+            `${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`,
+            `${ONYXKEYS.COLLECTION.POLICY_RECENTLY_USED_TAGS}${policyID}`,
+            `${ONYXKEYS.COLLECTION.POLICY_TAGS}${policyID}`,
+            ONYXKEYS.RECENTLY_USED_CURRENCIES,
+            ONYXKEYS.COLLECTION.TRANSACTION_DRAFT,
+        ]);
+        const draftTransactionIDs = validTransactionDraftIDsSelector(transactionDrafts);
         sendInvoice({
             getCurrencyDecimals,
-            currentUserAccountID: currentUserPersonalDetails.accountID,
+            currentUserPersonalDetails,
             transaction,
             policyRecentlyUsedCurrencies: policyRecentlyUsedCurrencies ?? [],
             invoiceChatReport: report,

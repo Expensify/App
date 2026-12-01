@@ -7,7 +7,9 @@ import usePressResponderProps from '@components/Pressable/PressResponder/usePres
 import useResponderRef from '@components/Pressable/PressResponder/useResponderRef';
 import Text from '@components/Text';
 
-import type {ReactNode, Ref} from 'react';
+import CONST from '@src/CONST';
+
+import type {ComponentRef, ReactNode, Ref} from 'react';
 import type {GestureResponderEvent, View as RNViewType} from 'react-native';
 
 import React, {useImperativeHandle} from 'react';
@@ -40,7 +42,7 @@ function Probe({consumerOnPress, consumerNativeID, consumerAccessibilityState, c
             nativeID={merged.nativeID}
             accessibilityState={merged.accessibilityState}
             accessibilityLabel="probe"
-            sentryLabel="probe"
+            sentryLabel={CONST.SENTRY_LABEL.HEADER.MORE_BUTTON}
         >
             <Text>probe</Text>
         </PressableWithFeedback>
@@ -73,7 +75,7 @@ describe('PressResponder', () => {
 
         it('useResponderRef returns the consumer ref unchanged', () => {
             const probeRef = React.createRef<ProbeHandle>();
-            const consumerRef = React.createRef<RNViewType>();
+            const consumerRef = React.createRef<ComponentRef<typeof RNViewType>>();
             render(
                 <Probe
                     consumerRef={consumerRef as PressableProps['ref']}
@@ -89,6 +91,7 @@ describe('PressResponder', () => {
             const probeRef = React.createRef<ProbeHandle>();
             render(
                 <PressResponder
+                    sentryLabel={CONST.SENTRY_LABEL.TEST.LABEL}
                     ref={undefined}
                     nativeID="ancestor-id"
                     accessibilityControls="content-id"
@@ -105,6 +108,7 @@ describe('PressResponder', () => {
             const probeRef = React.createRef<ProbeHandle>();
             render(
                 <PressResponder
+                    sentryLabel={CONST.SENTRY_LABEL.TEST.LABEL}
                     ref={undefined}
                     accessibilityState={{expanded: true}}
                     onPress={() => {}}
@@ -129,6 +133,7 @@ describe('PressResponder', () => {
             };
             render(
                 <PressResponder
+                    sentryLabel={CONST.SENTRY_LABEL.TEST.LABEL}
                     ref={undefined}
                     onPress={responderOnPress}
                 >
@@ -147,6 +152,7 @@ describe('PressResponder', () => {
             const consumerOnPress = jest.fn();
             render(
                 <PressResponder
+                    sentryLabel={CONST.SENTRY_LABEL.TEST.LABEL}
                     ref={undefined}
                     nativeID="just-aria"
                 >
@@ -163,6 +169,7 @@ describe('PressResponder', () => {
             const probeRef = React.createRef<ProbeHandle>();
             render(
                 <PressResponder
+                    sentryLabel={CONST.SENTRY_LABEL.TEST.LABEL}
                     ref={undefined}
                     nativeID="deep-ancestor"
                     onPress={() => {}}
@@ -181,10 +188,11 @@ describe('PressResponder', () => {
     describe('ref handling', () => {
         it('merges the consumer ref with the responder ref', () => {
             const probeRef = React.createRef<ProbeHandle>();
-            const responderRef = React.createRef<RNViewType>();
-            const consumerRef = React.createRef<RNViewType>();
+            const responderRef = React.createRef<ComponentRef<typeof RNViewType>>();
+            const consumerRef = React.createRef<ComponentRef<typeof RNViewType>>();
             render(
                 <PressResponder
+                    sentryLabel={CONST.SENTRY_LABEL.TEST.LABEL}
                     ref={responderRef as PressableProps['ref']}
                     onPress={() => {}}
                 >
@@ -200,9 +208,10 @@ describe('PressResponder', () => {
 
         it('returns the consumer ref unchanged when responder has no ref', () => {
             const probeRef = React.createRef<ProbeHandle>();
-            const consumerRef = React.createRef<RNViewType>();
+            const consumerRef = React.createRef<ComponentRef<typeof RNViewType>>();
             render(
                 <PressResponder
+                    sentryLabel={CONST.SENTRY_LABEL.TEST.LABEL}
                     ref={undefined}
                     nativeID="no-ref"
                     onPress={() => {}}

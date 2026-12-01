@@ -10,7 +10,6 @@ import {updateBulkEditDraftTransaction} from '@libs/actions/IOU/BulkEdit';
 import Navigation from '@libs/Navigation/Navigation';
 import {getTagList, hasDependentTags as hasDependentTagsPolicyUtils} from '@libs/PolicyUtils';
 import type {OptionData} from '@libs/ReportUtils';
-import {getUpdatedTransactionTag} from '@libs/TagsOptionsListUtils';
 import {getTagArrayFromName} from '@libs/TransactionUtils';
 
 import CONST from '@src/CONST';
@@ -19,7 +18,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import {useRoute} from '@react-navigation/native';
 import React from 'react';
 
-import {getCommonDependentTag} from './SearchEditMultipleUtils';
+import {getBulkEditTagChange, getCommonDependentTag} from './SearchEditMultipleUtils';
 
 function SearchEditMultipleTagPage() {
     const {translate} = useLocalize();
@@ -39,53 +38,30 @@ function SearchEditMultipleTagPage() {
     const selectedTransactions = selectedTransactionIDs.map((transactionID) => allTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`]);
     const commonDependentTag = getCommonDependentTag(selectedTransactions);
     const draftTag = draftTransaction?.tag;
-    const transactionTag = draftTag === undefined ? (commonDependentTag ?? '') : draftTag;
-    const currentTag = getTagArrayFromName(draftTag ?? '').at(tagListIndex) ?? '';
     const hasDependentTags = hasDependentTagsPolicyUtils(policy, policyTags);
+
+    // Only prefill dependent tags. Their child tags need the selected parent.
+    // Leave independent tag lists empty until the user selects a tag.
+    const autoSelectedTag = hasDependentTags ? (commonDependentTag ?? '') : '';
+    const transactionTag = draftTag === undefined ? autoSelectedTag : draftTag;
+    const currentTag = getTagArrayFromName(draftTag ?? '').at(tagListIndex) ?? '';
 
     const tagListName = getTagList(policyTags, tagListIndex).name;
     const headerTitle = tagListName || translate('common.tag');
 
     const saveTag = (item: Partial<OptionData>) => {
-        const selectedTagName = item.searchText ?? '';
-        // Tapping the value already committed in this draft means the user is clearing the level.
-        // getUpdatedTransactionTag resolves the same thing internally for the displayed tag, but the
-        // intent has to be resolved again here because apply time replays each recorded intent with an
-        // empty currentTag. A raw tag name would read as a fresh selection there and re-add the level
-        // the user just cleared, so record an empty value to carry the clear through.
-        const isDeselecting = selectedTagName === currentTag;
-
-        const updatedTag = getUpdatedTransactionTag({
-            transactionTag,
-            selectedTagName,
-            currentTag,
-            tagListIndex,
-            policyTags,
-            hasDependentTags,
-            hasMultipleTagLists: policy?.hasMultipleTagLists ?? false,
-        });
-
-        // Record the per-level edit intent. For dependent tags, editing this level invalidates every
-        // deeper (child) level, so drop any child intents previously recorded in the same draft. The
-        // draft is merged, so without this a stale child edit would be replayed after this parent change
-        // at apply time and re-add a child that no longer belongs under the newly selected parent, even
-        // though the displayed updatedTag above already cleared it. Independent tags keep every level.
-        const bulkEditTagChanges: Record<string, string | null> = {[tagListIndex]: isDeselecting ? '' : selectedTagName};
-        if (hasDependentTags) {
-            for (const recordedIndex of Object.keys(draftTransaction?.bulkEditTagChanges ?? {})) {
-                if (Number(recordedIndex) <= tagListIndex) {
-                    continue;
-                }
-                bulkEditTagChanges[recordedIndex] = null;
-            }
-        }
-
-        updateBulkEditDraftTransaction({
-            // Keep the flattened tag for the summary display, and record the per-level edit intent so
-            // apply time can merge it into each transaction's own tag instead of overwriting all levels.
-            tag: updatedTag,
-            bulkEditTagChanges,
-        });
+        updateBulkEditDraftTransaction(
+            getBulkEditTagChange({
+                selectedTagName: item.searchText ?? '',
+                currentTag,
+                tagListIndex,
+                transactionTag,
+                recordedTagChanges: draftTransaction?.bulkEditTagChanges ?? {},
+                policyTags,
+                hasDependentTags,
+                hasMultipleTagLists: policy?.hasMultipleTagLists ?? false,
+            }),
+        );
         Navigation.goBack();
     };
 

@@ -1,4 +1,5 @@
 import type {LocaleContextProps, LocalizedTranslate} from '@components/LocaleContextProvider';
+import type {PersonalDetailsByLogin} from '@components/PersonalDetailsByLoginProvider';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -6,7 +7,7 @@ import type {PersonalDetailsForm} from '@src/types/form';
 import INPUT_IDS from '@src/types/form/PersonalDetailsForm';
 import type {InvitedEmailsToAccountIDs, OnyxInputOrEntry, PersonalDetails, PersonalDetailsList, PrivatePersonalDetails} from '@src/types/onyx';
 import type {Address} from '@src/types/onyx/PrivatePersonalDetails';
-import type {OnyxData} from '@src/types/onyx/Request';
+import type {AnyOnyxUpdate, OnyxData} from '@src/types/onyx/Request';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {OnyxEntry, OnyxMergeInput, OnyxUpdate} from 'react-native-onyx';
@@ -16,8 +17,8 @@ import {Str} from 'expensify-common';
 import Onyx from 'react-native-onyx';
 
 import {getCountryCode} from './CountryUtils';
-import {translateLocal} from './Localize';
 import {areEmailsFromSamePrivateDomain} from './LoginUtils';
+import {isRecord} from './ObjectUtils';
 import {getPersonalDetailByLogin} from './PersonalDetailsStore';
 import {addSMSDomainIfPhoneNumber, parsePhoneNumber} from './PhoneNumber';
 import {getDefaultAvatarURL} from './UserAvatarUtils';
@@ -28,69 +29,7 @@ type FirstAndLastName = {
     lastName: string;
 };
 
-let hiddenTranslation = '';
-let youTranslation = '';
-
-Onyx.connect({
-    key: ONYXKEYS.RAM_ONLY_ARE_TRANSLATIONS_LOADING,
-    callback: (value) => {
-        if (value ?? true) {
-            return;
-        }
-        hiddenTranslation = translateLocal('common.hidden');
-        youTranslation = translateLocal('common.you').toLowerCase();
-    },
-});
-
 const regexMergedAccount = new RegExp(CONST.REGEX.MERGED_ACCOUNT_PREFIX);
-
-function getDisplayNameOrDefault(
-    passedPersonalDetails?: Partial<PersonalDetails> | null,
-    defaultValue = '',
-    shouldFallbackToHidden = true,
-    shouldAddCurrentUserPostfix = false,
-    youAfterTranslation = youTranslation,
-): string {
-    let displayName = passedPersonalDetails?.displayName ?? '';
-
-    let login = passedPersonalDetails?.login ?? '';
-
-    // If the displayName starts with the merged account prefix, remove it.
-    if (regexMergedAccount.test(displayName)) {
-        // Remove the merged account prefix from the displayName.
-        displayName = displayName.replaceAll(CONST.REGEX.MERGED_ACCOUNT_PREFIX, '');
-    }
-
-    // If the displayName is not set by the user, the backend sets the displayName same as the login so
-    // we need to remove the sms domain from the displayName if it is an sms login.
-    if (Str.isSMSLogin(login)) {
-        if (displayName === login) {
-            displayName = Str.removeSMSDomain(displayName);
-        }
-        login = Str.removeSMSDomain(login);
-    }
-
-    if (shouldAddCurrentUserPostfix && !!displayName) {
-        displayName = `${displayName} (${youAfterTranslation})`;
-    }
-
-    if (passedPersonalDetails?.accountID === CONST.ACCOUNT_ID.CONCIERGE) {
-        displayName = CONST.CONCIERGE_DISPLAY_NAME;
-    }
-
-    if (displayName) {
-        return displayName;
-    }
-
-    if (defaultValue) {
-        return defaultValue;
-    }
-
-    if (login) {
-        return login;
-    }
-    return shouldFallbackToHidden ? hiddenTranslation : '';
-}
 
 function temporaryGetDisplayNameOrDefault({
     passedPersonalDetails,
@@ -98,6 +37,7 @@ function temporaryGetDisplayNameOrDefault({
     shouldFallbackToHidden = true,
     shouldAddCurrentUserPostfix = false,
     youAfterTranslation,
+    hiddenAfterTranslation,
     translate,
     formatPhoneNumber,
 }: {
@@ -106,11 +46,12 @@ function temporaryGetDisplayNameOrDefault({
     shouldFallbackToHidden?: boolean;
     shouldAddCurrentUserPostfix?: boolean;
     youAfterTranslation?: string;
-    translate: LocalizedTranslate;
+    hiddenAfterTranslation?: string;
+    translate?: LocalizedTranslate;
     formatPhoneNumber: LocaleContextProps['formatPhoneNumber'];
 }): string {
-    const temporaryHiddenTranslation = translate('common.hidden');
-    const temporaryYouTranslation = translate('common.you').toLowerCase();
+    const temporaryHiddenTranslation = hiddenAfterTranslation ?? translate?.('common.hidden') ?? '';
+    const temporaryYouTranslation = translate?.('common.you').toLowerCase();
     let displayName = passedPersonalDetails?.displayName ?? '';
 
     const login = passedPersonalDetails?.login ?? '';
@@ -251,23 +192,14 @@ function getPersonalDetailByEmail(email: string | undefined): PersonalDetails | 
 }
 
 /**
- * Returns the accountID for a login only when it exists in personal details.
- * Unlike getAccountIDsByLogins, does not fabricate optimistic account IDs for unknown logins.
- */
-function getKnownAccountIDByLogin(login: string | undefined): number | undefined {
-    const accountID = getPersonalDetailByEmail(login)?.accountID;
-    return accountID !== undefined ? Number(accountID) : undefined;
-}
-
-/**
  * Given a list of logins, find the associated personal detail and return related accountIDs.
  *
  * @param logins Array of user logins
  * @returns Array of accountIDs according to passed logins
  */
-function getAccountIDsByLogins(logins: string[]): number[] {
+function getAccountIDsByLogins(logins: string[], personalDetailsByLogins?: PersonalDetailsByLogin): number[] {
     return logins.reduce<number[]>((foundAccountIDs, login) => {
-        const currentDetail = getPersonalDetailByEmail(login);
+        const currentDetail = personalDetailsByLogins ? personalDetailsByLogins[login] : getPersonalDetailByEmail(login);
         if (!currentDetail) {
             // generate an account ID because in this case the detail is probably new, so we don't have a real accountID yet
             foundAccountIDs.push(generateAccountID(login));
@@ -326,6 +258,21 @@ function buildPersonalDetailsUpdate(personalDetails: PersonalDetailsUpdate): Ony
         key: ONYXKEYS.PERSONAL_DETAILS_LIST,
         value: personalDetails,
     };
+}
+
+/**
+ * Extracts logins from personal details updates in Onyx data.
+ */
+function getLoginsFromOnyxUpdates(onyxData?: AnyOnyxUpdate[]): string[] {
+    const update = onyxData?.find((item) => item.key === ONYXKEYS.PERSONAL_DETAILS_LIST);
+    if (!isRecord(update?.value)) {
+        return [];
+    }
+
+    return Object.values(update.value)
+        .filter(isRecord)
+        .map((detail) => detail.login)
+        .filter((login): login is string => typeof login === 'string');
 }
 
 // The Onyx update produced by buildPersonalDetailsUpdate. Use it instead of naming the key in an OnyxUpdate generic.
@@ -592,7 +539,6 @@ function areTravelPersonalDetailsMissing(privatePersonalDetails: OnyxEntry<Priva
 export type {PersonalDetailsOnyxUpdate};
 
 export {
-    getDisplayNameOrDefault,
     getPersonalDetailForAccountID,
     getPersonalDetailsByID,
     getPersonalDetailsByIDs,
@@ -601,7 +547,6 @@ export {
     getPersonalDetailsListByIDs,
     getDisplayNameOrYou,
     getPersonalDetailByEmail,
-    getKnownAccountIDByLogin,
     getAccountIDsByLogins,
     getLoginsByAccountIDs,
     getPersonalDetailsOnyxDataForOptimisticUsers,
@@ -622,4 +567,5 @@ export {
     areTravelPersonalDetailsMissing,
     temporaryGetDisplayNameOrDefault,
     buildPersonalDetailsUpdate,
+    getLoginsFromOnyxUpdates,
 };
