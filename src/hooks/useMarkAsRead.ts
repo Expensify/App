@@ -140,6 +140,8 @@ function useMarkAsRead({
     const isHiddenPreMount = useIsHiddenWideTabPreMount();
     const {markRead, cancelPendingRead} = useMarkReadAfterReveal(reportID, report?.lastReadTime);
     const {isOffline} = useNetwork();
+    // When a saved page reaches the newest end but no saved page holds the oldest unread action, that page was cached
+    // before those messages came in, so the read waits for OpenReport to bring the up-to-date page.
     const [isOldestUnreadActionOutsidePages = false] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS_PAGES}${getNonEmptyStringOnyxID(reportID)}`, {
         selector: (pages) =>
             !!oldestUnreadReportActionID && !!pages?.some((page) => page.at(0) === CONST.PAGINATION_START_ID) && !pages.some((page) => page.includes(oldestUnreadReportActionID)),
