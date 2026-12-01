@@ -144,6 +144,7 @@ function resolveMemberAccountID(email: string, policyMemberEmailsToAccountIDs: M
 
 function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
     const [arePersonalDetailsReady] = useAllPersonalDetails(isPersonalDetailsReady);
+    const [ownerDetails] = usePersonalDetail(policy?.ownerAccountID);
     useWorkspaceDocumentTitle(policy?.name, 'common.members');
     const tableRef = useRef<TableHandle<WorkspaceMemberRowData, WorkspaceMembersTableColumnKey, string>>(null);
     const icons = useMemoizedLazyExpensifyIcons(['Building', 'Download', 'Exit', 'Eye', 'FallbackAvatar', 'Location', 'Plus', 'RemoveMembers', 'Sync', 'Table', 'UserPencil']);
@@ -257,8 +258,6 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
     // Group policies (Collect/Control + Submit) allow member management.
     const canManageMembers = isGroupPolicy(policy);
     const isLoading = !isOfflineAndNoMemberDataAvailable && (!arePersonalDetailsReady || isEmptyObject(policy?.employeeList));
-
-    const [ownerDetails] = usePersonalDetail(policy?.ownerAccountID);
 
     const canSelectMultiple = canWriteMembers && (shouldUseNarrowLayout ? isMobileSelectionModeEnabled : true);
 

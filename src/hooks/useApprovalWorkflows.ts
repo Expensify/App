@@ -2,6 +2,8 @@
  * Hook that derives a workspace's approval workflows from the source of truth and reports whether the workspace
  * actually has a custom (advanced) approval workflow, so callers don't trust the stale `policy.approvalMode` flag.
  */
+import type {LocaleContextProps} from '@components/LocaleContextProvider';
+
 import {isControlPolicy} from '@libs/PolicyUtils';
 import {filterRulesForPolicy, getApprovalWorkflowRulesForPolicy} from '@libs/RuleUtils';
 import {
@@ -15,7 +17,7 @@ import {
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Policy} from '@src/types/onyx';
+import type {PersonalDetailsList, Policy} from '@src/types/onyx';
 import type ApprovalWorkflow from '@src/types/onyx/ApprovalWorkflow';
 import type {Member} from '@src/types/onyx/ApprovalWorkflow';
 import type {PendingAction} from '@src/types/onyx/OnyxCommon';
@@ -30,9 +32,23 @@ import useOnyx from './useOnyx';
 import usePermissions from './usePermissions';
 import {usePersonalDetailsByLogins} from './usePersonalDetailByLogin';
 
-type ApprovalWorkflowConversion = ReturnType<typeof convertPolicyEmployeesToApprovalWorkflows>;
+type ApprovalWorkflowsParams = {
+    policy: OnyxEntry<Policy>;
+    personalDetails: PersonalDetailsList;
+    localeCompare: LocaleContextProps['localeCompare'];
+    currentUserLogin: string;
+    rulesCollection: OnyxCollection<Rule>;
+    isMultipleApproversBetaEnabled: boolean;
+};
 
-function getApprovalWorkflowLogins({approvalWorkflows, availableMembers}: ApprovalWorkflowConversion): string[] {
+function getApprovalWorkflows({policy, personalDetails, localeCompare, currentUserLogin, rulesCollection, isMultipleApproversBetaEnabled}: ApprovalWorkflowsParams) {
+    const rules = getApprovalWorkflowRulesForPolicy(rulesCollection, policy?.id);
+    const shouldUseRules = shouldUseApprovalWorkflowRules(policy, !isEmptyObject(rules), isMultipleApproversBetaEnabled);
+    const params = {policy, personalDetails, localeCompare, currentUserLogin, rules};
+    return {...(shouldUseRules ? convertApprovalWorkflowRulesToWorkflows(params) : convertPolicyEmployeesToApprovalWorkflows(params)), shouldUseRules};
+}
+
+function getApprovalWorkflowLogins({approvalWorkflows, availableMembers}: ReturnType<typeof getApprovalWorkflows>): string[] {
     const logins = new Set(availableMembers.map((member) => member.email));
     for (const workflow of approvalWorkflows) {
         for (const member of workflow.members) {
@@ -94,14 +110,27 @@ function useApprovalWorkflows(policy: OnyxEntry<Policy>): UseApprovalWorkflowsRe
     const {login: currentUserLogin = ''} = useCurrentUserPersonalDetails();
     const [rulesCollection] = useOnyx(ONYXKEYS.COLLECTION.RULE, {selector: (rules: OnyxCollection<Rule>) => filterRulesForPolicy(rules, policyID)});
 
-    const rules = getApprovalWorkflowRulesForPolicy(rulesCollection, policyID);
-    const shouldUseRules = shouldUseApprovalWorkflowRules(policy, !isEmptyObject(rules), isBetaEnabled(CONST.BETAS.MULTIPLE_APPROVERS));
-    const convertToWorkflows = shouldUseRules ? convertApprovalWorkflowRulesToWorkflows : convertPolicyEmployeesToApprovalWorkflows;
-
     // Rules can route to approvers outside employeeList, so a first pass without names finds every login the workflows show
-    const workflowsWithoutNames = convertToWorkflows({policy, personalDetails: {}, localeCompare, currentUserLogin, rules});
-    const personalDetails = usePersonalDetailsByLogins(getApprovalWorkflowLogins(workflowsWithoutNames));
-    const {approvalWorkflows, availableMembers, usedApproverEmails} = convertToWorkflows({policy, personalDetails, localeCompare, currentUserLogin, rules});
+    const personalDetails = usePersonalDetailsByLogins(
+        getApprovalWorkflowLogins(
+            getApprovalWorkflows({
+                policy,
+                personalDetails: {},
+                localeCompare,
+                currentUserLogin,
+                rulesCollection,
+                isMultipleApproversBetaEnabled: isBetaEnabled(CONST.BETAS.MULTIPLE_APPROVERS),
+            }),
+        ),
+    );
+    const {approvalWorkflows, availableMembers, usedApproverEmails, shouldUseRules} = getApprovalWorkflows({
+        policy,
+        personalDetails,
+        localeCompare,
+        currentUserLogin,
+        rulesCollection,
+        isMultipleApproversBetaEnabled: isBetaEnabled(CONST.BETAS.MULTIPLE_APPROVERS),
+    });
 
     const isAdvanceApproval = (approvalWorkflows.length > 1 || (approvalWorkflows?.at(0)?.approvers ?? []).length > 1) && isControlPolicy(policy);
 
