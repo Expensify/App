@@ -10,6 +10,8 @@ import {useIsDisplayedInWideRHP} from '@hooks/useResponsiveLayoutOnWideRHP';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import blurActiveElement from '@libs/Accessibility/blurActiveElement';
+
 import CONST from '@src/CONST';
 
 import type {ComponentRef, ReactNode, RefObject} from 'react';
@@ -182,7 +184,12 @@ function EditableCell({
                                 accessible={shouldShowEditIcon}
                                 tabIndex={0}
                                 sentryLabel={CONST.SENTRY_LABEL.TABLE.EDITABLE_CELL}
-                                onPress={onStartEditing}
+                                // Keep the previous editor from collapsing and moving this button before the click completes.
+                                onMouseDown={(event) => event.preventDefault()}
+                                onPress={() => {
+                                    blurActiveElement();
+                                    onStartEditing();
+                                }}
                                 onFocus={handleEditIconFocus}
                                 onBlur={handleEditIconBlur}
                                 style={[styles.editableCellEditButton, shouldShowEditIcon ? styles.opacity1 : styles.opacity0]}

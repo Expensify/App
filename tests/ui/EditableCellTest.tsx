@@ -1,4 +1,4 @@
-import {render, screen} from '@testing-library/react-native';
+import {fireEvent, render, screen} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
 import {EditableCell} from '@components/EditableCell';
@@ -11,6 +11,8 @@ import type {WideRHPStateContextType} from '@components/WideRHPContextProvider/t
 
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import type ResponsiveLayoutResult from '@hooks/useResponsiveLayout/types';
+
+import blurActiveElement from '@libs/Accessibility/blurActiveElement';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -32,6 +34,7 @@ jest.mock('@react-navigation/native', () => ({
 }));
 
 jest.mock('@hooks/useResponsiveLayout', () => jest.fn());
+jest.mock('@libs/Accessibility/blurActiveElement', () => jest.fn());
 
 // Jest resolves `.native` files, where Wide RHPs never show, so load the web hook.
 jest.mock('@hooks/useResponsiveLayoutOnWideRHP', () => jest.requireActual<Record<string, unknown>>('@hooks/useResponsiveLayoutOnWideRHP/index.ts'));
@@ -54,9 +57,10 @@ jest.mock('@components/Hoverable', () => ({
 
 jest.mock('@components/Pressable/PressableWithFeedback', () => {
     const {TouchableOpacity} = jest.requireActual<typeof ReactNative>('react-native');
-    function mockPressableWithFeedback({children}: {children: React.ReactNode}) {
+    function mockPressableWithFeedback({children, ...props}: ReactNative.TouchableOpacityProps) {
         return (
             <TouchableOpacity
+                {...props}
                 testID="mock-edit-button"
                 accessibilityRole="button"
             >
@@ -124,6 +128,36 @@ describe('EditableCell', () => {
     beforeEach(async () => {
         await Onyx.set(ONYXKEYS.NVP_PREFERRED_LOCALE, CONST.LOCALES.DEFAULT);
         await waitForBatchedUpdates();
+    });
+
+    it('keeps the previous editor focused until the edit pencil is activated', async () => {
+        // Given an editable cell next to an expanded editor that collapses on blur
+        mockedUseResponsiveLayout.mockReturnValue(MAIN_PANE_LAYOUT);
+        const startEditing = jest.fn(() => expect(blurActiveElement).toHaveBeenCalledTimes(1));
+        jest.mocked(blurActiveElement).mockClear();
+        render(
+            <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
+                <EditableCell
+                    canEdit
+                    isEditing={false}
+                    onStartEditing={startEditing}
+                >
+                    <Text>Category</Text>
+                </EditableCell>
+            </ComposeProviders>,
+        );
+        const button = await screen.findByTestId('mock-edit-button');
+        const preventDefault = jest.fn();
+
+        // When the mouse goes down, keep the editor open so the target cannot move before release
+        fireEvent(button, 'mouseDown', {preventDefault});
+
+        // Then no blur or activation happens until a completed press, which blurs before opening the next editor
+        expect(preventDefault).toHaveBeenCalledTimes(1);
+        expect(blurActiveElement).not.toHaveBeenCalled();
+        expect(startEditing).not.toHaveBeenCalled();
+        fireEvent.press(button);
+        expect(startEditing).toHaveBeenCalledTimes(1);
     });
 
     it('is editable in the main pane on a wide screen', async () => {
