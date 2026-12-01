@@ -187,8 +187,8 @@ describe('Bill Pay', () => {
         // Given a submitted bill on a group policy and its approver
         // When the app checks whether the approver can edit the title
         // Then the approver can rename the bill like an expense report
-        expect(canEditReportTitle(bill, policy, accountID, undefined, email, email)).toBe(canEditReportTitle(expenseReport, policy, accountID, undefined, email, email));
-        expect(canEditReportTitle(bill, policy, accountID, undefined, email, email)).toBe(true);
+        expect(canEditReportTitle(bill, policy, accountID, undefined, email, email, [])).toBe(canEditReportTitle(expenseReport, policy, accountID, undefined, email, email, []));
+        expect(canEditReportTitle(bill, policy, accountID, undefined, email, email, [])).toBe(true);
     });
 
     it('opens the report history of a bill on a group policy', () => {

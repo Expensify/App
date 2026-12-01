@@ -787,6 +787,7 @@ describe('libs/NextStepUtils', () => {
                 // When the bill is approved
                 const result = buildOptimisticNextStep({
                     rules: undefined,
+                    personalDetailsByLogins,
                     report: bill,
                     policy: manualPolicy,
                     currentUserAccountIDParam: currentUserAccountID,
