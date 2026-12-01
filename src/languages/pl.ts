@@ -237,6 +237,7 @@ const translations: TranslationDeepObject<typeof en> = {
         conjunctionAt: 'o',
         conjunctionTo: 'do',
         genericErrorMessage: 'Ups... coś poszło nie tak i Twoje żądanie nie mogło zostać zrealizowane. Spróbuj ponownie później.',
+        genericErrorMessageWithoutRetry: 'Ups... coś poszło nie tak i Twoje żądanie nie mogło zostać zrealizowane.',
         percentage: 'Procent',
         converted: 'Przekonwertowano',
         error: {

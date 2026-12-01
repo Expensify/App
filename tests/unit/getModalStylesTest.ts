@@ -42,6 +42,7 @@ describe('getModalStyles', () => {
             modalContainerStyle,
             insets,
             shouldAddSideSafeAreaPadding,
+            hasVerticalBar: true,
         });
 
         // Then the card has no side padding, because it ends before the sides of the window and padding would only push its
