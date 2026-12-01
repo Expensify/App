@@ -227,10 +227,10 @@ index 06c1957..2be6a93 100644
    RCTAssert(self.selectedViewController == viewController,
              @"[RNScreens] Expected UIKit to update selectedViewController");
 diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponentView.mm b/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponentView.mm
-index d32c921..e63ef09 100644
+index 0709fbe..0ba1800 100644
 --- a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponentView.mm
 +++ b/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponentView.mm
-@@ -696,6 +696,10 @@ - (void)updateProps:(const facebook::react::Props::Shared &)props
+@@ -708,6 +708,10 @@ - (void)updateProps:(const facebook::react::Props::Shared &)props
      }
    }
  

@@ -9,7 +9,7 @@ diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponen
  #import "RNSTabBarController.h"
  #import "RNSTabsBottomAccessoryComponentView.h"
  #import "RNSTabsBottomAccessoryHelper.h"
-@@ -22,6 +23,119 @@
+@@ -22,6 +23,135 @@
  
  namespace react = facebook::react;
  
@@ -126,30 +126,43 @@ diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponen
 +
 +@end
 +
++/**
++ * The picture of the bar taken when it left the root of one stack. Each tab has its own stack, so a push in another tab
++ * does not replace it, and it is only used while the window has the size it was taken at.
++ */
++@interface RNSTabBarStrip : NSObject
++
++@property (nonatomic, strong) UIView *view;
++@property (nonatomic) CGRect rect;
++@property (nonatomic) CGSize windowSize;
++@property (nonatomic, copy, nullable) NSString *rootScreenId;
++
++@end
++
++@implementation RNSTabBarStrip
++@end
++
  #pragma mark - Modified React Subviews extension
  
  @interface RNSTabsHostComponentView ()
-@@ -51,6 +165,14 @@ @implementation RNSTabsHostComponentView {
+@@ -51,6 +181,11 @@ @implementation RNSTabsHostComponentView {
  
    RNSTabsNavigationStateUpdateRequest *_Nullable _navStateRequest;
  
 +  UIViewPropertyAnimator *_Nullable _tabBarFadeOutAnimator;
 +  __weak id<UIViewControllerTransitionCoordinator> _tabBarTransitionCoordinator;
-+  UIView *_Nullable _tabBarStripView;
-+  NSUInteger _tabBarStripTabIndex;
-+  CGRect _tabBarStripRect;
-+  NSMapTable<UINavigationController *, NSString *> *_tabBarRootScreenIds;
++  NSMapTable<UINavigationController *, RNSTabBarStrip *> *_tabBarStrips;
 +  NSUInteger _tabBarRetryToken;
 +
  #if RNS_TABS_BOTTOM_ACCESSORY_AVAILABLE
    UIView *_Nullable _bottomAccessoryWrapperView;
  #endif // RNS_TABS_BOTTOM_ACCESSORY_AVAILABLE
-@@ -60,6 +182,13 @@ - (instancetype)initWithFrame:(CGRect)frame
+@@ -60,6 +195,13 @@ - (instancetype)initWithFrame:(CGRect)frame
  {
    if (self = [super initWithFrame:frame]) {
      [self initState];
 +    if (@available(iOS 26.0, *)) {
-+      _tabBarRootScreenIds = [NSMapTable weakToStrongObjectsMapTable];
++      _tabBarStrips = [NSMapTable weakToStrongObjectsMapTable];
 +      [[NSNotificationCenter defaultCenter] addObserver:self
 +                                               selector:@selector(stackWillShow:)
 +                                                   name:@"RNSScreenStackWillShowViewController"
@@ -158,7 +171,7 @@ diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponen
    }
    return self;
  }
-@@ -121,6 +250,314 @@ - (void)invalidateImpl
+@@ -121,6 +263,313 @@ - (void)invalidateImpl
    });
  }
  
@@ -243,50 +256,53 @@ diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponen
 +  BOOL travels = [self tabBarTravelsWithStack];
 +  if (!travels) {
 +    // A picture taken before the device was unfolded shows the bar where it no longer is.
-+    _tabBarStripView = nil;
++    [_tabBarStrips removeAllObjects];
++  }
++  UIWindow *window = tabBar.window;
++  RNSTabBarStrip *strip = [_tabBarStrips objectForKey:stackController];
++  if (strip != nil && !CGSizeEqualToSize(strip.windowSize, window.bounds.size)) {
++    // A picture taken before the window was resized or rotated shows the bar where it no longer is.
++    [_tabBarStrips removeObjectForKey:stackController];
++    strip = nil;
 +  }
 +  BOOL hiding = travels && toIndex == 1 && fromIndex == 0 && !_controller.isTabBarHidden;
 +  BOOL popsToFirst = toIndex == 0 && fromIndex == NSNotFound && _controller.isTabBarHidden;
 +  // A pop to the first screen comes back to the root when it is the screen the bar left this stack from, or when the
 +  // prop already shows the bar, as a pop started from JS, like the header back button, updates the prop before the
 +  // stack pops. Otherwise only JS knows whether the screen is the root, and a swipe back reaches JS after it started.
-+  BOOL showing = popsToFirst &&
-+      (!_tabBarHidden || [[_tabBarRootScreenIds objectForKey:stackController] isEqualToString:RNSStackScreenId(target)]);
++  BOOL hasPictureOfRoot = popsToFirst && strip != nil &&
++      (!_tabBarHidden || [strip.rootScreenId isEqualToString:RNSStackScreenId(target)]);
 +  // The bar only travels with the screen when the screen hides it, as some screens above the root keep it.
 +  if (!(hiding && _tabBarHidden) && !popsToFirst) {
 +    return;
 +  }
 +  _tabBarTransitionCoordinator = coordinator;
 +
-+  // The bar comes back under the leaving screen only as its picture, taken when it left this tab for this root.
-+  if (popsToFirst && !(travels && showing && _tabBarStripView != nil && _tabBarStripTabIndex == _controller.selectedIndex)) {
++  // The bar comes back under the leaving screen only as its picture, taken when it left this stack for this root.
++  if (popsToFirst && !(travels && hasPictureOfRoot)) {
 +    [self showTabBarAfterPopAlongside:coordinator];
 +    return;
 +  }
 +
 +  // The glass of the bar is only there in a capture of the window, not of the bar alone. Popping back brings the picture
 +  // taken when the bar left, as the bar is not on screen then.
-+  UIWindow *window = tabBar.window;
 +  if (hiding) {
 +    // Only the floating bar is pictured, so everything around it stays the live screen underneath. The margin leaves
 +    // room for the edge of the glass.
 +    UIView *platter = RNSTabBarPlatter(tabBar);
 +    CGRect barRect = [window convertRect:(platter ?: tabBar).bounds fromView:platter ?: tabBar];
 +    CGRect stripRect = CGRectInset(barRect, -3, -3);
-+    _tabBarStripView = [window resizableSnapshotViewFromRect:stripRect afterScreenUpdates:NO withCapInsets:UIEdgeInsetsZero];
-+    _tabBarStripView.layer.cornerRadius = CGRectGetHeight(stripRect) / 2;
-+    _tabBarStripView.layer.masksToBounds = YES;
-+    _tabBarStripRect = stripRect;
-+    _tabBarStripTabIndex = _controller.selectedIndex;
-+    NSString *rootScreenId = RNSStackScreenId(from);
-+    if (rootScreenId != nil) {
-+      [_tabBarRootScreenIds setObject:rootScreenId forKey:stackController];
-+    } else {
-+      [_tabBarRootScreenIds removeObjectForKey:stackController];
-+    }
++    strip = [RNSTabBarStrip new];
++    strip.view = [window resizableSnapshotViewFromRect:stripRect afterScreenUpdates:NO withCapInsets:UIEdgeInsetsZero];
++    strip.view.layer.cornerRadius = CGRectGetHeight(stripRect) / 2;
++    strip.view.layer.masksToBounds = YES;
++    strip.rect = stripRect;
++    strip.windowSize = window.bounds.size;
++    strip.rootScreenId = RNSStackScreenId(from);
++    [_tabBarStrips setObject:strip forKey:stackController];
 +  }
-+  UIView *stripView = _tabBarStripTabIndex == _controller.selectedIndex ? _tabBarStripView : nil;
-+  CGRect stripRect = _tabBarStripRect;
++  UIView *stripView = strip.view;
++  CGRect stripRect = strip.rect;
 +  CGFloat travel = window.bounds.size.width * 0.3;
 +
 +  RNSTabBarController *tabController = _controller;
@@ -327,19 +343,15 @@ diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponen
 +                                                       hiddenPlatter:platter
 +                                                              tabBar:tabBar];
 +      }];
-+    } else {
-+      [UIView performWithoutAnimation:^{
-+        if (!hiding) {
-+          [tabController setTabBarHidden:NO animated:NO];
-+        }
-+        tabBar.transform = hiding ? CGAffineTransformIdentity : CGAffineTransformMakeTranslation(-travel, 0);
-+        tabBar.alpha = hiding ? 1 : 0;
-+      }];
-+      tabBar.transform = hiding ? CGAffineTransformMakeTranslation(-travel, 0) : CGAffineTransformIdentity;
-+      tabBar.alpha = hiding ? 0 : 1;
++    } else if (hiding) {
++      tabBar.transform = CGAffineTransformMakeTranslation(-travel, 0);
++      tabBar.alpha = 0;
 +    }
 +  }
 +      completion:^(id<UIViewControllerTransitionCoordinatorContext> _Nonnull context) {
++        // Without the picture, the real bar would have been drawn above the leaving screen, so a pop kept it hidden and
++        // it comes back now.
++        BOOL wasPictured = follower != nil;
 +        [follower stop];
 +        follower = nil;
 +        tabBar.transform = CGAffineTransformIdentity;
@@ -352,7 +364,7 @@ diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponen
 +            return;
 +          }
 +          BOOL endsHidden = context.isCancelled ? !hiding : hiding;
-+          [strongSelf->_controller setTabBarHidden:endsHidden animated:NO];
++          [strongSelf->_controller setTabBarHidden:endsHidden animated:!endsHidden && !wasPictured];
 +          // The prop may have changed while the transition owned the bar, as with a back tap during a push.
 +          if (endsHidden != strongSelf->_tabBarHidden) {
 +            [strongSelf applyTabBarHiddenWithFade];
@@ -473,7 +485,7 @@ diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponen
  #pragma mark - UIView methods
  
  - (void)didMoveToWindow
-@@ -242,9 +679,16 @@ - (void)updateProps:(const facebook::react::Props::Shared &)props
+@@ -242,9 +691,16 @@ - (void)updateProps:(const facebook::react::Props::Shared &)props
  
    if (newComponentProps.tabBarHidden != oldComponentProps.tabBarHidden) {
      _tabBarHidden = newComponentProps.tabBarHidden;
