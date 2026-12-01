@@ -1,4 +1,5 @@
 import {getActiveAdminWorkspaces, getActivePolicies} from '@libs/PolicyUtils';
+import type {getGroupPoliciesWhereReportCanBeCreated as GetGroupPoliciesWhereReportCanBeCreated} from '@libs/PolicyUtils';
 import createPolicyCollectionMemo from '@libs/PolicyUtils/createPolicyCollectionMemo';
 
 import CONST from '@src/CONST';
@@ -85,5 +86,35 @@ describe('createPolicyCollectionMemo', () => {
         expect(strangerPolicies).toHaveLength(0);
         expect(getActivePolicies(policies, adminLogin)).toBe(adminPolicies);
         expect(getActiveAdminWorkspaces(policies, adminLogin)).toHaveLength(1);
+    });
+
+    it('should not serve a stale report-creation list once the environment resolves', async () => {
+        // Given the environment is still resolving, so the Teachers Unite check falls back to the test policy ID
+        let resolveEnvironment: (environment: string) => void = () => {};
+        const environmentPromise = new Promise<string>((resolve) => {
+            resolveEnvironment = resolve;
+        });
+        let getGroupPoliciesWhereReportCanBeCreated: typeof GetGroupPoliciesWhereReportCanBeCreated = () => [];
+        jest.isolateModules(() => {
+            jest.doMock('@libs/Environment/getEnvironment', () => () => environmentPromise);
+            ({getGroupPoliciesWhereReportCanBeCreated} = jest.requireActual<{getGroupPoliciesWhereReportCanBeCreated: typeof GetGroupPoliciesWhereReportCanBeCreated}>('@libs/PolicyUtils'));
+        });
+        const policies = Object.freeze({
+            [`${ONYXKEYS.COLLECTION.POLICY}${CONST.TEACHERS_UNITE.PROD_POLICY_ID}`]: createMock<Policy>({
+                id: CONST.TEACHERS_UNITE.PROD_POLICY_ID,
+                name: 'PROD Teachers Unite',
+                type: CONST.POLICY.TYPE.TEAM,
+                role: CONST.POLICY.ROLE.ADMIN,
+                owner: adminLogin,
+            }),
+        });
+        expect(getGroupPoliciesWhereReportCanBeCreated(policies, adminLogin)).toHaveLength(1);
+
+        // When the environment resolves to production for the same collection snapshot
+        resolveEnvironment(CONST.ENVIRONMENT.PRODUCTION);
+        await environmentPromise;
+
+        // Then the production Teachers Unite workspace is excluded instead of coming back from the cache
+        expect(getGroupPoliciesWhereReportCanBeCreated(policies, adminLogin)).toHaveLength(0);
     });
 });

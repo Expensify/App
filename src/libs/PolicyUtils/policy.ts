@@ -4,7 +4,7 @@
  */
 import type {LocaleContextProps, LocalizedTranslate} from '@components/LocaleContextProvider';
 
-import isTeachersUnitePolicyID from '@libs/isTeachersUnitePolicyID';
+import isTeachersUnitePolicyID, {getTeachersUnitePolicyID} from '@libs/isTeachersUnitePolicyID';
 import {getIsOffline} from '@libs/NetworkState';
 import {getEffectiveWorkArrangement} from '@libs/WorkArrangementUtils';
 
@@ -331,7 +331,7 @@ function getGroupPoliciesWhereReportCanBeCreated(policies: OnyxCollection<Policy
     if (isEmptyObject(policies)) {
         return CONST.EMPTY_ARRAY;
     }
-    return policiesWhereReportCanBeCreatedMemo(policies, currentUserLogin ?? '', () =>
+    return policiesWhereReportCanBeCreatedMemo(policies, `${currentUserLogin ?? ''}:${getTeachersUnitePolicyID()}`, () =>
         Object.values(policies).filter((policy): policy is Policy => canCreateReportOnPolicy(policy, currentUserLogin)),
     );
 }
