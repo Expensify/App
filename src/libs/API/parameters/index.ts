@@ -241,6 +241,7 @@ export type {default as SearchForRoomsToMentionParams} from './SearchForRoomsToM
 export type {default as SearchForUsersParams} from './SearchForUsersParams';
 export type {default as GraphiteParams} from './GraphiteParams';
 export type {default as SetContactMethodAsDefaultParams} from './SetContactMethodAsDefaultParams';
+export type {default as SetAlertContactMethodParams} from './SetAlertContactMethodParams';
 export type {default as SignInUserWithLinkParams} from './SignInUserWithLinkParams';
 export type {default as SignInWithShortLivedAuthTokenParams} from './SignInWithShortLivedAuthTokenParams';
 export type {default as SignInWithSupportAuthTokenParams} from './SignInWithSupportAuthTokenParams';

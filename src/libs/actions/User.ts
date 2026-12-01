@@ -11,6 +11,7 @@ import type {
     RequestContactMethodValidateCodeParams,
     ResendValidateCodeParams,
     RevokeDeviceParams,
+    SetAlertContactMethodParams,
     SetContactMethodAsDefaultParams,
     SetNameValuePairParams,
     SetPersonalExpenseRulesParams,
@@ -1068,6 +1069,33 @@ function togglePlatformMute(platform: Platform, mutedPlatforms: Partial<Record<P
         optimisticData,
         failureData,
     });
+}
+
+/**
+ * Sends action-required notifications to a contact method other than the default one.
+ *
+ * @param contactMethod - partnerUserID of a validated contact method on the account
+ * @param previousAlertContactMethod - the saved alert contact method, restored if the request fails
+ */
+function setAlertContactMethod(contactMethod: string, previousAlertContactMethod: string | undefined) {
+    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.NVP_PRIVATE_ALERT_LOGIN>> = [
+        {
+            onyxMethod: Onyx.METHOD.SET,
+            key: ONYXKEYS.NVP_PRIVATE_ALERT_LOGIN,
+            value: contactMethod,
+        },
+    ];
+    const failureData: Array<OnyxUpdate<typeof ONYXKEYS.NVP_PRIVATE_ALERT_LOGIN>> = [
+        {
+            onyxMethod: Onyx.METHOD.SET,
+            key: ONYXKEYS.NVP_PRIVATE_ALERT_LOGIN,
+            value: previousAlertContactMethod ?? null,
+        },
+    ];
+
+    const parameters: SetAlertContactMethodParams = {partnerUserID: contactMethod};
+
+    API.write(WRITE_COMMANDS.SET_ALERT_CONTACT_METHOD, parameters, {optimisticData, failureData});
 }
 
 /**
@@ -2133,6 +2161,7 @@ export {
     updateChatPriorityMode,
     setActiveServer,
     togglePlatformMute,
+    setAlertContactMethod,
     joinScreenShare,
     clearScreenShareRequest,
     generateStatementPDF,
