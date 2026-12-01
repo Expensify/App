@@ -10,7 +10,7 @@ import {applyShiftRangeBatchToKeySet} from '@libs/shiftRangeSelection';
 import getEmptyArray from '@src/types/utils/getEmptyArray';
 
 import {useIsFocused} from '@react-navigation/native';
-import {useEffect} from 'react';
+import {useEffect, useEffectEvent} from 'react';
 
 import type {MiddlewareHookResult} from './types';
 
@@ -237,9 +237,9 @@ export default function useSelection<DataType extends TableData>({
         clearSelection();
     }, [currentFilters, activeSearchString, clearSelection, shouldPreserveSelectionOnSearchAndFilter]);
 
-    // When the table unmounts, clear the selection. Should only run on unmount
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    useEffect(() => () => onRowSelectionChange?.(NO_SELECTED_KEYS), []);
+    // When the table unmounts, clear the selection through the owner's latest callback rather than the one the table mounted with
+    const clearSelectionOnUnmount = useEffectEvent(clearSelection);
+    useEffect(() => () => clearSelectionOnUnmount(), []);
 
     /**
      * When the select all checkbox is toggled, select or deselect all of the

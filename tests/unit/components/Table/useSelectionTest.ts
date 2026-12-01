@@ -327,6 +327,38 @@ describe('useSelection middleware', () => {
             expect(ownerRenderCount).toBe(1);
         });
 
+        it('clears through the latest callback from the owner when the table unmounts, and only then', () => {
+            // Given a table whose owner hands it a new selection callback after it mounted
+            const data = createItems();
+            const callbackAtMount = jest.fn<void, [string[]]>();
+            const latestCallback = jest.fn<void, [string[]]>();
+            const {rerender, unmount} = renderHook(
+                ({onRowSelectionChange}: {onRowSelectionChange: (keys: string[]) => void}) =>
+                    useSelection<TestItem>({
+                        data,
+                        originalSelectableCount: data.length,
+                        selectedKeys: ['1'],
+                        currentFilters: NO_FILTERS,
+                        activeSearchString: '',
+                        onRowSelectionChange,
+                        isSelectionModeEnabled: false,
+                        setSelectionModeEnabled: jest.fn(),
+                        shouldPreserveSelectionOnSearchAndFilter: true,
+                    }),
+                {initialProps: {onRowSelectionChange: callbackAtMount}},
+            );
+            rerender({onRowSelectionChange: latestCallback});
+            expect(latestCallback).not.toHaveBeenCalled();
+
+            // When the table unmounts
+            unmount();
+
+            // Then the selection is cleared once, through the callback the owner passed last
+            expect(latestCallback).toHaveBeenCalledTimes(1);
+            expect(latestCallback).toHaveBeenCalledWith(getEmptyArray<string>());
+            expect(callbackAtMount).not.toHaveBeenCalled();
+        });
+
         it('hands every clear a frozen list, so an owner cannot change what the next clear sends', () => {
             // Given a table with a selection, whose owner could sort or extend the keys it is given
             const onRowSelectionChange = jest.fn<void, [string[]]>();
