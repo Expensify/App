@@ -1072,7 +1072,7 @@ function togglePlatformMute(platform: Platform, mutedPlatforms: Partial<Record<P
 }
 
 /**
- * Sends action-required notifications to a contact method other than the default one.
+ * Sets the contact method that gets action-required notifications.
  *
  * @param contactMethod - partnerUserID of a validated contact method on the account
  * @param previousAlertContactMethod - the saved alert contact method, restored if the request fails
