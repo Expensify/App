@@ -34,6 +34,11 @@ type KeyboardListener = (event: KeyboardEventData) => void;
 // The keyboard's hide listeners that are subscribed, so a test can close the keyboard and see who stopped listening
 const mockHideListeners = new Set<KeyboardListener>();
 
+/** The container only calls `remove`, as the library's own web stub assumes */
+function isEmitterSubscription(value: object): value is EmitterSubscription {
+    return 'remove' in value;
+}
+
 function closeKeyboard(height = 0) {
     act(() => {
         for (const listener of mockHideListeners) {
@@ -66,12 +71,15 @@ describe('ScreenWrapperContainer keyboard avoidance and focus', () => {
             if (name === 'keyboardDidHide') {
                 mockHideListeners.add(listener);
             }
-            // Only `remove` is used, as in the library's own web stub
-            return {
+            const subscription = {
                 remove: () => {
                     mockHideListeners.delete(listener);
                 },
-            } as EmitterSubscription;
+            };
+            if (!isEmitterSubscription(subscription)) {
+                throw new Error('The mock subscription must have remove');
+            }
+            return subscription;
         });
     });
 

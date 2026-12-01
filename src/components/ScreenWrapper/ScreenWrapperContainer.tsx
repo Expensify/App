@@ -27,7 +27,7 @@ import {KeyboardController, KeyboardEvents} from 'react-native-keyboard-controll
 import {PickerAvoidingView} from 'react-native-picker-select';
 
 // The keyboard's visibility is read when a screen renders, not followed, so keyboard events do not re-render every mounted screen
-const subscribeToNothing = () => () => {};
+const skipSubscribing = () => () => {};
 
 type ScreenWrapperContainerProps = ForwardedFSClassProps &
     React.PropsWithChildren<{
@@ -156,7 +156,7 @@ function ScreenWrapperContainer({
     // A screen that is not focused cannot be seen in most cases (a hidden bottom tab, a screen under another page), and following the keyboard there
     // would lay it out again on every frame of the keyboard's movement. One that loses focus while the keyboard is open or moving keeps following
     // it until it has closed, so it does not keep the padding it had at that moment and show it when it is focused again.
-    const isKeyboardVisible = useSyncExternalStore(subscribeToNothing, KeyboardController.isVisible);
+    const isKeyboardVisible = useSyncExternalStore(skipSubscribing, KeyboardController.isVisible);
     const [isFollowingKeyboardAfterBlur, setIsFollowingKeyboardAfterBlur] = useState(false);
     const [prevIsFocused, setPrevIsFocused] = useState(isFocused);
     if (isFocused !== prevIsFocused) {
