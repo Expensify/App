@@ -6,6 +6,8 @@ import {
     getOriginalMessage,
     getSortedReportActions,
     isActionOfType,
+    isForwardedAction,
+    isSubmittedAction,
 } from '@libs/ReportActionsUtils';
 import {hasReportBeenForwardedSinceLastSubmit} from '@libs/ReportUtils';
 
@@ -113,8 +115,8 @@ function getReimbursedExpectedDateSelector(reportActions: OnyxEntry<ReportAction
  * tiebreaker. reportActionID alone is unreliable because optimistic actions use random IDs, so
  * a purely numeric comparison can rank them ahead of real server actions.
  */
-function getNewestReportActionSelector(reportActions: OnyxEntry<ReportActions>): NewestReportAction | undefined {
-    const actions = Object.values(reportActions ?? {}).filter(Boolean);
+function getNewestReportActionSelector(reportActions: OnyxEntry<ReportActions>, actionName?: ReportAction['actionName']): NewestReportAction | undefined {
+    const actions = Object.values(reportActions ?? {}).filter((action) => !!action && (!actionName || action.actionName === actionName));
     if (actions.length === 0) {
         return undefined;
     }
@@ -132,6 +134,10 @@ function getNewestReportActionSelector(reportActions: OnyxEntry<ReportActions>):
         actorAccountID: newest.actorAccountID,
         actionName: newest.actionName,
     };
+}
+
+function getNewestCommentActionSelector(reportActions: OnyxEntry<ReportActions>): NewestReportAction | undefined {
+    return getNewestReportActionSelector(reportActions, CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT);
 }
 
 /**
@@ -243,6 +249,11 @@ function forwardedSinceLastSubmitReportIDsSelector(allReportActions: OnyxCollect
     return result;
 }
 
+// hasReportBeenForwardedSinceLastSubmit only reads these two action types, so keeping just them stops every new comment from re-rendering the subscriber.
+function submittedAndForwardedActionsSelector(reportActions: OnyxEntry<ReportActions>): ReportAction[] {
+    return Object.values(reportActions ?? {}).filter((action) => isSubmittedAction(action) || isForwardedAction(action));
+}
+
 type ThreadReplyCounterFields = 'childVisibleActionCount' | 'childCommenterCount' | 'childLastVisibleActionCreated' | 'childOldestFourAccountIDs';
 
 type ReportActionWithoutThreadReplyCounters = Omit<ReportAction, ThreadReplyCounterFields>;
@@ -283,6 +294,7 @@ export {
     getLatestFeedbackActionIDByAuthorSelector,
     getParentReportActionSelector,
     getLastClosedReportAction,
+    getNewestCommentActionSelector,
     getNewestReportActionSelector,
     getReimbursedExpectedDateSelector,
     getReportActionByIDSelector,
@@ -290,6 +302,7 @@ export {
     reportVisibleActionsSelector,
     relatedReportActionsSelector,
     forwardedSinceLastSubmitReportIDsSelector,
+    submittedAndForwardedActionsSelector,
     transactionThreadReportIDSelector,
     getParentReportActionWithoutThreadRepliesSelector,
 };

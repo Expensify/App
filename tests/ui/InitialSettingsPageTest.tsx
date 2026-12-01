@@ -239,6 +239,7 @@ describe('InitialSettingsPage - agent account', () => {
                 'Wallet',
                 'Expense rules',
                 'Agents',
+                'Connections',
                 'Preferences',
                 'Copilot',
                 'Security',
@@ -384,7 +385,7 @@ describe('InitialSettingsPage - agent account', () => {
 
         await waitFor(() => {
             expect(screen.getByTestId('menu-item-Agents')).toBeDefined();
-            expect(getMenuItemTitles().slice(0, 5)).toEqual(['Profile', 'Wallet', 'Expense rules', 'Agents', 'Preferences']);
+            expect(getMenuItemTitles().slice(0, 6)).toEqual(['Profile', 'Wallet', 'Expense rules', 'Agents', 'Connections', 'Preferences']);
         });
     });
 });
