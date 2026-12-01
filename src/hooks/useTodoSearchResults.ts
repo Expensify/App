@@ -2,7 +2,7 @@ import type {SearchFooterTotal} from '@components/Search/types';
 
 import type {SearchKey} from '@libs/SearchKeyUtils';
 import {doesTransactionMatchFooterTotal} from '@libs/SearchUIUtils';
-import {getTodoReportsForSearchKey} from '@libs/TodosUtils';
+import {getTodosReportsAndTransactions} from '@libs/TodosUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -204,7 +204,7 @@ function useTodoSearchResults(
     const userAccountID = session?.accountID ?? CONST.DEFAULT_NUMBER_ID;
     const login = personalDetailsList?.[userAccountID]?.login ?? session?.email ?? '';
     const areTransactionsLoaded = transactionsMetadata.status === 'loaded';
-    // Every input of getTodoReportsForSearchKey must be listed here, or a report still loading counts as left.
+    // Every input of getTodosReportsAndTransactions must be listed here, or a report still loading counts as left.
     const isLoaded = !isLoadingOnyxValue(
         reportsResult,
         policiesResult,
@@ -218,7 +218,7 @@ function useTodoSearchResults(
         rulesResult,
     );
 
-    const {reports, transactionsByReportID} = getTodoReportsForSearchKey(searchKey, {
+    const todos = getTodosReportsAndTransactions({
         allReports,
         allTransactions,
         allPolicies,
@@ -232,6 +232,15 @@ function useTodoSearchResults(
         areTransactionsLoaded,
         rules,
     });
+
+    const reportsBySearchKey: Partial<Record<SearchKey, Report[]>> = {
+        [CONST.SEARCH.SEARCH_KEYS.SUBMIT]: todos.reportsToSubmit,
+        [CONST.SEARCH.SEARCH_KEYS.APPROVE]: todos.reportsToApprove,
+        [CONST.SEARCH.SEARCH_KEYS.PAY]: todos.reportsToPay,
+        [CONST.SEARCH.SEARCH_KEYS.EXPORT]: todos.reportsToExport,
+    };
+    const reports = reportsBySearchKey[searchKey] ?? [];
+    const {transactionsByReportID} = todos;
 
     const data = buildSearchResultsData(reports, transactionsByReportID, allPolicies, allReportActions, allReportNameValuePairs, personalDetailsList, allTransactionViolations);
     const {count, total, currency} = computeMetadata(reports, transactionsByReportID, footerTotal);

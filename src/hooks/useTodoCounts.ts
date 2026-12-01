@@ -1,4 +1,4 @@
-import createTodosReportsAndTransactions from '@libs/TodosUtils';
+import {getTodosReportsAndTransactions} from '@libs/TodosUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -57,7 +57,7 @@ function useTodoCounts(enabled = true): {counts: TodoCounts; singleReportIDs: To
     const userAccountID = session?.accountID ?? CONST.DEFAULT_NUMBER_ID;
     const login = personalDetailsList?.[userAccountID]?.login ?? session?.email ?? '';
 
-    const {reportsToSubmit, reportsToApprove, reportsToPay, reportsToExport} = createTodosReportsAndTransactions({
+    const {reportsToSubmit, reportsToApprove, reportsToPay, reportsToExport} = getTodosReportsAndTransactions({
         allReports,
         allTransactions,
         allPolicies,

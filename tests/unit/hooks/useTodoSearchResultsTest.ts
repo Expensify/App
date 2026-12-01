@@ -26,8 +26,11 @@ jest.mock('@hooks/usePersonalDetails', () => ({
 // Every report in the collection counts as a to-do, standing in for the device's classification rules
 jest.mock('@libs/TodosUtils', () => ({
     ...jest.requireActual<Record<string, unknown>>('@libs/TodosUtils'),
-    getTodoReportsForSearchKey: (_searchKey: string, {allReports}: {allReports?: Record<string, {reportID: string}>}) => ({
-        reports: Object.values(allReports ?? {}),
+    getTodosReportsAndTransactions: ({allReports}: {allReports?: Record<string, {reportID: string}>}) => ({
+        reportsToSubmit: Object.values(allReports ?? {}),
+        reportsToApprove: Object.values(allReports ?? {}),
+        reportsToPay: Object.values(allReports ?? {}),
+        reportsToExport: Object.values(allReports ?? {}),
         transactionsByReportID: {},
     }),
 }));
