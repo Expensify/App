@@ -201,7 +201,7 @@ function ImportedMembersPage({route}: ImportedMembersPageProps) {
             showConfirmModal({
                 title: translate('spreadsheet.importFailedTitle'),
                 subtitle: (
-                    <View style={[styles.renderHTML, styles.mb4]}>
+                    <View style={[styles.renderHTML, styles.flexRow, styles.mb4]}>
                         <RenderHTML html={translate('spreadsheet.approvalLimitMismatch')} />
                     </View>
                 ),
