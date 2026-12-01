@@ -172,6 +172,9 @@ function getSyncConnectionParameters(connectionName: PolicyConnectionName) {
         case CONST.POLICY.CONNECTIONS.NAME.ODOO: {
             return {readCommand: READ_COMMANDS.SYNC_POLICY_TO_ODOO, stageInProgress: CONST.POLICY.CONNECTIONS.SYNC_STAGE_NAME.ODOO_SYNC_CONNECTION};
         }
+        case CONST.POLICY.CONNECTIONS.NAME.SAGE_ACCOUNTING: {
+            return {readCommand: READ_COMMANDS.SYNC_POLICY_TO_SAGE_ACCOUNTING, stageInProgress: CONST.POLICY.CONNECTIONS.SYNC_STAGE_NAME.SAGE_ACCOUNTING_SYNC_CONNECTION};
+        }
         case CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL: {
             return {
                 readCommand: READ_COMMANDS.SYNC_POLICY_TO_BUSINESS_CENTRAL,

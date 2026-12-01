@@ -35,6 +35,7 @@ export type {default as ConnectPolicyToDualEntryParams} from './ConnectPolicyToD
 export type {default as ConnectPolicyToCampfireParams} from './ConnectPolicyToCampfireParams';
 export type {default as ConnectPolicyToDigitsParams} from './ConnectPolicyToDigitsParams';
 export type {default as ConnectPolicyToZohoBooksParams} from './ConnectPolicyToZohoBooksParams';
+export type {default as ConnectPolicyToSageAccountingParams} from './ConnectPolicyToSageAccountingParams';
 export type {default as ConnectPolicyToBusinessCentralParams} from './ConnectPolicyToBusinessCentralParams';
 export type {default as ConnectPolicyToOdooParams} from './ConnectPolicyToOdooParams';
 export type {default as OpenPolicyProfilePageParams} from './OpenPolicyProfilePageParams';
@@ -152,6 +153,8 @@ export type {default as UpdateZohoBooksTravelBillingPayableAccountParams} from '
 export type {default as SyncPolicyToBusinessCentralParams} from './SyncPolicyToBusinessCentralParams';
 export type {default as SyncPolicyToOdooParams} from './SyncPolicyToOdooParams';
 export type {default as UpdateOdooSubsidiaryParams} from './UpdateOdooSubsidiaryParams';
+export type {default as SyncPolicyToSageAccountingParams} from './SyncPolicyToSageAccountingParams';
+export type {default as UpdateSageAccountingBusinessParams} from './UpdateSageAccountingBusinessParams';
 export type {default as UpdateBusinessCentralCompanyParams} from './UpdateBusinessCentralCompanyParams';
 export type {default as UpdateBusinessCentralCustomerMappingParams} from './UpdateBusinessCentralCustomerMappingParams';
 export type {default as UpdateBusinessCentralEnableNewCategoriesParams} from './UpdateBusinessCentralEnableNewCategoriesParams';
