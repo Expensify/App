@@ -24,7 +24,7 @@ const DRAGGED_WIDTH = 800;
 const CLAMPED_WIDTH = 600;
 
 let mockSidePanelWidth = DRAGGED_WIDTH;
-jest.mock('@hooks/useSidePanelWidth', () => () => ({width: mockSidePanelWidth, bounds: {min: 375, max: 1000}, isResizable: true}));
+jest.mock('@hooks/useSidePanelWidth', () => () => ({width: mockSidePanelWidth, bounds: {min: 375, max: 1000}}));
 
 // A wide layout, where the panel has the dragged width rather than the window's.
 jest.mock('@hooks/useResponsiveLayout', () => () => ({shouldUseNarrowLayout: false, isExtraLargeScreenWidth: false}));
