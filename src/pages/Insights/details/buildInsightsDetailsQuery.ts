@@ -29,7 +29,7 @@ type InsightsDetailsQuery = {
     /** The period the panel summarizes, trimmed to the Date range */
     period: ChartPeriod;
 
-    /** Whether the summarized period is a day, week, month, quarter or year, which is also what the average is counted in */
+    /** Whether the summarized period is a day, week, month, quarter or year */
     periodGroupBy: InsightsTimeGroupBy;
 
     /** Whether the period hasn't ended yet, so its spend may still grow */

@@ -30,7 +30,7 @@ type BuildInsightsDetailsQueriesParams = {
 
     periodEnd: string | undefined;
 
-    /** Whether the panel summarizes a day, week, month, quarter or year, which its average is counted in too */
+    /** Whether the panel summarizes a day, week, month, quarter or year */
     periodGroupBy: InsightsTimeGroupBy | undefined;
 
     /** Last day the dashboard counted expenses through */

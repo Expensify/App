@@ -1626,7 +1626,7 @@ type InsightsDetailsParamList = {
         /** Last day of the clicked period, trimmed to the date range like the chart's label */
         end?: string;
 
-        /** Whether the panel summarizes a day, week, month, quarter or year, which its average is counted in too */
+        /** Whether the panel summarizes a day, week, month, quarter or year */
         period?: string;
 
         /** Tag level of the clicked tag, absent when the chart groups by every level of the tag together */
