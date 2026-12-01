@@ -540,4 +540,4 @@ function createDraftTransactionAndNavigateToParticipantSelector({
     return createDraftWorkspaceAndNavigateToConfirmationScreen(introSelected, transactionID, actionName, '', currentUserAccountID, currentUserEmail, currentUserLocalCurrency);
 }
 
-export {createDraftTransactionAndNavigateToParticipantSelector, createDraftWorkspaceAndNavigateToConfirmationScreen, getAddExpenseDropdownOptions};
+export {createDraftTransactionAndNavigateToParticipantSelector, getAddExpenseDropdownOptions};

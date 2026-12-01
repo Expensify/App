@@ -1,4 +1,3 @@
-/** Supplies workspace creation data on demand without subscribing buttons to onboarding or Concierge updates. */
 import ONYXKEYS from '@src/ONYXKEYS';
 
 import {hasSeenTourSelector} from '@selectors/Onboarding';
@@ -8,6 +7,7 @@ import useDelegateAccountID from './useDelegateAccountID';
 import useHasActiveAdminPolicies from './useHasActiveAdminPolicies';
 import useHasOwnedPaidPolicy from './useHasOwnedPaidPolicy';
 
+/** Supplies workspace creation data on demand without subscribing buttons to onboarding or Concierge updates. */
 function useWorkspaceCreationParams() {
     const delegateAccountID = useDelegateAccountID();
     const hasActiveAdminPolicies = useHasActiveAdminPolicies();
