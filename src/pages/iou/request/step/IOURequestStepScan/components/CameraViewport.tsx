@@ -51,8 +51,8 @@ type CameraViewportProps = {
     /** Whether the device is currently in landscape orientation */
     isInLandscapeMode: boolean;
 
-    /** Whether the preview fits the whole camera frame inside the viewfinder instead of filling it, from useReceiptPhotoOutput */
-    shouldShowWholeFrame?: boolean;
+    /** Whether the photo-shaped viewfinder fits inside its area instead of filling it, from useReceiptPhotoOutput */
+    shouldFitViewfinder?: boolean;
 
     /** Whether a portrait viewfinder should overflow the container to fill the screen (cropping the preview) */
     shouldFillPortraitViewport?: boolean;
@@ -119,7 +119,7 @@ function CameraViewport({
     outputs,
     cameraAspectRatio,
     isInLandscapeMode,
-    shouldShowWholeFrame = false,
+    shouldFitViewfinder = false,
     shouldFillPortraitViewport = true,
     tapGesture,
     cameraFocusIndicatorAnimatedStyle,
@@ -180,9 +180,9 @@ function CameraViewport({
     };
 
     return (
-        <View style={[styles.cameraView, styles.alignItemsCenter]}>
+        <View style={[styles.cameraView, styles.alignItemsCenter, shouldFitViewfinder && styles.justifyContentCenter]}>
             <GestureDetector gesture={tapGesture}>
-                <View style={StyleUtils.getCameraViewfinderStyle(cameraAspectRatio, isInLandscapeMode, shouldFillPortraitViewport)}>
+                <View style={StyleUtils.getCameraViewfinderStyle(cameraAspectRatio, isInLandscapeMode, shouldFillPortraitViewport, shouldFitViewfinder)}>
                     <NavigationAwareCamera
                         ref={camera}
                         device={device}
@@ -205,7 +205,6 @@ function CameraViewport({
                         // rotated. Following the UI also matches v4, whose snapshots took the preview's orientation.
                         orientationSource="interface"
                         implementationMode="compatible"
-                        resizeMode={shouldShowWholeFrame ? 'contain' : 'cover'}
                     />
                     {!shouldHidePreview && overlay}
                     <Animated.View style={[styles.cameraFocusIndicator, cameraFocusIndicatorAnimatedStyle]} />

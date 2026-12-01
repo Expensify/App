@@ -105,7 +105,7 @@ function AttachmentCamera({isVisible, onCapture, onClose, onModalHide}: Attachme
     const device = selectWideCameraDevice(cameraDevices, cameraPosition, defaultDevice);
     const canFlipCamera = cameraDevices.some((d) => d.position === 'front') && cameraDevices.some((d) => d.position === 'back');
 
-    const {photoOutput, cameraAspectRatio, shouldShowWholeFrame, updatePhotoResolution} = useReceiptPhotoOutput('balanced', isInLandscapeMode);
+    const {photoOutput, cameraAspectRatio, shouldFitViewfinder, updatePhotoResolution} = useReceiptPhotoOutput('balanced', isInLandscapeMode);
     const hasFlash = !!device?.hasFlash;
 
     const {tapGesture, cameraFocusIndicatorAnimatedStyle} = useTapToFocusGesture(cameraRef, !!device?.supportsFocusMetering && !capturedPhoto);
@@ -325,16 +325,15 @@ function AttachmentCamera({isVisible, onCapture, onClose, onModalHide}: Attachme
                             </View>
                         )}
                         {cameraPermissionStatus === RESULTS.GRANTED && device != null && (
-                            <View style={[styles.cameraView, styles.alignItemsCenter]}>
+                            <View style={[styles.cameraView, styles.alignItemsCenter, shouldFitViewfinder && styles.justifyContentCenter]}>
                                 <GestureDetector gesture={tapGesture}>
-                                    <View style={StyleUtils.getCameraViewfinderStyle(cameraAspectRatio, isInLandscapeMode)}>
+                                    <View style={StyleUtils.getCameraViewfinderStyle(cameraAspectRatio, isInLandscapeMode, true, shouldFitViewfinder)}>
                                         <VisionCamera
                                             ref={cameraRef}
                                             device={device}
                                             outputs={[photoOutput]}
                                             onConfigured={updatePhotoResolution}
                                             style={styles.flex1}
-                                            resizeMode={shouldShowWholeFrame ? 'contain' : 'cover'}
                                             zoom={getZoomProp(device)}
                                             isActive={isVisible && !capturedPhoto}
                                             onError={handleCameraError}

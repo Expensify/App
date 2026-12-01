@@ -74,20 +74,20 @@ describe('useReceiptPhotoOutput', () => {
         });
 
         it.each([
-            ['an unfolded iPhone Duo in landscape', 951, 669],
-            ['an unfolded iPhone Duo in portrait', 669, 951],
-        ])('shows the whole frame in the whole camera area on %s', (_device, windowWidth, windowHeight) => {
-            // Given a phone with a tablet-sized window, whose photo shape can't be told from the window: the iPhone Duo's inner
-            // display isn't aligned with the camera, so its photos are wide in portrait too
+            ['an unfolded iPhone Duo in landscape', 951, 669, 3 / 4],
+            ['an unfolded iPhone Duo in portrait', 669, 951, 4 / 3],
+        ])('shapes the viewfinder across the window on %s', (_device, windowWidth, windowHeight, aspectRatio) => {
+            // Given a phone with a tablet-sized window: the iPhone Duo's inner display is mounted a quarter turn from the
+            // camera, so its photos are tall in a landscape window and wide in a portrait one
             mockWindow(windowWidth, windowHeight);
             mockOutput(undefined);
 
             // When the receipt camera is shown
             const {result} = renderHook(() => useReceiptPhotoOutput('quality', false));
 
-            // Then the viewfinder has no fixed shape, so it takes the whole area, and the preview shows the whole frame in it
-            expect(result.current.cameraAspectRatio).toBeUndefined();
-            expect(result.current.shouldShowWholeFrame).toBe(true);
+            // Then the viewfinder takes the photo's shape, which is across the window, and fits inside its area
+            expect(result.current.cameraAspectRatio).toBeCloseTo(aspectRatio);
+            expect(result.current.shouldFitViewfinder).toBe(true);
         });
 
         it.each([
@@ -107,7 +107,7 @@ describe('useReceiptPhotoOutput', () => {
 
             // Then the viewfinder is shaped like the photo, as before
             expect(result.current.cameraAspectRatio).toBeCloseTo(aspectRatio);
-            expect(result.current.shouldShowWholeFrame).toBe(false);
+            expect(result.current.shouldFitViewfinder).toBe(false);
         });
     });
 });

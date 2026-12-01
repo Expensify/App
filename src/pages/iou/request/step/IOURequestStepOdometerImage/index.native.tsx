@@ -97,7 +97,7 @@ function IOURequestStepOdometerImage({
     });
     const {setIsLoaderVisible} = useFullScreenLoaderActions();
 
-    const {photoOutput, cameraAspectRatio, shouldShowWholeFrame, updatePhotoResolution} = useReceiptPhotoOutput('balanced', isInLandscapeMode);
+    const {photoOutput, cameraAspectRatio, shouldFitViewfinder, updatePhotoResolution} = useReceiptPhotoOutput('balanced', isInLandscapeMode);
 
     const title = imageType === 'start' ? translate('distance.odometer.startTitle') : translate('distance.odometer.endTitle');
     const snapPhotoText = imageType === CONST.IOU.ODOMETER_IMAGE_TYPE.START ? translate('distance.odometer.snapPhotoStart') : translate('distance.odometer.snapPhotoEnd');
@@ -222,9 +222,7 @@ function IOURequestStepOdometerImage({
                 )
                     .then((photo) => {
                         const imageObject: ImageObject = {file: photo, filename: photo.path, source: getPhotoSource(photo.path)};
-                        // The viewfinder shows the whole frame when it isn't shaped like the photo, so the photo keeps the whole frame too.
-                        const cropSize = shouldShowWholeFrame ? undefined : viewfinderLayout.current;
-                        cropImageToAspectRatio(imageObject, cropSize?.width, cropSize?.height)
+                        cropImageToAspectRatio(imageObject, viewfinderLayout.current?.width, viewfinderLayout.current?.height)
                             .then(({file, filename, source}) =>
                                 ReceiptStorage.adopt(source, filename).then((durableName) => ({file, filename, source: ReceiptStorage.toLocalUri(durableName)})),
                             )
@@ -315,7 +313,7 @@ function IOURequestStepOdometerImage({
                             onConfigured={updatePhotoResolution}
                             cameraAspectRatio={cameraAspectRatio}
                             isInLandscapeMode={isInLandscapeMode}
-                            shouldShowWholeFrame={shouldShowWholeFrame}
+                            shouldFitViewfinder={shouldFitViewfinder}
                             shouldFillPortraitViewport={false}
                             tapGesture={tapGesture}
                             cameraFocusIndicatorAnimatedStyle={cameraFocusIndicatorAnimatedStyle}

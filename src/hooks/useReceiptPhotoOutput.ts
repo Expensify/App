@@ -8,7 +8,7 @@
  * (VisionCamera #4156).
  */
 import getCameraAspectRatio from '@libs/cameraCapture/getCameraAspectRatio';
-import shouldShowWholeCameraFrame from '@libs/cameraCapture/shouldShowWholeCameraFrame';
+import isDisplayRotatedFromCamera from '@libs/cameraCapture/isDisplayRotatedFromCamera';
 
 import CONST from '@src/CONST';
 
@@ -28,9 +28,10 @@ const FULL_SENSOR_PHOTO_TARGET_RESOLUTION = {width: 4032, height: 3024};
 
 function useReceiptPhotoOutput(qualityPrioritization: QualityPrioritization, isInLandscapeMode: boolean, shouldUseFullSensorResolution = false) {
     const {windowWidth, windowHeight} = useWindowDimensions();
-    // Where the display isn't aligned with the camera (the unfolded iPhone Duo), a photo-shaped viewfinder doesn't match
-    // the photo, so the preview fits the whole frame instead.
-    const shouldShowWholeFrame = shouldShowWholeCameraFrame(windowWidth, windowHeight);
+    // On a display mounted a quarter turn from the camera (the unfolded iPhone Duo), the photo is wide in a portrait window
+    // and tall in a landscape one, so the viewfinder takes that shape and fits inside its area instead of filling it.
+    const isDisplayRotated = isDisplayRotatedFromCamera(windowWidth, windowHeight);
+    const isPhotoLandscape = isDisplayRotated ? windowHeight > windowWidth : isInLandscapeMode;
     const targetResolution = shouldUseFullSensorResolution ? FULL_SENSOR_PHOTO_TARGET_RESOLUTION : PHOTO_TARGET_RESOLUTION;
     // v5's default 'native' container is HEIC on iOS.
     const photoOutput = usePhotoOutput({targetResolution, containerFormat: 'jpeg', qualityPrioritization});
@@ -47,8 +48,8 @@ function useReceiptPhotoOutput(qualityPrioritization: QualityPrioritization, isI
 
     return {
         photoOutput,
-        cameraAspectRatio: shouldShowWholeFrame ? undefined : getCameraAspectRatio(photoResolution ?? targetResolution, isInLandscapeMode),
-        shouldShowWholeFrame,
+        cameraAspectRatio: getCameraAspectRatio(photoResolution ?? targetResolution, isPhotoLandscape),
+        shouldFitViewfinder: isDisplayRotated,
         updatePhotoResolution,
     };
 }

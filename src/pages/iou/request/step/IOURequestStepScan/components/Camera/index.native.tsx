@@ -172,7 +172,7 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
     };
 
     // VisionCamera restarts the session, blanking the preview, whenever an output or the photo size changes.
-    const {photoOutput, cameraAspectRatio, shouldShowWholeFrame, updatePhotoResolution} = useReceiptPhotoOutput(
+    const {photoOutput, cameraAspectRatio, shouldFitViewfinder, updatePhotoResolution} = useReceiptPhotoOutput(
         cameraPlatformConfig.scanQualityPrioritization,
         isInLandscapeMode,
         canUseReceiptEnhancement,
@@ -437,7 +437,7 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
                                     outputs={outputs}
                                     cameraAspectRatio={cameraAspectRatio}
                                     isInLandscapeMode={isInLandscapeMode}
-                                    shouldShowWholeFrame={shouldShowWholeFrame}
+                                    shouldFitViewfinder={shouldFitViewfinder}
                                     tapGesture={tapGesture}
                                     cameraFocusIndicatorAnimatedStyle={cameraFocusIndicatorAnimatedStyle}
                                     blinkStyle={blinkStyle}

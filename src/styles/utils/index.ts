@@ -579,8 +579,14 @@ function getBackgroundColorStyle(backgroundColor: ColorValue): ViewStyle {
  *
  * When `shouldFillPortraitViewport` is true (the default), a portrait viewfinder with a known aspect ratio overflows the
  * container so the preview fills the screen and is cropped. Pass false to keep the preview fully visible instead.
+ *
+ * When `shouldFitInside` is true, the viewfinder keeps the aspect ratio and fits inside the container along its longer
+ * side. This is for a photo shaped across the window, as on a display mounted a quarter turn from the camera.
  */
-function getCameraViewfinderStyle(aspectRatio: number | undefined, isInLandscapeMode: boolean, shouldFillPortraitViewport = true): ViewStyle {
+function getCameraViewfinderStyle(aspectRatio: number | undefined, isInLandscapeMode: boolean, shouldFillPortraitViewport = true, shouldFitInside = false): ViewStyle {
+    if (shouldFitInside && aspectRatio) {
+        return aspectRatio > 1 ? {aspectRatio, width: '100%', maxHeight: '100%'} : {aspectRatio, height: '100%', maxWidth: '100%'};
+    }
     if (isInLandscapeMode && aspectRatio) {
         return {aspectRatio, height: '100%', maxWidth: '100%'};
     }
