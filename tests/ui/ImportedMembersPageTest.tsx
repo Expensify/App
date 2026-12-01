@@ -341,6 +341,62 @@ describe('ImportedMembersPage', () => {
         expect(Navigation.navigate).toHaveBeenCalledWith(expect.stringContaining('/imported/confirmation'));
     });
 
+    it('imports the approvers right away when every row has a role', async () => {
+        // Given multiple approvers, and a row with a role whose approvers are already members, so there's no role left to confirm
+        const directorEmail = 'director@example.com';
+        await seedOnyx(
+            buildSpreadsheet(
+                [
+                    CONST.CSV_IMPORT_COLUMNS.EMAIL,
+                    CONST.CSV_IMPORT_COLUMNS.ROLE,
+                    getApproverColumnRole(1, 'approver'),
+                    getApproverColumnRole(2, 'approver'),
+                    getApproverColumnRole(2, 'approvalType'),
+                    getApproverColumnRole(2, 'limit'),
+                ],
+                [
+                    ['Email', 'member@example.com'],
+                    ['Role', CONST.POLICY.ROLE.USER],
+                    ['Approver 1', ADMIN_EMAIL],
+                    ['Approver 2', directorEmail],
+                    ['Approver 2 approval type', 'Over limit'],
+                    ['Approver 2 over amount', '100'],
+                ],
+            ),
+            {
+                ...buildControlPolicy(),
+                employeeList: {
+                    [ADMIN_EMAIL]: {email: ADMIN_EMAIL, role: CONST.POLICY.ROLE.ADMIN},
+                    [directorEmail]: {email: directorEmail, role: CONST.POLICY.ROLE.USER},
+                },
+            },
+        );
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.MULTIPLE_APPROVERS]);
+            await waitForBatchedUpdatesWithAct();
+        });
+        const importPolicyMembersSpy = jest
+            .spyOn(Member, 'importPolicyMembers')
+            .mockResolvedValueOnce({titleKey: 'spreadsheet.importSuccessfulTitle', promptKey: 'spreadsheet.importSuccessfulTitle'});
+
+        renderImportedMembersPage();
+        await waitForBatchedUpdatesWithAct();
+
+        // When the spreadsheet is imported
+        fireEvent.press(screen.getByText(IMPORT_BUTTON_TEXT));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the member is imported with their approvers, without a role confirmation step
+        expect(importPolicyMembersSpy).toHaveBeenCalledWith(
+            expect.objectContaining({id: POLICY_ID}),
+            [{email: 'member@example.com', role: CONST.POLICY.ROLE.USER, approvers: [{email: ADMIN_EMAIL}, {email: directorEmail, overLimitAmount: 10000}]}],
+            false,
+            expect.anything(),
+            expect.anything(),
+        );
+        expect(Navigation.navigate).not.toHaveBeenCalledWith(expect.stringContaining('/imported/confirmation'));
+    });
+
     it('blocks the import of a row that skips an approver', async () => {
         // Given multiple approvers, and a row with a second approver but no first one
         await seedOnyx(
