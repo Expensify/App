@@ -89,6 +89,33 @@ import {formatPhoneNumber, localeCompare, translateLocal} from '../../utils/Test
 const mockGetRootState = jest.fn();
 
 describe('hidden unresolved rejection filter', () => {
+    it.each(['declinedUnresolved:yes', '-declinedUnresolved:no'])('preserves %s when switching from expenses to reports and back', (predicate) => {
+        // Given Rejected restricts expenses with a hidden predicate that must also apply to reports
+        const queryJSON = buildSearchQueryJSON(`type:expense ${predicate}`);
+        if (!queryJSON) {
+            throw new Error('Expected the unresolved rejection search to parse');
+        }
+
+        // When the Type filter switches the search to Reports
+        const form = buildFilterFormValuesFromQuery(queryJSON, {}, {}, {}, {}, {}, {});
+        const reportsQuery = buildQueryStringFromFilterFormValues({...form, type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT});
+        const reportsQueryJSON = buildSearchQueryJSON(reportsQuery);
+
+        // Then the hidden predicate survives instead of broadening to all reports
+        expect(reportsQuery).toContain(predicate);
+        expect(reportsQueryJSON?.type).toBe(CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT);
+        expect(reportsQueryJSON?.flatFilters).toEqual(expect.arrayContaining(queryJSON.flatFilters));
+        if (!reportsQueryJSON) {
+            throw new Error('Expected the unresolved rejection reports search to parse');
+        }
+
+        // When switching back to Expenses, the same restriction must still survive
+        const reportsForm = buildFilterFormValuesFromQuery(reportsQueryJSON, {}, {}, {}, {}, {}, {});
+        const expensesQuery = buildQueryStringFromFilterFormValues({...reportsForm, type: CONST.SEARCH.DATA_TYPES.EXPENSE});
+        expect(expensesQuery).toContain(predicate);
+        expect(buildSearchQueryJSON(expensesQuery)?.flatFilters).toEqual(expect.arrayContaining(queryJSON.flatFilters));
+    });
+
     it.each(['declinedUnresolved:yes', '-declinedUnresolved:no'])('preserves %s when another filter is edited', (predicate) => {
         // Given an internal suggested-search predicate, not ordinary keyword text
         const queryJSON = buildSearchQueryJSON(`type:expense ${predicate}`);
