@@ -25,6 +25,7 @@ import type {
 import type LockAccountParams from '@libs/API/parameters/LockAccountParams';
 import {READ_COMMANDS, SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import {getActiveServer} from '@libs/ApiUtils';
+import type {Server} from '@libs/ApiUtils';
 import DateUtils from '@libs/DateUtils';
 import * as ErrorUtils from '@libs/ErrorUtils';
 import type Platform from '@libs/getPlatform/types';
@@ -74,7 +75,7 @@ import applyOnyxUpdatesReliably from './applyOnyxUpdatesReliably';
 import {getDeviceInfoWithID} from './Device';
 import {openOldDotLink} from './Link';
 import {showReportActionNotification} from './Report';
-import {isAnonymousUser, resendValidateCode as sessionResendValidateCode, signOutAndRedirectToSignIn} from './Session';
+import {isAnonymousUser, resendValidateCode as sessionResendValidateCode, signOutForServerSwitch} from './Session';
 import redirectToSignIn from './SignInRedirect';
 
 function getExpensifyLoginKey(contactMethod: string) {
@@ -1025,23 +1026,31 @@ function updateChatPriorityMode(mode: ValueOf<typeof CONST.PRIORITY_MODE>, autom
     }
 }
 
+function storeActiveServer(server: Server) {
+    if (CONFIG.IS_HYBRID_APP) {
+        HybridAppModule.shouldUseStaging(server === CONST.SERVER.STAGING);
+    }
+    Onyx.set(ONYXKEYS.ACTIVE_SERVER, server);
+}
+
 /**
  * Switches the server the app sends requests to. Only moving into or out of QA signs the user out, because only QA
  * has its own database.
  */
-function setActiveServer(server: ValueOf<typeof CONST.SERVER>, session: OnyxEntry<Session>) {
+function setActiveServer(server: Server, session: OnyxEntry<Session>) {
     const currentServer = getActiveServer();
-    if (CONFIG.IS_HYBRID_APP) {
-        HybridAppModule.shouldUseStaging(server === CONST.SERVER.STAGING);
-    }
-
     const isCrossingQA = (currentServer === CONST.SERVER.QA) !== (server === CONST.SERVER.QA);
-    if (isCrossingQA) {
-        // Pinned to the server being left, because LogOut is sent after the Onyx.set below has stored the new one
-        signOutAndRedirectToSignIn(session, undefined, undefined, undefined, undefined, undefined, currentServer);
+    if (!isCrossingQA) {
+        storeActiveServer(server);
+        return;
     }
 
-    Onyx.set(ONYXKEYS.ACTIVE_SERVER, server);
+    // The server changes only once the sign-out goes through. Until then the app is still signed in to the server
+    // being left, so requests have to keep going there, and a cancelled SAML sign-out leaves the user where they were.
+    // LogOut is still pinned, because another tab can switch the server while it waits.
+    signOutForServerSwitch(session, currentServer, () => storeActiveServer(server)).catch((error: unknown) => {
+        Log.warn('[setActiveServer] The server was not switched because the sign-out failed', {error});
+    });
 }
 
 function togglePlatformMute(platform: Platform, mutedPlatforms: Partial<Record<Platform, true>>) {

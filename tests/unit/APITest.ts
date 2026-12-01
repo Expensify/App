@@ -983,7 +983,7 @@ describe('APITests', () => {
 
         // Then the pin reaches HttpUtils.xhr, which builds the URL from it, so a server switch made meanwhile doesn't redirect it
         expect(xhr).toHaveBeenCalledTimes(1);
-        expect(xhr.mock.calls.at(0)?.at(5)).toBe(CONST.SERVER.QA);
+        expect(xhr).toHaveBeenCalledWith(SIDE_EFFECT_REQUEST_COMMANDS.LOG_OUT, expect.anything(), undefined, undefined, false, CONST.SERVER.QA);
     });
 
     test('makeRequestWithSideEffects without a pinned server follows the active server', async () => {
@@ -995,7 +995,7 @@ describe('APITests', () => {
 
         // Then no server is passed on, so the URL is built from whatever server is active when it is sent
         expect(xhr).toHaveBeenCalledTimes(1);
-        expect(xhr.mock.calls.at(0)?.at(5)).toBeUndefined();
+        expect(xhr).toHaveBeenCalledWith(SIDE_EFFECT_REQUEST_COMMANDS.LOG_OUT, expect.anything(), undefined, undefined, false, undefined);
     });
 });
 

@@ -1,9 +1,9 @@
-import type CONST from '@src/CONST';
+import type {Server} from '@libs/ApiUtils';
+
 import type {OnyxCollectionKey} from '@src/ONYXKEYS';
 
 import type {OnyxKey, OnyxUpdate} from 'react-native-onyx';
 import type OnyxUtils from 'react-native-onyx/dist/OnyxUtils';
-import type {ValueOf} from 'type-fest';
 
 import type Response from './Response';
 
@@ -85,8 +85,12 @@ type RequestDataBase<TKey extends OnyxKey> = {
     /** Command name for logging purposes */
     commandName?: string;
 
-    /** Server to send the request to instead of the active one, so a server switch made before it is sent doesn't redirect it */
-    server?: ValueOf<typeof CONST.SERVER>;
+    /**
+     * Server to send the request to instead of the active one. A request picks its server when it is sent, not when
+     * it is created, so a LogOut pins the server its token belongs to: a server switch made before it is sent would
+     * otherwise send it to a database that doesn't know the token.
+     */
+    server?: Server;
 
     /** Additional parameters that can be sent with the request */
     data?: Record<string, unknown>;

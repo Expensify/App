@@ -31,7 +31,7 @@ function buildLogParams(command: string, params: Record<string, unknown>): Recor
 
 /**
  * Prepare the request to be sent. Bind data together with request metadata and apply optimistic Onyx data.
- * @param server the server to send the request to, even if the active server changes before it is sent
+ * @param server the server to send the request to instead of the active one
  */
 function prepareRequest<TCommand extends ApiCommand, TKey extends OnyxKey>(
     command: TCommand,
