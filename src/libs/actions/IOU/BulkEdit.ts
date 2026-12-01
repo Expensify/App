@@ -4,6 +4,7 @@ import * as API from '@libs/API';
 import {WRITE_COMMANDS} from '@libs/API/types';
 import {convertToBackendAmount} from '@libs/CurrencyUtils';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
+import {getServerAnchoredDBTime} from '@libs/NetworkState';
 import * as NumberUtils from '@libs/NumberUtils';
 import {getLoginByAccountID} from '@libs/PersonalDetailsUtils';
 import {getDistanceRateCustomUnitRate, getPolicyForDistanceRateID, getTagLists, hasDependentTags} from '@libs/PolicyUtils';
@@ -759,16 +760,21 @@ function updateMultipleMoneyRequests({
         );
 
         // The attendees command's own message, so the change still shows up right away (and offline).
+        // Both actions are built in the same instant, so a tie would fall back to the random reportActionID:
+        // sort this one after the generic one, the order the server saves them in.
         const optimisticAttendeesReportAction = attendeesReportActionID
-            ? buildOptimisticModifiedExpenseReportAction(
-                  transactionThread,
-                  transaction,
-                  {attendees: updatedAttendees},
-                  isFromExpenseReport,
-                  transactionPolicy,
-                  delegateAccountID,
-                  updatedTransaction,
-              )
+            ? {
+                  ...buildOptimisticModifiedExpenseReportAction(
+                      transactionThread,
+                      transaction,
+                      {attendees: updatedAttendees},
+                      isFromExpenseReport,
+                      transactionPolicy,
+                      delegateAccountID,
+                      updatedTransaction,
+                  ),
+                  created: getServerAnchoredDBTime('', optimisticReportAction.created),
+              }
             : undefined;
 
         const reportIDForTracking = iouReport?.reportID;
@@ -888,7 +894,8 @@ function updateMultipleMoneyRequests({
                 onyxMethod: Onyx.METHOD.MERGE,
                 key: `${ONYXKEYS.COLLECTION.REPORT}${transactionThreadReportID}`,
                 value: {
-                    lastReadTime: optimisticReportAction.created,
+                    // The user's own edit is read up to its last message, which is the attendees one when it is split off.
+                    lastReadTime: optimisticAttendeesReportAction?.created ?? optimisticReportAction.created,
                     reportID: transactionThreadReportID,
                 },
             });

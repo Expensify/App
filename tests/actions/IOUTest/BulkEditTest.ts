@@ -49,6 +49,7 @@ function getOptimisticReportNamesFromWriteSpy(writeSpy: jest.SpiedFunction<typeo
 type OptimisticExpenseMessage = {
     actionsKey: string;
     actionID: string;
+    created: unknown;
     originalMessage: Record<PropertyKey, unknown>;
 };
 
@@ -65,7 +66,7 @@ function getOptimisticExpenseMessages(writeSpy: jest.SpiedFunction<typeof API.wr
                 return [];
             }
             const originalMessage = action.originalMessage;
-            return 'merchant' in originalMessage || 'newAttendees' in originalMessage ? [{actionsKey, actionID, originalMessage}] : [];
+            return 'merchant' in originalMessage || 'newAttendees' in originalMessage ? [{actionsKey, actionID, created: action.created, originalMessage}] : [];
         });
     });
 }
@@ -3342,6 +3343,14 @@ describe('actions/IOU/BulkEdit', () => {
             expect(attendeesAction?.actionID).toBeTruthy();
             expect(attendeesAction?.actionID).not.toBe(genericAction?.actionID);
             expect(writeSpy.mock.calls.at(1)?.[1]).toEqual(expect.objectContaining({reportActionID: attendeesAction?.actionID}));
+            // and the attendees message sorts after the merchant one, the order the server saves them in
+            expect(String(attendeesAction?.created) > String(genericAction?.created)).toBe(true);
+            // and the thread is read up to that last message, so the user's own edit never reads as unread
+            const [, , genericOnyxData] = getRequiredWriteCall(writeSpy.mock.calls, 0);
+            const threadUpdate = getRequiredOnyxUpdates(genericOnyxData, 'optimisticData').find(
+                (update) => isObject(update) && update.key === `${ONYXKEYS.COLLECTION.REPORT}${transactionThreadReportID}`,
+            );
+            expect(isObject(threadUpdate) && isObject(threadUpdate.value) ? threadUpdate.value.lastReadTime : undefined).toBe(attendeesAction?.created);
 
             writeSpy.mockRestore();
             canEditFieldSpy.mockRestore();
