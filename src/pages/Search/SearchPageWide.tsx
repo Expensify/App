@@ -147,7 +147,8 @@ function SearchPageWide({
                                         ) : (
                                             <SearchWithNavigationDeferredMount
                                                 isReplacingContent={isReplacingPreviousContent}
-                                                queryJSON={contentQueryJSON}
+                                                shownQueryJSON={contentQueryJSON}
+                                                currentSearchQueryJSON={queryJSON}
                                                 searchResults={contentSearchResults}
                                                 handleSearch={handleSearchAction}
                                                 isMobileSelectionModeEnabled={isMobileSelectionModeEnabled}
