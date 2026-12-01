@@ -15965,6 +15965,38 @@ describe('SearchUIUtils', () => {
         });
     });
 
+    describe('canDeleteAnyLoadedItem', () => {
+        const deleteOptionData = {
+            currentSearchResults: undefined,
+            currentUserAccountID: 1,
+            rules: undefined,
+            personalDetails: undefined,
+            cardList: undefined,
+            allReportActions: undefined,
+        };
+        const makeSelected = (id: string, comment: OnyxTypes.Transaction['comment']) =>
+            createMock<SelectedTransactionInfo>({transaction: createMock<OnyxTypes.Transaction>({transactionID: id, comment})});
+
+        it('is false when every loaded expense is a split', () => {
+            // Given a loaded split expense the user could delete on its own
+            const selectedTransactions = {split1: makeSelected('split1', {isDemoTransaction: true, originalTransactionID: 'original1', source: CONST.IOU.TYPE.SPLIT})};
+
+            // Then there is nothing to delete, since the backend skips split expenses
+            expect(SearchUIUtils.canDeleteAnyLoadedItem(selectedTransactions, [], CONST.SEARCH.DATA_TYPES.EXPENSE, new Map(), deleteOptionData)).toBe(false);
+        });
+
+        it('is true when an expense next to a split can be deleted', () => {
+            // Given a loaded split expense and one that isn't split
+            const selectedTransactions = {
+                split1: makeSelected('split1', {isDemoTransaction: true, originalTransactionID: 'original1', source: CONST.IOU.TYPE.SPLIT}),
+                expense1: makeSelected('expense1', {isDemoTransaction: true}),
+            };
+
+            // Then the one that isn't split can be deleted
+            expect(SearchUIUtils.canDeleteAnyLoadedItem(selectedTransactions, [], CONST.SEARCH.DATA_TYPES.EXPENSE, new Map(), deleteOptionData)).toBe(true);
+        });
+    });
+
     describe('shouldShowDeleteOption', () => {
         it('should use the data from selectedTransactions when the data is not available from search result with group-by filter', async () => {
             const TEST_GROUP_KEY = 'group_123456';
