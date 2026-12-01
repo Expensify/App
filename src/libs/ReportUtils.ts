@@ -3972,7 +3972,7 @@ function canDeleteMoneyRequestReport(
     isReportLevelDelete = false,
     isReportArchived = false,
 ): boolean {
-    if (isReportArchived || isArchivedReport(allReportNameValuePair?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${report?.reportID}`])) {
+    if (isReportArchived) {
         return false;
     }
 
@@ -4099,6 +4099,7 @@ function canDeleteReportAction(
             policy,
             cardList,
             true,
+            isReportArchived,
         );
     }
 
@@ -6284,7 +6285,7 @@ function resolveCanEditMoneyRequest(
 
     const moneyRequestReport = report ?? getReportOrDraftReport({reportID: String(moneyRequestReportID), reportDraft: {}});
     const moneyRequestReportNVPKey = `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${moneyRequestReport?.reportID}` as const;
-    if (isArchivedReport(reportNameValuePairs?.[moneyRequestReportNVPKey] ?? allReportNameValuePair?.[moneyRequestReportNVPKey])) {
+    if (isArchivedReport(reportNameValuePairs?.[moneyRequestReportNVPKey])) {
         return false;
     }
     // Without an IOU action, the submitter of an expense report stands in for the requester, because only they can add expenses to it.
@@ -6451,9 +6452,8 @@ function canEditMultipleTransactions(
         const reportKey = `${ONYXKEYS.COLLECTION.REPORT}${transaction.reportID}` as const;
         const report = reports?.[reportKey] ?? (searchSnapshotData?.[reportKey] as OnyxEntry<Report>);
         const policy = policies?.[`${ONYXKEYS.COLLECTION.POLICY}${report?.policyID}`];
-        const reportNVPKey = `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${transaction.reportID}` as const;
-        const snapshotNVP = searchSnapshotData?.[reportNVPKey] as OnyxEntry<ReportNameValuePairs>;
-        const reportNameValuePairs: OnyxCollection<ReportNameValuePairs> = snapshotNVP ? {[reportNVPKey]: snapshotNVP} : undefined;
+        const snapshotNVP = searchSnapshotData?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${transaction.reportID}`] as OnyxEntry<ReportNameValuePairs>;
+        const reportNameValuePairs = getReportNameValuePairsCollection(transaction.reportID, snapshotNVP);
 
         // Expenses on approved and paid reports are intentionally allowed here. Per-field permission is what decides
         // what can actually change: canEditFieldOfMoneyRequest blocks the restricted fields (amount, merchant, date,
@@ -6800,6 +6800,17 @@ function resolveCanEditRestrictedFieldOfMoneyRequest({
 }
 
 /**
+ * Builds the one-member name-value pair collection that canEditMoneyRequest reads the archived state from.
+ * The key must use the reportID of the money request report, because resolveCanEditMoneyRequest looks the entry up by that ID.
+ */
+function getReportNameValuePairsCollection(reportID: string | undefined, reportNameValuePairs: OnyxEntry<ReportNameValuePairs>): OnyxCollection<ReportNameValuePairs> {
+    if (!reportID || !reportNameValuePairs) {
+        return undefined;
+    }
+    return {[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`]: reportNameValuePairs};
+}
+
+/**
  * Can only edit if:
  *
  * - It was written by the current user
@@ -6813,6 +6824,7 @@ function canEditReportAction(
     linkedTransaction: OnyxEntry<Transaction>,
     rules: OnyxCollection<Rule>,
     reportActions: OnyxEntry<ReportActions>,
+    reportNameValuePairs?: OnyxCollection<ReportNameValuePairs>,
 ): boolean {
     const isCommentOrIOU = reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT || reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.IOU;
 
@@ -6835,7 +6847,7 @@ function canEditReportAction(
     return !!(
         reportAction?.actorAccountID === deprecatedCurrentUserAccountID &&
         isCommentOrIOU &&
-        (!isMoneyRequestAction(reportAction) || canEditMoneyRequest(reportAction, linkedTransaction, rules, false, undefined, undefined, reportActions)) &&
+        (!isMoneyRequestAction(reportAction) || canEditMoneyRequest(reportAction, linkedTransaction, rules, false, undefined, undefined, reportActions, false, reportNameValuePairs)) &&
         !isOptimisticAttachment &&
         !isDeletedAction(reportAction) &&
         !isCreatedTaskReportAction(reportAction) &&
@@ -16475,6 +16487,7 @@ export {
     applyRules,
     doesNeedRules,
     canEditReportAction,
+    getReportNameValuePairsCollection,
     canEditReportDescription,
     canEditRoomVisibility,
     canEditWriteCapability,

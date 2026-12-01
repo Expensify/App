@@ -257,6 +257,7 @@ import type {
     ReportActionReactions,
     ReportActions,
     ReportAttributesDerivedValue,
+    ReportNameValuePairs,
     Report as ReportType,
     Rule,
     Transaction,
@@ -320,6 +321,7 @@ type ShouldShow = (args: {
     moneyRequestReportActions: OnyxEntry<ReportActions>;
     isArchivedRoom: boolean;
     isMoneyRequestReportArchived?: boolean;
+    moneyRequestReportNameValuePairs?: OnyxCollection<ReportNameValuePairs>;
     menuTarget: RefObject<ContextMenuAnchor> | undefined;
     isChronosReport: boolean;
     reportID?: string;
@@ -687,9 +689,22 @@ const ContextMenuActions: ContextMenuAction[] = [
         isAnonymousAction: false,
         textTranslateKey: 'reportActionContextMenu.editAction',
         icon: 'Pencil',
-        shouldShow: ({type, report, reportAction, originalReportActions, isArchivedRoom, isChronosReport, moneyRequestAction, moneyRequestReportActions, iouTransaction, rules}) =>
+        shouldShow: ({
+            type,
+            report,
+            reportAction,
+            originalReportActions,
+            isArchivedRoom,
+            isChronosReport,
+            moneyRequestAction,
+            moneyRequestReportActions,
+            moneyRequestReportNameValuePairs,
+            iouTransaction,
+            rules,
+        }) =>
             type === CONST.CONTEXT_MENU_TYPES.REPORT_ACTION &&
-            (canEditReportAction(reportAction, iouTransaction, rules, originalReportActions) || canEditReportAction(moneyRequestAction, iouTransaction, rules, moneyRequestReportActions)) &&
+            (canEditReportAction(reportAction, iouTransaction, rules, originalReportActions, moneyRequestReportNameValuePairs) ||
+                canEditReportAction(moneyRequestAction, iouTransaction, rules, moneyRequestReportActions, moneyRequestReportNameValuePairs)) &&
             !isArchivedRoom &&
             !isResolvedSupportTicket(report) &&
             !isChronosReport,
