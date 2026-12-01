@@ -1,6 +1,7 @@
 import type {LocaleContextProps} from '@components/LocaleContextProvider';
 
 import * as ActiveClientManager from '@libs/ActiveClientManager';
+import AgentZeroOptimisticStore from '@libs/AgentZeroOptimisticStore';
 import * as API from '@libs/API';
 import type {
     AddNewContactMethodParams,
@@ -183,7 +184,7 @@ function clearRevokeError(loginKey: string) {
  */
 function closeAccount(reason: string, validateCode: string) {
     // Note: successData does not need to set isLoading to false because if the CloseAccount
-    // command succeeds, a Pusher response will clear all Onyx data.
+    // command succeeds, its response clears all Onyx data.
 
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.FORMS.CLOSE_ACCOUNT_FORM>> = [
         {
@@ -205,12 +206,6 @@ function closeAccount(reason: string, validateCode: string) {
     API.write(WRITE_COMMANDS.CLOSE_ACCOUNT, parameters, {
         optimisticData,
         failureData,
-    }).then((response) => {
-        // The account stays open when the validateCode is rejected, so OldDot must stay signed in to keep the state of both apps in sync
-        if (!CONFIG.IS_HYBRID_APP || response?.jsonCode !== CONST.JSON_CODE.SUCCESS) {
-            return;
-        }
-        HybridAppModule.signOutFromOldDot();
     });
 }
 
@@ -885,6 +880,13 @@ function subscribeToUserEvents(
     // Keep events in arrival order even when they wait on different queued requests.
     let processingStatusEventsPromise = Promise.resolve();
     PusherUtils.subscribeToPrivateUserChannelEvent(Pusher.TYPE.AGENT_ZERO_PROCESSING_STATUS, currentUserAccountID.toString(), (pushJSON) => {
+        // Each tab keeps its own pending messages in memory, so every tab applies the decision. It does not write Onyx,
+        // so it does not need to wait for this tab's queued requests, which may not include the send at all.
+        const status = pushJSON.conciergeProcessingStatus;
+        if (status && sessionAccountID === currentUserAccountID) {
+            AgentZeroOptimisticStore.reconcile(status);
+        }
+
         processingStatusEventsPromise = processingStatusEventsPromise
             .then(() => SequentialQueue.getCurrentRequest())
             .then(() => {
@@ -1482,6 +1484,10 @@ function setIsDebugModeEnabled(isDebugModeEnabled: boolean) {
 
 function setShouldShowBranchNameInTitle(value: boolean) {
     Onyx.set(ONYXKEYS.SHOULD_SHOW_BRANCH_NAME_IN_TITLE, value);
+}
+
+function setShouldHideEnvironmentBadge(value: boolean) {
+    Onyx.set(ONYXKEYS.SHOULD_HIDE_ENVIRONMENT_BADGE, value);
 }
 
 function setBetaOverride(beta: Beta, value: boolean) {
@@ -2149,6 +2155,7 @@ export {
     clearValidateCodeActionError,
     setIsDebugModeEnabled,
     setShouldShowBranchNameInTitle,
+    setShouldHideEnvironmentBadge,
     setBetaOverride,
     clearBetaOverride,
     clearBetaOverrides,

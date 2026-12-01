@@ -6,6 +6,7 @@ import type {PersonalDetailsByLogin} from '@components/PersonalDetailsByLoginPro
 import type {SearchQueryJSON} from '@components/Search/types';
 import type handleWalletStatementNavigationDefault from '@components/WalletStatementModal/walletNavigationUtils';
 
+import {buildAccountIDToNameMap, getMentionedAccountIDs} from '@hooks/useAccountIDToNameMap';
 import useAncestors from '@hooks/useAncestors';
 
 import type {GuidedSetupData, TaskForParameters} from '@libs/actions/Report';
@@ -13,6 +14,7 @@ import markAllMessagesAsRead from '@libs/actions/Report/MarkAllMessageAsRead';
 import {CONCIERGE_RESPONSE_DELAY_MS, resolveSuggestedFollowup} from '@libs/actions/Report/SuggestedFollowup';
 import {onServerDataReady} from '@libs/actions/Welcome';
 import {getOnboardingMessages} from '@libs/actions/Welcome/OnboardingFlow';
+import AgentZeroOptimisticStore from '@libs/AgentZeroOptimisticStore';
 import * as API from '@libs/API';
 import {SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import trackConciergeResponse from '@libs/ConciergeResponseIndicator';
@@ -24,6 +26,7 @@ import REPORT_LINK_ROUTE_PARAMS from '@libs/Navigation/reportLinkRouteParams';
 import {buildOptimisticNextStep} from '@libs/NextStepUtils';
 import {getAccountIDsByLogins} from '@libs/PersonalDetailsUtils';
 import {getOriginalMessage, getReportActionMessage, isActionOfType, isDeletedAction} from '@libs/ReportActionsUtils';
+import {buildReportIDToNameMap, getMentionedReportIDs} from '@libs/ReportIDToNameMapUtils';
 import playSound, {SOUNDS} from '@libs/Sound';
 import {appendParam} from '@libs/Url';
 
@@ -264,6 +267,47 @@ const parseGuidedSetupData = (value: string): GuidedSetupData => {
 
 type APIWriteSpy = jest.SpiedFunction<typeof API.write>;
 
+/**
+ * Seeds a report with an older comment, a newer whisper aimed at `whisperTargetAccountID`, and the actionable whisper
+ * built by `buildActionableWhisper`, so the resolve tests can check which of the first two the resolving user sees last.
+ */
+async function seedReportWithWhisperBeforeActionableWhisper(
+    idBase: number,
+    whisperTargetAccountID: number,
+    buildActionableWhisper: (reportActionID: string, reportID: string) => OnyxTypes.ReportAction,
+) {
+    const reportID = `${idBase}`;
+    const olderComment: OnyxTypes.ReportAction = {
+        reportActionID: `${idBase + 1}`,
+        reportID,
+        actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+        created: '2026-10-01 10:00:00.000',
+        message: [{type: 'COMMENT', html: 'Older comment', text: 'Older comment'}],
+        originalMessage: {html: 'Older comment'},
+    };
+    /** Newer than `olderComment`, and only the whispered-to account can see it. */
+    const otherWhisper: OnyxTypes.ReportAction = {
+        reportActionID: `${idBase + 2}`,
+        reportID,
+        actionName: CONST.REPORT.ACTIONS.TYPE.MODIFIED_EXPENSE,
+        created: '2026-10-01 12:00:00.000',
+        message: [{type: 'COMMENT', html: 'changed the amount', text: 'changed the amount', whisperedTo: [whisperTargetAccountID]}],
+        originalMessage: {whisperedTo: [whisperTargetAccountID]},
+    };
+    const actionableWhisper = buildActionableWhisper(`${idBase + 3}`, reportID);
+    const report: OnyxTypes.Report = {...createRandomReport(idBase, undefined), reportID};
+
+    await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, report);
+    await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`, {
+        [olderComment.reportActionID]: olderComment,
+        [otherWhisper.reportActionID]: otherWhisper,
+        [actionableWhisper.reportActionID]: actionableWhisper,
+    });
+    await waitForBatchedUpdates();
+
+    return {report, olderComment, otherWhisper, actionableWhisper};
+}
+
 describe('actions/Report', () => {
     let apiWriteSpy: APIWriteSpy;
 
@@ -338,6 +382,93 @@ describe('actions/Report', () => {
             expect(parameters).not.toHaveProperty('optimisticConciergeReportActionID');
             expect(trackConciergeResponse).not.toHaveBeenCalled();
         }
+        await waitForBatchedUpdates();
+    });
+
+    it.each<[string, string, string | undefined, string | undefined, boolean]>([
+        ['Concierge DM', '300', undefined, undefined, true],
+        ['new Concierge thread', '300', undefined, '700', true],
+        ['existing Concierge thread', '400', '300', undefined, true],
+        ['ordinary chat', '600', undefined, undefined, false],
+    ])('starts thinking before the send completes in a %s', async (_name, reportID, parentReportID, conciergeThreadReportID, shouldStart) => {
+        // Given the network write has not completed.
+        apiWriteSpy.mockResolvedValue(undefined);
+        const targetReportID = conciergeThreadReportID ?? reportID;
+        AgentZeroOptimisticStore.clear(targetReportID, CONST.ACCOUNT_ID.CONCIERGE);
+
+        try {
+            // When a message is sent through the shared report action.
+            Report.addComment({
+                report: {
+                    ...createRandomReport(Number(reportID), undefined),
+                    reportID,
+                    parentReportID,
+                },
+                notifyReportID: reportID,
+                ancestors: [],
+                text: 'Please help me with expenses',
+                timezoneParam: CONST.DEFAULT_TIME_ZONE,
+                currentUserAccountID: 10,
+                delegateAccountID: undefined,
+                conciergeReportID: '300',
+                conciergeThreadReportID,
+                shouldNavigateToConciergeThread: false,
+            });
+
+            // Then only Concierge conversations start immediately, on the predicted reply destination.
+            const entry = AgentZeroOptimisticStore.getEntry(targetReportID, CONST.ACCOUNT_ID.CONCIERGE);
+            expect(!!entry).toBe(shouldStart);
+            if (shouldStart) {
+                expect(apiWriteSpy.mock.calls.at(-1)?.[1]).toEqual(
+                    expect.objectContaining({
+                        reportActionID: entry?.turns.at(0)?.questionReportActionID,
+                        optimisticConciergeReportActionID: entry?.turns.at(0)?.responseReportActionID,
+                    }),
+                );
+                expect(apiWriteSpy.mock.calls.at(-1)?.[2]).toEqual(
+                    expect.objectContaining({
+                        conciergeProcessingReportID: targetReportID,
+                    }),
+                );
+            }
+        } finally {
+            AgentZeroOptimisticStore.clear(targetReportID, CONST.ACCOUNT_ID.CONCIERGE);
+        }
+        await waitForBatchedUpdates();
+    });
+
+    it('does not start thinking for a pregenerated followup, which already shows its own scheduled reply', async () => {
+        // Given the network write has not completed.
+        apiWriteSpy.mockResolvedValue(undefined);
+        AgentZeroOptimisticStore.clear('300', CONST.ACCOUNT_ID.CONCIERGE);
+        const reportAction = createMock<OnyxTypes.ReportAction>({
+            reportActionID: '900',
+            actorAccountID: CONST.ACCOUNT_ID.CONCIERGE,
+            message: [
+                {
+                    html: '<p>Here is help</p><followup-list><followup><followup-text>How do I set up QuickBooks?</followup-text><followup-response>Go to Settings.</followup-response></followup></followup-list>',
+                    text: 'Here is help',
+                    type: CONST.REPORT.MESSAGE.TYPE.COMMENT,
+                },
+            ],
+        });
+
+        // When a followup with a pregenerated response is chosen in the Concierge DM.
+        resolveSuggestedFollowup(
+            {...createRandomReport(300, undefined), reportID: '300'},
+            undefined,
+            reportAction,
+            {text: 'How do I set up QuickBooks?', response: 'Go to Settings.'},
+            CONST.DEFAULT_TIME_ZONE,
+            10,
+            'user@example.com',
+            undefined,
+            '300',
+        );
+
+        // Then nothing waits for Concierge, because the scheduled reply is already on its way.
+        expect(AgentZeroOptimisticStore.getEntry('300', CONST.ACCOUNT_ID.CONCIERGE)).toBeUndefined();
+        expect(apiWriteSpy.mock.calls.at(-1)?.[2]?.conciergeProcessingReportID).toBeUndefined();
         await waitForBatchedUpdates();
     });
 
@@ -1175,7 +1306,7 @@ describe('actions/Report', () => {
         // We should generate link
         let originalCommentMarkdown = 'Original Comment';
         let afterEditCommentText = 'Original Comment www.google.com';
-        let newCommentHTML = Report.handleUserDeletedLinksInHtml(afterEditCommentText, originalCommentMarkdown, TEST_USER_LOGIN, {});
+        let newCommentHTML = Report.handleUserDeletedLinksInHtml(afterEditCommentText, originalCommentMarkdown, TEST_USER_LOGIN, []);
         let expectedOutput = 'Original Comment <a href="https://www.google.com" target="_blank" rel="noreferrer noopener">www.google.com</a>';
         expect(newCommentHTML).toBe(expectedOutput);
 
@@ -1183,7 +1314,7 @@ describe('actions/Report', () => {
         // We should not generate link
         originalCommentMarkdown = 'Comment [www.google.com](https://www.google.com)';
         afterEditCommentText = 'Comment www.google.com';
-        newCommentHTML = Report.handleUserDeletedLinksInHtml(afterEditCommentText, originalCommentMarkdown, TEST_USER_LOGIN, {});
+        newCommentHTML = Report.handleUserDeletedLinksInHtml(afterEditCommentText, originalCommentMarkdown, TEST_USER_LOGIN, []);
         expectedOutput = 'Comment www.google.com';
         expect(newCommentHTML).toBe(expectedOutput);
 
@@ -1191,7 +1322,7 @@ describe('actions/Report', () => {
         // We should not generate link
         originalCommentMarkdown = 'Comment [www.google.com](https://www.google.com)';
         afterEditCommentText = 'Comment [www.google.com]';
-        newCommentHTML = Report.handleUserDeletedLinksInHtml(afterEditCommentText, originalCommentMarkdown, TEST_USER_LOGIN, {});
+        newCommentHTML = Report.handleUserDeletedLinksInHtml(afterEditCommentText, originalCommentMarkdown, TEST_USER_LOGIN, []);
         expectedOutput = 'Comment [www.google.com]';
         expect(newCommentHTML).toBe(expectedOutput);
 
@@ -1199,7 +1330,7 @@ describe('actions/Report', () => {
         // We should generate both links
         originalCommentMarkdown = 'Comment';
         afterEditCommentText = 'Comment www.google.com www.facebook.com';
-        newCommentHTML = Report.handleUserDeletedLinksInHtml(afterEditCommentText, originalCommentMarkdown, TEST_USER_LOGIN, {});
+        newCommentHTML = Report.handleUserDeletedLinksInHtml(afterEditCommentText, originalCommentMarkdown, TEST_USER_LOGIN, []);
         expectedOutput =
             'Comment <a href="https://www.google.com" target="_blank" rel="noreferrer noopener">www.google.com</a> ' +
             '<a href="https://www.facebook.com" target="_blank" rel="noreferrer noopener">www.facebook.com</a>';
@@ -1209,7 +1340,7 @@ describe('actions/Report', () => {
         // Should not generate link again for the deleted one
         originalCommentMarkdown = 'Comment [www.google.com](https://www.google.com)  [www.facebook.com](https://www.facebook.com)';
         afterEditCommentText = 'Comment www.google.com  [www.facebook.com](https://www.facebook.com)';
-        newCommentHTML = Report.handleUserDeletedLinksInHtml(afterEditCommentText, originalCommentMarkdown, TEST_USER_LOGIN, {});
+        newCommentHTML = Report.handleUserDeletedLinksInHtml(afterEditCommentText, originalCommentMarkdown, TEST_USER_LOGIN, []);
         expectedOutput = 'Comment www.google.com  <a href="https://www.facebook.com" target="_blank" rel="noreferrer noopener">www.facebook.com</a>';
         expect(newCommentHTML).toBe(expectedOutput);
 
@@ -1217,7 +1348,7 @@ describe('actions/Report', () => {
         // We should generate link
         originalCommentMarkdown = 'Comment';
         afterEditCommentText = 'https://www.facebook.com/hashtag/__main/?__eep__=6';
-        newCommentHTML = Report.handleUserDeletedLinksInHtml(afterEditCommentText, originalCommentMarkdown, TEST_USER_LOGIN, {});
+        newCommentHTML = Report.handleUserDeletedLinksInHtml(afterEditCommentText, originalCommentMarkdown, TEST_USER_LOGIN, []);
         expectedOutput = '<a href="https://www.facebook.com/hashtag/__main/?__eep__=6" target="_blank" rel="noreferrer noopener">https://www.facebook.com/hashtag/__main/?__eep__=6</a>';
         expect(newCommentHTML).toBe(expectedOutput);
 
@@ -1225,7 +1356,7 @@ describe('actions/Report', () => {
         // We should not generate link
         originalCommentMarkdown = '[https://www.facebook.com/hashtag/__main/?__eep__=6](https://www.facebook.com/hashtag/__main/?__eep__=6)';
         afterEditCommentText = 'https://www.facebook.com/hashtag/__main/?__eep__=6';
-        newCommentHTML = Report.handleUserDeletedLinksInHtml(afterEditCommentText, originalCommentMarkdown, TEST_USER_LOGIN, {});
+        newCommentHTML = Report.handleUserDeletedLinksInHtml(afterEditCommentText, originalCommentMarkdown, TEST_USER_LOGIN, []);
         expectedOutput = 'https://www.facebook.com/hashtag/__main/?__eep__=6';
         expect(newCommentHTML).toBe(expectedOutput);
 
@@ -1233,7 +1364,7 @@ describe('actions/Report', () => {
         // We should generate link
         originalCommentMarkdown = 'Comment';
         afterEditCommentText = 'http://example.com/foo/*/bar/*/test.txt';
-        newCommentHTML = Report.handleUserDeletedLinksInHtml(afterEditCommentText, originalCommentMarkdown, TEST_USER_LOGIN, {});
+        newCommentHTML = Report.handleUserDeletedLinksInHtml(afterEditCommentText, originalCommentMarkdown, TEST_USER_LOGIN, []);
         expectedOutput = '<a href="http://example.com/foo/*/bar/*/test.txt" target="_blank" rel="noreferrer noopener">http://example.com/foo/*/bar/*/test.txt</a>';
         expect(newCommentHTML).toBe(expectedOutput);
 
@@ -1241,7 +1372,7 @@ describe('actions/Report', () => {
         // We should not generate link
         originalCommentMarkdown = '[http://example.com/foo/*/bar/*/test.txt](http://example.com/foo/*/bar/*/test.txt)';
         afterEditCommentText = 'http://example.com/foo/*/bar/*/test.txt';
-        newCommentHTML = Report.handleUserDeletedLinksInHtml(afterEditCommentText, originalCommentMarkdown, TEST_USER_LOGIN, {});
+        newCommentHTML = Report.handleUserDeletedLinksInHtml(afterEditCommentText, originalCommentMarkdown, TEST_USER_LOGIN, []);
         expectedOutput = 'http://example.com/foo/*/bar/*/test.txt';
         expect(newCommentHTML).toBe(expectedOutput);
 
@@ -1257,9 +1388,7 @@ describe('actions/Report', () => {
         });
         originalCommentMarkdown = 'Comment';
         afterEditCommentText = 'Comment @user';
-        newCommentHTML = Report.handleUserDeletedLinksInHtml(afterEditCommentText, originalCommentMarkdown, TEST_USER_LOGIN, {
-            [privateDomainAccount.accountID]: privateDomainAccount,
-        });
+        newCommentHTML = Report.handleUserDeletedLinksInHtml(afterEditCommentText, originalCommentMarkdown, TEST_USER_LOGIN, [privateDomainAccount.login]);
         expectedOutput = 'Comment <mention-user>@user@expensify.com</mention-user>';
         expect(newCommentHTML).toBe(expectedOutput);
     });
@@ -2315,6 +2444,29 @@ describe('actions/Report', () => {
         expect(await getConciergeHtml(whisperHiddenReportID)).toContain('<followup-list selected>');
     });
 
+    it("builds the failure rollback's last message from the commenting user's own whisper visibility", async () => {
+        const REPORT_ID = '60101';
+        const CURRENT_USER_ACCOUNT_ID = 515;
+        const getLastVisibleMessageSpy = jest.spyOn(require('@libs/ReportActionsUtils'), 'getLastVisibleMessage');
+
+        // Given a user adding an attachment to a report
+        // When the attachment is added
+        Report.addAttachmentWithComment({
+            report: {...createRandomReport(60101, undefined), reportID: REPORT_ID},
+            notifyReportID: REPORT_ID,
+            ancestors: [],
+            attachments: new File([''], 'c.txt', {type: 'text/plain'}),
+            currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+            delegateAccountID: undefined,
+            conciergeReportID: undefined,
+        });
+        await waitForBatchedUpdates();
+
+        // Then the last message restored on failure is resolved with that user's whisper visibility instead of the session fallback
+        expect(getLastVisibleMessageSpy).toHaveBeenCalledWith(REPORT_ID, undefined, {}, undefined, undefined, CURRENT_USER_ACCOUNT_ID);
+        getLastVisibleMessageSpy.mockRestore();
+    });
+
     it('should send not DeleteComment request and remove AddTextAndAttachment accordingly', async () => {
         global.fetch = TestHelper.createGlobalFetchMock({
             headers: new Headers({
@@ -2459,6 +2611,80 @@ describe('actions/Report', () => {
         expect(playSoundMock).toHaveBeenCalledWith(SOUNDS.DONE);
         expect(relevant.at(0)?.command).toBe(WRITE_COMMANDS.ADD_TEXT_AND_ATTACHMENT);
         expect(relevant.slice(1).every((r) => r.command === WRITE_COMMANDS.ADD_ATTACHMENT)).toBe(true);
+    });
+
+    it('shows a preloaded Concierge answer in the new thread and rolls it back if the question fails', async () => {
+        // Given a Concierge chat while offline so the optimistic question and answer remain in the queue.
+        setHasRadio(false);
+        await waitForBatchedUpdates();
+        const report = {...createRandomReport(1, undefined), reportID: '100'};
+        const replyReportID = '9002';
+        const answer = '<strong>Travel</strong> increased <em>about</em> 20%.<ul><li>Flights</li></ul><ol><li>Review</li></ol><table><tr><td>£200</td></tr></table>';
+
+        // When Explain posts a question with an answer that was preloaded.
+        const initialReportActionID = Report.addComment({
+            report,
+            notifyReportID: report.reportID,
+            ancestors: [],
+            text: 'Explain this insight',
+            preloadedResponse: answer,
+            timezoneParam: CONST.DEFAULT_TIME_ZONE,
+            currentUserAccountID: 1,
+            delegateAccountID: undefined,
+            conciergeReportID: report.reportID,
+            conciergeThreadReportID: replyReportID,
+            shouldNavigateToConciergeThread: false,
+        });
+        await waitForBatchedUpdates();
+        const request = PersistedRequests.getAll().find((item) => item.command === WRITE_COMMANDS.ADD_COMMENT);
+        const answerID = String(request?.data?.optimisticConciergeReportActionID);
+        expect(initialReportActionID).toBe(answerID);
+        const questionActions = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.reportID}` as const);
+        const replyActions = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${replyReportID}` as const);
+        const question = questionActions?.[String(request?.data?.reportActionID)];
+
+        // Then the reply is visible immediately in the thread, after its question, using the server's reserved identity.
+        expect(AgentZeroOptimisticStore.getEntry(replyReportID, CONST.ACCOUNT_ID.CONCIERGE)).toBeUndefined();
+        expect(replyActions?.[answerID]).toMatchObject({actorAccountID: CONST.ACCOUNT_ID.CONCIERGE, reportID: replyReportID});
+        expect(replyActions?.[answerID]?.created).toBe(request?.data?.optimisticConciergeCreated);
+        expect((replyActions?.[answerID]?.created ?? '') > (question?.created ?? '')).toBe(true);
+        expect(questionActions?.[answerID]).toBeUndefined();
+        expect(request?.data?.pregeneratedResponse).toBe(answer);
+        expect(replyActions?.[answerID]?.message).toEqual([expect.objectContaining({html: answer})]);
+        expect(replyActions?.[answerID]?.originalMessage).toMatchObject({html: answer});
+
+        // When sending the question fails, then remove its optimistic reply from the thread as well.
+        await Onyx.update(request?.failureData ?? []);
+        const failedReplyActions = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${replyReportID}` as const);
+        expect(failedReplyActions?.[answerID]).toBeFalsy();
+    });
+
+    it('starts the thinking indicator in the new thread when an Insights question has no cached answer', () => {
+        // Given an online user with an Insights question that still needs a live answer.
+        const report = {...createRandomReport(1, undefined), reportID: '100'};
+        const replyReportID = '9003';
+
+        // When Explain opens a fresh Concierge thread.
+        Report.addComment({
+            report,
+            notifyReportID: report.reportID,
+            ancestors: [],
+            text: 'Explain this insight',
+            sidePanelContext: {insightsScope: {searchKey: CONST.INSIGHTS.SEARCH_KEY.SPEND, policyIDs: [], date: {preset: 'this-month'}, groupCurrency: CONST.CURRENCY.USD}},
+            timezoneParam: CONST.DEFAULT_TIME_ZONE,
+            currentUserAccountID: 1,
+            delegateAccountID: undefined,
+            conciergeReportID: report.reportID,
+            conciergeThreadReportID: replyReportID,
+            shouldNavigateToConciergeThread: false,
+        });
+
+        // Then thinking starts immediately in the new thread, not the parent chat.
+        const entry = AgentZeroOptimisticStore.getEntry(replyReportID, CONST.ACCOUNT_ID.CONCIERGE);
+        expect(AgentZeroOptimisticStore.getPendingCount(entry)).toBe(1);
+        expect(entry?.turns).toHaveLength(1);
+        expect(AgentZeroOptimisticStore.getEntry(report.reportID, CONST.ACCOUNT_ID.CONCIERGE)).toBeUndefined();
+        AgentZeroOptimisticStore.clear(replyReportID, CONST.ACCOUNT_ID.CONCIERGE);
     });
 
     it('should post several attachments as one action when Concierge answers in a thread', async () => {
@@ -3187,11 +3413,15 @@ describe('actions/Report', () => {
             global.fetch = TestHelper.createGlobalFetchMock();
             setHasRadio(false);
             await seedUploadingComment();
-            const accountIDToName = {'1001': 'alice@expensify.com', '1002': 'bob@expensify.com'};
+            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+                1001: {accountID: 1001, login: 'alice@expensify.com'},
+                1002: {accountID: 1002, login: 'bob@expensify.com'},
+            });
+            await waitForBatchedUpdates();
 
             // When an edit that mentions Alice as @login, the only form a draft has, is parked on the upload
             const editMentioningAlice = `hello @alice@expensify.com\n\n[file.csv](${localSource})`;
-            Report.editReportComment({reportID}, await getAction(), editMentioningAlice, undefined, '', undefined, 1, undefined, undefined, accountIDToName);
+            Report.editReportComment({reportID}, await getAction(), editMentioningAlice, undefined, '', undefined, 1);
             await waitForBatchedUpdates();
 
             // Then only Alice's name is saved with it, so the replay can read her accountID mention in the synced copy back as @login
@@ -3304,6 +3534,7 @@ describe('actions/Report', () => {
             setHasRadio(false);
             const roomReportID = '456';
             const reportIDToName = {[roomReportID]: '#admins'};
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${roomReportID}`, {reportID: roomReportID, reportName: '#admins'});
             await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {reportID});
             await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`, {
                 [reportActionID]: {
@@ -3319,10 +3550,11 @@ describe('actions/Report', () => {
             });
             await waitForBatchedUpdates();
 
-            // When the user changes the caption and then changes it back, so the restoring edit is the one parked on the upload
-            Report.editReportComment({reportID}, await getAction(), `hello #admins changed\n\n[file.csv](${localSource})`, undefined, '', undefined, 1, undefined, reportIDToName);
+            // When the user changes the caption and then changes it back, so the restoring edit is the one parked on the upload.
+            // The composer passes an empty map, since the original HTML mentions the room by name and not by reportID.
+            Report.editReportComment({reportID}, await getAction(), `hello #admins changed\n\n[file.csv](${localSource})`, undefined, '', undefined, 1, undefined, {});
             await waitForBatchedUpdates();
-            Report.editReportComment({reportID}, await getAction(), `hello #admins\n\n[file.csv](${localSource})`, undefined, '', undefined, 1, undefined, reportIDToName);
+            Report.editReportComment({reportID}, await getAction(), `hello #admins\n\n[file.csv](${localSource})`, undefined, '', undefined, 1, undefined, {});
             await waitForBatchedUpdates();
             expect((await OnyxUtils.get(ONYXKEYS.DEFERRED_ATTACHMENT_EDITS))?.[reportActionID]?.reportIDToName).toEqual(reportIDToName);
 
@@ -3465,7 +3697,6 @@ describe('actions/Report', () => {
 
         const TEST_USER_LOGIN = 'alice@expensify.com';
         const TEST_USER_ACCOUNT_ID = 1;
-        const MENTIONED_USER_ACCOUNT_ID = 2;
         const MENTIONED_USER_LOGIN = 'bob@expensify.com';
         const REPORT_ID = '1';
         const REPORT: OnyxTypes.Report = createRandomReport(1, undefined);
@@ -3473,16 +3704,7 @@ describe('actions/Report', () => {
         const TEN_MINUTES_AGO = subMinutes(new Date(), 10);
         const created = format(addSeconds(TEN_MINUTES_AGO, 10), CONST.DATE.FNS_DB_FORMAT_STRING);
 
-        // Set up personal details with private domain users
-        await TestHelper.setPersonalDetails(TEST_USER_LOGIN, TEST_USER_ACCOUNT_ID);
-        await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {
-            [MENTIONED_USER_ACCOUNT_ID]: {
-                accountID: MENTIONED_USER_ACCOUNT_ID,
-                login: MENTIONED_USER_LOGIN,
-                displayName: 'Bob',
-            },
-        });
-
+        // Given a teammate on the same private domain, known only through the logins passed to the edit, not through stored personal details
         setHasRadio(false);
         await waitForBatchedUpdates();
 
@@ -3505,23 +3727,12 @@ describe('actions/Report', () => {
             reportID: REPORT_ID,
         };
 
-        // Edit the comment to add a short mention
-        Report.editReportComment(
-            originalReport,
-            newReportAction,
-            'Initial comment with @bob',
-            undefined,
-            TEST_USER_LOGIN,
-            {
-                [TEST_USER_ACCOUNT_ID]: {accountID: TEST_USER_ACCOUNT_ID, login: TEST_USER_LOGIN},
-                [MENTIONED_USER_ACCOUNT_ID]: {accountID: MENTIONED_USER_ACCOUNT_ID, login: MENTIONED_USER_LOGIN, displayName: 'Bob'},
-            },
-            TEST_USER_ACCOUNT_ID,
-        );
+        // When the comment is edited to add a short mention
+        Report.editReportComment(originalReport, newReportAction, 'Initial comment with @bob', undefined, TEST_USER_LOGIN, [TEST_USER_LOGIN, MENTIONED_USER_LOGIN], TEST_USER_ACCOUNT_ID);
 
         await waitForBatchedUpdates();
 
-        // Verify the mention was converted in the edited comment
+        // Then the short mention is completed from the logins passed in
         await new Promise<void>((resolve) => {
             const connection = Onyx.connect({
                 key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`,
@@ -3540,6 +3751,31 @@ describe('actions/Report', () => {
         });
         setHasRadio(true);
         await waitForBatchedUpdates();
+        await waitForBatchedUpdates();
+    });
+
+    it('does not send an unchanged edit of a comment that mentions a user and a room by ID', async () => {
+        // Given a comment that mentions Bob and a room by ID, and the names the composer maps for exactly those mentions
+        global.fetch = TestHelper.createGlobalFetchMock();
+        setHasRadio(false);
+        await waitForBatchedUpdates();
+        const roomReportID = '2';
+        const bobAccountID = 2;
+        const html = `hello <mention-user accountID="${bobAccountID}"/> in <mention-report reportID="${roomReportID}"/>`;
+        const reportAction = {
+            ...TestHelper.buildTestReportComment('2026-01-01 00:00:00.000', 1, 'mentionAction'),
+            message: [{type: 'COMMENT', html, text: 'hello @bob@expensify.com in #room'}],
+        };
+        const reportIDToName = buildReportIDToNameMap({[`${ONYXKEYS.COLLECTION.REPORT}${roomReportID}`]: {reportID: roomReportID, reportName: '#room'}}, getMentionedReportIDs(html));
+        const accountIDToName = buildAccountIDToNameMap({[bobAccountID]: {accountID: bobAccountID, login: 'bob@expensify.com'}}, getMentionedAccountIDs(html));
+
+        // When the edit is saved with the text the editor showed, unchanged
+        Report.editReportComment({reportID: '1'}, reportAction, 'hello @bob@expensify.com in #room', undefined, '', undefined, 1, undefined, reportIDToName, accountIDToName);
+        await waitForBatchedUpdates();
+
+        // Then the scoped maps turn the mentions back into the same markdown, so no edit is sent
+        expect(PersistedRequests.getAll().filter((request) => request.command === WRITE_COMMANDS.UPDATE_COMMENT)).toHaveLength(0);
+        setHasRadio(true);
         await waitForBatchedUpdates();
     });
 
@@ -4803,6 +5039,7 @@ describe('actions/Report', () => {
 
             // When the admin deletes the member's report
             Report.deleteAppReport({
+                isChatReportArchived: false,
                 report: expenseReport,
                 reportActions: {[iouAction.reportActionID]: iouAction},
                 parentReportAction: undefined,
@@ -4891,6 +5128,7 @@ describe('actions/Report', () => {
 
             // When deleting the expense report
             Report.deleteAppReport({
+                isChatReportArchived: false,
                 report: expenseReport,
                 reportActions,
                 parentReportAction: undefined,
@@ -5002,6 +5240,7 @@ describe('actions/Report', () => {
 
             // When deleting the first expense report
             Report.deleteAppReport({
+                isChatReportArchived: false,
                 report: expenseReport1,
                 reportActions: undefined,
                 parentReportAction: undefined,
@@ -5077,6 +5316,7 @@ describe('actions/Report', () => {
 
             // When deleting the whole expense report (the path taken when it has multiple transactions, e.g. after duplicating)
             Report.deleteAppReport({
+                isChatReportArchived: false,
                 report: expenseReport,
                 reportActions: undefined,
                 parentReportAction: reportPreview,
@@ -6216,6 +6456,47 @@ describe('actions/Report', () => {
                 expect(ReportUtils.getMoneyRequestSpendBreakdown(convertedReport).totalDisplaySpend).toBe(10000);
             });
 
+            it('should reopen an IOU report that was paid elsewhere when its manager does not change', async () => {
+                // Given an IOU report that the payer already paid elsewhere, with the payer as its manager
+                const policyID = '305';
+                const payerAccountID = 5;
+                const policy: OnyxTypes.Policy = {
+                    ...createRandomPolicy(Number(policyID)),
+                    id: policyID,
+                    type: CONST.POLICY.TYPE.TEAM,
+                    fieldList: {},
+                    name: 'Test Policy',
+                };
+
+                const iouReport: OnyxTypes.Report = {
+                    ...createRandomReport(6, undefined),
+                    reportID: 'iouReport305',
+                    type: CONST.REPORT.TYPE.IOU,
+                    ownerAccountID: 6,
+                    managerID: payerAccountID,
+                    stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+                    statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED,
+                };
+
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${iouReport.reportID}`, iouReport);
+
+                // When converting the IOU report to an expense report
+                const result = Report.convertIOUReportToExpenseReport(iouReport, policy, policyID, 'expenseChat305', undefined, TestHelper.getCurrencyDecimalsLocal, undefined, []);
+
+                // Then the expense report is open, because Auth always reopens a moved IOU so the workspace's approval workflow can run on it
+                const reportUpdate = result.optimisticData.find((update) => update.key === `${ONYXKEYS.COLLECTION.REPORT}${iouReport.reportID}`);
+                const expenseReport = isReportMergeUpdate(reportUpdate) ? reportUpdate.value : undefined;
+                expect(expenseReport?.managerID).toBe(payerAccountID);
+                expect(expenseReport?.stateNum).toBe(CONST.REPORT.STATE_NUM.OPEN);
+                expect(expenseReport?.statusNum).toBe(CONST.REPORT.STATUS_NUM.OPEN);
+
+                // And a failed request restores the paid state
+                const reportFailureUpdate = result.failureData.find((update) => update.key === `${ONYXKEYS.COLLECTION.REPORT}${iouReport.reportID}`);
+                const restoredReport = isReportMergeUpdate(reportFailureUpdate) ? reportFailureUpdate.value : undefined;
+                expect(restoredReport?.stateNum).toBe(CONST.REPORT.STATE_NUM.APPROVED);
+                expect(restoredReport?.statusNum).toBe(CONST.REPORT.STATUS_NUM.REIMBURSED);
+            });
+
             it('should flip the unheld columns independently of `total` when an expense is on hold', async () => {
                 // Given an IOU report with a held expense, so the unheld columns are smaller than `total`
                 const policyID = '304';
@@ -6492,6 +6773,10 @@ describe('actions/Report', () => {
     });
 
     describe('buildOptimisticChangePolicyData', () => {
+        const getPolicyOwnerPersonalDetailsByLogins = (destinationPolicy: OnyxTypes.Policy): PersonalDetailsByLogin => ({
+            [destinationPolicy.owner]: {accountID: destinationPolicy.ownerAccountID ?? CONST.DEFAULT_NUMBER_ID, login: destinationPolicy.owner},
+        });
+
         it('should build the optimistic data next step for the change policy data', () => {
             const report: OnyxTypes.Report = {
                 ...createRandomReport(1, undefined),
@@ -6516,7 +6801,7 @@ describe('actions/Report', () => {
                 reportPreviewAction: undefined,
                 isTrackIntentUser: false,
                 reportTransactions: [],
-                personalDetailsByLogins: {},
+                personalDetailsByLogins: getPolicyOwnerPersonalDetailsByLogins(policy),
             });
             expect(buildOptimisticNextStep).toHaveBeenCalledWith({
                 report,
@@ -6527,7 +6812,7 @@ describe('actions/Report', () => {
                 isASAPSubmitBetaEnabled: true,
                 predictedNextStatus: CONST.REPORT.STATUS_NUM.SUBMITTED,
                 isTrackIntentUser: false,
-                personalDetailsByLogins: {},
+                personalDetailsByLogins: getPolicyOwnerPersonalDetailsByLogins(policy),
             });
         });
 
@@ -6556,7 +6841,7 @@ describe('actions/Report', () => {
                 reportPreviewAction: undefined,
                 isTrackIntentUser: false,
                 reportTransactions: [],
-                personalDetailsByLogins: {},
+                personalDetailsByLogins: getPolicyOwnerPersonalDetailsByLogins(policy),
             });
             expect(optimisticReportPreviewAction.delegateAccountID).toBe(delegateAccountID);
         });
@@ -6588,7 +6873,7 @@ describe('actions/Report', () => {
                 reportPreviewAction: undefined,
                 isTrackIntentUser: false,
                 reportTransactions: [],
-                personalDetailsByLogins: {},
+                personalDetailsByLogins: getPolicyOwnerPersonalDetailsByLogins(policy),
             });
             expect(optimisticMovedReportAction.delegateAccountID).toBe(delegateAccountID);
         });
@@ -6638,7 +6923,7 @@ describe('actions/Report', () => {
                 reportPreviewAction: undefined,
                 isTrackIntentUser: false,
                 reportTransactions: [transaction],
-                personalDetailsByLogins: {},
+                personalDetailsByLogins: getPolicyOwnerPersonalDetailsByLogins(policy),
             });
 
             // Find the transaction optimistic data
@@ -6660,6 +6945,84 @@ describe('actions/Report', () => {
             // Failure data should restore original values
             expect(failureTransaction?.value?.pendingAction).toBe(transaction.pendingAction ?? null);
             expect(failureTransaction?.value?.convertedAmount).toBe(transaction.convertedAmount);
+        });
+
+        it("resolves the old workspace chat's last message from the current user's own whisper visibility", async () => {
+            const OLD_CHAT_REPORT_ID = 'oldChat79001';
+            const PREVIEW_ACTION_ID = '79002';
+            const WHISPER_TARGET_ACCOUNT_ID = 979;
+
+            const olderComment: OnyxTypes.ReportAction = {
+                reportActionID: '79003',
+                reportID: OLD_CHAT_REPORT_ID,
+                actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+                created: '2026-10-01 10:00:00.000',
+                message: [{type: 'COMMENT', html: 'Older comment', text: 'Older comment'}],
+                originalMessage: {html: 'Older comment'},
+            };
+            /** Newer than `olderComment`, and only the whispered-to account can see it. */
+            const whisper: OnyxTypes.ReportAction = {
+                reportActionID: '79004',
+                reportID: OLD_CHAT_REPORT_ID,
+                actionName: CONST.REPORT.ACTIONS.TYPE.MODIFIED_EXPENSE,
+                created: '2026-10-01 12:00:00.000',
+                message: [{type: 'COMMENT', html: 'changed the amount', text: 'changed the amount', whisperedTo: [WHISPER_TARGET_ACCOUNT_ID]}],
+                originalMessage: {whisperedTo: [WHISPER_TARGET_ACCOUNT_ID]},
+            };
+            const report: OnyxTypes.Report = {
+                ...createRandomReport(79005, undefined),
+                reportID: '79005',
+                type: CONST.REPORT.TYPE.EXPENSE,
+                statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+                parentReportID: OLD_CHAT_REPORT_ID,
+                parentReportActionID: PREVIEW_ACTION_ID,
+            };
+
+            // Given an expense report moving out of a workspace chat whose newest remaining action is a whisper aimed at one account
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${OLD_CHAT_REPORT_ID}`, {
+                [olderComment.reportActionID]: olderComment,
+                [whisper.reportActionID]: whisper,
+            });
+            await waitForBatchedUpdates();
+
+            const getOldChatUpdateFor = (currentUserAccountID: number) => {
+                // When the change-policy data is built for the given user
+                const {optimisticData} = Report.buildOptimisticChangePolicyData({
+                    report,
+                    getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal,
+                    rules: undefined,
+                    delegateAccountID: undefined,
+                    personalDetailsByLogins: {},
+                    parentReport: undefined,
+                    policy: createRandomPolicy(79006),
+                    currentUserAccountID,
+                    currentUserEmail: '',
+                    ownerLogin: undefined,
+                    managerLogin: '',
+                    hasViolationsParam: false,
+                    isASAPSubmitBetaEnabled: true,
+                    isReportLastVisibleArchived: undefined,
+                    reportPreviewAction: undefined,
+                    isTrackIntentUser: false,
+                    reportTransactions: [],
+                });
+                const oldChatUpdate = optimisticData.find((data) => data.key === `${ONYXKEYS.COLLECTION.REPORT}${OLD_CHAT_REPORT_ID}`);
+                const value: unknown = oldChatUpdate?.value;
+                if (!value || typeof value !== 'object' || !('lastMessageText' in value) || !('lastVisibleActionCreated' in value)) {
+                    return undefined;
+                }
+                return {lastMessageText: value.lastMessageText, lastVisibleActionCreated: value.lastVisibleActionCreated};
+            };
+
+            // Then the whisper's target gets the whisper, not the older comment, as the old chat's last message and last action
+            const targetUpdate = getOldChatUpdateFor(WHISPER_TARGET_ACCOUNT_ID);
+            expect(targetUpdate?.lastMessageText).not.toBe('Older comment');
+            expect(targetUpdate?.lastVisibleActionCreated).toBe(whisper.created);
+
+            // Then anyone else cannot see the whisper, so the older comment is the old chat's last message and last action
+            const otherUpdate = getOldChatUpdateFor(WHISPER_TARGET_ACCOUNT_ID + 1);
+            expect(otherUpdate?.lastMessageText).toBe('Older comment');
+            expect(otherUpdate?.lastVisibleActionCreated).toBe(olderComment.created);
         });
 
         it('should NOT clear convertedAmount when source and destination currencies are the same', async () => {
@@ -6707,7 +7070,7 @@ describe('actions/Report', () => {
                 reportPreviewAction: undefined,
                 isTrackIntentUser: false,
                 reportTransactions: [transaction],
-                personalDetailsByLogins: {},
+                personalDetailsByLogins: getPolicyOwnerPersonalDetailsByLogins(policy),
             });
 
             // Should NOT find transaction optimistic data when currencies are the same
@@ -6760,7 +7123,7 @@ describe('actions/Report', () => {
                 reportPreviewAction: undefined,
                 isTrackIntentUser: false,
                 reportTransactions: [transaction],
-                personalDetailsByLogins: {},
+                personalDetailsByLogins: getPolicyOwnerPersonalDetailsByLogins(policy),
             });
 
             // Should NOT find transaction optimistic data when transaction matches destination currency
@@ -6826,7 +7189,7 @@ describe('actions/Report', () => {
                 reportPreviewAction: undefined,
                 isTrackIntentUser: false,
                 reportTransactions: [matchingTransaction, nonMatchingTransaction],
-                personalDetailsByLogins: {},
+                personalDetailsByLogins: getPolicyOwnerPersonalDetailsByLogins(policy),
             });
 
             // Should NOT find optimistic data for the matching transaction (USD matches USD destination)
@@ -6895,7 +7258,7 @@ describe('actions/Report', () => {
                 reportPreviewAction,
                 isTrackIntentUser: false,
                 reportTransactions: [],
-                personalDetailsByLogins: {},
+                personalDetailsByLogins: getPolicyOwnerPersonalDetailsByLogins(policy),
             });
 
             const parentReportActionKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${parentReportID}`;
@@ -6981,7 +7344,7 @@ describe('actions/Report', () => {
                 isTrackIntentUser: false,
                 reportTransactions: [unheldTransaction, heldTransaction],
                 delegateAccountID: undefined,
-                personalDetailsByLogins: {},
+                personalDetailsByLogins: getPolicyOwnerPersonalDetailsByLogins(policy),
             });
 
             const reportKey = `${ONYXKEYS.COLLECTION.REPORT}${reportID}` as const;
@@ -12338,6 +12701,47 @@ describe('actions/Report', () => {
         });
     });
 
+    describe('resolveActionableReportMentionWhisper', () => {
+        it("resolves the report's restored last action from the resolving user's own whisper visibility", async () => {
+            global.fetch = TestHelper.createGlobalFetchMock();
+            const WHISPER_TARGET_ACCOUNT_ID = 999;
+
+            const resolveAs = async (currentUserAccountID: number, idBase: number) => {
+                const {report, olderComment, otherWhisper, actionableWhisper} = await seedReportWithWhisperBeforeActionableWhisper(
+                    idBase,
+                    WHISPER_TARGET_ACCOUNT_ID,
+                    (reportActionID, reportID) =>
+                        createMock<OnyxTypes.ReportAction>({
+                            reportActionID,
+                            reportID,
+                            actionName: CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_REPORT_MENTION_WHISPER,
+                            created: '2026-10-01 13:00:00.000',
+                            message: [{html: 'Mentioned #room', text: 'Mentioned #room', type: 'COMMENT'}],
+                            originalMessage: {whisperedTo: [currentUserAccountID]},
+                        }),
+                );
+
+                // When the report mention whisper is dismissed by the given user
+                Report.resolveActionableReportMentionWhisper(report, actionableWhisper, CONST.REPORT.ACTIONABLE_REPORT_MENTION_WHISPER_RESOLUTION.NOTHING, false, currentUserAccountID);
+                await waitForBatchedUpdates();
+
+                return {lastVisibleActionCreated: (await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}` as const))?.lastVisibleActionCreated, olderComment, otherWhisper};
+            };
+
+            // Given a report whose newest action after the report mention whisper is another whisper aimed at one account
+            const targeted = await resolveAs(WHISPER_TARGET_ACCOUNT_ID, 99100);
+
+            // Then that account sees the other whisper as the report's last action
+            expect(targeted.lastVisibleActionCreated).toBe(targeted.otherWhisper.created);
+
+            // Given the same setup resolved by an account the other whisper does not target
+            const other = await resolveAs(WHISPER_TARGET_ACCOUNT_ID + 1, 99200);
+
+            // Then the other whisper is invisible to them and the older comment is the report's last action
+            expect(other.lastVisibleActionCreated).toBe(other.olderComment.created);
+        });
+    });
+
     describe('resolveActionableMentionWhisper', () => {
         it('should optimistically add invited users to report.participants when resolution is INVITE', async () => {
             global.fetch = TestHelper.createGlobalFetchMock();
@@ -12385,7 +12789,7 @@ describe('actions/Report', () => {
             await waitForBatchedUpdates();
 
             // Call resolveActionableMentionWhisper with INVITE resolution
-            Report.resolveActionableMentionWhisper(report, whisperAction, CONST.REPORT.ACTIONABLE_MENTION_WHISPER_RESOLUTION.INVITE, false);
+            Report.resolveActionableMentionWhisper(report, whisperAction, CONST.REPORT.ACTIONABLE_MENTION_WHISPER_RESOLUTION.INVITE, false, 1);
             await waitForBatchedUpdates();
 
             // Verify optimistic participant update
@@ -12452,7 +12856,7 @@ describe('actions/Report', () => {
             await waitForBatchedUpdates();
 
             // Call with NOTHING resolution
-            Report.resolveActionableMentionWhisper(report, whisperAction, CONST.REPORT.ACTIONABLE_MENTION_WHISPER_RESOLUTION.NOTHING, false);
+            Report.resolveActionableMentionWhisper(report, whisperAction, CONST.REPORT.ACTIONABLE_MENTION_WHISPER_RESOLUTION.NOTHING, false, 1);
             await waitForBatchedUpdates();
 
             const updatedReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}` as const);
@@ -12513,7 +12917,7 @@ describe('actions/Report', () => {
             });
             await waitForBatchedUpdates();
 
-            Report.resolveActionableMentionWhisper(report, whisperAction, CONST.REPORT.ACTIONABLE_MENTION_WHISPER_RESOLUTION.INVITE, false);
+            Report.resolveActionableMentionWhisper(report, whisperAction, CONST.REPORT.ACTIONABLE_MENTION_WHISPER_RESOLUTION.INVITE, false, 1);
             await waitForBatchedUpdates();
 
             const updatedReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}` as const);
@@ -12591,7 +12995,7 @@ describe('actions/Report', () => {
             await waitForBatchedUpdates();
 
             // Call with parentReport to simulate oneTransactionThread context
-            Report.resolveActionableMentionWhisper(transactionThreadReport, whisperAction, CONST.REPORT.ACTIONABLE_MENTION_WHISPER_RESOLUTION.INVITE, false, parentReport);
+            Report.resolveActionableMentionWhisper(transactionThreadReport, whisperAction, CONST.REPORT.ACTIONABLE_MENTION_WHISPER_RESOLUTION.INVITE, false, 1, parentReport);
             await waitForBatchedUpdates();
 
             // Verify the invitee was added to the transaction thread participants
@@ -12670,7 +13074,7 @@ describe('actions/Report', () => {
             await waitForBatchedUpdates();
 
             // Pass parentReport as the same report (simulating viewing transaction thread directly)
-            Report.resolveActionableMentionWhisper(transactionThreadReport, whisperAction, CONST.REPORT.ACTIONABLE_MENTION_WHISPER_RESOLUTION.INVITE, false, transactionThreadReport);
+            Report.resolveActionableMentionWhisper(transactionThreadReport, whisperAction, CONST.REPORT.ACTIONABLE_MENTION_WHISPER_RESOLUTION.INVITE, false, 1, transactionThreadReport);
             await waitForBatchedUpdates();
 
             // Verify the invitee was added to the transaction thread participants
@@ -12734,7 +13138,7 @@ describe('actions/Report', () => {
 
             // Pause fetch so we can verify optimistic state, then trigger failure
             mockFetch.pause();
-            Report.resolveActionableMentionWhisper(report, whisperAction, CONST.REPORT.ACTIONABLE_MENTION_WHISPER_RESOLUTION.INVITE, false);
+            Report.resolveActionableMentionWhisper(report, whisperAction, CONST.REPORT.ACTIONABLE_MENTION_WHISPER_RESOLUTION.INVITE, false, 1);
             await waitForBatchedUpdates();
 
             // Verify the invitee was optimistically added
@@ -12781,7 +13185,7 @@ describe('actions/Report', () => {
                 },
             });
 
-            Report.resolveActionableMentionWhisper(report, whisperAction, CONST.REPORT.ACTIONABLE_MENTION_WHISPER_RESOLUTION.INVITE, false);
+            Report.resolveActionableMentionWhisper(report, whisperAction, CONST.REPORT.ACTIONABLE_MENTION_WHISPER_RESOLUTION.INVITE, false, 1);
             await waitForBatchedUpdates();
 
             // The resolve request must carry the same (reportID, inviteeEmails) pair InviteToRoom sends, so the backend can email the new logins
@@ -12795,6 +13199,45 @@ describe('actions/Report', () => {
                 }),
                 expect.anything(),
             );
+        });
+
+        it("resolves the report's restored last action from the resolving user's own whisper visibility", async () => {
+            global.fetch = TestHelper.createGlobalFetchMock();
+            const WHISPER_TARGET_ACCOUNT_ID = 989;
+
+            const resolveAs = async (currentUserAccountID: number, idBase: number) => {
+                const {report, olderComment, otherWhisper, actionableWhisper} = await seedReportWithWhisperBeforeActionableWhisper(
+                    idBase,
+                    WHISPER_TARGET_ACCOUNT_ID,
+                    (reportActionID, reportID) =>
+                        createMock<OnyxTypes.ReportAction>({
+                            reportActionID,
+                            reportID,
+                            actionName: CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_MENTION_WHISPER,
+                            created: '2026-10-01 13:00:00.000',
+                            message: [{html: 'Mentioned @user1', text: 'Mentioned @user1', type: 'COMMENT'}],
+                            originalMessage: {inviteeAccountIDs: [200], inviteeEmails: ['user1@example.com'], whisperedTo: [currentUserAccountID]},
+                        }),
+                );
+
+                // When the mention whisper is dismissed by the given user
+                Report.resolveActionableMentionWhisper(report, actionableWhisper, CONST.REPORT.ACTIONABLE_MENTION_WHISPER_RESOLUTION.NOTHING, false, currentUserAccountID);
+                await waitForBatchedUpdates();
+
+                return {lastVisibleActionCreated: (await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}` as const))?.lastVisibleActionCreated, olderComment, otherWhisper};
+            };
+
+            // Given a report whose newest action after the mention whisper is another whisper aimed at one account
+            const targeted = await resolveAs(WHISPER_TARGET_ACCOUNT_ID, 98100);
+
+            // Then that account sees the other whisper as the report's last action
+            expect(targeted.lastVisibleActionCreated).toBe(targeted.otherWhisper.created);
+
+            // Given the same setup resolved by an account the other whisper does not target
+            const other = await resolveAs(WHISPER_TARGET_ACCOUNT_ID + 1, 98200);
+
+            // Then the other whisper is invisible to them and the older comment is the report's last action
+            expect(other.lastVisibleActionCreated).toBe(other.olderComment.created);
         });
 
         it('should NOT forward reportID and inviteeEmails when resolution is NOTHING', async () => {
@@ -12819,7 +13262,7 @@ describe('actions/Report', () => {
                 },
             });
 
-            Report.resolveActionableMentionWhisper(report, whisperAction, CONST.REPORT.ACTIONABLE_MENTION_WHISPER_RESOLUTION.NOTHING, false);
+            Report.resolveActionableMentionWhisper(report, whisperAction, CONST.REPORT.ACTIONABLE_MENTION_WHISPER_RESOLUTION.NOTHING, false, 1);
             await waitForBatchedUpdates();
 
             const resolveCall = apiWriteSpy.mock.calls.find((call) => call.at(0) === WRITE_COMMANDS.RESOLVE_ACTIONABLE_MENTION_WHISPER);
@@ -12851,7 +13294,7 @@ describe('actions/Report', () => {
                 },
             });
 
-            Report.resolveActionableMentionWhisper(report, whisperAction, CONST.REPORT.ACTIONABLE_MENTION_WHISPER_RESOLUTION.INVITE, false);
+            Report.resolveActionableMentionWhisper(report, whisperAction, CONST.REPORT.ACTIONABLE_MENTION_WHISPER_RESOLUTION.INVITE, false, 1);
             await waitForBatchedUpdates();
 
             const resolveCall = apiWriteSpy.mock.calls.find((call) => call.at(0) === WRITE_COMMANDS.RESOLVE_ACTIONABLE_MENTION_WHISPER);
@@ -12891,7 +13334,7 @@ describe('actions/Report', () => {
                 },
             });
 
-            Report.resolveActionableMentionWhisper(report, whisperAction, CONST.REPORT.ACTIONABLE_MENTION_WHISPER_RESOLUTION.INVITE, false);
+            Report.resolveActionableMentionWhisper(report, whisperAction, CONST.REPORT.ACTIONABLE_MENTION_WHISPER_RESOLUTION.INVITE, false, 1);
             await waitForBatchedUpdates();
 
             // The already-member's email must be dropped so they don't receive a duplicate room invitation
@@ -12936,7 +13379,7 @@ describe('actions/Report', () => {
                 },
             });
 
-            Report.resolveActionableMentionWhisper(report, whisperAction, CONST.REPORT.ACTIONABLE_MENTION_WHISPER_RESOLUTION.INVITE, false);
+            Report.resolveActionableMentionWhisper(report, whisperAction, CONST.REPORT.ACTIONABLE_MENTION_WHISPER_RESOLUTION.INVITE, false, 1);
             await waitForBatchedUpdates();
 
             // already@example.com (index 0, accountID 200) is an existing member and is dropped; new@example.com
@@ -12991,7 +13434,7 @@ describe('actions/Report', () => {
             await waitForBatchedUpdates();
 
             // Let API.write run against the mock fetch so the optimistic Onyx update is actually applied.
-            Report.resolveActionableMentionWhisper(report, whisperAction, CONST.REPORT.ACTIONABLE_MENTION_WHISPER_RESOLUTION.INVITE, false);
+            Report.resolveActionableMentionWhisper(report, whisperAction, CONST.REPORT.ACTIONABLE_MENTION_WHISPER_RESOLUTION.INVITE, false, 1);
             await waitForBatchedUpdates();
 
             const updatedReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}` as const);
@@ -13399,6 +13842,7 @@ describe('actions/Report', () => {
             mockFetch.pause();
 
             Report.mergeReports({
+                isChatReportArchived: false,
                 isVendorMatchingBetaEnabled: false,
                 rules: undefined,
                 cardList: undefined,
@@ -13471,6 +13915,7 @@ describe('actions/Report', () => {
             mockFetch.pause();
 
             Report.mergeReports({
+                isChatReportArchived: false,
                 isVendorMatchingBetaEnabled: false,
                 rules: undefined,
                 cardList: undefined,
@@ -13541,6 +13986,7 @@ describe('actions/Report', () => {
             await waitForBatchedUpdates();
 
             Report.mergeReports({
+                isChatReportArchived: false,
                 isVendorMatchingBetaEnabled: false,
                 rules: undefined,
                 cardList: undefined,
@@ -13638,6 +14084,7 @@ describe('actions/Report', () => {
                 delegateAccountID: undefined,
                 getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal,
                 getCurrencySymbol: TestHelper.getCurrencySymbolLocal,
+                isChatReportArchived: false,
                 personalDetailsByLogins: personalDetailsByLoginsWithApprover,
             });
             await waitForBatchedUpdates();
@@ -13793,16 +14240,15 @@ describe('actions/Report', () => {
             await waitForBatchedUpdates();
         });
 
-        // `lastMessageText` is resolved by a separate helper that still reads the signed-in account, so only the
-        // action-derived fields are asserted here.
         it('should point the last visible action at the whisper when the user is the one it targets', () => {
             // Given a report whose newest action is a whisper aimed at the user
             // When the optimistic last-report data is built for that user
             const result = Report.optimisticReportLastData(REPORT_ID, WHISPER_TARGET_ACCOUNT_ID, {}, true, false);
 
-            // Then the action fields describe the whisper
+            // Then the action fields and the message text describe the whisper
             expect(result.lastVisibleActionCreated).toBe(whisper.created);
             expect(result.lastActorAccountID).toBe(WHISPER_TARGET_ACCOUNT_ID);
+            expect(result.lastMessageText).not.toBe('Older comment');
         });
 
         it('should skip the whisper and point at the older comment when it targets somebody else', () => {
@@ -13810,9 +14256,10 @@ describe('actions/Report', () => {
             // When the optimistic last-report data is built for that account
             const result = Report.optimisticReportLastData(REPORT_ID, WHISPER_TARGET_ACCOUNT_ID + 1, {}, true, false);
 
-            // Then the whisper is invisible and the action fields describe the older comment
+            // Then the whisper is invisible and the action fields and the message text describe the older comment
             expect(result.lastVisibleActionCreated).toBe(comment.created);
             expect(result.lastActorAccountID).toBe(COMMENT_ACTOR_ACCOUNT_ID);
+            expect(result.lastMessageText).toBe('Older comment');
         });
     });
 
