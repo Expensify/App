@@ -1722,6 +1722,10 @@ const translations: TranslationDeepObject<typeof en> = {
             other: 'Weet u zeker dat u deze rapporten wilt verwijderen?',
         }),
         deleteExpenseReportConfirmation: 'Weet u zeker dat u dit rapport wilt verwijderen? Alle uitgaven in dit rapport krijgen de status Niet gerapporteerd.',
+        deleteAllSelectedExpensesConfirmation: 'Weet je zeker dat je alle geselecteerde uitgaven wilt verwijderen, inclusief de uitgaven die nog niet zijn geladen?',
+        deleteAllSelectedExpensesSomePendingConfirmation:
+            'Weet je zeker dat je alle geselecteerde uitgaven wilt verwijderen, inclusief de uitgaven die nog niet zijn geladen? Sommige zijn in behandeling en we kunnen ze opnieuw importeren als ze worden geboekt.',
+        deleteAllSelectedReportsConfirmation: 'Weet je zeker dat je alle geselecteerde rapporten wilt verwijderen, inclusief de rapporten die nog niet zijn geladen?',
         settledExpensify: 'Betaald',
         paidStatusMarkedAsPaid: 'Gemarkeerd als betaald',
         paidStatusWithdrawing: 'Opnemen',
@@ -13507,6 +13511,7 @@ Hier is een *proefbon* om je te laten zien hoe het werkt:`,
         noReportsTitle: 'Geen overeenkomende rapporten',
         noReportsBody: 'Geen van de rapporten die je hebt geselecteerd had deze actie nodig.',
         viewFailedReports: 'Rapporten bekijken',
+        viewUnreportedExpenses: 'Niet-gerapporteerde uitgaven bekijken',
         failedTitle: 'Er is iets misgegaan',
         failedBody: 'Deze actie kon niet worden gestart. Probeer het later opnieuw.',
         notApprovedBody: ({count}: {count: number}) => ({

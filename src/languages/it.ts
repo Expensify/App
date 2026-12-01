@@ -1724,6 +1724,10 @@ const translations: TranslationDeepObject<typeof en> = {
             other: 'Sei sicuro di voler eliminare questi report?',
         }),
         deleteExpenseReportConfirmation: 'Sei sicuro di voler eliminare questo report? Tutte le spese in questo report risulteranno non rendicontate.',
+        deleteAllSelectedExpensesConfirmation: 'Sei sicuro di voler eliminare tutte le spese selezionate, incluse quelle non ancora caricate?',
+        deleteAllSelectedExpensesSomePendingConfirmation:
+            'Sei sicuro di voler eliminare tutte le spese selezionate, incluse quelle non ancora caricate? Alcune sono in sospeso e potremmo importarle di nuovo se vengono contabilizzate.',
+        deleteAllSelectedReportsConfirmation: 'Sei sicuro di voler eliminare tutti i report selezionati, inclusi quelli non ancora caricati?',
         settledExpensify: 'Pagato',
         paidStatusMarkedAsPaid: 'Segnato come pagato',
         paidStatusWithdrawing: 'Prelievo',
@@ -13544,6 +13548,7 @@ Ecco una *ricevuta di prova* per mostrarti come funziona:`,
         noReportsTitle: 'Nessun report corrispondente',
         noReportsBody: 'Nessuno dei report che hai selezionato richiedeva questa azione.',
         viewFailedReports: 'Visualizza report',
+        viewUnreportedExpenses: 'Visualizza spese non rendicontate',
         failedTitle: 'Qualcosa è andato storto',
         failedBody: 'Questa azione non può essere avviata. Riprova più tardi.',
         notApprovedBody: ({count}: {count: number}) => ({

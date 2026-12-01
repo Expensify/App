@@ -1725,6 +1725,10 @@ const translations: TranslationDeepObject<typeof en> = {
             other: 'Möchten Sie diese Berichte wirklich löschen?',
         }),
         deleteExpenseReportConfirmation: 'Möchten Sie diesen Bericht wirklich löschen? Alle Ausgaben in diesem Bericht werden als nicht gemeldet markiert.',
+        deleteAllSelectedExpensesConfirmation: 'Möchten Sie wirklich alle ausgewählten Ausgaben löschen, einschließlich der noch nicht geladenen?',
+        deleteAllSelectedExpensesSomePendingConfirmation:
+            'Möchten Sie wirklich alle ausgewählten Ausgaben löschen, einschließlich der noch nicht geladenen? Einige davon sind ausstehend und wir importieren sie möglicherweise erneut, sobald sie verbucht werden.',
+        deleteAllSelectedReportsConfirmation: 'Möchten Sie wirklich alle ausgewählten Berichte löschen, einschließlich der noch nicht geladenen?',
         settledExpensify: 'Bezahlt',
         paidStatusMarkedAsPaid: 'Als bezahlt markiert',
         paidStatusWithdrawing: 'Abhebung läuft',
@@ -13598,6 +13602,7 @@ Hier ist ein *Testbeleg*, um dir zu zeigen, wie es funktioniert:`,
         noReportsTitle: 'Keine übereinstimmenden Berichte',
         noReportsBody: 'Keiner der von Ihnen ausgewählten Berichte benötigte diese Aktion.',
         viewFailedReports: 'Berichte anzeigen',
+        viewUnreportedExpenses: 'Nicht gemeldete Ausgaben anzeigen',
         failedTitle: 'Es ist ein Fehler aufgetreten',
         failedBody: 'Diese Aktion konnte nicht gestartet werden. Bitte versuchen Sie es später noch einmal.',
         notApprovedBody: ({count}: {count: number}) => ({
