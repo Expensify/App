@@ -62,9 +62,10 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
     const {filters} = useInsightsFilters(dashboardID ?? CONST.INSIGHTS.DASHBOARD.SPEND);
     const {login} = useCurrentUserPersonalDetails();
     // Search also returns members' own expenses, so it needs the workspaces the chart counts listed
-    const [compliancePolicyIDs] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {
-        selector: (policies) => (dashboardID && isCompliance && policies ? getEligiblePolicyIDs(dashboardID, getPoliciesInScope(policies, filters.policyIDs), login) : undefined),
+    const [compliancePolicyIDsKey] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {
+        selector: (policies) => (dashboardID && isCompliance && policies ? getEligiblePolicyIDs(dashboardID, getPoliciesInScope(policies, filters.policyIDs), login).join(',') : undefined),
     });
+    const compliancePolicyIDs = compliancePolicyIDsKey === undefined ? undefined : compliancePolicyIDsKey.split(',').filter(Boolean);
 
     const pickedViolationStage = Object.values(CONST.INSIGHTS.VIOLATION_STAGE).find((value) => value === stage);
     const chartSpec = dashboardID ? getChartSpec(dashboardID, graphKey, pickedViolationStage) : undefined;
