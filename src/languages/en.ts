@@ -10293,6 +10293,7 @@ const translations = {
                 cardClearsAmountTitle: 'Remove amount condition?',
                 cardClearsAmountPrompt: 'Card expenses already have an amount. Choosing a card will remove the amount condition from this rule.',
                 removeAmount: 'Remove amount',
+                savingClearsAmountPrompt: 'Card expenses already have an amount. Saving this rule will remove the amount default from it.',
                 amountClearsCardTitle: 'Remove card condition?',
                 amountClearsCardPrompt: 'Card expenses already have an amount. Setting an amount will remove the card condition from this rule.',
                 removeCard: 'Remove card',

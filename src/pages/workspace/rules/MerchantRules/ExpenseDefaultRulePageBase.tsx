@@ -426,12 +426,8 @@ function ExpenseDefaultRulePageBase({
     /**
      * Saves the rule to the backend and navigates back.
      */
-    const saveRule = () => {
-        if (!form) {
-            return;
-        }
-
-        setRule(policyID, buildExpenseDefaultRule(form, policy, existingRule?.triggers), CONST.RULES.EXPENSE_DEFAULT.PRIORITY, ruleID, existingRule, shouldUpdateMatchingTransactions);
+    const saveRule = (formValues: Partial<ExpenseDefaultFormValues>) => {
+        setRule(policyID, buildExpenseDefaultRule(formValues, policy, existingRule?.triggers), CONST.RULES.EXPENSE_DEFAULT.PRIORITY, ruleID, existingRule, shouldUpdateMatchingTransactions);
         completeReviewWorkspaceSettingsTask(reviewWorkspaceSettingsTaskInformation, accountID);
         if (categorySettingsBackPath) {
             // Category settings enters through its own dynamic route, so the way back is the category the rule was
@@ -448,6 +444,46 @@ function ExpenseDefaultRulePageBase({
         }
     };
 
+    const submitRule = (formValues: Partial<ExpenseDefaultFormValues>) => {
+        // Check for duplicate rules
+        const hasDuplicate = checkForDuplicateRule(formValues);
+        if (hasDuplicate) {
+            // A duplicate does not have to match on a merchant, so the prompt names the first condition the two share.
+            // Every condition is listed, or two rules sharing only one the list skips would name nothing at all.
+            // The booleans are named by their field, since "Yes" on its own says nothing about what was matched.
+            const duplicateCondition =
+                [
+                    formValues.merchantToMatch,
+                    categoriesToMatchDisplayName,
+                    tagsToMatchDisplayName,
+                    currenciesToMatchDisplayName,
+                    taxRatesToMatchDisplayName,
+                    getDateToMatchDisplayName(),
+                    getAmountToMatchDisplayName(),
+                    hasToMatch.length > 0 ? getHasConditionValueText(hasToMatch, translate) : undefined,
+                    cardsToMatchDisplayName,
+                    submittersToMatchDisplayName,
+                    merchantTypesToMatchDisplayName,
+                    formValues.reimbursableToMatch === undefined ? undefined : translate('common.reimbursable'),
+                    formValues.billableToMatch === undefined ? undefined : translate('common.billable'),
+                ].find(Boolean) ?? '';
+            showConfirmModal({
+                title: translate('workspace.rules.merchantRules.duplicateRuleTitle'),
+                prompt: translate('workspace.rules.merchantRules.duplicateRulePrompt', duplicateCondition),
+                confirmText: translate('workspace.rules.merchantRules.saveAnyway'),
+                cancelText: translate('common.cancel'),
+            }).then((result) => {
+                if (result.action !== ModalActions.CONFIRM) {
+                    return;
+                }
+                saveRule(formValues);
+            });
+            return;
+        }
+
+        startWithLoading(() => saveRule(formValues));
+    };
+
     const handleSubmit = () => {
         if (!canWriteRules) {
             return;
@@ -460,43 +496,25 @@ function ExpenseDefaultRulePageBase({
             return;
         }
 
-        // Check for duplicate rules
-        const hasDuplicate = checkForDuplicateRule(form);
-        if (hasDuplicate) {
-            // A duplicate does not have to match on a merchant, so the prompt names the first condition the two share.
-            // Every condition is listed, or two rules sharing only one the list skips would name nothing at all.
-            // The booleans are named by their field, since "Yes" on its own says nothing about what was matched.
-            const duplicateCondition =
-                [
-                    form.merchantToMatch,
-                    categoriesToMatchDisplayName,
-                    tagsToMatchDisplayName,
-                    currenciesToMatchDisplayName,
-                    taxRatesToMatchDisplayName,
-                    getDateToMatchDisplayName(),
-                    getAmountToMatchDisplayName(),
-                    hasToMatch.length > 0 ? getHasConditionValueText(hasToMatch, translate) : undefined,
-                    cardsToMatchDisplayName,
-                    submittersToMatchDisplayName,
-                    merchantTypesToMatchDisplayName,
-                    form.reimbursableToMatch === undefined ? undefined : translate('common.reimbursable'),
-                    form.billableToMatch === undefined ? undefined : translate('common.billable'),
-                ].find(Boolean) ?? '';
-            showConfirmModal({
-                title: translate('workspace.rules.merchantRules.duplicateRuleTitle'),
-                prompt: translate('workspace.rules.merchantRules.duplicateRulePrompt', duplicateCondition),
-                confirmText: translate('workspace.rules.merchantRules.saveAnyway'),
-                cancelText: translate('common.cancel'),
-            }).then((result) => {
-                if (result.action !== ModalActions.CONFIRM) {
-                    return;
-                }
-                saveRule();
-            });
+        // A rule saved before both rows were shown can hold a card and an amount at once, which a card expense can
+        // never use, so saving it keeps the card.
+        if (!form.cardsToMatch?.length || !form.amount) {
+            submitRule(form);
             return;
         }
 
-        startWithLoading(() => saveRule());
+        // The press handler stays synchronous, because the Save button spins for as long as it is given a promise.
+        showConfirmModal({
+            title: translate('workspace.rules.merchantRules.cardClearsAmountTitle'),
+            prompt: translate('workspace.rules.merchantRules.savingClearsAmountPrompt'),
+            confirmText: translate('workspace.rules.merchantRules.removeAmount'),
+            cancelText: translate('common.cancel'),
+        }).then((result) => {
+            if (result.action !== ModalActions.CONFIRM) {
+                return;
+            }
+            submitRule({...form, amount: ''});
+        });
     };
 
     const handleDeleteRule = () => {
