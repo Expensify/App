@@ -73,8 +73,6 @@ jest.mock('@components/ScreenWrapper', () => {
     return ({children}: {children: React.ReactNode}) => ReactMock.createElement(ReactMock.Fragment, null, children);
 });
 
-jest.mock('@components/HeaderWithBackButton', () => () => null);
-
 const personalPolicy: Policy = {
     ...createRandomPolicy(1, CONST.POLICY.TYPE.PERSONAL),
     id: PERSONAL_POLICY_ID,

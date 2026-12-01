@@ -307,7 +307,7 @@ function DynamicReviewPage() {
     if (!shouldShowNotFound && isLoadingDuplicates) {
         return (
             <ScreenWrapper testID="DynamicReviewPage">
-                <HeaderWithBackButton
+                <HeaderWithBackButtonAndTitle
                     title={translate('iou.reviewDuplicates')}
                     onBackButtonPress={() => Navigation.goBack(backPath, {compareParams: false})}
                 />
