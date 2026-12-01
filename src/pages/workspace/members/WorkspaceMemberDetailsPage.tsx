@@ -14,6 +14,7 @@ import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import {PromotedActions} from '@components/PromotedActionsBar';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
+import LeaveWorkspaceFlow from '@components/Tables/WorkspaceListTable/LeaveWorkspaceFlow';
 import Text from '@components/Text';
 import UserPill from '@components/UserPill';
 
@@ -34,6 +35,7 @@ import usePermissions from '@hooks/usePermissions';
 import usePersonalDetailByLogin, {usePersonalDetailsByLogins} from '@hooks/usePersonalDetailByLogin';
 import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
 import usePolicyFeatureWriteAccess from '@hooks/usePolicyFeatureWriteAccess';
+import usePreferredPolicy from '@hooks/usePreferredPolicy';
 import usePrevious from '@hooks/usePrevious';
 import usePrivateIsArchivedMap from '@hooks/usePrivateIsArchivedMap';
 import useRuleBotGuardModal from '@hooks/useRuleBotGuardModal';
@@ -58,10 +60,13 @@ import {
     canMemberAssignRole,
     canMemberManageMemberWithRole,
     canMemberWrite,
+    canLeaveWorkspace,
+    goBackFromInvalidPolicy,
     hasActiveExpensifyCard,
     isControlPolicy,
     isPolicyAdmin,
     isPolicyApprover,
+    isPolicyOwner,
     PAYER_ROLES,
     shouldHideDynamicExternalWorkflowPeople,
     tryNavigateToSubmitWorkspaceUpgrade,
@@ -71,7 +76,7 @@ import {getChatByParticipants, isApproverOfOutstandingPolicyReports} from '@libs
 import shouldRenderTransferOwnerButton from '@libs/shouldRenderTransferOwnerButton';
 import {startSpan} from '@libs/telemetry/activeSpans';
 import {getDefaultAvatarURL} from '@libs/UserAvatarUtils';
-import {getEffectiveWorkArrangement, getMemberLoginByAccountID, getWorkArrangementLabel} from '@libs/WorkArrangementUtils';
+import {getEffectiveWorkArrangement, getMemberLoginByAccountID, getWorkArrangementLabel, isAccountIDGeneratedFromLogin} from '@libs/WorkArrangementUtils';
 import {getFirstApproverLabel, INITIAL_APPROVAL_WORKFLOW, isApprovalWorkflowLockedByIntegration, updateWorkflowDataOnApproverRemoval} from '@libs/WorkflowUtils';
 
 import Navigation from '@navigation/Navigation';
@@ -103,7 +108,7 @@ import {guidedSetupAndTourStatusSelector} from '@selectors/Onboarding';
 import policyCategoriesVisibilitySelector from '@selectors/PolicyCategories';
 import {createOutstandingReportsForPolicySelector} from '@selectors/Report';
 import {Str} from 'expensify-common';
-import React, {useEffect} from 'react';
+import React, {useEffect, useState} from 'react';
 import {View} from 'react-native';
 
 type WorkspaceMemberDetailsPageProps = Omit<WithPolicyAndFullscreenLoadingProps, 'route'> & PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.MEMBER_DETAILS>;
@@ -121,7 +126,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
     const workspaceAccountID = policy?.policyAccountID ?? CONST.DEFAULT_NUMBER_ID;
 
     const {convertToDisplayString} = useCurrencyListActions();
-    const icons = useMemoizedLazyExpensifyIcons(['CommentBubbles', 'History', 'RemoveMembers', 'Transfer']);
+    const icons = useMemoizedLazyExpensifyIcons(['CommentBubbles', 'Exit', 'History', 'RemoveMembers', 'Transfer']);
     const styles = useThemeStyles();
     const {isBetaEnabled} = usePermissions();
     const isWorkArrangementBetaEnabled = isBetaEnabled(CONST.BETAS.COMMUTER_EXCLUSIONS_ARRANGEMENTS);
@@ -145,6 +150,8 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const [conciergeChat] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
     const isSupportalSession = useIsSupportalSession();
+    const preferredPolicy = usePreferredPolicy();
+    const [isLeaveFlowActive, setIsLeaveFlowActive] = useState(false);
     const isAnonymousUser = useIsAnonymousUser();
 
     const routeAccountID = Number(route.params.accountID);
@@ -175,6 +182,8 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
     const canChangeOfficeLocation = shouldShowOfficeLocation && canWriteMembers;
     const canManageSelectedMemberRole = canMemberAssignRole(policy, currentUserLogin, member?.role);
     const canRemoveSelectedMember = canWriteMembers && !isSelectedMemberOwner && !isSelectedMemberCurrentUser && canMemberManageMemberWithRole(policy, currentUserLogin, member?.role);
+    const shouldShowLeave = isSelectedMemberCurrentUser && !isPolicyOwner(policy, currentUserAccountID);
+    const canLeave = canLeaveWorkspace(policy, currentUserAccountID, preferredPolicy);
     const ownerDetails = personalDetails?.[policy?.ownerAccountID ?? CONST.DEFAULT_NUMBER_ID];
     const policyOwnerDisplayName = temporaryGetDisplayNameOrDefault({passedPersonalDetails: ownerDetails, translate, formatPhoneNumber}) ?? policy?.owner ?? '';
     const {cardList: assignableCards, ...workspaceCards} = getAllCardsForWorkspace(workspaceAccountID, cardList, cardFeeds, expensifyCardSettings);
@@ -277,14 +286,30 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
         Navigation.navigate(backTo);
     };
 
+    // The server doesn't know an accountID the app generated from the member's login, so both profile requests below
+    // wait until the real accountID arrives, which runs them again. That ID is in use while an invite is in flight,
+    // while the cached personal details are a placeholder under it (not every flow flags those as optimistic), or when
+    // the route holds it and no personal details are cached, which also covers one generated from a secondary login.
+    // A route accountID that matches no member's email may be a real one whose personal details aren't cached yet, so
+    // it's still requested, and the public profile loads them.
+    const isGeneratedAccountID =
+        member?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD ||
+        (!!memberLogin && isAccountIDGeneratedFromLogin(accountID, memberLogin)) ||
+        (!memberPersonalDetails && !!memberLogin);
     useEffect(() => {
+        if (isGeneratedAccountID) {
+            return;
+        }
         openPolicyMemberProfilePage(policyID, accountID);
-    }, [policyID, accountID]);
+    }, [policyID, accountID, isGeneratedAccountID]);
 
     // OpenPolicyMemberProfilePage doesn't return the member's timezone or validated status, which Local time needs
     useEffect(() => {
+        if (isGeneratedAccountID) {
+            return;
+        }
         openPublicProfilePage(accountID);
-    }, [accountID]);
+    }, [accountID, isGeneratedAccountID]);
 
     // Filter out travel cards — they should not appear on the member profile page
     // as they expose card-level controls and data not intended for workspace admin view.
@@ -419,6 +444,18 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
         showRemoveMemberModal();
     };
 
+    const leaveOrRemoveMember = () => {
+        if (isAccountLocked) {
+            showLockedAccountModal();
+            return;
+        }
+        if (shouldShowLeave) {
+            setIsLeaveFlowActive(true);
+            return;
+        }
+        askForConfirmationToRemove();
+    };
+
     const navigateToCategoryVisibility = () => {
         startSpan(CONST.TELEMETRY.SPAN_OPEN_MEMBER_CATEGORY_VISIBILITY, {
             name: CONST.TELEMETRY.SPAN_OPEN_MEMBER_CATEGORY_VISIBILITY,
@@ -458,12 +495,19 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
         <AccessOrNotFoundWrapper
             policyID={policyID}
             policyFeature={CONST.POLICY.POLICY_FEATURE.MEMBERS}
-            policyFeatureAccess={CONST.POLICY.POLICY_FEATURE_ACCESS.WRITE}
+            policyFeatureAccess={shouldShowLeave ? CONST.POLICY.POLICY_FEATURE_ACCESS.READ : CONST.POLICY.POLICY_FEATURE_ACCESS.WRITE}
         >
             <ScreenWrapper
                 enableEdgeToEdgeBottomSafeAreaPadding
                 testID="WorkspaceMemberDetailsPage"
             >
+                {isLeaveFlowActive && (
+                    <LeaveWorkspaceFlow
+                        policyID={policyID}
+                        onDismiss={() => setIsLeaveFlowActive(false)}
+                        onLeave={goBackFromInvalidPolicy}
+                    />
+                )}
                 <HeaderWithBackButton
                     title={displayName}
                     subtitle={policy?.name}
@@ -501,12 +545,12 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
                                     )
                                 ) : (
                                     <Button
-                                        sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.DETAILS_REMOVE}
-                                        onPress={isAccountLocked ? showLockedAccountModal : askForConfirmationToRemove}
-                                        isDisabled={!canRemoveSelectedMember}
+                                        onPress={leaveOrRemoveMember}
+                                        isDisabled={shouldShowLeave ? !canLeave : !canRemoveSelectedMember}
+                                        sentryLabel={shouldShowLeave ? CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.DETAILS_LEAVE_WORKSPACE : CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.DETAILS_REMOVE}
                                     >
-                                        <Button.Icon src={icons.RemoveMembers} />
-                                        <Button.Text>{translate('workspace.people.removeWorkspaceMemberButtonTitle')}</Button.Text>
+                                        <Button.Icon src={shouldShowLeave ? icons.Exit : icons.RemoveMembers} />
+                                        <Button.Text>{translate(shouldShowLeave ? 'common.leaveWorkspace' : 'workspace.people.removeWorkspaceMemberButtonTitle')}</Button.Text>
                                     </Button>
                                 )}
                                 {shouldShowMessageButton && (
