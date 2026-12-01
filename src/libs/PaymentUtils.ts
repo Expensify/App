@@ -338,7 +338,7 @@ const isSecondaryActionAWorkspacePolicyOption = (item: PopoverMenuItem): item is
  */
 function getActivePaymentType(
     paymentMethod: string | undefined,
-    activeAdminPolicies: Policy[],
+    activeAdminPolicies: readonly Policy[],
     businessBankAccountOptions: BankAccountMenuItem[] | undefined,
     policyID?: string | undefined,
 ) {
