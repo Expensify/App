@@ -22,6 +22,9 @@ import React from 'react';
 import Onyx from 'react-native-onyx';
 
 import * as TestHelper from '../utils/TestHelper';
+import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
+
+TestHelper.setupGlobalFetchMock();
 
 const Stack = createPlatformStackNavigator<DomainSplitNavigatorParamList>();
 const domainAccountID = 424242;
@@ -34,10 +37,10 @@ describe('DomainGroupsPage', () => {
     });
 
     afterEach(async () => {
-        jest.restoreAllMocks();
         await act(async () => {
             await Onyx.clear();
         });
+        jest.restoreAllMocks();
     });
 
     it.each([
@@ -50,7 +53,8 @@ describe('DomainGroupsPage', () => {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`, {email: '+@example.com', validated, [adminAccessKey]: adminAccountID});
         });
         const navigate = jest.spyOn(Navigation, 'navigate').mockImplementation(() => {});
-        render(
+        jest.spyOn(Navigation, 'dismissModal').mockImplementation(() => {});
+        const {unmount} = render(
             <ComposeProviders components={[OnyxListItemProvider, CurrentUserPersonalDetailsProvider, LocaleContextProvider]}>
                 <PortalProvider>
                     <NavigationContainer ref={navigationRef}>
@@ -65,11 +69,15 @@ describe('DomainGroupsPage', () => {
                 </PortalProvider>
             </ComposeProviders>,
         );
+        await waitForBatchedUpdatesWithAct();
 
         // When the admin selects the action shown for their domain
         fireEvent.press(await screen.findByRole(CONST.ROLE.BUTTON, {name: TestHelper.translateLocal(buttonText)}));
 
         // Then only an admin of a verified domain reaches the group form
         expect(navigate).toHaveBeenCalledWith(expectedRoute);
+
+        unmount();
+        await waitForBatchedUpdatesWithAct();
     });
 });
