@@ -15,7 +15,7 @@ import type ReactNative from 'react-native';
 import type {MeasureOnSuccessCallback} from 'react-native';
 
 import React from 'react';
-import {Platform, View} from 'react-native';
+import {Platform, StyleSheet, View} from 'react-native';
 
 const mockMeasureContent = jest.mocked(measureAutoGrowContent);
 const mockUseKeyboardState = jest.mocked(useKeyboardState);
@@ -657,11 +657,63 @@ describe('AutoGrowHeightInputContainer', () => {
         });
         await waitFor(() => expect(screen.getByTestId('unrelated-layout-height').props.accessibilityLabel).toBe('476'));
 
-        // No second reduced layout arrives. The later 300px keyboard delta must still shrink the 500px slot.
+        // No second reduced layout arrives. The keyboard opens a second later, so the earlier resize was not the keyboard, and the 300px delta must still shrink the 500px slot.
+        const realDateNow = Date.now.bind(Date);
+        const dateNowSpy = jest.spyOn(Date, 'now').mockImplementation(() => realDateNow() + 1000);
         isKeyboardActive = true;
         keyboardActiveHeight = 300;
         rerender(renderInput());
         await waitFor(() => expect(screen.getByTestId('unrelated-layout-height').props.accessibilityLabel).toBe('176'));
+        dateNowSpy.mockRestore();
+    });
+
+    it('does not count the keyboard twice when an iOS slot shrinks by it just before the keyboard state updates', async () => {
+        platformReplaceProperty.restore();
+        platformReplaceProperty = jest.replaceProperty(Platform, 'OS', 'ios');
+
+        let isKeyboardActive = false;
+        let keyboardActiveHeight = 0;
+        let renderedMaxAutoGrowHeight: number = variables.textInputAutoGrowMaxHeight;
+        mockUseKeyboardState.mockImplementation(() => ({
+            isKeyboardShown: isKeyboardActive,
+            isKeyboardActive,
+            keyboardHeight: isKeyboardActive ? 260 : 0,
+            keyboardActiveHeight,
+            isKeyboardAnimatingRef: {current: false},
+        }));
+        mockMeasureContent.mockImplementation((_content, callback) => {
+            callback(renderedMaxAutoGrowHeight === variables.componentSizeLarge ? 76 : renderedMaxAutoGrowHeight + 24);
+        });
+        const renderInput = () => (
+            <AutoGrowHeightInputContainer>
+                {(maxAutoGrowHeight) => {
+                    renderedMaxAutoGrowHeight = maxAutoGrowHeight;
+                    return (
+                        <View
+                            testID="deep-link-keyboard-height"
+                            accessibilityLabel={String(maxAutoGrowHeight)}
+                        />
+                    );
+                }}
+            </AutoGrowHeightInputContainer>
+        );
+
+        // Given a screen opened by a link with its input focused, whose slot first lays out at 435px
+        const {rerender} = render(renderInput());
+        const container = screen.UNSAFE_getByType(ScrollView);
+        fireEvent(container, 'layout', {nativeEvent: {layout: {height: 435, width: 300}}});
+        await waitFor(() => expect(screen.getByTestId('deep-link-keyboard-height').props.accessibilityLabel).toBe('411'));
+
+        // When the slot shrinks by the keyboard's 260px before the keyboard animation is reported, and the keyboard state follows right after
+        fireEvent(container, 'layout', {nativeEvent: {layout: {height: 175, width: 300}}});
+        await waitFor(() => expect(screen.getByTestId('deep-link-keyboard-height').props.accessibilityLabel).toBe('151'));
+        isKeyboardActive = true;
+        keyboardActiveHeight = 260;
+        rerender(renderInput());
+
+        // Then the keyboard is not subtracted again, so the input keeps the 175px slot instead of dropping to one row
+        await waitFor(() => expect(screen.getByTestId('deep-link-keyboard-height').props.accessibilityLabel).toBe('151'));
+        expect(screen.getByTestId('deep-link-keyboard-height').props.accessibilityLabel).not.toBe(String(variables.componentSizeLarge));
     });
 
     it('updates the exact baseline before recording a coincident keyboard layout', async () => {
@@ -1100,6 +1152,120 @@ describe('AutoGrowHeightInputContainer', () => {
 
         // Then the slot is measured again and the input grows into the space the content left
         await waitFor(() => expect(screen.getByTestId('floored-height').props.accessibilityLabel).toBe('150'));
+    });
+
+    it('grows the slot to hold its content with the input at the fixed cap, so the form scrolls instead of the slot', async () => {
+        // Given 250px of content below the input, like the approver list on Reject report, in a 300px slot
+        let renderedMaxAutoGrowHeight: number = variables.textInputAutoGrowMaxHeight;
+        let contentBelowInputHeight = 250;
+        mockMeasureContent.mockImplementation((_content, callback) => {
+            callback(renderedMaxAutoGrowHeight + contentBelowInputHeight);
+        });
+        render(
+            <AutoGrowHeightInputContainer shouldKeepMinimumHeight>
+                {(maxAutoGrowHeight) => {
+                    renderedMaxAutoGrowHeight = maxAutoGrowHeight;
+                    return (
+                        <View
+                            testID="slot-minimum-height"
+                            accessibilityLabel={String(maxAutoGrowHeight)}
+                        />
+                    );
+                }}
+            </AutoGrowHeightInputContainer>,
+        );
+        const container = screen.UNSAFE_getByType(ScrollView);
+        const content = screen.getByTestId('slot-minimum-height').parent;
+        if (!content) {
+            throw new Error('Expected the input to have a content container');
+        }
+
+        // When the slot is measured
+        fireEvent(container, 'layout', {nativeEvent: {layout: {height: 300, width: 300}}});
+
+        // Then the input keeps the fixed cap, and the slot is at least as tall as all of its content, so the form scrolls as it did before the input could grow
+        // and nothing hides inside the slot, which has no scrollbar
+        await waitFor(() => expect(screen.getByTestId('slot-minimum-height').props.accessibilityLabel).toBe(String(variables.textInputAutoGrowMaxHeight)));
+        expect(StyleSheet.flatten(screen.UNSAFE_getByType(ScrollView).props.style)).toEqual(expect.objectContaining({minHeight: variables.textInputAutoGrowMaxHeight + 250}));
+
+        // When an error appears under the input and the slot grows to hold it
+        contentBelowInputHeight = 274;
+        fireEvent(content, 'layout', {nativeEvent: {layout: {height: variables.textInputAutoGrowMaxHeight + 274, width: 300}}});
+        expect(StyleSheet.flatten(screen.UNSAFE_getByType(ScrollView).props.style)).toEqual(expect.objectContaining({minHeight: variables.textInputAutoGrowMaxHeight + 274}));
+        fireEvent(container, 'layout', {nativeEvent: {layout: {height: variables.textInputAutoGrowMaxHeight + 274, width: 300}}});
+
+        // Then the input stays at the fixed cap
+        await waitFor(() => expect(screen.getByTestId('slot-minimum-height').props.accessibilityLabel).toBe(String(variables.textInputAutoGrowMaxHeight)));
+        const measurementCount = mockMeasureContent.mock.calls.length;
+
+        // When the error goes away again
+        contentBelowInputHeight = 250;
+        fireEvent(content, 'layout', {nativeEvent: {layout: {height: variables.textInputAutoGrowMaxHeight + 250, width: 300}}});
+
+        // Then the slot follows the content down, so no empty space is left under it, without measuring again: a measurement renders the input at one row
+        // for a frame on native
+        expect(StyleSheet.flatten(screen.UNSAFE_getByType(ScrollView).props.style)).toEqual(expect.objectContaining({minHeight: variables.textInputAutoGrowMaxHeight + 250}));
+        expect(mockMeasureContent).toHaveBeenCalledTimes(measurementCount);
+    });
+
+    it('keeps the fixed cap in a slot held at its minimum, so a value pasted into an empty input does not fill the slot', async () => {
+        // Given an empty input, one row tall whatever its cap, above 250px of content in a 300px slot
+        let renderedMaxAutoGrowHeight: number = variables.textInputAutoGrowMaxHeight;
+        mockMeasureContent.mockImplementation((_content, callback) => {
+            callback(Math.min(renderedMaxAutoGrowHeight, variables.componentSizeLarge) + 250);
+        });
+        render(
+            <AutoGrowHeightInputContainer shouldKeepMinimumHeight>
+                {(maxAutoGrowHeight) => {
+                    renderedMaxAutoGrowHeight = maxAutoGrowHeight;
+                    return (
+                        <View
+                            testID="held-slot-height"
+                            accessibilityLabel={String(maxAutoGrowHeight)}
+                        />
+                    );
+                }}
+            </AutoGrowHeightInputContainer>,
+        );
+        const container = screen.UNSAFE_getByType(ScrollView);
+        fireEvent(container, 'layout', {nativeEvent: {layout: {height: 300, width: 300}}});
+        await waitFor(() => expect(screen.getByTestId('held-slot-height').props.accessibilityLabel).toBe(String(variables.textInputAutoGrowMaxHeight)));
+        expect(StyleSheet.flatten(screen.UNSAFE_getByType(ScrollView).props.style)).toEqual(expect.objectContaining({minHeight: variables.componentSizeLarge + 250}));
+
+        // When the slot grows to that minimum, so the content fits it exactly
+        fireEvent(container, 'layout', {nativeEvent: {layout: {height: variables.componentSizeLarge + 250, width: 300}}});
+
+        // Then the input keeps the fixed cap instead of the whole slot, because a long paste would otherwise fill the slot for a frame and the page would
+        // scroll after the caret
+        await waitFor(() => expect(screen.getByTestId('held-slot-height').props.accessibilityLabel).toBe(String(variables.textInputAutoGrowMaxHeight)));
+    });
+
+    it('does not hold a slot minimum when the form does not keep one', async () => {
+        // Given the same crowded slot in a form that lets the slot follow its parent
+        let renderedMaxAutoGrowHeight: number = variables.textInputAutoGrowMaxHeight;
+        mockMeasureContent.mockImplementation((_content, callback) => {
+            callback(renderedMaxAutoGrowHeight + 250);
+        });
+        render(
+            <AutoGrowHeightInputContainer>
+                {(maxAutoGrowHeight) => {
+                    renderedMaxAutoGrowHeight = maxAutoGrowHeight;
+                    return (
+                        <View
+                            testID="no-slot-minimum-height"
+                            accessibilityLabel={String(maxAutoGrowHeight)}
+                        />
+                    );
+                }}
+            </AutoGrowHeightInputContainer>,
+        );
+
+        // When the slot is measured
+        fireEvent(screen.UNSAFE_getByType(ScrollView), 'layout', {nativeEvent: {layout: {height: 300, width: 300}}});
+
+        // Then the input still keeps the fixed cap, but the slot gets no minimum height, because nothing in that form would scroll to reveal the rest
+        await waitFor(() => expect(screen.getByTestId('no-slot-minimum-height').props.accessibilityLabel).toBe(String(variables.textInputAutoGrowMaxHeight)));
+        expect(StyleSheet.flatten(screen.UNSAFE_getByType(ScrollView).props.style)).not.toHaveProperty('minHeight');
     });
 
     it('ignores a pending callback after a newer measurement starts', async () => {

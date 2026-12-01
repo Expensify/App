@@ -37,10 +37,13 @@ type AutoGrowHeightInputContainerProps = {
     shouldUseWebViewportHeightFallback?: boolean;
 };
 
-type MeasurementPhase = 'normal' | 'clamp' | 'probe';
+type MeasurementPhase = 'normal' | 'clamp' | 'probe' | 'floor';
 type PendingNativeLayout = {
     baseHeight: number;
     layoutHeight: number;
+};
+type SettledNativeLayoutChange = PendingNativeLayout & {
+    time: number;
 };
 
 function areHeightsEqual(firstHeight: number, secondHeight: number) {
@@ -51,11 +54,16 @@ function isLayoutEmpty(width: number, height: number) {
     return width === 0 && height === 0;
 }
 
-// Content below the input never squeezes it under the fixed cap these inputs had before they could grow, unless the slot itself is shorter.
+// Content below the input never squeezes it under the fixed cap these inputs had before they could grow.
 // On a short screen with the keyboard open, a long approver list left one row for the rejection reason. Content that does not fit scrolls in the slot instead.
-function getMinimumAutoGrowHeight(availableHeight: number) {
-    return Math.min(variables.textInputAutoGrowMaxHeight, availableHeight);
+// A slot that keeps a minimum height grows to hold the input at that cap, so the form scrolls as it did before. Any other slot can only hold what it is given.
+function getMinimumAutoGrowHeight(availableHeight: number, shouldKeepMinimumHeight: boolean) {
+    return shouldKeepMinimumHeight ? variables.textInputAutoGrowMaxHeight : Math.min(variables.textInputAutoGrowMaxHeight, availableHeight);
 }
+
+// On iOS a screen opened with its input focused can lay the slot out at its keyboard-open size just before the keyboard state updates (about 30ms on an iPhone SE).
+// A settled layout change that matches the keyboard this soon before it is that keyboard, not an unrelated resize.
+const KEYBOARD_LAYOUT_LEAD_TIME = 500;
 
 function AutoGrowHeightInputContainer({children, style, shouldKeepMinimumHeight = false, shouldUseWebViewportHeightFallback = true}: AutoGrowHeightInputContainerProps) {
     const styles = useThemeStyles();
@@ -84,6 +92,7 @@ function AutoGrowHeightInputContainer({children, style, shouldKeepMinimumHeight 
     const keyboardBaselineHeightRef = useRef<number | null>(null);
     const settledKeyboardHeightRef = useRef(keyboardHeight);
     const pendingNativeLayoutRef = useRef<PendingNativeLayout | null>(null);
+    const settledNativeLayoutChangeRef = useRef<SettledNativeLayoutChange | null>(null);
     const nativeKeyboardFallbackRef = useRef(false);
     const contentRef = useRef<View>(null);
     const contentLayoutRef = useRef({width: 0, height: 0});
@@ -96,6 +105,19 @@ function AutoGrowHeightInputContainer({children, style, shouldKeepMinimumHeight 
     const [maxAutoGrowHeight, setMaxAutoGrowHeight] = useState<number>(variables.textInputAutoGrowMaxHeight);
     const restoreInputScrollRef = useRef<(() => void) | undefined>(undefined);
     const hasMeasuredInitialSlotRef = useRef(false);
+    // When the slot cannot hold its content with the input at the fixed cap, the height these inputs had before they could grow, it grows to hold all of it,
+    // and the form scrolls as it did then. Nothing scrolls inside the slot, so the input's label, its error and the content below it are never hidden there.
+    const [minimumSlotHeight, setMinimumSlotHeight] = useState(0);
+    const minimumSlotHeightRef = useRef(0);
+    const floorCapRef = useRef<number>(variables.textInputAutoGrowMaxHeight);
+    const updateMinimumSlotHeight = (nextMinimumSlotHeight: number) => {
+        // Only forms that keep a minimum slot height let the slot hold its content. In the others the slot follows its parent.
+        if (!shouldKeepMinimumHeight || areHeightsEqual(nextMinimumSlotHeight, minimumSlotHeightRef.current)) {
+            return;
+        }
+        minimumSlotHeightRef.current = nextMinimumSlotHeight;
+        setMinimumSlotHeight(nextMinimumSlotHeight);
+    };
 
     const startMeasurement = (phase: Exclude<MeasurementPhase, 'normal'>, nextMaxAutoGrowHeight: number, shouldReplaceActiveMeasurement = false) => {
         if (!shouldReplaceActiveMeasurement && measurementPhaseRef.current === phase && maxAutoGrowHeightRef.current === nextMaxAutoGrowHeight) {
@@ -145,7 +167,14 @@ function AutoGrowHeightInputContainer({children, style, shouldKeepMinimumHeight 
         }
 
         viewportHeightRef.current = windowHeight;
-        const availableHeight = Math.max(availableHeightRef.current + windowHeight - previousViewportHeight, variables.componentSizeLarge);
+        // A slot held at its minimum height does not follow the window and emits no layout, so the estimate stays within that minimum and the slot as laid out now.
+        let availableHeight = Math.max(availableHeightRef.current + windowHeight - previousViewportHeight, minimumSlotHeightRef.current, variables.componentSizeLarge);
+        if (windowHeight > previousViewportHeight) {
+            // On web the slot is read synchronously, so the estimate below already includes it.
+            measureAutoGrowSlot(containerRef.current?.getNativeScrollRef() ?? null, (slotHeight) => {
+                availableHeight = Math.max(Math.min(availableHeight, slotHeight), variables.componentSizeLarge);
+            });
+        }
         availableHeightRef.current = availableHeight;
         startMeasurement('clamp', availableHeight);
     }, [isNativePlatform, shouldUseWebViewportHeightFallback, startMeasurement, windowHeight]);
@@ -161,14 +190,23 @@ function AutoGrowHeightInputContainer({children, style, shouldKeepMinimumHeight 
         // A native layout can arrive before the keyboard context update. Do not apply the same transition twice when that exact layout already accounts for it.
         const pendingNativeLayout = pendingNativeLayoutRef.current;
         const expectedLayoutHeight = pendingNativeLayout ? Math.max(pendingNativeLayout.baseHeight - keyboardHeightDelta, variables.componentSizeLarge) : 0;
-        const didExactLayoutAccountForKeyboard = !!pendingNativeLayout && areHeightsEqual(pendingNativeLayout.layoutHeight, expectedLayoutHeight);
+        const settledNativeLayoutChange = settledNativeLayoutChangeRef.current;
+        settledNativeLayoutChangeRef.current = null;
+        const didSettledLayoutAccountForKeyboard =
+            isIOS &&
+            !pendingNativeLayout &&
+            !!settledNativeLayoutChange &&
+            Date.now() - settledNativeLayoutChange.time < KEYBOARD_LAYOUT_LEAD_TIME &&
+            areHeightsEqual(settledNativeLayoutChange.layoutHeight, availableHeightRef.current) &&
+            areHeightsEqual(settledNativeLayoutChange.baseHeight - settledNativeLayoutChange.layoutHeight, keyboardHeightDelta);
+        const didExactLayoutAccountForKeyboard = (!!pendingNativeLayout && areHeightsEqual(pendingNativeLayout.layoutHeight, expectedLayoutHeight)) || didSettledLayoutAccountForKeyboard;
         keyboardHeightRef.current = nativeKeyboardHeight;
         pendingNativeLayoutRef.current = null;
         nativeKeyboardFallbackRef.current = !didExactLayoutAccountForKeyboard;
         const availableHeight = didExactLayoutAccountForKeyboard ? availableHeightRef.current : Math.max(availableHeightRef.current - keyboardHeightDelta, variables.componentSizeLarge);
         availableHeightRef.current = availableHeight;
         startMeasurement('clamp', availableHeight);
-    }, [nativeKeyboardHeight, startMeasurement]);
+    }, [isIOS, nativeKeyboardHeight, startMeasurement]);
 
     // The keyboard-derived slot rarely matches the real allocation, because the form already reserves the bottom safe area that the keyboard covers.
     // While it differs, layouts during the animation are ignored, and none arrives after it ends, so the cap would stay wrong.
@@ -226,14 +264,48 @@ function AutoGrowHeightInputContainer({children, style, shouldKeepMinimumHeight 
                     startMeasurement('probe', variables.componentSizeLarge);
                     return;
                 }
+                if (contentHeight > availableHeight) {
+                    // Already at one row and the slot still cannot hold it. A slot that keeps a minimum height grows to hold the fixed cap, any other keeps one row.
+                    floorCapRef.current = shouldKeepMinimumHeight ? variables.textInputAutoGrowMaxHeight : variables.componentSizeLarge;
+                    startMeasurement('floor', variables.textInputAutoGrowMaxHeight);
+                    return;
+                }
+                // The content fits with the input uncapped, so the slot needs no more than this content. A shorter value lowers the minimum.
+                if (minimumSlotHeightRef.current > 0) {
+                    updateMinimumSlotHeight(Math.min(minimumSlotHeightRef.current, contentHeight));
+                }
+                // A slot held at its minimum has no room beyond its content. Capping the input at the whole slot let a pasted value fill it for a frame,
+                // and the page scrolled after the caret. Keep the fixed cap, and the slot grows with the content instead.
+                const isHeldAtMinimum = minimumSlotHeightRef.current > 0 && availableHeight <= minimumSlotHeightRef.current + 1;
                 measurementPhaseRef.current = 'normal';
                 setMeasurementPhase('normal');
+                if (shouldKeepMinimumHeight && isHeldAtMinimum && maxAutoGrowHeight > variables.textInputAutoGrowMaxHeight) {
+                    maxAutoGrowHeightRef.current = variables.textInputAutoGrowMaxHeight;
+                    setMaxAutoGrowHeight(variables.textInputAutoGrowMaxHeight);
+                }
+                return;
+            }
+
+            if (measurementPhase === 'floor') {
+                // The content with the input at the fixed cap is what the slot must hold.
+                updateMinimumSlotHeight(contentHeight);
+                measurementPhaseRef.current = 'normal';
+                maxAutoGrowHeightRef.current = floorCapRef.current;
+                setMeasurementPhase('normal');
+                setMaxAutoGrowHeight(floorCapRef.current);
                 return;
             }
 
             const reservedContentHeight = Math.max(0, contentHeight - variables.componentSizeLarge);
+            const minimumAutoGrowHeight = getMinimumAutoGrowHeight(availableHeight, shouldKeepMinimumHeight);
+            if (availableHeight - reservedContentHeight < minimumAutoGrowHeight) {
+                // The content around the input leaves it less than the fixed cap, so the floor holds. Measure the content at the fixed cap first.
+                floorCapRef.current = minimumAutoGrowHeight;
+                startMeasurement('floor', variables.textInputAutoGrowMaxHeight);
+                return;
+            }
             measurementPhaseRef.current = 'normal';
-            maxAutoGrowHeightRef.current = Math.max(availableHeight - reservedContentHeight, getMinimumAutoGrowHeight(availableHeight));
+            maxAutoGrowHeightRef.current = availableHeight - reservedContentHeight;
             setMeasurementPhase('normal');
             setMaxAutoGrowHeight(maxAutoGrowHeightRef.current);
         });
@@ -241,7 +313,7 @@ function AutoGrowHeightInputContainer({children, style, shouldKeepMinimumHeight 
         return () => {
             isCancelled = true;
         };
-    }, [maxAutoGrowHeight, measurementPhase, measurementRequestVersion, startMeasurement]);
+    }, [maxAutoGrowHeight, measurementPhase, measurementRequestVersion, shouldKeepMinimumHeight, startMeasurement, updateMinimumSlotHeight]);
 
     return (
         <ScrollView
@@ -249,7 +321,12 @@ function AutoGrowHeightInputContainer({children, style, shouldKeepMinimumHeight 
             // In iOS Safari, a tap on the empty space below the input (this container) moved the caret back into the input. The input blurred and
             // refocused, so the keyboard stayed open and the form then hid Save behind it. With that space not selectable, the tap blurs the input
             // as it does without this container. The content keeps the input and its messages selectable.
-            style={[StyleUtils.getAutoGrowHeightInputContainerStyles(shouldKeepMinimumHeight), styles.userSelectNone, style]}
+            style={[
+                StyleUtils.getAutoGrowHeightInputContainerStyles(shouldKeepMinimumHeight),
+                styles.userSelectNone,
+                style,
+                minimumSlotHeight > variables.componentSizeLarge && StyleUtils.getMinimumHeight(minimumSlotHeight),
+            ]}
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
             nestedScrollEnabled
@@ -305,6 +382,7 @@ function AutoGrowHeightInputContainer({children, style, shouldKeepMinimumHeight 
                         lastExactContainerHeightRef.current = availableHeight;
                     } else if (!isKeyboardTransitioning && !areHeightsEqual(availableHeight, lastExactContainerHeight)) {
                         // A settled layout change is the new exact baseline, but it must not be treated as a pending keyboard transition.
+                        settledNativeLayoutChangeRef.current = {baseHeight: lastExactContainerHeight, layoutHeight: availableHeight, time: Date.now()};
                         lastExactContainerHeightRef.current = availableHeight;
                     } else if (
                         // Only associate a layout delta with the pending keyboard reconciliation while the native keyboard is animating. Settled layout changes such as rotation or an optional approver section must not become a future keyboard baseline.
@@ -358,14 +436,22 @@ function AutoGrowHeightInputContainer({children, style, shouldKeepMinimumHeight 
                         return;
                     }
 
+                    const minimumAutoGrowHeight = getMinimumAutoGrowHeight(availableHeight, shouldKeepMinimumHeight);
+                    const isAtMinimumCap = areHeightsEqual(activeMaxAutoGrowHeight, minimumAutoGrowHeight);
                     if (contentHeight > availableHeight) {
-                        // At the minimum cap the content overflows on purpose. Probing again would settle on the same cap and repeat on every layout,
-                        // and it would drop a filled input to one row for a frame each time a line is deleted. The cap is measured again once the
-                        // content fits or the slot changes.
-                        if (activeMaxAutoGrowHeight <= getMinimumAutoGrowHeight(availableHeight)) {
+                        // At the minimum cap the content overflows on purpose, or the slot grows to hold it. Probing again would settle on the same cap and
+                        // repeat on every layout, and it would drop a filled input to one row for a frame each time a line is deleted. The cap is measured
+                        // again once the content fits or the slot changes.
+                        if (isAtMinimumCap || (!shouldKeepMinimumHeight && activeMaxAutoGrowHeight < minimumAutoGrowHeight)) {
+                            // The content still changes when an error appears or lines are typed. Follow it directly: a new measurement would render the input
+                            // at one row for a frame on native.
+                            updateMinimumSlotHeight(contentHeight);
                             return;
                         }
                         startMeasurement('probe', variables.componentSizeLarge);
+                    } else if (isAtMinimumCap && minimumSlotHeightRef.current > 0 && availableHeight <= minimumSlotHeightRef.current + 1) {
+                        // The slot is held at its minimum, so it only follows the content as it shrinks, as when an error goes away or lines are deleted.
+                        updateMinimumSlotHeight(contentHeight);
                     } else if (contentHeight < availableHeight && activeMaxAutoGrowHeight < availableHeight) {
                         startMeasurement('clamp', availableHeight);
                     }
