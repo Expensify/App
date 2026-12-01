@@ -26,6 +26,7 @@ const ROUTE_NAME_MAPPING = {
     [CONST.POLICY.CONNECTIONS.ROUTE.DIGITS]: CONST.POLICY.CONNECTIONS.NAME.DIGITS,
     [CONST.POLICY.CONNECTIONS.ROUTE.ZOHO_BOOKS]: CONST.POLICY.CONNECTIONS.NAME.ZOHO_BOOKS,
     [CONST.POLICY.CONNECTIONS.ROUTE.BUSINESS_CENTRAL]: CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL,
+    [CONST.POLICY.CONNECTIONS.ROUTE.ODOO]: CONST.POLICY.CONNECTIONS.NAME.ODOO,
 };
 
 const NAME_ROUTE_MAPPING = {
@@ -45,6 +46,7 @@ const NAME_ROUTE_MAPPING = {
     [CONST.POLICY.CONNECTIONS.NAME.DIGITS]: CONST.POLICY.CONNECTIONS.ROUTE.DIGITS,
     [CONST.POLICY.CONNECTIONS.NAME.ZOHO_BOOKS]: CONST.POLICY.CONNECTIONS.ROUTE.ZOHO_BOOKS,
     [CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL]: CONST.POLICY.CONNECTIONS.ROUTE.BUSINESS_CENTRAL,
+    [CONST.POLICY.CONNECTIONS.NAME.ODOO]: CONST.POLICY.CONNECTIONS.ROUTE.ODOO,
 };
 
 const STANDARD_EXPORT_TEMPLATE_NAME_MAPPING = {
@@ -69,11 +71,6 @@ function getExportLabelForConnection(connectionName: ConnectionName, policy?: On
         return CONST.EXPORT_LABELS.INTUIT_ENTERPRISE_SUITE;
     }
     return CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY[connectionName];
-}
-
-/** Whether search can offer the connection as an Exported to value. Digits waits until the exported-status cell supports it. */
-function shouldShowConnectionInExportedToFilter(connectionName: ConnectionName): boolean {
-    return connectionName !== CONST.POLICY.CONNECTIONS.NAME.DIGITS;
 }
 
 function getExportLabelsForConnection(connectionName: ConnectionName, policies: Array<OnyxEntry<Policy>>): string[] {
@@ -158,5 +155,4 @@ export {
     isStandardExportTemplateLabel,
     isIntuitEnterpriseSuiteConnection,
     isQBORefreshTokenExpiringSoon,
-    shouldShowConnectionInExportedToFilter,
 };

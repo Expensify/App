@@ -13,6 +13,12 @@ import {isArchivedPolicy, isControlPolicy, isGroupPolicy, isSubmitPolicy} from '
 type PolicyFeature = ValueOf<typeof CONST.POLICY.POLICY_FEATURE>;
 type PolicyFeatureAccess = ValueOf<typeof CONST.POLICY.POLICY_FEATURE_ACCESS>;
 
+type WorkspaceLeaveRestrictions = {
+    isLoadingPreferredPolicy: boolean;
+    isRestrictedToPreferredPolicy: boolean;
+    preferredPolicyID: string | undefined;
+};
+
 /**
  * Checks if the current user is an admin of the policy.
  *
@@ -38,6 +44,15 @@ const isPolicyAuditor = (policy: OnyxInputOrEntry<Policy>, login?: string, shoul
  * on that.
  */
 const isPolicyOwner = (policy: OnyxInputOrEntry<Pick<Policy, 'ownerAccountID'>>, accountID: number | undefined): boolean => !!accountID && policy?.ownerAccountID === accountID;
+
+/** A domain can mandate membership in its preferred workspace, so wait for restrictions before allowing departure. */
+function canLeaveWorkspace(
+    policy: OnyxInputOrEntry<Policy>,
+    accountID: number | undefined,
+    {isLoadingPreferredPolicy, isRestrictedToPreferredPolicy, preferredPolicyID}: WorkspaceLeaveRestrictions,
+): boolean {
+    return !!policy && !isLoadingPreferredPolicy && !isArchivedPolicy(policy) && !isPolicyOwner(policy, accountID) && (policy.id !== preferredPolicyID || !isRestrictedToPreferredPolicy);
+}
 
 /**
  * Whether a room member's own policy role protects them from being removed from a policy expense chat.
@@ -327,6 +342,10 @@ function canCreateExpensesOnPolicy(policy: OnyxInputOrEntry<Policy>, login?: str
     return canRoleCreateExpenses(getPolicyRole(policy, login, false) ?? policy?.role);
 }
 
+function canCreateRoomsOnPolicy(policy: OnyxInputOrEntry<Policy>, login: string): boolean {
+    return canMemberWrite(policy, login, CONST.POLICY.POLICY_FEATURE.ROOMS);
+}
+
 /** Whether the submitter's role lets them submit their own report. Non-group policies always allow it. */
 function canSubmitOwnReportOnPolicy(policy: OnyxInputOrEntry<Policy>, submitterLogin?: string): boolean {
     return !isGroupPolicy(policy) || canCreateExpensesOnPolicy(policy, submitterLogin);
@@ -400,9 +419,18 @@ function canEditWorkspaceSettings(policy: OnyxInputOrEntry<Policy>, login?: stri
     return isPolicyAdmin(policy, login) || (isSubmitPolicy(policy) && isPolicyEditor(policy, login));
 }
 
+/**
+ * Whether the current user can choose which categories the members they're inviting can use. Only workspace admins
+ * can, so People Admins don't get the option, and only on Control workspaces with categories enabled.
+ */
+function canSetInvitedMembersCategoryVisibility(policy: OnyxEntry<Policy>): boolean {
+    return isPolicyAdmin(policy) && isControlPolicy(policy) && !!policy?.areCategoriesEnabled;
+}
+
 export {
     isPolicyAdmin,
     isPolicyOwner,
+    canLeaveWorkspace,
     POLICY_ROLE_RANKING,
     isRoomMemberProtectedByPolicyRole,
     isControlPolicyOnlyRole,
@@ -418,6 +446,7 @@ export {
     canRolePay,
     canRoleCreateExpenses,
     canCreateExpensesOnPolicy,
+    canCreateRoomsOnPolicy,
     canSubmitOwnReportOnPolicy,
     PAYER_ROLES,
     isPolicyApprover,
@@ -428,6 +457,7 @@ export {
     isAdminOfCardEnabledPolicy,
     isPolicyEmployee,
     canEditWorkspaceSettings,
+    canSetInvitedMembersCategoryVisibility,
 };
 
 export type {PolicyFeature, PolicyFeatureAccess};

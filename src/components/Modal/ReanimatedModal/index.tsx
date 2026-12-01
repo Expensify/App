@@ -55,6 +55,7 @@ function ReanimatedModal({
     swipeDirection,
     swipeThreshold,
     shouldPreventScrollOnFocus,
+    shouldDeactivateFocusTrapOnOutsideInteraction,
     initialFocus,
     shouldIgnoreBackHandlerDuringTransition = false,
     shouldEnableNewFocusManagement,
@@ -227,7 +228,9 @@ function ReanimatedModal({
                 transparent
                 animationType="none"
                 visible={modalVisibility}
-                onRequestClose={onBackButtonPressHandler}
+                onRequestClose={() => {
+                    onBackButtonPressHandler();
+                }}
                 statusBarTranslucent={statusBarTranslucent}
                 testID={testID}
                 onDismiss={() => {
@@ -254,6 +257,7 @@ function ReanimatedModal({
                         initialFocus={initialFocus}
                         shouldReturnFocus={shouldReturnFocus ?? !shouldEnableNewFocusManagement}
                         shouldPreventScroll={shouldPreventScrollOnFocus}
+                        shouldDeactivateOnOutsideInteraction={shouldDeactivateFocusTrapOnOutsideInteraction}
                         launcherRef={launcherRef}
                     >
                         {isVisibleState && containerView}

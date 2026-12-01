@@ -38,12 +38,12 @@ function InsightsSectionContent() {
     const {translate, dateFnsLocale} = useLocalize();
     const icons = useMemoizedLazyExpensifyIcons(['Expand']);
 
-    const {configs: insightConfigs, date, isResolved: isConfigResolved, shouldShowRunningTotal} = useHomeInsightConfigs();
-    const [selectedKey, selectedKeyMetadata] = useOnyx(ONYXKEYS.NVP_HOME_SELECTED_INSIGHT);
+    const {configs: insightConfigs, date, shouldShowRunningTotal} = useHomeInsightConfigs();
+    const [selectedKey] = useOnyx(ONYXKEYS.NVP_HOME_SELECTED_INSIGHT);
 
     // The persisted key can name an insight the user is no longer eligible for, so fall back to the first option.
     const config = insightConfigs.find((insightConfig) => insightConfig.key === selectedKey) ?? insightConfigs.at(0);
-    const {queryJSON, groupBy, view, data, state, retry} = useInsightData(config, isConfigResolved && selectedKeyMetadata.status === 'loaded');
+    const {queryJSON, groupBy, view, data, state, retry} = useInsightData(config);
 
     const onSelectInsight = (key: SearchKey) => {
         if (key === config?.key) {
