@@ -10276,7 +10276,7 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             odooURLHint: 'Zum Beispiel https://acme.odoo.com',
             invalidURL: 'Bitte geben Sie eine gültige Odoo-URL ein, z. B. https://acme.odoo.com',
             company: 'Unternehmen',
-            companySelectDescription: 'Wählen Sie das Unternehmen in Odoo aus, von dem Sie Daten importieren möchten.',
+            companySelectDescription: 'Wählen Sie in Odoo das Unternehmen aus, aus dem Sie Daten importieren möchten.',
             noCompaniesFound: 'Keine Unternehmen gefunden',
             noCompaniesFoundDescription: 'Bitte fügen Sie in Odoo ein Unternehmen hinzu und synchronisieren Sie die Verbindung erneut',
             importDescription: 'Wählen Sie aus, welche Kodierungskonfigurationen aus Odoo importiert werden sollen.',
