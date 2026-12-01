@@ -24,20 +24,17 @@ type UseInsightsFiltersResult = {
     /** Filters the dashboard starts from before any selection is stored, which a control's Reset returns to */
     defaultFilters: InsightsFilters;
 
-    /** Whether the Onyx data the filters are built from has loaded */
-    isResolved: boolean;
-
     /** Stores the selection a control owns, merged with the rest of the dashboard's filters */
     setFilters: (update: Partial<InsightsFilters>) => void;
 };
 
 /** Reads and parses the filters stored for the dashboard. */
 function useStoredInsightsFilters(searchKey: InsightsSearchKey) {
-    const [storedQuery, storedQueryMetadata] = useOnyx(ONYXKEYS.SEARCH_FILTERS, {
+    const [storedQuery] = useOnyx(ONYXKEYS.SEARCH_FILTERS, {
         selector: (searchFilters) => getLastSearchQuery(searchFilters, searchKey),
     });
     const parsedFilters = parseInsightsFilters(storedQuery);
-    return {storedQuery, storedQueryMetadata, parsedFilters};
+    return {storedQuery, parsedFilters};
 }
 
 /**
@@ -45,10 +42,10 @@ function useStoredInsightsFilters(searchKey: InsightsSearchKey) {
  */
 function useInsightsFilters(dashboard: InsightsDashboardID, shouldSkipFetch?: (next: InsightsFilters) => boolean): UseInsightsFiltersResult {
     const {searchKey} = INSIGHTS_DASHBOARD_SPECS[dashboard];
-    const [activePolicyID, activePolicyIDMetadata] = useOnyx(ONYXKEYS.NVP_ACTIVE_POLICY_ID);
-    const [activePolicy, activePolicyMetadata] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${getPolicyIDOrDefault(activePolicyID)}`);
+    const [activePolicyID] = useOnyx(ONYXKEYS.NVP_ACTIVE_POLICY_ID);
+    const [activePolicy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${getPolicyIDOrDefault(activePolicyID)}`);
 
-    const {storedQuery, storedQueryMetadata, parsedFilters} = useStoredInsightsFilters(searchKey);
+    const {storedQuery, parsedFilters} = useStoredInsightsFilters(searchKey);
 
     const defaultFilters: InsightsFilters = {
         ...DEFAULT_INSIGHTS_FILTERS[dashboard],
@@ -61,7 +58,6 @@ function useInsightsFilters(dashboard: InsightsDashboardID, shouldSkipFetch?: (n
         ...storedFilters,
         ...(dashboard === CONST.INSIGHTS.DASHBOARD.SPEND && {tagLevel: storedFilters.tagLevel ?? CONST.INSIGHTS.DEFAULT_TAG_LEVEL}),
     };
-    const isResolved = activePolicyIDMetadata.status === 'loaded' && activePolicyMetadata.status === 'loaded' && storedQueryMetadata.status === 'loaded';
 
     // What GetInsights fetches, so two selections that fetch the same thing can be told apart from ones that need a new request. Leaves out the display-only parts: the Compare mode every response already covers, and Running total, which resolves to its bucket here.
     const fetchedQuery = (dashboardFilters: InsightsFilters) => buildInsightsQueryString({...dashboardFilters, groupBy: getQueryGroupBy(dashboardFilters), compare: undefined});
@@ -80,7 +76,6 @@ function useInsightsFilters(dashboard: InsightsDashboardID, shouldSkipFetch?: (n
     return {
         filters,
         defaultFilters,
-        isResolved,
         setFilters,
     };
 }

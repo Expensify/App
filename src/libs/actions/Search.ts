@@ -469,6 +469,7 @@ function handleActionButtonPress({
                     allViolations,
                     rules,
                     getCurrencyDecimals,
+                    iouReportTransactions: allReportTransactions,
                     personalDetailsByLogins,
                 }),
             );
@@ -817,6 +818,7 @@ type GetApproveActionCallbackParams = {
     allViolations: OnyxCollection<TransactionViolations>;
     rules: OnyxCollection<Rule>;
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
+    iouReportTransactions: Transaction[];
     personalDetailsByLogins: PersonalDetailsByLogin;
 };
 
@@ -840,6 +842,7 @@ function getApproveActionCallback({
     allViolations,
     rules,
     getCurrencyDecimals,
+    iouReportTransactions,
     personalDetailsByLogins,
 }: GetApproveActionCallbackParams) {
     if (!item.reportID) {
@@ -851,6 +854,7 @@ function getApproveActionCallback({
 
     approveMoneyRequest({
         expenseReport: snapshotReport,
+        expenseReportTransactions: iouReportTransactions,
         expenseReportPolicy: reportPolicy,
         rules,
         currentUserAccountIDParam: currentUserAccountID,
@@ -1399,6 +1403,35 @@ function markPageRequestedSearch(hash: number, shouldCalculateTotals: boolean) {
     pageRequestedSearch = {hash, shouldCalculateTotals};
 }
 
+/** The part of an in-flight request's dedupe key shared by every page of the query */
+function getSearchDedupeKeyPrefix(hash: number) {
+    return `${hash}_`;
+}
+
+/** Whether any page of this query is still waiting for its response */
+function hasInFlightSearch(hash: number) {
+    const keyPrefix = getSearchDedupeKeyPrefix(hash);
+    for (const dedupeKey of inFlightSearchRequests.keys()) {
+        if (dedupeKey.startsWith(keyPrefix)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/** Resolves once every page of this query that is waiting for its response has finished */
+function waitForInFlightSearch(hash: number): Promise<void> {
+    const keyPrefix = getSearchDedupeKeyPrefix(hash);
+    const pendingRequests: Array<Promise<unknown>> = [];
+    for (const [dedupeKey, request] of inFlightSearchRequests) {
+        if (dedupeKey.startsWith(keyPrefix) && request.promise) {
+            pendingRequests.push(request.promise);
+        }
+    }
+    // search() catches its own failures, so these promises never reject
+    return Promise.all(pendingRequests).then(() => undefined);
+}
+
 /** True once for the query the page just requested, and only if that request also asked for the totals wanted here. */
 function consumePageRequestedSearch(hash: number, shouldCalculateTotals: boolean) {
     if (pageRequestedSearch?.hash !== hash || (shouldCalculateTotals && !pageRequestedSearch.shouldCalculateTotals)) {
@@ -1542,7 +1575,7 @@ function search({
     // The backend saves a flagged search as the account's recent search and its last filters and columns. Support agents
     // search a customer's account to troubleshoot, which must not change what the customer sees when they log in.
     const shouldSaveSearchToAccount = shouldSaveRecentSearch && !isSupportAuthToken();
-    const dedupeKey = `${queryJSON.hash}_${offset ?? 0}`;
+    const dedupeKey = `${getSearchDedupeKeyPrefix(queryJSON.hash)}${offset ?? 0}`;
     const inFlightRequest = inFlightSearchRequests.get(dedupeKey);
     const isTripRoomsSearch = shouldReturnTripRooms && queryJSON.type === CONST.SEARCH.DATA_TYPES.TRIP;
     const {footerTotal} = getFooterSelectionFromQuery(queryJSON);
@@ -3117,6 +3150,8 @@ export {
     markPageRequestedSearch,
     isFirstPageSearchInFlight,
     consumePageRequestedSearch,
+    hasInFlightSearch,
+    waitForInFlightSearch,
     clearPageRequestedSearch,
 };
 export type {TransactionPreviewData};

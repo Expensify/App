@@ -37,8 +37,7 @@ import type {ReportAction, ReportActions, Transaction, TransactionViolation, Tra
 import type {ComponentRef} from 'react';
 import type {OnyxEntry} from 'react-native-onyx';
 
-import {useIsFocused} from '@react-navigation/native';
-import React, {useEffect, useRef, useState} from 'react';
+import React, {useRef, useState} from 'react';
 import {View} from 'react-native';
 // Use the original useOnyx hook to get the real-time data from Onyx and not from the snapshot
 // eslint-disable-next-line no-restricted-imports
@@ -64,6 +63,7 @@ import type {
 import CardListItemHeader from './CardListItemHeader';
 import CategoryListItemHeader from './CategoryListItemHeader';
 import DayListItemHeader from './DayListItemHeader';
+import getGroupRowActivation from './getGroupRowActivation';
 import MemberListItemHeader from './MemberListItemHeader';
 import MerchantListItemHeader from './MerchantListItemHeader';
 import MonthListItemHeader from './MonthListItemHeader';
@@ -72,6 +72,7 @@ import ReportListItemHeader from './ReportListItemHeader';
 import TagListItemHeader from './TagListItemHeader';
 import TransactionGroupListExpandedItem from './TransactionGroupListExpanded';
 import useGroupChildren from './useGroupChildren';
+import useGroupOpenForShiftRange from './useGroupOpenForShiftRange';
 import useLiveRowCapabilities from './useLiveRowCapabilities';
 import ViolationListItemHeader from './ViolationListItemHeader';
 import WeekListItemHeader from './WeekListItemHeader';
@@ -91,11 +92,12 @@ function TransactionGroupListItemImpl({
     onSelectRow,
     onFocus,
     onLongPressRow,
+    isExpanded,
+    onToggle,
     shouldSyncFocus,
     columns,
     groupBy,
     searchType,
-    newTransactionID,
     lastPaymentMethod,
     personalPolicyID,
     nonPersonalAndWorkspaceCards,
@@ -104,8 +106,6 @@ function TransactionGroupListItemImpl({
     userBillingGracePeriodEnds,
     ownerBillingGracePeriodEnd,
     onUndelete,
-    isExpanded = false,
-    onToggleExpanded,
 }: TransactionGroupListItemProps<ListItem>) {
     const isFocused = useIsSearchRowFocused(item.keyForList);
     const groupItem = item as unknown as TransactionGroupListItemType;
@@ -116,7 +116,6 @@ function TransactionGroupListItemImpl({
     const {currentSearchResults} = useSearchResultsContext();
     const {isLargeScreenWidth} = useResponsiveLayout();
     const currentUserDetails = useCurrentUserPersonalDetails();
-    const isScreenFocused = useIsFocused();
     const {isOffline} = useNetwork();
 
     const oneTransactionItem = groupItem.isOneTransactionReport ? groupItem.transactions.at(0) : undefined;
@@ -149,13 +148,19 @@ function TransactionGroupListItemImpl({
     }) as TransactionGroupListItemType;
 
     const [transactionsVisibleLimit, setTransactionsVisibleLimit] = useState(CONST.TRANSACTION.RESULTS_PAGE_SIZE as number);
+
+    // Reset "show more" when the group closes or the list reuses this row for another group, so a group always opens at
+    // its first page.
+    const [prevKeyForList, setPrevKeyForList] = useState(groupItem.keyForList);
     const [prevIsExpanded, setPrevIsExpanded] = useState(isExpanded);
-    if (prevIsExpanded !== isExpanded) {
+    if (prevKeyForList !== groupItem.keyForList || prevIsExpanded !== isExpanded) {
+        setPrevKeyForList(groupItem.keyForList);
         setPrevIsExpanded(isExpanded);
-        if (!isExpanded) {
-            setTransactionsVisibleLimit(CONST.TRANSACTION.RESULTS_PAGE_SIZE);
-        }
+        setTransactionsVisibleLimit(CONST.TRANSACTION.RESULTS_PAGE_SIZE);
     }
+
+    // Expense-report rows are already part of the list, so only group-by views need this.
+    useGroupOpenForShiftRange(groupItem.keyForList, isExpanded && !isExpenseReportType);
 
     const {transactions, isSelectAllChecked, isIndeterminate} = useGroupChildren({
         groupKey: groupItem.keyForList,
@@ -171,20 +176,6 @@ function TransactionGroupListItemImpl({
     // Currently only the transaction report groups have transactions where the empty view makes sense
     const shouldDisplayEmptyView = isEmpty && isExpenseReportType;
     const isDisabledOrEmpty = isEmpty || isDisabled;
-
-    const refreshTransactions = () => {
-        if (!groupItem.transactionsQueryJSON) {
-            return;
-        }
-
-        search({
-            queryJSON: groupItem.transactionsQueryJSON,
-            searchKey: undefined,
-            offset: 0,
-            shouldCalculateTotals: false,
-            isLoading: !!transactionsSnapshot?.search?.isLoading,
-        });
-    };
 
     // Search transactions for pagination (current offset + pageSize)
     const searchTransactions = (pageSize = 0) => {
@@ -223,53 +214,6 @@ function TransactionGroupListItemImpl({
     const {markMouseDownOnCopyableText, markTouchStartOnCopyableText, shouldSuppressCopyableTextRowFocus, shouldSuppressCopyableTextRowLongPress, shouldSuppressCopyableTextRowPress} =
         useCopyableTextRowPress();
 
-    useEffect(() => {
-        if (!newTransactionID || !isExpanded) {
-            return;
-        }
-        if (!groupItem.transactionsQueryJSON) {
-            return;
-        }
-
-        search({
-            queryJSON: groupItem.transactionsQueryJSON,
-            searchKey: undefined,
-            offset: 0,
-            shouldCalculateTotals: false,
-            isLoading: !!transactionsSnapshot?.search?.isLoading,
-        });
-    }, [newTransactionID, isExpanded, groupItem.transactionsQueryJSON, transactionsSnapshot?.search?.isLoading]);
-
-    const wasScreenFocusedRef = useRef(isScreenFocused);
-    useEffect(() => {
-        const didReturnToScreen = wasScreenFocusedRef.current === false && isScreenFocused === true;
-        wasScreenFocusedRef.current = isScreenFocused;
-
-        if (!didReturnToScreen || !isExpanded || isExpenseReportType) {
-            return;
-        }
-
-        // Keep expanded group rows in sync with updated grouped totals after returning from RHP flows.
-        if (!groupItem.transactionsQueryJSON) {
-            return;
-        }
-
-        search({
-            queryJSON: groupItem.transactionsQueryJSON,
-            searchKey: undefined,
-            offset: 0,
-            shouldCalculateTotals: false,
-            isLoading: !!transactionsSnapshot?.search?.isLoading,
-        });
-    }, [isScreenFocused, isExpanded, isExpenseReportType, groupItem.transactionsQueryJSON, transactionsSnapshot?.search?.isLoading]);
-
-    const handleToggle = () => {
-        if (!isExpanded) {
-            refreshTransactions();
-        }
-        onToggleExpanded?.();
-    };
-
     const isCashBackWithdrawal = isCashBackWithdrawalGroup(groupItem);
 
     const onPress = (event?: ModifiedMouseEvent) => {
@@ -277,16 +221,12 @@ function TransactionGroupListItemImpl({
             return;
         }
 
-        // A cash back row has no children to drill into.
-        if (isCashBackWithdrawal) {
-            return;
-        }
-        const isEmptyGroupWithoutTransactionsQuery = transactions.length === 0 && !groupItem.transactionsQueryJSON;
-        if (isExpenseReportType || isEmptyGroupWithoutTransactionsQuery) {
+        const {shouldSelect, shouldToggle} = getGroupRowActivation(groupItem, searchType);
+        if (shouldSelect) {
             onSelectRow(item, transactionPreviewData, event);
         }
-        if (!isExpenseReportType) {
-            handleToggle();
+        if (shouldToggle) {
+            onToggle();
         }
     };
 
@@ -312,10 +252,10 @@ function TransactionGroupListItemImpl({
         }
         if (isEmpty && !shouldDisplayEmptyView) {
             onPress();
-            // onPress handles handleToggle() for us, so we return early to avoid calling it twice
+            // onPress handles onToggle() for us, so we return early to avoid calling it twice
             return;
         }
-        handleToggle();
+        onToggle();
     };
 
     const getHeader = (hovered: boolean) => {

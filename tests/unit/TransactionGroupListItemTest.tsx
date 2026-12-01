@@ -15,6 +15,7 @@ import type {
 import type {ListItem} from '@components/SelectionList/types';
 import type * as WideRHPContextProviderModule from '@components/WideRHPContextProvider';
 
+import {search} from '@libs/actions/Search';
 import registerMiddlewares from '@libs/Middleware/register';
 import type {ModifiedMouseEvent} from '@libs/Navigation/helpers/openInternalRouteInNewTab';
 import Navigation from '@libs/Navigation/Navigation';
@@ -37,18 +38,6 @@ import {makeSettlementGroup} from '../utils/ExpensifyCardStatementTestUtils';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 registerMiddlewares();
-
-// The grouped list owns which groups are expanded, so tests hold that state the same way
-function ExpandableTransactionGroupListItem<TItem extends ListItem>(props: TransactionGroupListItemProps<TItem>) {
-    const [isExpanded, setIsExpanded] = useState(false);
-    return (
-        <TransactionGroupListItem
-            {...props}
-            isExpanded={isExpanded}
-            onToggleExpanded={() => setIsExpanded((prev) => !prev)}
-        />
-    );
-}
 
 jest.mock('@libs/actions/Search', () => ({
     search: jest.fn(),
@@ -173,6 +162,7 @@ const mockEmptyReport: TransactionReportGroupListItemType = {
     canApprove: false,
     canSubmit: false,
     canChangeApprover: false,
+    canReject: false,
 };
 
 const mockTransaction: TransactionListItemType = {
@@ -298,6 +288,7 @@ const mockNonEmptyReport: TransactionReportGroupListItemType = {
     canApprove: false,
     canSubmit: false,
     canChangeApprover: false,
+    canReject: false,
 };
 
 const mockReport: TransactionReportGroupListItemType = {
@@ -345,6 +336,7 @@ const mockReport: TransactionReportGroupListItemType = {
     canApprove: false,
     canSubmit: false,
     canChangeApprover: false,
+    canReject: false,
     transactions: [],
     groupedBy: 'expense-report',
     keyForList: '515146912679679',
@@ -363,6 +355,21 @@ const createFakeReport = (numberOfTransactions: number): TransactionReportGroupL
         transactions: createFakeTransactions(numberOfTransactions),
     };
 };
+
+type ExpandableTransactionGroupListItemProps<TItem extends ListItem> = Omit<TransactionGroupListItemProps<TItem>, 'isExpanded' | 'onToggle'>;
+
+/** Holds whether the group is open, the way ExpenseGroupedSearchView does for the rows it renders. */
+function ExpandableTransactionGroupListItem<TItem extends ListItem>(props: ExpandableTransactionGroupListItemProps<TItem>) {
+    const [isExpanded, setIsExpanded] = useState(false);
+    return (
+        <TransactionGroupListItem
+            // eslint-disable-next-line react/jsx-props-no-spreading -- the harness only adds the open state the list would own
+            {...props}
+            isExpanded={isExpanded}
+            onToggle={() => setIsExpanded((prev) => !prev)}
+        />
+    );
+}
 
 describe('TransactionGroupListItem', () => {
     beforeAll(() => {
@@ -385,7 +392,7 @@ describe('TransactionGroupListItem', () => {
     const numberOfTransactions = 21;
     const report = createFakeReport(numberOfTransactions);
 
-    const defaultProps: TransactionGroupListItemProps<TransactionReportGroupListItemType> = {
+    const defaultProps: ExpandableTransactionGroupListItemProps<TransactionReportGroupListItemType> = {
         item: report,
         showTooltip: false,
         onSelectRow: mockOnSelectRow,
@@ -470,6 +477,44 @@ describe('TransactionGroupListItem', () => {
         await collapse();
 
         expect(screen.getByLabelText('Expand')).toBeTruthy();
+    });
+
+    it(`should go back to ${CONST.TRANSACTION.RESULTS_PAGE_SIZE} transactions when the list closes the group, not only when its Collapse button is pressed`, async () => {
+        // Given a group the list has opened, showing every transaction after "Show more"
+        const onToggle = jest.fn();
+        const {rerender} = render(
+            <TransactionGroupListItem
+                {...defaultProps}
+                isExpanded
+                onToggle={onToggle}
+            />,
+            {wrapper: TestWrapper},
+        );
+        await waitForBatchedUpdatesWithAct();
+        await showMore();
+        expect(getVisibleTransactionRowsCount()).toBe(numberOfTransactions);
+
+        // When the list closes it, as it does once every transaction in it is deleted, and later opens it again
+        rerender(
+            <TransactionGroupListItem
+                {...defaultProps}
+                isExpanded={false}
+                onToggle={onToggle}
+            />,
+        );
+        await waitForBatchedUpdatesWithAct();
+        rerender(
+            <TransactionGroupListItem
+                {...defaultProps}
+                isExpanded
+                onToggle={onToggle}
+            />,
+        );
+        await waitForBatchedUpdatesWithAct();
+
+        // Then it starts from the first page again
+        expect(getVisibleTransactionRowsCount()).toBe(CONST.TRANSACTION.RESULTS_PAGE_SIZE);
+        expect(screen.getByText('Show more')).toBeTruthy();
     });
 
     it(`should show only ${CONST.TRANSACTION.RESULTS_PAGE_SIZE} transactions when collapsed and expanded again`, async () => {
@@ -567,7 +612,7 @@ describe('Empty Report Selection', () => {
         });
     });
 
-    const defaultProps: TransactionGroupListItemProps<TransactionReportGroupListItemType> = {
+    const defaultProps: ExpandableTransactionGroupListItemProps<TransactionReportGroupListItemType> = {
         item: mockEmptyReport,
         showTooltip: false,
         onSelectRow: mockOnSelectRow,
@@ -667,7 +712,7 @@ describe('Empty Report Selection', () => {
         mockOnCheckboxPress.mockClear();
 
         // Render and select a non-empty report
-        const nonEmptyProps: TransactionGroupListItemProps<TransactionReportGroupListItemType> = {
+        const nonEmptyProps: ExpandableTransactionGroupListItemProps<TransactionReportGroupListItemType> = {
             ...defaultProps,
             item: mockNonEmptyReport,
         };
@@ -705,7 +750,7 @@ describe('Empty Report Selection', () => {
     });
 
     it('should show expandable content for non-empty reports', async () => {
-        const nonEmptyProps: TransactionGroupListItemProps<TransactionReportGroupListItemType> = {
+        const nonEmptyProps: ExpandableTransactionGroupListItemProps<TransactionReportGroupListItemType> = {
             ...defaultProps,
             item: mockNonEmptyReport,
         };
@@ -790,7 +835,7 @@ describe('Lazily loaded group selection', () => {
         });
     });
 
-    const defaultProps: TransactionGroupListItemProps<TransactionCategoryGroupListItemType> = {
+    const defaultProps: ExpandableTransactionGroupListItemProps<TransactionCategoryGroupListItemType> = {
         item: mockCategoryGroup,
         showTooltip: false,
         onSelectRow: mockOnSelectRow,
@@ -931,6 +976,29 @@ describe('Withdrawal group rows', () => {
 
         // Then the row is selected like any other withdrawal
         expect(mockOnCheckboxPress).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not fetch when it renders an open group', async () => {
+        // Given a settlement row that the list renders already open, as it does when it reuses a row while scrolling
+        const item = buildWithdrawalGroup(false);
+
+        // When it renders
+        render(
+            <TransactionGroupListItem
+                item={item}
+                showTooltip={false}
+                onSelectRow={mockOnSelectRow}
+                searchType={CONST.SEARCH.DATA_TYPES.EXPENSE}
+                groupBy={CONST.SEARCH.GROUP_BY.WITHDRAWAL_ID}
+                isExpanded
+                onToggle={jest.fn()}
+            />,
+            {wrapper: TestWrapper},
+        );
+        await waitForBatchedUpdatesWithAct();
+
+        // Then nothing is fetched, because the list fetches open groups itself
+        expect(search).not.toHaveBeenCalled();
     });
 
     it('does not announce or tab to a cash back row', async () => {
