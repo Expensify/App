@@ -50,8 +50,20 @@ type DescriptionFieldProps = {
 };
 
 function DescriptionField({isDescriptionRequired, policy, descriptionHint = '', fieldError}: DescriptionFieldProps) {
-    const {isEditingSplitBill, scrollFocusedInputIntoView, onSubmitForm, isReadOnly, didConfirm, transactionID, action, iouType, reportID, reportActionID, fieldViewRefs} =
-        useConfirmationFields();
+    const {
+        isEditingSplitBill,
+        scrollFocusedInputIntoView,
+        onSubmitForm,
+        isReadOnly,
+        didConfirm,
+        isDiscardModalVisible,
+        transactionID,
+        action,
+        iouType,
+        reportID,
+        reportActionID,
+        fieldViewRefs,
+    } = useConfirmationFields();
     const {shouldUseDropdownRows} = useExpenseFormLayout();
     const styles = useThemeStyles();
     const {translate} = useLocalize();
@@ -158,14 +170,14 @@ function DescriptionField({isDescriptionRequired, policy, descriptionHint = '', 
                             >
                                 <TextInput
                                     value={iouComment ?? ''}
-                                    readOnly={didConfirm}
+                                    readOnly={didConfirm || isDiscardModalVisible}
+                                    sentryLabel={CONST.SENTRY_LABEL.REQUEST_CONFIRMATION_LIST.DESCRIPTION_FIELD}
                                     onChangeText={handleDescriptionInputChange}
                                     onFocus={() => scrollFocusedInputIntoView?.(fieldContainerRef.current)}
                                     submitBehavior={canUseHardwareKeyboard ? 'blurAndSubmit' : 'newline'}
                                     onSubmitEditing={canUseHardwareKeyboard ? onSubmitForm : undefined}
                                     label={translate('common.description')}
                                     accessibilityLabel={translate('common.description')}
-                                    sentryLabel={CONST.SENTRY_LABEL.REQUEST_CONFIRMATION_LIST.DESCRIPTION_FIELD}
                                     errorText={fieldError ? translate(fieldError) : undefined}
                                     autoGrowHeight
                                     maxAutoGrowHeight={variables.textInputAutoGrowMaxHeight}

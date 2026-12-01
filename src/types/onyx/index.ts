@@ -25,6 +25,7 @@ import type BetaOverrides from './BetaOverrides';
 import type BillingGraceEndPeriod from './BillingGraceEndPeriod';
 import type BillingReceiptDetails from './BillingReceiptDetails';
 import type BillingStatus from './BillingStatus';
+import type BillingTakeoverPolicies from './BillingTakeoverPolicies';
 import type BlockedFromConcierge from './BlockedFromConcierge';
 import type BlockedRoleChange from './BlockedRoleChange';
 import type BulkAction from './BulkAction';
@@ -125,6 +126,8 @@ import type Fund from './Fund';
 import type GeneratedRule from './GeneratedRule';
 import type GovernmentMileageRate from './GovernmentMileageRate';
 import type GpsDraftDetails from './GpsDraftDetails';
+import type HomeTodoReview from './HomeTodoReview';
+import type {HomeTodoSearchKey} from './HomeTodoReview';
 import type HybridApp from './HybridApp';
 import type ImportedSpreadsheet from './ImportedSpreadsheet';
 import type ImportedSpreadsheetMemberData from './ImportedSpreadsheetMemberData';
@@ -161,6 +164,7 @@ import type Modal from './Modal';
 import type Network from './Network';
 import type NewAgentTemplate from './NewAgentTemplate';
 import type NewGroupChatDraft from './NewGroupChatDraft';
+import type OAuthConnections from './OAuthConnections';
 import type OdometerDraft from './OdometerDraft';
 import type Onboarding from './Onboarding';
 import type OnboardingRHPVariant from './OnboardingRHPVariant';
@@ -488,10 +492,12 @@ export type {
     SearchTagFiltersPaginationState,
     ReviewDuplicates,
     PrivateSubscription,
+    OAuthConnections,
     PrivatePromoDiscount,
     BillingGraceEndPeriod,
     StripeCustomerID,
     BillingStatus,
+    BillingTakeoverPolicies,
     CancellationDetails,
     ApprovalWorkflowOnyx,
     CardFeeds,
@@ -572,6 +578,8 @@ export type {
     VacationDelegatePolicyDiff,
     BillingReceiptDetails,
     ExportTemplate,
+    HomeTodoReview,
+    HomeTodoSearchKey,
     HybridApp,
     AppReview,
     AppReviewLastPrompt,
