@@ -41,6 +41,8 @@ import {CONST as COMMON_CONST} from 'expensify-common';
 import React from 'react';
 import {View} from 'react-native';
 
+import RilletSettlementStreamSection from './RilletSettlementStreamSection';
+
 function RilletAdvancedPage({policy}: WithPolicyConnectionsProps) {
     const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
     const {translate} = useLocalize();
@@ -213,6 +215,18 @@ function RilletAdvancedPage({policy}: WithPolicyConnectionsProps) {
                             </MenuItemField>
                         </OfflineWithFeedback>
                     </Accordion>
+                </>
+            )}
+            {!!policyID && (
+                <>
+                    <RilletSettlementStreamSection
+                        policyID={policyID}
+                        currency={CONST.CURRENCY.GBP}
+                    />
+                    <RilletSettlementStreamSection
+                        policyID={policyID}
+                        currency={CONST.CURRENCY.EUR}
+                    />
                 </>
             )}
             {isTravelBillingEnabled && (

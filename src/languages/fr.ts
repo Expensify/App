@@ -6891,6 +6891,15 @@ _Pour des instructions plus détaillées, [visitez notre site d’aide](${CONST.
             syncReimbursedReportsDescription: 'Lorsqu’une note de frais est payée par ACH ou marquée comme payée, un paiement sera généré dans ce compte.',
             syncExpensifyCardSettlements: 'Synchroniser les règlements de Carte Expensify',
             settlementAccount: {label: 'Compte de règlement de la Carte Expensify', description: 'Choisissez votre compte de règlement et nous créerons le paiement dans Rillet.'},
+            settlementStream: {
+                sync: (currency: string) => `Synchroniser les règlements de la carte Expensify en ${currency}`,
+                description: (currency: string) => `Nous créerons chaque règlement en ${currency} sous forme de transaction bancaire sur le compte ci-dessous.`,
+                selectAccountFirst: 'Sélectionnez un compte bancaire pour activer cette option.',
+                bankAccount: {
+                    label: (currency: string) => `Compte de règlement en ${currency}`,
+                    description: (currency: string) => `Choisissez le compte bancaire en ${currency} depuis lequel les règlements de votre carte Expensify sont payés.`,
+                },
+            },
             syncTravelBillingSettlements: 'Synchroniser les règlements de facturation de voyage consolidée',
             travelBillingSettlementAccount: {
                 label: 'Compte de règlement de facturation de voyage consolidée',

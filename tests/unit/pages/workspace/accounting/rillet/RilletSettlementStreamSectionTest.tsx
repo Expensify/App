@@ -1,0 +1,186 @@
+import {render} from '@testing-library/react-native';
+
+import MenuItemField from '@components/MenuItem/presets/MenuItemField';
+import Switch from '@components/Switch';
+
+import {updateRilletSettlementStreamEnabled} from '@libs/actions/connections/Rillet';
+import Navigation from '@libs/Navigation/Navigation';
+
+import RilletSettlementStreamSection from '@pages/workspace/accounting/rillet/advanced/RilletSettlementStreamSection';
+
+import CONST from '@src/CONST';
+import ROUTES from '@src/ROUTES';
+import type {ExpensifyCardSettings, Policy} from '@src/types/onyx';
+import type {RilletSettlementStream} from '@src/types/onyx/Policy';
+
+import type {ReactNode} from 'react';
+import type {GestureResponderEvent} from 'react-native';
+
+import React from 'react';
+
+import createMock from '../../../../../utils/createMock';
+
+const POLICY_ID = '1';
+const GBP_BANK_ACCOUNT = {id: 'gbp-bank-1', accountCode: '1010', name: 'GBP Checking', currency: CONST.CURRENCY.GBP, status: CONST.RILLET_ACCOUNT_STATUS.ACTIVE};
+
+let mockPolicy: Policy | undefined;
+let mockCardSettings: Record<string, ExpensifyCardSettings> = {};
+
+jest.mock('@hooks/usePolicy', () => ({
+    __esModule: true,
+    default: () => mockPolicy,
+}));
+
+jest.mock('@hooks/useExpensifyCardFeeds', () => ({
+    __esModule: true,
+    default: () => mockCardSettings,
+}));
+
+jest.mock('@hooks/useLocalize', () => ({
+    __esModule: true,
+    default: () => ({translate: (key: string) => key}),
+}));
+
+jest.mock('@hooks/useThemeStyles', () => ({
+    __esModule: true,
+    default: () => ({}),
+}));
+
+jest.mock('@components/Switch', () => jest.fn(() => null));
+
+jest.mock('@components/Text', () => () => null);
+
+jest.mock('@components/MenuItem/presets/MenuItemField', () => jest.fn(() => null));
+
+jest.mock('@components/MenuItem', () => ({
+    __esModule: true,
+    default: {BrickRoadIndicator: () => null},
+}));
+
+jest.mock('@components/OfflineWithFeedback', () => ({
+    __esModule: true,
+    default: ({children}: {children: ReactNode}) => children,
+}));
+
+jest.mock('@libs/Navigation/Navigation', () => ({
+    __esModule: true,
+    default: {navigate: jest.fn()},
+}));
+
+jest.mock('@libs/actions/connections/Rillet', () => ({
+    updateRilletSettlementStreamEnabled: jest.fn(),
+    clearRilletErrorField: jest.fn(),
+}));
+
+jest.mock('@expensify/react-native-hybrid-app', () => ({
+    __esModule: true,
+    default: {isHybridApp: jest.fn(() => false)},
+}));
+
+function setPolicy(stream?: RilletSettlementStream, areExpensifyCardsEnabled = true) {
+    mockPolicy = createMock<Policy>({
+        id: POLICY_ID,
+        areExpensifyCardsEnabled,
+        connections: {
+            rillet: {
+                config: {sync: {settlementStreams: stream ? {[CONST.RILLET_SETTLEMENT_STREAM.GBP]: stream} : {}}},
+                data: {bankAccounts: [GBP_BANK_ACCOUNT]},
+            },
+        },
+    });
+}
+
+function setUkEuCardProgramCurrency(currency: string) {
+    mockCardSettings = {feed: createMock<ExpensifyCardSettings>({[CONST.COUNTRY.GB]: {paymentBankAccountID: 123, currency}})};
+}
+
+function renderGBPSection() {
+    render(
+        <RilletSettlementStreamSection
+            policyID={POLICY_ID}
+            currency={CONST.CURRENCY.GBP}
+        />,
+    );
+}
+
+function getSwitchProps() {
+    const switchProps = jest.mocked(Switch).mock.calls.at(-1)?.[0];
+    if (!switchProps) {
+        throw new Error('Expected the stream switch to render');
+    }
+    return switchProps;
+}
+
+describe('RilletSettlementStreamSection', () => {
+    beforeEach(() => {
+        jest.clearAllMocks();
+        mockCardSettings = {};
+        setPolicy();
+    });
+
+    it('is hidden when the UK/EU card program does not settle in the stream currency', () => {
+        // Given a workspace whose UK/EU cards settle in EUR and whose GBP stream is off
+        setUkEuCardProgramCurrency(CONST.CURRENCY.EUR);
+
+        // When the GBP section renders
+        renderGBPSection();
+
+        // Then nothing is shown, because the workspace has no GBP settlements to sync
+        expect(Switch).not.toHaveBeenCalled();
+        expect(MenuItemField).not.toHaveBeenCalled();
+    });
+
+    it('locks the switch until a bank account is selected', () => {
+        // Given a workspace whose UK/EU cards settle in GBP and a stream with no bank account selected
+        setUkEuCardProgramCurrency(CONST.CURRENCY.GBP);
+        setPolicy({});
+
+        // When the GBP section renders
+        renderGBPSection();
+
+        // Then the switch is off and locked, because the backend refuses to enable a stream without a bank account
+        expect(getSwitchProps()).toEqual(expect.objectContaining({isOn: false, disabled: true, showLockIcon: true}));
+        expect(MenuItemField).toHaveBeenCalledTimes(1);
+    });
+
+    it('turns the stream on once a bank account is selected', () => {
+        // Given a GBP stream that is off and has a selected GBP bank account
+        setUkEuCardProgramCurrency(CONST.CURRENCY.GBP);
+        setPolicy({bankAccountID: GBP_BANK_ACCOUNT.id});
+        renderGBPSection();
+        expect(getSwitchProps().disabled).toBe(false);
+
+        // When the admin flips the switch
+        getSwitchProps().onToggle(true);
+
+        // Then the GBP stream is turned on under its backend key, with the old value for rollback
+        expect(updateRilletSettlementStreamEnabled).toHaveBeenCalledWith(POLICY_ID, CONST.RILLET_SETTLEMENT_STREAM.GBP, true, false);
+    });
+
+    it('stays visible while the stream is on so it can be turned off after Expensify Cards are disabled', () => {
+        // Given a GBP stream that is still on in a workspace whose Expensify Cards were disabled
+        setUkEuCardProgramCurrency(CONST.CURRENCY.EUR);
+        setPolicy({enabled: true, bankAccountID: GBP_BANK_ACCOUNT.id}, false);
+
+        // When the GBP section renders and the admin flips the switch
+        renderGBPSection();
+        expect(getSwitchProps()).toEqual(expect.objectContaining({isOn: true, disabled: false, showLockIcon: false}));
+        getSwitchProps().onToggle(false);
+
+        // Then the stream can still be turned off so it does not keep syncing without a way to disable it
+        expect(updateRilletSettlementStreamEnabled).toHaveBeenCalledWith(POLICY_ID, CONST.RILLET_SETTLEMENT_STREAM.GBP, false, true);
+    });
+
+    it('opens the bank account picker for the stream currency when pressed', () => {
+        // Given a visible GBP section
+        setUkEuCardProgramCurrency(CONST.CURRENCY.GBP);
+        renderGBPSection();
+        const bankAccountRowProps = jest.mocked(MenuItemField).mock.calls.at(-1)?.[0];
+
+        // When the bank account row is pressed
+        bankAccountRowProps?.onPress?.(createMock<GestureResponderEvent>({}));
+
+        // Then it navigates to the GBP settlement stream bank account picker
+        expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.POLICY_ACCOUNTING_RILLET_SETTLEMENT_STREAM_ACCOUNT.getRoute(POLICY_ID, CONST.CURRENCY.GBP));
+    });
+});

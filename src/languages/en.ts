@@ -7149,6 +7149,15 @@ const translations = {
                 label: 'Expensify Card settlement account',
                 description: "Choose your settlement account and we'll create the payment in Rillet.",
             },
+            settlementStream: {
+                sync: (currency: string) => `Sync ${currency} Expensify Card settlements`,
+                description: (currency: string) => `We'll create each ${currency} settlement as a bank transaction in the account below.`,
+                selectAccountFirst: 'Select a bank account to turn this on.',
+                bankAccount: {
+                    label: (currency: string) => `${currency} settlement account`,
+                    description: (currency: string) => `Choose the ${currency} bank account your Expensify Card settlements are paid from.`,
+                },
+            },
             syncTravelBillingSettlements: 'Sync Consolidated Travel Billing settlements',
             travelBillingSettlementAccount: {
                 label: 'Consolidated Travel Billing settlement account',

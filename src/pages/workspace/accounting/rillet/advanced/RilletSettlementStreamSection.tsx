@@ -1,0 +1,96 @@
+/**
+ * Settings of one UK/EU Expensify Card settlement stream on the Rillet advanced page:
+ * the sync switch and the bank account the stream's settlements are booked against.
+ */
+import MenuItem from '@components/MenuItem';
+import MenuItemField from '@components/MenuItem/presets/MenuItemField';
+import OfflineWithFeedback from '@components/OfflineWithFeedback';
+import Switch from '@components/Switch';
+import Text from '@components/Text';
+
+import useExpensifyCardFeeds from '@hooks/useExpensifyCardFeeds';
+import useLocalize from '@hooks/useLocalize';
+import usePolicy from '@hooks/usePolicy';
+import useThemeStyles from '@hooks/useThemeStyles';
+
+import {clearRilletErrorField, updateRilletSettlementStreamEnabled} from '@libs/actions/connections/Rillet';
+import {getLatestErrorField} from '@libs/ErrorUtils';
+import Navigation from '@libs/Navigation/Navigation';
+import {areSettingsInErrorFields, settingsPendingAction} from '@libs/PolicyUtils';
+import {getRilletSettlementStreamFeedbackKey, getRilletSettlementStreamKey, isRilletSettlementStreamAvailable} from '@libs/RilletUtils';
+
+import CONST from '@src/CONST';
+import ROUTES from '@src/ROUTES';
+import type {RilletSettlementStreamCurrency} from '@src/types/onyx/Policy';
+
+import React from 'react';
+import {View} from 'react-native';
+
+type RilletSettlementStreamSectionProps = {
+    policyID: string;
+
+    /** The section renders nothing unless the workspace's UK/EU card program can settle in this currency or the stream is still on */
+    currency: RilletSettlementStreamCurrency;
+};
+
+function RilletSettlementStreamSection({policyID, currency}: RilletSettlementStreamSectionProps) {
+    const {translate} = useLocalize();
+    const styles = useThemeStyles();
+    const policy = usePolicy(policyID);
+    const allCardSettings = useExpensifyCardFeeds(policyID);
+    const rilletConfig = policy?.connections?.rillet?.config;
+    const streamKey = getRilletSettlementStreamKey(currency);
+    const stream = rilletConfig?.sync?.settlementStreams?.[streamKey];
+    if (!isRilletSettlementStreamAvailable(policy?.areExpensifyCardsEnabled, allCardSettings, stream, currency)) {
+        return null;
+    }
+
+    const isEnabled = stream?.enabled ?? false;
+    const bankAccounts = policy?.connections?.rillet?.data?.bankAccounts;
+    const bankAccount = bankAccounts?.find((account) => account.id === stream?.bankAccountID);
+    const enabledFeedbackKey = getRilletSettlementStreamFeedbackKey(streamKey, CONST.RILLET_SETTLEMENT_STREAM_SETTING.ENABLED);
+    const bankAccountFeedbackKey = getRilletSettlementStreamFeedbackKey(streamKey, CONST.RILLET_SETTLEMENT_STREAM_SETTING.BANK_ACCOUNT_ID);
+
+    // The backend refuses to turn a stream on before its bank account is selected, so the switch stays locked until then
+    const isLocked = !isEnabled && !bankAccount;
+    const title = translate('workspace.rillet.settlementStream.sync', currency);
+    const subtitle = isLocked ? translate('workspace.rillet.settlementStream.selectAccountFirst') : translate('workspace.rillet.settlementStream.description', currency);
+
+    return (
+        <>
+            <View style={[styles.mv3, styles.mh5, styles.borderTop]} />
+            <OfflineWithFeedback
+                pendingAction={settingsPendingAction([enabledFeedbackKey], rilletConfig?.pendingFields)}
+                errors={getLatestErrorField(rilletConfig ?? {}, enabledFeedbackKey)}
+                errorRowStyles={[styles.mt2]}
+                style={[styles.mv3, styles.mh5]}
+                onClose={() => clearRilletErrorField(policyID, enabledFeedbackKey)}
+            >
+                <View style={[styles.flexRow, styles.alignItemsCenter, styles.justifyContentBetween, styles.mnh40]}>
+                    <Text style={[styles.textNormal, styles.lh20, styles.textAlignVerticalCenter, styles.flex1, styles.mr6]}>{title}</Text>
+                    <Switch
+                        accessibilityLabel={`${title}, ${subtitle}`}
+                        sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.RILLET.SETTLEMENT_STREAM_SWITCH}
+                        isOn={isEnabled}
+                        disabled={isLocked}
+                        showLockIcon={isLocked}
+                        onToggle={() => updateRilletSettlementStreamEnabled(policyID, streamKey, !isEnabled, isEnabled)}
+                    />
+                </View>
+                <Text style={[styles.mutedNormalTextLabel, styles.mt3]}>{subtitle}</Text>
+            </OfflineWithFeedback>
+            <OfflineWithFeedback pendingAction={settingsPendingAction([bankAccountFeedbackKey], rilletConfig?.pendingFields)}>
+                <MenuItemField
+                    sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.RILLET.SETTLEMENT_STREAM_BANK_ACCOUNT}
+                    name={translate('workspace.rillet.settlementStream.bankAccount.label', currency)}
+                    onPress={() => Navigation.navigate(ROUTES.POLICY_ACCOUNTING_RILLET_SETTLEMENT_STREAM_ACCOUNT.getRoute(policyID, currency))}
+                    value={bankAccount ? `${bankAccount.accountCode} ${bankAccount.name}` : undefined}
+                >
+                    {areSettingsInErrorFields([bankAccountFeedbackKey], rilletConfig?.errorFields) && <MenuItem.BrickRoadIndicator status={CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR} />}
+                </MenuItemField>
+            </OfflineWithFeedback>
+        </>
+    );
+}
+
+export default RilletSettlementStreamSection;

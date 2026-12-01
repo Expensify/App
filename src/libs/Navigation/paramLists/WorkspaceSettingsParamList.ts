@@ -5,7 +5,7 @@ import type CONST from '@src/CONST';
 import type {Route as Routes} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 import type {CardFeedWithDomainID, CompanyCardFeedWithDomainID} from '@src/types/onyx';
-import type {BusinessCentralBankAccountSettingName, ConnectionName, PolicyReportFieldType, SageIntacctMappingName} from '@src/types/onyx/Policy';
+import type {BusinessCentralBankAccountSettingName, ConnectionName, PolicyReportFieldType, RilletSettlementStreamCurrency, SageIntacctMappingName} from '@src/types/onyx/Policy';
 import type {CustomFieldType} from '@src/types/onyx/PolicyEmployee';
 
 import type {TupleToUnion, ValueOf} from 'type-fest';
@@ -1179,6 +1179,10 @@ type WorkspaceSettingsParamList = {
     };
     [SCREENS.WORKSPACE.ACCOUNTING.RILLET_EXPENSIFY_CARD_SETTLEMENT_ACCOUNT]: {
         policyID: string;
+    };
+    [SCREENS.WORKSPACE.ACCOUNTING.RILLET_SETTLEMENT_STREAM_ACCOUNT]: {
+        policyID: string;
+        currency: RilletSettlementStreamCurrency;
     };
     [SCREENS.WORKSPACE.ACCOUNTING.RILLET_TRAVEL_BILLING_SETTLEMENT_ACCOUNT]: {
         policyID: string;

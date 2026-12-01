@@ -6828,6 +6828,15 @@ ${amount} para ${merchant} - ${date}`,
             syncReimbursedReportsDescription: 'Cuando un informe se pague mediante ACH o se marque como pagado, se generará un pago en esta cuenta.',
             syncExpensifyCardSettlements: 'Sincronizar liquidaciones de la Tarjeta Expensify',
             settlementAccount: {label: 'Cuenta de liquidación de la Tarjeta Expensify', description: 'Elige tu cuenta de liquidación y crearemos el pago en Rillet.'},
+            settlementStream: {
+                sync: (currency: string) => `Sincronizar liquidaciones de Tarjeta Expensify en ${currency}`,
+                description: (currency: string) => `Crearemos cada liquidación en ${currency} como una transacción bancaria en la cuenta siguiente.`,
+                selectAccountFirst: 'Selecciona una cuenta bancaria para activar esto.',
+                bankAccount: {
+                    label: (currency: string) => `Cuenta de liquidación en ${currency}`,
+                    description: (currency: string) => `Elige la cuenta bancaria en ${currency} desde la que se pagan las liquidaciones de tu Tarjeta Expensify.`,
+                },
+            },
             syncTravelBillingSettlements: 'Sincronizar liquidaciones de facturación de viajes consolidadas',
             travelBillingSettlementAccount: {
                 label: 'Cuenta de liquidación de facturación consolidada de viajes',

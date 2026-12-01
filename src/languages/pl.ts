@@ -6872,6 +6872,15 @@ _Aby uzyskać bardziej szczegółowe instrukcje, [odwiedź naszą stronę pomocy
             syncReimbursedReportsDescription: 'Gdy raport zostanie opłacony przez ACH lub oznaczony jako opłacony, płatność zostanie wygenerowana na tym koncie.',
             syncExpensifyCardSettlements: 'Synchronizuj rozliczenia Karty Expensify',
             settlementAccount: {label: 'Rachunek rozliczeniowy Karty Expensify', description: 'Wybierz swoje konto rozliczeniowe, a my utworzymy płatność w Rillet.'},
+            settlementStream: {
+                sync: (currency: string) => `Synchronizuj rozliczenia Expensify Card w ${currency}`,
+                description: (currency: string) => `Każde rozliczenie w ${currency} utworzymy jako transakcję bankową na poniższym koncie.`,
+                selectAccountFirst: 'Wybierz konto bankowe, aby to włączyć.',
+                bankAccount: {
+                    label: (currency: string) => `Konto rozliczeniowe ${currency}`,
+                    description: (currency: string) => `Wybierz konto bankowe w ${currency}, z którego opłacane są rozliczenia Expensify Card.`,
+                },
+            },
             syncTravelBillingSettlements: 'Synchronizuj rozliczenia skonsolidowanego fakturowania podróży',
             travelBillingSettlementAccount: {
                 label: 'Konto rozliczeniowe scentralizowanego rozliczania podróży',

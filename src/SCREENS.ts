@@ -758,6 +758,7 @@ const SCREENS = {
             RILLET_ACH_PAYMENT_ACCOUNT: 'Policy_Accounting_Rillet_ACH_Payment_Account',
             RILLET_FX_EXPENSE_ACCOUNT: 'Policy_Accounting_Rillet_Fx_Expense_Account',
             RILLET_EXPENSIFY_CARD_SETTLEMENT_ACCOUNT: 'Policy_Accounting_Rillet_Expensify_Card_Settlement_Account',
+            RILLET_SETTLEMENT_STREAM_ACCOUNT: 'Policy_Accounting_Rillet_Settlement_Stream_Account',
             RILLET_TRAVEL_BILLING_SETTLEMENT_ACCOUNT: 'Policy_Accounting_Rillet_Travel_Billing_Settlement_Account',
             DUALENTRY_SETUP: 'Policy_Accounting_DualEntry_Setup',
             DUALENTRY_EXISTING_CONNECTIONS: 'Policy_Accounting_DualEntry_Existing_Connections',

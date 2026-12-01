@@ -67,6 +67,8 @@ export type {default as UpdateRilletBillPaymentAccountParams} from './UpdateRill
 export type {default as UpdateRilletFxExpenseAccountParams} from './UpdateRilletFxExpenseAccountParams';
 export type {default as UpdateRilletSyncExpensifyCardSettlementsParams} from './UpdateRilletSyncExpensifyCardSettlementsParams';
 export type {default as UpdateRilletSettlementsAccountParams} from './UpdateRilletSettlementsAccountParams';
+export type {default as UpdateRilletSettlementStreamEnabledParams} from './UpdateRilletSettlementStreamEnabledParams';
+export type {default as UpdateRilletSettlementStreamBankAccountParams} from './UpdateRilletSettlementStreamBankAccountParams';
 export type {default as UpdateRilletSyncTravelBillingSettlementsParams} from './UpdateRilletSyncTravelBillingSettlementsParams';
 export type {default as UpdateRilletTravelBillingSettlementsAccountParams} from './UpdateRilletTravelBillingSettlementsAccountParams';
 export type {default as SyncPolicyToDualEntryParams} from './SyncPolicyToDualEntryParams';
