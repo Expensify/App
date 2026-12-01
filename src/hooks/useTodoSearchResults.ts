@@ -196,7 +196,7 @@ function useTodoSearchResults(
     const [personalDetailsList, personalDetailsResult] = useAllPersonalDetailsWithoutSnapshots();
     const [allTransactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
     const [rules, rulesResult] = useOnyx(ONYXKEYS.COLLECTION.RULE);
-    const [rulesByPolicyID] = useOnyx(ONYXKEYS.DERIVED.RAM_ONLY_APPROVAL_RULES_BY_POLICY_ID);
+    const [approvalRulesByPolicyID] = useOnyx(ONYXKEYS.DERIVED.RAM_ONLY_APPROVAL_RULES_BY_POLICY_ID);
     const [seenReportIDsBySearchKey, setSeenReportIDsBySearchKey] = useState<SeenReportIDsBySearchKey>({});
 
     if (!searchKey) {
@@ -208,7 +208,7 @@ function useTodoSearchResults(
     const areTransactionsLoaded = transactionsMetadata.status === 'loaded';
     // Every input of getTodoReportsForSearchKey must be listed here, or a report still loading counts as left.
     const isLoaded =
-        (rulesByPolicyID !== undefined || isEmptyObject(rules)) &&
+        (approvalRulesByPolicyID !== undefined || isEmptyObject(rules)) &&
         !isLoadingOnyxValue(
             reportsResult,
             policiesResult,
@@ -234,7 +234,7 @@ function useTodoSearchResults(
         currentUserAccountID: userAccountID,
         login,
         areTransactionsLoaded,
-        rulesByPolicyID,
+        approvalRulesByPolicyID,
     });
 
     const data = buildSearchResultsData(reports, transactionsByReportID, allPolicies, allReportActions, allReportNameValuePairs, personalDetailsList, allTransactionViolations);

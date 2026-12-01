@@ -204,8 +204,8 @@ function useTransactionInlineEdit({transactionID, hash, linkedReportAction}: Use
     });
     const doPermissionsNeedRules = doesNeedRules(resolvedPermissions);
     // Without a policyID the selector skips the scan.
-    const policyRules = usePolicyApprovalRules(doPermissionsNeedRules ? editPolicy?.id : undefined);
-    const permissions = applyRules(resolvedPermissions, policyRules);
+    const policyApprovalRules = usePolicyApprovalRules(doPermissionsNeedRules ? editPolicy?.id : undefined);
+    const permissions = applyRules(resolvedPermissions, policyApprovalRules);
 
     const wasEditingOnMouseDownRef = useRef(false);
 

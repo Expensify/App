@@ -164,7 +164,7 @@ function useSearchSnapshot({queryJSON, searchResults, transactions, reportAction
     const {convertToDisplayString} = useCurrencyListActions();
     const {currentSearchKey} = useSearchQueryContext();
     const {shouldUseLiveData} = useSearchResultsContext();
-    const [rulesByPolicyID] = useOnyx(ONYXKEYS.DERIVED.RAM_ONLY_APPROVAL_RULES_BY_POLICY_ID);
+    const [approvalRulesByPolicyID] = useOnyx(ONYXKEYS.DERIVED.RAM_ONLY_APPROVAL_RULES_BY_POLICY_ID);
     const isActionLoadingSet = useActionLoadingReportIDs();
     const {policyForMovingExpensesID, policyForMovingExpenses} = usePolicyForMovingExpenses();
     const isAttendeesEnabledForMovingPolicy = shouldShowAttendees(CONST.IOU.TYPE.SUBMIT, policyForMovingExpenses);
@@ -234,7 +234,7 @@ function useSearchSnapshot({queryJSON, searchResults, transactions, reportAction
                   translate,
                   formatPhoneNumber,
                   bankAccountList,
-                  rulesByPolicyID,
+                  approvalRulesByPolicyID,
                   groupBy: validGroupBy,
                   reportActions: exportReportActions,
                   currentSearch: currentSearchKey,
@@ -282,7 +282,7 @@ function useSearchSnapshot({queryJSON, searchResults, transactions, reportAction
                       currentAccountID: accountID,
                       currentUserEmail: email ?? '',
                       bankAccountList,
-                      rulesByPolicyID,
+                      approvalRulesByPolicyID,
                       translate,
                       formatPhoneNumber,
                       isActionLoadingSet,

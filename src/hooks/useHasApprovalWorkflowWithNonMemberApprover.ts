@@ -22,8 +22,8 @@ function useHasApprovalWorkflowWithNonMemberApprover(policyID: string | undefine
     const isMultipleApproversBetaEnabled = isBetaEnabled(CONST.BETAS.MULTIPLE_APPROVERS);
     const [currentUserLogin] = useOnyx(ONYXKEYS.SESSION, {selector: emailSelector});
 
-    const policyRules = usePolicyApprovalRules(policyID);
-    const rules = isMultipleApproversBetaEnabled ? getApprovalWorkflowRulesForPolicy(policyRules, policyID) : undefined;
+    const policyApprovalRules = usePolicyApprovalRules(policyID);
+    const rules = isMultipleApproversBetaEnabled ? getApprovalWorkflowRulesForPolicy(policyApprovalRules, policyID) : undefined;
 
     const policySelector = (policy: OnyxEntry<Policy>) => hasApprovalWorkflowWithNonMemberApprover({policy, currentUserLogin, rules, isMultipleApproversBetaEnabled});
     const [hasNonMemberApprover] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {selector: policySelector});

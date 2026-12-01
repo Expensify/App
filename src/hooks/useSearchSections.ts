@@ -35,7 +35,7 @@ function useSearchSections(): UseSearchSectionsResult {
 
     const [reportNameValuePairs] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS);
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
-    const [rulesByPolicyID] = useOnyx(ONYXKEYS.DERIVED.RAM_ONLY_APPROVAL_RULES_BY_POLICY_ID);
+    const [approvalRulesByPolicyID] = useOnyx(ONYXKEYS.DERIVED.RAM_ONLY_APPROVAL_RULES_BY_POLICY_ID);
     const reportAttributesDerivedValue = useReportAttributes();
 
     const {type, sortOrder, groupBy} = lastSearchQuery?.queryJSON ?? {};
@@ -56,7 +56,7 @@ function useSearchSections(): UseSearchSectionsResult {
             translate,
             formatPhoneNumber,
             bankAccountList,
-            rulesByPolicyID,
+            approvalRulesByPolicyID,
             groupBy,
             queryJSON: lastSearchQuery?.queryJSON,
             currentSearch: searchKey,

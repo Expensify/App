@@ -184,7 +184,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
             areStrictPolicyRulesEnabled,
             isLoadingSecurityGroup,
@@ -228,7 +228,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
             areStrictPolicyRulesEnabled: false,
             isLoadingSecurityGroup: false,
@@ -263,7 +263,7 @@ describe('getSecondaryAction', () => {
                 bankAccountList: {},
                 policy,
                 rules: undefined,
-                policyRules: undefined,
+                policyApprovalRules: undefined,
                 cardList: undefined,
             }),
         ).toEqual(result);
@@ -289,7 +289,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
 
@@ -312,7 +312,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
 
@@ -335,7 +335,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
 
@@ -388,7 +388,7 @@ describe('getSecondaryAction', () => {
             policy,
             reportActions: [],
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
 
@@ -435,7 +435,7 @@ describe('getSecondaryAction', () => {
             policy,
             reportActions: [],
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
 
@@ -497,7 +497,7 @@ describe('getSecondaryAction', () => {
             policy,
             reportActions: [],
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
 
@@ -559,7 +559,7 @@ describe('getSecondaryAction', () => {
             policy,
             reportActions: [],
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
 
@@ -614,7 +614,7 @@ describe('getSecondaryAction', () => {
             policy,
             reportActions: [],
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
 
@@ -670,7 +670,7 @@ describe('getSecondaryAction', () => {
             policy,
             reportActions: [],
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
 
@@ -746,7 +746,7 @@ describe('getSecondaryAction', () => {
                 policy,
                 reportActions: [payAction],
                 rules: undefined,
-                policyRules: undefined,
+                policyApprovalRules: undefined,
                 cardList: undefined,
             });
         }
@@ -865,7 +865,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
 
@@ -894,7 +894,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
 
@@ -929,7 +929,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
 
@@ -958,7 +958,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
 
@@ -987,7 +987,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
 
@@ -1029,7 +1029,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.ADD_EXPENSE)).toBe(true);
@@ -1066,7 +1066,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.SUBMIT)).toBe(true);
@@ -1110,7 +1110,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
 
@@ -1157,7 +1157,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
 
@@ -1231,7 +1231,7 @@ describe('getSecondaryAction', () => {
                 bankAccountList: {},
                 policy,
                 rules,
-                policyRules: rules,
+                policyApprovalRules: rules,
                 cardList: undefined,
             });
 
@@ -1273,7 +1273,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
 
@@ -1314,7 +1314,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
 
@@ -1353,7 +1353,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.SUBMIT)).toBe(false);
@@ -1395,7 +1395,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.SUBMIT)).toBe(true);
@@ -1441,7 +1441,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.SUBMIT)).toBe(true);
@@ -1487,7 +1487,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.SUBMIT)).toBe(true);
@@ -1531,7 +1531,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.SUBMIT)).toBe(false);
@@ -1585,7 +1585,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.SUBMIT)).toBe(false);
@@ -1628,7 +1628,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.SUBMIT)).toBe(false);
@@ -1668,7 +1668,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.SUBMIT)).toBe(true);
@@ -1708,7 +1708,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.SUBMIT)).toBe(true);
@@ -1744,7 +1744,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.SUBMIT)).toBe(true);
@@ -1788,7 +1788,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.SUBMIT)).toBe(true);
@@ -1839,7 +1839,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.SUBMIT)).toBe(true);
@@ -1874,7 +1874,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.SUBMIT)).toBe(false);
@@ -1925,7 +1925,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.SUBMIT)).toBe(true);
@@ -1963,7 +1963,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.SUBMIT)).toBe(false);
@@ -2006,7 +2006,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.SUBMIT)).toBe(false);
@@ -2055,7 +2055,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.SUBMIT)).toBe(false);
@@ -2099,7 +2099,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.SUBMIT)).toBe(false);
@@ -2142,7 +2142,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.APPROVE)).toBe(true);
@@ -2198,7 +2198,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
 
@@ -2242,7 +2242,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.APPROVE)).toBe(false);
@@ -2288,7 +2288,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
 
@@ -2337,7 +2337,7 @@ describe('getSecondaryAction', () => {
             policy,
             reportMetadata: {pendingExpenseAction: CONST.EXPENSE_PENDING_ACTION.APPROVE},
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
 
@@ -2384,7 +2384,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
 
@@ -2433,7 +2433,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
 
@@ -2479,7 +2479,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.APPROVE)).toBe(true);
@@ -2523,7 +2523,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.APPROVE)).toBe(false);
@@ -2564,7 +2564,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.APPROVE)).toBe(true);
@@ -2605,7 +2605,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.APPROVE)).toBe(false);
@@ -2643,7 +2643,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.APPROVE)).toBe(false);
@@ -2672,7 +2672,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.UNAPPROVE)).toBe(true);
@@ -2704,7 +2704,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.UNAPPROVE)).toBe(true);
@@ -2735,7 +2735,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.UNAPPROVE)).toBe(true);
@@ -2766,7 +2766,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.UNAPPROVE)).toBe(false);
@@ -2798,7 +2798,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.UNAPPROVE)).toBe(false);
@@ -2830,7 +2830,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.UNAPPROVE)).toBe(false);
@@ -2863,7 +2863,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.UNAPPROVE)).toBe(false);
@@ -2898,7 +2898,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
 
@@ -2934,7 +2934,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
 
@@ -2971,7 +2971,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
 
@@ -3006,7 +3006,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT)).toBe(true);
@@ -3086,7 +3086,7 @@ describe('getSecondaryAction', () => {
             ...baseArgs,
             policy: createMock<Policy>(policyData),
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(resultWithoutArchive.includes(action)).toBe(true);
@@ -3095,7 +3095,7 @@ describe('getSecondaryAction', () => {
             ...baseArgs,
             policy: createMock<Policy>({...policyData, archivedDate: '2026-08-01 00:00:00'}),
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(resultWithArchive.includes(action)).toBe(false);
@@ -3147,7 +3147,7 @@ describe('getSecondaryAction', () => {
             },
             isChatReportArchived: true,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(action)).toBe(true);
@@ -3203,7 +3203,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT)).toBe(true);
@@ -3259,7 +3259,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT)).toBe(true);
@@ -3314,7 +3314,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT)).toBe(false);
@@ -3369,7 +3369,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT)).toBe(false);
@@ -3413,7 +3413,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT)).toBe(false);
@@ -3468,7 +3468,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT)).toBe(true);
@@ -3523,7 +3523,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT)).toBe(true);
@@ -3576,7 +3576,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT)).toBe(false);
@@ -3617,7 +3617,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy: undefined,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT)).toBe(true);
@@ -3658,7 +3658,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy: undefined,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT)).toBe(false);
@@ -3699,7 +3699,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy: undefined,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT)).toBe(false);
@@ -3740,7 +3740,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy: undefined,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT)).toBe(false);
@@ -3773,7 +3773,7 @@ describe('getSecondaryAction', () => {
             policy,
             reportActions: [],
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.RECEIVED_PAYMENT)).toBe(true);
@@ -3806,7 +3806,7 @@ describe('getSecondaryAction', () => {
             policy,
             reportActions: [],
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.RECEIVED_PAYMENT)).toBe(true);
@@ -3839,7 +3839,7 @@ describe('getSecondaryAction', () => {
             policy,
             reportActions: [],
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.RECEIVED_PAYMENT)).toBe(false);
@@ -3873,7 +3873,7 @@ describe('getSecondaryAction', () => {
             policy,
             reportActions: [],
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.RECEIVED_PAYMENT)).toBe(true);
@@ -3913,7 +3913,7 @@ describe('getSecondaryAction', () => {
             policy,
             reportActions: [reportAction],
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.RECEIVED_PAYMENT)).toBe(false);
@@ -3951,7 +3951,7 @@ describe('getSecondaryAction', () => {
             policy,
             reportActions: [],
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.RECEIVED_PAYMENT)).toBe(false);
@@ -3991,7 +3991,7 @@ describe('getSecondaryAction', () => {
             policy,
             reportActions: [reportAction],
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.RECEIVED_PAYMENT)).toBe(true);
@@ -4025,7 +4025,7 @@ describe('getSecondaryAction', () => {
             policy,
             reportActions: [],
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.RECEIVED_PAYMENT)).toBe(true);
@@ -4059,7 +4059,7 @@ describe('getSecondaryAction', () => {
             policy,
             reportActions: [],
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.RECEIVED_PAYMENT)).toBe(false);
@@ -4094,7 +4094,7 @@ describe('getSecondaryAction', () => {
             policy,
             reportActions: [],
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.RECEIVED_PAYMENT)).toBe(false);
@@ -4132,7 +4132,7 @@ describe('getSecondaryAction', () => {
             policy,
             reportActions: [],
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.RECEIVED_PAYMENT)).toBe(false);
@@ -4166,7 +4166,7 @@ describe('getSecondaryAction', () => {
             policy,
             reportActions: [],
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.RECEIVED_PAYMENT)).toBe(false);
@@ -4206,7 +4206,7 @@ describe('getSecondaryAction', () => {
             policy,
             reportActions: [],
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.RECEIVED_PAYMENT)).toBe(false);
@@ -4243,7 +4243,7 @@ describe('getSecondaryAction', () => {
             policy,
             reportActions: [actionR14932],
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.HOLD)).toBe(true);
@@ -4279,7 +4279,7 @@ describe('getSecondaryAction', () => {
             policy,
             reportActions: [actionR14932],
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.HOLD)).toBe(false);
@@ -4318,7 +4318,7 @@ describe('getSecondaryAction', () => {
             policy,
             reportActions: [actionR14932],
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.HOLD)).toBe(false);
@@ -4365,7 +4365,7 @@ describe('getSecondaryAction', () => {
             policy,
             policies,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.CHANGE_WORKSPACE)).toBe(false);
@@ -4413,7 +4413,7 @@ describe('getSecondaryAction', () => {
             policy,
             policies,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.CHANGE_WORKSPACE)).toBe(true);
@@ -4476,7 +4476,7 @@ describe('getSecondaryAction', () => {
             policy: oldPolicy,
             policies,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.CHANGE_WORKSPACE)).toBe(true);
@@ -4539,7 +4539,7 @@ describe('getSecondaryAction', () => {
             policy,
             policies,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.CHANGE_WORKSPACE)).toBe(true);
@@ -4602,7 +4602,7 @@ describe('getSecondaryAction', () => {
             policy,
             policies,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.CHANGE_WORKSPACE)).toBe(true);
@@ -4631,7 +4631,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.DELETE)).toBe(true);
@@ -4695,7 +4695,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
 
@@ -4763,7 +4763,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
 
@@ -4846,7 +4846,7 @@ describe('getSecondaryAction', () => {
             policy,
             reportActions,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.DELETE)).toBe(true);
@@ -4895,7 +4895,7 @@ describe('getSecondaryAction', () => {
             policy,
             reportActions,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.DELETE)).toBe(true);
@@ -4959,7 +4959,7 @@ describe('getSecondaryAction', () => {
             policy,
             reportActions,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.DELETE)).toBe(false);
@@ -5007,7 +5007,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.DELETE)).toBe(true);
@@ -5061,7 +5061,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.DELETE)).toBe(true);
@@ -5106,7 +5106,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.DELETE)).toBe(false);
@@ -5147,7 +5147,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.DELETE)).toBe(false);
@@ -5204,7 +5204,7 @@ describe('getSecondaryAction', () => {
             policy,
             reportActions,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.DELETE)).toBe(false);
@@ -5250,7 +5250,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.DELETE)).toBe(true);
@@ -5284,7 +5284,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result).toContain(CONST.REPORT.SECONDARY_ACTIONS.REMOVE_HOLD);
@@ -5322,7 +5322,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result).not.toContain(CONST.REPORT.SECONDARY_ACTIONS.REMOVE_HOLD);
@@ -5371,7 +5371,7 @@ describe('getSecondaryAction', () => {
             policy,
             reportActions,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.DUPLICATE_EXPENSE)).toBe(true);
@@ -5405,7 +5405,7 @@ describe('getSecondaryAction', () => {
             originalTransaction: createMock<Transaction>({}),
             policy,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.DUPLICATE_EXPENSE)).toBe(false);
@@ -5469,7 +5469,7 @@ describe('getSecondaryAction', () => {
             policy,
             reportActions,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.DUPLICATE_EXPENSE)).toBe(false);
@@ -5513,7 +5513,7 @@ describe('getSecondaryAction', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.DUPLICATE_EXPENSE)).toBe(false);
@@ -5562,7 +5562,7 @@ describe('getSecondaryAction', () => {
             policy,
             reportActions,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.DUPLICATE_EXPENSE)).toBe(false);
@@ -5603,7 +5603,7 @@ describe('getSecondaryAction', () => {
             reportActions,
             moveExpenseReportNameValuePairs,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result).toContain(CONST.REPORT.SECONDARY_ACTIONS.MOVE_EXPENSE);
@@ -5644,7 +5644,7 @@ describe('getSecondaryAction', () => {
             policy,
             reportActions,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result).not.toContain(CONST.REPORT.SECONDARY_ACTIONS.MOVE_EXPENSE);
@@ -5679,7 +5679,7 @@ describe('getSecondaryAction', () => {
             policy: createMock<Policy>({}),
             reportActions,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
 
@@ -6112,7 +6112,7 @@ describe('getReportAccountingExportActions', () => {
             bankAccountList: {},
             policy,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result).toContain(CONST.REPORT.SECONDARY_ACTIONS.REMOVE_HOLD);
@@ -6497,7 +6497,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             policies,
             reportActions,
             rules: undefined,
-            policyRules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.CHANGE_WORKSPACE)).toBe(false);
@@ -7066,7 +7066,7 @@ describe('getSecondaryTransactionThreadActions', () => {
                 bankAccountList: {},
                 policy,
                 rules: undefined,
-                policyRules: undefined,
+                policyApprovalRules: undefined,
                 cardList: undefined,
             });
 
@@ -7124,7 +7124,7 @@ describe('getSecondaryTransactionThreadActions', () => {
                 bankAccountList: {},
                 policy,
                 rules: undefined,
-                policyRules: undefined,
+                policyApprovalRules: undefined,
                 cardList: undefined,
             });
 

@@ -57,7 +57,7 @@ type CreateTodosReportsAndTransactionsParams = {
     areTransactionsLoaded: boolean;
 
     /** The workspace approval workflow rules grouped by policy ID - the submit predicate uses them to resolve rule-based approvers */
-    rulesByPolicyID: OnyxEntry<ApprovalRulesByPolicyIDDerivedValue>;
+    approvalRulesByPolicyID: OnyxEntry<ApprovalRulesByPolicyIDDerivedValue>;
 };
 
 /**
@@ -118,7 +118,7 @@ type TodoBucketContext = {
     areTransactionsLoaded: boolean;
 
     /** The approval workflow rules of the report's workspace, keyed by rule Onyx key - the submit predicate uses them to resolve rule-based approvers */
-    rules: OnyxCollection<Rule>;
+    approvalRules: OnyxCollection<Rule>;
 };
 
 /**
@@ -137,7 +137,7 @@ function buildTodoBucketContext(
         currentUserAccountID,
         login,
         areTransactionsLoaded,
-        rulesByPolicyID,
+        approvalRulesByPolicyID,
     }: CreateTodosReportsAndTransactionsParams,
 ): TodoBucketContext {
     const reportTransactions = transactionsByReportID[report.reportID] ?? [];
@@ -158,7 +158,7 @@ function buildTodoBucketContext(
         currentUserAccountID,
         login,
         areTransactionsLoaded,
-        rules: report.policyID ? rulesByPolicyID?.[report.policyID] : undefined,
+        approvalRules: report.policyID ? approvalRulesByPolicyID?.[report.policyID] : undefined,
     };
 }
 
@@ -184,7 +184,7 @@ function reportMatchesTodoBucket(
         currentUserAccountID,
         login,
         areTransactionsLoaded,
-        rules,
+        approvalRules,
     }: TodoBucketContext,
 ): boolean {
     switch (searchKey) {
@@ -200,7 +200,7 @@ function reportMatchesTodoBucket(
             }
 
             // isSubmitAction also allows workflow approvers to submit on the owner's behalf; the to-do only nudges the owner.
-            return isSubmitAction(report, reportTransactions, reportMetadata, ownerLogin, rules, policy, undefined, login, currentUserAccountID) && !allExpensesHeld;
+            return isSubmitAction(report, reportTransactions, reportMetadata, ownerLogin, approvalRules, policy, undefined, login, currentUserAccountID) && !allExpensesHeld;
         case CONST.SEARCH.SEARCH_KEYS.APPROVE:
             return isApproveAction(report, reportTransactions, currentUserAccountID, reportMetadata, policy) && (!allExpensesHeld || currentUserPlacedHold);
         case CONST.SEARCH.SEARCH_KEYS.PAY:

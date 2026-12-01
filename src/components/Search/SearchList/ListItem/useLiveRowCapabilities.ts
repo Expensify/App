@@ -51,7 +51,7 @@ function useLiveRowCapabilities<T extends LiveRowItem>(params: UseLiveRowCapabil
     const {currentSearchKey} = useSearchQueryContext();
     const {currentSearchTransactionsByReportID, currentSearchViolations} = useSearchResultsContext();
     const policyID = snapshotData?.[`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(reportID)}`]?.policyID;
-    const [rulesByPolicyID] = useOnyx(ONYXKEYS.DERIVED.RAM_ONLY_APPROVAL_RULES_BY_POLICY_ID, {
+    const [approvalRulesByPolicyID] = useOnyx(ONYXKEYS.DERIVED.RAM_ONLY_APPROVAL_RULES_BY_POLICY_ID, {
         selector: (allRulesByPolicyID) => (policyID && allRulesByPolicyID?.[policyID] ? {[policyID]: allRulesByPolicyID[policyID]} : undefined),
     });
     const currentUserDetails = useCurrentUserPersonalDetails();
@@ -74,7 +74,7 @@ function useLiveRowCapabilities<T extends LiveRowItem>(params: UseLiveRowCapabil
         currentUserDetails.accountID ?? CONST.DEFAULT_NUMBER_ID,
         bankAccountList,
         liveReportMetadata,
-        rulesByPolicyID,
+        approvalRulesByPolicyID,
         liveActionsArray,
         transactionsForReport,
     );

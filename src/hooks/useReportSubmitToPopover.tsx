@@ -107,7 +107,7 @@ function useReportSubmitToPopover({reportID, onSubmitSuccess, anchorAlignment = 
     const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${getNonEmptyStringOnyxID(report?.policyID)}`);
     const [isLoadingReportData] = useOnyx(ONYXKEYS.IS_LOADING_REPORT_DATA);
     const [ownerLogin] = usePersonalDetail(report?.ownerAccountID, loginSelector);
-    const rules = usePolicyApprovalRules(report?.policyID);
+    const policyApprovalRules = usePolicyApprovalRules(report?.policyID);
     const [willAlertModalBecomeVisible] = useOnyx(ONYXKEYS.MODAL, {
         selector: willAlertModalBecomeVisibleSelector,
     });
@@ -120,7 +120,7 @@ function useReportSubmitToPopover({reportID, onSubmitSuccess, anchorAlignment = 
         willAlertModalBecomeVisibleRef.current = willAlertModalBecomeVisible;
     }, [willAlertModalBecomeVisible]);
 
-    const submitToContentKey = `${reportID}:${getSubmitToEmail(policy, report, ownerLogin, rules)}`;
+    const submitToContentKey = `${reportID}:${getSubmitToEmail(policy, report, ownerLogin, policyApprovalRules)}`;
 
     const clearDismissGuard = () => {
         setIsDismissGuardActive(false);
