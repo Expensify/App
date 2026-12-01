@@ -17,7 +17,6 @@ const mockRuleCollectionKey = ONYXKEYS.COLLECTION.RULE;
 let mockReports: Record<string, {reportID: string}> = {};
 let mockHasRules = true;
 
-// The derived rules are kept in memory only: they read as loaded but stay undefined until first computed
 function mockOnyxValue(key: string) {
     if (key === mockReportCollectionKey) {
         return mockReports;

@@ -22,7 +22,6 @@ function useHasApprovalWorkflowWithNonMemberApprover(policyID: string | undefine
     const isMultipleApproversBetaEnabled = isBetaEnabled(CONST.BETAS.MULTIPLE_APPROVERS);
     const [currentUserLogin] = useOnyx(ONYXKEYS.SESSION, {selector: emailSelector});
 
-    // Rules only route the workflows under the beta, so they aren't used otherwise.
     const policyRules = usePolicyRules(policyID);
     const rules = isMultipleApproversBetaEnabled ? getApprovalWorkflowRulesForPolicy(policyRules, policyID) : undefined;
 

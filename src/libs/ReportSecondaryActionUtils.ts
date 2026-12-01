@@ -1069,10 +1069,7 @@ function getSecondaryReportActions({
     parentReport?: OnyxEntry<Report>;
     /** TODO: Should be a required field in the future. Refactor issue: https://github.com/Expensify/App/issues/66407 */
     isOffline?: boolean;
-    /** Every rule on the account, which the move-expense check needs because it looks at the owner's reports in every workspace */
     rules: OnyxCollection<Rule>;
-
-    /** The rules of the report's workspace, which every other check reads */
     policyRules: OnyxCollection<Rule>;
     cardList: OnyxEntry<CardList>;
     areStrictPolicyRulesEnabled?: boolean;

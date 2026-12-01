@@ -207,8 +207,6 @@ function useTodoSearchResults(
     const login = personalDetailsList?.[userAccountID]?.login ?? session?.email ?? '';
     const areTransactionsLoaded = transactionsMetadata.status === 'loaded';
     // Every input of getTodoReportsForSearchKey must be listed here, or a report still loading counts as left.
-    // The grouped rules are kept in memory only, so their status reads loaded even before they're computed. When there are no
-    // rules they may never be computed (e.g. after a sign-out clears them), and then every workspace has no rules anyway.
     const isLoaded =
         (rulesByPolicyID !== undefined || isEmptyObject(rules)) &&
         !isLoadingOnyxValue(

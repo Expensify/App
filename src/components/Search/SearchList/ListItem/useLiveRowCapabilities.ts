@@ -51,7 +51,6 @@ function useLiveRowCapabilities<T extends LiveRowItem>(params: UseLiveRowCapabil
     const {currentSearchKey} = useSearchQueryContext();
     const {currentSearchTransactionsByReportID, currentSearchViolations} = useSearchResultsContext();
     const policyID = snapshotData?.[`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(reportID)}`]?.policyID;
-    // Only this row's workspace, so a rule change in another workspace doesn't re-render the row
     const [rulesByPolicyID] = useOnyx(ONYXKEYS.DERIVED.RAM_ONLY_RULES_BY_POLICY_ID, {
         selector: (allRulesByPolicyID) => (policyID && allRulesByPolicyID?.[policyID] ? {[policyID]: allRulesByPolicyID[policyID]} : undefined),
     });
