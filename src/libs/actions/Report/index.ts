@@ -1679,7 +1679,7 @@ function isOpenReportWithGuidedSetupData(request: AnyRequest): boolean {
     return request.command === WRITE_COMMANDS.OPEN_REPORT && !!request.data?.guidedSetupData;
 }
 
-/** Returns the tasks with the one of the given type created already completed */
+/** Returns a copy of the tasks with the task of the given type marked as already completed */
 function markTaskAsAutoCompleted(tasks: OnboardingMessage['tasks'], taskType: OnboardingMessage['tasks'][number]['type']): OnboardingMessage['tasks'] {
     return tasks.map((task) => (task.type === taskType ? {...task, autoCompleted: true} : task));
 }
