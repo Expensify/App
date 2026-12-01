@@ -46,7 +46,7 @@ function OdooSubsidiarySelector({policy}: WithPolicyConnectionsProps) {
         isSelected: subsidiary.id === currentSubsidiaryID,
         value: subsidiary.id,
     }));
-    const {filteredData, textInputOptions} = useSelectionListSearch(data);
+    const {filteredData, textInputOptions} = useSelectionListSearch(data, translate('common.noResultsFound'));
 
     const updateSubsidiary = ({keyForList, value}: SelectorType) => {
         if (!keyForList || keyForList === currentSubsidiaryID) {
@@ -89,6 +89,8 @@ function OdooSubsidiarySelector({policy}: WithPolicyConnectionsProps) {
             onBackButtonPress={() => Navigation.goBack()}
             title="workspace.odoo.company"
             listEmptyContent={listEmptyContent}
+            // A search that matches nothing shows the no-results message instead of asking the admin to add a company in Odoo
+            shouldShowListEmptyContent={!textInputOptions.value}
             pendingAction={settingsPendingAction([CONST.ODOO_CONFIG.SUBSIDIARY_ID], odooConfig?.pendingFields)}
             errors={getLatestErrorField(odooConfig ?? {}, CONST.ODOO_CONFIG.SUBSIDIARY_ID)}
             errorRowStyles={[styles.ph5, styles.pv3]}
