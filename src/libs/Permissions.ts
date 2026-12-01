@@ -59,10 +59,16 @@ function canUsePrivateNotes(): boolean {
     return false;
 }
 
+/** Explain preloads share Concierge's command-time budget across accounts. */
+function canUseInsightsExplain(): boolean {
+    return false;
+}
+
 // usePermissions calls every member of this object with no arguments, so only no-argument checks belong here
 export default {
     canUseTrackFlows,
     canUsePrivateNotes,
+    canUseInsightsExplain,
     isBetaEnabled,
 };
 

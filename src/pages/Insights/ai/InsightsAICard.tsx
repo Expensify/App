@@ -4,6 +4,8 @@ import Text from '@components/Text';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import Permissions from '@libs/Permissions';
+
 import type {AIInsight, InsightsScope} from '@src/types/onyx';
 
 import React from 'react';
@@ -46,12 +48,14 @@ function InsightsAICard({insight, insightsScope}: InsightsAICardProps) {
                     </Text>
                 </View>
             </View>
-            <InsightsExplainButton
-                explainPrompt={insight.explainPrompt}
-                insightsScope={insight.explainContext ? {...explainScope, insight: insight.explainContext} : explainScope}
-            >
-                <Button.Text style={[styles.textMicroBold, styles.textSupporting]}>{translate('insightsPage.explain')}</Button.Text>
-            </InsightsExplainButton>
+            {Permissions.canUseInsightsExplain() && (
+                <InsightsExplainButton
+                    explainPrompt={insight.explainPrompt}
+                    insightsScope={insight.explainContext ? {...explainScope, insight: insight.explainContext} : explainScope}
+                >
+                    <Button.Text style={[styles.textMicroBold, styles.textSupporting]}>{translate('insightsPage.explain')}</Button.Text>
+                </InsightsExplainButton>
+            )}
         </View>
     );
 }
