@@ -18,6 +18,7 @@ import useTestToolsTapResponder from '@hooks/useTestToolsTapResponder';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useTwoFactorAuthRoute from '@hooks/useTwoFactorAuthRoute';
 
+import createCollectionSelector, {hasAnyTrueMemberResult} from '@libs/createCollectionSelector';
 import Navigation from '@libs/Navigation/Navigation';
 
 import variables from '@styles/variables';
@@ -32,7 +33,7 @@ import {emailSelector} from '@src/selectors/Session';
 import type {Policy} from '@src/types/onyx';
 import type GpsDraftDetails from '@src/types/onyx/GpsDraftDetails';
 
-import type {OnyxCollection} from 'react-native-onyx';
+import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
 import React, {useEffect, useRef, useState} from 'react';
 import {StyleSheet, View} from 'react-native';
@@ -42,15 +43,14 @@ import {StyleSheet, View} from 'react-native';
  * - User is an admin of a workspace
  * - Xero connection is enabled in the workspace
  */
-const is2FARequiredBecauseOfXeroSelector = (email?: string) => {
-    return (workspaces: OnyxCollection<Policy>) => {
-        return Object.values(workspaces ?? {})?.some((workspace) => {
-            const isXeroConnectionEnabled = workspace?.connections?.xero;
-            const isAdmin = email && workspace?.employeeList?.[email]?.role === CONST.POLICY.ROLE.ADMIN;
-            return !!isXeroConnectionEnabled && !!isAdmin;
-        });
-    };
-};
+// Always mounted and rerun on every policy_ write, so it rechecks only the workspaces a write changed.
+const is2FARequiredBecauseOfXeroCollectionSelector = createCollectionSelector({
+    selectMember: (workspace: OnyxEntry<Policy>, email: string | undefined) =>
+        !!workspace?.connections?.xero && !!email && workspace?.employeeList?.[email]?.role === CONST.POLICY.ROLE.ADMIN,
+    combine: hasAnyTrueMemberResult,
+});
+
+const is2FARequiredBecauseOfXeroSelector = (email?: string) => (workspaces: OnyxCollection<Policy>) => is2FARequiredBecauseOfXeroCollectionSelector(workspaces, email);
 
 function RequireTwoFactorAuthenticationOverlay() {
     const {isRequire2FAOverlayVisible, isTestToolsRouteFocused} = useRequire2FAOverlayVisibility();
