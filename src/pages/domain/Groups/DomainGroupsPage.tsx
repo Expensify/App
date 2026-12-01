@@ -33,7 +33,7 @@ import getEmptyArray from '@src/types/utils/getEmptyArray';
 
 import type {DomainSecurityGroupWithID} from '@selectors/Domain';
 
-import {defaultSecurityGroupIDSelector, domainNameSelector, groupsSelector, isSecurityGroupPendingDeleteSelector} from '@selectors/Domain';
+import {defaultSecurityGroupIDSelector, domainNameSelector, groupsSelector, isDomainValidatedSelector, isSecurityGroupPendingDeleteSelector} from '@selectors/Domain';
 import React from 'react';
 import {View} from 'react-native';
 
@@ -42,7 +42,7 @@ type DomainGroupsPageProps = PlatformStackScreenProps<DomainSplitNavigatorParamL
 function DomainGroupsPage({route}: DomainGroupsPageProps) {
     const {domainAccountID} = route.params;
     const [domainName] = useOnyx(`${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`, {selector: domainNameSelector});
-    const [isDomainVerified] = useOnyx(`${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`, {selector: (domain) => domain?.validated});
+    const [isDomainVerified] = useOnyx(`${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`, {selector: isDomainValidatedSelector});
     useDomainDocumentTitle(domainName, 'domain.groups.title');
     const icons = useMemoizedLazyExpensifyIcons(['Plus']);
     const styles = useThemeStyles();
