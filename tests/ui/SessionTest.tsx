@@ -606,14 +606,16 @@ describe('Google sign-in on a domain that requires SAML', () => {
     it(
         'continues sign-in with the email Google was refused for',
         async () => {
+            // Given a Google account on a domain that requires SAML, because the API refuses it and sends its email back
             mockFetch.mockAPICommand(WRITE_COMMANDS.SIGN_IN_WITH_GOOGLE, () => ({
                 jsonCode: CONST.JSON_CODE.EXP_ERROR,
                 onyxData: [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.ACCOUNT, value: {loginRequiringSAML: SAML_USER_LOGIN}}],
             }));
 
+            // When the user signs in with Google and is refused
             const unmount = await signInWithGoogle();
 
-            // BeginSignIn then sends a SAML required account to SAML sign-in, like an email typed in by hand
+            // Then BeginSignIn is called once with that email, because it sends a SAML required account to SAML sign-in
             const beginSignInCalls = TestHelper.getFetchMockCalls(READ_COMMANDS.BEGIN_SIGNIN);
             expect(beginSignInCalls).toHaveLength(1);
             const beginSignInBody = beginSignInCalls.at(0)?.[1]?.body;
@@ -631,11 +633,14 @@ describe('Google sign-in on a domain that requires SAML', () => {
     it(
         'does not start SAML sign-in when Google sign-in fails for another reason',
         async () => {
+            // Given a Google sign-in that fails without an email sent back, because SAML isn't why it was refused
             const navigateSpy = jest.spyOn(Navigation, 'navigate');
             mockFetch.mockAPICommand(WRITE_COMMANDS.SIGN_IN_WITH_GOOGLE, () => ({jsonCode: CONST.JSON_CODE.EXP_ERROR}));
 
+            // When the user signs in with Google and is refused
             const unmount = await signInWithGoogle();
 
+            // Then nothing continues to SAML sign-in, because there is no company SSO page to send them to
             TestHelper.expectAPICommandToHaveBeenCalled(READ_COMMANDS.BEGIN_SIGNIN, 0);
             expect(navigateSpy).not.toHaveBeenCalledWith(ROUTES.SAML_SIGN_IN);
 
