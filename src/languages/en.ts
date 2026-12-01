@@ -1867,6 +1867,10 @@ const translations = {
             other: 'Are you sure that you want to delete these reports?',
         }),
         deleteExpenseReportConfirmation: 'Are you sure that you want to delete this report? All expenses in this report will become unreported.',
+        deleteAllSelectedExpensesConfirmation: "Are you sure that you want to delete all selected expenses, including any that haven't loaded yet?",
+        deleteAllSelectedExpensesSomePendingConfirmation:
+            "Are you sure that you want to delete all selected expenses, including any that haven't loaded yet? Some of them are pending and we may import them again if they post.",
+        deleteAllSelectedReportsConfirmation: "Are you sure that you want to delete all selected reports, including any that haven't loaded yet?",
         settledExpensify: 'Paid',
         paidStatusMarkedAsPaid: 'Marked as paid',
         paidStatusWithdrawing: 'Withdrawing',
@@ -13776,6 +13780,7 @@ const translations = {
             other: `Expenses on ${count} reports couldn't be deleted.`,
         }),
         viewFailedReports: 'View reports',
+        viewUnreportedExpenses: 'View unreported expenses',
         failedTitle: 'Something went wrong',
         failedBody: 'This action could not be started. Please try again later.',
     },

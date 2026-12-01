@@ -1697,6 +1697,10 @@ const translations: TranslationDeepObject<typeof en> = {
             other: 'これらのレポートを削除してもよろしいですか？',
         }),
         deleteExpenseReportConfirmation: 'このレポートを削除してもよろしいですか？このレポート内のすべての経費は未報告になります。',
+        deleteAllSelectedExpensesConfirmation: 'まだ読み込まれていないものを含め、選択されたすべての経費を削除してもよろしいですか？',
+        deleteAllSelectedExpensesSomePendingConfirmation:
+            'まだ読み込まれていないものを含め、選択されたすべての経費を削除してもよろしいですか？一部は保留中のため、処理が完了すると再度取り込まれる可能性があります。',
+        deleteAllSelectedReportsConfirmation: 'まだ読み込まれていないものを含め、選択されたすべてのレポートを削除してもよろしいですか？',
         settledExpensify: '支払い済み',
         paidStatusMarkedAsPaid: '支払済みに設定しました',
         paidStatusWithdrawing: '出金中',
@@ -13318,6 +13322,7 @@ ${reportName}`,
         noReportsTitle: '一致するレポートはありません',
         noReportsBody: '選択したレポートには、いずれもこの操作は必要ありませんでした。',
         viewFailedReports: 'レポートを表示',
+        viewUnreportedExpenses: '未報告の経費を表示',
         failedTitle: '問題が発生しました',
         failedBody: 'この操作を開始できませんでした。後でもう一度お試しください。',
         notApprovedBody: ({count}: {count: number}) => ({

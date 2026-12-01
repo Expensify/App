@@ -1757,6 +1757,10 @@ const translations: TranslationDeepObject<typeof en> = {
             other: 'Czy na pewno chcesz usunąć te raporty?',
         }),
         deleteExpenseReportConfirmation: 'Czy na pewno chcesz usunąć ten raport? Wszystkie wydatki w tym raporcie zostaną oznaczone jako nierozliczone.',
+        deleteAllSelectedExpensesConfirmation: 'Czy na pewno chcesz usunąć wszystkie wybrane wydatki, w tym te, które nie zostały jeszcze wczytane?',
+        deleteAllSelectedExpensesSomePendingConfirmation:
+            'Czy na pewno chcesz usunąć wszystkie wybrane wydatki, w tym te, które nie zostały jeszcze wczytane? Niektóre z nich są w toku i możemy je ponownie zaimportować, jeśli zostaną zaksięgowane.',
+        deleteAllSelectedReportsConfirmation: 'Czy na pewno chcesz usunąć wszystkie wybrane raporty, w tym te, które nie zostały jeszcze wczytane?',
         settledExpensify: 'Zapłacono',
         paidStatusMarkedAsPaid: 'Oznaczono jako zapłacone',
         paidStatusWithdrawing: 'Wypłata',
@@ -13548,6 +13552,7 @@ Oto *paragon testowy*, żeby pokazać Ci, jak to działa:`,
         noReportsTitle: 'Brak pasujących raportów',
         noReportsBody: 'Żaden z wybranych raportów nie wymagał tej akcji.',
         viewFailedReports: 'Wyświetl raporty',
+        viewUnreportedExpenses: 'Wyświetl nierozliczone wydatki',
         failedTitle: 'Coś poszło nie tak',
         failedBody: 'Nie udało się rozpocząć tej akcji. Spróbuj ponownie później.',
         notApprovedBody: ({count}: {count: number}) => ({

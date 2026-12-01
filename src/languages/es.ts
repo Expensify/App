@@ -1704,6 +1704,10 @@ const translations: TranslationDeepObject<typeof en> = {
             other: '¿Estás seguro de que quieres eliminar estos informes?',
         }),
         deleteExpenseReportConfirmation: '¿Estás seguro de que quieres eliminar este informe? Todos los gastos de este informe quedarán sin reportar.',
+        deleteAllSelectedExpensesConfirmation: '¿Seguro que quieres eliminar todos los gastos seleccionados, incluidos los que aún no se han cargado?',
+        deleteAllSelectedExpensesSomePendingConfirmation:
+            '¿Seguro que quieres eliminar todos los gastos seleccionados, incluidos los que aún no se han cargado? Algunos están pendientes y es posible que los volvamos a importar si se contabilizan.',
+        deleteAllSelectedReportsConfirmation: '¿Seguro que quieres eliminar todos los informes seleccionados, incluidos los que aún no se han cargado?',
         settledExpensify: 'Pagado',
         paidStatusMarkedAsPaid: 'Marcado como pagado',
         paidStatusWithdrawing: 'Retirada',
@@ -13918,6 +13922,7 @@ ${reportName}`,
         noReportsTitle: 'No hay informes coincidentes',
         noReportsBody: 'Ninguno de los informes que seleccionaste necesitaba esta acción.',
         viewFailedReports: 'Ver informes',
+        viewUnreportedExpenses: 'Ver gastos no reportados',
         failedTitle: 'Algo salió mal',
         failedBody: 'No se pudo iniciar esta acción. Por favor, inténtalo de nuevo más tarde.',
         notApprovedBody: ({count}: {count: number}) => ({
