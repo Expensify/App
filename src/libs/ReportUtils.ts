@@ -3431,8 +3431,10 @@ function canSubmitAndIsAwaitingForCurrentUser(
             return transactionViolationList.some((violation) => violation.name === CONST.VIOLATIONS.AUTO_REPORTED_REJECTED_EXPENSE);
         });
     const shouldWaitForSubmission = shouldCurrentUserSubmitReport(iouReport, chatReport, policy, reportActions);
+    // canSubmitReport checks every transaction and its violations, so skip it when the report is not waiting on the current user
     return !!(
         !hasAutoRejectedTransactionsForManager &&
+        shouldWaitForSubmission &&
         canSubmitReport(
             iouReport,
             // TODO: Callers are threaded in Parts 8 and 14. Remove this fallback in Part 14 once none of them pass undefined. See https://github.com/Expensify/App/issues/66413.
@@ -3443,8 +3445,7 @@ function canSubmitAndIsAwaitingForCurrentUser(
             false,
             currentUserEmailParam,
             currentUserAccountIDParam,
-        ) &&
-        shouldWaitForSubmission
+        )
     );
 }
 
@@ -6326,7 +6327,13 @@ function resolveCanEditMoneyRequest(
 }
 
 // TODO: currentUserEmail will be required eventually so this becomes a pure function. Subscribe the data via useOnyx and pass it from the component. Refactor issue: https://github.com/Expensify/App/issues/66412
-function getNextApproverAccountID(report: OnyxEntry<Report>, rules: OnyxCollection<Rule>, isUnapproved = false, currentUserEmail?: string, personalDetailsByLogins?: PersonalDetailsByLogin) {
+function getNextApproverAccountID(
+    report: OnyxEntry<Report>,
+    rules: OnyxCollection<Rule>,
+    personalDetailsByLogins: PersonalDetailsByLogin | undefined,
+    isUnapproved = false,
+    currentUserEmail?: string,
+) {
     // This will be fixed as part of https://github.com/Expensify/Expensify/issues/507850
     const policy = getPolicy(report?.policyID);
     const currentUserLogin = currentUserEmail ?? deprecatedCurrentUserEmail ?? '';
@@ -11642,7 +11649,7 @@ function shouldBlockSubmitDueToPreventSelfApproval(
 
     const reportOwnerLogin = reportOwnerPersonalDetails?.login;
     const reportOwnerPersonalDetailsByLogin: PersonalDetailsByLogin = reportOwnerLogin && reportOwnerPersonalDetails ? {[reportOwnerLogin]: reportOwnerPersonalDetails} : {};
-    const nextApproverAccountID = getNextApproverAccountID(report, rules, undefined, undefined, reportOwnerPersonalDetailsByLogin);
+    const nextApproverAccountID = getNextApproverAccountID(report, rules, reportOwnerPersonalDetailsByLogin);
     const isSubmitterSameAsNextApprover = nextApproverAccountID === report?.ownerAccountID;
 
     if (isOpenExpenseReport(report)) {
@@ -11969,7 +11976,8 @@ function reasonForReportToBeInOptionList({
     }
 
     const isEmptyChat = isEmptyReport(report, isReportArchived, derivedIsEmptyReport);
-    const canHideReport = shouldHideReport(report, currentReportId, isReportArchived);
+    // shouldHideReport reads every action in the report, and both checks that use it only apply to empty chats
+    const canHideReport = isEmptyChat && shouldHideReport(report, currentReportId, isReportArchived);
 
     // Drafts already return early above, so no draft check needed here
     if (isChatThreadReport && isEmptyChat) {
@@ -16217,7 +16225,7 @@ function shouldShowMarkAsDone({
         return false;
     }
     // Submit & Close policies have no approval chain, so the next approver is never looked up by login and personalDetailsByLogins isn't needed.
-    return getNextApproverAccountID(report, rules, false, undefined, undefined) === report?.ownerAccountID;
+    return getNextApproverAccountID(report, rules, undefined) === report?.ownerAccountID;
 }
 
 /**
