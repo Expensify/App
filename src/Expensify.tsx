@@ -36,6 +36,7 @@ import './libs/NetworkState';
 import Navigation from './libs/Navigation/Navigation';
 import NavigationRoot from './libs/Navigation/NavigationRoot';
 import PushNotification from './libs/Notification/PushNotification';
+import forwardShareExtensionLogs from './libs/ShareExtensionLogs';
 import {endSpan, getSpan, startSpan} from './libs/telemetry/activeSpans';
 import {startBootsplashMonitor} from './libs/telemetry/bootsplashTelemetry';
 import {scheduleInitialDatabaseSizeMeasurement} from './libs/telemetry/databaseSizeTracker';
@@ -71,6 +72,11 @@ function Expensify() {
     const [lastVisitedPath] = useOnyx(ONYXKEYS.LAST_VISITED_PATH);
     useDebugShortcut();
     useSaveMarketingAttribution();
+
+    useEffect(() => {
+        // A share extension that the system killed never opens the share page, so its logs are collected on the next app start.
+        forwardShareExtensionLogs();
+    }, []);
 
     useEffect(() => {
         initializeTelemetryTrackers();

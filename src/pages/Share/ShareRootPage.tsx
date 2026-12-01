@@ -15,6 +15,7 @@ import Navigation from '@libs/Navigation/Navigation';
 import OnyxTabNavigator, {TopTab} from '@libs/Navigation/OnyxTabNavigator';
 import {shouldValidateFile} from '@libs/ReceiptUtils';
 import ShareActionHandler from '@libs/ShareActionHandlerModule';
+import forwardShareExtensionLogs from '@libs/ShareExtensionLogs';
 
 import {close as closeModal} from '@userActions/Modal';
 import Tab from '@userActions/Tab';
@@ -32,6 +33,7 @@ import ShareTab from './ShareTab';
 import SubmitTab from './SubmitTab';
 
 function showErrorAlert(title: string, message: string) {
+    Log.info('[ShareRootPage] Showing an error alert and navigating home', false, {title, message});
     Alert.alert(title, message, [
         {
             onPress: () => {
@@ -52,10 +54,17 @@ function ShareRootPage() {
 
         getFileSize(file.content)
             .catch((error: unknown) => {
-                Log.warn('[ShareRootPage] Failed to get file size for validation', {error});
+                Log.warn('[ShareRootPage] Failed to get file size for validation', {
+                    error,
+                });
                 return undefined;
             })
             .then((size) => {
+                Log.info('[ShareRootPage] Validating the shared file', false, {
+                    size,
+                    mimeType: file.mimeType,
+                    isOutdatedRead: isOutdatedRead(),
+                });
                 if (isOutdatedRead()) {
                     return;
                 }
@@ -99,9 +108,21 @@ function ShareRootPage() {
         const shareReadID = latestShareReadIDRef.current;
         const isOutdatedRead = () => shareReadID !== latestShareReadIDRef.current;
 
-        ShareActionHandler.processFiles()
+        // The extension's lines go first so that the server logs read in the order things happened.
+        forwardShareExtensionLogs()
+            .then(() => ShareActionHandler.processFiles())
             .then((sharedFiles) => {
                 const tempFile = sharedFiles.at(0);
+                Log.info('[ShareRootPage] Processed the shared files', false, {
+                    shareReadID,
+                    isOutdatedRead: isOutdatedRead(),
+                    count: sharedFiles.length,
+                    files: sharedFiles.map((sharedFile) => ({
+                        mimeType: sharedFile.mimeType,
+                        aspectRatio: sharedFile.aspectRatio,
+                        fileExtension: sharedFile.mimeType === CONST.SHARE_FILE_MIMETYPE.TXT ? undefined : splitExtensionFromFileName(sharedFile.content).fileExtension,
+                    })),
+                });
                 if (errorTitle || isOutdatedRead()) {
                     return;
                 }
@@ -120,6 +141,10 @@ function ShareRootPage() {
                 if (tempFile.mimeType !== CONST.SHARE_FILE_MIMETYPE.TXT && !isImage) {
                     getFileSize(tempFile.content)
                         .then((size) => {
+                            Log.info('[ShareRootPage] Read the shared file size', false, {
+                                size,
+                                mimeType: tempFile.mimeType,
+                            });
                             if (isOutdatedRead()) {
                                 return;
                             }
@@ -134,7 +159,9 @@ function ShareRootPage() {
                             }
                         })
                         .catch((error: unknown) => {
-                            Log.warn('[ShareRootPage] Failed to get the shared file size', {error});
+                            Log.warn('[ShareRootPage] Failed to get the shared file size', {
+                                error,
+                            });
                         });
                 }
 
@@ -142,8 +169,13 @@ function ShareRootPage() {
                 // because `validateFiles` already runs corruption checks internally. Running both would
                 // surface a duplicate (and potentially misleading) "corrupt attachment" alert.
                 if (isImage && !shouldValidateFile(tempFile)) {
-                    const fileObject: FileObject = {name: tempFile.id, uri: tempFile.content, type: tempFile.mimeType};
-                    validateImageForCorruption(fileObject).catch(() => {
+                    const fileObject: FileObject = {
+                        name: tempFile.id,
+                        uri: tempFile.content,
+                        type: tempFile.mimeType,
+                    };
+                    validateImageForCorruption(fileObject).catch((error: unknown) => {
+                        Log.warn('[ShareRootPage] The shared image failed the corruption check', {error, mimeType: tempFile.mimeType});
                         if (isOutdatedRead()) {
                             return;
                         }
@@ -161,12 +193,20 @@ function ShareRootPage() {
                 } else {
                     setIsFileScannable(false);
                 }
+                Log.info('[ShareRootPage] The shared file is ready', false, {
+                    mimeType: tempFile.mimeType,
+                    fileExtension,
+                    isScannable: receiptFileFormats.includes(tempFile.mimeType) && !!fileExtension,
+                    shouldValidateFile: shouldValidateFile(tempFile),
+                });
                 validateFileIfNecessary(tempFile, isOutdatedRead);
                 setIsFileReady(true);
                 addTempShareFile(tempFile);
             })
             .catch((error: unknown) => {
-                Log.warn('[ShareRootPage] Failed to process the shared files', {error});
+                Log.warn('[ShareRootPage] Failed to process the shared files', {
+                    error,
+                });
                 if (errorTitle || isOutdatedRead()) {
                     return;
                 }
