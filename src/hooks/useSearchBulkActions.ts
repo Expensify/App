@@ -83,6 +83,7 @@ import {
     canReassignAsApprover,
     getAllPolicyExpenseChatReportActions,
     getIntegrationIcon,
+    INTEGRATION_ICON_NAMES,
     getReportOrDraftReport,
     hasOnlyHeldExpenses,
     hasViolations as hasViolationsReportUtils,
@@ -722,20 +723,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
         'ExpenseCopy',
         'ReportCopy',
         'RotateLeft',
-        'QBOSquare',
-        'IntuitSquare',
-        'XeroSquare',
-        'NetSuiteSquare',
-        'IntacctSquare',
-        'QBDSquare',
-        'CertiniaSquare',
-        'RilletSquare',
-        'DualEntrySquare',
-        'CampfireSquare',
-        'ZohoBooksSquare',
-        'BusinessCentralSquare',
-        'OdooSquare',
-        'GustoSquare',
+        ...INTEGRATION_ICON_NAMES,
         'Pencil',
         'Workflows',
         'Document',
@@ -1499,6 +1487,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                         shouldPlaySuccessSound: false,
                         isTrackIntentUser,
                         allTransactionViolations,
+                        isChatReportArchived: isArchivedReport(allReportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${expenseReport.chatReportID}`]),
                     });
 
                     if (!wouldNavigateToUpgrade && !wouldNavigateToRestricted) {
@@ -1538,6 +1527,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
         email,
         searchResults?.data,
         allReports,
+        allReportNameValuePairs,
         allTransactionViolations,
         isBetaEnabled,
         delegateEmail,
@@ -2001,6 +1991,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                 const chatReportPolicy = getPolicyFromSearchSnapshot(chatReport.policyID, searchData, policies);
                 const reportPolicy = workspacePayPolicy ?? getPolicyFromSearchSnapshot(item.policyID, searchData, policies);
                 const additionalOnyxData = getSearchPayOnyxData(hash, item.reportID, currentSearchKey);
+                const isChatReportArchived = isArchivedReport(allReportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${chatReport.reportID}`]);
 
                 if (isItemInvoice) {
                     const invoiceReceiverPolicyID = chatReport?.invoiceReceiver && 'policyID' in chatReport.invoiceReceiver ? chatReport.invoiceReceiver.policyID : undefined;
@@ -2041,6 +2032,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                         delegateAccountID,
                         isTrackIntentUser,
                         rules,
+                        isChatIOUReportArchived: isChatReportArchived,
                     });
                     paidReportCount += 1;
                     continue;
@@ -2095,6 +2087,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                     conciergeChat,
                     isFallbackChatReport,
                     rules,
+                    isChatIOUReportArchived: isChatReportArchived,
                 };
 
                 expensePayments.push(payMoneyRequestParams);

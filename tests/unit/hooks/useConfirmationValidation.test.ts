@@ -125,6 +125,26 @@ function createValidationParamsForParticipant(
 }
 
 describe('useConfirmationValidation', () => {
+    it('blocks confirmation for an oversized description and accepts the corrected draft', () => {
+        // Given a new expense with a description below the raw limit whose newlines expand beyond the HTML byte limit
+        const transaction = {...baseParams.transaction, comment: {comment: `${'line\n'.repeat(119)}${'a'.repeat(384)}`}};
+        const {result, rerender} = renderHook(({draft}) => useConfirmationValidation({...baseParams, transaction: draft}), {initialProps: {draft: transaction}});
+
+        // When the user confirms the expense
+        const validation = result.current.validate();
+
+        // Then the field error blocks the submit path
+        expect(validation).toEqual({isFieldError: true});
+        expect(result.current.fieldErrors.description).toBe('iou.error.descriptionTooLong');
+
+        // When the user corrects the draft to the byte boundary
+        rerender({draft: {...transaction, comment: {comment: 'é'.repeat(500)}}});
+
+        // Then confirmation is no longer blocked by the description
+        expect(result.current.fieldErrors.description).toBeUndefined();
+        expect(result.current.validate()).toEqual({errorKey: null});
+    });
+
     it('returns null when routeError is set', () => {
         const {result} = renderHook(() => useConfirmationValidation({...baseParams, routeError: 'route error'}));
         expect(result.current.validate()).toBeNull();

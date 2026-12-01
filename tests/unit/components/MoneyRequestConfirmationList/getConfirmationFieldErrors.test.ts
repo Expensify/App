@@ -90,6 +90,46 @@ const scanParams: Partial<GetConfirmationFieldErrorsParams> = {
 };
 
 describe('getConfirmationFieldErrors', () => {
+    it.each([
+        ['é'.repeat(501), 'iou.error.descriptionTooLong'],
+        [`${'line\n'.repeat(119)}${'a'.repeat(384)}`, 'iou.error.descriptionTooLong'],
+        ['é'.repeat(500), undefined],
+        ['', undefined],
+        [`${'a'.repeat(998)}\u200B`, 'iou.error.descriptionTooLong'],
+    ] as const)('validates the submitted description HTML for case %#', (description, expectedError) => {
+        // Given a description whose raw length may not reflect its submitted HTML bytes
+        const transaction = createManualTransaction({comment: {comment: description}});
+
+        // When confirmation validates its fields
+        const fieldErrors = getConfirmationFieldErrors(transaction, baseParams);
+
+        // Then oversized descriptions block submission, while empty and boundary values remain valid
+        expect(fieldErrors.description).toBe(expectedError);
+        expect(hasFieldErrors(fieldErrors)).toBe(!!expectedError);
+    });
+
+    it('does not escape a saved split description twice when checking its size', () => {
+        // Given an edited split with a valid HTML description, as stored on saved transactions
+        const transaction = createManualTransaction({comment: {comment: `<strong>${'a'.repeat(975)}</strong>`}});
+
+        // When confirmation validates the same Markdown representation that completeSplitBill submits
+        const errors = getConfirmationFieldErrors(transaction, {...baseParams, isEditingSplitBill: true});
+
+        // Then the unchanged 992-byte HTML does not block saving other split fields
+        expect(errors.description).toBeUndefined();
+    });
+
+    it('blocks a multi-scan when another receipt has an oversized description', () => {
+        // Given a sibling receipt that will be submitted together with the receipt on screen
+        const sibling = createManualTransaction({transactionID: 'sibling', comment: {comment: 'é'.repeat(501)}});
+
+        // When the other receipts are validated
+        const errors = getSiblingFieldErrors([sibling], {...baseParams, participants: [WORKSPACE_PARTICIPANT]});
+
+        // Then the sibling and its description are identified for correction before any receipts are submitted
+        expect(errors).toEqual({transactionID: 'sibling', fieldErrors: {description: 'iou.error.descriptionTooLong'}});
+    });
+
     it('returns the shared empty map when every field is filled in', () => {
         // Given a manual workspace expense with an amount, a merchant and a date
         // When its field errors are computed
