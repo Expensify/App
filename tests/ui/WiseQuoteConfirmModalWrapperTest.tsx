@@ -66,6 +66,7 @@ describe('WiseQuoteConfirmModalWrapper', () => {
 
     it('keeps Pay disabled while the quote loads', async () => {
         // Given a quote request the server hasn't answered yet
+        // When the quote opens before the answer arrives
         renderModal(jest.fn());
         await waitForBatchedUpdatesWithAct();
 
