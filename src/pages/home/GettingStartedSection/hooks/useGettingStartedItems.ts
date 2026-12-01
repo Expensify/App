@@ -7,6 +7,7 @@ import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useRulesPrefetch from '@hooks/useRulesPrefetch';
 import useWorkspaceAccountID from '@hooks/useWorkspaceAccountID';
 
+import {isOnboardingAccountingConnector} from '@libs/AccountingUtils';
 import {hasCompanyCardFeeds} from '@libs/CardUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
@@ -73,18 +74,6 @@ type UseGettingStartedItemsResult = {
     items: GettingStartedItem[];
 };
 
-// Onboarding accounting options that link to the Connections page. Keep in sync with `CONST.ONBOARDING_ACCOUNTING_MAPPING`.
-const DIRECT_CONNECT_INTEGRATIONS = new Set<string>([
-    CONST.POLICY.CONNECTIONS.NAME.QBO,
-    CONST.POLICY.CONNECTIONS.ACCOUNTING_INTEGRATION_ALIASES.INTUIT_ENTERPRISE_SUITE,
-    CONST.POLICY.CONNECTIONS.NAME.QBD,
-    CONST.POLICY.CONNECTIONS.NAME.XERO,
-    CONST.POLICY.CONNECTIONS.NAME.NETSUITE,
-    CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT,
-    CONST.POLICY.CONNECTIONS.NAME.CERTINIA,
-    CONST.POLICY.CONNECTIONS.NAME.RILLET,
-]);
-
 function useGettingStartedItems(): UseGettingStartedItemsResult {
     const {translate} = useLocalize();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
@@ -94,6 +83,7 @@ function useGettingStartedItems(): UseGettingStartedItemsResult {
     const [currentUserAccountID] = useOnyx(ONYXKEYS.SESSION, {selector: accountIDSelector});
     const [firstDayFreeTrial] = useOnyx(ONYXKEYS.NVP_FIRST_DAY_FREE_TRIAL);
     const [reportedIntegration] = useOnyx(ONYXKEYS.ONBOARDING_USER_REPORTED_INTEGRATION);
+    const [gettingStartedIntegration] = useOnyx(ONYXKEYS.GETTING_STARTED_ACCOUNTING_INTEGRATION);
     const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${activePolicyID}`);
     const [policyCategories] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${activePolicyID}`);
 
@@ -292,20 +282,25 @@ function useGettingStartedItems(): UseGettingStartedItemsResult {
         return buildResult(items);
     }
 
-    const isDirectConnect = !!reportedIntegration && DIRECT_CONNECT_INTEGRATIONS.has(reportedIntegration);
+    const selectedIntegration = gettingStartedIntegration ?? reportedIntegration;
+    const isDirectConnect = !!selectedIntegration && isOnboardingAccountingConnector(selectedIntegration);
     // Only route to the Connections page when the user picked a directly supported integration or the workspace already has a
     // real accounting connection. Otherwise (e.g. the "Other" onboarding choice merely enables the connections feature) we send
     // the user to customize categories instead of back to the integration list they already opted out of.
     const shouldShowConnectAccounting = isAccountingEnabled && (isDirectConnect || hasAccountingFeatureConnection(policy));
 
     if (shouldShowConnectAccounting) {
-        const integrationName = isDirectConnect
-            ? (CONST.ONBOARDING_ACCOUNTING_MAPPING[reportedIntegration as keyof typeof CONST.ONBOARDING_ACCOUNTING_MAPPING] ?? String(reportedIntegration))
-            : undefined;
+        let integrationName: string | undefined;
+        if (isDirectConnect) {
+            integrationName =
+                selectedIntegration === CONST.POLICY.CONNECTIONS.ACCOUNTING_INTEGRATION_ALIASES.INTUIT_ENTERPRISE_SUITE
+                    ? CONST.ONBOARDING_ACCOUNTING_MAPPING.intuitEnterpriseSuite
+                    : CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY[selectedIntegration];
+        }
         const isConnectAccountingComplete = !!getValidConnectedIntegration(policy) || Object.values(policy?.connections ?? {}).some((conn) => !!conn?.lastSync?.successfulDate);
         // Onboarding reports Intuit Enterprise Suite by its own name, while the workspace connects to it through QBO
-        const isIntuitEnterpriseSuite = reportedIntegration === CONST.POLICY.CONNECTIONS.ACCOUNTING_INTEGRATION_ALIASES.INTUIT_ENTERPRISE_SUITE;
-        const reportedConnectionName = isIntuitEnterpriseSuite ? CONST.POLICY.CONNECTIONS.NAME.QBO : reportedIntegration;
+        const isIntuitEnterpriseSuite = selectedIntegration === CONST.POLICY.CONNECTIONS.ACCOUNTING_INTEGRATION_ALIASES.INTUIT_ENTERPRISE_SUITE;
+        const reportedConnectionName = isIntuitEnterpriseSuite ? CONST.POLICY.CONNECTIONS.NAME.QBO : selectedIntegration;
         const connectPageRoute =
             !isConnectAccountingComplete && isConnectPageConnectionName(reportedConnectionName)
                 ? ROUTES.POLICY_ACCOUNTING_CONNECT.getRoute(activePolicyID, reportedConnectionName, isIntuitEnterpriseSuite)

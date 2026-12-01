@@ -1024,7 +1024,6 @@
 "../../src/pages/GroupChatNameEditPage.tsx"	"rulesdir/no-onyx-loading-status"	1
 "../../src/pages/home/EarlyRenewalOfferSection/index.tsx"	"rulesdir/no-onyx-loading-status"	1
 "../../src/pages/home/ForYouSection/ConciergePromptBox.tsx"	"@typescript-eslint/no-unsafe-type-assertion"	1
-"../../src/pages/home/GettingStartedSection/hooks/useGettingStartedItems.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/pages/home/GettingStartedSection/hooks/useGettingStartedItems.ts"	"no-restricted-imports"	1
 "../../src/pages/home/InsightsSection/InsightsSectionContent.tsx"	"rulesdir/no-onyx-loading-status"	1
 "../../src/pages/home/TimeSensitiveSection/hooks/useTimeSensitiveAddBankAccount.ts"	"rulesdir/no-onyx-loading-status"	1

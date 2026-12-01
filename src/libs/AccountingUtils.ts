@@ -3,6 +3,7 @@ import type {LocaleContextProps} from '@components/LocaleContextProvider';
 import CONST from '@src/CONST';
 import type {Policy} from '@src/types/onyx';
 import type Beta from '@src/types/onyx/Beta';
+import type {OnboardingAccountingConnector} from '@src/types/onyx/OnboardingAccountingDraft';
 import type {ConnectionName, PolicyConnectionName} from '@src/types/onyx/Policy';
 
 import type {OnyxEntry} from 'react-native-onyx';
@@ -65,6 +66,13 @@ const ACCOUNTING_CONNECTION_BETAS = {
     [CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL]: CONST.BETAS.BUSINESS_CENTRAL,
     [CONST.POLICY.CONNECTIONS.NAME.ODOO]: CONST.BETAS.ODOO,
 } as const satisfies Partial<Record<ConnectionName, Beta>>;
+
+function isOnboardingAccountingConnector(name: string): name is OnboardingAccountingConnector {
+    return (
+        CONST.POLICY.CONNECTIONS.ACCOUNTING_CONNECTION_NAMES.some((connectionName) => connectionName === name) ||
+        name === CONST.POLICY.CONNECTIONS.ACCOUNTING_INTEGRATION_ALIASES.INTUIT_ENTERPRISE_SUITE
+    );
+}
 
 /** Keep onboarding choices and Connections listings behind the same connector beta gates. */
 function isAccountingConnectionAvailable(connectionName: string, policy: OnyxEntry<Policy>, isBetaEnabled: (beta: Beta) => boolean): boolean {
@@ -159,6 +167,7 @@ function isStandardExportTemplateLabel(label: string): boolean {
 
 export {
     isAccountingConnectionAvailable,
+    isOnboardingAccountingConnector,
     getAccountingIntegrationDisplayName,
     getConnectionNameFromRouteParam,
     getExportLabelForConnection,

@@ -9,7 +9,6 @@ import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useStyleUtils from '@hooks/useStyleUtils';
-import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import variables from '@styles/variables';
@@ -20,6 +19,8 @@ import React from 'react';
 
 import type {AccountingOption} from './accountingOptions';
 
+import AccountingSoftwareIcon from './AccountingSoftwareIcon';
+
 type AccountingOptionRowProps = {
     option: AccountingOption;
     isSelected: boolean;
@@ -28,11 +29,10 @@ type AccountingOptionRowProps = {
 
 function AccountingOptionRow({option, isSelected, onSelect}: AccountingOptionRowProps) {
     const styles = useThemeStyles();
-    const theme = useTheme();
     const StyleUtils = useStyleUtils();
     const {translate} = useLocalize();
     const {onboardingIsMediumOrLargerScreenWidth} = useResponsiveLayout();
-    const icons = useMemoizedLazyExpensifyIcons([option.iconName]);
+    const icons = useMemoizedLazyExpensifyIcons(option.iconName === 'Building' ? [] : [option.iconName]);
     const iconBorderStyle = StyleUtils.getAvatarBorderStyle(CONST.AVATAR_SIZE.SMALL, CONST.AVATAR_SHAPE.CIRCLE);
 
     return (
@@ -54,13 +54,16 @@ function AccountingOptionRow({option, isSelected, onSelect}: AccountingOptionRow
             hoverStyle={isSelected ? undefined : styles.hoveredComponentBG}
             style={[styles.onboardingAccountingItem, onboardingIsMediumOrLargerScreenWidth && styles.onboardingAccountingItemWide, isSelected && styles.onboardingTileSelected]}
         >
-            <Icon
-                src={icons[option.iconName]}
-                fill={option.iconName === 'Building' ? theme.text : undefined}
-                width={variables.avatarSizeSmall}
-                height={variables.avatarSizeSmall}
-                additionalStyles={iconBorderStyle}
-            />
+            {option.iconName === 'Building' ? (
+                <AccountingSoftwareIcon />
+            ) : (
+                <Icon
+                    src={icons[option.iconName]}
+                    width={variables.avatarSizeSmall}
+                    height={variables.avatarSizeSmall}
+                    additionalStyles={iconBorderStyle}
+                />
+            )}
             <Text style={[styles.textStrong, styles.flex1, styles.mh3]}>{option.name}</Text>
             {!!option.isComingSoon && (
                 <Badge

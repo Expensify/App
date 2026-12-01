@@ -6111,6 +6111,13 @@ const staticStyles = (theme: ThemeColors) =>
             flexShrink: 1,
         },
 
+        onboardingAccountingCustomIcon: {
+            width: variables.avatarSizeSmall,
+            height: variables.avatarSizeSmall,
+            borderRadius: variables.avatarSizeSmall / 2,
+            backgroundColor: theme.icon,
+        },
+
         onboardingAccountingItem: {
             backgroundColor: theme.cardBG,
             borderRadius: variables.onboardingAccountingItemBorderRadius,

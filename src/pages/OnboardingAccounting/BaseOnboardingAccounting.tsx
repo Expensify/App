@@ -2,7 +2,6 @@ import Button from '@components/Button';
 import ButtonDisabledWhenOffline from '@components/Button/composed/ButtonDisabledWhenOffline';
 import FixedFooter from '@components/FixedFooter';
 import FormHelpMessage from '@components/FormHelpMessage';
-import Icon from '@components/Icon';
 import OnboardingHeader from '@components/OnboardingHeader';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
@@ -12,7 +11,6 @@ import Text from '@components/Text';
 import useCompleteOnboarding from '@hooks/useCompleteOnboarding';
 import useDebouncedAccessibilityAnnouncement from '@hooks/useDebouncedAccessibilityAnnouncement';
 import useLayoutSpacing from '@hooks/useLayoutSpacing';
-import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
@@ -20,9 +18,10 @@ import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useShouldFooterBeInsideList from '@hooks/useShouldFooterBeInsideList';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {isAccountingConnectionAvailable} from '@libs/AccountingUtils';
+import {isAccountingConnectionAvailable, isOnboardingAccountingConnector} from '@libs/AccountingUtils';
 import {
     setOnboardingAccountingDraft,
+    setGettingStartedAccountingIntegration,
     setOnboardingAccountingEnabled,
     setOnboardingAdminsChatReportID,
     setOnboardingPolicyID,
@@ -33,8 +32,6 @@ import {isMobileSafari} from '@libs/Browser';
 import {isOnboardingAccountingWaitlist} from '@libs/IntegrationWaitlistUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import {isGroupPolicy, isPolicyAdmin} from '@libs/PolicyUtils';
-
-import variables from '@styles/variables';
 
 import type {OnboardingAccounting} from '@src/CONST';
 import CONST from '@src/CONST';
@@ -49,12 +46,12 @@ import type {BaseOnboardingAccountingProps} from './types';
 
 import AccountingOptionRow from './AccountingOptionRow';
 import accountingOptions, {isOnboardingAccountingOption} from './accountingOptions';
+import AccountingSoftwareIcon from './AccountingSoftwareIcon';
 
 function BaseOnboardingAccounting({shouldUseNativeStyles}: BaseOnboardingAccountingProps) {
     const styles = useThemeStyles();
     const {cardPaddingHorizontal} = useLayoutSpacing();
     const {translate} = useLocalize();
-    const illustrations = useMemoizedLazyIllustrations(['Computer']);
     const {onboardingIsMediumOrLargerScreenWidth} = useResponsiveLayout();
     const shouldFooterBeInsideScrollView = useShouldFooterBeInsideList();
     const [onboardingPolicyID] = useOnyx(ONYXKEYS.ONBOARDING_POLICY_ID);
@@ -102,6 +99,7 @@ function BaseOnboardingAccounting({shouldUseNativeStyles}: BaseOnboardingAccount
         return selectedAnswerIntegration === option.integration;
     });
     const selectedWaitlistConnectionName = selectedOption?.isComingSoon ? draft?.waitlistConnectionName : undefined;
+    const selectedConnector = selectedOption && !selectedOption.isComingSoon ? draft?.connectionName : undefined;
     // Saved answers may refer to a legacy product or a connection whose beta is no longer enabled.
     const customOption: AccountingOption | undefined =
         selectedAnswerIntegration && !selectedOption && (selectedAnswerIntegration !== 'other' || selectedAnswerName)
@@ -134,6 +132,7 @@ function BaseOnboardingAccounting({shouldUseNativeStyles}: BaseOnboardingAccount
         const integrationValue: OnboardingAccounting = selectedAnswerIntegration;
         const integrationName = integrationValue === 'other' ? selectedAnswerName?.trim() || undefined : undefined;
         setOnboardingAccountingEnabled(true);
+        setGettingStartedAccountingIntegration(selectedConnector ?? null);
         setOnboardingUserReportedIntegration(integrationValue);
         await completeOnboardingFlow({
             featuresMap: onboardingFeaturesMap ?? getDefaultOnboardingFeaturesMap(),
@@ -144,10 +143,12 @@ function BaseOnboardingAccounting({shouldUseNativeStyles}: BaseOnboardingAccount
     };
 
     const selectIntegration = (option: AccountingOption) => {
+        const connectionName = option.connectionName ?? (option.integration === 'intuitEnterpriseSuite' ? option.integration : undefined);
         setOnboardingAccountingDraft({
             integration: option.integration,
             name: option.integration === 'other' ? option.name : undefined,
             ...(option.isComingSoon && option.connectionName && isOnboardingAccountingWaitlist(option.connectionName) ? {waitlistConnectionName: option.connectionName} : {}),
+            ...(connectionName && !option.isComingSoon && isOnboardingAccountingConnector(connectionName) ? {connectionName} : {}),
         });
         setError('');
     };
@@ -218,11 +219,7 @@ function BaseOnboardingAccounting({shouldUseNativeStyles}: BaseOnboardingAccount
                     )}
                     {filteredOptions.length === 0 && (
                         <View style={[styles.alignItemsCenter, styles.justifyContentCenter, styles.pv8]}>
-                            <Icon
-                                src={illustrations.Computer}
-                                width={variables.onboardingAccountingIllustrationWidth}
-                                height={variables.onboardingAccountingIllustrationHeight}
-                            />
+                            <AccountingSoftwareIcon />
                             <Text style={[styles.textHeadlineH2, styles.textAlignCenter, styles.mt5]}>{unsupportedTitle}</Text>
                             <Text style={[styles.textSupporting, styles.textAlignCenter, styles.mt2, styles.mb5]}>{unsupportedSubtitle}</Text>
                             <Button
@@ -233,6 +230,7 @@ function BaseOnboardingAccounting({shouldUseNativeStyles}: BaseOnboardingAccount
                             </Button>
                         </View>
                     )}
+                    {!!selectedWaitlistConnectionName && <Text style={[styles.textSupporting, styles.mt4]}>{translate('onboarding.accounting.waitlistNotice')}</Text>}
                 </View>
                 {shouldFooterBeInsideScrollView && <View style={styles.pt8}>{continueButton}</View>}
             </ScrollView>

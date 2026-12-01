@@ -2,7 +2,6 @@ import * as API from '@libs/API';
 import {SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import DateUtils from '@libs/DateUtils';
 import {getMicroSecondOnyxErrorWithMessage} from '@libs/ErrorUtils';
-import type {OnboardingAccountingWaitlist} from '@libs/IntegrationWaitlistUtils';
 import Log from '@libs/Log';
 import Navigation from '@libs/Navigation/Navigation';
 import {prepareOnboardingOnyxData} from '@libs/ReportUtils';
@@ -16,6 +15,8 @@ import ROUTES from '@src/ROUTES';
 import INPUT_IDS from '@src/types/form/OnboardingWorkEmailForm';
 import type {OnboardingPurpose} from '@src/types/onyx';
 import type Onboarding from '@src/types/onyx/Onboarding';
+import type OnboardingAccountingDraft from '@src/types/onyx/OnboardingAccountingDraft';
+import type {OnboardingAccountingConnector} from '@src/types/onyx/OnboardingAccountingDraft';
 import type OnboardingRHPVariant from '@src/types/onyx/OnboardingRHPVariant';
 import type Report from '@src/types/onyx/Report';
 
@@ -68,8 +69,12 @@ function setOnboardingUserReportedIntegration(value: OnboardingAccounting | null
     Onyx.set(ONYXKEYS.ONBOARDING_USER_REPORTED_INTEGRATION, value);
 }
 
-function setOnboardingAccountingDraft(value: {integration: OnboardingAccounting; name?: string; waitlistConnectionName?: OnboardingAccountingWaitlist} | null) {
+function setOnboardingAccountingDraft(value: OnboardingAccountingDraft | null) {
     Onyx.set(ONYXKEYS.ONBOARDING_ACCOUNTING_DRAFT, value);
+}
+
+function setGettingStartedAccountingIntegration(value: OnboardingAccountingConnector | null) {
+    Onyx.set(ONYXKEYS.GETTING_STARTED_ACCOUNTING_INTEGRATION, value);
 }
 
 function setOnboardingAccountingEnabled(value: boolean | null) {
@@ -332,6 +337,7 @@ export {
     resetOnboardingWorkEmailValidation,
     setOnboardingUserReportedIntegration,
     setOnboardingAccountingDraft,
+    setGettingStartedAccountingIntegration,
     setOnboardingAccountingEnabled,
     setOnboardingInterestedFeaturesMap,
     setOnboardingPersonalTrackGoal,

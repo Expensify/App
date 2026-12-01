@@ -4125,6 +4125,7 @@ ${amount} pour ${merchant} - ${date}`,
         accounting: {
             title: 'Utilisez-vous un logiciel de comptabilité ?',
             otherAccountingSoftware: 'Nom du logiciel',
+            waitlistNotice: 'En continuant, vous rejoignez la liste d’attente. Concierge vous enverra un message lorsque cette intégration sera prête.',
             unsupportedTitle: (software: string) => `We don’t support “${software}” yet`,
             unsupportedSubtitle: 'Use the button below and we’ll look into supporting it in the future',
             confirmSoftware: (software: string) => `Yes, “${software}” is what I use`,

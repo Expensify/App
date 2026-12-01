@@ -7,6 +7,7 @@ import {createWorkspace} from '@libs/actions/Policy/Policy';
 import {completeOnboarding} from '@libs/actions/Report';
 import {joinAccountingIntegrationWaitlist, joinIntegrationWaitlist} from '@libs/actions/User';
 import type {OnboardingAccountingWaitlist} from '@libs/IntegrationWaitlistUtils';
+import {navigateAfterOnboardingWithMicrotaskQueue} from '@libs/navigateAfterOnboarding';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -67,11 +68,38 @@ describe('useCompleteOnboarding accounting waitlist enrollment', () => {
         // When onboarding is submitted with an explicit account-wide waitlist choice
         await submit(connectionName);
 
-        // Then workspace creation precedes signup, which precedes completion
+        // Then workspace creation precedes completion, and signup cannot join the queue onboarding is waiting on
         expect(joinIntegrationWaitlist).toHaveBeenCalledWith(connectionName);
         expect(joinAccountingIntegrationWaitlist).not.toHaveBeenCalled();
         expect(jest.mocked(createWorkspace).mock.invocationCallOrder.at(0)).toBeLessThan(jest.mocked(joinIntegrationWaitlist).mock.invocationCallOrder.at(0) ?? 0);
-        expect(jest.mocked(joinIntegrationWaitlist).mock.invocationCallOrder.at(0)).toBeLessThan(jest.mocked(completeOnboarding).mock.invocationCallOrder.at(0) ?? 0);
+        expect(jest.mocked(completeOnboarding).mock.invocationCallOrder.at(0)).toBeLessThan(jest.mocked(joinIntegrationWaitlist).mock.invocationCallOrder.at(0) ?? 0);
+    });
+
+    it('finishes onboarding without awaiting a slow waitlist signup', async () => {
+        // Given a signup that remains pending while onboarding itself can complete
+        jest.mocked(joinIntegrationWaitlist).mockImplementationOnce(() => {
+            Onyx.merge(ONYXKEYS.ACCOUNT, {pendingFields: {odooWaitlist: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD}});
+        });
+        jest.mocked(completeOnboarding).mockImplementationOnce(async () => {
+            expect(joinIntegrationWaitlist).not.toHaveBeenCalled();
+        });
+
+        // When Continue completes the onboarding request
+        await submit('odoo');
+        // Then navigation is not held by the still-pending signup
+        expect(navigateAfterOnboardingWithMicrotaskQueue).toHaveBeenCalled();
+        expect(joinIntegrationWaitlist).toHaveBeenCalledWith('odoo');
+        expect((await Onyx.get(ONYXKEYS.ACCOUNT))?.pendingFields?.odooWaitlist).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD);
+    });
+
+    it('does not queue signup when the onboarding request rejects', async () => {
+        // Given onboarding cannot finish
+        jest.mocked(completeOnboarding).mockRejectedValueOnce(new Error('Onboarding request failed'));
+        // When completion is attempted with a waitlist choice
+        await submit('acumatica');
+        // Then the later signup and navigation are not dispatched
+        expect(joinAccountingIntegrationWaitlist).not.toHaveBeenCalled();
+        expect(navigateAfterOnboardingWithMicrotaskQueue).not.toHaveBeenCalled();
     });
 
     it.each(['sageAccounting', 'acumatica'] as const)('uses the newly created workspace for %s', async (connectionName) => {

@@ -6,13 +6,14 @@ import type {TranslationPaths} from './languages/types';
 import type {OnboardingFeatureMapItem} from './libs/actions/Welcome/OnboardingFeatures';
 import type {OnboardingCompanySize} from './libs/actions/Welcome/OnboardingFlow';
 import type Platform from './libs/getPlatform/types';
-import type {OnboardingAccountingWaitlist} from './libs/IntegrationWaitlistUtils';
 import type {TransactionThreadNavigationDescriptor} from './libs/TransactionThreadNavigationUtils';
 import type * as FormTypes from './types/form';
 import type * as OnyxTypes from './types/onyx';
 import type DefaultP2PMileageRate from './types/onyx/DefaultP2PMileageRate';
 import type {Attendee, DistanceExpenseType, Participant} from './types/onyx/IOU';
 import type Onboarding from './types/onyx/Onboarding';
+import type OnboardingAccountingDraft from './types/onyx/OnboardingAccountingDraft';
+import type {OnboardingAccountingConnector} from './types/onyx/OnboardingAccountingDraft';
 import type {AnyOnyxUpdate} from './types/onyx/Request';
 import type {SavedCSVColumnLayoutList} from './types/onyx/SavedCSVColumnLayout';
 import type {SearchDataTypes} from './types/onyx/SearchResults';
@@ -652,6 +653,9 @@ const ONYXKEYS = {
 
     /** Complete accounting answer retained while navigating between onboarding steps. */
     ONBOARDING_ACCOUNTING_DRAFT: 'onboardingAccountingDraft',
+
+    /** Client-only released connector preference retained for Getting Started after onboarding state is reset. */
+    GETTING_STARTED_ACCOUNTING_INTEGRATION: 'gettingStartedAccountingIntegration',
 
     /** Whether the user kept Accounting enabled during Onboarding feature selection */
     ONBOARDING_ACCOUNTING_ENABLED: 'onboardingAccountingEnabled',
@@ -2183,7 +2187,8 @@ type OnyxValuesMapping = {
     [ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_THREAD_REPORT_IDS]: Record<string, TransactionThreadNavigationDescriptor>;
     [ONYXKEYS.NVP_INTEGRATION_SERVER_EXPORT_TEMPLATES]: OnyxTypes.ExportTemplate[];
     [ONYXKEYS.ONBOARDING_USER_REPORTED_INTEGRATION]: OnboardingAccounting;
-    [ONYXKEYS.ONBOARDING_ACCOUNTING_DRAFT]: {integration: OnboardingAccounting; name?: string; waitlistConnectionName?: OnboardingAccountingWaitlist};
+    [ONYXKEYS.ONBOARDING_ACCOUNTING_DRAFT]: OnboardingAccountingDraft;
+    [ONYXKEYS.GETTING_STARTED_ACCOUNTING_INTEGRATION]: OnboardingAccountingConnector;
     [ONYXKEYS.ONBOARDING_ACCOUNTING_ENABLED]: boolean;
     [ONYXKEYS.ONBOARDING_INTERESTED_FEATURES_MAP]: OnboardingFeatureMapItem[];
     [ONYXKEYS.HYBRID_APP]: OnyxTypes.HybridApp;

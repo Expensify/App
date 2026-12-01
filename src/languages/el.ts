@@ -4170,6 +4170,7 @@ ${amount} για ${merchant} - ${date}`,
         accounting: {
             title: 'Χρησιμοποιείτε κάποιο λογιστικό λογισμικό;',
             otherAccountingSoftware: 'Όνομα λογισμικού',
+            waitlistNotice: 'Συνεχίζοντας, εγγράφεστε στη λίστα αναμονής. Το Concierge θα σας στείλει μήνυμα όταν αυτή η διασύνδεση είναι έτοιμη.',
             unsupportedTitle: (software: string) => `We don’t support “${software}” yet`,
             unsupportedSubtitle: 'Use the button below and we’ll look into supporting it in the future',
             confirmSoftware: (software: string) => `Yes, “${software}” is what I use`,

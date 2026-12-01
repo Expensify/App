@@ -25,6 +25,7 @@ import Navigation from '@libs/Navigation/Navigation';
 import AccountingOptionRow from '@pages/OnboardingAccounting/AccountingOptionRow';
 import type {AccountingOption} from '@pages/OnboardingAccounting/accountingOptions';
 import accountingOptions from '@pages/OnboardingAccounting/accountingOptions';
+import AccountingSoftwareIcon from '@pages/OnboardingAccounting/AccountingSoftwareIcon';
 import BaseOnboardingAccounting from '@pages/OnboardingAccounting/BaseOnboardingAccounting';
 import BaseOnboardingInterestedFeatures from '@pages/OnboardingInterestedFeatures/BaseOnboardingInterestedFeatures';
 import AccountingIntegrationWaitlistCard from '@pages/workspace/connections/AccountingIntegrationWaitlistCard';
@@ -35,6 +36,7 @@ import useAccountingConnectionListings from '@pages/workspace/connections/useAcc
 
 // eslint-disable-next-line no-restricted-imports -- Regression fixtures verify both theme foregrounds independently of the current page theme.
 import themes from '@styles/theme';
+import FontUtils from '@styles/utils/FontUtils';
 
 import CONST from '@src/CONST';
 import type {OnboardingAccounting} from '@src/CONST';
@@ -177,6 +179,7 @@ describe('Onboarding interested features and accounting pages', () => {
     it('clears the accounting draft and completes immediately when accounting is disabled', async () => {
         // Given a draft from a previous visit
         await act(async () => Onyx.set(ONYXKEYS.ONBOARDING_ACCOUNTING_DRAFT, {integration: 'other', name: 'Acme Books'}));
+        await act(async () => Onyx.set(ONYXKEYS.GETTING_STARTED_ACCOUNTING_INTEGRATION, 'dualEntry'));
         renderInterestedFeaturesPage();
         await waitForBatchedUpdatesWithAct();
         // When accounting is disabled
@@ -186,6 +189,7 @@ describe('Onboarding interested features and accounting pages', () => {
         await waitFor(() => expect(mockCompleteOnboardingFlow).toHaveBeenCalledTimes(1));
         expect(mockCompleteOnboardingFlow.mock.calls.at(0)?.at(0)?.userReportedIntegration).toBeUndefined();
         expect(await Onyx.get(ONYXKEYS.ONBOARDING_ACCOUNTING_DRAFT)).toBeUndefined();
+        expect(await Onyx.get(ONYXKEYS.GETTING_STARTED_ACCOUNTING_INTEGRATION)).toBeUndefined();
     });
 
     it('preserves the submission handler when search changes around the selected integration', async () => {
@@ -477,6 +481,7 @@ describe('Onboarding interested features and accounting pages', () => {
             // Then the name is forwarded without inventing a backend integration value
             await waitFor(() => expect(mockCompleteOnboardingFlow).toHaveBeenCalledWith(expect.objectContaining({userReportedIntegration: 'other', userReportedIntegrationName: name})));
             const connectionName = accountingOptions.find((option) => option.name === name)?.connectionName;
+            expect(await Onyx.get(ONYXKEYS.GETTING_STARTED_ACCOUNTING_INTEGRATION)).toBe(badge ? undefined : connectionName);
             expect(mockCompleteOnboardingFlow.mock.calls.at(-1)?.at(0)?.waitlistConnectionName).toBe(
                 connectionName && connectionName !== CONST.POLICY.CONNECTIONS.NAME.ODOO && isOnboardingAccountingWaitlist(connectionName) ? connectionName : undefined,
             );
@@ -534,9 +539,33 @@ describe('Onboarding interested features and accounting pages', () => {
         );
     });
 
-    it('does not enroll a saved custom name that matches a waitlist product', async () => {
+    it('discloses waitlist enrollment before Continue and removes the note for other choices', async () => {
+        // Given no waitlist option is selected
+        renderAccountingPage();
+        await waitForBatchedUpdatesWithAct();
+        const notice = TestHelper.translateLocal('onboarding.accounting.waitlistNotice');
+        expect(screen.queryByText(notice)).not.toBeOnTheScreen();
+
+        // When choosing a Coming soon option and searching without changing the choice
+        fireEvent.press(screen.getByRole(CONST.ROLE.RADIO, {name: 'Exact Online'}));
+        await waitForBatchedUpdatesWithAct();
+        searchFor('QBO');
+
+        // Then the enrollment and Concierge notice is visible before any completion request
+        expect(screen.getByText(notice)).toBeOnTheScreen();
+        expect(mockCompleteOnboardingFlow).not.toHaveBeenCalled();
+        fireEvent.press(screen.getByRole(CONST.ROLE.RADIO, {name: 'QuickBooks Online'}));
+        await waitForBatchedUpdatesWithAct();
+        expect(screen.queryByText(notice)).not.toBeOnTheScreen();
+        searchFor('MyCustomSoftware');
+        fireEvent.press(screen.getByText(TestHelper.translateLocal('onboarding.accounting.confirmSoftware', 'MyCustomSoftware')));
+        await waitForBatchedUpdatesWithAct();
+        expect(screen.queryByText(notice)).not.toBeOnTheScreen();
+    });
+
+    it.each(['Odoo', 'Exact Online'])('does not enroll a saved custom name matching %s', async (name) => {
         // Given custom text without an explicit catalog selection
-        await act(async () => Onyx.set(ONYXKEYS.ONBOARDING_ACCOUNTING_DRAFT, {integration: 'other', name: 'Odoo'}));
+        await act(async () => Onyx.set(ONYXKEYS.ONBOARDING_ACCOUNTING_DRAFT, {integration: 'other', name}));
         renderAccountingPage();
         await waitForBatchedUpdatesWithAct();
 
@@ -544,7 +573,37 @@ describe('Onboarding interested features and accounting pages', () => {
         continueOnboarding();
 
         // Then matching a display name alone does not opt the user into a waitlist
-        await waitFor(() => expect(mockCompleteOnboardingFlow).toHaveBeenCalledWith(expect.objectContaining({userReportedIntegrationName: 'Odoo', waitlistConnectionName: undefined})));
+        await waitFor(() => expect(mockCompleteOnboardingFlow).toHaveBeenCalledWith(expect.objectContaining({userReportedIntegrationName: name, waitlistConnectionName: undefined})));
+        expect(screen.queryByText(TestHelper.translateLocal('onboarding.accounting.waitlistNotice'))).not.toBeOnTheScreen();
+        expect(await Onyx.get(ONYXKEYS.GETTING_STARTED_ACCOUNTING_INTEGRATION)).toBeUndefined();
+    });
+
+    it.each([
+        {label: 'DualEntry', connection: 'dualEntry', integration: 'other', name: 'DualEntry'},
+        {label: 'Intuit Enterprise Suite', connection: 'intuitEnterpriseSuite', integration: 'intuitEnterpriseSuite', name: undefined},
+    ])('retains $label catalog identity across remounts without changing API reporting', async ({label, connection, integration, name}) => {
+        // Given an explicit catalog selection that has not yet been submitted
+        const firstVisit = renderAccountingPage();
+        await waitForBatchedUpdatesWithAct();
+        fireEvent.press(screen.getByRole(CONST.ROLE.RADIO, {name: label}));
+        await waitForBatchedUpdatesWithAct();
+        expect(await Onyx.get(ONYXKEYS.GETTING_STARTED_ACCOUNTING_INTEGRATION)).toBeUndefined();
+        firstVisit.unmount();
+
+        // When revisiting the step and continuing
+        renderAccountingPage();
+        await waitForBatchedUpdatesWithAct();
+        continueOnboarding();
+
+        // Then Home gets the durable connector identity while the backend receives its unchanged canonical answer
+        await waitFor(() => expect(mockCompleteOnboardingFlow).toHaveBeenCalledWith(expect.objectContaining({userReportedIntegration: integration, userReportedIntegrationName: name})));
+        expect(await Onyx.get(ONYXKEYS.GETTING_STARTED_ACCOUNTING_INTEGRATION)).toBe(connection);
+        searchFor('NewCustomSoftware');
+        fireEvent.press(screen.getByText(TestHelper.translateLocal('onboarding.accounting.confirmSoftware', 'NewCustomSoftware')));
+        await waitForBatchedUpdatesWithAct();
+        continueOnboarding();
+        await waitFor(() => expect(mockCompleteOnboardingFlow.mock.calls.at(-1)?.at(0)?.userReportedIntegrationName).toBe('NewCustomSoftware'));
+        expect(await Onyx.get(ONYXKEYS.GETTING_STARTED_ACCOUNTING_INTEGRATION)).toBeUndefined();
     });
 
     it('selects a Coming soon row with Space without scrolling the page', async () => {
@@ -708,7 +767,7 @@ describe('Onboarding interested features and accounting pages', () => {
         await waitFor(() => expect(mockCompleteOnboardingFlow).toHaveBeenCalledWith(expect.objectContaining({userReportedIntegration: 'other', userReportedIntegrationName: 'Odoo'})));
     });
 
-    it.each([themes.light, themes.dark])('colors only monochrome accounting icons with the theme foreground $text', async (theme) => {
+    it.each([themes.light, themes.dark])('uses a white plug on a grey circle for custom software in theme $text', async (theme) => {
         // Given a custom software name and the selected theme
         const themeSpy = jest.spyOn(useThemeModule, 'default').mockReturnValue(theme);
         await act(async () => Onyx.set(ONYXKEYS.ONBOARDING_ACCOUNTING_DRAFT, {integration: 'other', name: 'Acme Books'}));
@@ -729,10 +788,23 @@ describe('Onboarding interested features and accounting pages', () => {
             throw new Error('Missing accounting icon rows');
         }
 
-        // Then the custom icon is legible without overwriting branded artwork colors
-        expect(within(customRow).UNSAFE_getAllByType(Icon).at(0)?.props.fill).toBe(theme.text);
+        // Then the mock's neutral plug replaces the building while branded icons and bold text are preserved
+        expect(within(customRow).UNSAFE_getByType(AccountingSoftwareIcon)).toBeDefined();
+        expect(within(customRow).UNSAFE_getAllByType(Icon).at(0)?.props.fill).toBe(theme.white);
+        expect(StyleSheet.flatten(screen.getByText('Acme Books').props.style)).toMatchObject(FontUtils.fontFamily.platform.EXP_NEUE_BOLD);
         expect(within(brandedRow).UNSAFE_getAllByType(Icon).at(0)?.props.fill).toBeUndefined();
         themeSpy.mockRestore();
+    });
+
+    it('uses the same neutral plug instead of Computer in the unsupported search state', async () => {
+        // Given a fresh accounting step
+        const result = renderAccountingPage();
+        await waitForBatchedUpdatesWithAct();
+        // When searching unsupported software
+        searchFor('MyCustomSoftware');
+        // Then the empty state uses the shared mock artwork and retains its confirmation action
+        expect(result.UNSAFE_getAllByType(AccountingSoftwareIcon)).toHaveLength(1);
+        expect(screen.getByText(TestHelper.translateLocal('onboarding.accounting.confirmSoftware', 'MyCustomSoftware'))).toBeOnTheScreen();
     });
 
     it('preserves mobile Safari viewport handling', async () => {
