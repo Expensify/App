@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/naming-convention -- rule triggers and actions are keyed by their numeric position */
 import {act, renderHook} from '@testing-library/react-native';
 
-import usePolicyRules from '@hooks/usePolicyRules';
+import usePolicyApprovalRules from '@hooks/usePolicyApprovalRules';
 
 import initOnyxDerivedValues from '@userActions/OnyxDerived';
 
@@ -21,7 +21,7 @@ const ruleForPolicy = (scopeID: string, approver: string): Rule => ({
     actions: {1: {name: CONST.RULES.ACTIONS.FORWARD_TO, approver}},
 });
 
-describe('usePolicyRules', () => {
+describe('usePolicyApprovalRules', () => {
     beforeAll(() => {
         Onyx.init({keys: ONYXKEYS});
         initOnyxDerivedValues();
@@ -41,17 +41,39 @@ describe('usePolicyRules', () => {
         await waitForBatchedUpdatesWithAct();
 
         // When reading the rules of one workspace
-        const {result} = renderHook(() => usePolicyRules('policy1'));
+        const {result} = renderHook(() => usePolicyApprovalRules('policy1'));
         await waitForBatchedUpdatesWithAct();
 
         // Then only that workspace's rule comes back, because approver lookups must not walk the other workspaces' rules
         expect(result.current).toEqual({[`${ONYXKEYS.COLLECTION.RULE}1`]: ruleForPolicy('policy1', 'a@example.com')});
     });
 
+    it('leaves out rules that are not approval workflows', async () => {
+        // Given a workspace with an approval workflow rule and an expense rule
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.RULE}1`, ruleForPolicy('policy1', 'a@example.com'));
+            await Onyx.set(`${ONYXKEYS.COLLECTION.RULE}2`, {
+                scope: CONST.RULES.SCOPE.POLICY,
+                scopeID: 'policy1',
+                triggers: {1: CONST.RULES.TRIGGERS.CREATE_TRANSACTION},
+                filters: {left: CONST.RULES.EXPENSE_DEFAULT.FIELD.MERCHANT, operator: CONST.SEARCH.SYNTAX_OPERATORS.CONTAINS, right: 'Starbucks'},
+                actions: {1: {name: CONST.RULES.ACTIONS.SET, field: CONST.RULES.EXPENSE_DEFAULT.FIELD.CATEGORY, value: 'Coffee'}},
+            });
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // When reading the rules of that workspace
+        const {result} = renderHook(() => usePolicyApprovalRules('policy1'));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then only the approval workflow rule comes back, because approver lookups ignore every other rule
+        expect(result.current).toEqual({[`${ONYXKEYS.COLLECTION.RULE}1`]: ruleForPolicy('policy1', 'a@example.com')});
+    });
+
     it('follows rule changes', async () => {
         // Given a workspace with one rule that a component is already reading
         await act(() => Onyx.set(`${ONYXKEYS.COLLECTION.RULE}1`, ruleForPolicy('policy1', 'a@example.com')));
-        const {result} = renderHook(() => usePolicyRules('policy1'));
+        const {result} = renderHook(() => usePolicyApprovalRules('policy1'));
         await waitForBatchedUpdatesWithAct();
 
         // When the rule's approver changes

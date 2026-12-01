@@ -196,7 +196,7 @@ function useTodoSearchResults(
     const [personalDetailsList, personalDetailsResult] = useAllPersonalDetailsWithoutSnapshots();
     const [allTransactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
     const [rules, rulesResult] = useOnyx(ONYXKEYS.COLLECTION.RULE);
-    const [rulesByPolicyID] = useOnyx(ONYXKEYS.DERIVED.RAM_ONLY_RULES_BY_POLICY_ID);
+    const [rulesByPolicyID] = useOnyx(ONYXKEYS.DERIVED.RAM_ONLY_APPROVAL_RULES_BY_POLICY_ID);
     const [seenReportIDsBySearchKey, setSeenReportIDsBySearchKey] = useState<SeenReportIDsBySearchKey>({});
 
     if (!searchKey) {

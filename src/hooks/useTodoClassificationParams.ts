@@ -24,7 +24,7 @@ function useTodoClassificationParams(): CreateTodosReportsAndTransactionsParams 
     const [bankAccountList] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
     const [session] = useOnyx(ONYXKEYS.SESSION);
     const [personalDetailsList] = useAllPersonalDetailsWithoutSnapshots();
-    const [rulesByPolicyID] = useOnyx(ONYXKEYS.DERIVED.RAM_ONLY_RULES_BY_POLICY_ID);
+    const [rulesByPolicyID] = useOnyx(ONYXKEYS.DERIVED.RAM_ONLY_APPROVAL_RULES_BY_POLICY_ID);
 
     const currentUserAccountID = session?.accountID ?? CONST.DEFAULT_NUMBER_ID;
 

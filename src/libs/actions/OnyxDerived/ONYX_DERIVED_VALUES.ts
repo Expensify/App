@@ -4,6 +4,7 @@ import type {ValueOf} from 'type-fest';
 
 import type {OnyxDerivedValueConfig} from './types';
 
+import approvalRulesByPolicyIDConfig from './configs/approvalRulesByPolicyID';
 import cardFeedErrorsConfig from './configs/cardFeedErrors';
 import guideAccountIDsConfig from './configs/guideAccountIDs';
 import loginToAccountIDMapConfig from './configs/loginToAccountIDMap';
@@ -13,7 +14,6 @@ import outstandingReportsByPolicyIDConfig from './configs/outstandingReportsByPo
 import personalAndWorkspaceCardListConfig from './configs/personalAndWorkspaceCardList';
 import reportAttributesConfig from './configs/reportAttributes';
 import reportTransactionsAndViolationsConfig from './configs/reportTransactionsAndViolations';
-import rulesByPolicyIDConfig from './configs/rulesByPolicyID';
 import sortedReportActionsConfig from './configs/sortedReportActions';
 import spendDataSignatureConfig from './configs/spendDataSignature';
 import visibleReportActionsConfig from './configs/visibleReportActions';
@@ -35,7 +35,7 @@ const ONYX_DERIVED_VALUES = {
     [ONYXKEYS.DERIVED.GUIDE_ACCOUNT_IDS]: guideAccountIDsConfig,
     [ONYXKEYS.DERIVED.SPEND_DATA_SIGNATURE]: spendDataSignatureConfig,
     [ONYXKEYS.DERIVED.ONE_ON_ONE_CHAT_REPORT_IDS]: oneOnOneChatReportIDsConfig,
-    [ONYXKEYS.DERIVED.RAM_ONLY_RULES_BY_POLICY_ID]: rulesByPolicyIDConfig,
+    [ONYXKEYS.DERIVED.RAM_ONLY_APPROVAL_RULES_BY_POLICY_ID]: approvalRulesByPolicyIDConfig,
 } as const satisfies {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     [Key in ValueOf<typeof ONYXKEYS.DERIVED>]: OnyxDerivedValueConfig<Key, any>;

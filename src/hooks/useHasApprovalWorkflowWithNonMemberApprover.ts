@@ -11,7 +11,7 @@ import {emailSelector} from '@selectors/Session';
 
 import useOnyx from './useOnyx';
 import usePermissions from './usePermissions';
-import usePolicyRules from './usePolicyRules';
+import usePolicyApprovalRules from './usePolicyApprovalRules';
 
 /**
  * Whether the current user should see a red dot for a workflow on this workspace whose approver is no longer a member.
@@ -22,7 +22,7 @@ function useHasApprovalWorkflowWithNonMemberApprover(policyID: string | undefine
     const isMultipleApproversBetaEnabled = isBetaEnabled(CONST.BETAS.MULTIPLE_APPROVERS);
     const [currentUserLogin] = useOnyx(ONYXKEYS.SESSION, {selector: emailSelector});
 
-    const policyRules = usePolicyRules(policyID);
+    const policyRules = usePolicyApprovalRules(policyID);
     const rules = isMultipleApproversBetaEnabled ? getApprovalWorkflowRulesForPolicy(policyRules, policyID) : undefined;
 
     const policySelector = (policy: OnyxEntry<Policy>) => hasApprovalWorkflowWithNonMemberApprover({policy, currentUserLogin, rules, isMultipleApproversBetaEnabled});

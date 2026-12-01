@@ -46,9 +46,9 @@ import useOnyx from './useOnyx';
 import usePermissions from './usePermissions';
 import {useAllPersonalDetails} from './usePersonalDetails';
 import usePersonalPolicy from './usePersonalPolicy';
+import usePolicyApprovalRules from './usePolicyApprovalRules';
 import usePolicyForMovingExpenses from './usePolicyForMovingExpenses';
 import usePolicyForTransaction from './usePolicyForTransaction';
-import usePolicyRules from './usePolicyRules';
 import useSelfDMReport from './useSelfDMReport';
 
 type UseTransactionInlineEditParams = {
@@ -204,7 +204,7 @@ function useTransactionInlineEdit({transactionID, hash, linkedReportAction}: Use
     });
     const doPermissionsNeedRules = doesNeedRules(resolvedPermissions);
     // Without a policyID the selector skips the scan.
-    const policyRules = usePolicyRules(doPermissionsNeedRules ? editPolicy?.id : undefined);
+    const policyRules = usePolicyApprovalRules(doPermissionsNeedRules ? editPolicy?.id : undefined);
     const permissions = applyRules(resolvedPermissions, policyRules);
 
     const wasEditingOnMouseDownRef = useRef(false);

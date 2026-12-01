@@ -9,7 +9,7 @@ import type {
     ReportMetadata,
     ReportNameValuePairs,
     Rule,
-    RulesByPolicyIDDerivedValue,
+    ApprovalRulesByPolicyIDDerivedValue,
     Transaction,
 } from '@src/types/onyx';
 
@@ -56,8 +56,8 @@ type CreateTodosReportsAndTransactionsParams = {
     /** Whether the transaction collection has hydrated - an empty `reportTransactions` doesn't mean zero expenses until this is true */
     areTransactionsLoaded: boolean;
 
-    /** The workspace rules grouped by policy ID - the submit predicate uses them to resolve rule-based approvers */
-    rulesByPolicyID: OnyxEntry<RulesByPolicyIDDerivedValue>;
+    /** The workspace approval workflow rules grouped by policy ID - the submit predicate uses them to resolve rule-based approvers */
+    rulesByPolicyID: OnyxEntry<ApprovalRulesByPolicyIDDerivedValue>;
 };
 
 /**
@@ -117,7 +117,7 @@ type TodoBucketContext = {
     /** Whether the transaction collection has hydrated - an empty `reportTransactions` doesn't mean zero expenses until this is true */
     areTransactionsLoaded: boolean;
 
-    /** The rules of the report's workspace, keyed by rule Onyx key - the submit predicate uses them to resolve rule-based approvers */
+    /** The approval workflow rules of the report's workspace, keyed by rule Onyx key - the submit predicate uses them to resolve rule-based approvers */
     rules: OnyxCollection<Rule>;
 };
 
