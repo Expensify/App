@@ -286,7 +286,7 @@ describe('ChartTooltipPortalHost, ChartTooltipPortal, and ChartTooltipAnchor', (
                 hostWidth: 900,
                 hostHeight: 700,
             };
-            const onOriginChange = jest.fn<void, [number, number]>();
+            const onOriginChange = jest.fn<void, [number, number, number?, number?]>();
 
             render(
                 <ChartTooltipPortalContext.Provider value={contextValue}>
@@ -304,8 +304,8 @@ describe('ChartTooltipPortalHost, ChartTooltipPortal, and ChartTooltipAnchor', (
                 observerProps?.onBoundsChange({x: 300, y: 180, width: 0, height: 0});
             });
 
-            // Then the reported origin subtracts the host's top-left rect so absolute positioning aligns inside the host
-            expect(onOriginChange).toHaveBeenCalledWith(40, 46);
+            // Then the reported origin subtracts the host's top-left rect while preserving viewport coordinates for hover delta tracking
+            expect(onOriginChange).toHaveBeenCalledWith(40, 46, 300, 180);
         });
 
         it('keeps BoundsObserver disabled until hostElement is attached inside a scoped host', () => {
@@ -316,7 +316,7 @@ describe('ChartTooltipPortalHost, ChartTooltipPortal, and ChartTooltipAnchor', (
                 hostWidth: 0,
                 hostHeight: 0,
             };
-            const onOriginChange = jest.fn<void, [number, number]>();
+            const onOriginChange = jest.fn<void, [number, number, number?, number?]>();
 
             // When ChartTooltipAnchor renders while hostElement is still null
             render(
@@ -339,13 +339,15 @@ describe('ChartTooltipPortalHost, ChartTooltipPortal, and ChartTooltipAnchor', (
 
         it('reports raw window coordinates when no scoped host context is present', () => {
             // Given an unscoped chart outside any ChartTooltipPortalHost
-            const onOriginChange = jest.fn<void, [number, number]>();
+            const onOriginChange = jest.fn<void, [number, number, number?, number?]>();
 
             render(
-                <ChartTooltipAnchorWeb
-                    isShown
-                    onOriginChange={onOriginChange}
-                />,
+                <ChartTooltipPortalContext.Provider value={null}>
+                    <ChartTooltipAnchorWeb
+                        isShown
+                        onOriginChange={onOriginChange}
+                    />
+                </ChartTooltipPortalContext.Provider>,
             );
 
             // When BoundsObserver reports window coordinates at (300, 180)
@@ -355,8 +357,8 @@ describe('ChartTooltipPortalHost, ChartTooltipPortal, and ChartTooltipAnchor', (
                 observerProps?.onBoundsChange({x: 300, y: 180, width: 0, height: 0});
             });
 
-            // Then the window coordinates pass through unchanged for root fixed positioning
-            expect(onOriginChange).toHaveBeenCalledWith(300, 180);
+            // Then the window coordinates pass through unchanged for root fixed positioning and viewport tracking
+            expect(onOriginChange).toHaveBeenCalledWith(300, 180, 300, 180);
         });
     });
 });

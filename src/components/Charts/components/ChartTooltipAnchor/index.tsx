@@ -22,10 +22,10 @@ function ChartTooltipAnchor({isShown, onOriginChange}: ChartTooltipAnchorProps) 
                     if (!hostRect) {
                         return;
                     }
-                    onOriginChange(bounds.x - hostRect.x, bounds.y - hostRect.y);
+                    onOriginChange(bounds.x - hostRect.x, bounds.y - hostRect.y, bounds.x, bounds.y);
                     return;
                 }
-                onOriginChange(bounds.x, bounds.y);
+                onOriginChange(bounds.x, bounds.y, bounds.x, bounds.y);
             }}
         >
             <View

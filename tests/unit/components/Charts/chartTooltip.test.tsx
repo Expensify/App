@@ -14,7 +14,7 @@ import Animated, * as Reanimated from 'react-native-reanimated';
 
 const {makeMutable} = Reanimated;
 
-let latestOnOriginChange: ((x: number, y: number) => void) | undefined;
+let latestOnOriginChange: ((x: number, y: number, viewportX?: number, viewportY?: number) => void) | undefined;
 
 jest.mock('@react-navigation/native', () => ({
     ...jest.requireActual<Record<string, unknown>>('@react-navigation/native'),
@@ -210,5 +210,46 @@ describe('ChartTooltip scoped vs unscoped placement', () => {
         expect(overrideStyle).toBe(false);
         expect(flattened.top).toBeGreaterThanOrEqual(44);
         expect(flattened.opacity).toBe(1);
+    });
+
+    it('reports viewport-space deltas to onChartMoved when the scoped host and chart shift together (e.g. sidebar toggle)', () => {
+        // Given a scoped tooltip whose host and chart sit inside a layout shifted by a collapsible sidebar
+        const portalContext: ChartTooltipPortalContextValue = {
+            hostName: 'search-wide-host',
+            hostElement: null,
+            hostWidth: 800,
+            hostHeight: 500,
+        };
+        const initialTooltipPosition = makeMutable({x: 200, y: 120});
+        const onChartMoved = jest.fn();
+        const onDismiss = jest.fn();
+        render(
+            <ChartTooltipPortalContext.Provider value={portalContext}>
+                <ChartTooltip
+                    label="Airfare"
+                    chartWidth={700}
+                    initialTooltipPosition={initialTooltipPosition}
+                    onChartMoved={onChartMoved}
+                    onDismiss={onDismiss}
+                >
+                    <Text>$120.00</Text>
+                </ChartTooltip>
+            </ChartTooltipPortalContext.Provider>,
+        );
+        flushWorklets();
+
+        // When the sidebar collapses so both portal host and chart shift left by 260px in the viewport (host-relative origin stays 48, 80)
+        act(() => {
+            latestOnOriginChange?.(48, 80, 380, 214);
+        });
+        expect(onChartMoved).not.toHaveBeenCalled();
+
+        act(() => {
+            latestOnOriginChange?.(48, 80, 120, 214);
+        });
+
+        // Then onChartMoved still receives the exact viewport delta (-260, 0) so hover recalculates under the stationary cursor
+        expect(onChartMoved).toHaveBeenCalledTimes(1);
+        expect(onChartMoved).toHaveBeenCalledWith(-260, 0);
     });
 });

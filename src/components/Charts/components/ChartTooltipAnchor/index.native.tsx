@@ -17,7 +17,7 @@ function ChartTooltipAnchor({isShown, onOriginChange}: ChartTooltipAnchorProps) 
     const anchorRef = useRef<ComponentRef<typeof View>>(null);
     const hostOriginRef = useRef<ComponentRef<typeof View>>(null);
     // Measured against the portal host the tooltip is drawn in, since on Android the window coordinates can leave out the status bar
-    const measureOrigin = () => hostOriginRef.current?.measureInWindow((hostX, hostY) => anchorRef.current?.measureInWindow((x, y) => onOriginChange(x - hostX, y - hostY)));
+    const measureOrigin = () => hostOriginRef.current?.measureInWindow((hostX, hostY) => anchorRef.current?.measureInWindow((x, y) => onOriginChange(x - hostX, y - hostY, x, y)));
     const measureOriginAfterScroll = useEffectEvent(() => measureOrigin());
 
     useEffect(() => {

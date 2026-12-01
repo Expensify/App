@@ -21,7 +21,7 @@ import type {LayoutChangeEvent} from 'react-native';
 import type {DerivedValue, SharedValue} from 'react-native-reanimated';
 
 import {useIsFocused} from '@react-navigation/native';
-import React, {useContext, useEffect, useEffectEvent, useState} from 'react';
+import React, {useContext, useEffect, useEffectEvent, useRef, useState} from 'react';
 import {View} from 'react-native';
 import Animated, {useAnimatedReaction, useAnimatedStyle, useDerivedValue, useSharedValue} from 'react-native-reanimated';
 import {scheduleOnRN} from 'react-native-worklets';
@@ -78,8 +78,11 @@ function ChartTooltip({label, children, chartWidth, initialTooltipPosition, isVi
     /** Shared value to store the measured height of the tooltip container */
     const tooltipMeasuredHeight = useSharedValue(0);
 
-    /** Window position of the chart's top-left corner, since the tooltip is drawn in a portal in window coordinates */
+    /** Position of the chart's top-left corner in the tooltip's portal coordinate space */
     const origin = useSharedValue({x: 0, y: 0});
+
+    /** Viewport-space position of the chart's top-left corner, tracked separately so host+chart shifts (e.g. sidebar toggle) still report hover deltas */
+    const viewportOriginRef = useRef<{x: number; y: number} | null>(null);
 
     /** False until the origin is measured for the current showing, so the tooltip is never drawn at a stale position */
     const isOriginMeasured = useSharedValue(false);
@@ -139,17 +142,18 @@ function ChartTooltip({label, children, chartWidth, initialTooltipPosition, isVi
         dismissOnWindowResize();
     }, [windowWidth, windowHeight]);
 
-    const handleOriginChange = (x: number, y: number) => {
-        const previousOrigin = origin.get();
+    const handleOriginChange = (x: number, y: number, viewportX = x, viewportY = y) => {
+        const previousViewportOrigin = viewportOriginRef.current;
         const wasOriginMeasured = isOriginMeasured.get();
         origin.set({x, y});
+        viewportOriginRef.current = {x: viewportX, y: viewportY};
         isOriginMeasured.set(true);
 
-        // The cursor stays still while the page scrolls, so the chart moving under it is reported for the hover to be checked again
-        if (!wasOriginMeasured || (previousOrigin.x === x && previousOrigin.y === y)) {
+        // The cursor stays still while the page scrolls or layout shifts (e.g. sidebar toggle), so viewport movement is reported for the hover to be checked again
+        if (!wasOriginMeasured || !previousViewportOrigin || (previousViewportOrigin.x === viewportX && previousViewportOrigin.y === viewportY)) {
             return;
         }
-        onChartMoved?.(x - previousOrigin.x, y - previousOrigin.y);
+        onChartMoved?.(viewportX - previousViewportOrigin.x, viewportY - previousViewportOrigin.y);
     };
 
     /** Calculate the center point, ensuring the box doesn't overflow the left or right edges */
