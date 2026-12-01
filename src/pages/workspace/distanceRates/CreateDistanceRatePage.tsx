@@ -1,4 +1,4 @@
-import AmountForm from '@components/AmountForm';
+import AmountFormInline from '@components/AmountFormAdapters/AmountFormInline';
 import FullPageOfflineBlockingView from '@components/BlockingViews/FullPageOfflineBlockingView';
 import DatePicker from '@components/DatePicker';
 import FormProvider from '@components/Form/FormProvider';
@@ -26,7 +26,7 @@ import usePolicy from '@hooks/usePolicy';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {setMoneyRequestDistanceRate} from '@libs/actions/IOU/MoneyRequest';
+import {setDraftHasUserEdits, setMoneyRequestDistanceRate} from '@libs/actions/IOU/MoneyRequest';
 import {convertAmountToDisplayString} from '@libs/CurrencyUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
@@ -70,7 +70,9 @@ import type {ValueOf} from 'type-fest';
 
 import React, {useEffect, useRef, useState} from 'react';
 import {Keyboard, View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
+import DistanceRateCalculationSummary from './DistanceRateCalculationSummary';
 import EuroCountryDropdown from './EuroCountryDropdown';
 
 type CreateDistanceRatePageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.CREATE_DISTANCE_RATE>;
@@ -98,7 +100,6 @@ function CreateDistanceRatePage({
     const isDistanceRateUpgrade = transactionID && reportID;
     const {isBetaEnabled} = usePermissions();
     const shouldShowCountryAndKind = !isDistanceRateUpgrade && isBetaEnabled(CONST.BETAS.MILEAGE_UI);
-    const [transactionDraft] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${getNonEmptyStringOnyxID(transactionID)}`);
     const [currencyList] = useOnyx(ONYXKEYS.CURRENCY_LIST);
     const [countryByIp] = useOnyx(ONYXKEYS.COUNTRY);
     const [governmentMileageRates] = useOnyx(ONYXKEYS.GOVERNMENT_MILEAGE_RATES);
@@ -197,7 +198,7 @@ function CreateDistanceRatePage({
         Navigation.goBack();
     };
 
-    const saveCustomRate = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.POLICY_CREATE_DISTANCE_RATE_FORM>) => {
+    const saveCustomRate = async (values: FormOnyxValues<typeof ONYXKEYS.FORMS.POLICY_CREATE_DISTANCE_RATE_FORM>) => {
         // A blocking view is shown when customUnitID is undefined, so this function should never be called
         if (!customUnitID) {
             return;
@@ -216,7 +217,11 @@ function CreateDistanceRatePage({
         createPolicyDistanceRate(policyID, customUnitID, newRate);
         if (isDistanceRateUpgrade) {
             const isEdit = action === CONST.IOU.ACTION.EDIT;
+            const transactionDraft = await Onyx.get(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${getNonEmptyStringOnyxID(transactionID)}`);
             setMoneyRequestDistanceRate(transactionDraft, customUnitRateID, policy, true);
+            if (!isEdit) {
+                setDraftHasUserEdits(transactionID);
+            }
             Navigation.goBack(
                 !isEdit
                     ? ROUTES.MONEY_REQUEST_STEP_CONFIRMATION.getRoute(action ?? CONST.IOU.ACTION.CREATE, iouType ?? CONST.IOU.TYPE.SUBMIT, transactionID, reportID)
@@ -236,7 +241,7 @@ function CreateDistanceRatePage({
             saveGovernmentRate();
             return;
         }
-        saveCustomRate(values);
+        return saveCustomRate(values);
     };
 
     const kindTabs: Array<TabSelectorBaseItem<DistanceRateKind>> = [
@@ -294,19 +299,28 @@ function CreateDistanceRatePage({
                         style={[styles.mh5, styles.flex1]}
                         submitButtonStyles={shouldShowCountryAndKind ? undefined : [styles.mt0]}
                         shouldValidateOnBlur={!shouldShowCountryAndKind}
+                        footerContent={
+                            shouldShowCountryAndKind ? (
+                                <DistanceRateCalculationSummary
+                                    unit={isGovernmentKind ? governmentRateUnit : distanceUnit}
+                                    currency={currency}
+                                    governmentRateCountry={isGovernmentKind ? governmentRateCountry : undefined}
+                                    governmentRate={currentGovernmentRate}
+                                />
+                            ) : undefined
+                        }
+                        shouldRenderFooterAboveAlert
                         addBottomSafeAreaPadding
                     >
                         {shouldShowCountryAndKind ? (
                             <>
                                 {canPickEuroCountry ? (
-                                    <View style={styles.mhn4}>
-                                        <EuroCountryDropdown
-                                            label={translate('workspace.distanceRates.addRatePage.whichCountry')}
-                                            selectedCountry={country ?? ''}
-                                            countries={getEuroDistanceRateCountryOptions(translate, localeCompare)}
-                                            onSelectCountry={selectEuroCountry}
-                                        />
-                                    </View>
+                                    <EuroCountryDropdown
+                                        label={translate('workspace.distanceRates.addRatePage.whichCountry')}
+                                        selectedCountry={country ?? ''}
+                                        countries={getEuroDistanceRateCountryOptions(translate, localeCompare)}
+                                        onSelectCountry={selectEuroCountry}
+                                    />
                                 ) : (
                                     <View style={styles.mhn5}>
                                         <MenuItemField
@@ -405,12 +419,10 @@ function CreateDistanceRatePage({
                                             {translate('workspace.distanceRates.rate')}
                                         </Text>
                                         <InputWrapper
-                                            InputComponent={AmountForm}
+                                            InputComponent={AmountFormInline}
                                             inputID={INPUT_IDS.RATE}
                                             decimals={CONST.MAX_TAX_RATE_DECIMAL_PLACES}
                                             currency={currency}
-                                            isCurrencyPressable={false}
-                                            displayAsTextInput
                                             label={customAmountLabel}
                                         />
                                     </>
@@ -455,12 +467,10 @@ function CreateDistanceRatePage({
                                 />
                                 <View style={styles.mt4}>
                                     <InputWrapper
-                                        InputComponent={AmountForm}
+                                        InputComponent={AmountFormInline}
                                         inputID={INPUT_IDS.RATE}
                                         decimals={CONST.MAX_TAX_RATE_DECIMAL_PLACES}
                                         currency={currency}
-                                        isCurrencyPressable={false}
-                                        displayAsTextInput
                                         label={customAmountLabel}
                                     />
                                 </View>
