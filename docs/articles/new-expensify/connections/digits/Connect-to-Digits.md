@@ -47,7 +47,7 @@ Digits is only available for US-based companies that operate in USD. If your wor
 
 1. Select **Update workspace currency**.
 2. Choose **USD** as the default currency.
-3. In the navigation menu, select **Connections**.
+3. Select **Workspaces > [workspace name] > Connections**.
 4. Select **Digits** again to continue connecting.
 
 ---
