@@ -171,7 +171,7 @@ diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponen
    }
    return self;
  }
-@@ -121,6 +263,313 @@ - (void)invalidateImpl
+@@ -121,6 +263,319 @@ - (void)invalidateImpl
    });
  }
  
@@ -274,6 +274,12 @@ diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponen
 +      (!_tabBarHidden || [strip.rootScreenId isEqualToString:RNSStackScreenId(target)]);
 +  // The bar only travels with the screen when the screen hides it, as some screens above the root keep it.
 +  if (!(hiding && _tabBarHidden) && !popsToFirst) {
++    return;
++  }
++  // A push that starts after the bar began fading out would picture it half faded, so the bar keeps fading in place and
++  // the pop back to the root brings it without a picture.
++  if (hiding && _tabBarFadeOutAnimator != nil) {
++    [_tabBarStrips removeObjectForKey:stackController];
 +    return;
 +  }
 +  _tabBarTransitionCoordinator = coordinator;
@@ -485,7 +491,7 @@ diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponen
  #pragma mark - UIView methods
  
  - (void)didMoveToWindow
-@@ -242,9 +691,16 @@ - (void)updateProps:(const facebook::react::Props::Shared &)props
+@@ -242,9 +697,16 @@ - (void)updateProps:(const facebook::react::Props::Shared &)props
  
    if (newComponentProps.tabBarHidden != oldComponentProps.tabBarHidden) {
      _tabBarHidden = newComponentProps.tabBarHidden;

@@ -56,6 +56,10 @@ function renderTabs(tabWithoutBarItem: NativeTabName, selectedTabIndex: number, 
 }
 
 describe('NativeTabLayout', () => {
+    afterEach(() => {
+        jest.mocked(NativeTabBarOverlay).mockImplementation(() => null);
+    });
+
     it('remounts the native tabs when the tab without a bar item changes, and not when a tab is selected', () => {
         // Given the tabs shown with Account as the tab without a bar item, as the app does today
         const {rerender} = render(renderTabs(NAVIGATORS.SETTINGS_SPLIT_NAVIGATOR, 0));
