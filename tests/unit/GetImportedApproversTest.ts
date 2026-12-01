@@ -2,7 +2,7 @@ import {getApproverColumnRole, getImportedApprovers} from '@libs/importSpreadshe
 
 import CONST from '@src/CONST';
 
-const APPROVER_POSITIONS = [1, 2, 3];
+const APPROVER_POSITIONS = [1, 2, 3, 4];
 const HEADER = ['Email', ...APPROVER_POSITIONS.flatMap((position) => [`Approver ${position}`, `Approver ${position} approval type`, `Approver ${position} over amount`])];
 const MAPPED_COLUMNS = [
     CONST.CSV_IMPORT_COLUMNS.EMAIL,
@@ -42,6 +42,44 @@ describe('getImportedApprovers', () => {
             [{email: 'manager@example.com'}, {email: 'cfo@example.com'}],
             [],
         ]);
+    });
+
+    it.each([
+        [
+            'two over limit approvers in a row with the same limit',
+            ['submitter@example.com', 'manager@example.com', '', '', 'director@example.com', 'Over limit', '200', 'cfo@example.com', 'Over limit', '200'],
+            [{email: 'manager@example.com'}, {email: 'director@example.com', overLimitAmount: 20000}, {email: 'cfo@example.com', overLimitAmount: 20000}],
+        ],
+        [
+            'an over limit approver with a lower limit than an earlier one, with an approver who gets every report between them',
+            [
+                'submitter@example.com',
+                'manager@example.com',
+                '',
+                '',
+                'director@example.com',
+                'Over limit',
+                '200',
+                'auditor@example.com',
+                'Always',
+                '',
+                'cfo@example.com',
+                'Over limit',
+                '100',
+            ],
+            [{email: 'manager@example.com'}, {email: 'director@example.com', overLimitAmount: 20000}, {email: 'auditor@example.com'}, {email: 'cfo@example.com', overLimitAmount: 10000}],
+        ],
+    ])('reads a row with %s', (_, row, expectedApprovers) => {
+        // Given a row where no over limit approver has a lower limit than an over limit approver right before them
+        const spreadsheetData = toColumns([HEADER, row]);
+
+        // When the approvers are read
+        const {approversByRow, error, limitMismatchApproverEmails} = getImportedApprovers({spreadsheetData, mappedColumns: MAPPED_COLUMNS, containsHeader: true});
+
+        // Then the row is read without an error
+        expect(error).toBeUndefined();
+        expect(limitMismatchApproverEmails).toEqual([]);
+        expect(approversByRow).toEqual([expectedApprovers]);
     });
 
     it.each([
