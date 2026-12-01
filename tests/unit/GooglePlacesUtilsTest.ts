@@ -100,6 +100,16 @@ describe('GooglePlacesUtilsTest', () => {
             expect(GooglePlacesUtils.getAdrAddressValue(hongKongAdrAddress, 'street-address')).toBe('18 Salisbury Rd');
         });
 
+        it('should decode HTML entities in the value', () => {
+            // Given an adr_address where Google encoded the apostrophes, as it does for King's Park in Hong Kong
+            const kingsParkAdrAddress = '<span class="street-address">King&#39;s Park Rise</span>, <span class="locality">King&#39;s Park</span>, <span class="region">Kowloon</span>';
+
+            // When reading the locality and street address
+            // Then the plain text is returned, because the values fill plain text inputs
+            expect(GooglePlacesUtils.getAdrAddressValue(kingsParkAdrAddress, 'locality')).toBe("King's Park");
+            expect(GooglePlacesUtils.getAdrAddressValue(kingsParkAdrAddress, 'street-address')).toBe("King's Park Rise");
+        });
+
         it('should return an empty string when the value is missing', () => {
             // Given an adr_address without a locality, or no adr_address at all
             // When reading the locality

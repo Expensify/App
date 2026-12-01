@@ -1,3 +1,5 @@
+import {Str} from 'expensify-common';
+
 type AddressComponent = {
     // eslint-disable-next-line @typescript-eslint/naming-convention
     long_name: string;
@@ -55,11 +57,11 @@ function getPlaceAutocompleteTerms(addressTerms: AddressTerm[]): GetPlaceAutocom
 type AdrAddressClassName = 'street-address' | 'locality';
 
 /**
- * Finds the value Google tagged with the given class name in a place's adr_address, which is formatted like:
- * <span class="street-address">18 Salisbury Rd</span>, <span class="locality">Tsim Sha Tsui</span>
+ * Finds the value Google tagged with the given class name in a place's adr_address, which is HTML formatted like:
+ * <span class="street-address">King&#39;s Park Rise</span>, <span class="locality">King&#39;s Park</span>
  */
 function getAdrAddressValue(adrAddress: string | undefined, className: AdrAddressClassName): string {
-    return adrAddress?.match(new RegExp(`<span class="${className}">([^<]*)</span>`))?.[1] ?? '';
+    return Str.htmlDecode(adrAddress?.match(new RegExp(`<span class="${className}">([^<]*)</span>`))?.[1] ?? '');
 }
 
 export {getAddressComponents, getPlaceAutocompleteTerms, getAdrAddressValue};
