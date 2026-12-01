@@ -106,6 +106,15 @@ type MoneyRequestConfirmationListProps = {
 
     /** When true, hide the "To:" section */
     shouldHideToSection?: boolean;
+
+    /** Reports whether the inline amount field holds input the draft can't show as the user's: a sign with no digits, or a currency the user picked */
+    onUnsavedAmountInputChange?: (hasUnsavedInput: boolean) => void;
+
+    /** Called when the user confirms a valid expense, right before `onConfirm` or `onSendMoney` runs */
+    onSubmitWillStart?: () => void;
+
+    /** Whether the discard prompt covers the form, which keeps the inline inputs read-only */
+    isDiscardModalVisible: boolean;
 };
 
 export type {MoneyRequestConfirmationListItem, MoneyRequestConfirmationListProps};

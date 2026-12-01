@@ -1,3 +1,4 @@
+import canPersistRequest from '@libs/canPersistRequest';
 import {getMicroSecondOnyxErrorWithMessage} from '@libs/ErrorUtils';
 import {clearExperienceCookie} from '@libs/ExperienceCookie';
 import Log from '@libs/Log';
@@ -15,7 +16,7 @@ import {isDelegateSessionSelector, isSupportalSessionSelector} from '@selectors/
 import Onyx from 'react-native-onyx';
 
 import {signOutFromOldDotAndRestartSignIn} from './HybridApp';
-import {canPersistRequest, getAllIncludingOngoing as getAllPersistedRequestsIncludingOngoing} from './PersistedRequests';
+import {getAllIncludingOngoing as getAllPersistedRequestsIncludingOngoing} from './PersistedRequests';
 
 let currentShouldForceOffline: boolean | undefined;
 let currentIsUsingImportedState: boolean | undefined;
@@ -191,7 +192,7 @@ function redirectToSignIn(signOutReason: SignOutReason, errorMessage?: string, i
     // Onyx.clear empties SESSION before its promise resolves, so the session type is read first.
     // A Supportal or Copilot session runs in the agent's own browser, and starting Supportal stashes the agent's session,
     // so neither clears the agent's experience cookie.
-    // Signing out clears the cookie for every account, matching the backend, so a cookie left from the beta can't route the next user.
+    // Signing out clears the cookie for every account, so a cookie left by one account can't route the next user.
     const shouldClearExperienceCookie = !currentIsAgentSession && !isStashingSession;
     return clearStorageAndRedirect(signOutReason, errorMessage, isSAMLReauthentication).then(() => {
         clearSessionStorage();

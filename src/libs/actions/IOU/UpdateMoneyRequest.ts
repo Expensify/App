@@ -5,12 +5,13 @@ import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
 import * as API from '@libs/API';
 import type {UpdateMoneyRequestParams} from '@libs/API/parameters';
 import {WRITE_COMMANDS} from '@libs/API/types';
+import {isCategoryVisibleToMember} from '@libs/CategoryUtils';
 import DistanceRequestUtils from '@libs/DistanceRequestUtils';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import {getChangedTagLevels} from '@libs/MerchantRuleSuggestionUtils';
 import {buildOptimisticNextStep} from '@libs/NextStepUtils';
 import {rand64} from '@libs/NumberUtils';
-import {hasDependentTags, isGroupPolicy, isTaxTrackingEnabled} from '@libs/PolicyUtils';
+import {hasDependentTags, isGroupPolicy, isTaxTrackingEnabled, isWorkflowApprover} from '@libs/PolicyUtils';
 import type {TransactionDetails} from '@libs/ReportUtils';
 import {
     buildOptimisticModifiedExpenseReportAction,
@@ -22,6 +23,9 @@ import {
     isExpenseReport,
     isInvoiceReport as isInvoiceReportReportUtils,
     isOneTransactionThread,
+    isOpenReport,
+    isPolicyAdmin,
+    isReportManager,
     isSelfDM,
     isTrackExpenseReport,
     shouldEnableNegative,
@@ -63,6 +67,7 @@ import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {NullishDeep, OnyxCollection, OnyxEntry, OnyxKey, OnyxUpdate} from 'react-native-onyx';
 
+import {getUnixTime} from 'date-fns';
 // eslint-disable-next-line you-dont-need-lodash-underscore/union-by
 import lodashUnionBy from 'lodash/unionBy';
 import Onyx from 'react-native-onyx';
@@ -103,6 +108,8 @@ type UpdateMoneyRequestDateParams = {
     getCurrencySymbol: CurrencyListActionsContextType['getCurrencySymbol'];
     rules: OnyxCollection<OnyxTypes.Rule>;
     isVendorMatchingBetaEnabled: boolean | undefined;
+    /** RNVP of `parentReport`. Falls back to the module-level Onyx cache when omitted */
+    parentReportNameValuePairs?: OnyxEntry<OnyxTypes.ReportNameValuePairs>;
 };
 
 type SearchSnapshotOnyxData = {
@@ -261,6 +268,7 @@ function updateMoneyRequestDate({
     getCurrencySymbol,
     rules,
     isVendorMatchingBetaEnabled,
+    parentReportNameValuePairs,
 }: UpdateMoneyRequestDateParams) {
     const isTrackExpense = isTrackExpenseReport(transactionThreadReport) && isSelfDM(parentReport);
     const effectivePolicy = isTrackExpense ? policyForTrackExpense : policy;
@@ -363,6 +371,7 @@ function updateMoneyRequestDate({
             getCurrencyDecimals,
             getCurrencySymbol,
             rules,
+            iouReportNameValuePairs: parentReportNameValuePairs,
         });
         removeTransactionFromDuplicateTransactionViolation(data.onyxData, transactionID, transactions, transactionViolations);
     }
@@ -571,6 +580,7 @@ function updateMoneyRequestMerchant({
     getCurrencySymbol,
     rules,
     isVendorMatchingBetaEnabled,
+    parentReportNameValuePairs,
 }: {
     translate: LocaleContextProps['translate'];
     isVendorMatchingBetaEnabled: boolean | undefined;
@@ -595,6 +605,8 @@ function updateMoneyRequestMerchant({
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
     getCurrencySymbol: CurrencyListActionsContextType['getCurrencySymbol'];
     rules: OnyxCollection<OnyxTypes.Rule>;
+    /** RNVP of `parentReport`. Falls back to the module-level Onyx cache when omitted */
+    parentReportNameValuePairs?: OnyxEntry<OnyxTypes.ReportNameValuePairs>;
 }) {
     const transactionChanges: TransactionChanges = {
         merchant: value,
@@ -640,6 +652,7 @@ function updateMoneyRequestMerchant({
             getCurrencyDecimals,
             getCurrencySymbol,
             rules,
+            iouReportNameValuePairs: parentReportNameValuePairs,
         });
     }
     const {params, onyxData} = data;
@@ -1364,6 +1377,80 @@ function updateMoneyRequestDistance({
     API.write(WRITE_COMMANDS.UPDATE_MONEY_REQUEST_DISTANCE, params, onyxData);
 }
 
+/**
+ * An admin or approver coding a member's expense to a category the member can't use is overriding their category
+ * visibility, so categoryNotAllowed is dismissed for everyone, matching the dismissal the backend saves. Any other
+ * category change drops that dismissal, so the violation shows again if the expense later ends up on a category the
+ * member can't use without an override.
+ */
+function buildCategoryOverrideDismissalOnyxData({
+    transactionID,
+    transaction,
+    category,
+    policy,
+    iouReport,
+    policyCategories,
+    currentUserAccountID,
+    currentUserEmail,
+    iouReportOwnerLogin,
+    rules,
+    hash,
+}: {
+    transactionID: string;
+    transaction: OnyxEntry<OnyxTypes.Transaction>;
+    category: string;
+    policy: OnyxEntry<OnyxTypes.Policy>;
+    iouReport: OnyxEntry<OnyxTypes.Report>;
+    policyCategories: OnyxEntry<OnyxTypes.PolicyCategories>;
+    currentUserAccountID: number;
+    currentUserEmail: string;
+    iouReportOwnerLogin: string | undefined;
+    rules: OnyxCollection<OnyxTypes.Rule>;
+    hash: number | undefined;
+}): {
+    optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.TRANSACTION | typeof ONYXKEYS.COLLECTION.SNAPSHOT>>;
+    failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.TRANSACTION | typeof ONYXKEYS.COLLECTION.SNAPSHOT>>;
+} {
+    const ownerAccountID = iouReport?.ownerAccountID;
+    const newPolicyCategory = category ? policyCategories?.[category] : undefined;
+    // The same reviewers who can edit the expense: a draft report's managerID can be stale, so the owner's workflow
+    // approver is read from the policy, as canEditMoneyRequest does
+    const isWorkflowApproverEditing =
+        isExpenseReport(iouReport) && isOpenReport(iouReport) && isWorkflowApprover(policy, iouReportOwnerLogin, rules, iouReport?.total ?? 0, currentUserEmail);
+    const isReviewer = isPolicyAdmin(policy) || isReportManager(iouReport, currentUserAccountID) || isWorkflowApproverEditing;
+    // A category that isn't loaded is left alone, since whether the member can use it isn't known
+    const isOverridingVisibility =
+        ownerAccountID !== undefined && ownerAccountID !== currentUserAccountID && isReviewer && !!newPolicyCategory && !isCategoryVisibleToMember(newPolicyCategory, ownerAccountID);
+    const previousDismissal = transaction?.comment?.dismissedViolations?.[CONST.VIOLATIONS.CATEGORY_NOT_ALLOWED];
+
+    let optimisticDismissal: Record<string, string | number> | null;
+    if (isOverridingVisibility) {
+        optimisticDismissal = {[currentUserEmail]: getUnixTime(new Date())};
+    } else if (previousDismissal) {
+        optimisticDismissal = null;
+    } else {
+        return {optimisticData: [], failureData: []};
+    }
+
+    // The dismissal is merged, so on failure a key this change added is removed with null, and the old ones come back
+    const failureDismissal = previousDismissal ? {...previousDismissal, ...(isOverridingVisibility && !previousDismissal[currentUserEmail] ? {[currentUserEmail]: null} : {})} : null;
+
+    const transactionKey = `${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}` as const;
+    const buildUpdates = (dismissal: Record<string, string | number | null> | null): Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.TRANSACTION | typeof ONYXKEYS.COLLECTION.SNAPSHOT>> => {
+        const transactionUpdate = {comment: {dismissedViolations: {[CONST.VIOLATIONS.CATEGORY_NOT_ALLOWED]: dismissal}}};
+        const updates: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.TRANSACTION | typeof ONYXKEYS.COLLECTION.SNAPSHOT>> = [
+            {onyxMethod: Onyx.METHOD.MERGE, key: transactionKey, value: transactionUpdate},
+        ];
+        if (hash) {
+            const snapshotData: NullishDeep<SearchResultDataType> = {};
+            snapshotData[transactionKey] = transactionUpdate;
+            updates.push({onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.SNAPSHOT}${hash}`, value: {data: snapshotData}});
+        }
+        return updates;
+    };
+    return {optimisticData: buildUpdates(optimisticDismissal), failureData: buildUpdates(failureDismissal)};
+}
+
 /** Updates the category of an expense */
 function updateMoneyRequestCategory({
     translate,
@@ -1443,6 +1530,22 @@ function updateMoneyRequestCategory({
         getCurrencySymbol,
         rules,
     });
+    const categoryOverrideDismissalOnyxData = buildCategoryOverrideDismissalOnyxData({
+        transactionID,
+        transaction,
+        category,
+        policy,
+        iouReport: parentReport,
+        policyCategories,
+        currentUserAccountID: currentUserAccountIDParam,
+        currentUserEmail: currentUserEmailParam,
+        iouReportOwnerLogin,
+        rules,
+        hash,
+    });
+    onyxData.optimisticData?.push(...categoryOverrideDismissalOnyxData.optimisticData);
+    onyxData.failureData?.push(...categoryOverrideDismissalOnyxData.failureData);
+
     API.write(WRITE_COMMANDS.UPDATE_MONEY_REQUEST_CATEGORY, params, onyxData);
     trackMerchantRuleSuggestion({
         transactionID,
@@ -1480,6 +1583,7 @@ function updateMoneyRequestDescription({
     rules,
     isVendorMatchingBetaEnabled,
     policyVendors,
+    parentReportNameValuePairs,
 }: {
     translate: LocaleContextProps['translate'];
     isVendorMatchingBetaEnabled: boolean | undefined;
@@ -1504,6 +1608,8 @@ function updateMoneyRequestDescription({
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
     getCurrencySymbol: CurrencyListActionsContextType['getCurrencySymbol'];
     rules: OnyxCollection<OnyxTypes.Rule>;
+    /** RNVP of `parentReport`. Falls back to the module-level Onyx cache when omitted */
+    parentReportNameValuePairs?: OnyxEntry<OnyxTypes.ReportNameValuePairs>;
 }) {
     const parsedComment = getParsedComment(comment);
     const transactionChanges: TransactionChanges = {
@@ -1550,6 +1656,7 @@ function updateMoneyRequestDescription({
             getCurrencyDecimals,
             getCurrencySymbol,
             rules,
+            iouReportNameValuePairs: parentReportNameValuePairs,
         });
     }
     const {params, onyxData} = data;
@@ -1872,6 +1979,8 @@ type GetUpdateMoneyRequestParamsType = {
     rules: OnyxCollection<OnyxTypes.Rule>;
     isVendorMatchingBetaEnabled: boolean | undefined;
     policyVendors?: OnyxEntry<OnyxTypes.PolicyVendors>;
+    /** RNVP of `iouReport`. Falls back to the module-level Onyx cache when omitted */
+    iouReportNameValuePairs?: OnyxEntry<OnyxTypes.ReportNameValuePairs>;
 };
 
 type UpdateMoneyRequestDataKeys =
@@ -1927,6 +2036,7 @@ function getUpdateMoneyRequestParams(params: GetUpdateMoneyRequestParamsType): U
         rules,
         isVendorMatchingBetaEnabled,
         policyVendors: policyVendorsParam,
+        iouReportNameValuePairs,
     } = params;
     const optimisticData: Array<
         OnyxUpdate<
@@ -2186,6 +2296,8 @@ function getUpdateMoneyRequestParams(params: GetUpdateMoneyRequestParamsType): U
         getCurrencyDecimals,
         updatedReportAction?.actorAccountID,
         transactionChanges,
+        undefined, // additionalTransactionsForFormula
+        iouReportNameValuePairs,
     );
 
     optimisticData.push(

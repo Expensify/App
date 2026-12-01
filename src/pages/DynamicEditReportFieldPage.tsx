@@ -14,6 +14,7 @@ import useOnyx from '@hooks/useOnyx';
 import {usePersonalDetail} from '@hooks/usePersonalDetails';
 import {useDerivedReportNameByReportID} from '@hooks/useReportAttributes';
 import useSaveReportField from '@hooks/useSaveReportField';
+import useSubmittedAndForwardedReportActions from '@hooks/useSubmittedAndForwardedReportActions';
 
 import {deleteReportField} from '@libs/actions/Report';
 import Navigation from '@libs/Navigation/Navigation';
@@ -73,7 +74,11 @@ function DynamicEditReportFieldPage({route}: DynamicEditReportFieldPageProps) {
     const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     const [reportOwnerLogin] = usePersonalDetail(report?.ownerAccountID, loginSelector);
-    const isDisabled = isReportFieldDisabledForUser(report, reportField, policy, currentUserAccountID, rules, reportOwnerLogin) && reportField?.type !== CONST.REPORT_FIELD_TYPES.FORMULA;
+    const [reportManagerLogin] = usePersonalDetail(report?.managerID, loginSelector);
+    const submittedAndForwardedActions = useSubmittedAndForwardedReportActions(reportID);
+    const isDisabled =
+        isReportFieldDisabledForUser(report, reportField, policy, currentUserAccountID, rules, reportOwnerLogin, reportManagerLogin, submittedAndForwardedActions) &&
+        reportField?.type !== CONST.REPORT_FIELD_TYPES.FORMULA;
     const {translate} = useLocalize();
     const {showConfirmModal} = useConfirmModal();
     const icons = useMemoizedLazyExpensifyIcons(['Trashcan']);

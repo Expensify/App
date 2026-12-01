@@ -1474,6 +1474,7 @@ describe('split expense', () => {
         // When splitting the expense
         updateSplitTransactionsFromSplitExpensesFlow({
             translate: translateLocal,
+            personalDetailsByLogins: {},
             isVendorMatchingBetaEnabled: false,
             rules: undefined,
             getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -2220,6 +2221,7 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
 
         updateSplitTransactionsFromSplitExpensesFlow({
             translate: translateLocal,
+            personalDetailsByLogins: {},
             isVendorMatchingBetaEnabled: false,
             rules: undefined,
             getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -2346,6 +2348,7 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
 
         updateSplitTransactionsFromSplitExpensesFlow({
             translate: translateLocal,
+            personalDetailsByLogins: {},
             isVendorMatchingBetaEnabled: false,
             rules: undefined,
             getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -2484,6 +2487,7 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
 
         updateSplitTransactionsFromSplitExpensesFlow({
             translate: translateLocal,
+            personalDetailsByLogins: {},
             isVendorMatchingBetaEnabled: false,
             rules: undefined,
             getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -2586,6 +2590,7 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
         // When splitting the expense while the current search is the parent grouped search
         updateSplitTransactionsFromSplitExpensesFlow({
             translate: translateLocal,
+            personalDetailsByLogins: {},
             isVendorMatchingBetaEnabled: false,
             rules: undefined,
             getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -2727,6 +2732,7 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
         // When splitting the expense while the current search is the parent grouped search
         updateSplitTransactionsFromSplitExpensesFlow({
             translate: translateLocal,
+            personalDetailsByLogins: {},
             isVendorMatchingBetaEnabled: false,
             rules: undefined,
             getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -2900,6 +2906,7 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
 
         updateSplitTransactionsFromSplitExpensesFlow({
             translate: translateLocal,
+            personalDetailsByLogins: {},
             isVendorMatchingBetaEnabled: false,
             rules: undefined,
             getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -2969,6 +2976,7 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
 
         updateSplitTransactionsFromSplitExpensesFlow({
             translate: translateLocal,
+            personalDetailsByLogins: {},
             isVendorMatchingBetaEnabled: false,
             rules: undefined,
             getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -3134,6 +3142,7 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
 
             updateSplitTransactionsFromSplitExpensesFlow({
                 translate: translateLocal,
+                personalDetailsByLogins: {},
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 getCurrencySymbol: getCurrencySymbolLocal,
                 isVendorMatchingBetaEnabled: false,
@@ -3337,6 +3346,7 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
 
             updateSplitTransactionsFromSplitExpensesFlow({
                 translate: translateLocal,
+                personalDetailsByLogins: {},
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 getCurrencySymbol: getCurrencySymbolLocal,
                 isVendorMatchingBetaEnabled: false,
@@ -3540,6 +3550,7 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
 
         updateSplitTransactionsFromSplitExpensesFlow({
             translate: translateLocal,
+            personalDetailsByLogins: {},
             getCurrencyDecimals: getCurrencyDecimalsLocal,
             getCurrencySymbol: getCurrencySymbolLocal,
             isVendorMatchingBetaEnabled: false,
@@ -3709,6 +3720,7 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
 
         updateSplitTransactionsFromSplitExpensesFlow({
             translate: translateLocal,
+            personalDetailsByLogins: {},
             getCurrencyDecimals: getCurrencyDecimalsLocal,
             getCurrencySymbol: getCurrencySymbolLocal,
             isVendorMatchingBetaEnabled: false,
@@ -3907,6 +3919,7 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
 
         updateSplitTransactionsFromSplitExpensesFlow({
             translate: translateLocal,
+            personalDetailsByLogins: {},
             isVendorMatchingBetaEnabled: false,
             rules: undefined,
             getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -3976,6 +3989,7 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
 
         updateSplitTransactionsFromSplitExpensesFlow({
             translate: translateLocal,
+            personalDetailsByLogins: {},
             isVendorMatchingBetaEnabled: false,
             rules: undefined,
             getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -4043,6 +4057,7 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
 
         updateSplitTransactionsFromSplitExpensesFlow({
             translate: translateLocal,
+            personalDetailsByLogins: {},
             isVendorMatchingBetaEnabled: false,
             rules: undefined,
             getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -4127,6 +4142,7 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
 
         updateSplitTransactionsFromSplitExpensesFlow({
             translate: translateLocal,
+            personalDetailsByLogins: {},
             isVendorMatchingBetaEnabled: false,
             rules: undefined,
             getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -4283,6 +4299,7 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
         // the workspace split's data back into the original transaction.
         updateSplitTransactionsFromSplitExpensesFlow({
             translate: translateLocal,
+            personalDetailsByLogins: {},
             isVendorMatchingBetaEnabled: false,
             rules: undefined,
             getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -4394,6 +4411,7 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
         // the search snapshot and block treating it as a reverse split.
         updateSplitTransactionsFromSplitExpensesFlow({
             translate: translateLocal,
+            personalDetailsByLogins: {},
             isVendorMatchingBetaEnabled: false,
             rules: undefined,
             getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -4493,6 +4511,7 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
         // The live transaction's Approved report must be used instead of that stale cached field.
         updateSplitTransactionsFromSplitExpensesFlow({
             translate: translateLocal,
+            personalDetailsByLogins: {},
             isVendorMatchingBetaEnabled: false,
             rules: undefined,
             getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -4604,6 +4623,7 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
         // snapshot (not yet in Onyx). The snapshot transaction's live reportID must still be used.
         updateSplitTransactionsFromSplitExpensesFlow({
             translate: translateLocal,
+            personalDetailsByLogins: {},
             isVendorMatchingBetaEnabled: false,
             rules: undefined,
             getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -4753,6 +4773,7 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
         // into the original transaction.
         updateSplitTransactionsFromSplitExpensesFlow({
             translate: translateLocal,
+            personalDetailsByLogins: {},
             isVendorMatchingBetaEnabled: false,
             rules: undefined,
             getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -4867,6 +4888,7 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
         // When the expense is split in half
         updateSplitTransactionsFromSplitExpensesFlow({
             translate: translateLocal,
+            personalDetailsByLogins: {},
             isVendorMatchingBetaEnabled: false,
             rules: undefined,
             getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -5010,6 +5032,7 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
         // When one of the two splits is removed, reverting the split back into a single expense
         updateSplitTransactionsFromSplitExpensesFlow({
             translate: translateLocal,
+            personalDetailsByLogins: {},
             isVendorMatchingBetaEnabled: false,
             rules: undefined,
             getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -5146,6 +5169,7 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
         // When the amounts of both splits are edited
         updateSplitTransactionsFromSplitExpensesFlow({
             translate: translateLocal,
+            personalDetailsByLogins: {},
             isVendorMatchingBetaEnabled: false,
             rules: undefined,
             getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -5276,6 +5300,7 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
 
         updateSplitTransactionsFromSplitExpensesFlow({
             translate: translateLocal,
+            personalDetailsByLogins: {},
             isVendorMatchingBetaEnabled: false,
             rules: undefined,
             getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -5520,6 +5545,7 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
 
         updateSplitTransactionsFromSplitExpensesFlow({
             translate: translateLocal,
+            personalDetailsByLogins: {},
             isVendorMatchingBetaEnabled: false,
             rules: undefined,
             getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -5640,6 +5666,7 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
 
         updateSplitTransactionsFromSplitExpensesFlow({
             translate: translateLocal,
+            personalDetailsByLogins: {},
             isVendorMatchingBetaEnabled: false,
             rules: undefined,
             getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -5820,6 +5847,7 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
         // When the user reduces splits to 1 (triggering a reverse-split that will delete the expense report)
         updateSplitTransactionsFromSplitExpensesFlow({
             translate: translateLocal,
+            personalDetailsByLogins: {},
             isVendorMatchingBetaEnabled: false,
             rules: undefined,
             getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -5960,6 +5988,7 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
         // When the user reduces splits to 1 (triggering a reverse-split, but the expense report still has another transaction)
         updateSplitTransactionsFromSplitExpensesFlow({
             translate: translateLocal,
+            personalDetailsByLogins: {},
             isVendorMatchingBetaEnabled: false,
             rules: undefined,
             getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -6156,6 +6185,7 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
 
         updateSplitTransactionsFromSplitExpensesFlow({
             translate: translateLocal,
+            personalDetailsByLogins: {},
             isVendorMatchingBetaEnabled: false,
             rules: undefined,
             getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -6345,6 +6375,7 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
 
         updateSplitTransactionsFromSplitExpensesFlow({
             translate: translateLocal,
+            personalDetailsByLogins: {},
             isVendorMatchingBetaEnabled: false,
             rules: undefined,
             getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -6388,6 +6419,155 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
         expect(split1?.reportID).toBe(expenseReport?.reportID);
         const split2 = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}234`);
         expect(split2?.reportID).toBe(expenseReport?.reportID);
+    });
+
+    it('keeps a submitted report waiting on its approver after its expense is split', async () => {
+        const amount = 10000;
+        let expenseReport: OnyxEntry<Report>;
+        let chatReport: OnyxEntry<Report>;
+        let originalTransactionID: string | undefined;
+        let firstIOU: ReportAction | undefined;
+
+        // Given a workspace with approvals, where Rory submits to Carlos
+        const policyID = generatePolicyID();
+        createWorkspace({
+            conciergeChat: undefined,
+            policyOwner: {email: CARLOS_EMAIL, accountID: CARLOS_ACCOUNT_ID},
+            makeMeAdmin: true,
+            policyName: "Carlos's Workspace",
+            policyID,
+            introSelected: {choice: CONST.ONBOARDING_CHOICES.MANAGE_TEAM},
+            currentUserAccountIDParam: CARLOS_ACCOUNT_ID,
+            currentUserEmailParam: CARLOS_EMAIL,
+            currency: undefined,
+            isSelfTourViewed: false,
+            hasActiveAdminPolicies: false,
+            hasOwnedPaidPolicy: false,
+            activePolicy: undefined,
+            delegateAccountID: undefined,
+        });
+        const policy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
+        setWorkspaceApprovalMode(policy, CARLOS_EMAIL, CONST.POLICY.APPROVAL_MODE.BASIC, RORY_ACCOUNT_ID, RORY_EMAIL, false, undefined);
+        await waitForBatchedUpdates();
+
+        await getOnyxData({
+            key: ONYXKEYS.COLLECTION.REPORT,
+            callback: (allReports) => {
+                chatReport = Object.values(allReports ?? {}).find((report) => report?.chatType === CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT);
+            },
+        });
+
+        // And Rory's expense on a report that was submitted to Carlos
+        requestMoney({
+            personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
+            isVendorMatchingBetaEnabled: false,
+            getCurrencyDecimals: getCurrencyDecimalsLocal,
+            conciergeChat: undefined,
+            report: chatReport,
+            participantParams: {
+                payeeEmail: RORY_EMAIL,
+                payeeAccountID: RORY_ACCOUNT_ID,
+                participant: {login: CARLOS_EMAIL, accountID: CARLOS_ACCOUNT_ID, isPolicyExpenseChat: true, reportID: chatReport?.reportID},
+            },
+            transactionParams: {amount, attendees: [], currency: CONST.CURRENCY.USD, created: '', merchant: 'Test'},
+            shouldGenerateTransactionThreadReport: true,
+            isASAPSubmitBetaEnabled: false,
+            currentUserAccountIDParam: RORY_ACCOUNT_ID,
+            currentUserEmailParam: RORY_EMAIL,
+            transactionViolations: {},
+            policyRecentlyUsedCurrencies: [],
+            quickAction: undefined,
+            isSelfTourViewed: false,
+            personalDetails: {},
+            existingTransactionDraft: undefined,
+            delegateAccountID: undefined,
+            isTrackIntentUser: false,
+            formatPhoneNumber,
+            rules: undefined,
+        });
+        await waitForBatchedUpdates();
+
+        await getOnyxData({
+            key: ONYXKEYS.COLLECTION.REPORT,
+            callback: (allReports) => {
+                expenseReport = Object.values(allReports ?? {}).find((report) => report?.type === CONST.REPORT.TYPE.EXPENSE);
+            },
+        });
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport?.reportID}`, {
+            stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+            statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+            nextStep: null,
+        });
+        await getOnyxData({
+            key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${expenseReport?.reportID}`,
+            callback: (allReportsAction) => {
+                const iouActions = Object.values(allReportsAction ?? {}).filter((reportAction): reportAction is ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU> =>
+                    isMoneyRequestAction(reportAction),
+                );
+                firstIOU = iouActions?.at(0);
+                originalTransactionID = isMoneyRequestAction(firstIOU) ? getOriginalMessage(firstIOU)?.IOUTransactionID : undefined;
+            },
+        });
+        await waitForBatchedUpdates();
+
+        const originalTransaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${originalTransactionID}`);
+        const allTransactions = await getOnyxValue(ONYXKEYS.COLLECTION.TRANSACTION);
+        const allReports = await getOnyxValue(ONYXKEYS.COLLECTION.REPORT);
+        const allReportNameValuePairs = await getOnyxValue(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS);
+        const reportID = originalTransaction?.reportID ?? String(CONST.DEFAULT_NUMBER_ID);
+        const allPolicyTags = await getAllPolicyTags();
+        const reports = getTransactionAndExpenseReports(reportID);
+
+        // When the expense is split in two
+        updateSplitTransactionsFromSplitExpensesFlow({
+            translate: translateLocal,
+            personalDetailsByLogins: {[CARLOS_EMAIL]: {accountID: CARLOS_ACCOUNT_ID, login: CARLOS_EMAIL}},
+            isVendorMatchingBetaEnabled: false,
+            rules: undefined,
+            getCurrencyDecimals: getCurrencyDecimalsLocal,
+            getCurrencySymbol: getCurrencySymbolLocal,
+            allTransactionsList: allTransactions,
+            allReportsList: allReports,
+            reportDrafts: {},
+            allReportActionsList: undefined,
+            allReportNameValuePairsList: allReportNameValuePairs,
+            transactionData: {
+                reportID,
+                originalTransactionID: originalTransactionID ?? String(CONST.DEFAULT_NUMBER_ID),
+                splitExpenses: [
+                    {transactionID: 'split-1', amount: amount / 2, description: 'Split 1', created: DateUtils.getDBTime()},
+                    {transactionID: 'split-2', amount: amount / 2, description: 'Split 2', created: DateUtils.getDBTime()},
+                ],
+                splitExpensesTotal: amount,
+            },
+            searchContext: {currentSearchHash: -2},
+            policyCategories: undefined,
+            policy: undefined,
+            policyRecentlyUsedCategories: [],
+            iouReport: reports.expenseReport,
+            firstIOU,
+            isASAPSubmitBetaEnabled: false,
+            currentUserPersonalDetails,
+            transactionViolations: {},
+            policyRecentlyUsedCurrencies: [],
+            quickAction: undefined,
+            allPolicyTags,
+            personalDetails: {[RORY_ACCOUNT_ID]: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL}},
+            transactionReport: reports.transactionReport,
+            expenseReport: reports.expenseReport,
+            isOffline: false,
+            delegateAccountID: undefined,
+            isTrackIntentUser: false,
+            formatPhoneNumber,
+        });
+        await waitForBatchedUpdates();
+
+        // Then the report still waits on Carlos, since splitting doesn't change who approves it
+        const updatedExpenseReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport?.reportID}`);
+        expect(updatedExpenseReport?.nextStep).toMatchObject({
+            messageKey: CONST.NEXT_STEP.MESSAGE_KEY.WAITING_TO_APPROVE,
+            actorAccountID: CARLOS_ACCOUNT_ID,
+        });
     });
 
     it('should use splitExpensesTotal in calculation when editing splits', async () => {
@@ -6548,6 +6728,7 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
         // it should use splitExpensesTotal in its calculation
         updateSplitTransactionsFromSplitExpensesFlow({
             translate: translateLocal,
+            personalDetailsByLogins: {},
             isVendorMatchingBetaEnabled: false,
             rules: undefined,
             getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -6799,6 +6980,7 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
         // When splitting the held expense
         updateSplitTransactionsFromSplitExpensesFlow({
             translate: translateLocal,
+            personalDetailsByLogins: {},
             isVendorMatchingBetaEnabled: false,
             rules: undefined,
             getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -6995,6 +7177,7 @@ describe('updateSplitTransactions', () => {
 
         updateSplitTransactions({
             translate: translateLocal,
+            personalDetailsByLogins: {},
             isVendorMatchingBetaEnabled: false,
             shouldFlagNewSplitsForReportTable: true,
             rules: undefined,
@@ -7154,6 +7337,7 @@ describe('updateSplitTransactions', () => {
             const reports = getTransactionAndExpenseReports(reportID);
             updateSplitTransactions({
                 translate: translateLocal,
+                personalDetailsByLogins: {},
                 isVendorMatchingBetaEnabled: false,
                 shouldFlagNewSplitsForReportTable: true,
                 rules: undefined,
@@ -7304,6 +7488,7 @@ describe('updateSplitTransactions', () => {
 
         updateSplitTransactions({
             translate: translateLocal,
+            personalDetailsByLogins: {},
             isVendorMatchingBetaEnabled: false,
             shouldFlagNewSplitsForReportTable: true,
             rules: undefined,
@@ -7450,6 +7635,7 @@ describe('updateSplitTransactions', () => {
 
         updateSplitTransactions({
             translate: translateLocal,
+            personalDetailsByLogins: {},
             isVendorMatchingBetaEnabled: false,
             shouldFlagNewSplitsForReportTable: true,
             rules: undefined,
@@ -7641,6 +7827,7 @@ describe('updateSplitTransactions', () => {
 
         updateSplitTransactions({
             translate: translateLocal,
+            personalDetailsByLogins: {},
             isVendorMatchingBetaEnabled: false,
             shouldFlagNewSplitsForReportTable: true,
             rules: undefined,
@@ -7779,6 +7966,7 @@ describe('updateSplitTransactions', () => {
 
         updateSplitTransactions({
             translate,
+            personalDetailsByLogins: {},
             isVendorMatchingBetaEnabled: false,
             shouldFlagNewSplitsForReportTable: true,
             rules: undefined,
@@ -7965,6 +8153,7 @@ describe('updateSplitTransactions', () => {
         mockFetch?.pause?.();
         updateSplitTransactions({
             translate: translateLocal,
+            personalDetailsByLogins: {},
             isVendorMatchingBetaEnabled: false,
             shouldFlagNewSplitsForReportTable: true,
             rules: undefined,
@@ -8271,6 +8460,7 @@ describe('updateSplitTransactions', () => {
 
         updateSplitTransactions({
             translate: translateLocal,
+            personalDetailsByLogins: {},
             isVendorMatchingBetaEnabled: false,
             shouldFlagNewSplitsForReportTable: true,
             rules: undefined,
@@ -8398,6 +8588,7 @@ describe('updateSplitTransactions', () => {
 
         updateSplitTransactions({
             translate: translateLocal,
+            personalDetailsByLogins: {},
             isVendorMatchingBetaEnabled: false,
             shouldFlagNewSplitsForReportTable: true,
             rules: undefined,
@@ -8479,6 +8670,7 @@ describe('updateSplitTransactions', () => {
 
         updateSplitTransactions({
             translate: translateLocal,
+            personalDetailsByLogins: {},
             isVendorMatchingBetaEnabled: false,
             shouldFlagNewSplitsForReportTable: true,
             rules: undefined,
@@ -8556,6 +8748,7 @@ describe('updateSplitTransactions', () => {
         // The preview action lives in the chat report's actions, supplied via the new allReportActionsList param.
         updateSplitTransactions({
             translate: translateLocal,
+            personalDetailsByLogins: {},
             isVendorMatchingBetaEnabled: false,
             shouldFlagNewSplitsForReportTable: true,
             rules: undefined,
@@ -8638,6 +8831,7 @@ describe('updateSplitTransactions', () => {
 
         updateSplitTransactions({
             translate: translateLocal,
+            personalDetailsByLogins: {},
             isVendorMatchingBetaEnabled: false,
             shouldFlagNewSplitsForReportTable: true,
             rules: undefined,
@@ -8714,6 +8908,7 @@ describe('updateSplitTransactions', () => {
 
         updateSplitTransactions({
             translate: translateLocal,
+            personalDetailsByLogins: {},
             isVendorMatchingBetaEnabled: false,
             shouldFlagNewSplitsForReportTable: true,
             rules: undefined,
@@ -8834,6 +9029,7 @@ describe('updateSplitTransactions', () => {
         // `extraIOUActions` (matching `iouActions.slice(1)`).
         updateSplitTransactions({
             translate: translateLocal,
+            personalDetailsByLogins: {},
             isVendorMatchingBetaEnabled: false,
             shouldFlagNewSplitsForReportTable: true,
             rules: undefined,
@@ -13176,6 +13372,7 @@ const buildSplitFlowParams = async ({withExistingSplitChildren = false, asSelfDM
     const reports = getTransactionAndExpenseReports(asSelfDMThread ? transactionThread.reportID : expenseReport.reportID);
     const params: UpdateSplitTransactionsData = {
         translate: translateLocal,
+        personalDetailsByLogins: {},
         allTransactionsList: allTransactions,
         allReportsList: allReports,
         reportDrafts: {},
@@ -13583,6 +13780,7 @@ describe('updateSplitTransactions - emptied expense report', () => {
         // When the draft split is removed offline and only the frozen approved split is saved
         updateSplitTransactions({
             translate: translateLocal,
+            personalDetailsByLogins: {},
             isVendorMatchingBetaEnabled: false,
             shouldFlagNewSplitsForReportTable: true,
             rules: undefined,
@@ -13806,6 +14004,7 @@ describe('updateSplitTransactions - emptied expense reports', () => {
     const saveSplits = async (openedFromReport: Report, splitExpenses: SplitExpense[]) => {
         updateSplitTransactions({
             translate: translateLocal,
+            personalDetailsByLogins: {},
             isVendorMatchingBetaEnabled: false,
             shouldFlagNewSplitsForReportTable: true,
             rules: undefined,
@@ -13957,7 +14156,7 @@ describe('setDraftSplitTransaction', () => {
     const category = 'Advertising';
     const ruleTaxCode = 'id_TAX_RATE_1';
 
-    const buildSplitPolicy = (): Policy => ({...createRandomPolicy(Number(splitPolicyID)), taxRates: CONST.DEFAULT_TAX});
+    const buildSplitPolicy = (): Policy => ({...createRandomPolicy(Number(splitPolicyID)), taxRates: CONST.DEFAULT_TAX, tax: {trackingEnabled: true}});
 
     const buildSplitDraft = (): Transaction => ({...createRandomTransaction(1), taxCode: 'id_TAX_EXEMPT', taxAmount: 0, amount: 100});
 
