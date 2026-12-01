@@ -21,7 +21,7 @@ Workspace Admins can transfer workspace ownership to themselves to become the Wo
 Before you begin:
 
 - You'll need to be a Workspace Admin on the workspace you're transferring. To take over an Annual subscription that includes multiple workspaces, you must be a Workspace Admin on every workspace in that subscription.
-- If there are multiple workspaces, you must transfer one workspace at a time.
+- If you're a workspace admin on multiple paid workspaces owned by the same person, you may be offered the option to take over those workspaces together.
 - You'll need a payment card on file. If you don't have one, you'll be prompted to add it during the transfer.
 
 ---
@@ -30,8 +30,9 @@ Before you begin:
 
 1. In the navigation tabs (on the left on web, on the bottom on mobile), go to **Workspaces > [workspace name] > Members**.
 2. Select the current Workspace owner from the member list.
-3. Click **Transfer owner**.
-4. Confirm the transfer.
+3. Select **Transfer owner**.
+4. If **Take over workspaces** appears, choose **Yes, all [count]** to take over those workspaces or **No, just this one** to take over only the current workspace. The count shows how many workspaces you'll take over.
+5. Confirm the transfer.
 
 When the transfer is complete, you'll see a confirmation message that you're now the Workspace owner.
 
@@ -52,7 +53,7 @@ Depending on the workspace's status and subscription, you may also see one of th
 
  - **Outstanding balance:** If there's an unpaid balance from a previous billing period, you'll be prompted to transfer the balance before ownership can be transferred. Your payment card is charged for that amount immediately.
  - **Take over Annual subscription:** If the workspace is the only workspace on the current owner's Annual subscription, you'll be prompted to transfer the subscription to your account. This merges the Annual subscription with your current subscription and increases your subscription size by the number of members shown in the message.
- - **Duplicate subscription alert:** If the current Workspace owner has other workspaces on the same Annual subscription, you can't transfer the subscription by taking over just one workspace. To transfer the Annual subscription, ask the current Workspace owner to add you as a Workspace Admin to every workspace included in the subscription. Then transfer ownership of each workspace.
+ - **Duplicate subscription alert:** If the current workspace owner has other workspaces on the same annual subscription, you can't transfer the subscription by taking over just one workspace. To transfer the annual subscription, ask the current workspace owner to add you as a workspace admin to every workspace included in the subscription. Then start the transfer and choose **Yes, all [count]** when offered.
 
 ---
 
@@ -73,9 +74,9 @@ If you continue, the Annual subscription is transferred to your account and merg
 
 ## Why do I see the "Duplicate subscription alert" message?
 
-This message appears because the current Workspace owner has multiple workspaces on the same Annual subscription.
+This message can appear when the current workspace owner has multiple workspaces on the same annual subscription and you're taking over only one workspace.
 
-To transfer the Annual subscription, you must be a Workspace Admin on every workspace included in that subscription. Ask the current Workspace owner to add you as a Workspace Admin to all of their workspaces, then transfer ownership for each workspace.
+To transfer the annual subscription, you must be a workspace admin on every workspace included in that subscription. Ask the current workspace owner to add you as a workspace admin to all of their workspaces, then start the transfer and choose **Yes, all [count]** when offered.
 
 If you only want to become the owner of the current workspace, select **Continue** to transfer ownership without transferring the Annual subscription.
 
@@ -88,7 +89,7 @@ This message appears when the current Workspace owner has an unpaid balance from
 You can take over an Annual subscription only if you're a Workspace Admin on every workspace included in that subscription.
 
 - If the subscription includes only the workspace you're transferring, you'll see the **Take over Annual subscription** message. Continue to transfer the subscription to your account.
-- If the subscription includes multiple workspaces, you'll see the **Duplicate subscription alert** message. Ask the current Workspace owner to add you as a Workspace Admin to every workspace included in the subscription, then transfer ownership of each workspace.
+- If the subscription includes multiple workspaces, start the transfer and choose **Yes, all [count]** when offered. Taking over all of them merges the owner's annual subscription with yours and increases your subscription size by the number of members shown before you confirm.
 
 ## Why can't I see billing history from the previous Workspace owner?
 
