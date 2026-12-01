@@ -206,6 +206,7 @@ describe('Compliance chart Spend link', () => {
 
     it('hides View on Spend when the chart counts no workspace', async () => {
         // Given a Compliance chart with no workspace in scope it counts
+        // When the chart renders its menu
         renderWidget({dashboardID, chart, eligiblePolicyIDs: []});
         await waitForBatchedUpdatesWithAct();
 
