@@ -4,6 +4,8 @@ import type {BankAccountList, PersonalDetailsList, Policy, Report, ReportActions
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
+import {shallowEqual} from 'fast-equals';
+
 import type {SearchKey} from './SearchKeyUtils';
 
 import {getLoginByAccountID} from './PersonalDetailsUtils';
@@ -49,24 +51,39 @@ type CreateTodosReportsAndTransactionsParams = {
     rules: OnyxCollection<Rule>;
 };
 
+let lastGroupedTransactions: OnyxCollection<Transaction>;
+let lastTransactionsByReportID: Record<string, Transaction[]> = {};
+
 /**
- * Buckets every transaction by its report ID. Shared by every to-do consumer that needs per-report transactions.
+ * Buckets every transaction by its report ID. A report whose transactions are unchanged since the last call keeps the same array. Do not mutate the result.
  */
 function buildTransactionsByReportID(allTransactions: OnyxCollection<Transaction>): Record<string, Transaction[]> {
-    const transactionsByReportID: Record<string, Transaction[]> = {};
-    if (!allTransactions) {
-        return transactionsByReportID;
+    if (allTransactions === lastGroupedTransactions) {
+        return lastTransactionsByReportID;
     }
-    for (const transaction of Object.values(allTransactions)) {
+
+    const transactionsByReportID: Record<string, Transaction[]> = {};
+    for (const transaction of Object.values(allTransactions ?? {})) {
         if (!transaction?.reportID) {
             continue;
         }
         (transactionsByReportID[transaction.reportID] ??= []).push(transaction);
     }
+
+    for (const reportID of Object.keys(transactionsByReportID)) {
+        const reportTransactions = transactionsByReportID[reportID];
+        const previousReportTransactions = lastTransactionsByReportID[reportID];
+        if (previousReportTransactions?.length === reportTransactions.length && reportTransactions.every((transaction, index) => transaction === previousReportTransactions[index])) {
+            transactionsByReportID[reportID] = previousReportTransactions;
+        }
+    }
+
+    lastGroupedTransactions = allTransactions;
+    lastTransactionsByReportID = transactionsByReportID;
     return transactionsByReportID;
 }
 
-type TodoBucketContext = {
+type TodoBucketInputs = {
     /** The report's policy - drives every bucket's eligibility checks */
     policy: OnyxEntry<Policy>;
 
@@ -82,14 +99,8 @@ type TodoBucketContext = {
     /** The report's metadata - feeds the submit/approve predicates */
     reportMetadata: OnyxEntry<ReportMetadata>;
 
-    /** Every report's actions - the export predicate reads the actions for this report from it */
-    allReportActions: OnyxCollection<ReportActions>;
-
-    /** Whether every transaction on the report is on hold - precomputed once so held reports are excluded from submit/approve/pay */
-    allExpensesHeld: boolean;
-
-    /** Whether the current user placed the hold on one of the report's expenses - keeps an all-held report in their approve/pay to-do */
-    currentUserPlacedHold: boolean;
+    /** The report's own actions - read by the export predicate and to find who placed a hold */
+    reportActions: OnyxEntry<ReportActions>;
 
     /** The report owner's login, resolved from `ownerAccountID` - the submit predicate matches it against the submitter */
     ownerLogin: string | undefined;
@@ -110,10 +121,20 @@ type TodoBucketContext = {
     rules: OnyxCollection<Rule>;
 };
 
+type TodoBucketContext = TodoBucketInputs & {
+    /** Whether every transaction on the report is on hold - precomputed once so held reports are excluded from submit/approve/pay */
+    allExpensesHeld: boolean;
+
+    /** Whether the current user placed the hold on one of the report's expenses - keeps an all-held report in their approve/pay to-do */
+    currentUserPlacedHold: boolean;
+};
+
+const EMPTY_TRANSACTIONS: Transaction[] = [];
+
 /**
  * Gathers everything the to-do predicates need to know about one expense report.
  */
-function buildTodoBucketContext(
+function buildTodoBucketInputs(
     report: Report,
     transactionsByReportID: Record<string, Transaction[]>,
     {
@@ -128,20 +149,14 @@ function buildTodoBucketContext(
         areTransactionsLoaded,
         rules,
     }: CreateTodosReportsAndTransactionsParams,
-): TodoBucketContext {
-    const reportTransactions = transactionsByReportID[report.reportID] ?? [];
-    const allExpensesHeld = hasOnlyHeldExpenses(reportTransactions);
+): TodoBucketInputs {
     return {
         policy: allPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${report.policyID}`],
         reportNameValuePair: allReportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${report.chatReportID}`],
         expenseReportNameValuePair: allReportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${report.reportID}`],
-        reportTransactions,
+        reportTransactions: transactionsByReportID[report.reportID] ?? EMPTY_TRANSACTIONS,
         reportMetadata: allReportMetadata?.[`${ONYXKEYS.COLLECTION.REPORT_METADATA}${report.reportID}`],
-        allReportActions,
-        allExpensesHeld,
-        currentUserPlacedHold:
-            allExpensesHeld &&
-            didCurrentUserPlaceHoldOnReportExpense(allReportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.reportID}`], reportTransactions, currentUserAccountID),
+        reportActions: allReportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.reportID}`],
         ownerLogin: getLoginByAccountID(report.ownerAccountID, personalDetailsList),
         bankAccountList,
         currentUserAccountID,
@@ -165,7 +180,7 @@ function reportMatchesTodoBucket(
         expenseReportNameValuePair,
         reportTransactions,
         reportMetadata,
-        allReportActions,
+        reportActions,
         allExpensesHeld,
         currentUserPlacedHold,
         ownerLogin,
@@ -209,52 +224,126 @@ function reportMatchesTodoBucket(
                 !isPayOptional(report, reportTransactions) &&
                 (!allExpensesHeld || currentUserPlacedHold)
             );
-        case CONST.SEARCH.SEARCH_KEYS.EXPORT: {
-            const reportActions = Object.values(allReportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.reportID}`] ?? []);
-            return isExportAction(report, login, policy, reportActions, {shouldAllowAdmin: false, reportNameValuePairs: expenseReportNameValuePair, reportTransactions});
-        }
+        case CONST.SEARCH.SEARCH_KEYS.EXPORT:
+            return isExportAction(report, login, policy, Object.values(reportActions ?? {}), {shouldAllowAdmin: false, reportNameValuePairs: expenseReportNameValuePair, reportTransactions});
         default:
             return false;
     }
 }
 
+type TodoClassification = {
+    inputs: TodoBucketInputs;
+    allExpensesHeld: boolean;
+    currentUserPlacedHold: boolean;
+
+    /** Hold creators are read from expense threads outside `inputs`, so an all-held report is only reused for this exact collection */
+    reportActionsCollectionForHoldCheck: OnyxCollection<ReportActions>;
+
+    /** Bucket answers, filled the first time each bucket is asked for so a single-bucket caller runs only its own predicate */
+    matches: Map<SearchKey, boolean>;
+};
+
+/** The counts hook and the approvals-only hook classify the same report from different inputs */
+const MAX_CLASSIFICATIONS_PER_REPORT = 2;
+
+/** Each expense report's latest classifications, kept with the report object they were made from and the last full pass that saw it */
+const classificationsByReportID = new Map<string, {report: Report; classifications: TodoClassification[]; pass?: number}>();
+
+let classificationPass = 0;
+
+/**
+ * Returns the report's stored classification while its inputs are unchanged, or classifies it again. Only full passes over
+ * every report give `pass`, so a check over a few reports doesn't cause the others to be dropped.
+ */
+function getTodoClassification(report: Report, inputs: TodoBucketInputs, allReportActions: OnyxCollection<ReportActions>, pass?: number): TodoClassification {
+    const entry = classificationsByReportID.get(report.reportID);
+    const classifications = entry?.report === report ? entry.classifications : [];
+    if (entry && pass !== undefined) {
+        entry.pass = pass;
+    }
+    const reusable = classifications.find(
+        (classification) => shallowEqual(classification.inputs, inputs) && (!classification.allExpensesHeld || classification.reportActionsCollectionForHoldCheck === allReportActions),
+    );
+    if (reusable) {
+        return reusable;
+    }
+
+    const allExpensesHeld = hasOnlyHeldExpenses(inputs.reportTransactions);
+    const classification: TodoClassification = {
+        inputs,
+        allExpensesHeld,
+        currentUserPlacedHold: allExpensesHeld && didCurrentUserPlaceHoldOnReportExpense(inputs.reportActions, inputs.reportTransactions, inputs.currentUserAccountID),
+        reportActionsCollectionForHoldCheck: allExpensesHeld ? allReportActions : undefined,
+        matches: new Map(),
+    };
+    classificationsByReportID.set(report.reportID, {report, classifications: [...classifications, classification].slice(-MAX_CLASSIFICATIONS_PER_REPORT), pass});
+    return classification;
+}
+
+function isReportInTodoBucket(searchKey: SearchKey, report: Report, {inputs, allExpensesHeld, currentUserPlacedHold, matches}: TodoClassification): boolean {
+    let isInBucket = matches.get(searchKey);
+    if (isInBucket === undefined) {
+        isInBucket = reportMatchesTodoBucket(searchKey, report, {...inputs, allExpensesHeld, currentUserPlacedHold});
+        matches.set(searchKey, isInBucket);
+    }
+    return isInBucket;
+}
+
+function isClassifiableExpenseReport(report: OnyxEntry<Report>): report is Report {
+    return !!report?.reportID && report.type === CONST.REPORT.TYPE.EXPENSE;
+}
+
+/**
+ * Classifies every expense report in `allReports`, reusing each report's earlier classification while its inputs are the
+ * same objects, then drops the classifications of reports that are gone or no longer expense reports.
+ */
+function forEachClassifiedExpenseReport(
+    params: CreateTodosReportsAndTransactionsParams,
+    onReport: (report: Report, classification: TodoClassification) => void,
+): Record<string, Transaction[]> {
+    const transactionsByReportID = buildTransactionsByReportID(params.allTransactions);
+    const pass = ++classificationPass;
+
+    for (const report of Object.values(params.allReports ?? {})) {
+        if (!isClassifiableExpenseReport(report)) {
+            continue;
+        }
+        onReport(report, getTodoClassification(report, buildTodoBucketInputs(report, transactionsByReportID, params), params.allReportActions, pass));
+    }
+
+    for (const [reportID, entry] of classificationsByReportID) {
+        if (entry.pass !== pass) {
+            classificationsByReportID.delete(reportID);
+        }
+    }
+
+    return transactionsByReportID;
+}
+
 /**
  * Classifies every expense report into the four to-do buckets (submit/approve/pay/export) and indexes
- * transactions by report ID. Used by the TODOS derived value and the on-demand to-do count hook.
+ * transactions by report ID. Used by the on-demand to-do count hook.
  */
 function createTodosReportsAndTransactions(params: CreateTodosReportsAndTransactionsParams) {
-    const {allReports, allTransactions} = params;
     const reportsToSubmit: Report[] = [];
     const reportsToApprove: Report[] = [];
     const reportsToPay: Report[] = [];
     const reportsToExport: Report[] = [];
-    const transactionsByReportID: Record<string, Transaction[]> = {};
 
-    const reports = Object.values(allReports ?? {});
-    if (reports.length === 0) {
-        return {reportsToSubmit, reportsToApprove, reportsToPay, reportsToExport, transactionsByReportID};
-    }
-
-    Object.assign(transactionsByReportID, buildTransactionsByReportID(allTransactions));
-
-    for (const report of reports) {
-        if (!report?.reportID || report.type !== CONST.REPORT.TYPE.EXPENSE) {
-            continue;
-        }
-        const context = buildTodoBucketContext(report, transactionsByReportID, params);
-        if (reportMatchesTodoBucket(CONST.SEARCH.SEARCH_KEYS.SUBMIT, report, context)) {
+    const transactionsByReportID = forEachClassifiedExpenseReport(params, (report, classification) => {
+        if (isReportInTodoBucket(CONST.SEARCH.SEARCH_KEYS.SUBMIT, report, classification)) {
             reportsToSubmit.push(report);
         }
-        if (reportMatchesTodoBucket(CONST.SEARCH.SEARCH_KEYS.APPROVE, report, context)) {
+        if (isReportInTodoBucket(CONST.SEARCH.SEARCH_KEYS.APPROVE, report, classification)) {
             reportsToApprove.push(report);
         }
-        if (reportMatchesTodoBucket(CONST.SEARCH.SEARCH_KEYS.PAY, report, context)) {
+        if (isReportInTodoBucket(CONST.SEARCH.SEARCH_KEYS.PAY, report, classification)) {
             reportsToPay.push(report);
         }
-        if (reportMatchesTodoBucket(CONST.SEARCH.SEARCH_KEYS.EXPORT, report, context)) {
+        if (isReportInTodoBucket(CONST.SEARCH.SEARCH_KEYS.EXPORT, report, classification)) {
             reportsToExport.push(report);
         }
-    }
+    });
 
     return {reportsToSubmit, reportsToApprove, reportsToPay, reportsToExport, transactionsByReportID};
 }
@@ -296,18 +385,12 @@ function getTodosReportsAndTransactions(params: CreateTodosReportsAndTransaction
  */
 function getTodoReportsForSearchKey(searchKey: SearchKey, params: CreateTodosReportsAndTransactionsParams) {
     const reports: Report[] = [];
-    const transactionsByReportID = buildTransactionsByReportID(params.allTransactions);
-
-    for (const report of Object.values(params.allReports ?? {})) {
-        if (!report?.reportID || report.type !== CONST.REPORT.TYPE.EXPENSE) {
-            continue;
+    const transactionsByReportID = forEachClassifiedExpenseReport(params, (report, classification) => {
+        if (!isReportInTodoBucket(searchKey, report, classification)) {
+            return;
         }
-        const context = buildTodoBucketContext(report, transactionsByReportID, params);
-
-        if (reportMatchesTodoBucket(searchKey, report, context)) {
-            reports.push(report);
-        }
-    }
+        reports.push(report);
+    });
 
     return {reports, transactionsByReportID};
 }
@@ -320,10 +403,11 @@ function filterReportIDsNeedingTodoAction(searchKey: SearchKey, reportIDs: strin
     const transactionsByReportID = buildTransactionsByReportID(params.allTransactions);
     return reportIDs.filter((reportID) => {
         const report = params.allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`];
-        if (!report?.reportID || report.type !== CONST.REPORT.TYPE.EXPENSE) {
+        if (!isClassifiableExpenseReport(report)) {
             return false;
         }
-        return reportMatchesTodoBucket(searchKey, report, buildTodoBucketContext(report, transactionsByReportID, params));
+        const classification = getTodoClassification(report, buildTodoBucketInputs(report, transactionsByReportID, params), params.allReportActions);
+        return isReportInTodoBucket(searchKey, report, classification);
     });
 }
 

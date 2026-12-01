@@ -1,6 +1,13 @@
+import * as ReportPrimaryActionUtils from '@libs/ReportPrimaryActionUtils';
 import {getReportPrimaryAction} from '@libs/ReportPrimaryActionUtils';
 import {getSuggestedSearchesVisibility} from '@libs/SearchUIUtils';
-import createTodosReportsAndTransactions, {buildTransactionsByReportID, getTodoReportsForSearchKey, getTodosReportsAndTransactions, peekTodosReportsAndTransactions} from '@libs/TodosUtils';
+import createTodosReportsAndTransactions, {
+    buildTransactionsByReportID,
+    filterReportIDsNeedingTodoAction,
+    getTodoReportsForSearchKey,
+    getTodosReportsAndTransactions,
+    peekTodosReportsAndTransactions,
+} from '@libs/TodosUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -169,6 +176,37 @@ describe('TodosUtils', () => {
             const result = buildTransactionsByReportID(toTransactionsCollection(transactions));
 
             expect(Object.keys(result)).toEqual(['r1']);
+        });
+
+        it('returns the same array for a report whose transactions did not change', () => {
+            // Given a grouping of two reports' transactions
+            const [t1, t2, t3] = [createMockTransaction('t1', 'r1'), createMockTransaction('t2', 'r1'), createMockTransaction('t3', 'r2')];
+            const transactions = toTransactionsCollection([t1, t2, t3]);
+            const firstResult = buildTransactionsByReportID(transactions);
+
+            // When one transaction on r2 is replaced the way an Onyx write replaces it, leaving the other objects as they were
+            const updatedT3 = {...t3, amount: 500};
+            const result = buildTransactionsByReportID({...transactions, [`${ONYXKEYS.COLLECTION.TRANSACTION}t3`]: updatedT3});
+
+            // Then r1 keeps its array, because callers use the reference to tell that a report's expenses did not change
+            expect(result.r1).toBe(firstResult.r1);
+
+            // And r2 gets a new array with the updated transaction
+            expect(result.r2).not.toBe(firstResult.r2);
+            expect(result.r2).toEqual([updatedT3]);
+        });
+
+        it('regroups when a transaction is removed or moved to another report', () => {
+            // Given a grouping of two reports' transactions
+            const [t1, t2, t3] = [createMockTransaction('t1', 'r1'), createMockTransaction('t2', 'r1'), createMockTransaction('t3', 'r2')];
+            buildTransactionsByReportID(toTransactionsCollection([t1, t2, t3]));
+
+            // When t1 is removed and t3 moves to r1
+            const movedT3 = {...t3, reportID: 'r1'};
+            const result = buildTransactionsByReportID(toTransactionsCollection([t2, movedT3]));
+
+            // Then the previous grouping does not leak into the new one: r1 holds what is left in collection order and r2 is gone
+            expect(result).toEqual({r1: [t2, movedT3]});
         });
     });
 
@@ -408,6 +446,38 @@ describe('TodosUtils', () => {
 
                 expect(result.reportsToSubmit).toEqual([]);
             });
+
+            it('picks up who placed the hold when the hold action arrives after the report was first classified', async () => {
+                // Given an all-held approve report that was classified before the thread's HOLD action reached Onyx, so nobody is known to have placed the hold
+                const {params, transactionThreadReportID} = buildParams(approveReport());
+                expect(createTodosReportsAndTransactions(params).reportsToApprove).toEqual([]);
+
+                // When the HOLD action arrives. It lives on the expense thread, so the report's own actions stay the same objects and only the collection changes
+                await seedHoldAction(transactionThreadReportID, CURRENT_USER_ACCOUNT_ID);
+                const result = createTodosReportsAndTransactions({...params, allReportActions: {...params.allReportActions}});
+
+                // Then the report is classified again instead of reusing the earlier answer, because the hold is the current user's to remove
+                expect(result.reportsToApprove.map((report) => report.reportID)).toEqual(['held_approve']);
+            });
+
+            it('keeps the answers of consumers that read different collections apart', async () => {
+                // Given an all-held approve report where the current user placed the hold
+                const {params, transactionThreadReportID} = buildParams(approveReport());
+                await seedHoldAction(transactionThreadReportID, CURRENT_USER_ACCOUNT_ID);
+
+                // When a consumer that reads report actions and one that does not, like the approvals-only hook, classify the same report in turns
+                const paramsWithoutReportActions = {...params, allReportActions: undefined};
+                const results = [1, 2].map(() => ({
+                    withReportActions: createTodosReportsAndTransactions(params).reportsToApprove.map((report) => report.reportID),
+                    withoutReportActions: getTodoReportsForSearchKey(CONST.SEARCH.SEARCH_KEYS.APPROVE, paramsWithoutReportActions).reports.map((report) => report.reportID),
+                }));
+
+                // Then each keeps its own answer on every turn: only the one that reads report actions can tell that the current user placed the hold
+                expect(results).toEqual([
+                    {withReportActions: ['held_approve'], withoutReportActions: []},
+                    {withReportActions: ['held_approve'], withoutReportActions: []},
+                ]);
+            });
         });
 
         it('keeps a payable report in the pay bucket when its export failed', () => {
@@ -607,6 +677,216 @@ describe('TodosUtils', () => {
             expect(result.reportsToApprove).toEqual([]);
             expect(result.reportsToPay).toEqual([]);
             expect(result.reportsToExport).toEqual([]);
+        });
+    });
+
+    describe('recounting after an Onyx write', () => {
+        const SUBMIT_REPORT = createMockReport('recount_submit', {ownerAccountID: CURRENT_USER_ACCOUNT_ID});
+        const EMPTY_DRAFT_REPORT = createMockReport('recount_empty_draft', {ownerAccountID: CURRENT_USER_ACCOUNT_ID});
+        const APPROVE_REPORT = createMockReport('recount_approve', {
+            stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+            statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+            ownerAccountID: OTHER_USER_ACCOUNT_ID,
+            managerID: CURRENT_USER_ACCOUNT_ID,
+        });
+        const PAY_REPORT = createMockReport('recount_pay', {
+            stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+            statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
+            ownerAccountID: OTHER_USER_ACCOUNT_ID,
+            managerID: CURRENT_USER_ACCOUNT_ID,
+            total: -100,
+        });
+        const EXPORT_REPORT = createMockReport('recount_export', {
+            policyID: POLICY_WITH_CONNECTION_ID,
+            stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+            statusNum: CONST.REPORT.STATUS_NUM.CLOSED,
+            ownerAccountID: OTHER_USER_ACCOUNT_ID,
+        });
+
+        const buildParams = () => ({
+            ...baseParams,
+            allReports: toReportsCollection([SUBMIT_REPORT, EMPTY_DRAFT_REPORT, APPROVE_REPORT, PAY_REPORT, EXPORT_REPORT]),
+            allTransactions: toTransactionsCollection(
+                [SUBMIT_REPORT, APPROVE_REPORT, PAY_REPORT, EXPORT_REPORT].map((report) => createMockTransaction(`trans_${report.reportID}`, report.reportID)),
+            ),
+            allPolicies: toPoliciesCollection([
+                createMockPolicy(POLICY_ID, {role: CONST.POLICY.ROLE.ADMIN, reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES}),
+                createPolicyWithQBOConnection(POLICY_WITH_CONNECTION_ID, {policyExporter: CURRENT_USER_EMAIL, connectionExporter: CURRENT_USER_EMAIL}),
+            ]),
+            allReportNameValuePairs: {},
+            allReportActions: {},
+            allReportMetadata: {},
+        });
+
+        const getBucketReportIDs = (params: ReturnType<typeof buildParams>) => {
+            const result = createTodosReportsAndTransactions(params);
+            return {
+                submit: result.reportsToSubmit.map((report) => report.reportID),
+                approve: result.reportsToApprove.map((report) => report.reportID),
+                pay: result.reportsToPay.map((report) => report.reportID),
+                export: result.reportsToExport.map((report) => report.reportID),
+            };
+        };
+
+        const withFreshObjects = (params: ReturnType<typeof buildParams>) => structuredClone(params);
+
+        const ALL_BUCKETS = {
+            submit: [SUBMIT_REPORT.reportID, EMPTY_DRAFT_REPORT.reportID],
+            approve: [APPROVE_REPORT.reportID],
+            pay: [PAY_REPORT.reportID],
+            export: [EXPORT_REPORT.reportID],
+        };
+
+        it('classifies the same way whether or not the reports were classified before', () => {
+            // Given reports in every bucket
+            const params = buildParams();
+
+            // When they are counted, counted again with nothing changed, and counted from a copy that shares no object with them
+            const firstCount = getBucketReportIDs(params);
+            const secondCount = getBucketReportIDs(params);
+            const freshCount = getBucketReportIDs(withFreshObjects(params));
+
+            // Then all three agree, because reusing an earlier classification must never change the answer
+            expect(firstCount).toEqual(ALL_BUCKETS);
+            expect(secondCount).toEqual(ALL_BUCKETS);
+            expect(freshCount).toEqual(ALL_BUCKETS);
+        });
+
+        it.each([
+            {
+                write: 'a report is approved',
+                applyWrite: (params: ReturnType<typeof buildParams>) => ({
+                    ...params,
+                    allReports: {
+                        ...params.allReports,
+                        [`${ONYXKEYS.COLLECTION.REPORT}${APPROVE_REPORT.reportID}`]: {
+                            ...APPROVE_REPORT,
+                            stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+                            statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
+                            total: -100,
+                        },
+                    },
+                }),
+                expected: {...ALL_BUCKETS, approve: [], pay: [APPROVE_REPORT.reportID, PAY_REPORT.reportID]},
+            },
+            {
+                write: "a report's only expense moves to an empty draft",
+                applyWrite: (params: ReturnType<typeof buildParams>) => ({
+                    ...params,
+                    allTransactions: {
+                        ...params.allTransactions,
+                        [`${ONYXKEYS.COLLECTION.TRANSACTION}trans_${APPROVE_REPORT.reportID}`]: createMockTransaction(`trans_${APPROVE_REPORT.reportID}`, EMPTY_DRAFT_REPORT.reportID),
+                    },
+                }),
+                expected: {...ALL_BUCKETS, approve: []},
+            },
+            {
+                write: 'a workspace turns approvals off',
+                applyWrite: (params: ReturnType<typeof buildParams>) => ({
+                    ...params,
+                    allPolicies: {
+                        ...params.allPolicies,
+                        [`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`]: {
+                            ...params.allPolicies[`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`],
+                            approvalMode: CONST.POLICY.APPROVAL_MODE.OPTIONAL,
+                        },
+                    },
+                }),
+                expected: {...ALL_BUCKETS, approve: []},
+            },
+            {
+                write: "an empty draft's chat is archived",
+                applyWrite: (params: ReturnType<typeof buildParams>) => ({
+                    ...params,
+                    allReportNameValuePairs: {[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${EMPTY_DRAFT_REPORT.chatReportID}`]: {private_isArchived: '2024-01-01 00:00:00.000'}},
+                }),
+                expected: {...ALL_BUCKETS, submit: [SUBMIT_REPORT.reportID]},
+            },
+            {
+                write: 'a report is marked as exported',
+                applyWrite: (params: ReturnType<typeof buildParams>) => ({
+                    ...params,
+                    allReportActions: {
+                        [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${EXPORT_REPORT.reportID}`]: {
+                            exported: {
+                                reportActionID: 'exported',
+                                actionName: CONST.REPORT.ACTIONS.TYPE.EXPORTED_TO_INTEGRATION,
+                                created: '2024-01-02 00:00:00.000',
+                                originalMessage: {markedManually: true},
+                            },
+                        },
+                    },
+                }),
+                expected: {...ALL_BUCKETS, export: []},
+            },
+            {
+                write: 'the transactions are not loaded yet',
+                applyWrite: (params: ReturnType<typeof buildParams>) => ({...params, areTransactionsLoaded: false}),
+                expected: {...ALL_BUCKETS, submit: [SUBMIT_REPORT.reportID]},
+            },
+        ])('moves reports between buckets when $write', ({applyWrite, expected}) => {
+            // Given reports that were already counted once, so every one of them has a classification to reuse
+            const params = buildParams();
+            expect(getBucketReportIDs(params)).toEqual(ALL_BUCKETS);
+
+            // When the write lands and the reports are counted again
+            const paramsAfterWrite = applyWrite(params);
+            const recount = getBucketReportIDs(paramsAfterWrite);
+
+            // Then the recount reflects the write
+            expect(recount).toEqual(expected);
+
+            // And it matches a count from a copy that shares no object with the first count, so nothing stale was reused
+            expect(recount).toEqual(getBucketReportIDs(withFreshObjects(paramsAfterWrite)));
+        });
+
+        it('forgets reports that are gone or no longer expense reports, but not on a partial check', () => {
+            // Given reports that were already counted once
+            const params = buildParams();
+            getBucketReportIDs(params);
+            const approveSpy = jest.spyOn(ReportPrimaryActionUtils, 'isApproveAction');
+
+            // When a partial check runs over one report, the reports are counted again unchanged, and the approve report is then counted after it was removed and after it became a chat
+            filterReportIDsNeedingTodoAction(CONST.SEARCH.SEARCH_KEYS.APPROVE, [PAY_REPORT.reportID], {...params, allReports: {}});
+            getBucketReportIDs(params);
+            const callsAfterUnchangedRecount = approveSpy.mock.calls.length;
+            const approveReportKey = `${ONYXKEYS.COLLECTION.REPORT}${APPROVE_REPORT.reportID}`;
+            const {[approveReportKey]: removedReport, ...reportsWithoutApproveReport} = params.allReports;
+            getBucketReportIDs({...params, allReports: reportsWithoutApproveReport});
+            getBucketReportIDs(params);
+            const callsAfterRemoval = approveSpy.mock.calls.length;
+            getBucketReportIDs({...params, allReports: {...params.allReports, [approveReportKey]: {...APPROVE_REPORT, type: CONST.REPORT.TYPE.CHAT}}});
+            getBucketReportIDs(params);
+
+            // Then the unchanged recount reuses everything, even after the partial check, because a check over some reports must not drop the others
+            expect(callsAfterUnchangedRecount).toBe(0);
+
+            // And the approve report is classified again after each change, because its earlier classification was dropped rather than kept forever
+            expect(removedReport).toBe(APPROVE_REPORT);
+            expect(approveSpy.mock.calls.slice(0, callsAfterRemoval).filter(([report]) => report === APPROVE_REPORT)).toHaveLength(1);
+            expect(approveSpy.mock.calls.slice(callsAfterRemoval).filter(([report]) => report === APPROVE_REPORT)).toHaveLength(1);
+            approveSpy.mockRestore();
+        });
+
+        it("does not reuse the previous session's answers after signing out", () => {
+            // Given reports that were counted for one account
+            const params = buildParams();
+            expect(getBucketReportIDs(params)).toEqual(ALL_BUCKETS);
+
+            // When Onyx is cleared on sign-out and the next account loads reports with the same IDs but owned and managed by someone else,
+            // while every other input still compares equal, which is the worst case for reuse
+            const nextSessionParams = {
+                ...params,
+                allReports: Object.fromEntries(
+                    Object.entries(params.allReports).map(([key, report]) => [key, {...report, ownerAccountID: OTHER_USER_ACCOUNT_ID, managerID: OTHER_USER_ACCOUNT_ID}]),
+                ),
+            };
+            const nextSessionCount = getBucketReportIDs(nextSessionParams);
+
+            // Then the next session's counts come from its own reports, matching a count from a copy that shares no object with the first session
+            expect(nextSessionCount).toEqual(getBucketReportIDs(withFreshObjects(nextSessionParams)));
+            expect(nextSessionCount.submit).toEqual([]);
+            expect(nextSessionCount.approve).toEqual([]);
         });
     });
 
