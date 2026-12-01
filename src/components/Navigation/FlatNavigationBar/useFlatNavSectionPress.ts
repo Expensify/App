@@ -1,3 +1,4 @@
+/** Press handler for opening a flat nav section's default item. */
 import useOnyx from '@hooks/useOnyx';
 
 import clearSelectedText from '@libs/clearSelectedText/clearSelectedText';
@@ -17,7 +18,7 @@ type UseFlatNavSectionPressParams = {
     activeItem: ActiveFlatNavItem | undefined;
 };
 
-/** Returns the handler that opens a section's default item, on the query the user last left it with. */
+/** Returns the handler that opens a section's default item on the query the user last left it with. */
 function useFlatNavSectionPress({isSearchSelected, activeItem}: UseFlatNavSectionPressParams) {
     const [session] = useOnyx(ONYXKEYS.SESSION);
     const {navigateToSection, getSectionRoute} = useFlatNavNavigation();

@@ -1,3 +1,4 @@
+/** The searches of one section, listed under its row in the flat navigation bar. */
 import Accordion from '@components/Accordion';
 
 import useAccordionAnimation from '@hooks/useAccordionAnimation';
@@ -38,7 +39,7 @@ type FlatNavSectionSubnavProps = {
     onItemPress: (item: FlatNavItem) => void;
 };
 
-/** The searches of one section, listed under its row in the flat navigation bar. */
+/** Lists a section's visible subnav items and positions the active row marker. */
 function FlatNavSectionSubnav({items, activeItemKey, isVisible, onItemPress}: FlatNavSectionSubnavProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();

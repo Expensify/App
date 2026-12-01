@@ -1,3 +1,4 @@
+/** The sections the Spend row was split into. */
 import useSignedInLinkRoute from '@components/Navigation/NavigationTabBar/useSignedInLinkRoute';
 
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
@@ -41,8 +42,7 @@ const SECTION_SENTRY_LABELS: Record<FlatNavSectionID, SentryLabel> = {
 };
 
 /**
- * The sections the Spend row was split into. Only the active section's subnav computes to-do counts and saved search
- * titles, because both read a lot of Onyx.
+ * Only the active section's subnav computes to-do counts and saved search titles, because both read a lot of Onyx.
  */
 function FlatNavSpendSections({isSearchSelected, isVisuallyCollapsed}: FlatNavSpendSectionsProps) {
     const {translate} = useLocalize();
