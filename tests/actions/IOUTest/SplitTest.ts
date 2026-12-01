@@ -119,6 +119,7 @@ jest.mock('@src/libs/Navigation/Navigation', () => ({
     revealRouteBeforeDismissingModal: jest.fn(),
     navigationRef: {
         getRootState: jest.fn(),
+        getCurrentRoute: jest.fn(),
         isReady: jest.fn(() => true),
     },
 }));
@@ -7903,6 +7904,99 @@ describe('updateSplitTransactions', () => {
             expect(await getOnyxValue(ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS)).toEqual(['carousel-sibling', originalTransactionID]);
         });
     });
+
+    it.each(['linked chat', 'draft chat', 'owner fallback', 'unavailable chat'] as const)(
+        'should keep an employee report out of the admin workspace chat when removing a submitted split with %s',
+        async (chatSource) => {
+            // Given submitted employee splits and a separate workspace chat owned by the admin editing them
+            const {expenseReport, chatReport, originalTransactionID} = await createBaseExpense();
+            if (!originalTransactionID || !expenseReport?.reportID || !chatReport?.reportID) {
+                throw new Error('Missing original transaction data');
+            }
+            const employeeChat: Report = {...chatReport, ownerAccountID: RORY_ACCOUNT_ID};
+            const adminChat: Report = {...chatReport, reportID: rand64(), ownerAccountID: CARLOS_ACCOUNT_ID};
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${employeeChat.reportID}`, employeeChat);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${adminChat.reportID}`, adminChat);
+            const iouAction = getIOUActionForReportID(expenseReport.reportID, originalTransactionID);
+            const {splitTransactionID1} = await splitToTwo(expenseReport, originalTransactionID, iouAction);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`, {
+                stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                nextStep: null,
+            });
+            const {allTransactions, allReports, allReportActions, allReportNameValuePairs, allPolicyTagsList} = await getCollections();
+            const submittedReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`];
+            if (!submittedReport) {
+                throw new Error('Missing submitted report');
+            }
+            expect(submittedReport?.ownerAccountID).toBe(RORY_ACCOUNT_ID);
+            expect(submittedReport?.chatReportID).toBe(employeeChat.reportID);
+            const reportsForUpdate = {...allReports};
+            if (chatSource === 'draft chat' || chatSource === 'unavailable chat') {
+                delete reportsForUpdate[`${ONYXKEYS.COLLECTION.REPORT}${employeeChat.reportID}`];
+            }
+            if (chatSource === 'owner fallback') {
+                reportsForUpdate[`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`] = {...submittedReport, chatReportID: undefined};
+            }
+            const writeSpy = jest.spyOn(APIlib, 'write');
+
+            // When the admin saves one remaining split on a report that can no longer be reverted to an unsubmitted expense
+            updateSplitTransactions({
+                personalDetailsByLogins: mockPersonalDetailsByLogins,
+                isVendorMatchingBetaEnabled: false,
+                shouldFlagNewSplitsForReportTable: true,
+                rules: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                getCurrencySymbol: getCurrencySymbolLocal,
+                allTransactionsList: allTransactions,
+                allReportsList: reportsForUpdate,
+                reportDrafts: chatSource === 'draft chat' ? {[`${ONYXKEYS.COLLECTION.REPORT_DRAFT}${employeeChat.reportID}`]: employeeChat} : {},
+                allReportActionsList: allReportActions,
+                allReportNameValuePairsList: allReportNameValuePairs,
+                transactionData: {
+                    reportID: expenseReport.reportID,
+                    originalTransactionID,
+                    splitExpenses: [{transactionID: splitTransactionID1, reportID: expenseReport.reportID, amount, created: DateUtils.getDBTime()}],
+                    splitExpensesTotal: amount,
+                },
+                searchContext: {currentSearchHash: -2},
+                policyCategories: undefined,
+                policy: undefined,
+                policyRecentlyUsedCategories: [],
+                iouReport: submittedReport,
+                firstIOU: undefined,
+                isASAPSubmitBetaEnabled: false,
+                currentUserPersonalDetails: {...currentUserPersonalDetails, accountID: CARLOS_ACCOUNT_ID, login: CARLOS_EMAIL, email: CARLOS_EMAIL},
+                transactionViolations: {},
+                policyRecentlyUsedCurrencies: [],
+                quickAction: undefined,
+                allPolicyTags: allPolicyTagsList,
+                personalDetails: mockPersonalDetails,
+                transactionReport: submittedReport,
+                expenseReport: submittedReport,
+                isOffline: false,
+                delegateAccountID: undefined,
+                isTrackIntentUser: false,
+                formatPhoneNumber,
+            });
+            const updateCall = writeSpy.mock.calls.find(([command]) => command === WRITE_COMMANDS.UPDATE_SPLIT_TRANSACTION);
+            writeSpy.mockRestore();
+
+            // Then optimistic updates and both server outcomes preserve the employee chat instead of creating an admin preview
+            expect(updateCall).toBeDefined();
+            const [, params, onyxData] = getRequiredWriteCall(updateCall ? [updateCall] : [], 0);
+            expect(params).toHaveProperty(['splits[0][reportID]'], expenseReport.reportID);
+            for (const phase of ['optimisticData', 'successData', 'failureData'] as const) {
+                const updates = getRequiredOnyxUpdates(onyxData, phase);
+                expect(updates.some((update) => isObject(update) && update.key === `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${adminChat.reportID}`)).toBe(false);
+                expect(updates.some((update) => isObject(update) && update.key === `${ONYXKEYS.COLLECTION.REPORT}${adminChat.reportID}`)).toBe(false);
+            }
+            expect(
+                getRequiredOnyxUpdates(onyxData, 'optimisticData').some((update) => isObject(update) && update.key === `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${employeeChat.reportID}`),
+            ).toBe(true);
+            await waitForBatchedUpdates();
+        },
+    );
 
     it('should send reportID and localized failure fallback when updating existing split transactions', async () => {
         const {expenseReport, originalTransactionID} = await createBaseExpense();

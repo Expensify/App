@@ -967,10 +967,13 @@ function updateSplitTransactions({
         // For confirmed workspace transactions, override participant and parentChatReport.
         // When viewing from selfDM context, participants and expenseReport are null/selfDM-based,
         // so we must derive the correct workspace expense chat from the existing transaction data.
+        // The editor may be an admin or delegate, so use the transaction report's chat and owner instead.
         const workspaceChatReport = isConfirmedWorkspaceTransaction
-            ? getPolicyExpenseChat(currentUserPersonalDetails.accountID, existingTransactionReport?.policyID, allReportsList)
+            ? (allReportsList?.[`${ONYXKEYS.COLLECTION.REPORT}${existingTransactionReport?.chatReportID}`] ??
+              reportDrafts?.[`${ONYXKEYS.COLLECTION.REPORT_DRAFT}${existingTransactionReport?.chatReportID}`] ??
+              getPolicyExpenseChat(existingTransactionReport?.ownerAccountID, existingTransactionReport?.policyID, allReportsList))
             : undefined;
-        if (isConfirmedWorkspaceTransaction && workspaceChatReport) {
+        if (workspaceChatReport?.reportID && isPolicyExpenseChatReportUtil(workspaceChatReport)) {
             requestMoneyInformation.participantParams.participant = {
                 accountID: 0,
                 reportID: workspaceChatReport.reportID,
