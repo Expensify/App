@@ -43,7 +43,7 @@ jest.mock('@hooks/useSearchSections', () => ({
     default: () => mockUseSearchSections(),
 }));
 
-jest.mock('@userActions/Search', () => ({search: jest.fn(), isSearchPageInFlight: () => mockIsPageInFlight}));
+jest.mock('@userActions/Search', () => ({search: jest.fn(), getSearchPageRequest: () => undefined, isSearchPageInFlight: () => mockIsPageInFlight}));
 jest.mock('@navigation/Navigation', () => ({setParams: jest.fn()}));
 jest.mock('@react-navigation/native', () => ({
     ...jest.requireActual<Record<string, unknown>>('@react-navigation/native'),
@@ -572,6 +572,46 @@ describe('MoneyRequestReportNavigation', () => {
             setSnapshot({offset: CONST.SEARCH.RESULTS_PAGE_SIZE, hasMoreResults: false}, getReportIDs(CONST.SEARCH.RESULTS_PAGE_SIZE + 1));
 
             // Then the user stays on the report, because the press they made found nothing to open
+            expect(Navigation.setParams).not.toHaveBeenCalled();
+        });
+
+        it('opens the next report once the page it requested lands while a first page refetch is running', () => {
+            // Given the user pressed Next on the last loaded report and page 2 started loading
+            const {setSnapshot} = renderNavigationInReportPage(`${CONST.SEARCH.RESULTS_PAGE_SIZE}`, {offset: 0, hasMoreResults: true});
+            pressNext();
+            setSnapshot({offset: CONST.SEARCH.RESULTS_PAGE_SIZE, hasMoreResults: true, state: CONST.SEARCH.SNAPSHOT_STATE.LOADING});
+
+            // When a first page refetch starts and moves the snapshot's offset to 0, then page 2 lands while the refetch still runs
+            setSnapshot({offset: 0, hasMoreResults: true, state: CONST.SEARCH.SNAPSHOT_STATE.LOADING});
+            expect(Navigation.setParams).not.toHaveBeenCalled();
+            setSnapshot({offset: 0, hasMoreResults: true, state: CONST.SEARCH.SNAPSHOT_STATE.LOADING}, getReportIDs(CONST.SEARCH.RESULTS_PAGE_SIZE * 2));
+
+            // Then report 51 opens without a second press, because the refetch is another request and the page the press asked for still landed
+            expect(Navigation.setParams).toHaveBeenCalledTimes(1);
+            expect(Navigation.setParams).toHaveBeenCalledWith(expect.objectContaining({reportID: `${CONST.SEARCH.RESULTS_PAGE_SIZE + 1}`}));
+        });
+
+        it('does not open the next report later when the page it requested settled empty while a first page refetch was running', async () => {
+            // Given the user pressed Next on the last loaded report, page 2 started loading, and a first page refetch then moved the snapshot's offset to 0
+            let settlePageRequest: (jsonCode: number) => void = () => {};
+            jest.mocked(search).mockReturnValueOnce(
+                new Promise((resolve) => {
+                    settlePageRequest = resolve;
+                }),
+            );
+            const {setSnapshot} = renderNavigationInReportPage(`${CONST.SEARCH.RESULTS_PAGE_SIZE}`, {offset: 0, hasMoreResults: true});
+            pressNext();
+            setSnapshot({offset: CONST.SEARCH.RESULTS_PAGE_SIZE, hasMoreResults: true, state: CONST.SEARCH.SNAPSHOT_STATE.LOADING});
+            setSnapshot({offset: 0, hasMoreResults: true, state: CONST.SEARCH.SNAPSHOT_STATE.LOADING});
+
+            // When page 2 settles without any reports, and the refetch later brings in a report after the open one
+            await act(async () => {
+                settlePageRequest(CONST.JSON_CODE.SUCCESS);
+                await Promise.resolve();
+            });
+            setSnapshot({offset: 0, hasMoreResults: true}, getReportIDs(CONST.SEARCH.RESULTS_PAGE_SIZE + 1));
+
+            // Then the user stays on the report, because the request the press made is over and found nothing to open
             expect(Navigation.setParams).not.toHaveBeenCalled();
         });
 

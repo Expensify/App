@@ -14,7 +14,7 @@ import {startSpan} from '@libs/telemetry/activeSpans';
 
 import Navigation from '@navigation/Navigation';
 
-import {isSearchPageInFlight, search} from '@userActions/Search';
+import {getSearchPageRequest, isSearchPageInFlight, search} from '@userActions/Search';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -48,8 +48,14 @@ type NextPageWait = {
     /** The report the press was made on. Any other report means the user moved on and the wait no longer applies. */
     reportID: string;
 
+    /** The page the press requested. Other searches on the query move the snapshot's `offset`, so only this tells the press's own request apart. */
+    offset: number;
+
     /** Whether the requested page was seen loading, so its end can be told apart from the moment before it started */
     hasRequestStarted: boolean;
+
+    /** Whether the request for the page settled. It still settles when another search, like a first page refetch, took over the snapshot while it ran. */
+    hasRequestSettled: boolean;
 };
 
 type SnapshotGuard = {
@@ -59,8 +65,10 @@ type SnapshotGuard = {
 
 /** Paging state of the search snapshot the navigation pages through */
 type SnapshotPaging = {
+    /** Whether a search that shows a loading state is running. The page request Next sends leaves it unset, so `isPending` is what covers that request. */
     isLoading: boolean;
 
+    /** Whether the server has results past the last loaded page, so Next can request one more page */
     hasMoreResults: boolean;
 
     /** Offset of the last page requested, written when the request goes out rather than when it answers */
@@ -261,9 +269,10 @@ function MoneyRequestReportNavigationContent({reportID, shouldDisplayNarrowVersi
     }
     const isWaitingForNextPage = !!reportID && nextPageWait?.reportID === reportID;
     if (isWaitingForNextPage && isNextPageRequestPending && !nextPageWait.hasRequestStarted) {
-        setNextPageWait({reportID: nextPageWait.reportID, hasRequestStarted: true});
+        setNextPageWait({...nextPageWait, hasRequestStarted: true});
     }
-    if (isWaitingForNextPage && nextPageWait.hasRequestStarted && !isNextPageRequestPending && !nextReportID) {
+    const hasWaitedPageSettled = isWaitingForNextPage && (nextPageWait.hasRequestSettled || (nextPageWait.hasRequestStarted && !paging.isPending && paging.offset === nextPageWait.offset));
+    if (hasWaitedPageSettled && !nextReportID) {
         setNextPageWait(undefined);
     }
     const answeredNextPageWaitRef = useRef<NextPageWait | undefined>(undefined);
@@ -302,22 +311,26 @@ function MoneyRequestReportNavigationContent({reportID, shouldDisplayNarrowVersi
             // Each Next press queues an OpenReport write, so waiting for writes would hold the page back. A refetch for an
             // expense created meanwhile returns early while `isLoading` is set and is never retried, so the request leaves it unset.
             requestAnimationFrame(() => {
-                search({
-                    queryJSON,
-                    offset,
-                    shouldCalculateTotals: false,
-                    searchKey,
-                    isLoading: false,
-                    skipWaitForWrites: true,
-                    shouldShowLoading: false,
-                    shouldReturnTripRooms,
+                const request =
+                    search({
+                        queryJSON,
+                        offset,
+                        shouldCalculateTotals: false,
+                        searchKey,
+                        isLoading: false,
+                        skipWaitForWrites: true,
+                        shouldShowLoading: false,
+                        shouldReturnTripRooms,
+                    }) ?? getSearchPageRequest(queryJSON.hash, offset);
+                request?.then(() => {
+                    setNextPageWait((wait) => (wait && wait.reportID === reportID && wait.offset === offset ? {...wait, hasRequestSettled: true} : wait));
                 });
             });
         }
 
         if (!nextReportID) {
             if (shouldRequestNextPage && reportID) {
-                setNextPageWait({reportID, hasRequestStarted: false});
+                setNextPageWait({reportID, offset: nextPageOffset, hasRequestStarted: false, hasRequestSettled: false});
             }
             return;
         }

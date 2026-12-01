@@ -1398,6 +1398,11 @@ function isSearchPageInFlight(hash: number | undefined, offset: number) {
     return inFlightSearchRequests.has(`${hash}_${offset}`);
 }
 
+/** The running request for this page of the query, so a caller whose own request joined it can still wait for it to settle. */
+function getSearchPageRequest(hash: number, offset: number) {
+    return inFlightSearchRequests.get(`${hash}_${offset}`)?.promise;
+}
+
 // Search mounts only after the page's request has finished, so the map above no longer holds it.
 // One slot, not a set: a new query replaces the old token, so a token left behind by an abandoned query cannot skip a later refresh of it.
 let pageRequestedSearch: {hash: number; shouldCalculateTotals: boolean} | undefined;
@@ -3073,6 +3078,7 @@ export {
     resolveSearchPayPaymentMethod,
     markPageRequestedSearch,
     isFirstPageSearchInFlight,
+    getSearchPageRequest,
     isSearchPageInFlight,
     consumePageRequestedSearch,
     clearPageRequestedSearch,
