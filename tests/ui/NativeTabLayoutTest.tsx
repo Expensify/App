@@ -15,6 +15,9 @@ import React, {useContext, useEffect} from 'react';
 
 import createMock from '../utils/createMock';
 
+// The only Onyx value the layout reads is whether debug mode is on.
+let mockIsDebugModeEnabled = true;
+jest.mock('@hooks/useOnyx', () => () => [mockIsDebugModeEnabled]);
 jest.mock('@hooks/useResponsiveLayout', () => jest.fn(() => ({shouldUseNarrowLayout: true})));
 jest.mock('@hooks/useThemeStyles', () => jest.fn(() => ({flex1: {}, flexRow: {}})));
 jest.mock('@libs/Navigation/AppNavigator/Navigators/TabNavigatorBar', () => jest.fn(() => null));
@@ -58,6 +61,7 @@ function renderTabs(tabWithoutBarItem: NativeTabName, selectedTabIndex: number, 
 describe('NativeTabLayout', () => {
     afterEach(() => {
         jest.mocked(NativeTabBarOverlay).mockReset();
+        mockIsDebugModeEnabled = true;
     });
 
     it('remounts the native tabs when the tab without a bar item changes, and not when a tab is selected', () => {
@@ -129,6 +133,13 @@ describe('NativeTabLayout', () => {
         rerender(renderAtTabRoot('none'));
 
         // Then the screens get no room for a banner that is not there
+        expect(readBannerHeight).toHaveBeenLastCalledWith(0);
+
+        // When the bar shows again, but debug mode was turned off while a screen hid the banner, so it never reported it
+        mockIsDebugModeEnabled = false;
+        rerender(renderAtTabRoot('flex'));
+
+        // Then the screens get no room for the banner either
         expect(readBannerHeight).toHaveBeenLastCalledWith(0);
     });
 });
