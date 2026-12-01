@@ -8254,6 +8254,8 @@ Il piano Control parte da 9 $ al mese per ogni membro attivo.`,
                         return 'Dynamics 365 Business Central';
                     case CONST.POLICY.CONNECTIONS.NAME.ODOO:
                         return 'Odoo';
+                    case CONST.POLICY.CONNECTIONS.NAME.SAGE_ACCOUNTING:
+                        return 'Sage Accounting';
                     default: {
                         return '';
                     }
@@ -8500,6 +8502,12 @@ Il piano Control parte da 9 $ al mese per ogni membro attivo.`,
                             return 'Sincronizzazione fornitori';
                         case 'odooSyncConnection':
                             return 'Inizializzazione della connessione a Odoo';
+                        case 'sageAccountingSyncTitle':
+                            return 'Sincronizzazione dei dati Sage Accounting';
+                        case 'sageAccountingSyncConnection':
+                            return 'Inizializzazione della connessione a Sage Accounting';
+                        case 'sageAccountingSyncImportData':
+                            return 'Caricamento dei dati';
                         case 'campfireSyncImportData':
                             return 'Caricamento dei dati';
                         case 'campfireSyncPayments':
@@ -8574,6 +8582,7 @@ Il piano Control parte da 9 $ al mese per ogni membro attivo.`,
                 '<muted-text-label>La Riconciliazione continua è configurata per ogni flusso di carte. Seleziona un flusso per cambiare quello che stai configurando.</muted-text-label>',
             businessCentral: 'Dynamics 365 Business Central',
             odoo: 'Odoo',
+            sageAccounting: 'Sage Accounting',
             qboConnectionExpiring: ({date}: {date: string}) => `La tua connessione a QuickBooks Online scade il ${date}.`,
             qboConnectionExpired: ({date}: {date: string}) => `La tua connessione a QuickBooks Online è scaduta il ${date}.`,
             netSuiteOAuthMigrationRequired: 'Aggiorna la tua connessione NetSuite a OAuth 2.0 entro febbraio 2027.',
@@ -10240,6 +10249,12 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
             },
             travelBillingPayableAccount: {label: 'Conto passivo per fatturazione di viaggio consolidata'},
             missingSettlementAccount: (accountName: string) => `Le regolazioni non verranno sincronizzate finché non scegli ${accountName}.`,
+        },
+        sageAccounting: {
+            business: 'Azienda Sage Accounting',
+            businessSelectDescription: 'Scegli l’azienda in Sage Accounting da cui desideri importare i dati.',
+            noBusinessesFound: 'Nessuna azienda trovata',
+            noBusinessesFoundDescription: 'Aggiungi un’azienda attiva in Sage Accounting e sincronizza di nuovo la connessione',
         },
         odoo: {
             odooSetup: 'Configurazione Odoo',
