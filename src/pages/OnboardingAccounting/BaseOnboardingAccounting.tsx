@@ -2,6 +2,7 @@ import Button from '@components/Button';
 import ButtonDisabledWhenOffline from '@components/Button/composed/ButtonDisabledWhenOffline';
 import FixedFooter from '@components/FixedFooter';
 import FormHelpMessage from '@components/FormHelpMessage';
+import Icon from '@components/Icon';
 import OnboardingHeader from '@components/OnboardingHeader';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
@@ -11,6 +12,7 @@ import Text from '@components/Text';
 import useCompleteOnboarding from '@hooks/useCompleteOnboarding';
 import useDebouncedAccessibilityAnnouncement from '@hooks/useDebouncedAccessibilityAnnouncement';
 import useLayoutSpacing from '@hooks/useLayoutSpacing';
+import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
@@ -33,6 +35,8 @@ import {isOnboardingAccountingWaitlist} from '@libs/IntegrationWaitlistUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import {isGroupPolicy, isPolicyAdmin} from '@libs/PolicyUtils';
 
+import variables from '@styles/variables';
+
 import type {OnboardingAccounting} from '@src/CONST';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -46,12 +50,12 @@ import type {BaseOnboardingAccountingProps} from './types';
 
 import AccountingOptionRow from './AccountingOptionRow';
 import accountingOptions, {isOnboardingAccountingOption} from './accountingOptions';
-import AccountingSoftwareIcon from './AccountingSoftwareIcon';
 
 function BaseOnboardingAccounting({shouldUseNativeStyles}: BaseOnboardingAccountingProps) {
     const styles = useThemeStyles();
     const {cardPaddingHorizontal} = useLayoutSpacing();
     const {translate} = useLocalize();
+    const illustrations = useMemoizedLazyIllustrations(['Computer']);
     const {onboardingIsMediumOrLargerScreenWidth} = useResponsiveLayout();
     const shouldFooterBeInsideScrollView = useShouldFooterBeInsideList();
     const [onboardingPolicyID] = useOnyx(ONYXKEYS.ONBOARDING_POLICY_ID);
@@ -219,7 +223,11 @@ function BaseOnboardingAccounting({shouldUseNativeStyles}: BaseOnboardingAccount
                     )}
                     {filteredOptions.length === 0 && (
                         <View style={[styles.alignItemsCenter, styles.justifyContentCenter, styles.pv8]}>
-                            <AccountingSoftwareIcon />
+                            <Icon
+                                src={illustrations.Computer}
+                                width={variables.onboardingAccountingIllustrationWidth}
+                                height={variables.onboardingAccountingIllustrationHeight}
+                            />
                             <Text style={[styles.textHeadlineH2, styles.textAlignCenter, styles.mt5]}>{unsupportedTitle}</Text>
                             <Text style={[styles.textSupporting, styles.textAlignCenter, styles.mt2, styles.mb5]}>{unsupportedSubtitle}</Text>
                             <Button

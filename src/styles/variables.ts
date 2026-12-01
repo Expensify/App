@@ -429,6 +429,8 @@ export default {
     workspaceSectionMaxWidth: 680,
     sectionIllustrationHeight: 220,
     onboardingAccountingItemBorderRadius: 12,
+    onboardingAccountingIllustrationWidth: 168,
+    onboardingAccountingIllustrationHeight: 112,
     earlyRenewalOfferHeroWidth: 268,
     earlyRenewalOfferHeroHeight: 194,
     earlyRenewalOfferOptionIllustrationSize: 68,

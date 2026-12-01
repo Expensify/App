@@ -14,6 +14,7 @@ import BaseSearchBar from '@components/SearchBar/BaseSearchBar';
 import CompactSearchBar from '@components/SearchBar/CompactSearchBar';
 
 import {CurrentReportIDContextProvider} from '@hooks/useCurrentReportID';
+import * as useLazyAsset from '@hooks/useLazyAsset';
 import * as useResponsiveLayoutModule from '@hooks/useResponsiveLayout';
 import type ResponsiveLayoutResult from '@hooks/useResponsiveLayout/types';
 import * as useThemeModule from '@hooks/useTheme';
@@ -796,15 +797,26 @@ describe('Onboarding interested features and accounting pages', () => {
         themeSpy.mockRestore();
     });
 
-    it('uses the same neutral plug instead of Computer in the unsupported search state', async () => {
+    it('keeps the Computer illustration for unsupported search and the plug only on the confirmed row', async () => {
         // Given a fresh accounting step
+        const illustrationSpy = jest.spyOn(useLazyAsset, 'useMemoizedLazyIllustrations');
         const result = renderAccountingPage();
         await waitForBatchedUpdatesWithAct();
         // When searching unsupported software
         searchFor('MyCustomSoftware');
-        // Then the empty state uses the shared mock artwork and retains its confirmation action
+        // Then the design's full-size computer remains separate from selected-row artwork
+        expect(result.UNSAFE_queryAllByType(AccountingSoftwareIcon)).toHaveLength(0);
+        expect(illustrationSpy).toHaveBeenCalledWith(['Computer']);
+        const illustration = result.UNSAFE_getAllByType(Icon).find((icon) => icon.props.width === 168 && icon.props.height === 112);
+        expect(illustration).toBeDefined();
+        expect(illustration?.props.src).toBeDefined();
+        const confirmSoftware = screen.getByText(TestHelper.translateLocal('onboarding.accounting.confirmSoftware', 'MyCustomSoftware'));
+        fireEvent.press(confirmSoftware);
+        await waitForBatchedUpdatesWithAct();
+        expect(screen.getByRole(CONST.ROLE.RADIO, {name: 'MyCustomSoftware'})).toBeChecked();
         expect(result.UNSAFE_getAllByType(AccountingSoftwareIcon)).toHaveLength(1);
-        expect(screen.getByText(TestHelper.translateLocal('onboarding.accounting.confirmSoftware', 'MyCustomSoftware'))).toBeOnTheScreen();
+        result.unmount();
+        illustrationSpy.mockRestore();
     });
 
     it('preserves mobile Safari viewport handling', async () => {
