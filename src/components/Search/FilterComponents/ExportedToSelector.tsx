@@ -76,7 +76,7 @@ function ExportedToSelector({value = [], policyID, selectionListTextInputStyle, 
     const policiesToLoadTemplatesFrom = getAllPolicyValues(policyID, ONYXKEYS.COLLECTION.POLICY, policies);
     const exportTemplates = useCombinedExportTemplates(policiesToLoadTemplatesFrom);
 
-    const smallIconForExportOption = (icon: IconAsset) => (
+    const getSmallIconForExportOption = (icon: IconAsset) => (
         <View style={[styles.mr3, styles.alignItemsCenter, styles.justifyContentCenter, StyleUtils.getWidthAndHeightStyle(variables.w28, variables.h28)]}>
             <Icon
                 src={icon}
@@ -86,7 +86,7 @@ function ExportedToSelector({value = [], policyID, selectionListTextInputStyle, 
             />
         </View>
     );
-    const integrationIconForExportOption = (label: string, connectionName?: ConnectionName) => {
+    const getIntegrationIconForExportOption = (label: string, connectionName?: ConnectionName) => {
         const normalizedLabel = label.toLowerCase();
         const isIntuitEnterpriseSuite = normalizedLabel === CONST.EXPORT_LABELS.INTUIT_ENTERPRISE_SUITE.toLowerCase();
         const icon = isIntuitEnterpriseSuite ? expensifyIcons.IntuitSquare : getIntegrationIcon(connectionName ?? connectionByExportLabel.get(normalizedLabel), expensifyIcons);
@@ -100,7 +100,7 @@ function ExportedToSelector({value = [], policyID, selectionListTextInputStyle, 
                 />
             </View>
         ) : (
-            smallIconForExportOption(expensifyIcons.Export)
+            getSmallIconForExportOption(expensifyIcons.Export)
         );
     };
 
@@ -115,7 +115,7 @@ function ExportedToSelector({value = [], policyID, selectionListTextInputStyle, 
                     text: searchValue,
                     accessibilityLabel: translate('search.exportIntegrationAccessibilityLabel', searchValue),
                     value: searchValue,
-                    leftElement: integrationIconForExportOption(searchValue, connectionName),
+                    leftElement: getIntegrationIconForExportOption(searchValue, connectionName),
                 }));
             });
 
@@ -143,7 +143,7 @@ function ExportedToSelector({value = [], policyID, selectionListTextInputStyle, 
                 text: displayName,
                 accessibilityLabel: translate('search.exportTemplateAccessibilityLabel', displayName),
                 value: filterValue,
-                leftElement: smallIconForExportOption(isStandardTemplate ? expensifyIcons.Table : expensifyIcons.TablePencil),
+                leftElement: getSmallIconForExportOption(isStandardTemplate ? expensifyIcons.Table : expensifyIcons.TablePencil),
             });
         }
 
@@ -158,7 +158,7 @@ function ExportedToSelector({value = [], policyID, selectionListTextInputStyle, 
                 text: displayName,
                 accessibilityLabel: translate(isTemplate ? 'search.exportTemplateAccessibilityLabel' : 'search.exportIntegrationAccessibilityLabel', displayName),
                 value: selectedValue,
-                leftElement: isTemplate ? smallIconForExportOption(expensifyIcons.TablePencil) : integrationIconForExportOption(displayName),
+                leftElement: isTemplate ? getSmallIconForExportOption(expensifyIcons.TablePencil) : getIntegrationIconForExportOption(displayName),
             });
         }
 
