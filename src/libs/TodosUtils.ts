@@ -341,5 +341,12 @@ function sortTodoReportsBySearchOrder(reports: Report[]): Report[] {
 }
 
 export default createTodosReportsAndTransactions;
-export {buildTransactionsByReportID, filterReportIDsNeedingTodoAction, getTodoReportsForSearchKey, getTodosReportsAndTransactions, peekTodosReportsAndTransactions, sortTodoReportsBySearchOrder};
+export {
+    buildTransactionsByReportID,
+    filterReportIDsNeedingTodoAction,
+    getTodoReportsForSearchKey,
+    getTodosReportsAndTransactions,
+    peekTodosReportsAndTransactions,
+    sortTodoReportsBySearchOrder,
+};
 export type {CreateTodosReportsAndTransactionsParams};
