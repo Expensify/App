@@ -101,8 +101,6 @@ function SavedSearchListBody({savedSearchTitles}: SavedSearchListBodyProps) {
     const {copiedID, handleShare} = useShareSavedSearch();
 
     const openSavedSearch = async (key: string, item: SaveSearchItem) => {
-        // A one-shot read, because the query this search was last left with is only needed once the row is pressed.
-        // Subscribing to it would add a render each time a search saves its last-used query.
         const searchFilters = await Onyx.get(ONYXKEYS.SEARCH_FILTERS);
         const savedSearchKey = savedSearchIDToSearchKey(key);
         const itemQuery = normalizeDatePresetsInQuery(getValidLastQuery(getLastSearchQuery(searchFilters, savedSearchKey), item.query));
@@ -168,10 +166,6 @@ function SavedSearchListBody({savedSearchTitles}: SavedSearchListBodyProps) {
     );
 }
 
-/**
- * Reads the wide slice of Onyx that resolving a title needs (reports, policies, cards, personal details...).
- * Kept apart from the list body so those writes rerender only this component, and the body only when a title actually changes.
- */
 function SavedSearchListWithResolvedTitles() {
     const [savedSearches] = useOnyx(ONYXKEYS.SAVED_SEARCHES);
     const savedSearchTitles = useResolvedSavedSearchTitles(savedSearches);
@@ -180,8 +174,6 @@ function SavedSearchListWithResolvedTitles() {
 }
 
 function SavedSearchList() {
-    // A saved search named after its raw query gets a title resolved from reports, policies, cards and similar data.
-    // When every saved search has a custom name, none of that data is subscribed to.
     const [hasUnnamedSavedSearch = false] = useOnyx(ONYXKEYS.SAVED_SEARCHES, {selector: hasUnnamedSavedSearchSelector});
 
     if (hasUnnamedSavedSearch) {

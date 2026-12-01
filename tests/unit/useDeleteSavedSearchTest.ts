@@ -138,4 +138,24 @@ describe('useDeleteSavedSearch', () => {
         // Then the hook is left alone, because it only reads that query when a deletion is confirmed
         expect(renders).toBe(rendersBeforeWrite);
     });
+
+    it('uses the last Expenses query written after the hook mounted', async () => {
+        // Given the hook is mounted and a first deletion of the open saved search lands on the existing last-used query
+        mockOpenSearch(OPEN_SAVED_SEARCH_ID);
+        const {result} = renderHook(() => useDeleteSavedSearch());
+        result.current.showDeleteModal(OPEN_SAVED_SEARCH_ID);
+        await waitForBatchedUpdatesWithAct();
+        expect(Navigation.navigate).toHaveBeenLastCalledWith(ROUTES.SEARCH_ROOT.getRoute({query: LAST_EXPENSES_QUERY, searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES}));
+
+        // When a newer Expenses query is written after mounting, and another open saved search is deleted
+        const newerQuery = 'type:expense merchant:Starbucks status:approved';
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.SEARCH_FILTERS, {[CONST.SEARCH.SEARCH_KEYS.EXPENSES]: {query: newerQuery, timestamp: '2026-01-02 00:00:00'}});
+        });
+        result.current.showDeleteModal(OPEN_SAVED_SEARCH_ID);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the newer query is used, because it is read when the deletion is confirmed
+        expect(Navigation.navigate).toHaveBeenLastCalledWith(ROUTES.SEARCH_ROOT.getRoute({query: newerQuery, searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES}));
+    });
 });

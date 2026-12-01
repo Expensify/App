@@ -19,7 +19,6 @@ const savedSearchesPresenceSelector = (savedSearches: OnyxEntry<SaveSearch>): Sa
     };
 };
 
-/** Whether a saved search is named after its raw query, which is when its title is resolved from Onyx data instead of read from its name */
 function isUnnamedSavedSearch(savedSearch: SaveSearchItem): boolean {
     return savedSearch.name === savedSearch.query;
 }

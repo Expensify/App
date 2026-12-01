@@ -18,11 +18,7 @@ import {accountIDSelector} from '@selectors/Session';
 
 import useSavedSearchTitles from './useSavedSearchTitles';
 
-/**
- * Resolves readable titles for the saved searches that have no custom name, which needs a wide slice of Onyx
- * (reports, policies, cards, personal details...). Call it only where a title is shown, because every one of those
- * subscriptions rerenders the caller on writes that rarely change a title. `enabled` skips the resolving, as in useSavedSearchTitles.
- */
+/** Resolves readable titles for saved searches with no custom name. Call it only where titles are shown, because it subscribes to wide Onyx data. */
 function useResolvedSavedSearchTitles(savedSearches: OnyxEntry<SaveSearch>, enabled = true): Map<string, string> {
     const {translate, formatPhoneNumber} = useLocalize();
 

@@ -36,8 +36,6 @@ export default function useDeleteSavedSearch() {
             deleteSavedSearch(savedSearchID);
 
             if (savedSearchID === searchKeyToSavedSearchID(currentSearchKey)) {
-                // A one-shot read, because the last Expenses query is only needed here and subscribing to it would rerender every consumer
-                // each time it changes.
                 const lastExpensesSearchQuery = lastExpensesSearchQuerySelector(await Onyx.get(ONYXKEYS.SEARCH_FILTERS));
                 const query = lastExpensesSearchQuery ?? buildCannedSearchQuery();
                 Navigation.navigate(ROUTES.SEARCH_ROOT.getRoute({query, searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES}));

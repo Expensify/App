@@ -24,15 +24,16 @@ import Onyx from 'react-native-onyx';
 import waitForBatchedUpdatesWithAct from '../../utils/waitForBatchedUpdatesWithAct';
 
 const mockMenuItemListRender = jest.fn();
+const mockRenderedTitles: Array<Array<string | undefined>> = [];
 let mockIsVisuallyCollapsed = false;
 
-// The body of the list renders its rows through MenuItemList, so counting its renders counts how often the body rebuilds the rows.
 jest.mock('@components/MenuItemList', () => {
     const {Text} = jest.requireActual<{Text: React.ComponentType<{children?: React.ReactNode; onPress?: () => void}>}>('react-native');
     return {
         __esModule: true,
         default: ({menuItems}: {menuItems: Array<{key?: string; title?: string; onPress?: () => void}>}) => {
             mockMenuItemListRender();
+            mockRenderedTitles.push(menuItems.map((item) => item.title));
             return (
                 <>
                     {menuItems.map((item) => (
@@ -49,7 +50,6 @@ jest.mock('@components/MenuItemList', () => {
     };
 });
 
-// Wraps the real hook, so titles still resolve while calls to it can be counted.
 jest.mock('@pages/Search/hooks/useResolvedSavedSearchTitles', () => {
     const actual = jest.requireActual<{default: typeof useResolvedSavedSearchTitles}>('@pages/Search/hooks/useResolvedSavedSearchTitles');
     return {
@@ -132,6 +132,7 @@ describe('SavedSearchList', () => {
 
     afterEach(async () => {
         mockIsVisuallyCollapsed = false;
+        mockRenderedTitles.length = 0;
         await act(async () => {
             await Onyx.clear();
         });
@@ -180,7 +181,6 @@ describe('SavedSearchList', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Then the title data was read again, but the rows were not rebuilt because the resolver hands the body the same titles map
-        // (React Compiler keeps the body element unchanged while that map is the same reference)
         expect(useResolvedSavedSearchTitles).toHaveBeenCalled();
         expect(mockMenuItemListRender.mock.calls.length).toBe(rowRendersBeforeWrite);
     });
@@ -235,9 +235,10 @@ describe('SavedSearchList', () => {
         });
         await waitForBatchedUpdatesWithAct();
 
-        // Then its title is resolved instead of showing the raw query
+        // Then its title is resolved instead of showing the raw query, and the raw query was not shown on any render in between
         expect(screen.queryByText(STARBUCKS_QUERY)).toBeNull();
         expect(screen.getByText(/Starbucks/)).toBeTruthy();
+        expect(mockRenderedTitles.flat()).not.toContain(STARBUCKS_QUERY);
     });
 
     it('opens a saved search with the query it was last left with', async () => {
@@ -289,5 +290,29 @@ describe('SavedSearchList', () => {
 
         // Then navigation uses the last query, the same as from the expanded list
         expect(navigateToSearch).toHaveBeenCalledWith({query: lastQuery, name: 'Coffee runs', searchKey: savedSearchIDToSearchKey('coffee')});
+    });
+
+    it('opens a saved search with the query written after the list mounted', async () => {
+        // Given the list is mounted and a saved search was last used with one query
+        const firstQuery = 'type:expense merchant:Starbucks status:all';
+        const secondQuery = 'type:expense merchant:Starbucks status:approved';
+        const savedSearchKey = savedSearchIDToSearchKey('coffee');
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.SEARCH_FILTERS, {[savedSearchKey]: {query: firstQuery, timestamp: '2026-01-01 00:00:00'}});
+        });
+        await renderSavedSearchList({coffee: {name: 'Coffee runs', query: STARBUCKS_QUERY}});
+        fireEvent.press(screen.getByText('Coffee runs'));
+        await waitForBatchedUpdatesWithAct();
+        expect(navigateToSearch).toHaveBeenLastCalledWith({query: firstQuery, name: 'Coffee runs', searchKey: savedSearchKey});
+
+        // When another query is written for it after mounting, and the row is pressed again
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.SEARCH_FILTERS, {[savedSearchKey]: {query: secondQuery, timestamp: '2026-01-02 00:00:00'}});
+        });
+        fireEvent.press(screen.getByText('Coffee runs'));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the newer query is used, not the one that was there when the list mounted
+        expect(navigateToSearch).toHaveBeenLastCalledWith({query: secondQuery, name: 'Coffee runs', searchKey: savedSearchKey});
     });
 });
