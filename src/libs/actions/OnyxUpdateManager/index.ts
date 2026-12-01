@@ -182,20 +182,26 @@ function replayDeferredUpdatesAfterFlush(updates: ReturnType<typeof getDeferredO
     const accountID = getCurrentAccountID();
     getCurrentFlushPromise()
         .catch(() => {})
-        .then(() => {
-            // Signed out or switched accounts in the meantime, so the held updates belong to the previous session. The
-            // watermark can't tell: the flush advances it back from the queued catch-up even after a sign-out.
-            if (getCurrentAccountID() !== accountID) {
-                return;
-            }
-            const isCycleRunning = !!getMissingOnyxUpdatesQueryPromise();
-            enqueueDeferredOnyxUpdates(updates, {shouldPauseSequentialQueue: !isCycleRunning});
-            if (isCycleRunning) {
-                return;
-            }
-            setMissingOnyxUpdatesQueryPromise(validateAndApplyDeferredUpdates());
-            getMissingOnyxUpdatesQueryPromise()?.finally(finalizeUpdatesAndResumeQueue);
-        });
+        .then(() => replayDeferredUpdatesWhenIdle(updates, accountID));
+}
+
+function replayDeferredUpdatesWhenIdle(updates: ReturnType<typeof getDeferredOnyxUpdates>, accountID: number | undefined) {
+    // Signed out or switched accounts in the meantime, so the held updates belong to the previous session. The
+    // watermark can't tell: the flush advances it back from the queued catch-up even after a sign-out.
+    if (getCurrentAccountID() !== accountID) {
+        return;
+    }
+
+    // A running cycle has already picked the updates it applies and clears the rest when it finishes, so wait it out.
+    const runningCycle = getMissingOnyxUpdatesQueryPromise();
+    if (runningCycle) {
+        runningCycle.catch(() => {}).then(() => replayDeferredUpdatesWhenIdle(updates, accountID));
+        return;
+    }
+
+    enqueueDeferredOnyxUpdates(updates);
+    setMissingOnyxUpdatesQueryPromise(validateAndApplyDeferredUpdates());
+    getMissingOnyxUpdatesQueryPromise()?.finally(finalizeUpdatesAndResumeQueue);
 }
 
 // This function will reset the query variables, unpause the SequentialQueue and log an info to the user.

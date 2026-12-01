@@ -657,6 +657,48 @@ describe('OnyxUpdateManager', () => {
         expect(lastUpdateIDAppliedToClient).toBe(4);
     });
 
+    it('should apply every held batch when two catch-ups queue behind the same staged WRITE flush', async () => {
+        // Given a WRITE staged for the deferred flush
+        await ActualOnyxUpdates.apply({
+            type: CONST.ONYX_UPDATE_TYPES.HTTPS,
+            previousUpdateID: 1,
+            lastUpdateID: 2,
+            request: {command: 'AddComment', data: {apiRequestType: CONST.API_REQUEST_TYPE.WRITE}},
+            response: {jsonCode: 200, onyxData: [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.NVP_PRIORITY_MODE, value: CONST.PRIORITY_MODE.GSD}]},
+        });
+        await waitForBatchedUpdates();
+
+        // When two gap fetches each get a catch-up queued behind it before the flush, holding back update4 and then update6
+        const mockQueuedCatchUp = (previousUpdateID: number, lastUpdateID: number) => {
+            const catchUpResponse = {jsonCode: 200, previousUpdateID, lastUpdateID, onyxData: []};
+            App.getMissingOnyxUpdates.mockImplementationOnce(async () => {
+                await ActualOnyxUpdates.apply({
+                    type: CONST.ONYX_UPDATE_TYPES.HTTPS,
+                    previousUpdateID,
+                    lastUpdateID,
+                    request: {command: 'GetMissingOnyxMessages', data: {updateIDFrom: previousUpdateID, updateIDTo: lastUpdateID}},
+                    response: catchUpResponse,
+                });
+                return catchUpResponse;
+            });
+        };
+        mockQueuedCatchUp(2, 3);
+        OnyxUpdateManager.handleMissingOnyxUpdates(update4);
+        await OnyxUpdateManager.queryPromise;
+        mockQueuedCatchUp(3, 5);
+        OnyxUpdateManager.handleMissingOnyxUpdates(update6);
+        await OnyxUpdateManager.queryPromise;
+        expect(ApplyUpdates.applyUpdates).not.toHaveBeenCalled();
+
+        // When the staged updates flush and both held batches replay
+        await flushQueue();
+        await waitForBatchedUpdates();
+
+        // Then the second batch waits for the first batch's cycle instead of joining it and being cleared when it finishes
+        expect(ApplyUpdates.applyUpdates).toHaveBeenCalledWith({[update6.lastUpdateID]: update6});
+        expect(lastUpdateIDAppliedToClient).toBe(6);
+    });
+
     it('should drop the held deferred updates when the user signs out before the queued catch-up flushes', async () => {
         // Given a signed-in user with a WRITE staged for the deferred flush
         await Onyx.set(ONYXKEYS.SESSION, {accountID: 1});
