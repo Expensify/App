@@ -6,6 +6,7 @@ import {getCurrentRequest, registerPauseWatchdogEscalation, unpause as unpauseSe
 import {finalReconnectAppAfterActivatingReliableUpdates, getMissingOnyxUpdates, reconnectApp, reconnectAppWithSideEffects} from '@userActions/App';
 import {getEffectiveLastUpdateID, getPersistedLastUpdateID} from '@userActions/OnyxUpdates';
 import {getOngoingRequest} from '@userActions/PersistedRequests';
+import {getCurrentFlushPromise} from '@userActions/QueuedOnyxUpdates';
 import {isReconnectFamilyRequest, reconnectCoverageFrom} from '@userActions/RequestConflictUtils';
 import updateSessionAuthTokens from '@userActions/Session/updateSessionAuthTokens';
 
@@ -23,6 +24,7 @@ import {
     clear as clearDeferredOnyxUpdates,
     enqueue as enqueueDeferredOnyxUpdates,
     getMissingOnyxUpdatesQueryPromise,
+    getUpdates as getDeferredOnyxUpdates,
     isEmpty as isEmptyDeferredOnyxUpdates,
     setMissingOnyxUpdatesQueryPromise,
 } from './utils/DeferredOnyxUpdates';
@@ -85,12 +87,6 @@ function escalateIfFetchStalled(response: Awaited<ReturnType<typeof getMissingOn
         return false;
     }
 
-    // A catch-up queued behind staged WRITE updates only persists once they flush, but it is already counted as pending.
-    const responseLastUpdateID = Number(response.lastUpdateID ?? CONST.DEFAULT_NUMBER_ID);
-    if (responseLastUpdateID > lastUpdateIDFromClient && getEffectiveLastUpdateID() >= responseLastUpdateID) {
-        return false;
-    }
-
     stalledFetch = {clientUpdateID: lastUpdateIDFromClient, time: Date.now()};
     Log.alert('[OnyxUpdateManager] GetMissingOnyxMessages did not advance the client, escalating to an incremental ReconnectApp', {
         lastUpdateIDFromClient,
@@ -99,6 +95,16 @@ function escalateIfFetchStalled(response: Awaited<ReturnType<typeof getMissingOn
     });
     reconnectApp(lastUpdateIDFromClient);
     return true;
+}
+
+// A catch-up queued behind staged WRITE updates lands only when the SequentialQueue flushes, which waits for this
+// manager to finish. It made progress, but deferred updates applied now would land before it and get rewound by it.
+function isFetchQueuedBehindStagedWrites(response: Awaited<ReturnType<typeof getMissingOnyxUpdates>>, lastUpdateIDFromClient: number): boolean {
+    if (!response || response.jsonCode !== 200 || getPersistedLastUpdateID() > lastUpdateIDFromClient) {
+        return false;
+    }
+    const responseLastUpdateID = Number(response.lastUpdateID ?? CONST.DEFAULT_NUMBER_ID);
+    return responseLastUpdateID > lastUpdateIDFromClient && getEffectiveLastUpdateID() >= responseLastUpdateID;
 }
 
 // A fetch from this client state recently stalled and escalated to a ReconnectApp. Give that reconnect
@@ -151,15 +157,43 @@ registerPauseWatchdogEscalation(() => {
 // Fetches the missing updates and afterwards validates and applies the deferred updates, which recurses
 // while the deferred updates still have gaps. When the fetch settles without progress, escalateIfFetchStalled
 // takes over and the deferred updates are skipped: they sit behind the unclosed gap and could never apply.
+// A catch-up queued behind staged WRITE updates holds them back without escalating, until it flushes.
 function fetchMissingUpdates(lastUpdateIDFromClient: number, updateIDTo: number | string | undefined, clientLastUpdateID?: number) {
     setMissingOnyxUpdatesQueryPromise(
         getMissingOnyxUpdates(lastUpdateIDFromClient, updateIDTo).then((response) => {
+            if (isFetchQueuedBehindStagedWrites(response, lastUpdateIDFromClient)) {
+                Log.info('[OnyxUpdateManager] GetMissingOnyxMessages response is queued behind staged WRITE updates, holding back deferred updates until it flushes', false, {
+                    lastUpdateIDFromClient,
+                    responseLastUpdateID: response?.lastUpdateID,
+                });
+                replayDeferredUpdatesAfterFlush(getDeferredOnyxUpdates());
+                return;
+            }
             if (escalateIfFetchStalled(response, lastUpdateIDFromClient)) {
                 return;
             }
             return validateAndApplyDeferredUpdates(clientLastUpdateID);
         }),
     );
+}
+
+// The flush only runs once this manager finishes and unpauses the SequentialQueue, so this must not be awaited.
+function replayDeferredUpdatesAfterFlush(updates: ReturnType<typeof getDeferredOnyxUpdates>) {
+    getCurrentFlushPromise()
+        .catch(() => {})
+        .then(() => {
+            // Signed out in the meantime, so the held updates belong to the previous session.
+            if (!getPersistedLastUpdateID()) {
+                return;
+            }
+            const isCycleRunning = !!getMissingOnyxUpdatesQueryPromise();
+            enqueueDeferredOnyxUpdates(updates, {shouldPauseSequentialQueue: !isCycleRunning});
+            if (isCycleRunning) {
+                return;
+            }
+            setMissingOnyxUpdatesQueryPromise(validateAndApplyDeferredUpdates());
+            getMissingOnyxUpdatesQueryPromise()?.finally(finalizeUpdatesAndResumeQueue);
+        });
 }
 
 // This function will reset the query variables, unpause the SequentialQueue and log an info to the user.

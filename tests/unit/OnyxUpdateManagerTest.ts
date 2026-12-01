@@ -613,7 +613,7 @@ describe('OnyxUpdateManager', () => {
         await waitForBatchedUpdates();
     });
 
-    it('should not escalate when the catch-up response is queued behind staged WRITE updates', async () => {
+    it('should not escalate, and should apply deferred updates after the flush, when the catch-up response is queued behind staged WRITE updates', async () => {
         // Given a WRITE staged for the deferred flush, so the persisted watermark (1) lags the pending marker (2)
         await ActualOnyxUpdates.apply({
             type: CONST.ONYX_UPDATE_TYPES.HTTPS,
@@ -640,12 +640,21 @@ describe('OnyxUpdateManager', () => {
         const alertSpy = jest.spyOn(Log, 'alert');
         OnyxUpdateManager.handleMissingOnyxUpdates(update4);
         await OnyxUpdateManager.queryPromise;
-        await flushQueue();
-        await waitForBatchedUpdates();
 
         // Then the queued catch-up counts as progress: no stall alert and no needless ReconnectApp
         expect(alertSpy).not.toHaveBeenCalledWith(expect.stringContaining('GetMissingOnyxMessages did not advance the client'), expect.anything());
         expect(App.reconnectApp).not.toHaveBeenCalled();
+
+        // Then the deferred update4 waits: applied now, it would land before the queued catch-up and be rewound by it
+        expect(ApplyUpdates.applyUpdates).not.toHaveBeenCalled();
+
+        // When the staged updates flush
+        await flushQueue();
+        await waitForBatchedUpdates();
+
+        // Then update4 is applied after the catch-up instead of being dropped
+        expect(ApplyUpdates.applyUpdates).toHaveBeenCalledWith({[update4.lastUpdateID]: update4});
+        expect(lastUpdateIDAppliedToClient).toBe(4);
     });
 
     it('should not escalate when the client advances through another path while the fetch is in flight', async () => {
