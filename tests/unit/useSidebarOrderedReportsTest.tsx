@@ -1073,6 +1073,34 @@ describe('useSidebarOrderedReports', () => {
         );
     });
 
+    it('should not recheck the expense reports of a workspace chat when the chat changes', async () => {
+        // Given a displayed workspace chat and two expense reports in it
+        const displayedReports = createMockReports({
+            report3: {chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT},
+            report4: {type: CONST.REPORT.TYPE.EXPENSE, parentReportID: '3', chatReportID: '3'},
+            report5: {type: CONST.REPORT.TYPE.EXPENSE, parentReportID: '3', chatReportID: '3'},
+        });
+        mockSidebarUtils.getReportsToDisplayInLHN.mockReturnValue(displayedReports);
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}3`, displayedReports['3']);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}4`, displayedReports['4']);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}5`, displayedReports['5']);
+        });
+        renderHook(() => useSidebarOrderedReports(), {wrapper: TestWrapper});
+        await waitForBatchedUpdatesWithAct();
+        mockSidebarUtils.updateReportsToDisplayInLHN.mockClear();
+
+        // When a new message arrives in the workspace chat
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}3`, {lastMessageText: 'new message', lastVisibleActionCreated: '2024-01-02 10:00:00'});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then only the chat is rechecked, because a chat can have thousands of expense reports and its messages don't change how they show
+        expect(mockSidebarUtils.updateReportsToDisplayInLHN).toHaveBeenCalledTimes(1);
+        expect(mockSidebarUtils.updateReportsToDisplayInLHN).toHaveBeenCalledWith(expect.objectContaining({updatedReportsKeys: [`${ONYXKEYS.COLLECTION.REPORT}3`]}));
+    });
+
     it('should recheck every report when the session changes', async () => {
         // Given one displayed report and one that is not displayed
         const displayedReports = createMockReports({report5: {}});
