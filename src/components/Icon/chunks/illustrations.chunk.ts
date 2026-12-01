@@ -85,6 +85,7 @@ import MushroomTopHat from '@assets/images/product-illustrations/mushroom-top-ha
 import NotebookGremlin from '@assets/images/product-illustrations/notebook-gremlin.svg';
 import PaymentHands from '@assets/images/product-illustrations/payment-hands.svg';
 import PlanetWithMobileApp from '@assets/images/product-illustrations/planet-with-mobile-app.svg';
+import ReceiptInLasso from '@assets/images/product-illustrations/receipt-in-lasso.svg';
 import ReceiptWranglerSpaceCowgirl from '@assets/images/product-illustrations/receipt-wrangler-space-cowgirl.svg';
 import ReceiptsStackedOnPin from '@assets/images/product-illustrations/receipts-stacked-on-pin.svg';
 import RocketBlue from '@assets/images/product-illustrations/rocket--blue.svg';
@@ -322,6 +323,7 @@ const Illustrations = {
     NotebookGremlin,
     PaymentHands,
     PlanetWithMobileApp,
+    ReceiptInLasso,
     ReceiptWranglerSpaceCowgirl,
     ReceiptsStackedOnPin,
     RocketBlue,
