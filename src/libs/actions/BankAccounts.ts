@@ -653,11 +653,6 @@ function clearLinkPlaidBankAccountErrors(bankAccountID: number) {
     });
 }
 
-/**
- * Adds a bank account via Plaid
- *
- * TODO: offline pattern for this command will have to be added later once the pattern B design doc is complete
- */
 function addPersonalBankAccount(
     account: Partial<PlaidBankAccount & PersonalBankAccountForm>,
     personalPolicyID: string | undefined,
@@ -1442,7 +1437,8 @@ function getWiseBankAccountFields(country: string, currency?: string, inputs?: R
                 onyxMethod: Onyx.METHOD.MERGE,
                 key: ONYXKEYS.RAM_ONLY_WISE_BANK_ACCOUNT_FIELDS,
                 value: {
-                    errors: getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage'),
+                    // The form shows a Try again link next to this error, and the country list a Confirm button, so the message does not ask to try later
+                    errors: getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessageWithoutRetry'),
                 },
             },
         ],

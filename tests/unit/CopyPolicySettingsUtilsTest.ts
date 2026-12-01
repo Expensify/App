@@ -58,6 +58,53 @@ describe('CopyPolicySettingsUtils', () => {
             expect(getConnectionCompanyID(policy, CONST.POLICY.CONNECTIONS.NAME.NETSUITE)).toBe('NS-ACME');
         });
 
+        it('returns the database URL and company for Odoo, so the same company ID in another database counts as a different company', () => {
+            // Given two workspaces connected to company 1, each in its own Odoo database
+            const acmePolicy = makePolicyWithConnection(CONST.POLICY.CONNECTIONS.NAME.ODOO, {config: {url: 'https://acme.odoo.com', subsidiaryID: '1'}});
+            const globexPolicy = makePolicyWithConnection(CONST.POLICY.CONNECTIONS.NAME.ODOO, {config: {url: 'https://globex.odoo.com', subsidiaryID: '1'}});
+
+            // When the company IDs are read for the copy and bulk export checks
+            const acmeCompanyID = getConnectionCompanyID(acmePolicy, CONST.POLICY.CONNECTIONS.NAME.ODOO);
+            const globexCompanyID = getConnectionCompanyID(globexPolicy, CONST.POLICY.CONNECTIONS.NAME.ODOO);
+
+            // Then each one includes its database, because Odoo company IDs repeat across databases
+            expect(acmeCompanyID).toBe('https://acme.odoo.com:1');
+            expect(globexCompanyID).not.toBe(acmeCompanyID);
+        });
+
+        it('returns the database URL for Odoo before a company is selected', () => {
+            // Given an Odoo connection whose company hasn't been selected yet
+            const policy = makePolicyWithConnection(CONST.POLICY.CONNECTIONS.NAME.ODOO, {config: {url: 'https://acme.odoo.com'}});
+
+            // When the company ID is read for the copy check
+            const companyID = getConnectionCompanyID(policy, CONST.POLICY.CONNECTIONS.NAME.ODOO);
+
+            // Then the database still identifies it, so Copy workspace settings doesn't treat the connected workspace as unconnected
+            expect(companyID).toBe('https://acme.odoo.com');
+        });
+
+        it('returns undefined for QuickBooks Online when realmId is an empty string', () => {
+            // Given a QBO connection left with an empty realmId, which a failed entity switch writes when no entity was selected before
+            const policy = makePolicyWithConnection(CONST.POLICY.CONNECTIONS.NAME.QBO, {config: {realmId: ''}});
+
+            // When the company ID is read for the copy and bulk export checks
+            const companyID = getConnectionCompanyID(policy, CONST.POLICY.CONNECTIONS.NAME.QBO);
+
+            // Then it matches a missing company ID, so the bulk export does not count the two as different companies
+            expect(companyID).toBeUndefined();
+        });
+
+        it('returns undefined for NetSuite when accountID is an empty string', () => {
+            // Given a NetSuite connection with an empty accountID
+            const policy = makePolicyWithConnection(CONST.POLICY.CONNECTIONS.NAME.NETSUITE, {accountID: ''});
+
+            // When the company ID is read for the copy and bulk export checks
+            const companyID = getConnectionCompanyID(policy, CONST.POLICY.CONNECTIONS.NAME.NETSUITE);
+
+            // Then it is treated as no company, the same way the credentials-based integrations treat an empty companyID
+            expect(companyID).toBeUndefined();
+        });
+
         it('returns credentials.companyID for Sage Intacct', () => {
             const policy = makePolicyWithConnection(CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT, {config: {credentials: {companyID: 'INTACCT-1'}}});
             expect(getConnectionCompanyID(policy, CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT)).toBe('INTACCT-1');
