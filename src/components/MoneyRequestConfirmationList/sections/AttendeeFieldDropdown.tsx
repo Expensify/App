@@ -3,11 +3,12 @@
  * selection until the user applies it to the draft expense.
  */
 import AttendeePickerModal from '@components/AttendeePicker/AttendeePickerModal';
+import type {DropdownFieldRenderProps} from '@components/DropdownField';
 
 import useOnyx from '@hooks/useOnyx';
 import useReportOwnerAsAttendee from '@hooks/useReportOwnerAsAttendee';
 
-import {setMoneyRequestAttendees} from '@libs/actions/IOU/MoneyRequest';
+import {setMoneyRequestAttendees, setDraftHasUserEdits} from '@libs/actions/IOU/MoneyRequest';
 import {getOriginalAttendees} from '@libs/TransactionUtils';
 
 import type {IOUType} from '@src/CONST';
@@ -17,9 +18,7 @@ import type {Attendee} from '@src/types/onyx/IOU';
 import {deepEqual} from 'fast-equals';
 import React, {useState} from 'react';
 
-import type {ExpenseFieldDropdownRenderProps} from './ExpenseFieldDropdown';
-
-type AttendeeFieldDropdownProps = ExpenseFieldDropdownRenderProps & {
+type AttendeeFieldDropdownProps = DropdownFieldRenderProps & {
     /** ID of the draft expense the attendees are written to */
     transactionID: string;
 
@@ -56,6 +55,7 @@ function AttendeeFieldDropdown({transactionID, iouType, isVisible, onClose, ...p
         }
         if (!deepEqual(originalAttendees, attendees)) {
             setMoneyRequestAttendees(transactionID, attendees, true);
+            setDraftHasUserEdits(transactionID);
         }
         onClose();
     };
