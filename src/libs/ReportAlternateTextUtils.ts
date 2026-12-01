@@ -636,10 +636,11 @@ function getLastMessageTextForReport({
         const lastIOUMoneyReportAction =
             iouReportID && iouReportActions ? getLatestVisibleMoneyRequestAction(iouReportID, canPerformWrite, iouReportActions, visibleReportActionsForIOUReport) : undefined;
 
-        // Match the title on the report preview card in workspace chats and invoice rooms
-        if ((reportUtilsIsPolicyExpenseChat(report) || isInvoiceRoom(report)) && !isEmptyObject(iouReport)) {
-            const reportName = reportAttributesDerived?.[iouReport.reportID]?.reportName ?? '';
-            lastMessageTextFromReport = formatReportLastMessageText(reportName);
+        const derivedReportName = iouReportID ? reportAttributesDerived?.[iouReportID]?.reportName : undefined;
+        // The invoice card can show the stored title before the derived name is ready.
+        const invoiceReportName = isInvoiceRoom(report) ? getReportName(iouReport ?? undefined, derivedReportName) : '';
+        if (invoiceReportName || (reportUtilsIsPolicyExpenseChat(report) && !isEmptyObject(iouReport))) {
+            lastMessageTextFromReport = formatReportLastMessageText(invoiceReportName || derivedReportName || '');
         } else {
             const reportPreviewMessage = getReportPreviewMessage(
                 translate,

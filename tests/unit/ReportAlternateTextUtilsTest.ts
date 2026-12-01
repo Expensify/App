@@ -1129,11 +1129,12 @@ describe('ReportAlternateTextUtils', () => {
         describe('getReportPreviewMessage', () => {
             it.each([
                 {chatType: CONST.REPORT.CHAT_TYPE.INVOICE, reportName: 'Invoice #R123', hasChildReport: true, isComment: false},
+                {chatType: CONST.REPORT.CHAT_TYPE.INVOICE, reportName: 'Invoice #R123', hasChildReport: true, isComment: false, hasDerivedName: false},
                 {chatType: CONST.REPORT.CHAT_TYPE.INVOICE, reportName: 'Custom invoice title', hasChildReport: true, isComment: false},
                 {chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT, reportName: 'Formula report title', hasChildReport: true, isComment: false},
                 {chatType: CONST.REPORT.CHAT_TYPE.INVOICE, reportName: 'Invoice #R123', hasChildReport: false, isComment: false},
                 {chatType: CONST.REPORT.CHAT_TYPE.INVOICE, reportName: 'Invoice #R123', hasChildReport: true, isComment: true},
-            ])('uses the report title only for loaded report previews: %j', async ({chatType, reportName, hasChildReport, isComment}) => {
+            ])('uses the report title only for loaded report previews: %j', async ({chatType, reportName, hasChildReport, isComment, hasDerivedName = true}) => {
                 // Given an invoice room or workspace chat with a report preview, or a newer comment
                 const report = makeReport({chatType});
                 const invoiceReport = makeReport({reportID: '200', type: CONST.REPORT.TYPE.INVOICE, reportName});
@@ -1147,7 +1148,7 @@ describe('ReportAlternateTextUtils', () => {
                     await waitForBatchedUpdates();
                 }
 
-                // When the Inbox builds its secondary preview using the derived report title
+                // When the Inbox builds its secondary preview
                 const lastMessage = getLastMessageTextForReport({
                     lastOriginalAction: undefined,
                     rules: undefined,
@@ -1163,7 +1164,7 @@ describe('ReportAlternateTextUtils', () => {
                     lastAction,
                     currentUserLogin: CURRENT_USER_LOGIN,
                     formatPhoneNumber,
-                    reportAttributesDerived: {[invoiceReport.reportID]: {reportName}},
+                    reportAttributesDerived: hasDerivedName ? {[invoiceReport.reportID]: {reportName}} : undefined,
                 });
 
                 // Then loaded previews use the title, while missing reports and comments retain their existing preview

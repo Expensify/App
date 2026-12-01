@@ -170,6 +170,17 @@ describe('decorateRangesWithShortMentions', () => {
 describe('getParsedMessageWithShortMentions', () => {
     const availableMentionLogins = ['person@myCompany.com', 'john.doe@myCompany.com', 'steven@someother.org'];
 
+    test('keeps a pasted invoice title as plain text alongside room mentions', () => {
+        // Given a message that includes a copied invoice title and a workspace room mention
+        const text = 'See Invoice #R00SK9Qpc9BY in #finance';
+
+        // When the message is parsed for sending
+        const result = getParsedMessageWithShortMentions({text, availableMentionLogins, parserOptions: {}});
+
+        // Then only the workspace room can trigger a room mention
+        expect(result).toBe('See Invoice #R00SK9Qpc9BY in <mention-report>#finance</mention-report>');
+    });
+
     test('returns text without any mentions unchanged', () => {
         const result = getParsedMessageWithShortMentions({
             text: 'Be the change that you wish to see in the world',

@@ -10,6 +10,9 @@ import {addSMSDomainIfPhoneNumber} from './PhoneNumber';
 
 type Extras = NonNullable<NonNullable<Parameters<typeof Parser.replace>[1]>['extras']>;
 
+// A copied invoice title can look like a room mention and prompt Concierge to create a room.
+const INVOICE_TITLE_MENTION = /\b(Invoice )<mention-report>(#R[A-Za-z0-9]{11})<\/mention-report>/g;
+
 /**
  * Handles possible short mentions inside ranges by verifying if the specific range refers to a user mention/login
  * that is available in passed `availableMentions` list. If yes, then it gets the same styling as normal email mention.
@@ -126,7 +129,7 @@ function getParsedMessageWithShortMentions({text, availableMentionLogins, userEm
         return mentionWithDomain ? `<mention-user>@${mentionWithDomain}</mention-user>` : shortMention;
     });
 
-    return textWithHandledMentions;
+    return textWithHandledMentions.replaceAll(INVOICE_TITLE_MENTION, '$1$2');
 }
 
 export {parseExpensiMarkWithShortMentions, decorateRangesWithShortMentions, addDomainToShortMention, getParsedMessageWithShortMentions};
