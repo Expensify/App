@@ -231,6 +231,7 @@ const translations: TranslationDeepObject<typeof en> = {
         conjunctionAt: '在',
         conjunctionTo: '至',
         genericErrorMessage: '哎呀……出现问题，无法完成您的请求。请稍后重试。',
+        genericErrorMessageWithoutRetry: '哎呀……出现问题，无法完成您的请求。',
         percentage: '百分比',
         converted: '已转换',
         error: {
