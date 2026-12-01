@@ -2703,6 +2703,12 @@ const translations = {
             invalidContactMethod: 'Invalid contact method',
         },
         newContactMethod: 'New contact method',
+        alertContactMethodTitle: 'Used for alerts',
+        otherContactMethods: 'Other contact methods',
+        usedForNotifications: 'Used for notifications',
+        usedForAlerts: 'Used for time-sensitive alerts',
+        usedForNotificationsAndAlerts: 'Used for notifications and time-sensitive alerts',
+        useForAlerts: 'Use for alerts',
         goBackContactMethods: 'Go back to contact methods',
         integrationServerLogin: {
             title: 'Integrations',

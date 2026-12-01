@@ -2520,6 +2520,12 @@ const translations: TranslationDeepObject<typeof en> = {
             invalidContactMethod: '無効な連絡方法',
         },
         newContactMethod: '新しい連絡方法',
+        alertContactMethodTitle: 'アラートに使用',
+        otherContactMethods: 'その他の連絡方法',
+        usedForNotifications: '通知に使用',
+        usedForAlerts: '緊急のアラートに使用',
+        usedForNotificationsAndAlerts: '通知と緊急のアラートに使用',
+        useForAlerts: 'アラートに使用する',
         goBackContactMethods: '連絡方法に戻る',
         integrationServerLogin: {
             title: '連携',

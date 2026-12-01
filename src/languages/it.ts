@@ -2543,6 +2543,12 @@ const translations: TranslationDeepObject<typeof en> = {
             invalidContactMethod: 'Metodo di contatto non valido',
         },
         newContactMethod: 'Nuovo metodo di contatto',
+        alertContactMethodTitle: 'Usato per gli avvisi',
+        otherContactMethods: 'Altri metodi di contatto',
+        usedForNotifications: 'Usato per le notifiche',
+        usedForAlerts: 'Usato per gli avvisi urgenti',
+        usedForNotificationsAndAlerts: 'Usato per notifiche e avvisi urgenti',
+        useForAlerts: 'Usa per gli avvisi',
         goBackContactMethods: 'Torna ai metodi di contatto',
         integrationServerLogin: {
             title: 'Integrazioni',

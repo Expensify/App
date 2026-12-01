@@ -2602,6 +2602,12 @@ const translations: TranslationDeepObject<typeof en> = {
             invalidContactMethod: 'Μη έγκυρη μέθοδος επικοινωνίας',
         },
         newContactMethod: 'Νέος τρόπος επικοινωνίας',
+        alertContactMethodTitle: 'Χρησιμοποιείται για προειδοποιήσεις',
+        otherContactMethods: 'Άλλοι τρόποι επικοινωνίας',
+        usedForNotifications: 'Χρησιμοποιείται για ειδοποιήσεις',
+        usedForAlerts: 'Χρησιμοποιείται για επείγουσες προειδοποιήσεις',
+        usedForNotificationsAndAlerts: 'Χρησιμοποιείται για ειδοποιήσεις και επείγουσες προειδοποιήσεις',
+        useForAlerts: 'Χρήση για προειδοποιήσεις',
         goBackContactMethods: 'Επιστρέψτε στις μεθόδους επικοινωνίας',
         integrationServerLogin: {
             title: 'Ενσωματώσεις',

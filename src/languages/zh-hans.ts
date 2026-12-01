@@ -2451,6 +2451,12 @@ const translations: TranslationDeepObject<typeof en> = {
             invalidContactMethod: '联系方式无效',
         },
         newContactMethod: '新联系方式',
+        alertContactMethodTitle: '用于提醒',
+        otherContactMethods: '其他联系方式',
+        usedForNotifications: '用于通知',
+        usedForAlerts: '用于紧急提醒',
+        usedForNotificationsAndAlerts: '用于通知和紧急提醒',
+        useForAlerts: '设为提醒方式',
         goBackContactMethods: '返回联系方式',
         integrationServerLogin: {
             title: '集成',

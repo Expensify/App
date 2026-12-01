@@ -2538,6 +2538,12 @@ const translations: TranslationDeepObject<typeof en> = {
             invalidContactMethod: 'Ongeldige contactmethode',
         },
         newContactMethod: 'Nieuwe contactmethode',
+        alertContactMethodTitle: 'Gebruikt voor waarschuwingen',
+        otherContactMethods: 'Andere contactmethoden',
+        usedForNotifications: 'Gebruikt voor meldingen',
+        usedForAlerts: 'Gebruikt voor tijdgevoelige waarschuwingen',
+        usedForNotificationsAndAlerts: 'Gebruikt voor meldingen en tijdgevoelige waarschuwingen',
+        useForAlerts: 'Gebruiken voor waarschuwingen',
         goBackContactMethods: 'Ga terug naar contactmethoden',
         integrationServerLogin: {
             title: 'Integraties',
