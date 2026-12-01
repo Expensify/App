@@ -1,6 +1,5 @@
 import type {LocalizedTranslate} from '@components/LocaleContextProvider';
 
-import HttpsError from '@libs/Errors/HttpsError';
 import fileURIToPath from '@libs/fileURIToPath';
 
 import CONST from '@src/CONST';
@@ -18,7 +17,6 @@ import {
     getMimeType,
     getMimeTypeFromUri,
     isErrorResponseForFileDownload,
-    rejectWithFileDownloadError,
     showGeneralErrorAlert,
     showPermissionErrorAlert,
     showSuccessAlert,
@@ -101,14 +99,7 @@ function handleDownload(
     });
 }
 
-const postDownloadFile = (
-    translate: LocalizedTranslate,
-    url: string,
-    fileName?: string,
-    formData?: FormData,
-    onDownloadFailed?: (error?: HttpsError) => void,
-    appendTimestamp = true,
-): Promise<void> => {
+const postDownloadFile = (translate: LocalizedTranslate, url: string, fileName?: string, formData?: FormData, onDownloadFailed?: () => void, appendTimestamp = true): Promise<void> => {
     const fetchOptions: RequestInit = {
         method: 'POST',
         body: formData,
@@ -121,7 +112,7 @@ const postDownloadFile = (
             }
             const contentType = response.headers.get('content-type');
             if (isErrorResponseForFileDownload(contentType, fileName)) {
-                return rejectWithFileDownloadError(response);
+                throw new Error();
             }
             return response.text();
         })
@@ -136,11 +127,11 @@ const postDownloadFile = (
             RNFetchBlob.fs.unlink(downloadPath);
             showSuccessAlert(translate);
         })
-        .catch((error: unknown) => {
+        .catch(() => {
             if (!onDownloadFailed) {
                 showGeneralErrorAlert(translate);
             }
-            onDownloadFailed?.(error instanceof HttpsError ? error : undefined);
+            onDownloadFailed?.();
         });
 };
 
