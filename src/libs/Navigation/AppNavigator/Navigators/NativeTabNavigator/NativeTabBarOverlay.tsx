@@ -51,16 +51,15 @@ function NativeTabBarOverlay({state, descriptors}: Pick<NativeTabLayoutProps, 's
     }, [selectedTab]);
 
     const shouldShowNativeTabBar = !!activeRoute && descriptors[activeRoute.key]?.options.tabBarStyle?.display !== 'none';
-    // The bar comes back under the screen leaving in a swipe back, while the buttons sit above every screen, so they wait
-    // for the navigation state to reach the root.
-    const shouldShowFloatingButtons = shouldShowNativeTabBar && isTabRouteAtRoot(activeRoute);
-    // A bar that joins the stack transitions has the debug banner laid over the screens, so it waits for the root like the
-    // buttons. Otherwise the banner takes a row of the layout, which changes with the bar so the bar never moves on its own.
-    const shouldShowDebugBanner = doesTabBarJoinStackTransitions ? shouldShowFloatingButtons : shouldShowNativeTabBar;
+    // A bar that joins the stack transitions comes back under the screen leaving in a swipe back, while the buttons and
+    // the debug banner laid over the screens sit above every screen, so they wait for the navigation state to reach the
+    // root. Otherwise they follow the bar, and the banner takes a row of the layout that changes with the bar, so the bar
+    // never moves on its own.
+    const shouldShowFloatingButtons = shouldShowNativeTabBar && (!doesTabBarJoinStackTransitions || isTabRouteAtRoot(activeRoute));
 
     return (
         <>
-            {shouldShowDebugBanner && <NativeTabBarDebugBanner selectedTab={selectedTab} />}
+            {shouldShowFloatingButtons && <NativeTabBarDebugBanner selectedTab={selectedTab} />}
             {shouldShowFloatingButtons && (
                 // The shadow and the buttons belong to the bar, so they fade with it rather than appearing in place.
                 // They leave faster than they come in, so they stop covering a bar that is still sliding out.
