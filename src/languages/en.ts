@@ -305,6 +305,7 @@ const translations = {
         conjunctionAt: 'at',
         conjunctionTo: 'to',
         genericErrorMessage: 'Oops... something went wrong and your request could not be completed. Please try again later.',
+        genericErrorMessageWithoutRetry: 'Oops... something went wrong and your request could not be completed.',
         percentage: 'Percentage',
         converted: 'Converted',
         off: 'Off',
