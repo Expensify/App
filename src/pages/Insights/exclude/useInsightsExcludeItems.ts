@@ -3,7 +3,7 @@
  * and the excluded items it returns apart from them, ranked and valued the way the chart ranks them. Saved exclusions with no data for the filters are listed too, so they can still be removed. Excluded items open at the top.
  */
 import formatChartCount from '@components/Charts/utils/formatChartCount';
-import CHART_GROUP_BY_CONFIG from '@components/Search/chartGroupByConfig';
+import CHART_GROUP_BY_CONFIG, {getTagFilterValue} from '@components/Search/chartGroupByConfig';
 import {getAverageDuration, hasChartedValue} from '@components/Search/chartMetricValue';
 import useGroupedItems from '@components/Search/hooks/useGroupedItems';
 import type {GroupedItem} from '@components/Search/types';
@@ -14,7 +14,7 @@ import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import {usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
 
-import {getDecodedCategoryName} from '@libs/CategoryUtils';
+import {getDecodedCategoryName, isCategoryMissing} from '@libs/CategoryUtils';
 import DateUtils from '@libs/DateUtils';
 import moveInitialSelectionToTop from '@libs/SelectionListOrderUtils';
 
@@ -106,7 +106,11 @@ function useInsightsExcludeItems({dashboardID, chart, selectedItemKeys, initialS
         if (isPeople) {
             text = member?.displayName ?? member?.login ?? key;
         } else if (chart.rankedItems === CONST.INSIGHTS.RANKED_ITEMS.CATEGORIES) {
-            text = getDecodedCategoryName(key);
+            text = isCategoryMissing(key) ? CONST.SEARCH.CATEGORY_DEFAULT_VALUE : getDecodedCategoryName(key);
+        } else if (chart.rankedItems === CONST.INSIGHTS.RANKED_ITEMS.MERCHANTS && !key) {
+            text = translate('search.noMerchant');
+        } else if (chart.rankedItems === CONST.INSIGHTS.RANKED_ITEMS.TAGS && getTagFilterValue(key) === CONST.SEARCH.TAG_EMPTY_VALUE) {
+            text = translate('search.noTag');
         }
         return {
             keyForList: key,

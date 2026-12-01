@@ -85,4 +85,18 @@ describe('insightsExclusions', () => {
         expect(buildExclusionsFilterQuery(CONST.SEARCH.GROUP_BY.CATEGORY, ['Meals', ''])).toBe(`-category:Meals,${CONST.SEARCH.CATEGORY_EMPTY_VALUE}`);
         expect(buildExclusionsFilterQuery(CONST.SEARCH.GROUP_BY.MERCHANT, [''])).toBe(`-merchant:${CONST.SEARCH.MERCHANT_EMPTY_VALUE}`);
     });
+
+    it('negates the Uncategorized group by the placeholder too', () => {
+        // Given the Uncategorized group excluded, which GetInsights returns under that name rather than an empty one
+        // When the Spend query fragment is built
+        // Then it uses the placeholder, since no category is literally named Uncategorized
+        expect(buildExclusionsFilterQuery(CONST.SEARCH.GROUP_BY.CATEGORY, [CONST.SEARCH.CATEGORY_DEFAULT_VALUE])).toBe(`-category:${CONST.SEARCH.CATEGORY_EMPTY_VALUE}`);
+    });
+
+    it('keeps the quotes of a merchant name that starts and ends with one', () => {
+        // Given an excluded merchant named with surrounding quotes
+        // When the Spend query fragment is built
+        // Then the value is quoted again, so the parser doesn't strip the name's own quotes
+        expect(buildExclusionsFilterQuery(CONST.SEARCH.GROUP_BY.MERCHANT, ['"Joe"'])).toBe('-merchant:"\\"Joe\\""');
+    });
 });

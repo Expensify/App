@@ -5,7 +5,8 @@
 import {getTagFilterValue} from '@components/Search/chartGroupByConfig';
 import type {GroupedItem, SearchGroupBy} from '@components/Search/types';
 
-import {sanitizeSearchValue} from '@libs/SearchQueryUtils';
+import {isCategoryMissing} from '@libs/CategoryUtils';
+import {sanitizeFilterValue} from '@libs/SearchQueryUtils';
 import {getLastSearchQuery} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
@@ -71,13 +72,13 @@ function getExclusionItemKey(item: GroupedItem): string | undefined {
     }
 }
 
-/** Maps an item key to the value Search filters it by, since uncategorized, untagged and merchant-less expenses are matched by a placeholder, not an empty value */
+/** Maps an item key to the value Search filters it by, since uncategorized, untagged and merchant-less expenses are matched by a placeholder, not by the empty or Uncategorized value their group comes back with */
 function getExclusionFilterValue(groupBy: SearchGroupBy, key: string): string {
     switch (groupBy) {
         case CONST.SEARCH.GROUP_BY.TAG:
             return getTagFilterValue(key);
         case CONST.SEARCH.GROUP_BY.CATEGORY:
-            return key === '' ? CONST.SEARCH.CATEGORY_EMPTY_VALUE : key;
+            return isCategoryMissing(key) ? CONST.SEARCH.CATEGORY_EMPTY_VALUE : key;
         case CONST.SEARCH.GROUP_BY.MERCHANT:
             return key === '' ? CONST.SEARCH.MERCHANT_EMPTY_VALUE : key;
         default:
@@ -91,7 +92,7 @@ function buildExclusionsFilterQuery(groupBy: SearchGroupBy | undefined, excluded
     if (!groupBy || !filterKey || excludedItemKeys.length === 0) {
         return '';
     }
-    const values = excludedItemKeys.map((key) => sanitizeSearchValue(getExclusionFilterValue(groupBy, key)));
+    const values = excludedItemKeys.map((key) => sanitizeFilterValue(getExclusionFilterValue(groupBy, key)));
     return `${CONST.SEARCH.NOT_PREFIX}${filterKey}:${values.join(',')}`;
 }
 
