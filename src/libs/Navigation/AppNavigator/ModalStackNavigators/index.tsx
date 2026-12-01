@@ -1143,6 +1143,11 @@ const SettingsModalStackNavigator = createModalStackNavigator<SettingsNavigatorP
         require<ReactComponentModule>('../../../../pages/workspace/accounting/businessCentral/BusinessCentralPrerequisitesPage').default,
     [SCREENS.WORKSPACE.ACCOUNTING.BUSINESS_CENTRAL_SETUP]: () => require<ReactComponentModule>('../../../../pages/workspace/accounting/businessCentral/BusinessCentralSetupPage').default,
     [SCREENS.WORKSPACE.ACCOUNTING.ODOO_SETUP]: () => require<ReactComponentModule>('../../../../pages/workspace/accounting/odoo/OdooSetupPage').default,
+    [SCREENS.WORKSPACE.ACCOUNTING.SAGE_ACCOUNTING_OAUTH]: () => require<ReactComponentModule>('../../../../pages/workspace/accounting/sageAccounting/SageAccountingOAuthPage').default,
+    [SCREENS.WORKSPACE.ACCOUNTING.SAGE_ACCOUNTING_EXISTING_CONNECTIONS]: () =>
+        require<ReactComponentModule>('../../../../pages/workspace/accounting/sageAccounting/SageAccountingExistingConnectionsPage').default,
+    [SCREENS.WORKSPACE.ACCOUNTING.SAGE_ACCOUNTING_BUSINESS_SELECTOR]: () =>
+        require<ReactComponentModule>('../../../../pages/workspace/accounting/sageAccounting/SageAccountingBusinessSelector').default,
     [SCREENS.WORKSPACE.ACCOUNTING.BUSINESS_CENTRAL_COMPANY_SELECTOR]: () =>
         require<ReactComponentModule>('../../../../pages/workspace/accounting/businessCentral/BusinessCentralCompanySelector').default,
     [SCREENS.WORKSPACE.ACCOUNTING.BUSINESS_CENTRAL_IMPORT]: () =>
