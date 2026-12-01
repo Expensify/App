@@ -176,6 +176,43 @@ describe('BulkActionStatusManager', () => {
         expect(mockClearBulkAction).toHaveBeenCalledWith(BULK_ACTION_ID, expect.objectContaining({state: CONST.BULK_ACTION.STATE.DONE}));
     });
 
+    it('opens the unreported expenses that could not be deleted in Search', async () => {
+        // Given a bulk delete of unreported expenses that failed, which is grouped under the self DM
+        await Onyx.merge(ONYXKEYS.SELF_DM_REPORT_ID, 'selfDM');
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}selfDM`, {reportID: 'selfDM'});
+        await Onyx.set(BULK_ACTION_KEY, {state: CONST.BULK_ACTION.STATE.DONE, action: CONST.BULK_ACTION.DELETE_EXPENSES, total: 1, failedReportIDs: ['selfDM']});
+        render(<BulkActionStatusManager />);
+        await waitForBatchedUpdatesWithAct();
+
+        // When the user goes to see them
+        expect(screen.queryByText('bulkAction.viewFailedReports')).toBeNull();
+        fireEvent.press(screen.getByText('bulkAction.viewUnreportedExpenses'));
+
+        // Then Search opens on unreported expenses, since the self DM isn't a report Search can show
+        const [route] = mockNavigate.mock.calls.at(0) ?? [];
+        expect(decodeURIComponent(String(route))).toContain('type:expense ');
+        expect(decodeURIComponent(String(route))).toContain('status:unreported');
+        expect(String(route)).not.toContain('selfDM');
+    });
+
+    it('opens failed reports and unreported expenses separately', async () => {
+        // Given a bulk delete that failed on a report and on unreported expenses
+        await Onyx.merge(ONYXKEYS.SELF_DM_REPORT_ID, 'selfDM');
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}selfDM`, {reportID: 'selfDM'});
+        await Onyx.set(BULK_ACTION_KEY, {state: CONST.BULK_ACTION.STATE.DONE, action: CONST.BULK_ACTION.DELETE_EXPENSES, total: 2, failedReportIDs: ['111', 'selfDM']});
+        render(<BulkActionStatusManager />);
+        await waitForBatchedUpdatesWithAct();
+
+        // When the user goes to see the reports
+        expect(screen.getByText('bulkAction.viewUnreportedExpenses')).toBeTruthy();
+        fireEvent.press(screen.getByText('bulkAction.viewFailedReports'));
+
+        // Then Search opens on the report only
+        const [route] = mockNavigate.mock.calls.at(0) ?? [];
+        expect(decodeURIComponent(String(route))).toContain('111');
+        expect(String(route)).not.toContain('selfDM');
+    });
+
     it('clears a finished bulk submit when it is closed', async () => {
         // Given a finished bulk submit where every report was submitted
         await Onyx.set(BULK_ACTION_KEY, {state: CONST.BULK_ACTION.STATE.DONE, action: CONST.SEARCH.BULK_ACTION_TYPES.SUBMIT, total: 3, failedReportIDs: []});
