@@ -35,7 +35,7 @@ import {deleteRule, setRule} from '@libs/actions/Policy/Rules';
 import {openPolicyTagsPage} from '@libs/actions/Policy/Tag';
 import Tab from '@libs/actions/Tab';
 import {completeReviewWorkspaceSettingsTask} from '@libs/actions/Task';
-import {clearDraftMerchantRule, setDraftMerchantRule} from '@libs/actions/User';
+import {clearDraftMerchantRule, setDraftMerchantRule, updateDraftMerchantRule} from '@libs/actions/User';
 import {getTaxRateDisplayName, hasUsableTaxRates} from '@libs/CategoryTaxRulesUtils';
 import {getDecodedCategoryName} from '@libs/CategoryUtils';
 import {
@@ -513,7 +513,15 @@ function ExpenseDefaultRulePageBase({
             if (result.action !== ModalActions.CONFIRM) {
                 return;
             }
-            submitRule({...form, amount: ''});
+            // Removing the amount can leave the rule with nothing to set, which the form has an error for and the
+            // API rejects.
+            const clearedValues = {...form, amount: ''};
+            updateDraftMerchantRule({amount: ''});
+            if (getErrorMessage(translate, clearedValues)) {
+                setShouldShowError(true);
+                return;
+            }
+            submitRule(clearedValues);
         });
     };
 
