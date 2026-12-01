@@ -4,7 +4,7 @@
  * Frontend-owned and RAM-only so page requests can settle before the workspace account ID resolves.
  */
 type CompanyCardsPageLoadingState = {
-    /** Set when OpenPolicyCompanyCardsPage starts. Only a server response clears it, so it stays true if the request fails before one arrives */
+    /** Set when OpenPolicyCompanyCardsPage starts and cleared when it settles. A network failure also clears it, since read requests apply their failureData then too */
     isLoadingPage?: boolean;
 
     /** Whether the last OpenPolicyCompanyCardsPage response came back with a non-200 jsonCode. Cleared when a new request starts */
