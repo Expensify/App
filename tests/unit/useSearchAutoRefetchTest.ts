@@ -40,6 +40,9 @@ jest.mock('@hooks/useNetwork', () => jest.fn(() => ({isOffline: mockIsOffline}))
 let mockIsInPreloadedTab = false;
 jest.mock('@hooks/useIsInPreloadedTab', () => jest.fn(() => mockIsInPreloadedTab));
 
+let mockHasPendingSearchWrite = false;
+jest.mock('@libs/pendingSearchWrite', () => ({...jest.requireActual<Record<string, unknown>>('@libs/pendingSearchWrite'), hasPendingSearchWrite: jest.fn(() => mockHasPendingSearchWrite)}));
+
 let mockIsClientTheLeader = true;
 jest.mock('@libs/ActiveClientManager', () => ({...jest.requireActual<Record<string, unknown>>('@libs/ActiveClientManager'), isClientTheLeader: jest.fn(() => mockIsClientTheLeader)}));
 
@@ -69,6 +72,7 @@ afterEach(async () => {
     mockIsInPreloadedTab = false;
     mockIsSearchTopmostFullScreenRoute = false;
     mockIsClientTheLeader = true;
+    mockHasPendingSearchWrite = false;
 });
 
 /** Counts reads of the transaction's fields */
@@ -340,6 +344,26 @@ describe('useSearchAutoRefetch', () => {
         // Then Search requests the results again, because the footer total and row actions are computed by the server
         expect(search).toHaveBeenCalledTimes(1);
         expect(search).toHaveBeenCalledWith({queryJSON: baseProps.queryJSON, searchKey: undefined, offset: 0, shouldCalculateTotals: false, isLoading: false});
+    });
+
+    it('should wait for a pending submit write before refetching for an earlier write', async () => {
+        // Given Search showing expense 1, opened by a submit whose own write is still held until Search shows it
+        const transaction = createMock<Transaction>({transactionID: '1', amount: 100});
+        const {rerender} = renderWithResults({transactions_1: row('1')}, {transactions_1: transaction});
+        mockHasPendingSearchWrite = true;
+
+        // When an earlier write to expense 1 is noticed while the submit's write is still held
+        await signalTransactionWrite(['1']);
+
+        // Then no search runs yet, so it does not compete with the transition that reveals Search
+        expect(search).not.toHaveBeenCalled();
+
+        // When the held write lands and adds the submitted expense
+        mockHasPendingSearchWrite = false;
+        rerender({transactions: {transactions_1: transaction, transactions_2: createMock<Transaction>({transactionID: '2', amount: 300})}});
+
+        // Then a single search covers both the earlier write and the new expense
+        expect(search).toHaveBeenCalledTimes(1);
     });
 
     it.each([

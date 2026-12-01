@@ -5,6 +5,7 @@ import {search} from '@libs/actions/Search';
 import {isClientTheLeader} from '@libs/ActiveClientManager';
 import isSearchTopmostFullScreenRoute from '@libs/Navigation/helpers/isSearchTopmostFullScreenRoute';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
+import {hasPendingSearchWrite} from '@libs/pendingSearchWrite';
 import type {SearchKey} from '@libs/SearchKeyUtils';
 import {shouldRefetchSearchOnReportActionChange, getValidGroupBy} from '@libs/SearchQueryUtils';
 import {isReportActionEntry} from '@libs/SearchUIUtils';
@@ -164,7 +165,9 @@ function useSearchAutoRefetch({
         // fullscreen route, so we still want to refetch — otherwise the snapshot can't reflect
         // entries the user creates from the RHP until they close it.
         const isSearchStillActive = isFocused || isSearchTopmostFullScreenRoute();
-        if (!isSearchStillActive || isOffline) {
+
+        // The refetch a submit's held write triggers once Search shows it also covers earlier writes, so wait for it
+        if (!isSearchStillActive || isOffline || hasPendingSearchWrite()) {
             // Skip the full diff while inactive and compare once on return. Empty (still loading) collections aren't saved,
             // or every later change would look like the initial load. Writes stay unhandled until then, so they are compared on return too.
             if (!baseline) {
