@@ -1,6 +1,6 @@
 import {getReportPrimaryAction} from '@libs/ReportPrimaryActionUtils';
 import {getSuggestedSearchesVisibility} from '@libs/SearchUIUtils';
-import createTodosReportsAndTransactions, {buildTransactionsByReportID, getTodoReportsForSearchKey} from '@libs/TodosUtils';
+import createTodosReportsAndTransactions, {buildTransactionsByReportID, getTodoReportsForSearchKey, getTodosReportsAndTransactions, peekTodosReportsAndTransactions} from '@libs/TodosUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -1113,5 +1113,71 @@ describe('export rule across surfaces', () => {
 
         // Then the sidebar item stays, since the user is still an exporter and can open an empty list
         expect(results.isSidebarItemVisible).toBe(true);
+    });
+});
+
+describe('getTodosReportsAndTransactions and peekTodosReportsAndTransactions', () => {
+    const buildParams = () => ({
+        ...baseParams,
+        allReports: toReportsCollection([createMockReport('submit_1')]),
+        allTransactions: toTransactionsCollection([createMockTransaction('trans_submit_1', 'submit_1')]),
+        allPolicies: toPoliciesCollection([createMockPolicy(POLICY_ID)]),
+    });
+
+    it('should return the same result object when every param is the same reference', () => {
+        // Given the to-do counts already classified this data
+        const params = buildParams();
+        const firstResult = getTodosReportsAndTransactions(params);
+
+        // When the same data is classified again, as the live to-do search does in the same update
+        const secondResult = getTodosReportsAndTransactions({...params});
+
+        // Then the first pass is reused instead of classifying every report again
+        expect(secondResult).toBe(firstResult);
+        expect(secondResult.reportsToSubmit.map((report) => report.reportID)).toEqual(['submit_1']);
+    });
+
+    it('should classify again when a param changes reference', () => {
+        // Given a classification for one set of reports
+        const params = buildParams();
+        const firstResult = getTodosReportsAndTransactions(params);
+
+        // When an Onyx update hands over a new reports collection
+        const updatedParams = {...params, allReports: toReportsCollection([createMockReport('submit_1'), createMockReport('submit_2')])};
+        const secondResult = getTodosReportsAndTransactions(updatedParams);
+
+        // Then the stale result is not reused and the new report shows up
+        expect(secondResult).not.toBe(firstResult);
+        expect(secondResult.reportsToSubmit.map((report) => report.reportID)).toEqual(['submit_1', 'submit_2']);
+    });
+
+    it('should peek the last result only for the params it was computed with', () => {
+        // Given a classification for one set of params
+        const params = buildParams();
+        const result = getTodosReportsAndTransactions(params);
+
+        // When the live to-do search peeks with the same and with different data
+        const peekedWithSameParams = peekTodosReportsAndTransactions({...params});
+        const peekedWithOtherParams = peekTodosReportsAndTransactions(buildParams());
+
+        // Then it gets the shared result for the same data and nothing for other data, so it falls back to its own pass
+        expect(peekedWithSameParams).toBe(result);
+        expect(peekedWithOtherParams).toBeUndefined();
+    });
+
+    it('should keep only the most recent result', () => {
+        // Given two classifications in a row for different data
+        const firstParams = buildParams();
+        getTodosReportsAndTransactions(firstParams);
+        const secondParams = buildParams();
+        const secondResult = getTodosReportsAndTransactions(secondParams);
+
+        // When peeking with each set of params
+        const peekedFirst = peekTodosReportsAndTransactions(firstParams);
+        const peekedSecond = peekTodosReportsAndTransactions(secondParams);
+
+        // Then only the latest result is kept, so the cache never holds more than one pass
+        expect(peekedFirst).toBeUndefined();
+        expect(peekedSecond).toBe(secondResult);
     });
 });
