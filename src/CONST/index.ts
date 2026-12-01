@@ -9698,7 +9698,7 @@ const CONST = {
                 [this.TABLE_COLUMNS.AMOUNT_REIMBURSED]: 'amount-reimbursed',
             };
         },
-        /** Values whose `SEARCH_USER_FRIENDLY_VALUES_MAP` spelling the parser reads back for each key, so a merchant named `drafts` isn't written as `draft` */
+        /** For each key, the backend values whose user-friendly spelling (from `SEARCH_USER_FRIENDLY_VALUES_MAP`) the parser reads back, so a merchant named `drafts` is not rewritten to `draft`. */
         get SEARCH_USER_FRIENDLY_VALUES_BY_KEY(): Readonly<Record<string, readonly string[]>> {
             const columns = Object.values(this.TABLE_COLUMNS);
             return {
