@@ -51,7 +51,7 @@ let onboardingCompanySize: OnyxEntry<OnboardingCompanySize>;
 let onboardingInitialPath: OnyxEntry<string>;
 let hasNonPersonalPolicy: OnyxEntry<boolean>;
 let wasInvitedToNewDot: boolean | undefined;
-let hasReceivedAppData = false;
+let hasFreshAppData = false;
 
 Onyx.connectWithoutView({
     key: ONYXKEYS.NVP_ONBOARDING,
@@ -104,9 +104,9 @@ Onyx.connectWithoutView({
 
 // The guard runs outside React during navigation and needs this synchronously, so it can't use useOnyx.
 Onyx.connectWithoutView({
-    key: ONYXKEYS.RAM_ONLY_HAS_RECEIVED_APP_DATA,
+    key: ONYXKEYS.RAM_ONLY_HAS_FRESH_APP_DATA,
     callback: (value) => {
-        hasReceivedAppData = !!value;
+        hasFreshAppData = !!value;
     },
 });
 
@@ -318,7 +318,7 @@ const OnboardingGuard: NavigationGuard = {
 
         const skipOnboardingConfig = CONFIG.SKIP_ONBOARDING;
         // context.isLoading comes from IS_LOADING_APP, which persists as false across reloads, so the cached onboarding NVP can be stale until this page load's own OpenApp or ReconnectApp lands
-        const isLoading = context.isLoading || !hasReceivedAppData;
+        const isLoading = context.isLoading || !hasFreshAppData;
 
         const shouldSkipOnboarding =
             skipOnboardingConfig ||

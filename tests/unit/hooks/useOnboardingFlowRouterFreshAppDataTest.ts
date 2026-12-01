@@ -85,13 +85,13 @@ jest.mock('@userActions/Welcome/OnboardingFlow', () => ({
     wasOnboardingCompletedByThisClient: () => mockWasCompletedByThisClient,
 }));
 
-async function seedOnyx({hasCompletedGuidedSetupFlow, hasReceivedAppData}: {hasCompletedGuidedSetupFlow: boolean; hasReceivedAppData: boolean}) {
+async function seedOnyx({hasCompletedGuidedSetupFlow, hasFreshAppData}: {hasCompletedGuidedSetupFlow: boolean; hasFreshAppData: boolean}) {
     await Onyx.multiSet({
         [ONYXKEYS.IS_LOADING_APP]: false,
         [ONYXKEYS.NVP_ONBOARDING]: {hasCompletedGuidedSetupFlow},
         [ONYXKEYS.NVP_TRY_NEW_DOT]: {},
         [ONYXKEYS.NVP_DISMISSED_PRODUCT_TRAINING]: {},
-        [ONYXKEYS.RAM_ONLY_HAS_RECEIVED_APP_DATA]: hasReceivedAppData,
+        [ONYXKEYS.RAM_ONLY_HAS_FRESH_APP_DATA]: hasFreshAppData,
     });
 }
 
@@ -113,7 +113,7 @@ describe('useOnboardingFlowRouter', () => {
 
     it('does not start onboarding from cached data before this page load has received app data', async () => {
         // Given a cached "not completed" onboarding value left over from an earlier session, before OpenApp or ReconnectApp has answered
-        await seedOnyx({hasCompletedGuidedSetupFlow: false, hasReceivedAppData: false});
+        await seedOnyx({hasCompletedGuidedSetupFlow: false, hasFreshAppData: false});
 
         // When the router runs
         renderHook(() => useOnboardingFlowRouter());
@@ -125,12 +125,12 @@ describe('useOnboardingFlowRouter', () => {
 
     it('starts onboarding once fresh app data says it is not completed', async () => {
         // Given a user whose onboarding is still incomplete
-        await seedOnyx({hasCompletedGuidedSetupFlow: false, hasReceivedAppData: false});
+        await seedOnyx({hasCompletedGuidedSetupFlow: false, hasFreshAppData: false});
         renderHook(() => useOnboardingFlowRouter());
         await waitForBatchedUpdatesWithAct();
 
         // When this page load's app data arrives
-        await Onyx.merge(ONYXKEYS.RAM_ONLY_HAS_RECEIVED_APP_DATA, true);
+        await Onyx.merge(ONYXKEYS.RAM_ONLY_HAS_FRESH_APP_DATA, true);
         await waitForBatchedUpdatesWithAct();
 
         // Then the onboarding flow starts, so a genuinely new user still sees onboarding
@@ -141,7 +141,7 @@ describe('useOnboardingFlowRouter', () => {
         // Given onboarding is open in this client
         mockFocusedRootRouteName = NAVIGATORS.ONBOARDING_MODAL_NAVIGATOR;
         mockActiveRoute = ROUTES.ONBOARDING_PURPOSE.route;
-        await seedOnyx({hasCompletedGuidedSetupFlow: false, hasReceivedAppData: true});
+        await seedOnyx({hasCompletedGuidedSetupFlow: false, hasFreshAppData: true});
         renderHook(() => useOnboardingFlowRouter());
         await waitForBatchedUpdatesWithAct();
 
@@ -162,7 +162,7 @@ describe('useOnboardingFlowRouter', () => {
         mockWasCompletedByThisClient = true;
 
         // When the completed value arrives
-        await seedOnyx({hasCompletedGuidedSetupFlow: true, hasReceivedAppData: true});
+        await seedOnyx({hasCompletedGuidedSetupFlow: true, hasFreshAppData: true});
         renderHook(() => useOnboardingFlowRouter());
         await waitForBatchedUpdatesWithAct();
 
@@ -177,7 +177,7 @@ describe('useOnboardingFlowRouter', () => {
         mockActiveRoute = `${ROUTES.ONBOARDING_WORKSPACES.route}?isJoinWorkspaceTask=true`;
 
         // When the router runs with fresh app data
-        await seedOnyx({hasCompletedGuidedSetupFlow: true, hasReceivedAppData: true});
+        await seedOnyx({hasCompletedGuidedSetupFlow: true, hasFreshAppData: true});
         renderHook(() => useOnboardingFlowRouter());
         await waitForBatchedUpdatesWithAct();
 
@@ -192,7 +192,7 @@ describe('useOnboardingFlowRouter', () => {
         mockActiveRoute = ROUTES.ONBOARDING_PRIVATE_DOMAIN.getRoute(undefined, true, '1');
 
         // When the router runs with fresh app data
-        await seedOnyx({hasCompletedGuidedSetupFlow: true, hasReceivedAppData: true});
+        await seedOnyx({hasCompletedGuidedSetupFlow: true, hasFreshAppData: true});
         renderHook(() => useOnboardingFlowRouter());
         await waitForBatchedUpdatesWithAct();
 

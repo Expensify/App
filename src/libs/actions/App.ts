@@ -109,7 +109,7 @@ Onyx.connectWithoutView({
         if (!refreshID || refreshID === initialAppDataRefreshID) {
             return;
         }
-        Onyx.merge(ONYXKEYS.RAM_ONLY_HAS_RECEIVED_APP_DATA, true);
+        Onyx.merge(ONYXKEYS.RAM_ONLY_HAS_FRESH_APP_DATA, true);
     },
 });
 

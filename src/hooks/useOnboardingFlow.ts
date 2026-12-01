@@ -37,7 +37,7 @@ import useShouldSuppressPromotionalUI from './useShouldSuppressPromotionalUI';
 function useOnboardingFlowRouter() {
     const currentUrl = getCurrentUrl();
     const [isLoadingApp = true] = useOnyx(ONYXKEYS.IS_LOADING_APP);
-    const [hasReceivedAppData = false] = useOnyx(ONYXKEYS.RAM_ONLY_HAS_RECEIVED_APP_DATA);
+    const [hasFreshAppData = false] = useOnyx(ONYXKEYS.RAM_ONLY_HAS_FRESH_APP_DATA);
     const isOnboardingNavigatorFocused = useRootNavigationState((state) => state?.routes.at(state.index)?.name === NAVIGATORS.ONBOARDING_MODAL_NAVIGATOR);
     const [hasLoadedApp] = useOnyx(ONYXKEYS.HAS_LOADED_APP);
     const isAppLoadPending = useIsAppLoadPending();
@@ -110,7 +110,7 @@ function useOnboardingFlowRouter() {
 
                 // IS_LOADING_APP persists as false from the previous session, so on reload the cached nvp_onboarding can predate a
                 // completion made on another device. Wait for this page load's own OpenApp or ReconnectApp before trusting it.
-                if (!hasReceivedAppData) {
+                if (!hasFreshAppData) {
                     return;
                 }
 
@@ -194,7 +194,7 @@ function useOnboardingFlowRouter() {
         };
     }, [
         isLoadingApp,
-        hasReceivedAppData,
+        hasFreshAppData,
         isOnboardingNavigatorFocused,
         hasLoadedApp,
         isAppLoadPending,

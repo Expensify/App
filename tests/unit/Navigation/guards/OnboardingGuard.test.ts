@@ -98,7 +98,7 @@ describe('OnboardingGuard', () => {
         jest.mocked(keepNativeShareForOnboardingExit).mockClear();
         await Onyx.clear();
         // Most cases model a session whose OpenApp or ReconnectApp has already landed, so the cached onboarding NVP is fresh
-        await Onyx.merge(ONYXKEYS.RAM_ONLY_HAS_RECEIVED_APP_DATA, true);
+        await Onyx.merge(ONYXKEYS.RAM_ONLY_HAS_FRESH_APP_DATA, true);
         await waitForBatchedUpdates();
     });
 
@@ -675,7 +675,7 @@ describe('OnboardingGuard', () => {
             await Onyx.merge(ONYXKEYS.ACCOUNT, {
                 isFromPublicDomain: true,
             });
-            await Onyx.merge(ONYXKEYS.RAM_ONLY_HAS_RECEIVED_APP_DATA, false);
+            await Onyx.merge(ONYXKEYS.RAM_ONLY_HAS_FRESH_APP_DATA, false);
             await waitForBatchedUpdates();
 
             // When a navigation happens at startup, with IS_LOADING_APP already false from the previous session
