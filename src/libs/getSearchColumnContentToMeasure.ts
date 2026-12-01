@@ -1,6 +1,7 @@
 import type {LocalizedTranslate} from '@components/LocaleContextProvider';
 import type {ExpenseReportListItemType, SearchListItem, TransactionListItemType, TransactionWithdrawalIDGroupListItemType} from '@components/Search/SearchList/ListItem/types';
 import type {SearchColumnType} from '@components/Search/types';
+import type {TransactionWithOptionalSearchFields} from '@components/TransactionItemRow/types';
 
 import {textVariants} from '@styles/typography';
 import variables from '@styles/variables';
@@ -56,6 +57,9 @@ type SearchColumnMeasurementContext = {
     /** The policy unreported expenses fall back to, since they have no report policy of their own. */
     fallbackPolicyID?: string;
 };
+
+/** A transaction row, as the Search table and the report's expense table both render it. */
+type MeasurableTransaction = TransactionWithOptionalSearchFields & Partial<Pick<TransactionListItemType, 'report' | 'policy'>>;
 
 /** A run of text rendered in a Search table cell, described well enough to measure how wide it renders. */
 type SearchColumnContent = {
@@ -215,7 +219,7 @@ function getSearchColumnExtraWidth(column: SearchColumnType): number {
  */
 function getTransactionColumnContentToMeasure(
     column: SearchColumnType,
-    item: TransactionListItemType,
+    item: MeasurableTransaction,
     translate: LocalizedTranslate,
     context: SearchColumnMeasurementContext = {},
 ): SearchColumnContent[] {
@@ -418,6 +422,7 @@ function measureSearchHeaderLabelWidth(text: string, labelGap: number): number |
 
 export default getSearchColumnContentToMeasure;
 export {
+    getTransactionColumnContentToMeasure,
     DYNAMICALLY_SIZED_SEARCH_COLUMNS,
     HUGGED_SEARCH_COLUMNS,
     SEARCH_COLUMN_HEADER_TRANSLATION_KEYS,
@@ -425,4 +430,4 @@ export {
     getSearchColumnExtraWidth,
     measureSearchHeaderLabelWidth,
 };
-export type {SearchColumnMeasurementContext};
+export type {MeasurableTransaction, SearchColumnContent, SearchColumnMeasurementContext};
