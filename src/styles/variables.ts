@@ -216,6 +216,9 @@ export default {
     searchSidebarExpandedWidth: 260,
     searchSidebarCollapsedWidth: 76,
     navigationTabBarSize: 72,
+    // Below this window height the LHB can't fit its seven tabs plus both FABs, so it drops the receipt FAB.
+    leftNavigationTabBarCompactHeight: 640,
+    leftNavigationTabBarScrollFadeHeight: 24,
     flatNavigationBarWidth: 232,
     // Expanded, the collapse toggle sits this far from the bar's right edge. Collapsed, the bar narrows until the toggle lands on the icon column.
     flatNavigationBarHeaderPaddingRight: 20,

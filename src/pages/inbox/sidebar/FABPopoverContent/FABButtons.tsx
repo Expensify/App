@@ -1,5 +1,6 @@
 import FloatingActionButton from '@components/FloatingActionButton';
 import FloatingReceiptButton from '@components/FloatingReceiptButton';
+import useIsCompactLeftNavigationTabBar from '@components/Navigation/NavigationTabBar/useIsCompactLeftNavigationTabBar';
 
 import useLocalize from '@hooks/useLocalize';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
@@ -21,11 +22,12 @@ type FABButtonsProps = {
 function FABButtons({isActive, fabRef, onPress}: FABButtonsProps) {
     const {translate} = useLocalize();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
+    const isCompactLHB = useIsCompactLeftNavigationTabBar();
     const {startScan, startQuickScan} = useScanActions();
 
     return (
         <>
-            {!shouldUseNarrowLayout && (
+            {!shouldUseNarrowLayout && !isCompactLHB && (
                 <FloatingReceiptButton
                     accessibilityLabel={translate('sidebarScreen.fabScanReceiptExplained')}
                     role={CONST.ROLE.BUTTON}

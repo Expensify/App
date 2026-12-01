@@ -27,6 +27,7 @@ import {View} from 'react-native';
 
 import InboxTabButton from './InboxTabButton';
 import InsightsTabButton from './InsightsTabButton';
+import LeftNavigationTabBarScrollView from './LeftNavigationTabBarScrollView';
 import NAVIGATION_TABS from './NAVIGATION_TABS';
 import SearchTabButton from './SearchTabButton';
 import TabBarItem from './TabBarItem';
@@ -77,44 +78,46 @@ function NavigationTabBar({selectedTab, shouldShowFloatingButtons = true}: Navig
                         aria-hidden
                     />
                 </PressableWithFeedback>
-                <PressableWithFeedback
-                    onPress={navigateToNewDotHome}
-                    linkRoute={ROUTES.HOME}
-                    role={CONST.ROLE.TAB}
-                    accessibilityLabel={translate('common.home')}
-                    style={({hovered}) => [styles.leftNavigationTabBarItem, hovered && styles.navigationTabBarItemHovered]}
-                    sentryLabel={CONST.SENTRY_LABEL.NAVIGATION_TAB_BAR.HOME}
-                >
-                    {({hovered}) => (
-                        <TabBarItem
-                            icon={expensifyIcons.Home}
-                            label={translate('common.home')}
-                            isSelected={selectedTab === NAVIGATION_TABS.HOME}
-                            isHovered={hovered}
-                        />
-                    )}
-                </PressableWithFeedback>
-                <InboxTabButton
-                    selectedTab={selectedTab}
-                    isWideLayout
-                />
-                <SearchTabButton
-                    selectedTab={selectedTab}
-                    isWideLayout
-                />
-                <InsightsTabButton
-                    selectedTab={selectedTab}
-                    isWideLayout
-                />
-                <WorkspacesTabButton
-                    selectedTab={selectedTab}
-                    isWideLayout
-                />
-                <NavigationTabBarAvatar
-                    style={styles.leftNavigationTabBarItem}
-                    isSelected={selectedTab === NAVIGATION_TABS.SETTINGS}
-                    onPress={navigateToSettings}
-                />
+                <LeftNavigationTabBarScrollView>
+                    <PressableWithFeedback
+                        onPress={navigateToNewDotHome}
+                        linkRoute={ROUTES.HOME}
+                        role={CONST.ROLE.TAB}
+                        accessibilityLabel={translate('common.home')}
+                        style={({hovered}) => [styles.leftNavigationTabBarItem, hovered && styles.navigationTabBarItemHovered]}
+                        sentryLabel={CONST.SENTRY_LABEL.NAVIGATION_TAB_BAR.HOME}
+                    >
+                        {({hovered}) => (
+                            <TabBarItem
+                                icon={expensifyIcons.Home}
+                                label={translate('common.home')}
+                                isSelected={selectedTab === NAVIGATION_TABS.HOME}
+                                isHovered={hovered}
+                            />
+                        )}
+                    </PressableWithFeedback>
+                    <InboxTabButton
+                        selectedTab={selectedTab}
+                        isWideLayout
+                    />
+                    <SearchTabButton
+                        selectedTab={selectedTab}
+                        isWideLayout
+                    />
+                    <InsightsTabButton
+                        selectedTab={selectedTab}
+                        isWideLayout
+                    />
+                    <WorkspacesTabButton
+                        selectedTab={selectedTab}
+                        isWideLayout
+                    />
+                    <NavigationTabBarAvatar
+                        style={styles.leftNavigationTabBarItem}
+                        isSelected={selectedTab === NAVIGATION_TABS.SETTINGS}
+                        onPress={navigateToSettings}
+                    />
+                </LeftNavigationTabBarScrollView>
             </View>
         );
         const floatingActionButton = <NavigationTabBarFloatingActionButton />;
