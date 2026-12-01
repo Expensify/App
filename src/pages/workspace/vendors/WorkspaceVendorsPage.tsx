@@ -1,7 +1,6 @@
 import ActivityIndicator from '@components/ActivityIndicator';
 import ButtonWithDropdownMenu from '@components/ButtonWithDropdownMenu';
 import type {DropdownOption} from '@components/ButtonWithDropdownMenu/types';
-import FocusTrapExtraContainersContext from '@components/FocusTrap/FocusTrapExtraContainersContext';
 import HeaderCentralPane from '@components/Header/composed/HeaderCentralPane';
 import ImportedFromAccountingSoftware from '@components/ImportedFromAccountingSoftware';
 import ScreenWrapper from '@components/ScreenWrapper';
@@ -29,7 +28,7 @@ import {clearVendorErrors, openPolicyVendorsPage, setPolicyVendorsEnabled} from 
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {WorkspaceSplitNavigatorParamList} from '@libs/Navigation/types';
-import {getActiveVendorMatchingIntegration, getDefaultVendorID, hasVendorFeature, isDefaultVendor as isDefaultVendorUtil, sortVendors} from '@libs/PolicyUtils';
+import {getActiveVendorMatchingIntegration, getDefaultVendorID, hasVendorFeature, sortVendors} from '@libs/PolicyUtils';
 
 import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
 import type {WithPolicyConnectionsProps} from '@pages/workspace/withPolicyConnections';
@@ -37,14 +36,13 @@ import withPolicyConnections from '@pages/workspace/withPolicyConnections';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import ROUTES from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 import type {PolicyVendors} from '@src/types/onyx';
 import type DeepValueOf from '@src/types/utils/DeepValueOf';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
-import React, {useContext, useEffect, useState} from 'react';
+import React, {useEffect} from 'react';
 import {View} from 'react-native';
 
 type UseVendorBulkActionOptionsParams = {
@@ -155,8 +153,6 @@ function WorkspaceVendorsPage({policy, route}: WorkspaceVendorsPageProps) {
     const [policyVendors] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_VENDORS}${policyID}`);
     const policyData = usePolicyData(policyID);
     const [selectedVendorKeys, setSelectedVendorKeys] = useFilteredSelection(policyVendors, (vendor) => !!vendor);
-    const parentFocusTrapContainers = useContext(FocusTrapExtraContainersContext);
-    const [tooltipElement, setTooltipElement] = useState<HTMLElement | null>(null);
 
     useWorkspaceDocumentTitle(policy?.name, 'workspace.common.vendors');
 
@@ -214,32 +210,23 @@ function WorkspaceVendorsPage({policy, route}: WorkspaceVendorsPageProps) {
         });
     };
 
-    const sortedVendors = sortVendors(
-        Object.entries(policyVendors ?? {}).map(([vendorKey, vendor]) => ({...vendor, vendorKey})),
-        localeCompare,
-    );
+    const sortedVendors = sortVendors(Object.values(policyVendors ?? {}), localeCompare);
 
     const vendorRows: WorkspaceVendorTableRowData[] = sortedVendors.map((vendor) => {
-        const isDefaultVendor = isDefaultVendorUtil(vendor.vendorKey, vendor.externalID, defaultVendorID ? `${defaultVendorID}` : undefined);
-        const isDefaultVendorLocked = vendor.enabled && isDefaultVendor;
-        const isLocked = isDefaultVendorLocked || !canWriteVendors;
+        const isDefaultVendor = vendor.externalID === defaultVendorID;
+        const isLocked = (vendor.enabled && isDefaultVendor) || !canWriteVendors;
 
         return {
-            keyForList: vendor.vendorKey,
+            keyForList: vendor.externalID,
             name: vendor.name,
             enabled: vendor.enabled,
             isLocked,
-            isDefaultVendorLocked: isDefaultVendorLocked && canWriteVendors,
-            origin: vendor.origin,
             errors: vendor.errors ?? undefined,
             pendingAction: vendor.pendingAction,
-            action: () => Navigation.navigate(ROUTES.WORKSPACE_VENDOR_DETAILS.getRoute(policyID, vendor.vendorKey)),
-            onToggleEnabled: (enabled: boolean) => handleVendorToggle(enabled, vendor.vendorKey),
-            dismissError: () => clearVendorErrors(policyID, vendor.vendorKey),
+            onToggleEnabled: (enabled: boolean) => handleVendorToggle(enabled, vendor.externalID),
+            dismissError: () => clearVendorErrors(policyID, vendor.externalID),
         };
     });
-
-    const focusTrapExtraContainers = tooltipElement ? [...parentFocusTrapContainers, tooltipElement] : parentFocusTrapContainers;
 
     const headerContent = currentConnectionName ? (
         <View style={[styles.ph5, styles.pb5, styles.pt3, shouldUseNarrowLayout ? styles.workspaceSectionMobile : styles.workspaceSection]}>
@@ -266,65 +253,60 @@ function WorkspaceVendorsPage({policy, route}: WorkspaceVendorsPageProps) {
             policyFeature={CONST.POLICY.POLICY_FEATURE.VENDORS}
             shouldBeBlocked={!isFeatureAvailable}
         >
-            <FocusTrapExtraContainersContext.Provider value={focusTrapExtraContainers}>
-                <ScreenWrapper
-                    enableEdgeToEdgeBottomSafeAreaPadding
-                    shouldEnableMaxHeight
-                    style={[styles.defaultModalContainer]}
-                    testID="WorkspaceVendorsPage"
-                    shouldShowOfflineIndicatorInWideScreen
-                    offlineIndicatorStyle={styles.mtAuto}
+            <ScreenWrapper
+                enableEdgeToEdgeBottomSafeAreaPadding
+                shouldEnableMaxHeight
+                style={[styles.defaultModalContainer]}
+                testID="WorkspaceVendorsPage"
+                shouldShowOfflineIndicatorInWideScreen
+                offlineIndicatorStyle={styles.mtAuto}
+            >
+                <HeaderCentralPane
+                    isHeadline={!selectionModeHeader}
+                    title={selectionModeHeader ? translate('common.selectMultiple') : translate('workspace.common.vendors')}
+                    onBackButtonPress={() => {
+                        if (isMobileSelectionModeEnabled) {
+                            clearTableSelection();
+                            turnOffMobileSelectionMode();
+                            return;
+                        }
+                        Navigation.goBack();
+                    }}
                 >
-                    <HeaderCentralPane
-                        isHeadline={!selectionModeHeader}
-                        title={selectionModeHeader ? translate('common.selectMultiple') : translate('workspace.common.vendors')}
-                        onBackButtonPress={() => {
-                            if (isMobileSelectionModeEnabled) {
-                                clearTableSelection();
-                                turnOffMobileSelectionMode();
-                                return;
-                            }
-                            Navigation.goBack();
-                        }}
-                    >
-                        {!shouldDisplayButtonsInSeparateLine && canShowBulkActions && (
-                            <VendorBulkActions
-                                options={vendorBulkActionOptions}
-                                selectedVendorsCount={selectedVendorKeys.length}
-                            />
-                        )}
-                    </HeaderCentralPane>
-                    {shouldDisplayButtonsInSeparateLine && canShowBulkActions && (
-                        <View style={[styles.pl5, styles.pr5]}>
-                            <VendorBulkActions
-                                options={vendorBulkActionOptions}
-                                selectedVendorsCount={selectedVendorKeys.length}
-                            />
-                        </View>
-                    )}
-
-                    {isLoading && (
-                        <ActivityIndicator
-                            size={CONST.ACTIVITY_INDICATOR_SIZE.LARGE}
-                            style={[styles.flex1]}
+                    {!shouldDisplayButtonsInSeparateLine && canShowBulkActions && (
+                        <VendorBulkActions
+                            options={vendorBulkActionOptions}
+                            selectedVendorsCount={selectedVendorKeys.length}
                         />
                     )}
-
-                    {!isLoading && (
-                        <WorkspaceVendorsTable
-                            policyID={policyID}
-                            connectedIntegration={connectedIntegration}
-                            vendors={vendorRows}
-                            selectionEnabled={canWriteVendors}
-                            selectedKeys={selectedVendorKeys}
-                            onRowSelectionChange={setSelectedVendorKeys}
-                            onTooltipElementChange={setTooltipElement}
-                            headerComponent={headerContent}
-                            bulkActionOptions={canWriteVendors && vendorBulkActionOptions.length > 0 ? vendorBulkActionOptions : undefined}
+                </HeaderCentralPane>
+                {shouldDisplayButtonsInSeparateLine && canShowBulkActions && (
+                    <View style={[styles.pl5, styles.pr5]}>
+                        <VendorBulkActions
+                            options={vendorBulkActionOptions}
+                            selectedVendorsCount={selectedVendorKeys.length}
                         />
-                    )}
-                </ScreenWrapper>
-            </FocusTrapExtraContainersContext.Provider>
+                    </View>
+                )}
+
+                {isLoading && (
+                    <ActivityIndicator
+                        size={CONST.ACTIVITY_INDICATOR_SIZE.LARGE}
+                        style={[styles.flex1]}
+                    />
+                )}
+
+                {!isLoading && (
+                    <WorkspaceVendorsTable
+                        vendors={vendorRows}
+                        selectionEnabled={canWriteVendors}
+                        selectedKeys={selectedVendorKeys}
+                        onRowSelectionChange={setSelectedVendorKeys}
+                        headerComponent={headerContent}
+                        bulkActionOptions={canWriteVendors && vendorBulkActionOptions.length > 0 ? vendorBulkActionOptions : undefined}
+                    />
+                )}
+            </ScreenWrapper>
         </AccessOrNotFoundWrapper>
     );
 }
