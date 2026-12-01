@@ -1,7 +1,7 @@
 ---
 title: Add Approvals
 description: Require report approvals in your Expensify workspace, including setting approval thresholds and over-limit approvers.
-keywords: [New Expensify, approvals, report approvals, approving reports, approval workflow, workspace workflows, approver, final approver, approval chain, approval threshold, approval limit, over-limit approval, report amount limit, dollar limit approver, remove limit, remove approval limit, reassign approver, automatic approver reassignment, change approver workflow, approval workflow change message, admins room system message, automatic approval, approval audit, category approver, tag approver, category rules, tag rules, invite member to approval workflow, invite new user approval workflow, import workflows, import approval workflows, bulk approval workflows, spreadsheet import, approval limit format, multiple approval paths, multiple approvers, shared approver, audit team approver, forward to different approver, approval path per submitter, edit approvals in Expensify Classic]
+keywords: [New Expensify, approvals, report approvals, approving reports, approval workflow, workspace workflows, approver, final approver, approval chain, approval threshold, approval limit, over-limit approval, report amount limit, dollar limit approver, remove limit, remove approval limit, reassign approver, automatic approver reassignment, change approver workflow, approval workflow change message, admins room system message, automatic approval, approval audit, category approver, tag approver, category rules, tag rules, invite member to approval workflow, invite new user approval workflow, import workflows, import approval workflows, bulk approval workflows, spreadsheet import, approval limit format, over amount, approval type, multiple approval paths, multiple approvers, shared approver, audit team approver, forward to different approver, approval path per submitter, edit approvals in Expensify Classic]
 internalScope: Audience is Workspace Admins and People Admins, covers enabling approvals and building default, custom, and multi-path approval workflows in New Expensify, does not cover Category and Tag approver setup or connecting a bank account.
 ---
 
@@ -104,11 +104,19 @@ Instead of adding workflows one member at a time, you can set up multiple member
 4. Drag and drop your file or click **Upload File** to browse.
 5. Map each column in your file to a member field, then complete the import.
 
-To route each member's expenses through the right approvers, map the **Submit to**, **Forward to**, **Approval limit**, and **Over limit forward to** columns. These fields set up each member's approval workflow, which you can review under **Workflows** after the import completes.
+To route each member's expenses through the right approvers, list their approvers in order, with three columns for each one:
 
-**Approval limit format:** Enter the **Approval limit** as an amount in your workspace currency, not in cents. For example, `500` sets a $500 limit. Currency symbols, currency codes, commas, and spaces are allowed, so `$1,234.56` also works. If any value isn't a valid amount, the import stops and shows the error "Approval limits must be valid amounts for the workspace currency."
+- **Approver N**: the approver's email, starting with **Approver 1** for the first approver.
+- **Approver N approval type**: `Always` if the approver gets every report, or `Over limit` if they only get reports over an amount. An empty approval type counts as `Always`. Every report goes to Approver 1, so Approver 1 can't be `Over limit`.
+- **Approver N over amount**: for an `Over limit` approver, the report total they get reports over. Leave it empty for `Always` approvers.
 
-**Note:** The **Submit to**, **Forward to**, **Over limit forward to**, and **Approval limit** fields are only available on the Control plan. If your workspace isn't on the Control plan, you'll be prompted to upgrade before the import can finish.
+For example, a row with a manager as Approver 1 (`Always`), a director as Approver 2 (`Over limit`, `1000`), and a finance lead as Approver 3 (`Always`) sends every report to the manager, reports over $1,000 to the director, and every report to the finance lead last. Each `Over limit` approver's over amount must be at least as high as the one of the `Over limit` approver before them.
+
+These columns set up each member's approval workflow, which you can review under **Workflows** after the import completes. The CSV you get by selecting **More > Download CSV** under **Workspaces > [workspace name] > Members** uses the same columns, so you can download your current workflows, edit them, and import them back.
+
+**Over amount format:** Enter the **over amount** in your workspace currency, not in cents. For example, `500` means reports over $500. Currency symbols, currency codes, commas, and spaces are allowed, so `$1,234.56` also works. If any value isn't a valid amount, the import stops and shows the error "Over amounts must be valid amounts for the workspace currency."
+
+**Note:** The approver columns are only available on the Control plan. If your workspace isn't on the Control plan, you'll be prompted to upgrade before the import can finish.
 
 ---
 
