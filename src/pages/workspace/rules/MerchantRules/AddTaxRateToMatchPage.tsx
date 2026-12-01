@@ -60,7 +60,6 @@ function AddTaxRateToMatchPage({route}: AddTaxRateToMatchPageProps) {
             items={taxRateItems}
             resolveValue={resolveTaxRateKey}
             onSave={(taxRatesToMatch) => updateDraftMerchantRule({taxRatesToMatch})}
-            getFallbackItem={(taxRateKey) => ({text: getTaxRateDisplayName(policy, taxRateKey)})}
         />
     );
 }
