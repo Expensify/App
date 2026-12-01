@@ -48,7 +48,7 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
     // The clicked item and the chart it was clicked on, from the URL
     const {graphKey, item: itemKey, start: periodStart, end: periodEnd, asOf} = route.params;
     const periodGroupBy = INSIGHTS_GROUP_BY_OPTIONS.find((option) => option === route.params.period);
-    const {dashboardID, chartSpec, chartTitle, filters, isResolved, item, itemColor} = useInsightsDetailsItem(route.params);
+    const {dashboardID, chartSpec, chartTitle, filters, item, itemColor} = useInsightsDetailsItem(route.params);
     const isCompliance = dashboardID === CONST.INSIGHTS.DASHBOARD.COMPLIANCE;
     const isTopSpenders = graphKey === CONST.INSIGHTS.GRAPH.TOP_SPENDERS;
 
@@ -76,7 +76,7 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
     const topExpensesViewAllQueryJSON = chartSpec ? scopeInsightsDrillDownQuery(topExpensesQueryJSON, chartSpec.graphKey, details?.eligiblePolicyIDs) : undefined;
     const recentHistoryViewAllQueryJSON = chartSpec ? scopeInsightsDrillDownQuery(recentHistoryQueryJSON, chartSpec.graphKey, details?.eligiblePolicyIDs) : undefined;
 
-    if (!chartSpec || (isResolved && !item)) {
+    if (!chartSpec || !item) {
         return (
             <ScreenWrapper testID="InsightsDetailsPage">
                 <FullPageNotFoundView shouldShow />
