@@ -57,6 +57,7 @@ function TaxAmountInputField({transaction, updateParams, policy, taxAmount, curr
     const getAmountError = (newTaxAmount: number) => (newTaxAmount > maxTaxAmount ? translate('iou.error.invalidTaxAmount', convertToDisplayString(maxTaxAmount, currency)) : '');
     const {inputValue, inputError, inputKey, startEditing, applyTypedAmount, saveTypedAmount, inputRef, blurInput} = useSavedAmountInput({
         amount: taxAmount,
+        currency,
         decimals,
         getAmountError,
         onSave: updateTaxAmount,

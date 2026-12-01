@@ -18,6 +18,9 @@ type UseSavedAmountInputParams = {
     /** Saved amount, signed and in the smallest currency unit */
     amount: number;
 
+    /** Currency of the amount. An edit in progress is dropped when it changes, since what was typed was an amount in the old one */
+    currency: string;
+
     /** Decimals of the amount's currency */
     decimals: number;
 
@@ -54,19 +57,27 @@ type UseSavedAmountInputResult = {
     blurInput: () => void;
 };
 
-function useSavedAmountInput({amount, decimals, getAmountError, onSave}: UseSavedAmountInputParams): UseSavedAmountInputResult {
+function useSavedAmountInput({amount, currency, decimals, getAmountError, onSave}: UseSavedAmountInputParams): UseSavedAmountInputResult {
     const savedValue = `${amount < 0 ? '-' : ''}${convertToFrontendAmountAsString(Math.abs(amount), decimals)}`;
     const {inputValue, setInputValue, isFocused, startEditing, finishEditing} = useMirroredInputValue(savedValue);
     const [inputError, setInputError] = useState('');
     const [shownSavedValue, setShownSavedValue] = useState(savedValue);
+    const [shownCurrency, setShownCurrency] = useState(currency);
     const [resetCount, setResetCount] = useState(0);
     // A focused input the user has not typed in follows the saved amount too. The input keeps its own text while focused,
     // so it is remounted and the edit ended: left as it was, a change of currency would cut that text to the new
-    // currency's decimals and count the cut as something the user typed.
+    // currency's decimals and count the cut as something the user typed. A change of currency ends the edit even when
+    // the user has typed, since what they typed was an amount in the old currency.
+    const hasCurrencyChanged = shownCurrency !== currency;
     const isUntouched = inputValue === savedValue;
-    if (shownSavedValue !== savedValue && (!isFocused || isUntouched)) {
+    if (hasCurrencyChanged || (shownSavedValue !== savedValue && (!isFocused || isUntouched))) {
         if (isFocused) {
             finishEditing();
+        }
+        if (hasCurrencyChanged) {
+            setShownCurrency(currency);
+            setInputValue(savedValue);
+            setResetCount((count) => count + 1);
         }
         setShownSavedValue(savedValue);
         setInputError('');

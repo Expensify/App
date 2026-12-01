@@ -100,6 +100,7 @@ function AmountInputField({
     const getAmountError = (newAmount: number) => (isValidMoneyRequestAmount(newAmount, iouType, allowNegative, isP2P) ? '' : translate('iou.error.invalidAmount'));
     const {inputValue, inputError, inputKey, startEditing, applyTypedAmount, saveTypedAmount, inputRef, blurInput} = useSavedAmountInput({
         amount,
+        currency,
         decimals,
         getAmountError,
         onSave: (newAmount) => updateAmount(newAmount, currency),

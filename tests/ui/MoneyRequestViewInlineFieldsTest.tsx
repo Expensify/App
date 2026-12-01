@@ -417,6 +417,24 @@ describe('saved expense inline fields', () => {
             expect(screen.getByLabelText('Amount').props.value).toBe('20');
         });
 
+        it('drops a typed amount when the currency changes elsewhere before the input is left', async () => {
+            // Given a saved expense of $10.75 whose amount input is focused with $12.75 typed in it
+            const {rerender} = renderAmount(1075);
+            await waitForBatchedUpdatesWithAct();
+            fireEvent(screen.getByLabelText('Amount'), 'focus');
+            fireEvent.changeText(screen.getByLabelText('Amount'), '12.75');
+
+            // When another tab changes the expense to ¥20, and the input is then left
+            rerender(amountField(2000, 'JPY'));
+            await waitForBatchedUpdatesWithAct();
+            fireEvent(screen.getByLabelText('Amount'), 'blur');
+            await waitForBatchedUpdatesWithAct();
+
+            // Then nothing is sent, since the typed amount was in dollars and would otherwise be saved as ¥12, and the input shows the new amount
+            expect(updateMoneyRequestAmountAndCurrency).not.toHaveBeenCalled();
+            expect(screen.getByLabelText('Amount').props.value).toBe('20');
+        });
+
         it('keeps the Sentry label of the amount row it took the place of', async () => {
             // Given a saved expense whose amount is edited in place
             renderAmount();
