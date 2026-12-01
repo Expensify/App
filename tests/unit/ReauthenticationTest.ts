@@ -1,11 +1,15 @@
+import updateSessionAuthTokens from '@libs/actions/Session/updateSessionAuthTokens';
 import Log from '@libs/Log';
 import {post} from '@libs/Network';
-import {getCredentials} from '@libs/Network/NetworkStore';
+import {getCredentials, setAuthToken} from '@libs/Network/NetworkStore';
 import reauthenticate from '@libs/Reauthentication';
 import trackAuthenticationError from '@libs/telemetry/trackAuthenticationError';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import type Response from '@src/types/onyx/Response';
+
+import type {OnyxKey} from 'react-native-onyx';
 
 import Onyx from 'react-native-onyx';
 
@@ -20,6 +24,7 @@ jest.mock('@libs/Network/NetworkStore', () => ({
 }));
 jest.mock('@libs/telemetry/trackAuthenticationError', () => jest.fn());
 jest.mock('@libs/actions/SignInRedirect', () => jest.fn());
+jest.mock('@libs/actions/Session/updateSessionAuthTokens', () => jest.fn());
 
 describe('reauthenticate', () => {
     beforeAll(() => {
@@ -61,5 +66,41 @@ describe('reauthenticate', () => {
         expect(trackAuthenticationError).toHaveBeenCalledTimes(1);
         expect(trackAuthenticationError).toHaveBeenCalledWith(expect.any(Error), expect.objectContaining({errorType: 'unexpected_error'}));
         expect(alertSpy).toHaveBeenCalledTimes(1);
+    });
+
+    test('should not save the new token when the session is signed out while Authenticate runs', async () => {
+        // Given a signed-in session, and an Authenticate request that only answers after another tab signs out
+        await Onyx.set(ONYXKEYS.SESSION, {accountID: 1, email: 'user@example.com', authToken: 'oldToken'});
+        let answerAuthenticate: (response: Response<OnyxKey>) => void = () => {};
+        jest.mocked(post).mockReturnValueOnce(
+            new Promise((resolve) => {
+                answerAuthenticate = resolve;
+            }),
+        );
+
+        // When the app reauthenticates, the other tab's sign-out resets the session, and then Authenticate succeeds
+        const result = reauthenticate('OpenApp');
+        await waitForBatchedUpdates();
+        await Onyx.set(ONYXKEYS.SESSION, {});
+        answerAuthenticate({jsonCode: CONST.JSON_CODE.SUCCESS, authToken: 'newToken', encryptedAuthToken: 'newEncryptedToken'});
+
+        // Then the token isn't saved, so the signed-out session doesn't end up with a token but no account
+        await expect(result).resolves.toEqual({wasSuccessful: false});
+        expect(updateSessionAuthTokens).not.toHaveBeenCalled();
+        expect(setAuthToken).not.toHaveBeenCalled();
+    });
+
+    test('should save the new token when the session is unchanged', async () => {
+        // Given a signed-in session whose token expired
+        await Onyx.set(ONYXKEYS.SESSION, {accountID: 1, email: 'user@example.com', authToken: 'oldToken'});
+        jest.mocked(post).mockResolvedValueOnce({jsonCode: CONST.JSON_CODE.SUCCESS, authToken: 'newToken', encryptedAuthToken: 'newEncryptedToken'});
+
+        // When the app reauthenticates and nothing else changes the session
+        const result = await reauthenticate('OpenApp');
+
+        // Then the new token is saved as before
+        expect(result).toEqual({wasSuccessful: true});
+        expect(updateSessionAuthTokens).toHaveBeenCalledWith('newToken', 'newEncryptedToken');
+        expect(setAuthToken).toHaveBeenCalledWith('newToken');
     });
 });
