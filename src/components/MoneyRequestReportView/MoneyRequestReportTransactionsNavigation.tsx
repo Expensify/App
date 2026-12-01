@@ -245,6 +245,7 @@ function MoneyRequestReportTransactionsNavigation({currentTransactionID, shouldD
             introSelected,
             conciergeChat,
             currentUserAccountID: accountID,
+            hasCompletedGuidedSetupFlow: guidedSetupAndTourStatus?.hasCompletedGuidedSetupFlow,
             hasReportActions: true,
             fullPolicySnapshot: parentPolicyID && parentFullPolicySnapshotLastModified ? {policyID: parentPolicyID, lastModified: parentFullPolicySnapshotLastModified} : undefined,
         });

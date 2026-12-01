@@ -49,6 +49,7 @@ import type {LayoutChangeEvent} from 'react-native';
 import type {OnyxEntry} from 'react-native-onyx';
 
 import {useIsFocused} from '@react-navigation/core';
+import {hasCompletedGuidedSetupFlowSelector} from '@selectors/Onboarding';
 import React, {useEffect, useRef, useState} from 'react';
 import Onyx from 'react-native-onyx';
 
@@ -364,6 +365,8 @@ function MoneyRequestReportPreview({
         // Read once per press and carry it to the deferred continuation below, which runs in an effect and must not read Onyx itself
         const conciergeReportID = await Onyx.get(ONYXKEYS.CONCIERGE_REPORT_ID);
         const conciergeChat = await Onyx.get(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
+        // Only sent with the fetch below, so a one-time read avoids a subscription in every report preview of the chat
+        const hasCompletedGuidedSetupFlow = hasCompletedGuidedSetupFlowSelector(await Onyx.get(ONYXKEYS.NVP_ONBOARDING));
         const personalDetails = getAllPersonalDetails();
         const isIOUActionLoaded = !!getIOUActionForReportID(transaction.reportID, transaction.transactionID);
         const childReportID = resolveChildReportID(transaction, conciergeChat, personalDetails);
@@ -379,6 +382,7 @@ function MoneyRequestReportPreview({
                     introSelected,
                     conciergeChat,
                     currentUserAccountID,
+                    hasCompletedGuidedSetupFlow,
                     hasReportActions: !!hasIOUReportActions,
                     fullPolicySnapshot,
                 });
@@ -389,7 +393,15 @@ function MoneyRequestReportPreview({
 
         if (!isIOUActionLoaded && iouReportID && !isOffline) {
             pendingExpenseTransactionRef.current = {transaction, originRoute: routeAtPress, conciergeChat};
-            openReport({reportID: iouReportID, introSelected, conciergeChat, currentUserAccountID, hasReportActions: !!hasIOUReportActions, fullPolicySnapshot});
+            openReport({
+                reportID: iouReportID,
+                introSelected,
+                conciergeChat,
+                currentUserAccountID,
+                hasCompletedGuidedSetupFlow,
+                hasReportActions: !!hasIOUReportActions,
+                fullPolicySnapshot,
+            });
             return;
         }
 
