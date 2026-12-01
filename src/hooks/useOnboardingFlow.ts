@@ -4,9 +4,10 @@ import AccountUtils from '@libs/AccountUtils';
 import getCurrentUrl from '@libs/Navigation/currentUrl';
 import isJoinWorkspaceTaskPath from '@libs/Navigation/helpers/isJoinWorkspaceTaskPath';
 import dismissOnboardingModalBeforeExit from '@libs/Navigation/helpers/OnboardingNavigationUtils';
+import {deferPendingNativeShareUntilOnboardingExit, openPendingNativeShare} from '@libs/Navigation/helpers/pendingNativeShare';
 import Navigation from '@libs/Navigation/Navigation';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
-import {isLoggingInAsNewUser} from '@libs/SessionUtils';
+import {didUserLogInDuringSession, isLoggingInAsNewUser} from '@libs/SessionUtils';
 import {hasSecureLinkKey} from '@libs/Url';
 
 import {setDisableDismissOnEscape} from '@userActions/Modal';
@@ -17,13 +18,13 @@ import CONFIG from '@src/CONFIG';
 import NAVIGATORS from '@src/NAVIGATORS';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import {isSingleNewDotEntrySelector} from '@selectors/HybridApp';
 import {hasCompletedGuidedSetupFlowSelector, tryNewDotOnyxSelector, wasInvitedToNewDotSelector} from '@selectors/Onboarding';
 import {emailSelector} from '@selectors/Session';
-import {useEffect} from 'react';
+import {useEffect, useRef} from 'react';
 
+import {useIsAppLoadPending} from './useInFlightRequests';
 import useOnyx from './useOnyx';
 import useRootNavigationState from './useRootNavigationState';
 import useShouldSuppressPromotionalUI from './useShouldSuppressPromotionalUI';
@@ -38,9 +39,13 @@ function useOnboardingFlowRouter() {
     const [isLoadingApp = true] = useOnyx(ONYXKEYS.IS_LOADING_APP);
     const [hasReceivedAppData = false] = useOnyx(ONYXKEYS.RAM_ONLY_HAS_RECEIVED_APP_DATA);
     const isOnboardingNavigatorFocused = useRootNavigationState((state) => state?.routes.at(state.index)?.name === NAVIGATORS.ONBOARDING_MODAL_NAVIGATOR);
+    const [hasLoadedApp] = useOnyx(ONYXKEYS.HAS_LOADED_APP);
+    const isAppLoadPending = useIsAppLoadPending();
+    // Whether the OpenApp sent for this sign-in has been seen in flight. See the pending native share note below.
+    const hasAppLoadStartedRef = useRef(false);
     const isValidateLoginFlow = useRootNavigationState(Navigation.isValidateLoginFlow);
     const shouldSuppressPromotionalUI = useShouldSuppressPromotionalUI();
-    const [onboardingValues, isOnboardingCompletedMetadata] = useOnyx(ONYXKEYS.NVP_ONBOARDING);
+    const [onboardingValues] = useOnyx(ONYXKEYS.NVP_ONBOARDING);
     const [account] = useOnyx(ONYXKEYS.ACCOUNT);
     const [sessionEmail] = useOnyx(ONYXKEYS.SESSION, {selector: emailSelector});
     const isLoggingInAsNewSessionUser = isLoggingInAsNewUser(currentUrl, sessionEmail);
@@ -51,13 +56,10 @@ function useOnboardingFlowRouter() {
     const {initialURL} = useInitialURLState();
     const getIsVisitingSecureLink = () => hasSecureLinkKey(getCurrentUrl()) || hasSecureLinkKey(Navigation.getActiveRoute()) || hasSecureLinkKey(initialURL);
     const isVisitingSecureLink = getIsVisitingSecureLink();
-    const [tryNewDot, tryNewDotMetadata] = useOnyx(ONYXKEYS.NVP_TRY_NEW_DOT, {
+    const [tryNewDot] = useOnyx(ONYXKEYS.NVP_TRY_NEW_DOT, {
         selector: tryNewDotOnyxSelector,
     });
     const {isHybridAppOnboardingCompleted, hasBeenAddedToNudgeMigration} = tryNewDot ?? {};
-    const isOnboardingLoading = isLoadingOnyxValue(isOnboardingCompletedMetadata, tryNewDotMetadata);
-
-    const [, dismissedProductTrainingMetadata] = useOnyx(ONYXKEYS.NVP_DISMISSED_PRODUCT_TRAINING);
 
     const [onboardingPurposeSelected] = useOnyx(ONYXKEYS.ONBOARDING_PURPOSE_SELECTED);
     const [onboardingCompanySize] = useOnyx(ONYXKEYS.ONBOARDING_COMPANY_SIZE);
@@ -66,11 +68,25 @@ function useOnboardingFlowRouter() {
     const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
     const wasInvitedToNewDot = wasInvitedToNewDotSelector(introSelected);
 
-    const [isSingleNewDotEntry, isSingleNewDotEntryMetadata] = useOnyx(ONYXKEYS.HYBRID_APP, {selector: isSingleNewDotEntrySelector});
+    const [isSingleNewDotEntry] = useOnyx(ONYXKEYS.HYBRID_APP, {selector: isSingleNewDotEntrySelector});
 
     const isOnboardingCompleted = hasCompletedGuidedSetupFlowSelector(onboardingValues);
 
     useEffect(() => {
+        if (isAppLoadPending) {
+            hasAppLoadStartedRef.current = true;
+        }
+
+        // A parked native share opens once onboarding is ruled out. For a sign-in during this session that is only known
+        // after its OpenApp has been seen in flight and has finished; the stored loading flags can read "loaded" before that.
+        const openPendingNativeShareOnceLoaded = () => {
+            const hasAppLoadFinished = didUserLogInDuringSession() ? hasAppLoadStartedRef.current && !isAppLoadPending : true;
+            if (!hasLoadedApp || !hasAppLoadFinished) {
+                return;
+            }
+            openPendingNativeShare();
+        };
+
         // This should delay opening the onboarding modal so it does not interfere with the ongoing ReportScreen params changes
 
         const handle = TransitionTracker.runAfterTransitions({
@@ -84,10 +100,11 @@ function useOnboardingFlowRouter() {
                 // Re-read the active route here too: on a cold-launch deep link the render-time check can run before navigation
                 // is ready, so the render-time isVisitingSecureLink may be stale when this transition callback fires.
                 if (getIsVisitingSecureLink()) {
+                    openPendingNativeShareOnceLoaded();
                     return;
                 }
 
-                if (isLoadingApp !== false || isOnboardingLoading) {
+                if (isLoadingApp !== false) {
                     return;
                 }
 
@@ -106,21 +123,17 @@ function useOnboardingFlowRouter() {
                 // NavigationRoot only redirects completed users while building the initial state, so close a flow that is still open
                 // when completion arrives from another device or tab. A completion sent by this client navigates on its own.
                 if (isOnboardingCompleted && isOnboardingNavigatorFocused && !wasOnboardingCompletedByThisClient() && !isJoinWorkspaceTaskPath(Navigation.getActiveRoute())) {
-                    dismissOnboardingModalBeforeExit(() => setDisableDismissOnEscape(false));
-                    return;
-                }
-
-                if (isLoadingOnyxValue(isOnboardingCompletedMetadata, tryNewDotMetadata, dismissedProductTrainingMetadata)) {
-                    return;
-                }
-
-                if (CONFIG.IS_HYBRID_APP && isLoadingOnyxValue(isSingleNewDotEntryMetadata)) {
+                    dismissOnboardingModalBeforeExit(() => {
+                        setDisableDismissOnEscape(false);
+                        openPendingNativeShare({afterOnboarding: true});
+                    });
                     return;
                 }
 
                 if (CONFIG.IS_HYBRID_APP) {
                     // For single entries, such as using the Travel feature from OldDot, we don't want to show onboarding
                     if (isSingleNewDotEntry) {
+                        openPendingNativeShareOnceLoaded();
                         return;
                     }
 
@@ -134,13 +147,20 @@ function useOnboardingFlowRouter() {
                 const isMigratedUser = hasBeenAddedToNudgeMigration ?? false;
                 const isInvitedOrGroupMember = (hasNonPersonalPolicy || wasInvitedToNewDot) ?? false;
                 if (isMigratedUser || isInvitedOrGroupMember || shouldSuppressPromotionalUI) {
+                    openPendingNativeShareOnceLoaded();
                     return;
                 }
 
                 // Test builds skip the onboarding UI entirely; the flag is absent from production env files.
                 // Gate only the auto-entry into onboarding here so unrelated behaviour (e.g. hybrid-app transitions above) is unaffected.
                 if (CONFIG.SKIP_ONBOARDING) {
+                    openPendingNativeShareOnceLoaded();
                     return;
+                }
+
+                // Onboarding is coming: the onboarding exit opens a pending native share.
+                if (isOnboardingCompleted === false) {
+                    deferPendingNativeShareUntilOnboardingExit();
                 }
 
                 // Pause the onboarding redirect while required 2FA is in progress:
@@ -162,7 +182,10 @@ function useOnboardingFlowRouter() {
                     Navigation.isNavigationReady().then(() => {
                         startOnboardingFlow(buildOnboardingFlowParams(account, onboardingValues, onboardingCompanySize, onboardingPurposeSelected, onboardingInitialPath));
                     });
+                    return;
                 }
+
+                openPendingNativeShareOnceLoaded();
             },
         });
 
@@ -173,16 +196,13 @@ function useOnboardingFlowRouter() {
         isLoadingApp,
         hasReceivedAppData,
         isOnboardingNavigatorFocused,
+        hasLoadedApp,
+        isAppLoadPending,
         isValidateLoginFlow,
         isHybridAppOnboardingCompleted,
-        isOnboardingCompletedMetadata,
-        tryNewDotMetadata,
-        isSingleNewDotEntryMetadata,
         isSingleNewDotEntry,
-        dismissedProductTrainingMetadata,
         currentUrl,
         isLoggingInAsNewSessionUser,
-        isOnboardingLoading,
         onboardingValues,
         account,
         onboardingCompanySize,
