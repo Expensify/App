@@ -7,7 +7,7 @@ title: Mask sensitive data in FullStory
 
 ### Reasoning
 
-FullStory records sessions, and everything not masked is readable in the replay. Bank, card, identity, personal and 2FA data must be masked, both where it's typed and where it's shown back. Masking is opt-in: every layer of the App defaults to `fs-unmask`, and FullStory lets a child's `fs-unmask` override a parent's `fs-mask`. A new input inside a plain `<View fsClass={MASK}>` is still recorded, because text inputs set their own class. Several fields lost their mask in refactors that moved them to a component that didn't pass the class on. See [FULLSTORY.md](../../../../contributingGuides/FULLSTORY.md).
+FullStory records sessions, and everything not masked is readable in the replay. Bank, card, identity, personal and 2FA data must be masked, both where it's typed and where it's shown back. Masking is opt-in: every layer of the App defaults to `fs-unmask`, and FullStory lets a child's `fs-unmask` override a parent's `fs-mask`. A new input inside a plain `<View fsClass={MASK}>` is still recorded, because text inputs set their own class. Several fields lost their mask in refactors that moved them to a component that didn't pass the class on. Masking also doesn't cover attributes: an `accessibilityLabel` (`aria-label` on web) built from a masked value is recorded as is. See [FULLSTORY.md](../../../../contributingGuides/FULLSTORY.md).
 
 ### Incorrect
 
@@ -26,6 +26,14 @@ FullStory records sessions, and everything not masked is readable in the replay.
     name={translate('bankAccount.routingNumber')}
     value={routingNumber}
 />
+
+// The row is masked, but its label carries the value and is recorded
+<PressableWithFeedback
+    fsClass={CONST.FULLSTORY.CLASS.MASK}
+    accessibilityLabel={`${translate('cardPage.pin')}, ${pin}`}
+>
+    <Text>{pin}</Text>
+</PressableWithFeedback>
 ```
 
 ### Correct
@@ -44,6 +52,15 @@ FullStory records sessions, and everything not masked is readable in the replay.
     value={routingNumber}
     forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
 />
+
+// Screen readers name the masked row from its content
+const accessibilityLabel = useRecordableAccessibilityLabel(`${translate('cardPage.pin')}, ${pin}`, CONST.FULLSTORY.CLASS.MASK);
+<PressableWithFeedback
+    fsClass={CONST.FULLSTORY.CLASS.MASK}
+    accessibilityLabel={accessibilityLabel}
+>
+    <Text>{pin}</Text>
+</PressableWithFeedback>
 ```
 
 ---
@@ -60,6 +77,8 @@ Flag ONLY when ALL of these are true:
     - a masked-by-default sub-step (`FullNameStep`, `DateOfBirthStep`, `AddressStep`, `ConfirmationStep`) that the code doesn't override with `UNMASK`, or `RegistrationNumberStep`, which always masks. `ConfirmationStep` only masks its rows, so its `pageSubtitle`, group names and `children` need their own mask when they show sensitive data
     - for anything that isn't a text input, a masked ancestor `View`. A plain `<View fsClass={CONST.FULLSTORY.CLASS.MASK}>` doesn't count for text inputs, because they set their own class
 
+Also flag, even when the element is masked, an `accessibilityLabel`, `aria-label`, `accessibilityValue`, `testID`, `nativeID`, `sentryLabel` or `dataSet` value built from data in the first condition, unless the label goes through `useRecordableAccessibilityLabel` (or is dropped behind `useIsFSMasked`) or the control is named with `accessibilityLabelledBy`.
+
 **DO NOT flag if:**
 
 - The value only shows the last 4 digits of a card or account
@@ -74,3 +93,4 @@ Flag ONLY when ALL of these are true:
 - `MenuItemField`, `MenuItemWithTopDescription` or `Text` whose value comes from `bankAccount`, `card`, `privatePersonalDetails`, `dob`, `ssn`, `taxID` or `addresses`
 - `<View fsClass={CONST.FULLSTORY.CLASS.MASK}>` wrapping an input
 - a component that renders sensitive data but doesn't take `ForwardedFSClassProps`
+- `accessibilityLabel={`…${value}…`}` or `[name, value].join(…)` on a masked row, message or preview

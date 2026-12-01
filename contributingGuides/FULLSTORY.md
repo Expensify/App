@@ -120,6 +120,17 @@ Portals and modals render outside the views of the screen that opened them, so t
 
 On native, React Native flattens a `View` that only lays out its children, and the class goes with it. `FSClassView` marks its view as not collapsible to prevent that. A plain `<View fsClass>` relies on the `nativeID` that `@fullstory/babel-plugin-react-native` adds, which the Re.Pack app pipeline runs through `config/rsbuild/loaders/fullstory-annotation-loader.mjs` (`native: true`). Prefer `FSClassView`.
 
+### Accessibility labels and values
+
+Masking replaces text and input values, and strips the `value`, `placeholder`, `alt`, `title` and `href` attributes. Every other attribute is recorded as it is, `aria-label` included (on native, the iOS `label` and Android `content-desc`), and FullStory can't block one attribute on its own: excluding the element also drops its clicks. So a masked element must not carry its value in an accessibility attribute.
+
+- **Labels built from the value the element shows** (field rows, messages, chat previews): pass them through `useRecordableAccessibilityLabel(label, forwardedFSClass)`. It empties the label when the element, or its `FSClassView`, is masked, and screen readers then name the element from its content, which is the same text. `MenuItemRoot`, `MenuItem` and `MenuItemField` already do this.
+- **Other masked-only behavior**: `useIsFSMasked(fsClass)` tells whether an element is masked, for example to drop the value from a calendar's day labels.
+- **Controls named by their visible text** (radios): when masked, point at that text with `accessibilityLabelledBy` instead of copying it into the label, like `RadioButtonWithLabel`.
+- **Static labels** (icon buttons, field names, "More") don't hold a value. Leave them as they are: emptying them would leave the control without a name.
+- **Text inputs**: on iOS, the native `BaseTextInput` leaves `accessibilityValue` unset for masked or `secureTextEntry` inputs. Nothing to do in callers.
+- Never put a value in `testID`, `nativeID`, `sentryLabel` or `dataSet` either: they're recorded as is too.
+
 ## How to check
 
 ### Web: the DOM
@@ -127,6 +138,7 @@ On native, React Native flattens a `View` that only lays out its children, and t
 1. Run `npm run web` and open the screen.
 2. In DevTools, select the element that holds the value: the `<input>` itself, or the element rendering the text.
 3. It must have `fs-mask`, or have no class of its own under an ancestor with `fs-mask`. If the element itself has `fs-unmask`, it gets recorded.
+4. Run `[...document.querySelectorAll('.fs-mask[aria-label], .fs-mask [aria-label]')].map((el) => el.getAttribute('aria-label'))` in the console. No label in the result may contain a value.
 
 The classes render even when FullStory isn't running.
 
@@ -135,6 +147,7 @@ The classes render even when FullStory isn't running.
 1. Open React Native DevTools: press `j` in the bundler terminal, or use the dev menu › Open DevTools.
 2. In the Components tab, select the `View`, `Text` or `TextInput` that holds the value.
 3. Its `fsClass` must be `fs-mask`, or it must have none under an ancestor with `fs-mask`.
+4. Its `accessibilityLabel`, and on iOS a text input's `accessibilityValue`, must not contain the value.
 
 ### A real recording
 
@@ -148,6 +161,6 @@ The classes render even when FullStory isn't running.
 
 To record with any other account, make `shouldInitializeFullstory` return `true` temporarily. Never merge that change.
 
-Then find the session in FullStory (search by your email) and check that the values aren't readable in the replay.
+Then find the session in FullStory (search by your email) and check that the values aren't readable in the replay. Also right-click a masked row in the replay, pick Inspect, and check its attributes don't hold the value.
 
 While Form Privacy is on in the FullStory settings, FullStory masks every input on web whatever class the code sets. On web, judge text that displays a value; judge inputs on native or in the DOM.
