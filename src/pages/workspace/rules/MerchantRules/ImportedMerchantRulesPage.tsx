@@ -17,7 +17,7 @@ import type {ImportedMerchantRule} from '@libs/actions/Policy/Rules';
 import {importMerchantRulesSpreadsheet} from '@libs/actions/Policy/Rules';
 import {openPolicyVendorsPage} from '@libs/actions/Policy/Vendor';
 import type {ExpenseDefaultFormValues} from '@libs/ExpenseDefaultRuleUtils';
-import {findDuplicate, generateColumnNames} from '@libs/importSpreadsheetUtils';
+import {findDuplicateColumnLabel, generateColumnNames} from '@libs/importSpreadsheetUtils';
 import {buildImportedCategoryLookup, buildImportedVendorLookup, getExistingMerchantRuleContentKeys, getMerchantRuleContentKey} from '@libs/MerchantRuleImportUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
@@ -323,11 +323,10 @@ function ImportedMerchantRulesPage({route}: ImportedMerchantRulesPageProps) {
         if (!hasMerchantFilterColumn || !hasActionColumn) {
             errors.required = translate('spreadsheet.importMerchantRulesRequiredColumns');
         } else {
-            const duplicate = findDuplicate(columns);
-            const duplicateColumn = columnRoles.find((role) => role.value === duplicate);
+            const duplicate = findDuplicateColumnLabel(columns, columnRoles);
 
-            if (duplicateColumn) {
-                errors.duplicates = translate('spreadsheet.singleFieldMultipleColumns', duplicateColumn.text);
+            if (duplicate) {
+                errors.duplicates = translate('spreadsheet.singleFieldMultipleColumns', duplicate);
             } else {
                 errors = {};
             }
