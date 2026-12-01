@@ -452,6 +452,11 @@ function hasExpenseDefaultConditions(formValues: Partial<ExpenseDefaultFormValue
     return !!buildExpenseDefaultFilters(formValues);
 }
 
+/** A card expense takes its amount from the card, so a rule cannot both match on a card and set an amount. */
+function hasCardAndAmountConflict(cardsToMatch: string[] | undefined, amount: string | undefined): boolean {
+    return !!cardsToMatch?.length && !!amount;
+}
+
 /** Compares two multi-select conditions, which are ORed lists rather than ordered ones. */
 function haveSameConditionValues(first: string[] | undefined, second: string[] | undefined): boolean {
     const sortedFirst = getNonEmptyValues(first).sort();
@@ -1085,6 +1090,7 @@ export {
     getExpenseDefaultRuleSummaryFields,
     getExpenseDefaultFormValues,
     getPolicyExpenseDefaultRules,
+    hasCardAndAmountConflict,
     hasExpenseDefaultConditions,
     hasCategoryExpenseDefaultTaxRule,
     hasExpenseDefaultRuleErrors,

@@ -7,6 +7,7 @@ import useOnyx from '@hooks/useOnyx';
 import usePolicyCards from '@hooks/usePolicyCards';
 
 import {updateDraftMerchantRule} from '@libs/actions/User';
+import {hasCardAndAmountConflict} from '@libs/ExpenseDefaultRuleUtils';
 import {getCardConditionName} from '@libs/MerchantTypeRulesUtils';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
@@ -41,9 +42,8 @@ function AddCardToMatchPage({route}: AddCardToMatchPageProps) {
         text: cardNames[String(card.cardID)] ?? String(card.cardID),
     }));
 
-    // A card expense takes its amount from the card, so the two cannot both be set and the admin says which to keep.
     const confirmSave = async (cardsToMatch: string[]) => {
-        if (cardsToMatch.length === 0 || !form?.amount) {
+        if (!hasCardAndAmountConflict(cardsToMatch, form?.amount)) {
             return true;
         }
         const result = await showConfirmModal({

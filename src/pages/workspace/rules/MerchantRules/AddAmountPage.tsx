@@ -16,6 +16,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import {updateDraftMerchantRule} from '@libs/actions/User';
 import {convertToBackendAmount, convertToFrontendAmountAsString} from '@libs/CurrencyUtils';
+import {hasCardAndAmountConflict} from '@libs/ExpenseDefaultRuleUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
@@ -57,8 +58,7 @@ function AddAmountPage({route}: AddAmountPageProps) {
             goBack();
         };
 
-        // A card expense takes its amount from the card, so the two cannot both be set and the admin says which to keep.
-        if (!amount || !form?.cardsToMatch?.length) {
+        if (!hasCardAndAmountConflict(form?.cardsToMatch, amount)) {
             save(false);
             return;
         }

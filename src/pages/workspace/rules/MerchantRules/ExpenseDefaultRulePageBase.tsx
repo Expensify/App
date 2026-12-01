@@ -44,6 +44,7 @@ import {
     getExpenseDefaultFormValues,
     getMerchantTypeLabel,
     getPolicyExpenseDefaultRules,
+    hasCardAndAmountConflict,
     hasExpenseDefaultConditions,
     haveSameConditions,
 } from '@libs/ExpenseDefaultRuleUtils';
@@ -497,9 +498,8 @@ function ExpenseDefaultRulePageBase({
             return;
         }
 
-        // A rule saved before both rows were shown can hold a card and an amount at once, which a card expense can
-        // never use, so saving it keeps the card.
-        if (!form.cardsToMatch?.length || !form.amount) {
+        // A rule saved before both rows were shown can hold a card and an amount at once, and saving it keeps the card.
+        if (!hasCardAndAmountConflict(form.cardsToMatch, form.amount)) {
             submitRule(form);
             return;
         }
