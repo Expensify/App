@@ -471,6 +471,34 @@ describe('ImportedMembersPage', () => {
         expect(setImportedSpreadsheetMemberDataSpy).not.toHaveBeenCalled();
     });
 
+    it('blocks the import of an approval limit that is not a valid amount, naming the approval limit column', async () => {
+        // Given a workspace without multiple approvers, and a row whose approval limit isn't an amount
+        await seedOnyx(
+            buildSpreadsheet(
+                [CONST.CSV_IMPORT_COLUMNS.EMAIL, CONST.CSV_IMPORT_COLUMNS.REPORT_THRESHOLD],
+                [
+                    ['Email', 'member@example.com'],
+                    ['Approval limit', 'a lot'],
+                ],
+            ),
+            buildControlPolicy(),
+        );
+        const importPolicyMembersSpy = jest.spyOn(Member, 'importPolicyMembers');
+        const setImportedSpreadsheetMemberDataSpy = jest.spyOn(Member, 'setImportedSpreadsheetMemberData');
+
+        renderImportedMembersPage();
+        await waitForBatchedUpdatesWithAct();
+
+        // When the spreadsheet is imported
+        fireEvent.press(screen.getByText(IMPORT_BUTTON_TEXT));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then nothing is imported, and the error talks about approval limits, since that's the column the admin mapped
+        expect(screen.getByText('Approval limits must be valid amounts for the workspace currency.')).toBeTruthy();
+        expect(importPolicyMembersSpy).not.toHaveBeenCalled();
+        expect(setImportedSpreadsheetMemberDataSpy).not.toHaveBeenCalled();
+    });
+
     it('lists every approver whose approval type and limit do not match in a modal, without importing anything', async () => {
         // Given multiple approvers, and rows with a second approver who gets every report but has a limit, and one who is an over
         // limit approver without one

@@ -152,7 +152,7 @@ function ImportedMembersPage({route}: ImportedMembersPageProps) {
         }
 
         const decimals = getCurrencyDecimals(currency);
-        const hasInvalidApprovalLimit = columns.some(
+        const invalidAmountColumn = columns.find(
             (column, columnIndex) =>
                 (column === CONST.CSV_IMPORT_COLUMNS.REPORT_THRESHOLD || parseApproverColumnRole(column)?.field === 'limit') &&
                 spreadsheet?.data?.at(columnIndex)?.some((value, index) => {
@@ -163,8 +163,8 @@ function ImportedMembersPage({route}: ImportedMembersPageProps) {
                     return !validateAmount(normalizedValue, decimals);
                 }),
         );
-        if (hasInvalidApprovalLimit) {
-            return {approvalLimit: translate('spreadsheet.invalidApprovalLimit')};
+        if (invalidAmountColumn) {
+            return {approvalLimit: translate(invalidAmountColumn === CONST.CSV_IMPORT_COLUMNS.REPORT_THRESHOLD ? 'spreadsheet.invalidApprovalLimit' : 'spreadsheet.invalidOverAmount')};
         }
 
         const approversError = canImportApprovers ? getApprovers().error : undefined;
