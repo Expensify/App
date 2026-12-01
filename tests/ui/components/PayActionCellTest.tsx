@@ -4,6 +4,8 @@ import PayActionCell from '@components/Search/SearchList/ListItem/ActionCell/Pay
 import type {PaymentActionParams} from '@components/SettlementButton/types';
 
 import useOnyx from '@hooks/useOnyx';
+import type * as UseOnyxModule from '@hooks/useOnyx';
+import {getParticipantsInvoiceReport} from '@hooks/useParticipantsInvoiceReport';
 import useReportWithTransactionsAndViolations from '@hooks/useReportWithTransactionsAndViolations';
 
 import type * as SearchActions from '@libs/actions/Search';
@@ -14,6 +16,7 @@ import {payInvoice, payMoneyRequest} from '@userActions/IOU/PayMoneyRequest';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report, ReportActions} from '@src/types/onyx';
+import type {SearchReport} from '@src/types/onyx/SearchResults';
 
 import type {UseOnyxResult} from 'react-native-onyx';
 
@@ -115,7 +118,11 @@ jest.mock('@hooks/usePaymentContext', () => ({
         chatReportPolicy: undefined,
     })),
 }));
-jest.mock('@hooks/useOnyx', () => jest.fn());
+jest.mock('@hooks/useOnyx', () => ({
+    __esModule: true,
+    default: jest.fn(),
+    getSnapshotKeyData: jest.requireActual<typeof UseOnyxModule>('@hooks/useOnyx').getSnapshotKeyData,
+}));
 
 jest.mock('@components/DelegateNoAccessModalProvider', () => ({
     __esModule: true,
@@ -128,6 +135,7 @@ const mockedUseReportWithTransactionsAndViolations = jest.mocked(useReportWithTr
 const mockedPayInvoice = jest.mocked(payInvoice);
 const mockedPayMoneyRequest = jest.mocked(payMoneyRequest);
 const mockedIsInvoiceReport = jest.mocked(isInvoiceReport);
+const mockedGetParticipantsInvoiceReport = jest.mocked(getParticipantsInvoiceReport);
 
 const TEST_EXPENSE_REPORT_ID = '3003';
 
@@ -398,5 +406,35 @@ describe('PayActionCell', () => {
 
         // Then the payment should get those actions, because the row reads them only when paying so it can update the live report preview
         await waitFor(() => expect(mockedPayMoneyRequest).toHaveBeenCalledWith(expect.objectContaining({chatReportActions})));
+    });
+
+    it('should find the business invoice room in the Search snapshot when live Onyx does not have it', async () => {
+        // Given a business invoice room that only the Search snapshot holds
+        const businessInvoiceRoom = {reportID: '4004', type: CONST.REPORT.TYPE.CHAT, chatType: CONST.REPORT.CHAT_TYPE.INVOICE} as SearchReport;
+        const businessInvoiceRoomKey = `${ONYXKEYS.COLLECTION.REPORT}4004` as const;
+        mockedGetParticipantsInvoiceReport.mockImplementation((reports) => reports?.[businessInvoiceRoomKey] ?? undefined);
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.SNAPSHOT}${TEST_HASH}`, {data: {[businessInvoiceRoomKey]: businessInvoiceRoom}});
+
+        render(
+            <PayActionCell
+                isLoading={false}
+                policyID="policy1"
+                reportID={TEST_INVOICE_REPORT_ID}
+                hash={TEST_HASH}
+                amount={5000}
+                chatReport={chatReport}
+            />,
+        );
+
+        // When the user pays the invoice as a business
+        act(() => {
+            mockOnPressHolder.current?.({
+                paymentType: CONST.IOU.PAYMENT_TYPE.ELSEWHERE,
+                payAsBusiness: true,
+            });
+        });
+
+        // Then the payment should get the snapshot room, so paying as a business does not turn the individual room into a business room locally
+        await waitFor(() => expect(mockedPayInvoice).toHaveBeenCalledWith(expect.objectContaining({existingB2BInvoiceReport: businessInvoiceRoom})));
     });
 });

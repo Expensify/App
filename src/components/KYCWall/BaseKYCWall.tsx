@@ -8,6 +8,7 @@ import useOnyx from '@hooks/useOnyx';
 import useParentReportAction from '@hooks/useParentReportAction';
 import {usePersonalDetail} from '@hooks/usePersonalDetails';
 import useReportTransactions from '@hooks/useReportTransactions';
+import useSubmitterWorkspaceChatActions from '@hooks/useSubmitterWorkspaceChatActions';
 
 import {openPersonalBankAccountSetupView, setPersonalBankAccountContinueKYCOnSuccess} from '@libs/actions/BankAccounts';
 import {completePaymentOnboarding, savePreferredPaymentMethod} from '@libs/actions/IOU/PayMoneyRequest';
@@ -20,7 +21,7 @@ import setNavigationActionToMicrotaskQueue from '@libs/Navigation/helpers/setNav
 import Navigation from '@libs/Navigation/Navigation';
 import {hasExpensifyPaymentMethod} from '@libs/PaymentUtils';
 import {getAccessiblePolicyBankAccount} from '@libs/PolicyPaymentUtils';
-import {getAllPolicyExpenseChatReportActions, getBankAccountRoute, getInvoiceReceiverPolicyID, isExpenseReport as isExpenseReportReportUtils, isIOUReport} from '@libs/ReportUtils';
+import {getBankAccountRoute, getInvoiceReceiverPolicyID, isExpenseReport as isExpenseReportReportUtils, isIOUReport} from '@libs/ReportUtils';
 import {getEligibleExistingBusinessBankAccounts, getOpenConnectedToPolicyBusinessBankAccounts} from '@libs/WorkflowUtils';
 
 import {createWorkspaceFromIOUPayment} from '@userActions/Policy/Policy';
@@ -42,7 +43,6 @@ import type {EmitterSubscription, View} from 'react-native';
 import {hasSeenTourSelector} from '@selectors/Onboarding';
 import React, {useCallback, useEffect, useImperativeHandle, useRef, useState} from 'react';
 import {Dimensions} from 'react-native';
-import Onyx from 'react-native-onyx';
 
 import type {AnchorPosition, ContinueActionParams, DomRect, KYCWallProps, PaymentMethod} from './types';
 
@@ -96,6 +96,7 @@ function KYCWall({
     const localCurrency = currentUserDetails.localCurrencyCode ?? CONST.CURRENCY.USD;
     const reportPreviewAction = useParentReportAction(iouReport);
     const reportTransactions = useReportTransactions(iouReport?.reportID);
+    const submitterWorkspaceChatActions = useSubmitterWorkspaceChatActions(isIOUReport(iouReport) ? ownerAccountID : undefined);
     const anchorRef = useRef<ComponentRef<typeof View>>(null);
     const transferBalanceButtonRef = useRef<unknown>(null);
 
@@ -149,7 +150,7 @@ function KYCWall({
     }, [getAnchorPosition]);
 
     const selectPaymentMethod = useCallback(
-        async (paymentMethod?: PaymentMethod, policy?: Policy, personalBankAccountOnSuccessFallbackRoute?: Route) => {
+        (paymentMethod?: PaymentMethod, policy?: Policy, personalBankAccountOnSuccessFallbackRoute?: Route) => {
             const canLinkExistingBusinessBankAccount = getEligibleExistingBusinessBankAccounts(bankAccountList, policy?.outputCurrency, true).length > 0;
 
             if (paymentMethod) {
@@ -167,15 +168,12 @@ function KYCWall({
                 Navigation.navigate(addDebitCardRoute ?? ROUTES.INBOX);
             } else if (paymentMethod === CONST.PAYMENT_METHODS.BUSINESS_BANK_ACCOUNT || policy) {
                 if (iouReport && isIOUReport(iouReport)) {
-                    // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- deliberately live, not the Search snapshot the old useOnyx read on Search chat previews: moving the IOU report writes optimistic data to live keys, so reports and report actions must be live to find the workspace chat
-                    const [allReports, allReportActions] = await Onyx.multiGet([ONYXKEYS.COLLECTION.REPORT, ONYXKEYS.COLLECTION.REPORT_ACTIONS]);
-                    const filteredReportActions = getAllPolicyExpenseChatReportActions(allReports, allReportActions);
                     const adminPolicy = policies?.[`${ONYXKEYS.COLLECTION.POLICY}${policy?.id}`];
                     if (adminPolicy) {
                         const inviteResult = moveIOUReportToPolicyAndInviteSubmitter(
                             iouReport,
                             adminPolicy,
-                            filteredReportActions,
+                            submitterWorkspaceChatActions,
                             reportPreviewAction,
                             currentUserAccountID,
                             employeeLogin,
@@ -221,7 +219,7 @@ function KYCWall({
                             currentUserLocalCurrency: localCurrency,
                             lastWorkspaceNumber,
                             localeTranslate: translate,
-                            reportActionsList: filteredReportActions,
+                            reportActionsList: submitterWorkspaceChatActions,
                             doesEmployeePersonalDetailExist: doesSubmitterPersonalDetailExist ?? false,
                             getCurrencyDecimals,
                             reportTransactions,
@@ -324,6 +322,7 @@ function KYCWall({
             introSelected,
             translate,
             reportTransactions,
+            submitterWorkspaceChatActions,
             lastPaymentMethod,
             isSelfTourViewed,
             conciergeChat,

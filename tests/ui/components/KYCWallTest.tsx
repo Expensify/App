@@ -68,6 +68,7 @@ const workspaceChat = {
     type: CONST.REPORT.TYPE.CHAT,
     chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT,
     policyID: POLICY_ID,
+    ownerAccountID: iouReport.ownerAccountID,
 } as Report;
 
 const workspaceChatAction = createRandomReportAction(1);
@@ -84,7 +85,7 @@ describe('KYCWall', () => {
         await Onyx.clear();
     });
 
-    it('should pass the workspace chat actions stored at press time when moving an IOU report to a workspace', async () => {
+    it('should pass the submitter workspace chat actions when moving an IOU report to a workspace', async () => {
         // Given an IOU report payer without a payment method who administers a workspace
         await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, adminPolicy);
         let continueAction: ((params?: ContinueActionParams) => void) | undefined;
@@ -108,6 +109,7 @@ describe('KYCWall', () => {
         // And the workspace chat and its actions land in Onyx after the wall rendered
         await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${WORKSPACE_CHAT_ID}`, workspaceChat);
         await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${WORKSPACE_CHAT_ID}`, workspaceChatActions);
+        await waitForBatchedUpdatesWithAct();
 
         // When the payer picks the workspace to pay through
         act(() => {
@@ -115,7 +117,40 @@ describe('KYCWall', () => {
         });
         await waitForBatchedUpdatesWithAct();
 
-        // Then the move should get those actions, because the wall reads workspace chats only when paying, so the report joins the live workspace chat
+        // Then the move should get those actions, because the wall subscribes to the submitter's workspace chats so the report joins the existing chat
         expect(mockedMoveIOUReportToPolicyAndInviteSubmitter.mock.calls.at(0)?.at(2)).toEqual({[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${WORKSPACE_CHAT_ID}`]: workspaceChatActions});
+    });
+
+    it('should not pass workspace chats of other members when moving an IOU report to a workspace', async () => {
+        // Given an IOU report payer who administers a workspace where only another member has a workspace chat
+        await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, adminPolicy);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${WORKSPACE_CHAT_ID}`, {...workspaceChat, ownerAccountID: 3});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${WORKSPACE_CHAT_ID}`, workspaceChatActions);
+        let continueAction: ((params?: ContinueActionParams) => void) | undefined;
+        render(
+            <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, CurrentUserPersonalDetailsProvider]}>
+                <KYCWall
+                    ref={React.createRef<KYCWallRef>()}
+                    iouReport={iouReport}
+                    chatReportID={iouReport.chatReportID}
+                    enablePaymentsRoute={ROUTES.ENABLE_PAYMENTS}
+                    onSuccessfulKYC={jest.fn()}
+                >
+                    {(triggerKYCFlow) => {
+                        continueAction = triggerKYCFlow;
+                    }}
+                </KYCWall>
+            </ComposeProviders>,
+        );
+        await waitForBatchedUpdatesWithAct();
+
+        // When the payer picks the workspace to pay through
+        act(() => {
+            continueAction?.({policy: adminPolicy});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the move should get no workspace chat actions, because only the submitter's own workspace chat can receive the report
+        expect(mockedMoveIOUReportToPolicyAndInviteSubmitter.mock.calls.at(0)?.at(2)).toEqual({});
     });
 });

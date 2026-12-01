@@ -5,7 +5,7 @@ import type {PaymentActionParams} from '@components/SettlementButton/types';
 
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useNetwork from '@hooks/useNetwork';
-import useOnyx from '@hooks/useOnyx';
+import useOnyx, {getSnapshotKeyData} from '@hooks/useOnyx';
 import {getParticipantsInvoiceReport} from '@hooks/useParticipantsInvoiceReport';
 import {useReportPaymentContext} from '@hooks/usePaymentContext';
 import usePayViaABA from '@hooks/usePayViaABA';
@@ -24,9 +24,9 @@ import {canIOUBePaid, getReimbursableTotal, isIndividualInvoiceRoom, isInvoiceRe
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
-import type {Report} from '@src/types/onyx';
+import type {Report, ReportNameValuePairs} from '@src/types/onyx';
 
-import type {OnyxEntry} from 'react-native-onyx';
+import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
 import {hasSeenTourSelector, isTrackIntentUserSelector} from '@selectors/Onboarding';
 import React from 'react';
@@ -138,15 +138,20 @@ function PayActionCell({isLoading, policyID, reportID, hash, amount, shouldDisab
                 Log.info('[SearchPay] Dropping invoice row pay: chat report is not loaded', false, {reportID});
                 return;
             }
-            // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- deliberately live, not the Search snapshot the old useOnyx read outside to-do lists: payInvoice builds optimistic data against live keys, so reports and name-value pairs must be live to find the existing invoice room
+            // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- deliberately live, not the Search snapshot the old useOnyx read outside to-do lists: payInvoice builds optimistic data against live keys, so the invoice room lookup tries live reports and name-value pairs first and the snapshot only when live has no match
             const [allReports, reportNameValuePairs] = await Onyx.multiGet([ONYXKEYS.COLLECTION.REPORT, ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS]);
-            const existingB2BInvoiceReport = getParticipantsInvoiceReport(
-                allReports,
-                reportNameValuePairs,
-                activePolicyID,
-                CONST.REPORT.INVOICE_RECEIVER_TYPE.BUSINESS,
-                invoiceReceiverPolicyID ?? chatReport?.policyID,
-            );
+            const receiverPolicyID = invoiceReceiverPolicyID ?? chatReport?.policyID;
+            let existingB2BInvoiceReport = getParticipantsInvoiceReport(allReports, reportNameValuePairs, activePolicyID, CONST.REPORT.INVOICE_RECEIVER_TYPE.BUSINESS, receiverPolicyID);
+            const snapshot = !existingB2BInvoiceReport && hash !== undefined ? await Onyx.get(`${ONYXKEYS.COLLECTION.SNAPSHOT}${hash}`) : undefined;
+            if (snapshot) {
+                existingB2BInvoiceReport = getParticipantsInvoiceReport(
+                    getSnapshotKeyData<typeof ONYXKEYS.COLLECTION.REPORT, OnyxCollection<Report>>(snapshot, ONYXKEYS.COLLECTION.REPORT),
+                    getSnapshotKeyData<typeof ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS, OnyxCollection<ReportNameValuePairs>>(snapshot, ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS),
+                    activePolicyID,
+                    CONST.REPORT.INVOICE_RECEIVER_TYPE.BUSINESS,
+                    receiverPolicyID,
+                );
+            }
 
             // getPayMoneyRequestParams resolves the chat report from `chatReport` but swaps to `existingB2BInvoiceReport`
             // when paying an individual invoice room as a business. `payAsBusiness` is only known at click time, so pick
