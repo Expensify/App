@@ -1,46 +1,37 @@
+/** Applies `useSearchTableSizing`'s column widths to a table built from the Search row and heading components, and makes its column edges draggable. */
 import ColumnResizeContext from '@components/Table/columnResize/ColumnResizeContext';
 import ColumnResizeScope from '@components/Table/columnResize/ColumnResizeScope';
-import type {PersistedColumnLayout} from '@components/Table/columnResize/getPersistedColumnLayout';
 import useColumnResize from '@components/Table/columnResize/useColumnResize';
 
-import type {GetReportTableColumnStylesParams} from '@styles/utils';
 import variables from '@styles/variables';
 
-import React from 'react';
+import type {StyleProp, ViewStyle} from 'react-native';
 
-import type {SearchColumnSizing} from './hooks/useSearchColumnWidths';
+import React from 'react';
+import {View} from 'react-native';
+
+import type {SearchTableSizing} from './hooks/useSearchTableSizing';
 import type {SearchColumnType} from './types';
 
 import {SearchColumnWidthsProvider} from './SearchColumnWidthsContext';
 
 type SearchColumnResizeScopeProps = {
-    /** The columns the table lays out, in order. Sizing applies to these and to nothing else that renders under the scope. */
-    columns: SearchColumnType[];
+    /** From `useSearchTableSizing`, called by the component rendering this scope. */
+    tableSizing: SearchTableSizing;
 
-    /** What each measured column was sized to, from `useSearchColumnWidths`. */
-    columnWidths: Partial<Record<SearchColumnType, SearchColumnSizing>>;
-
-    /** Which columns render in their wider variant across the whole table. */
-    columnSizeOptions: GetReportTableColumnStylesParams;
-
-    /** `undefined` unless resizing is on and some column resizes, from `useSearchColumnWidths`. */
-    resizableLayout: PersistedColumnLayout | undefined;
-
-    /** Key the column widths persist under. `undefined` when the table can't resize its columns. */
-    columnResizingID: string | undefined;
-
-    /** Whether a layout is saved under `columnResizingID`, so there are widths to reset. */
-    hasStoredColumnWidths: boolean;
+    /** Style of the element the table is measured on. */
+    style: StyleProp<ViewStyle>;
 
     /** The table's header, rows and anything that scrolls them. One width write resizes all of them. */
     children: React.ReactNode;
 };
 
 /**
- * Hands a table built from the Search row and heading components its column widths, and makes its column edges draggable.
- * Shared by the Search table and the report's expense table, so both resize the same way.
+ * Shared by the Search table and the report's expense table, so both size and resize the same way.
  */
-function SearchColumnResizeScope({columns, columnWidths, columnSizeOptions, resizableLayout, columnResizingID, hasStoredColumnWidths, children}: SearchColumnResizeScopeProps) {
+function SearchColumnResizeScope({tableSizing, style, children}: SearchColumnResizeScopeProps) {
+    const {columns, columnWidths, columnSizeOptions, resizableLayout, columnResizingID, hasStoredColumnWidths, tableWidthRef, onTableLayout} = tableSizing;
+
     // Passed before the table is measured, so the scope element mounts once and never remounts the rows.
     // Edges only start dragging once a layout exists.
     const columnResize = useColumnResize({
@@ -59,16 +50,24 @@ function SearchColumnResizeScope({columns, columnWidths, columnSizeOptions, resi
     }
 
     return (
-        <SearchColumnWidthsProvider
-            columnWidths={columnWidths}
-            sizedColumns={new Set(columns)}
-            columnOptions={columnSizeOptions}
-            resizableColumnWidths={resizableLayout ? resizableColumnWidths : undefined}
+        // Measured outside any scroller inside it, so this reports the width the table has to fit into rather than the
+        // width its content grew to.
+        <View
+            ref={tableWidthRef}
+            style={style}
+            onLayout={onTableLayout}
         >
-            <ColumnResizeContext.Provider value={columnResize}>
-                <ColumnResizeScope onScopeElement={columnResize?.setScopeElement}>{children}</ColumnResizeScope>
-            </ColumnResizeContext.Provider>
-        </SearchColumnWidthsProvider>
+            <SearchColumnWidthsProvider
+                columnWidths={columnWidths}
+                sizedColumns={new Set(columns)}
+                columnOptions={columnSizeOptions}
+                resizableColumnWidths={resizableLayout ? resizableColumnWidths : undefined}
+            >
+                <ColumnResizeContext.Provider value={columnResize}>
+                    <ColumnResizeScope onScopeElement={columnResize?.setScopeElement}>{children}</ColumnResizeScope>
+                </ColumnResizeContext.Provider>
+            </SearchColumnWidthsProvider>
+        </View>
     );
 }
 

@@ -25,8 +25,7 @@ import {View} from 'react-native';
 import type {SearchListItem} from './SearchList/ListItem/types';
 import type {SearchColumnType, SearchQueryJSON} from './types';
 
-import useSearchColumnWidths from './hooks/useSearchColumnWidths';
-import useSearchTableWidth from './hooks/useSearchTableWidth';
+import useSearchTableSizing from './hooks/useSearchTableSizing';
 import HorizontalTableScroll from './primitives/HorizontalTableScroll';
 import SearchColumnResizeScope from './SearchColumnResizeScope';
 import {useSearchQueryContext} from './SearchContext';
@@ -114,23 +113,22 @@ function SearchListViewLayoutContent({
     const StyleUtils = useStyleUtils();
     const {policyForMovingExpensesID} = usePolicyForMovingExpenses();
 
-    const {tableWidthRef, tableWidth: measuredTableWidth, onTableLayout} = useSearchTableWidth();
     // A classic vertical scrollbar takes width from the table, so the columns are sized without it (0 for overlay bars).
     const {scrollbarWidth, measureScrollbarRef} = useVerticalScrollbarWidth();
-    const tableWidth = Math.max(measuredTableWidth - scrollbarWidth, 0);
 
-    const {columnWidths, resizableLayout} = useSearchColumnWidths({
+    const tableSizing = useSearchTableSizing({
         columns,
         data: data ?? [],
         getColumnContent: (column, item, translate) =>
             getSearchColumnContentToMeasure(column, item, translate, {nonPersonalAndWorkspaceCards, policyCategories, policyTags, fallbackPolicyID: policyForMovingExpensesID}),
-        tableWidth,
+        reservedWidth: scrollbarWidth,
         // A header is only rendered in the table layout. Narrow layouts render rows as cards with no columns to size.
         isEnabled: isHeaderVisible && !!data,
         columnSizeOptions,
-        isColumnResizingEnabled: !!columnResizingID,
+        columnResizingID,
         storedTableColumnWidths,
     });
+    const {columnWidths, resizableLayout, measuredTableWidth} = tableSizing;
 
     // The scroller decides whether to scroll by summing what each column refuses to shrink below, which it otherwise has
     // to estimate. Every minimum it can be told exactly is resolved here instead: a dynamic column measured its own, and
@@ -169,40 +167,28 @@ function SearchListViewLayoutContent({
     }
 
     return (
-        // Measured outside the scroller, so this reports the width the table has to fit into rather than the width its
-        // content grew to. The page is inset from the window, so the window is wider and can't answer this.
-        <View
-            ref={tableWidthRef}
+        // Wraps the scroller too, so one width write resizes its content along with the header and rows.
+        <SearchColumnResizeScope
+            tableSizing={tableSizing}
             style={styles.flex1}
-            onLayout={onTableLayout}
         >
-            {/* Wraps the scroller too, so one width write resizes its content along with the header and rows. */}
-            <SearchColumnResizeScope
+            <HorizontalTableScroll
                 columns={columns}
-                columnWidths={columnWidths}
-                columnSizeOptions={columnSizeOptions}
-                resizableLayout={resizableLayout}
-                columnResizingID={columnResizingID}
-                hasStoredColumnWidths={!!storedTableColumnWidths}
+                type={type}
+                isActionColumnWide={isActionColumnWide}
+                isHeaderVisible={isHeaderVisible}
+                dataKey={dataKey}
+                columnMinWidths={isSizingColumns ? columnMinWidths : undefined}
+                columnContentWidths={isSizingColumns ? columnContentWidths : undefined}
+                // The list hides its vertical scrollbar until it scrolls sideways, so the bar doesn't count here.
+                availableWidth={isSizingColumns ? measuredTableWidth : undefined}
+                resizableScrollWidth={resizableLayout?.scrollWidth}
+                shouldListScrollBothAxes={shouldListScrollBothAxes}
+                measureScrollbarRef={measureScrollbarRef}
             >
-                <HorizontalTableScroll
-                    columns={columns}
-                    type={type}
-                    isActionColumnWide={isActionColumnWide}
-                    isHeaderVisible={isHeaderVisible}
-                    dataKey={dataKey}
-                    columnMinWidths={isSizingColumns ? columnMinWidths : undefined}
-                    columnContentWidths={isSizingColumns ? columnContentWidths : undefined}
-                    // The list hides its vertical scrollbar until it scrolls sideways, so the bar doesn't count here.
-                    availableWidth={isSizingColumns ? measuredTableWidth : undefined}
-                    resizableScrollWidth={resizableLayout?.scrollWidth}
-                    shouldListScrollBothAxes={shouldListScrollBothAxes}
-                    measureScrollbarRef={measureScrollbarRef}
-                >
-                    <View style={[styles.flex1, !isKeyboardShown && safeAreaPaddingBottomStyle, containerStyle]}>{children}</View>
-                </HorizontalTableScroll>
-            </SearchColumnResizeScope>
-        </View>
+                <View style={[styles.flex1, !isKeyboardShown && safeAreaPaddingBottomStyle, containerStyle]}>{children}</View>
+            </HorizontalTableScroll>
+        </SearchColumnResizeScope>
     );
 }
 

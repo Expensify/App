@@ -306,4 +306,4 @@ function useSearchColumnWidths<TRow>({
 }
 
 export default useSearchColumnWidths;
-export type {SearchColumnSizing};
+export type {SearchColumnSizing, UseSearchColumnWidthsParams};

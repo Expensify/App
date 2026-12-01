@@ -2,8 +2,7 @@
  * Sizes the report's expense table from its content and lets the user drag its column edges behind the
  * `resizableTableColumns` beta, with the same hooks and scope the Search table uses.
  */
-import useSearchColumnWidths from '@components/Search/hooks/useSearchColumnWidths';
-import useSearchTableWidth from '@components/Search/hooks/useSearchTableWidth';
+import useSearchTableSizing from '@components/Search/hooks/useSearchTableSizing';
 import SearchColumnResizeScope from '@components/Search/SearchColumnResizeScope';
 import type {SearchColumnType} from '@components/Search/types';
 import useStoredColumnWidths from '@components/Table/columnResize/useStoredColumnWidths';
@@ -20,8 +19,6 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
 import type React from 'react';
-
-import {View} from 'react-native';
 
 type ReportTableColumnSizingProps = {
     /** Whether the user can drag the column edges. Off, the table renders exactly as it is styled. */
@@ -51,36 +48,24 @@ function ResizableReportTable({columns, transactions, measurementContext, column
     const [nonPersonalAndWorkspaceCards] = useOnyx(ONYXKEYS.DERIVED.NON_PERSONAL_AND_WORKSPACE_CARD_LIST);
     const columnResizingID = CONST.TABLES.COLUMN_RESIZING_IDS.REPORT_TRANSACTIONS;
     const storedTableColumnWidths = useStoredColumnWidths(columnResizingID);
-    const {tableWidthRef, tableWidth, onTableLayout} = useSearchTableWidth();
 
-    const {columnWidths, resizableLayout} = useSearchColumnWidths({
+    const tableSizing = useSearchTableSizing({
         columns,
         data: transactions,
         getColumnContent: (column, transaction, translate) => getTransactionColumnContentToMeasure(column, transaction, translate, {...measurementContext, nonPersonalAndWorkspaceCards}),
-        tableWidth,
         isEnabled: true,
         columnSizeOptions,
-        isColumnResizingEnabled: true,
+        columnResizingID,
         storedTableColumnWidths,
     });
 
     return (
-        <View
-            ref={tableWidthRef}
+        <SearchColumnResizeScope
+            tableSizing={tableSizing}
             style={styles.w100}
-            onLayout={onTableLayout}
         >
-            <SearchColumnResizeScope
-                columns={columns}
-                columnWidths={columnWidths}
-                columnSizeOptions={columnSizeOptions}
-                resizableLayout={resizableLayout}
-                columnResizingID={columnResizingID}
-                hasStoredColumnWidths={!!storedTableColumnWidths}
-            >
-                {children(resizableLayout?.scrollWidth ?? minTableWidth)}
-            </SearchColumnResizeScope>
-        </View>
+            {children(tableSizing.resizableLayout?.scrollWidth ?? minTableWidth)}
+        </SearchColumnResizeScope>
     );
 }
 
