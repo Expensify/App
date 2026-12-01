@@ -36,6 +36,7 @@ import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useThrottledButtonState from '@hooks/useThrottledButtonState';
 import useTransactionViolations from '@hooks/useTransactionViolations';
+import useWorkspaceCreationParams from '@hooks/useWorkspaceCreationParams';
 
 import {duplicateExpenseTransaction as duplicateTransactionAction} from '@libs/actions/IOU/Duplicate';
 import {changeMoneyRequestHoldStatus} from '@libs/actions/IOU/Hold';
@@ -129,6 +130,7 @@ function MoneyRequestHeaderSecondaryActions({reportID, onBackButtonPress}: Money
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const {login: currentUserLogin, email: currentUserEmail, accountID, localCurrencyCode, displayName: currentUserDisplayName} = currentUserPersonalDetails;
     const delegateAccountID = useDelegateAccountID();
+    const getWorkspaceCreationParams = useWorkspaceCreationParams();
     const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
 
     const expensifyIcons = useMemoizedLazyExpensifyIcons([
@@ -753,6 +755,7 @@ function MoneyRequestHeaderSecondaryActions({reportID, onBackButtonPress}: Money
                 createDraftTransactionAndNavigateToParticipantSelector({
                     ...sendTrackedExpenseParams,
                     submitDestination: CONST.IOU.SUBMIT_DESTINATION.EMPLOYER,
+                    getWorkspaceCreationParams,
                     defaultWorkspaceName: generateDefaultWorkspaceName(currentUserEmail ?? '', currentUserDisplayName, lastWorkspaceNumber, translate),
                 });
             },

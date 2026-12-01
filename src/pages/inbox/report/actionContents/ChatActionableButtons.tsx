@@ -11,6 +11,7 @@ import useOnyx from '@hooks/useOnyx';
 import usePreferredPolicy from '@hooks/usePreferredPolicy';
 import useRestrictedPolicyCreationModal from '@hooks/useRestrictedPolicyCreationModal';
 import useThemeStyles from '@hooks/useThemeStyles';
+import useWorkspaceCreationParams from '@hooks/useWorkspaceCreationParams';
 
 import {generateDefaultWorkspaceName} from '@libs/actions/Policy/Policy';
 import {resolveSuggestedFollowup} from '@libs/actions/Report/SuggestedFollowup';
@@ -189,6 +190,7 @@ type TrackExpenseButtonsProps = {
 
 /** What the user can do with an expense they tracked: submit it, categorize it, share it, or nothing. */
 function TrackExpenseButtons({action, actionOwnerReportID}: TrackExpenseButtonsProps) {
+    const getWorkspaceCreationParams = useWorkspaceCreationParams();
     const {translate} = useLocalize();
     const lastWorkspaceNumber = useLastWorkspaceNumber();
     const personalDetail = useCurrentUserPersonalDetails();
@@ -237,6 +239,7 @@ function TrackExpenseButtons({action, actionOwnerReportID}: TrackExpenseButtonsP
             ...baseDraftTransactionParams,
             actionName: CONST.IOU.ACTION.SUBMIT,
             submitDestination,
+            getWorkspaceCreationParams,
             defaultWorkspaceName: submitDestination && generateDefaultWorkspaceName(personalDetail.email ?? '', personalDetail.displayName, lastWorkspaceNumber, translate),
         });
     };

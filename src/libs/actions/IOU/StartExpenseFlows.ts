@@ -4,6 +4,8 @@
 import type {DropdownOption} from '@components/ButtonWithDropdownMenu/types';
 import type {LocalizedTranslate} from '@components/LocaleContextProvider';
 
+import type useWorkspaceCreationParams from '@hooks/useWorkspaceCreationParams';
+
 import isTeachersUnitePolicyID from '@libs/isTeachersUnitePolicyID';
 import Log from '@libs/Log';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
@@ -16,7 +18,7 @@ import type {BillingRestrictionPolicy} from '@libs/SubscriptionUtils';
 import {shouldRestrictUserBillableActions} from '@libs/SubscriptionUtils';
 import {isInvalidMerchantValue} from '@libs/ValidationUtils';
 
-import {createDraftWorkspace} from '@userActions/Policy/Policy';
+import {createDraftWorkspace, createWorkspace, generatePolicyID} from '@userActions/Policy/Policy';
 import {openUnreportedExpense} from '@userActions/Report';
 import {removeDraftTransactionsByIDs} from '@userActions/TransactionEdit';
 
@@ -24,7 +26,6 @@ import CONST from '@src/CONST';
 import type {IOUAction, IOURequestType} from '@src/CONST';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type {BillingGraceEndPeriod, IntroSelected, Policy, Transaction} from '@src/types/onyx';
-import type {CreatableWorkspaceType} from '@src/types/onyx/Policy';
 import type {ReportActions} from '@src/types/onyx/ReportAction';
 import type IconAsset from '@src/types/utils/IconAsset';
 import type {SentryLabel} from '@src/types/utils/SentryLabel';
@@ -33,6 +34,8 @@ import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
 import {createDraftTransaction, setMoneyRequestParticipants, setMoneyRequestParticipantsFromReport, setMoneyRequestReportID, startDistanceRequest, startMoneyRequest} from './MoneyRequest';
+
+let isCreatingSubmitWorkspace = false;
 
 /**
  * Sends the user to the restricted action screen when the workspace's required payment is overdue, so every billable
@@ -170,8 +173,6 @@ function createDraftWorkspaceAndNavigateToConfirmationScreen(
     currentUserAccountID: number,
     currentUserEmail: string,
     currentUserLocalCurrency: string,
-    policyType?: CreatableWorkspaceType,
-    backToReportID?: string,
 ): void {
     const isCategorizing = actionName === CONST.IOU.ACTION.CATEGORIZE;
     const {expenseChatReportID, policyID, policyName} = createDraftWorkspace({
@@ -180,7 +181,6 @@ function createDraftWorkspaceAndNavigateToConfirmationScreen(
         currentUserAccountID,
         currentUserEmail,
         currency: currentUserLocalCurrency,
-        type: policyType,
     });
     setMoneyRequestParticipants(transactionID, [
         {
@@ -203,11 +203,7 @@ function createDraftWorkspaceAndNavigateToConfirmationScreen(
             );
             return;
         }
-        // The confirmation route needs a `:reportID`, so it points at the (draft) workspace expense chat to resolve the
-        // draft policy/destination. That report only lives in REPORT_DRAFT. Send back to the origin report (e.g. the
-        // self-DM the track expense came from) so navigateBack returns there instead of the draft report's start step.
-        const backTo = backToReportID ? ROUTES.REPORT_WITH_ID.getRoute(backToReportID) : undefined;
-        Navigation.navigate(ROUTES.MONEY_REQUEST_STEP_CONFIRMATION.getRoute(actionName, CONST.IOU.TYPE.SUBMIT, transactionID, expenseChatReportID, undefined, true, backTo));
+        Navigation.navigate(ROUTES.MONEY_REQUEST_STEP_CONFIRMATION.getRoute(actionName, CONST.IOU.TYPE.SUBMIT, transactionID, expenseChatReportID, undefined, true));
     });
 }
 
@@ -250,6 +246,8 @@ type CreateDraftTransactionParams = {
      * to" and "I have the policy to gate on" are the same fact and cannot come apart.
      */
     firstPolicy: BillingRestrictionPolicy | undefined;
+    /** Read only when the employer destination needs a new workspace. */
+    getWorkspaceCreationParams?: ReturnType<typeof useWorkspaceCreationParams>;
 };
 
 function createDraftTransactionAndNavigateToParticipantSelector({
@@ -274,7 +272,11 @@ function createDraftTransactionAndNavigateToParticipantSelector({
     defaultWorkspaceName = '',
     filteredPoliciesCount,
     firstPolicy,
+    getWorkspaceCreationParams,
 }: CreateDraftTransactionParams): void {
+    if (isCreatingSubmitWorkspace && actionName === CONST.IOU.ACTION.SUBMIT && submitDestination === CONST.IOU.SUBMIT_DESTINATION.EMPLOYER) {
+        return;
+    }
     const transactionID = transaction?.transactionID;
     if (!transactionID || !reportID) {
         return;
@@ -399,29 +401,61 @@ function createDraftTransactionAndNavigateToParticipantSelector({
     // Per issue #92704 the count spans every paid workspace the user is a member of (Collect/Control/Submit), so we reuse the
     // shared shouldShowPolicy-based count (filteredPoliciesCount/firstPolicy) that also backs the workspaces-only picker.
     if (actionName === CONST.IOU.ACTION.SUBMIT && submitDestination === CONST.IOU.SUBMIT_DESTINATION.EMPLOYER) {
-        // No accessible workspace: spin up a new Submit (submit2026) workspace and drop the expense into its draft report.
         if (filteredPoliciesCount === 0) {
             if (isRestrictedPolicyCreation) {
                 showRestrictedPolicyCreationModal?.();
                 return;
             }
 
-            // `reportID` is where the expense lives (the self DM), which is not necessarily what the user is looking at:
-            // they may have drilled into the expense thread first. Going back resolves the report route to a POP_TO on
-            // the tab navigator, which rebuilds the central pane from the route, so returning to the self DM here would
-            // swap the report out from under them.
+            if (!getWorkspaceCreationParams) {
+                Log.warn('Workspace creation data is missing for Submit to my employer');
+                return;
+            }
+
+            // Return to the visible expense thread rather than replacing it with the self DM.
             const visibleReportID = isReportTopmostSplitNavigator() ? Navigation.getTopmostReportId() : undefined;
-            createDraftWorkspaceAndNavigateToConfirmationScreen(
-                introSelected,
-                transactionID,
-                actionName,
-                defaultWorkspaceName,
-                currentUserAccountID,
-                currentUserEmail,
-                currentUserLocalCurrency,
-                CONST.POLICY.TYPE.SUBMIT,
-                visibleReportID ?? reportID,
-            );
+            isCreatingSubmitWorkspace = true;
+            getWorkspaceCreationParams()
+                .then((workspaceCreationParams) => {
+                    const {expenseChatReportID, policyID, policyName} = createWorkspace({
+                        ...workspaceCreationParams,
+                        policyOwner: undefined,
+                        makeMeAdmin: true,
+                        policyName: defaultWorkspaceName,
+                        policyID: generatePolicyID(),
+                        engagementChoice: CONST.ONBOARDING_CHOICES.EMPLOYER,
+                        currency: currentUserLocalCurrency,
+                        file: undefined,
+                        shouldAddOnboardingTasks: false,
+                        introSelected,
+                        activePolicy,
+                        currentUserAccountIDParam: currentUserAccountID,
+                        currentUserEmailParam: currentUserEmail,
+                        shouldAddGuideWelcomeMessage: false,
+                        type: CONST.POLICY.TYPE.SUBMIT,
+                    });
+                    setMoneyRequestParticipants(transactionID, [{selected: true, accountID: 0, isPolicyExpenseChat: true, reportID: expenseChatReportID, policyID, searchText: policyName}]);
+                    setMoneyRequestReportID(transactionID, expenseChatReportID);
+                    // Confirmation needs the participant merges to finish before it renders.
+                    Navigation.setNavigationActionToMicrotaskQueue(() => {
+                        isCreatingSubmitWorkspace = false;
+                        Navigation.navigate(
+                            ROUTES.MONEY_REQUEST_STEP_CONFIRMATION.getRoute(
+                                actionName,
+                                CONST.IOU.TYPE.SUBMIT,
+                                transactionID,
+                                expenseChatReportID,
+                                undefined,
+                                true,
+                                ROUTES.REPORT_WITH_ID.getRoute(visibleReportID ?? reportID),
+                            ),
+                        );
+                    });
+                })
+                .catch((error: unknown) => {
+                    isCreatingSubmitWorkspace = false;
+                    Log.warn('Unable to create workspace for Submit to my employer', {error});
+                });
             return;
         }
 
