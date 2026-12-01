@@ -49,10 +49,17 @@ function isSearchTabPreloadedAndBuilt() {
     return isTabPreloaded(navigationRef.getRootState(), NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR) && isSearchTabContentReady();
 }
 
-/** Starts ManualNavigateToReports and its FirstPaint/ContentLoad split at the tap. Pass opensPreloadedSearch false when the tap opens a different search than the preloaded one. Call it before navigating, since opening the tab clears its preloaded state. */
-function startNavigateToReportsTabSpans({opensPreloadedSearch = true}: {opensPreloadedSearch?: boolean} = {}) {
-    // A preloaded tab only saves work when the tap opens the search it was built with.
-    const attributes = {[CONST.TELEMETRY.ATTRIBUTE_IS_PRELOADED]: opensPreloadedSearch && isSearchTabPreloadedAndBuilt()};
+/**
+ * Starts ManualNavigateToReports and its FirstPaint/ContentLoad split at the tap.
+ * Call it before navigating, since opening the tab clears its preloaded state.
+ */
+function startNavigateToReportsTabSpans({opensPreloadedSearch}: {opensPreloadedSearch?: boolean} = {}) {
+    const isPreloaded = isSearchTabPreloadedAndBuilt();
+    const attributes = {
+        [CONST.TELEMETRY.ATTRIBUTE_IS_PRELOADED]: isPreloaded,
+        // Without a built tab there is no preloaded search to match.
+        ...(isPreloaded && opensPreloadedSearch !== undefined && {[CONST.TELEMETRY.ATTRIBUTE_OPENS_PRELOADED_SEARCH]: opensPreloadedSearch}),
+    };
     startSpan(CONST.TELEMETRY.SPAN_NAVIGATE_TO_REPORTS, {
         name: CONST.TELEMETRY.SPAN_NAVIGATE_TO_REPORTS,
         op: CONST.TELEMETRY.SPAN_NAVIGATE_TO_REPORTS,

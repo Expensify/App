@@ -470,7 +470,7 @@ describe('FlatNavSpendSections', () => {
             // When a row is pressed
             fireEvent.press(getRow(getSectionLabel()));
 
-            // Then is_preloaded can only be true when the row reveals the preloaded screen as-is
+            // Then the span records whether the row reveals the preloaded screen as it is, apart from whether the tab was preloaded
             expect(startNavigateToReportsTabSpans).toHaveBeenCalledWith({
                 opensPreloadedSearch,
             });
