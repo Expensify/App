@@ -148,6 +148,10 @@ const translations = {
         searchWithThreeDots: 'Search...',
         next: 'Next',
         previous: 'Previous',
+        previousExpense: 'Previous expense',
+        nextExpense: 'Next expense',
+        previousReport: 'Previous report',
+        nextReport: 'Next report',
         previousMonth: 'Previous month',
         nextMonth: 'Next month',
         previousYear: 'Previous year',
@@ -1409,6 +1413,15 @@ const translations = {
         },
     },
     insightsPage: {
+        headline: {
+            averageExpense: (amount: string) => `${amount} average`,
+            flaggedExpenses: ({formattedCount}: {count: number; formattedCount: string}) => ({one: `On ${formattedCount} expense`, other: `On ${formattedCount} expenses`}),
+            violationCount: ({formattedCount}: {count: number; formattedCount: string}) => ({one: `${formattedCount} violation`, other: `${formattedCount} violations`}),
+            timeToSubmit: (time: string) => `${time} to submit`,
+            timeToApprove: (time: string) => `${time} to approve`,
+            timeToPay: (time: string) => `${time} to pay`,
+            vsPreviousPeriod: (change: string) => `${change} vs previous period`,
+        },
         generatingAIInsights: 'Generating AI Insights...',
         generatingAIInsightsSubtitle: "This shouldn't take more than a minute",
         readingChart: (chartTitle: string) => `Reading ${chartTitle}`,
@@ -2064,6 +2077,7 @@ const translations = {
             saveReceipt: 'Save receipt',
             genericDeleteFailureMessage: 'Unexpected error deleting this expense. Please try again later.',
             genericEditFailureMessage: 'Unexpected error editing this expense. Please try again later.',
+            descriptionTooLong: 'This description is too long. Shorten it or remove some formatting.',
             genericSplitFailureMessage: 'Unexpected error splitting this expense. Please try again later.',
             genericSmartscanFailureMessage: 'Transaction is missing fields',
             duplicateWaypointsErrorMessage: 'Please remove duplicate waypoints',
@@ -11854,7 +11868,6 @@ const translations = {
         spendOverTime: 'Spend over time',
         periodSoFar: ({period}: {period: string}) => `${period} so far`,
         chartValueUnavailable: 'Unavailable',
-        seriesInPeriod: ({series, period}: {series: string; period: string}) => `${series} ${period}`,
         weekOf: ({date}: {date: string}) => `Week of ${date}`,
         groupedExpenses: 'grouped expenses',
         bulkActions: {
@@ -12450,6 +12463,8 @@ const translations = {
     accessibilityHints: {
         navigateToChatsList: 'Navigate back to chats list',
         chatWelcomeMessage: 'Chat welcome message',
+        // @context Screen reader label of the avatar at the top of a chat, which opens that chat's details page. chatName is the chat's name, such as a person, room or workspace.
+        chatDetails: (chatName: string) => `${chatName} details`,
         navigatesToChat: 'Navigates to a chat',
         newMessageLineIndicator: 'New message line indicator',
         chatMessage: 'Chat message',

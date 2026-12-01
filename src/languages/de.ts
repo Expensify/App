@@ -595,6 +595,10 @@ const translations: TranslationDeepObject<typeof en> = {
         amount: 'Betrag',
         submitter: 'Einreicher',
         clearField: (fieldName: string) => `${fieldName} löschen`,
+        previousExpense: 'Vorherige Ausgabe',
+        nextExpense: 'Nächste Ausgabe',
+        previousReport: 'Vorheriger Bericht',
+        nextReport: 'Nächster Bericht',
     },
     socials: {
         podcast: 'Folgen Sie uns auf Podcast',
@@ -1266,6 +1270,15 @@ const translations: TranslationDeepObject<typeof en> = {
         },
     },
     insightsPage: {
+        headline: {
+            averageExpense: (amount) => `Ø ${amount}`,
+            flaggedExpenses: ({formattedCount}) => ({one: `Bei ${formattedCount} Ausgabe`, other: `Bei ${formattedCount} Ausgaben`}),
+            violationCount: ({formattedCount}) => ({one: `${formattedCount} Verstoß`, other: `${formattedCount} Verstöße`}),
+            timeToSubmit: (time) => `${time} bis zur Einreichung`,
+            timeToApprove: (time) => `${time} bis zur Genehmigung`,
+            timeToPay: (time) => `${time} bis zur Zahlung`,
+            vsPreviousPeriod: (change) => `${change} gegenüber dem vorherigen Zeitraum`,
+        },
         tagLevel: (level: string) => `Tag-Stufe ${level}`,
         noTaggedExpenses: 'Keine Ausgaben mit Tags',
         noExpensesForTagLevel: (tagLevelName: string) => `Für ${tagLevelName} gibt es in diesem Zeitraum keine Ausgaben.`,
@@ -1892,6 +1905,7 @@ const translations: TranslationDeepObject<typeof en> = {
             saveReceipt: 'Beleg speichern',
             genericDeleteFailureMessage: 'Unerwarteter Fehler beim Löschen dieses Belegs. Bitte versuche es später erneut.',
             genericEditFailureMessage: 'Unerwarteter Fehler beim Bearbeiten dieser Ausgabe. Bitte versuche es später noch einmal.',
+            descriptionTooLong: 'Diese Beschreibung ist zu lang. Kürze sie oder entferne einen Teil der Formatierung.',
             genericSplitFailureMessage: 'Unerwarteter Fehler beim Aufteilen dieser Ausgabe. Bitte versuche es später noch einmal.',
             genericSmartscanFailureMessage: 'Der Transaktion fehlen Felder',
             duplicateWaypointsErrorMessage: 'Bitte entferne doppelte Wegpunkte',
@@ -11758,7 +11772,6 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             updateExisting: 'Vorhandene aktualisieren',
         },
         chartValueUnavailable: 'Nicht verfügbar',
-        seriesInPeriod: ({series, period}: {series: string; period: string}) => `${series} ${period}`,
     },
     genericErrorPage: {
         title: 'Ups, da ist etwas schiefgelaufen!',
@@ -12095,6 +12108,7 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
         selectAllMembers: 'Alle Mitglieder auswählen',
         selectAllValues: 'Alle Werte auswählen',
         selectAllRules: 'Alle Regeln auswählen',
+        chatDetails: (chatName: string) => `${chatName}-Details`,
     },
     parentReportAction: {
         deletedReport: 'Gelöschter Bericht',
