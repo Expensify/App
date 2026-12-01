@@ -5,6 +5,7 @@ import useSearchAutoRefetch from '@hooks/useSearchAutoRefetch';
 import type {UseSearchAutoRefetch} from '@hooks/useSearchAutoRefetch';
 
 import {search} from '@libs/actions/Search';
+import {buildSearchQueryJSON} from '@libs/SearchQueryUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -356,6 +357,48 @@ describe('useSearchAutoRefetch', () => {
 
         // Then the search runs again, because the snapshot can't show whether the change touches one of its groups
         expect(search).toHaveBeenCalledTimes(1);
+    });
+
+    describe.each([
+        {query: 'type:expense held:yes', expectedSearchCalls: 1},
+        {query: 'type:expense declinedUnresolved:yes', expectedSearchCalls: 1},
+        {query: 'type:expense', expectedSearchCalls: 0},
+    ])('outside-results updates for $query', ({query, expectedSearchCalls}) => {
+        it('handles a write to an expense absent from the results', async () => {
+            // Given an existing expense is filtered out, but a server-matched filter may start including it
+            const queryJSON = buildSearchQueryJSON(query);
+            if (!queryJSON) {
+                throw new Error('Expected the search query to parse');
+            }
+            const transaction = createMock<Transaction>({transactionID: '99', amount: 100});
+            const {rerender} = renderWithResults({transactions_1: row('1')}, {transactions_99: transaction}, {queryJSON});
+
+            // When a write updates that expense without adding a transaction ID
+            rerender({transactions: {transactions_99: {...transaction, amount: 250}}});
+            await signalTransactionWrite(['99']);
+
+            // Then only server-matched searches refetch, rather than relying on current snapshot membership
+            expect(search).toHaveBeenCalledTimes(expectedSearchCalls);
+        });
+
+        it('handles a synced change without refetching identical copies', () => {
+            // Given a non-leader tab must detect edits from synced transaction values rather than write signals
+            mockIsClientTheLeader = false;
+            const queryJSON = buildSearchQueryJSON(query);
+            if (!queryJSON) {
+                throw new Error('Expected the search query to parse');
+            }
+            const transaction = createMock<Transaction>({transactionID: '99', amount: 100});
+            const {rerender} = renderWithResults({transactions_1: row('1')}, {transactions_99: transaction}, {queryJSON});
+
+            // When storage first sends an identical copy, there is no edit to refetch
+            rerender({transactions: {transactions_99: {...transaction}}});
+            expect(search).not.toHaveBeenCalled();
+
+            // When the expense actually changes, only server-matched searches must reconsider its membership
+            rerender({transactions: {transactions_99: {...transaction, amount: 250}}});
+            expect(search).toHaveBeenCalledTimes(expectedSearchCalls);
+        });
     });
 
     it('should handle a write that succeeds while an earlier refetch is still running', async () => {
@@ -800,6 +843,25 @@ describe('useSearchAutoRefetch', () => {
                     },
                 },
             });
+
+        it.each<ReportActionName>([CONST.REPORT.ACTIONS.TYPE.REJECTED, CONST.REPORT.ACTIONS.TYPE.REJECTED_TO_SUBMITTER, CONST.REPORT.ACTIONS.TYPE.SUBMITTED])(
+            'refreshes Rejected when a %s report action changes membership',
+            (actionName) => {
+                // Given unresolved rejection depends on whole-report state even if no transaction changes
+                const queryJSON = buildSearchQueryJSON('type:expense declinedUnresolved:yes');
+                if (!queryJSON) {
+                    throw new Error('Expected the unresolved rejection search to parse');
+                }
+                const rejectedProps = {...approverProps, queryJSON};
+                const {rerender} = renderHook((props: UseSearchAutoRefetch) => useSearchAutoRefetch(props), {initialProps: rejectedProps});
+
+                // When another account rejects or resubmits the whole report
+                rerender(withAddedAction(rejectedProps, actionName));
+
+                // Then Rejected refreshes without waiting for a tab switch
+                expect(search).toHaveBeenCalledTimes(1);
+            },
+        );
 
         it.each<ReportActionName>(CONST.REPORT.WORKFLOW_ACTIONS)('should trigger search when a %s report action is added while grouped by approver', (actionName) => {
             // Given a search grouped by approver whose results already show a row

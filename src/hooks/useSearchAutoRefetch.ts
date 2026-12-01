@@ -6,7 +6,7 @@ import {isClientTheLeader} from '@libs/ActiveClientManager';
 import isSearchTopmostFullScreenRoute from '@libs/Navigation/helpers/isSearchTopmostFullScreenRoute';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
 import type {SearchKey} from '@libs/SearchKeyUtils';
-import {shouldRefetchSearchOnReportActionChange} from '@libs/SearchQueryUtils';
+import {shouldRefetchSearchOnAnyTransactionWrite, shouldRefetchSearchOnReportActionChange} from '@libs/SearchQueryUtils';
 import {getValidGroupBy, isReportActionEntry} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
@@ -109,6 +109,7 @@ function useSearchAutoRefetch({
     const isChat = queryJSON.type === CONST.SEARCH.DATA_TYPES.CHAT;
     const shouldRefetchOnReportActionChange = shouldRefetchSearchOnReportActionChange(queryJSON);
     const isGroupedSearch = !!getValidGroupBy(queryJSON.groupBy);
+    const shouldCountAnyTransaction = isGroupedSearch || shouldRefetchSearchOnAnyTransactionWrite(queryJSON);
     const shouldReturnTripRooms = useShouldReturnTripRooms(queryJSON.type);
 
     const searchResultsData = searchResults?.data;
@@ -215,7 +216,7 @@ function useSearchAutoRefetch({
                     getIDsWrittenSince(newTransactionWrite.reportIDs, handledTransactionWriteIDRef.current),
                     transactions,
                     searchResultsData,
-                    isGroupedSearch,
+                    shouldCountAnyTransaction,
                 ));
         if (newTransactionWrite) {
             handledTransactionWriteIDRef.current = newTransactionWrite.writeID;
@@ -225,7 +226,7 @@ function useSearchAutoRefetch({
             !isChat &&
             !isClientTheLeader() &&
             transactions !== baseTransactions &&
-            hasChangedTransactionInSearchResults(transactions, transactionsIDs, baseTransactions, previousTransactionsIDsSet, searchResultsData, isGroupedSearch);
+            hasChangedTransactionInSearchResults(transactions, transactionsIDs, baseTransactions, previousTransactionsIDsSet, searchResultsData, shouldCountAnyTransaction);
         const hasChangedResultMemberCustomField = !isChat && hasChangedMemberCustomField(memberCustomFields, baseMemberCustomFields);
 
         // Submitting, approving or forwarding a report changes no transaction, but it can move the report's expenses in or out of the results.
@@ -304,7 +305,7 @@ function useSearchAutoRefetch({
         previousMemberCustomFields,
         isChat,
         shouldRefetchOnReportActionChange,
-        isGroupedSearch,
+        shouldCountAnyTransaction,
         searchResultsData,
         isOffline,
         searchResults?.search?.isLoading,
@@ -429,20 +430,21 @@ function getIDsWrittenSince(writeIDs: Record<string, number> | undefined, handle
  * or just left, a report on screen, whose row owes its count and total to the server.
  *
  * Grouped results only hold the groups. Their transactions and reports live in each group's child snapshot, so neither
- * check can tell whether a write touches a group, and any written transaction counts.
+ * check can tell whether a write touches a group, and any written transaction counts. Server-matched filters also need
+ * every write, because an expense outside the snapshot may now match.
  */
 function hasWrittenTransactionInSearchResults(
     writtenTransactionIDs: string[],
     writtenReportIDs: string[],
     transactions: OnyxCollection<Transaction>,
     searchResultsData: Partial<SearchResults['data']> | undefined,
-    isGroupedSearch: boolean,
+    shouldCountAnyTransaction: boolean,
 ): boolean {
     if (!searchResultsData) {
         return false;
     }
 
-    if (isGroupedSearch) {
+    if (shouldCountAnyTransaction) {
         return true;
     }
 
@@ -469,7 +471,7 @@ function hasChangedTransactionInSearchResults(
     previousTransactions: OnyxCollection<Transaction>,
     previousTransactionKeys: Set<string>,
     searchResultsData: Partial<SearchResults['data']> | undefined,
-    isGroupedSearch: boolean,
+    shouldCountAnyTransaction: boolean,
 ): boolean {
     if (!searchResultsData) {
         return false;
@@ -484,7 +486,7 @@ function hasChangedTransactionInSearchResults(
         if (!transaction?.transactionID || !previousTransactionKeys.has(key) || previousTransaction === transaction || deepEqual(previousTransaction, transaction)) {
             continue;
         }
-        if (isGroupedSearch) {
+        if (shouldCountAnyTransaction) {
             return true;
         }
         if (transaction.reportID !== previousTransaction?.reportID && (isReportInSearchResults(transaction.reportID) || isReportInSearchResults(previousTransaction?.reportID))) {
