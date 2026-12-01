@@ -5,7 +5,6 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import React from 'react';
 
 type ContactMethodSectionTitleProps = {
-    /** The section's title */
     children: string;
 };
 

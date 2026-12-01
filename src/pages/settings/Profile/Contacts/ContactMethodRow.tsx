@@ -7,6 +7,7 @@ import {useDelegateNoAccessActions, useDelegateNoAccessState} from '@components/
 import {useLockedAccountActions, useLockedAccountState} from '@components/LockedAccountModalProvider';
 import MenuItem from '@components/MenuItem';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
+import {useSession} from '@components/OnyxListItemProvider';
 import type {PopoverMenuItem} from '@components/PopoverMenu';
 import ThreeDotsMenu from '@components/ThreeDotsMenu';
 
@@ -34,8 +35,21 @@ import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 
 import React from 'react';
 
+type ContactMethodRowContentProps = {
+    title: string;
+    description: string;
+};
+
+function ContactMethodRowContent({title, description}: ContactMethodRowContentProps) {
+    return (
+        <MenuItem.Content>
+            <MenuItem.Title style={FontUtils.fontFamily.platform.EXP_NEUE}>{title}</MenuItem.Title>
+            {!!description && <MenuItem.Description>{description}</MenuItem.Description>}
+        </MenuItem.Content>
+    );
+}
+
 type ContactMethodRowProps = {
-    /** The contact method to show */
     contactMethod: ContactMethodSectionOption;
 
     /** The screen the contact methods page goes back to, kept when a menu action reopens the page */
@@ -46,7 +60,7 @@ function ContactMethodRow({contactMethod, backTo}: ContactMethodRowProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const icons = useMemoizedLazyExpensifyIcons(['Bell', 'Star', 'Trashcan']);
-    const [session] = useOnyx(ONYXKEYS.SESSION);
+    const session = useSession();
     const [loginList] = useOnyx(ONYXKEYS.LOGINS, {selector: expensifyLoginsSelector});
     const [savedAlertContactMethod] = useOnyx(ONYXKEYS.NVP_PRIVATE_ALERT_LOGIN);
     const {securityGroup} = useUserSecurityGroup();
@@ -69,10 +83,10 @@ function ContactMethodRow({contactMethod, backTo}: ContactMethodRowProps) {
                     isDisabled={!!pendingAction}
                 >
                     <MenuItem.Row>
-                        <MenuItem.Content>
-                            <MenuItem.Title style={FontUtils.fontFamily.platform.EXP_NEUE}>{menuItemTitle}</MenuItem.Title>
-                            {!!description && <MenuItem.Description>{description}</MenuItem.Description>}
-                        </MenuItem.Content>
+                        <ContactMethodRowContent
+                            title={menuItemTitle}
+                            description={description}
+                        />
                         <MenuItem.Trailing>
                             {!!indicator && <MenuItem.BrickRoadIndicator status={indicator} />}
                             <MenuItem.Chevron />
@@ -145,10 +159,10 @@ function ContactMethodRow({contactMethod, backTo}: ContactMethodRowProps) {
             {/* The row has no press action, so it stays out of the accessibility tree and the menu button stays reachable */}
             <MenuItem.Root shouldBeAccessible={false}>
                 <MenuItem.Row>
-                    <MenuItem.Content>
-                        <MenuItem.Title style={FontUtils.fontFamily.platform.EXP_NEUE}>{menuItemTitle}</MenuItem.Title>
-                        {!!description && <MenuItem.Description>{description}</MenuItem.Description>}
-                    </MenuItem.Content>
+                    <ContactMethodRowContent
+                        title={menuItemTitle}
+                        description={description}
+                    />
                     <MenuItem.Trailing>
                         {isDefault && (
                             <Badge
@@ -163,6 +177,7 @@ function ContactMethodRow({contactMethod, backTo}: ContactMethodRowProps) {
                                 shouldSelfPosition
                                 sentryLabel={CONST.SENTRY_LABEL.SETTINGS_PROFILE.CONTACT_METHOD_MENU}
                                 menuItems={menuItems}
+                                disabled={!!pendingAction}
                                 anchorAlignment={{
                                     horizontal: CONST.MODAL.ANCHOR_ORIGIN_HORIZONTAL.RIGHT,
                                     vertical: CONST.MODAL.ANCHOR_ORIGIN_VERTICAL.TOP,
