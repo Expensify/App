@@ -8,7 +8,7 @@ import useInitialSelection from '@hooks/useInitialSelection';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import type {FSClass} from '@libs/Fullstory/types';
+import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
 import moveInitialSelectionToTop, {shouldMoveInitialSelectionToTop} from '@libs/SelectionListOrderUtils';
 
 import CONST from '@src/CONST';
@@ -18,7 +18,7 @@ import {Keyboard} from 'react-native';
 
 import type CalendarPickerListItem from './types';
 
-type YearPickerModalProps = {
+type YearPickerModalProps = ForwardedFSClassProps & {
     isVisible: boolean;
 
     /** The first year in the list */
@@ -37,9 +37,6 @@ type YearPickerModalProps = {
 
     /** Whether RIGHT_DOCKED modal should keep backdrop in narrow pane context */
     shouldEnableBackdropInNarrowPane?: boolean;
-
-    /** FullStory class of the calendar that opened the picker. The picker opens its own modal and screen, which would otherwise reset it to unmasked */
-    forwardedFSClass?: FSClass;
 };
 
 function YearPickerModal({isVisible, minYear, maxYear, currentYear, onYearChange, onClose, shouldEnableBackdropInNarrowPane = false, forwardedFSClass}: YearPickerModalProps) {

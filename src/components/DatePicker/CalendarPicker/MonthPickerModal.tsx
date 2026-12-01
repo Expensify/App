@@ -8,7 +8,7 @@ import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import DateUtils from '@libs/DateUtils';
-import type {FSClass} from '@libs/Fullstory/types';
+import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
 
 import CONST from '@src/CONST';
 
@@ -18,7 +18,7 @@ import {Keyboard} from 'react-native';
 
 import type CalendarPickerListItem from './types';
 
-type MonthPickerModalProps = {
+type MonthPickerModalProps = ForwardedFSClassProps & {
     isVisible: boolean;
 
     /** The month (0-indexed) the calendar shows, which the list marks as selected */
@@ -37,9 +37,6 @@ type MonthPickerModalProps = {
 
     /** Whether RIGHT_DOCKED modal should keep backdrop in narrow pane context */
     shouldEnableBackdropInNarrowPane?: boolean;
-
-    /** FullStory class of the calendar that opened the picker. The picker opens its own modal and screen, which would otherwise reset it to unmasked */
-    forwardedFSClass?: FSClass;
 };
 
 function MonthPickerModal({isVisible, currentMonth, minMonth, maxMonth, onMonthChange, onClose, shouldEnableBackdropInNarrowPane = false, forwardedFSClass}: MonthPickerModalProps) {
