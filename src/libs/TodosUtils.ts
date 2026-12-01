@@ -255,14 +255,25 @@ let lastTodosParams: CreateTodosReportsAndTransactionsParams | undefined;
 let lastTodos: TodosReportsAndTransactions | undefined;
 
 /**
- * Same as `createTodosReportsAndTransactions`, but returns the previous result while every param is the same reference,
- * so the to-do counts and the live to-do search share one classification pass per Onyx update.
+ * Returns the last result of `getTodosReportsAndTransactions` if every param is the same reference, without computing anything.
  */
-function getTodosReportsAndTransactions(params: CreateTodosReportsAndTransactionsParams): TodosReportsAndTransactions {
+function peekTodosReportsAndTransactions(params: CreateTodosReportsAndTransactionsParams): TodosReportsAndTransactions | undefined {
     const previousParams: Record<string, unknown> | undefined = lastTodosParams;
     const paramEntries = Object.entries(params);
     if (lastTodos && previousParams && paramEntries.length === Object.keys(previousParams).length && paramEntries.every(([key, value]) => previousParams[key] === value)) {
         return lastTodos;
+    }
+    return undefined;
+}
+
+/**
+ * Same as `createTodosReportsAndTransactions`, but returns the previous result while every param is the same reference,
+ * so the to-do counts and the live to-do search share one classification pass per Onyx update.
+ */
+function getTodosReportsAndTransactions(params: CreateTodosReportsAndTransactionsParams): TodosReportsAndTransactions {
+    const cachedTodos = peekTodosReportsAndTransactions(params);
+    if (cachedTodos) {
+        return cachedTodos;
     }
     lastTodos = createTodosReportsAndTransactions(params);
     lastTodosParams = params;
@@ -327,4 +338,4 @@ function getTodoReportsForSearchKey(
 }
 
 export default createTodosReportsAndTransactions;
-export {buildTransactionsByReportID, getTodoReportsForSearchKey, getTodosReportsAndTransactions};
+export {buildTransactionsByReportID, getTodoReportsForSearchKey, getTodosReportsAndTransactions, peekTodosReportsAndTransactions};

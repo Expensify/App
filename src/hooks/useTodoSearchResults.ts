@@ -2,7 +2,7 @@ import type {SearchFooterTotal} from '@components/Search/types';
 
 import type {SearchKey} from '@libs/SearchKeyUtils';
 import {doesTransactionMatchFooterTotal} from '@libs/SearchUIUtils';
-import {getTodosReportsAndTransactions} from '@libs/TodosUtils';
+import {getTodoReportsForSearchKey, peekTodosReportsAndTransactions} from '@libs/TodosUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -204,7 +204,7 @@ function useTodoSearchResults(
     const userAccountID = session?.accountID ?? CONST.DEFAULT_NUMBER_ID;
     const login = personalDetailsList?.[userAccountID]?.login ?? session?.email ?? '';
     const areTransactionsLoaded = transactionsMetadata.status === 'loaded';
-    // Every input of getTodosReportsAndTransactions must be listed here, or a report still loading counts as left.
+    // Every input of the to-do classification must be listed here, or a report still loading counts as left.
     const isLoaded = !isLoadingOnyxValue(
         reportsResult,
         policiesResult,
@@ -218,7 +218,7 @@ function useTodoSearchResults(
         rulesResult,
     );
 
-    const todos = getTodosReportsAndTransactions({
+    const todoParams = {
         allReports,
         allTransactions,
         allPolicies,
@@ -231,16 +231,19 @@ function useTodoSearchResults(
         login,
         areTransactionsLoaded,
         rules,
-    });
-
-    const reportsBySearchKey: Partial<Record<SearchKey, Report[]>> = {
-        [CONST.SEARCH.SEARCH_KEYS.SUBMIT]: todos.reportsToSubmit,
-        [CONST.SEARCH.SEARCH_KEYS.APPROVE]: todos.reportsToApprove,
-        [CONST.SEARCH.SEARCH_KEYS.PAY]: todos.reportsToPay,
-        [CONST.SEARCH.SEARCH_KEYS.EXPORT]: todos.reportsToExport,
     };
-    const reports = reportsBySearchKey[searchKey] ?? [];
-    const {transactionsByReportID} = todos;
+
+    // Reuse the pass the to-do counts already ran for this data; otherwise classify only this search's bucket.
+    const cachedTodos = peekTodosReportsAndTransactions(todoParams);
+    const reportsBySearchKey: Partial<Record<SearchKey, Report[]>> = {
+        [CONST.SEARCH.SEARCH_KEYS.SUBMIT]: cachedTodos?.reportsToSubmit,
+        [CONST.SEARCH.SEARCH_KEYS.APPROVE]: cachedTodos?.reportsToApprove,
+        [CONST.SEARCH.SEARCH_KEYS.PAY]: cachedTodos?.reportsToPay,
+        [CONST.SEARCH.SEARCH_KEYS.EXPORT]: cachedTodos?.reportsToExport,
+    };
+    const {reports, transactionsByReportID} = cachedTodos
+        ? {reports: reportsBySearchKey[searchKey] ?? [], transactionsByReportID: cachedTodos.transactionsByReportID}
+        : getTodoReportsForSearchKey(searchKey, todoParams);
 
     const data = buildSearchResultsData(reports, transactionsByReportID, allPolicies, allReportActions, allReportNameValuePairs, personalDetailsList, allTransactionViolations);
     const {count, total, currency} = computeMetadata(reports, transactionsByReportID, footerTotal);
