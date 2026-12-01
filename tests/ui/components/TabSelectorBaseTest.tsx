@@ -4,8 +4,6 @@ import TabSelectorBase from '@components/TabSelector/TabSelectorBase';
 import TabSelectorContextProvider from '@components/TabSelector/TabSelectorContext';
 import Tooltip from '@components/Tooltip';
 
-import getTabListAccessibilityProps from '@libs/Accessibility/getTabListAccessibilityProps';
-
 import CONST from '@src/CONST';
 
 import React from 'react';
@@ -41,12 +39,23 @@ describe('TabSelectorBase', () => {
 
         // When a screen reader looks for the row
         // RNTL's role queries only match focusable elements, and a tab list is a container, so it is found by its props
-        const tabList = screen.UNSAFE_getByProps(getTabListAccessibilityProps());
+        const tabList = screen.UNSAFE_getByProps({role: CONST.ROLE.TABLIST});
 
         // Then every tab sits inside it, and the active one is marked as selected
         expect(within(tabList).getAllByRole(CONST.ROLE.TAB)).toHaveLength(TABS.length);
         expect(within(tabList).getByRole(CONST.ROLE.TAB, {name: 'Reports', selected: true})).toBeOnTheScreen();
         expect(within(tabList).getByRole(CONST.ROLE.TAB, {name: 'Expenses', selected: false})).toBeOnTheScreen();
+    });
+
+    it('wraps the tabs in a tab bar on iOS, since VoiceOver reads tab positions only inside a direct container with the tab bar trait', () => {
+        // Given a row of tabs rendered on iOS, which is the platform the tests run as
+        renderTabs();
+
+        // When VoiceOver looks for the container of the tabs
+        const tabBar = screen.UNSAFE_getByProps({accessibilityRole: 'tabbar'});
+
+        // Then every tab sits inside it
+        expect(within(tabBar).getAllByRole(CONST.ROLE.TAB)).toHaveLength(TABS.length);
     });
 
     it('leaves the group to the caller when the items are radio buttons, so they are not exposed as a tab list', () => {
@@ -55,7 +64,8 @@ describe('TabSelectorBase', () => {
 
         // When a screen reader looks for a tab list
         // Then there is none, since radio buttons belong to a radio group
-        expect(screen.UNSAFE_queryByProps(getTabListAccessibilityProps())).toBeNull();
+        expect(screen.UNSAFE_queryByProps({role: CONST.ROLE.TABLIST})).toBeNull();
+        expect(screen.UNSAFE_queryByProps({accessibilityRole: 'tabbar'})).toBeNull();
         expect(screen.getAllByRole(CONST.ROLE.RADIO)).toHaveLength(TABS.length);
     });
 });
