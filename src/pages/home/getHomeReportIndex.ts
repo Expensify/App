@@ -63,4 +63,3 @@ function getHomeReportIndex(reports: OnyxCollection<Report>, accountID: number):
 }
 
 export default getHomeReportIndex;
-export type {HomeReportIndex};

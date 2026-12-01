@@ -391,4 +391,4 @@ function useRecentlyAddedExpense(item: RecentlyAddedItem): RecentlyAddedExpense 
 }
 
 export {buildRecentlyAddedExpense, useRecentlyAddedData, useRecentlyAddedExpense};
-export type {RecentlyAddedExpense, RecentlyAddedItem};
+export type {RecentlyAddedItem};
