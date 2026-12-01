@@ -95,7 +95,7 @@ Expensify creates the bill payment during the next Digits sync after the report 
 
 Reports you marked as exported don't get a bill payment, because Expensify didn't create a vendor bill for them in Digits.
 
-## Why do I see "Settlements won't sync until you choose" on the Advanced page?
+## Why do I see **Settlements won't sync until you choose** on the Advanced page?
 
 A settlement sync is on, but Expensify can't find one of the accounts it needs. Choose the account named in the message. Expensify Card settlements also need a **Company card account** on the **Export** page.
 
