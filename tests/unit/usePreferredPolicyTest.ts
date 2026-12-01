@@ -49,7 +49,7 @@ describe('usePreferredPolicy', () => {
             email: 'user@example.com',
         });
 
-        await Onyx.set(ONYXKEYS.MY_DOMAIN_SECURITY_GROUPS, {['example.com']: {securityGroupID, ownerAccountID: OWNER_ACCOUNT_ID}});
+        await Onyx.set(ONYXKEYS.MY_DOMAIN_SECURITY_GROUPS, {'example.com': {securityGroupID, ownerAccountID: OWNER_ACCOUNT_ID}});
 
         // Given the group restricts the primary workspace
         const securityGroupKey = `${ONYXKEYS.COLLECTION.SHARED_NVP_SECURITY_GROUP}${securityGroupID}_${OWNER_ACCOUNT_ID}` as const;
@@ -74,7 +74,7 @@ describe('usePreferredPolicy', () => {
             email: 'user@example.com',
         });
 
-        await Onyx.set(ONYXKEYS.MY_DOMAIN_SECURITY_GROUPS, {['example.com']: {securityGroupID, ownerAccountID: OWNER_ACCOUNT_ID}});
+        await Onyx.set(ONYXKEYS.MY_DOMAIN_SECURITY_GROUPS, {'example.com': {securityGroupID, ownerAccountID: OWNER_ACCOUNT_ID}});
 
         const securityGroupKey = `${ONYXKEYS.COLLECTION.SHARED_NVP_SECURITY_GROUP}${securityGroupID}_${OWNER_ACCOUNT_ID}` as const;
         await Onyx.set(securityGroupKey, {
@@ -95,7 +95,7 @@ describe('usePreferredPolicy', () => {
             email: 'user@example.com',
         });
 
-        await Onyx.set(ONYXKEYS.MY_DOMAIN_SECURITY_GROUPS, {['example.com']: {securityGroupID, ownerAccountID: OWNER_ACCOUNT_ID}});
+        await Onyx.set(ONYXKEYS.MY_DOMAIN_SECURITY_GROUPS, {'example.com': {securityGroupID, ownerAccountID: OWNER_ACCOUNT_ID}});
 
         const {result} = renderHook(() => usePreferredPolicy());
 
@@ -112,7 +112,7 @@ describe('usePreferredPolicy', () => {
                 email: 'user@example.com',
             });
 
-            await Onyx.set(ONYXKEYS.MY_DOMAIN_SECURITY_GROUPS, {['example.com']: {securityGroupID, ownerAccountID: OWNER_ACCOUNT_ID}});
+            await Onyx.set(ONYXKEYS.MY_DOMAIN_SECURITY_GROUPS, {'example.com': {securityGroupID, ownerAccountID: OWNER_ACCOUNT_ID}});
 
             const securityGroupKey = `${ONYXKEYS.COLLECTION.SHARED_NVP_SECURITY_GROUP}${securityGroupID}_${OWNER_ACCOUNT_ID}` as const;
             await Onyx.set(securityGroupKey, {
@@ -134,7 +134,7 @@ describe('usePreferredPolicy', () => {
                 email: 'user@example.com',
             });
 
-            await Onyx.set(ONYXKEYS.MY_DOMAIN_SECURITY_GROUPS, {['example.com']: {securityGroupID, ownerAccountID: OWNER_ACCOUNT_ID}});
+            await Onyx.set(ONYXKEYS.MY_DOMAIN_SECURITY_GROUPS, {'example.com': {securityGroupID, ownerAccountID: OWNER_ACCOUNT_ID}});
 
             const securityGroupKey = `${ONYXKEYS.COLLECTION.SHARED_NVP_SECURITY_GROUP}${securityGroupID}_${OWNER_ACCOUNT_ID}` as const;
             await Onyx.set(securityGroupKey, {
@@ -154,7 +154,7 @@ describe('usePreferredPolicy', () => {
                 email: 'user@example.com',
             });
 
-            await Onyx.set(ONYXKEYS.MY_DOMAIN_SECURITY_GROUPS, {['example.com']: {securityGroupID, ownerAccountID: OWNER_ACCOUNT_ID}});
+            await Onyx.set(ONYXKEYS.MY_DOMAIN_SECURITY_GROUPS, {'example.com': {securityGroupID, ownerAccountID: OWNER_ACCOUNT_ID}});
 
             const securityGroupKey = `${ONYXKEYS.COLLECTION.SHARED_NVP_SECURITY_GROUP}${securityGroupID}_${OWNER_ACCOUNT_ID}` as const;
             await Onyx.set(securityGroupKey, {
@@ -174,7 +174,7 @@ describe('usePreferredPolicy', () => {
                 email: 'user@example.com',
             });
 
-            await Onyx.set(ONYXKEYS.MY_DOMAIN_SECURITY_GROUPS, {['example.com']: {securityGroupID, ownerAccountID: OWNER_ACCOUNT_ID}});
+            await Onyx.set(ONYXKEYS.MY_DOMAIN_SECURITY_GROUPS, {'example.com': {securityGroupID, ownerAccountID: OWNER_ACCOUNT_ID}});
 
             const securityGroupKey = `${ONYXKEYS.COLLECTION.SHARED_NVP_SECURITY_GROUP}${securityGroupID}_${OWNER_ACCOUNT_ID}` as const;
             await Onyx.set(securityGroupKey, {
@@ -195,7 +195,7 @@ describe('usePreferredPolicy', () => {
                 email: 'user@example.com',
             });
 
-            await Onyx.set(ONYXKEYS.MY_DOMAIN_SECURITY_GROUPS, {['example.com']: {securityGroupID, ownerAccountID: OWNER_ACCOUNT_ID}});
+            await Onyx.set(ONYXKEYS.MY_DOMAIN_SECURITY_GROUPS, {'example.com': {securityGroupID, ownerAccountID: OWNER_ACCOUNT_ID}});
 
             const securityGroupKey = `${ONYXKEYS.COLLECTION.SHARED_NVP_SECURITY_GROUP}${securityGroupID}_${OWNER_ACCOUNT_ID}` as const;
             await Onyx.set(securityGroupKey, {

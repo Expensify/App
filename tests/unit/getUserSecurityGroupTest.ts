@@ -38,6 +38,7 @@ describe('getUserSecurityGroup', () => {
 
     it('returns undefined for a cached string membership', () => {
         // Given a membership cached before the backend sent the owner account ID, which is only the security group ID
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- simulates a string entry cached before the backend sent the object form, which the type no longer allows
         const membership = {[DOMAIN]: GROUP_ID} as unknown as Record<string, DomainSecurityGroupMembership>;
 
         // When the group is resolved
