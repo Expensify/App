@@ -36,7 +36,7 @@ Grok cannot:
 - Approve reports
 - Edit expenses
 - Reimburse payments
-- Manage Workspace settings
+- Manage workspace settings
 
 # FAQ
 
