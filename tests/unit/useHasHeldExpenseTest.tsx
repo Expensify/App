@@ -2,6 +2,8 @@ import {act, renderHook} from '@testing-library/react-native';
 
 import useHasHeldExpense from '@hooks/useHasHeldExpense';
 
+import * as TransactionUtils from '@libs/TransactionUtils';
+
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report, Transaction} from '@src/types/onyx';
@@ -76,5 +78,29 @@ describe('useHasHeldExpense', () => {
 
         // Then detection stops even though the separately persisted suggestion remains visible
         expect(result.current).toBe(false);
+    });
+
+    it('skips scanning while disabled and resumes when focused', async () => {
+        // Given a held expense is available before an inactive consumer mounts
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {...createRandomReport(1), reportID: REPORT_ID, ownerAccountID: CURRENT_USER_ACCOUNT_ID});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${TRANSACTION_ID}`, {...createRandomTransaction(1), reportID: REPORT_ID, comment: {hold: '789'}});
+        const isOnHold = jest.spyOn(TransactionUtils, 'isOnHold');
+        const {result, rerender} = renderHook(({enabled}) => useHasHeldExpense(enabled), {initialProps: {enabled: false}});
+        await act(async () => {
+            await waitForBatchedUpdates();
+        });
+
+        // Then no transaction checks run while disabled, even on the first render
+        expect(result.current).toBe(false);
+        expect(isOnHold).not.toHaveBeenCalled();
+
+        // When the consumer becomes focused, detection uses the current expense data
+        rerender({enabled: true});
+        await act(async () => {
+            await waitForBatchedUpdates();
+        });
+        expect(result.current).toBe(true);
+        expect(isOnHold).toHaveBeenCalled();
+        isOnHold.mockRestore();
     });
 });

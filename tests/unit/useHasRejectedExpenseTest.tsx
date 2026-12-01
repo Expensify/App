@@ -2,6 +2,8 @@ import {act, renderHook} from '@testing-library/react-native';
 
 import useHasRejectedExpense from '@hooks/useHasRejectedExpense';
 
+import * as TransactionUtils from '@libs/TransactionUtils';
+
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report, Transaction, TransactionViolations} from '@src/types/onyx';
@@ -180,5 +182,29 @@ describe('useHasRejectedExpense', () => {
 
         // Then only the sticky NVP, not the detection hook, should keep the suggestion visible
         expect(result.current).toBe(false);
+    });
+
+    it('skips transaction checks while disabled and resumes when focused', async () => {
+        // Given rejected expense data is available before an inactive consumer mounts
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}report_1`, createExpenseReport('report_1', CURRENT_USER_ACCOUNT_ID));
+        await seedRejectedExpense('trans_1', 'report_1');
+        const isExpenseUnreported = jest.spyOn(TransactionUtils, 'isExpenseUnreported');
+        const {result, rerender} = renderHook(({enabled}) => useHasRejectedExpense(enabled), {initialProps: {enabled: false}});
+        await act(async () => {
+            await waitForBatchedUpdates();
+        });
+
+        // Then the transaction join does not run on the inactive mount
+        expect(result.current).toBe(false);
+        expect(isExpenseUnreported).not.toHaveBeenCalled();
+
+        // When focus returns, the latest rejection is detected
+        rerender({enabled: true});
+        await act(async () => {
+            await waitForBatchedUpdates();
+        });
+        expect(result.current).toBe(true);
+        expect(isExpenseUnreported).toHaveBeenCalled();
+        isExpenseUnreported.mockRestore();
     });
 });

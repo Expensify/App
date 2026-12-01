@@ -48,8 +48,9 @@ const getRejectedTransactionsLocation = (allTransactions: OnyxCollection<Transac
 
 // Whole-report rejections do not add per-transaction violations.
 const hasOwnRejectedReportSelector =
-    (currentUserAccountID: number | undefined, rejectedTransactionReportIDs: string[]) =>
+    (currentUserAccountID: number | undefined, rejectedTransactionReportIDs: string[], shouldWatch: boolean) =>
     (allReports: OnyxCollection<Report>): boolean =>
+        shouldWatch &&
         !!currentUserAccountID &&
         Object.values(allReports ?? {}).some(
             (report) =>
@@ -57,16 +58,16 @@ const hasOwnRejectedReportSelector =
                 (hasReportBeenRejectedToSubmitter(report) || (!!report?.reportID && rejectedTransactionReportIDs.includes(report.reportID))),
         );
 
-function useHasRejectedExpense(): boolean {
+function useHasRejectedExpense(shouldWatch = true): boolean {
     const [accountID] = useOnyx(ONYXKEYS.SESSION, {selector: accountIDSelector});
     const [email] = useOnyx(ONYXKEYS.SESSION, {selector: emailSelector});
     // The ownership join needs IDs from both collections. Raw reads avoid deep-comparing intermediate ID arrays.
     const [transactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
     const [transactions] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION);
-    const rejectedTransactionIDs = getRejectedTransactionIDs(transactionViolations, email);
+    const rejectedTransactionIDs = shouldWatch ? getRejectedTransactionIDs(transactionViolations, email) : [];
     const rejectedTransactionsLocation = getRejectedTransactionsLocation(transactions, rejectedTransactionIDs);
     const [hasOwnRejectedReport = false] = useOnyx(ONYXKEYS.COLLECTION.REPORT, {
-        selector: hasOwnRejectedReportSelector(accountID, rejectedTransactionsLocation.reportIDs),
+        selector: hasOwnRejectedReportSelector(accountID, rejectedTransactionsLocation.reportIDs, shouldWatch),
     });
 
     return !!accountID && (rejectedTransactionsLocation.hasUnreportedRejectedTransaction || hasOwnRejectedReport);
