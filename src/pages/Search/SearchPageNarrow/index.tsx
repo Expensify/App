@@ -392,7 +392,8 @@ function SearchPageNarrow({
                                         ) : (
                                             <Search
                                                 searchResults={contentSearchResults}
-                                                queryJSON={contentQueryJSON}
+                                                shownQueryJSON={contentQueryJSON}
+                                                currentSearchQueryJSON={queryJSON}
                                                 key={contentQueryJSON.hash}
                                                 contentContainerStyle={contentContainerStyle}
                                                 handleSearch={handleSearchAction}
@@ -433,7 +434,8 @@ function SearchPageNarrow({
                                             <SearchWithNavigationDeferredMount
                                                 isReplacingContent={isReplacingPreviousContent}
                                                 searchResults={contentSearchResults}
-                                                queryJSON={contentQueryJSON}
+                                                shownQueryJSON={contentQueryJSON}
+                                                currentSearchQueryJSON={queryJSON}
                                                 onSearchListScroll={scrollHandler}
                                                 contentContainerStyle={contentContainerStyle}
                                                 handleSearch={handleSearchAction}
