@@ -251,7 +251,8 @@ function CameraCapture({onCapture, onPicked, shouldAcceptMultipleFiles = false, 
                             {canUseMultiScan ? (
                                 <View style={[styles.flashButtonContainer, styles.primaryMediumIcon, isFlashLightOn && styles.bgGreenSuccess, !isTorchAvailable && styles.opacity0]}>
                                     <PressableWithFeedback
-                                        role={CONST.ROLE.BUTTON}
+                                        role={CONST.ROLE.SWITCH}
+                                        aria-checked={isFlashLightOn}
                                         accessibilityLabel={translate('receipt.flash')}
                                         disabled={!isTorchAvailable}
                                         onPress={toggleFlashlight}
@@ -327,7 +328,8 @@ function CameraCapture({onCapture, onPicked, shouldAcceptMultipleFiles = false, 
                         </PressableWithFeedback>
                     ) : (
                         <PressableWithFeedback
-                            role={CONST.ROLE.BUTTON}
+                            role={CONST.ROLE.SWITCH}
+                            aria-checked={isFlashLightOn}
                             accessibilityLabel={translate('receipt.flash')}
                             style={[styles.alignItemsEnd, !isTorchAvailable && styles.opacity0]}
                             onPress={toggleFlashlight}
