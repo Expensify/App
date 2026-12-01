@@ -99,7 +99,7 @@ Reports you marked as exported don't get a bill payment, because Expensify didn'
 
 A settlement sync is on, but Expensify can't find one of the accounts it needs. Choose the account named in the message. Expensify Card settlements also need a **Company card account** on the **Export** page.
 
-## Why can't I enable Sync Expensify Card settlements?
+## Why can't I enable **Sync Expensify Card settlements**?
 
 Another accounting connection may already sync Expensify Card settlements for this workspace. Disable settlement syncing in that connection first, then try again.
 
