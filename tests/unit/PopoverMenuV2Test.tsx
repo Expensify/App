@@ -24,6 +24,7 @@ import React, {useEffect, useLayoutEffect, useRef} from 'react';
 import {View} from 'react-native';
 
 import createMock from '../utils/createMock';
+import {getViewPrototype} from '../utils/ReactNativeMockUtils';
 
 const {useIsAtActiveLevel} = PopoverMenu;
 const sentryLabel = CONST.SENTRY_LABEL.TEST.LABEL;
@@ -190,24 +191,16 @@ beforeEach(() => {
 
 // RN's View ref in jest exposes `measureInWindow` but not `getBoundingClientRect` (production paths have it); install the stub for tests that exercise the press → anchor-measurement path.
 function stubViewGetBoundingClientRect(): {restore: () => void} {
-    const original = Object.getOwnPropertyDescriptor(View.prototype, 'getBoundingClientRect');
-    View.prototype.getBoundingClientRect = () => ({
-        x: 0,
-        y: 0,
-        width: 0,
-        height: 0,
-        top: 0,
-        left: 0,
-        right: 0,
-        bottom: 0,
-        toJSON: () => ({}),
-    });
+    const viewPrototype = getViewPrototype();
+    const original = Object.getOwnPropertyDescriptor(viewPrototype, 'getBoundingClientRect');
+    const emptyRect = {x: 0, y: 0, width: 0, height: 0, top: 0, left: 0, right: 0, bottom: 0};
+    viewPrototype.getBoundingClientRect = () => ({...emptyRect, toJSON: () => emptyRect});
     return {
         restore: () => {
             if (original) {
-                Object.defineProperty(View.prototype, 'getBoundingClientRect', original);
+                Object.defineProperty(viewPrototype, 'getBoundingClientRect', original);
             } else {
-                Reflect.deleteProperty(View.prototype, 'getBoundingClientRect');
+                Reflect.deleteProperty(viewPrototype, 'getBoundingClientRect');
             }
         },
     };

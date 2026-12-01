@@ -1,5 +1,5 @@
 import type * as Sentry from '@sentry/react-native';
-import type {NativeEventSubscription} from 'react-native';
+import type {EventSubscription} from 'react-native';
 
 import HybridAppModule from '@expensify/react-native-hybrid-app';
 import React, {useCallback, useEffect, useLayoutEffect, useRef, useState} from 'react';
@@ -58,7 +58,7 @@ Onyx.registerLogger(({level, message, parameters}) => {
 });
 
 function Expensify() {
-    const appStateChangeListener = useRef<NativeEventSubscription | null>(null);
+    const appStateChangeListener = useRef<EventSubscription | null>(null);
     const [isNavigationReady, setIsNavigationReady] = useState(false);
     const [isOnyxMigrated, setIsOnyxMigrated] = useState(false);
     const {splashScreenState} = useSplashScreenState();

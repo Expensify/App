@@ -6,12 +6,13 @@ import NAVIGATORS from '@src/NAVIGATORS';
 import SCREENS from '@src/SCREENS';
 
 import type {NavigationState} from '@react-navigation/native';
-import type {ScaledSize} from 'react-native';
+import type {DisplayMetrics} from 'react-native';
 
 import {useIsFocused} from '@react-navigation/native';
 import {Dimensions} from 'react-native';
 
 import createMock from '../../utils/createMock';
+import {callDimensionsChangeHandler} from '../../utils/ReactNativeMockUtils';
 
 const mockTabNavigatorName = NAVIGATORS.TAB_NAVIGATOR;
 let mockRootRouteNames: string[] = [];
@@ -55,15 +56,15 @@ type DimensionsChangeHandler = Parameters<typeof Dimensions.addEventListener>[1]
 
 // The preset already mocks `addEventListener`, so one of its subscriptions is kept for the spy to hand back.
 const dimensionsSubscription = Dimensions.addEventListener('change', () => {});
-let currentWindow: ScaledSize = WIDE_WINDOW;
+let currentWindow: DisplayMetrics = WIDE_WINDOW;
 const dimensionsChangeHandlers = new Set<DimensionsChangeHandler>();
 
 /** Resizes the window and fires the change event the hook listens to. */
-function resizeWindow(window: ScaledSize) {
+function resizeWindow(window: DisplayMetrics) {
     currentWindow = window;
     act(() => {
         for (const handler of dimensionsChangeHandlers) {
-            handler({window, screen: window});
+            callDimensionsChangeHandler(handler, {window, screen: window});
         }
     });
 }

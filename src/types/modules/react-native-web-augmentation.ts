@@ -83,7 +83,7 @@ declare module 'react-native' {
     interface TextStyle extends Readonly<Pick<WebStyle, WebOnlyStyleKey>> {}
     interface ImageStyle extends Readonly<Pick<WebStyle, WebOnlyStyleKey>> {}
 
-    interface ViewProps extends Pick<WebViewProps, WebOnlyViewPropKey | WebEventPropKey> {}
+    interface ViewProps extends Pick<WebViewProps, WebOnlyViewPropKey> {}
     interface TextProps extends Pick<WebTextProps, WebOnlyViewPropKey | WebEventPropKey | 'tabIndex'> {}
     interface TextInputProps extends Pick<WebTextInputProps, 'disabled'> {}
 

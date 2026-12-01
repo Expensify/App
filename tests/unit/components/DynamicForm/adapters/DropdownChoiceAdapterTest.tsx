@@ -12,11 +12,12 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
 import type {ComponentRef, ComponentType} from 'react';
+import type {View} from 'react-native';
 
 import React, {createRef} from 'react';
-import {View} from 'react-native';
 import Onyx from 'react-native-onyx';
 
+import {getViewPrototype} from '../../../../utils/ReactNativeMockUtils';
 import waitForBatchedUpdates from '../../../../utils/waitForBatchedUpdates';
 
 jest.mock('@components/ValuePicker/ValuePickerPopover', () =>
@@ -45,7 +46,7 @@ describe('DropdownChoiceAdapter', () => {
 
     beforeEach(async () => {
         jest.mocked(ValuePickerPopover).mockClear();
-        jest.spyOn<ComponentRef<typeof View>, 'measureInWindow'>(View.prototype, 'measureInWindow').mockImplementation((callback) => callback(16, 100, 300, 60));
+        jest.spyOn(getViewPrototype(), 'measureInWindow').mockImplementation((callback) => callback(16, 100, 300, 60));
         await Onyx.clear();
         await waitForBatchedUpdates();
     });

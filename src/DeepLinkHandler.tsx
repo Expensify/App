@@ -1,4 +1,4 @@
-import type {NativeEventSubscription} from 'react-native';
+import type {EventSubscription} from 'react-native';
 
 import {useEffect, useRef} from 'react';
 import {Linking} from 'react-native';
@@ -30,7 +30,7 @@ type DeepLinkHandlerProps = {
  * entire navigation tree on every report change.
  */
 function DeepLinkHandler({onInitialUrl}: DeepLinkHandlerProps) {
-    const linkingChangeListener = useRef<NativeEventSubscription | null>(null);
+    const linkingChangeListener = useRef<EventSubscription | null>(null);
     const initialUrlProcessed = useRef(false);
     const pendingPublicRoomReportID = useRef('');
     const hasRefetchedPublicRoom = useRef(false);
