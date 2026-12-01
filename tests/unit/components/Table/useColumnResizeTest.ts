@@ -514,7 +514,7 @@ describe('useColumnResize', () => {
     });
 
     it('holds the scroll position when the content starts before its scroller', () => {
-        // Given a table scrolled fully right in a scroller whose content starts 20px before it, as the Spend list's does to hide its page margin
+        // Given a table scrolled fully right, content starting 20px early (like the Spend list's margin)
         const {scopeElement, handleElement, getHandleProps} = renderColumnResize();
         const scroller = document.createElement('div');
         const content = document.createElement('div');
@@ -531,7 +531,7 @@ describe('useColumnResize', () => {
             getHandleProps().onPointerMove?.(createPointerEvent(handleElement, {clientX: 40}));
         });
 
-        // Then the content is held wide enough to reach the viewport's right edge from where it starts, so the browser has no scroll to take back
+        // Then the content stays wide enough that the browser doesn't pull the scroll back
         expect(scopeElement.style.getPropertyValue(SCROLL_EXTENT_FLOOR_VARIABLE)).toBe('2003px');
     });
 

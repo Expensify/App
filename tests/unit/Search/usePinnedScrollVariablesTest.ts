@@ -2,23 +2,22 @@ import {renderHook} from '@testing-library/react-native';
 
 import type UsePinnedScrollVariables from '@components/Search/hooks/usePinnedScrollVariables';
 import {
-    getPinnedLeftVariable,
+    PINNED_GROUP_DATA_SET,
     PINNED_HEADER_ROW_DATA_SET,
-    PINNED_HEADING_DATA_SET,
-    PINNED_LEFT_EDGE_VARIABLE,
-    PINNED_LEFT_LEAD_VARIABLE,
     PINNED_LINE_WIDTH_VARIABLE,
     PINNED_START_EDGE_OPACITY_VARIABLE,
-    PINNED_START_WIDTH_VARIABLE,
     PINNED_TABLE_SCROLLER_DATA_SET,
     STICKY_HEADER_HEIGHT_VARIABLE,
 } from '@components/Search/pinnedCellStyles/pinnedScrollVariables';
+import {PinnedColumnsProvider} from '@components/Search/PinnedColumnsContext';
 import type {SearchColumnType} from '@components/Search/types';
 
 import CONST from '@src/CONST';
 
 import type {RefObject} from 'react';
 import type {View} from 'react-native';
+
+import React from 'react';
 
 // Jest resolves the native no-op, so the web hook is loaded by its file name.
 const {default: usePinnedScrollVariables} = jest.requireActual<{default: typeof UsePinnedScrollVariables}>('@components/Search/hooks/usePinnedScrollVariables/index.ts');
@@ -43,89 +42,80 @@ class MockResizeObserver {
     }
 }
 
-const PINNED_COLUMNS: SearchColumnType[] = [CONST.SEARCH.TABLE_COLUMNS.DATE, CONST.SEARCH.TABLE_COLUMNS.MERCHANT];
+const PINNED_COLUMNS: SearchColumnType[] = [CONST.SEARCH.TABLE_COLUMNS.MERCHANT, CONST.SEARCH.TABLE_COLUMNS.DESCRIPTION];
+const NO_PINNED_COLUMNS: SearchColumnType[] = [];
 
-const SCROLLER_LEFT = 100;
-const ROW_EDGE = 20;
-const ROW_PADDING = 12;
-const HEADINGS_START = 64;
-const COLUMN_GAP = 12;
-const DATE_WIDTH = 100;
-const MERCHANT_WIDTH = 150;
 const HEADER_HEIGHT = 37;
+const GROUP_WIDTH = 376;
 
 function setProperty(element: HTMLElement, key: string, value: unknown) {
     Object.defineProperty(element, key, {value, configurable: true, writable: true});
 }
 
 /** Marks an element the way react-native-web renders a `dataSet` prop, so the tests carry the app's own markers. */
-function applyDataSet(element: HTMLElement, dataSet: Record<string, boolean | string>) {
+function applyDataSet(element: HTMLElement, dataSet: Record<string, boolean>) {
     for (const [key, value] of Object.entries(dataSet)) {
         // eslint-disable-next-line no-param-reassign -- marking the element is the point
         element.dataset[key] = String(value);
     }
 }
 
-/** A header row with no headings, which reports only the height a test gives it. */
-function createHeaderRow(height: number) {
-    const headerRow = document.createElement('div');
-    applyDataSet(headerRow, PINNED_HEADER_ROW_DATA_SET);
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- only `height` is read from the row's rect
-    setProperty(headerRow, 'getBoundingClientRect', () => ({height}) as DOMRect);
-    return headerRow;
+/** jsdom has no layout, so a box reports the size a test gives it. */
+function setReportedSize(element: HTMLElement, size: {width?: number; height?: number}) {
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- only width and height are read from the rect
+    setProperty(element, 'getBoundingClientRect', () => ({width: size.width ?? 0, height: size.height ?? 0}) as DOMRect);
 }
 
-/**
- * A scroller holding a header row whose headings are Date and Merchant, both pinned, then Category. jsdom has no layout, so every
- * box reports where it would be on screen given the scroller's offset, the way the browser would for boxes that don't stick.
- */
+/** Places a box horizontally, for tests that read where it sits rather than only its size. */
+function setReportedEdges(element: HTMLElement, left: number, right: number) {
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- only the horizontal edges and size are read from the rect
+    setProperty(element, 'getBoundingClientRect', () => ({left, right, width: right - left, height: 0}) as DOMRect);
+}
+
+/** Adds a focusable box to the scroller, optionally holding a pinned group like a whole row does. */
+function addFocusable(scroller: HTMLElement, left: number, right: number, {holdsGroup = false} = {}) {
+    const element = document.createElement('div');
+    element.tabIndex = 0;
+    if (holdsGroup) {
+        const rowGroup = document.createElement('div');
+        applyDataSet(rowGroup, PINNED_GROUP_DATA_SET);
+        element.append(rowGroup);
+    }
+    setReportedEdges(element, left, right);
+    scroller.append(element);
+    return element;
+}
+
+function createHeaderRow() {
+    const headerRow = document.createElement('div');
+    applyDataSet(headerRow, PINNED_HEADER_ROW_DATA_SET);
+    setReportedSize(headerRow, {height: HEADER_HEIGHT});
+    const group = document.createElement('div');
+    applyDataSet(group, PINNED_GROUP_DATA_SET);
+    setReportedSize(group, {width: GROUP_WIDTH});
+    headerRow.append(group);
+    return {headerRow, group};
+}
+
+/** Overflowing scroller with a header whose group is `GROUP_WIDTH` wide. */
 function buildTable() {
     const container = document.createElement('div');
     const scroller = document.createElement('div');
     applyDataSet(scroller, PINNED_TABLE_SCROLLER_DATA_SET);
-    const headerRow = document.createElement('div');
-    applyDataSet(headerRow, PINNED_HEADER_ROW_DATA_SET);
-    const headingRow = document.createElement('div');
-    const dateHeading = document.createElement('div');
-    applyDataSet(dateHeading, PINNED_HEADING_DATA_SET);
-    const merchantHeading = document.createElement('div');
-    applyDataSet(merchantHeading, PINNED_HEADING_DATA_SET);
-    const categoryHeading = document.createElement('div');
-    headingRow.append(dateHeading, merchantHeading, categoryHeading);
-    headerRow.append(headingRow);
+    const {headerRow, group} = createHeaderRow();
     scroller.append(headerRow);
     container.append(scroller);
     document.body.append(container);
 
     setProperty(scroller, 'scrollLeft', 0);
     setProperty(scroller, 'clientWidth', 900);
-    const setWidth = (element: HTMLElement, width: number) => {
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- only `width` is read from a heading's rect
-        setProperty(element, 'getBoundingClientRect', () => ({width}) as DOMRect);
-    };
-    setWidth(dateHeading, DATE_WIDTH);
-    setWidth(merchantHeading, MERCHANT_WIDTH);
-    setWidth(categoryHeading, 200);
-    const placeAt = (element: HTMLElement, contentLeft: number, height = 0, width = 0) => {
-        const getRect = () => {
-            const left = SCROLLER_LEFT + contentLeft - scroller.scrollLeft;
-            return {left, right: left + width, width, height};
-        };
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- only these fields are read from the rect
-        setProperty(element, 'getBoundingClientRect', () => getRect() as DOMRect);
-    };
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- only `left` is read from the rect
-    setProperty(scroller, 'getBoundingClientRect', () => ({left: SCROLLER_LEFT}) as DOMRect);
-    placeAt(headerRow, ROW_EDGE, HEADER_HEIGHT);
-    placeAt(headingRow, HEADINGS_START);
-    headerRow.style.paddingLeft = `${ROW_PADDING}px`;
-    headingRow.dataset.columnGap = `${COLUMN_GAP}px`;
+    setProperty(scroller, 'scrollWidth', 1400);
 
     // The hook reads the DOM node behind the ref, which is what react-native-web hands it on web.
     // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- a DOM node stands in for the react-native-web View
     const containerRef = {current: container as unknown as View} as RefObject<View | null>;
 
-    return {container, scroller, headerRow, merchantHeading, containerRef, setWidth};
+    return {container, scroller, headerRow, group, containerRef};
 }
 
 function readVariable(element: HTMLElement, name: string) {
@@ -137,22 +127,28 @@ function scrollTo(scroller: HTMLElement, scrollLeft: number) {
     scroller.dispatchEvent(new Event('scroll'));
 }
 
-describe('usePinnedScrollVariables', () => {
-    const getComputedStyleOriginal = window.getComputedStyle.bind(window);
+type HookProps = {leftPinned: SearchColumnType[]; dataKey?: string};
 
+/** Renders the hook with `leftPinned` pins; pins and data can change later. */
+function renderVariables(containerRef: RefObject<View | null>, isListScrollingBothAxes: boolean, initialProps: HookProps) {
+    let props = initialProps;
+    const wrapper = ({children}: React.PropsWithChildren) => React.createElement(PinnedColumnsProvider, {leftPinned: props.leftPinned}, children);
+    const hook = renderHook(() => usePinnedScrollVariables(containerRef, isListScrollingBothAxes, props.dataKey), {wrapper});
+    const rerenderWith = (nextProps: Partial<HookProps>) => {
+        props = {...props, ...nextProps};
+        hook.rerender({});
+    };
+    return {...hook, rerenderWith};
+}
+
+/** The group's resize observer. */
+function getGroupObserver(group: HTMLElement) {
+    return MockResizeObserver.instances.find((observer) => observer.observed.includes(group));
+}
+
+describe('usePinnedScrollVariables', () => {
     beforeAll(() => {
         Object.defineProperty(global, 'ResizeObserver', {value: MockResizeObserver, writable: true});
-        // jsdom doesn't compute `column-gap`, so the heading row's gap is handed over through a data attribute.
-        jest.spyOn(window, 'getComputedStyle').mockImplementation((element: Element) => {
-            const style = getComputedStyleOriginal(element);
-            const gap = element instanceof HTMLElement ? element.dataset.columnGap : undefined;
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- only paddingLeft and columnGap are read
-            return gap ? ({paddingLeft: style.paddingLeft, columnGap: gap} as CSSStyleDeclaration) : style;
-        });
-    });
-
-    afterAll(() => {
-        jest.restoreAllMocks();
     });
 
     beforeEach(() => {
@@ -160,62 +156,65 @@ describe('usePinnedScrollVariables', () => {
         document.body.innerHTML = '';
     });
 
-    it('measures where each pinned box rests, so its sticky inset matches it and it never moves', () => {
-        // Given a table that scrolls both ways with Date and Merchant pinned left
+    it("publishes the sticky column header's height even without pins, since focus scrolling clears it either way", () => {
+        // Given a list that scrolls both ways with nothing pinned
         const {container, containerRef} = buildTable();
 
         // When the hook runs for it
-        renderHook(() => usePinnedScrollVariables(containerRef, true, PINNED_COLUMNS, undefined));
+        renderVariables(containerRef, true, {leftPinned: NO_PINNED_COLUMNS});
 
-        // Then the rows' edge, the content start and each pin's resting offset are published, and the cover spans the pins and the
-        // gap after them
-        const merchantLeft = HEADINGS_START + DATE_WIDTH + COLUMN_GAP;
-        const regionEnd = merchantLeft + MERCHANT_WIDTH + COLUMN_GAP;
-        expect(readVariable(container, PINNED_LEFT_EDGE_VARIABLE)).toBe(`${ROW_EDGE}px`);
-        expect(readVariable(container, PINNED_LEFT_LEAD_VARIABLE)).toBe(`${ROW_EDGE + ROW_PADDING}px`);
-        expect(readVariable(container, getPinnedLeftVariable(0))).toBe(`${HEADINGS_START}px`);
-        expect(readVariable(container, getPinnedLeftVariable(1))).toBe(`${merchantLeft}px`);
-        expect(readVariable(container, getPinnedLeftVariable(2))).toBe('');
-        expect(readVariable(container, PINNED_START_WIDTH_VARIABLE)).toBe(`${regionEnd - ROW_EDGE}px`);
+        // Then only the header height is written, so unpinned tables do no scroll work
         expect(readVariable(container, STICKY_HEADER_HEIGHT_VARIABLE)).toBe(`${HEADER_HEIGHT}px`);
+        expect(readVariable(container, PINNED_LINE_WIDTH_VARIABLE)).toBe('');
+        expect(readVariable(container, PINNED_START_EDGE_OPACITY_VARIABLE)).toBe('');
     });
 
-    it('cuts the line under a row to the pinned region only while columns can pass beneath the pins', () => {
+    it('cuts the error lines to the pinned group only while columns can pass beneath it', () => {
         // Given one table wider than its scroller and one that fits, both with pins
         const overflowing = buildTable();
         const fitting = buildTable();
-        setProperty(overflowing.scroller, 'scrollWidth', 1400);
         setProperty(fitting.scroller, 'scrollWidth', 900);
 
         // When the hook runs for both
-        renderHook(() => usePinnedScrollVariables(overflowing.containerRef, true, PINNED_COLUMNS, undefined));
-        renderHook(() => usePinnedScrollVariables(fitting.containerRef, true, PINNED_COLUMNS, undefined));
+        renderVariables(overflowing.containerRef, true, {leftPinned: PINNED_COLUMNS});
+        renderVariables(fitting.containerRef, true, {leftPinned: PINNED_COLUMNS});
 
-        // Then only the overflowing table truncates its error lines at the divider, since nothing passes beneath the pins of one that
-        // fits
-        const regionEnd = HEADINGS_START + DATE_WIDTH + COLUMN_GAP + MERCHANT_WIDTH + COLUMN_GAP;
-        expect(readVariable(overflowing.container, PINNED_LINE_WIDTH_VARIABLE)).toBe(`${regionEnd - ROW_EDGE}px`);
+        // Then only the overflowing table cuts error lines at the group
+        expect(readVariable(overflowing.container, PINNED_LINE_WIDTH_VARIABLE)).toBe(`${GROUP_WIDTH}px`);
         expect(readVariable(fitting.container, PINNED_LINE_WIDTH_VARIABLE)).toBe('');
     });
 
-    it('measures the same offsets while the table is scrolled, since it only measures boxes that never stick', () => {
-        // Given a table already scrolled sideways when a column is resized
-        const {container, scroller, containerRef} = buildTable();
-        renderHook(() => usePinnedScrollVariables(containerRef, true, PINNED_COLUMNS, undefined));
-        setProperty(scroller, 'scrollLeft', 140);
+    it('follows the group when a pinned column is resized, which fires no scroll event', () => {
+        // Given a table with pins whose error lines are cut to the group
+        const {container, group, containerRef} = buildTable();
+        renderVariables(containerRef, true, {leftPinned: PINNED_COLUMNS});
 
-        // When the resize observer fires
-        MockResizeObserver.instances.at(0)?.callback();
+        // When a pinned column is dragged wider
+        setReportedSize(group, {width: GROUP_WIDTH + 50});
+        getGroupObserver(group)?.callback();
 
-        // Then every pin still rests where it does at the table's start
-        expect(readVariable(container, getPinnedLeftVariable(0))).toBe(`${HEADINGS_START}px`);
-        expect(readVariable(container, PINNED_LEFT_EDGE_VARIABLE)).toBe(`${ROW_EDGE}px`);
+        // Then the error lines end at the group's new edge
+        expect(readVariable(container, PINNED_LINE_WIDTH_VARIABLE)).toBe(`${GROUP_WIDTH + 50}px`);
+    });
+
+    it('starts cutting the error lines once a resize makes the table overflow', () => {
+        // Given a fitting table with pins (full-width error lines)
+        const {container, scroller, group, containerRef} = buildTable();
+        setProperty(scroller, 'scrollWidth', 900);
+        renderVariables(containerRef, true, {leftPinned: PINNED_COLUMNS});
+
+        // When a column grows until the table no longer fits
+        setProperty(scroller, 'scrollWidth', 1100);
+        getGroupObserver(group)?.callback();
+
+        // Then the error lines are cut at the group
+        expect(readVariable(container, PINNED_LINE_WIDTH_VARIABLE)).toBe(`${GROUP_WIDTH}px`);
     });
 
     it('writes only when a scroll flips the divider, and never the scroll offset itself', () => {
         // Given a table with pins at rest
         const {container, scroller, containerRef} = buildTable();
-        renderHook(() => usePinnedScrollVariables(containerRef, true, PINNED_COLUMNS, undefined));
+        renderVariables(containerRef, true, {leftPinned: PINNED_COLUMNS});
         const setPropertySpy = jest.spyOn(container.style, 'setProperty');
 
         // When it scrolls sideways three times and then back to its start
@@ -226,76 +225,104 @@ describe('usePinnedScrollVariables', () => {
         const writesWhileScrolled = setPropertySpy.mock.calls.length - writesOnFirstScroll;
         scrollTo(scroller, 0);
 
-        // Then the first scroll shows the divider, the next ones write nothing, and the way back hides it again
+        // Then the first scroll shows the divider, the rest write nothing, the return hides it
         expect(writesOnFirstScroll).toBe(1);
         expect(writesWhileScrolled).toBe(0);
         expect(readVariable(container, PINNED_START_EDGE_OPACITY_VARIABLE)).toBe('0');
     });
 
-    it('re-measures the region when a pinned heading is resized', () => {
-        // Given a table with pins
-        const {container, merchantHeading, containerRef, setWidth} = buildTable();
-        renderHook(() => usePinnedScrollVariables(containerRef, true, PINNED_COLUMNS, undefined));
-        const resizeObserver = MockResizeObserver.instances.at(0);
+    it('clears what it published for the group once the last pin goes, and stops following the scroll', () => {
+        // Given a scrolled pinned table with divider and cut error lines
+        const {container, scroller, containerRef} = buildTable();
+        const {rerenderWith} = renderVariables(containerRef, true, {leftPinned: PINNED_COLUMNS});
+        scrollTo(scroller, 40);
 
-        // When the last pinned column is dragged wider, which fires no scroll event
-        setWidth(merchantHeading, 200);
-        resizeObserver?.callback();
+        // When every column is unpinned and the table scrolls again
+        rerenderWith({leftPinned: NO_PINNED_COLUMNS});
+        scrollTo(scroller, 80);
 
-        // Then the cover's divider follows the column's new edge
-        const regionEnd = HEADINGS_START + DATE_WIDTH + COLUMN_GAP + 200 + COLUMN_GAP;
-        expect(resizeObserver?.observed).toContain(merchantHeading);
-        expect(readVariable(container, PINNED_START_WIDTH_VARIABLE)).toBe(`${regionEnd - ROW_EDGE}px`);
+        // Then no stale divider or cut remains; the header height stays
+        expect(readVariable(container, PINNED_START_EDGE_OPACITY_VARIABLE)).toBe('');
+        expect(readVariable(container, PINNED_LINE_WIDTH_VARIABLE)).toBe('');
+        expect(readVariable(container, STICKY_HEADER_HEIGHT_VARIABLE)).toBe(`${HEADER_HEIGHT}px`);
     });
 
     it('measures a header that replaced the old one once the data changes', () => {
         // Given a table whose header has been measured for one search
-        const {container, headerRow, containerRef} = buildTable();
-        const {rerender} = renderHook(({dataKey}: {dataKey: string}) => usePinnedScrollVariables(containerRef, true, PINNED_COLUMNS, dataKey), {
-            initialProps: {dataKey: 'first search'},
-        });
+        const {container, scroller, headerRow, containerRef} = buildTable();
+        const {rerenderWith} = renderVariables(containerRef, true, {leftPinned: PINNED_COLUMNS, dataKey: 'first search'});
 
-        // When the next search's results come with a new, taller header while the list keeps scrolling both ways
-        const newHeaderRow = createHeaderRow(52);
-        headerRow.replaceWith(newHeaderRow);
-        rerender({dataKey: 'second search'});
+        // When the next search brings a taller header with a wider group
+        const replacement = createHeaderRow();
+        setReportedSize(replacement.headerRow, {height: 52});
+        setReportedSize(replacement.group, {width: 420});
+        headerRow.replaceWith(replacement.headerRow);
+        expect(scroller.contains(replacement.headerRow)).toBe(true);
+        rerenderWith({dataKey: 'second search'});
 
-        // Then the new header is measured and observed, and the old one is let go, so focus scrolling clears the header on screen
+        // Then the new header is measured and observed; old observers are released
         expect(readVariable(container, STICKY_HEADER_HEIGHT_VARIABLE)).toBe('52px');
-        expect(MockResizeObserver.instances.at(-1)?.observed).toContain(newHeaderRow);
+        expect(readVariable(container, PINNED_LINE_WIDTH_VARIABLE)).toBe('420px');
+        expect(getGroupObserver(replacement.group)).toBeDefined();
         expect(MockResizeObserver.instances.at(0)?.disconnect).toHaveBeenCalled();
+    });
+
+    it('publishes nothing for a list that only scrolls vertically, since an outer ScrollView scrolls its table sideways', () => {
+        // Given a pinned table scrolled sideways by an outer ScrollView
+        const {container, containerRef} = buildTable();
+
+        // When the hook runs for it
+        renderVariables(containerRef, false, {leftPinned: PINNED_COLUMNS});
+
+        // Then nothing is published or observed
+        expect(readVariable(container, STICKY_HEADER_HEIGHT_VARIABLE)).toBe('');
+        expect(readVariable(container, PINNED_LINE_WIDTH_VARIABLE)).toBe('');
+        expect(MockResizeObserver.instances).toHaveLength(0);
     });
 
     it('stops listening once the table unmounts', () => {
         // Given a table with pins that then unmounts
         const {container, scroller, containerRef} = buildTable();
-        const {unmount} = renderHook(() => usePinnedScrollVariables(containerRef, true, PINNED_COLUMNS, undefined));
+        const {unmount} = renderVariables(containerRef, true, {leftPinned: PINNED_COLUMNS});
         unmount();
 
-        // When its scroller still fires a scroll event, e.g. while it animates out
+        // When its scroller still fires a scroll (e.g. animating out)
         scrollTo(scroller, 300);
 
-        // Then nothing is written anymore and the resize observer is released, so a closed table leaks no work
-        expect(readVariable(container, PINNED_START_EDGE_OPACITY_VARIABLE)).toBe('0');
-        expect(MockResizeObserver.instances.at(0)?.disconnect).toHaveBeenCalled();
+        // Then nothing is written and all observers are released
+        expect(readVariable(container, PINNED_START_EDGE_OPACITY_VARIABLE)).toBe('');
+        for (const observer of MockResizeObserver.instances) {
+            expect(observer.disconnect).toHaveBeenCalled();
+        }
     });
 
-    it('measures nothing for a list that only scrolls vertically, or for a table without pins', () => {
-        // Given one list whose table is scrolled by an outer ScrollView, and one table without pins
-        const vertical = buildTable();
-        const unpinned = buildTable();
+    it('moves a focused cell out from under the pinned group, which the browser leaves covered', () => {
+        // Given a table scrolled sideways with pins, where a cell sits 100px under the group's right edge
+        const {scroller, group, containerRef} = buildTable();
+        renderVariables(containerRef, true, {leftPinned: PINNED_COLUMNS});
+        scrollTo(scroller, 500);
+        setReportedEdges(group, 0, GROUP_WIDTH);
+        const cell = addFocusable(scroller, GROUP_WIDTH - 100, GROUP_WIDTH + 44);
 
-        // When the hook runs for both
-        renderHook(() => usePinnedScrollVariables(vertical.containerRef, false, PINNED_COLUMNS, undefined));
-        renderHook(() => usePinnedScrollVariables(unpinned.containerRef, true, [], undefined));
-        scrollTo(unpinned.scroller, 50);
+        // When the cell gets focus
+        cell.focus();
 
-        // Then neither gets any pinned variable, so tables that don't pin pay nothing on scroll, while the one scrolling both ways
-        // still publishes its sticky header's height for focus scrolling to clear
-        expect(readVariable(vertical.container, PINNED_START_WIDTH_VARIABLE)).toBe('');
-        expect(readVariable(vertical.container, STICKY_HEADER_HEIGHT_VARIABLE)).toBe('');
-        expect(readVariable(unpinned.container, PINNED_START_WIDTH_VARIABLE)).toBe('');
-        expect(readVariable(unpinned.container, PINNED_START_EDGE_OPACITY_VARIABLE)).toBe('');
-        expect(readVariable(unpinned.container, STICKY_HEADER_HEIGHT_VARIABLE)).toBe(`${HEADER_HEIGHT}px`);
+        // Then the table scrolls back by the covered width, so the cell starts at the group's edge
+        expect(scroller.scrollLeft).toBe(400);
+    });
+
+    it('leaves the scroll alone when a whole row gets focus, since the row holds the group and is wider than the view', () => {
+        // Given a table scrolled sideways with pins
+        const {scroller, group, containerRef} = buildTable();
+        renderVariables(containerRef, true, {leftPinned: PINNED_COLUMNS});
+        scrollTo(scroller, 500);
+        setReportedEdges(group, 0, GROUP_WIDTH);
+        const row = addFocusable(scroller, -500, 900, {holdsGroup: true});
+
+        // When the row gets focus
+        row.focus();
+
+        // Then the table keeps its scroll instead of jumping back to the start
+        expect(scroller.scrollLeft).toBe(500);
     });
 });

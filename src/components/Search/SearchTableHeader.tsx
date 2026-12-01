@@ -16,6 +16,7 @@ import React from 'react';
 
 import type {SearchColumnType, SearchGroupBy, SearchSortBy, SortOrder} from './types';
 
+import {useShouldHoldPins} from './PinnedColumnsContext';
 import SortableTableHeader from './SortableTableHeader';
 
 type SearchColumnConfig = {
@@ -779,6 +780,8 @@ function SearchTableHeader({
     children,
 }: SearchTableHeaderProps) {
     const styles = useThemeStyles();
+    // While pins hold, the group's gap separates the checkbox from the headings.
+    const shouldHoldPins = useShouldHoldPins();
     // eslint-disable-next-line rulesdir/prefer-shouldUseNarrowLayout-instead-of-isSmallScreenWidth
     const {isSmallScreenWidth, isMediumScreenWidth} = useResponsiveLayout();
     const displayNarrowVersion = isMediumScreenWidth || isSmallScreenWidth;
@@ -854,7 +857,7 @@ function SearchTableHeader({
             shouldRemoveTotalColumnFlex={!!groupBy !== !!isExpenseReportView}
             isActionColumnWide={isActionColumnWide ?? type === CONST.SEARCH.DATA_TYPES.TASK}
             // Don't butt up against the 'select all' checkbox if present
-            containerStyles={canSelectMultiple && [styles.pl3]}
+            containerStyles={canSelectMultiple && !shouldHoldPins && [styles.pl3]}
             onSortPress={sortByColumn}
         >
             {children}

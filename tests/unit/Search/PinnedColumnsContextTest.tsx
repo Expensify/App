@@ -1,121 +1,160 @@
 import {renderHook} from '@testing-library/react-native';
 
-import {getPinnedLeftVariable, PINNED_LEFT_LEAD_VARIABLE, PINNED_LINE_WIDTH_VARIABLE} from '@components/Search/pinnedCellStyles/pinnedScrollVariables';
-import {PinnedColumnsProvider, usePinnedColumnStyles} from '@components/Search/PinnedColumnsContext';
+import type {SearchColumnSizing} from '@components/Search/hooks/useSearchColumnWidths';
+import {PINNED_LINE_WIDTH_VARIABLE} from '@components/Search/pinnedCellStyles/pinnedScrollVariables';
+import {PinnedColumnsProvider, usePinnedColumnSplit, usePinnedLineStyle} from '@components/Search/PinnedColumnsContext';
 import {ListScrollAxesContext} from '@components/Search/primitives/ListScrollAxesContext';
-import {useSearchColumnStyles} from '@components/Search/SearchColumnWidthsContext';
+import {SearchColumnWidthsProvider} from '@components/Search/SearchColumnWidthsContext';
 import type {SearchColumnType} from '@components/Search/types';
+import {getColumnWidthValue} from '@components/Table/columnResize/columnWidthExpressions';
 
-import useStyleUtils from '@hooks/useStyleUtils';
+import useThemeStyles from '@hooks/useThemeStyles';
+
+import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 
 import React from 'react';
 
-// Jest resolves the native styles, which hold nothing in place, so the web ones are loaded by their file name.
+// Jest resolves native styles, so load the web ones by file name.
 jest.mock('@components/Search/pinnedCellStyles', () => jest.requireActual<Record<string, unknown>>('@components/Search/pinnedCellStyles/index.ts'));
 
-const {MERCHANT, CATEGORY, DATE, DESCRIPTION} = CONST.SEARCH.TABLE_COLUMNS;
+const {MERCHANT, DESCRIPTION, DATE} = CONST.SEARCH.TABLE_COLUMNS;
 
-/** Renders inside a list that scrolls both ways, which is where pins hold still, unless `isScrollingBothAxes` says otherwise. */
-function renderWithLeftPins<Result>(leftPinned: SearchColumnType[], callback: () => Result, isScrollingBothAxes = true) {
+const ROW_PADDING = 12;
+const GAP = variables.searchTableColumnGap;
+const CHECKBOX = variables.tableCheckboxColumnWidth;
+
+/** Columns are plain names here. */
+const getColumnName = (column: SearchColumnType) => column;
+
+/** Merchant grows into spare space; Description stays at content width. */
+const SIZED_COLUMNS: Partial<Record<SearchColumnType, SearchColumnSizing>> = {
+    [MERCHANT]: {width: 130, minWidth: 80, contentWidth: 400, shouldHug: false},
+    [DESCRIPTION]: {width: undefined, minWidth: 60, contentWidth: 130, shouldHug: true},
+};
+
+type RenderOptions = {
+    isScrollingBothAxes?: boolean;
+    resizableColumnWidths?: Partial<Record<SearchColumnType, number>>;
+};
+
+/** Renders in a sized two-axis list (where pins hold) unless options say otherwise. */
+function renderWithLeftPins<Result>(leftPinned: SearchColumnType[], callback: () => Result, {isScrollingBothAxes = true, resizableColumnWidths}: RenderOptions = {}) {
     const wrapper = ({children}: React.PropsWithChildren) => (
         <ListScrollAxesContext.Provider value={isScrollingBothAxes}>
-            <PinnedColumnsProvider leftPinned={leftPinned}>{children}</PinnedColumnsProvider>
+            <SearchColumnWidthsProvider
+                columnWidths={SIZED_COLUMNS}
+                sizedColumns={new Set([MERCHANT, DESCRIPTION])}
+                columnOptions={{}}
+                resizableColumnWidths={resizableColumnWidths}
+            >
+                <PinnedColumnsProvider leftPinned={leftPinned}>{children}</PinnedColumnsProvider>
+            </SearchColumnWidthsProvider>
         </ListScrollAxesContext.Provider>
     );
     return renderHook(callback, {wrapper}).result.current;
 }
 
-describe('usePinnedColumnStyles', () => {
-    it('leaves every column, heading and line alone without left pins', () => {
-        // Given a table outside any pinned columns provider, as every table other than the Spend table is
+describe('pinned columns', () => {
+    it('leaves every row flat outside a table that holds pins', () => {
+        // Given a table outside the pinned columns provider (every non-Spend table)
 
-        // When its cells ask how to hold themselves in place
-        const pinnedStyles = renderHook(() => usePinnedColumnStyles()).result.current;
+        // When a row asks for its group and error line style
+        const {split, lineStyle} = renderHook(() => ({split: usePinnedColumnSplit([MERCHANT, DATE], getColumnName, ROW_PADDING, true, {}), lineStyle: usePinnedLineStyle()})).result.current;
 
-        // Then nothing moves or stacks differently, so tables that can't pin columns render exactly as before
-        expect(pinnedStyles.getPinnedColumnStyle(MERCHANT)).toBeUndefined();
-        expect(pinnedStyles.getPinnedHeadingDataSet(MERCHANT)).toBeUndefined();
-        expect(pinnedStyles.leadingStyle).toBeUndefined();
-        expect(pinnedStyles.leadingLineStyle).toBeUndefined();
-        expect(pinnedStyles.cellContainerStyle).toBeUndefined();
+        // Then nothing is grouped, so it renders as before
+        expect(split.pinnedColumns).toEqual([]);
+        expect(split.otherColumns).toEqual([MERCHANT, DATE]);
+        expect(lineStyle).toBeUndefined();
     });
 
-    it('sticks each left pin where it rests and marks the pinned headings the region is measured from', () => {
-        // Given Merchant and Category pinned left, in that order
-        const pinnedStyles = renderWithLeftPins([MERCHANT, CATEGORY], () => usePinnedColumnStyles());
+    it('groups only the pinned columns that lead the row', () => {
+        // Given Merchant and Description pinned left
+        const pinned = [MERCHANT, DESCRIPTION];
 
-        // When the pinned and an unpinned column ask for their styles and heading markers
-        const merchantStyle = pinnedStyles.getPinnedColumnStyle(MERCHANT);
-        const categoryStyle = pinnedStyles.getPinnedColumnStyle(CATEGORY);
-        const dateStyle = pinnedStyles.getPinnedColumnStyle(DATE);
+        // When one row leads with the pins and another with an unpinned column
+        const counts = renderWithLeftPins(pinned, () => ({
+            pinsFirst: usePinnedColumnSplit([MERCHANT, DESCRIPTION, DATE], getColumnName, ROW_PADDING, true, {}),
+            pinsLater: usePinnedColumnSplit([DATE, MERCHANT], getColumnName, ROW_PADDING, true, {}),
+        }));
 
-        // Then each pin sticks at its own resting offset, above the row's cover, while the rest scroll normally, and only the pinned
-        // headings are marked for the region to be measured from
-        expect(merchantStyle).toMatchObject({zIndex: 2, position: 'sticky', left: `calc(var(${getPinnedLeftVariable(0)}, 0px))`});
-        expect(categoryStyle).toMatchObject({zIndex: 2, position: 'sticky', left: `calc(var(${getPinnedLeftVariable(1)}, 0px))`});
-        expect(dateStyle).toBeUndefined();
-        expect(pinnedStyles.getPinnedHeadingDataSet(MERCHANT)).toEqual({pinnedHeading: 'true'});
-        expect(pinnedStyles.getPinnedHeadingDataSet(CATEGORY)).toEqual({pinnedHeading: 'true'});
-        expect(pinnedStyles.getPinnedHeadingDataSet(DATE)).toBeUndefined();
+        // Then only leading pins are grouped; a non-leading pin stays in place
+        expect(counts.pinsFirst.pinnedColumns).toEqual([MERCHANT, DESCRIPTION]);
+        expect(counts.pinsFirst.otherColumns).toEqual([DATE]);
+        expect(counts.pinsLater.pinnedColumns).toEqual([]);
     });
 
-    it('only moves pinned columns to the start where the list scrolls vertically inside an outer horizontal ScrollView', () => {
-        // Given Merchant pinned left in a table whose list doesn't scroll sideways itself, where a sticky cell would stick to the wrong scroller
-        const pinnedStyles = renderWithLeftPins([MERCHANT], () => usePinnedColumnStyles(), false);
+    it('does not hold pins where the list only scrolls vertically inside an outer horizontal ScrollView', () => {
+        // Given Merchant pinned in a list that doesn't scroll sideways itself
+        // When a row asks for its group and error line style
+        const result = renderWithLeftPins([MERCHANT], () => ({split: usePinnedColumnSplit([MERCHANT, DATE], getColumnName, ROW_PADDING, true, {}), lineStyle: usePinnedLineStyle()}), {
+            isScrollingBothAxes: false,
+        });
 
-        // When its cells ask how to hold themselves in place
-        const merchantStyle = pinnedStyles.getPinnedColumnStyle(MERCHANT);
-
-        // Then nothing sticks, so the pinned column scrolls with the table as it does on native, and its heading is still marked
-        expect(merchantStyle).toBeUndefined();
-        expect(pinnedStyles.leadingStyle).toBeUndefined();
-        expect(pinnedStyles.leadingLineStyle).toBeUndefined();
-        expect(pinnedStyles.getPinnedHeadingDataSet(MERCHANT)).toEqual({pinnedHeading: 'true'});
+        // Then nothing is grouped, as on native
+        expect(result.split.pinnedColumns).toEqual([]);
+        expect(result.lineStyle).toBeUndefined();
     });
 
-    it('ends the line under a row where the pinned region ends, so a long error is truncated at the divider', () => {
-        // Given a column pinned left, which design asked to truncate a row's error line at
-        const pinnedStyles = renderWithLeftPins([DATE], () => usePinnedColumnStyles());
+    it("keeps a row's error line where it rests and ends it where the pinned group does", () => {
+        // Given a pinned column (design cuts error lines at the group)
+        // When a row asks for its error line style
+        const {lineStyle, rowPadding} = renderWithLeftPins([DATE], () => ({lineStyle: usePinnedLineStyle(), rowPadding: useThemeStyles().ph3.paddingHorizontal}));
 
-        // When the error line asks for its style
-        const lineStyle = pinnedStyles.leadingLineStyle;
+        // Then the line sticks after the padding, capped at group width minus padding
+        expect(lineStyle).toMatchObject({position: 'sticky', left: rowPadding, maxWidth: `calc(var(${PINNED_LINE_WIDTH_VARIABLE}) - ${rowPadding}px)`});
+    });
 
-        // Then it sticks where the row's content starts and is capped at the region's width less the row's padding and the gap
-        // before the divider
-        expect(lineStyle).toMatchObject({
-            zIndex: 2,
-            position: 'sticky',
-            left: `calc(var(${PINNED_LEFT_LEAD_VARIABLE}, 0px))`,
-            maxWidth: `calc(var(${PINNED_LINE_WIDTH_VARIABLE}) - 24px)`,
+    it('sizes the group from its columns, so a growing pinned column keeps the width it has without the group', () => {
+        // Given growing Merchant and fixed-width Description pinned
+        // When a row with a checkbox sizes its group
+        const flexStyle = renderWithLeftPins([MERCHANT, DESCRIPTION], () => usePinnedColumnSplit([MERCHANT, DESCRIPTION], getColumnName, ROW_PADDING, true, {}).pinnedGroupFlexStyle);
+
+        // Then the basis is padding + checkbox + gaps + column bases, growing by Merchant's share, so columns get what they would alone
+        const merchantBasis = SIZED_COLUMNS[MERCHANT]?.width ?? 0;
+        const descriptionBasis = SIZED_COLUMNS[DESCRIPTION]?.contentWidth ?? 0;
+        expect(flexStyle).toEqual({
+            flexGrow: 1,
+            flexShrink: 1,
+            flexBasis: `calc(${ROW_PADDING}px + ${CHECKBOX}px + ${GAP}px + ${merchantBasis}px + ${GAP}px + ${descriptionBasis}px)`,
         });
     });
 
-    it('sticks the checkbox where the row content starts', () => {
-        // Given a column pinned left, which the checkbox before the columns stays beside
-        const pinnedStyles = renderWithLeftPins([DATE], () => usePinnedColumnStyles());
+    it('leaves the checkbox out of the basis of a row that has none', () => {
+        // Given a pinned column in a row with a trailing radio, no checkbox
+        // When the row sizes its group
+        const flexStyle = renderWithLeftPins([MERCHANT], () => usePinnedColumnSplit([MERCHANT], getColumnName, ROW_PADDING, false, {}).pinnedGroupFlexStyle);
 
-        // When the checkbox asks for its style
-        const checkboxStyle = pinnedStyles.leadingStyle;
-
-        // Then it sticks at the row content's resting offset, the same one the error line uses
-        expect(checkboxStyle).toMatchObject({zIndex: 2, position: 'sticky', left: `calc(var(${PINNED_LEFT_LEAD_VARIABLE}, 0px))`});
+        // Then the basis is padding plus the column
+        expect(flexStyle?.flexBasis).toBe(`calc(${ROW_PADDING}px + ${SIZED_COLUMNS[MERCHANT]?.width ?? 0}px)`);
     });
-});
 
-describe('useSearchColumnStyles with left pins', () => {
-    it('puts the pin on top of the width a column already has', () => {
-        // Given Merchant pinned left in a table that sizes its columns from the base column styles
-        const {getSearchColumnStyles, StyleUtils} = renderWithLeftPins([MERCHANT], () => ({getSearchColumnStyles: useSearchColumnStyles(), StyleUtils: useStyleUtils()}));
+    it("follows the columns' width variables while they are resizable, so a drag resizes the group without a render", () => {
+        // Given Merchant and Description pinned in a resizable table
+        const resizableColumnWidths = {[MERCHANT]: 190, [DESCRIPTION]: 130};
 
-        // When the pinned and an unpinned column resolve their cell styles
-        const merchantStyle = getSearchColumnStyles(MERCHANT);
-        const descriptionStyle = getSearchColumnStyles(DESCRIPTION);
+        // When a row sizes its group
+        const flexStyle = renderWithLeftPins([MERCHANT, DESCRIPTION], () => usePinnedColumnSplit([MERCHANT, DESCRIPTION], getColumnName, ROW_PADDING, true, {}).pinnedGroupFlexStyle, {
+            resizableColumnWidths,
+        });
 
-        // Then the pinned column keeps every sizing property the table gave it, so pinning never changes a column's width, and the
-        // unpinned column is untouched
-        expect(merchantStyle).toMatchObject({...StyleUtils.getReportTableColumnStyles(MERCHANT), zIndex: 2});
-        expect(descriptionStyle).toEqual(StyleUtils.getReportTableColumnStyles(DESCRIPTION));
+        // Then the basis uses the columns' width variables and doesn't grow or shrink
+        expect(flexStyle).toEqual({
+            flexGrow: 0,
+            flexShrink: 0,
+            flexBasis: `calc(${ROW_PADDING}px + ${CHECKBOX}px + ${GAP}px + ${getColumnWidthValue(MERCHANT, 190)} + ${GAP}px + ${getColumnWidthValue(DESCRIPTION, 130)})`,
+        });
+    });
+
+    it("sizes the group with the cells' width variants, so a wide Date column fits inside it", () => {
+        // Given Date pinned in a table that doesn't size it, where only the row knows it shows years
+        const pinned = [DATE];
+
+        // When the row sizes its group with the options its Date cell uses
+        const flexStyle = renderWithLeftPins(pinned, () => usePinnedColumnSplit([DATE], getColumnName, ROW_PADDING, false, {isDateColumnWide: true}).pinnedGroupFlexStyle);
+
+        // Then the basis uses the wide Date width, so the cell doesn't spill over the next column
+        expect(flexStyle?.flexBasis).toBe(`calc(${ROW_PADDING}px + ${variables.w102}px)`);
     });
 });

@@ -1,93 +1,56 @@
-/** Publishes the CSS variables the sticky header and pinned cells need. A scroll only flips the divider. */
+/** Writes CSS variables for the sticky header and pinned group. Scroll only toggles the divider. */
 import {
-    getPinnedLeftVariable,
+    PINNED_GROUP_SELECTOR,
     PINNED_HEADER_ROW_SELECTOR,
-    PINNED_HEADING_SELECTOR,
-    PINNED_LEFT_EDGE_VARIABLE,
-    PINNED_LEFT_LEAD_VARIABLE,
     PINNED_LINE_WIDTH_VARIABLE,
     PINNED_START_EDGE_OPACITY_VARIABLE,
-    PINNED_START_WIDTH_VARIABLE,
     STICKY_HEADER_HEIGHT_VARIABLE,
 } from '@components/Search/pinnedCellStyles/pinnedScrollVariables';
+import {useLeftPinnedColumns} from '@components/Search/PinnedColumnsContext';
+import getHTMLElement from '@components/Search/primitives/getHTMLElement';
 import getTableScroller from '@components/Search/primitives/getTableScroller';
-import type {SearchColumnType} from '@components/Search/types';
 
 import type {RefObject} from 'react';
 import type {View} from 'react-native';
 
 import {useLayoutEffect} from 'react';
 
-function getHTMLElement(node: unknown): HTMLElement | undefined {
-    return node instanceof HTMLElement ? node : undefined;
-}
-
-function getContentLeft(element: HTMLElement, origin: number) {
-    return element.getBoundingClientRect().left - origin + element.clientLeft + (parseFloat(getComputedStyle(element).paddingLeft) || 0);
-}
-
-/** Measures where the pinned boxes rest. Only boxes that never stick are measured, since a sticky box reports where it's stuck. */
-function writePinnedLayoutVariables(container: HTMLElement, scroller: HTMLElement, headerRow: HTMLElement, pinCount: number) {
-    const headingRow = getHTMLElement(headerRow.querySelector(PINNED_HEADING_SELECTOR)?.parentElement);
-    if (!headingRow) {
-        // Nothing to measure from, so no stale region is left for the covers.
-        for (const variable of [PINNED_LEFT_EDGE_VARIABLE, PINNED_START_WIDTH_VARIABLE]) {
-            container.style.removeProperty(variable);
-        }
-        return;
-    }
-
-    const origin = scroller.getBoundingClientRect().left + scroller.clientLeft - scroller.scrollLeft;
-    const edge = headerRow.getBoundingClientRect().left - origin;
-    const gap = parseFloat(getComputedStyle(headingRow).columnGap) || 0;
-
-    let left = getContentLeft(headingRow, origin);
-    let pinIndex = 0;
-    for (const heading of headingRow.children) {
-        if (pinIndex === pinCount) {
-            break;
-        }
-        if (heading instanceof HTMLElement && heading.matches(PINNED_HEADING_SELECTOR)) {
-            container.style.setProperty(getPinnedLeftVariable(pinIndex), `${left}px`);
-            pinIndex++;
-        }
-        // The rect's width, not offsetWidth, which rounds and would make fractional widths drift across pins.
-        left += heading.getBoundingClientRect().width + gap;
-    }
-
-    container.style.setProperty(PINNED_LEFT_EDGE_VARIABLE, `${edge}px`);
-    container.style.setProperty(PINNED_LEFT_LEAD_VARIABLE, `${getContentLeft(headerRow, origin)}px`);
-    container.style.setProperty(PINNED_START_WIDTH_VARIABLE, `${left - edge}px`);
-
-    // A table that fits has nothing passing beneath the pins, so the line keeps its full width.
-    if (scroller.scrollWidth > scroller.clientWidth) {
-        container.style.setProperty(PINNED_LINE_WIDTH_VARIABLE, `${left - edge}px`);
-    } else {
-        container.style.removeProperty(PINNED_LINE_WIDTH_VARIABLE);
-    }
-}
-
-/**
- * @param leftPinned Changes whenever the pinned columns do, since pinning moves headings without resizing anything.
- * @param remeasureKey Finds and measures the header again whenever it changes (typically the list data), in case the header was replaced.
- */
-function usePinnedScrollVariables(containerRef: RefObject<View | null>, isListScrollingBothAxes: boolean, leftPinned: SearchColumnType[], remeasureKey: unknown) {
-    const pinCount = leftPinned.length;
+/** @param remeasureKey Finds and measures the header again whenever it changes (typically the list data), in case the header was replaced. */
+function usePinnedScrollVariables(containerRef: RefObject<View | null>, isListScrollingBothAxes: boolean, remeasureKey: unknown) {
+    const hasPins = useLeftPinnedColumns().length > 0;
 
     useLayoutEffect(() => {
+        const table = getTableScroller(containerRef, isListScrollingBothAxes);
+        const headerRow = getHTMLElement(table?.container.querySelector(PINNED_HEADER_ROW_SELECTOR));
+        if (!table || !headerRow) {
+            return;
+        }
+        const {container} = table;
+
+        // Focus scroll clears the sticky header, pins or not.
+        const writeHeaderHeight = () => container.style.setProperty(STICKY_HEADER_HEIGHT_VARIABLE, `${headerRow.getBoundingClientRect().height}px`);
+        writeHeaderHeight();
+
+        const resizeObserver = new ResizeObserver(writeHeaderHeight);
+        resizeObserver.observe(headerRow);
+        return () => resizeObserver.disconnect();
+    }, [containerRef, isListScrollingBothAxes, remeasureKey]);
+
+    useLayoutEffect(() => {
+        if (!hasPins) {
+            return;
+        }
         const table = getTableScroller(containerRef, isListScrollingBothAxes);
         if (!table) {
             return;
         }
         const {container, scroller} = table;
+        const headerRow = getHTMLElement(container.querySelector(PINNED_HEADER_ROW_SELECTOR));
+        const group = getHTMLElement(headerRow?.querySelector(PINNED_GROUP_SELECTOR));
 
         let isScrolledAway: boolean | undefined;
-
         const writeScrollState = () => {
-            if (!pinCount) {
-                return;
-            }
-            // Columns pass beneath the pins as soon as the table leaves its start.
+            // Any sideways scroll puts columns beneath the group.
             const isScrolled = scroller.scrollLeft > 0;
             if (isScrolled === isScrolledAway) {
                 return;
@@ -95,29 +58,37 @@ function usePinnedScrollVariables(containerRef: RefObject<View | null>, isListSc
             isScrolledAway = isScrolled;
             container.style.setProperty(PINNED_START_EDGE_OPACITY_VARIABLE, String(Number(isScrolled)));
         };
-        const writeLayout = () => {
-            const headerRow = getHTMLElement(container.querySelector(PINNED_HEADER_ROW_SELECTOR));
-            if (!headerRow) {
+
+        // A table that fits keeps full-width error lines.
+        const writeLineWidth = () => {
+            const lineWidth = group && scroller.scrollWidth > scroller.clientWidth ? group.getBoundingClientRect().width : undefined;
+            if (lineWidth === undefined) {
+                container.style.removeProperty(PINNED_LINE_WIDTH_VARIABLE);
                 return;
             }
-            // Focus scrolling clears the sticky header with or without pins.
-            container.style.setProperty(STICKY_HEADER_HEIGHT_VARIABLE, `${headerRow.getBoundingClientRect().height}px`);
-            if (pinCount) {
-                writePinnedLayoutVariables(container, scroller, headerRow, pinCount);
+            container.style.setProperty(PINNED_LINE_WIDTH_VARIABLE, `${lineWidth}px`);
+        };
+
+        // Browser won't scroll a focused element out from under the sticky group. Skips the group itself and whole rows.
+        const revealFocusedElement = (event: FocusEvent) => {
+            const target = getHTMLElement(event.target);
+            if (!group || !target || target.closest(PINNED_GROUP_SELECTOR) || target.querySelector(PINNED_GROUP_SELECTOR)) {
+                return;
+            }
+            const hiddenWidth = group.getBoundingClientRect().right - target.getBoundingClientRect().left;
+            if (hiddenWidth > 0) {
+                scroller.scrollLeft -= hiddenWidth;
             }
         };
 
-        writeLayout();
+        writeLineWidth();
         writeScrollState();
         scroller.addEventListener('scroll', writeScrollState, {passive: true});
+        scroller.addEventListener('focusin', revealFocusedElement);
 
-        // Resizing a column or the window moves the pinned boxes without a scroll event.
-        const resizeObserver = new ResizeObserver(() => {
-            writeLayout();
-            writeScrollState();
-        });
-        const headerRow = container.querySelector(PINNED_HEADER_ROW_SELECTOR);
-        for (const element of [scroller, headerRow, ...(headerRow?.querySelectorAll(PINNED_HEADING_SELECTOR) ?? [])]) {
+        // Column or window resize changes width or overflow without a scroll event.
+        const resizeObserver = new ResizeObserver(writeLineWidth);
+        for (const element of [scroller, headerRow, group]) {
             if (element) {
                 resizeObserver.observe(element);
             }
@@ -126,8 +97,12 @@ function usePinnedScrollVariables(containerRef: RefObject<View | null>, isListSc
         return () => {
             resizeObserver.disconnect();
             scroller.removeEventListener('scroll', writeScrollState);
+            scroller.removeEventListener('focusin', revealFocusedElement);
+            for (const variable of [PINNED_LINE_WIDTH_VARIABLE, PINNED_START_EDGE_OPACITY_VARIABLE]) {
+                container.style.removeProperty(variable);
+            }
         };
-    }, [containerRef, isListScrollingBothAxes, pinCount, leftPinned, remeasureKey]);
+    }, [containerRef, isListScrollingBothAxes, hasPins, remeasureKey]);
 }
 
 export default usePinnedScrollVariables;

@@ -1,6 +1,6 @@
 import type OverflowClipStyles from './types';
 
-/** Native has no `clip`, and no sticky positioning for a hidden overflow to get in the way of. */
+/** Native has no `clip` and no sticky, so `hidden` is fine. */
 const overflowClip: OverflowClipStyles = {
     overflow: 'hidden',
 };

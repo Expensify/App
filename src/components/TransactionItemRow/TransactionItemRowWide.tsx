@@ -3,7 +3,8 @@ import Icon from '@components/Icon';
 import {useSession} from '@components/OnyxListItemProvider';
 import {PressableWithFeedback} from '@components/Pressable';
 import RadioButton from '@components/RadioButton';
-import {PinnedLeadingView, usePinnedColumnStyles} from '@components/Search/PinnedColumnsContext';
+import {usePinnedColumnSplit, usePinnedLineStyle} from '@components/Search/PinnedColumnsContext';
+import PinnedGroup from '@components/Search/PinnedGroup';
 import {useSearchColumnStyles} from '@components/Search/SearchColumnWidthsContext';
 import DeferredActionCell from '@components/Search/SearchList/ListItem/ActionCell/DeferredActionCell';
 import AttendeesCell from '@components/Search/SearchList/ListItem/AttendeesCell';
@@ -163,7 +164,7 @@ function TransactionItemRowWide({
     const {translate} = useLocalize();
     const StyleUtils = useStyleUtils();
     const getSearchColumnStyles = useSearchColumnStyles();
-    const {leadingLineStyle: pinnedLeadingLineStyle, cellContainerStyle: pinnedCellContainerStyle} = usePinnedColumnStyles();
+    const pinnedLineStyle = usePinnedLineStyle();
     const theme = useTheme();
     const [hasFilterValues] = useOnyx(ONYXKEYS.FORMS.SEARCH_ADVANCED_FILTERS_FORM, {selector: searchHasFilterSelector});
     const expensicons = useMemoizedLazyExpensifyIcons(['ArrowRight']);
@@ -181,6 +182,19 @@ function TransactionItemRowWide({
     const isExportedColumnWide = exportedColumnSize === CONST.SEARCH.TABLE_COLUMN_SIZES.WIDE;
     const isAmountColumnWide = amountColumnSize === CONST.SEARCH.TABLE_COLUMN_SIZES.WIDE;
     const isTaxAmountColumnWide = taxAmountColumnSize === CONST.SEARCH.TABLE_COLUMN_SIZES.WIDE;
+    const {pinnedColumns, otherColumns, pinnedGroupFlexStyle} = usePinnedColumnSplit(columns ?? [], (column) => column, styles.ph3.paddingHorizontal, !shouldShowRadioButton, {
+        isDateColumnWide,
+        isDateColumnCreated,
+        isSubmittedColumnWide,
+        isApprovedColumnWide,
+        isPaidColumnWide,
+        isPostedColumnWide,
+        isExportedColumnWide,
+        isAmountColumnWide,
+        isTaxAmountColumnWide,
+        shouldRemoveTotalColumnFlex,
+        isActionColumnWide: isActionColumnWideProp ?? isDeletedTransaction,
+    });
     const reportForCustomColumns = transactionItem.report ?? report;
     const session = useSession();
     const isOwnExpense = isExpenseUnreported(transactionItem) || isCurrentUserSubmitter(transactionItem.report ?? report, session?.accountID);
@@ -788,15 +802,17 @@ function TransactionItemRowWide({
                     bgActiveStyles,
                     styles.mw100,
                     style,
-                    pinnedCellContainerStyle,
                 ]}
                 // The resize line reads this marker to find the rows it spans.
                 dataSet={{...dataSet, ...TABLE_ROW_DATA_SET}}
                 testID="transaction-item-row"
             >
-                <View style={[styles.flex1, styles.flexRow, styles.alignItemsCenter, styles.gap3, fullHeightMainRowStyle, pinnedCellContainerStyle]}>
-                    {!shouldShowRadioButton && (
-                        <PinnedLeadingView style={styles.justifyContentCenter}>
+                <View style={[styles.flex1, styles.flexRow, styles.alignItemsCenter, styles.gap3, fullHeightMainRowStyle]}>
+                    <PinnedGroup
+                        edgeInset={styles.ph3.paddingHorizontal}
+                        style={[styles.alignItemsCenter, pinnedGroupFlexStyle]}
+                    >
+                        {!shouldShowRadioButton && (
                             <Checkbox
                                 disabled={isDisabled}
                                 onPress={(event) => {
@@ -808,9 +824,10 @@ function TransactionItemRowWide({
                                 wrapperStyle={styles.justifyContentCenter}
                                 sentryLabel={checkboxSentryLabel}
                             />
-                        </PinnedLeadingView>
-                    )}
-                    {columns?.map(renderColumn)}
+                        )}
+                        {pinnedColumns.map(renderColumn)}
+                    </PinnedGroup>
+                    {otherColumns.map(renderColumn)}
                     {shouldShowRadioButton && (
                         <View style={[styles.ml1, styles.justifyContentCenter, radioButtonContainerStyle]}>
                             <RadioButton
@@ -851,8 +868,8 @@ function TransactionItemRowWide({
                         report={report}
                         missingFieldError={missingFieldError}
                         transactionThreadReportID={transactionThreadReportID}
-                        // Stays beside the checkbox and ends where the pins do.
-                        containerStyles={[shouldUseFullHeightEditableCellHoverTarget && styles.pb2, pinnedLeadingLineStyle]}
+                        // While pins hold, the error line sticks beside the checkbox and ends where the group does.
+                        containerStyles={[shouldUseFullHeightEditableCellHoverTarget && styles.pb2, pinnedLineStyle]}
                     />
                 )}
             </View>

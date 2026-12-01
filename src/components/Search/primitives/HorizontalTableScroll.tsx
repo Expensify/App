@@ -3,7 +3,6 @@ import usePinnedScrollVariables from '@components/Search/hooks/usePinnedScrollVa
 import useTableScrollOffset from '@components/Search/hooks/useTableScrollOffset';
 import type HorizontalScrollOffsetStore from '@components/Search/hooks/useTableScrollOffset/types';
 import {PINNED_TABLE_SCROLLER_DATA_SET} from '@components/Search/pinnedCellStyles/pinnedScrollVariables';
-import {useLeftPinnedColumns} from '@components/Search/PinnedColumnsContext';
 import type {SearchColumnType, SearchQueryJSON} from '@components/Search/types';
 import {TABLE_COLUMN_SCROLLER_DATA_SET} from '@components/Table/columnResize/columnWidthExpressions';
 
@@ -126,7 +125,6 @@ function HorizontalTableScroll({
 
     const horizontalScrollViewRef = useRef<ComponentRef<typeof RNScrollView>>(null);
     const containerRef = useRef<View>(null);
-    const leftPinned = useLeftPinnedColumns();
 
     const handleHorizontalScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
         savedHorizontalScrollOffset = event.nativeEvent.contentOffset.x;
@@ -141,9 +139,9 @@ function HorizontalTableScroll({
         horizontalScrollViewRef.current?.scrollTo({x: savedHorizontalScrollOffset, animated: false});
     }, [dataKey, shouldScrollHorizontally, isListScrollingBothAxes]);
 
-    // The kept offset is restored first, so the pinned variables are first written for it.
+    // Restore the offset first so pinned variables are written for it.
     useTableScrollOffset(containerRef, isListScrollingBothAxes, savedHorizontalScrollOffsetStore, dataKey);
-    usePinnedScrollVariables(containerRef, isListScrollingBothAxes, leftPinned, dataKey);
+    usePinnedScrollVariables(containerRef, isListScrollingBothAxes, dataKey);
 
     if (!shouldScrollHorizontally) {
         return children;

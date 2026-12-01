@@ -1,20 +1,18 @@
 import type {ViewStyle} from 'react-native';
 
-/** Native tables don't hold pinned cells in place, so a pinned column only moves to the table's start. */
-const PINNED_LEAD_STYLE: ViewStyle | undefined = undefined;
+/** Native doesn't pin, so pinning only reorders columns. */
+const PINNED_GROUP_STYLE: ViewStyle | undefined = undefined;
 
-function getPinnedColumnStyle(): ViewStyle | undefined {
+function getPinnedLineStyle(): ViewStyle | undefined {
     return undefined;
 }
 
-function getPinnedStartLineStyle(): ViewStyle | undefined {
+function getPinnedGroupFlexStyle(): ViewStyle | undefined {
     return undefined;
 }
 
-function getPinnedInset(): string | undefined {
+function getPinnedDividerStyle(): React.CSSProperties | undefined {
     return undefined;
 }
 
-const PINNED_CELL_CONTAINER_STYLE: ViewStyle | undefined = undefined;
-
-export {PINNED_LEAD_STYLE, PINNED_CELL_CONTAINER_STYLE, getPinnedColumnStyle, getPinnedInset, getPinnedStartLineStyle};
+export {PINNED_GROUP_STYLE, getPinnedDividerStyle, getPinnedGroupFlexStyle, getPinnedLineStyle};

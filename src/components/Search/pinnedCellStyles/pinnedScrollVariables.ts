@@ -1,23 +1,9 @@
-/** The CSS variables and data attributes the Spend table's scroller, pinned cells and covers share. */
+/** CSS variables and data attributes shared by the scroller, sticky header and pinned group. */
 
-/** Where the rows' outer edge rests, in px. A sticky box stays still only when its inset equals where it rests. */
-const PINNED_LEFT_EDGE_VARIABLE = '--table-pinned-left-edge';
-
-/** Where a row's content starts, in px: where its checkbox and error line rest. */
-const PINNED_LEFT_LEAD_VARIABLE = '--table-pinned-left-lead';
-
-/** Where the cells of the left pin at `pinIndex` rest in the scroller's content, in px. */
-function getPinnedLeftVariable(pinIndex: number) {
-    return `--table-pinned-left-${pinIndex}`;
-}
-
-/** The pinned region's width, padding and trailing gap included, in px. */
-const PINNED_START_WIDTH_VARIABLE = '--table-pinned-start-width';
-
-/** The pinned region's width, written only while the table overflows. A row's error line is cut to it. */
+/** Group width in px, set only while the table overflows. Error lines are cut to it. */
 const PINNED_LINE_WIDTH_VARIABLE = '--table-pinned-line-width';
 
-/** `1` while columns are beneath the pinned region, which shows its divider, `0` otherwise. */
+/** `1` while columns are beneath the group (shows divider), else `0`. */
 const PINNED_START_EDGE_OPACITY_VARIABLE = '--table-pinned-start-edge-opacity';
 
 /** Height of the sticky column header, in px, which focus scrolling has to clear. */
@@ -29,15 +15,11 @@ const PINNED_TABLE_SCROLLER_SELECTOR = '[data-pinned-table-scroller="true"]';
 const PINNED_HEADER_ROW_DATA_SET = {pinnedHeaderRow: true};
 const PINNED_HEADER_ROW_SELECTOR = '[data-pinned-header-row="true"]';
 
-/** Marks every pinned heading, so resizing one re-measures the region. */
-const PINNED_HEADING_DATA_SET = {pinnedHeading: 'true'};
-const PINNED_HEADING_SELECTOR = '[data-pinned-heading="true"]';
+/** Marks every pinned group. The header's is measured, and focus is moved out from under them. */
+const PINNED_GROUP_DATA_SET = {pinnedGroup: true};
+const PINNED_GROUP_SELECTOR = '[data-pinned-group="true"]';
 
 export {
-    PINNED_LEFT_EDGE_VARIABLE,
-    PINNED_LEFT_LEAD_VARIABLE,
-    getPinnedLeftVariable,
-    PINNED_START_WIDTH_VARIABLE,
     PINNED_LINE_WIDTH_VARIABLE,
     PINNED_START_EDGE_OPACITY_VARIABLE,
     STICKY_HEADER_HEIGHT_VARIABLE,
@@ -45,6 +27,6 @@ export {
     PINNED_TABLE_SCROLLER_SELECTOR,
     PINNED_HEADER_ROW_DATA_SET,
     PINNED_HEADER_ROW_SELECTOR,
-    PINNED_HEADING_DATA_SET,
-    PINNED_HEADING_SELECTOR,
+    PINNED_GROUP_DATA_SET,
+    PINNED_GROUP_SELECTOR,
 };

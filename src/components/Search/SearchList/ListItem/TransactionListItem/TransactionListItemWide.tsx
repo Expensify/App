@@ -1,7 +1,7 @@
 import {useEditingCellState} from '@components/EditableCell';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import PressableWithFeedback from '@components/Pressable/PressableWithFeedback';
-import PinnedRowCover from '@components/Search/PinnedCovers';
+import {PinnedGroupBackgroundContext} from '@components/Search/PinnedColumnsContext';
 import type {TransactionListItemType} from '@components/Search/SearchList/ListItem/types';
 import {useRowSelection} from '@components/Search/SearchSelectionProvider';
 import type {ListItem} from '@components/SelectionList/types';
@@ -159,6 +159,11 @@ function TransactionListItemWide<TItem extends ListItem>({
 
     const canShowHoverStyle = !item.isDisabled && !shouldDisableHoverStyle;
 
+    // Group matches the row's background in every state.
+    const getPinnedGroupBackground = (hovered: boolean) =>
+        StyleUtils.getItemBackgroundColorStyle(isSelected, !!isFocused || (hovered && canShowHoverStyle), !!item.isDisabled, theme.activeComponentBG, theme.hoverComponentBG)
+            .backgroundColor ?? StyleUtils.getSearchRowBackgroundStyle(isSelected).backgroundColor;
+
     return (
         <OfflineWithFeedback pendingAction={item.pendingAction}>
             <PressableWithFeedback
@@ -200,18 +205,12 @@ function TransactionListItemWide<TItem extends ListItem>({
                     styles.flex1,
                     StyleUtils.getSearchRowBackgroundStyle(isSelected),
                     styles.userSelectNone,
-                    // `clip`, since `hidden` makes a scroller the pinned cells would stick to.
+                    // `clip`: `hidden` makes a scroller that pinned cells would stick to.
                     isLastItem && [styles.tableBottomRadius, styles.overflowClip],
                 ]}
             >
                 {({hovered}) => (
-                    <>
-                        {/* Beside the row, since only the pressable stretches its children to its full height. */}
-                        <PinnedRowCover
-                            isSelected={isSelected}
-                            // The same states the row's own hover background shows for.
-                            isHovered={isFocused || (hovered && canShowHoverStyle)}
-                        />
+                    <PinnedGroupBackgroundContext.Provider value={getPinnedGroupBackground(hovered)}>
                         <TransactionItemRow
                             transactionItem={transactionItem}
                             report={transactionItem.report}
@@ -262,7 +261,7 @@ function TransactionListItemWide<TItem extends ListItem>({
                             canEditAmount={canEditAmount}
                             canEditTag={canEditTag}
                         />
-                    </>
+                    </PinnedGroupBackgroundContext.Provider>
                 )}
             </PressableWithFeedback>
         </OfflineWithFeedback>

@@ -1,4 +1,4 @@
-/** Native tables keep their outer horizontal ScrollView, so neither their column header nor their pinned cells stick. */
+/** Native keeps its outer horizontal ScrollView, so nothing sticks. */
 function usePinnedScrollVariables() {}
 
 export default usePinnedScrollVariables;

@@ -194,7 +194,7 @@ function useColumnResize({
                 // Only endDrag clears it, so a click, whose fit or reset may shrink the table, must never set it.
                 const scroller = drag.handle.closest<HTMLElement>(TABLE_COLUMN_SCROLLER_SELECTOR);
                 if (scroller) {
-                    // Measured from where the content starts, which the Spend list tucks under its page margin.
+                    // From the content start, which the Spend list tucks under its page margin.
                     const contentStart = scroller.firstElementChild instanceof HTMLElement ? scroller.firstElementChild.offsetLeft : 0;
                     scopeElementRef.current?.style.setProperty(SCROLL_EXTENT_FLOOR_VARIABLE, `${scroller.scrollLeft + scroller.clientWidth - contentStart}px`);
                 }

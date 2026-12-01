@@ -1,49 +1,44 @@
-/** Holds pinned cells in place with `position: sticky`, which browsers move in the same frame as the scroll. */
+/** `position: sticky` holds the group and error lines in the same frame as the scroll. */
 import {toDimensionValue, toViewStyle} from '@libs/WebOnlyStyleUtils';
-
-import variables from '@styles/variables';
 
 import type {ViewStyle} from 'react-native';
 
-import {getPinnedLeftVariable, PINNED_LEFT_LEAD_VARIABLE, PINNED_LINE_WIDTH_VARIABLE} from './pinnedScrollVariables';
+import {PINNED_LINE_WIDTH_VARIABLE, PINNED_START_EDGE_OPACITY_VARIABLE} from './pinnedScrollVariables';
 
-/** Above the row's cover, which sits above the cells scrolling beneath it. */
-const PINNED_CELL_Z_INDEX = 2;
+/** Above the scrolling columns (react-native-web gives them `z-index: 0`). */
+const PINNED_GROUP_STYLE = toViewStyle({position: 'sticky', left: 0, zIndex: 1});
 
-/** Where a pinned box sticks: `restingOffset`, a CSS length for where it rests, so it never moves. */
-function getPinnedInset(restingOffset: string) {
-    return `calc(${restingOffset})`;
-}
-
-function getPinnedStickyStyle(leftVariable: string): ViewStyle {
-    return toViewStyle({position: 'sticky', left: getPinnedInset(`var(${leftVariable}, 0px)`), zIndex: PINNED_CELL_Z_INDEX});
-}
-
-const PINNED_LEAD_STYLE = getPinnedStickyStyle(PINNED_LEFT_LEAD_VARIABLE);
-
-const pinnedColumnStyles: ViewStyle[] = [];
-
-/** Built once per position, so a cell keeps the same style object across renders. */
-function getPinnedColumnStyle(pinIndex: number): ViewStyle {
-    pinnedColumnStyles[pinIndex] ??= getPinnedStickyStyle(getPinnedLeftVariable(pinIndex));
-    return pinnedColumnStyles[pinIndex];
+/**
+ * Sticks the error line after the row padding and ends it at the group's edge.
+ *
+ * @param rowPaddingHorizontal Row padding, included in the group width.
+ */
+function getPinnedLineStyle(rowPaddingHorizontal: number): ViewStyle {
+    return toViewStyle({position: 'sticky', left: rowPaddingHorizontal, maxWidth: `calc(var(${PINNED_LINE_WIDTH_VARIABLE}) - ${rowPaddingHorizontal}px)`});
 }
 
 /**
- * Ends a row's error line where the pins do. The width is only set while the table overflows; otherwise the calc is invalid and
- * the line keeps its full width.
+ * Sizes the group from its columns' summed bases and growth. An `auto` basis would size it by content, so rows would mismatch the header.
  *
- * @param rowPaddingHorizontal The row's padding, which the line starts after.
+ * @param basisParts Padding, checkbox, gaps and column bases, as px numbers or CSS lengths.
  */
-function getPinnedStartLineStyle(rowPaddingHorizontal: number): ViewStyle {
+function getPinnedGroupFlexStyle(basisParts: Array<number | string>, flexGrow: number, canShrink: boolean): ViewStyle {
+    const basis = basisParts.map((part) => (typeof part === 'number' ? `${part}px` : part)).join(' + ');
+    return {flexGrow, flexShrink: canShrink ? 1 : 0, flexBasis: toDimensionValue(`calc(${basis})`)};
+}
+
+/** Right divider, shown once columns pass beneath. */
+function getPinnedDividerStyle(borderColor: string, shadow: string): React.CSSProperties {
     return {
-        ...PINNED_LEAD_STYLE,
-        maxWidth: toDimensionValue(`calc(var(${PINNED_LINE_WIDTH_VARIABLE}) - ${rowPaddingHorizontal + variables.searchTableColumnGap}px)`),
+        position: 'absolute',
+        inset: 0,
+        pointerEvents: 'none',
+        borderRight: `1px solid ${borderColor}`,
+        boxShadow: shadow,
+        opacity: `var(${PINNED_START_EDGE_OPACITY_VARIABLE}, 0)`,
+        // Shadow shows only on the right, over the scrolling columns.
+        clipPath: 'inset(0 -100% 0 0)',
     };
 }
 
-// RN-web gives every View `z-index: 0`, a stacking context that would trap the pinned cells below their row's cover.
-// eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- `auto` is a valid CSS z-index the native types don't model.
-const PINNED_CELL_CONTAINER_STYLE = {zIndex: 'auto'} as unknown as ViewStyle;
-
-export {PINNED_LEAD_STYLE, PINNED_CELL_CONTAINER_STYLE, getPinnedColumnStyle, getPinnedInset, getPinnedStartLineStyle};
+export {PINNED_GROUP_STYLE, getPinnedDividerStyle, getPinnedGroupFlexStyle, getPinnedLineStyle};

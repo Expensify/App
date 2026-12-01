@@ -18,7 +18,8 @@ import {View} from 'react-native';
 
 import type {SearchColumnType, SearchSortBy, SortOrder, TableColumnSize} from './types';
 
-import {usePinnedColumnStyles} from './PinnedColumnsContext';
+import {usePinnedColumnSplit, usePinnedHeaderLeading} from './PinnedColumnsContext';
+import PinnedGroup from './PinnedGroup';
 import {useSearchColumnStyles} from './SearchColumnWidthsContext';
 import {SortableColumnProvider} from './SortableColumnContext';
 import SortableHeaderText from './SortableHeaderText';
@@ -88,102 +89,113 @@ function SortableTableHeader({
     const getSearchColumnStyles = useSearchColumnStyles();
     const {translate} = useLocalize();
     const columnResize = useColumnResizeController();
-    const {getPinnedHeadingDataSet, cellContainerStyle} = usePinnedColumnStyles();
+    const shownColumns = columns.filter(({columnName}) => shouldShowColumn(columnName));
+    const pinnedHeaderLeading = usePinnedHeaderLeading();
+    const columnStyleOptions = {
+        isDateColumnWide: dateColumnSize === CONST.SEARCH.TABLE_COLUMN_SIZES.WIDE,
+        isDateColumnCreated,
+        isSubmittedColumnWide: submittedColumnSize === CONST.SEARCH.TABLE_COLUMN_SIZES.WIDE,
+        isApprovedColumnWide: approvedColumnSize === CONST.SEARCH.TABLE_COLUMN_SIZES.WIDE,
+        isPostedColumnWide: postedColumnSize === CONST.SEARCH.TABLE_COLUMN_SIZES.WIDE,
+        isExportedColumnWide: exportedColumnSize === CONST.SEARCH.TABLE_COLUMN_SIZES.WIDE,
+        isPaidColumnWide: paidColumnSize === CONST.SEARCH.TABLE_COLUMN_SIZES.WIDE,
+        isTaxAmountColumnWide: taxAmountColumnSize === CONST.SEARCH.TABLE_COLUMN_SIZES.WIDE,
+        isAmountColumnWide: amountColumnSize === CONST.SEARCH.TABLE_COLUMN_SIZES.WIDE,
+        shouldRemoveTotalColumnFlex,
+        isWithdrawnColumnWide: withdrawnColumnSize === CONST.SEARCH.TABLE_COLUMN_SIZES.WIDE,
+        isActionColumnWide,
+    };
+    const {pinnedColumns, otherColumns, pinnedGroupFlexStyle} = usePinnedColumnSplit(
+        shownColumns,
+        ({columnName}) => columnName,
+        styles.listTableHeaderCompact.paddingHorizontal,
+        !!pinnedHeaderLeading,
+        columnStyleOptions,
+    );
+
+    const renderHeading = ({columnName, translationKey, icon, isColumnSortable, sortColumnName, canEdit}: ColumnConfig) => {
+        const isSortable = shouldShowSorting && isColumnSortable;
+        const sortByColumnName = sortColumnName ?? columnName;
+        const isActive = sortBy === sortByColumnName;
+        const isYesNoColumn =
+            columnName === CONST.SEARCH.TABLE_COLUMNS.REIMBURSABLE ||
+            columnName === CONST.SEARCH.TABLE_COLUMNS.BILLABLE ||
+            columnName === CONST.SEARCH.TABLE_COLUMNS.HELD ||
+            columnName === CONST.SEARCH.TABLE_COLUMNS.DECLINED;
+        const isConversionAmountColumn =
+            columnName === CONST.SEARCH.TABLE_COLUMNS.GROUP_AMOUNT_DEBITED ||
+            columnName === CONST.SEARCH.TABLE_COLUMNS.GROUP_AMOUNT_REIMBURSED ||
+            columnName === CONST.SEARCH.TABLE_COLUMNS.AMOUNT_DEBITED ||
+            columnName === CONST.SEARCH.TABLE_COLUMNS.AMOUNT_REIMBURSED;
+        const label = translationKey ? translate(translationKey) : '';
+        // Icon-only heading uses its Columns page name, so menu and resize handle stay named.
+        const columnLabel = label || translate(getSearchColumnTranslationKey(columnName));
+        const textStyle = isYesNoColumn || isConversionAmountColumn ? styles.flexShrink1 : null;
+
+        const containerStyle = [getSearchColumnStyles(columnName, columnStyleOptions), styles.justifyContentCenter];
+        const resolvedSortOrder = sortOrder ?? CONST.SEARCH.SORT_ORDER.ASC;
+        const innerContainerStyle = canEdit && styles.editableCellHeader;
+
+        const resizeHandle = (
+            <ColumnResizeHandle
+                columnKey={columnName}
+                columnLabel={columnLabel}
+            />
+        );
+
+        // No label and no icon (e.g. Comments): no menu.
+        if (children && (!!label || !!icon)) {
+            return (
+                <View
+                    key={columnName}
+                    style={containerStyle}
+                >
+                    <SortableColumnProvider
+                        columnName={columnName}
+                        label={columnLabel}
+                        alignment={StyleUtils.getReportTableColumnAlignment(columnName)}
+                        hasResizeHandle={!!columnResize?.hasHandle(columnName)}
+                        sorting={isSortable ? {activeSortOrder: isActive ? sortOrder : undefined, onSort: (order) => onSortPress(sortByColumnName, order)} : undefined}
+                        labelProps={{text: label, icon, isActive, sortOrder: resolvedSortOrder, innerContainerStyle, textStyle}}
+                    >
+                        {children}
+                    </SortableColumnProvider>
+                    {resizeHandle}
+                </View>
+            );
+        }
+
+        return (
+            <SortableHeaderText
+                key={columnName}
+                text={label}
+                icon={icon}
+                textStyle={textStyle}
+                sortOrder={resolvedSortOrder}
+                isActive={isActive}
+                sentryLabel={CONST.SENTRY_LABEL.SEARCH.SORTABLE_HEADER}
+                innerContainerStyle={innerContainerStyle}
+                containerStyle={containerStyle}
+                isSortable={isSortable}
+                onPress={(order: SortOrder) => onSortPress(sortByColumnName, order)}
+            >
+                {resizeHandle}
+            </SortableHeaderText>
+        );
+    };
 
     return (
-        <View style={[styles.flex1, styles.alignSelfStretch, cellContainerStyle]}>
-            <View style={[styles.flex1, styles.flexRow, styles.gap3, containerStyles, cellContainerStyle]}>
-                {columns.map(({columnName, translationKey, icon, isColumnSortable, sortColumnName, canEdit}) => {
-                    if (!shouldShowColumn(columnName)) {
-                        return null;
-                    }
-
-                    const isSortable = shouldShowSorting && isColumnSortable;
-                    const sortByColumnName = sortColumnName ?? columnName;
-                    const isActive = sortBy === sortByColumnName;
-                    const isYesNoColumn =
-                        columnName === CONST.SEARCH.TABLE_COLUMNS.REIMBURSABLE ||
-                        columnName === CONST.SEARCH.TABLE_COLUMNS.BILLABLE ||
-                        columnName === CONST.SEARCH.TABLE_COLUMNS.HELD ||
-                        columnName === CONST.SEARCH.TABLE_COLUMNS.DECLINED;
-                    const isConversionAmountColumn =
-                        columnName === CONST.SEARCH.TABLE_COLUMNS.GROUP_AMOUNT_DEBITED ||
-                        columnName === CONST.SEARCH.TABLE_COLUMNS.GROUP_AMOUNT_REIMBURSED ||
-                        columnName === CONST.SEARCH.TABLE_COLUMNS.AMOUNT_DEBITED ||
-                        columnName === CONST.SEARCH.TABLE_COLUMNS.AMOUNT_REIMBURSED;
-                    const label = translationKey ? translate(translationKey) : '';
-                    // An icon-only heading takes the name the Columns page shows, so its menu and resize handle are still named.
-                    const columnLabel = label || translate(getSearchColumnTranslationKey(columnName));
-                    const textStyle = isYesNoColumn || isConversionAmountColumn ? styles.flexShrink1 : null;
-
-                    const containerStyle = [
-                        getSearchColumnStyles(columnName, {
-                            isDateColumnWide: dateColumnSize === CONST.SEARCH.TABLE_COLUMN_SIZES.WIDE,
-                            isDateColumnCreated,
-                            isSubmittedColumnWide: submittedColumnSize === CONST.SEARCH.TABLE_COLUMN_SIZES.WIDE,
-                            isApprovedColumnWide: approvedColumnSize === CONST.SEARCH.TABLE_COLUMN_SIZES.WIDE,
-                            isPostedColumnWide: postedColumnSize === CONST.SEARCH.TABLE_COLUMN_SIZES.WIDE,
-                            isExportedColumnWide: exportedColumnSize === CONST.SEARCH.TABLE_COLUMN_SIZES.WIDE,
-                            isPaidColumnWide: paidColumnSize === CONST.SEARCH.TABLE_COLUMN_SIZES.WIDE,
-                            isTaxAmountColumnWide: taxAmountColumnSize === CONST.SEARCH.TABLE_COLUMN_SIZES.WIDE,
-                            isAmountColumnWide: amountColumnSize === CONST.SEARCH.TABLE_COLUMN_SIZES.WIDE,
-                            shouldRemoveTotalColumnFlex,
-                            isWithdrawnColumnWide: withdrawnColumnSize === CONST.SEARCH.TABLE_COLUMN_SIZES.WIDE,
-                            isActionColumnWide,
-                        }),
-                        styles.justifyContentCenter,
-                    ];
-                    const resolvedSortOrder = sortOrder ?? CONST.SEARCH.SORT_ORDER.ASC;
-                    const innerContainerStyle = canEdit && styles.editableCellHeader;
-
-                    const resizeHandle = (
-                        <ColumnResizeHandle
-                            columnKey={columnName}
-                            columnLabel={columnLabel}
-                        />
-                    );
-
-                    // A heading with neither a label nor an icon, like the report table's Comments, shows nothing to open a menu from.
-                    if (children && (!!label || !!icon)) {
-                        return (
-                            <View
-                                key={columnName}
-                                style={containerStyle}
-                                dataSet={getPinnedHeadingDataSet(columnName)}
-                            >
-                                <SortableColumnProvider
-                                    columnName={columnName}
-                                    label={columnLabel}
-                                    alignment={StyleUtils.getReportTableColumnAlignment(columnName)}
-                                    hasResizeHandle={!!columnResize?.hasHandle(columnName)}
-                                    sorting={isSortable ? {activeSortOrder: isActive ? sortOrder : undefined, onSort: (order) => onSortPress(sortByColumnName, order)} : undefined}
-                                    labelProps={{text: label, icon, isActive, sortOrder: resolvedSortOrder, innerContainerStyle, textStyle}}
-                                >
-                                    {children}
-                                </SortableColumnProvider>
-                                {resizeHandle}
-                            </View>
-                        );
-                    }
-
-                    return (
-                        <SortableHeaderText
-                            key={columnName}
-                            text={label}
-                            icon={icon}
-                            textStyle={textStyle}
-                            sortOrder={resolvedSortOrder}
-                            isActive={isActive}
-                            sentryLabel={CONST.SENTRY_LABEL.SEARCH.SORTABLE_HEADER}
-                            innerContainerStyle={innerContainerStyle}
-                            containerStyle={containerStyle}
-                            isSortable={isSortable}
-                            onPress={(order: SortOrder) => onSortPress(sortByColumnName, order)}
-                        >
-                            {resizeHandle}
-                        </SortableHeaderText>
-                    );
-                })}
+        <View style={[styles.flex1, styles.alignSelfStretch]}>
+            <View style={[styles.flex1, styles.flexRow, styles.gap3, containerStyles]}>
+                <PinnedGroup
+                    edgeInset={styles.listTableHeaderCompact.paddingHorizontal}
+                    shouldRoundTop
+                    style={pinnedGroupFlexStyle}
+                >
+                    {pinnedHeaderLeading}
+                    {pinnedColumns.map(renderHeading)}
+                </PinnedGroup>
+                {otherColumns.map(renderHeading)}
             </View>
         </View>
     );

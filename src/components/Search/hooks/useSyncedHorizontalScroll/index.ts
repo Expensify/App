@@ -1,3 +1,5 @@
+import getHTMLElement from '@components/Search/primitives/getHTMLElement';
+
 import type {ComponentRef} from 'react';
 // eslint-disable-next-line no-restricted-imports
 import type {ScrollView as RNScrollView, View as RNView} from 'react-native';
@@ -11,14 +13,9 @@ import {getSyncedHorizontalOffset, publishSyncedHorizontalOffset, subscribeToSyn
 /** Stable identity, so spreading it never gives the ScrollView a new props object to diff. */
 const NO_SYNC_PROPS: SyncedHorizontalScroll['syncProps'] = {};
 
-/** React Native types its host node handles loosely, so narrow to the element before touching any DOM API. */
-function asElement(node: unknown): HTMLElement | undefined {
-    return node instanceof HTMLElement ? node : undefined;
-}
-
 /** React Native types `getScrollableNode` as `any`. On web it resolves to the element that actually scrolls. */
 function getScrollableElement(scrollView: ComponentRef<typeof RNScrollView> | null): HTMLElement | undefined {
-    return asElement(scrollView?.getScrollableNode());
+    return getHTMLElement(scrollView?.getScrollableNode());
 }
 
 /**
@@ -97,7 +94,7 @@ const useHorizontalScrollFollower: UseHorizontalScrollFollower = (key, isEnabled
         if (!key || !isEnabled) {
             return;
         }
-        const node = asElement(view);
+        const node = getHTMLElement(view);
         if (!node) {
             return;
         }

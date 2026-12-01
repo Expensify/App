@@ -128,7 +128,7 @@ import usePinSearchColumn from './hooks/usePinSearchColumn';
 import useSearchColumnEditing from './hooks/useSearchColumnEditing';
 import useSearchSnapshot from './hooks/useSearchSnapshot';
 import useShouldShowBulkActionBar from './hooks/useShouldShowBulkActionBar';
-import {PinnedCellContainerView, PinnedColumnsProvider} from './PinnedColumnsContext';
+import {PinnedColumnsProvider} from './PinnedColumnsContext';
 import SearchChartView from './SearchChartView';
 import SearchChartWrapper from './SearchChartWrapper';
 import SearchColumnPinItems from './SearchColumnPinItems';
@@ -1031,7 +1031,7 @@ function Search({
     const shouldPinColumns = shouldShowColumnMenu && canEditColumns && pinSearchColumn.canPinColumns;
     // Pinning only moves columns the table already shows, so it reorders them at once instead of fading them like a column change.
     const orderedColumns = useStableArrayReference(getPinnedColumnOrder(columnsToShow, shouldPinColumns ? pinSearchColumn.pinnedColumns : NO_PINNED_COLUMNS));
-    // Report rows don't hold pinned cells in place, so on Reports a pinned column only moves to the table's start.
+    // Report rows don't pin, so pinning only reorders columns there.
     const canHoldPinnedColumns = shouldPinColumns && !isExpenseReportType;
     const leftPinnedColumns = useStableArrayReference(canHoldPinnedColumns ? pinSearchColumn.pinnedColumns.left.filter((column) => columnsToShow.includes(column)) : NO_PINNED_COLUMNS.left);
 
@@ -1633,7 +1633,7 @@ function Search({
     }
     const searchTableHeader = !shouldShowTableHeader ? undefined : (
         // Match the rows' trailing arrow spacing so the header columns line up with them.
-        <PinnedCellContainerView style={[searchTablePaddingRightStyle, styles.flex1, styles.alignSelfStretch]}>
+        <View style={[searchTablePaddingRightStyle, styles.flex1, styles.alignSelfStretch]}>
             <SearchTableHeader
                 canSelectMultiple={canSelectMultiple}
                 columns={orderedColumns}
@@ -1671,7 +1671,7 @@ function Search({
                     </SortableColumnMenu>
                 )}
             </SearchTableHeader>
-        </PinnedCellContainerView>
+        </View>
     );
 
     // Single-row skeleton while the deferred write's optimistic data hasn't appeared in sortedData
