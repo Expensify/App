@@ -699,6 +699,42 @@ describe('OnyxUpdateManager', () => {
         expect(lastUpdateIDAppliedToClient).toBe(6);
     });
 
+    it('should not pause the SequentialQueue after the flush when a queued pending-updates catch-up held nothing back', async () => {
+        // Given a WRITE staged for the deferred flush
+        await ActualOnyxUpdates.apply({
+            type: CONST.ONYX_UPDATE_TYPES.HTTPS,
+            previousUpdateID: 1,
+            lastUpdateID: 2,
+            request: {command: 'AddComment', data: {apiRequestType: CONST.API_REQUEST_TYPE.WRITE}},
+            response: {jsonCode: 200, onyxData: [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.NVP_PRIORITY_MODE, value: CONST.PRIORITY_MODE.GSD}]},
+        });
+        await waitForBatchedUpdates();
+
+        // When a pending-updates fetch gets its catch-up queued behind it, with no deferred updates to hold back
+        const catchUpResponse = {jsonCode: 200, previousUpdateID: 2, lastUpdateID: 3, onyxData: []};
+        App.getMissingOnyxUpdates.mockImplementationOnce(async () => {
+            await ActualOnyxUpdates.apply({
+                type: CONST.ONYX_UPDATE_TYPES.HTTPS,
+                previousUpdateID: 2,
+                lastUpdateID: 3,
+                request: {command: 'GetMissingOnyxMessages', data: {updateIDFrom: 2, updateIDTo: 3}},
+                response: catchUpResponse,
+            });
+            return catchUpResponse;
+        });
+        OnyxUpdateManager.handleMissingOnyxUpdates(pendingUpdateUpTo3);
+        await OnyxUpdateManager.queryPromise;
+        const pauseSpy = jest.spyOn(SequentialQueue, 'pause');
+
+        // When the staged updates flush
+        await flushQueue();
+        await waitForBatchedUpdates();
+
+        // Then no empty replay cycle pauses the queue again
+        expect(pauseSpy).not.toHaveBeenCalled();
+        expect(lastUpdateIDAppliedToClient).toBe(3);
+    });
+
     it('should drop the held deferred updates when the user signs out before the queued catch-up flushes', async () => {
         // Given a signed-in user with a WRITE staged for the deferred flush
         await Onyx.set(ONYXKEYS.SESSION, {accountID: 1});

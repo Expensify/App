@@ -188,7 +188,7 @@ function replayDeferredUpdatesAfterFlush(updates: ReturnType<typeof getDeferredO
 function replayDeferredUpdatesWhenIdle(updates: ReturnType<typeof getDeferredOnyxUpdates>, accountID: number | undefined) {
     // Signed out or switched accounts in the meantime, so the held updates belong to the previous session. The
     // watermark can't tell: the flush advances it back from the queued catch-up even after a sign-out.
-    if (getCurrentAccountID() !== accountID) {
+    if (getCurrentAccountID() !== accountID || Object.keys(updates).length === 0) {
         return;
     }
 
