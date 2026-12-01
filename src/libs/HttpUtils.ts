@@ -84,11 +84,11 @@ type AttemptOptions = {
     abortSignal: AbortSignal | undefined;
     command: string | undefined;
 
-    /** Resolved once per request, so every attempt of that request sends the same prefetch key */
+    /** Resolved by processHTTPRequest, and left out when it skips the prefetch */
     prefetchKey?: string;
     prefetchHeaders?: Record<string, string>;
 
-    /** The JWT Authorization header, sent on every attempt alongside the prefetch headers */
+    /** The JWT Authorization header, sent alongside the prefetch headers */
     authorizationHeaders?: Record<string, string>;
 };
 
