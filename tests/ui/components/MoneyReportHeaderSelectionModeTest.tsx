@@ -300,6 +300,65 @@ describe('MoneyReportHeader selection mode header', () => {
     });
 
     describe('selection mode cleanup when one or no transactions remain', () => {
+        it('preserves a single table selection when a wide RHP is resized to a narrow window and back', () => {
+            // Given a selected single-expense table in a wide RHP
+            const context = useMoneyReportTransactionThread();
+            jest.mocked(useMoneyReportTransactionThread).mockReturnValue({...context, isSingleExpenseTableView: true});
+            mockTransactions([null]);
+            mockWindow(WIDE_WINDOW_IN_RHP, 'wideRHP');
+            const {rerender} = renderHeader();
+            expect(mockTurnOffMobileSelectionMode).not.toHaveBeenCalled();
+
+            // When resizing switches the header to its narrow selection layout
+            mockWindow(NARROW_WINDOW);
+            rerender(
+                <MoneyReportHeader
+                    reportID={REPORT_ID}
+                    onBackButtonPress={jest.fn()}
+                />,
+            );
+
+            // Then resizing does not discard the selected expense
+            expect(mockTurnOffMobileSelectionMode).not.toHaveBeenCalled();
+            expect(lastHeaderTitle()).toBe('common.selectMultiple');
+
+            // When widening the window mounts the normal header actions again
+            mockMoneyReportHeaderActions.mockClear();
+            mockWindow(WIDE_WINDOW_IN_RHP, 'wideRHP');
+            rerender(
+                <MoneyReportHeader
+                    reportID={REPORT_ID}
+                    onBackButtonPress={jest.fn()}
+                />,
+            );
+
+            // Then the table selection also survives returning to the wide header
+            expect(mockTurnOffMobileSelectionMode).not.toHaveBeenCalled();
+            expect(lastHeaderTitle()).toBeUndefined();
+            expect(mockMoneyReportHeaderActions).toHaveBeenCalled();
+        });
+
+        it('preserves selection after deleting down to one expense while staying in table view', () => {
+            // Given a selected multi-expense table
+            const {rerender} = renderHeader();
+            expect(mockTurnOffMobileSelectionMode).not.toHaveBeenCalled();
+
+            // When another expense is deleted and the remaining expense stays in a one-row table
+            const context = useMoneyReportTransactionThread();
+            jest.mocked(useMoneyReportTransactionThread).mockReturnValue({...context, isSingleExpenseTableView: true});
+            mockTransactions([null, CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE]);
+            rerender(
+                <MoneyReportHeader
+                    reportID={REPORT_ID}
+                    onBackButtonPress={jest.fn()}
+                />,
+            );
+
+            // Then the single-expense transition must not exit selection mode
+            expect(mockTurnOffMobileSelectionMode).not.toHaveBeenCalled();
+            expect(lastHeaderTitle()).toBe('common.selectMultiple');
+        });
+
         it.each([NARROW_WINDOW, WIDE_WINDOW_IN_RHP])('keeps a single table expense selected in layout %j', (layout) => {
             // Given a single-expense table still has its underlying expense thread
             const context = useMoneyReportTransactionThread();
