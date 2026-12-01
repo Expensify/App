@@ -12,6 +12,8 @@ import {accountIDSelector} from '@selectors/Session';
 // eslint-disable-next-line no-restricted-imports
 import {useOnyx} from 'react-native-onyx';
 
+const noExpenseDataSelector = (): undefined => undefined;
+
 const getHeldReportIDs = (transactions: OnyxCollection<Transaction>): string[] =>
     Object.values(transactions ?? {}).flatMap((transaction) => (transaction?.reportID && isOnHold(transaction) ? [transaction.reportID] : []));
 
@@ -23,7 +25,7 @@ const hasOwnHeldExpenseSelector =
 function useHasHeldExpense(shouldWatch = true): boolean {
     const [accountID] = useOnyx(ONYXKEYS.SESSION, {selector: accountIDSelector});
     // The ownership join needs report IDs, not just a boolean. Avoid deep-comparing an array on every transaction write.
-    const [transactions] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION);
+    const [transactions] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION, {selector: shouldWatch ? undefined : noExpenseDataSelector});
     const heldReportIDs = shouldWatch ? getHeldReportIDs(transactions) : [];
     const [hasOwnHeldExpense = false] = useOnyx(ONYXKEYS.COLLECTION.REPORT, {selector: hasOwnHeldExpenseSelector(accountID, heldReportIDs, shouldWatch)});
     return hasOwnHeldExpense;

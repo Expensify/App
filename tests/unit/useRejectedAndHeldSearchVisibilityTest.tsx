@@ -1,11 +1,10 @@
-import {act, render, renderHook} from '@testing-library/react-native';
+import {act, renderHook} from '@testing-library/react-native';
 
 import useHasHeldExpense from '@hooks/useHasHeldExpense';
 import useHasRejectedExpense from '@hooks/useHasRejectedExpense';
 import {useAppLoadSkeletonVisibility} from '@hooks/useInFlightRequests';
 import useRejectedAndHeldSearchVisibility from '@hooks/useRejectedAndHeldSearchVisibility';
 
-import {setHasSeenHeldSuggestedSearch, setHasSeenRejectedSuggestedSearch} from '@libs/actions/Search';
 import * as API from '@libs/API';
 import {WRITE_COMMANDS} from '@libs/API/types';
 
@@ -20,11 +19,6 @@ jest.mock('@hooks/useHasRejectedExpense');
 jest.mock('@hooks/useInFlightRequests', () => ({useAppLoadSkeletonVisibility: jest.fn()}));
 
 const writeSpy = jest.spyOn(API, 'write').mockResolvedValue(undefined);
-
-function VisibilityConsumer() {
-    useRejectedAndHeldSearchVisibility();
-    return null;
-}
 
 describe('useRejectedAndHeldSearchVisibility', () => {
     beforeAll(() => {
@@ -87,18 +81,12 @@ describe('useRejectedAndHeldSearchVisibility', () => {
         expect(writeSpy).toHaveBeenCalledTimes(1);
     });
 
-    it('waits for initial load and sends only one write per flag across two mounted copies', async () => {
-        // Given two consumers see both expense types while the initial app load is still in progress
+    it('waits for initial load before persisting visibility', async () => {
+        // Given both expense types are present while the initial app load is still in progress
         jest.mocked(useHasRejectedExpense).mockReturnValue(true);
         jest.mocked(useHasHeldExpense).mockReturnValue(true);
         jest.mocked(useAppLoadSkeletonVisibility).mockReturnValue(true);
-        const consumers = () => (
-            <>
-                <VisibilityConsumer />
-                <VisibilityConsumer />
-            </>
-        );
-        const {rerender} = render(consumers());
+        const {rerender} = renderHook(() => useRejectedAndHeldSearchVisibility());
         await act(async () => {
             await waitForBatchedUpdates();
         });
@@ -106,14 +94,14 @@ describe('useRejectedAndHeldSearchVisibility', () => {
         expect(useHasRejectedExpense).toHaveBeenLastCalledWith(false);
         expect(useHasHeldExpense).toHaveBeenLastCalledWith(false);
 
-        // When initial loading completes, both mounted consumers can detect the same expenses
+        // When initial loading completes, detection can persist both suggestions
         jest.mocked(useAppLoadSkeletonVisibility).mockReturnValue(false);
-        rerender(consumers());
+        rerender({});
         await act(async () => {
             await waitForBatchedUpdates();
         });
 
-        // Then the real Search actions reserve each flag before either optimistic merge can arrive
+        // Then each flag is persisted by this consumer
         expect(writeSpy).toHaveBeenCalledTimes(2);
         expect(writeSpy).toHaveBeenCalledWith(WRITE_COMMANDS.SET_NAME_VALUE_PAIR, {name: ONYXKEYS.NVP_HAS_SEEN_REJECTED_SUGGESTED_SEARCH, value: true}, expect.anything());
         expect(writeSpy).toHaveBeenCalledWith(WRITE_COMMANDS.SET_NAME_VALUE_PAIR, {name: ONYXKEYS.NVP_HAS_SEEN_HELD_SUGGESTED_SEARCH, value: true}, expect.anything());
@@ -143,34 +131,5 @@ describe('useRejectedAndHeldSearchVisibility', () => {
         expect(useHasRejectedExpense).toHaveBeenLastCalledWith(false);
         expect(useHasHeldExpense).toHaveBeenLastCalledWith(false);
         expect(writeSpy).not.toHaveBeenCalled();
-    });
-
-    it.each([
-        {key: ONYXKEYS.NVP_HAS_SEEN_REJECTED_SUGGESTED_SEARCH, persist: setHasSeenRejectedSuggestedSearch},
-        {key: ONYXKEYS.NVP_HAS_SEEN_HELD_SUGGESTED_SEARCH, persist: setHasSeenHeldSuggestedSearch},
-    ])('releases the shared reservation for $key after rollback and account clearing', async ({key, persist}) => {
-        // Given an optimistic flag is stored after two concurrent detections
-        persist();
-        persist();
-        expect(writeSpy).toHaveBeenCalledTimes(1);
-        await Onyx.set(key, true);
-        await waitForBatchedUpdates();
-
-        // When the failed request rolls its optimistic flag back
-        await Onyx.set(key, false);
-        await waitForBatchedUpdates();
-        persist();
-        persist();
-
-        // Then a legitimate retry is allowed, but duplicate detections are still suppressed
-        expect(writeSpy).toHaveBeenCalledTimes(2);
-        await Onyx.set(key, true);
-        await Onyx.clear();
-        await waitForBatchedUpdates();
-
-        // When account data is cleared, a new account can independently unlock the suggestion
-        persist();
-        persist();
-        expect(writeSpy).toHaveBeenCalledTimes(3);
     });
 });

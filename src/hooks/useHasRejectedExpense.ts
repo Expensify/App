@@ -18,6 +18,8 @@ type RejectedTransactionsLocation = {
     reportIDs: string[];
 };
 
+const noExpenseDataSelector = (): undefined => undefined;
+
 // Approvers also retain violations for expenses they rejected, including expenses moved out of a report.
 const getRejectedTransactionIDs = (allTransactionViolations: OnyxCollection<TransactionViolations>, currentUserEmail: string | undefined): string[] =>
     Object.entries(allTransactionViolations ?? {})
@@ -62,8 +64,8 @@ function useHasRejectedExpense(shouldWatch = true): boolean {
     const [accountID] = useOnyx(ONYXKEYS.SESSION, {selector: accountIDSelector});
     const [email] = useOnyx(ONYXKEYS.SESSION, {selector: emailSelector});
     // The ownership join needs IDs from both collections. Raw reads avoid deep-comparing intermediate ID arrays.
-    const [transactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
-    const [transactions] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION);
+    const [transactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS, {selector: shouldWatch ? undefined : noExpenseDataSelector});
+    const [transactions] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION, {selector: shouldWatch ? undefined : noExpenseDataSelector});
     const rejectedTransactionIDs = shouldWatch ? getRejectedTransactionIDs(transactionViolations, email) : [];
     const rejectedTransactionsLocation = getRejectedTransactionsLocation(transactions, rejectedTransactionIDs);
     const [hasOwnRejectedReport = false] = useOnyx(ONYXKEYS.COLLECTION.REPORT, {

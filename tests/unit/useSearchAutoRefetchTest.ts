@@ -5,6 +5,8 @@ import useSearchAutoRefetch from '@hooks/useSearchAutoRefetch';
 import type {UseSearchAutoRefetch} from '@hooks/useSearchAutoRefetch';
 
 import {search} from '@libs/actions/Search';
+import {WRITE_COMMANDS} from '@libs/API/types';
+import flagSearchTransactionWrites from '@libs/Middleware/FlagSearchTransactionWrites';
 import {buildSearchQueryJSON} from '@libs/SearchQueryUtils';
 
 import CONST from '@src/CONST';
@@ -341,6 +343,36 @@ describe('useSearchAutoRefetch', () => {
         // Then Search requests the results again, because the footer total and row actions are computed by the server
         expect(search).toHaveBeenCalledTimes(1);
         expect(search).toHaveBeenCalledWith({queryJSON: baseProps.queryJSON, searchKey: undefined, offset: 0, shouldCalculateTotals: false, isLoading: false});
+    });
+
+    it('refreshes Rejected after Mark as resolved succeeds without a transaction update', async () => {
+        // Given Rejected remains active beneath the expense panel with unchanged transaction and report-action collections
+        const queryJSON = buildSearchQueryJSON('type:expense declinedUnresolved:yes from:1');
+        if (!queryJSON) {
+            throw new Error('Expected the unresolved rejection search to parse');
+        }
+        mockUseIsFocused.mockReturnValue(false);
+        mockIsSearchTopmostFullScreenRoute = true;
+        renderWithResults({transactions_1: row('1')}, {transactions_1: createMock<Transaction>({transactionID: '1'})}, {queryJSON});
+        await waitForBatchedUpdatesWithAct();
+
+        // When the violation-only resolution request succeeds
+        await act(async () => {
+            await flagSearchTransactionWrites(
+                Promise.resolve({jsonCode: CONST.JSON_CODE.SUCCESS}),
+                {
+                    command: WRITE_COMMANDS.MARK_TRANSACTION_VIOLATION_AS_RESOLVED,
+                    data: {transactionID: '1'},
+                    failureData: [{onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}1`, value: []}],
+                },
+                true,
+            );
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the existing successful-write signal refreshes Rejected without optimistic transaction changes
+        expect(search).toHaveBeenCalledTimes(1);
+        expect(search).toHaveBeenCalledWith({queryJSON, searchKey: undefined, offset: 0, shouldCalculateTotals: false, isLoading: false});
     });
 
     it.each([

@@ -85,7 +85,14 @@ describe('useHasHeldExpense', () => {
         await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {...createRandomReport(1), reportID: REPORT_ID, ownerAccountID: CURRENT_USER_ACCOUNT_ID});
         await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${TRANSACTION_ID}`, {...createRandomTransaction(1), reportID: REPORT_ID, comment: {hold: '789'}});
         const isOnHold = jest.spyOn(TransactionUtils, 'isOnHold');
-        const {result, rerender} = renderHook(({enabled}) => useHasHeldExpense(enabled), {initialProps: {enabled: false}});
+        const rendered = jest.fn();
+        const {result, rerender} = renderHook(
+            ({enabled}) => {
+                rendered();
+                return useHasHeldExpense(enabled);
+            },
+            {initialProps: {enabled: false}},
+        );
         await act(async () => {
             await waitForBatchedUpdates();
         });
@@ -94,6 +101,14 @@ describe('useHasHeldExpense', () => {
         expect(result.current).toBe(false);
         expect(isOnHold).not.toHaveBeenCalled();
 
+        // When transaction data changes while disabled, the constant selector must not wake this consumer
+        const inactiveRenders = rendered.mock.calls.length;
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${TRANSACTION_ID}`, {comment: {hold: 'new-hold'}});
+            await waitForBatchedUpdates();
+        });
+        expect(rendered).toHaveBeenCalledTimes(inactiveRenders);
+
         // When the consumer becomes focused, detection uses the current expense data
         rerender({enabled: true});
         await act(async () => {
@@ -101,6 +116,18 @@ describe('useHasHeldExpense', () => {
         });
         expect(result.current).toBe(true);
         expect(isOnHold).toHaveBeenCalled();
+
+        // Then disabling again also suppresses future transaction updates
+        rerender({enabled: false});
+        await act(async () => {
+            await waitForBatchedUpdates();
+        });
+        const disabledRenders = rendered.mock.calls.length;
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${TRANSACTION_ID}`, {comment: {hold: null}});
+            await waitForBatchedUpdates();
+        });
+        expect(rendered).toHaveBeenCalledTimes(disabledRenders);
         isOnHold.mockRestore();
     });
 });

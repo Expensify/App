@@ -10830,11 +10830,11 @@ describe('SearchUIUtils', () => {
             expect(menuItemKeys).toContain(CONST.SEARCH.SEARCH_KEYS.EXPORT);
         });
 
-        it('shows Rejected and Held independently of policy settings only after they become relevant', () => {
+        it.each([adminAccountID, adminAccountID + 1])('shows Rejected and Held only for the current user %s after they become relevant', (currentAccountID) => {
             // Given a user with no policies, so no policy-based signal affects these suggestions
             const params = {
                 currentUserEmail: adminEmail,
-                currentUserAccountID: adminAccountID,
+                currentUserAccountID: currentAccountID,
                 cardFeedsByPolicy: {},
                 defaultCardFeed: undefined,
                 policies: {},
@@ -10859,12 +10859,14 @@ describe('SearchUIUtils', () => {
             const rejected = expenseReports?.menuItems.find((item) => item.key === CONST.SEARCH.SEARCH_KEYS.REJECTED);
             const held = expenseReports?.menuItems.find((item) => item.key === CONST.SEARCH.SEARCH_KEYS.HELD);
 
-            // Then they open distinct, parsed queries and Held is restricted to the current user
+            // Then both parsed queries restrict results to the current user, including after switching accounts
             expect(rejected?.searchQuery).toContain('declinedUnresolved:yes');
             expect(rejected?.searchQueryJSON?.flatFilters).toContainEqual({key: 'declinedUnresolved', filters: [{operator: 'eq', value: 'yes'}]});
+            expect(rejected?.searchQuery).toContain(`from:${currentAccountID}`);
+            expect(rejected?.searchQueryJSON?.flatFilters).toContainEqual({key: 'from', filters: [{operator: 'eq', value: currentAccountID.toString()}]});
             expect(held?.searchQuery).toContain('held:yes');
-            expect(held?.searchQuery).toContain(`from:${adminAccountID}`);
-            expect(held?.searchQueryJSON?.flatFilters).toContainEqual({key: 'from', filters: [{operator: 'eq', value: adminAccountID.toString()}]});
+            expect(held?.searchQuery).toContain(`from:${currentAccountID}`);
+            expect(held?.searchQueryJSON?.flatFilters).toContainEqual({key: 'from', filters: [{operator: 'eq', value: currentAccountID.toString()}]});
         });
 
         it('should keep Submit visible without CTA buttons for group workspaces that are not CTA-eligible', () => {

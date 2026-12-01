@@ -189,7 +189,14 @@ describe('useHasRejectedExpense', () => {
         await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}report_1`, createExpenseReport('report_1', CURRENT_USER_ACCOUNT_ID));
         await seedRejectedExpense('trans_1', 'report_1');
         const isExpenseUnreported = jest.spyOn(TransactionUtils, 'isExpenseUnreported');
-        const {result, rerender} = renderHook(({enabled}) => useHasRejectedExpense(enabled), {initialProps: {enabled: false}});
+        const rendered = jest.fn();
+        const {result, rerender} = renderHook(
+            ({enabled}) => {
+                rendered();
+                return useHasRejectedExpense(enabled);
+            },
+            {initialProps: {enabled: false}},
+        );
         await act(async () => {
             await waitForBatchedUpdates();
         });
@@ -198,6 +205,15 @@ describe('useHasRejectedExpense', () => {
         expect(result.current).toBe(false);
         expect(isExpenseUnreported).not.toHaveBeenCalled();
 
+        // When violations and transactions change while disabled, neither subscription should wake the consumer
+        const inactiveRenders = rendered.mock.calls.length;
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}trans_1`, createRejectedViolations('another-approver@mail.com'));
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}trans_1`, {amount: 250});
+            await waitForBatchedUpdates();
+        });
+        expect(rendered).toHaveBeenCalledTimes(inactiveRenders);
+
         // When focus returns, the latest rejection is detected
         rerender({enabled: true});
         await act(async () => {
@@ -205,6 +221,19 @@ describe('useHasRejectedExpense', () => {
         });
         expect(result.current).toBe(true);
         expect(isExpenseUnreported).toHaveBeenCalled();
+
+        // Then disabling again also suppresses later resolution and transaction updates
+        rerender({enabled: false});
+        await act(async () => {
+            await waitForBatchedUpdates();
+        });
+        const disabledRenders = rendered.mock.calls.length;
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}trans_1`, []);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}trans_1`, {amount: 500});
+            await waitForBatchedUpdates();
+        });
+        expect(rendered).toHaveBeenCalledTimes(disabledRenders);
         isExpenseUnreported.mockRestore();
     });
 });

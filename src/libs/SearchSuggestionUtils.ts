@@ -275,6 +275,7 @@ function getSuggestedSearches(
             searchQuery: buildQueryStringFromFilterFormValues({
                 type: CONST.SEARCH.DATA_TYPES.EXPENSE,
                 declinedUnresolved: CONST.SEARCH.BOOLEAN.YES,
+                from: [`${accountID}`],
             }),
             get searchQueryJSON() {
                 return buildSearchQueryJSON(this.searchQuery);

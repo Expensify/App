@@ -152,25 +152,6 @@ import {setOptimisticTransactionThread} from './Report';
 import {saveLastSearchParams} from './ReportNavigation';
 import {setNameValuePair} from './User';
 
-let hasSeenRejectedSuggestedSearch = false;
-// These action-only mirrors reserve a write synchronously, before the optimistic Onyx merge notifies other mounted consumers.
-// Following the stored value also releases the reservation on rollback or account clearing.
-Onyx.connectWithoutView({
-    key: ONYXKEYS.NVP_HAS_SEEN_REJECTED_SUGGESTED_SEARCH,
-    callback: (value) => {
-        hasSeenRejectedSuggestedSearch = !!value;
-    },
-});
-
-let hasSeenHeldSuggestedSearch = false;
-// Keep this action's reservation in sync with persistence, including rollback and sign-out.
-Onyx.connectWithoutView({
-    key: ONYXKEYS.NVP_HAS_SEEN_HELD_SUGGESTED_SEARCH,
-    callback: (value) => {
-        hasSeenHeldSuggestedSearch = !!value;
-    },
-});
-
 type OnyxSearchResponse = {
     data: SearchResults['data'];
     search: {
@@ -1105,19 +1086,11 @@ function saveSearchFilters(searchKey: SearchKey | InsightsSearchKey, query: Sear
 
 /** Persists visibility after the first rejected expense, including across sessions. */
 function setHasSeenRejectedSuggestedSearch() {
-    if (hasSeenRejectedSuggestedSearch) {
-        return;
-    }
-    hasSeenRejectedSuggestedSearch = true;
     setNameValuePair(ONYXKEYS.NVP_HAS_SEEN_REJECTED_SUGGESTED_SEARCH, true, false);
 }
 
 /** Persists visibility after the first held expense, including across sessions. */
 function setHasSeenHeldSuggestedSearch() {
-    if (hasSeenHeldSuggestedSearch) {
-        return;
-    }
-    hasSeenHeldSuggestedSearch = true;
     setNameValuePair(ONYXKEYS.NVP_HAS_SEEN_HELD_SUGGESTED_SEARCH, true, false);
 }
 
