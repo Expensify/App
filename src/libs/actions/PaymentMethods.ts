@@ -126,6 +126,7 @@ function makeDefaultPaymentMethod(
     const accountData = currentPaymentMethod?.accountData;
     if (bankAccountID && accountID) {
         const memberBankAccount = {
+            hasBankAccount: true,
             bankName: accountData?.additionalData?.bankName,
             bankAccountLastFour: getLastFourDigits(accountData && 'accountNumber' in accountData ? (accountData.accountNumber ?? '') : ''),
         };

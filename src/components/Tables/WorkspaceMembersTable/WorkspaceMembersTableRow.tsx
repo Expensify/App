@@ -1,6 +1,7 @@
 import AccountAvatar from '@components/Avatar/connected/AccountAvatar';
 import Badge from '@components/Badge';
 import Icon from '@components/Icon';
+import type {LocalizedTranslate} from '@components/LocaleContextProvider';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import Table from '@components/Table';
 import {getCellAccessibilityProps, shouldUseTableSemantics} from '@components/Table/tableAccessibility';
@@ -50,6 +51,15 @@ type WorkspaceMembersTableRowProps = {
     policy: OnyxEntry<Policy>;
 };
 
+function getBankAccountLabel(item: WorkspaceMemberRowData, translate: LocalizedTranslate) {
+    if (item.bankAccountLastFour) {
+        return `${translate('paymentMethodList.accountLastFour')} ${item.bankAccountLastFour}`;
+    }
+    return translate(item.hasBankAccount ? 'common.yes' : 'common.no');
+}
+
+export {getBankAccountLabel};
+
 export default function WorkspaceMembersTableRow({
     item,
     rowIndex,
@@ -72,10 +82,10 @@ export default function WorkspaceMembersTableRow({
     const avatarSize = shouldUseNarrowTableLayout ? CONST.AVATAR_SIZE.DEFAULT : CONST.AVATAR_SIZE.SMALL;
     const roleLabel = translate('workspace.common.roleName', item.role);
     const ownerLabel = item.isOwner ? translate('common.owner') : '';
-    const bankAccountLabel =
-        !shouldUseNarrowTableLayout && shouldShowBankAccountColumn && item.bankAccountLastFour ? `${translate('paymentMethodList.accountLastFour')} ${item.bankAccountLastFour}` : '';
+    const bankAccountLabel = !shouldUseNarrowTableLayout && shouldShowBankAccountColumn ? getBankAccountLabel(item, translate) : '';
+    const bankAccountAccessibilityLabel = bankAccountLabel ? `${translate('common.bankAccount')}: ${bankAccountLabel}` : '';
     const approverLabel = shouldShowApproverColumn && item.approverDisplayName ? `${translate('common.approver')}: ${item.approverDisplayName}` : '';
-    const accessibilityLabel = [item.name, ownerLabel, item.email, approverLabel, bankAccountLabel, roleLabel].filter(Boolean).join(', ');
+    const accessibilityLabel = [item.name, ownerLabel, item.email, approverLabel, bankAccountAccessibilityLabel, roleLabel].filter(Boolean).join(', ');
     const memberSubtitle = !shouldUseNarrowTableLayout ? item.email : `${roleLabel} • ${item.email}`;
 
     return (
@@ -221,14 +231,12 @@ export default function WorkspaceMembersTableRow({
                             style={[styles.flex1, styles.flexRow, styles.alignItemsCenter]}
                             {...getCellAccessibilityProps(isTableSemanticsEnabled)}
                         >
-                            {!!item.bankAccountLastFour && (
-                                <TextWithTooltip
-                                    shouldShowTooltip
-                                    numberOfLines={1}
-                                    text={bankAccountLabel}
-                                    style={[styles.lh16, styles.optionDisplayName, styles.pre]}
-                                />
-                            )}
+                            <TextWithTooltip
+                                shouldShowTooltip
+                                numberOfLines={1}
+                                text={bankAccountLabel}
+                                style={[styles.lh16, styles.optionDisplayName, styles.pre]}
+                            />
                         </View>
                     )}
 

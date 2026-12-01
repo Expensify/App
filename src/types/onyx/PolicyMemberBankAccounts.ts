@@ -4,6 +4,9 @@ import type {BankName} from './Bank';
 type PolicyMemberBankAccounts = Record<
     string,
     {
+        /** Always true, since members without a bank account have no entry. The bank name and last four digits are not always sent with it */
+        hasBankAccount?: boolean;
+
         /** Name of the bank, used to pick its icon */
         bankName?: BankName;
 
