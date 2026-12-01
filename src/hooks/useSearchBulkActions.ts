@@ -53,7 +53,7 @@ import initSplitExpense from '@libs/actions/SplitExpenses';
 import {setNameValuePair} from '@libs/actions/User';
 import {getWiseQuote} from '@libs/actions/Wise';
 import {isClientTheLeader} from '@libs/ActiveClientManager';
-import {shouldConfirmWiseQuoteBeforePaying, shouldGetWiseQuote} from '@libs/BankAccountUtils';
+import {getBankAccountIDForPayment, shouldConfirmWiseQuoteBeforePaying, shouldGetWiseQuote} from '@libs/BankAccountUtils';
 import {isSelectedReportBankPayBlocked} from '@libs/BulkPaySkippedReportsUtils';
 import {canResolveTransactionCard} from '@libs/CardUtils';
 import {getConnectionCompanyID} from '@libs/CopyPolicySettingsUtils';
@@ -97,6 +97,7 @@ import {
     isSelfDM,
     shouldShowMarkAsDone,
 } from '@libs/ReportUtils';
+import {getExportableColumns} from '@libs/SearchColumnsUtils';
 import type {SearchKey} from '@libs/SearchKeyUtils';
 import {
     buildSearchQueryJSON,
@@ -106,6 +107,7 @@ import {
     isDefaultExpensesQuery,
     queryHasViolationFilter,
     serializeQueryJSONForBackend,
+    getValidGroupBy,
 } from '@libs/SearchQueryUtils';
 import refreshSearchAfterReportAction from '@libs/SearchRefreshUtils';
 import type {SearchDateRange, SearchGroupKey, SelectedGroupValueFilter} from '@libs/SearchUIUtils';
@@ -119,7 +121,6 @@ import {
     getSelectedGroupFilterEntry,
     getTransactionsByReportID,
     getViolationsFromSearchData,
-    getValidGroupBy,
     insertColumnBeforeTotalAmount,
     isGroupEntry,
     navigateToSearchRHP,
@@ -501,12 +502,6 @@ function getTemplateGroupExportQuery(queryJSON: SearchQueryJSON, selectedTransac
 
 type CSVExportQueryJSON = Omit<SearchQueryJSON, 'columns'> & {columns: SearchColumnType[]; searchKey: SearchKey | undefined};
 
-const NON_EXPORTABLE_COLUMNS = new Set<SearchColumnType>([CONST.SEARCH.TABLE_COLUMNS.AVATAR, CONST.SEARCH.TABLE_COLUMNS.ACTION]);
-
-function getExportableColumns(columns: SearchColumnType[]): SearchColumnType[] {
-    return columns.filter((column) => !NON_EXPORTABLE_COLUMNS.has(column));
-}
-
 /**
  * The query an action on whole reports, such as Pay or Mark as exported, sends under Select all, or undefined when the unchecked rows cannot be left out of it.
  * The Reports view leaves out the report of each unchecked expense. An expense search has no report to leave out for one unchecked expense, so it needs nothing unchecked.
@@ -816,6 +811,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
         'CampfireSquare',
         'ZohoBooksSquare',
         'BusinessCentralSquare',
+        'OdooSquare',
         'GustoSquare',
         'Pencil',
         'Workflows',
@@ -1562,6 +1558,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                         personalDetailsByLogins: getPersonalDetailsByLogin(),
                         getCurrencyDecimals,
                         expenseReport,
+                        expenseReportTransactions: Object.values(allReportsTransactionsAndViolations?.[reportID]?.transactions ?? {}),
                         expenseReportPolicy: reportPolicy,
                         rules,
                         currentUserAccountIDParam: accountID,
@@ -2208,18 +2205,20 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
             }
 
             const reports = expensePayments.flatMap((params) => (params.iouReport?.reportID ? [params.iouReport] : []));
-            const quotedPayments = expensePayments.filter((params) => !!params.iouReport?.reportID && shouldGetWiseQuote(params));
-            const quotedReportIDs = quotedPayments.flatMap((params) => (params.iouReport?.reportID ? [params.iouReport.reportID] : []));
+            const quotedPayments = expensePayments.flatMap((params) => {
+                const bankAccountID = getBankAccountIDForPayment(params);
+                return params.iouReport?.reportID && bankAccountID && shouldGetWiseQuote(params)
+                    ? [{report: params.iouReport, bankAccountID, isFXCostPaidByCompany: params.policy?.globalReimbursementFXPreferCompany}]
+                    : [];
+            });
             const getQuotes = () => {
-                for (const {iouReport: report, policy} of quotedPayments) {
-                    if (!report) {
-                        continue;
-                    }
+                for (const {report, bankAccountID, isFXCostPaidByCompany} of quotedPayments) {
                     // Search results don't hold the quote, which the server merges into the report in Onyx
-                    getWiseQuote({...report, ...allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`]}, true, policy?.globalReimbursementFXPreferCompany);
+                    getWiseQuote({...report, ...allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`]}, true, bankAccountID, isFXCostPaidByCompany);
                 }
             };
             getQuotes();
+            const quotedReportIDs = quotedPayments.map(({report}) => report.reportID);
             // Bulk pay runs while the pay popover is still dismissing, and iOS can't present a modal until it's gone
             deferModalPresentationAfterPopoverDismiss(() => {
                 showWiseQuoteCarouselModal({

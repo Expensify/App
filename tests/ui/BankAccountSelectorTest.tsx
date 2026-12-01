@@ -9,7 +9,7 @@ import React from 'react';
 
 // The bank accounts returned by the (mocked) Onyx `BANK_ACCOUNT_LIST` key. Tests mutate this to switch between a
 // long list (pinning enabled) and a short list (pinning disabled). Each account's `text` drives the search filter.
-let mockBankAccountList: Record<string, {accountData: {bankAccountID: number; accountNumber: string; additionalData: {bankName: string}; state: string}; text: string}> = {};
+let mockBankAccountList: undefined | Record<string, {accountData: {bankAccountID: number; accountNumber: string; additionalData: {bankName: string}; state: string}; text: string}> = {};
 let mockSearchTerm = '';
 
 jest.mock('@components/SelectionList/SelectionListWithSections', () => jest.fn(() => null));
@@ -21,14 +21,12 @@ jest.mock('@components/Search/FilterComponents/ListFilterViewWrapper', () => jes
 jest.mock('@hooks/useOnyx', () => jest.fn(() => [mockBankAccountList]));
 jest.mock('@hooks/useDebouncedState', () => jest.fn(() => [mockSearchTerm, mockSearchTerm, jest.fn()]));
 jest.mock('@hooks/useResponsiveLayout', () => jest.fn(() => ({isLargeScreenWidth: true})));
-jest.mock('@hooks/useTheme', () => jest.fn(() => ({})));
 jest.mock('@hooks/useThemeStyles', () => jest.fn(() => ({})));
 jest.mock('@hooks/useLocalize', () =>
     jest.fn(() => ({
         translate: (key: string) => key,
     })),
 );
-jest.mock('@src/types/utils/isLoadingOnyxValue', () => jest.fn(() => false));
 jest.mock('@libs/BankAccountUtils', () => ({
     // The mocked account carries its display label directly on `text`.
     getBankAccountSearchLabel: (bankAccount: {text: string}) => bankAccount.text,
@@ -64,6 +62,23 @@ describe('BankAccountSelector', () => {
         mockSearchTerm = '';
         // A long list so the "move selected to top" behavior is enabled.
         mockBankAccountList = buildBankAccounts(CONST.STANDARD_LIST_ITEM_LIMIT + 2);
+    });
+
+    it('shows an empty list instead of a spinner when the account has no bank accounts', () => {
+        // Given an account with no bank accounts
+        mockBankAccountList = undefined;
+
+        // When the bank account filter opens
+        render(
+            <BankAccountSelector
+                value={[]}
+                onChange={jest.fn()}
+            />,
+        );
+
+        // Then an empty list shows instead of a spinner
+        expect(mockedSelectionList).toHaveBeenCalled();
+        expect(getSections().flatMap((section) => section.data)).toHaveLength(0);
     });
 
     it('floats the initially-selected bank account to the top of a long list', () => {
