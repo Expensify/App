@@ -85,11 +85,11 @@ Learn how to [configure Digits export settings](/articles/new-expensify/connecti
 
 # FAQ
 
-## Why don't I see Export to Digits on a report?
+## Why don't I see **Export to Digits** on a report?
 
 The report may not be approved, paid, or closed yet. Draft and outstanding reports can't be exported. You also need to be a workspace admin or the preferred exporter.
 
-## Why don't I see Export to Digits at the top of a report?
+## Why don't I see **Export to Digits** at the top of a report?
 
 When **Auto-sync** is on, Expensify exports reports automatically, so the button only appears at the top of the report if the last export failed. You can still export from **More > Export**.
 
