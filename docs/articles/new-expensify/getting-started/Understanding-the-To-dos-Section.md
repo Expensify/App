@@ -117,7 +117,7 @@ An item only appears when a report is waiting specifically on you. If the report
 
 ## Does the To-dos section replace Inbox or Spend?
 
-No. **To-dos** helps you spot what needs attention and takes you to the right place. All work is still completed in Spend.
+No. **To-dos** helps you spot what needs attention and takes you to the right place. For report submission, approval, payment, and export to-dos, select **Begin** to work through reports from **Home**. Completing the required action opens the next report; after the last report, you return to **Home**.
 
 ## Why don’t all my reports appear in the To-dos section?
 
