@@ -1,6 +1,6 @@
 import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import SelectionList from '@components/SelectionList';
 import TestToolMenu from '@components/TestToolMenu';
 
@@ -67,7 +67,7 @@ jest.mock('@src/CONFIG', () => ({
 }));
 
 jest.mock('@components/SelectionList', () => jest.fn(() => null));
-jest.mock('@components/HeaderWithBackButton', () => jest.fn(() => null));
+jest.mock('@components/Header/composed/HeaderWithBackButtonAndTitle', () => jest.fn(() => null));
 jest.mock('@libs/Navigation/Navigation', () => ({
     __esModule: true,
     default: {navigate: jest.fn(), goBack: jest.fn(), pop: jest.fn(), getActiveRoute: jest.fn(() => '/test-tools')},
@@ -107,7 +107,7 @@ const getConfirmButtonOptions = () => {
 const getListedServers = () => getSelectionListProps().data.map((item) => item.keyForList);
 
 const pressBack = () => {
-    const onBackButtonPress = jest.mocked(HeaderWithBackButton).mock.calls.at(-1)?.at(0)?.onBackButtonPress;
+    const onBackButtonPress = jest.mocked(HeaderWithBackButtonAndTitle).mock.calls.at(-1)?.at(0)?.onBackButtonPress;
     if (!onBackButtonPress) {
         throw new Error('The header was rendered without an onBackButtonPress');
     }
