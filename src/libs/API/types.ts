@@ -610,6 +610,9 @@ const WRITE_COMMANDS = {
     UPDATE_DUALENTRY_TRAVEL_BILLING_PAYABLE_ACCOUNT: 'UpdateDualEntryTravelBillingPayableAccount',
     CONNECT_POLICY_TO_ODOO: 'ConnectPolicyToOdoo',
     UPDATE_ODOO_SUBSIDIARY: 'UpdateOdooSubsidiary',
+    UPDATE_ODOO_ENABLE_NEW_CATEGORIES: 'UpdateOdooEnableNewCategories',
+    UPDATE_ODOO_FIELD_MAPPING: 'UpdateOdooFieldMapping',
+    UPDATE_ODOO_SYNC_TAX_RATES: 'UpdateOdooSyncTaxRates',
     CONNECT_POLICY_TO_BUSINESS_CENTRAL: 'ConnectPolicyToBusinessCentral',
     UPDATE_BUSINESS_CENTRAL_COMPANY: 'UpdateBusinessCentralCompany',
     UPDATE_BUSINESS_CENTRAL_CUSTOMERS_MAPPING: 'UpdateBusinessCentralCustomersMapping',
@@ -1437,6 +1440,9 @@ type WriteCommandParameters = {
     [WRITE_COMMANDS.UPDATE_DUALENTRY_TRAVEL_BILLING_PAYABLE_ACCOUNT]: Parameters.UpdateDualEntryTravelBillingPayableAccountParams;
     [WRITE_COMMANDS.CONNECT_POLICY_TO_ODOO]: Parameters.ConnectPolicyToOdooParams;
     [WRITE_COMMANDS.UPDATE_ODOO_SUBSIDIARY]: Parameters.UpdateOdooSubsidiaryParams;
+    [WRITE_COMMANDS.UPDATE_ODOO_ENABLE_NEW_CATEGORIES]: Parameters.UpdateOdooEnableNewCategoriesParams;
+    [WRITE_COMMANDS.UPDATE_ODOO_FIELD_MAPPING]: Parameters.UpdateOdooFieldMappingParams;
+    [WRITE_COMMANDS.UPDATE_ODOO_SYNC_TAX_RATES]: Parameters.UpdateOdooSyncTaxRatesParams;
     [WRITE_COMMANDS.CONNECT_POLICY_TO_BUSINESS_CENTRAL]: Parameters.ConnectPolicyToBusinessCentralParams;
     [WRITE_COMMANDS.UPDATE_BUSINESS_CENTRAL_COMPANY]: Parameters.UpdateBusinessCentralCompanyParams;
     [WRITE_COMMANDS.UPDATE_BUSINESS_CENTRAL_CUSTOMERS_MAPPING]: Parameters.UpdateBusinessCentralCustomerMappingParams;

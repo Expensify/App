@@ -2427,6 +2427,12 @@ const SENTRY_LABEL = {
                 DIMENSION_SWITCH: 'WorkspaceAccountingCampfire-DimensionSwitch',
                 TAX_RATES_SWITCH: 'WorkspaceAccountingCampfire-TaxRatesSwitch',
             },
+            ODOO: {
+                ACCOUNTS_SWITCH: 'WorkspaceAccountingOdoo-AccountsSwitch',
+                ENABLE_NEW_ACCOUNTS_SWITCH: 'WorkspaceAccountingOdoo-EnableNewAccountsSwitch',
+                ANALYTIC_PLAN_SWITCH: 'WorkspaceAccountingOdoo-AnalyticPlanSwitch',
+                TAX_RATES_SWITCH: 'WorkspaceAccountingOdoo-TaxRatesSwitch',
+            },
             DIGITS: {
                 ACCOUNTS_SWITCH: 'WorkspaceAccountingDigits-AccountsSwitch',
                 ENABLE_NEW_ACCOUNTS_SWITCH: 'WorkspaceAccountingDigits-EnableNewAccountsSwitch',
@@ -2742,6 +2748,7 @@ const SENTRY_LABEL = {
                 CAMPFIRE: 'WorkspaceConnections-AccountingEntityRow-Campfire',
                 BUSINESS_CENTRAL: 'WorkspaceConnections-AccountingEntityRow-BusinessCentral',
                 ZOHO_BOOKS: 'WorkspaceConnections-AccountingEntityRow-ZohoBooks',
+                ODOO: 'WorkspaceConnections-AccountingEntityRow-Odoo',
             },
             ACCOUNTING_CONFIG_ROW: {
                 IMPORT: 'WorkspaceConnections-AccountingConfigRow-Import',
