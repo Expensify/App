@@ -85,6 +85,7 @@ import MushroomTopHat from '@assets/images/product-illustrations/mushroom-top-ha
 import NotebookGremlin from '@assets/images/product-illustrations/notebook-gremlin.svg';
 import PaymentHands from '@assets/images/product-illustrations/payment-hands.svg';
 import PlanetWithMobileApp from '@assets/images/product-illustrations/planet-with-mobile-app.svg';
+import ReceiptInLasso from '@assets/images/product-illustrations/receipt-in-lasso.svg';
 import ReceiptWranglerSpaceCowgirl from '@assets/images/product-illustrations/receipt-wrangler-space-cowgirl.svg';
 import ReceiptsStackedOnPin from '@assets/images/product-illustrations/receipts-stacked-on-pin.svg';
 import RocketBlue from '@assets/images/product-illustrations/rocket--blue.svg';
@@ -211,6 +212,7 @@ import ReceiptWrangler from '@assets/images/simple-illustrations/simple-illustra
 import ReceiptPartners from '@assets/images/simple-illustrations/simple-illustration__receipt.svg';
 import ReceiptUpload from '@assets/images/simple-illustrations/simple-illustration__receiptupload.svg';
 import ReportReceipt from '@assets/images/simple-illustrations/simple-illustration__report-receipt.svg';
+import Report from '@assets/images/simple-illustrations/simple-illustration__report.svg';
 import Rules from '@assets/images/simple-illustrations/simple-illustration__rules.svg';
 import SendMoney from '@assets/images/simple-illustrations/simple-illustration__sendmoney.svg';
 import ShieldYellow from '@assets/images/simple-illustrations/simple-illustration__shield.svg';
@@ -322,6 +324,7 @@ const Illustrations = {
     NotebookGremlin,
     PaymentHands,
     PlanetWithMobileApp,
+    ReceiptInLasso,
     ReceiptWranglerSpaceCowgirl,
     ReceiptsStackedOnPin,
     RocketBlue,
@@ -394,6 +397,7 @@ const Illustrations = {
     ReceiptWrangler,
     ReceiptUpload,
     TravelAlerts,
+    Report,
     ReportReceipt,
     Rules,
     Stopwatch,
