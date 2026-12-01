@@ -5,12 +5,13 @@ import type {PaymentActionParams} from '@components/SettlementButton/types';
 
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useNetwork from '@hooks/useNetwork';
-import useOnyx from '@hooks/useOnyx';
+import useOnyx, {getSnapshotKeyData} from '@hooks/useOnyx';
 import {getParticipantsInvoiceReport} from '@hooks/useParticipantsInvoiceReport';
 import {useReportPaymentContext} from '@hooks/usePaymentContext';
 import usePayViaABA from '@hooks/usePayViaABA';
 import usePayWithWiseQuote from '@hooks/usePayWithWiseQuote';
 import usePolicy from '@hooks/usePolicy';
+import useReportIsArchived from '@hooks/useReportIsArchived';
 import useReportWithTransactionsAndViolations from '@hooks/useReportWithTransactionsAndViolations';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -18,14 +19,14 @@ import {payInvoice} from '@libs/actions/IOU/PayMoneyRequest';
 import {getChatReportWithFallback, getSearchPayOnyxData} from '@libs/actions/Search';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import Log from '@libs/Log';
-import {canIOUBePaid, getReimbursableTotal, isArchivedReport, isIndividualInvoiceRoom, isInvoiceReport} from '@libs/ReportUtils';
+import {canIOUBePaid, getReimbursableTotal, isIndividualInvoiceRoom, isInvoiceReport} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
-import type {Report} from '@src/types/onyx';
+import type {Report, ReportNameValuePairs} from '@src/types/onyx';
 
-import type {OnyxEntry} from 'react-native-onyx';
+import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
 import {hasSeenTourSelector, isTrackIntentUserSelector} from '@selectors/Onboarding';
 import React from 'react';
@@ -52,9 +53,6 @@ function PayActionCell({isLoading, policyID, reportID, hash, amount, shouldDisab
     const policy = usePolicy(policyID);
     const {payReportsViaABA, isDownloadingABAFile} = usePayViaABA();
     const [bankAccountList] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
-    const [allReports] = useOnyx(ONYXKEYS.COLLECTION.REPORT);
-    const [allReportActions] = useOnyx(ONYXKEYS.COLLECTION.REPORT_ACTIONS);
-    const [reportNameValuePairs] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS);
 
     const invoiceReceiverPolicyID = chatReport?.invoiceReceiver && 'policyID' in chatReport.invoiceReceiver ? chatReport.invoiceReceiver.policyID : undefined;
     const invoiceReceiverPolicy = usePolicy(invoiceReceiverPolicyID);
@@ -74,7 +72,7 @@ function PayActionCell({isLoading, policyID, reportID, hash, amount, shouldDisab
         chatReportPolicyID: chatReport?.policyID,
     });
 
-    const isChatReportArchived = isArchivedReport(reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${chatReport?.reportID}`]);
+    const isChatReportArchived = useReportIsArchived(chatReport?.reportID);
     const canBePaid = canIOUBePaid(
         iouReport,
         chatReport,
@@ -140,20 +138,28 @@ function PayActionCell({isLoading, policyID, reportID, hash, amount, shouldDisab
                 Log.info('[SearchPay] Dropping invoice row pay: chat report is not loaded', false, {reportID});
                 return;
             }
-            const existingB2BInvoiceReport = getParticipantsInvoiceReport(
-                allReports,
-                reportNameValuePairs,
-                activePolicyID,
-                CONST.REPORT.INVOICE_RECEIVER_TYPE.BUSINESS,
-                invoiceReceiverPolicyID ?? chatReport?.policyID,
-            );
+            // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- deliberately live, not the Search snapshot the old useOnyx read outside to-do lists: payInvoice builds optimistic data against live keys, so the invoice room lookup tries live reports and name-value pairs first and the snapshot only when live has no match
+            const [allReports, reportNameValuePairs] = await Onyx.multiGet([ONYXKEYS.COLLECTION.REPORT, ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS]);
+            const receiverPolicyID = invoiceReceiverPolicyID ?? chatReport?.policyID;
+            let existingB2BInvoiceReport = getParticipantsInvoiceReport(allReports, reportNameValuePairs, activePolicyID, CONST.REPORT.INVOICE_RECEIVER_TYPE.BUSINESS, receiverPolicyID);
+            const snapshot = !existingB2BInvoiceReport && hash !== undefined ? await Onyx.get(`${ONYXKEYS.COLLECTION.SNAPSHOT}${hash}`) : undefined;
+            if (snapshot) {
+                existingB2BInvoiceReport = getParticipantsInvoiceReport(
+                    getSnapshotKeyData<typeof ONYXKEYS.COLLECTION.REPORT, OnyxCollection<Report>>(snapshot, ONYXKEYS.COLLECTION.REPORT),
+                    getSnapshotKeyData<typeof ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS, OnyxCollection<ReportNameValuePairs>>(snapshot, ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS),
+                    activePolicyID,
+                    CONST.REPORT.INVOICE_RECEIVER_TYPE.BUSINESS,
+                    receiverPolicyID,
+                );
+            }
 
             // getPayMoneyRequestParams resolves the chat report from `chatReport` but swaps to `existingB2BInvoiceReport`
             // when paying an individual invoice room as a business. `payAsBusiness` is only known at click time, so pick
             // the right report's actions here in the function scope.
             const shouldUseB2BInvoiceReport = !!payAsBusiness && !!existingB2BInvoiceReport && isIndividualInvoiceRoom(chatReport);
-            const chatReportActions =
-                allReportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(shouldUseB2BInvoiceReport ? existingB2BInvoiceReport?.reportID : chatReport?.reportID)}`];
+            const chatReportActionsID = getNonEmptyStringOnyxID(shouldUseB2BInvoiceReport ? existingB2BInvoiceReport?.reportID : chatReport?.reportID);
+            // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- deliberately live, not the Search snapshot the old useOnyx read outside to-do lists: the payment updates the report preview in live report actions, so it must find it there
+            const chatReportActions = await Onyx.get(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${chatReportActionsID}`);
 
             const {conciergeChat, rules, introSelected, isTrackIntentUser, isSelfTourViewed} = await readPaymentInputs();
             payInvoice({
@@ -202,6 +208,8 @@ function PayActionCell({isLoading, policyID, reportID, hash, amount, shouldDisab
         }
 
         const {conciergeChat, rules, introSelected, userBillingGracePeriodEnds, amountOwed, ownerBillingGracePeriodEnd, isTrackIntentUser, isSelfTourViewed} = await readPaymentInputs();
+        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- deliberately live, not the Search snapshot the old useOnyx read outside to-do lists: the payment updates the report preview in live report actions, so it must find it there
+        const chatReportActions = await Onyx.get(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(chatReport?.reportID)}`);
         payWithWiseQuote({
             bankAccountList,
             isASAPSubmitBetaEnabled,
@@ -224,7 +232,7 @@ function PayActionCell({isLoading, policyID, reportID, hash, amount, shouldDisab
             methodID: type === CONST.IOU.PAYMENT_TYPE.VBBA ? methodID : undefined,
             isWiseReimbursementsBetaEnabled,
             additionalOnyxData,
-            chatReportActions: allReportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(chatReport?.reportID)}`],
+            chatReportActions,
             delegateAccountID,
             isTrackIntentUser,
             conciergeChat,

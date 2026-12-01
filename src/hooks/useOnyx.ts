@@ -70,3 +70,4 @@ const useOnyx: UseOnyxWithoutSnapshots = <TKey extends OnyxKey, TReturnValue = O
 };
 
 export default useOnyx;
+export {getKeyData as getSnapshotKeyData};

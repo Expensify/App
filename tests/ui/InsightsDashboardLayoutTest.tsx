@@ -7,7 +7,6 @@ import MockText from '@components/Text';
 import * as useIsTabVisibleModule from '@hooks/useIsTabVisible';
 import * as useMultipleSnapshotsModule from '@hooks/useMultipleSnapshots';
 import * as useNetworkModule from '@hooks/useNetwork';
-import * as useOnyxModule from '@hooks/useOnyx';
 import * as useResponsiveLayoutModule from '@hooks/useResponsiveLayout';
 
 import * as insightsActions from '@libs/actions/Insights';
@@ -25,10 +24,15 @@ import type {InsightsDashboard as InsightsDashboardRecord, SearchResults} from '
 
 import type * as NativeNavigation from '@react-navigation/native';
 import type {ScrollViewProps, View as NativeView} from 'react-native';
+import type {OnyxKey} from 'react-native-onyx';
 
 import React from 'react';
 
 import createMock from '../utils/createMock';
+
+// The mocked useOnyx hook returns these values through each read's selector, like the real hook does.
+// The dashboard reads its policy eligibility from a selector, so a value returned as it is would leave that read empty.
+let mockOnyxValues: (key: OnyxKey) => unknown = () => undefined;
 
 jest.mock('@components/ScreenWrapper', () => jest.requireActual<{View: typeof NativeView}>('react-native').View);
 jest.mock('@components/ScrollView', () => jest.requireActual<{ScrollView: React.ComponentType<ScrollViewProps>}>('react-native').ScrollView);
@@ -41,7 +45,13 @@ jest.mock('@hooks/useIsTabVisible', () => ({__esModule: true, default: () => fal
 jest.mock('@hooks/useLocalize', () => () => ({translate: (key: string) => key, numberFormat: String}));
 jest.mock('@hooks/useMultipleSnapshots', () => ({__esModule: true, default: () => ({})}));
 jest.mock('@hooks/useNetwork', () => ({__esModule: true, default: () => ({isOffline: false})}));
-jest.mock('@hooks/useOnyx', () => ({__esModule: true, default: () => [undefined]}));
+jest.mock('@hooks/useOnyx', () => ({
+    __esModule: true,
+    default: (key: OnyxKey, options?: {selector?: (value: unknown) => unknown}) => {
+        const value = mockOnyxValues(key);
+        return [options?.selector ? options.selector(value) : value];
+    },
+}));
 jest.mock('@hooks/usePermissions', () => () => ({isBetaEnabled: () => false}));
 jest.mock('@hooks/useScrollEventEmitter', () => () => jest.fn());
 jest.mock('@react-navigation/native', () => ({
@@ -127,7 +137,10 @@ describe('Insights dashboard header layout', () => {
 });
 
 describe('Insights Spend headline cache', () => {
-    afterEach(() => jest.restoreAllMocks());
+    afterEach(() => {
+        jest.restoreAllMocks();
+        mockOnyxValues = () => undefined;
+    });
 
     it('refreshes the headline once when Search replaces its snapshot', () => {
         // Given an open Spend dashboard with a stamped headline snapshot
@@ -139,7 +152,7 @@ describe('Insights Spend headline cache', () => {
         mockLayout(false);
         jest.spyOn(useIsTabVisibleModule, 'default').mockReturnValue(true);
         jest.spyOn(useInsightsFiltersModule, 'default').mockReturnValue(createMock<ReturnType<typeof useInsightsFiltersModule.default>>({filters}));
-        jest.spyOn(useOnyxModule, 'default').mockImplementation((key) => createMock<ReturnType<typeof useOnyxModule.default>>([key === ONYXKEYS.COLLECTION.POLICY ? {} : undefined]));
+        mockOnyxValues = (key) => (key === ONYXKEYS.COLLECTION.POLICY ? {} : undefined);
         jest.spyOn(useMultipleSnapshotsModule, 'default').mockImplementation(() => ({[snapshotHash]: snapshot}));
         const getInsights = jest.spyOn(insightsActions, 'getInsights').mockReturnValue(undefined);
         const {rerender} = render(getDashboard());
@@ -191,7 +204,7 @@ describe('Insights Spend headline cache', () => {
         mockLayout(false);
         jest.spyOn(useNetworkModule, 'default').mockReturnValue(createMock<ReturnType<typeof useNetworkModule.default>>({isOffline: true}));
         jest.spyOn(useInsightsFiltersModule, 'default').mockImplementation(() => createMock<ReturnType<typeof useInsightsFiltersModule.default>>({filters}));
-        jest.spyOn(useOnyxModule, 'default').mockImplementation((key) => createMock<ReturnType<typeof useOnyxModule.default>>([key === ONYXKEYS.COLLECTION.POLICY ? {} : graphs[key]]));
+        mockOnyxValues = (key) => (key === ONYXKEYS.COLLECTION.POLICY ? {} : graphs[key]);
         jest.spyOn(useMultipleSnapshotsModule, 'default').mockImplementation((hashes) =>
             Object.fromEntries(hashes.filter((hash) => hash in snapshots).map((hash) => [hash, snapshots[hash]])),
         );
