@@ -183,7 +183,7 @@ type InsightsScopeEligibility = {
     /** Stages at least one workspace in scope is eligible for, for each chart that declares stages */
     enabledStages: Partial<Record<InsightsGraphKey, Array<InsightsChartStage['workflowStage']>>>;
 
-    /** Workspaces in scope the user could upgrade to Control */
+    /** Workspaces in scope the user could upgrade to Control, empty for a dashboard that doesn't need Control */
     upgradeablePolicyIDs: string[];
 };
 
@@ -473,7 +473,7 @@ function getUpgradeablePolicyIDsInScope(policiesInScope: Policy[], login: string
  * It holds no policies, so a selector returning it only renders the dashboard when one of these changes.
  */
 function getScopeEligibility(dashboardID: InsightsDashboardID, policies: OnyxCollection<Policy>, policyIDs: string[], login: string | undefined): InsightsScopeEligibility {
-    const {headlineChart, supportingCharts, isPolicyEligible} = INSIGHTS_DASHBOARD_SPECS[dashboardID];
+    const {headlineChart, supportingCharts, isPolicyEligible, requiresControlPlan} = INSIGHTS_DASHBOARD_SPECS[dashboardID];
     const policiesInScope = getPoliciesInScope(policies, policyIDs);
     const enabledStages: InsightsScopeEligibility['enabledStages'] = {};
     for (const chart of [headlineChart, ...supportingCharts]) {
@@ -485,7 +485,8 @@ function getScopeEligibility(dashboardID: InsightsDashboardID, policies: OnyxCol
     return {
         visibleGraphKeys: getVisibleCharts(supportingCharts, policiesInScope, login, isPolicyEligible).map(({graphKey}) => graphKey),
         enabledStages,
-        upgradeablePolicyIDs: getUpgradeablePolicyIDsInScope(policiesInScope, login),
+        // Only a dashboard that needs Control shows the upsell, so the others leave the list empty and don't render when it changes
+        upgradeablePolicyIDs: requiresControlPlan ? getUpgradeablePolicyIDsInScope(policiesInScope, login) : [],
     };
 }
 

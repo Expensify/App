@@ -1,4 +1,4 @@
-import {getControlPlanCoverage, getPoliciesInScope, getUpgradeablePolicyIDsInScope, shouldUpsellControlPlan} from '@pages/Insights/dashboardSpecs';
+import {getControlPlanCoverage, getPoliciesInScope, getScopeEligibility, getUpgradeablePolicyIDsInScope, shouldUpsellControlPlan} from '@pages/Insights/dashboardSpecs';
 import {getDashboardState, INSIGHTS_DASHBOARD_STATE} from '@pages/Insights/resolveDashboardState';
 
 import CONST from '@src/CONST';
@@ -232,6 +232,16 @@ describe('insights Control upsell', () => {
             // When the CTA works out where to send them
             // Then Submit qualifies, because the upgrade flow accepts it rather than only paid plans
             expect(getUpgradeablePolicyIDsInScope(policies, LOGIN)).toEqual(['2']);
+        });
+
+        it('names upgradeable workspaces only for a dashboard that needs Control', () => {
+            // Given a Collect workspace the user administers, which Compliance's upsell would offer to upgrade
+            const policies = toCollection([buildPolicy(1, CONST.POLICY.TYPE.TEAM)]);
+
+            // When Spend and Compliance work out what they render for every workspace
+            // Then only Compliance names it, so a change to the upgradeable workspaces doesn't render Spend, which never shows the upsell
+            expect(getScopeEligibility(SPEND, policies, ALL_WORKSPACES, LOGIN).upgradeablePolicyIDs).toEqual([]);
+            expect(getScopeEligibility(COMPLIANCE, policies, ALL_WORKSPACES, LOGIN).upgradeablePolicyIDs).toEqual(['1']);
         });
     });
 
