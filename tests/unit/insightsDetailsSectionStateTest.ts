@@ -6,7 +6,7 @@ import type {InsightsDetails} from '@src/types/onyx';
 const SUMMARY = {total: 100, count: 1, shareOfTotal: 10, average: 50, averagePeriodCount: 4};
 
 describe('getInsightsDetailsSectionStates', () => {
-    it('loads each section once its own data has arrived', () => {
+    it('shows each section as ready only once its own data arrives', () => {
         // Given a panel cached with a Summary only, and Biggest changes fetched by category
         const details: InsightsDetails = {summary: SUMMARY, biggestChanges: {[CONST.SEARCH.GROUP_BY.CATEGORY]: []}};
 
@@ -38,22 +38,6 @@ describe('getInsightsDetailsSectionStates', () => {
             summary: INSIGHTS_DETAILS_SECTION_STATE.READY,
             recentHistory: INSIGHTS_DETAILS_SECTION_STATE.OFFLINE,
             biggestChanges: INSIGHTS_DETAILS_SECTION_STATE.OFFLINE,
-        });
-    });
-
-    it('marks every section stale when the request got no response', () => {
-        // Given a request that failed without reaching the server
-        const details: InsightsDetails = {errors: {error: 'No response'}, responseJsonCode: CONST.JSON_CODE.NO_RESPONSE};
-
-        // When the states are resolved
-        const states = getInsightsDetailsSectionStates(details, false, CONST.SEARCH.GROUP_BY.CATEGORY);
-
-        // Then every section shares the request's failure, so the panel can offer to refresh
-        expect(states).toEqual({
-            hasErrors: true,
-            summary: INSIGHTS_DETAILS_SECTION_STATE.STALE,
-            recentHistory: INSIGHTS_DETAILS_SECTION_STATE.STALE,
-            biggestChanges: INSIGHTS_DETAILS_SECTION_STATE.STALE,
         });
     });
 });

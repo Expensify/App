@@ -4,7 +4,6 @@ import type {SearchQueryJSON} from '@components/Search/types';
 
 import {getInsightsBiggestChanges, getInsightsDetails} from '@libs/actions/Insights';
 import {search} from '@libs/actions/Search';
-import {isRecord} from '@libs/ObjectUtils';
 
 import type {InsightsDetailsQuery} from '@pages/Insights/details/buildInsightsDetailsQuery';
 import useRequestInsightsDetails from '@pages/Insights/details/useRequestInsightsDetails';
@@ -49,13 +48,6 @@ type RequestProps = {
 /** Adds the grouping to a query's payload, as the panel does, so each request names the grouping it asks for */
 function withGroupBy(query: InsightsDetailsQuery, groupBy: InsightsBiggestChangesGroupBy, sections?: string[]): InsightsDetailsQuery {
     return {...query, jsonQuery: JSON.stringify({hash: query.hash, sections, biggestChangesGroupBy: groupBy})};
-}
-
-/** Returns the grouping the last call of a request action asked for */
-function getRequestedGroupBy(action: typeof getInsightsDetails | typeof getInsightsBiggestChanges): unknown {
-    const jsonQuery = jest.mocked(action).mock.lastCall?.[1];
-    const payload: unknown = jsonQuery ? JSON.parse(jsonQuery) : undefined;
-    return isRecord(payload) ? payload.biggestChangesGroupBy : undefined;
 }
 
 function renderRequest(query: InsightsDetailsQuery | undefined, topExpensesQueryJSON: Readonly<SearchQueryJSON> | undefined, groupBy?: InsightsBiggestChangesGroupBy) {
@@ -216,22 +208,24 @@ describe('useRequestInsightsDetails', () => {
         // Then only that section is fetched, since the others don't depend on the grouping
         expect(getInsightsDetails).toHaveBeenCalledTimes(1);
         expect(getInsightsBiggestChanges).toHaveBeenCalledTimes(1);
-        expect(getRequestedGroupBy(getInsightsBiggestChanges)).toBe(CONST.SEARCH.GROUP_BY.MERCHANT);
+        expect(getInsightsBiggestChanges).toHaveBeenLastCalledWith(
+            QUERY.hash,
+            withGroupBy(QUERY, CONST.SEARCH.GROUP_BY.MERCHANT, [CONST.INSIGHTS.DETAILS_SECTION.BIGGEST_CHANGES]).jsonQuery,
+        );
     });
 
-    it('requests every section once when Apply changes the query and the grouping together', async () => {
+    it('requests every section once when the query and the grouping change together', async () => {
         // Given a panel that requested its sections grouped by category
         const {rerender} = renderRequest(QUERY, TOP_EXPENSES_QUERY_JSON, CONST.SEARCH.GROUP_BY.CATEGORY);
         await waitForBatchedUpdatesWithAct();
 
-        // When applied filters change the query in the same render as the grouping
+        // When the query and the grouping change in the same render, as when the workspaces in scope lose Spenders
         rerender({query: OTHER_QUERY, groupBy: CONST.SEARCH.GROUP_BY.MERCHANT});
         await waitForBatchedUpdatesWithAct();
 
         // Then only the full request is sent, for the new query and grouping
         expect(getInsightsDetails).toHaveBeenCalledTimes(2);
-        expect(getInsightsDetails).toHaveBeenLastCalledWith(OTHER_QUERY.hash, expect.any(String), OTHER_QUERY.topExpensesSnapshotHash);
-        expect(getRequestedGroupBy(getInsightsDetails)).toBe(CONST.SEARCH.GROUP_BY.MERCHANT);
+        expect(getInsightsDetails).toHaveBeenLastCalledWith(OTHER_QUERY.hash, withGroupBy(OTHER_QUERY, CONST.SEARCH.GROUP_BY.MERCHANT).jsonQuery, OTHER_QUERY.topExpensesSnapshotHash);
         expect(getInsightsBiggestChanges).not.toHaveBeenCalled();
     });
 
@@ -250,7 +244,7 @@ describe('useRequestInsightsDetails', () => {
 
         // Then a single full request asks for the new grouping, without a separate Biggest changes request
         expect(getInsightsDetails).toHaveBeenCalledTimes(2);
-        expect(getRequestedGroupBy(getInsightsDetails)).toBe(CONST.SEARCH.GROUP_BY.MERCHANT);
+        expect(getInsightsDetails).toHaveBeenLastCalledWith(QUERY.hash, withGroupBy(QUERY, CONST.SEARCH.GROUP_BY.MERCHANT).jsonQuery, QUERY.topExpensesSnapshotHash);
         expect(getInsightsBiggestChanges).not.toHaveBeenCalled();
     });
 });

@@ -17,8 +17,8 @@ function getTopCategories() {
 }
 
 describe('buildInsightsDetailsQueries', () => {
-    it('narrows an item given a period to it, summarized in the given grouping', () => {
-        // Given a category given August as a month, on a This year dashboard
+    it("covers the given period instead of the dashboard's Date range", () => {
+        // Given a category opened for the month of August, on a This year dashboard
         // When the panel's requests are built
         const {detailsQuery, topExpensesQueryJSON} = buildInsightsDetailsQueries({
             chartSpec: getTopCategories(),

@@ -36,7 +36,7 @@ function getInsightsDetailsSectionState({isOffline, isLoaded, hasErrors, respons
     return isLoaded ? INSIGHTS_DETAILS_SECTION_STATE.READY : INSIGHTS_DETAILS_SECTION_STATE.LOADING;
 }
 
-/** States of the sections GetInsightsDetails fills, each loaded once its own data has arrived */
+/** States of the sections GetInsightsDetails fills */
 type InsightsDetailsSectionStates = {
     /** Whether the request failed, which every section shares */
     hasErrors: boolean;

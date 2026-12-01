@@ -52,7 +52,7 @@ describe('buildInsightsDetailsQuery', () => {
         expect(request).not.toHaveProperty('item');
     });
 
-    it('sends the Biggest changes grouping outside the hash, so a refetch for another grouping merges into the same panel', () => {
+    it("keeps the panel's hash when only the Biggest changes grouping changes", () => {
         // Given a February point on Spend over time, whose panel lists Biggest changes
         const params = {
             graphKey: CONST.INSIGHTS.GRAPH.SPEND_OVER_TIME,
@@ -64,7 +64,7 @@ describe('buildInsightsDetailsQuery', () => {
             lastDay: LAST_DAY,
         };
 
-        // When the panel opens by categories, then the user switches Biggest changes to merchants
+        // When the panel opens by categories and the user switches Biggest changes to merchants
         const panelQuery = buildInsightsDetailsQuery({
             ...params,
             sections: [...TIME_SECTIONS, CONST.INSIGHTS.DETAILS_SECTION.BIGGEST_CHANGES],

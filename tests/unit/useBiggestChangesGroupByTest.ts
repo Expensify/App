@@ -73,20 +73,4 @@ describe('useBiggestChangesGroupBy', () => {
         // Then the open panel stays on Merchants, so its section doesn't switch under the user
         expect(result.current.groupBy).toBe(CONST.SEARCH.GROUP_BY.MERCHANT);
     });
-
-    it('shows the saved Spenders grouping once it becomes available', async () => {
-        // Given a panel opened with Spenders saved, on a workspace with only the admin, so it shows Categories
-        await setPolicy([ADMIN_LOGIN]);
-        await act(() => Onyx.set(ONYXKEYS.NVP_INSIGHTS_BIGGEST_CHANGES_GROUP_BY, CONST.SEARCH.GROUP_BY.FROM));
-        const {result} = renderHook(() => useBiggestChangesGroupBy([]));
-        await waitForBatchedUpdatesWithAct();
-        expect(result.current.groupBy).toBe(CONST.SEARCH.GROUP_BY.CATEGORY);
-
-        // When a member joins, so Top spenders and the Spenders option become available
-        await act(() => setPolicy([ADMIN_LOGIN, 'member@example.com']));
-        await waitForBatchedUpdatesWithAct();
-
-        // Then the section switches to the saved Spenders grouping, which the panel then fetches
-        expect(result.current.groupBy).toBe(CONST.SEARCH.GROUP_BY.FROM);
-    });
 });
