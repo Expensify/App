@@ -1,6 +1,6 @@
 import type {GroupedItem} from '@components/Search/types';
 
-import {buildExclusionsFilterQuery, getExcludedItemKeys, getExclusionItemKey, getExclusionsByGraph, getExclusionsSearchKey, removeExcludedItems} from '@pages/Insights/insightsExclusions';
+import {buildExclusionsFilterQuery, getExcludedItemKeys, getExclusionItemKey, getExclusionsByGraph, getExclusionsSearchKey} from '@pages/Insights/insightsExclusions';
 
 import CONST from '@src/CONST';
 
@@ -40,6 +40,17 @@ describe('insightsExclusions', () => {
         expect(exclusions).toEqual({[CONST.INSIGHTS.GRAPH.TOP_SPENDERS]: ['1']});
     });
 
+    it("sorts each chart's exclusions, so the same set is requested and cached the same way whatever order it was picked in", () => {
+        // Given two spenders saved in the order the user picked them
+        const searchFilters = {[getExclusionsSearchKey(CONST.INSIGHTS.GRAPH.TOP_SPENDERS)]: {query: '["2","1"]', timestamp: ''}};
+
+        // When the exclusions are collected
+        const exclusions = getExclusionsByGraph(searchFilters, [CONST.INSIGHTS.GRAPH.TOP_SPENDERS]);
+
+        // Then they come out sorted
+        expect(exclusions).toEqual({[CONST.INSIGHTS.GRAPH.TOP_SPENDERS]: ['1', '2']});
+    });
+
     it('treats a missing or unreadable entry as nothing excluded', () => {
         // Given a chart with no saved entry and a chart whose entry isn't a JSON list
         const searchFilters = {[getExclusionsSearchKey(CONST.INSIGHTS.GRAPH.TOP_MERCHANTS)]: {query: 'not json', timestamp: ''}};
@@ -56,17 +67,6 @@ describe('insightsExclusions', () => {
         // Then a person is keyed by an ID that survives a name change, and a merchant by its name
         expect(getExclusionItemKey(spender(42))).toBe('42');
         expect(getExclusionItemKey(merchant('Delta Air Lines'))).toBe('Delta Air Lines');
-    });
-
-    it('leaves out excluded items before the chart caps its rows', () => {
-        // Given four ranked spenders with the top one excluded
-        const items = [spender(1), spender(2), spender(3), spender(4)];
-
-        // When the excluded items are removed
-        const remaining = removeExcludedItems(items, ['1', '99']);
-
-        // Then the rest keep their order, and a key with no matching row is ignored
-        expect(remaining?.map(getExclusionItemKey)).toEqual(['2', '3', '4']);
     });
 
     it('negates the excluded items on the filter the chart groups by', () => {

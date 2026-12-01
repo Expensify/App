@@ -1,6 +1,6 @@
 /**
  * Builds the rows of the Exclude panel: the items of a ranking chart that GetInsights returns for the dashboard's filters (capped server side, e.g. at 10),
- * ranked and valued the way the chart ranks them, plus the saved exclusions missing from that data, so they can still be removed. Excluded items open at the top.
+ * and the excluded items it returns apart from them, ranked and valued the way the chart ranks them. Saved exclusions with no data for the filters are listed too, so they can still be removed. Excluded items open at the top.
  */
 import formatChartCount from '@components/Charts/utils/formatChartCount';
 import CHART_GROUP_BY_CONFIG from '@components/Search/chartGroupByConfig';
@@ -22,6 +22,7 @@ import type {InsightsChartSpec, InsightsRankedItems} from '@pages/Insights/dashb
 import INSIGHTS_DASHBOARD_SPECS from '@pages/Insights/dashboardSpecs';
 import {getExclusionItemKey} from '@pages/Insights/insightsExclusions';
 import {buildChartSnapshotQueryJSON} from '@pages/Insights/insightsQueries';
+import useInsightsExclusions from '@pages/Insights/useInsightsExclusions';
 import useInsightsFilters from '@pages/Insights/useInsightsFilters';
 
 import CONST from '@src/CONST';
@@ -56,10 +57,11 @@ function useInsightsExcludeItems({dashboardID, chart, selectedItemKeys, initialS
     const {translate, numberFormat} = useLocalize();
     const {convertToDisplayString} = useCurrencyListActions();
     const {filters} = useInsightsFilters(dashboardID);
-    const queryJSON = chart.groupBy ? buildChartSnapshotQueryJSON(dashboardID, chart, filters) : undefined;
+    const savedExcludedItemKeys = useInsightsExclusions(chart.graphKey);
+    const queryJSON = chart.groupBy ? buildChartSnapshotQueryJSON(dashboardID, chart, filters, undefined, savedExcludedItemKeys) : undefined;
     const [snapshot] = useOnyx(`${ONYXKEYS.COLLECTION.SNAPSHOT}${queryJSON?.hash}`);
     // Every item the snapshot holds, not only the ones the chart shows, so an item can be excluded before it moves up
-    const rankedItems = useGroupedItems(snapshot, queryJSON && {...queryJSON, limit: undefined});
+    const rankedItems = useGroupedItems(snapshot && {...snapshot, data: {...snapshot.data, ...snapshot.excludedGroups}}, queryJSON && {...queryJSON, limit: undefined});
     const isPeople = isPeopleChart(chart.rankedItems);
     const itemsWithData = (rankedItems ?? []).filter((item) => item.count > 0 && hasChartedValue(item, chart.metric));
     const keysWithData = new Set(itemsWithData.map(getExclusionItemKey));

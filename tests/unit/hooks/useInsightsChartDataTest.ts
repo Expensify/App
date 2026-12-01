@@ -48,7 +48,7 @@ function renderChartData(snapshot: SearchResults, isAwaitingData: boolean) {
         isAverageLoaded: true,
         isAwaitingData,
     };
-    return renderHook(() => useInsightsChartData(dashboardChart, FILTERS, [])).result;
+    return renderHook(() => useInsightsChartData(dashboardChart, FILTERS)).result;
 }
 
 // Chart rows are only built for a signed-in user

@@ -113,9 +113,23 @@ function buildDashboardQuery(query: SearchQueryString, dashboard: InsightsDashbo
     return buildSearchQueryJSON(`${CONST.SEARCH.SYNTAX_ROOT_KEYS.TYPE}:${INSIGHTS_DASHBOARD_SPECS[dashboard].queryType} ${query}`);
 }
 
+/** Stores the snapshot of a chart with exclusions under its own hash, since GetInsights leaves the excluded items out of it and ranks what's left */
+function withExclusionsHash(query: Readonly<SearchQueryJSON> | undefined, excludedItemKeys: string[]): Readonly<SearchQueryJSON> | undefined {
+    if (!query || excludedItemKeys.length === 0) {
+        return query;
+    }
+    return {...query, hash: hashText(JSON.stringify([query.hash, [...excludedItemKeys].sort()]), INSIGHTS_HASH_RANGE)};
+}
+
 /** Builds the query used to request and read a chart snapshot. */
-function buildChartSnapshotQueryJSON(dashboard: InsightsDashboardID, chart: InsightsChartSpec, filters: InsightsFilters, compare?: SearchCompareMode): Readonly<SearchQueryJSON> | undefined {
-    return withInsightsSnapshotHash(buildDashboardQuery(applyInsightsFilters(chart, filters, compare), dashboard), chart.graphKey);
+function buildChartSnapshotQueryJSON(
+    dashboard: InsightsDashboardID,
+    chart: InsightsChartSpec,
+    filters: InsightsFilters,
+    compare?: SearchCompareMode,
+    excludedItemKeys: string[] = [],
+): Readonly<SearchQueryJSON> | undefined {
+    return withInsightsSnapshotHash(withExclusionsHash(buildDashboardQuery(applyInsightsFilters(chart, filters, compare), dashboard), excludedItemKeys), chart.graphKey);
 }
 
 /** Builds the dashboard-wide query the whole page is narrowed by. Keeps the grouping the user picked, Running total included, so reopening the dashboard restores it. `getQueryGroupBy` resolves it to a real bucket for the backend request. */
@@ -264,13 +278,14 @@ function buildSnapshotHashEntry(
     {chart, queryJSON, previousPeriodQueryJSON, averageQueryJSON}: InsightsChartQuery,
     dashboard: InsightsDashboardID,
     filters: InsightsFilters,
+    excludedItemKeys: string[],
 ): InsightsGraphHashEntry | undefined {
     const snapshotHash = queryJSON?.hash;
     if (!snapshotHash) {
         return undefined;
     }
     const previousPeriodSnapshotHash = previousPeriodQueryJSON?.hash;
-    const averageSnapshotHash = (averageQueryJSON ?? buildChartSnapshotQueryJSON(dashboard, chart, filters, CONST.SEARCH.COMPARE.AVERAGE))?.hash;
+    const averageSnapshotHash = (averageQueryJSON ?? buildChartSnapshotQueryJSON(dashboard, chart, filters, CONST.SEARCH.COMPARE.AVERAGE, excludedItemKeys))?.hash;
     if (!previousPeriodSnapshotHash || !averageSnapshotHash) {
         return undefined;
     }
@@ -314,12 +329,13 @@ function buildInsightsJsonQuery(
     const spec = INSIGHTS_DASHBOARD_SPECS[dashboard];
     const buildChartQuery = (declaredChart: InsightsChartSpec): InsightsChartQuery => {
         const chart = applyViolationStage(declaredChart, violationStages[declaredChart.graphKey]);
+        const excludedItemKeys = exclusions[chart.graphKey] ?? [];
         return {
             chart,
-            queryJSON: buildChartSnapshotQueryJSON(dashboard, chart, filters),
-            previousPeriodQueryJSON: buildChartSnapshotQueryJSON(dashboard, chart, filters, CONST.SEARCH.COMPARE.PREVIOUS_PERIOD),
+            queryJSON: buildChartSnapshotQueryJSON(dashboard, chart, filters, undefined, excludedItemKeys),
+            previousPeriodQueryJSON: buildChartSnapshotQueryJSON(dashboard, chart, filters, CONST.SEARCH.COMPARE.PREVIOUS_PERIOD, excludedItemKeys),
             ...(chart.graphKey === CONST.INSIGHTS.GRAPH.TOP_TAGS && {
-                averageQueryJSON: buildChartSnapshotQueryJSON(dashboard, chart, filters, CONST.SEARCH.COMPARE.AVERAGE),
+                averageQueryJSON: buildChartSnapshotQueryJSON(dashboard, chart, filters, CONST.SEARCH.COMPARE.AVERAGE, excludedItemKeys),
             }),
         };
     };
@@ -334,10 +350,13 @@ function buildInsightsJsonQuery(
     );
     const hasViolationStages = Object.keys(requestedViolationStages).length > 0;
     const hasExclusions = Object.keys(exclusions).length > 0;
-    // The stages change the graphs and their averages, so each combination is stored under its own dashboard entry. The exclusions are left out because the charts filter them on the client, so changing them keeps the cached graphs on screen while the refetch replaces the AI cards.
-    const hash = hasViolationStages ? hashText(JSON.stringify([queryJSON.hash, requestedViolationStages]), INSIGHTS_HASH_RANGE) : queryJSON.hash;
+    // The stages and the exclusions change the graphs, their averages and the AI cards, so each combination is stored under its own dashboard entry
+    let hash = queryJSON.hash;
+    if (hasViolationStages || hasExclusions) {
+        hash = hashText(JSON.stringify([queryJSON.hash, ...(hasViolationStages ? [requestedViolationStages] : []), ...(hasExclusions ? [exclusions] : [])]), INSIGHTS_HASH_RANGE);
+    }
     const graphEntries = [headlineChart, ...supportingCharts]
-        .map((chartQuery) => buildSnapshotHashEntry(chartQuery, dashboard, filters))
+        .map((chartQuery) => buildSnapshotHashEntry(chartQuery, dashboard, filters, exclusions[chartQuery.chart.graphKey] ?? []))
         .filter((entry): entry is InsightsGraphHashEntry => !!entry);
     const insightsHashes: InsightsDashboard['graphs'] = Object.fromEntries(graphEntries);
 

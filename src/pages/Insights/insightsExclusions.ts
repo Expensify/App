@@ -41,13 +41,13 @@ function getExcludedItemKeys(searchFilters: OnyxEntry<SearchFilters>, graphKey: 
     }
 }
 
-/** Reads the excluded item keys of each given chart, leaving out the charts nothing is excluded from */
+/** Reads the excluded item keys of each given chart, leaving out the charts nothing is excluded from. Sorted, so the dashboard hashes the same exclusions the same way whatever order they were picked in. */
 function getExclusionsByGraph(searchFilters: OnyxEntry<SearchFilters>, graphKeys: InsightsGraphKey[]): InsightsExclusions {
     const exclusions: InsightsExclusions = {};
     for (const graphKey of graphKeys) {
         const excludedItemKeys = getExcludedItemKeys(searchFilters, graphKey);
         if (excludedItemKeys.length > 0) {
-            exclusions[graphKey] = excludedItemKeys;
+            exclusions[graphKey] = [...excludedItemKeys].sort();
         }
     }
     return exclusions;
@@ -69,18 +69,6 @@ function getExclusionItemKey(item: GroupedItem): string | undefined {
         default:
             return undefined;
     }
-}
-
-/** Leaves out the excluded items, before the chart ranks and caps what is left */
-function removeExcludedItems(items: GroupedItem[] | undefined, excludedItemKeys: string[]): GroupedItem[] | undefined {
-    if (!items || excludedItemKeys.length === 0) {
-        return items;
-    }
-    const excludedKeys = new Set(excludedItemKeys);
-    return items.filter((item) => {
-        const key = getExclusionItemKey(item);
-        return key === undefined || !excludedKeys.has(key);
-    });
 }
 
 /** Maps an item key to the value Search filters it by, since uncategorized, untagged and merchant-less expenses are matched by a placeholder, not an empty value */
@@ -107,4 +95,4 @@ function buildExclusionsFilterQuery(groupBy: SearchGroupBy | undefined, excluded
     return `${CONST.SEARCH.NOT_PREFIX}${filterKey}:${values.join(',')}`;
 }
 
-export {buildExclusionsFilterQuery, getExcludedItemKeys, getExclusionItemKey, getExclusionsByGraph, getExclusionsSearchKey, removeExcludedItems};
+export {buildExclusionsFilterQuery, getExcludedItemKeys, getExclusionItemKey, getExclusionsByGraph, getExclusionsSearchKey};

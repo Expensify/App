@@ -1,7 +1,7 @@
 import {renderHook} from '@testing-library/react-native';
 
 import useGroupedItems from '@components/Search/hooks/useGroupedItems';
-import type {GroupedItem, SearchQueryJSON} from '@components/Search/types';
+import type {SearchQueryJSON} from '@components/Search/types';
 
 import {buildSearchQueryJSON} from '@libs/SearchQueryUtils';
 
@@ -19,18 +19,12 @@ const chart = INSIGHTS_DASHBOARD_SPECS.spend.supportingCharts.find((item) => ite
 const queryJSON = buildSearchQueryJSON('type:expense groupBy:from limit:5');
 const filters: InsightsFilters = {date: {preset: CONST.SEARCH.DATE_PRESETS.LAST_MONTH}, policyIDs: [], groupCurrency: 'USD', groupBy: 'month'};
 
-/** Six spenders ranked by spend, as the snapshot holds every group and not only the top five */
-const spenders: GroupedItem[] = [1, 2, 3, 4, 5, 6].map((accountID) => ({
-    groupedBy: CONST.SEARCH.GROUP_BY.FROM,
-    accountID,
-    keyForList: String(accountID),
-    count: 1,
-    total: 1000 - accountID,
-    currency: 'USD',
-    transactions: [],
-}));
+/** A spender the user excluded, which GetInsights returns apart from the chart's rows */
+const EXCLUDED_GROUPS: SearchResults['excludedGroups'] = {
+    [`${CONST.SEARCH.GROUP_PREFIX}1`]: {accountID: 1, count: 2, currency: 'USD', total: 5000},
+};
 
-function makeSnapshot(query: Readonly<SearchQueryJSON> | undefined): SearchResults {
+function makeSnapshot(query: Readonly<SearchQueryJSON> | undefined, excludedGroups?: SearchResults['excludedGroups']): SearchResults {
     return {
         search: {
             offset: 0,
@@ -44,38 +38,39 @@ function makeSnapshot(query: Readonly<SearchQueryJSON> | undefined): SearchResul
             state: CONST.SEARCH.SNAPSHOT_STATE.LOADED,
         },
         data: {},
+        excludedGroups,
     };
 }
 
-function renderChartData(excludedItemKeys: string[]) {
+function renderChartData(excludedGroups?: SearchResults['excludedGroups']) {
     if (!chart) {
         throw new Error('Missing Top spenders spec');
     }
-    return renderHook(() => useInsightsChartData({chart, queryJSON, snapshot: makeSnapshot(queryJSON)}, filters, excludedItemKeys));
+    return renderHook(() => useInsightsChartData({chart, queryJSON, snapshot: makeSnapshot(queryJSON, excludedGroups)}, filters));
 }
 
 describe('useInsightsChartData exclusions', () => {
     beforeEach(() => {
-        jest.mocked(useGroupedItems).mockReturnValue(spenders);
+        jest.mocked(useGroupedItems).mockReturnValue([]);
     });
 
-    it('moves the next item up when an item in the top five is excluded', () => {
-        // Given six spenders with the top one excluded
+    it('says every item is excluded when the chart has no rows but GetInsights moved excluded items out of them', () => {
+        // Given a chart whose only spender with data is excluded
         // When the chart resolves its rows
-        const {result} = renderChartData(['1']);
-
-        // Then the excluded spender is left out before the cap, so the chart still shows five
-        expect(result.current.data.map((item) => item.keyForList)).toEqual(['2', '3', '4', '5', '6']);
-        expect(result.current.isEveryItemExcluded).toBeUndefined();
-    });
-
-    it('says every item is excluded rather than that the chart has no data', () => {
-        // Given every spender with data excluded
-        // When the chart resolves its rows
-        const {result} = renderChartData(['1', '2', '3', '4', '5', '6']);
+        const {result} = renderChartData(EXCLUDED_GROUPS);
 
         // Then nothing is plotted, but the chart knows it has data, so it doesn't show its usual empty state
         expect(result.current.state).toBe('empty');
         expect(result.current.isEveryItemExcluded).toBe(true);
+    });
+
+    it('keeps the usual empty state when no excluded item has data', () => {
+        // Given a chart with no rows and no excluded items with data
+        // When the chart resolves its rows
+        const {result} = renderChartData();
+
+        // Then it is just empty
+        expect(result.current.state).toBe('empty');
+        expect(result.current.isEveryItemExcluded).toBeUndefined();
     });
 });

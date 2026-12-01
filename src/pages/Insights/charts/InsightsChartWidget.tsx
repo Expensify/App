@@ -184,7 +184,6 @@ function InsightsChartWidget({
     const {data, state, comparison, isEveryItemExcluded} = useInsightsChartData(
         {chart, queryJSON, snapshot, previousPeriodQueryJSON, previousPeriodSnapshot, averageQueryJSON, averageSnapshot, average, isAverageLoaded, stages, isAwaitingData},
         filters,
-        excludedItemKeys,
     );
     const openExcludePanel = () => Navigation.navigate(ROUTES.INSIGHTS_EXCLUDE.getRoute({dashboardID, graphKey: chart.graphKey}));
     const groupBy = chart.groupBy ?? getQueryGroupBy(filters);

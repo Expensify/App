@@ -8,8 +8,10 @@ import getEmptyArray from '@src/types/utils/getEmptyArray';
 import {getExcludedItemKeys} from './insightsExclusions';
 
 /** Returns the keys of the items the user excluded from a chart, empty for a chart nothing is excluded from. */
-function useInsightsExclusions(graphKey: InsightsGraphKey): string[] {
-    const [excludedItemKeys = getEmptyArray<string>()] = useOnyx(ONYXKEYS.SEARCH_FILTERS, {selector: (searchFilters) => getExcludedItemKeys(searchFilters, graphKey)});
+function useInsightsExclusions(graphKey: InsightsGraphKey | undefined): string[] {
+    const [excludedItemKeys = getEmptyArray<string>()] = useOnyx(ONYXKEYS.SEARCH_FILTERS, {
+        selector: (searchFilters) => (graphKey ? getExcludedItemKeys(searchFilters, graphKey) : undefined),
+    });
     return excludedItemKeys;
 }
 

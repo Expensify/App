@@ -173,6 +173,12 @@ type InsightsDashboard = {
     /** Cards drawn above the headline chart. Missing until they're written, and empty when there are none. */
     aiInsights?: AIInsight[];
 
+    /** Identifies the scope the request asked for, exclusions included */
+    aiInsightsScopeHash?: string;
+
+    /** Identifies the scope `aiInsights` were written for, which differs from `aiInsightsScopeHash` while cards for the requested scope aren't written yet */
+    aiInsightsResultScopeHash?: string;
+
     /** Tag levels of the workspaces in scope that have tags enabled, sent only when the Spend dashboard requests Top tags */
     tagLevels?: InsightsTagLevel[];
 

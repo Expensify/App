@@ -12,6 +12,7 @@ import useTheme from '@hooks/useTheme';
 import {INSIGHTS_CHART_STATE, resolveInsightsChartData} from '@libs/resolveInsightsChartData';
 
 import CONST from '@src/CONST';
+import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {ValueOf} from 'type-fest';
 
@@ -20,7 +21,6 @@ import type {InsightsDashboardChart} from './resolveDashboardState';
 
 import {isStackedChart, keepEnabledStageGroups} from './dashboardSpecs';
 import resolveComparisonPeriods from './insightsCompare';
-import {removeExcludedItems} from './insightsExclusions';
 import {getTrackedFrom, isBucketTracked} from './insightsTrackedFrom';
 
 type InsightsChartState = ValueOf<typeof INSIGHTS_CHART_STATE>;
@@ -50,20 +50,14 @@ function getMeanDuration(data: GroupedItem[]): number | undefined {
     return durations.length > 0 ? durations.reduce((sum, duration) => sum + duration, 0) / durations.length : undefined;
 }
 
-/** Caps a chart's rows to its query's limit, once the excluded items are left out, so the next items move up into their place */
-function limitRows(items: GroupedItem[] | undefined, limit: number | undefined): GroupedItem[] | undefined {
-    return items && limit ? items.slice(0, limit) : items;
-}
-
-/** Resolves a chart's rows, and what it is compared against when the page compares. Leaves out the items the user excluded from it. */
-function useInsightsChartData(dashboardChart: InsightsDashboardChart, filters: InsightsFilters, excludedItemKeys: string[]): InsightsChartData {
+/** Resolves a chart's rows, and what it is compared against when the page compares. */
+function useInsightsChartData(dashboardChart: InsightsDashboardChart, filters: InsightsFilters): InsightsChartData {
     const {chart, queryJSON, snapshot, previousPeriodQueryJSON, previousPeriodSnapshot, averageQueryJSON, averageSnapshot, average, isAverageLoaded, stages, isAwaitingData} = dashboardChart;
     const theme = useTheme();
     const {translate} = useLocalize();
     const {isOffline} = useNetwork();
 
-    // Groups every row the snapshot holds, since excluded items are left out before the rows are capped
-    const allGroupedData = useGroupedItems(snapshot, queryJSON && {...queryJSON, limit: undefined});
+    const groupedData = useGroupedItems(snapshot, queryJSON);
     const compare = filters.compare;
     const isPreviousPeriod = compare === CONST.SEARCH.COMPARE.PREVIOUS_PERIOD;
     const isTagAverage = compare === CONST.SEARCH.COMPARE.AVERAGE && dashboardChart.chart.graphKey === CONST.INSIGHTS.GRAPH.TOP_TAGS;
@@ -76,8 +70,8 @@ function useInsightsChartData(dashboardChart: InsightsDashboardChart, filters: I
     const isStacked = isStackedChart(chart);
     // A stacked chart's buckets hold a duration per stage rather than one of their own, and a bucket whose stages are all unavailable is still drawn
     const rowMetric = isStacked ? undefined : chart.metric;
-    const sortedData = keepEnabledStageGroups(limitRows(removeExcludedItems(allGroupedData, excludedItemKeys), queryJSON?.limit), stages);
-    const comparedSortedData = keepEnabledStageGroups(removeExcludedItems(comparedGroupedData, excludedItemKeys), stages);
+    const sortedData = keepEnabledStageGroups(groupedData, stages);
+    const comparedSortedData = keepEnabledStageGroups(comparedGroupedData, stages);
 
     const trackedFrom = getTrackedFrom(snapshot);
     const getDateRange = queryJSON?.groupBy ? CHART_GROUP_BY_CONFIG[queryJSON.groupBy].getDateRange : undefined;
@@ -91,14 +85,10 @@ function useInsightsChartData(dashboardChart: InsightsDashboardChart, filters: I
     if (current.state === INSIGHTS_CHART_STATE.EMPTY && isAwaitingData) {
         return {data: [], state: INSIGHTS_CHART_STATE.LOADING};
     }
-
-    if (current.state === INSIGHTS_CHART_STATE.EMPTY && excludedItemKeys.length > 0) {
-        const unfiltered = resolveInsightsChartData({snapshot, queryJSON, sortedData: keepEnabledStageGroups(allGroupedData, stages), metric: rowMetric, isOffline});
-        if (unfiltered.state === INSIGHTS_CHART_STATE.READY && keepTrackedBuckets(unfiltered.data).length > 0) {
-            return {...current, isEveryItemExcluded: true};
-        }
+    // GetInsights moves the excluded items with data out of the chart's rows
+    if (current.state === INSIGHTS_CHART_STATE.EMPTY && !isEmptyObject(snapshot?.excludedGroups)) {
+        return {...current, isEveryItemExcluded: true};
     }
-
     if (current.state !== INSIGHTS_CHART_STATE.READY) {
         return current;
     }

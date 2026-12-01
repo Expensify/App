@@ -211,7 +211,7 @@ describe('Insights chart view and press', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Then the chart data reads the flag, which turns its empty state into the loading state
-        expect(useInsightsChartData).toHaveBeenLastCalledWith(expect.objectContaining({isAwaitingData: true}), FILTERS, []);
+        expect(useInsightsChartData).toHaveBeenLastCalledWith(expect.objectContaining({isAwaitingData: true}), FILTERS);
     });
 
     it('names the selected tag level when Top tags has no data', async () => {
@@ -375,7 +375,7 @@ describe('Insights chart exclusions', () => {
         expect(jest.mocked(WidgetHeaderMenu).mock.lastCall?.[0].menuItems.map((item) => item.text)).not.toContain('Exclude');
     });
 
-    it('leaves the saved exclusions out of the chart and of View on Spend', async () => {
+    it('leaves the saved exclusions out of View on Spend', async () => {
         // Given a spender the user excluded from Top spenders
         await saveExclusions(['1']);
         renderSpenders();
@@ -384,8 +384,7 @@ describe('Insights chart exclusions', () => {
         // When the user opens the chart on Spend
         jest.mocked(WidgetHeaderMenu).mock.lastCall?.[0].menuItems.at(0)?.onSelected?.();
 
-        // Then the chart data leaves them out, and Spend is narrowed with "is not" so it matches the chart
-        expect(jest.mocked(useInsightsChartData).mock.lastCall?.[2]).toEqual(['1']);
+        // Then Spend is narrowed with "is not", so it matches the chart GetInsights left them out of
         expect(jest.mocked(Navigation.navigate).mock.lastCall?.[0]).toContain(encodeURIComponent('-from:1'));
     });
 
