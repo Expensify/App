@@ -165,6 +165,8 @@ function CreateDistanceRatePage({
     let taxNote: string | undefined;
     if (shouldAddUKFuelVATTaxRate) {
         taxNote = translate('workspace.distanceRates.addRatePage.savingTurnsOnTaxes');
+    } else if (isReclaimVATOn && !isTaxEnabled) {
+        taxNote = translate('workspace.distanceRates.addRatePage.savingTurnsOnTaxesOnly');
     } else if (isReclaimVATOn && isMissingIntegrationVATTaxRate) {
         taxNote = translate('workspace.distanceRates.addRatePage.addTaxRateInIntegration', getCurrentConnectionName(policy) ?? '');
     } else if (isGovernmentKind && !isReclaimVATOn && isDistanceTaxEnabled) {
@@ -592,7 +594,7 @@ function CreateDistanceRatePage({
                                     >
                                         {!!taxNote && <DistanceRateTaxNote>{taxNote}</DistanceRateTaxNote>}
                                         {isReclaimVATOn && (!isGovernmentKind || taxRateOptions.length > 0) && (
-                                            <View style={[styles.mhn4, styles.mt4]}>
+                                            <View style={styles.mt4}>
                                                 <DistanceRateTaxRateDropdown
                                                     label={translate('workspace.taxes.taxRate')}
                                                     selectedTaxRateCode={taxRateCode}
