@@ -9,6 +9,7 @@ import createPlatformStackNavigator from '@libs/Navigation/PlatformStackNavigati
 
 import LegalNameStep from '@pages/Travel/EnableTravel/subPages/LegalNameStep';
 
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
 import {NavigationContainer} from '@react-navigation/native';
@@ -97,5 +98,16 @@ describe('LegalNameStep', () => {
             expect(mockUpdateLegalName).toHaveBeenCalledWith('Jane', 'Doe', mockFormatPhoneNumber, mockCurrentUserPersonalDetails, false);
         });
         expect(mockOnNext).toHaveBeenCalledTimes(1);
+    });
+
+    it('masks the legal name inputs in FullStory', async () => {
+        // Given the travel legal name step, which sits on an unmasked screen
+        // When it renders
+        renderStep();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then both inputs are masked, since a legal name is personal data and their autofill hints don't mask them on their own
+        expect(screen.getByLabelText('privatePersonalDetails.legalFirstName').props.fsClass).toBe(CONST.FULLSTORY.CLASS.MASK);
+        expect(screen.getByLabelText('privatePersonalDetails.legalLastName').props.fsClass).toBe(CONST.FULLSTORY.CLASS.MASK);
     });
 });

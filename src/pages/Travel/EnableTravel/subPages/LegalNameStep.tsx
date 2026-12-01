@@ -47,6 +47,7 @@ function LegalNameStep({onNext}: EnableTravelSubPageProps) {
             onSubmit={handleSubmit}
             submitButtonText={translate('common.next')}
             enabledWhenOffline
+            forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
         >
             <Text style={[styles.textHeadlineLineHeightXXL, styles.mb3]}>{translate('privatePersonalDetails.enterLegalName')}</Text>
             <Text style={[styles.textSupporting, styles.mb6]}>{translate('workspace.moreFeatures.travel.personalDetailsDescription')}</Text>
