@@ -68,7 +68,6 @@ jest.mock('@react-navigation/native', () => {
 
 jest.mock('@components/BlockingViews/FullPageOfflineBlockingView', () => jest.fn(({children}: {children: React.ReactNode}) => children));
 jest.mock('@components/DelegatorList', () => jest.fn(() => null));
-jest.mock('@components/HeaderWithBackButton', () => jest.fn(() => null));
 jest.mock('@components/SelectionList/SelectionListWithSections', () => jest.fn(() => null));
 jest.mock('@components/SelectionList/ListItem/UserListItem', () => jest.fn(() => null));
 jest.mock('@hooks/useInitialSelection', () => jest.requireActual<{default: typeof useInitialSelection}>('@hooks/useInitialSelection').default);
