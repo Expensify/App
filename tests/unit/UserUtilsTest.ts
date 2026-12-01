@@ -91,6 +91,72 @@ describe('UserUtils', () => {
         });
     });
 
+    describe('getAlertContactMethod', () => {
+        const defaultEmail = 'user@example.com';
+        const phone = '+15555551234@expensify.sms';
+
+        it('uses the saved contact method while it is validated', () => {
+            // Given a validated phone saved as the alert contact method
+            const loginList: LoginList = {
+                [defaultEmail]: {partnerUserID: defaultEmail, validatedDate: '2024-01-01'},
+                [phone]: {partnerUserID: phone, validatedDate: '2024-01-01'},
+            };
+
+            // Then alerts go to the phone
+            expect(UserUtils.getAlertContactMethod(loginList, defaultEmail, phone)).toBe(phone);
+        });
+
+        it('falls back to the default contact method when nothing usable is saved', () => {
+            // Given an unvalidated phone, a phone being removed, and a contact method that is no longer on the account
+            const loginList: LoginList = {
+                [defaultEmail]: {partnerUserID: defaultEmail, validatedDate: '2024-01-01'},
+                [phone]: {partnerUserID: phone},
+                'removing@example.com': {partnerUserID: 'removing@example.com', validatedDate: '2024-01-01', pendingFields: {deletedLogin: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}},
+            };
+
+            // Then alerts go to the default contact method, which is where the server sends them in those cases
+            expect(UserUtils.getAlertContactMethod(loginList, defaultEmail, undefined)).toBe(defaultEmail);
+            expect(UserUtils.getAlertContactMethod(loginList, defaultEmail, phone)).toBe(defaultEmail);
+            expect(UserUtils.getAlertContactMethod(loginList, defaultEmail, 'removing@example.com')).toBe(defaultEmail);
+            expect(UserUtils.getAlertContactMethod(loginList, defaultEmail, 'gone@example.com')).toBe(defaultEmail);
+        });
+    });
+
+    describe('getContactMethodSections', () => {
+        const defaultEmail = 'user@example.com';
+        const phone = '+15555551234@expensify.sms';
+        const loginList: LoginList = {
+            [defaultEmail]: {partnerUserID: defaultEmail, validatedDate: '2024-01-01'},
+            [phone]: {partnerUserID: phone, validatedDate: '2024-01-01'},
+            'unverified@example.com': {partnerUserID: 'unverified@example.com'},
+        };
+
+        it('puts the default contact method under alerts when no other one is saved', () => {
+            // When nothing is saved as the alert contact method
+            const {alertOption, otherOptions} = UserUtils.getContactMethodSections(translateLocal, formatPhoneNumber, loginList, defaultEmail, undefined);
+
+            // Then the default gets both kinds of messages, and the others keep their usual descriptions
+            expect(alertOption?.partnerUserID).toBe(defaultEmail);
+            expect(alertOption?.isDefault).toBe(true);
+            expect(alertOption?.description).toBe(translateLocal('contacts.usedForNotificationsAndAlerts'));
+            expect(otherOptions.map((option) => option.partnerUserID)).toEqual([phone, 'unverified@example.com']);
+            expect(otherOptions.at(0)?.description).toBe('');
+            expect(otherOptions.at(1)?.isValidated).toBe(false);
+            expect(otherOptions.at(1)?.description).toBe(translateLocal('contacts.pleaseVerify'));
+        });
+
+        it('splits notifications and alerts when another contact method gets alerts', () => {
+            // When the phone is saved as the alert contact method
+            const {alertOption, otherOptions} = UserUtils.getContactMethodSections(translateLocal, formatPhoneNumber, loginList, defaultEmail, phone);
+
+            // Then the phone is described as getting alerts, and the default as getting the other notifications
+            expect(alertOption?.partnerUserID).toBe(phone);
+            expect(alertOption?.description).toBe(translateLocal('contacts.usedForAlerts'));
+            expect(otherOptions.at(0)?.partnerUserID).toBe(defaultEmail);
+            expect(otherOptions.at(0)?.description).toBe(translateLocal('contacts.usedForNotifications'));
+        });
+    });
+
     describe('getLoginListBrickRoadIndicator', () => {
         type TestCase = {
             name: string;

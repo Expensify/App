@@ -497,6 +497,29 @@ describe('actions/User', () => {
         });
     });
 
+    describe('setAlertContactMethod', () => {
+        it('saves the new alert contact method right away and restores the previous one if the request fails', () => {
+            // When the user picks their phone for alerts while their work email gets them
+            UserActions.setAlertContactMethod('+15555551234@expensify.sms', 'user@example.com');
+
+            // Then the phone is sent to the server and shown right away, and a failed request brings back the email
+            const onyxData = mockAPI.write.mock.calls.at(0)?.[2];
+            expect(mockAPI.write.mock.calls.at(0)?.[0]).toBe(WRITE_COMMANDS.SET_ALERT_CONTACT_METHOD);
+            expect(mockAPI.write.mock.calls.at(0)?.[1]).toEqual({partnerUserID: '+15555551234@expensify.sms'});
+            expect(onyxData?.optimisticData?.find((update) => update.key === ONYXKEYS.NVP_PRIVATE_ALERT_LOGIN)?.value).toBe('+15555551234@expensify.sms');
+            expect(onyxData?.failureData?.find((update) => update.key === ONYXKEYS.NVP_PRIVATE_ALERT_LOGIN)?.value).toBe('user@example.com');
+        });
+
+        it('clears the alert contact method if the request fails and none was saved before', () => {
+            // When the user picks a contact method for alerts for the first time
+            UserActions.setAlertContactMethod('+15555551234@expensify.sms', undefined);
+
+            // Then a failed request clears the setting, so alerts keep going to the default contact method
+            const onyxData = mockAPI.write.mock.calls.at(0)?.[2];
+            expect(onyxData?.failureData?.find((update) => update.key === ONYXKEYS.NVP_PRIVATE_ALERT_LOGIN)?.value).toBeNull();
+        });
+    });
+
     describe('requestValidateCodeAction', () => {
         it('should set lastValidateCodeRequestedAt optimistically and clear it on failure', () => {
             // When requestValidateCodeAction is called
