@@ -12,6 +12,7 @@ import Onyx from 'react-native-onyx';
 import type {PayMoneyRequestFunctionParams} from './IOU/PayMoneyRequest';
 
 const paymentsByReportID = new Map<string, PayMoneyRequestFunctionParams>();
+const paymentsToQuoteByReportID = new Map<string, PayMoneyRequestFunctionParams>();
 
 /** Starts following a payment. Call it before sending the payment, so its response isn't missed. */
 function followPaymentWithoutWiseQuote(reportID: string, payment: PayMoneyRequestFunctionParams) {
@@ -19,23 +20,28 @@ function followPaymentWithoutWiseQuote(reportID: string, payment: PayMoneyReques
 }
 
 /**
- * Records the response of a payment.
+ * Records the response of a payment and stops following it.
  *
  * @returns whether the payment is kept to be paid again with a quote, which only happens when it was followed and the backend asked for a quote
  */
 function settlePaymentWithoutWiseQuote(reportID: string, isQuoteRequired: boolean): boolean {
-    if (isQuoteRequired && paymentsByReportID.has(reportID)) {
-        return true;
-    }
-    paymentsByReportID.delete(reportID);
-    return false;
-}
-
-/** Returns the payment the backend asked a quote for and stops following it */
-function takePaymentWithoutWiseQuote(reportID: string): PayMoneyRequestFunctionParams | undefined {
     const payment = paymentsByReportID.get(reportID);
     paymentsByReportID.delete(reportID);
-    return payment;
+    if (!isQuoteRequired || !payment) {
+        return false;
+    }
+    paymentsToQuoteByReportID.set(reportID, payment);
+    return true;
+}
+
+/**
+ * Returns every payment the backend asked a quote for, and forgets them. The responses of queued writes reach Onyx together, and the backend
+ * signal then names only the last report, so the signal can't tell which payments to pay again.
+ */
+function takePaymentsToPayWithQuote(): PayMoneyRequestFunctionParams[] {
+    const payments = [...paymentsToQuoteByReportID.values()];
+    paymentsToQuoteByReportID.clear();
+    return payments;
 }
 
 /** Clears the backend signal, so the quote opens once */
@@ -43,4 +49,4 @@ function clearWiseQuoteRequired() {
     Onyx.set(ONYXKEYS.RAM_ONLY_WISE_QUOTE_REQUIRED, null);
 }
 
-export {clearWiseQuoteRequired, followPaymentWithoutWiseQuote, settlePaymentWithoutWiseQuote, takePaymentWithoutWiseQuote};
+export {clearWiseQuoteRequired, followPaymentWithoutWiseQuote, settlePaymentWithoutWiseQuote, takePaymentsToPayWithQuote};

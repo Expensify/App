@@ -1,6 +1,6 @@
 import {followGlobalReimbursementsBulkPay} from '@libs/actions/GlobalReimbursementsBulkPay';
 import type {PayMoneyRequestFunctionParams} from '@libs/actions/IOU/PayMoneyRequest';
-import {followPaymentWithoutWiseQuote, takePaymentWithoutWiseQuote} from '@libs/actions/PaymentsWithoutWiseQuote';
+import {followPaymentWithoutWiseQuote, settlePaymentWithoutWiseQuote, takePaymentsToPayWithQuote} from '@libs/actions/PaymentsWithoutWiseQuote';
 import {WRITE_COMMANDS} from '@libs/API/types';
 import globalReimbursementPayError from '@libs/Middleware/GlobalReimbursementPayError';
 
@@ -161,7 +161,8 @@ describe('GlobalReimbursementPayError middleware', () => {
         const payment = createMock<PayMoneyRequestFunctionParams>({iouReport: createMock<Report>({reportID: IOU_REPORT_ID})});
 
         afterEach(() => {
-            takePaymentWithoutWiseQuote(IOU_REPORT_ID);
+            settlePaymentWithoutWiseQuote(IOU_REPORT_ID, false);
+            takePaymentsToPayWithQuote();
         });
 
         it('keeps the signal and the payment, and drops the PAY action and the report error, when this tab sent the payment without a quote', async () => {
@@ -184,7 +185,7 @@ describe('GlobalReimbursementPayError middleware', () => {
                 [OTHER_REPORT_ACTION_ID]: {errors: {error: 'Other error'}},
             });
             expect(findFailureUpdate(request, `${ONYXKEYS.COLLECTION.REPORT}${IOU_REPORT_ID}`)?.value).toEqual({statusNum: CONST.REPORT.STATUS_NUM.OPEN});
-            expect(takePaymentWithoutWiseQuote(IOU_REPORT_ID)).toBe(payment);
+            expect(takePaymentsToPayWithQuote()).toEqual([payment]);
         });
 
         it('drops the signal and keeps the error when this tab did not send the payment', async () => {
@@ -225,7 +226,8 @@ describe('GlobalReimbursementPayError middleware', () => {
                 [REPORT_ACTION_ID]: {errors: {error: 'Failed to pay'}},
                 [OTHER_REPORT_ACTION_ID]: {errors: {error: 'Other error'}},
             });
-            expect(takePaymentWithoutWiseQuote(IOU_REPORT_ID)).toBeUndefined();
+            expect(takePaymentsToPayWithQuote()).toEqual([]);
+            expect(settlePaymentWithoutWiseQuote(IOU_REPORT_ID, true)).toBe(false);
         });
 
         it('forgets the payment once it goes through', async () => {
@@ -235,8 +237,9 @@ describe('GlobalReimbursementPayError middleware', () => {
             // When the backend pays it
             await globalReimbursementPayError(Promise.resolve({jsonCode: CONST.JSON_CODE.SUCCESS, onyxData: []}), buildPayRequest(), false);
 
-            // Then nothing is kept to pay it again
-            expect(takePaymentWithoutWiseQuote(IOU_REPORT_ID)).toBeUndefined();
+            // Then nothing is kept to pay it again, even if a later response for the report asks for a quote
+            expect(takePaymentsToPayWithQuote()).toEqual([]);
+            expect(settlePaymentWithoutWiseQuote(IOU_REPORT_ID, true)).toBe(false);
         });
     });
 

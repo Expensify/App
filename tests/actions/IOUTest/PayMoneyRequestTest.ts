@@ -5,7 +5,7 @@ import {cancelPayment, completePaymentOnboarding, markReportPaymentReceived, pay
 import type {PayMoneyRequestFunctionParams} from '@libs/actions/IOU/PayMoneyRequest';
 import {requestMoney} from '@libs/actions/IOU/TrackExpense';
 import initOnyxDerivedValues from '@libs/actions/OnyxDerived';
-import {takePaymentWithoutWiseQuote} from '@libs/actions/PaymentsWithoutWiseQuote';
+import {settlePaymentWithoutWiseQuote, takePaymentsToPayWithQuote} from '@libs/actions/PaymentsWithoutWiseQuote';
 import {createWorkspace, generatePolicyID} from '@libs/actions/Policy/Policy';
 import {notifyNewAction} from '@libs/actions/Report/reportActionSubscribers';
 import * as APIActions from '@libs/API';
@@ -1028,15 +1028,16 @@ describe('actions/IOU/PayMoneyRequest', () => {
             };
             mockFetch?.pause?.();
 
-            // When the admin pays from it without a quote, and then with a confirmed quote
+            // When the admin pays from it without a quote, the backend asks for one, and the admin pays again with the confirmed quote
             payMoneyRequest(payment);
-            const keptPayment = takePaymentWithoutWiseQuote(iouReport.reportID);
+            settlePaymentWithoutWiseQuote(iouReport.reportID, true);
+            const keptPayments = takePaymentsToPayWithQuote();
             payMoneyRequest({...payment, wiseQuoteID: 'quote'});
             await waitForBatchedUpdates();
 
             // Then only the payment without a quote is kept, since the backend can ask a quote only for that one
-            expect(keptPayment).toBe(payment);
-            expect(takePaymentWithoutWiseQuote(iouReport.reportID)).toBeUndefined();
+            expect(keptPayments).toEqual([payment]);
+            expect(settlePaymentWithoutWiseQuote(iouReport.reportID, true)).toBe(false);
 
             mockFetch?.resume?.();
         });
