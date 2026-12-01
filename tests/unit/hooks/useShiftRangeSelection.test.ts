@@ -1097,23 +1097,38 @@ describe('useShiftRangeSelection', () => {
             expect(nthBatchKeys(onApplyRange, 1)).toEqual({toSelect: ['a'], toDeselect: ['c']});
         });
 
-        it('does not scan the list again on a later plain click while the rows stay the same', () => {
-            // Given a list whose rows and key function stay the same across clicks, as a list that keeps its data does
+        it('does not scan the list on a plain click once a shift+click has indexed the same rows', () => {
+            // Given a list that keeps its rows and key function across clicks, and a shift+click that has indexed those rows
             const getItemKey = jest.fn((row: Row) => row.keyForList);
             const items = [...ROWS];
             const {result} = renderHook(() => useShiftRangeSelection<Row>(makeParams({items, getItemKey})));
             act(() => result.current.notifyAnchor(ROW_A));
+            act(() => {
+                result.current.applyShiftClick(ROW_C, true);
+            });
             getItemKey.mockClear();
 
-            // When the user clicks another row
+            // When the user plain-clicks the last row
             act(() => result.current.notifyAnchor(ROW_E));
 
             // Then only the clicked row's key is read, rather than every row's key up to it
             expect(getItemKey).toHaveBeenCalledTimes(1);
         });
 
+        it('stops at the clicked row on a plain click before the rows are indexed', () => {
+            // Given a list whose rows have not been indexed, as after a table rebuilds its data on the previous click
+            const getItemKey = jest.fn((row: Row) => row.keyForList);
+            const {result} = renderHook(() => useShiftRangeSelection<Row>(makeParams({items: [...ROWS], getItemKey})));
+
+            // When the user plain-clicks the second row
+            act(() => result.current.notifyAnchor(ROW_B));
+
+            // Then only the clicked row and the row above it are read, since indexing every row would cost more than the click needs
+            expect(getItemKey.mock.calls.map(([row]) => row.keyForList)).toEqual(['b', 'a', 'b']);
+        });
+
         it('reads the keys again when the same rows come with another key function', () => {
-            // Given the same rows read first by one key function and then by another that names them differently
+            // Given rows a shift+click indexed under one key function, which then come with another that names them differently
             const onApplyRange = makeApplyMock();
             const items = [...ROWS];
             const byKey = (row: Row) => row.keyForList;
@@ -1122,6 +1137,9 @@ describe('useShiftRangeSelection', () => {
                 initialProps: {getItemKey: byKey},
             });
             act(() => result.current.notifyAnchor(ROW_A));
+            act(() => {
+                result.current.applyShiftClick(ROW_B, true);
+            });
             rerender({getItemKey: byPrefixedKey});
 
             // When a row is anchored under the new keys and a shift+click follows
@@ -1131,7 +1149,7 @@ describe('useShiftRangeSelection', () => {
             });
 
             // Then the range starts at that row, which only the new keys can find
-            expect(nthBatchKeys(onApplyRange, 0)).toEqual({toSelect: ['c', 'd', 'e'], toDeselect: []});
+            expect(nthBatchKeys(onApplyRange, 1)).toEqual({toSelect: ['c', 'd', 'e'], toDeselect: []});
         });
     });
 });

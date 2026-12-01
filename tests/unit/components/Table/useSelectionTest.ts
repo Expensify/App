@@ -4,6 +4,8 @@ import useSelection from '@components/Table/middlewares/selection';
 import type {UseSelectionProps} from '@components/Table/middlewares/selection';
 import type {TableData} from '@components/Table/types';
 
+import getEmptyArray from '@src/types/utils/getEmptyArray';
+
 import {useState} from 'react';
 
 type TestItem = TableData & {
@@ -296,6 +298,47 @@ describe('useSelection middleware', () => {
 
             // Then the owner renders only for the two keys, because each clear hands it the list it already holds
             expect(ownerRenderCount).toBe(rendersBeforeTyping + 2);
+        });
+
+        it('does not re-render an owner that starts from the shared empty list when the table first clears', () => {
+            // Given an owner whose empty selection is the app's shared empty list, and a table that clears its selection as it mounts
+            const data = createItems();
+            const setSelectionModeEnabled = jest.fn();
+            let ownerRenderCount = 0;
+
+            // When the table mounts and clears
+            renderHook(() => {
+                ownerRenderCount++;
+                const [selectedKeys, setSelectedKeys] = useState<string[]>(getEmptyArray);
+                return useSelection<TestItem>({
+                    data,
+                    originalSelectableCount: data.length,
+                    selectedKeys,
+                    currentFilters: NO_FILTERS,
+                    activeSearchString: '',
+                    onRowSelectionChange: setSelectedKeys,
+                    isSelectionModeEnabled: false,
+                    setSelectionModeEnabled,
+                    shouldPreserveSelectionOnSearchAndFilter: false,
+                });
+            });
+
+            // Then the owner renders once, because the clear hands it the list it already holds
+            expect(ownerRenderCount).toBe(1);
+        });
+
+        it('hands every clear a frozen list, so an owner cannot change what the next clear sends', () => {
+            // Given a table with a selection, whose owner could sort or extend the keys it is given
+            const onRowSelectionChange = jest.fn<void, [string[]]>();
+            const {result} = renderSelection({data: createItems(), selectedKeys: ['1']}, onRowSelectionChange);
+
+            // When the selection is cleared
+            result.current.methods.clearSelection();
+
+            // Then the owner gets the shared empty list, which can't be changed in place
+            const clearedKeys = onRowSelectionChange.mock.calls.at(-1)?.at(0);
+            expect(clearedKeys).toBe(getEmptyArray<string>());
+            expect(Object.isFrozen(clearedKeys)).toBe(true);
         });
 
         it('still clears keys the owner holds but did not pass to the table', () => {

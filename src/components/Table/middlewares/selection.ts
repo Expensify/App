@@ -7,6 +7,8 @@ import useShiftRangeSelection from '@hooks/useShiftRangeSelection';
 
 import {applyShiftRangeBatchToKeySet} from '@libs/shiftRangeSelection';
 
+import getEmptyArray from '@src/types/utils/getEmptyArray';
+
 import {useIsFocused} from '@react-navigation/native';
 import {useEffect} from 'react';
 
@@ -82,8 +84,9 @@ type SelectionState<DataType extends TableData> = {
 // While the data is unchanged, only the rows whose selected flag flipped are replaced.
 const selectionStateCache = new WeakMap<WeakKey, SelectionState<TableData>>();
 
-// Every clear sends this same list, so an owner that keeps the keys in state skips the re-render when a clear changes nothing.
-const NO_SELECTED_KEYS: string[] = [];
+// Every clear sends the app's shared empty list, so an owner whose state already holds it skips the re-render when a clear changes nothing.
+// It is frozen, so an owner that sorted the keys it was given could not change what every other table's clear sends.
+const NO_SELECTED_KEYS = getEmptyArray<string>();
 
 function getSelectionState<DataType extends TableData>(data: DataType[], selectedKeys: string[]): SelectionState<DataType> {
     // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the entry was stored for this exact data array, so its rows were built from the same item type

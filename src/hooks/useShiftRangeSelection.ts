@@ -3,8 +3,8 @@ import type {ShiftRangeBatch} from '@libs/shiftRangeSelection';
 import {useLayoutEffect, useRef, useState} from 'react';
 
 type Params<TItem> = {
-    /** In the order they appear on screen, which is the order a range spans */
-    items: TItem[];
+    /** In the order they appear on screen, which is the order a range spans. Never changed in place, since the key index is kept per array */
+    items: readonly TItem[];
 
     /** Unique within `items`. A null key keeps the row out of ranges */
     getItemKey: (item: TItem) => string | null | undefined;
@@ -125,17 +125,22 @@ type KeyIndexEntry = {
     /** Another key function can name the same rows differently, so an entry is only reused for the function that built it */
     getItemKey: unknown;
 
-    keyToIndex: Map<string, number>;
+    keyToIndex: ReadonlyMap<string, number>;
 };
 
 // Lists usually keep the same items array across clicks, so each click can look rows up without scanning them again.
 const keyIndexCache = new WeakMap<WeakKey, KeyIndexEntry>();
 
-/** The anchor, target and painted lookups are O(1) instead of repeated linear scans. */
-function getKeyIndex<TItem>(params: Params<TItem>): Map<string, number> {
+function peekKeyIndex<TItem>(params: Params<TItem>): ReadonlyMap<string, number> | undefined {
     const cached = keyIndexCache.get(params.items);
-    if (cached?.getItemKey === params.getItemKey) {
-        return cached.keyToIndex;
+    return cached?.getItemKey === params.getItemKey ? cached.keyToIndex : undefined;
+}
+
+/** The anchor, target and painted lookups are O(1) instead of repeated linear scans. */
+function getKeyIndex<TItem>(params: Params<TItem>): ReadonlyMap<string, number> {
+    const cached = peekKeyIndex(params);
+    if (cached) {
+        return cached;
     }
     const keyToIndex = new Map<string, number>();
     for (const [index, row] of params.items.entries()) {
@@ -175,7 +180,7 @@ type AdoptedBlock = {anchor: string; painted: ReadonlySet<string>};
  * the run of selected rows around the target, ended by a header or by a row outside the selection. Another block the user picked is
  * a separate gesture, and a click that never reached it must not give it back.
  */
-function adoptUnprotectedBlock<TItem>(params: Params<TItem>, keyToIndex: Map<string, number>, targetKey: string): AdoptedBlock | null {
+function adoptUnprotectedBlock<TItem>(params: Params<TItem>, keyToIndex: ReadonlyMap<string, number>, targetKey: string): AdoptedBlock | null {
     // Without a protection predicate of its own every selected row is protected, so there is no block by definition.
     const isProtected = params.isItemProtected;
     const targetIdx = keyToIndex.get(targetKey);
@@ -311,10 +316,12 @@ function keyOf<TItem>(params: Params<TItem>, item: TItem | null | undefined): st
     return params.getItemKey(item) ?? null;
 }
 
-/** Matched by key, since callers pass clones. Asks the same row `resolveAnchor` will, so a stored anchor is one the next shift+click accepts. */
+/** Matched by key, since callers pass clones. Asks the first row with the key, as `resolveAnchor` does, so a stored anchor is one the next shift+click accepts. */
 function canAnchor<TItem>(params: Params<TItem>, key: string): boolean {
-    const index = getKeyIndex(params).get(key);
-    return index !== undefined && !isExcluded(params, params.items.at(index));
+    // A plain click doesn't build the index. When the rows change between clicks, a scan that stops at the clicked row costs less than indexing them all.
+    const keyIndex = peekKeyIndex(params);
+    const index = keyIndex ? keyIndex.get(key) : params.items.findIndex((row) => keyOf(params, row) === key);
+    return index !== undefined && index !== -1 && !isExcluded(params, params.items.at(index));
 }
 
 function isExcluded<TItem>(params: Params<TItem>, item: TItem | null | undefined): boolean {
@@ -334,7 +341,7 @@ function orderedRange(a: number, b: number): readonly [number, number] {
     return a <= b ? [a, b] : [b, a];
 }
 
-function resolveAnchor<TItem>(params: Params<TItem>, keyToIndex: Map<string, number>, source: string | null): string | null {
+function resolveAnchor<TItem>(params: Params<TItem>, keyToIndex: ReadonlyMap<string, number>, source: string | null): string | null {
     if (source !== null) {
         const idx = keyToIndex.get(source);
         if (idx !== undefined && !isExcluded(params, params.items.at(idx))) {
