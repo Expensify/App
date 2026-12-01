@@ -55,13 +55,11 @@ import {getWiseQuote} from '@libs/actions/Wise';
 import {isClientTheLeader} from '@libs/ActiveClientManager';
 import {getBankAccountIDForPayment, shouldConfirmWiseQuoteBeforePaying, shouldGetWiseQuote} from '@libs/BankAccountUtils';
 import {isSelectedReportBankPayBlocked} from '@libs/BulkPaySkippedReportsUtils';
-import {canResolveTransactionCard} from '@libs/CardUtils';
 import {getConnectionCompanyID} from '@libs/CopyPolicySettingsUtils';
 import deferModalPresentationAfterPopoverDismiss from '@libs/deferModalPresentationAfterPopoverDismiss';
 import {getExpensifyCardStatementParamsFromFeed, getExpensifyCardStatementSelection} from '@libs/ExpensifyCardStatementUtils';
 import formatReportNamesAsBulletList from '@libs/formatReportNamesAsBulletList';
 import getSearchTimeGroupingDateKey from '@libs/getSearchTimeGroupingDateKey';
-import getSelectedTransactionOwnerAccountID from '@libs/getSelectedTransactionOwnerAccountID';
 import Log from '@libs/Log';
 import {getTransactionsAndReportsFromSearch} from '@libs/MergeTransactionUtils';
 import Navigation from '@libs/Navigation/Navigation';
@@ -143,8 +141,6 @@ import {
     isDeletedTransaction,
     isDistanceRequest,
     isManagedCardTransaction,
-    isManualDistanceRequest,
-    isOdometerDistanceRequest,
     isPending,
     isPerDiemRequest,
     isScanning,
@@ -197,7 +193,6 @@ import useHoldRejectEducationalModal from './useHoldRejectEducationalModal';
 import useHoldSubmitterEducationalModal from './useHoldSubmitterEducationalModal';
 import useIsVendorColumnAvailable from './useIsVendorColumnAvailable';
 import {useMemoizedLazyExpensifyIcons} from './useLazyAsset';
-import useLoadSearchCardData from './useLoadSearchCardData';
 import useLocalize from './useLocalize';
 import useNetwork from './useNetwork';
 import useOnyx from './useOnyx';
@@ -682,7 +677,6 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
         () => mergeRowsIntoPartlyLoadedGroups(loadedSelection, currentSearchResults?.data, areAllMatchingItemsSelected),
         [loadedSelection, currentSearchResults?.data, areAllMatchingItemsSelected],
     );
-    const canAllTransactionsBeMoved = useCanMoveSelectedTransactions(selectedTransactions);
     const {currentSearchKey, currentSearchQueryJSON} = useSearchQueryContext();
     const shouldReturnTripRooms = useShouldReturnTripRooms(currentSearchQueryJSON?.type);
     const {clearSelectedTransactions, selectAllMatchingItems} = useSearchSelectionActions();
@@ -694,6 +688,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
     const [amountOwed] = useOnyx(ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED);
     const [ownerBillingGracePeriodEnd] = useOnyx(ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END);
     const allTransactions = useAllTransactions();
+    const canMoveSelectedTransactions = useCanMoveSelectedTransactions(selectedTransactions, allTransactions);
     const allReportsTransactionsAndViolations = useAllReportsTransactionsAndViolations();
     const [allReports] = useOnyx(ONYXKEYS.COLLECTION.REPORT);
     const [allReportActions] = useOnyx(ONYXKEYS.COLLECTION.REPORT_ACTIONS);
@@ -776,9 +771,6 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
     const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     const [cardList] = useOnyx(ONYXKEYS.CARD_LIST);
-    const [nonPersonalAndWorkspaceCards] = useOnyx(ONYXKEYS.DERIVED.NON_PERSONAL_AND_WORKSPACE_CARD_LIST);
-    // "Auto report" cannot read a card's absence as no access until every card has arrived.
-    const {areCardsLoaded: isSearchCardListComplete} = useLoadSearchCardData();
     const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
 
     const isExpenseReportType = queryJSON?.type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT;
@@ -2905,39 +2897,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
             dropdownButtonsOptions: openExportOptionsDirectlyIfSoleAction(builtOptions),
         });
 
-        // These checks only see the loaded page. The backend enforces the same rules on the full set.
-        const moveOwnerAccountIDs = new Set<number>();
-        let moveHasUnknownOwner = false;
-        for (const id of selectedTransactionsKeys) {
-            const transactionEntry = selectedTransactions[id];
-            if (!transactionEntry) {
-                continue;
-            }
-            const ownerAccountID = getSelectedTransactionOwnerAccountID(id, transactionEntry, {cardList, nonPersonalAndWorkspaceCards, allReports, allTransactions});
-            if (typeof ownerAccountID === 'number') {
-                moveOwnerAccountIDs.add(ownerAccountID);
-            } else {
-                moveHasUnknownOwner = true;
-            }
-        }
-        const moveHasMultipleOwners = moveOwnerAccountIDs.size > 1 || (moveHasUnknownOwner && (moveOwnerAccountIDs.size > 0 || selectedTransactionsKeys.length > 1));
-
-        // For selections across submitters, offer only Auto report when every expense has a resolved owner, is on a
-        // card the mover can resolve, and does not depend on the destination workspace. Otherwise hide the flow.
-        // The backend resolves each destination through the card. No card, or a feed they do not administer, fails
-        // the whole request.
-        const canAutoReportAcrossSubmitters =
-            moveOwnerAccountIDs.size > 1 &&
-            !moveHasUnknownOwner &&
-            selectedTransactionsKeys.every((id) => {
-                const transaction = selectedTransactions[id]?.transaction ?? allTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${id}`];
-                if (!canResolveTransactionCard(transaction, nonPersonalAndWorkspaceCards, isSearchCardListComplete)) {
-                    return false;
-                }
-                return !(isPerDiemRequest(transaction) || isManualDistanceRequest(transaction) || isOdometerDistanceRequest(transaction));
-            });
-
-        const canMoveExpenses = canAllTransactionsBeMoved && !isExpenseReportType && (!moveHasMultipleOwners || canAutoReportAcrossSubmitters);
+        const canMoveExpenses = canMoveSelectedTransactions && !isExpenseReportType;
 
         const moveExpensesOption: DropdownOption<SearchHeaderOptionValue> = {
             text: translate('iou.moveExpenses'),
@@ -3866,8 +3826,6 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
         hash,
         selectedTransactions,
         excludedTransactions,
-        nonPersonalAndWorkspaceCards,
-        isSearchCardListComplete,
         queryJSON,
         expensifyIcons,
         translate,
@@ -3965,7 +3923,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
         allReportNameValuePairs,
         showReportPDFDownloadModal,
         getPersonalDetailsByLogin,
-        canAllTransactionsBeMoved,
+        canMoveSelectedTransactions,
     ]);
 
     // When the dropdown surfaces the export options directly there is no "Export" row above them, so on its own the

@@ -1159,6 +1159,39 @@ describe('useSearchBulkActions - CSV export flow', () => {
             });
             expect(result.current.headerButtonsOptions.some((option) => option.value === CONST.SEARCH.BULK_ACTION_TYPES.CHANGE_REPORT)).toBe(isMoveOffered);
         });
+
+        it('hides Move expenses for an expense on a report that only the search snapshot knows is archived', async () => {
+            // Given the user's own expense on an open report whose archived flag exists only in the search snapshot, as Search does not write it to live Onyx
+            const report = {
+                reportID: 'report1',
+                policyID: 'policy1',
+                type: CONST.REPORT.TYPE.EXPENSE,
+                ownerAccountID: CURRENT_USER_ACCOUNT_ID,
+                stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+            };
+            const transaction = createRandomTransaction(1);
+            transaction.transactionID = 'tx1';
+            transaction.reportID = report.reportID;
+            mockSelectedTransactions = {tx1: makeSelectedTransaction({transaction, report})};
+            mockCurrentSearchResults = {
+                search: {type: CONST.SEARCH.DATA_TYPES.EXPENSE},
+                data: {
+                    [`${ONYXKEYS.COLLECTION.REPORT}report1`]: report,
+                    [`${ONYXKEYS.COLLECTION.POLICY}policy1`]: {id: 'policy1', type: CONST.POLICY.TYPE.TEAM, role: CONST.POLICY.ROLE.ADMIN},
+                    [`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}report1`]: {private_isArchived: '2026-01-01 00:00:00'},
+                },
+            };
+
+            // When the bulk actions are created for the Expenses search
+            const {result} = renderHook(() => useSearchBulkActions({queryJSON: baseQueryJSON}), {wrapper: OnyxListItemProvider});
+
+            // Then Move expenses stays hidden, because the bulk actions read the snapshot's archived flag
+            await waitFor(() => {
+                expect(result.current.headerButtonsOptions.length).toBeGreaterThan(0);
+            });
+            expect(result.current.headerButtonsOptions.some((option) => option.value === CONST.SEARCH.BULK_ACTION_TYPES.CHANGE_REPORT)).toBe(false);
+        });
     });
 });
 
