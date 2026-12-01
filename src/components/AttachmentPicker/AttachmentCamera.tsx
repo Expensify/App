@@ -105,7 +105,7 @@ function AttachmentCamera({isVisible, onCapture, onClose, onModalHide}: Attachme
     const device = selectWideCameraDevice(cameraDevices, cameraPosition, defaultDevice);
     const canFlipCamera = cameraDevices.some((d) => d.position === 'front') && cameraDevices.some((d) => d.position === 'back');
 
-    const {photoOutput, cameraAspectRatio, shouldFitViewfinder, updatePhotoResolution} = useReceiptPhotoOutput('balanced', isInLandscapeMode);
+    const {photoOutput, cameraAspectRatio, shouldFitViewfinder, updatePhotoResolution} = useReceiptPhotoOutput('balanced');
     const hasFlash = !!device?.hasFlash;
 
     const {tapGesture, cameraFocusIndicatorAnimatedStyle} = useTapToFocusGesture(cameraRef, !!device?.supportsFocusMetering && !capturedPhoto);

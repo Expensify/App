@@ -9,6 +9,7 @@
  */
 import getCameraAspectRatio from '@libs/cameraCapture/getCameraAspectRatio';
 import isDisplayRotatedFromCamera from '@libs/cameraCapture/isDisplayRotatedFromCamera';
+import isTablet from '@libs/isTablet';
 
 import CONST from '@src/CONST';
 
@@ -26,12 +27,15 @@ const PHOTO_TARGET_RESOLUTION = {width: CONST.RECEIPT_CAMERA.PHOTO_WIDTH, height
 // the receipt. The full-sensor format gives both the same view.
 const FULL_SENSOR_PHOTO_TARGET_RESOLUTION = {width: 4032, height: 3024};
 
-function useReceiptPhotoOutput(qualityPrioritization: QualityPrioritization, isInLandscapeMode: boolean, shouldUseFullSensorResolution = false) {
+function useReceiptPhotoOutput(qualityPrioritization: QualityPrioritization, shouldUseFullSensorResolution = false) {
     const {windowWidth, windowHeight} = useWindowDimensions();
     // On a display mounted a quarter turn from the camera (the unfolded iPhone Duo), the photo is wide in a portrait window
     // and tall in a landscape one, so the viewfinder takes that shape and fits inside its area instead of filling it.
     const isDisplayRotated = isDisplayRotatedFromCamera(windowWidth, windowHeight);
-    const isPhotoLandscape = isDisplayRotated ? windowHeight > windowWidth : isInLandscapeMode;
+    // Elsewhere a phone's photo is wide whenever its window is. The landscape layout can't tell: an unfolded foldable phone
+    // leaves it for the regular layout, but still takes a wide photo in a wide window. A tablet keeps its tall viewfinder.
+    const isWindowLandscape = windowWidth > windowHeight;
+    const isPhotoLandscape = isDisplayRotated ? !isWindowLandscape : isWindowLandscape && !isTablet();
     const targetResolution = shouldUseFullSensorResolution ? FULL_SENSOR_PHOTO_TARGET_RESOLUTION : PHOTO_TARGET_RESOLUTION;
     // v5's default 'native' container is HEIC on iOS.
     const photoOutput = usePhotoOutput({targetResolution, containerFormat: 'jpeg', qualityPrioritization});

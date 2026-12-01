@@ -3,6 +3,9 @@ import {act, renderHook} from '@testing-library/react-native';
 import useReceiptPhotoOutput from '@hooks/useReceiptPhotoOutput';
 import useWindowDimensions from '@hooks/useWindowDimensions';
 
+import isDisplayRotatedFromCamera from '@libs/cameraCapture/isDisplayRotatedFromCamera';
+import type IsDisplayRotatedFromCamera from '@libs/cameraCapture/isDisplayRotatedFromCamera/types';
+
 import type {CameraPhotoOutput, Size} from 'react-native-vision-camera';
 
 import {usePhotoOutput} from 'react-native-vision-camera';
@@ -11,6 +14,12 @@ jest.mock('@hooks/useWindowDimensions', () => jest.fn(() => ({windowWidth: 402, 
 
 let mockIsTablet = false;
 jest.mock('@libs/isTablet', () => jest.fn(() => mockIsTablet));
+
+// Jest resolves the iOS file. Wrapping it lets a test stand in for Android, where no display is rotated from the camera.
+jest.mock('@libs/cameraCapture/isDisplayRotatedFromCamera', () => {
+    const actual = jest.requireActual<{default: IsDisplayRotatedFromCamera}>('@libs/cameraCapture/isDisplayRotatedFromCamera');
+    return {__esModule: true, default: jest.fn(actual.default)};
+});
 
 function mockOutput(currentResolution: Size | undefined) {
     // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
@@ -27,7 +36,7 @@ describe('useReceiptPhotoOutput', () => {
         mockOutput(undefined);
 
         // When the output is created
-        renderHook(() => useReceiptPhotoOutput('quality', false));
+        renderHook(() => useReceiptPhotoOutput('quality'));
 
         // Then it asks for the receipt size in a JPEG container, since v5 defaults to HEIC on iOS
         expect(usePhotoOutput).toHaveBeenLastCalledWith({targetResolution: {width: 2880, height: 2160}, containerFormat: 'jpeg', qualityPrioritization: 'quality'});
@@ -36,7 +45,7 @@ describe('useReceiptPhotoOutput', () => {
     it('frames the requested 4:3 size until the session reports the real one', () => {
         // Given a session that has not configured yet
         mockOutput(undefined);
-        const {result} = renderHook(() => useReceiptPhotoOutput('quality', false));
+        const {result} = renderHook(() => useReceiptPhotoOutput('quality'));
 
         // When nothing has been reported
         // Then the portrait viewfinder uses the requested 4:3 size
@@ -46,7 +55,7 @@ describe('useReceiptPhotoOutput', () => {
     it('switches to the size the camera actually saves once configured', () => {
         // Given an Android device whose closest supported size is 16:9
         mockOutput({width: 1920, height: 1080});
-        const {result} = renderHook(() => useReceiptPhotoOutput('quality', false));
+        const {result} = renderHook(() => useReceiptPhotoOutput('quality'));
 
         // When the session reports its configuration
         act(() => result.current.updatePhotoResolution());
@@ -58,7 +67,7 @@ describe('useReceiptPhotoOutput', () => {
     it('ignores the 0x0 size iOS reports before the output is configured', () => {
         // Given an output that still reports 0x0
         mockOutput({width: 0, height: 0});
-        const {result} = renderHook(() => useReceiptPhotoOutput('quality', false));
+        const {result} = renderHook(() => useReceiptPhotoOutput('quality'));
 
         // When the size is read
         act(() => result.current.updatePhotoResolution());
@@ -83,7 +92,7 @@ describe('useReceiptPhotoOutput', () => {
             mockOutput(undefined);
 
             // When the receipt camera is shown
-            const {result} = renderHook(() => useReceiptPhotoOutput('quality', false));
+            const {result} = renderHook(() => useReceiptPhotoOutput('quality'));
 
             // Then the viewfinder takes the photo's shape, which is across the window, and fits inside its area
             expect(result.current.cameraAspectRatio).toBeCloseTo(aspectRatio);
@@ -91,22 +100,37 @@ describe('useReceiptPhotoOutput', () => {
         });
 
         it.each([
-            ['a phone held upright', 402, 874, false, false, 3 / 4],
-            ['a phone held sideways', 874, 402, true, false, 4 / 3],
-            ['an iPad in portrait', 820, 1180, false, true, 3 / 4],
-            ['an iPad in landscape', 1180, 820, false, true, 3 / 4],
-        ])('keeps the photo-shaped viewfinder on %s', (_device, windowWidth, windowHeight, isInLandscapeMode, isTabletDevice, aspectRatio) => {
-            // Given a phone or an iPad, whose camera is aligned with its display, so the photo's shape follows the orientation
-            // (a tablet never reports landscape mode, as before this change)
+            ['a phone held upright', 402, 874, false, 3 / 4],
+            ['a phone held sideways', 874, 402, false, 4 / 3],
+            ['an iPad in portrait', 820, 1180, true, 3 / 4],
+            ['an iPad in landscape', 1180, 820, true, 3 / 4],
+        ])('keeps the photo-shaped viewfinder on %s', (_device, windowWidth, windowHeight, isTabletDevice, aspectRatio) => {
+            // Given a phone or an iPad, whose camera is aligned with its display, so a phone's photo is wide when its window is
+            // (a tablet keeps the tall viewfinder, as before this change)
             mockIsTablet = isTabletDevice;
             mockWindow(windowWidth, windowHeight);
             mockOutput(undefined);
 
             // When the receipt camera is shown
-            const {result} = renderHook(() => useReceiptPhotoOutput('quality', isInLandscapeMode));
+            const {result} = renderHook(() => useReceiptPhotoOutput('quality'));
 
             // Then the viewfinder is shaped like the photo, as before
             expect(result.current.cameraAspectRatio).toBeCloseTo(aspectRatio);
+            expect(result.current.shouldFitViewfinder).toBe(false);
+        });
+
+        it('keeps the wide viewfinder on an unfolded Android foldable phone in landscape', () => {
+            // Given an Android foldable phone that was opened after the app started: it still reports itself as a phone, its
+            // window is as big as a tablet's, so the landscape layout is off, and its camera is aligned with its display
+            jest.mocked(isDisplayRotatedFromCamera).mockReturnValueOnce(false);
+            mockWindow(951, 669);
+            mockOutput(undefined);
+
+            // When the receipt camera is shown
+            const {result} = renderHook(() => useReceiptPhotoOutput('quality'));
+
+            // Then the viewfinder stays wide like the photo, because the photo follows the window and not the layout
+            expect(result.current.cameraAspectRatio).toBeCloseTo(4 / 3);
             expect(result.current.shouldFitViewfinder).toBe(false);
         });
     });
