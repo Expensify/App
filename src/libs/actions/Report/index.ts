@@ -9226,7 +9226,7 @@ function buildOptimisticChangePolicyData({
             key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`,
             value: {
                 pendingFields: {
-                    total: report.pendingFields?.total ?? null,
+                    total: null,
                 },
             },
         });
@@ -9243,7 +9243,7 @@ function buildOptimisticChangePolicyData({
                 unheldReimbursableTotal: report.unheldReimbursableTotal ?? null,
                 pendingFields: {
                     ...(report.pendingFields ?? {}),
-                    total: report.pendingFields?.total ?? null,
+                    total: null,
                 },
             },
         });

@@ -6718,13 +6718,64 @@ describe('actions/Report', () => {
             if (!isThreadMap(threadMap)) {
                 throw new Error('Expected transaction thread map');
             }
-            return {params, threadMap, requestData: call?.[2]};
+            return {params, threadMap, requestData: call?.[2], common};
         }
 
         afterEach(async () => {
             mockFetch?.succeed();
             await mockFetch?.resume();
         });
+
+        if (!inviteSubmitter) {
+            it.each([200, 400])('clears the total marker after two offline workspace moves finish with second response %s', async (secondResponse) => {
+                // Given a first queued move reprices the report and marks its total pending
+                setHasRadio(false);
+                await waitForBatchedUpdates();
+                const {common} = await changeWorkspace();
+                const firstReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
+                const firstTransaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}distanceExpense`);
+                if (!firstReport || !firstTransaction) {
+                    throw new Error('Expected the first move to update the cached report and expense');
+                }
+                expect(firstReport.total).toBe(-800);
+                expect(firstReport.pendingFields?.total).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
+                const nextPolicy = createDistancePolicy('nextDestination', 90);
+                await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${nextPolicy.id}`, nextPolicy);
+
+                // When a second move captures that optimistic report before either request has completed
+                Report.changeReportPolicy({
+                    ...common,
+                    report: firstReport,
+                    reportTransactions: [firstTransaction],
+                    sourcePolicy: common.policy,
+                    policy: nextPolicy,
+                    policies: {...common.policies, [`${ONYXKEYS.COLLECTION.POLICY}${common.policy.id}`]: common.policy},
+                    reportActions: await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`),
+                    currentUserAccountID: 1,
+                    email: ownerLogin,
+                    ownerLogin,
+                });
+                await waitForBatchedUpdates();
+                expect(apiWriteSpy.mock.calls.filter(([command]) => command === WRITE_COMMANDS.CHANGE_REPORT_POLICY)).toHaveLength(2);
+                let completedRequests = 0;
+                mockFetch.mockAPICommand(WRITE_COMMANDS.CHANGE_REPORT_POLICY, () => {
+                    completedRequests++;
+                    return {jsonCode: completedRequests === 2 ? secondResponse : 200};
+                });
+                setHasRadio(true);
+                await mockFetch.resume();
+                await SequentialQueue.waitForIdle();
+                await waitForNetworkPromises();
+                await waitForBatchedUpdates();
+
+                // Then the queue finishes and neither success nor failure restores the earlier optimistic marker
+                expect(completedRequests).toBe(2);
+                const finalReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
+                expect(finalReport?.policyID).toBe(secondResponse === 200 ? nextPolicy.id : common.policy.id);
+                expect(finalReport?.total).toBe(secondResponse === 200 ? -900 : -800);
+                expect(finalReport?.pendingFields?.total).toBeUndefined();
+            });
+        }
 
         describe('distance taxes', () => {
             function createTaxPolicy(rate = 80) {
@@ -7321,7 +7372,7 @@ describe('actions/Report', () => {
             await waitForBatchedUpdates();
             expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`)).toMatchObject(fails ? originalTotals : repricedTotals);
             const reconciledReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
-            expect(reconciledReport?.pendingFields?.total).toBe(previousTotalPending);
+            expect(reconciledReport?.pendingFields?.total).toBeUndefined();
             expect(reconciledReport?.pendingFields?.reportName).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
             if (fails) {
                 expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${distance.transactionID}`)).toEqual(distance);
