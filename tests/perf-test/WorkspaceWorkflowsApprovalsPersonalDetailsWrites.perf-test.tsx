@@ -26,7 +26,7 @@ import type ReactNative from 'react-native';
 
 import {PortalProvider} from '@gorhom/portal';
 import {NavigationContainer} from '@react-navigation/native';
-import React from 'react';
+import React, {Profiler} from 'react';
 import Onyx from 'react-native-onyx';
 import {measureRenders} from 'reassure';
 
@@ -84,6 +84,24 @@ function buildWorkspaceData(): {employeeList: PolicyEmployeeList; personalDetail
     return {employeeList, personalDetails};
 }
 
+let pageCommitCount = 0;
+
+function ProfiledWorkspaceWorkflowsPageRevamp(props: React.ComponentProps<typeof WorkspaceWorkflowsPageRevamp>) {
+    return (
+        <Profiler
+            id="WorkspaceWorkflowsPage"
+            onRender={() => {
+                pageCommitCount++;
+            }}
+        >
+            <WorkspaceWorkflowsPageRevamp
+                route={props.route}
+                navigation={props.navigation}
+            />
+        </Profiler>
+    );
+}
+
 const renderPage = () => (
     <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, CurrentReportIDContextProvider, PersonalDetailsByLoginProvider]}>
         <PortalProvider>
@@ -92,7 +110,7 @@ const renderPage = () => (
                     <Stack.Navigator initialRouteName={SCREENS.WORKSPACE.WORKFLOWS}>
                         <Stack.Screen
                             name={SCREENS.WORKSPACE.WORKFLOWS}
-                            component={WorkspaceWorkflowsPageRevamp}
+                            component={ProfiledWorkspaceWorkflowsPageRevamp}
                             initialParams={{policyID: POLICY_ID, tab: CONST.TAB.WORKFLOWS.APPROVALS}}
                         />
                     </Stack.Navigator>
@@ -170,9 +188,12 @@ test('[Workflows] should not re-render the approvals tab when a user outside the
         await screen.findByLabelText(TestHelper.translateLocal('workflowsPage.findWorkflow'));
 
         // When a user who is not in the workspace is renamed 10 times
+        const pageCommitCountBeforeWrites = pageCommitCount;
         await renameUnrelatedUser();
+
+        // Then the tab doesn't commit, because none of the names it shows changed
+        expect(pageCommitCount).toBe(pageCommitCountBeforeWrites);
     };
 
-    // Then Reassure records how much the tab re-renders for writes it doesn't use
     await measureRenders(renderPage(), {scenario});
 });

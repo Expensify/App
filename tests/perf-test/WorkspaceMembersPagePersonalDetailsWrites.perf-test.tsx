@@ -26,7 +26,7 @@ import type ReactNative from 'react-native';
 
 import {PortalProvider} from '@gorhom/portal';
 import {NavigationContainer} from '@react-navigation/native';
-import React from 'react';
+import React, {Profiler} from 'react';
 import Onyx from 'react-native-onyx';
 import {measureRenders} from 'reassure';
 
@@ -78,6 +78,24 @@ function buildWorkspaceData(): {employeeList: PolicyEmployeeList; personalDetail
     return {employeeList, personalDetails};
 }
 
+let pageCommitCount = 0;
+
+function ProfiledWorkspaceMembersPage(props: React.ComponentProps<typeof WorkspaceMembersPage>) {
+    return (
+        <Profiler
+            id="WorkspaceMembersPage"
+            onRender={() => {
+                pageCommitCount++;
+            }}
+        >
+            <WorkspaceMembersPage
+                route={props.route}
+                navigation={props.navigation}
+            />
+        </Profiler>
+    );
+}
+
 const renderPage = () => (
     <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, CurrentReportIDContextProvider, PersonalDetailsByLoginProvider]}>
         <PortalProvider>
@@ -86,7 +104,7 @@ const renderPage = () => (
                     <Stack.Navigator initialRouteName={SCREENS.WORKSPACE.MEMBERS}>
                         <Stack.Screen
                             name={SCREENS.WORKSPACE.MEMBERS}
-                            component={WorkspaceMembersPage}
+                            component={ProfiledWorkspaceMembersPage}
                             initialParams={{policyID: POLICY_ID}}
                         />
                     </Stack.Navigator>
@@ -162,10 +180,16 @@ test('[WorkspaceMembersPage] should not re-render the members page when a user o
         await waitForBatchedUpdatesWithAct();
         await screen.findAllByText('Member 1 User');
 
+        // And the list has finished its follow-up commits, so they don't count as caused by the writes
+        await waitForBatchedUpdatesWithAct();
+
         // When a user who is not in the workspace is renamed 10 times
+        const pageCommitCountBeforeWrites = pageCommitCount;
         await renameUnrelatedUser();
+
+        // Then the page doesn't commit, because none of the names it shows changed
+        expect(pageCommitCount).toBe(pageCommitCountBeforeWrites);
     };
 
-    // Then Reassure records how much the page re-renders for writes it doesn't use
     await measureRenders(renderPage(), {scenario});
 });
