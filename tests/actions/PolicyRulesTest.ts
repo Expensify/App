@@ -875,7 +875,7 @@ describe('actions/PolicyRules', () => {
             expect(await getOnyxValue(statusKey)).toBeUndefined();
         });
 
-        it('clears a timed-out fetch and ignores its late response', async () => {
+        it('stops waiting at the deadline and applies a late response if no retry started', async () => {
             // Given a response that will return after readers have stopped waiting
             jest.useFakeTimers();
             mockFetch.mockAPICommand(command, () => ({jsonCode: CONST.JSON_CODE.SUCCESS, rules: {[ruleKey]: rule}}));
@@ -885,17 +885,70 @@ describe('actions/PolicyRules', () => {
                 await jest.advanceTimersByTimeAsync(0);
                 TestHelper.expectAPICommandToHaveBeenCalled(command, 1);
 
-                // When the fetch times out before the response lands
+                // When the fetch deadline passes before the response lands
                 await jest.advanceTimersByTimeAsync(fetchTimeoutMs);
+                expect(await getOnyxValue(statusKey)).toBe(CONST.RULES.FETCH_STATUS.FAILED);
             } finally {
                 jest.useRealTimers();
                 await mockFetch.resume();
                 await request;
             }
 
-            // Then the status lets the next screen retry, and the late snapshot never enters the cache
-            expect(await getOnyxValue(statusKey)).toBe(CONST.RULES.FETCH_STATUS.FAILED);
+            // Then the late response still fills the cache and marks the workspace loaded
+            expect(await getOnyxValue(statusKey)).toBe(CONST.RULES.FETCH_STATUS.LOADED);
+            expect(await getOnyxValue(ruleKey)).toEqual(rule);
+        });
+
+        it('ignores a late response after a newer request starts', async () => {
+            // Given a response that will arrive after the deadline
+            jest.useFakeTimers();
+            const lateResponse = Promise.withResolvers<{jsonCode: number; rules: Record<string, Rule>}>();
+            const requestSpy = jest
+                // eslint-disable-next-line rulesdir/no-multiple-api-calls -- This test controls the response order for both attempts.
+                .spyOn(API, 'makeRequestWithSideEffects')
+                .mockReturnValueOnce(lateResponse.promise)
+                .mockResolvedValueOnce({jsonCode: CONST.JSON_CODE.SUCCESS, rules: {[newRuleKey]: rule}});
+            const firstRequest = getPolicyRules(policyID);
+            try {
+                await jest.advanceTimersByTimeAsync(0);
+                expect(requestSpy).toHaveBeenCalledTimes(1);
+                await jest.advanceTimersByTimeAsync(fetchTimeoutMs);
+
+                // When a retry loads a more recent snapshot before the original response arrives
+                await getPolicyRules(policyID);
+                expect(requestSpy).toHaveBeenCalledTimes(2);
+            } finally {
+                lateResponse.resolve({jsonCode: CONST.JSON_CODE.SUCCESS, rules: {[ruleKey]: rule}});
+                await firstRequest;
+                requestSpy.mockRestore();
+                jest.useRealTimers();
+            }
+
+            // Then only the newer rules remain cached
             expect(await getOnyxValue(ruleKey)).toBeUndefined();
+            expect(await getOnyxValue(newRuleKey)).toEqual(rule);
+        });
+
+        it('keeps rules loaded during a failed background refresh', async () => {
+            // Given a workspace whose rules already loaded successfully
+            mockFetch.mockAPICommand(command, () => ({jsonCode: CONST.JSON_CODE.SUCCESS, rules: {[ruleKey]: rule}}));
+            await getPolicyRules(policyID);
+
+            // When a refresh starts and then fails
+            mockFetch.mockAPICommand(command, () => ({jsonCode: CONST.JSON_CODE.NO_RESPONSE}));
+            mockFetch.pause();
+            const refresh = getPolicyRules(policyID);
+            try {
+                await waitForBatchedUpdates();
+                expect(await getOnyxValue(statusKey)).toBe(CONST.RULES.FETCH_STATUS.LOADED);
+            } finally {
+                await mockFetch.resume();
+                await refresh;
+            }
+
+            // Then the original snapshot remains available
+            expect(await getOnyxValue(statusKey)).toBe(CONST.RULES.FETCH_STATUS.LOADED);
+            expect(await getOnyxValue(ruleKey)).toEqual(rule);
         });
 
         it('reports a snapshot as loaded when persistence finishes after the fetch deadline', async () => {
@@ -924,6 +977,7 @@ describe('actions/PolicyRules', () => {
         it('times out while waiting to send the request behind a write', async () => {
             // Given a slow write already in the queue when the workspace refresh starts
             jest.useFakeTimers();
+            mockFetch.mockAPICommand(command, () => ({jsonCode: CONST.JSON_CODE.SUCCESS, rules: {[ruleKey]: rule}}));
             mockFetch.pause();
             addPolicyAgentRule(otherPolicyID, 'agentRule1', 'Require a receipt');
             const request = getPolicyRules(policyID);
@@ -944,7 +998,9 @@ describe('actions/PolicyRules', () => {
                 await request;
             }
 
-            TestHelper.expectAPICommandToHaveBeenCalled(command, 0);
+            // The original attempt sends its request when the queue drains.
+            TestHelper.expectAPICommandToHaveBeenCalled(command, 1);
+            expect(await getOnyxValue(ruleKey)).toEqual(rule);
         });
 
         it('times out while waiting to apply the snapshot behind a write', async () => {
@@ -974,7 +1030,8 @@ describe('actions/PolicyRules', () => {
                 await request;
             }
 
-            expect(await getOnyxValue(ruleKey)).toBeUndefined();
+            expect(await getOnyxValue(ruleKey)).toEqual(rule);
+            expect(await getOnyxValue(statusKey)).toBe(CONST.RULES.FETCH_STATUS.LOADED);
         });
     });
 });

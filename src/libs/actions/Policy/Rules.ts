@@ -22,7 +22,6 @@ import {getAccountID} from '@libs/Network/NetworkStore';
 import {getIsOffline, subscribe as subscribeToNetworkState} from '@libs/NetworkState';
 import {rand64} from '@libs/NumberUtils';
 import readOnceOnyxValue from '@libs/readOnceOnyxValue';
-import {filterRulesForPolicy} from '@libs/RuleUtils';
 
 import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
@@ -36,7 +35,7 @@ import type {OnyxData} from '@src/types/onyx/Request';
 import type Rule from '@src/types/onyx/Rule';
 import type {RuleBody} from '@src/types/onyx/Rule';
 
-import type {OnyxCollection, OnyxMultiSetInput, OnyxUpdate} from 'react-native-onyx';
+import type {OnyxMultiSetInput, OnyxUpdate} from 'react-native-onyx';
 
 import Onyx from 'react-native-onyx';
 
@@ -52,59 +51,86 @@ type PendingRulesFetch = {
     accountID: ReturnType<typeof getAccountID>;
     finish: () => Promise<void>;
     isFinishing?: boolean;
-    newRuleKeys?: Set<string>;
+    canRetry?: boolean;
+    changedRuleKeys?: Set<RuleKey>;
 };
 
 const pendingRulesFetches = new Map<string, PendingRulesFetch>();
-let cachedRules: OnyxCollection<Rule>;
-
-// A fetch can outlive its screen, so the action tracks rule changes until the response is applied.
-Onyx.connectWithoutView({
-    key: ONYXKEYS.COLLECTION.RULE,
-    callback: (rules) => {
-        if (pendingRulesFetches.size) {
-            // A rule added and then deleted during a fetch is absent both before and after it.
-            for (const key in rules) {
-                if (!Object.hasOwn(rules, key) || cachedRules?.[key]) {
-                    continue;
-                }
-                const rule = rules[key];
-                if (rule?.scope === CONST.RULES.SCOPE.POLICY) {
-                    pendingRulesFetches.get(rule.scopeID)?.newRuleKeys?.add(key);
-                }
-            }
-        }
-        cachedRules = rules;
-    },
-});
+const cachedRules = new Map<RuleKey, Rule>();
+const ruleKeysByPolicy = new Map<string, Set<RuleKey>>();
+let rulesIndexReady: Promise<void> | undefined;
 
 function isRuleKey(key: string): key is RuleKey {
     return key.startsWith(ONYXKEYS.COLLECTION.RULE) && key !== ONYXKEYS.COLLECTION.RULE;
 }
 
-function getPolicyRulesSnapshotUpdates(
-    policyID: string,
-    snapshot: Record<string, Rule>,
-    rulesBeforeFetch: OnyxCollection<Rule>,
-    currentRules: OnyxCollection<Rule>,
-    newRuleKeys: ReadonlySet<string>,
-): OnyxMultiSetInput {
-    const updates: OnyxMultiSetInput = {};
-    const previousPolicyRules = filterRulesForPolicy(rulesBeforeFetch, policyID);
+function initializeRulesIndex(): Promise<void> {
+    if (rulesIndexReady) {
+        return rulesIndexReady;
+    }
 
-    // Leave newer rule data and local changes in place when applying the snapshot.
-    const canReplaceCachedRule = (key: string) => {
-        const current = currentRules?.[key];
-        return current === previousPolicyRules[key] && !newRuleKeys.has(key) && !current?.pendingAction && !current?.errors;
+    const {promise, resolve} = Promise.withResolvers<void>();
+    rulesIndexReady = promise;
+    const {POLICY} = CONST.RULES.SCOPE;
+
+    // Fetches can outlive their screens, so the action tracks rule changes directly.
+    Onyx.connectWithoutView({
+        key: ONYXKEYS.COLLECTION.RULE,
+        collectionChangesOnly: true,
+        callback: (changes) => {
+            for (const [key, rule] of Object.entries(changes ?? {})) {
+                if (!isRuleKey(key)) {
+                    continue;
+                }
+                const previous = cachedRules.get(key);
+                if (previous === rule) {
+                    continue;
+                }
+                const previousPolicyID = previous?.scope === POLICY ? previous.scopeID : undefined;
+                const policyID = rule?.scope === POLICY ? rule.scopeID : undefined;
+                if (previousPolicyID && previousPolicyID !== policyID) {
+                    const keys = ruleKeysByPolicy.get(previousPolicyID);
+                    keys?.delete(key);
+                    if (keys?.size === 0) {
+                        ruleKeysByPolicy.delete(previousPolicyID);
+                    }
+                    pendingRulesFetches.get(previousPolicyID)?.changedRuleKeys?.add(key);
+                }
+                if (policyID) {
+                    const keys = ruleKeysByPolicy.get(policyID) ?? new Set<RuleKey>();
+                    keys.add(key);
+                    ruleKeysByPolicy.set(policyID, keys);
+                    pendingRulesFetches.get(policyID)?.changedRuleKeys?.add(key);
+                }
+                if (rule) {
+                    cachedRules.set(key, rule);
+                } else {
+                    cachedRules.delete(key);
+                }
+            }
+            resolve();
+        },
+    });
+    return promise;
+}
+
+function getPolicyRulesSnapshotUpdates(policyID: string, snapshot: Record<string, Rule>, changedRuleKeys: ReadonlySet<RuleKey>): OnyxMultiSetInput {
+    const updates: OnyxMultiSetInput = {};
+    const {POLICY} = CONST.RULES.SCOPE;
+
+    // A rule added and deleted during the fetch still counts as changed.
+    const canReplaceCachedRule = (key: RuleKey) => {
+        const current = cachedRules.get(key);
+        return !changedRuleKeys.has(key) && !current?.pendingAction && !current?.errors && (!current || (current.scope === POLICY && current.scopeID === policyID));
     };
 
-    for (const [key, rule] of Object.entries(previousPolicyRules)) {
-        if (rule && isRuleKey(key) && !Object.hasOwn(snapshot, key) && canReplaceCachedRule(key)) {
+    for (const key of ruleKeysByPolicy.get(policyID) ?? []) {
+        if (!Object.hasOwn(snapshot, key) && canReplaceCachedRule(key)) {
             updates[key] = null;
         }
     }
-    for (const [key, rule] of Object.entries(filterRulesForPolicy(snapshot, policyID))) {
-        if (rule && isRuleKey(key) && canReplaceCachedRule(key)) {
+    for (const [key, rule] of Object.entries(snapshot)) {
+        if (rule?.scope === POLICY && rule.scopeID === policyID && isRuleKey(key) && canReplaceCachedRule(key)) {
             updates[key] = rule;
         }
     }
@@ -123,7 +149,7 @@ async function getPolicyRules(policyID: string | undefined) {
     // A fetch can outlive sign-out or a copilot switch and must not update the next account's status or rules.
     const accountID = getAccountID();
     const pendingFetch = pendingRulesFetches.get(policyID);
-    if (pendingFetch && pendingFetch.accountID === accountID && !pendingFetch.isFinishing) {
+    if (pendingFetch && pendingFetch.accountID === accountID && !pendingFetch.isFinishing && !pendingFetch.canRetry) {
         return;
     }
     pendingFetch?.finish();
@@ -131,24 +157,31 @@ async function getPolicyRules(policyID: string | undefined) {
     let timeout: ReturnType<typeof setTimeout> | undefined;
     let unsubscribeFromNetwork: (() => void) | undefined;
     let unsubscribeFromStatus: (() => void) | undefined;
-    const finishFetch = async (status?: RulesFetchStatus) => {
+    const finishFetch = async (status?: RulesFetchStatus, didTimeout = false) => {
         const fetch = pendingRulesFetches.get(policyID);
         if (fetch?.finish !== finishFetch || (status && fetch.isFinishing)) {
             return;
         }
-        fetch.isFinishing = true;
-        clearTimeout(timeout);
+        if (didTimeout) {
+            fetch.canRetry = true;
+        } else {
+            fetch.isFinishing = true;
+            clearTimeout(timeout);
+        }
         // A cache clear can remove the status before our subscription hears about it.
         const currentStatus = status ? await readOnceOnyxValue(key) : undefined;
-        if (pendingRulesFetches.get(policyID) !== fetch) {
+        if (pendingRulesFetches.get(policyID) !== fetch || (didTimeout && (fetch.isFinishing || !fetch.canRetry))) {
             return;
         }
 
-        pendingRulesFetches.delete(policyID);
-        unsubscribeFromNetwork?.();
-        unsubscribeFromStatus?.();
-        if (status && currentStatus === LOADING && accountID === getAccountID()) {
-            Onyx.set(key, status);
+        const hasSameCache = !!currentStatus && accountID === getAccountID();
+        if (!didTimeout || !hasSameCache) {
+            pendingRulesFetches.delete(policyID);
+            unsubscribeFromNetwork?.();
+            unsubscribeFromStatus?.();
+        }
+        if (status && hasSameCache && currentStatus !== LOADED) {
+            await Onyx.set(key, status);
         }
     };
     const isCurrentFetch = () => {
@@ -165,13 +198,19 @@ async function getPolicyRules(policyID: string | undefined) {
     });
     const fetchState: PendingRulesFetch = {accountID, finish: finishFetch};
     pendingRulesFetches.set(policyID, fetchState);
-    // Bound the time screens wait, even when writes block the request or the snapshot.
-    timeout = setTimeout(() => {
-        finishFetch(FAILED);
-    }, RULES_FETCH_TIMEOUT_MS);
     let status: RulesFetchStatus = FAILED;
     try {
-        await Onyx.set(key, LOADING);
+        const previousStatus = await readOnceOnyxValue(key);
+        if (!isCurrentFetch()) {
+            return;
+        }
+        // Stop the UI wait even when writes are queued, but let this attempt complete.
+        timeout = setTimeout(() => {
+            finishFetch(FAILED, true);
+        }, RULES_FETCH_TIMEOUT_MS);
+        if (previousStatus !== LOADED) {
+            await Onyx.set(key, LOADING);
+        }
         if (!isCurrentFetch()) {
             return;
         }
@@ -191,9 +230,13 @@ async function getPolicyRules(policyID: string | undefined) {
             return;
         }
 
-        const rulesBeforeFetch = cachedRules;
-        const newRuleKeys = new Set<string>();
-        fetchState.newRuleKeys = newRuleKeys;
+        await initializeRulesIndex();
+        if (!isCurrentFetch()) {
+            return;
+        }
+
+        const changedRuleKeys = new Set<RuleKey>();
+        fetchState.changedRuleKeys = changedRuleKeys;
         // eslint-disable-next-line rulesdir/no-api-side-effects-method -- Scoped GetRules returns a snapshot outside onyxData.
         const response = await API.makeRequestWithSideEffects(command, {scope: CONST.RULES.SCOPE.POLICY, scopeID: policyID});
         if (!isCurrentFetch()) {
@@ -211,7 +254,7 @@ async function getPolicyRules(policyID: string | undefined) {
         }
         // Cache clear drops the status before notifying subscribers, so confirm it before applying the snapshot.
         const currentStatus = await readOnceOnyxValue(key);
-        if (currentStatus !== LOADING) {
+        if (!currentStatus) {
             finishFetch();
             return;
         }
@@ -221,7 +264,8 @@ async function getPolicyRules(policyID: string | undefined) {
 
         // Onyx publishes the snapshot before persisting it.
         clearTimeout(timeout);
-        const updates = getPolicyRulesSnapshotUpdates(policyID, response.rules, rulesBeforeFetch, cachedRules, newRuleKeys);
+        fetchState.canRetry = false;
+        const updates = getPolicyRulesSnapshotUpdates(policyID, response.rules, changedRuleKeys);
         await Onyx.multiSet(updates);
         status = LOADED;
     } catch (error) {

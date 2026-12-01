@@ -13,3 +13,8 @@
 - Upstream PR/issue: https://github.com/Expensify/react-native-onyx/pull/898
 - E/App issue: https://github.com/Expensify/App/issues/<issueID>
 - PR introducing patch: https://github.com/Expensify/App/pull/108098
+
+### [react-native-onyx+3.0.149+002+collection-changes.patch](react-native-onyx+3.0.149+002+collection-changes.patch)
+
+- Reason: Scoped rule fetches need to observe rule changes without scanning the whole cached collection after each update.
+- PR introducing patch: https://github.com/Expensify/App/pull/108240
