@@ -119,6 +119,9 @@ const RORY_CASH_CARD_ID = 777;
 const RORY_PERSONAL_DETAILS_BY_LOGINS: PersonalDetailsByLogin = {
     [RORY_EMAIL]: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
 };
+const CARLOS_PERSONAL_DETAILS_BY_LOGINS: PersonalDetailsByLogin = {
+    [CARLOS_EMAIL]: {accountID: CARLOS_ACCOUNT_ID, login: CARLOS_EMAIL},
+};
 
 type LegacyChangeTransactionsReportProps = Omit<
     Parameters<typeof changeTransactionsReportAction>[0],
@@ -258,7 +261,7 @@ describe('actions/Transaction', () => {
                 isTrackIntentUser: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 rules: undefined,
-                personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
+                personalDetailsByLogins: CARLOS_PERSONAL_DETAILS_BY_LOGINS,
             });
             // Create a tracked expense
             const selfDMReport: Report = {
@@ -688,6 +691,38 @@ describe('actions/Transaction', () => {
                 // may already have cleared it, and writing it back would leave an orphaned list that nothing clears
                 const carouselTransactionIDs = await getOnyxValue(ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS);
                 expect(carouselTransactionIDs).toEqual(transactionIDs.slice(1));
+            });
+
+            it('shows an error on the expense when the move fails', async () => {
+                // Given the server will reject the move, as it does for an expense it never received
+                const mockFetch = getGlobalFetchMock();
+                mockFetch.fail();
+                global.fetch = mockFetch;
+
+                // When one of the report's expenses is moved to another report
+                await moveFirstTransactionToDestination();
+
+                // Then the expense goes back to its report with an error, so the user sees that it didn't sync instead of the move just undoing itself
+                const movedTransaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionIDs.at(0)}`);
+                expect(movedTransaction?.reportID).toBe(sourceReport.reportID);
+                expect(Object.values(movedTransaction?.errors ?? {})).toEqual(['Unexpected error editing this expense. Please try again later.']);
+            });
+
+            it('clears the move error when a later move of the expense works', async () => {
+                // Given a move the server rejected, which left an error on the expense
+                const mockFetch = getGlobalFetchMock();
+                mockFetch.fail();
+                global.fetch = mockFetch;
+                await moveFirstTransactionToDestination();
+
+                // When the user moves the expense again without dismissing the error, and this time the server accepts it
+                mockFetch.succeed();
+                await moveFirstTransactionToDestination();
+
+                // Then the expense is on the new report with no error, so it doesn't still look like it failed to sync
+                const movedTransaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionIDs.at(0)}`);
+                expect(movedTransaction?.reportID).toBe(destinationReport.reportID);
+                expect(movedTransaction?.errors).toBeUndefined();
             });
 
             it('leaves a carousel seeded from another source untouched', async () => {
@@ -1357,6 +1392,7 @@ describe('actions/Transaction', () => {
                 const reports = getTransactionAndExpenseReports(reportID);
 
                 updateSplitTransactionsFromSplitExpensesFlow({
+                    personalDetailsByLogins: {},
                     isVendorMatchingBetaEnabled: false,
                     rules: undefined,
                     allTransactionsList: allTransactions,
@@ -1548,6 +1584,7 @@ describe('actions/Transaction', () => {
                 const reports = getTransactionAndExpenseReports(reportID);
 
                 updateSplitTransactionsFromSplitExpensesFlow({
+                    personalDetailsByLogins: {},
                     isVendorMatchingBetaEnabled: false,
                     rules: undefined,
                     allTransactionsList: allTransactions,
@@ -1753,6 +1790,7 @@ describe('actions/Transaction', () => {
 
                 // it should use splitExpensesTotal in its calculation
                 updateSplitTransactionsFromSplitExpensesFlow({
+                    personalDetailsByLogins: {},
                     isVendorMatchingBetaEnabled: false,
                     rules: undefined,
                     allTransactionsList: allTransactions,
@@ -2005,6 +2043,7 @@ describe('actions/Transaction', () => {
 
                 // When splitting the held expense
                 updateSplitTransactionsFromSplitExpensesFlow({
+                    personalDetailsByLogins: {},
                     isVendorMatchingBetaEnabled: false,
                     rules: undefined,
                     allTransactionsList: allTransactions,
