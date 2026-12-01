@@ -103,6 +103,9 @@ jest.mock('@hooks/useCardFeedsForDisplay', () => jest.fn(() => ({defaultCardFeed
 
 const RORY_EMAIL = 'rory@expensifail.com';
 const RORY_ACCOUNT_ID = 3;
+const RORY_PERSONAL_DETAILS_BY_LOGINS: PersonalDetailsByLogin = {
+    [RORY_EMAIL]: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
+};
 const CARLOS_EMAIL = 'cmartins@expensifail.com';
 const CARLOS_ACCOUNT_ID = 1;
 
@@ -141,9 +144,6 @@ describe('actions/IOU/ReportWorkflow', () => {
             keys: ONYXKEYS,
             initialKeyStates: {
                 [ONYXKEYS.SESSION]: {accountID: RORY_ACCOUNT_ID, email: RORY_EMAIL},
-                [ONYXKEYS.PERSONAL_DETAILS_LIST]: {
-                    [RORY_ACCOUNT_ID]: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
-                },
             },
         });
         initOnyxDerivedValues();
@@ -211,6 +211,7 @@ describe('actions/IOU/ReportWorkflow', () => {
                 .then(() => {
                     if (chatReport) {
                         requestMoney({
+                            personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
                             isVendorMatchingBetaEnabled: false,
                             getCurrencyDecimals: getCurrencyDecimalsLocal,
                             conciergeChat: undefined,
@@ -942,6 +943,7 @@ describe('actions/IOU/ReportWorkflow', () => {
                 .then(() => {
                     if (chatReport) {
                         requestMoney({
+                            personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
                             isVendorMatchingBetaEnabled: false,
                             getCurrencyDecimals: getCurrencyDecimalsLocal,
                             conciergeChat: undefined,
@@ -1036,6 +1038,7 @@ describe('actions/IOU/ReportWorkflow', () => {
                     .then(() => {
                         if (chatReport) {
                             requestMoney({
+                                personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
                                 isVendorMatchingBetaEnabled: false,
                                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                                 conciergeChat: undefined,
@@ -1093,6 +1096,7 @@ describe('actions/IOU/ReportWorkflow', () => {
                     .then(() => {
                         if (chatReport) {
                             requestMoney({
+                                personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
                                 isVendorMatchingBetaEnabled: false,
                                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                                 conciergeChat: undefined,
@@ -1363,6 +1367,7 @@ describe('actions/IOU/ReportWorkflow', () => {
                     .then(() => {
                         if (chatReport) {
                             requestMoney({
+                                personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
                                 isVendorMatchingBetaEnabled: false,
                                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                                 conciergeChat: undefined,
@@ -1420,6 +1425,7 @@ describe('actions/IOU/ReportWorkflow', () => {
                     .then(() => {
                         if (chatReport) {
                             requestMoney({
+                                personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
                                 isVendorMatchingBetaEnabled: false,
                                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                                 conciergeChat: undefined,
@@ -1637,6 +1643,7 @@ describe('actions/IOU/ReportWorkflow', () => {
                 .then(() => {
                     if (chatReport) {
                         requestMoney({
+                            personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
                             isVendorMatchingBetaEnabled: false,
                             getCurrencyDecimals: getCurrencyDecimalsLocal,
                             conciergeChat: undefined,
@@ -1875,6 +1882,7 @@ describe('actions/IOU/ReportWorkflow', () => {
 
             if (chatReport) {
                 requestMoney({
+                    personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
                     isVendorMatchingBetaEnabled: false,
                     getCurrencyDecimals: getCurrencyDecimalsLocal,
                     conciergeChat: undefined,
@@ -3527,6 +3535,7 @@ describe('actions/IOU/ReportWorkflow', () => {
                 rules: undefined,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 expenseReport,
+                expenseReportTransactions: [],
                 expenseReportPolicy,
                 currentUserAccountIDParam: CARLOS_ACCOUNT_ID,
                 currentUserEmailParam: CARLOS_EMAIL,
@@ -3572,6 +3581,7 @@ describe('actions/IOU/ReportWorkflow', () => {
                 rules: undefined,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 expenseReport,
+                expenseReportTransactions: [],
                 expenseReportPolicy,
                 currentUserAccountIDParam: CARLOS_ACCOUNT_ID,
                 currentUserEmailParam: CARLOS_EMAIL,
@@ -3628,6 +3638,7 @@ describe('actions/IOU/ReportWorkflow', () => {
                 rules: undefined,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 expenseReport,
+                expenseReportTransactions: [],
                 expenseReportPolicy,
                 currentUserAccountIDParam: CARLOS_ACCOUNT_ID,
                 currentUserEmailParam: CARLOS_EMAIL,
@@ -3721,9 +3732,11 @@ describe('actions/IOU/ReportWorkflow', () => {
             return {policy, expenseReport};
         };
 
-        const approve = (expenseReport: Report, expenseReportPolicy: Policy, full?: boolean) => {
+        const approve = async (expenseReport: Report, expenseReportPolicy: Policy, full?: boolean) => {
+            const expenseReportTransactions = await getReportTransactionsFromOnyx(expenseReport.reportID);
             approveMoneyRequest({
                 ...(full === undefined ? {} : {full}),
+                expenseReportTransactions,
                 personalDetailsByLogins: {},
                 rules: undefined,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -3765,7 +3778,7 @@ describe('actions/IOU/ReportWorkflow', () => {
             const {policy, expenseReport} = await setupChat(CONST.POLICY.APPROVAL_MODE.DYNAMICEXTERNAL, {hasParentAccess: false});
 
             // When the delegate approves the report
-            const chatValue = approve(expenseReport, policy);
+            const chatValue = await approve(expenseReport, policy);
 
             // Then no optimistic update sets the flag on the parent chat, so the delegate cannot be left with a flag nothing resets
             expect(chatValue).not.toHaveProperty('hasOutstandingChildRequest');
@@ -3776,7 +3789,7 @@ describe('actions/IOU/ReportWorkflow', () => {
             const {policy, expenseReport} = await setupChat(CONST.POLICY.APPROVAL_MODE.DYNAMICEXTERNAL, {hasParentAccess: true});
 
             // When the approver approves the report
-            const chatValue = approve(expenseReport, policy);
+            const chatValue = await approve(expenseReport, policy);
 
             // Then the parent chat still gets its optimistic flag update
             expect(chatValue).toHaveProperty('hasOutstandingChildRequest');
@@ -3789,7 +3802,7 @@ describe('actions/IOU/ReportWorkflow', () => {
             const approvedReportKey = `${ONYXKEYS.COLLECTION.REPORT}${approvedReportID}`;
 
             // When the delegate approves only the unheld expenses
-            approve(expenseReport, policy, false);
+            await approve(expenseReport, policy, false);
 
             // Then the split-off report is created on its own and no update targets the parent chat or its report actions
             // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Inspecting mock call args to verify optimistic data structure
@@ -3806,7 +3819,7 @@ describe('actions/IOU/ReportWorkflow', () => {
             const {policy, expenseReport} = await setupChat(CONST.POLICY.APPROVAL_MODE.DYNAMICEXTERNAL, {hasParentAccess: true});
 
             // When the approver approves only the unheld expenses
-            approve(expenseReport, policy, false);
+            await approve(expenseReport, policy, false);
 
             // Then the parent chat report actions still receive the preview of the split-off report
             // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Inspecting mock call args to verify optimistic data structure
@@ -3819,7 +3832,7 @@ describe('actions/IOU/ReportWorkflow', () => {
             const {policy, expenseReport} = await setupChat(CONST.POLICY.APPROVAL_MODE.BASIC, {hasParentAccess: true});
 
             // When the approver approves the report
-            const chatValue = approve(expenseReport, policy);
+            const chatValue = await approve(expenseReport, policy);
 
             // Then the parent chat is updated and the flag is false because the approved report no longer awaits the approver
             expect(chatValue).toHaveProperty('hasOutstandingChildRequest');
@@ -3855,6 +3868,33 @@ describe('actions/IOU/ReportWorkflow', () => {
             // When the invoice is archived
             expect(canIOUBePaid(iouReport, chatReport, policy, {}, RORY_EMAIL, RORY_ACCOUNT_ID, [], true, true, invoiceReceiverPolicy)).toBe(false);
             expect(canIOUBePaid(iouReport, chatReport, policy, {}, RORY_EMAIL, RORY_ACCOUNT_ID, [], false, true, invoiceReceiverPolicy)).toBe(false);
+        });
+
+        it('does not offer Pay on an invoice that the receiver pays through its linked bill', () => {
+            // Given an invoice that the receiver's policy admin could pay
+            const {policy, convertedInvoiceChat: chatReport}: InvoiceTestData = InvoiceData;
+            const invoiceReceiverPolicyID = getInvoiceReceiverPolicyID(chatReport);
+            if (!invoiceReceiverPolicyID) {
+                throw new Error('Expected the invoice receiver to be a business policy.');
+            }
+            const invoiceReceiverPolicy = {
+                ...createRandomPolicy(Number(invoiceReceiverPolicyID), CONST.POLICY.TYPE.TEAM),
+                id: invoiceReceiverPolicyID,
+                role: CONST.POLICY.ROLE.ADMIN,
+            };
+            const iouReport = {
+                ...createRandomReport(1, undefined),
+                type: CONST.REPORT.TYPE.INVOICE,
+                statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+            };
+            expect(canIOUBePaid(iouReport, chatReport, policy, {}, RORY_EMAIL, RORY_ACCOUNT_ID, [], false, false, invoiceReceiverPolicy)).toBe(true);
+
+            // When Auth marks the invoice hidden for the receiver because it has a linked bill
+            const linkedInvoice = {...iouReport, isHiddenForBillReceiver: true};
+
+            // Then the invoice offers no Pay, because the receiver pays the bill as in Classic
+            expect(canIOUBePaid(linkedInvoice, chatReport, policy, {}, RORY_EMAIL, RORY_ACCOUNT_ID, [], false, false, invoiceReceiverPolicy)).toBe(false);
+            expect(canIOUBePaid(linkedInvoice, chatReport, policy, {}, RORY_EMAIL, RORY_ACCOUNT_ID, [], true, false, invoiceReceiverPolicy)).toBe(false);
         });
 
         it('reads the archived state only from the isChatReportArchived parameter, not from Onyx', async () => {
@@ -4973,6 +5013,7 @@ describe('actions/IOU/ReportWorkflow', () => {
             getCurrencyDecimals: getCurrencyDecimalsLocal,
             personalDetailsByLogins: {},
             expenseReport,
+            expenseReportTransactions: [] as Transaction[],
             expenseReportPolicy,
             rules: undefined,
             currentUserAccountIDParam: CARLOS_ACCOUNT_ID,
@@ -5176,6 +5217,7 @@ describe('actions/IOU/ReportWorkflow', () => {
                 rules: undefined,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 expenseReport,
+                expenseReportTransactions: [],
                 expenseReportPolicy: policy,
                 currentUserAccountIDParam: adminAccountID,
                 currentUserEmailParam: adminEmail,
@@ -5232,6 +5274,7 @@ describe('actions/IOU/ReportWorkflow', () => {
                 rules: undefined,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 expenseReport,
+                expenseReportTransactions: [],
                 expenseReportPolicy: policy,
                 currentUserAccountIDParam: managerAccountID,
                 currentUserEmailParam: managerEmail,
@@ -5287,6 +5330,7 @@ describe('actions/IOU/ReportWorkflow', () => {
                 rules: undefined,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 expenseReport,
+                expenseReportTransactions: [],
                 expenseReportPolicy: policy,
                 currentUserAccountIDParam: adminAccountID,
                 currentUserEmailParam: adminEmail,
@@ -5329,7 +5373,9 @@ describe('actions/IOU/ReportWorkflow', () => {
             });
 
             // Admin approves the report
+            const expenseReportTransactions = await getReportTransactionsFromOnyx(expenseReport.reportID);
             approveMoneyRequest({
+                expenseReportTransactions,
                 personalDetailsByLogins,
                 rules: undefined,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -5468,6 +5514,7 @@ describe('actions/IOU/ReportWorkflow', () => {
                 rules: undefined,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 expenseReport,
+                expenseReportTransactions: [],
                 expenseReportPolicy: policy,
                 currentUserAccountIDParam: managerAccountID,
                 currentUserEmailParam: managerEmail,
@@ -5503,6 +5550,7 @@ describe('actions/IOU/ReportWorkflow', () => {
                 rules: undefined,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 expenseReport,
+                expenseReportTransactions: [],
                 expenseReportPolicy: policy,
                 currentUserAccountIDParam: managerAccountID,
                 currentUserEmailParam: managerEmail,
@@ -5536,6 +5584,7 @@ describe('actions/IOU/ReportWorkflow', () => {
                 rules: undefined,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 expenseReport: updatedReport,
+                expenseReportTransactions: [],
                 expenseReportPolicy: policy,
                 currentUserAccountIDParam: adminAccountID,
                 currentUserEmailParam: adminEmail,
@@ -5599,6 +5648,7 @@ describe('actions/IOU/ReportWorkflow', () => {
                 rules: undefined,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 expenseReport: singleApproverReport,
+                expenseReportTransactions: [],
                 expenseReportPolicy: singleApproverPolicy,
                 currentUserAccountIDParam: managerAccountID,
                 currentUserEmailParam: managerEmail,
@@ -5662,6 +5712,7 @@ describe('actions/IOU/ReportWorkflow', () => {
                         rules: undefined,
                         getCurrencyDecimals: getCurrencyDecimalsLocal,
                         expenseReport: normalReport,
+                        expenseReportTransactions: [transaction],
                         expenseReportPolicy: policy,
                         currentUserAccountIDParam: managerAccountID,
                         currentUserEmailParam: managerEmail,
@@ -5730,7 +5781,9 @@ describe('actions/IOU/ReportWorkflow', () => {
             });
 
             // When the admin approves it
+            const expenseReportTransactions = await getReportTransactionsFromOnyx(reportWithAutoExport.reportID);
             approveMoneyRequest({
+                expenseReportTransactions,
                 rules: undefined,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 personalDetailsByLogins: {},
@@ -5853,6 +5906,7 @@ describe('actions/IOU/ReportWorkflow', () => {
                 rules: undefined,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 expenseReport,
+                expenseReportTransactions: [],
                 expenseReportPolicy: policy,
                 currentUserAccountIDParam: adminAccountID,
                 currentUserEmailParam: adminEmail,
@@ -5922,7 +5976,9 @@ describe('actions/IOU/ReportWorkflow', () => {
             await waitForBatchedUpdates();
 
             // When only the unheld expenses are approved
+            const expenseReportTransactions = await getReportTransactionsFromOnyx(expenseReportWithHeldAmount.reportID);
             const newExpenseReportID = approveMoneyRequest({
+                expenseReportTransactions,
                 personalDetailsByLogins: {},
                 rules: undefined,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -6073,8 +6129,10 @@ describe('actions/IOU/ReportWorkflow', () => {
             return {policy, chatReport, approvedReport, approvedTransaction, outstandingTransaction};
         }
 
-        function approve(approvedReport: Report, policy: Policy, allTransactionViolations: OnyxCollection<TransactionViolations>) {
+        async function approve(approvedReport: Report, policy: Policy, allTransactionViolations: OnyxCollection<TransactionViolations>, transactionsFromCaller?: Transaction[]) {
+            const expenseReportTransactions = transactionsFromCaller ?? (await getReportTransactionsFromOnyx(approvedReport.reportID));
             approveMoneyRequest({
+                expenseReportTransactions,
                 rules: undefined,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 personalDetailsByLogins: {},
@@ -6103,7 +6161,7 @@ describe('actions/IOU/ReportWorkflow', () => {
             const violationsKey = `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${approvedTransaction.transactionID}`;
 
             // When the report is approved with those violations
-            approve(approvedReport, policy, {[violationsKey]: [duplicatedViolation, missingCategoryViolation]});
+            await approve(approvedReport, policy, {[violationsKey]: [duplicatedViolation, missingCategoryViolation]});
 
             // Then approving dismisses the duplicate optimistically while keeping the other violations
             const optimisticViolations = getRequiredOnyxUpdate(getOnyxDataArg(), 'optimisticData', violationsKey, Onyx.METHOD.MERGE);
@@ -6122,7 +6180,7 @@ describe('actions/IOU/ReportWorkflow', () => {
             await waitForBatchedUpdates();
 
             // When the report is approved while an empty violations collection is passed in
-            approve(approvedReport, policy, {});
+            await approve(approvedReport, policy, {});
 
             // Then no duplicate cleanup is queued, proving the global collection is ignored
             expect(findOnyxUpdate('optimisticData', violationsKey)).toBeUndefined();
@@ -6134,7 +6192,7 @@ describe('actions/IOU/ReportWorkflow', () => {
             const {policy, chatReport, approvedReport} = await setUpChatWithApprovedAndOutstandingReports();
 
             // When the report is approved with no violations
-            approve(approvedReport, policy, {});
+            await approve(approvedReport, policy, {});
 
             // Then the chat keeps its outstanding flag because the sibling report is still awaiting the user
             const optimisticChatReport = getRequiredOnyxUpdate(getOnyxDataArg(), 'optimisticData', `${ONYXKEYS.COLLECTION.REPORT}${chatReport.reportID}`, Onyx.METHOD.MERGE, true).value;
@@ -6146,11 +6204,25 @@ describe('actions/IOU/ReportWorkflow', () => {
             const {policy, chatReport, approvedReport, outstandingTransaction} = await setUpChatWithApprovedAndOutstandingReports();
 
             // When the report is approved with those violations
-            approve(approvedReport, policy, {[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${outstandingTransaction.transactionID}`]: [autoRejectedViolation]});
+            await approve(approvedReport, policy, {[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${outstandingTransaction.transactionID}`]: [autoRejectedViolation]});
 
             // Then nothing is left for the user to act on, so the chat's outstanding flag is cleared
             const optimisticChatReport = getRequiredOnyxUpdate(getOnyxDataArg(), 'optimisticData', `${ONYXKEYS.COLLECTION.REPORT}${chatReport.reportID}`, Onyx.METHOD.MERGE, true).value;
             expect(optimisticChatReport).toMatchObject({hasOutstandingChildRequest: false});
+        });
+
+        it('clears the hold on the held expenses from the passed transactions when approving everything', async () => {
+            // Given the caller's copy of the report's only expense is on hold, while the copy in Onyx is not
+            const {policy, approvedReport, approvedTransaction} = await setUpChatWithApprovedAndOutstandingReports();
+            const heldTransaction: Transaction = {...approvedTransaction, comment: {...approvedTransaction.comment, hold: '1'}};
+            const transactionKey = `${ONYXKEYS.COLLECTION.TRANSACTION}${approvedTransaction.transactionID}`;
+
+            // When the whole report is approved with the caller's transactions
+            await approve(approvedReport, policy, {}, [heldTransaction]);
+
+            // Then the hold is cleared optimistically and put back on failure, so the held expenses come from the caller and not from Onyx
+            expect(getRequiredOnyxUpdate(getOnyxDataArg(), 'optimisticData', transactionKey, Onyx.METHOD.MERGE).value).toEqual({comment: {hold: ''}});
+            expect(getRequiredOnyxUpdate(getOnyxDataArg(), 'failureData', transactionKey, Onyx.METHOD.MERGE).value).toEqual({comment: {hold: '1'}});
         });
 
         it('treats an undefined violations argument as no violations', async () => {
@@ -6160,7 +6232,7 @@ describe('actions/IOU/ReportWorkflow', () => {
             await waitForBatchedUpdates();
 
             // When the caller has no violations loaded yet and passes undefined
-            approve(approvedReport, policy, undefined);
+            await approve(approvedReport, policy, undefined);
 
             // Then it behaves like an empty collection rather than falling back to Onyx
             const optimisticChatReport = getRequiredOnyxUpdate(getOnyxDataArg(), 'optimisticData', `${ONYXKEYS.COLLECTION.REPORT}${chatReport.reportID}`, Onyx.METHOD.MERGE, true).value;
@@ -6653,6 +6725,7 @@ describe('actions/IOU/ReportWorkflow', () => {
                         ],
                     },
                     undefined,
+                    undefined,
                     false,
                 ),
             ).toBe(false);
@@ -6668,7 +6741,7 @@ describe('actions/IOU/ReportWorkflow', () => {
                     excludeEmptyChats: false,
                     doesReportHaveViolations: false,
                     isReportArchived: false,
-                    draftComment: undefined,
+                    hasDraftComment: undefined,
                     currentUserLogin: RORY_EMAIL,
                     currentUserAccountID: RORY_ACCOUNT_ID,
                     conciergeReportID: undefined,
@@ -6681,6 +6754,7 @@ describe('actions/IOU/ReportWorkflow', () => {
                         ],
                     },
                     derivedIsEmptyReport: undefined,
+                    pendingExpenseActionMetadata: undefined,
                     hasGuidesEmails: false,
                 }),
             ).not.toBe(CONST.REPORT_IN_LHN_REASONS.HAS_GBR);
