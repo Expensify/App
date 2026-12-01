@@ -233,7 +233,7 @@ describe('generateCertificatePins.sh', () => {
     describe('clean generation', () => {
         it('downloads, verifies and caches every manifest root from an empty cache', () => {
             // Given the run in beforeAll, which started from an empty cache and a bundle with decoy roots
-            // When the shared run from an empty cache completes
+            // When its output and cache are read
             // Then it cached exactly the manifest roots, without errors, and printed one pin per pinned root
             expect(cleanRun.stderr).not.toMatch(/ERROR/);
             expect(cleanRun.status).toBe(0);
