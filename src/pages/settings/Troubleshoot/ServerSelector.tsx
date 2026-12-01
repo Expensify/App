@@ -1,7 +1,7 @@
 /**
  * Lets a tester point the app at a different API server, and disables the choice on builds where the environment pins one.
  */
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import SelectionList from '@components/SelectionList';
 import SingleSelectListItem from '@components/SelectionList/ListItem/SingleSelectListItem';
 import type {ListItem} from '@components/SelectionList/ListItem/types';
@@ -67,7 +67,7 @@ function ServerSelector({shouldAddBottomSafeAreaPadding = false, backToRoute}: S
 
     return (
         <>
-            <HeaderWithBackButton
+            <HeaderWithBackButtonAndTitle
                 title={translate('initialSettingsPage.troubleshoot.server')}
                 onBackButtonPress={goBack}
             />
