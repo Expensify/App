@@ -1978,6 +1978,7 @@ const translations: TranslationDeepObject<typeof en> = {
             }),
             downloadReceipt: 'Baixar recibo',
             paymentServicesProvidedByWise: 'Serviços de pagamento fornecidos pela Wise',
+            companyPaid: 'Pago pela empresa',
         },
         confirmPayAmount: 'Pague o que não está retido ou pague o relatório inteiro.',
         confirmPayAllHoldAmount: () => ({

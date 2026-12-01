@@ -1972,6 +1972,7 @@ const translations: TranslationDeepObject<typeof en> = {
             }),
             downloadReceipt: 'Descargar recibo',
             paymentServicesProvidedByWise: 'Servicios de pago proporcionados por Wise',
+            companyPaid: 'Pagado por la empresa',
         },
         confirmPayAmount: 'Paga lo que no está retenido, o paga el informe completo.',
         confirmPayAllHoldAmount: () => ({

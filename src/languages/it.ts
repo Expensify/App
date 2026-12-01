@@ -1983,6 +1983,7 @@ const translations: TranslationDeepObject<typeof en> = {
             }),
             downloadReceipt: 'Scarica ricevuta',
             paymentServicesProvidedByWise: 'Servizi di pagamento forniti da Wise',
+            companyPaid: "A carico dell'azienda",
         },
         confirmPayAmount: 'Paga le voci non in sospeso oppure paga l’intero resoconto.',
         confirmPayAllHoldAmount: () => ({

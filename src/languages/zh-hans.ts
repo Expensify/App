@@ -1910,7 +1910,8 @@ const translations: TranslationDeepObject<typeof en> = {
                 other: `${count} 份报告`,
             }),
             downloadReceipt: '下载收据',
-            paymentServicesProvidedByWise: '由 Wise 提供支付服务',
+            paymentServicesProvidedByWise: '支付服务由 Wise 提供',
+            companyPaid: '公司支付',
         },
         confirmPayAmount: '支付未冻结的部分，或支付整份报告。',
         confirmPayAllHoldAmount: () => ({

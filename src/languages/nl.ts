@@ -1978,7 +1978,8 @@ const translations: TranslationDeepObject<typeof en> = {
                 other: `${count} rapporten`,
             }),
             downloadReceipt: 'Bon downloaden',
-            paymentServicesProvidedByWise: 'Betalingsdiensten geleverd door Wise',
+            paymentServicesProvidedByWise: 'Betaaldiensten geleverd door Wise',
+            companyPaid: 'Door bedrijf betaald',
         },
         confirmPayAmount: 'Betaal wat niet in de wacht staat, of betaal het volledige rapport.',
         confirmPayAllHoldAmount: () => ({

@@ -2039,6 +2039,7 @@ const translations: TranslationDeepObject<typeof en> = {
             }),
             downloadReceipt: 'Λήψη απόδειξης',
             paymentServicesProvidedByWise: 'Υπηρεσίες πληρωμών που παρέχονται από τη Wise',
+            companyPaid: 'Πληρωμή από την εταιρεία',
         },
         confirmPayAmount: 'Πληρώστε ό,τι δεν είναι σε αναμονή ή πληρώστε ολόκληρη την αναφορά.',
         confirmPayAllHoldAmount: () => ({

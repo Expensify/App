@@ -1985,7 +1985,8 @@ const translations: TranslationDeepObject<typeof en> = {
                 other: `${count} Berichte`,
             }),
             downloadReceipt: 'Beleg herunterladen',
-            paymentServicesProvidedByWise: 'Zahlungsdienstleistungen werden von Wise bereitgestellt',
+            paymentServicesProvidedByWise: 'Zahlungsdienste bereitgestellt von Wise',
+            companyPaid: 'Vom Unternehmen bezahlt',
         },
         confirmPayAmount: 'Bezahle, was nicht zurückgestellt ist, oder bezahle den gesamten Bericht.',
         confirmPayAllHoldAmount: () => ({
