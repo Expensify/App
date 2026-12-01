@@ -60,6 +60,7 @@ function ImportedFromAccountingSoftware({policyID, currentConnectionName, transl
         'DigitsSquare',
         'ZohoBooksSquare',
         'BusinessCentralSquare',
+        'OdooSquare',
         'GustoSquare',
     ]);
     const icon = getIntegrationIcon(connectedIntegration, expensifyIcons, policy);
