@@ -71,6 +71,7 @@ function useAccountingConnectionListings(policy: OnyxEntry<Policy>): ConnectionL
         'DigitsSquare',
         'BusinessCentralSquare',
         'ZohoBooksSquare',
+        'OdooSquare',
     ]);
 
     if (!policyID) {
@@ -78,6 +79,7 @@ function useAccountingConnectionListings(policy: OnyxEntry<Policy>): ConnectionL
     }
 
     const accountingIntegrations = getAvailableAccountingIntegrations(policy, isBetaEnabled);
+    const canUseOdooIntegration = accountingIntegrations.includes(CONST.POLICY.CONNECTIONS.NAME.ODOO);
     const {connectedIntegration, syncingIntegration} = getConnectedAndSyncingIntegrations(policy, connectionSyncProgress, accountingIntegrations);
     const accountingSyncProgress = syncingIntegration ? connectionSyncProgress : undefined;
     const isSyncInProgress = !!accountingSyncProgress && isConnectionInProgress(accountingSyncProgress, policy);
@@ -165,13 +167,14 @@ function useAccountingConnectionListings(policy: OnyxEntry<Policy>): ConnectionL
             },
         };
         if (name === CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT) {
-            // Sage Accounting sits next to Sage Intacct, the other Sage product, and Odoo follows them as designed. Their
-            // connector flows arrive in later releases, so beta users also see their waitlist cards for now.
+            // Sage Accounting sits next to Sage Intacct, the other Sage product, and Odoo follows them as designed. Sage Accounting's
+            // connector flow arrives in a later release, so it stays a waitlist card. Odoo
+            // beta users get Odoo's own Connect card, which comes right after this one, so only users without the beta see its waitlist card.
             return [
                 listing,
                 // Sage Accounting shares the Sage logo with Sage Intacct
                 getWaitlistListing(CONST.POLICY.CONNECTIONS.NAME.SAGE_ACCOUNTING, accountingIcons.IntacctSquare),
-                getWaitlistListing(CONST.POLICY.CONNECTIONS.NAME.ODOO),
+                ...(canUseOdooIntegration ? [] : [getWaitlistListing(CONST.POLICY.CONNECTIONS.NAME.ODOO)]),
             ];
         }
         if (name === CONST.POLICY.CONNECTIONS.NAME.CERTINIA) {
