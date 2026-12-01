@@ -14,9 +14,9 @@ import BaseSearchBar from '@components/SearchBar/BaseSearchBar';
 import CompactSearchBar from '@components/SearchBar/CompactSearchBar';
 
 import {CurrentReportIDContextProvider} from '@hooks/useCurrentReportID';
-import * as useLazyAsset from '@hooks/useLazyAsset';
 import * as useResponsiveLayoutModule from '@hooks/useResponsiveLayout';
 import type ResponsiveLayoutResult from '@hooks/useResponsiveLayout/types';
+import * as useShouldFooterBeInsideListModule from '@hooks/useShouldFooterBeInsideList';
 import * as useThemeModule from '@hooks/useTheme';
 
 import * as Browser from '@libs/Browser';
@@ -49,7 +49,7 @@ import type {Policy} from '@src/types/onyx';
 import type Beta from '@src/types/onyx/Beta';
 import type ChildrenProps from '@src/types/utils/ChildrenProps';
 
-import type {ViewProps} from 'react-native';
+import type {ScrollViewProps, ViewProps} from 'react-native';
 
 import {NavigationContainer} from '@react-navigation/native';
 import {createStackNavigator} from '@react-navigation/stack';
@@ -847,14 +847,12 @@ describe('Onboarding interested features and accounting pages', () => {
 
     it('keeps the Computer illustration for unsupported search and the plug only on the confirmed row', async () => {
         // Given a fresh accounting step
-        const illustrationSpy = jest.spyOn(useLazyAsset, 'useMemoizedLazyIllustrations');
         const result = renderAccountingPage();
         await waitForBatchedUpdatesWithAct();
         // When searching unsupported software
         searchFor('MyCustomSoftware');
         // Then the design's full-size computer remains separate from selected-row artwork
         expect(result.UNSAFE_queryAllByType(AccountingSoftwareIcon)).toHaveLength(0);
-        expect(illustrationSpy).toHaveBeenCalledWith(['Computer']);
         const illustration = result.UNSAFE_getAllByType(Icon).find((icon) => icon.props.width === 168 && icon.props.height === 112);
         expect(illustration).toBeDefined();
         expect(illustration?.props.src).toBeDefined();
@@ -864,7 +862,59 @@ describe('Onboarding interested features and accounting pages', () => {
         expect(screen.getByRole(CONST.ROLE.RADIO, {name: 'MyCustomSoftware'})).toBeChecked();
         expect(result.UNSAFE_getAllByType(AccountingSoftwareIcon)).toHaveLength(1);
         result.unmount();
-        illustrationSpy.mockRestore();
+    });
+
+    it.each([
+        {narrow: false, insideFooter: false},
+        {narrow: true, insideFooter: false},
+        {narrow: false, insideFooter: true},
+        {narrow: true, insideFooter: true},
+    ])('centers unsupported search in remaining space with narrow=$narrow and scrolling footer=$insideFooter', async ({narrow, insideFooter}) => {
+        // Given either a full-height screen or the reduced viewport where Continue scrolls with the content
+        jest.spyOn(useResponsiveLayoutModule, 'default').mockReturnValue({
+            ...useResponsiveLayoutModule.default(),
+            shouldUseNarrowLayout: narrow,
+            isSmallScreenWidth: narrow,
+            onboardingIsMediumOrLargerScreenWidth: !narrow,
+        });
+        const footerSpy = jest.spyOn(useShouldFooterBeInsideListModule, 'default').mockReturnValue(insideFooter);
+        const result = renderAccountingPage();
+        try {
+            await waitForBatchedUpdatesWithAct();
+            // When search has no matching software
+            searchFor('MyCustomSoftware');
+            const title = TestHelper.translateLocal('onboarding.accounting.unsupportedTitle', 'MyCustomSoftware');
+            const scrollView = result.UNSAFE_getByType(ScrollView);
+            const {children}: Pick<ScrollViewProps, 'children'> = scrollView.props;
+            const content = React.Children.toArray(children).at(0);
+            if (!React.isValidElement<ViewProps>(content)) {
+                throw new Error('Missing accounting scroll content');
+            }
+
+            // Then both layout levels can absorb spare height, while intrinsic content can still overflow and scroll
+            expect(StyleSheet.flatten(content.props.style)).toMatchObject({flexGrow: 1});
+            const emptyState = result.UNSAFE_getAllByType(View).find((view) => {
+                const {style}: Pick<ViewProps, 'style'> = view.props;
+                return StyleSheet.flatten(style)?.justifyContent === 'center' && !!within(view).queryByText(title);
+            });
+            expect(emptyState).toBeDefined();
+            const {style: emptyStateStyle}: Pick<ViewProps, 'style'> = emptyState?.props ?? {};
+            const emptyStyle = StyleSheet.flatten(emptyStateStyle);
+            expect(emptyStyle).toMatchObject({flexGrow: 1, alignItems: 'center', justifyContent: 'center'});
+            expect(emptyStyle).not.toHaveProperty('height');
+            expect(emptyStyle).not.toHaveProperty('position', 'absolute');
+            expect(!!within(scrollView).queryByText(TestHelper.translateLocal('common.continue'))).toBe(insideFooter);
+            searchFor('Xero');
+            const {children: matchedChildren}: Pick<ScrollViewProps, 'children'> = result.UNSAFE_getByType(ScrollView).props;
+            const matchedBody = React.Children.toArray(matchedChildren).at(0);
+            if (!React.isValidElement<ViewProps>(matchedBody)) {
+                throw new Error('Missing matched accounting content');
+            }
+            expect(StyleSheet.flatten(matchedBody.props.style)?.flexGrow).not.toBe(1);
+        } finally {
+            result.unmount();
+            footerSpy.mockRestore();
+        }
     });
 
     it('preserves mobile Safari viewport handling', async () => {

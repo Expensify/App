@@ -202,7 +202,7 @@ function BaseOnboardingAccounting({shouldUseNativeStyles}: BaseOnboardingAccount
                 contentContainerStyle={[cardPaddingHorizontal, styles.flexGrow1, styles.pb5]}
                 keyboardShouldPersistTaps="handled"
             >
-                <View>
+                <View style={filteredOptions.length === 0 ? styles.flexGrow1 : undefined}>
                     <View style={onboardingIsMediumOrLargerScreenWidth && styles.mt5}>
                         <Text
                             style={[styles.textHeadlineH1, styles.mb6]}
@@ -232,7 +232,7 @@ function BaseOnboardingAccounting({shouldUseNativeStyles}: BaseOnboardingAccount
                         </View>
                     )}
                     {filteredOptions.length === 0 && (
-                        <View style={[styles.alignItemsCenter, styles.justifyContentCenter, styles.pv8]}>
+                        <View style={[styles.flexGrow1, styles.alignItemsCenter, styles.justifyContentCenter, styles.pv8]}>
                             <Icon
                                 src={illustrations.Computer}
                                 width={variables.onboardingAccountingIllustrationWidth}
