@@ -5,7 +5,6 @@ import FullscreenLoadingIndicator from '@components/FullscreenLoadingIndicator';
 import HeaderWithBackButton from '@components/HeaderWithBackButton';
 import {useLockedAccountActions, useLockedAccountState} from '@components/LockedAccountModalProvider';
 import MenuItemAction from '@components/MenuItem/presets/MenuItemAction';
-import {ModalActions} from '@components/Modal/Global/ModalContext';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
@@ -13,7 +12,7 @@ import Text from '@components/Text';
 import ValidateCodeActionForm from '@components/ValidateCodeActionForm';
 import type {ValidateCodeFormHandle} from '@components/ValidateCodeActionModal/ValidateCodeForm/BaseValidateCodeForm';
 
-import useConfirmModal from '@hooks/useConfirmModal';
+import useConfirmRemoveContactMethod from '@hooks/useConfirmRemoveContactMethod';
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
@@ -176,26 +175,16 @@ function DynamicContactMethodDetailsPage({route}: DynamicContactMethodDetailsPag
         // eslint-disable-next-line react-hooks/exhaustive-deps -- The prevPendingDeletedLogin is a ref, so no need to add it to dependencies.
     }, [contactMethod, loginData?.partnerUserID, loginData?.validatedDate]);
 
-    const {showConfirmModal} = useConfirmModal();
-    const showRemoveContactMethodModal = useCallback(() => {
-        return showConfirmModal({
-            title: translate('contacts.removeContactMethod'),
-            prompt: translate('contacts.removeAreYouSure'),
-            confirmText: translate('common.yesContinue'),
-            cancelText: translate('common.cancel'),
-            shouldShowCancelButton: true,
-            buttonVariant: CONST.BUTTON_VARIANT.DANGER,
-        });
-    }, [showConfirmModal, translate]);
+    const confirmRemoveContactMethod = useConfirmRemoveContactMethod();
 
     /**
      * Toggle delete confirm modal visibility
      */
     const turnOnDeleteModal = useCallback(() => {
         const openDeleteModal = async () => {
-            const result = await showRemoveContactMethodModal();
+            const isConfirmed = await confirmRemoveContactMethod();
             validateCodeFormRef.current?.focusLastSelected?.();
-            if (result.action !== ModalActions.CONFIRM) {
+            if (!isConfirmed) {
                 return;
             }
 
@@ -212,7 +201,7 @@ function DynamicContactMethodDetailsPage({route}: DynamicContactMethodDetailsPag
         }
 
         openDeleteModal();
-    }, [contactMethod, loginList, backTo, showRemoveContactMethodModal]);
+    }, [contactMethod, loginList, backTo, confirmRemoveContactMethod]);
 
     const getThreeDotsMenuItems = useCallback(() => {
         const menuItems = [];

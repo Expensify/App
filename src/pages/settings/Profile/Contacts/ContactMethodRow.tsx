@@ -6,12 +6,11 @@ import Badge from '@components/Badge';
 import {useDelegateNoAccessActions, useDelegateNoAccessState} from '@components/DelegateNoAccessModalProvider';
 import {useLockedAccountActions, useLockedAccountState} from '@components/LockedAccountModalProvider';
 import MenuItem from '@components/MenuItem';
-import {ModalActions} from '@components/Modal/Global/ModalContext';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import type {PopoverMenuItem} from '@components/PopoverMenu';
 import ThreeDotsMenu from '@components/ThreeDotsMenu';
 
-import useConfirmModal from '@hooks/useConfirmModal';
+import useConfirmRemoveContactMethod from '@hooks/useConfirmRemoveContactMethod';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
@@ -55,7 +54,7 @@ function ContactMethodRow({contactMethod, backTo}: ContactMethodRowProps) {
     const {showDelegateNoAccessModal} = useDelegateNoAccessActions();
     const {isAccountLocked} = useLockedAccountState();
     const {showLockedAccountModal} = useLockedAccountActions();
-    const {showConfirmModal} = useConfirmModal();
+    const confirmRemoveContactMethod = useConfirmRemoveContactMethod();
 
     const {partnerUserID, menuItemTitle, description, indicator, pendingAction, isDefault, isAlert, isValidated} = contactMethod;
 
@@ -109,15 +108,7 @@ function ContactMethodRow({contactMethod, backTo}: ContactMethodRowProps) {
             showDelegateNoAccessModal();
             return;
         }
-        const result = await showConfirmModal({
-            title: translate('contacts.removeContactMethod'),
-            prompt: translate('contacts.removeAreYouSure'),
-            confirmText: translate('common.yesContinue'),
-            cancelText: translate('common.cancel'),
-            shouldShowCancelButton: true,
-            buttonVariant: CONST.BUTTON_VARIANT.DANGER,
-        });
-        if (result.action !== ModalActions.CONFIRM) {
+        if (!(await confirmRemoveContactMethod())) {
             return;
         }
         deleteContactMethod(partnerUserID, loginList ?? {}, backTo);
