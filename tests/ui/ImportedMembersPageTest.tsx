@@ -374,6 +374,47 @@ describe('ImportedMembersPage', () => {
         expect(setImportedSpreadsheetMemberDataSpy).not.toHaveBeenCalled();
     });
 
+    it('blocks the import of an over amount that is not a valid amount', async () => {
+        // Given multiple approvers, and a row whose over limit approver has an over amount that isn't an amount
+        await seedOnyx(
+            buildSpreadsheet(
+                [
+                    CONST.CSV_IMPORT_COLUMNS.EMAIL,
+                    getApproverColumnRole(1, 'approver'),
+                    getApproverColumnRole(2, 'approver'),
+                    getApproverColumnRole(2, 'approvalType'),
+                    getApproverColumnRole(2, 'limit'),
+                ],
+                [
+                    ['Email', 'member@example.com'],
+                    ['Approver 1', ADMIN_EMAIL],
+                    ['Approver 2', 'director@example.com'],
+                    ['Approver 2 approval type', 'Over limit'],
+                    ['Approver 2 over amount', 'a lot'],
+                ],
+            ),
+            buildControlPolicy(),
+        );
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.MULTIPLE_APPROVERS]);
+            await waitForBatchedUpdatesWithAct();
+        });
+        const importPolicyMembersSpy = jest.spyOn(Member, 'importPolicyMembers');
+        const setImportedSpreadsheetMemberDataSpy = jest.spyOn(Member, 'setImportedSpreadsheetMemberData');
+
+        renderImportedMembersPage();
+        await waitForBatchedUpdatesWithAct();
+
+        // When the spreadsheet is imported
+        fireEvent.press(screen.getByText(IMPORT_BUTTON_TEXT));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then nothing is imported, since the over amount can't be read as an amount in the workspace currency
+        expect(screen.getByText('Over amounts must be valid amounts for the workspace currency.')).toBeTruthy();
+        expect(importPolicyMembersSpy).not.toHaveBeenCalled();
+        expect(setImportedSpreadsheetMemberDataSpy).not.toHaveBeenCalled();
+    });
+
     it('lists every approver whose approval type and limit do not match in a modal, without importing anything', async () => {
         // Given multiple approvers, and rows with a second approver who gets every report but has a limit, and one who is an over
         // limit approver without one
