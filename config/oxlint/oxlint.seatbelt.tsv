@@ -506,7 +506,7 @@
 "../../src/hooks/useLazyAsset.ts"	"react-hooks/set-state-in-effect"	1
 "../../src/hooks/useLoadDepositAccountSetup.ts"	"rulesdir/no-onyx-loading-status"	1
 "../../src/hooks/useMarkdownStyle.ts"	"rulesdir/no-raw-typography"	3
-"../../src/hooks/useOnyx.ts"	"@typescript-eslint/no-unsafe-type-assertion"	9
+"../../src/hooks/useOnyx.ts"	"@typescript-eslint/no-unsafe-type-assertion"	7
 "../../src/hooks/useOptimisticDraftTransactions.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/hooks/useOtherFeedsForFeedSelector.tsx"	"@typescript-eslint/no-unsafe-type-assertion"	2
 "../../src/hooks/usePageRefresh/index.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
