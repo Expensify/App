@@ -175,17 +175,15 @@ function ExpenseGroupedSearchView({
         }
     }
 
-    // Expanded groups' rows unmount when scrolled away, so their snapshots are kept here for as long as the groups stay expanded
+    // Expanded groups' rows are recycled when scrolled away, so their snapshots are kept here for as long as the groups stay expanded
     useShowSearchSnapshots(
-        shouldSplit
-            ? data.flatMap((item) =>
-                  isTransactionGroupListItemType(item) && item.transactionsQueryJSON && item.keyForList && expandedGroups.has(item.keyForList) ? [item.transactionsQueryJSON.hash] : [],
-              )
-            : undefined,
+        data.flatMap((item) =>
+            isTransactionGroupListItemType(item) && item.transactionsQueryJSON && item.keyForList && expandedGroups.has(item.keyForList) ? [item.transactionsQueryJSON.hash] : [],
+        ),
     );
 
-    // Only the split layout renders children as their own rows.
-    useOpenGroupsForShiftRange(shouldSplit ? expandedGroups : NO_OPEN_GROUPS);
+    // Expense-report rows are already part of the list, so only group-by views need this.
+    useOpenGroupsForShiftRange(shouldSplit || type !== CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT ? expandedGroups : NO_OPEN_GROUPS);
 
     const [visibleColumns] = useOnyx(ONYXKEYS.FORMS.SEARCH_ADVANCED_FILTERS_FORM, {selector: columnsSelector});
 
@@ -298,7 +296,8 @@ function ExpenseGroupedSearchView({
         }
 
         // Non-split group rows: TransactionGroupListItem renders the whole group (header + children).
-        const newTransactionID = item.keyForList ? newTransactionIDByItemKey.get(item.keyForList) : undefined;
+        const groupKey = item.keyForList;
+        const newTransactionID = groupKey ? newTransactionIDByItemKey.get(groupKey) : undefined;
         return (
             <AnimatedExitRow
                 shouldApplyAnimation={type === CONST.SEARCH.DATA_TYPES.EXPENSE && index < listData.length - 1}
@@ -324,6 +323,8 @@ function ExpenseGroupedSearchView({
                     onFocus={onFocus}
                     newTransactionID={newTransactionID}
                     onUndelete={handleUndelete}
+                    isExpanded={!!groupKey && expandedGroups.has(groupKey)}
+                    onToggleExpanded={groupKey ? () => onToggleGroup(groupKey) : undefined}
                     isFirstItem={index === firstVisibleIndex}
                     isLastItem={index === lastVisibleIndex && !ListFooterComponent}
                 />

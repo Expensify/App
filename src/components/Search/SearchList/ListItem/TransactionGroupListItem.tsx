@@ -14,7 +14,6 @@ import useLayoutSpacing from '@hooks/useLayoutSpacing';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
-import useShowSearchSnapshots from '@hooks/useShowSearchSnapshots';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useSyncFocus from '@hooks/useSyncFocus';
 import useTheme from '@hooks/useTheme';
@@ -70,11 +69,9 @@ import MerchantListItemHeader from './MerchantListItemHeader';
 import MonthListItemHeader from './MonthListItemHeader';
 import QuarterListItemHeader from './QuarterListItemHeader';
 import ReportListItemHeader from './ReportListItemHeader';
-import shouldCollapseExpandedGroupAfterPendingDelete from './shouldCollapseExpandedGroupAfterPendingDelete';
 import TagListItemHeader from './TagListItemHeader';
 import TransactionGroupListExpandedItem from './TransactionGroupListExpanded';
 import useGroupChildren from './useGroupChildren';
-import useGroupOpenForShiftRange from './useGroupOpenForShiftRange';
 import useLiveRowCapabilities from './useLiveRowCapabilities';
 import ViolationListItemHeader from './ViolationListItemHeader';
 import WeekListItemHeader from './WeekListItemHeader';
@@ -107,6 +104,8 @@ function TransactionGroupListItemImpl({
     userBillingGracePeriodEnds,
     ownerBillingGracePeriodEnd,
     onUndelete,
+    isExpanded = false,
+    onToggleExpanded,
 }: TransactionGroupListItemProps<ListItem>) {
     const isFocused = useIsSearchRowFocused(item.keyForList);
     const groupItem = item as unknown as TransactionGroupListItemType;
@@ -150,11 +149,13 @@ function TransactionGroupListItemImpl({
     }) as TransactionGroupListItemType;
 
     const [transactionsVisibleLimit, setTransactionsVisibleLimit] = useState(CONST.TRANSACTION.RESULTS_PAGE_SIZE as number);
-    const [isExpanded, setIsExpanded] = useState(false);
-    useShowSearchSnapshots(isExpanded && groupItem.transactionsQueryJSON ? [groupItem.transactionsQueryJSON.hash] : undefined);
-
-    // Expense-report rows are already part of the list, so only group-by views need this.
-    useGroupOpenForShiftRange(groupItem.keyForList, isExpanded && !isExpenseReportType);
+    const [prevIsExpanded, setPrevIsExpanded] = useState(isExpanded);
+    if (prevIsExpanded !== isExpanded) {
+        setPrevIsExpanded(isExpanded);
+        if (!isExpanded) {
+            setTransactionsVisibleLimit(CONST.TRANSACTION.RESULTS_PAGE_SIZE);
+        }
+    }
 
     const {transactions, isSelectAllChecked, isIndeterminate} = useGroupChildren({
         groupKey: groupItem.keyForList,
@@ -163,18 +164,6 @@ function TransactionGroupListItemImpl({
     });
 
     const transactionsWithoutPendingDelete = transactions.filter((transaction) => !isTransactionPendingDelete(transaction));
-
-    if (
-        shouldCollapseExpandedGroupAfterPendingDelete({
-            isExpanded,
-            groupPendingAction: item.pendingAction,
-            loadedChildrenCount: transactions.length,
-            remainingChildrenCount: transactionsWithoutPendingDelete.length,
-        })
-    ) {
-        setIsExpanded(false);
-        setTransactionsVisibleLimit(CONST.TRANSACTION.RESULTS_PAGE_SIZE);
-    }
 
     // A group whose children are lazily loaded (it has a transactionsQueryJSON) is not empty, it just hasn't been fetched yet
     const isEmpty = groupItem.transactions.length === 0 && !groupItem.transactionsQueryJSON;
@@ -275,17 +264,10 @@ function TransactionGroupListItemImpl({
     }, [isScreenFocused, isExpanded, isExpenseReportType, groupItem.transactionsQueryJSON, transactionsSnapshot?.search?.isLoading]);
 
     const handleToggle = () => {
-        setIsExpanded((prev) => {
-            const newExpandedState = !prev;
-
-            if (newExpandedState) {
-                refreshTransactions();
-            } else {
-                setTransactionsVisibleLimit(CONST.TRANSACTION.RESULTS_PAGE_SIZE);
-            }
-
-            return newExpandedState;
-        });
+        if (!isExpanded) {
+            refreshTransactions();
+        }
+        onToggleExpanded?.();
     };
 
     const isCashBackWithdrawal = isCashBackWithdrawalGroup(groupItem);

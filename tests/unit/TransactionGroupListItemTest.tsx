@@ -12,6 +12,7 @@ import type {
     TransactionReportGroupListItemType,
     TransactionWithdrawalIDGroupListItemType,
 } from '@components/Search/SearchList/ListItem/types';
+import type {ListItem} from '@components/SelectionList/types';
 import type * as WideRHPContextProviderModule from '@components/WideRHPContextProvider';
 
 import registerMiddlewares from '@libs/Middleware/register';
@@ -27,7 +28,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type * as CoreNavigation from '@react-navigation/core';
 
 import * as NativeNavigation from '@react-navigation/native';
-import React, {act} from 'react';
+import React, {act, useState} from 'react';
 import Onyx from 'react-native-onyx';
 
 import type * as MockUsePaymentContextUtil from '../utils/mockUsePaymentContext';
@@ -36,6 +37,18 @@ import {makeSettlementGroup} from '../utils/ExpensifyCardStatementTestUtils';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 registerMiddlewares();
+
+// The grouped list owns which groups are expanded, so tests hold that state the same way
+function ExpandableTransactionGroupListItem<TItem extends ListItem>(props: TransactionGroupListItemProps<TItem>) {
+    const [isExpanded, setIsExpanded] = useState(false);
+    return (
+        <TransactionGroupListItem
+            {...props}
+            isExpanded={isExpanded}
+            onToggleExpanded={() => setIsExpanded((prev) => !prev)}
+        />
+    );
+}
 
 jest.mock('@libs/actions/Search', () => ({
     search: jest.fn(),
@@ -391,7 +404,7 @@ describe('TransactionGroupListItem', () => {
     }
 
     const renderTransactionGroupListItem = () => {
-        return render(<TransactionGroupListItem {...defaultProps} />, {wrapper: TestWrapper});
+        return render(<ExpandableTransactionGroupListItem {...defaultProps} />, {wrapper: TestWrapper});
     };
 
     const expand = async () => {
@@ -459,29 +472,6 @@ describe('TransactionGroupListItem', () => {
         expect(screen.getByLabelText('Expand')).toBeTruthy();
     });
 
-    it('should collapse when every loaded transaction is pending delete and the group is not', async () => {
-        const {rerender} = renderTransactionGroupListItem();
-        await waitForBatchedUpdatesWithAct();
-        await expand();
-
-        rerender(
-            <TransactionGroupListItem
-                {...defaultProps}
-                item={{
-                    ...report,
-                    transactions: report.transactions.map((transaction) => ({
-                        ...transaction,
-                        pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
-                    })),
-                }}
-            />,
-        );
-        await waitForBatchedUpdatesWithAct();
-
-        expect(screen.getByLabelText('Expand')).toBeTruthy();
-        expect(screen.queryByLabelText('Collapse')).toBeNull();
-    });
-
     it(`should show only ${CONST.TRANSACTION.RESULTS_PAGE_SIZE} transactions when collapsed and expanded again`, async () => {
         renderTransactionGroupListItem();
         await waitForBatchedUpdatesWithAct();
@@ -521,7 +511,7 @@ describe('TransactionGroupListItem', () => {
 
         async function pressExpenseRow(event?: ModifiedMouseEvent) {
             render(
-                <TransactionGroupListItem
+                <ExpandableTransactionGroupListItem
                     {...defaultProps}
                     item={reportWithThreadedExpense}
                 />,
@@ -597,7 +587,7 @@ describe('Empty Report Selection', () => {
     }
 
     const renderTransactionGroupListItem = () => {
-        return render(<TransactionGroupListItem {...defaultProps} />, {wrapper: TestWrapper});
+        return render(<ExpandableTransactionGroupListItem {...defaultProps} />, {wrapper: TestWrapper});
     };
 
     it('should render an empty report with checkbox', async () => {
@@ -682,7 +672,7 @@ describe('Empty Report Selection', () => {
             item: mockNonEmptyReport,
         };
 
-        const {unmount: unmountNonEmpty} = render(<TransactionGroupListItem {...nonEmptyProps} />, {wrapper: TestWrapper});
+        const {unmount: unmountNonEmpty} = render(<ExpandableTransactionGroupListItem {...nonEmptyProps} />, {wrapper: TestWrapper});
         await waitForBatchedUpdatesWithAct();
 
         const nonEmptyCheckbox = screen.getByRole(CONST.ROLE.CHECKBOX);
@@ -720,7 +710,7 @@ describe('Empty Report Selection', () => {
             item: mockNonEmptyReport,
         };
 
-        render(<TransactionGroupListItem {...nonEmptyProps} />, {wrapper: TestWrapper});
+        render(<ExpandableTransactionGroupListItem {...nonEmptyProps} />, {wrapper: TestWrapper});
         await waitForBatchedUpdatesWithAct();
 
         // Non-empty reports should have an expand button
@@ -820,7 +810,7 @@ describe('Lazily loaded group selection', () => {
         );
     }
 
-    const renderCategoryGroup = () => render(<TransactionGroupListItem {...defaultProps} />, {wrapper: TestWrapper});
+    const renderCategoryGroup = () => render(<ExpandableTransactionGroupListItem {...defaultProps} />, {wrapper: TestWrapper});
 
     it('should select the group when tapping the checkbox before the group has been expanded', async () => {
         renderCategoryGroup();
@@ -895,7 +885,7 @@ describe('Withdrawal group rows', () => {
 
     const renderWithdrawalGroup = (isCashBack: boolean) =>
         render(
-            <TransactionGroupListItem
+            <ExpandableTransactionGroupListItem
                 item={buildWithdrawalGroup(isCashBack)}
                 showTooltip={false}
                 onSelectRow={mockOnSelectRow}

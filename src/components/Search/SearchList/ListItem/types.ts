@@ -598,6 +598,8 @@ type TransactionGroupListItemProps<TItem extends ListItem> = ListItemProps<TItem
         /** Non-personal and workspace cards for company card display */
         nonPersonalAndWorkspaceCards?: CardList;
         onUndelete?: (transaction: Transaction) => void;
+        isExpanded?: boolean;
+        onToggleExpanded?: () => void;
     };
 
 type TransactionGroupListExpandedProps<TItem extends ListItem> = Pick<

@@ -86,17 +86,27 @@ jest.mock('@src/components/ConfirmedRoute.tsx');
 
 // Capture each group row's tap handler so the mobile-selection-mode toggle can be exercised without the heavy real TransactionGroupListItem.
 const mockRowSelect: Record<string, () => void> = {};
+const mockRowExpansion: Record<string, {isExpanded?: boolean; toggle?: () => void}> = {};
 jest.mock('@components/Search/SearchList/ListItem/TransactionGroupListItem', () => {
     const ReactLocal = jest.requireActual<typeof React>('react');
     const {View: RNView} = jest.requireActual<{View: React.ComponentType<{testID?: string}>}>('react-native');
     return {
         __esModule: true,
-        default: (props: {item: SearchListItem; onSelectRow: (item: SearchListItem) => void}) => {
+        default: (props: {item: SearchListItem; onSelectRow: (item: SearchListItem) => void; isExpanded?: boolean; onToggleExpanded?: () => void}) => {
             mockRowSelect[props.item?.keyForList ?? ''] = () => props.onSelectRow?.(props.item);
+            mockRowExpansion[props.item?.keyForList ?? ''] = {isExpanded: props.isExpanded, toggle: props.onToggleExpanded};
             return ReactLocal.createElement(RNView, {testID: `row-${props.item?.keyForList ?? 'unknown'}`});
         },
     };
 });
+
+const mockShownSnapshotHashes: {current: number[] | undefined} = {current: undefined};
+jest.mock('@hooks/useShowSearchSnapshots', () => ({
+    __esModule: true,
+    default: (hashes: number[] | undefined) => {
+        mockShownSnapshotHashes.current = hashes;
+    },
+}));
 
 // Capture SelectionTopBar props so the selection-count math can be asserted directly.
 type CapturedTopBarProps = {selectedItemsLength: number; totalItems: number; isSelectAllChecked: boolean | undefined};
@@ -261,6 +271,10 @@ beforeEach(() => {
     for (const key of Object.keys(mockRowSelect)) {
         delete mockRowSelect[key];
     }
+    for (const key of Object.keys(mockRowExpansion)) {
+        delete mockRowExpansion[key];
+    }
+    mockShownSnapshotHashes.current = undefined;
     Onyx.merge(ONYXKEYS.COLLECTION.REPORT, {});
     Onyx.merge(ONYXKEYS.COLLECTION.POLICY, {});
 });
@@ -388,6 +402,38 @@ describe('ExpenseGroupedSearchView', () => {
         await waitForBatchedUpdates();
 
         expect(screen.getByTestId('row-group-0')).toBeOnTheScreen();
+    });
+
+    it("keeps an expanded group's snapshot shown, since the row that expanded it is recycled once scrolled away", async () => {
+        // Given groups whose children load from their own snapshots
+        const data = createMockGroupData([{transactionCount: 1}, {transactionCount: 1}]).map((item, i) => ({...item, transactionsQueryJSON: {...STABLE_QUERY_JSON, hash: 100 + i}}));
+        renderView({data});
+        await waitForBatchedUpdates();
+
+        // When the first group is expanded
+        act(() => mockRowExpansion['group-0'].toggle?.());
+        await waitForBatchedUpdates();
+
+        // Then the view keeps that group expanded and its snapshot shown, so the cache cannot evict it
+        expect(mockRowExpansion['group-0'].isExpanded).toBe(true);
+        expect(mockRowExpansion['group-1'].isExpanded).toBe(false);
+        expect(mockShownSnapshotHashes.current).toEqual([100]);
+    });
+
+    it('collapses an expanded group once every loaded transaction in it is pending delete', async () => {
+        // Given an expanded group
+        const {setData} = renderView({data: createMockGroupData([{transactionCount: 2}, {transactionCount: 1}])});
+        await waitForBatchedUpdates();
+        act(() => mockRowExpansion['group-0'].toggle?.());
+        await waitForBatchedUpdates();
+        expect(mockRowExpansion['group-0'].isExpanded).toBe(true);
+
+        // When every transaction in it is deleted while the group itself is not
+        act(() => setData(createMockGroupData([{transactionCount: 2, deletedTransactions: new Set([0, 1])}, {transactionCount: 1}])));
+        await waitForBatchedUpdates();
+
+        // Then the group collapses, since nothing is left to show under it
+        expect(mockRowExpansion['group-0'].isExpanded).toBe(false);
     });
 
     it('keeps a group row whose transactions have not loaded yet', async () => {
