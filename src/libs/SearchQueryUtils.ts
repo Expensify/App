@@ -340,13 +340,10 @@ function sanitizeSearchValue(str: string) {
     return escaped;
 }
 
-/**
- * Escapes a filter's value like `sanitizeSearchValue`, and also quotes a value that starts or ends with a quote of its own,
- * which the parser would otherwise read as the value's delimiters and drop.
- */
+/** Escapes a filter's value like `sanitizeSearchValue`, and also wraps any value with a quote in it, which the parser would otherwise read as a delimiter */
 function sanitizeFilterValue(str: string) {
     const sanitized = sanitizeSearchValue(str);
-    return !sanitized.startsWith('"') && /^["“”]|["“”]$/.test(str) ? `"${sanitized}"` : sanitized;
+    return !sanitized.startsWith('"') && /["“”]/.test(str) ? `"${sanitized}"` : sanitized;
 }
 
 /** Escapes a dependent tag's parent path like `sanitizeFilterValue`, writing an empty path as `""` so the parser still reads it */

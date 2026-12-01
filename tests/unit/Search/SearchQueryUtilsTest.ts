@@ -2060,6 +2060,22 @@ describe('SearchQueryUtils', () => {
             expect(searchedQueryJSON?.tagParent).toBe(tagParent);
         });
 
+        test('keeps the filters after a tag parent with a quote in the middle', () => {
+            // Given a chart drill-down into a tag under a parent named Mo"bile
+            const queryJSON = buildSearchQueryJSON(`type:expense tag:"App Dev" tagLevel:2 tagParent:${sanitizeTagParentValue('Mo"bile')}`);
+
+            if (!queryJSON) {
+                throw new Error('Failed to parse query string');
+            }
+
+            // When the search URL is built from it and parsed again, which writes the parent before the tag
+            const reparsedQueryJSON = buildSearchQueryJSON(buildSearchQueryString(queryJSON));
+
+            // Then the quote doesn't swallow the tag filter, so the search still narrows to App Dev under Mo"bile
+            expect(reparsedQueryJSON?.tagParent).toBe('Mo"bile');
+            expect(getFilterFromQuery(reparsedQueryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.TAG).value).toEqual(['App Dev']);
+        });
+
         test('keeps names like drafts and constructor when searching again from the search box', () => {
             // Given a typed query with names spelled like keywords next to the keywords themselves
             const queryString = 'type:expense merchant=drafts category:perDiem description:constructor tag:A tagLevel:2 tagParent:drafts expense-type:per-diem status:drafts';
