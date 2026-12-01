@@ -25,6 +25,9 @@ const SCROLL_VIEW_HEIGHT = 700;
 const TARGET = 200;
 const OTHER_TARGET = 100;
 
+/** Below the input, like the Next button, so the scroll stops at the end of the content. */
+const TARGET_PAST_END = 800;
+
 /** Smaller than the banner threshold the hook ignores. */
 const SMALL_SHRINK = 20;
 
@@ -245,8 +248,23 @@ describe('useKeyboardDrivenScroll on web', () => {
         jest.advanceTimersByTime(PAGE_SHRINK_TIMEOUT_MS);
 
         // Then the first wait was stopped, and the scroll view is at the new target without an animated scroll
-        expect(disconnectCount).toBe(2);
+        expect(disconnectCount).toBe(1);
         expect(scrollTop).toBe(OTHER_TARGET);
         expect(scrollViewScrollTo).not.toHaveBeenCalled();
+    });
+    it('scrolls again in iOS Safari when the page gets shorter in steps, so the end of the form stays above the keyboard', () => {
+        // Given iOS Safari with the input focused and a target past the end of the content
+        const {result} = renderHook(() => useKeyboardDrivenScroll(scrollableRef));
+        input.focus();
+        result.current(TARGET_PAST_END);
+
+        // When the scroll view gets shorter in two steps, the first just more than a banner
+        clientHeight = SCROLL_VIEW_HEIGHT - CONST.SMART_BANNER_HEIGHT - 1;
+        resizeObserverCallback?.();
+        clientHeight = SCROLL_VIEW_HEIGHT - KEYBOARD_HEIGHT;
+        resizeObserverCallback?.();
+
+        // Then the scroll view is at the end of the shortest page, not of the first step
+        expect(scrollTop).toBe(CONTENT_HEIGHT - clientHeight);
     });
 });

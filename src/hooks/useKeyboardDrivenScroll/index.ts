@@ -35,18 +35,21 @@ const useKeyboardDrivenScroll: UseKeyboardDrivenScroll = (scrollableRef) => {
         }
 
         // Scrolling in the frame the page shrinks moves the input above the keyboard in one step. The timeout covers pages
-        // that don't shrink, and a late shrink still scrolls until the input loses focus.
+        // that don't shrink. A page can shrink in steps, so each further shrink scrolls again until the input loses focus.
         const input = document.activeElement;
         const heightBeforeKeyboard = node.clientHeight;
+        let smallestHeight = heightBeforeKeyboard;
+        const timer = setTimeout(scrollAnimated, PAGE_SHRINK_TIMEOUT_MS);
         const observer = new ResizeObserver(() => {
+            const height = node.clientHeight;
             // A smaller change, like a banner, isn't the keyboard
-            if (heightBeforeKeyboard - node.clientHeight <= CONST.SMART_BANNER_HEIGHT) {
+            if (heightBeforeKeyboard - height <= CONST.SMART_BANNER_HEIGHT || height >= smallestHeight) {
                 return;
             }
-            cancelScrollRef.current?.();
+            smallestHeight = height;
+            clearTimeout(timer);
             node.scrollTop = Math.max(offset, 0);
         });
-        const timer = setTimeout(scrollAnimated, PAGE_SHRINK_TIMEOUT_MS);
         const cancelScroll = () => {
             observer.disconnect();
             clearTimeout(timer);

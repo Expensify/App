@@ -16,10 +16,10 @@ const focusSpy = jest.spyOn(input, 'focus');
 const visualViewport = {scale: 1};
 Object.defineProperty(window, 'visualViewport', {configurable: true, value: visualViewport});
 
-function dispatchTouch(type: string, point = {x: 10, y: 10}, fingerCount = 1) {
-    const event = new Event(type);
+function dispatchTouch(type: string, point = {x: 10, y: 10}, fingerCount = 1, target: EventTarget = input) {
+    const event = new Event(type, {bubbles: true});
     Object.defineProperty(event, 'touches', {value: {length: fingerCount, item: () => ({clientX: point.x, clientY: point.y})}});
-    input.dispatchEvent(event);
+    target.dispatchEvent(event);
 }
 
 function renderFocusWithoutPan(isEnabled = true) {
@@ -136,6 +136,18 @@ describe('useFocusWithoutPan', () => {
         dispatchTouch('touchend');
 
         // Then the hook doesn't focus it
+        expect(focusSpy).not.toHaveBeenCalled();
+    });
+    it('leaves a pinch to Safari when the second finger lands outside the input, as it is still not a tap', () => {
+        // Given the hook on an input in iOS Safari
+        renderFocusWithoutPan();
+
+        // When a second finger touches down outside the input and the first finger lifts without moving
+        dispatchTouch('touchstart');
+        dispatchTouch('touchstart', undefined, 2, document.body);
+        dispatchTouch('touchend', undefined, 1);
+
+        // Then the input doesn't get focus
         expect(focusSpy).not.toHaveBeenCalled();
     });
 });

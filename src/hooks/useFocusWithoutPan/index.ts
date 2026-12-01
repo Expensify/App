@@ -28,6 +28,13 @@ const useFocusWithoutPan: UseFocusWithoutPan = (inputRef, isEnabled) => {
         const forgetTap = () => {
             touchStart = undefined;
         };
+        // A second finger outside the input doesn't reach the input's listeners
+        const forgetTapOnSecondFinger = (event: TouchEvent) => {
+            if (event.touches.length <= 1) {
+                return;
+            }
+            touchStart = undefined;
+        };
         const forgetTapOnDrag = (event: TouchEvent) => {
             const touch = event.touches.item(0);
             if (!touch || !touchStart || Math.hypot(touch.clientX - touchStart.x, touch.clientY - touchStart.y) <= TAP_SLOP_PX) {
@@ -48,7 +55,9 @@ const useFocusWithoutPan: UseFocusWithoutPan = (inputRef, isEnabled) => {
         input.addEventListener('touchmove', forgetTapOnDrag, {passive: true});
         input.addEventListener('touchend', focusInputWithoutScroll, {passive: true});
         input.addEventListener('touchcancel', forgetTap, {passive: true});
+        document.addEventListener('touchstart', forgetTapOnSecondFinger, {passive: true});
         return () => {
+            document.removeEventListener('touchstart', forgetTapOnSecondFinger);
             input.removeEventListener('touchstart', recordTouchStart);
             input.removeEventListener('touchmove', forgetTapOnDrag);
             input.removeEventListener('touchend', focusInputWithoutScroll);
