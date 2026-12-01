@@ -57,9 +57,6 @@ type SelectedTransactionInfo = {
     /** If the transaction has been splitted */
     hasBeenSplit: boolean;
 
-    /** If the transaction can be moved to other report */
-    canChangeReport: boolean;
-
     /** Whether the transaction is currently held */
     isHeld: boolean;
 
