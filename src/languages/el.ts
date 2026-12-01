@@ -592,6 +592,8 @@ const translations: TranslationDeepObject<typeof en> = {
         amount: 'Ποσό',
         submitter: 'Υποβάλλων',
         clearField: (fieldName: string) => `Εκκαθαρίστε το πεδίο ${fieldName}`,
+        merchants: 'Έμποροι',
+        spenders: 'Δαπανητές',
     },
     socials: {
         podcast: 'Ακολουθήστε μας στο Podcast',
@@ -1372,7 +1374,6 @@ const translations: TranslationDeepObject<typeof en> = {
             over: (percentage: string) => `${percentage} πάνω από`,
             under: (percentage: string) => `${percentage} κάτω από`,
             versusMerchantAverage: (amount: string) => `${amount} σε σύγκριση με τον μέσο όρο αυτού του εμπόρου`,
-            versusMemberAverage: (amount: string) => `${amount} σε σύγκριση με τον μέσο όρο αυτού του μέλους`,
             versusCategoryAverage: (amount: string) => `${amount} σε σύγκριση με τον μέσο όρο αυτής της κατηγορίας`,
             versusAverageDay: (amount: string) => `${amount} έναντι μέσης ημέρας`,
             versusAverageWeek: (amount: string) => `${amount} σε σύγκριση με μέση εβδομάδα`,
@@ -1389,6 +1390,7 @@ const translations: TranslationDeepObject<typeof en> = {
             monthAverage: (count: number) => `μέσος όρος ${count} μηνών`,
             quarterAverage: (count: number) => `μέσος όρος ${count} τριμήνων`,
             shareOfTotal: 'Ποσοστό επί του συνόλου',
+            versusSpenderAverage: (amount: string) => `${amount} σε σύγκριση με τον μέσο όρο αυτού του δαπανητή`,
         },
         generatingAIInsights: 'Δημιουργία AI Insights...',
         generatingAIInsightsSubtitle: 'Αυτό δεν θα πάρει πάνω από ένα λεπτό',
@@ -1411,6 +1413,7 @@ const translations: TranslationDeepObject<typeof en> = {
         },
         flaggedExpenses: 'Επισημασμένες δαπάνες',
         noFlaggedExpensesInRange: 'Δεν υπάρχουν επισημασμένες δαπάνες σε αυτό το εύρος',
+        biggestChanges: 'Οι μεγαλύτερες αλλαγές',
     },
     allSettingsScreen: {
         subscription: 'Συνδρομή',

@@ -594,6 +594,8 @@ const translations: TranslationDeepObject<typeof en> = {
         amount: 'Valor',
         submitter: 'Remetente',
         clearField: (fieldName: string) => `Limpar ${fieldName}`,
+        merchants: 'Estabelecimentos',
+        spenders: 'Quem gasta',
     },
     socials: {
         podcast: 'Siga-nos no Podcast',
@@ -1328,7 +1330,6 @@ const translations: TranslationDeepObject<typeof en> = {
             over: (percentage: string) => `${percentage} acima`,
             under: (percentage: string) => `${percentage} abaixo`,
             versusMerchantAverage: (amount: string) => `${amount} vs a média deste estabelecimento`,
-            versusMemberAverage: (amount: string) => `${amount} vs a média deste membro`,
             versusCategoryAverage: (amount: string) => `${amount} vs média desta categoria`,
             versusAverageDay: (amount: string) => `${amount} vs dia médio`,
             versusAverageWeek: (amount: string) => `${amount} vs semana média`,
@@ -1345,6 +1346,7 @@ const translations: TranslationDeepObject<typeof en> = {
             monthAverage: (count: number) => `média de ${count} meses`,
             quarterAverage: (count: number) => `média de ${count} trimestres`,
             shareOfTotal: 'Parcela do total',
+            versusSpenderAverage: (amount: string) => `${amount} vs média deste gastador`,
         },
         generatingAIInsights: 'Gerando insights de IA...',
         generatingAIInsightsSubtitle: 'Isso não deve levar mais de um minuto',
@@ -1367,6 +1369,7 @@ const translations: TranslationDeepObject<typeof en> = {
         },
         flaggedExpenses: 'Despesas sinalizadas',
         noFlaggedExpensesInRange: 'Nenhuma despesa sinalizada neste intervalo',
+        biggestChanges: 'Maiores mudanças',
     },
     allSettingsScreen: {
         subscription: 'Assinatura',

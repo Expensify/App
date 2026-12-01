@@ -595,6 +595,8 @@ const translations: TranslationDeepObject<typeof en> = {
         amount: 'Bedrag',
         submitter: 'Indiener',
         clearField: (fieldName: string) => `Wis ${fieldName}`,
+        merchants: 'Handelaars',
+        spenders: 'Betalers',
     },
     socials: {
         podcast: 'Volg ons op Podcast',
@@ -1325,7 +1327,6 @@ const translations: TranslationDeepObject<typeof en> = {
             over: (percentage: string) => `${percentage} over`,
             under: (percentage: string) => `${percentage} lager`,
             versusMerchantAverage: (amount: string) => `${amount} vs het gemiddelde van deze verkoper`,
-            versusMemberAverage: (amount: string) => `${amount} vs het gemiddelde van dit lid`,
             versusCategoryAverage: (amount: string) => `${amount} vs het gemiddelde van deze categorie`,
             versusAverageDay: (amount: string) => `${amount} vs gemiddelde dag`,
             versusAverageWeek: (amount: string) => `${amount} vs gemiddelde week`,
@@ -1342,6 +1343,7 @@ const translations: TranslationDeepObject<typeof en> = {
             monthAverage: (count: number) => `Gemiddelde over ${count} maanden`,
             quarterAverage: (count: number) => `gemiddelde over ${count} kwartalen`,
             shareOfTotal: 'Aandeel van totaal',
+            versusSpenderAverage: (amount: string) => `${amount} vs het gemiddelde van deze gebruiker`,
         },
         generatingAIInsights: 'AI-inzichten genereren...',
         generatingAIInsightsSubtitle: 'Dit duurt niet langer dan een minuut',
@@ -1364,6 +1366,7 @@ const translations: TranslationDeepObject<typeof en> = {
         },
         flaggedExpenses: 'Gemarkeerde uitgaven',
         noFlaggedExpensesInRange: 'Geen gemarkeerde uitgaven in dit bereik',
+        biggestChanges: 'Belangrijkste wijzigingen',
     },
     allSettingsScreen: {
         subscription: 'Abonnement',

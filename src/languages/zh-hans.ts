@@ -590,6 +590,8 @@ const translations: TranslationDeepObject<typeof en> = {
         amount: '金额',
         submitter: '提交人',
         clearField: (fieldName: string) => `清除${fieldName}`,
+        merchants: '商户',
+        spenders: '支出人',
     },
     socials: {
         podcast: '在播客上关注我们',
@@ -1280,7 +1282,6 @@ const translations: TranslationDeepObject<typeof en> = {
             over: (percentage: string) => `超出 ${percentage}`,
             under: (percentage: string) => `低于 ${percentage}`,
             versusMerchantAverage: (amount: string) => `${amount} 与该商家平均值对比`,
-            versusMemberAverage: (amount: string) => `${amount} 对比此成员的平均值`,
             versusCategoryAverage: (amount: string) => `${amount} 对比此类别的平均值`,
             versusAverageDay: (amount: string) => `${amount} 对比平均日`,
             versusAverageWeek: (amount: string) => `${amount} 对比平均周`,
@@ -1297,6 +1298,7 @@ const translations: TranslationDeepObject<typeof en> = {
             monthAverage: (count: number) => `${count} 个月平均值`,
             quarterAverage: (count: number) => `${count} 个季度平均值`,
             shareOfTotal: '总份额',
+            versusSpenderAverage: (amount: string) => `${amount} 与此消费人平均值对比`,
         },
         generatingAIInsights: '正在生成 AI 洞察…',
         generatingAIInsightsSubtitle: '这不会花费超过一分钟',
@@ -1319,6 +1321,7 @@ const translations: TranslationDeepObject<typeof en> = {
         },
         flaggedExpenses: '被标记的报销费用',
         noFlaggedExpensesInRange: '此范围内没有被标记的报销费用',
+        biggestChanges: '最大变更',
     },
     allSettingsScreen: {
         subscription: '订阅',

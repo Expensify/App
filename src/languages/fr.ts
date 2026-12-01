@@ -595,6 +595,8 @@ const translations: TranslationDeepObject<typeof en> = {
         amount: 'Montant',
         submitter: 'Déclarant',
         clearField: (fieldName: string) => `Effacer ${fieldName}`,
+        merchants: 'Commerçants',
+        spenders: 'Dépensiers',
     },
     socials: {
         podcast: 'Suivez-nous sur Podcast',
@@ -1333,7 +1335,6 @@ const translations: TranslationDeepObject<typeof en> = {
             over: (percentage: string) => `${percentage} de plus`,
             under: (percentage: string) => `${percentage} en dessous`,
             versusMerchantAverage: (amount: string) => `${amount} par rapport à la moyenne de ce commerçant`,
-            versusMemberAverage: (amount: string) => `${amount} par rapport à la moyenne de ce membre`,
             versusCategoryAverage: (amount: string) => `${amount} par rapport à la moyenne de cette catégorie`,
             versusAverageDay: (amount: string) => `${amount} vs jour moyen`,
             versusAverageWeek: (amount: string) => `${amount} vs semaine moyenne`,
@@ -1350,6 +1351,7 @@ const translations: TranslationDeepObject<typeof en> = {
             monthAverage: (count: number) => `Moyenne sur ${count} mois`,
             quarterAverage: (count: number) => `Moyenne sur ${count} trimestres`,
             shareOfTotal: 'Part du total',
+            versusSpenderAverage: (amount: string) => `${amount} par rapport à la moyenne de ce déclarant`,
         },
         generatingAIInsights: 'Génération d’analyses IA...',
         generatingAIInsightsSubtitle: 'Cela ne devrait pas prendre plus d’une minute',
@@ -1372,6 +1374,7 @@ const translations: TranslationDeepObject<typeof en> = {
         },
         flaggedExpenses: 'Dépenses signalées',
         noFlaggedExpensesInRange: 'Aucune dépense signalée dans cet intervalle',
+        biggestChanges: 'Principaux changements',
     },
     allSettingsScreen: {
         subscription: 'Abonnement',

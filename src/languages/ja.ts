@@ -594,6 +594,8 @@ const translations: TranslationDeepObject<typeof en> = {
         amount: '金額',
         submitter: '申請者',
         clearField: (fieldName: string) => `${fieldName}を消去`,
+        merchants: '加盟店',
+        spenders: '利用者',
     },
     socials: {
         podcast: 'ポッドキャストでフォロー',
@@ -1314,7 +1316,6 @@ const translations: TranslationDeepObject<typeof en> = {
             over: (percentage: string) => `${percentage} 超過`,
             under: (percentage: string) => `${percentage} 未満`,
             versusMerchantAverage: (amount: string) => `${amount}（この加盟店の平均額との比較）`,
-            versusMemberAverage: (amount: string) => `${amount} 対 このメンバーの平均`,
             versusCategoryAverage: (amount: string) => `${amount}（このカテゴリーの平均との比較）`,
             versusAverageDay: (amount: string) => `平均日との比較：${amount}`,
             versusAverageWeek: (amount: string) => `${amount}（平均的な週との比較）`,
@@ -1331,6 +1332,7 @@ const translations: TranslationDeepObject<typeof en> = {
             monthAverage: (count: number) => `${count}か月平均`,
             quarterAverage: (count: number) => `${count} 四半期の平均`,
             shareOfTotal: '合計に対する割合',
+            versusSpenderAverage: (amount: string) => `${amount}（この利用者の平均との比較）`,
         },
         generatingAIInsights: 'AI インサイトを生成しています…',
         generatingAIInsightsSubtitle: '1 分もかからないはずです',
@@ -1353,6 +1355,7 @@ const translations: TranslationDeepObject<typeof en> = {
         },
         flaggedExpenses: 'フラグ付き経費',
         noFlaggedExpensesInRange: 'この範囲にはフラグ付き経費はありません',
+        biggestChanges: '最大の変更点',
     },
     allSettingsScreen: {
         subscription: 'サブスクリプション',
