@@ -58,7 +58,7 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
     const tagLevel = level ? Number(level) : undefined;
     const dashboardID = Object.values(CONST.INSIGHTS.DASHBOARD).find((id) => id === route.params.dashboardID && INSIGHTS_DASHBOARD_SPECS[id].hasDetailsPanel);
     const isCompliance = dashboardID === CONST.INSIGHTS.DASHBOARD.COMPLIANCE;
-    const {filters, isResolved} = useInsightsFilters(dashboardID ?? CONST.INSIGHTS.DASHBOARD.SPEND);
+    const {filters} = useInsightsFilters(dashboardID ?? CONST.INSIGHTS.DASHBOARD.SPEND);
 
     const pickedViolationStage = Object.values(CONST.INSIGHTS.VIOLATION_STAGE).find((value) => value === stage);
     const chartSpec = dashboardID ? getChartSpec(dashboardID, graphKey, pickedViolationStage) : undefined;
@@ -66,7 +66,7 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
     const memberAccountID = isMemberItem ? Number(itemKey) : undefined;
     const [storedMember] = usePersonalDetail(memberAccountID);
     const isTopSpenders = graphKey === CONST.INSIGHTS.GRAPH.TOP_SPENDERS;
-    const chartQueryJSON = dashboardID && chartSpec && isResolved ? buildChartSnapshotQueryJSON(dashboardID, chartSpec, filters) : undefined;
+    const chartQueryJSON = dashboardID && chartSpec ? buildChartSnapshotQueryJSON(dashboardID, chartSpec, filters) : undefined;
     const [chartMember] = useOnyx(`${ONYXKEYS.COLLECTION.SNAPSHOT}${chartQueryJSON?.hash}`, {
         selector: (snapshot) => (memberAccountID === undefined ? undefined : snapshot?.data?.personalDetailsList?.[memberAccountID]),
     });
@@ -76,22 +76,20 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
     const [itemColor = VictoryTheme.colors.default] = useOnyx(`${ONYXKEYS.COLLECTION.SNAPSHOT}${chartQueryJSON?.hash}`, {
         selector: (snapshot) => getInsightsItemColor(snapshot?.data, chartSpec?.groupBy, shownView, chartSpec?.limit, itemKey),
     });
-    // A period's title depends on the saved Group by, so nothing resolves until the saved filters load
-    const item =
-        chartSpec && isResolved
-            ? resolveInsightsDetailsItem({
-                  groupBy: chartSpec.groupBy ?? getQueryGroupBy(filters),
-                  itemKey,
-                  periodEnd,
-                  parentTagPath,
-                  tagLevel,
-                  dateFilterKey: chartSpec.dateFilterKey,
-                  member,
-                  dateFnsLocale,
-                  translate,
-              })
-            : undefined;
-    const queryJSONThroughToday = chartSpec && isResolved ? buildSearchQueryJSON(applyInsightsFilters(chartSpec, filters, undefined, getInsightsLastDay(asOf))) : undefined;
+    const item = chartSpec
+        ? resolveInsightsDetailsItem({
+              groupBy: chartSpec.groupBy ?? getQueryGroupBy(filters),
+              itemKey,
+              periodEnd,
+              parentTagPath,
+              tagLevel,
+              dateFilterKey: chartSpec.dateFilterKey,
+              member,
+              dateFnsLocale,
+              translate,
+          })
+        : undefined;
+    const queryJSONThroughToday = chartSpec ? buildSearchQueryJSON(applyInsightsFilters(chartSpec, filters, undefined, getInsightsLastDay(asOf))) : undefined;
     const drillDownQuery = queryJSONThroughToday && item ? buildChartDrillDownQuery(queryJSONThroughToday, item.filterQuery) : undefined;
     const topExpensesQueryJSON = chartSpec && drillDownQuery ? withInsightsSnapshotHash(buildTopExpensesQueryJSON(drillDownQuery), chartSpec.graphKey) : undefined;
     const topExpensesSnapshotHash = topExpensesQueryJSON?.hash;
@@ -143,7 +141,7 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
           )
         : chartSpec && translate(chartSpec.titleKey);
 
-    if (!chartSpec || (isResolved && !item)) {
+    if (!chartSpec || !item) {
         return (
             <ScreenWrapper testID="InsightsDetailsPage">
                 <FullPageNotFoundView shouldShow />
@@ -200,7 +198,7 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
                                     currency={filters.groupCurrency}
                                     color={itemColor}
                                     itemTitle={item.title}
-                                    viewAllQuery={recentHistoryQueryJSON && buildSearchQueryString(recentHistoryQueryJSON)}
+                                    viewAllQuery={!item.shouldHideViewAll && recentHistoryQueryJSON ? buildSearchQueryString(recentHistoryQueryJSON) : undefined}
                                     currentYear={getYear(parseISO(getInsightsLastDay(asOf)))}
                                 />
                             )}
@@ -209,7 +207,7 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
                                     queryJSON={topExpensesQueryJSON}
                                     title={translate(isCompliance ? 'insightsPage.flaggedExpenses' : 'insightsPage.topExpenses')}
                                     emptyText={isCompliance ? translate('insightsPage.noFlaggedExpensesInRange') : undefined}
-                                    viewAllQuery={viewAllQueryJSON && buildViewOnSpendQuery(viewAllQueryJSON)}
+                                    viewAllQuery={!item.shouldHideViewAll && viewAllQueryJSON ? buildViewOnSpendQuery(viewAllQueryJSON) : undefined}
                                     onRetry={requestDetails}
                                 />
                             )}
