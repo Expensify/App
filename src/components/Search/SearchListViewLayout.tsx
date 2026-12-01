@@ -58,8 +58,11 @@ type SearchListViewLayoutProps = {
 
     containerStyle: StyleProp<ViewStyle>;
 
-    /** The rendered transactions, so the free-text columns can be sized from them. Left out, columns keep their widths. */
-    data?: SearchListItem[];
+    /**
+     * The rendered rows, so the free-text columns are sized from them and the user can resize them. `undefined` opts the
+     * view out, and its columns keep their styled widths.
+     */
+    data: SearchListItem[] | undefined;
 
     /** The viewer's non-personal and workspace cards, so the card column can be sized from the names it renders. */
     nonPersonalAndWorkspaceCards?: CardList;

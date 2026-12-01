@@ -360,6 +360,8 @@ function ExpenseGroupedSearchView({
             columnSizeOptions={columnSizeOptions}
             isHeaderVisible={!!searchTableHeader}
             dataKey={data}
+            // Each group row nests a table of its own, laid out against the styled widths, so sizing the outer columns would throw it out of line.
+            data={undefined}
             isKeyboardShown={isKeyboardShown}
             safeAreaPaddingBottomStyle={safeAreaPaddingBottomStyle}
             containerStyle={containerStyle}
