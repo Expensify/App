@@ -13,12 +13,17 @@ import createMock from '../../utils/createMock';
 const mockLoadingKeys = new Set<string>();
 const mockReportCollectionKey = ONYXKEYS.COLLECTION.REPORT;
 const mockRulesByPolicyIDKey = ONYXKEYS.DERIVED.RAM_ONLY_RULES_BY_POLICY_ID;
+const mockRuleCollectionKey = ONYXKEYS.COLLECTION.RULE;
 let mockReports: Record<string, {reportID: string}> = {};
+let mockHasRules = true;
 
 // The derived rules are kept in memory only: they read as loaded but stay undefined until first computed
 function mockOnyxValue(key: string) {
     if (key === mockReportCollectionKey) {
         return mockReports;
+    }
+    if (key === mockRuleCollectionKey) {
+        return mockHasRules ? {[`${mockRuleCollectionKey}1`]: {}} : {};
     }
     if (key === mockRulesByPolicyIDKey) {
         return mockLoadingKeys.has(key) ? undefined : {};
@@ -64,6 +69,7 @@ function renderDrafts() {
 describe('useTodoSearchResults', () => {
     beforeEach(() => {
         mockLoadingKeys.clear();
+        mockHasRules = true;
         listReports([]);
     });
 
@@ -138,6 +144,7 @@ describe('useTodoSearchResults', () => {
         ONYXKEYS.BANK_ACCOUNT_LIST,
         ONYXKEYS.SESSION,
         'personalDetailsList',
+        ONYXKEYS.COLLECTION.RULE,
         ONYXKEYS.DERIVED.RAM_ONLY_RULES_BY_POLICY_ID,
     ])("keeps the server's count while %s is still loading", (loadingKey) => {
         // Given Drafts that listed all three counted reports
@@ -151,5 +158,20 @@ describe('useTodoSearchResults', () => {
 
         // Then nothing comes off, because reports that still match can be missing from the list until it loads
         expect(result.current?.metadata.reportCount).toBe(SERVER_REPORT_COUNT);
+    });
+
+    it('takes reports off when there are no rules, even though the grouped rules were never computed', () => {
+        // Given an account with no rules, where a sign-out cleared the grouped rules and nothing recomputes them
+        mockHasRules = false;
+        mockLoadingKeys.add(ONYXKEYS.DERIVED.RAM_ONLY_RULES_BY_POLICY_ID);
+        listReports(['A', 'B', 'C']);
+        const {result, rerender} = renderDrafts();
+
+        // When report A leaves the list
+        listReports(['B', 'C']);
+        rerender(DRAFTS);
+
+        // Then it comes off the count, because with no rules there is nothing left to wait for
+        expect(result.current?.metadata.reportCount).toBe(SERVER_REPORT_COUNT - 1);
     });
 });

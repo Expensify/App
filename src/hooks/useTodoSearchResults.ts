@@ -7,6 +7,7 @@ import {getTodoReportsForSearchKey} from '@libs/TodosUtils';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {PersonalDetailsList, Policy, Report, ReportActions, ReportNameValuePairs, SearchResults, Transaction, TransactionViolations} from '@src/types/onyx';
+import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
@@ -194,6 +195,7 @@ function useTodoSearchResults(
     const [session, sessionResult] = useOnyx(ONYXKEYS.SESSION);
     const [personalDetailsList, personalDetailsResult] = useAllPersonalDetailsWithoutSnapshots();
     const [allTransactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
+    const [rules, rulesResult] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     const [rulesByPolicyID] = useOnyx(ONYXKEYS.DERIVED.RAM_ONLY_RULES_BY_POLICY_ID);
     const [seenReportIDsBySearchKey, setSeenReportIDsBySearchKey] = useState<SeenReportIDsBySearchKey>({});
 
@@ -205,9 +207,10 @@ function useTodoSearchResults(
     const login = personalDetailsList?.[userAccountID]?.login ?? session?.email ?? '';
     const areTransactionsLoaded = transactionsMetadata.status === 'loaded';
     // Every input of getTodoReportsForSearchKey must be listed here, or a report still loading counts as left.
-    // The derived rules are kept in memory only, so their status reads loaded before the first compute: undefined means not computed yet.
+    // The grouped rules are kept in memory only, so their status reads loaded even before they're computed. When there are no
+    // rules they may never be computed (e.g. after a sign-out clears them), and then every workspace has no rules anyway.
     const isLoaded =
-        rulesByPolicyID !== undefined &&
+        (rulesByPolicyID !== undefined || isEmptyObject(rules)) &&
         !isLoadingOnyxValue(
             reportsResult,
             policiesResult,
@@ -218,6 +221,7 @@ function useTodoSearchResults(
             bankAccountListResult,
             sessionResult,
             personalDetailsResult,
+            rulesResult,
         );
 
     const {reports, transactionsByReportID} = getTodoReportsForSearchKey(searchKey, {
