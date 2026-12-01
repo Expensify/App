@@ -181,6 +181,7 @@ function fetchMissingUpdates(lastUpdateIDFromClient: number, updateIDTo: number 
 function replayDeferredUpdatesAfterFlush(updates: ReturnType<typeof getDeferredOnyxUpdates>) {
     const accountID = getCurrentAccountID();
     getCurrentFlushPromise()
+        // flushQueue already logs the failure. Replay anyway: validation then fetches the range again from the persisted ID.
         .catch(() => {})
         .then(() => replayDeferredUpdatesWhenIdle(updates, accountID));
 }
