@@ -593,6 +593,10 @@ const translations: TranslationDeepObject<typeof en> = {
         amount: 'Ποσό',
         submitter: 'Υποβάλλων',
         clearField: (fieldName: string) => `Εκκαθαρίστε το πεδίο ${fieldName}`,
+        previousExpense: 'Προηγούμενη δαπάνη',
+        nextExpense: 'Επόμενη δαπάνη',
+        previousReport: 'Προηγούμενη αναφορά',
+        nextReport: 'Επόμενη αναφορά',
     },
     socials: {
         podcast: 'Ακολουθήστε μας στο Podcast',
