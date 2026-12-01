@@ -1047,6 +1047,61 @@ describe('AutoGrowHeightInputContainer', () => {
         expect(mockMeasureContent).toHaveBeenCalledTimes(measurementCount);
     });
 
+    it('keeps the fixed cap when content below the input leaves less room, and lets that content scroll', async () => {
+        // Given 250px of content below the input, like the approver list on Reject report, in a 300px slot (a short phone with the keyboard open)
+        let renderedMaxAutoGrowHeight: number = variables.textInputAutoGrowMaxHeight;
+        mockMeasureContent.mockImplementation((_content, callback) => {
+            callback(renderedMaxAutoGrowHeight + 250);
+        });
+        render(
+            <AutoGrowHeightInputContainer>
+                {(maxAutoGrowHeight) => {
+                    renderedMaxAutoGrowHeight = maxAutoGrowHeight;
+                    return (
+                        <View
+                            testID="floored-height"
+                            accessibilityLabel={String(maxAutoGrowHeight)}
+                        />
+                    );
+                }}
+            </AutoGrowHeightInputContainer>,
+        );
+        const content = screen.getByTestId('floored-height').parent;
+        if (!content) {
+            throw new Error('Expected the floored input to have a content container');
+        }
+
+        // When the slot is measured
+        fireEvent(screen.UNSAFE_getByType(ScrollView), 'layout', {nativeEvent: {layout: {height: 300, width: 300}}});
+
+        // Then the input keeps the cap it had before it could grow, instead of the 50px left above the content, which would show one row
+        await waitFor(() => expect(screen.getByTestId('floored-height').props.accessibilityLabel).toBe(String(variables.textInputAutoGrowMaxHeight)));
+        const measurementCount = mockMeasureContent.mock.calls.length;
+
+        // When the content reports that it overflows the slot at that cap
+        fireEvent(content, 'layout', {nativeEvent: {layout: {height: variables.textInputAutoGrowMaxHeight + 250, width: 300}}});
+
+        // Then nothing is measured again, because a probe would settle on the same cap and repeat on every layout
+        expect(screen.getByTestId('floored-height').props.accessibilityLabel).toBe(String(variables.textInputAutoGrowMaxHeight));
+        expect(mockMeasureContent).toHaveBeenCalledTimes(measurementCount);
+
+        // When a deleted line makes the content shorter but it still overflows
+        fireEvent(content, 'layout', {nativeEvent: {layout: {height: variables.textInputAutoGrowMaxHeight + 200, width: 300}}});
+
+        // Then the cap holds, because a probe would drop the filled input to one row for a frame
+        expect(screen.getByTestId('floored-height').props.accessibilityLabel).toBe(String(variables.textInputAutoGrowMaxHeight));
+        expect(mockMeasureContent).toHaveBeenCalledTimes(measurementCount);
+
+        // When the content below the input gets shorter, so that everything fits in the slot again
+        mockMeasureContent.mockImplementation((_content, callback) => {
+            callback(renderedMaxAutoGrowHeight === variables.componentSizeLarge ? variables.componentSizeLarge + 150 : renderedMaxAutoGrowHeight + 150);
+        });
+        fireEvent(content, 'layout', {nativeEvent: {layout: {height: 260, width: 300}}});
+
+        // Then the slot is measured again and the input grows into the space the content left
+        await waitFor(() => expect(screen.getByTestId('floored-height').props.accessibilityLabel).toBe('150'));
+    });
+
     it('ignores a pending callback after a newer measurement starts', async () => {
         // Given a measurement whose callback has not arrived yet
         const measurementCallbacks: Array<(contentHeight: number) => void> = [];

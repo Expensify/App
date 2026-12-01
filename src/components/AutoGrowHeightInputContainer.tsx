@@ -51,6 +51,12 @@ function isLayoutEmpty(width: number, height: number) {
     return width === 0 && height === 0;
 }
 
+// Content below the input never squeezes it under the fixed cap these inputs had before they could grow, unless the slot itself is shorter.
+// On a short screen with the keyboard open, a long approver list left one row for the rejection reason. Content that does not fit scrolls in the slot instead.
+function getMinimumAutoGrowHeight(availableHeight: number) {
+    return Math.min(variables.textInputAutoGrowMaxHeight, availableHeight);
+}
+
 function AutoGrowHeightInputContainer({children, style, shouldKeepMinimumHeight = false, shouldUseWebViewportHeightFallback = true}: AutoGrowHeightInputContainerProps) {
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
@@ -227,7 +233,7 @@ function AutoGrowHeightInputContainer({children, style, shouldKeepMinimumHeight 
 
             const reservedContentHeight = Math.max(0, contentHeight - variables.componentSizeLarge);
             measurementPhaseRef.current = 'normal';
-            maxAutoGrowHeightRef.current = Math.max(availableHeight - reservedContentHeight, variables.componentSizeLarge);
+            maxAutoGrowHeightRef.current = Math.max(availableHeight - reservedContentHeight, getMinimumAutoGrowHeight(availableHeight));
             setMeasurementPhase('normal');
             setMaxAutoGrowHeight(maxAutoGrowHeightRef.current);
         });
@@ -353,6 +359,12 @@ function AutoGrowHeightInputContainer({children, style, shouldKeepMinimumHeight 
                     }
 
                     if (contentHeight > availableHeight) {
+                        // At the minimum cap the content overflows on purpose. Probing again would settle on the same cap and repeat on every layout,
+                        // and it would drop a filled input to one row for a frame each time a line is deleted. The cap is measured again once the
+                        // content fits or the slot changes.
+                        if (activeMaxAutoGrowHeight <= getMinimumAutoGrowHeight(availableHeight)) {
+                            return;
+                        }
                         startMeasurement('probe', variables.componentSizeLarge);
                     } else if (contentHeight < availableHeight && activeMaxAutoGrowHeight < availableHeight) {
                         startMeasurement('clamp', availableHeight);
