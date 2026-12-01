@@ -35,8 +35,8 @@ type KeyboardListener = (event: KeyboardEventData) => void;
 const mockHideListeners = new Set<KeyboardListener>();
 
 /** The container only calls `remove`, as the library's own web stub assumes */
-function isEmitterSubscription(value: object): value is EmitterSubscription {
-    return 'remove' in value;
+function isEmitterSubscription(value: unknown): value is EmitterSubscription {
+    return typeof value === 'object' && value !== null && 'remove' in value;
 }
 
 function closeKeyboard(height = 0) {
