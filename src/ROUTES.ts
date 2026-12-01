@@ -2902,6 +2902,7 @@ const ROUTES = {
         route: 'settings/agents/r/:reportID',
         getRoute: (reportID: string) => `settings/agents/r/${reportID}` as const,
     },
+    SETTINGS_CONNECTIONS: 'settings/connections',
     SETTINGS_RULES: 'settings/rules',
     SETTINGS_RULES_ADD: {
         route: 'settings/rules/new/:field?/:index?',
@@ -5848,6 +5849,10 @@ const ROUTES = {
     POLICY_ACCOUNTING_BUSINESS_CENTRAL_SETUP: {
         route: 'workspaces/:policyID/accounting/business-central/setup',
         getRoute: (policyID: string) => `workspaces/${policyID}/accounting/business-central/setup` as const,
+    },
+    POLICY_ACCOUNTING_ODOO_SETUP: {
+        route: 'workspaces/:policyID/accounting/odoo/setup',
+        getRoute: (policyID: string) => `workspaces/${policyID}/accounting/odoo/setup` as const,
     },
     POLICY_ACCOUNTING_BUSINESS_CENTRAL_COMPANY_SELECTOR: {
         route: 'workspaces/:policyID/accounting/business-central/company-selector',

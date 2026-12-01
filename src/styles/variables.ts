@@ -181,6 +181,8 @@ export default {
     // Screen inset shared by the top- and bottom-anchored growl containers so both stay in sync.
     growlNotificationInset: 20,
     growlNotificationMaxWidth: 400,
+    growlNotificationCelebrationSize: 240,
+    growlNotificationCelebrationAnimationSize: 132,
     receiptPaneRHPMaxWidth: 465,
     receiptPreviewMaxWidth: 440,
     receiptPreviewMaxHeight: 440,
@@ -545,7 +547,6 @@ export default {
     navigationTabBarInboxTooltipShiftHorizontal: 36,
     accountSwitcherTooltipShiftVertical: 7,
     accountSwitcherTooltipShiftHorizontal: 4,
-    accountAvatarTooltipShiftHorizontal: -4,
     expenseReportsTypeTooltipShiftHorizontal: 10,
     hasFilterNegationTooltipShiftHorizontal: -16,
     hasFilterNegationTooltipShiftVertical: 40,

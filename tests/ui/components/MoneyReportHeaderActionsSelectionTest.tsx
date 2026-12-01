@@ -26,6 +26,9 @@ jest.mock('@components/Search/SearchContext', () => ({
 jest.mock('@components/MoneyReportHeaderPrimaryAction', () => jest.fn(() => null));
 jest.mock('@components/MoneyReportHeaderActions/MoneyReportHeaderSecondaryActions', () => jest.fn(() => null));
 jest.mock('@components/MoneyReportHeaderActions/MoneyReportHeaderSelectionDropdown', () => jest.fn(() => null));
+jest.mock('@components/PaymentAnimationsContext', () => ({
+    usePaymentAnimationsContext: () => ({isApprovedAnimationRunning: false, isPaidAnimationRunning: false, isSubmittingAnimationRunning: false}),
+}));
 jest.mock('@hooks/useThemeStyles', () => () => ({}));
 jest.mock('@hooks/useLayoutSpacing', () => () => ({pageGutter: {}}));
 jest.mock('@hooks/useOnyx', () => () => [undefined]);

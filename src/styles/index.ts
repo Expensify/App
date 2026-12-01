@@ -1596,6 +1596,10 @@ const staticStyles = (theme: ThemeColors) =>
             fontSize: variables.fontSizeNormal,
         },
 
+        editableCellMultilineInputStyle: {
+            height: 'auto',
+        },
+
         editableCellSymbolStyle: {
             ...FontUtils.fontFamily.platform.EXP_NEUE,
             color: theme.textSupporting,
@@ -3943,6 +3947,26 @@ const staticStyles = (theme: ThemeColors) =>
             ...spacing.p5,
         },
 
+        // Square growl for finishing a whole list of work, parked with CONST.GROWL.CELEBRATION_OFFSCREEN_OFFSET.
+        growlNotificationCelebrationBox: {
+            width: variables.growlNotificationCelebrationSize,
+            minHeight: variables.growlNotificationCelebrationSize,
+            flexDirection: 'column',
+            justifyContent: 'center',
+            ...spacing.p5,
+            ...spacing.gap1,
+        },
+
+        growlNotificationCelebrationAnimation: {
+            width: variables.growlNotificationCelebrationAnimationSize,
+            height: variables.growlNotificationCelebrationAnimationSize,
+            marginBottom: 0,
+        },
+
+        growlNotificationSupportingText: {
+            color: theme.tooltipSupportingText,
+        },
+
         growlNotificationText: {
             fontSize: variables.fontSizeNormal,
             ...FontUtils.fontFamily.platform.EXP_NEUE,
@@ -4374,6 +4398,13 @@ const staticStyles = (theme: ThemeColors) =>
             ...positioning.r0,
             bottom: 32,
             alignItems: 'center',
+        },
+
+        capturedReceiptCard: {
+            overflow: 'hidden',
+            borderRadius: variables.componentBorderRadiusNormal,
+            backgroundColor: theme.cardBG,
+            boxShadow: theme.shadow,
         },
 
         // Float above the receipt to avoid zooming with it.
@@ -7059,6 +7090,10 @@ const staticStyles = (theme: ThemeColors) =>
         helpStaticIllustration: {
             width: 174,
             height: 156,
+        },
+        connectionsStaticIllustration: {
+            width: 364,
+            height: 166,
         },
         copilotsIllustration: {
             width: 272,

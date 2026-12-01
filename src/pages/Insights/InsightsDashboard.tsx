@@ -406,7 +406,7 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
     const [policies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
     const arePoliciesLoaded = policies !== undefined;
     // Checked against the next filters, because a workspace change can turn the upsell on or off
-    const {filters, defaultFilters, isResolved, setFilters} = useInsightsFilters(
+    const {filters, defaultFilters, setFilters} = useInsightsFilters(
         dashboardID,
         (next) => arePoliciesLoaded && shouldUpsellControlPlan(dashboardID, getPoliciesInScope(policies, next.policyIDs), next.policyIDs, login),
     );
@@ -425,7 +425,7 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
     // Settled from the policies already in Onyx, so the charts are never requested for a dashboard the upsell stands in for
     const shouldUpsell = arePoliciesLoaded && shouldUpsellControlPlan(dashboardID, policiesInScope, filters.policyIDs, login);
     const upgradeablePolicyIDs = shouldUpsell ? getUpgradeablePolicyIDsInScope(policiesInScope, login) : [];
-    const query = isResolved && arePoliciesLoaded && !shouldUpsell ? buildInsightsJsonQuery(dashboardID, filters, eligibleCharts, violationStages) : undefined;
+    const query = arePoliciesLoaded && !shouldUpsell ? buildInsightsJsonQuery(dashboardID, filters, eligibleCharts, violationStages) : undefined;
     const hash = query?.hash;
     const snapshotHashes = query?.snapshotHashes.join(',');
     const updateViolationStage = (graphKey: InsightsGraphKey, stage: InsightsViolationStage) => {
@@ -435,7 +435,7 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
         setViolationStages((currentStages) => ({...currentStages, [graphKey]: stage}));
     };
     // The bucket actually queried, which Running total resolves to a real day/month bucket. Toggling Running total alone leaves this unchanged, so it stays a client-side transform with no refetch.
-    const queryGroupBy = isResolved ? getQueryGroupBy(filters) : undefined;
+    const queryGroupBy = getQueryGroupBy(filters);
 
     const [lastRequest, setLastRequest] = useState<{hash: number; requestID: string}>();
 
@@ -473,7 +473,7 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
     const isCurrentDashboardLoaded = hasDashboardResponse(dashboard);
     const {getReusableAverageGraph, reusableAsOfDate} = useReusableAverageGraph({dashboardID, hash, isCurrentDashboardLoaded, filters, violationStages});
     const shownAIInsights = useShownAIInsights(dashboardID, filters, dashboard?.aiInsights);
-    // Until the filters and workspaces load, the charts have no query to read data for, so they show their loading state
+    // Until the workspaces load, the charts have no query to read data for, so they show their loading state
     const visibleChartQueries = query
         ? [query.headlineChart, ...query.supportingCharts]
         : [headlineSpec, ...eligibleCharts].map((chart): InsightsChartQuery => ({chart: applyViolationStage(chart, violationStages[chart.graphKey]), queryJSON: undefined}));
@@ -536,7 +536,7 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
                 captureRef={controlsRef}
                 onExport={exportDashboard}
                 isExporting={isExporting}
-                isExportDisabled={!isResolved || isChartLoading}
+                isExportDisabled={isChartLoading}
             />
         ) : null;
 
