@@ -28,7 +28,7 @@ type ThreeDotsMenuItemFactoryProps = AttachmentModalContentData & {
 };
 
 /** Narrower than `PopoverMenuItem`: this menu only ever shows a plain icon. */
-type ThreeDotsMenuFactoryItem = Pick<PopoverMenuItem, 'text' | 'onSelected' | 'sentryLabel' | 'shouldCallAfterModalHide'> & {
+type ThreeDotsMenuFactoryItem = PopoverMenuItem & {
     icon: IconAsset;
 };
 
