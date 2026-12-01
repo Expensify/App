@@ -17,7 +17,7 @@ import Tab from '@libs/actions/Tab';
 import {convertToBackendAmount} from '@libs/CurrencyUtils';
 import {
     findColumnName,
-    findDuplicate,
+    findDuplicateColumnLabel,
     generateColumnNames,
     getApproverColumnRole,
     getImportedApprovers,
@@ -77,7 +77,7 @@ function ImportedMembersPage({route}: ImportedMembersPageProps) {
 
     // With rules, each row lists every approver of the member's workflow, each with their own limit, instead of
     // the member's own submitsTo, forwardsTo and limit
-    const shouldUseApprovalWorkflowRules = useShouldUseApprovalWorkflowRules(policy);
+    const shouldUseApprovalWorkflowRules = useShouldUseApprovalWorkflowRules();
 
     // Approval workflows don't route any report while approvals are off, so their approvers are only imported while approvals are on
     const canImportApprovers = shouldUseApprovalWorkflowRules && getApprovalWorkflow(policy) !== CONST.POLICY.APPROVAL_MODE.OPTIONAL;
@@ -140,11 +140,9 @@ function ImportedMembersPage({route}: ImportedMembersPageProps) {
             return {required: translate('spreadsheet.fieldNotMapped', missingRequiredColumns.text)};
         }
 
-        const duplicate = findDuplicate(columns);
+        const duplicate = findDuplicateColumnLabel(columns, columnRoles);
         if (duplicate) {
-            // Approver columns have internal names like approverLimit2, so the error names them by their label instead
-            const duplicateName = shouldUseApprovalWorkflowRules ? (columnRoles.find((role) => role.value === duplicate)?.text ?? duplicate) : duplicate;
-            return {duplicates: translate('spreadsheet.singleFieldMultipleColumns', duplicateName)};
+            return {duplicates: translate('spreadsheet.singleFieldMultipleColumns', duplicate)};
         }
 
         const decimals = getCurrencyDecimals(currency);

@@ -608,6 +608,7 @@ function validateReportDraftProperty(key: keyof Report | keyof ReportNameValuePa
             return validateObject<ObjectElement<Report, 'wiseQuoteRequest'>>(value, {
                 full: 'boolean',
                 amount: 'number',
+                bankAccountID: 'number',
                 isFXCostPaidByCompany: 'boolean',
             });
         case 'wiseQuoteError':
@@ -1192,6 +1193,7 @@ function validateTransactionDraftProperty(key: keyof Transaction, value: string)
                     dismissedViolations: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     customUnitID: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     customUnitRateID: CONST.RED_BRICK_ROAD_PENDING_ACTION,
+                    customUnitPolicyID: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     quantity: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     name: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     defaultP2PRate: CONST.RED_BRICK_ROAD_PENDING_ACTION,
@@ -1286,7 +1288,9 @@ function validateTransactionDraftProperty(key: keyof Transaction, value: string)
                     splitsEndDate: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     withdrawalID: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     isAmountSet: CONST.RED_BRICK_ROAD_PENDING_ACTION,
+                    isCurrencySet: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     isCreatedSet: CONST.RED_BRICK_ROAD_PENDING_ACTION,
+                    hasUserEdits: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     selectedRouteKey: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     rejectFailedFromReportID: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                     isReusedRoute: CONST.RED_BRICK_ROAD_PENDING_ACTION,
@@ -1466,8 +1470,10 @@ function validateTransactionDraftProperty(key: keyof Transaction, value: string)
                 previousMessage: 'object',
             });
         case 'isAmountSet':
+        case 'isCurrencySet':
         case 'isMerchantSet':
         case 'isCreatedSet':
+        case 'hasUserEdits':
             return validateBoolean(value);
     }
 }

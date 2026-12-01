@@ -50,12 +50,11 @@ import {isCreatedTaskReportAction} from '@libs/ReportActionsUtils';
 import {isOneTransactionReport} from '@libs/ReportUtils';
 import {searchKeyToSavedSearchID} from '@libs/SearchKeyUtils';
 import {getPinnedColumnOrder, getQueryWithPinnedColumns, NO_PINNED_COLUMNS} from '@libs/SearchPinnedColumnsUtils';
-import {buildCannedSearchQuery, buildSearchQueryString, getFilterFromQuery} from '@libs/SearchQueryUtils';
+import {buildCannedSearchQuery, buildSearchQueryString, getFilterFromQuery, canEditShownSearchTable, getValidGroupBy} from '@libs/SearchQueryUtils';
 import {
     canEditSearchColumns,
     createAndOpenSearchTransactionThread,
     doesSearchItemMatchSort,
-    getValidGroupBy,
     getWideAmountIndicators,
     isCashBackWithdrawalGroup,
     isCreatedDateType,
@@ -68,7 +67,6 @@ import {
     isTripListItemType,
     isTransactionGroupListItemType,
     isTransactionListItemType,
-    isTransactionReportGroupListItemType,
     isTransactionSearchType,
     shouldShowEmptyState,
     shouldShowYear as shouldShowYearUtil,
@@ -99,6 +97,7 @@ import ROUTES from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 import {hasCompletedGuidedSetupFlowSelector, hasSeenTourSelector} from '@src/selectors/Onboarding';
 import {createMemberCustomFieldsSelector, fullPolicySnapshotLastModifiedByPolicyIDSelector} from '@src/selectors/Policy';
+import {isUnnamedSavedSearch} from '@src/selectors/SavedSearches';
 import type {PersonalDetailsList, SaveSearch} from '@src/types/onyx';
 import type SearchResults from '@src/types/onyx/SearchResults';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
@@ -141,7 +140,15 @@ import TaskSearchView from './TaskSearchView';
 import TripSearchView from './TripSearchView';
 
 type SearchProps = {
-    queryJSON: SearchQueryJSON;
+    /**
+     * The query whose results are on screen. While a new search loads, the page keeps showing the previous results, so until the new ones
+     * arrive this is the previous query, not `currentSearchQueryJSON`.
+     */
+    shownQueryJSON: SearchQueryJSON;
+
+    /** The search the user is on. Actions that start another search, like sorting, build on it, so they keep what the new search changed. */
+    currentSearchQueryJSON: SearchQueryJSON;
+
     hasFilterBars?: boolean;
     onSearchListScroll?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
     contentContainerStyle?: StyleProp<ViewStyle>;
@@ -157,7 +164,8 @@ type SearchProps = {
 };
 
 function Search({
-    queryJSON,
+    shownQueryJSON,
+    currentSearchQueryJSON,
     hasFilterBars,
     searchResults,
     onSearchListScroll,
@@ -168,7 +176,7 @@ function Search({
     onContentReady,
     onDestinationVisible,
 }: SearchProps) {
-    const {type, sortBy, sortOrder, hash, similarSearchHash, groupBy, view} = queryJSON;
+    const {type, sortBy, sortOrder, hash, similarSearchHash, groupBy, view} = shownQueryJSON;
 
     const {isOffline} = useNetwork();
     const prevIsOffline = usePrevious(isOffline);
@@ -191,7 +199,7 @@ function Search({
     const {clearSelectedTransactions} = useSearchSelectionActions();
     const {areAllMatchingItemsSelected, selectedTransactions} = useSearchSelectionContext();
     // Wide layout floats the bulk action bar over the end of the list, so the list has to leave room for it.
-    const shouldReserveBulkActionBarSpace = useShouldShowBulkActionBar(queryJSON);
+    const shouldReserveBulkActionBarSpace = useShouldShowBulkActionBar(shownQueryJSON);
     const [offset, setOffset] = useState(0);
     // a page left running by a previous mount is still in flight, so wait for it rather than revealing or skipping its rows
     const isLivePageRunningAtMount = () => shouldUseLiveData && isSearchPending(searchResults) && (searchResults?.search?.offset ?? 0) > 0;
@@ -311,10 +319,11 @@ function Search({
         searchResults,
         transactions,
         previousTransactions,
-        queryJSON,
+        queryJSON: shownQueryJSON,
         searchKey: currentSearchKey,
         offset,
         shouldCalculateTotals,
+        shouldCalculateFirstPageTotals: shouldCalculateTotalsOnRetry,
         reportActions,
         previousReportActions,
         memberCustomFields,
@@ -340,7 +349,7 @@ function Search({
         policyCategories,
         policyTags,
     } = useSearchSnapshot({
-        queryJSON,
+        queryJSON: shownQueryJSON,
         searchResults,
         transactions,
         reportActions,
@@ -352,14 +361,14 @@ function Search({
     // some cards, so load the rest whenever a deleted expense can be on screen. Grouped searches never set
     // hasDeletedTransaction, so check the status filter too. A negated filter such as status!:drafts still admits
     // deleted expenses unless it excludes them.
-    const statusFilter = getFilterFromQuery(queryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.STATUS);
+    const statusFilter = getFilterFromQuery(shownQueryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.STATUS);
     const hasDeletedStatus = !!statusFilter.value?.includes(CONST.SEARCH.STATUS.EXPENSE.DELETED);
     const isDeletedStatusQuery = statusFilter.isNegated ? !hasDeletedStatus : hasDeletedStatus;
     useLoadSearchCardData(hasDeletedTransaction || isDeletedStatusQuery);
 
     // There's a race condition in Onyx which makes it return data from the previous Search, so in addition to checking that the data is loaded
     // we also need to check that the searchResults matches the type and status of the current search
-    const isDataLoaded = shouldUseLiveData || isSearchDataLoaded(searchResults, queryJSON);
+    const isDataLoaded = shouldUseLiveData || isSearchDataLoaded(searchResults, shownQueryJSON);
 
     const hasErrors = Object.keys(searchResults?.errors ?? {}).length > 0 && !isOffline;
 
@@ -472,7 +481,7 @@ function Search({
     const autoSearchedHashRef = useRef<number | undefined>(undefined);
     const isInPreloadedTab = useIsInPreloadedTab();
     // Pins only reorder the table, so a query that differs by its pins alone must not send the search again.
-    const searchRequestQuery = buildSearchQueryString(getQueryWithPinnedColumns(queryJSON, NO_PINNED_COLUMNS, false));
+    const searchRequestQuery = buildSearchQueryString(getQueryWithPinnedColumns(shownQueryJSON, NO_PINNED_COLUMNS, false));
 
     useEffect(() => {
         // A preloaded tab sends no request while hidden, including from the migrated-modal and reconnect branches below.
@@ -511,7 +520,7 @@ function Search({
         // A stale error an earlier visit left on this hash must not block this instance's first request,
         // except when the server judged the query itself malformed, because re-sending it cannot succeed.
         const isInvalidQuery = responseStatusCode === CONST.JSON_CODE.INVALID_SEARCH_QUERY;
-        if (hasErrors && !shouldRefreshOnReconnect && (isInvalidQuery || autoSearchedHashRef.current === queryJSON.hash)) {
+        if (hasErrors && !shouldRefreshOnReconnect && (isInvalidQuery || autoSearchedHashRef.current === shownQueryJSON.hash)) {
             return;
         }
 
@@ -534,15 +543,15 @@ function Search({
         }
 
         // The page already fetched this first page, and that request finished before Search mounts, so search() no longer sees it.
-        if (!shouldRefreshOnReconnect && searchRequestOffset === 0 && isDataLoaded && consumePageRequestedSearch(queryJSON.hash, shouldCalculateTotals)) {
+        if (!shouldRefreshOnReconnect && searchRequestOffset === 0 && isDataLoaded && consumePageRequestedSearch(shownQueryJSON.hash, shouldCalculateTotals)) {
             // That request was made for this mount, so an error it leaves behind is this instance's own.
-            autoSearchedHashRef.current = queryJSON.hash;
+            autoSearchedHashRef.current = shownQueryJSON.hash;
             return;
         }
 
-        autoSearchedHashRef.current = queryJSON.hash;
+        autoSearchedHashRef.current = shownQueryJSON.hash;
         handleSearch({
-            queryJSON,
+            queryJSON: shownQueryJSON,
             searchKey: currentSearchKey,
             offset: searchRequestOffset,
             shouldCalculateTotals,
@@ -551,7 +560,7 @@ function Search({
             shouldSaveRecentSearch: searchRequestOffset === 0 && !shouldUseLiveData,
         });
 
-        // We don't need to run the effect on change of isFocused, and searchRequestQuery stands in for queryJSON.
+        // We don't need to run the effect on change of isFocused, and searchRequestQuery stands in for shownQueryJSON.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [handleSearch, hasErrors, isDataLoaded, isOffline, offset, searchRequestQuery, shouldCalculateTotals, validGroupBy, searchRequestOffset, isLoadingApp]);
 
@@ -570,7 +579,7 @@ function Search({
 
         shouldRetrySearchWithTotalsOrGroupedRef.current = false;
         handleSearch({
-            queryJSON,
+            queryJSON: shownQueryJSON,
             searchKey: currentSearchKey,
             offset: searchRequestOffset,
             shouldCalculateTotals: true,
@@ -580,7 +589,7 @@ function Search({
     }, [
         filteredDataLength,
         handleSearch,
-        queryJSON,
+        shownQueryJSON,
         currentSearchKey,
         searchResults?.search?.count,
         isRequiredAllMatchingTotalMissing,
@@ -773,17 +782,6 @@ function Search({
                 }
             }
 
-            if (isTransactionGroupListItemType(item) && !isTransactionReportGroupListItemType(item) && item.transactionsQueryJSON) {
-                handleSearch({
-                    queryJSON: item.transactionsQueryJSON,
-                    searchKey: undefined,
-                    offset: 0,
-                    shouldCalculateTotals: false,
-                    isLoading: false,
-                });
-                return;
-            }
-
             if (!isTransactionItem && !isReportActionListItemType(item) && !isTaskListItemType(item) && !isTransactionGroupListItemType(item)) {
                 return;
             }
@@ -848,7 +846,7 @@ function Search({
                 // Persist the current search context so prev/next navigation arrows
                 // in the report RHP can reference the correct result set.
                 saveLastSearchParams({
-                    queryJSON,
+                    queryJSON: shownQueryJSON,
                     offset,
                     searchKey: currentSearchKey,
                     hasMoreResults: !!searchResults?.search?.hasMoreResults,
@@ -918,14 +916,13 @@ function Search({
         },
         [
             markReportRHPWidth,
-            handleSearch,
             introSelected,
             personalDetails,
             isSelfTourViewed,
             hasCompletedGuidedSetupFlow,
             email,
             accountID,
-            queryJSON,
+            shownQueryJSON,
             offset,
             searchResults?.search?.hasMoreResults,
             currentSearchKey,
@@ -1023,8 +1020,14 @@ function Search({
 
     const previousColumns = usePrevious(currentColumns);
     const [columnsToShow, setColumnsToShow] = useState<SearchColumnType[]>(getEmptyArray);
-    const columnEditing = useSearchColumnEditing(queryJSON, columnsToShow);
-    const pinSearchColumn = usePinSearchColumn(queryJSON, currentSearchKey);
+    const canEditShownTable = canEditShownSearchTable(shownQueryJSON, currentSearchQueryJSON);
+    // A chart that still shows the previous results can't be drilled into, because a pressed bar's range could contradict the new search,
+    // like a March bar under a Last month date filter, and open an empty list. The hash covers everything but the pins and the footer
+    // selections, so a search that only changed its sort or columns also counts as different results.
+    const isShowingCurrentSearchResults = shownQueryJSON.hash === currentSearchQueryJSON.hash;
+    const searchQueries = {shownQueryJSON, currentSearchQueryJSON};
+    const columnEditing = useSearchColumnEditing(searchQueries, columnsToShow);
+    const pinSearchColumn = usePinSearchColumn(searchQueries, currentSearchKey);
     // Only a table whose column menu offers pin items honors pins, so grouped tables and tables without the beta keep their own order.
     const shouldPinColumns = shouldShowColumnMenu && canEditColumns && pinSearchColumn.canPinColumns;
     // Pinning only moves columns the table already shows, so it reorders them at once instead of fading them like a column change.
@@ -1068,7 +1071,7 @@ function Search({
                 setShouldResetSearchQuery(false);
             }
         }
-    }, [hasErrors, queryJSON, searchResults, shouldResetSearchQuery, setShouldResetSearchQuery]);
+    }, [hasErrors, shownQueryJSON, searchResults, shouldResetSearchQuery, setShouldResetSearchQuery]);
 
     // `isLoading` has to stay out of the search effect's deps, or every completed search would start another,
     // and onEndReached only fires on the edge, so a page we cannot fetch yet is remembered here rather than
@@ -1122,7 +1125,7 @@ function Search({
             if (isLivePageAdopted && !isOffline) {
                 setIsLivePageAdopted(false);
                 handleSearch({
-                    queryJSON,
+                    queryJSON: shownQueryJSON,
                     searchKey: currentSearchKey,
                     offset: nextOffset,
                     shouldCalculateTotals: shouldCalculateNextPageTotals,
@@ -1148,7 +1151,7 @@ function Search({
         // equal the offset we already hold, and that effect only runs on a change. search() dedupes the pair.
         setOffset(nextOffset);
         handleSearch({
-            queryJSON,
+            queryJSON: shownQueryJSON,
             searchKey: currentSearchKey,
             offset: nextOffset,
             shouldCalculateTotals: shouldCalculateNextPageTotals,
@@ -1176,7 +1179,7 @@ function Search({
         shouldShowLoadingState,
         allDataLength,
         handleSearch,
-        queryJSON,
+        shownQueryJSON,
         currentSearchKey,
         shouldCalculateNextPageTotals,
         filteredDataLength,
@@ -1424,14 +1427,14 @@ function Search({
         (column: SearchSortBy, order: SortOrder) => {
             clearSelectedTransactions();
             const newQuery = buildSearchQueryString({
-                ...queryJSON,
+                ...currentSearchQueryJSON,
                 sortBy: column,
                 sortOrder: order,
             });
             onSortPressedCallback?.();
             navigation.setParams({q: newQuery, rawQuery: undefined});
         },
-        [clearSelectedTransactions, queryJSON, onSortPressedCallback, navigation],
+        [clearSelectedTransactions, currentSearchQueryJSON, onSortPressedCallback, navigation],
     );
 
     // When heavy work is deferred (e.g. during the RHP dismiss animation after
@@ -1482,7 +1485,7 @@ function Search({
             // the paginated offset would leave only that later page behind. Retry from the first page.
             setOffset(0);
             handleSearch({
-                queryJSON,
+                queryJSON: shownQueryJSON,
                 searchKey: currentSearchKey,
                 offset: 0,
                 shouldCalculateTotals: shouldCalculateTotalsOnRetry,
@@ -1553,7 +1556,7 @@ function Search({
                     similarSearchHash={similarSearchHash}
                     type={type}
                     hasResults={searchResults?.search?.hasResults}
-                    queryJSON={queryJSON}
+                    queryJSON={shownQueryJSON}
                     violationSnapshotStartedAt={searchResults?.search?.violationSnapshotStartedAt}
                     onScroll={onSearchListScroll}
                     contentContainerStyle={isInLandscapeMode ? searchListContentContainerStyle : undefined}
@@ -1577,7 +1580,7 @@ function Search({
         }
         let chartTitle = translate(`search.chartTitles.${validGroupBy}`);
         if (savedSearch) {
-            if (savedSearch.name !== savedSearch.query) {
+            if (!isUnnamedSavedSearch(savedSearch)) {
                 chartTitle = savedSearch.name;
             }
         } else if (currentSearchKey && suggestedSearches[currentSearchKey]) {
@@ -1604,11 +1607,12 @@ function Search({
                             groupBy={validGroupBy}
                         >
                             <SearchChartView
-                                queryJSON={queryJSON}
+                                queryJSON={shownQueryJSON}
                                 view={view}
                                 groupBy={validGroupBy}
                                 data={sortedData}
                                 isLoading={shouldShowLoadingState}
+                                shouldDrillDownOnPress={isShowingCurrentSearchResults}
                             />
                         </SearchChartWrapper>
                     </View>
@@ -1645,13 +1649,13 @@ function Search({
                 shouldShowYearWithdrawn={shouldShowYearWithdrawn}
                 isAmountColumnWide={shouldShowAmountInWideColumn}
                 isTaxAmountColumnWide={shouldShowTaxAmountInWideColumn}
-                shouldShowSorting
+                shouldShowSorting={canEditShownTable}
                 groupBy={validGroupBy}
                 // Trip rows share the expense report layout (Total without flex), so the header aligns the same way
                 isExpenseReportView={isExpenseReportType || shouldReturnTripRooms}
                 isActionColumnWide={isActionColumnWide}
             >
-                {shouldShowColumnMenu && (
+                {shouldShowColumnMenu && canEditShownTable && (
                     <SortableColumnMenu
                         columnEditing={canEditColumns ? columnEditing : undefined}
                         sentryLabel={CONST.SENTRY_LABEL.SEARCH.COLUMN_MENU}
@@ -1681,7 +1685,7 @@ function Search({
         ) : undefined;
 
     const commonViewProps: CommonSearchViewProps = {
-        queryJSON,
+        queryJSON: shownQueryJSON,
         data: stableSortedData,
         columns: orderedColumns,
         onSelectRow,
