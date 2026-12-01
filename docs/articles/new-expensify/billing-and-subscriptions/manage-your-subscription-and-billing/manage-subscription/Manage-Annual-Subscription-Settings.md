@@ -33,17 +33,14 @@ The Workspace owner can make changes to the **Auto-renew**, and **Auto-increase 
  - **Auto-renew** keeps your Annual subscription going. When it's enabled, the subscription renews for another 12 months at the end of the term. When it's disabled, the Annual subscription does not renew and your workspace continues on Pay-per-use billing after the renewal date.
  - **Auto-increase annual seats** removes the need to adjust your subscription size manually as your team grows. When it's enabled and your active members exceed your **Subscription size**, Expensify raises the size to cover them—which starts a new 12-month subscription and extends your subscription end date.
 
-![Subscription settings page for an Annual subscription showing the Subscription size field, Auto-renew toggle, and Auto-increase annual seats toggle together]({{site.url}}/assets/images/ExpensiHelp-Manage-Annual-Subscription-Settings.png){:width="100%"}
-
 ---
 
 ## How to increase your Annual subscription size
 
-1. On web, select **Account** in the navigation tabs. On mobile, select your profile icon.
-2. Select **Subscription**.
-3. Choose **Subscription settings**.
-4. In the **Subscription size** field, enter the number of seats you want to increase to.
-5. Confirm the new Annual subscription details.
+1. On web, in the navigation tabs on the left, select **Account > Subscription**.
+2. In **Your plan**, select **Subscription size**.
+3. In the **Subscription size** field, enter the number of seats you want to increase to.
+4. Confirm the new annual subscription details.
 
 **Note:** You can increase your subscription size during an Annual subscription term, but you can't decrease it until the current term ends. Increasing your subscription size starts a new 12-month term, and you can't lower the size again until that term ends.
 
@@ -53,10 +50,8 @@ For more details, see [Learn About Plan and Subscription Management](/articles/n
 
 ## How to enable or disable Auto-increase annual seats
 
-1. On web, select **Account** in the navigation tabs. On mobile, select your profile icon.
-2. Select **Subscription**.
-3. Choose **Subscription settings**.
-4. Enable or disable **Auto-increase annual seats**.
+1. On web, in the navigation tabs on the left, select **Account > Subscription**.
+2. In **Your plan**, enable or disable **Auto-increase annual seats**.
 
 While it's enabled, any month your active members exceed your subscription size, your size increases automatically to cover them and a new 12-month subscription begins at the higher size.
 
@@ -64,10 +59,8 @@ While it's enabled, any month your active members exceed your subscription size,
 
 ## How to disable Auto-renew
 
-1. On web, select **Account** in the navigation tabs. On mobile, select your profile icon.
-2. Select **Subscription**.
-3. Choose **Subscription settings**.
-4. Disable **Auto-renew** and confirm your choice.
+1. On web, in the navigation tabs on the left, select **Account > Subscription**.
+2. In **Your plan**, disable **Auto-renew** and confirm your choice.
 
 Your Annual subscription stays active until the renewal date shown on the page. After that, your workspace continues on Pay-per-use billing.
 
