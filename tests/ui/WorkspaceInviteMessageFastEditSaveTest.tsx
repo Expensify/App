@@ -275,6 +275,28 @@ describe('WorkspaceInviteMessageComponent - "+N more" workflow edit', () => {
         expect(params?.approvalWorkflow.members.map((member) => member.email)).toEqual([ALICE_EMAIL]);
     });
 
+    it('uses the submission snapshot for both the workflow mode and pending members', async () => {
+        // Given an invitation rendered before the latest workflow draft is available to its subscription
+        await seedHandOff({isFastEdit: false});
+        const renderedDraft = await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW);
+        await renderInviteMessage(DIRECT_EXPENSES_FROM_ROUTE);
+        const getSpy = jest.spyOn(Onyx, 'get').mockResolvedValueOnce({...renderedDraft, isFastEdit: true, pendingInviteMembers: [BOB_MEMBER, DANA_MEMBER]});
+
+        // When Invite reads the current draft rather than using the earlier rendered selection
+        try {
+            fireEvent.press(screen.getByText('Invite'));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the latest mode and candidate selection are saved together without publishing unfiltered members
+            expect(getSpy).toHaveBeenCalledWith(ONYXKEYS.APPROVAL_WORKFLOW);
+            expect(saveFastEditApprovalWorkflowMock.mock.lastCall?.[0].approvalWorkflow.members.map((member) => member.email)).toEqual([BOB_EMAIL, DANA_EMAIL]);
+            expect(jest.mocked(setApprovalWorkflowMembers)).not.toHaveBeenCalled();
+            expect(navigateMock).not.toHaveBeenCalled();
+        } finally {
+            getSpy.mockRestore();
+        }
+    });
+
     it('does not republish accepted members when no invitation candidates are pending', async () => {
         // Given an invitation without a staged workflow selection
         await seedHandOff({pendingInviteMembers: undefined});

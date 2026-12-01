@@ -16,6 +16,7 @@ import useApprovalWorkflows from '@hooks/useApprovalWorkflows';
 import useAutoFocusInput from '@hooks/useAutoFocusInput';
 import useBeforeRemove from '@hooks/useBeforeRemove';
 import useConfirmModal from '@hooks/useConfirmModal';
+import useLoadPolicyCategories from '@hooks/useLoadPolicyCategories';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
@@ -37,6 +38,7 @@ import {
 import {setWorkspaceInviteMessageDraft} from '@libs/actions/Policy/Policy';
 import {callIfAuthenticated} from '@libs/actions/Session';
 import {clearApprovalWorkflow, saveFastEditApprovalWorkflow, setApprovalWorkflowMembers, setApprovalWorkflowPendingInviteMembers} from '@libs/actions/Workflow';
+import {getEnabledCategoriesCount} from '@libs/CategoryUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import {getAssignableOfficeLocations, getMemberOfficeLocation} from '@libs/OfficeLocationUtils';
@@ -74,10 +76,12 @@ import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import type {GestureResponderEvent} from 'react-native';
 import type {OnyxEntry} from 'react-native-onyx';
 
+import policyCategoriesVisibilitySelector from '@selectors/PolicyCategories';
 import {authTokenTypeSelector} from '@selectors/Session';
 import {Str} from 'expensify-common';
 import React, {useEffect, useRef, useState} from 'react';
 import {Keyboard, View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 type WorkspaceInviteMessageComponentProps = {
     policy: OnyxEntry<Policy>;
@@ -117,11 +121,7 @@ function WorkspaceInviteMessageComponent({
     const [allPersonalDetails] = useAllPersonalDetails();
     const [allReports] = useOnyx(ONYXKEYS.COLLECTION.REPORT);
     const [allReportActions] = useOnyx(ONYXKEYS.COLLECTION.REPORT_ACTIONS);
-    const [approvalWorkflowDraft] = useOnyx(ONYXKEYS.APPROVAL_WORKFLOW);
-    const approvalWorkflow =
-        isWorkflowApprovalExpensesFromRoute && approvalWorkflowDraft?.pendingInviteMembers
-            ? {...approvalWorkflowDraft, members: approvalWorkflowDraft.pendingInviteMembers}
-            : approvalWorkflowDraft;
+    const [shouldClearWorkflowOnDismiss] = useOnyx(ONYXKEYS.APPROVAL_WORKFLOW, {selector: (workflow) => !!(workflow?.isInitialFlow || workflow?.isFastEdit)});
 
     const hasSubmittedWorkflowInvitationRef = useRef(false);
 
@@ -135,7 +135,7 @@ function WorkspaceInviteMessageComponent({
         // Dismissing an abandoned flow never focuses the picker again, so it cannot resume cleanup ownership.
         if (!hasSubmittedWorkflowInvitationRef.current && event.data.action.type === CONST.NAVIGATION.ACTION_TYPE.DISMISS_MODAL) {
             clearInviteDraft(policyID);
-            if (approvalWorkflowDraft?.isInitialFlow || approvalWorkflowDraft?.isFastEdit) {
+            if (shouldClearWorkflowOnDismiss) {
                 clearApprovalWorkflow();
             }
         }
@@ -159,14 +159,26 @@ function WorkspaceInviteMessageComponent({
     const workspaceInviteRoleDraft = isSubmitPolicy(policy) ? CONST.POLICY.ROLE.EDITOR : draftInviteRole;
     const defaultApprover = getDefaultApprover(policy);
     const [approverDraft] = useOnyx(`${ONYXKEYS.COLLECTION.WORKSPACE_INVITE_APPROVER_DRAFT}${policyID}`);
-    const [policyCategories] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`);
+    const [policyCategories] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`, {selector: policyCategoriesVisibilitySelector});
     const [categoryVisibilityDraft] = useOnyx(`${ONYXKEYS.COLLECTION.WORKSPACE_INVITE_CATEGORY_VISIBILITY_DRAFT}${policyID}`);
     const shouldShowCategoryVisibilityRow = canSetInvitedMembersCategoryVisibility(policy);
+    // A lazy-loaded workspace may only have some of its categories, so the complete list is read here too.
+    const {isLoadingCompletePolicyCategories} = useLoadPolicyCategories(shouldShowCategoryVisibilityRow ? policyID : undefined);
+    // With no enabled category there's nothing to limit the new members to, so the row stays empty like on a member's
+    // details page, and the invite ignores an earlier choice instead of waiting for a category the admin can't pick.
+    // Until the complete list arrives, the workspace counts as having categories.
+    const hasEnabledCategories = isLoadingCompletePolicyCategories || getEnabledCategoriesCount(policyCategories) > 0;
     // Another admin can disable, rename or delete a chosen category while this page is open, and the invite can only
     // limit the new members to enabled categories, so the row and the invite count only those.
-    const categoryVisibilityDraftNames = categoryVisibilityDraft?.filter((categoryName) => !!policyCategories?.[categoryName]?.enabled);
+    const categoryVisibilityDraftNames = hasEnabledCategories ? categoryVisibilityDraft?.filter((categoryName) => !!policyCategories?.[categoryName]?.enabled) : undefined;
     // A member needs at least one category, so once every chosen category is gone the row asks the admin to pick again
     const hasNoChosenCategoryLeft = categoryVisibilityDraftNames?.length === 0;
+    let categoryVisibilityValue = '';
+    if (categoryVisibilityDraftNames) {
+        categoryVisibilityValue = translate('workspace.people.categoriesCount', {count: categoryVisibilityDraftNames.length});
+    } else if (hasEnabledCategories) {
+        categoryVisibilityValue = translate('workspace.people.allCategories');
+    }
     const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
     const workspaceInviteApproverDraft = approverDraft ?? defaultApprover;
     const approverDetails = usePersonalDetailByLogin(workspaceInviteApproverDraft);
@@ -250,7 +262,7 @@ function WorkspaceInviteMessageComponent({
         // eslint-disable-next-line react-hooks/exhaustive-deps -- the drafts are only read once, when the page opens
     }, []);
 
-    const sendInvitation = () => {
+    const sendInvitation = async () => {
         Keyboard.dismiss();
         const categoryNames = shouldShowCategoryVisibilityRow ? categoryVisibilityDraftNames : undefined;
         // A member needs at least one category, so an invite whose chosen categories are all gone waits for the admin to pick again
@@ -305,6 +317,8 @@ function WorkspaceInviteMessageComponent({
 
         if (isWorkflowApprovalExpensesFromRoute) {
             hasSubmittedWorkflowInvitationRef.current = true;
+            const approvalWorkflowDraft = await Onyx.get(ONYXKEYS.APPROVAL_WORKFLOW);
+            const approvalWorkflow = approvalWorkflowDraft?.pendingInviteMembers ? {...approvalWorkflowDraft, members: approvalWorkflowDraft.pendingInviteMembers} : approvalWorkflowDraft;
             const nestedBackTo = getSearchParamFromPath(backTo?.toString() ?? '', 'backTo');
             if (nestedBackTo) {
                 if (approvalWorkflowDraft?.pendingInviteMembers) {
@@ -484,11 +498,7 @@ function WorkspaceInviteMessageComponent({
                                 >
                                     <MenuItemField.Row
                                         name={translate('workspace.people.categoryVisibility')}
-                                        value={
-                                            categoryVisibilityDraftNames
-                                                ? translate('workspace.people.categoriesCount', {count: categoryVisibilityDraftNames.length})
-                                                : translate('workspace.people.allCategories')
-                                        }
+                                        value={categoryVisibilityValue}
                                     >
                                         {hasNoChosenCategoryLeft && <MenuItem.BrickRoadIndicator status={CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR} />}
                                         <MenuItem.Chevron />
