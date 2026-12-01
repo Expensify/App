@@ -85,6 +85,12 @@ function escalateIfFetchStalled(response: Awaited<ReturnType<typeof getMissingOn
         return false;
     }
 
+    // A catch-up queued behind staged WRITE updates only persists once they flush, but it is already counted as pending.
+    const responseLastUpdateID = Number(response.lastUpdateID ?? CONST.DEFAULT_NUMBER_ID);
+    if (responseLastUpdateID > lastUpdateIDFromClient && getEffectiveLastUpdateID() >= responseLastUpdateID) {
+        return false;
+    }
+
     stalledFetch = {clientUpdateID: lastUpdateIDFromClient, time: Date.now()};
     Log.alert('[OnyxUpdateManager] GetMissingOnyxMessages did not advance the client, escalating to an incremental ReconnectApp', {
         lastUpdateIDFromClient,

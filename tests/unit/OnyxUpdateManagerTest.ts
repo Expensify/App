@@ -613,6 +613,41 @@ describe('OnyxUpdateManager', () => {
         await waitForBatchedUpdates();
     });
 
+    it('should not escalate when the catch-up response is queued behind staged WRITE updates', async () => {
+        // Given a WRITE staged for the deferred flush, so the persisted watermark (1) lags the pending marker (2)
+        await ActualOnyxUpdates.apply({
+            type: CONST.ONYX_UPDATE_TYPES.HTTPS,
+            previousUpdateID: 1,
+            lastUpdateID: 2,
+            request: {command: 'AddComment', data: {apiRequestType: CONST.API_REQUEST_TYPE.WRITE}},
+            response: {jsonCode: 200, onyxData: [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.NVP_PRIORITY_MODE, value: CONST.PRIORITY_MODE.GSD}]},
+        });
+        await waitForBatchedUpdates();
+
+        // When the gap fetch answers with a response that covers the gap, which gets queued behind the staged WRITE
+        // instead of advancing the persisted watermark right away
+        const catchUpResponse = {jsonCode: 200, previousUpdateID: 2, lastUpdateID: 3, onyxData: []};
+        App.getMissingOnyxUpdates.mockImplementationOnce(async () => {
+            await ActualOnyxUpdates.apply({
+                type: CONST.ONYX_UPDATE_TYPES.HTTPS,
+                previousUpdateID: 2,
+                lastUpdateID: 3,
+                request: {command: 'GetMissingOnyxMessages', data: {updateIDFrom: 2, updateIDTo: 3}},
+                response: catchUpResponse,
+            });
+            return catchUpResponse;
+        });
+        const alertSpy = jest.spyOn(Log, 'alert');
+        OnyxUpdateManager.handleMissingOnyxUpdates(update4);
+        await OnyxUpdateManager.queryPromise;
+        await flushQueue();
+        await waitForBatchedUpdates();
+
+        // Then the queued catch-up counts as progress: no stall alert and no needless ReconnectApp
+        expect(alertSpy).not.toHaveBeenCalledWith(expect.stringContaining('GetMissingOnyxMessages did not advance the client'), expect.anything());
+        expect(App.reconnectApp).not.toHaveBeenCalled();
+    });
+
     it('should not escalate when the client advances through another path while the fetch is in flight', async () => {
         // The response itself reports no progress, but a contiguous update advanced the client mid-fetch,
         // so the next fetch fires from a new ID and the client can still catch up.
