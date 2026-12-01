@@ -1,57 +1,123 @@
 import Hoverable from '@components/Hoverable';
 import useIsCompactPopover from '@components/MenuItem/hooks/useIsCompactPopover';
 import useRemoveNonInteractiveClickHandler from '@components/MenuItem/hooks/useRemoveNonInteractiveClickHandler';
+import isKeyboardActivatedClick from '@components/MenuItem/isKeyboardActivatedClick';
 import MenuItemAccessibilityContext, {useMenuItemAccessibility} from '@components/MenuItem/MenuItemAccessibilityContext';
 import {MenuItemConfigContext, MenuItemInteractionContext} from '@components/MenuItem/MenuItemContext';
 import MenuItemSecondaryInteractionContext, {useMenuItemSecondaryInteractionRegistry} from '@components/MenuItem/MenuItemSecondaryInteractionContext';
 import PressableWithSecondaryInteraction from '@components/PressableWithSecondaryInteraction';
+import type Text from '@components/Text';
 
+import useCopyableTextRowPress from '@hooks/useCopyableTextRowPress';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import ControlSelection from '@libs/ControlSelection';
 import {canUseTouchScreen} from '@libs/DeviceCapabilities';
+import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
 import getButtonState from '@libs/getButtonState';
+import getPlatform from '@libs/getPlatform';
+import mergeRefs from '@libs/mergeRefs';
 
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
-import type WithSentryLabel from '@src/types/utils/SentryLabel';
+import type {Route} from '@src/ROUTES';
+import type {WithSentryLabelWhenPressable} from '@src/types/utils/SentryLabel';
 import type WithTestID from '@src/types/utils/TestID';
 
-import type {ComponentRef, PropsWithChildren} from 'react';
-import type {GestureResponderEvent, StyleProp, ViewStyle} from 'react-native';
+import type {ComponentRef, PropsWithChildren, Ref} from 'react';
+import type {AccessibilityState, GestureResponderEvent, StyleProp, ViewStyle} from 'react-native';
 
 import React, {useRef} from 'react';
 import {View} from 'react-native';
 
 type MenuItemRootProps = PropsWithChildren &
-    WithSentryLabel &
-    WithTestID & {
+    WithSentryLabelWhenPressable &
+    WithTestID &
+    ForwardedFSClassProps & {
         /** Function to fire when the row is pressed */
         onPress?: (event: GestureResponderEvent | KeyboardEvent) => void | Promise<void>;
 
+        /** Renders the row as a link to this route on web, so it can be opened in a new tab */
+        linkRoute?: Route;
+
         isDisabled?: boolean;
 
+        isCompact?: boolean;
+
+        /** Keeps the active row highlighted while a drag or keyboard interaction owns focus */
+        isFocused?: boolean;
+
         /**
-         * Pre-computed accessibility label. When provided, `Root` uses it directly instead of
-         * deriving the label from registered `Title`/`Description` children. Presets that know
-         * their text statically should pass it.
+         * Pre-computed accessibility label. When provided, `Root` uses it instead of deriving the label
+         * from the text leaves. Announcements such as "opens in a new tab" are still appended.
+         * Presets that know their text statically should pass it.
          */
         accessibilityLabel?: string;
+
+        /**
+         * Styles layered on top of the row's own, e.g. to give it a bordered container. Applied
+         * before the hover/press background so the row keeps its interaction feedback.
+         */
+        style?: StyleProp<ViewStyle>;
+
+        /** Whether explicitly marked child text can start native browser text selection */
+        shouldAllowTextSelection?: boolean;
+
+        /** Accessibility state for the row, e.g. `{expanded}`. Lands on the pressable, which is what a screen reader focuses. */
+        accessibilityState?: AccessibilityState;
+
+        /**
+         * Whether the row is one element for screen readers. Turn it off for a row without `onPress` whose
+         * buttons must stay reachable, since an accessible parent hides its children on iOS.
+         */
+        shouldBeAccessible?: boolean;
+
+        /** The pressable row, for a caller that moves focus to it */
+        ref?: Ref<ComponentRef<typeof View>>;
     };
 
-function MenuItemRoot({children, onPress, isDisabled = false, sentryLabel, testID, accessibilityLabel}: MenuItemRootProps) {
+function MenuItemRoot({
+    children,
+    onPress,
+    linkRoute,
+    isDisabled = false,
+    isCompact = false,
+    isFocused = false,
+    sentryLabel,
+    testID,
+    accessibilityLabel,
+    style,
+    shouldAllowTextSelection = false,
+    accessibilityState,
+    shouldBeAccessible = true,
+    ref,
+    forwardedFSClass,
+}: MenuItemRootProps) {
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
     const pressableRef = useRef<ComponentRef<typeof View>>(null);
     const isCompactPopover = useIsCompactPopover();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const isInteractive = !!onPress;
+    const rowLinkRoute = isInteractive ? linkRoute : undefined;
+    const rowRole = rowLinkRoute && !isDisabled ? CONST.ROLE.LINK : CONST.ROLE.BUTTON;
+    const shouldEnableTextSelection = shouldAllowTextSelection && getPlatform() === CONST.PLATFORM.WEB;
+    const {
+        didTouchStartOnCopyableText,
+        handleCopyableTextRowPressIn,
+        isPressStartOnCopyableText,
+        markMouseDownOnCopyableText,
+        markTouchStartOnCopyableText,
+        shouldSuppressCopyableTextRowLongPress,
+        shouldSuppressCopyableTextRowPress,
+    } = useCopyableTextRowPress({shouldTrackTouchStart: true});
 
-    const {accessibilityLabel: derivedAccessibilityLabel, accessibilityHint, accessibilityActions} = useMenuItemAccessibility();
-    const {handler: registeredSecondaryInteraction, register: registerSecondaryInteraction} = useMenuItemSecondaryInteractionRegistry();
+    const {accessibilityLabel: rowAccessibilityLabel, accessibilityHint, fsClass: rowFSClass, registries: accessibilityRegistries} = useMenuItemAccessibility(accessibilityLabel);
+    const {interaction: secondaryInteraction, register: registerSecondaryInteraction} = useMenuItemSecondaryInteractionRegistry();
+    const registeredSecondaryInteraction = secondaryInteraction?.handler;
 
     useRemoveNonInteractiveClickHandler(pressableRef, isInteractive);
 
@@ -60,8 +126,13 @@ function MenuItemRoot({children, onPress, isDisabled = false, sentryLabel, testI
             return;
         }
 
-        // Prevent clicked menu items from retaining an unwanted focus outline on web, especially in Safari
-        if (event?.type === 'click' && typeof HTMLElement !== 'undefined' && event.currentTarget instanceof HTMLElement) {
+        if (shouldSuppressCopyableTextRowPress(shouldEnableTextSelection)) {
+            return;
+        }
+
+        // Prevent clicked menu items from retaining an unwanted focus outline on web, especially in Safari.
+        // Keyboard users need the focus to stay on a linked row they activate with Enter.
+        if (event?.type === 'click' && !isKeyboardActivatedClick(event) && typeof HTMLElement !== 'undefined' && event.currentTarget instanceof HTMLElement) {
             event.currentTarget.blur();
         }
 
@@ -73,43 +144,78 @@ function MenuItemRoot({children, onPress, isDisabled = false, sentryLabel, testI
 
     // Left undefined when no sub-component wants it, so the web keeps its native context menu on a plain row
     const onSecondaryInteractionAction = registeredSecondaryInteraction
-        ? (event: GestureResponderEvent | MouseEvent) => registeredSecondaryInteraction(event, pressableRef.current)
+        ? (event: GestureResponderEvent | MouseEvent) => {
+              if (shouldEnableTextSelection && (shouldSuppressCopyableTextRowLongPress() || isPressStartOnCopyableText(event))) {
+                  return;
+              }
+              registeredSecondaryInteraction(event, pressableRef.current);
+          }
         : undefined;
 
+    // A read-only row has no label of its own, so it takes the label of the sub-component that handles its long press,
+    // e.g. `MenuItem.Copy`.
+    const secondaryProps = secondaryInteraction
+        ? {
+              // RN Web prevents the native context menu whenever an onLongPress handler is attached.
+              // Reset on the next pointer start, since press-out can precede the browser's selection menu.
+              onSecondaryInteraction: shouldEnableTextSelection && didTouchStartOnCopyableText ? undefined : onSecondaryInteractionAction,
+              sentryLabel: sentryLabel ?? secondaryInteraction.sentryLabel,
+          }
+        : {};
+    const pressProps = onPress ? {onPress: onPressAction, sentryLabel} : {};
+
     return (
-        <MenuItemConfigContext.Provider value={{isDisabled, isInteractive}}>
+        <MenuItemConfigContext.Provider value={{isDisabled, isInteractive, isCompact, shouldAllowTextSelection: shouldEnableTextSelection}}>
             <Hoverable>
                 {(isHovered) => (
                     <PressableWithSecondaryInteraction
-                        onPress={onPressAction}
-                        // A long press on a touch device starts a text selection under the context menu the row is about to open, so block it while the press lasts
-                        onPressIn={() => !!onSecondaryInteractionAction && shouldUseNarrowLayout && canUseTouchScreen() && ControlSelection.block()}
+                        onMouseDown={(event) => {
+                            markMouseDownOnCopyableText(event?.target, shouldEnableTextSelection);
+                        }}
+                        onTouchStart={(event) => {
+                            markTouchStartOnCopyableText(event, shouldEnableTextSelection && isPressStartOnCopyableText(event));
+                        }}
+                        shouldAllowTextSelection={shouldEnableTextSelection}
+                        preventDefaultContextMenu={(event) => !shouldEnableTextSelection || !isPressStartOnCopyableText(event)}
+                        onPressIn={() =>
+                            handleCopyableTextRowPressIn({
+                                shouldEnableTextSelection,
+                                shouldBlockSelection: !!onSecondaryInteractionAction && shouldUseNarrowLayout && canUseTouchScreen(),
+                            })
+                        }
                         onPressOut={ControlSelection.unblock}
-                        onSecondaryInteraction={onSecondaryInteractionAction}
+                        {...secondaryProps}
+                        {...pressProps}
                         activeOpacity={!isInteractive ? 1 : variables.pressDimValue}
                         opacityAnimationDuration={variables.instantAnimationDuration}
                         style={({pressed}) =>
                             [
                                 styles.popoverMenuItem,
                                 !isInteractive && styles.cursorDefault,
+                                isCompact && styles.alignItemsCenter,
+                                isCompact && styles.optionRowCompact,
                                 isCompactPopover && styles.compactPopoverMenuItemBase,
-                                StyleUtils.getButtonBackgroundColorStyle(getButtonState({isActive: isHovered, isPressed: pressed, isDisabled, isInteractive}), true),
+                                style,
+                                StyleUtils.getButtonBackgroundColorStyle(getButtonState({isActive: isFocused || isHovered, isPressed: pressed, isDisabled, isInteractive}), true),
                                 isDisabled && styles.buttonOpacityDisabled,
-                                isHovered && isInteractive && !pressed && styles.hoveredComponentBG,
+                                isHovered && isInteractive && !isFocused && !pressed && styles.hoveredComponentBG,
                             ] as StyleProp<ViewStyle>
                         }
                         disabled={isDisabled}
-                        ref={pressableRef}
-                        role={isInteractive ? CONST.ROLE.BUTTON : undefined}
-                        accessibilityLabel={accessibilityLabel ?? derivedAccessibilityLabel}
+                        ref={mergeRefs<HTMLDivElement | ComponentRef<typeof View> | ComponentRef<typeof Text> | undefined>(pressableRef, ref)}
+                        role={isInteractive ? rowRole : undefined}
+                        linkRoute={rowLinkRoute}
+                        accessibilityLabel={rowAccessibilityLabel}
                         accessibilityHint={accessibilityHint}
-                        accessible
+                        accessibilityState={accessibilityState}
+                        // Masked leaves report themselves after the first render, so a preset that names the row up front passes its mask here
+                        forwardedFSClass={forwardedFSClass === CONST.FULLSTORY.CLASS.MASK ? forwardedFSClass : rowFSClass}
+                        accessible={shouldBeAccessible}
                         tabIndex={isInteractive ? 0 : -1}
-                        sentryLabel={sentryLabel}
                         testID={testID}
                     >
                         {({pressed}) => (
-                            <MenuItemAccessibilityContext.Provider value={accessibilityLabel === undefined ? accessibilityActions : undefined}>
+                            <MenuItemAccessibilityContext.Provider value={accessibilityRegistries}>
                                 <MenuItemSecondaryInteractionContext.Provider value={registerSecondaryInteraction}>
                                     <MenuItemInteractionContext.Provider
                                         value={{

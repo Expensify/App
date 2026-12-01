@@ -1,9 +1,10 @@
-import {renderHook} from '@testing-library/react-native';
+import {act, renderHook} from '@testing-library/react-native';
 
 import useUpdateFilterQuery from '@components/Search/hooks/useUpdateFilterQuery';
 import type {SearchQueryJSON} from '@components/Search/types';
 
 import Navigation from '@libs/Navigation/Navigation';
+import {buildFilterFormValuesFromQuery, buildQueryStringWithResetFilters, buildSearchQueryJSON} from '@libs/SearchQueryUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -25,8 +26,9 @@ jest.mock('@components/Search/SearchContext', () => ({
 }));
 
 jest.mock('@libs/Navigation/Navigation');
+jest.mock('@hooks/useLocalize', () => () => ({translate: (key: string) => key}));
 
-const queryJSON: SearchQueryJSON = {
+const baseQueryJSON: SearchQueryJSON = {
     hash: 0,
     recentSearchHash: 0,
     similarSearchHash: 0,
@@ -52,6 +54,7 @@ function getSetParamsCall() {
 
 describe('useUpdateFilterQuery', () => {
     beforeEach(() => {
+        jest.clearAllMocks();
         onyxData[ONYXKEYS.FORMS.SEARCH_ADVANCED_FILTERS_FORM] = {type: CONST.SEARCH.DATA_TYPES.EXPENSE} satisfies Partial<SearchAdvancedFiltersForm>;
         mockGetSearchKeyForQuery.mockReset();
         mockGetSearchKeyForQuery.mockReturnValue(CONST.SEARCH.SEARCH_KEYS.REPORTS);
@@ -60,7 +63,7 @@ describe('useUpdateFilterQuery', () => {
 
     describe('setFilterQueryParams', () => {
         it('writes the re-derived search key to the route when the type changes', () => {
-            const {result} = renderHook(() => useUpdateFilterQuery(queryJSON));
+            const {result} = renderHook(() => useUpdateFilterQuery(baseQueryJSON));
 
             result.current.setFilterQueryParams({type: CONST.SEARCH.DATA_TYPES.INVOICE});
 
@@ -70,7 +73,7 @@ describe('useUpdateFilterQuery', () => {
 
         it('clears the search key when the new query matches no search', () => {
             mockGetSearchKeyForQuery.mockReturnValue(undefined);
-            const {result} = renderHook(() => useUpdateFilterQuery(queryJSON));
+            const {result} = renderHook(() => useUpdateFilterQuery(baseQueryJSON));
 
             result.current.setFilterQueryParams({type: CONST.SEARCH.DATA_TYPES.INVOICE});
 
@@ -78,7 +81,7 @@ describe('useUpdateFilterQuery', () => {
         });
 
         it('leaves the search key param alone when the type is set to the one the form already holds', () => {
-            const {result} = renderHook(() => useUpdateFilterQuery(queryJSON));
+            const {result} = renderHook(() => useUpdateFilterQuery(baseQueryJSON));
 
             result.current.setFilterQueryParams({type: CONST.SEARCH.DATA_TYPES.EXPENSE});
 
@@ -86,7 +89,7 @@ describe('useUpdateFilterQuery', () => {
         });
 
         it('leaves the search key param alone when the type is unchanged', () => {
-            const {result} = renderHook(() => useUpdateFilterQuery(queryJSON));
+            const {result} = renderHook(() => useUpdateFilterQuery(baseQueryJSON));
 
             result.current.setFilterQueryParams({type: CONST.SEARCH.DATA_TYPES.EXPENSE, merchant: 'Amazon'});
 
@@ -94,11 +97,141 @@ describe('useUpdateFilterQuery', () => {
         });
 
         it('leaves the search key param alone when no type is provided', () => {
-            const {result} = renderHook(() => useUpdateFilterQuery(queryJSON));
+            const {result} = renderHook(() => useUpdateFilterQuery(baseQueryJSON));
 
             result.current.setFilterQueryParams({merchant: 'Amazon'});
 
             expect(getSetParamsCall()).not.toHaveProperty('searchKey');
         });
+    });
+
+    describe('getUpdatedFilterFormValues with group-by:violation', () => {
+        const VIOLATION_HAS = [CONST.SEARCH.HAS_VALUES.SUBMITTED_VIOLATION, CONST.SEARCH.HAS_VALUES.APPROVED_VIOLATION];
+
+        it('adds both violation has values when the violation grouping is chosen', () => {
+            // Given an expense search with only a receipt has value, which returns no violation groups
+            const {result} = renderHook(() => useUpdateFilterQuery(baseQueryJSON));
+            const currentValues: Partial<SearchAdvancedFiltersForm> = {type: CONST.SEARCH.DATA_TYPES.EXPENSE, has: [CONST.SEARCH.HAS_VALUES.RECEIPT]};
+
+            // When the Display menu groups it by violation
+            const values = result.current.getUpdatedFilterFormValues(currentValues, {groupBy: CONST.SEARCH.GROUP_BY.VIOLATION});
+
+            // Then the violation has values are added next to the existing one, so the grouping has violations to show
+            expect(values.groupBy).toBe(CONST.SEARCH.GROUP_BY.VIOLATION);
+            expect(values.has).toEqual([CONST.SEARCH.HAS_VALUES.RECEIPT, ...VIOLATION_HAS]);
+        });
+
+        it('keeps the has values when one violation has value is already set', () => {
+            // Given a search already limited to approved violations
+            const {result} = renderHook(() => useUpdateFilterQuery(baseQueryJSON));
+            const currentValues: Partial<SearchAdvancedFiltersForm> = {type: CONST.SEARCH.DATA_TYPES.EXPENSE, has: [CONST.SEARCH.HAS_VALUES.APPROVED_VIOLATION]};
+
+            // When it's grouped by violation
+            const values = result.current.getUpdatedFilterFormValues(currentValues, {groupBy: CONST.SEARCH.GROUP_BY.VIOLATION});
+
+            // Then the stage the user picked is left alone instead of widening it to both stages
+            expect(values.has).toEqual([CONST.SEARCH.HAS_VALUES.APPROVED_VIOLATION]);
+        });
+
+        it('clears the violation grouping when the Has pill is cleared', () => {
+            // Given a search grouped by violation, with the violation has values the grouping needs
+            const {result} = renderHook(() => useUpdateFilterQuery(baseQueryJSON));
+            const currentValues: Partial<SearchAdvancedFiltersForm> = {type: CONST.SEARCH.DATA_TYPES.EXPENSE, groupBy: CONST.SEARCH.GROUP_BY.VIOLATION, has: VIOLATION_HAS};
+
+            // When the Has pill's clear button removes every has value
+            const values = result.current.getUpdatedFilterFormValues(currentValues, {has: undefined});
+
+            // Then the grouping is dropped too, instead of adding the has values straight back
+            expect(values.groupBy).toBeUndefined();
+            expect(values.has).toBeUndefined();
+        });
+
+        it('drops the violation grouping instead of re-adding expense-only has values when the type changes', () => {
+            // Given an expense search grouped by violation, with the violation has values the grouping added
+            const {result} = renderHook(() => useUpdateFilterQuery(baseQueryJSON));
+            const currentValues: Partial<SearchAdvancedFiltersForm> = {type: CONST.SEARCH.DATA_TYPES.EXPENSE, groupBy: CONST.SEARCH.GROUP_BY.VIOLATION, has: VIOLATION_HAS};
+
+            // When Advanced filters switches the type to chat, which removes the violation has values
+            const values = result.current.getUpdatedFilterFormValues(currentValues, {type: CONST.SEARCH.DATA_TYPES.CHAT});
+
+            // Then the chat query isn't left with expense-only has values, and the grouping goes with them
+            expect(values.has ?? []).not.toEqual(expect.arrayContaining([CONST.SEARCH.HAS_VALUES.SUBMITTED_VIOLATION]));
+            expect(values.has ?? []).not.toEqual(expect.arrayContaining([CONST.SEARCH.HAS_VALUES.APPROVED_VIOLATION]));
+            expect(values.groupBy).toBeUndefined();
+        });
+
+        it('leaves a typed violation grouping without has values alone when another filter changes', () => {
+            // Given a typed group-by:violation query with no has value, which Auth answers from both stages
+            const {result} = renderHook(() => useUpdateFilterQuery(baseQueryJSON));
+            const currentValues: Partial<SearchAdvancedFiltersForm> = {type: CONST.SEARCH.DATA_TYPES.EXPENSE, groupBy: CONST.SEARCH.GROUP_BY.VIOLATION};
+
+            // When an unrelated filter is set from the filters bar
+            const values = result.current.getUpdatedFilterFormValues(currentValues, {merchant: 'Taxi'});
+
+            // Then neither the grouping nor the has values change behind the user's back
+            expect(values.groupBy).toBe(CONST.SEARCH.GROUP_BY.VIOLATION);
+            expect(values.has).toBeUndefined();
+        });
+    });
+
+    function setup() {
+        const queryJSON = buildSearchQueryJSON('merchant=I merchant*:I');
+        if (!queryJSON) {
+            throw new Error('Invalid test query');
+        }
+
+        const form = buildFilterFormValuesFromQuery(queryJSON, {}, {}, {}, {}, {}, {});
+        onyxData[ONYXKEYS.FORMS.SEARCH_ADVANCED_FILTERS_FORM] = form;
+
+        return {...renderHook(() => useUpdateFilterQuery(queryJSON)), form, queryJSON};
+    }
+
+    function getNavigatedQuery() {
+        const [params] = jest.mocked(Navigation.setParams).mock.calls.at(-1) ?? [];
+        if (!params || !('q' in params) || typeof params.q !== 'string') {
+            throw new Error('Expected navigation to a search query');
+        }
+
+        return buildSearchQueryJSON(params.q);
+    }
+
+    test.each(['updateFilterQueryParams', 'setFilterQueryParams'] as const)('retains mixed Merchant predicates through %s', (method) => {
+        const {result, form, queryJSON} = setup();
+        const updates: Partial<SearchAdvancedFiltersForm> = {currency: ['VND']};
+
+        act(() => {
+            result.current[method](method === 'setFilterQueryParams' ? {...form, ...updates} : updates);
+        });
+
+        expect(getNavigatedQuery()?.flatFilters.filter((filter) => filter.key === 'merchant')).toEqual(queryJSON.flatFilters);
+        expect(getNavigatedQuery()?.flatFilters).toContainEqual({key: 'currency', filters: [{operator: 'eq', value: 'VND'}]});
+    });
+
+    test('removes all positive Merchant predicates when clearing the Merchant chip', () => {
+        const {result} = setup();
+
+        act(() => {
+            result.current.updateFilterQueryParams({merchant: undefined});
+        });
+
+        expect(getNavigatedQuery()?.flatFilters).toEqual([]);
+    });
+
+    test('removes Merchant predicates when resetting without a default search', () => {
+        const {queryJSON} = setup();
+        const resetQuery = buildSearchQueryJSON(buildQueryStringWithResetFilters(queryJSON, undefined));
+
+        expect(resetQuery?.flatFilters).toEqual([]);
+    });
+
+    test('restores default Merchant predicates when resetting filters', () => {
+        const {queryJSON} = setup();
+        const defaultQuery = buildSearchQueryJSON('merchant*:Amazon,Uber');
+        if (!defaultQuery) {
+            throw new Error('Invalid default query');
+        }
+        const resetQuery = buildSearchQueryJSON(buildQueryStringWithResetFilters(queryJSON, defaultQuery));
+
+        expect(resetQuery?.flatFilters).toEqual(defaultQuery.flatFilters);
     });
 });

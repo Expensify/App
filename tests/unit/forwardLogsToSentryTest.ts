@@ -43,6 +43,24 @@ describe('forwardLogsToSentry', () => {
         expect(breadcrumb?.data).not.toHaveProperty('fileSizeBytes');
     });
 
+    it('forwards the source kind of a dropped receipt but not its path', () => {
+        // Given a [Receipt] dropped line for a file in the image cache
+        const packet = packetWith('[alrt] [Receipt] dropped', {
+            event: 'dropped',
+            receiptTraceId: 'trace-Y',
+            sourceKind: 'imageManipulatorCache',
+            source: 'file:///var/mobile/Library/Caches/ImageManipulator/abc.jpg',
+        });
+
+        // When the packet is mirrored to Sentry
+        forwardLogsToSentry(packet);
+
+        // Then Sentry gets the kind but not the path
+        const breadcrumb = jest.mocked(Sentry.addBreadcrumb).mock.calls.at(0)?.[0];
+        expect(breadcrumb?.data).toEqual(expect.objectContaining({sourceKind: 'imageManipulatorCache'}));
+        expect(breadcrumb?.data).not.toHaveProperty('source');
+    });
+
     it('does not forward the receipt-scoped params (event/transactionID) for a different prefix', () => {
         // Given a forwarded [MFA] line that happens to carry the receipt-scoped `event`/`transactionID` params
         const packet = packetWith('[info] [MFA] verifying code', {
@@ -78,6 +96,32 @@ describe('forwardLogsToSentry', () => {
         );
     });
 
+    it('forwards a dynamic route query param collision without the colliding values', () => {
+        // Given a [createDynamicRoute] collision whose values are user data (an email address and a full URL).
+        // `mergeQueryStrings` no longer logs those values at all - this locks the whitelist as a second guard,
+        // so re-adding them at the call site still would not leak them to Sentry.
+        const packet = packetWith('[alrt] [createDynamicRoute] Query param exists in both base path and dynamic suffix with different values; suffix value takes precedence', {
+            key: 'contactMethod',
+            baseValue: 'user@example.com',
+            suffixValue: 'https://www.expensify.com/secret',
+            stack: 'Error\n    at MoneyRequestConfirmationList',
+        });
+
+        // When the packet is mirrored to Sentry
+        forwardLogsToSentry(packet);
+
+        // Then the param name and the call site are forwarded, so the collision is still locatable...
+        expect(Sentry.logger.error).toHaveBeenCalledWith(
+            expect.stringContaining('[createDynamicRoute]'),
+            expect.objectContaining({key: 'contactMethod', stack: 'Error\n    at MoneyRequestConfirmationList'}),
+        );
+
+        // ...but the colliding values never leave the device
+        const data = jest.mocked(Sentry.logger.error).mock.calls.at(0)?.[1];
+        expect(data).not.toHaveProperty('baseValue');
+        expect(data).not.toHaveProperty('suffixValue');
+    });
+
     it('does not add a breadcrumb for log lines that are not forwarded', () => {
         // Given a log line without a forwarded prefix
         const packet = packetWith('[info] [SequentialQueue] push() called', {command: 'OpenReport'});
@@ -87,5 +131,62 @@ describe('forwardLogsToSentry', () => {
 
         // Then nothing is mirrored to Sentry
         expect(Sentry.addBreadcrumb).not.toHaveBeenCalled();
+    });
+    it('forwards the server result class and code but drops the server message', () => {
+        // Given a serverResult line whose server message could name a person
+        const packet = packetWith('[alrt] [Receipt] server result', {
+            event: 'serverResult',
+            receiptTraceId: 'trace-R',
+            command: 'RequestMoney',
+            resultClass: 'permanent',
+            jsonCode: 666,
+            requestID: 'req-9',
+            serverMessage: 'Jane Doe cannot submit this',
+        });
+
+        // When the packet is mirrored to Sentry
+        forwardLogsToSentry(packet);
+
+        // Then the class, code and request id arrive, so failures can be grouped and joined to server logs
+        const breadcrumb = jest.mocked(Sentry.addBreadcrumb).mock.calls.at(0)?.[0];
+        expect(breadcrumb?.data).toMatchObject({resultClass: 'permanent', jsonCode: 666, requestID: 'req-9'});
+
+        // And the free-text server message stays in our own logs only
+        expect(breadcrumb?.data).not.toHaveProperty('serverMessage');
+    });
+
+    it('forwards the receipt image keys from a uiError line and drops anything else', () => {
+        // Given a receipt image failure line carrying the image context and a stray url
+        const packet = packetWith('[hmmm] [Receipt] uiError', {
+            event: 'uiError',
+            transactionID: '42',
+            surface: 'list',
+            component: 'ImageWithLoading',
+            receiptSourceKind: 'remote',
+            afterTimeout: false,
+            receiptState: 'SCANREADY',
+            pendingAction: 'update',
+            isReceiptPending: true,
+            hasErrors: false,
+            url: 'https://www.expensify.com/receipts/w_abc123.jpg',
+        });
+
+        // When the packet is mirrored to Sentry
+        forwardLogsToSentry(packet);
+
+        // Then the image context reaches Sentry and the url does not
+        const breadcrumb = jest.mocked(Sentry.addBreadcrumb).mock.calls.at(0)?.[0];
+        expect(breadcrumb?.data).toEqual({
+            event: 'uiError',
+            transactionID: '42',
+            surface: 'list',
+            component: 'ImageWithLoading',
+            receiptSourceKind: 'remote',
+            afterTimeout: false,
+            receiptState: 'SCANREADY',
+            pendingAction: 'update',
+            isReceiptPending: true,
+            hasErrors: false,
+        });
     });
 });

@@ -1,13 +1,16 @@
 import ConnectToBusinessCentralFlow from '@components/ConnectToBusinessCentralFlow';
 import ConnectToCampfireFlow from '@components/ConnectToCampfireFlow';
 import ConnectToCertiniaFlow from '@components/ConnectToCertiniaFlow';
+import ConnectToDigitsFlow from '@components/ConnectToDigitsFlow';
 import ConnectToDualEntryFlow from '@components/ConnectToDualEntry';
 import ConnectToNetSuiteFlow from '@components/ConnectToNetSuiteFlow';
+import ConnectToOdooFlow from '@components/ConnectToOdooFlow';
 import ConnectToQuickbooksDesktopFlow from '@components/ConnectToQuickbooksDesktopFlow';
 import ConnectToQuickbooksOnlineFlow from '@components/ConnectToQuickbooksOnlineFlow';
 import ConnectToRilletFlow from '@components/ConnectToRilletFlow';
 import ConnectToSageIntacctFlow from '@components/ConnectToSageIntacctFlow';
 import ConnectToXeroFlow from '@components/ConnectToXeroFlow';
+import ConnectToZohoBooksFlow from '@components/ConnectToZohoBooksFlow';
 import type {LocaleContextProps} from '@components/LocaleContextProvider';
 import Text from '@components/Text';
 import TextLink from '@components/TextLink';
@@ -16,7 +19,8 @@ import {getAccountingIntegrationDisplayName, getQuickbooksOnlineIntegrationName,
 import {isAuthenticationError} from '@libs/actions/connections';
 import {getCardsCustomExportPendingAction, areCardsCustomExportInErrorFields} from '@libs/CardFeedUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
-import {canUseTaxNetSuite, getCurrentConnectionName} from '@libs/PolicyUtils';
+import {canUseTaxNetSuite} from '@libs/NetSuiteUtils';
+import {getConnectedIntegration, getCurrentConnectionName} from '@libs/PolicyUtils';
 
 import Navigation from '@navigation/Navigation';
 
@@ -26,7 +30,8 @@ import {getTrackingCategories} from '@userActions/connections/Xero';
 
 import CONST from '@src/CONST';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
-import type {CombinedCardFeeds, Policy, WorkspaceCardsList} from '@src/types/onyx';
+import type {CombinedCardFeeds, Policy, PolicyConnectionSyncProgress, WorkspaceCardsList} from '@src/types/onyx';
+import type Beta from '@src/types/onyx/Beta';
 import type {Account, ConnectionName, Connections, PolicyConnectionName, QBDNonReimbursableExportAccountType, QBDReimbursableExportAccountType} from '@src/types/onyx/Policy';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import type IconAsset from '@src/types/utils/IconAsset';
@@ -35,9 +40,10 @@ import type {OnyxEntry} from 'react-native-onyx';
 
 import React from 'react';
 
+import type {ActiveIntegration} from './AccountingContext/types';
 import type {AccountingIntegration} from './types';
 
-import {isCertiniaFFAConnection} from './certinia/utils';
+import {getCertiniaSetupRoute, isCertiniaFFAConnection} from './certinia/utils';
 import {
     getImportCustomFieldsSettings,
     getInitialSubPageForNetsuiteTokenInput,
@@ -46,6 +52,7 @@ import {
     shouldHideExportJournalsTo,
     shouldHideExportVendorBillsTo,
     shouldHideJournalPostingPreference,
+    shouldHideNonReimbursableCreditCardAccount,
     shouldHideNonReimbursableJournalPostingAccount,
     shouldHideProvincialTaxPostingAccountSelect,
     shouldHideReimbursableDefaultVendor,
@@ -55,60 +62,84 @@ import {
     shouldHideTaxPostingAccountSelect,
     shouldShowInvoiceItemMenuItem,
 } from './netsuite/utils';
-import getQuickbooksDesktopSetupEntryRoute from './qbd/utils';
+import getQuickbooksDesktopSetupEntryRoute, {isQBDExportingOnPayment} from './qbd/utils';
 
 function getCurrentAccountingIntegrationName(policy: OnyxEntry<Policy>, translate: LocaleContextProps['translate']): string | undefined {
     const currentConnectionName = getCurrentConnectionName(policy);
     return currentConnectionName === CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.quickbooksOnline ? getQuickbooksOnlineIntegrationName(policy, translate) : currentConnectionName;
 }
 
-// eslint-disable-next-line @typescript-eslint/max-params
+type AccountingIntegrationIcons = Record<
+    | 'IntacctSquare'
+    | 'IntuitSquare'
+    | 'QBOSquare'
+    | 'XeroSquare'
+    | 'NetSuiteSquare'
+    | 'QBDSquare'
+    | 'CertiniaSquare'
+    | 'RilletSquare'
+    | 'DualEntrySquare'
+    | 'CampfireSquare'
+    | 'DigitsSquare'
+    | 'BusinessCentralSquare'
+    | 'ZohoBooksSquare'
+    | 'OdooSquare',
+    IconAsset
+>;
+
+type GetAccountingIntegrationDataOptions = {
+    policy?: Policy;
+    key?: number;
+    integrationToDisconnect?: ConnectionName;
+    shouldDisconnectIntegrationBeforeConnecting?: boolean;
+    canUseNetSuiteUSATax?: boolean;
+    expensifyIcons?: AccountingIntegrationIcons;
+    cardFeeds?: CombinedCardFeeds;
+    cardList?: Record<string, WorkspaceCardsList | undefined>;
+
+    /** Picks QBO or Intuit Enterprise Suite explicitly instead of following the existing connection */
+    isIntuitEnterpriseSuiteOverride?: boolean;
+
+    /** Connects to the sandbox when true and the live account when false. When undefined, the flow asks the user. */
+    isSandbox?: boolean;
+};
+
 function getAccountingIntegrationData(
     connectionName: PolicyConnectionName,
     policyID: string,
     translate: LocaleContextProps['translate'],
     existingConnections: {sageIntacct: boolean; qbd: boolean; certinia: boolean; rillet: boolean; dualEntry: boolean; campfire: boolean},
-    policy?: Policy,
-    key?: number,
-    integrationToDisconnect?: ConnectionName,
-    shouldDisconnectIntegrationBeforeConnecting?: boolean,
-    canUseNetSuiteUSATax?: boolean,
-    expensifyIcons?: Record<
-        | 'IntacctSquare'
-        | 'IntuitSquare'
-        | 'QBOSquare'
-        | 'XeroSquare'
-        | 'NetSuiteSquare'
-        | 'QBDSquare'
-        | 'CertiniaSquare'
-        | 'RilletSquare'
-        | 'DualEntrySquare'
-        | 'CampfireSquare'
-        | 'BusinessCentralSquare',
-        IconAsset
-    >,
-    cardFeeds?: CombinedCardFeeds,
-    cardList?: Record<string, WorkspaceCardsList | undefined>,
-    isIntuitEnterpriseSuiteOverride?: boolean,
+    {
+        policy,
+        key,
+        integrationToDisconnect,
+        shouldDisconnectIntegrationBeforeConnecting,
+        canUseNetSuiteUSATax,
+        expensifyIcons,
+        cardFeeds,
+        cardList,
+        isIntuitEnterpriseSuiteOverride,
+        isSandbox,
+    }: GetAccountingIntegrationDataOptions = {},
 ): AccountingIntegration | undefined {
-    const basePath = ROUTES.POLICY_ACCOUNTING.getRoute(policyID);
     const qboConfig = policy?.connections?.quickbooksOnline?.config;
+    const qbdConfig = policy?.connections?.quickbooksDesktop?.config;
     // An explicit QBO or IES selection must take precedence over the existing connection identity.
     const shouldUseIntuitEnterpriseSuite = isIntuitEnterpriseSuiteOverride ?? isIntuitEnterpriseSuiteConnection(policy);
     const netsuiteConfig = policy?.connections?.netsuite?.options?.config;
     const netsuiteSelectedSubsidiary = (policy?.connections?.netsuite?.options?.data?.subsidiaryList ?? []).find((subsidiary) => subsidiary.internalID === netsuiteConfig?.subsidiaryID);
     const getBackToAfterWorkspaceUpgradeRouteForIntacct = () => {
         if (integrationToDisconnect) {
-            return ROUTES.POLICY_ACCOUNTING.getRoute(policyID, connectionName, integrationToDisconnect, shouldDisconnectIntegrationBeforeConnecting);
+            return ROUTES.WORKSPACE_CONNECTIONS.getRoute(policyID, connectionName, integrationToDisconnect, shouldDisconnectIntegrationBeforeConnecting);
         }
         if (existingConnections.sageIntacct) {
             return ROUTES.POLICY_ACCOUNTING_SAGE_INTACCT_EXISTING_CONNECTIONS.getRoute(policyID);
         }
-        return createDynamicRoute(DYNAMIC_ROUTES.SAGE_INTACCT_PREREQUISITES.path, basePath);
+        return createDynamicRoute(DYNAMIC_ROUTES.SAGE_INTACCT_PREREQUISITES.path, ROUTES.WORKSPACE_CONNECTIONS.getRoute(policyID));
     };
     const getBackToAfterWorkspaceUpgradeRouteForQBD = () => {
         if (integrationToDisconnect) {
-            return ROUTES.POLICY_ACCOUNTING.getRoute(policyID, connectionName, integrationToDisconnect, shouldDisconnectIntegrationBeforeConnecting);
+            return ROUTES.WORKSPACE_CONNECTIONS.getRoute(policyID, connectionName, integrationToDisconnect, shouldDisconnectIntegrationBeforeConnecting);
         }
         if (existingConnections.qbd) {
             return ROUTES.POLICY_ACCOUNTING_QUICKBOOKS_DESKTOP_EXISTING_CONNECTIONS.getRoute(policyID);
@@ -117,16 +148,13 @@ function getAccountingIntegrationData(
     };
     const getBackToAfterWorkspaceUpgradeRouteForCertinia = () => {
         if (integrationToDisconnect) {
-            return ROUTES.POLICY_ACCOUNTING.getRoute(policyID, connectionName, integrationToDisconnect, shouldDisconnectIntegrationBeforeConnecting);
+            return ROUTES.WORKSPACE_CONNECTIONS.getRoute(policyID, connectionName, integrationToDisconnect, shouldDisconnectIntegrationBeforeConnecting, undefined, undefined, isSandbox);
         }
-        if (existingConnections.certinia) {
-            return ROUTES.POLICY_ACCOUNTING_CERTINIA_EXISTING_CONNECTIONS.getRoute(policyID);
-        }
-        return ROUTES.POLICY_ACCOUNTING_CERTINIA_PREREQUISITES.getRoute(policyID);
+        return getCertiniaSetupRoute(policyID, !!isSandbox, existingConnections.certinia);
     };
     const getBackToAfterWorkspaceUpgradeRouteForRillet = () => {
         if (integrationToDisconnect) {
-            return ROUTES.POLICY_ACCOUNTING.getRoute(policyID, connectionName, integrationToDisconnect, shouldDisconnectIntegrationBeforeConnecting);
+            return ROUTES.WORKSPACE_CONNECTIONS.getRoute(policyID, connectionName, integrationToDisconnect, shouldDisconnectIntegrationBeforeConnecting);
         }
         if (existingConnections.rillet) {
             return ROUTES.POLICY_ACCOUNTING_RILLET_EXISTING_CONNECTIONS.getRoute(policyID);
@@ -135,7 +163,7 @@ function getAccountingIntegrationData(
     };
     const getBackToAfterWorkspaceUpgradeRouteForDualEntry = () => {
         if (integrationToDisconnect) {
-            return ROUTES.POLICY_ACCOUNTING.getRoute(policyID, connectionName, integrationToDisconnect, shouldDisconnectIntegrationBeforeConnecting);
+            return ROUTES.WORKSPACE_CONNECTIONS.getRoute(policyID, connectionName, integrationToDisconnect, shouldDisconnectIntegrationBeforeConnecting);
         }
         if (existingConnections.dualEntry) {
             return ROUTES.POLICY_ACCOUNTING_DUALENTRY_EXISTING_CONNECTIONS.getRoute(policyID);
@@ -144,12 +172,20 @@ function getAccountingIntegrationData(
     };
     const getBackToAfterWorkspaceUpgradeRouteForCampfire = () => {
         if (integrationToDisconnect) {
-            return ROUTES.POLICY_ACCOUNTING.getRoute(policyID, connectionName, integrationToDisconnect, shouldDisconnectIntegrationBeforeConnecting);
+            return ROUTES.WORKSPACE_CONNECTIONS.getRoute(policyID, connectionName, integrationToDisconnect, shouldDisconnectIntegrationBeforeConnecting);
         }
         if (existingConnections.campfire) {
             return ROUTES.POLICY_ACCOUNTING_CAMPFIRE_EXISTING_CONNECTIONS.getRoute(policyID);
         }
         return ROUTES.POLICY_ACCOUNTING_CAMPFIRE_SETUP.getRoute(policyID);
+    };
+    const getBackToAfterWorkspaceUpgradeRouteForDigits = () => {
+        if (integrationToDisconnect) {
+            return ROUTES.WORKSPACE_CONNECTIONS.getRoute(policyID, connectionName, integrationToDisconnect, shouldDisconnectIntegrationBeforeConnecting);
+        }
+        // The sign-in only opens in a new tab from a press, so the admin presses Connect again, which also reruns the
+        // currency check and offers the existing connections.
+        return ROUTES.WORKSPACE_CONNECTIONS.getRoute(policyID);
     };
 
     switch (connectionName) {
@@ -161,6 +197,7 @@ function getAccountingIntegrationData(
                     <ConnectToQuickbooksOnlineFlow
                         policyID={policyID}
                         isIntuitEnterpriseSuite={shouldUseIntuitEnterpriseSuite}
+                        isSandbox={isSandbox}
                         key={key}
                     />
                 ),
@@ -173,7 +210,7 @@ function getAccountingIntegrationData(
                     CONST.QUICKBOOKS_CONFIG.SYNC_TAX,
                     CONST.QUICKBOOKS_CONFIG.SYNC_ITEMS,
                 ],
-                onExportPagePress: () => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.POLICY_ACCOUNTING_QUICKBOOKS_ONLINE_EXPORT.path, basePath)),
+                onExportPagePress: () => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.POLICY_ACCOUNTING_QUICKBOOKS_ONLINE_EXPORT.path)),
                 subscribedExportSettings: [
                     CONST.QUICKBOOKS_CONFIG.EXPORT,
                     CONST.QUICKBOOKS_CONFIG.EXPORT_DATE,
@@ -209,12 +246,14 @@ function getAccountingIntegrationData(
                     ? {
                           workspaceUpgradeNavigationDetails: {
                               integrationAlias: CONST.UPGRADE_FEATURE_INTRO_MAPPING.intuitEnterpriseSuite.alias,
-                              backToAfterWorkspaceUpgradeRoute: ROUTES.POLICY_ACCOUNTING.getRoute(
+                              backToAfterWorkspaceUpgradeRoute: ROUTES.WORKSPACE_CONNECTIONS.getRoute(
                                   policyID,
                                   connectionName,
                                   integrationToDisconnect,
                                   shouldDisconnectIntegrationBeforeConnecting,
                                   true,
+                                  undefined,
+                                  isSandbox,
                               ),
                           },
                       }
@@ -238,7 +277,7 @@ function getAccountingIntegrationData(
                     CONST.XERO_CONFIG.IMPORT_TAX_RATES,
                     ...getTrackingCategories(policy).map((category) => `${CONST.XERO_CONFIG.TRACKING_CATEGORY_PREFIX}${category.id}`),
                 ],
-                onExportPagePress: () => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.POLICY_ACCOUNTING_XERO_EXPORT.path, basePath)),
+                onExportPagePress: () => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.POLICY_ACCOUNTING_XERO_EXPORT.path)),
                 subscribedExportSettings: [
                     CONST.XERO_CONFIG.EXPORTER,
                     CONST.XERO_CONFIG.BILL_DATE,
@@ -290,6 +329,7 @@ function getAccountingIntegrationData(
                     ...(!shouldHideJournalPostingPreference(true, netsuiteConfig) ? [CONST.NETSUITE_CONFIG.JOURNAL_POSTING_PREFERENCE] : []),
                     CONST.NETSUITE_CONFIG.NON_REIMBURSABLE_EXPENSES_EXPORT_DESTINATION,
                     ...(!shouldHideReimbursableDefaultVendor(false, netsuiteConfig) ? [CONST.NETSUITE_CONFIG.DEFAULT_VENDOR] : []),
+                    ...(!shouldHideNonReimbursableCreditCardAccount(false, netsuiteConfig) ? [CONST.NETSUITE_CONFIG.CREDIT_CARD_ACCOUNT] : []),
                     ...(!shouldHideNonReimbursableJournalPostingAccount(false, netsuiteConfig) ? [CONST.NETSUITE_CONFIG.PAYABLE_ACCT] : []),
                     ...(!shouldHideReimbursableJournalPostingAccount(false, netsuiteConfig) ? [CONST.NETSUITE_CONFIG.REIMBURSABLE_PAYABLE_ACCOUNT] : []),
                     ...(!shouldHideJournalPostingPreference(false, netsuiteConfig) ? [CONST.NETSUITE_CONFIG.JOURNAL_POSTING_PREFERENCE] : []),
@@ -326,7 +366,7 @@ function getAccountingIntegrationData(
                 workspaceUpgradeNavigationDetails: {
                     integrationAlias: CONST.UPGRADE_FEATURE_INTRO_MAPPING.netsuite.alias,
                     backToAfterWorkspaceUpgradeRoute: integrationToDisconnect
-                        ? ROUTES.POLICY_ACCOUNTING.getRoute(policyID, connectionName, integrationToDisconnect, shouldDisconnectIntegrationBeforeConnecting)
+                        ? ROUTES.WORKSPACE_CONNECTIONS.getRoute(policyID, connectionName, integrationToDisconnect, shouldDisconnectIntegrationBeforeConnecting)
                         : ROUTES.POLICY_ACCOUNTING_NETSUITE_TOKEN_INPUT.getRoute(policyID, getInitialSubPageForNetsuiteTokenInput(policy)),
                 },
                 pendingFields: {...netsuiteConfig?.pendingFields, ...policy?.connections?.netsuite?.config?.pendingFields, ...policy?.connections?.netsuite?.options?.config?.pendingFields},
@@ -349,7 +389,7 @@ function getAccountingIntegrationData(
                     CONST.SAGE_INTACCT_CONFIG.TAX,
                     ...(policy?.connections?.intacct?.config?.mappings?.dimensions ?? []).map((dimension) => `${CONST.SAGE_INTACCT_CONFIG.DIMENSION_PREFIX}${dimension.dimension}`),
                 ],
-                onExportPagePress: () => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.POLICY_ACCOUNTING_SAGE_INTACCT_EXPORT.path, ROUTES.POLICY_ACCOUNTING.getRoute(policyID))),
+                onExportPagePress: () => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.POLICY_ACCOUNTING_SAGE_INTACCT_EXPORT.path)),
                 subscribedExportSettings: [
                     CONST.SAGE_INTACCT_CONFIG.EXPORTER,
                     CONST.SAGE_INTACCT_CONFIG.EXPORT_DATE,
@@ -390,8 +430,7 @@ function getAccountingIntegrationData(
                 ),
                 onImportPagePress: () => Navigation.navigate(ROUTES.POLICY_ACCOUNTING_QUICKBOOKS_DESKTOP_IMPORT.getRoute(policyID)),
                 onExportPagePress: () => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.POLICY_ACCOUNTING_QUICKBOOKS_DESKTOP_EXPORT.path)),
-                onAdvancedPagePress: () =>
-                    Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_ACCOUNTING_QUICKBOOKS_DESKTOP_ADVANCED.path, ROUTES.POLICY_ACCOUNTING.getRoute(policyID))),
+                onAdvancedPagePress: () => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_ACCOUNTING_QUICKBOOKS_DESKTOP_ADVANCED.path)),
                 subscribedImportSettings: [
                     CONST.QUICKBOOKS_DESKTOP_CONFIG.ENABLE_NEW_CATEGORIES,
                     CONST.QUICKBOOKS_DESKTOP_CONFIG.MAPPINGS.CLASSES,
@@ -406,14 +445,27 @@ function getAccountingIntegrationData(
                     CONST.QUICKBOOKS_DESKTOP_CONFIG.MARK_CHECKS_TO_BE_PRINTED,
                     CONST.QUICKBOOKS_DESKTOP_CONFIG.NON_REIMBURSABLE,
                     CONST.QUICKBOOKS_DESKTOP_CONFIG.NON_REIMBURSABLE_ACCOUNT,
-                    CONST.QUICKBOOKS_DESKTOP_CONFIG.NON_REIMBURSABLE_BILL_DEFAULT_VENDOR,
-                    CONST.QUICKBOOKS_DESKTOP_CONFIG.SHOULD_AUTO_CREATE_VENDOR,
+                    // Matching the Export page, which only counts these while company cards export as a vendor bill,
+                    // or a failed save leaves a dot on a row the app can no longer reach
+                    ...(qbdConfig?.export?.nonReimbursable === CONST.QUICKBOOKS_DESKTOP_NON_REIMBURSABLE_EXPORT_ACCOUNT_TYPE.VENDOR_BILL
+                        ? [
+                              CONST.QUICKBOOKS_DESKTOP_CONFIG.SHOULD_AUTO_CREATE_VENDOR,
+                              ...(qbdConfig?.shouldAutoCreateVendor ? [CONST.QUICKBOOKS_DESKTOP_CONFIG.NON_REIMBURSABLE_BILL_DEFAULT_VENDOR] : []),
+                          ]
+                        : []),
                 ],
-                subscribedAdvancedSettings: [CONST.QUICKBOOKS_DESKTOP_CONFIG.SHOULD_AUTO_CREATE_VENDOR, CONST.QUICKBOOKS_DESKTOP_CONFIG.AUTO_SYNC],
+                subscribedAdvancedSettings: [
+                    CONST.QUICKBOOKS_DESKTOP_CONFIG.SHOULD_AUTO_CREATE_VENDOR,
+                    CONST.QUICKBOOKS_DESKTOP_CONFIG.AUTO_SYNC,
+                    // Only where the Advanced page shows the row, or a failed save would leave a dot nothing can clear
+                    ...(isQBDExportingOnPayment(qbdConfig) ? [CONST.QUICKBOOKS_DESKTOP_CONFIG.FX_EXPENSE_ACCOUNT] : []),
+                ],
                 workspaceUpgradeNavigationDetails: {
                     integrationAlias: CONST.UPGRADE_FEATURE_INTRO_MAPPING.quickbooksDesktop.alias,
                     backToAfterWorkspaceUpgradeRoute: getBackToAfterWorkspaceUpgradeRouteForQBD(),
                 },
+                pendingFields: qbdConfig?.pendingFields,
+                errorFields: qbdConfig?.errorFields,
             };
         case CONST.POLICY.CONNECTIONS.NAME.CERTINIA: {
             const certiniaConnection = policy?.connections?.[CONST.POLICY.CONNECTIONS.NAME.CERTINIA];
@@ -455,14 +507,15 @@ function getAccountingIntegrationData(
                 setupConnectionFlow: (
                     <ConnectToCertiniaFlow
                         policyID={policyID}
+                        isSandbox={isSandbox}
                         key={key}
                     />
                 ),
                 onImportPagePress: () => Navigation.navigate(ROUTES.POLICY_ACCOUNTING_CERTINIA_IMPORT.getRoute(policyID)),
                 subscribedImportSettings: certiniaSubscribedImportSettings,
-                onExportPagePress: () => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.POLICY_ACCOUNTING_CERTINIA_EXPORT.path, ROUTES.POLICY_ACCOUNTING.getRoute(policyID))),
+                onExportPagePress: () => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.POLICY_ACCOUNTING_CERTINIA_EXPORT.path)),
                 subscribedExportSettings: certiniaSubscribedExportSettings,
-                onAdvancedPagePress: () => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.POLICY_ACCOUNTING_CERTINIA_ADVANCED.path, ROUTES.POLICY_ACCOUNTING.getRoute(policyID))),
+                onAdvancedPagePress: () => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.POLICY_ACCOUNTING_CERTINIA_ADVANCED.path)),
                 subscribedAdvancedSettings: certiniaSubscribedAdvancedSettings,
                 onCardReconciliationPagePress: () => Navigation.navigate(ROUTES.WORKSPACE_ACCOUNTING_CARD_RECONCILIATION.getRoute(policyID, CONST.POLICY.CONNECTIONS.ROUTE.CERTINIA)),
                 pendingFields: certiniaConfig?.pendingFields,
@@ -495,6 +548,7 @@ function getAccountingIntegrationData(
                     CONST.RILLET_CONFIG.EXPORT_DATE,
                     CONST.RILLET_CONFIG.REIMBURSABLE,
                     CONST.RILLET_CONFIG.NON_REIMBURSABLE,
+                    ...(policy?.connections?.rillet?.config.export?.reimbursable === CONST.RILLET_EXPORT_REIMBURSABLE.REIMBURSEMENT ? [CONST.RILLET_CONFIG.REIMBURSEMENT_ACCOUNT_CODE] : []),
                     CONST.RILLET_CONFIG.DEFAULT_VENDORID,
                     CONST.RILLET_CONFIG.CREDIT_CARD_ACCOUNTCODE,
                     CONST.RILLET_CONFIG.EXPORT_TO_MULTIPLE_ACCOUNTS,
@@ -513,9 +567,11 @@ function getAccountingIntegrationData(
                 onAdvancedPagePress: () => Navigation.navigate(ROUTES.POLICY_ACCOUNTING_RILLET_ADVANCED.getRoute(policyID)),
                 subscribedAdvancedSettings: [
                     CONST.RILLET_CONFIG.ACCOUNTING_METHOD,
+                    CONST.RILLET_CONFIG.AUTO_CREATE_VENDOR,
                     CONST.RILLET_CONFIG.AUTO_SYNC,
                     CONST.RILLET_CONFIG.SYNC_REIMBURSED_REPORTS,
                     CONST.RILLET_CONFIG.BILL_PAYMENT_ACCOUNT_CODE,
+                    CONST.RILLET_CONFIG.FX_EXPENSE_ACCOUNT_CODE,
                     CONST.RILLET_CONFIG.SYNC_EXPENSIFY_CARD_SETTLEMENTS,
                     CONST.RILLET_CONFIG.SETTLEMENTS_BANK_ACCOUNT_ID,
                     CONST.RILLET_CONFIG.SYNC_TRAVEL_BILLING_SETTLEMENTS,
@@ -572,6 +628,7 @@ function getAccountingIntegrationData(
                     CONST.DUALENTRY_CONFIG.AUTO_SYNC,
                     CONST.DUALENTRY_CONFIG.SYNC_REIMBURSED_REPORTS,
                     CONST.DUALENTRY_CONFIG.BILL_PAYMENT_ACCOUNT_ID,
+                    CONST.DUALENTRY_CONFIG.FX_EXPENSE_ACCOUNT_ID,
                     CONST.DUALENTRY_CONFIG.SYNC_EXPENSIFY_CARD_SETTLEMENTS,
                     CONST.DUALENTRY_CONFIG.SETTLEMENTS_BANK_ACCOUNT_ID,
                     CONST.DUALENTRY_CONFIG.SYNC_TRAVEL_BILLING_SETTLEMENTS,
@@ -623,7 +680,7 @@ function getAccountingIntegrationData(
                     cardList ?? {},
                     CONST.COMPANY_CARDS.EXPORT_CARD_TYPES.NVP_CAMPFIRE_EXPORT_ACCOUNT,
                 ),
-                onAdvancedPagePress: () => null,
+                onAdvancedPagePress: () => Navigation.navigate(ROUTES.POLICY_ACCOUNTING_CAMPFIRE_ADVANCED.getRoute(policyID)),
                 subscribedAdvancedSettings: [
                     CONST.CAMPFIRE_CONFIG.ACCOUNTING_METHOD,
                     CONST.CAMPFIRE_CONFIG.AUTO_SYNC,
@@ -643,6 +700,100 @@ function getAccountingIntegrationData(
                 errorFields: policy?.connections?.campfire?.config?.errorFields,
             };
         }
+        case CONST.POLICY.CONNECTIONS.NAME.DIGITS:
+            return {
+                title: translate('workspace.accounting.digits'),
+                icon: expensifyIcons?.DigitsSquare,
+                setupConnectionFlow: (
+                    <ConnectToDigitsFlow
+                        policyID={policyID}
+                        key={key}
+                    />
+                ),
+                onImportPagePress: () => Navigation.navigate(ROUTES.POLICY_ACCOUNTING_DIGITS_IMPORT.getRoute(policyID)),
+                subscribedImportSettings: [CONST.DIGITS_CONFIG.ENABLE_NEW_CATEGORIES, `${CONST.DIGITS_CONFIG.FIELD_MAPPING_PREFIX}${CONST.DIGITS_FIELD.DEPARTMENTS}`],
+                onExportPagePress: () => Navigation.navigate(ROUTES.POLICY_ACCOUNTING_DIGITS_EXPORT.getRoute(policyID)),
+                subscribedExportSettings: [
+                    CONST.DIGITS_CONFIG.EXPORTER,
+                    CONST.DIGITS_CONFIG.EXPORT_DATE,
+                    CONST.DIGITS_CONFIG.REIMBURSABLE,
+                    CONST.DIGITS_CONFIG.NON_REIMBURSABLE,
+                    CONST.DIGITS_CONFIG.DEFAULT_VENDORID,
+                    CONST.DIGITS_CONFIG.CREDIT_CARD_ACCOUNT_ID,
+                ],
+                onAdvancedPagePress: () => Navigation.navigate(ROUTES.POLICY_ACCOUNTING_DIGITS_ADVANCED.getRoute(policyID)),
+                subscribedAdvancedSettings: [
+                    CONST.DIGITS_CONFIG.ACCOUNTING_METHOD,
+                    CONST.DIGITS_CONFIG.AUTO_SYNC,
+                    CONST.DIGITS_CONFIG.SYNC_REIMBURSED_REPORTS,
+                    CONST.DIGITS_CONFIG.BILL_PAYMENT_ACCOUNT_ID,
+                    CONST.DIGITS_CONFIG.SYNC_EXPENSIFY_CARD_SETTLEMENTS,
+                    CONST.DIGITS_CONFIG.SETTLEMENTS_BANK_ACCOUNT_ID,
+                    CONST.DIGITS_CONFIG.SYNC_TRAVEL_BILLING_SETTLEMENTS,
+                    CONST.DIGITS_CONFIG.TRAVEL_BILLING_SETTLEMENTS_BANK_ACCOUNT_ID,
+                    CONST.DIGITS_CONFIG.TRAVEL_BILLING_PAYABLE_ACCOUNT_ID,
+                ],
+                workspaceUpgradeNavigationDetails: {
+                    integrationAlias: CONST.UPGRADE_FEATURE_INTRO_MAPPING.digits.alias,
+                    backToAfterWorkspaceUpgradeRoute: getBackToAfterWorkspaceUpgradeRouteForDigits(),
+                },
+                // Digits only connects to USD workspaces, and ConnectToDigitsFlow asks for the currency change before anything else
+                hasUnmetConnectPrerequisite: !!policy && policy.outputCurrency !== CONST.CURRENCY.USD,
+                pendingFields: policy?.connections?.digits?.config?.pendingFields,
+                errorFields: policy?.connections?.digits?.config?.errorFields,
+            };
+        case CONST.POLICY.CONNECTIONS.NAME.ZOHO_BOOKS:
+            return {
+                title: translate('workspace.accounting.zohoBooks'),
+                icon: expensifyIcons?.ZohoBooksSquare,
+                setupConnectionFlow: (
+                    <ConnectToZohoBooksFlow
+                        policyID={policyID}
+                        key={key}
+                    />
+                ),
+                onImportPagePress: () => Navigation.navigate(ROUTES.POLICY_ACCOUNTING_ZOHO_BOOKS_IMPORT.getRoute(policyID)),
+                subscribedImportSettings: [
+                    CONST.ZOHO_BOOKS_CONFIG.ENABLE_NEW_CATEGORIES,
+                    CONST.ZOHO_BOOKS_CONFIG.SYNC_TAX_RATES,
+                    ...(policy?.connections?.zohoBooks?.data?.reportingTags?.map((reportingTag) => `${CONST.ZOHO_BOOKS_CONFIG.FIELD_MAPPING_PREFIX}${reportingTag.id}`) ?? []),
+                ],
+                onExportPagePress: () => Navigation.navigate(ROUTES.POLICY_ACCOUNTING_ZOHO_BOOKS_EXPORT.getRoute(policyID)),
+                subscribedExportSettings: [
+                    CONST.ZOHO_BOOKS_CONFIG.EXPORTER,
+                    CONST.ZOHO_BOOKS_CONFIG.EXPORT_DATE,
+                    CONST.ZOHO_BOOKS_CONFIG.REIMBURSABLE,
+                    CONST.ZOHO_BOOKS_CONFIG.NON_REIMBURSABLE,
+                    CONST.ZOHO_BOOKS_CONFIG.DEFAULT_VENDORID,
+                    CONST.ZOHO_BOOKS_CONFIG.CREDIT_CARD_ACCOUNT_ID,
+                    CONST.ZOHO_BOOKS_CONFIG.EXPORT_TO_MULTIPLE_ACCOUNTS,
+                    ...Object.values(cardFeeds ?? {}).map((program) => `${CONST.ZOHO_BOOKS_CONFIG.CARD_PROGRAM_ACCOUNT_PREFIX}${program.feed}`),
+                ],
+                externalSubscribedExportSettingsPendingAction: getCardsCustomExportPendingAction(
+                    cardFeeds ?? {},
+                    cardList ?? {},
+                    CONST.COMPANY_CARDS.EXPORT_CARD_TYPES.NVP_ZOHO_BOOKS_EXPORT_ACCOUNT,
+                ),
+                externalSubscribedExportSettingsHasErrorFields: areCardsCustomExportInErrorFields(
+                    cardFeeds ?? {},
+                    cardList ?? {},
+                    CONST.COMPANY_CARDS.EXPORT_CARD_TYPES.NVP_ZOHO_BOOKS_EXPORT_ACCOUNT,
+                ),
+                onAdvancedPagePress: () => Navigation.navigate(ROUTES.POLICY_ACCOUNTING_ZOHO_BOOKS_ADVANCED.getRoute(policyID)),
+                subscribedAdvancedSettings: [
+                    CONST.ZOHO_BOOKS_CONFIG.AUTO_SYNC,
+                    CONST.ZOHO_BOOKS_CONFIG.ACCOUNTING_METHOD,
+                    CONST.ZOHO_BOOKS_CONFIG.SYNC_REIMBURSED_REPORTS,
+                    CONST.ZOHO_BOOKS_CONFIG.BILL_PAYMENT_ACCOUNT_ID,
+                    CONST.ZOHO_BOOKS_CONFIG.SYNC_EXPENSIFY_CARD_SETTLEMENTS,
+                    CONST.ZOHO_BOOKS_CONFIG.SETTLEMENTS_BANK_ACCOUNT_ID,
+                    CONST.ZOHO_BOOKS_CONFIG.SYNC_TRAVEL_BILLING_SETTLEMENTS,
+                    CONST.ZOHO_BOOKS_CONFIG.TRAVEL_BILLING_SETTLEMENTS_BANK_ACCOUNT_ID,
+                    CONST.ZOHO_BOOKS_CONFIG.TRAVEL_BILLING_PAYABLE_ACCOUNT_ID,
+                ],
+                pendingFields: policy?.connections?.zohoBooks?.config?.pendingFields,
+                errorFields: policy?.connections?.zohoBooks?.config?.errorFields,
+            };
         case CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL: {
             return {
                 title: translate('workspace.accounting.businessCentral'),
@@ -658,22 +809,75 @@ function getAccountingIntegrationData(
                     CONST.BUSINESS_CENTRAL_CONFIG.ENABLE_NEW_CATEGORIES,
                     CONST.BUSINESS_CENTRAL_CONFIG.SYNC_ITEMS,
                     CONST.BUSINESS_CENTRAL_CONFIG.SYNC_TAX_RATES,
+                    CONST.BUSINESS_CENTRAL_FIELD_MAPPING.CUSTOMERS,
+                    CONST.BUSINESS_CENTRAL_FIELD_MAPPING.PROJECTS,
                     ...(policy?.connections?.businessCentral?.data?.dimensions?.map((dimension) => `${CONST.BUSINESS_CENTRAL_CONFIG.FIELD_MAPPING_PREFIX}${dimension.id}`) ?? []),
                 ],
-                onExportPagePress: () => null,
-                subscribedExportSettings: [],
-                onAdvancedPagePress: () => null,
-                subscribedAdvancedSettings: [],
+                onExportPagePress: () => Navigation.navigate(ROUTES.POLICY_ACCOUNTING_BUSINESS_CENTRAL_EXPORT.getRoute(policyID)),
+                subscribedExportSettings: [
+                    CONST.BUSINESS_CENTRAL_CONFIG.EXPORTER,
+                    CONST.BUSINESS_CENTRAL_CONFIG.EXPORT_DATE,
+                    CONST.BUSINESS_CENTRAL_CONFIG.REIMBURSABLE,
+                    CONST.BUSINESS_CENTRAL_CONFIG.REIMBURSABLE_ACCOUNT,
+                    CONST.BUSINESS_CENTRAL_CONFIG.NON_REIMBURSABLE,
+                    CONST.BUSINESS_CENTRAL_CONFIG.DEFAULT_VENDOR_ID,
+                    CONST.BUSINESS_CENTRAL_CONFIG.NON_REIMBURSABLE_ACCOUNT,
+                    CONST.BUSINESS_CENTRAL_CONFIG.PAYMENT_METHOD_CODE,
+                    CONST.BUSINESS_CENTRAL_CONFIG.EXPORT_TO_MULTIPLE_ACCOUNTS,
+                    ...Object.values(cardFeeds ?? {}).map((program) => `${CONST.BUSINESS_CENTRAL_CONFIG.CARD_PROGRAM_ACCOUNT_PREFIX}${program.feed}`),
+                ],
+                externalSubscribedExportSettingsPendingAction: getCardsCustomExportPendingAction(
+                    cardFeeds ?? {},
+                    cardList ?? {},
+                    CONST.COMPANY_CARDS.EXPORT_CARD_TYPES.NVP_BUSINESS_CENTRAL_EXPORT_ACCOUNT,
+                ),
+                externalSubscribedExportSettingsHasErrorFields: areCardsCustomExportInErrorFields(
+                    cardFeeds ?? {},
+                    cardList ?? {},
+                    CONST.COMPANY_CARDS.EXPORT_CARD_TYPES.NVP_BUSINESS_CENTRAL_EXPORT_ACCOUNT,
+                ),
+                onAdvancedPagePress: () => Navigation.navigate(ROUTES.POLICY_ACCOUNTING_BUSINESS_CENTRAL_ADVANCED.getRoute(policyID)),
+                subscribedAdvancedSettings: [
+                    CONST.BUSINESS_CENTRAL_CONFIG.AUTO_SYNC,
+                    CONST.BUSINESS_CENTRAL_CONFIG.ACCOUNTING_METHOD,
+                    CONST.BUSINESS_CENTRAL_CONFIG.POSTING_MODE,
+                    CONST.BUSINESS_CENTRAL_CONFIG.AUTO_CREATE_ENTITIES,
+                    CONST.BUSINESS_CENTRAL_CONFIG.EXPORT_TO_NEXT_OPEN_PERIOD,
+                    CONST.BUSINESS_CENTRAL_CONFIG.SYNC_REIMBURSED_REPORTS,
+                    CONST.BUSINESS_CENTRAL_CONFIG.REIMBURSEMENT_BANK_ACCOUNT_ID,
+                    CONST.BUSINESS_CENTRAL_CONFIG.SYNC_EXPENSIFY_CARD_SETTLEMENTS,
+                    CONST.BUSINESS_CENTRAL_CONFIG.SETTLEMENTS_BANK_ACCOUNT_ID,
+                ],
                 workspaceUpgradeNavigationDetails: {
                     integrationAlias: CONST.UPGRADE_FEATURE_INTRO_MAPPING.businessCentral.alias,
                     backToAfterWorkspaceUpgradeRoute: integrationToDisconnect
-                        ? ROUTES.POLICY_ACCOUNTING.getRoute(policyID, connectionName, integrationToDisconnect, shouldDisconnectIntegrationBeforeConnecting)
+                        ? ROUTES.WORKSPACE_CONNECTIONS.getRoute(policyID, connectionName, integrationToDisconnect, shouldDisconnectIntegrationBeforeConnecting)
                         : ROUTES.POLICY_ACCOUNTING_BUSINESS_CENTRAL_PREREQUISITES.getRoute(policyID),
                 },
                 pendingFields: policy?.connections?.businessCentral?.config?.pendingFields,
                 errorFields: policy?.connections?.businessCentral?.config?.errorFields,
             };
         }
+        case CONST.POLICY.CONNECTIONS.NAME.ODOO:
+            return {
+                title: translate('workspace.accounting.odoo'),
+                icon: expensifyIcons?.OdooSquare,
+                setupConnectionFlow: (
+                    <ConnectToOdooFlow
+                        policyID={policyID}
+                        key={key}
+                    />
+                ),
+                // The Import, Export and Advanced pages are added in later releases.
+                onImportPagePress: () => null,
+                subscribedImportSettings: [],
+                onExportPagePress: () => null,
+                subscribedExportSettings: [],
+                onAdvancedPagePress: () => null,
+                subscribedAdvancedSettings: [],
+                pendingFields: policy?.connections?.odoo?.config?.pendingFields,
+                errorFields: policy?.connections?.odoo?.config?.errorFields,
+            };
         default:
             return undefined;
     }
@@ -694,6 +898,7 @@ function getSynchronizationErrorMessage(
                 {connectionName in CONST.POLICY.CONNECTIONS.AUTH_HELP_LINKS && (
                     <>
                         <TextLink
+                            sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.AUTHENTICATION_ERROR_LEARN_MORE_LINK}
                             style={[styles?.link, styles?.fontSizeLabel]}
                             href={CONST.POLICY.CONNECTIONS.AUTH_HELP_LINKS[connectionName as keyof typeof CONST.POLICY.CONNECTIONS.AUTH_HELP_LINKS]}
                         >
@@ -743,7 +948,49 @@ function getQBDReimbursableAccounts(
     return accounts;
 }
 
+/** Accounting integrations still behind a beta are left out unless the workspace is already connected to them */
+function getAvailableAccountingIntegrations(policy: OnyxEntry<Policy>, isBetaEnabled: (beta: Beta) => boolean) {
+    const canUseBusinessCentralIntegration = isBetaEnabled(CONST.BETAS.BUSINESS_CENTRAL) || !!policy?.connections?.businessCentral;
+    const canUseOdooIntegration = isBetaEnabled(CONST.BETAS.ODOO) || !!policy?.connections?.odoo;
+    return CONST.POLICY.CONNECTIONS.ACCOUNTING_CONNECTION_NAMES.filter((name) => {
+        if (name === CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL) {
+            return canUseBusinessCentralIntegration;
+        }
+        if (name === CONST.POLICY.CONNECTIONS.NAME.ODOO) {
+            return canUseOdooIntegration;
+        }
+        return true;
+    });
+}
+
+/** A first sync runs before the connection is saved on the policy, so the integration being synced also counts as connected */
+function getConnectedAndSyncingIntegrations(policy: OnyxEntry<Policy>, connectionSyncProgress: OnyxEntry<PolicyConnectionSyncProgress>, accountingIntegrations: readonly ConnectionName[]) {
+    // HR providers write to the same sync progress key, so only an accounting sync counts here
+    const syncingIntegration = accountingIntegrations.find((integration) => integration === connectionSyncProgress?.connectionName);
+    const connectedIntegration = getConnectedIntegration(policy, accountingIntegrations) ?? syncingIntegration;
+    return {connectedIntegration, syncingIntegration};
+}
+
+/** Adds the replace prompt details when the workspace already has another accounting integration connected */
+function getActiveIntegrationToConnect(activeIntegration: ActiveIntegration, connectedIntegration: ConnectionName | undefined): ActiveIntegration {
+    if (!connectedIntegration) {
+        return activeIntegration;
+    }
+    return {...activeIntegration, integrationToDisconnect: connectedIntegration, shouldDisconnectIntegrationBeforeConnecting: true};
+}
+
+/** The saved QBO connection gets the Intuit Enterprise Suite scope some time after the first sync starts, so a sync started for Intuit Enterprise Suite counts too */
+function isIntuitEnterpriseSuiteConnectionOrSync(policy: OnyxEntry<Policy>, isSyncInProgress: boolean, activeIntegration: ActiveIntegration | undefined): boolean {
+    if (isIntuitEnterpriseSuiteConnection(policy)) {
+        return true;
+    }
+    return isSyncInProgress && activeIntegration?.name === CONST.POLICY.CONNECTIONS.NAME.QBO && activeIntegration.isIntuitEnterpriseSuite === true;
+}
+
 export {
+    getActiveIntegrationToConnect,
+    getAvailableAccountingIntegrations,
+    getConnectedAndSyncingIntegrations,
     getAccountingIntegrationData,
     getCurrentAccountingIntegrationName,
     getSynchronizationErrorMessage,
@@ -751,4 +998,5 @@ export {
     getQBDReimbursableAccounts,
     getQuickbooksOnlineIntegrationName,
     isIntuitEnterpriseSuiteConnection,
+    isIntuitEnterpriseSuiteConnectionOrSync,
 };

@@ -1,4 +1,7 @@
+import {PINNED_HEADER_ROW_DATA_SET} from '@components/Search/pinnedCellStyles/pinnedScrollVariables';
 import SearchSelectAllMenu from '@components/Search/SearchList/SearchSelectAllMenu';
+import {useColumnResizeController} from '@components/Table/columnResize/ColumnResizeContext';
+import {TABLE_ROW_DATA_SET} from '@components/Table/columnResize/columnWidthExpressions';
 
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -56,6 +59,9 @@ function SelectionTopBar({
     SearchTableHeader,
 }: SelectionTopBarProps) {
     const styles = useThemeStyles();
+    // Only with the checkbox, which then carries the row's vertical padding so the headings can span its full height.
+    const shouldCheckboxCarryPadding = !!SearchTableHeader && canSelectMultiple;
+    const columnResize = useColumnResizeController();
 
     return (
         <View
@@ -63,17 +69,24 @@ function SelectionTopBar({
                 styles.searchListHeaderContainerStyle,
                 isLargeScreenWidth ? [styles.listTableHeaderCompact, styles.searchListHeaderTableStyle, styles.mh5] : styles.listTableHeader,
                 isLargeScreenWidth && shouldSplitGroups && styles.searchListHeaderTableStickyOverlap,
+                // Resize lines hang below the column header, so keep them above the rows. Without one there are no handles.
+                !!columnResize && !!SearchTableHeader && styles.zIndex1,
+                shouldCheckboxCarryPadding && [styles.pv0, styles.pb0],
             ]}
+            // The resize line starts at the row with this marker, and the sticky header's height is measured on it.
+            dataSet={{...(columnResize ? TABLE_ROW_DATA_SET : {}), ...(SearchTableHeader ? PINNED_HEADER_ROW_DATA_SET : {})}}
         >
             {canSelectMultiple && (
-                <SearchSelectAllMenu
-                    isSelectAllChecked={isSelectAllChecked}
-                    isIndeterminate={selectedItemsLength > 0 && (selectedItemsLength !== totalItems || !hasLoadedAllTransactions)}
-                    selectedItemsLength={selectedItemsLength}
-                    totalItems={totalItems}
-                    shouldShowTextButton={selectAllButtonVisible}
-                    onAllCheckboxPress={onAllCheckboxPress}
-                />
+                <View style={[styles.flexRow, styles.alignItemsCenter, shouldCheckboxCarryPadding && styles.pv2]}>
+                    <SearchSelectAllMenu
+                        isSelectAllChecked={isSelectAllChecked}
+                        isIndeterminate={selectedItemsLength > 0 && (selectedItemsLength !== totalItems || !hasLoadedAllTransactions)}
+                        selectedItemsLength={selectedItemsLength}
+                        totalItems={totalItems}
+                        shouldShowTextButton={selectAllButtonVisible}
+                        onAllCheckboxPress={onAllCheckboxPress}
+                    />
+                </View>
             )}
 
             {SearchTableHeader}

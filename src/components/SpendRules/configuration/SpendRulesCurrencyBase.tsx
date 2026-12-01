@@ -181,8 +181,6 @@ export default function SpendRulesCurrencyBase({currencies, settlementCurrency, 
                 onBackButtonPress={goBack}
             />
 
-            <Text style={[styles.textLabel, styles.textSupporting, styles.ph5, styles.pb4]}>{translate('workspace.rules.spendRules.permittedCurrenciesSubtitle')}</Text>
-
             <SelectionList
                 canSelectMultiple
                 shouldScrollToFocusedIndexOnMount={false}
@@ -207,6 +205,7 @@ export default function SpendRulesCurrencyBase({currencies, settlementCurrency, 
                 }}
                 footerContent={
                     <FormAlertWithSubmitButton
+                        sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.RULES.SPEND_RULE_CURRENCIES_SAVE}
                         buttonText={translate('common.save')}
                         isAlertVisible={false}
                         onSubmit={saveChanges}

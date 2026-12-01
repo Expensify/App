@@ -6,7 +6,7 @@ import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useWindowDimensions from '@hooks/useWindowDimensions';
 
 import getPlatform from '@libs/getPlatform';
-import {isTransactionGroupListItemType, isTransactionMatchWithGroupItem, splitGroupsIntoPairs} from '@libs/SearchUIUtils';
+import {isTransactionGroupListItemType, splitGroupsIntoPairs} from '@libs/SearchUIUtils';
 import {isTransactionPendingDelete} from '@libs/TransactionUtils';
 
 import variables from '@styles/variables';
@@ -14,25 +14,28 @@ import variables from '@styles/variables';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {columnsSelector} from '@src/selectors/AdvancedSearchFiltersForm';
-import type {Transaction} from '@src/types/onyx';
 
 import type {NativeSyntheticEvent} from 'react-native';
 
-import React, {useImperativeHandle, useState} from 'react';
+import React, {useState} from 'react';
 
-import type {SearchListItem} from './SearchList/ListItem/types';
+import type {SearchListItem, TransactionGroupListItemType} from './SearchList/ListItem/types';
 import type {CommonSearchViewProps, TransactionViewExtras} from './searchViewProps';
-import type {SearchQueryJSON, SelectedTransactions} from './types';
+import type {SelectedTransactions} from './types';
 
+import useOpenGroupsRefetch, {fetchGroupFirstPage} from './hooks/useOpenGroupsRefetch';
+import {NO_OPEN_GROUPS} from './hooks/useOpenGroupsRegistry';
 import useSearchListViewState from './hooks/useSearchListViewState';
 import AnimatedExitRow from './primitives/AnimatedExitRow';
 import SelectionTopBar from './primitives/SelectionTopBar';
 import BaseSearchList from './SearchList/BaseSearchList';
+import getGroupRowActivation from './SearchList/ListItem/getGroupRowActivation';
 import GroupChildrenContainer from './SearchList/ListItem/GroupChildrenContainer';
 import GroupHeader from './SearchList/ListItem/GroupHeader';
 import shouldCollapseExpandedGroupAfterPendingDelete from './SearchList/ListItem/shouldCollapseExpandedGroupAfterPendingDelete';
 import TransactionGroupListItem from './SearchList/ListItem/TransactionGroupListItem';
 import {isGroupChildrenContainerItem, isGroupHeaderItem} from './SearchList/ListItem/types';
+import useOpenGroupsForShiftRange from './SearchList/ListItem/useOpenGroupsForShiftRange';
 import SearchListViewLayout from './SearchListViewLayout';
 
 type ExpenseGroupedSearchViewProps = CommonSearchViewProps & TransactionViewExtras;
@@ -69,21 +72,6 @@ function buildSplitGroupData(data: SearchListItem[], shouldSplitGroups: boolean)
     };
 }
 
-/** Maps each group's `keyForList` to the id of a just-created transaction inside it, for the highlight animation. */
-function buildNewTransactionIDMap(data: SearchListItem[], newTransactions: Transaction[], groupBy: SearchQueryJSON['groupBy']) {
-    const map = new Map<string, string>();
-    if (newTransactions.length === 0) {
-        return map;
-    }
-    for (const item of data) {
-        const matchedTransactionID = newTransactions.find((transaction) => isTransactionMatchWithGroupItem(transaction, item, groupBy))?.transactionID;
-        if (matchedTransactionID && item.keyForList) {
-            map.set(item.keyForList, matchedTransactionID);
-        }
-    }
-    return map;
-}
-
 /**
  * The grouped-expense Search list (expense search with a valid group-by).
  *
@@ -91,8 +79,7 @@ function buildNewTransactionIDMap(data: SearchListItem[], newTransactions: Trans
  * `useSearchListViewState`, and the surrounding chrome from `SearchListViewLayout`. This view owns the group
  * machinery: on wide web it splits each group into a sticky `GroupHeader` plus an expandable
  * `GroupChildrenContainer` (`shouldSplitGroups`); otherwise each group renders through `TransactionGroupListItem`.
- * Selection counts are report-aware (flattened over child transactions plus empty groups), and the scroll
- * handle remaps the router's data index to the split-list index.
+ * Selection counts are report-aware (flattened over child transactions plus empty groups).
  */
 function ExpenseGroupedSearchView({
     queryJSON,
@@ -116,7 +103,6 @@ function ExpenseGroupedSearchView({
     onViewableItemsChanged,
     contentContainerStyle,
     containerStyle,
-    ref,
 }: ExpenseGroupedSearchViewProps) {
     const {type, groupBy} = queryJSON;
     const {isLargeScreenWidth} = useResponsiveLayout();
@@ -137,16 +123,21 @@ function ExpenseGroupedSearchView({
     const {listData, stickyHeaderIndices, childrenContainerIndices} = buildSplitGroupData(data, shouldSplit);
 
     const [expandedGroups, setExpandedGroups] = useState<Set<string>>(() => new Set());
-    const onToggleGroup = (key: string) =>
-        setExpandedGroups((prev) => {
-            const next = new Set(prev);
-            if (next.has(key)) {
-                next.delete(key);
-            } else {
-                next.add(key);
+    // Fetch on open here rather than in the row, because the list reuses rows as it scrolls, and a reused row that lands
+    // on an open group would fetch it again.
+    const toggleGroup = (key: string) => {
+        const next = new Set(expandedGroups);
+        if (next.has(key)) {
+            next.delete(key);
+        } else {
+            next.add(key);
+            const group = data.find((item): item is TransactionGroupListItemType => isTransactionGroupListItemType(item) && item.keyForList === key);
+            if (group?.transactionsQueryJSON) {
+                fetchGroupFirstPage(group.transactionsQueryJSON);
             }
-            return next;
-        });
+        }
+        setExpandedGroups(next);
+    };
 
     if (expandedGroups.size > 0) {
         const nextExpandedGroups = new Set(expandedGroups);
@@ -174,6 +165,9 @@ function ExpenseGroupedSearchView({
         }
     }
 
+    // Only the split layout renders children as their own rows.
+    useOpenGroupsForShiftRange(shouldSplit ? expandedGroups : NO_OPEN_GROUPS);
+
     const [visibleColumns] = useOnyx(ONYXKEYS.FORMS.SEARCH_ADVANCED_FILTERS_FORM, {selector: columnsSelector});
 
     const {
@@ -190,12 +184,29 @@ function ExpenseGroupedSearchView({
         ownerBillingGracePeriodEnd,
         handleUndelete,
         onLongPressRow,
-        modal,
         handleSelectRow,
         scrollToListIndex,
     } = useSearchListViewState({data, listData, isMobileSelectionModeEnabled, onSelectRow});
 
-    const newTransactionIDByItemKey = buildNewTransactionIDMap(data, newTransactions, groupBy);
+    // Enter on the focused row must do what clicking it does, and a group that isn't a report has no page to open.
+    const activateFocusedRow = (item: SearchListItem) => {
+        if (!isTransactionGroupListItemType(item)) {
+            handleSelectRow(item);
+            return;
+        }
+
+        // A split header row carries a prefixed key, but selection and open state are tracked by the group's own key.
+        const groupKey = isGroupHeaderItem(item) ? item.groupKeyForList : item.keyForList;
+        const {shouldSelect, shouldToggle} = getGroupRowActivation(item, type);
+        if (shouldSelect) {
+            handleSelectRow({...item, keyForList: groupKey});
+        }
+        if (shouldToggle && groupKey) {
+            toggleGroup(groupKey);
+        }
+    };
+
+    useOpenGroupsRefetch({data, expandedGroups, newTransactions, groupBy});
 
     // Selection is tracked per child transaction (plus empty groups), so flatten each group's transactions.
     const groupItems = data.filter(isTransactionGroupListItemType);
@@ -210,26 +221,6 @@ function ExpenseGroupedSearchView({
     const isItemVisible = (item: SearchListItem) => !isRowDeleted(item) || isOffline;
     const firstVisibleIndex = listData.findIndex(isItemVisible);
     const lastVisibleIndex = listData.findLastIndex(isItemVisible);
-
-    // The router highlights by source-data index; remap it to the split-list index before scrolling.
-    useImperativeHandle(
-        ref,
-        () => ({
-            scrollToIndex: (index: number, animated = true) => {
-                if (!shouldSplit) {
-                    scrollToListIndex(index, animated);
-                    return;
-                }
-                const item = data.at(index);
-                if (!item) {
-                    return;
-                }
-                const splitIndex = item.keyForList ? listData.findIndex((listItem) => listItem.keyForList === `header_${item.keyForList}`) : -1;
-                scrollToListIndex(splitIndex !== -1 ? splitIndex : index, animated);
-            },
-        }),
-        [data, listData, shouldSplit, scrollToListIndex],
-    );
 
     const getItemType = (item: SearchListItem) => {
         if (!shouldSplit) {
@@ -252,7 +243,7 @@ function ExpenseGroupedSearchView({
 
     const stickyHeaderConfig = shouldSplit ? {hideRelatedCell: true, useNativeDriver: true, zIndex: 2} : undefined;
 
-    const renderItem = (item: SearchListItem, index: number, isItemFocused: boolean, onFocus?: (event: NativeSyntheticEvent<ExtendedTargetedEvent>) => void) => {
+    const renderItem = (item: SearchListItem, index: number, onFocus?: (event: NativeSyntheticEvent<ExtendedTargetedEvent>) => void) => {
         if (isGroupHeaderItem(item)) {
             const originalKey = item.groupKeyForList;
             return (
@@ -263,12 +254,11 @@ function ExpenseGroupedSearchView({
                     columns={columns}
                     canSelectMultiple={canSelectMultiple}
                     isExpanded={expandedGroups.has(originalKey)}
-                    onToggle={() => onToggleGroup(originalKey)}
+                    onToggle={() => toggleGroup(originalKey)}
                     onSelectRow={handleSelectRow}
                     onCheckboxPress={toggle}
                     onLongPressRow={onLongPressRow}
                     onFocus={onFocus}
-                    isFocused={isItemFocused}
                     isFirstItem={index === firstVisibleIndex}
                     // A collapsed group's children container is mounted but empty, so the header has to paint the table's bottom radius itself.
                     // Split rows come in header/children pairs, which is why there is an offset. `>=` also covers a trailing container that isn't visible.
@@ -285,7 +275,6 @@ function ExpenseGroupedSearchView({
 
         if (isGroupChildrenContainerItem(item)) {
             const originalKey = item.groupKeyForList;
-            const containerNewTransactionID = newTransactionIDByItemKey.get(originalKey);
             return (
                 <GroupChildrenContainer
                     item={item}
@@ -301,13 +290,12 @@ function ExpenseGroupedSearchView({
                     onUndelete={handleUndelete}
                     isFirstItem={index - 1 === firstVisibleIndex}
                     isLastItem={index === lastVisibleIndex && !ListFooterComponent}
-                    newTransactionID={containerNewTransactionID}
                 />
             );
         }
 
         // Non-split group rows: TransactionGroupListItem renders the whole group (header + children).
-        const newTransactionID = item.keyForList ? newTransactionIDByItemKey.get(item.keyForList) : undefined;
+        const groupKey = item.keyForList;
         return (
             <AnimatedExitRow
                 shouldApplyAnimation={type === CONST.SEARCH.DATA_TYPES.EXPENSE && index < listData.length - 1}
@@ -316,7 +304,6 @@ function ExpenseGroupedSearchView({
             >
                 <TransactionGroupListItem
                     showTooltip
-                    isFocused={isItemFocused}
                     onSelectRow={handleSelectRow}
                     onLongPressRow={onLongPressRow}
                     onSelectionButtonPress={toggle}
@@ -332,7 +319,13 @@ function ExpenseGroupedSearchView({
                     ownerBillingGracePeriodEnd={ownerBillingGracePeriodEnd}
                     nonPersonalAndWorkspaceCards={nonPersonalAndWorkspaceCards}
                     onFocus={onFocus}
-                    newTransactionID={newTransactionID}
+                    isExpanded={!!groupKey && expandedGroups.has(groupKey)}
+                    onToggle={() => {
+                        if (!groupKey) {
+                            return;
+                        }
+                        toggleGroup(groupKey);
+                    }}
                     onUndelete={handleUndelete}
                     isFirstItem={index === firstVisibleIndex}
                     isLastItem={index === lastVisibleIndex && !ListFooterComponent}
@@ -343,6 +336,21 @@ function ExpenseGroupedSearchView({
 
     const isSelectAllChecked = selectedItemsLength > 0 && selectedItemsLength === totalItems && hasLoadedAllTransactions;
     const selectAllButtonVisible = canSelectMultiple && !searchTableHeader;
+
+    const selectionTopBar = tableHeaderVisible ? (
+        <SelectionTopBar
+            isLargeScreenWidth={isLargeScreenWidth}
+            shouldSplitGroups={shouldSplit}
+            canSelectMultiple={canSelectMultiple}
+            isSelectAllChecked={isSelectAllChecked}
+            selectedItemsLength={selectedItemsLength}
+            totalItems={totalItems}
+            hasLoadedAllTransactions={hasLoadedAllTransactions}
+            selectAllButtonVisible={selectAllButtonVisible}
+            onAllCheckboxPress={toggleAll}
+            SearchTableHeader={searchTableHeader}
+        />
+    ) : undefined;
 
     return (
         <SearchListViewLayout
@@ -356,24 +364,11 @@ function ExpenseGroupedSearchView({
             safeAreaPaddingBottomStyle={safeAreaPaddingBottomStyle}
             containerStyle={containerStyle}
         >
-            {tableHeaderVisible && (
-                <SelectionTopBar
-                    isLargeScreenWidth={isLargeScreenWidth}
-                    shouldSplitGroups={shouldSplit}
-                    canSelectMultiple={canSelectMultiple}
-                    isSelectAllChecked={isSelectAllChecked}
-                    selectedItemsLength={selectedItemsLength}
-                    totalItems={totalItems}
-                    hasLoadedAllTransactions={hasLoadedAllTransactions}
-                    selectAllButtonVisible={selectAllButtonVisible}
-                    onAllCheckboxPress={toggleAll}
-                    SearchTableHeader={searchTableHeader}
-                />
-            )}
             <BaseSearchList
+                selectionTopBar={selectionTopBar}
                 data={listData}
                 renderItem={renderItem}
-                onSelectRow={handleSelectRow}
+                onSelectRow={activateFocusedRow}
                 keyExtractor={keyExtractor}
                 onScroll={onScroll}
                 onViewableItemsChanged={onViewableItemsChanged}
@@ -396,7 +391,6 @@ function ExpenseGroupedSearchView({
                 disabledIndexes={shouldSplit ? childrenContainerIndices : undefined}
                 overrideItemLayout={shouldSplit ? overrideItemLayout : undefined}
             />
-            {modal}
         </SearchListViewLayout>
     );
 }

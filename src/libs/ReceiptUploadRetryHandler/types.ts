@@ -1,10 +1,12 @@
 import type {LocaleContextProps} from '@components/LocaleContextProvider';
+import type {PersonalDetailsByLogin} from '@components/PersonalDetailsByLoginProvider';
 
 import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
 
 import type BasePolicyParams from '@userActions/IOU/types/BasePolicyParams';
 
-import type {Report, Rule, Transaction} from '@src/types/onyx';
+import type {IntroSelected, Report, Rule, Transaction, TransactionViolations} from '@src/types/onyx';
+import type {CurrentUserPersonalDetails} from '@src/types/onyx/PersonalDetails';
 import type {ReceiptError} from '@src/types/onyx/Transaction';
 import type {FileObject} from '@src/types/utils/Attachment';
 
@@ -44,8 +46,23 @@ type ReceiptRetryContext = {
     formatPhoneNumber: LocaleContextProps['formatPhoneNumber'];
 
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
+
+    transactionReport: OnyxEntry<Report>;
+
+    transactionThreadReport: OnyxEntry<Report>;
+
+    transactionViolations: OnyxEntry<TransactionViolations>;
+
+    currentUserPersonalDetails: CurrentUserPersonalDetails;
+
+    introSelected: OnyxEntry<IntroSelected>;
+};
+
+/** The retry context plus the data that is only read when the retry is dispatched, not while rendering. */
+type ReceiptRetryDispatchContext = ReceiptRetryContext & {
+    personalDetailsByLogins: PersonalDetailsByLogin;
 };
 
 type RetryOutcome = 'dispatched' | 'fileMissing' | 'payloadIncomplete' | 'unsupportedAction' | 'dispatchFailed';
 
-export type {ReceiptRetryContext, ResolveReceiptFile, RetryOutcome};
+export type {ReceiptRetryContext, ReceiptRetryDispatchContext, ResolveReceiptFile, RetryOutcome};

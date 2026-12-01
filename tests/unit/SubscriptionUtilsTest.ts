@@ -18,7 +18,6 @@ import {
     hasUserFreeTrialEnded,
     isUserOnFreeTrial,
     PAYMENT_STATUS,
-    shouldCalculateBillNewDot,
     shouldRestrictUserBillableActions,
     shouldShowDiscountBanner,
     shouldShowPreTrialBillingBanner,
@@ -1115,75 +1114,46 @@ describe('SubscriptionUtils', () => {
 
     describe('shouldShowDiscountBanner', () => {
         const ownerAccountID = 234;
-        const policyID = '100012';
         afterEach(async () => {
             await Onyx.clear();
         });
 
         it('should return false if the user is not on a free trial', async () => {
-            const policies = {
-                [`${ONYXKEYS.COLLECTION.POLICY}${policyID}`]: {
-                    ...createRandomPolicy(Number(policyID)),
-                    ownerAccountID,
-                    type: CONST.POLICY.TYPE.CORPORATE,
-                },
-            };
             await Onyx.multiSet({
                 [ONYXKEYS.SESSION]: {accountID: ownerAccountID},
                 [ONYXKEYS.NVP_FIRST_DAY_FREE_TRIAL]: null,
                 [ONYXKEYS.NVP_LAST_DAY_FREE_TRIAL]: null,
             });
-            expect(shouldShowDiscountBanner(ownerAccountID, true, 'corporate', undefined, undefined, undefined, policies)).toBeFalsy();
+            expect(shouldShowDiscountBanner(true, true, 'corporate', undefined, undefined, undefined)).toBeFalsy();
         });
 
         it(`should return false if user has already added a payment method`, async () => {
-            const policies = {
-                [`${ONYXKEYS.COLLECTION.POLICY}${policyID}`]: {
-                    ...createRandomPolicy(Number(policyID)),
-                    ownerAccountID,
-                    type: CONST.POLICY.TYPE.TEAM,
-                },
-            };
             await Onyx.multiSet({
                 [ONYXKEYS.SESSION]: {accountID: ownerAccountID},
                 [ONYXKEYS.NVP_BILLING_FUND_ID]: 8010,
             });
-            expect(shouldShowDiscountBanner(ownerAccountID, true, 'corporate', undefined, undefined, 8010, policies)).toBeFalsy();
+            expect(shouldShowDiscountBanner(true, true, 'corporate', undefined, undefined, 8010)).toBeFalsy();
         });
 
         it('should return false if the user is on Team plan', async () => {
             const firstDayFreeTrial = formatDate(subDays(new Date(), 1), CONST.DATE.FNS_DATE_TIME_FORMAT_STRING);
-            const policies = {
-                [`${ONYXKEYS.COLLECTION.POLICY}${policyID}`]: {
-                    ...createRandomPolicy(Number(policyID)),
-                    ownerAccountID,
-                    type: CONST.POLICY.TYPE.CORPORATE,
-                },
-            };
             await Onyx.multiSet({
                 [ONYXKEYS.SESSION]: {accountID: ownerAccountID},
                 [ONYXKEYS.NVP_FIRST_DAY_FREE_TRIAL]: firstDayFreeTrial,
                 [ONYXKEYS.NVP_LAST_DAY_FREE_TRIAL]: formatDate(addDays(new Date(), 10), CONST.DATE.FNS_DATE_TIME_FORMAT_STRING),
             });
-            expect(shouldShowDiscountBanner(ownerAccountID, true, 'team', firstDayFreeTrial, undefined, undefined, policies)).toBeFalsy();
+            expect(shouldShowDiscountBanner(true, true, 'team', firstDayFreeTrial, undefined, undefined)).toBeFalsy();
         });
 
         it('should return true if the date is before the free trial end date or within the 8 days from the trial start date', async () => {
             const firstDayFreeTrial = formatDate(subDays(new Date(), 1), CONST.DATE.FNS_DATE_TIME_FORMAT_STRING);
             const lastDayFreeTrial = formatDate(addDays(new Date(), 10), CONST.DATE.FNS_DATE_TIME_FORMAT_STRING);
-            const policies = {
-                [`${ONYXKEYS.COLLECTION.POLICY}${policyID}`]: {
-                    ...createRandomPolicy(Number(policyID)),
-                    ownerAccountID,
-                    type: CONST.POLICY.TYPE.CORPORATE,
-                },
-            };
             await Onyx.multiSet({
                 [ONYXKEYS.SESSION]: {accountID: ownerAccountID},
                 [ONYXKEYS.NVP_FIRST_DAY_FREE_TRIAL]: firstDayFreeTrial,
                 [ONYXKEYS.NVP_LAST_DAY_FREE_TRIAL]: lastDayFreeTrial,
             });
-            expect(shouldShowDiscountBanner(ownerAccountID, true, 'corporate', firstDayFreeTrial, lastDayFreeTrial, undefined, policies)).toBeTruthy();
+            expect(shouldShowDiscountBanner(true, true, 'corporate', firstDayFreeTrial, lastDayFreeTrial, undefined)).toBeTruthy();
         });
 
         it("should return false if user's trial is during the discount period but has no workspaces", async () => {
@@ -1193,7 +1163,25 @@ describe('SubscriptionUtils', () => {
                 [ONYXKEYS.NVP_FIRST_DAY_FREE_TRIAL]: firstDayFreeTrial,
                 [ONYXKEYS.NVP_LAST_DAY_FREE_TRIAL]: formatDate(addDays(new Date(), 10), CONST.DATE.FNS_DATE_TIME_FORMAT_STRING),
             });
-            expect(shouldShowDiscountBanner(ownerAccountID, true, 'corporate', firstDayFreeTrial, undefined, undefined, {})).toBeFalsy();
+            expect(shouldShowDiscountBanner(false, true, 'corporate', firstDayFreeTrial, undefined, undefined)).toBeFalsy();
+        });
+
+        it.each([
+            {plan: CONST.POLICY.TYPE.CORPORATE, hasTeam2025Pricing: true, expected: true},
+            {plan: CONST.POLICY.TYPE.CORPORATE, hasTeam2025Pricing: false, expected: true},
+            {plan: CONST.POLICY.TYPE.TEAM, hasTeam2025Pricing: true, expected: false},
+            {plan: CONST.POLICY.TYPE.TEAM, hasTeam2025Pricing: false, expected: true},
+            {plan: null, hasTeam2025Pricing: true, expected: true},
+        ])('should return $expected for plan $plan when hasTeam2025Pricing is $hasTeam2025Pricing', ({plan, hasTeam2025Pricing, expected}) => {
+            // Given a user who owns a paid workspace and is within the early discount window of the free trial
+            const firstDayFreeTrial = formatDate(subDays(new Date(), 1), CONST.DATE.FNS_DATE_TIME_FORMAT_STRING);
+            const lastDayFreeTrial = formatDate(addDays(new Date(), 10), CONST.DATE.FNS_DATE_TIME_FORMAT_STRING);
+
+            // When the banner check runs with the plan type and the owned paid workspace flag the callers pass in
+            const result = shouldShowDiscountBanner(true, hasTeam2025Pricing, plan, firstDayFreeTrial, lastDayFreeTrial, undefined);
+
+            // Then only a Team plan on the 2025 pricing hides the banner, because that plan has no early discount
+            expect(result).toBe(expected);
         });
     });
 
@@ -1336,7 +1324,7 @@ describe('SubscriptionUtils', () => {
         });
 
         it('returns undefined when the user has no owned paid workspace', () => {
-            expect(getFreeTrialText(accountID, translate, {}, undefined, undefined, undefined)).toBeUndefined();
+            expect(getFreeTrialText(accountID, translate, {}, undefined, undefined, undefined, undefined)).toBeUndefined();
             expect(translateMock).not.toHaveBeenCalled();
         });
 
@@ -1347,7 +1335,7 @@ describe('SubscriptionUtils', () => {
                 choice: CONST.ONBOARDING_CHOICES.MANAGE_TEAM,
             };
 
-            expect(getFreeTrialText(accountID, translate, ownedPaidPolicies, introSelected, firstDayFreeTrial, lastDayFreeTrial)).toBe('preTrial');
+            expect(getFreeTrialText(accountID, translate, ownedPaidPolicies, introSelected, firstDayFreeTrial, lastDayFreeTrial, undefined)).toBe('preTrial');
             expect(translateMock).toHaveBeenCalledWith('subscription.billingBanner.preTrial.title');
         });
 
@@ -1359,7 +1347,7 @@ describe('SubscriptionUtils', () => {
             };
 
             const expectedRemainingDays = calculateRemainingFreeTrialDays(lastDayFreeTrial);
-            const result = getFreeTrialText(accountID, translate, ownedPaidPolicies, introSelected, firstDayFreeTrial, lastDayFreeTrial);
+            const result = getFreeTrialText(accountID, translate, ownedPaidPolicies, introSelected, firstDayFreeTrial, lastDayFreeTrial, undefined);
 
             expect(translateMock).toHaveBeenCalledWith('subscription.billingBanner.trialStarted.badgeTitle', {count: expectedRemainingDays});
             expect(result).toBe(`trialStarted:${expectedRemainingDays}`);
@@ -1369,122 +1357,32 @@ describe('SubscriptionUtils', () => {
             const firstDayFreeTrial = formatDate(subDays(new Date(), 20), CONST.DATE.FNS_DATE_TIME_FORMAT_STRING);
             const lastDayFreeTrial = formatDate(subDays(new Date(), 2), CONST.DATE.FNS_DATE_TIME_FORMAT_STRING);
 
-            expect(getFreeTrialText(accountID, translate, ownedPaidPolicies, undefined, firstDayFreeTrial, lastDayFreeTrial)).toBeUndefined();
+            expect(getFreeTrialText(accountID, translate, ownedPaidPolicies, undefined, firstDayFreeTrial, lastDayFreeTrial, undefined)).toBeUndefined();
             expect(translateMock).not.toHaveBeenCalled();
         });
-    });
 
-    describe('shouldCalculateBillNewDot', () => {
-        const testUserAccountID = 1; // A consistent account ID for tests
-        const paidPolicyID = '12345';
-        const freePolicyID = '67890';
-        const secondPaidPolicyID = '98765';
-
-        beforeEach(async () => {
-            // Clear Onyx and set up session for each test
-            await Onyx.clear();
-            await Onyx.set(ONYXKEYS.SESSION, {email: 'test@example.com', accountID: testUserAccountID});
-            // Reset the mock for getOwnedPaidPolicies before each test
-            jest.clearAllMocks();
-        });
-
-        it('should return false if canDowngrade is false (default or explicitly passed)', () => {
-            // Set up a policy that would normally count as owned and paid
-            const policies = {
-                [`${ONYXKEYS.COLLECTION.POLICY}${paidPolicyID}`]: {
-                    ...createRandomPolicy(Number(paidPolicyID)),
-                    ownerAccountID: testUserAccountID,
-                    type: CONST.POLICY.TYPE.CORPORATE,
-                },
+        it('returns undefined when the annual subscription is expiring soon, even during a free trial', () => {
+            // Given an owner on a free trial whose annual subscription ends within a month with auto-renew off
+            const firstDayFreeTrial = formatDate(subDays(new Date(), 1), CONST.DATE.FNS_DATE_TIME_FORMAT_STRING);
+            const lastDayFreeTrial = formatDate(addDays(new Date(), 30), CONST.DATE.FNS_DATE_TIME_FORMAT_STRING);
+            const introSelected: OnyxEntry<IntroSelected> = {
+                choice: CONST.ONBOARDING_CHOICES.MANAGE_TEAM,
             };
-            // Test with canDowngrade as false (explicitly)
-            expect(shouldCalculateBillNewDot(testUserAccountID, false, policies)).toBeFalsy();
-            // Test with canDowngrade as undefined (defaults to false in the function signature)
-            expect(shouldCalculateBillNewDot(testUserAccountID, undefined, policies)).toBeFalsy();
-        });
-
-        it('should return false if the user owns zero paid policies', () => {
-            // Only free policies or no policies at all
-            const policies = {
-                [`${ONYXKEYS.COLLECTION.POLICY}${freePolicyID}`]: {
-                    ...createRandomPolicy(Number(freePolicyID)),
-                    ownerAccountID: testUserAccountID,
-                    type: CONST.POLICY.TYPE.PERSONAL,
-                },
+            const privateSubscription: OnyxEntry<PrivateSubscription> = {
+                addNewUsersAutomatically: false,
+                autoRenew: false,
+                autoRenewLastChangedDate: '',
+                endDate: formatDate(addDays(new Date(), 10), CONST.DATE.FNS_FORMAT_STRING),
+                startDate: formatDate(subDays(new Date(), 355), CONST.DATE.FNS_FORMAT_STRING),
+                type: CONST.SUBSCRIPTION.TYPE.ANNUAL,
             };
-            expect(shouldCalculateBillNewDot(testUserAccountID, true, policies)).toBeFalsy();
-        });
 
-        it('should return false if the user owns more than one paid policy', () => {
-            const policies = {
-                [`${ONYXKEYS.COLLECTION.POLICY}${paidPolicyID}`]: {
-                    ...createRandomPolicy(Number(paidPolicyID)),
-                    ownerAccountID: testUserAccountID,
-                    type: CONST.POLICY.TYPE.CORPORATE,
-                },
-                [`${ONYXKEYS.COLLECTION.POLICY}${secondPaidPolicyID}`]: {
-                    ...createRandomPolicy(Number(secondPaidPolicyID)),
-                    ownerAccountID: testUserAccountID,
-                    type: CONST.POLICY.TYPE.TEAM,
-                },
-            };
-            expect(shouldCalculateBillNewDot(testUserAccountID, true, policies)).toBeFalsy();
-        });
+            // When the badge text is computed
+            const result = getFreeTrialText(accountID, translate, ownedPaidPolicies, introSelected, firstDayFreeTrial, lastDayFreeTrial, privateSubscription);
 
-        it('should return true if canDowngrade is true and the user owns exactly one paid policy', () => {
-            const policies = {
-                [`${ONYXKEYS.COLLECTION.POLICY}${paidPolicyID}`]: {
-                    ...createRandomPolicy(Number(paidPolicyID)),
-                    ownerAccountID: testUserAccountID,
-                    type: CONST.POLICY.TYPE.CORPORATE,
-                },
-                [`${ONYXKEYS.COLLECTION.POLICY}${freePolicyID}`]: {
-                    // Include a free policy to confirm it's correctly ignored
-                    ...createRandomPolicy(Number(freePolicyID)),
-                    ownerAccountID: testUserAccountID,
-                    type: CONST.POLICY.TYPE.PERSONAL,
-                },
-            };
-            expect(shouldCalculateBillNewDot(testUserAccountID, true, policies)).toBeTruthy();
-        });
-
-        it('should return false if the user owns exactly one paid policy but is not the owner', () => {
-            // Set up a paid policy owned by another user
-            const thirdUserAccountID = 2;
-            const policies = {
-                [`${ONYXKEYS.COLLECTION.POLICY}${paidPolicyID}`]: {
-                    ...createRandomPolicy(Number(paidPolicyID)),
-                    ownerAccountID: thirdUserAccountID, // Owned by someone else
-                    type: CONST.POLICY.TYPE.CORPORATE,
-                },
-            };
-            expect(shouldCalculateBillNewDot(testUserAccountID, true, policies)).toBeFalsy();
-        });
-
-        it('should return true if canDowngrade is true and the single paid policy is a team policy', () => {
-            const policies = {
-                [`${ONYXKEYS.COLLECTION.POLICY}${paidPolicyID}`]: {
-                    ...createRandomPolicy(Number(paidPolicyID)),
-                    ownerAccountID: testUserAccountID,
-                    type: CONST.POLICY.TYPE.TEAM,
-                },
-            };
-            expect(shouldCalculateBillNewDot(testUserAccountID, true, policies)).toBeTruthy();
-        });
-
-        it('should return true if canDowngrade is true and the single paid policy is a corporate policy', () => {
-            const policies = {
-                [`${ONYXKEYS.COLLECTION.POLICY}${paidPolicyID}`]: {
-                    ...createRandomPolicy(Number(paidPolicyID)),
-                    ownerAccountID: testUserAccountID,
-                    type: CONST.POLICY.TYPE.CORPORATE,
-                },
-            };
-            expect(shouldCalculateBillNewDot(testUserAccountID, true, policies)).toBeTruthy();
-        });
-
-        it('should return false when empty policies collection is passed', () => {
-            expect(shouldCalculateBillNewDot(testUserAccountID, true, {})).toBeFalsy();
+            // Then no trial badge is shown, so it matches the expiring-soon banner on the Subscription page
+            expect(result).toBeUndefined();
+            expect(translateMock).not.toHaveBeenCalled();
         });
     });
 

@@ -1,7 +1,8 @@
 import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import Icon from '@components/Icon';
+import MenuItem from '@components/MenuItem';
 import MenuItemAction from '@components/MenuItem/presets/MenuItemAction';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
-import MenuItemWithTopDescription from '@components/MenuItemWithTopDescription';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import ScreenWrapper from '@components/ScreenWrapper';
@@ -18,13 +19,16 @@ import usePermissions from '@hooks/usePermissions';
 import usePersonalDetailByLogin from '@hooks/usePersonalDetailByLogin';
 import usePolicyData from '@hooks/usePolicyData';
 import usePolicyFeatureWriteAccess from '@hooks/usePolicyFeatureWriteAccess';
+import useReviewWorkspaceSettingsTaskCompletion from '@hooks/useReviewWorkspaceSettingsTaskCompletion';
 import useScreenBoundDynamicRoute from '@hooks/useScreenBoundDynamicRoute';
+import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {getLatestErrorMessageField} from '@libs/ErrorUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import {isDisablingOrDeletingLastEnabledTag} from '@libs/OptionsListUtils';
+import Parser from '@libs/Parser';
 import {
     arePolicyRulesEnabled,
     findPolicyTagEntryByParentFilter,
@@ -44,6 +48,8 @@ import type {SettingsNavigatorParamList} from '@navigation/types';
 import NotFoundPage from '@pages/ErrorPage/NotFoundPage';
 import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
 
+import variables from '@styles/variables';
+
 import {clearPolicyTagErrors, deletePolicyTags, setWorkspaceTagEnabled} from '@userActions/Policy/Tag';
 
 import CONST from '@src/CONST';
@@ -61,10 +67,12 @@ function DynamicTagSettingsPage({route, navigation}: DynamicTagSettingsPageProps
     const {policyID, tagName, parentTagsFilter} = route.params;
     const orderWeight = Number(route.params.orderWeight);
     const styles = useThemeStyles();
+    const theme = useTheme();
     const {translate, formatPhoneNumber} = useLocalize();
     const {isBetaEnabledOrUnknown} = usePermissions();
     const isVendorMatchingBetaEnabled = isBetaEnabledOrUnknown(CONST.BETAS.VENDOR_MATCHING);
     const {showConfirmModal} = useConfirmModal();
+    const getReviewWorkspaceSettingsTaskCompletion = useReviewWorkspaceSettingsTaskCompletion();
     const policyData = usePolicyData(policyID);
     const {policy, tags: policyTags} = policyData;
     const {canWrite: canWriteTags, withReadOnlyFallback} = usePolicyFeatureWriteAccess(policy, CONST.POLICY.POLICY_FEATURE.TAGS);
@@ -106,7 +114,13 @@ function DynamicTagSettingsPage({route, navigation}: DynamicTagSettingsPageProps
             });
             return;
         }
-        setWorkspaceTagEnabled(policyData, {[currentPolicyTag.name]: {name: currentPolicyTag.name, enabled: value}}, policyTag.orderWeight, isVendorMatchingBetaEnabled);
+        setWorkspaceTagEnabled(
+            policyData,
+            {[currentPolicyTag.name]: {name: currentPolicyTag.name, enabled: value}},
+            policyTag.orderWeight,
+            isVendorMatchingBetaEnabled,
+            getReviewWorkspaceSettingsTaskCompletion(),
+        );
     };
 
     const navigateToEditTag = () => {
@@ -190,6 +204,7 @@ function DynamicTagSettingsPage({route, navigation}: DynamicTagSettingsPageProps
                                     <Switch
                                         isOn={currentPolicyTag.enabled}
                                         accessibilityLabel={translate('workspace.tags.enableTag')}
+                                        sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.TAGS.SETTINGS_ENABLE_SWITCH}
                                         onToggle={updateWorkspaceTagEnabled}
                                         disabled={!canWriteTags}
                                         disabledAction={withReadOnlyFallback()}
@@ -201,20 +216,28 @@ function DynamicTagSettingsPage({route, navigation}: DynamicTagSettingsPageProps
                     )}
                     <OfflineWithFeedback pendingAction={currentPolicyTag.pendingFields?.name}>
                         <MenuItemField
+                            sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.TAGS.SETTINGS_NAME}
                             name={translate(`common.name`)}
                             onPress={canWriteTags && !hasDependentTags ? navigateToEditTag : undefined}
                             value={cleanedTagName}
                         />
                     </OfflineWithFeedback>
                     <OfflineWithFeedback pendingAction={currentPolicyTag.pendingFields?.['GL Code']}>
-                        <MenuItemWithTopDescription
-                            description={translate(`workspace.tags.glCode`)}
-                            title={currentPolicyTag?.['GL Code']}
-                            onPress={navigateToEditGlCode}
-                            iconRight={hasAccountingConnections ? expensifyIcons.Lock : undefined}
-                            interactive={canWriteTags && !hasAccountingConnections}
-                            shouldShowRightIcon={canWriteTags && !hasAccountingConnections}
-                        />
+                        <MenuItemField
+                            sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.TAGS.SETTINGS_GL_CODE}
+                            name={translate(`workspace.tags.glCode`)}
+                            value={currentPolicyTag?.['GL Code']}
+                            onPress={canWriteTags && !hasAccountingConnections ? navigateToEditGlCode : undefined}
+                        >
+                            {canWriteTags && hasAccountingConnections && (
+                                <Icon
+                                    src={expensifyIcons.Lock}
+                                    fill={theme.icon}
+                                    width={variables.iconSizeNormal}
+                                    height={variables.iconSizeNormal}
+                                />
+                            )}
+                        </MenuItemField>
                     </OfflineWithFeedback>
 
                     {arePolicyRulesEnabled(policy, policyData.categories) && !isMultiLevelTags && (
@@ -222,25 +245,24 @@ function DynamicTagSettingsPage({route, navigation}: DynamicTagSettingsPageProps
                             <View style={[styles.mh5, styles.mv3, styles.pt3, styles.borderTop]}>
                                 <Text style={[styles.textNormal, styles.textStrong, styles.mv3]}>{translate('workspace.tags.tagRules')}</Text>
                             </View>
-                            <MenuItemWithTopDescription
-                                title={approverText}
-                                description={translate(`workspace.tags.approverDescription`)}
-                                onPress={navigateToEditTagApprover}
-                                interactive={canWriteTags}
-                                shouldShowRightIcon={canWriteTags}
-                                disabled={approverDisabled}
-                                helperText={
-                                    approverDisabled
-                                        ? translate('workspace.rules.categoryRules.enableWorkflows', `${environmentURL}/${ROUTES.WORKSPACE_MORE_FEATURES.getRoute(policyID)}`)
-                                        : undefined
-                                }
-                                shouldParseHelperText
+                            <MenuItemField
+                                sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.TAGS.SETTINGS_APPROVER}
+                                name={translate(`workspace.tags.approverDescription`)}
+                                value={approverText}
+                                onPress={canWriteTags ? navigateToEditTagApprover : undefined}
+                                isDisabled={approverDisabled}
                             />
+                            {approverDisabled && (
+                                <MenuItem.HelpTextHTML>
+                                    {Parser.replace(translate('workspace.rules.categoryRules.enableWorkflows', `${environmentURL}/${ROUTES.WORKSPACE_MORE_FEATURES.getRoute(policyID)}`))}
+                                </MenuItem.HelpTextHTML>
+                            )}
                         </>
                     )}
 
                     {canWriteTags && shouldShowDeleteMenuItem && (
                         <MenuItemAction
+                            sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.TAGS.SETTINGS_DELETE}
                             icon={expensifyIcons.Trashcan}
                             title={translate('common.delete')}
                             onPress={async () => {

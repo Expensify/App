@@ -1,5 +1,4 @@
 import Button from '@components/Button';
-import MenuItemWithTopDescription from '@components/MenuItemWithTopDescription';
 import Text from '@components/Text';
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
@@ -15,15 +14,10 @@ import {isSubscriptionTypeOfInvoicing} from '@libs/SubscriptionUtils';
 
 import Navigation from '@navigation/Navigation';
 
-import {getPrivatePromoDiscountInfo} from '@pages/settings/Subscription/utils';
-
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 
-import type {StyleProp, ViewStyle} from 'react-native';
-
-import React, {useMemo} from 'react';
 import {View} from 'react-native';
 
 import type {PersonalPolicyTypeExcludedProps} from './SubscriptionPlanCard';
@@ -36,29 +30,19 @@ type SubscriptionPlanCardActionButtonProps = {
 
     isSelected: boolean;
     closeComparisonModal?: () => void;
-    style?: StyleProp<ViewStyle>;
 };
 
-function SubscriptionPlanCardActionButton({subscriptionPlan, isFromComparisonModal, isSelected, closeComparisonModal, style}: SubscriptionPlanCardActionButtonProps) {
+function SubscriptionPlanCardActionButton({subscriptionPlan, isFromComparisonModal, isSelected, closeComparisonModal}: SubscriptionPlanCardActionButtonProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
     const [policies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
     const [account] = useOnyx(ONYXKEYS.ACCOUNT);
     const privateSubscription = usePrivateSubscription();
-    const [privatePromoCode] = useOnyx(ONYXKEYS.NVP_PRIVATE_PROMO_CODE);
-    const [privatePromoDiscount] = useOnyx(ONYXKEYS.NVP_PRIVATE_PROMO_DISCOUNT);
-    const isAnnual = privateSubscription?.type === CONST.SUBSCRIPTION.TYPE.ANNUAL;
-    const {isSecretPromoCode} = getPrivatePromoDiscountInfo(privatePromoDiscount, isAnnual);
-    const ownerPolicies = useMemo(() => getOwnedPaidPolicies(policies, currentUserAccountID), [policies, currentUserAccountID]);
+    const ownerPolicies = getOwnedPaidPolicies(policies, currentUserAccountID);
 
-    const [canPerformUpgrade, policy] = useMemo(() => {
-        const firstPolicy = ownerPolicies.at(0);
-        if (!firstPolicy || ownerPolicies.length > 1) {
-            return [false, undefined];
-        }
-        return [isPolicyAdmin(firstPolicy), firstPolicy];
-    }, [ownerPolicies]);
+    const policy = ownerPolicies.length === 1 ? ownerPolicies.at(0) : undefined;
+    const canPerformUpgrade = !!policy && isPolicyAdmin(policy);
 
     const handlePlanPress = (planType: PersonalPolicyTypeExcludedProps) => {
         closeComparisonModal?.();
@@ -91,10 +75,8 @@ function SubscriptionPlanCardActionButton({subscriptionPlan, isFromComparisonMod
     };
 
     const currentPlanLabel = (
-        <View style={style}>
-            <View style={[styles.button, styles.buttonContainer, styles.outlinedButton]}>
-                <Text style={styles.textLabelSupporting}>{translate('subscription.yourPlan.thisIsYourCurrentPlan')}</Text>
-            </View>
+        <View style={[styles.button, styles.buttonContainer, styles.outlinedButton]}>
+            <Text style={styles.textLabelSupporting}>{translate('subscription.yourPlan.thisIsYourCurrentPlan')}</Text>
         </View>
     );
 
@@ -105,8 +87,8 @@ function SubscriptionPlanCardActionButton({subscriptionPlan, isFromComparisonMod
             }
             return (
                 <Button
-                    style={style}
                     onPress={() => handlePlanPress(CONST.POLICY.TYPE.TEAM)}
+                    sentryLabel={CONST.SENTRY_LABEL.SETTINGS_SUBSCRIPTION.PLAN_DOWNGRADE}
                 >
                     <Button.Text>{translate('subscription.yourPlan.downgrade')}</Button.Text>
                 </Button>
@@ -121,8 +103,8 @@ function SubscriptionPlanCardActionButton({subscriptionPlan, isFromComparisonMod
             }
             return (
                 <Button
+                    sentryLabel={CONST.SENTRY_LABEL.SETTINGS_SUBSCRIPTION.PLAN_UPGRADE}
                     variant={CONST.BUTTON_VARIANT.SUCCESS}
-                    style={style}
                     onPress={() => handlePlanPress(CONST.POLICY.TYPE.CORPORATE)}
                 >
                     <Button.Text>{translate('subscription.yourPlan.upgrade')}</Button.Text>
@@ -131,35 +113,7 @@ function SubscriptionPlanCardActionButton({subscriptionPlan, isFromComparisonMod
         }
     }
 
-    if (isSubscriptionTypeOfInvoicing(privateSubscription?.type)) {
-        return undefined;
-    }
-
-    const autoIncrease = privateSubscription?.addNewUsersAutomatically ? translate('subscription.subscriptionSettings.on') : translate('subscription.subscriptionSettings.off');
-    const subscriptionType = isAnnual ? translate('subscription.subscriptionSettings.annual') : translate('subscription.details.payPerUse');
-    const subscriptionSize = `${privateSubscription?.userCount ?? translate('subscription.subscriptionSettings.none')}`;
-    const autoRenew = privateSubscription?.autoRenew ? translate('subscription.subscriptionSettings.on') : translate('subscription.subscriptionSettings.off');
-    const expensifyCode = isSecretPromoCode ? '' : (privatePromoCode ?? '');
-
-    return (
-        <View>
-            <MenuItemWithTopDescription
-                description={translate('subscription.subscriptionSettings.title')}
-                style={style}
-                interactive={false}
-                numberOfLinesTitle={3}
-                title={translate('subscription.subscriptionSettings.summary', subscriptionType, subscriptionSize, expensifyCode, autoRenew, autoIncrease)}
-            />
-            <View style={[style, styles.mt2]}>
-                <Button
-                    onPress={() => Navigation.navigate(ROUTES.SETTINGS_SUBSCRIPTION_SETTINGS_DETAILS)}
-                    style={styles.alignSelfStart}
-                >
-                    <Button.Text>{translate('subscription.subscriptionSettings.editSubscription')}</Button.Text>
-                </Button>
-            </View>
-        </View>
-    );
+    return undefined;
 }
 
 export default SubscriptionPlanCardActionButton;

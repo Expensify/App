@@ -6,14 +6,9 @@ import type {KeyboardEventName} from 'react-native';
 import {Keyboard} from 'react-native';
 import Onyx from 'react-native-onyx';
 
-import mockUseSingleExecution from '../tests/utils/mockUseSingleExecution';
+import mockUseSingleExecution from './mockUseSingleExecution';
 
 jest.useRealTimers();
-
-jest.mock('@hooks/useAIFeaturesPromoModal', () => ({
-    __esModule: true,
-    default: jest.fn(),
-}));
 
 // The real hook relies on real navigation transitions to settle `isExecuting` (see
 // `runAfterPredictedTransition`/`TransitionTracker`), which don't happen in unit tests and would

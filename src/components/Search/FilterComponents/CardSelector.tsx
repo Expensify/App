@@ -8,15 +8,14 @@ import type {TextInputOptions} from '@components/SelectionList/types';
 import {useCompanyCardFeedIcons} from '@hooks/useCompanyCardIcons';
 import useDebouncedState from '@hooks/useDebouncedState';
 import useInitialValue from '@hooks/useInitialValue';
+import useLoadSearchCardData from '@hooks/useLoadSearchCardData';
 import useLocalize from '@hooks/useLocalize';
-import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import useShouldFooterBeInsideList from '@hooks/useShouldFooterBeInsideList';
 import useTheme from '@hooks/useTheme';
 import useThemeIllustrations from '@hooks/useThemeIllustrations';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {openSearchCardFiltersPage} from '@libs/actions/Search';
 import {buildCardsData} from '@libs/CardFeedUtils';
 import type {CardFilterItem} from '@libs/CardFeedUtils';
 
@@ -24,9 +23,8 @@ import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
-import React, {useEffect} from 'react';
+import React from 'react';
 import {View} from 'react-native';
 
 import ListFilterView from './ListFilterViewWrapper';
@@ -38,23 +36,15 @@ function CardSelector({value = [], selectionListTextInputStyle, selectionListSty
     const shouldFooterBeInsideList = useShouldFooterBeInsideList();
     const styles = useThemeStyles();
     const {translate} = useLocalize();
-    const {isOffline} = useNetwork();
     const illustrations = useThemeIllustrations();
     const companyCardFeedIcons = useCompanyCardFeedIcons();
 
-    const [areCardsLoaded] = useOnyx(ONYXKEYS.IS_SEARCH_FILTERS_CARD_DATA_LOADED);
-    const [userCardList, userCardListMetadata] = useOnyx(ONYXKEYS.CARD_LIST);
+    const {isLoadingInitialCards} = useLoadSearchCardData();
+    const [userCardList] = useOnyx(ONYXKEYS.CARD_LIST);
     const [customCardNames] = useOnyx(ONYXKEYS.NVP_EXPENSIFY_COMPANY_CARDS_CUSTOM_NAMES);
-    const [workspaceCardFeeds, workspaceCardFeedsMetadata] = useOnyx(ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST);
+    const [workspaceCardFeeds] = useOnyx(ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST);
     const [searchTerm, debouncedSearchTerm, setSearchTerm] = useDebouncedState('');
     const personalDetails = usePersonalDetails();
-
-    useEffect(() => {
-        if (isOffline) {
-            return;
-        }
-        openSearchCardFiltersPage();
-    }, [isOffline]);
 
     const individualCardsSectionData = buildCardsData(
         workspaceCardFeeds ?? {},
@@ -136,9 +126,6 @@ function CardSelector({value = [], selectionListTextInputStyle, selectionListSty
         disableAutoFocus: !autoFocus,
     };
 
-    const isLoadingOnyxData = isLoadingOnyxValue(userCardListMetadata, workspaceCardFeedsMetadata);
-    const shouldShowLoadingState = isLoadingOnyxData || (!areCardsLoaded && !isOffline);
-
     return (
         <ListFilterView
             itemCount={itemCount}
@@ -146,7 +133,7 @@ function CardSelector({value = [], selectionListTextInputStyle, selectionListSty
             isSearchable={shouldShowSearchInput}
             extraHeight={28 * sectionHeaderCount}
         >
-            {shouldShowLoadingState ? (
+            {isLoadingInitialCards ? (
                 <View style={[styles.flex1, styles.flexColumn, styles.justifyContentCenter, styles.alignItemsCenter]}>
                     <ActivityIndicator
                         color={theme.spinner}
@@ -158,6 +145,7 @@ function CardSelector({value = [], selectionListTextInputStyle, selectionListSty
                 <SelectionListWithSections<CardFilterItem>
                     sections={sections}
                     ListItem={CardListItem}
+                    titleNumberOfLines={2}
                     onSelectRow={updateNewCards}
                     shouldPreventDefaultFocusOnSelectRow={false}
                     shouldShowTextInput={shouldShowSearchInput}

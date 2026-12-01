@@ -1,4 +1,4 @@
-import ConfirmationPage from '@components/ConfirmationPage';
+import ConfirmationPageDefault from '@components/ConfirmationPage/composed/ConfirmationPageDefault';
 import HeaderWithBackButton from '@components/HeaderWithBackButton';
 import LottieAnimations from '@components/LottieAnimations';
 import ScreenWrapper from '@components/ScreenWrapper';
@@ -40,6 +40,7 @@ function DynamicWorkspaceOwnerChangeSuccessPage({route}: DynamicWorkspaceOwnerCh
 
     const policy = usePolicy(policyID);
     const shouldShowRef = useRef(!policy?.errorFields?.changeOwner && policy?.isChangeOwnerSuccessful);
+    const changeOwnerPolicyCount = policy?.changeOwnerPolicyCount;
 
     // The server has already moved the payer. Refetch so the local policy stops reporting the former owner as payer.
     useEffect(() => {
@@ -58,13 +59,17 @@ function DynamicWorkspaceOwnerChangeSuccessPage({route}: DynamicWorkspaceOwnerCh
                     title={translate('workspace.changeOwner.changeOwnerPageTitle')}
                     onBackButtonPress={closePage}
                 />
-                <ConfirmationPage
+                <ConfirmationPageDefault
                     illustration={LottieAnimations.Fireworks}
                     heading={translate('workspace.changeOwner.successTitle')}
-                    description={translate('workspace.changeOwner.successDescription')}
+                    description={
+                        changeOwnerPolicyCount
+                            ? translate('workspace.changeOwner.successAllWorkspacesDescription', {count: changeOwnerPolicyCount})
+                            : translate('workspace.changeOwner.successDescription')
+                    }
                     descriptionStyle={styles.textSupporting}
-                    shouldShowButton
                     buttonText={translate('common.buttonConfirm')}
+                    buttonSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.OWNER_CHANGE_SUCCESS_CONFIRM}
                     onButtonPress={closePage}
                 />
             </ScreenWrapper>

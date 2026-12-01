@@ -1,3 +1,4 @@
+import type {DropdownOption} from '@components/ButtonWithDropdownMenu/types';
 import type {CompareItemsCallback, IsItemInSearchCallback, TableColumn, TableData} from '@components/Table';
 import Table, {composeTableListHeader} from '@components/Table';
 import type {TableEmptyStateProps} from '@components/Table/TableEmptyStates/TableEmptyState';
@@ -8,9 +9,12 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import tokenizedSearch from '@libs/tokenizedSearch';
 
+import {fontScale} from '@styles/typography';
 import variables from '@styles/variables';
 
+import CONST from '@src/CONST';
 import type * as OnyxCommon from '@src/types/onyx/OnyxCommon';
+import type DeepValueOf from '@src/types/utils/DeepValueOf';
 
 import type {ListRenderItemInfo} from '@shopify/flash-list';
 
@@ -26,10 +30,19 @@ type PerDiemTableRowData = TableData & {
     destination: string;
     subRateName: string;
     rate: number;
+    currency: string;
     formattedAmount: string;
     disabled?: boolean;
     pendingAction?: OnyxCommon.PendingAction;
+    errors?: OnyxCommon.Errors | null;
+    canEditDestination: boolean;
+    canEditSubrate: boolean;
+    canEditAmount: boolean;
     action: () => void;
+    onRenameDestination: (newName: string) => void;
+    onRenameSubrate: (newName: string) => void;
+    onChangeAmount: (newAmount: string) => void;
+    dismissError: () => void;
 };
 
 type WorkspacePerDiemTableProps = {
@@ -39,23 +52,65 @@ type WorkspacePerDiemTableProps = {
     emptyState: TableEmptyStateProps;
     onRowSelectionChange: (selectedRowKeys: string[]) => void;
     headerComponent?: React.ReactElement;
+
+    /** The actions the selected sub rates support, offered in the floating bar the wide layout shows while rows are selected. */
+    bulkActionOptions?: Array<DropdownOption<DeepValueOf<typeof CONST.POLICY.BULK_ACTION_TYPES>>>;
 };
 
-export default function WorkspacePerDiemTable({perDiemData, selectionEnabled, selectedKeys, emptyState, onRowSelectionChange, headerComponent}: WorkspacePerDiemTableProps) {
+export default function WorkspacePerDiemTable({
+    perDiemData,
+    selectionEnabled,
+    selectedKeys,
+    emptyState,
+    onRowSelectionChange,
+    headerComponent,
+    bulkActionOptions,
+}: WorkspacePerDiemTableProps) {
     const styles = useThemeStyles();
     const {translate, localeCompare} = useLocalize();
     const {shouldUseNarrowLayout, isMediumScreenWidth} = useResponsiveLayout();
     const shouldUseNarrowTableLayout = shouldUseNarrowLayout || isMediumScreenWidth;
 
-    const columns: Array<TableColumn<PerDiemTableColumnKey>> = [
-        {key: 'destination', label: translate('common.destination'), sortable: true},
-        {key: 'subrate', label: translate('common.subrate'), sortable: true},
+    const columns: Array<TableColumn<PerDiemTableColumnKey, PerDiemTableRowData>> = [
+        {
+            key: 'destination',
+            label: translate('common.destination'),
+            sortable: true,
+            styling: {
+                // editableCellHeader matches the padded destination cell so the label and value share an edge.
+                containerStyles: [styles.editableCellHeader],
+            },
+            dynamicSizing: {
+                getContentToMeasure: (item) => [{text: item.destination, fontSize: fontScale.text}],
+                extraWidth: variables.editableCellChromeWidth,
+            },
+        },
+        {
+            key: 'subrate',
+            label: translate('common.subrate'),
+            sortable: true,
+            styling: {
+                containerStyles: [styles.editableCellHeader],
+            },
+            dynamicSizing: {
+                getContentToMeasure: (item) => [{text: item.subRateName, fontSize: fontScale.text}],
+                // The cell has the same padding and border as the destination cell.
+                extraWidth: variables.editableCellChromeWidth,
+            },
+        },
         {
             key: 'amount',
             label: translate('workspace.perDiem.amount'),
             sortable: true,
             styling: {
-                containerStyles: [styles.justifyContentEnd],
+                // Keep the amount right-aligned, inset by the same chrome as the padded amount cell.
+                alignment: CONST.SEARCH.TABLE_COLUMN_ALIGNMENT.END,
+                containerStyles: [styles.editableCellHeader],
+            },
+            dynamicSizing: {
+                getContentToMeasure: (item) => [{text: item.formattedAmount, fontSize: fontScale.text}],
+                shouldFitContent: true,
+                extraWidth: variables.editableCellChromeWidth,
             },
         },
         {key: 'actions', label: '', sortable: false, width: variables.tableCaretColumnWidth},
@@ -118,6 +173,8 @@ export default function WorkspacePerDiemTable({perDiemData, selectionEnabled, se
 
     return (
         <Table
+            shouldUseDynamicColumns
+            columnResizingID={CONST.TABLES.COLUMN_RESIZING_IDS.WORKSPACE_PER_DIEM}
             data={perDiemData}
             columns={columns}
             selectionEnabled={selectionEnabled}
@@ -128,7 +185,6 @@ export default function WorkspacePerDiemTable({perDiemData, selectionEnabled, se
             compareItems={compareItems}
             isItemInSearch={isItemInSearch}
             initialSortColumn="destination"
-            narrowLayoutSortColumn="destination"
             title={translate('common.perDiem')}
         >
             <Table.ListHeader>{tableHeaderComponent}</Table.ListHeader>
@@ -136,8 +192,9 @@ export default function WorkspacePerDiemTable({perDiemData, selectionEnabled, se
             <Table.NoResultsState />
             <Table.Header />
             <Table.Body />
+            {!!bulkActionOptions && <Table.BulkActionBar options={bulkActionOptions} />}
         </Table>
     );
 }
 
-export type {PerDiemTableRowData, PerDiemTableColumnKey};
+export type {PerDiemTableRowData};

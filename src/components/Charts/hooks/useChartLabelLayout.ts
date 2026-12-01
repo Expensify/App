@@ -2,7 +2,7 @@ import type {ChartDataPoint, LabelRotation} from '@components/Charts/types';
 import {edgeLabelsFit, edgeMaxLabelWidth, effectiveHeight, effectiveWidth, maxVisibleCount} from '@components/Charts/utils';
 import {LABEL_PADDING, LABEL_ROTATIONS, SIN_45} from '@components/Charts/VictoryTheme';
 
-import type {SkTypefaceFontProvider} from '@shopify/react-native-skia';
+import type {SkTypefaceFontProvider} from 'react-native-skia';
 
 import type useChartLabelMeasurements from './useChartLabelMeasurements';
 
@@ -61,7 +61,7 @@ function useChartLabelLayout({data, fontManager, tickSpacing, labelAreaWidth, fi
     const effectiveFirstTickLeftSpace = data.length === 1 ? Infinity : firstTickLeftSpace;
     const effectiveLastTickRightSpace = data.length === 1 ? Infinity : lastTickRightSpace;
 
-    // Pick rotation (prefer 0° → 45° → 90°)
+    // Pick rotation (prefer 0° → 45° → 90°).
     let rotation: LabelRotation = LABEL_ROTATIONS.VERTICAL;
 
     const hWidth = effectiveWidth(maxLabelWidth, lineHeight, LABEL_ROTATIONS.HORIZONTAL);

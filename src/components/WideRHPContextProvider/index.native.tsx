@@ -4,7 +4,7 @@ import React, {createContext, useContext} from 'react';
 // eslint-disable-next-line no-restricted-imports
 import {Animated} from 'react-native';
 
-import type {WideRHPActionsContextType, WideRHPStateContextType} from './types';
+import type {RHPWidthHint, WideRHPActionsContextType, WideRHPStateContextType} from './types';
 
 import {defaultWideRHPActionsContextValue, defaultWideRHPStateContextValue} from './default';
 
@@ -16,9 +16,6 @@ const thirdOverlayProgress = new Animated.Value(0);
 const animatedReceiptPaneRHPWidth = new Animated.Value(0);
 const animatedWideRHPWidth = new Animated.Value(0);
 const animatedSuperWideRHPWidth = new Animated.Value(0);
-
-const modalStackOverlaySuperWideRHPPositionLeft = new Animated.Value(0);
-const modalStackOverlayWideRHPPositionLeft = new Animated.Value(0);
 
 const expandedRHPProgress = new Animated.Value(0);
 
@@ -41,19 +38,34 @@ function useWideRHPActions() {
     return useContext(WideRHPActionsContext);
 }
 
+// Nothing is displayed wide on native. These only mirror the web exports.
+function subscribeToRHPRouteKeys(): () => void {
+    return () => {};
+}
+
+function getRHPRouteWidth(): RHPWidthHint | undefined {
+    return undefined;
+}
+
+function getDisplayedRHPRouteWidth(): RHPWidthHint | undefined {
+    return undefined;
+}
+
 export default WideRHPContextProvider;
 export {
     animatedReceiptPaneRHPWidth,
     animatedSuperWideRHPWidth,
     animatedWideRHPWidth,
     expandedRHPProgress,
-    modalStackOverlaySuperWideRHPPositionLeft,
-    modalStackOverlayWideRHPPositionLeft,
     secondOverlayRHPOnSuperWideRHPProgress,
     secondOverlayRHPOnWideRHPProgress,
     secondOverlayWideRHPProgress,
     thirdOverlayProgress,
     useWideRHPState,
     useWideRHPActions,
+    WideRHPStateContext,
+    subscribeToRHPRouteKeys,
+    getRHPRouteWidth,
+    getDisplayedRHPRouteWidth,
 };
 export type {WideRHPStateContextType, WideRHPActionsContextType};

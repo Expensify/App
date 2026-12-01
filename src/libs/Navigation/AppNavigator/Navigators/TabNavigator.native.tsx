@@ -1,131 +1,171 @@
-import useResponsiveLayout from '@hooks/useResponsiveLayout';
-import useTheme from '@hooks/useTheme';
+import HorizontalSafeArea from '@components/HorizontalSafeArea';
 
-import {getPreservedNavigatorState, setPreservedNavigatorState} from '@libs/Navigation/AppNavigator/createSplitNavigator/usePreserveNavigatorState';
+import useHasVerticalBar from '@hooks/useHasVerticalBar';
+import useOnyx from '@hooks/useOnyx';
+import usePermissions from '@hooks/usePermissions';
+
+import type {FlatNavSectionID} from '@libs/Navigation/FlatNav/types';
 import {bottomTabScreenLayoutWrapper} from '@libs/Navigation/PlatformStackNavigation/ScreenLayout';
 import type {TabNavigatorParamList} from '@libs/Navigation/types';
+import type {SearchKey} from '@libs/SearchKeyUtils';
 
 import HomePage from '@pages/home/HomePage';
 import InsightsPage from '@pages/Insights/InsightsPage';
 
+import CONST from '@src/CONST';
 import NAVIGATORS from '@src/NAVIGATORS';
+import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
 
-/**
- * Tab Navigator containing Home, Inbox (Reports), Search, Insights, Settings, and Workspaces pages.
- */
-import type {BottomTabBarProps} from '@react-navigation/bottom-tabs';
-import type {NavigationAction, NavigationState, Router, TabNavigationState} from '@react-navigation/native';
+import type {NavigationState} from '@react-navigation/native';
 
-import {createBottomTabNavigator} from '@react-navigation/bottom-tabs';
-import {findFocusedRoute, useNavigation, useNavigationState, useRoute} from '@react-navigation/native';
-import React, {useEffect} from 'react';
+import {createNativeBottomTabNavigator} from '@react-navigation/bottom-tabs/unstable';
+import {useNavigationState, useRoute} from '@react-navigation/native';
+import {authTokenTypeSelector} from '@selectors/Session';
+import React from 'react';
 
+import type {NativeTabRouteName} from './NativeTabNavigator/nativeTabItemUtils';
+import type {NativeTabLayoutProps} from './NativeTabNavigator/NativeTabLayout';
+
+import getActiveTabRoute from './NativeTabNavigator/getActiveTabRoute';
+import isTabHostFullWidth from './NativeTabNavigator/isTabHostFullWidth';
+import {findSearchTabRoute, getFlatNavTabHostRouteName, getSearchTabSearchKey} from './NativeTabNavigator/nativeTabItemUtils';
+import NativeTabLayout from './NativeTabNavigator/NativeTabLayout';
+import tabScreenListeners from './NativeTabNavigator/tabScreenListeners';
+import useNativeFlatNavSearchSection from './NativeTabNavigator/useNativeFlatNavSearchSection';
+import useNativeTabBarOptions from './NativeTabNavigator/useNativeTabBarOptions';
+import useNativeTabNavigator from './NativeTabNavigator/useNativeTabNavigator';
 import ReportsSplitNavigator from './ReportsSplitNavigator';
 import SearchFullscreenNavigator from './SearchFullscreenNavigator';
 import SettingsSplitNavigator from './SettingsSplitNavigator';
-import TabNavigatorBar from './TabNavigatorBar';
+import TabRootGestureController from './TabRootGestureController';
 import WorkspaceNavigator from './WorkspaceNavigator';
 
-const renderTabBar = ({state}: BottomTabBarProps) => <TabNavigatorBar state={state} />;
-
-const Tab = createBottomTabNavigator<TabNavigatorParamList>();
-
 /**
- * Root-level tab screens where the swipe-back gesture should be disabled.
- * Swiping from these screens would pop the entire TAB_NAVIGATOR, which feels wrong.
- * WORKSPACE.INITIAL is intentionally excluded — swiping back from it returns to the workspace list.
+ * Tab Navigator backed by the platform's own tab bar: UITabBar with the liquid glass material on iOS 26, and
+ * Material's BottomNavigationView on Android. Wide layouts keep the JS side bar, since neither native bar can be
+ * moved to the side of the screen.
  */
-const TAB_ROOT_SCREENS_WITHOUT_GESTURE = new Set<string>([SCREENS.HOME, SCREENS.INBOX, SCREENS.SEARCH.ROOT, SCREENS.INSIGHTS, SCREENS.SETTINGS.ROOT]);
+const Tab = createNativeBottomTabNavigator<TabNavigatorParamList>();
 
-const TAB_SCREEN_OPTIONS_BASE = {
-    headerShown: false,
-    lazy: true,
-    animation: 'none' as const,
-    freezeOnBlur: true,
-    tabBarPosition: 'bottom' as const,
-} as const;
+const HIDDEN_TAB_OPTIONS = {tabBarItemHidden: true};
 
-function TabNavigator() {
-    const {shouldUseNarrowLayout} = useResponsiveLayout();
-    const theme = useTheme();
-    const navigation = useNavigation();
-    const parentNavigation = navigation.getParent();
-    const focusedRouteName = useNavigationState((state) => findFocusedRoute(state)?.name);
+const renderNativeTabLayout = (props: NativeTabLayoutProps) => <NativeTabLayout {...props} />;
+
+/** The Expenses, Reports and More items of the flat nav bar, which show the routes drawn inside them rather than a screen of their own. */
+function NativeTabItemPlaceholder() {
+    return null;
+}
+
+type NativeTabNavigatorProps = {
+    /** Resolves the section of the search Search shows from its search key, given only with the flat nav bar */
+    getFlatNavSearchSectionID?: (searchKey: SearchKey | undefined) => FlatNavSectionID | undefined;
+
+    isFlatNavTabBarEnabled?: boolean;
+};
+
+function NativeTabNavigator({getFlatNavSearchSectionID, isFlatNavTabBarEnabled = false}: NativeTabNavigatorProps) {
+    const {shouldShowNativeTabBar, dotColors, tabLabels, tabRouterOverride, isTabSelectionEnabled} = useNativeTabNavigator({isFlatNavTabBarEnabled});
+    const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
+    const isTabBarVertical = useHasVerticalBar();
+    const {screenOptions, getTabOptions} = useNativeTabBarOptions({shouldShowNativeTabBar, isTabBarVertical, dotColors, tabLabels});
+    // The search key is read from the navigator's current state, as the route given here has no nested state, so the bar
+    // selects the new item in the same commit as Search moves.
+    const getSearchSectionID = (navigation: {getState: () => NavigationState}) => getFlatNavSearchSectionID?.(getSearchTabSearchKey(findSearchTabRoute(navigation.getState())));
+    // A tab with no label has no bar item and draws no icon. It is drawn inside the item of its flat nav slot, or, with no
+    // slot, inside the first item with no item shown as selected.
+    const getScreenOptions = ({route, navigation}: {route: {name: NativeTabRouteName}; navigation: {getState: () => NavigationState}}) =>
+        route.name in tabLabels
+            ? {
+                  ...screenOptions,
+                  ...getTabOptions(route.name),
+                  tabBarSelectionEnabled: isTabSelectionEnabled(route.name),
+              }
+            : {...screenOptions, ...HIDDEN_TAB_OPTIONS, tabBarItemHostRouteName: getFlatNavTabHostRouteName(route.name, getSearchSectionID(navigation))};
+
+    const tabNavigator = (
+        <>
+            <TabRootGestureController />
+            <Tab.Navigator
+                backBehavior="fullHistory"
+                layout={renderNativeTabLayout}
+                screenLayout={bottomTabScreenLayoutWrapper}
+                screenOptions={getScreenOptions}
+                UNSTABLE_router={tabRouterOverride}
+                screenListeners={(props) => tabScreenListeners({...props, session})}
+            >
+                <Tab.Screen
+                    name={SCREENS.HOME}
+                    component={HomePage}
+                />
+                <Tab.Screen
+                    name={NAVIGATORS.REPORTS_SPLIT_NAVIGATOR}
+                    component={ReportsSplitNavigator}
+                />
+                {/* The native bar draws its items in this order. */}
+                {isFlatNavTabBarEnabled && (
+                    <>
+                        <Tab.Screen
+                            name={SCREENS.NATIVE_TAB_ITEM.EXPENSES}
+                            component={NativeTabItemPlaceholder}
+                        />
+                        <Tab.Screen
+                            name={SCREENS.NATIVE_TAB_ITEM.REPORTS}
+                            component={NativeTabItemPlaceholder}
+                        />
+                        <Tab.Screen
+                            name={SCREENS.NATIVE_TAB_ITEM.MORE}
+                            component={NativeTabItemPlaceholder}
+                        />
+                    </>
+                )}
+                <Tab.Screen
+                    name={NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR}
+                    component={SearchFullscreenNavigator}
+                />
+                <Tab.Screen
+                    name={SCREENS.INSIGHTS}
+                    component={InsightsPage}
+                    // The tab opens on Spend dashboard once, then keeps the last dashboard in navigation state until the app restarts.
+                    initialParams={{dashboardID: CONST.INSIGHTS.DASHBOARD.SPEND}}
+                />
+                <Tab.Screen
+                    name={NAVIGATORS.WORKSPACE_NAVIGATOR}
+                    component={WorkspaceNavigator}
+                />
+                <Tab.Screen
+                    name={NAVIGATORS.SETTINGS_SPLIT_NAVIGATOR}
+                    component={SettingsSplitNavigator}
+                />
+            </Tab.Navigator>
+        </>
+    );
+
+    return isTabHostFullWidth ? tabNavigator : <HorizontalSafeArea>{tabNavigator}</HorizontalSafeArea>;
+}
+
+/** The tab navigator with the flat nav bar, which reads where Search is so the bar can highlight its item. */
+function FlatNavNativeTabNavigator() {
     const route = useRoute();
-    // The Tab.Navigator's own state lives at `parentState.routes[i].state`. We can't read it via
-    // `useNavigationState((s) => s)` here because TabNavigator's body runs before <Tab.Navigator>
-    // mounts, so the nearest navigation listener context is still the parent stack's.
-    const tabState = useNavigationState((parentState) => parentState.routes.find((r) => r.key === route.key)?.state as NavigationState | undefined);
-
-    useEffect(() => {
-        if (!shouldUseNarrowLayout || !parentNavigation) {
-            return;
-        }
-        const isRootScreen = TAB_ROOT_SCREENS_WITHOUT_GESTURE.has(focusedRouteName ?? '');
-        parentNavigation.setOptions({gestureEnabled: !isRootScreen});
-    }, [focusedRouteName, shouldUseNarrowLayout, parentNavigation]);
-
-    useEffect(() => {
-        // stale === false distinguishes a fully realized NavigationState from a PartialState.
-        if (!tabState || tabState.stale !== false) {
-            return;
-        }
-        setPreservedNavigatorState(route.key, tabState);
-    }, [tabState, route.key]);
-
-    // The slicing optimization in useCustomRootStackNavigatorState can unmount and later remount
-    // this TAB_NAVIGATOR. Without restoration it would default to index 0. We restore the saved
-    // state by overriding the bottom-tab router's getInitialState — the same pattern SplitRouter
-    // uses for its split navigators.
-    const tabRouterOverride = <Action extends NavigationAction>(
-        originalRouter: Router<TabNavigationState<TabNavigatorParamList>, Action>,
-    ): Partial<Router<TabNavigationState<TabNavigatorParamList>, Action>> => ({
-        getInitialState: (configOptions) => {
-            const preserved = getPreservedNavigatorState<TabNavigationState<TabNavigatorParamList>>(route.key);
-            return preserved ? originalRouter.getRehydratedState(preserved, configOptions) : originalRouter.getInitialState(configOptions);
-        },
-    });
-
-    const screenOptions = {
-        ...TAB_SCREEN_OPTIONS_BASE,
-        sceneStyle: {flex: 1, backgroundColor: theme.appBG},
-    };
+    const getTabState = (parentState: NavigationState) => parentState.routes.find((parentRoute) => parentRoute.key === route.key)?.state;
+    const isSearchFocused = useNavigationState((parentState) => getActiveTabRoute(getTabState(parentState))?.name === NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR);
+    const getFlatNavSearchSectionID = useNativeFlatNavSearchSection({isSearchFocused});
 
     return (
-        <Tab.Navigator
-            backBehavior="fullHistory"
-            tabBar={renderTabBar}
-            screenOptions={screenOptions}
-            screenLayout={bottomTabScreenLayoutWrapper}
-            UNSTABLE_router={tabRouterOverride}
-        >
-            <Tab.Screen
-                name={SCREENS.HOME}
-                component={HomePage}
-            />
-            <Tab.Screen
-                name={NAVIGATORS.REPORTS_SPLIT_NAVIGATOR}
-                component={ReportsSplitNavigator}
-            />
-            <Tab.Screen
-                name={NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR}
-                component={SearchFullscreenNavigator}
-            />
-            <Tab.Screen
-                name={SCREENS.INSIGHTS}
-                component={InsightsPage}
-            />
-            <Tab.Screen
-                name={NAVIGATORS.SETTINGS_SPLIT_NAVIGATOR}
-                component={SettingsSplitNavigator}
-            />
-            <Tab.Screen
-                name={NAVIGATORS.WORKSPACE_NAVIGATOR}
-                component={WorkspaceNavigator}
-            />
-        </Tab.Navigator>
+        <NativeTabNavigator
+            isFlatNavTabBarEnabled
+            getFlatNavSearchSectionID={getFlatNavSearchSectionID}
+        />
     );
+}
+
+/**
+ * The flat nav bar is a navigator of its own, so the data it reads leaves the tab navigator without the beta untouched.
+ * Turning the beta on or off remounts the tabs.
+ */
+function TabNavigator() {
+    const {isBetaEnabled} = usePermissions();
+    return isBetaEnabled(CONST.BETAS.FLAT_NAV) ? <FlatNavNativeTabNavigator /> : <NativeTabNavigator />;
 }
 
 export default TabNavigator;

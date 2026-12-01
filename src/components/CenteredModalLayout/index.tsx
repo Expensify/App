@@ -1,19 +1,15 @@
-import CenteredModalLayoutOverlay from '@components/CenteredModalLayoutOverlay';
+import DismissibleBackdrop from '@components/DismissibleBackdrop';
 import FocusTrapForScreen from '@components/FocusTrap/FocusTrapForScreen';
+import HorizontalSafeAreaContext, {HORIZONTAL_SAFE_AREA_PLACEMENT} from '@components/HorizontalSafeArea/HorizontalSafeAreaContext';
 
 import useBottomSafeSafeAreaPaddingStyle from '@hooks/useBottomSafeSafeAreaPaddingStyle';
-import useKeyboardShortcut from '@hooks/useKeyboardShortcut';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useThemeStyles from '@hooks/useThemeStyles';
-
-import CONST from '@src/CONST';
 
 import type {DimensionValue, StyleProp, ViewStyle} from 'react-native';
 
 import React from 'react';
 import {View} from 'react-native';
-
-import useSafeAreaHorizontalPadding from './useSafeAreaHorizontalPadding';
 
 type CenteredModalLayoutProps = {
     children: React.ReactNode;
@@ -45,28 +41,24 @@ function CenteredModalLayout({children, width, height, onBackdropPress, contentS
 
     const shouldDockToBottom = !onboardingIsMediumOrLargerScreenWidth;
 
-    const safeAreaHorizontalPadding = useSafeAreaHorizontalPadding();
     const safeAreaStyle = useBottomSafeSafeAreaPaddingStyle({
         addBottomSafeAreaPadding: addBottomSafeAreaPadding && !isInLandscapeMode && shouldDockToBottom,
-        style: [shouldDockToBottom && styles.pt2, !isInLandscapeMode && styles.pb5, safeAreaHorizontalPadding, contentStyle],
+        style: [shouldDockToBottom && styles.pt2, !isInLandscapeMode && styles.pb5, contentStyle],
     });
 
-    useKeyboardShortcut(CONST.KEYBOARD_SHORTCUTS.ESCAPE, onBackdropPress, {shouldBubble: false});
-
     return (
-        <>
-            <CenteredModalLayoutOverlay onBackdropPress={onBackdropPress} />
-            <View
-                pointerEvents="box-none"
-                style={[styles.flex1, styles.alignItemsCenter, styles.getCenteredModalOuterView(shouldDockToBottom)]}
-            >
-                <FocusTrapForScreen>
-                    <View style={styles.getCenteredModalInnerView(shouldDockToBottom, width, height)}>
+        <DismissibleBackdrop
+            onDismiss={onBackdropPress}
+            style={[styles.alignItemsCenter, styles.getCenteredModalOuterView(shouldDockToBottom)]}
+        >
+            <FocusTrapForScreen>
+                <View style={styles.getCenteredModalInnerView(shouldDockToBottom, width, height)}>
+                    <HorizontalSafeAreaContext.Provider value={HORIZONTAL_SAFE_AREA_PLACEMENT.BOX}>
                         <View style={safeAreaStyle}>{children}</View>
-                    </View>
-                </FocusTrapForScreen>
-            </View>
-        </>
+                    </HorizontalSafeAreaContext.Provider>
+                </View>
+            </FocusTrapForScreen>
+        </DismissibleBackdrop>
     );
 }
 

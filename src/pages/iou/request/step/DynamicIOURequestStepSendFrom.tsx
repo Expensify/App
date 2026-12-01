@@ -9,14 +9,14 @@ import useOnyx from '@hooks/useOnyx';
 import Navigation from '@libs/Navigation/Navigation';
 import {canSendInvoiceFromWorkspace, getActiveAdminWorkspaces, sortWorkspacesBySelected} from '@libs/PolicyUtils';
 
-import {setMoneyRequestParticipants} from '@userActions/IOU/MoneyRequest';
+import {setDraftHasUserEdits, setMoneyRequestParticipants} from '@userActions/IOU/MoneyRequest';
 
 import ONYXKEYS from '@src/ONYXKEYS';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 
 import {emailSelector} from '@selectors/Session';
-import React, {useMemo} from 'react';
+import React from 'react';
 
 import type {WithFullTransactionOrNotFoundProps} from './withFullTransactionOrNotFound';
 import type {WithWritableReportOrNotFoundProps} from './withWritableReportOrNotFound';
@@ -39,28 +39,31 @@ function DynamicIOURequestStepSendFrom({route, transaction}: DynamicIOURequestSt
     const [currentUserLogin] = useOnyx(ONYXKEYS.SESSION, {selector: emailSelector});
     const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
 
-    const selectedWorkspace = useMemo(() => transaction?.participants?.find((participant) => participant.isSender), [transaction]);
+    const selectedWorkspace = transaction?.participants?.find((participant) => participant.isSender);
 
-    const workspaceOptions: WorkspaceListItem[] = useMemo(() => {
-        const availableWorkspaces = getActiveAdminWorkspaces(allPolicies, currentUserLogin).filter((policy) => canSendInvoiceFromWorkspace(policy));
-
-        return availableWorkspaces
-            .sort((policy1, policy2) =>
-                sortWorkspacesBySelected(
-                    {policyID: policy1.id, name: policy1.name},
-                    {policyID: policy2.id, name: policy2.name},
-                    selectedWorkspace?.policyID ? [selectedWorkspace?.policyID] : [],
-                    localeCompare,
-                ),
-            )
-            .map((policy) => ({
-                text: policy.name,
-                value: policy.id,
-                policyID: policy.id,
-                keyForList: policy.id,
-                isSelected: selectedWorkspace?.policyID === policy.id,
-            }));
-    }, [allPolicies, currentUserLogin, selectedWorkspace?.policyID, localeCompare]);
+    const availableWorkspaces = getActiveAdminWorkspaces(allPolicies, currentUserLogin).filter((policy) => canSendInvoiceFromWorkspace(policy));
+    const workspaceOptions: WorkspaceListItem[] = availableWorkspaces
+        .sort((policy1, policy2) =>
+            sortWorkspacesBySelected(
+                {
+                    policyID: policy1.id,
+                    name: policy1.name,
+                },
+                {
+                    policyID: policy2.id,
+                    name: policy2.name,
+                },
+                selectedWorkspace?.policyID ? [selectedWorkspace?.policyID] : [],
+                localeCompare,
+            ),
+        )
+        .map((policy) => ({
+            text: policy.name,
+            value: policy.id,
+            policyID: policy.id,
+            keyForList: policy.id,
+            isSelected: selectedWorkspace?.policyID === policy.id,
+        }));
 
     const navigateBack = () => {
         Navigation.goBack(backPath);
@@ -76,6 +79,7 @@ function DynamicIOURequestStepSendFrom({route, transaction}: DynamicIOURequestSt
         });
 
         setMoneyRequestParticipants(transactionID, newParticipants);
+        setDraftHasUserEdits(transactionID);
         navigateBack();
     };
 

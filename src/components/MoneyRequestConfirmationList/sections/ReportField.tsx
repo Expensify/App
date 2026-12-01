@@ -1,15 +1,31 @@
-import MenuItemWithTopDescription from '@components/MenuItemWithTopDescription';
+import DropdownField from '@components/DropdownField';
+import MenuItemFieldHTML from '@components/MenuItem/presets/MenuItemFieldHTML';
+import {SELECTION_LIST_POPOVER_HEADER_HEIGHT} from '@components/SelectionListPopoverHeader';
 
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useOutstandingReports from '@hooks/useOutstandingReports';
+import usePermissions from '@hooks/usePermissions';
+import {usePersonalDetail} from '@hooks/usePersonalDetails';
 import {useDerivedReportNameByReportID} from '@hooks/useReportAttributes';
-import useThemeStyles from '@hooks/useThemeStyles';
 
+import {isMovingTransactionFromTrackExpense} from '@libs/IOUUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
+import Parser from '@libs/Parser';
 import {getReportName} from '@libs/ReportNameUtils';
-import {generateReportID, getOutstandingReportsForUser, isMoneyRequestReport, isReportOutstanding, sortOutstandingReportsBySelected} from '@libs/ReportUtils';
+import {
+    canAddTransaction,
+    generateReportID,
+    getDefaultMoneyRequestReport,
+    getMoneyRequestReportCandidate,
+    getOutstandingReportsForUser,
+    isMoneyRequestReport,
+    isOpenExpenseReport,
+    isReportOutstanding,
+    isSavedThroughMoneyRequestBuilder,
+    sortOutstandingReportsBySelected,
+} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
 import type {IOUAction, IOUType} from '@src/CONST';
@@ -23,7 +39,10 @@ import type {OnyxEntry} from 'react-native-onyx';
 import {createOutstandingReportsForPolicySelector} from '@selectors/Report';
 import React from 'react';
 
-import {reportFieldTransactionStateSelector} from './selectors';
+import ExpenseFieldContainer from './ExpenseFieldContainer';
+import {useExpenseFormLayout} from './ExpenseFormLayoutContext';
+import ReportFieldDropdown from './ReportFieldDropdown';
+import {reportFieldTransactionStateSelector, shouldReportFieldBeEditable} from './selectors';
 import useTransactionSelector from './useTransactionSelector';
 
 type ReportFieldProps = {
@@ -41,8 +60,11 @@ type ReportFieldProps = {
 };
 
 function ReportField({selectedParticipants, iouType, reportID, reportActionID, action, transactionID, isPerDiemRequest, isPolicyExpenseChat}: ReportFieldProps) {
-    const styles = useThemeStyles();
+    const {shouldUseDropdownRows} = useExpenseFormLayout();
     const {translate, localeCompare} = useLocalize();
+    const {isBetaEnabled} = usePermissions();
+    const ownerAccountID = selectedParticipants?.at(0)?.ownerAccountID;
+    const [ownerPersonalDetail] = usePersonalDetail(ownerAccountID);
 
     const policyID = selectedParticipants?.at(0)?.policyID;
     const [outstandingReportsForPolicy] = useOnyx(ONYXKEYS.DERIVED.OUTSTANDING_REPORTS_BY_POLICY_ID, {selector: createOutstandingReportsForPolicySelector(policyID)});
@@ -54,6 +76,7 @@ function ReportField({selectedParticipants, iouType, reportID, reportActionID, a
     const transactionReportID = transactionState?.reportID;
     const participantReportID = transactionState?.participantReportID;
     const isFromGlobalCreate = transactionState?.isFromGlobalCreate ?? false;
+    const isScanRequest = transactionState?.isScanRequest ?? false;
 
     // Per-key report subscriptions instead of full COLLECTION.REPORT
     const [transactionReportEntry] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${transactionReportID}`);
@@ -62,6 +85,8 @@ function ReportField({selectedParticipants, iouType, reportID, reportActionID, a
     const [iouReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${iouReportIDFromMain}`);
 
     const isUnreported = transactionReportID === CONST.REPORT.UNREPORTED_REPORT_ID;
+    const isCreatingExpense = action === CONST.IOU.ACTION.CREATE;
+    const isMovingTrackedExpense = isMovingTransactionFromTrackExpense(action);
 
     /**
      * We need to check if the transaction report exists first in order to prevent the outstanding reports from being used.
@@ -70,16 +95,19 @@ function ReportField({selectedParticipants, iouType, reportID, reportActionID, a
     const transactionReportNameValuePair = reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${transactionReportID}`];
     const shouldUseTransactionReport = (!!transactionReportEntry && isReportOutstanding(transactionReportEntry, policyID, rules, transactionReportNameValuePair, false)) || isUnreported;
 
-    const ownerAccountID = selectedParticipants?.at(0)?.ownerAccountID;
-
     const availableOutstandingReports = getOutstandingReportsForUser(policyID, ownerAccountID, rules, reportNameValuePairs, outstandingReportsForPolicy ?? {}, false).sort(
         (report1, report2) => sortOutstandingReportsBySelected(report1, report2, undefined, localeCompare),
     );
 
-    const outstandingReportID = isPolicyExpenseChat ? (iouReportIDFromMain ?? availableOutstandingReports.at(0)?.reportID) : reportID;
+    // Match the save path's automatic destination before checking eligibility, rather than falling back to a report it would not use.
+    const candidateReport = getMoneyRequestReportCandidate(iouReport, action, policyID, ownerAccountID, rules, reportNameValuePairs, outstandingReportsForPolicy);
+    const defaultReport = candidateReport ?? (isSavedThroughMoneyRequestBuilder(action) ? undefined : availableOutstandingReports.at(0));
+    const defaultReportID = getDefaultMoneyRequestReport(defaultReport, mainReport, isScanRequest, isBetaEnabled(CONST.BETAS.ASAP_SUBMIT), rules, action)?.reportID;
+
+    const outstandingReportID = isPolicyExpenseChat ? defaultReportID : reportID;
+    const reportIDToUse = shouldUseTransactionReport ? transactionReportID : outstandingReportID;
 
     const [selectedReportID, selectedReport] = (() => {
-        const reportIDToUse = shouldUseTransactionReport ? transactionReportID : outstandingReportID;
         if (!reportIDToUse) {
             // Even if we have no report to use we still need a report id for proper navigation
             return [generateReportID(), undefined] as const;
@@ -92,8 +120,13 @@ function ReportField({selectedParticipants, iouType, reportID, reportActionID, a
             reportToUse = mainReport;
         } else if (reportIDToUse === iouReportIDFromMain) {
             reportToUse = iouReport;
+        } else if (reportIDToUse === defaultReport?.reportID) {
+            reportToUse = defaultReport;
         } else {
             reportToUse = availableOutstandingReports.find((r) => r?.reportID === reportIDToUse);
+        }
+        if (isCreatingExpense && reportToUse && !canAddTransaction(reportToUse, rules)) {
+            return [generateReportID(), undefined] as const;
         }
         return [reportIDToUse, reportToUse ?? undefined] as const;
     })();
@@ -108,27 +141,60 @@ function ReportField({selectedParticipants, iouType, reportID, reportActionID, a
         return name;
     })();
 
-    const outstandingReports = useOutstandingReports(undefined, isFromGlobalCreate && !isPerDiemRequest ? undefined : policyID, ownerAccountID, false);
+    const allOutstandingReports = useOutstandingReports(undefined, isFromGlobalCreate && !isPerDiemRequest ? undefined : policyID, ownerAccountID, false, ownerPersonalDetail?.login);
+    // A tracked expense moved to a workspace can only join an open report, so the picker lists only those. Count the same reports here.
+    const outstandingReports = isMovingTrackedExpense ? allOutstandingReports.filter(isOpenExpenseReport) : allOutstandingReports;
+    const eligibleOutstandingReports = isCreatingExpense ? outstandingReports.filter((report) => canAddTransaction(report, rules)) : outstandingReports;
     // When creating an expense in an individual report, the report field becomes read-only
     // since the destination is already determined and there's no need to show a selectable list.
-    const shouldReportBeEditable = (isUnreported ? outstandingReports.length >= 1 : outstandingReports.length > 1) && !isMoneyRequestReport(reportID);
+    // Use the default rather than the picked report, so picking the only outstanding report keeps the field editable to switch back.
+    const shouldReportBeEditable = shouldReportFieldBeEditable(eligibleOutstandingReports, selectedReportID, isUnreported || !outstandingReportID) && !isMoneyRequestReport(reportID);
+    // Editing a saved expense's report and moving a per diem expense both navigate on from the list (to the report, or to
+    // the destination step when the workspace changes), so those keep the full page.
+    const shouldOpenInDropdown = !!transactionID && shouldReportBeEditable && action !== CONST.IOU.ACTION.EDIT && !isPerDiemRequest;
+
+    const openReportPage = () => {
+        if (!transactionID || !selectedReportID) {
+            return;
+        }
+        Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.MONEY_REQUEST_STEP_REPORT.getRoute(action, iouType, transactionID, selectedReportID, reportActionID)));
+    };
+
+    if (shouldUseDropdownRows) {
+        return (
+            <ExpenseFieldContainer>
+                <DropdownField
+                    name={translate('common.report')}
+                    // The field row renders plain text, so an HTML report name (e.g. a room with a markup name) is
+                    // flattened first. Plain names pass through unchanged, with their entities decoded.
+                    value={Parser.htmlToText(reportName)}
+                    onPress={openReportPage}
+                    shouldOpenInDropdown={shouldOpenInDropdown}
+                    listHeaderHeight={SELECTION_LIST_POPOVER_HEADER_HEIGHT}
+                    renderDropdown={(dropdownProps) =>
+                        !!transactionID && (
+                            <ReportFieldDropdown
+                                {...dropdownProps}
+                                transactionID={transactionID}
+                            />
+                        )
+                    }
+                    // A report the user cannot change reads as a disabled field, the same as every other locked field
+                    // on this form: the row itself owns that rule.
+                    isInteractive={shouldReportBeEditable}
+                    sentryLabel={CONST.SENTRY_LABEL.REQUEST_CONFIRMATION_LIST.REPORT_FIELD}
+                />
+            </ExpenseFieldContainer>
+        );
+    }
 
     return (
-        <MenuItemWithTopDescription
-            shouldShowRightIcon={shouldReportBeEditable}
-            title={reportName}
-            description={translate('common.report')}
-            style={[styles.moneyRequestMenuItem]}
-            titleStyle={styles.flex1}
-            onPress={() => {
-                if (!transactionID || !selectedReportID) {
-                    return;
-                }
-                Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.MONEY_REQUEST_STEP_REPORT.getRoute(action, iouType, transactionID, selectedReportID, reportActionID)));
-            }}
-            interactive={shouldReportBeEditable}
-            shouldRenderAsHTML
+        <MenuItemFieldHTML
+            name={translate('common.report')}
+            value={reportName}
+            onPress={shouldReportBeEditable ? openReportPage : undefined}
             sentryLabel={CONST.SENTRY_LABEL.REQUEST_CONFIRMATION_LIST.REPORT_FIELD}
+            testID="menu-item-Report"
         />
     );
 }

@@ -28,6 +28,7 @@ import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackRouteProp} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {TransactionDuplicateNavigatorParamList} from '@libs/Navigation/types';
 import {resolveCurrentTaxCode} from '@libs/PolicyUtils';
+import {buildMergeDuplicatesParams, buildNewTransactionAfterReviewingDuplicates, canMergeDuplicates} from '@libs/TransactionUtils/duplicates';
 
 import {fontScale} from '@styles/typography';
 
@@ -41,7 +42,6 @@ import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 import type {Transaction} from '@src/types/onyx';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
@@ -55,10 +55,10 @@ function DynamicConfirmationPage() {
     const route = useRoute<PlatformStackRouteProp<TransactionDuplicateNavigatorParamList, typeof SCREENS.TRANSACTION_DUPLICATE.DYNAMIC_CONFIRMATION>>();
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const backPath = useDynamicBackPath(DYNAMIC_ROUTES.TRANSACTION_DUPLICATE_CONFIRMATION.path);
-    const [reviewDuplicates, reviewDuplicatesResult] = useOnyx(ONYXKEYS.REVIEW_DUPLICATES);
+    const [reviewDuplicates] = useOnyx(ONYXKEYS.REVIEW_DUPLICATES);
     const [duplicatedTransaction] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION}${getNonEmptyStringOnyxID(reviewDuplicates?.transactionID)}`);
-    const newTransaction = useMemo(() => TransactionUtils.buildNewTransactionAfterReviewingDuplicates(reviewDuplicates, duplicatedTransaction), [duplicatedTransaction, reviewDuplicates]);
-    const [report, reportResult] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${route.params.reportID}`);
+    const newTransaction = useMemo(() => buildNewTransactionAfterReviewingDuplicates(reviewDuplicates, duplicatedTransaction), [duplicatedTransaction, reviewDuplicates]);
+    const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${route.params.reportID}`);
     const transactionID = TransactionUtils.getTransactionID(report);
     const [allTransactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
     const [reviewDuplicatesReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reviewDuplicates?.reportID}`);
@@ -68,6 +68,7 @@ function DynamicConfirmationPage() {
     const [reportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${newTransaction?.reportID}`);
     const [allReportActions] = useOnyx(ONYXKEYS.COLLECTION.REPORT_ACTIONS);
     const [allReports] = useOnyx(ONYXKEYS.COLLECTION.REPORT);
+    const [allReportNameValuePairs] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS);
     const reportAction = Object.values(reportActions ?? {}).find(
         (action) => ReportActionsUtils.isMoneyRequestAction(action) && ReportActionsUtils.getOriginalMessage(action)?.IOUTransactionID === reviewDuplicates?.transactionID,
     );
@@ -76,10 +77,11 @@ function DynamicConfirmationPage() {
 
     const [duplicates] = useTransactionsByID(reviewDuplicates?.duplicates);
     const transactionsMergeParams = useMemo(
-        () => TransactionUtils.buildMergeDuplicatesParams(reviewDuplicates, duplicates ?? [], newTransaction),
-        [duplicates, reviewDuplicates, newTransaction],
+        () => buildMergeDuplicatesParams(reviewDuplicates, duplicates ?? [], newTransaction, duplicatedTransaction),
+        [duplicates, reviewDuplicates, newTransaction, duplicatedTransaction],
     );
-    const transactionThreadReportIDMap = useTransactionThreadReportIDs(transactionsMergeParams.transactionIDList);
+    const transactionIDList = transactionsMergeParams.transactionList.map((transaction) => transaction.transactionID);
+    const transactionThreadReportIDMap = useTransactionThreadReportIDs(transactionIDList);
     const reviewDuplicatesTaxCode = reviewDuplicates?.taxCode;
     const reviewDuplicatesTaxAmount = reviewDuplicates?.taxAmount;
     const duplicatedTransactionTaxCode = duplicatedTransaction?.taxCode;
@@ -120,6 +122,7 @@ function DynamicConfirmationPage() {
             allTransactionViolations,
             allReportActionsList: allReportActions,
             allReportsList: allReports,
+            allReportNameValuePairsList: allReportNameValuePairs,
         });
         if (isSuperWideRHPDisplayed) {
             Navigation.dismissToSuperWideRHP();
@@ -134,7 +137,18 @@ function DynamicConfirmationPage() {
         Navigation.dismissModal({
             afterTransition: () => Navigation.navigate(keptReportRoute, {forceReplace: true}),
         });
-    }, [childReportID, transactionsMergeParams, taxData, currentUserAccountID, currentUserLogin, isSuperWideRHPDisplayed, allTransactionViolations, allReportActions, allReports]);
+    }, [
+        childReportID,
+        transactionsMergeParams,
+        taxData,
+        currentUserAccountID,
+        currentUserLogin,
+        isSuperWideRHPDisplayed,
+        allTransactionViolations,
+        allReportActions,
+        allReports,
+        allReportNameValuePairs,
+    ]);
 
     const handleResolveDuplicates = useCallback(() => {
         resolveDuplicates({...transactionsMergeParams, ...taxData, transactionThreadReportIDMap, allTransactionViolations, allReportActionsList: allReportActions, delegateAccountID});
@@ -165,13 +179,10 @@ function DynamicConfirmationPage() {
     const isDismissingRef = useRef(false);
 
     const shouldShowNotFoundPage =
-        isEmptyObject(report) ||
-        (!ReportUtils.isValidReport(report) && !isDismissingRef.current) ||
-        ReportUtils.isReportNotFound(report) ||
-        (reviewDuplicatesResult.status === 'loaded' && (!newTransaction?.transactionID || !doesTransactionBelongToReport));
+        isEmptyObject(report) || (!ReportUtils.isValidReport(report) && !isDismissingRef.current) || ReportUtils.isReportNotFound(report) || !doesTransactionBelongToReport;
 
-    if (isLoadingOnyxValue(reviewDuplicatesResult, reportResult) || !newTransaction?.transactionID) {
-        return <FullScreenLoadingIndicator />;
+    if (!newTransaction?.transactionID) {
+        return <FullScreenLoadingIndicator onGoBack={() => Navigation.goBack(backPath, {compareParams: false})} />;
     }
 
     return (
@@ -194,7 +205,7 @@ function DynamicConfirmationPage() {
                             >
                                 {translate('violations.confirmDetails')}
                             </Text>
-                            <Text>{translate('violations.confirmDuplicatesInfo')}</Text>
+                            <Text>{translate(isReportOwner ? 'violations.confirmDuplicatesRemovedInfo' : 'violations.confirmDuplicatesInfo')}</Text>
                         </View>
                         {/* We need that provider here because MoneyRequestView component requires that */}
                         <ShowContextMenuStateContext.Provider value={contextMenuStateValue}>
@@ -219,12 +230,13 @@ function DynamicConfirmationPage() {
                             />
                         )}
                         <Button
+                            sentryLabel={CONST.SENTRY_LABEL.TRANSACTION_DUPLICATE.CONFIRM_BUTTON}
                             variant={CONST.BUTTON_VARIANT.SUCCESS}
                             onPress={() => {
                                 // With every duplicate filtered out (e.g. all on approved/closed/reimbursed reports) there
                                 // is nothing to act on: merging would be rejected by Auth and resolving would only clear
                                 // the kept transaction, leaving the duplicate violation one-sided. Guard both paths.
-                                if (transactionsMergeParams.transactionIDList.length === 0) {
+                                if (transactionsMergeParams.transactionList.length === 0) {
                                     setMergeErrorMessage(translate('violations.cannotMergeDuplicates'));
                                     return;
                                 }
@@ -236,7 +248,7 @@ function DynamicConfirmationPage() {
                                 }
                                 // Auth's MergeTransactions also rejects a merge when the kept expense's report is no
                                 // longer editable, so block it here and explain rather than failing server-side.
-                                if (!TransactionUtils.canMergeDuplicates(iouReport, transactionsMergeParams.transactionIDList)) {
+                                if (!canMergeDuplicates(iouReport, newTransaction?.reportID, transactionIDList)) {
                                     setMergeErrorMessage(translate('violations.cannotMergeDuplicates'));
                                     return;
                                 }

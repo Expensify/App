@@ -1,7 +1,8 @@
-import MenuItemWithTopDescription from '@components/MenuItemWithTopDescription';
+import DropdownFieldRow from '@components/DropdownFieldRow';
 import {useConfirmationFields} from '@components/MoneyRequestConfirmationFields/context';
 import {useProductTrainingContext} from '@components/ProductTrainingContext';
 import {useSearchRouterState} from '@components/Search/SearchRouter/SearchRouterContext';
+import EducationalTooltip from '@components/Tooltip/EducationalTooltip';
 
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useLocalize from '@hooks/useLocalize';
@@ -24,6 +25,8 @@ import type {Unit} from '@src/types/onyx/Policy';
 import type {OnyxEntry} from 'react-native-onyx';
 
 import React from 'react';
+
+import ExpenseFieldContainer from './ExpenseFieldContainer';
 
 type RateFieldProps = {
     distanceRateName: string | undefined;
@@ -90,59 +93,76 @@ function RateField({
         shouldMountMileageRateTooltip,
     );
 
-    return (
-        <MenuItemWithTopDescription
-            shouldShowRightIcon={isRateInteractive}
-            // Pass false for isCustomUnitOutOfPolicy because this is the expense creation/edit
-            // confirmation screen where a rate violation is not applicable yet.
-            title={DistanceRequestUtils.getRateForExpenseDisplay(distanceRateName, false, unit, rate, distanceRateCurrency, translate, toLocaleDigit, getCurrencySymbol, isOffline)}
-            description={translate('common.rate')}
-            style={[styles.moneyRequestMenuItem]}
-            titleStyle={styles.flex1}
-            onPress={() => {
-                if (!transactionID) {
-                    return;
-                }
+    // The bordered row has no tooltip of its own, so its wrapper owns the rate-change hint and anchor offsets.
+    const mileageRateTooltip = {
+        shouldRender: shouldMountMileageRateTooltip,
+        shouldDisplayTooltip: shouldShowProductTrainingTooltip,
+        anchorAlignment: {horizontal: CONST.MODAL.ANCHOR_ORIGIN_HORIZONTAL.LEFT, vertical: CONST.MODAL.ANCHOR_ORIGIN_VERTICAL.BOTTOM},
+        renderTooltipContent: renderProductTrainingTooltip,
+        wrapperStyle: styles.productTrainingTooltipWrapper,
+        shiftHorizontal: variables.mileageRateTooltipShiftHorizontal,
+        shiftVertical: variables.mileageRateTooltipShiftVertical,
+        onTooltipPress: hideProductTrainingTooltip,
+        shouldHideOnScroll: true,
+    } as const;
 
-                if ((!isPolicyExpenseChat && !isTrackExpense) || (shouldNavigateToUpgradePath && isTrackExpense)) {
-                    Navigation.navigate(
-                        createDynamicRoute(
-                            DYNAMIC_ROUTES.MONEY_REQUEST_UPGRADE.getRoute({
-                                action,
-                                iouType,
-                                transactionID,
-                                reportID,
-                                upgradePath: CONST.UPGRADE_PATHS.DISTANCE_RATES,
-                                upgradeBackTo: Navigation.getActiveRoute(),
-                                shouldSubmitExpense: !isTrackExpense,
-                            }),
-                        ),
-                    );
-                } else if (!policy && shouldSelectPolicy && isTrackExpense) {
-                    Navigation.navigate(
-                        ROUTES.SET_DEFAULT_WORKSPACE.getRoute(
-                            createDynamicRoute(DYNAMIC_ROUTES.MONEY_REQUEST_STEP_DISTANCE_RATE.getRoute(action, iouType, transactionID, reportID, reportActionID)),
-                        ),
-                    );
-                } else {
-                    Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.MONEY_REQUEST_STEP_DISTANCE_RATE.getRoute(action, iouType, transactionID, reportID, reportActionID)));
-                }
-            }}
-            brickRoadIndicator={shouldDisplayDistanceRateError || isRateOutOfDateRange ? CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR : undefined}
-            errorText={shouldDisplayDistanceRateError ? translate('iou.error.invalidRate') : rateOutOfDateRangeErrorText}
-            disabled={didConfirm}
-            interactive={isRateInteractive}
-            sentryLabel={CONST.SENTRY_LABEL.REQUEST_CONFIRMATION_LIST.RATE_FIELD}
-            shouldRenderTooltip={shouldMountMileageRateTooltip}
-            shouldDisplayEducationalTooltip={shouldShowProductTrainingTooltip}
-            renderTooltipContent={renderProductTrainingTooltip}
-            tooltipWrapperStyle={styles.productTrainingTooltipWrapper}
-            tooltipAnchorAlignment={{horizontal: CONST.MODAL.ANCHOR_ORIGIN_HORIZONTAL.LEFT, vertical: CONST.MODAL.ANCHOR_ORIGIN_VERTICAL.BOTTOM}}
-            tooltipShiftHorizontal={variables.mileageRateTooltipShiftHorizontal}
-            tooltipShiftVertical={variables.mileageRateTooltipShiftVertical}
-            onEducationTooltipPress={hideProductTrainingTooltip}
-            shouldHideOnScroll
-        />
+    // Pass false for isCustomUnitOutOfPolicy because this is the expense creation/edit
+    // confirmation screen where a rate violation is not applicable yet.
+    const rateTitle = DistanceRequestUtils.getRateForExpenseDisplay(distanceRateName, false, unit, rate, distanceRateCurrency, translate, toLocaleDigit, getCurrencySymbol, isOffline);
+    const rateErrorText = shouldDisplayDistanceRateError ? translate('iou.error.invalidRate') : rateOutOfDateRangeErrorText;
+
+    const openRatePage = () => {
+        if (!transactionID) {
+            return;
+        }
+
+        if ((!isPolicyExpenseChat && !isTrackExpense) || (shouldNavigateToUpgradePath && isTrackExpense)) {
+            Navigation.navigate(
+                createDynamicRoute(
+                    DYNAMIC_ROUTES.MONEY_REQUEST_UPGRADE.getRoute({
+                        action,
+                        iouType,
+                        transactionID,
+                        reportID,
+                        upgradePath: CONST.UPGRADE_PATHS.DISTANCE_RATES,
+                        upgradeBackTo: Navigation.getActiveRoute(),
+                        shouldSubmitExpense: !isTrackExpense,
+                    }),
+                ),
+            );
+        } else if (!policy && shouldSelectPolicy && isTrackExpense) {
+            Navigation.navigate(
+                ROUTES.SET_DEFAULT_WORKSPACE.getRoute(createDynamicRoute(DYNAMIC_ROUTES.MONEY_REQUEST_STEP_DISTANCE_RATE.getRoute(action, iouType, transactionID, reportID, reportActionID))),
+            );
+        } else {
+            Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.MONEY_REQUEST_STEP_DISTANCE_RATE.getRoute(action, iouType, transactionID, reportID, reportActionID)));
+        }
+    };
+
+    return (
+        <ExpenseFieldContainer>
+            <EducationalTooltip
+                shouldRender={mileageRateTooltip.shouldRender}
+                shouldDisplayTooltip={mileageRateTooltip.shouldDisplayTooltip}
+                anchorAlignment={mileageRateTooltip.anchorAlignment}
+                renderTooltipContent={mileageRateTooltip.renderTooltipContent}
+                wrapperStyle={mileageRateTooltip.wrapperStyle}
+                shiftHorizontal={mileageRateTooltip.shiftHorizontal}
+                shiftVertical={mileageRateTooltip.shiftVertical}
+                onTooltipPress={mileageRateTooltip.onTooltipPress}
+                shouldHideOnScroll={mileageRateTooltip.shouldHideOnScroll}
+            >
+                <DropdownFieldRow
+                    name={translate('common.rate')}
+                    value={rateTitle}
+                    errorText={rateErrorText}
+                    onPress={openRatePage}
+                    isDisabled={didConfirm}
+                    isInteractive={isRateInteractive}
+                    sentryLabel={CONST.SENTRY_LABEL.REQUEST_CONFIRMATION_LIST.RATE_FIELD}
+                />
+            </EducationalTooltip>
+        </ExpenseFieldContainer>
     );
 }
 

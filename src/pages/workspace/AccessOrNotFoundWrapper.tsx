@@ -17,6 +17,7 @@ import {
     canEditWorkspaceSettings,
     canMemberRead,
     canMemberWrite,
+    isConnectionFeature,
     isControlPolicy,
     isGroupPolicy,
     isPolicyAccessible,
@@ -180,6 +181,7 @@ function AccessOrNotFoundWrapper({
     const pendingField = featureName ? policy?.pendingFields?.[featureName] : undefined;
     const isFocused = useIsFocused();
     const isWorkspacesTabFocused = useIsWorkspacesTabFocused();
+    const {shouldUseNarrowLayout} = useResponsiveLayout();
 
     useEffect(() => {
         if (!isPolicyIDInRoute || !isEmptyObject(policy)) {
@@ -226,21 +228,23 @@ function AccessOrNotFoundWrapper({
 
     // We only update the feature state if it isn't pending.
     // This is because the feature state changes several times during the creation of a workspace, while we are waiting for a response from the backend.
-    // Without this, we can be unexpectedly navigated to the More Features page.
-    const shouldRedirectToMoreFeatures = isFocused && !isEmptyObject(policy) && !isFeatureEnabled && !(pendingField && !isOffline) && !shouldShowNotFoundPage;
+    // Without this, we can be unexpectedly navigated to the page where the feature is turned on.
+    const shouldRedirectToFeatureSettings = isFocused && !isEmptyObject(policy) && !isFeatureEnabled && !(pendingField && !isOffline) && !shouldShowNotFoundPage;
 
     useEffect(() => {
-        if (!shouldRedirectToMoreFeatures) {
+        if (!shouldRedirectToFeatureSettings) {
             return;
         }
 
-        // When a workspace feature linked to the current page is disabled we will navigate to the More Features page.
+        // When a workspace feature linked to the current page is disabled we will navigate to where it can be turned on.
+        // Connecting an integration turns its feature on, so those features have no toggle on More features.
+        const featureSettingsRoute = featureName && isConnectionFeature(featureName) ? ROUTES.WORKSPACE_CONNECTIONS.getRoute(policyID) : ROUTES.WORKSPACE_MORE_FEATURES.getRoute(policyID);
         Navigation.setNavigationActionToMicrotaskQueue(() => {
-            Navigation.goBack(ROUTES.WORKSPACE_MORE_FEATURES.getRoute(policyID));
+            Navigation.goBack(featureSettingsRoute);
         });
         // We don't need to run the effect on policyID change as we only use it to get the route to navigate to.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [shouldRedirectToMoreFeatures]);
+    }, [shouldRedirectToFeatureSettings]);
 
     useEffect(() => {
         if (isLoadingReportData || !isPolicyNotAccessible) {
@@ -250,12 +254,12 @@ function AccessOrNotFoundWrapper({
     }, [isLoadingReportData, isPolicyNotAccessible]);
 
     if (shouldShowFullScreenLoadingIndicator) {
-        return <FullscreenLoadingIndicator />;
+        return <FullscreenLoadingIndicator shouldUseGoBackButton={shouldUseNarrowLayout} />;
     }
-    // The feature linked to this page is disabled, so the redirect effect above will navigate to the More Features page.
+    // The feature linked to this page is disabled, so the redirect effect above will navigate to where it can be turned on.
     // Render a loader instead of the page's children so the disabled page is never shown for a frame (avoids a visible flash).
-    if (shouldRedirectToMoreFeatures) {
-        return <FullscreenLoadingIndicator shouldUseGoBackButton />;
+    if (shouldRedirectToFeatureSettings) {
+        return <FullscreenLoadingIndicator shouldUseGoBackButton={shouldUseNarrowLayout} />;
     }
     if (shouldShowNotFoundPage) {
         return (

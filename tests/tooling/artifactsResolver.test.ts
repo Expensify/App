@@ -1,3 +1,4 @@
+import type {Mock} from 'bun:test';
 import {afterEach, beforeEach, describe, expect, it, jest, mock} from 'bun:test';
 
 import type GithubUtils from '@github/libs/GithubUtils';
@@ -5,9 +6,9 @@ import type GithubUtils from '@github/libs/GithubUtils';
 import type {getCredentials} from '@scripts/artifacts-utils/lib/githubCLI';
 
 import * as childProcess from 'child_process';
-import fs from 'fs';
+import {fs as memfsFs, vol} from 'memfs';
 
-const mockExecFileSync = jest.fn<(command: string) => string>();
+const mockExecFileSync = jest.fn<(command: string, args: string[]) => string>();
 const mockGetCredentials = jest.fn<typeof getCredentials>();
 const mockPaginate = jest.fn<() => Promise<Array<{name: string}>>>();
 const mockInitGithubClient = jest.fn<typeof GithubUtils.initOctokitWithToken>();
@@ -17,6 +18,7 @@ const mockInitGithubClient = jest.fn<typeof GithubUtils.initOctokitWithToken>();
 // existing import bindings are live, but only if the patch happens before those bindings are first read.
 // `bun test --isolate` keeps the replacements from reaching the other files in tests/tooling.
 await mock.module('child_process', () => ({...childProcess, execFileSync: mockExecFileSync}));
+await mock.module('fs', () => ({...memfsFs, default: memfsFs}));
 const realGithubCLI = await import('@scripts/artifacts-utils/lib/githubCLI');
 await mock.module('@scripts/artifacts-utils/lib/githubCLI', () => ({...realGithubCLI, getCredentials: mockGetCredentials}));
 await mock.module('@github/libs/GithubUtils', () => ({
@@ -32,6 +34,8 @@ const {default: resolveArtifacts, ARTIFACT_IDS} = await import('@scripts/artifac
 
 const NEW_DOT_ROOT = '/repo';
 const LOCAL_HASH = 'abc123hash';
+const HERMES_VERSION = '260318099.0.4';
+const OTHER_HERMES_VERSION = '260318099.0.2';
 const TOKEN = 'tok';
 const USERNAME = 'me';
 
@@ -50,15 +54,37 @@ function mockFetchBodies(bodies: string[]) {
     );
 }
 
+/** The `<properties>` block of a published POM. Omit `hermesVersion` to mimic a POM that never recorded one. */
+function pomBody(patchesHash: string, hermesVersion?: string) {
+    const hermesProperty = hermesVersion === undefined ? '' : `<hermesVersion>${hermesVersion}</hermesVersion>`;
+    return `<properties><patchesHash>${patchesHash}</patchesHash>${hermesProperty}</properties>`;
+}
+
 /** Makes the package-versions API return the given version names. */
 function mockVersions(names: string[]) {
     mockPaginate.mockResolvedValue(names.map((name) => ({name})));
 }
 
-/** Mocks the local patches hash and the react-native version read from package.json. */
-function mockLocalRepo() {
-    mockExecFileSync.mockImplementation((command: string) => (command === 'bash' ? LOCAL_HASH : ''));
-    jest.spyOn(fs, 'readFileSync').mockReturnValue('{"dependencies":{"react-native":"0.85.3"}}');
+/** Mocks package.json and the output of the local scripts: the patches hash and the Hermes version (with a trailing newline, like `echo`). */
+function mockLocalRepo(hermesVersionOutput = `${HERMES_VERSION}\n`) {
+    mockExecFileSync.mockImplementation((command: string, args: string[]) => {
+        const script = command === 'bash' ? args.at(0) : undefined;
+        if (script?.endsWith('compute-patches-hash.sh')) {
+            return LOCAL_HASH;
+        }
+        if (script?.endsWith('get-hermes-version.sh')) {
+            return hermesVersionOutput;
+        }
+        return '';
+    });
+    vol.fromJSON({
+        [`${NEW_DOT_ROOT}/package.json`]: '{"dependencies":{"react-native":"0.85.3"}}',
+    });
+}
+
+/** Everything the resolver warned about, as one plain-text log. Logger writes warnings to stderr through console.error. */
+function loggedLines(spy: Mock<typeof console.error>): string {
+    return spy.mock.calls.map((call) => call.map(String).join(' ')).join('\n');
 }
 
 describe('artifactsResolver', () => {
@@ -66,6 +92,7 @@ describe('artifactsResolver', () => {
 
     beforeEach(() => {
         jest.clearAllMocks();
+        vol.reset();
         // Force the local (gh CLI) credential path deterministically, regardless of the runner.
         delete process.env.CI;
         mockGetCredentials.mockReturnValue({githubToken: TOKEN, githubUsername: USERNAME});
@@ -102,7 +129,7 @@ describe('artifactsResolver', () => {
         it('resolves a matching version and does not build from source', async () => {
             mockLocalRepo();
             mockVersions(['0.85.3-nomatch', '0.85.3-match']);
-            mockFetchBodies(['<properties><patchesHash>differentHash</patchesHash></properties>', `<properties><patchesHash>${LOCAL_HASH}</patchesHash></properties>`]);
+            mockFetchBodies([pomBody('differentHash', HERMES_VERSION), pomBody(LOCAL_HASH, HERMES_VERSION)]);
 
             const result = await resolveArtifacts({platform: 'ios', packageName: 'react-hybrid', newDotRoot: NEW_DOT_ROOT, isHybrid: true});
 
@@ -122,7 +149,7 @@ describe('artifactsResolver', () => {
         it('returns the username alongside the token for a matching Android artifact', async () => {
             mockLocalRepo();
             mockVersions(['0.85.3-match']);
-            mockFetchBodies([`<properties><patchesHash>${LOCAL_HASH}</patchesHash></properties>`]);
+            mockFetchBodies([pomBody(LOCAL_HASH, HERMES_VERSION)]);
 
             const result = await resolveArtifacts({platform: 'android', packageName: 'react-standalone', newDotRoot: NEW_DOT_ROOT, isHybrid: false});
 
@@ -137,12 +164,76 @@ describe('artifactsResolver', () => {
         it('falls back to source build when no candidate matches the local patches hash', async () => {
             mockLocalRepo();
             mockVersions(['0.85.3-other']);
-            mockFetchBodies(['<properties><patchesHash>nomatch</patchesHash></properties>']);
+            mockFetchBodies([pomBody('nomatch', HERMES_VERSION)]);
 
             const result = await resolveArtifacts({platform: 'android', packageName: 'react-standalone', newDotRoot: NEW_DOT_ROOT, isHybrid: false});
 
             expect(result.buildFromSource).toBe(true);
             expect(result.version).toBeNull();
+        });
+
+        it('skips a candidate built from the same patches but against a different Hermes, and says why', async () => {
+            // Given two artifacts built from the local patches, the newer one against another Hermes than this build links.
+            // A publish-side Hermes change leaves `patchesHash` untouched, so only the Hermes version can tell them apart.
+            mockLocalRepo();
+            const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+            mockVersions(['0.85.3-otherHermes', '0.85.3-match']);
+            mockFetchBodies([pomBody(LOCAL_HASH, OTHER_HERMES_VERSION), pomBody(LOCAL_HASH, HERMES_VERSION)]);
+
+            // When resolving.
+            const result = await resolveArtifacts({platform: 'ios', packageName: 'react-standalone', newDotRoot: NEW_DOT_ROOT, isHybrid: false});
+
+            // Then the artifact compiled against this build's Hermes wins, and the skipped one is named with both versions
+            // so the reason is visible in the build log instead of hiding behind a generic "no match".
+            expect(result.version).toBe('0.85.3-match');
+            expect(loggedLines(consoleError)).toContain(
+                `Skipping react-standalone:0.85.3-otherHermes: built against Hermes ${OTHER_HERMES_VERSION}, but this build links Hermes ${HERMES_VERSION}.`,
+            );
+        });
+
+        it('treats an artifact without a recorded Hermes version as a mismatch', async () => {
+            // Given an artifact built from the local patches whose POM carries no Hermes version, so the Hermes it was
+            // compiled against is unknown.
+            mockLocalRepo();
+            const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+            mockVersions(['0.85.3-untagged']);
+            mockFetchBodies([pomBody(LOCAL_HASH)]);
+
+            // When resolving.
+            const result = await resolveArtifacts({platform: 'android', packageName: 'react-standalone', newDotRoot: NEW_DOT_ROOT, isHybrid: false});
+
+            // Then it is not trusted, because an unknown Hermes is exactly the mismatch the tag exists to catch, and it is
+            // logged like any other mismatch rather than through a special case.
+            expect(result.buildFromSource).toBe(true);
+            expect(loggedLines(consoleError)).toContain(`Skipping react-standalone:0.85.3-untagged: built against Hermes unknown, but this build links Hermes ${HERMES_VERSION}.`);
+        });
+
+        it('reads the local Hermes version with the same script the publish workflows record it with', async () => {
+            // Given an artifact built from the local patches against the Hermes that get-hermes-version.sh prints.
+            mockLocalRepo();
+            mockVersions(['0.85.3-match']);
+            mockFetchBodies([pomBody(LOCAL_HASH, HERMES_VERSION)]);
+
+            // When resolving.
+            const result = await resolveArtifacts({platform: 'ios', packageName: 'react-standalone', newDotRoot: NEW_DOT_ROOT, isHybrid: false});
+
+            // Then the artifact matches, because both sides read the version through one script and so cannot drift apart,
+            // and the script gets the root to read react-native's version.properties from.
+            expect(result.version).toBe('0.85.3-match');
+            expect(mockExecFileSync).toHaveBeenCalledWith('bash', [`${NEW_DOT_ROOT}/scripts/artifacts-utils/get-hermes-version.sh`, NEW_DOT_ROOT], expect.anything());
+        });
+
+        it('falls back to source build when the local Hermes version cannot be read', async () => {
+            // Given a matching artifact, but a get-hermes-version.sh that prints nothing
+            mockLocalRepo('');
+            mockVersions(['0.85.3-match']);
+            mockFetchBodies([pomBody(LOCAL_HASH, HERMES_VERSION)]);
+
+            // When resolving.
+            const result = await resolveArtifacts({platform: 'ios', packageName: 'react-standalone', newDotRoot: NEW_DOT_ROOT, isHybrid: false});
+
+            // Then it builds from source instead of comparing against an empty version.
+            expect(result.buildFromSource).toBe(true);
         });
 
         it('falls back to source build when the packages API fails', async () => {
@@ -160,7 +251,7 @@ describe('artifactsResolver', () => {
             process.env.GITHUB_ACTOR = 'ciActor';
             mockLocalRepo();
             mockVersions(['0.85.3-match']);
-            mockFetchBodies([`<properties><patchesHash>${LOCAL_HASH}</patchesHash></properties>`]);
+            mockFetchBodies([pomBody(LOCAL_HASH, HERMES_VERSION)]);
 
             const result = await resolveArtifacts({platform: 'android', packageName: 'react-standalone', newDotRoot: NEW_DOT_ROOT, isHybrid: false});
 

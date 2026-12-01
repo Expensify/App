@@ -2,13 +2,14 @@ import {write} from '@libs/API';
 import type {CopyPolicySettingsParams} from '@libs/API/parameters';
 import {WRITE_COMMANDS} from '@libs/API/types';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
+import {buildCopiedExpenseDefaultRules} from '@libs/ExpenseDefaultRuleUtils';
 import {hasExplicitFlagAmount} from '@libs/FlagForReviewRulesUtils';
 import {categoryHasAnyRequireFieldsRule} from '@libs/RequireFieldsRulesUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {CopyPolicySettings as CopyPolicySettingsState, Policy, PolicyCategories, PolicyTagLists, PolicyCategory} from '@src/types/onyx';
-import type {CustomUnit, PolicyFeatureName, Rate} from '@src/types/onyx/Policy';
+import type {CopyPolicySettings as CopyPolicySettingsState, Policy, PolicyCategories, PolicyTagLists, PolicyCategory, Rule} from '@src/types/onyx';
+import type {CustomUnit, PolicyFeatureName, Rate, ReimbursementCountryInfo} from '@src/types/onyx/Policy';
 
 import type {OnyxCollection, OnyxUpdate} from 'react-native-onyx';
 
@@ -44,7 +45,18 @@ const PARTS_TO_POLICY_FIELDS = {
     taxes: ['tax', 'taxRates'],
     // achAccount is intentionally excluded — the backend remaps bankAccountID per-caller
     // (see Auth PR #21638). We rely on the server push for that field.
-    workflows: ['areWorkflowsEnabled', 'autoReportingFrequency', 'autoReporting', 'autoReportingOffset', 'harvesting', 'approvalMode', 'autoApproval', 'reimbursementChoice'],
+    workflows: [
+        'areWorkflowsEnabled',
+        'autoReportingFrequency',
+        'autoReporting',
+        'autoReportingOffset',
+        'autoReportingOffsetSecondSemiMonthly',
+        'harvesting',
+        'approvalMode',
+        'autoApproval',
+        'reimbursementChoice',
+        'isCollectDepositAccountsEnabled',
+    ],
     rules: [
         'areRulesEnabled',
         'maxExpenseAmount',
@@ -57,6 +69,7 @@ const PARTS_TO_POLICY_FIELDS = {
         'eReceipts',
         'isAttendeeTrackingEnabled',
         'preventSelfApproval',
+        'preventPayoutNonReimbursableReports',
         'disabledFields',
         'glCodes',
         'showTagGLCodes',
@@ -64,7 +77,9 @@ const PARTS_TO_POLICY_FIELDS = {
         'shouldShowAutoReimbursementLimitOption',
         'customRules',
     ],
-    codingRules: ['rules'],
+    // Merchant rules are copied into the `rules_` collection rather than onto the policy, so this part patches
+    // no policy field. It stays listed because the map has to cover every part.
+    codingRules: [],
     distanceRates: ['areDistanceRatesEnabled', 'customUnits'],
     perDiem: ['arePerDiemRatesEnabled', 'customUnits'],
     invoices: ['areInvoicesEnabled', 'areInvoiceFieldsEnabled', 'invoice', 'fieldList'],
@@ -84,8 +99,8 @@ type PolicyFieldsForPart = (typeof PARTS_TO_POLICY_FIELDS)[Part][number];
  * given target can't access. Parts with no plan/feature gate (e.g. overview, members) are omitted.
  *
  * This is intentionally separate from `PARTS_TO_POLICY_FIELDS`: that map lists every Onyx field a
- * part copies, where the feature toggle isn't reliably identifiable (e.g. `codingRules` copies the
- * `rules` field, not the `areRulesEnabled` feature; `timeTracking`/`receiptPartners` copy no fields).
+ * part copies, and several parts copy no policy field at all (`codingRules` copies into the `rules_`
+ * collection, `timeTracking`/`receiptPartners` are patched separately).
  */
 const PART_TO_POLICY_FEATURE: Partial<Record<Part, PolicyFeatureName>> = {
     reports: CONST.POLICY.MORE_FEATURES.ARE_REPORT_FIELDS_ENABLED,
@@ -238,6 +253,37 @@ function buildTravelSettingsPatch(sourcePolicy: Policy, targetPolicy: Policy): P
 }
 
 /**
+ * Makes the target's countries match the source's, dropping each source bankAccountID.
+ * Keeps a target country that already has its own bank account.
+ */
+function buildReimbursementCountriesPatch(sourcePolicy: Policy, targetPolicy: Policy): Pick<Policy, 'reimbursement'> | undefined {
+    const sourceCountryEntries = Object.entries(sourcePolicy.reimbursement?.countries ?? {});
+    const targetCountryEntries = Object.entries(targetPolicy.reimbursement?.countries ?? {});
+    if (sourceCountryEntries.length === 0 && targetCountryEntries.length === 0) {
+        return undefined;
+    }
+
+    const result: Record<string, ReimbursementCountryInfo> = {};
+    for (const [countryISO, info] of targetCountryEntries) {
+        if (info?.bankAccountID) {
+            result[countryISO] = info;
+        }
+    }
+
+    for (const [countryISO, info] of sourceCountryEntries) {
+        if (info?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE) {
+            continue;
+        }
+        if (result[countryISO]) {
+            continue;
+        }
+        result[countryISO] = {};
+    }
+
+    return {reimbursement: {...targetPolicy.reimbursement, countries: result}};
+}
+
+/**
  * The category fields the backend copies for Flag for review and Field requirements rules.
  */
 const CATEGORY_RULE_FIELDS = [
@@ -312,9 +358,6 @@ function buildPolicyFieldPatch(sourcePolicy: Policy, targetPolicy: Policy, parts
             if (field === 'fieldList') {
                 continue;
             }
-            if (part === 'codingRules' && field === 'rules') {
-                continue;
-            }
             // The PARTS_TO_POLICY_FIELDS values are typed as keyof Policy, so this assignment is safe.
             (patch as Record<string, unknown>)[field] = sourcePolicy[field as keyof Policy];
         }
@@ -358,6 +401,7 @@ type CopyPolicySettingsOnyxKeys =
     | typeof ONYXKEYS.COLLECTION.POLICY
     | typeof ONYXKEYS.COLLECTION.POLICY_CATEGORIES
     | typeof ONYXKEYS.COLLECTION.POLICY_TAGS
+    | typeof ONYXKEYS.COLLECTION.RULE
     | typeof ONYXKEYS.COPY_POLICY_SETTINGS
     | typeof ONYXKEYS.NVP_BULK_POLICY_COPY_SETTINGS;
 
@@ -367,6 +411,8 @@ function buildCopyPolicySettingsData(
     parts: Part[],
     allPolicyCategories: OnyxCollection<PolicyCategories>,
     allPolicyTags: OnyxCollection<PolicyTagLists>,
+    allRules: OnyxCollection<Rule>,
+    isOffline = false,
 ): {
     optimisticData: Array<OnyxUpdate<CopyPolicySettingsOnyxKeys>>;
     successData: Array<OnyxUpdate<CopyPolicySettingsOnyxKeys>>;
@@ -388,6 +434,7 @@ function buildCopyPolicySettingsData(
     const isCodingRulesSelected = parts.includes('codingRules');
     const isRulesSelected = parts.includes('rules');
     const isTravelSelected = parts.includes('travel');
+    const isWorkflowsSelected = parts.includes('workflows');
     const timeTrackingPendingFields = isTimeTrackingSelected
         ? {
               isTimeTrackingEnabled: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
@@ -402,23 +449,18 @@ function buildCopyPolicySettingsData(
         : {};
     const receiptPartnersPendingFields = isReceiptPartnersSelected ? {receiptPartners: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE} : {};
     const receiptPartnersClearedPendingFields = isReceiptPartnersSelected ? {receiptPartners: null} : {};
+    const reimbursementPendingFields = isWorkflowsSelected ? {reimbursement: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE} : {};
+    const reimbursementClearedPendingFields = isWorkflowsSelected ? {reimbursement: null} : {};
+    // Merchant rules are only visible while Rules is on, so copying them turns Rules on for the target,
+    // the same way the backend does. This keeps the target right while offline, before the server push lands.
+    const codingRulesPatch = isCodingRulesSelected ? {areRulesEnabled: true} : {};
+    const codingRulesPendingFields = isCodingRulesSelected ? {areRulesEnabled: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE} : {};
+    const codingRulesClearedPendingFields = isCodingRulesSelected ? {areRulesEnabled: null} : {};
 
     const sourceCategoriesKey = `${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${sourcePolicy.id}` as const;
     const sourceTagsKey = `${ONYXKEYS.COLLECTION.POLICY_TAGS}${sourcePolicy.id}` as const;
     const sourceCategories = allPolicyCategories?.[sourceCategoriesKey] ?? {};
     const sourceTags = allPolicyTags?.[sourceTagsKey] ?? {};
-    const filterPendingDeleteData = <T>(data?: Record<string, T>): Record<string, T> | undefined =>
-        data
-            ? (Object.fromEntries(
-                  Object.entries(data).filter(([, value]) => {
-                      if (!value || typeof value !== 'object' || !('pendingAction' in value)) {
-                          return true;
-                      }
-                      return value.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
-                  }),
-              ) as Record<string, T>)
-            : undefined;
-    const codingRulesWithoutPendingDelete = filterPendingDeleteData(sourcePolicy.rules?.codingRules);
 
     for (const targetPolicy of targetPolicies) {
         const policyKey = `${ONYXKEYS.COLLECTION.POLICY}${targetPolicy.id}` as const;
@@ -427,14 +469,16 @@ function buildCopyPolicySettingsData(
         const timeTrackingPatch = isTimeTrackingSelected ? buildTimeTrackingPatch(sourcePolicy) : undefined;
         const travelSettingsPatch = isTravelSelected ? buildTravelSettingsPatch(sourcePolicy, targetPolicy) : undefined;
         const receiptPartnersPatch = isReceiptPartnersSelected ? buildReceiptPartnersPatch(sourcePolicy) : undefined;
-        const codingRulesPatch = isCodingRulesSelected
-            ? {
-                  rules: {
-                      ...targetPolicy.rules,
-                      codingRules: codingRulesWithoutPendingDelete,
-                  },
-              }
-            : {};
+        const reimbursementCountriesPatch = isWorkflowsSelected ? buildReimbursementCountriesPatch(sourcePolicy, targetPolicy) : undefined;
+        // Merchant rules live in their own collection, so each target policy gets its own copies rather than
+        // a shared blob on the policy object. The server mints its own IDs, so the optimistic copies are dropped on success.
+        const copiedRules = isCodingRulesSelected ? buildCopiedExpenseDefaultRules(allRules, sourcePolicy.id, targetPolicy.id) : {};
+        for (const [ruleID, rule] of Object.entries(copiedRules)) {
+            const ruleKey = `${ONYXKEYS.COLLECTION.RULE}${ruleID}` as const;
+            optimisticData.push({onyxMethod: Onyx.METHOD.SET, key: ruleKey, value: rule});
+            successData.push({onyxMethod: Onyx.METHOD.SET, key: ruleKey, value: null});
+            failureData.push({onyxMethod: Onyx.METHOD.SET, key: ruleKey, value: null});
+        }
 
         // Step 1+2: SET the full policy with patched fields overlaid.
         // We use SET (not MERGE) because Onyx.merge deep-merges nested objects — source
@@ -456,8 +500,16 @@ function buildCopyPolicySettingsData(
                     : {}),
                 ...(travelSettingsPatch ?? {}),
                 ...(receiptPartnersPatch ? {receiptPartners: receiptPartnersPatch.receiptPartners} : {}),
+                ...(reimbursementCountriesPatch ?? {}),
                 ...codingRulesPatch,
-                pendingFields: {...targetPolicy.pendingFields, ...pendingFields, ...timeTrackingPendingFields, ...receiptPartnersPendingFields},
+                pendingFields: {
+                    ...targetPolicy.pendingFields,
+                    ...pendingFields,
+                    ...timeTrackingPendingFields,
+                    ...receiptPartnersPendingFields,
+                    ...(reimbursementCountriesPatch ? reimbursementPendingFields : {}),
+                    ...codingRulesPendingFields,
+                },
             },
         });
 
@@ -466,7 +518,13 @@ function buildCopyPolicySettingsData(
             onyxMethod: Onyx.METHOD.MERGE,
             key: policyKey,
             value: {
-                pendingFields: {...clearedPendingFields, ...timeTrackingClearedPendingFields, ...receiptPartnersClearedPendingFields},
+                pendingFields: {
+                    ...clearedPendingFields,
+                    ...timeTrackingClearedPendingFields,
+                    ...receiptPartnersClearedPendingFields,
+                    ...reimbursementClearedPendingFields,
+                    ...codingRulesClearedPendingFields,
+                },
                 errors: null,
             },
         });
@@ -554,10 +612,12 @@ function buildCopyPolicySettingsData(
     // Step 4: drive currentStep on the COPY_POLICY_SETTINGS key itself.
     // Success intentionally omits this key — the backend transitions the bulk policy
     // copy NVP state to complete, which the UI uses to show the completion modal.
+    // Offline, the copy request isn't processed until we reconnect, so the spinner would keep loading.
+    // Skip it and go straight to the Concierge notification step.
     optimisticData.push({
         onyxMethod: Onyx.METHOD.MERGE,
         key: ONYXKEYS.COPY_POLICY_SETTINGS,
-        value: {currentStep: CONST.POLICY.COPY_SETTINGS_MODAL_STEP.LOADING},
+        value: {currentStep: isOffline ? CONST.POLICY.COPY_SETTINGS_MODAL_STEP.COMPLETE : CONST.POLICY.COPY_SETTINGS_MODAL_STEP.LOADING},
     });
 
     // Optimistically set NVP state to 'in-progress' to avoid stale state flash
@@ -583,8 +643,10 @@ function copyPolicySettings(
     parts: Part[],
     allPolicyCategories: OnyxCollection<PolicyCategories>,
     allPolicyTags: OnyxCollection<PolicyTagLists>,
+    allRules: OnyxCollection<Rule>,
+    isOffline: boolean,
 ): void {
-    const {optimisticData, successData, failureData} = buildCopyPolicySettingsData(sourcePolicy, targetPolicies, parts, allPolicyCategories, allPolicyTags);
+    const {optimisticData, successData, failureData} = buildCopyPolicySettingsData(sourcePolicy, targetPolicies, parts, allPolicyCategories, allPolicyTags, allRules, isOffline);
 
     const params: CopyPolicySettingsParams = {
         policyID: sourcePolicy.id,
@@ -593,6 +655,11 @@ function copyPolicySettings(
     };
 
     write(WRITE_COMMANDS.COPY_POLICY_SETTINGS, params, {optimisticData, successData, failureData});
+
+    // Same as choosing "Let me know when it's done". The queue sends this after the copy request once back online.
+    if (isOffline) {
+        requestCopyPolicySettingsNotification();
+    }
 }
 
 export {setCopyPolicySettingsData, clearCopyPolicySettings, requestCopyPolicySettingsNotification, buildCopyPolicySettingsData, copyPolicySettings, PART_TO_POLICY_FEATURE};

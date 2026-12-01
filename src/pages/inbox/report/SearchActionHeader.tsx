@@ -15,6 +15,7 @@ import {getChatListItemReportName, isChatThread, isInvoiceReport} from '@libs/Re
 
 import {fontScale} from '@styles/typography';
 
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report, ReportAction, Transaction} from '@src/types/onyx';
 
@@ -37,7 +38,7 @@ type SearchActionHeaderProps = {
 
 function SearchActionHeaderContent({action, report, isWhisper, onPress, children}: SearchActionHeaderProps) {
     const styles = useThemeStyles();
-    const {translate} = useLocalize();
+    const {translate, formatPhoneNumber} = useLocalize();
     const {convertToDisplayString} = useCurrencyListActions();
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const personalDetailsList = usePersonalDetails();
@@ -59,7 +60,7 @@ function SearchActionHeaderContent({action, report, isWhisper, onPress, children
         parentReport,
         conciergeReportID,
         linkedTransactions,
-        translate,
+        {translate, formatPhoneNumber},
         convertToDisplayString,
         personalDetailsList,
         derivedReportName,
@@ -72,6 +73,7 @@ function SearchActionHeaderContent({action, report, isWhisper, onPress, children
                     <Text style={styles.chatItemMessageHeaderPolicy}>{translate('common.in')}&nbsp;</Text>
                     <TextLink
                         fontSize={fontScale.micro}
+                        sentryLabel={CONST.SENTRY_LABEL.SEARCH_ACTION_HEADER.REPORT_NAME_LINK}
                         onPress={() => {
                             onPress?.();
                         }}

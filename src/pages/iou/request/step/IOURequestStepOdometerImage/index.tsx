@@ -18,6 +18,7 @@ import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useWebCamera from '@hooks/useWebCamera';
 
+import {setDraftHasUserEdits} from '@libs/actions/IOU/MoneyRequest';
 import {setMoneyRequestOdometerImage} from '@libs/actions/OdometerTransactionUtils';
 import {isMobile} from '@libs/Browser';
 import {base64ToFile} from '@libs/fileDownload/FileUtils';
@@ -42,7 +43,7 @@ import type SCREENS from '@src/SCREENS';
 import type {FileObject} from '@src/types/utils/Attachment';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
-import React, {useCallback, useEffect, useRef} from 'react';
+import React, {useEffect, useRef} from 'react';
 import {PanResponder, View} from 'react-native';
 
 type IOURequestStepOdometerImageProps = WithFullTransactionOrNotFoundProps<typeof SCREENS.MONEY_REQUEST.ODOMETER_IMAGE>;
@@ -102,6 +103,9 @@ function IOURequestStepOdometerImage({
 
     const handleImageSelected = (file: FileObject) => {
         setMoneyRequestOdometerImage(transaction, imageType, file as File, isTransactionDraft, isEditingConfirmation !== 'true');
+        if (isTransactionDraft) {
+            setDraftHasUserEdits(transactionID);
+        }
         shouldRevokeOnUnmountRef.current = false;
         navigateBack();
     };
@@ -150,6 +154,9 @@ function IOURequestStepOdometerImage({
                     URL.revokeObjectURL(imageObject.source);
                 }
                 setMoneyRequestOdometerImage(transaction, imageType, file ?? source, isTransactionDraft, isEditingConfirmation !== 'true');
+                if (isTransactionDraft) {
+                    setDraftHasUserEdits(transactionID);
+                }
                 endSpan(CONST.TELEMETRY.SPAN_ODOMETER_IMAGE_CAPTURE);
                 navigateBack();
             })
@@ -294,14 +301,14 @@ function IOURequestStepOdometerImage({
         </>
     );
 
-    const revokeDropBlobUrls = useCallback(() => {
+    const revokeDropBlobUrls = () => {
         for (const url of dropBlobUrlsRef.current) {
             if (url.startsWith('blob:')) {
                 URL.revokeObjectURL(url);
             }
         }
         dropBlobUrlsRef.current = [];
-    }, []);
+    };
 
     const handleDrop = (event: DragEvent) => {
         const files = Array.from(event.dataTransfer?.files ?? []).filter((file) => CONST.FILE_TYPE_REGEX.IMAGE.test(file.name));

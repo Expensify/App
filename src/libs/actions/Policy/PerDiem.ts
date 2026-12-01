@@ -2,12 +2,15 @@ import type {LocalizedTranslate} from '@components/LocaleContextProvider';
 
 import {getImportFailedFinalModal} from '@libs/actions/ImportSpreadsheet';
 import * as API from '@libs/API';
+import type {UpdateWorkspaceCustomUnitParams} from '@libs/API/parameters';
 import {READ_COMMANDS, SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import {getCommandURL} from '@libs/ApiUtils';
+import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import fileDownload from '@libs/fileDownload';
 import getIsNarrowLayout from '@libs/getIsNarrowLayout';
 import enhanceParameters from '@libs/Network/enhanceParameters';
 import {generateHexadecimalValue} from '@libs/NumberUtils';
+import {getPerDiemRowKey} from '@libs/PolicyPerDiemUtils';
 import {goBackWhenEnableFeature} from '@libs/PolicyUtils';
 import {findPolicyExpenseChatByPolicyID} from '@libs/ReportUtils';
 
@@ -15,7 +18,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {QuickAction} from '@src/types/onyx';
 import type {ImportFinalModal} from '@src/types/onyx/ImportedSpreadsheet';
-import type {ErrorFields, PendingAction} from '@src/types/onyx/OnyxCommon';
+import type {ErrorFields, Errors, PendingAction} from '@src/types/onyx/OnyxCommon';
 import type {CustomUnit, Rate} from '@src/types/onyx/Policy';
 import type {OnyxData} from '@src/types/onyx/Request';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
@@ -186,11 +189,54 @@ function clearPolicyPerDiemRatesErrorFields(policyID: string, customUnitID: stri
     });
 }
 
-type DeletePerDiemCustomUnitOnyxType = Omit<CustomUnit, 'rates'> & {
-    rates: Record<string, NullishDeep<Rate> | null>;
-};
+function clearPerDiemRateError(policyID: string, customUnitID: string, rateID: string, subRateID?: string) {
+    if (!policyID || !customUnitID || !rateID) {
+        return;
+    }
 
-function prepareNewCustomUnit(customUnit: CustomUnit, subRatesToBeDeleted: SubRateData[]) {
+    Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {
+        customUnits: {
+            [customUnitID]: {
+                rates: {
+                    [rateID]: {
+                        errors: null,
+                        ...(subRateID ? {errorFields: {[subRateID]: null}} : {}),
+                    },
+                },
+            },
+        },
+    });
+}
+
+/**
+ * Returns whether the selection covers every subrate of the custom unit, so the whole rate list can be cleared at once.
+ */
+function isEverySubRateSelected(customUnit: CustomUnit, subRatesToBeDeleted: SubRateData[]): boolean {
+    const selectedSubRateKeys = new Set(subRatesToBeDeleted.map((subRate) => getPerDiemRowKey(subRate.rateID, subRate.subRateID)));
+    let subRateCount = 0;
+    for (const rate of Object.values(customUnit.rates)) {
+        // Ignore earlier queued deletions so selecting all remaining subrates still uses deleteAllRates.
+        if (rate.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE) {
+            continue;
+        }
+        for (const subRate of rate.subRates ?? []) {
+            if (subRate.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE) {
+                continue;
+            }
+            if (!selectedSubRateKeys.has(getPerDiemRowKey(rate.customUnitRateID, subRate.id))) {
+                return false;
+            }
+            subRateCount++;
+        }
+    }
+    return subRateCount > 0;
+}
+
+/**
+ * Builds the targeted updates for deleting a subset of subrates: the changed parent rates to send, the destination IDs
+ * to remove, and the matching Onyx data. Selected rows stay visible offline until the server confirms deletion.
+ */
+function prepareCustomUnitRateUpdates(customUnit: CustomUnit, subRatesToBeDeleted: SubRateData[], error: Errors) {
     const mappedDeletedSubRatesToRate = subRatesToBeDeleted.reduce(
         (acc, subRate) => {
             if (subRate.rateID in acc) {
@@ -203,31 +249,135 @@ function prepareNewCustomUnit(customUnit: CustomUnit, subRatesToBeDeleted: SubRa
         {} as Record<string, SubRateData[]>,
     );
 
-    // Copy the custom unit and remove the sub rates that are to be deleted
-    const newCustomUnit: CustomUnit = lodashDeepClone(customUnit);
-    const customUnitOnyxUpdate: DeletePerDiemCustomUnitOnyxType = lodashDeepClone(customUnit);
-    for (const rateID in mappedDeletedSubRatesToRate) {
-        if (!(rateID in newCustomUnit.rates)) {
+    const optimisticRates: Record<string, NullishDeep<Rate> | null> = {};
+    const successRates: Record<string, NullishDeep<Rate> | null> = {};
+    const failureRates: Record<string, NullishDeep<Rate>> = {};
+    const customUnitRateUpdates: Record<string, Rate> = {};
+    const customUnitRateIDs: string[] = [];
+    for (const [rateID, subRates] of Object.entries(mappedDeletedSubRatesToRate)) {
+        const currentRate = customUnit.rates[rateID];
+        if (!currentRate) {
             continue;
         }
-        const subRates = mappedDeletedSubRatesToRate[rateID];
-        if (subRates.length === newCustomUnit.rates[rateID].subRates?.length) {
-            delete newCustomUnit.rates[rateID];
-            customUnitOnyxUpdate.rates[rateID] = null;
+        const selectedSubRateIDs = new Set(subRates.map((subRate) => subRate.subRateID));
+        const currentSubRates = currentRate.subRates ?? [];
+        const affectedSubRateIDs = currentSubRates.filter((subRate) => selectedSubRateIDs.has(subRate.id)).map((subRate) => subRate.id);
+        if (!affectedSubRateIDs.length) {
+            continue;
+        }
+
+        failureRates[rateID] = {
+            ...currentRate,
+            // Earlier queued deletions must not be restored when this request finishes.
+            subRates: currentSubRates.filter((subRate) => subRate.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE),
+            errors: null,
+            errorFields: Object.fromEntries(affectedSubRateIDs.map((subRateID) => [subRateID, error])),
+            pendingAction: null,
+        };
+        const remainingSubRates = currentSubRates.filter((subRate) => !selectedSubRateIDs.has(subRate.id) && subRate.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
+        if (!remainingSubRates.length) {
+            customUnitRateIDs.push(rateID);
+            optimisticRates[rateID] = {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE, errors: null, errorFields: null};
+            successRates[rateID] = null;
         } else {
-            const newSubRates = newCustomUnit.rates[rateID].subRates?.filter((subRate) => !subRates.some((subRateToBeDeleted) => subRateToBeDeleted.subRateID === subRate.id));
-            newCustomUnit.rates[rateID].subRates = newSubRates;
-            customUnitOnyxUpdate.rates[rateID] = {...customUnitOnyxUpdate.rates[rateID], subRates: newSubRates};
+            const updatedRate = lodashDeepClone(currentRate);
+            updatedRate.subRates = remainingSubRates;
+            customUnitRateUpdates[rateID] = updatedRate;
+            optimisticRates[rateID] = {
+                subRates: currentSubRates.map((subRate) => (selectedSubRateIDs.has(subRate.id) ? {...subRate, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE} : subRate)),
+                errors: null,
+                errorFields: null,
+            };
+            successRates[rateID] = {subRates: updatedRate.subRates};
         }
     }
-    return {newCustomUnit, customUnitOnyxUpdate};
+
+    return {
+        optimisticRates,
+        successRates,
+        failureRates,
+        customUnitRateUpdates,
+        customUnitRateIDs,
+    };
+}
+
+/**
+ * Returns a copy of the rate without the client-only Onyx fields, which the API does not accept.
+ */
+function getCustomUnitRateForAPI(rate: Rate): Rate {
+    const customUnitRate = lodashDeepClone(rate);
+    delete customUnitRate.pendingAction;
+    delete customUnitRate.pendingFields;
+    delete customUnitRate.errors;
+    delete customUnitRate.errorFields;
+    customUnitRate.subRates = customUnitRate.subRates
+        ?.filter((subRate) => subRate.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE)
+        .map(({pendingAction, pendingFields, ...subRate}) => subRate);
+    return customUnitRate;
 }
 
 function deleteWorkspacePerDiemRates(policyID: string, customUnit: CustomUnit | undefined, subRatesToBeDeleted: SubRateData[]) {
     if (!policyID || isEmptyObject(customUnit) || !subRatesToBeDeleted.length) {
         return;
     }
-    const {newCustomUnit, customUnitOnyxUpdate} = prepareNewCustomUnit(customUnit, subRatesToBeDeleted);
+    const error = getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage');
+    let parameters: UpdateWorkspaceCustomUnitParams;
+    let optimisticRates: Record<string, NullishDeep<Rate> | null>;
+    let successRates: Record<string, NullishDeep<Rate> | null>;
+    let failureRates: Record<string, NullishDeep<Rate> | null>;
+    // Auth clears every destination when deleteAllRates is set, so filtered selections must use targeted mutations instead.
+    if (isEverySubRateSelected(customUnit, subRatesToBeDeleted)) {
+        parameters = {policyID, customUnitID: customUnit.customUnitID, deleteAllRates: true};
+        optimisticRates = Object.fromEntries(
+            Object.keys(customUnit.rates).map((rateID) => [rateID, {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE, errors: null, errorFields: null}]),
+        );
+        // Match the server's empty array while keeping the dictionary type used for populated rates.
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Empty API dictionaries use arrays, but no rate entries are read from this value.
+        successRates = [] as unknown as CustomUnit['rates'];
+
+        const firstSelectedSubRate = subRatesToBeDeleted.at(0);
+        const firstSelectedRate = firstSelectedSubRate ? customUnit.rates[firstSelectedSubRate.rateID] : undefined;
+        // Earlier deletions own their rollback; touching those rates here could remove a rate their failed request just restored.
+        // Attach one row error to avoid duplicating the same error across the full selection.
+        failureRates = Object.fromEntries(
+            Object.entries(customUnit.rates)
+                .filter(([, rate]) => rate.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE)
+                .map(([rateID, rate]) => [
+                    rateID,
+                    {...rate, subRates: rate.subRates?.filter((subRate) => subRate.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE), pendingAction: null},
+                ]),
+        );
+        if (firstSelectedSubRate && firstSelectedRate) {
+            failureRates[firstSelectedSubRate.rateID] = {
+                ...firstSelectedRate,
+                subRates: firstSelectedRate.subRates?.filter((subRate) => subRate.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE),
+                errors: null,
+                errorFields: {[firstSelectedSubRate.subRateID]: error},
+                pendingAction: null,
+            };
+        }
+    } else {
+        const targetedUpdates = prepareCustomUnitRateUpdates(customUnit, subRatesToBeDeleted, error);
+        if (!Object.keys(targetedUpdates.optimisticRates).length) {
+            return;
+        }
+        optimisticRates = targetedUpdates.optimisticRates;
+        successRates = targetedUpdates.successRates;
+        failureRates = targetedUpdates.failureRates;
+
+        const sanitizedRateUpdates = Object.values(targetedUpdates.customUnitRateUpdates).map(getCustomUnitRateForAPI);
+        if (targetedUpdates.customUnitRateIDs.length) {
+            parameters = {
+                policyID,
+                customUnitID: customUnit.customUnitID,
+                customUnitRateIDs: JSON.stringify(targetedUpdates.customUnitRateIDs),
+                ...(sanitizedRateUpdates.length ? {customUnitRateUpdates: JSON.stringify(sanitizedRateUpdates)} : {}),
+            };
+        } else {
+            parameters = {policyID, customUnitID: customUnit.customUnitID, customUnitRateUpdates: JSON.stringify(sanitizedRateUpdates)};
+        }
+    }
+
     const onyxData: OnyxData<typeof ONYXKEYS.COLLECTION.POLICY> = {
         optimisticData: [
             {
@@ -235,7 +385,107 @@ function deleteWorkspacePerDiemRates(policyID: string, customUnit: CustomUnit | 
                 key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
                 value: {
                     customUnits: {
-                        [customUnit.customUnitID]: customUnitOnyxUpdate,
+                        [customUnit.customUnitID]: {
+                            rates: optimisticRates,
+                        },
+                    },
+                },
+            },
+        ],
+        successData: [
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
+                value: {
+                    customUnits: {
+                        [customUnit.customUnitID]: {
+                            rates: successRates,
+                        },
+                    },
+                },
+            },
+        ],
+        failureData: [
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
+                value: {
+                    customUnits: {
+                        [customUnit.customUnitID]: {
+                            rates: failureRates,
+                        },
+                    },
+                },
+            },
+        ],
+    };
+
+    API.write(WRITE_COMMANDS.UPDATE_WORKSPACE_CUSTOM_UNIT, parameters, onyxData);
+}
+
+function updateWorkspacePerDiemRate(policyID: string, customUnitID: string, currentRate: Rate, updatedRate: Rate, errorSubRateID?: string) {
+    const rateID = updatedRate.customUnitRateID;
+    const customUnitRate = getCustomUnitRateForAPI(updatedRate);
+    const error = getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage');
+    const onyxData: OnyxData<typeof ONYXKEYS.COLLECTION.POLICY> = {
+        optimisticData: [
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
+                value: {
+                    customUnits: {
+                        [customUnitID]: {
+                            rates: {
+                                [rateID]: {
+                                    ...updatedRate,
+                                    errors: null,
+                                    errorFields: null,
+                                    pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
+                                },
+                            },
+                        },
+                    },
+                },
+            },
+        ],
+        successData: [
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
+                value: {
+                    customUnits: {
+                        [customUnitID]: {
+                            rates: {
+                                [rateID]: {
+                                    // A preceding deletion may have replaced the subrates while this edit was queued.
+                                    subRates: customUnitRate.subRates,
+                                    errors: null,
+                                    errorFields: null,
+                                    pendingAction: null,
+                                },
+                            },
+                        },
+                    },
+                },
+            },
+        ],
+        failureData: [
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
+                value: {
+                    customUnits: {
+                        [customUnitID]: {
+                            rates: {
+                                [rateID]: {
+                                    ...currentRate,
+                                    subRates: currentRate.subRates?.filter((subRate) => subRate.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE),
+                                    errors: errorSubRateID ? null : error,
+                                    errorFields: errorSubRateID ? {[errorSubRateID]: error} : null,
+                                    pendingAction: null,
+                                },
+                            },
+                        },
                     },
                 },
             },
@@ -244,7 +494,8 @@ function deleteWorkspacePerDiemRates(policyID: string, customUnit: CustomUnit | 
 
     const parameters = {
         policyID,
-        customUnit: JSON.stringify(newCustomUnit),
+        customUnitID,
+        customUnitRate: JSON.stringify(customUnitRate),
     };
 
     API.write(WRITE_COMMANDS.UPDATE_WORKSPACE_CUSTOM_UNIT, parameters, onyxData);
@@ -255,29 +506,14 @@ function editPerDiemRateDestination(policyID: string, rateID: string, customUnit
         return;
     }
 
-    const newCustomUnit: CustomUnit = lodashDeepClone(customUnit);
-    newCustomUnit.rates[rateID].name = newDestination;
+    const currentRate = customUnit.rates[rateID];
+    if (!currentRate) {
+        return;
+    }
 
-    const onyxData: OnyxData<typeof ONYXKEYS.COLLECTION.POLICY> = {
-        optimisticData: [
-            {
-                onyxMethod: Onyx.METHOD.MERGE,
-                key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
-                value: {
-                    customUnits: {
-                        [customUnit.customUnitID]: newCustomUnit,
-                    },
-                },
-            },
-        ],
-    };
-
-    const parameters = {
-        policyID,
-        customUnit: JSON.stringify(newCustomUnit),
-    };
-
-    API.write(WRITE_COMMANDS.UPDATE_WORKSPACE_CUSTOM_UNIT, parameters, onyxData);
+    const updatedRate = lodashDeepClone(currentRate);
+    updatedRate.name = newDestination;
+    updateWorkspacePerDiemRate(policyID, customUnit.customUnitID, currentRate, updatedRate);
 }
 
 function editPerDiemRateSubrate(policyID: string, rateID: string, subRateID: string, customUnit: CustomUnit | undefined, newSubrate: string) {
@@ -285,34 +521,19 @@ function editPerDiemRateSubrate(policyID: string, rateID: string, subRateID: str
         return;
     }
 
-    const newCustomUnit: CustomUnit = lodashDeepClone(customUnit);
-    newCustomUnit.rates[rateID].subRates = newCustomUnit.rates[rateID].subRates?.map((subRate) => {
+    const currentRate = customUnit.rates[rateID];
+    if (!currentRate) {
+        return;
+    }
+
+    const updatedRate = lodashDeepClone(currentRate);
+    updatedRate.subRates = updatedRate.subRates?.map((subRate) => {
         if (subRate.id === subRateID) {
             return {...subRate, name: newSubrate};
         }
         return subRate;
     });
-
-    const onyxData: OnyxData<typeof ONYXKEYS.COLLECTION.POLICY> = {
-        optimisticData: [
-            {
-                onyxMethod: Onyx.METHOD.MERGE,
-                key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
-                value: {
-                    customUnits: {
-                        [customUnit.customUnitID]: newCustomUnit,
-                    },
-                },
-            },
-        ],
-    };
-
-    const parameters = {
-        policyID,
-        customUnit: JSON.stringify(newCustomUnit),
-    };
-
-    API.write(WRITE_COMMANDS.UPDATE_WORKSPACE_CUSTOM_UNIT, parameters, onyxData);
+    updateWorkspacePerDiemRate(policyID, customUnit.customUnitID, currentRate, updatedRate, subRateID);
 }
 
 function editPerDiemRateAmount(policyID: string, rateID: string, subRateID: string, customUnit: CustomUnit | undefined, newAmount: number) {
@@ -320,34 +541,20 @@ function editPerDiemRateAmount(policyID: string, rateID: string, subRateID: stri
         return;
     }
 
-    const newCustomUnit: CustomUnit = lodashDeepClone(customUnit);
-    newCustomUnit.rates[rateID].subRates = newCustomUnit.rates[rateID].subRates?.map((subRate) => {
+    const currentRate = customUnit.rates[rateID];
+    if (!currentRate) {
+        return;
+    }
+
+    const updatedRate = lodashDeepClone(currentRate);
+    updatedRate.subRates = updatedRate.subRates?.map((subRate) => {
         if (subRate.id === subRateID) {
             return {...subRate, rate: newAmount};
         }
         return subRate;
     });
 
-    const onyxData: OnyxData<typeof ONYXKEYS.COLLECTION.POLICY> = {
-        optimisticData: [
-            {
-                onyxMethod: Onyx.METHOD.MERGE,
-                key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
-                value: {
-                    customUnits: {
-                        [customUnit.customUnitID]: newCustomUnit,
-                    },
-                },
-            },
-        ],
-    };
-
-    const parameters = {
-        policyID,
-        customUnit: JSON.stringify(newCustomUnit),
-    };
-
-    API.write(WRITE_COMMANDS.UPDATE_WORKSPACE_CUSTOM_UNIT, parameters, onyxData);
+    updateWorkspacePerDiemRate(policyID, customUnit.customUnitID, currentRate, updatedRate, subRateID);
 }
 
 function editPerDiemRateCurrency(policyID: string, rateID: string, customUnit: CustomUnit | undefined, newCurrency: string) {
@@ -355,29 +562,14 @@ function editPerDiemRateCurrency(policyID: string, rateID: string, customUnit: C
         return;
     }
 
-    const newCustomUnit: CustomUnit = lodashDeepClone(customUnit);
-    newCustomUnit.rates[rateID].currency = newCurrency;
+    const currentRate = customUnit.rates[rateID];
+    if (!currentRate) {
+        return;
+    }
 
-    const onyxData: OnyxData<typeof ONYXKEYS.COLLECTION.POLICY> = {
-        optimisticData: [
-            {
-                onyxMethod: Onyx.METHOD.MERGE,
-                key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
-                value: {
-                    customUnits: {
-                        [customUnit.customUnitID]: newCustomUnit,
-                    },
-                },
-            },
-        ],
-    };
-
-    const parameters = {
-        policyID,
-        customUnit: JSON.stringify(newCustomUnit),
-    };
-
-    API.write(WRITE_COMMANDS.UPDATE_WORKSPACE_CUSTOM_UNIT, parameters, onyxData);
+    const updatedRate = lodashDeepClone(currentRate);
+    updatedRate.currency = newCurrency;
+    updateWorkspacePerDiemRate(policyID, customUnit.customUnitID, currentRate, updatedRate);
 }
 
 function fetchPerDiemRates(policyID: string | undefined) {
@@ -397,6 +589,7 @@ export {
     importPerDiemRates,
     downloadPerDiemCSV,
     clearPolicyPerDiemRatesErrorFields,
+    clearPerDiemRateError,
     deleteWorkspacePerDiemRates,
     editPerDiemRateDestination,
     editPerDiemRateSubrate,

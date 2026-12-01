@@ -9,7 +9,8 @@ import {deleteTrackExpense} from '@libs/actions/IOU/TrackExpense';
 import initSplitExpense from '@libs/actions/SplitExpenses';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {calculateAmount as calculateIOUAmount} from '@libs/IOUUtils';
-import {getOriginalMessage, isActionableTrackExpense, isMoneyRequestAction, isTrackExpenseAction} from '@libs/ReportActionsUtils';
+import Log from '@libs/Log';
+import {getIOUActionForTransactionID, isActionableTrackExpense, isMoneyRequestAction, isTrackExpenseAction} from '@libs/ReportActionsUtils';
 import {isArchivedReport, isExpenseReport, isInvoiceReport, isIOUReport, isSelfDM} from '@libs/ReportUtils';
 import type {SearchGroupKey} from '@libs/SearchUIUtils';
 import {getActiveGroupSearchHashes} from '@libs/SearchUIUtils';
@@ -39,6 +40,7 @@ import useLocalize from './useLocalize';
 import useNetwork from './useNetwork';
 import useOnyx from './useOnyx';
 import usePermissions from './usePermissions';
+import {useGetPersonalDetailsByLogin} from './usePersonalDetailByLogin';
 import {useAllPersonalDetails} from './usePersonalDetails';
 import usePersonalPolicy from './usePersonalPolicy';
 import usePolicyForMovingExpenses from './usePolicyForMovingExpenses';
@@ -90,6 +92,7 @@ function useDeleteTransactions({report, reportActions, policy}: UseDeleteTransac
     const [allTransactions] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION);
     const [allReportsTransactionsAndViolations] = useOnyx(ONYXKEYS.DERIVED.REPORT_TRANSACTIONS_AND_VIOLATIONS);
     const [allReports] = useOnyx(ONYXKEYS.COLLECTION.REPORT);
+    const [reportDrafts] = useOnyx(ONYXKEYS.COLLECTION.REPORT_DRAFT);
     const [allReportActions] = useOnyx(ONYXKEYS.COLLECTION.REPORT_ACTIONS);
     const [policyCategories] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${getNonEmptyStringOnyxID(report?.policyID)}`);
     const [allPolicyRecentlyUsedCategories] = useOnyx(ONYXKEYS.COLLECTION.POLICY_RECENTLY_USED_CATEGORIES);
@@ -108,6 +111,7 @@ function useDeleteTransactions({report, reportActions, policy}: UseDeleteTransac
     const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
     const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
+    const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
     const {policyForMovingExpenses} = usePolicyForMovingExpenses();
     const personalPolicy = usePersonalPolicy();
     const restrictedActionPolicyID = useRestrictedActionPolicyID(policy);
@@ -198,14 +202,16 @@ function useDeleteTransactions({report, reportActions, policy}: UseDeleteTransac
 
         const iouActions = reportActions.filter((action) => isMoneyRequestAction(action));
 
-        const transactionsWithActions = transactionIDs.map((transactionID) => ({
-            transactionID,
-            transaction: allTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`],
-            action: iouActions.find((action) => {
-                const IOUTransactionID = getOriginalMessage<typeof CONST.REPORT.ACTIONS.TYPE.IOU>(action)?.IOUTransactionID;
-                return transactionID === IOUTransactionID;
-            }),
-        }));
+        const transactionsWithActions = transactionIDs.map((transactionID) => {
+            const transaction = allTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`];
+            // Unreported expenses keep their IOU action under the self-DM report rather than under `transaction.reportID`
+            const transactionReportID = !transaction?.reportID || transaction.reportID === CONST.REPORT.UNREPORTED_REPORT_ID ? selfDMReportID : transaction.reportID;
+            // The actions passed in can be a paginated subset of the collection, so also search the collection. The passed actions still cover gaps, e.g. Search snapshot actions missing from the collection.
+            // Both sources are searched together, so a live action in either one wins over a deleted action in the collection.
+            const collectionActions = Object.values(allReportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${transactionReportID}`] ?? {});
+            const action = getIOUActionForTransactionID([...collectionActions, ...iouActions], transactionID, true);
+            return {transactionID, transaction, action};
+        });
         const deletedTransactionIDs: string[] = [];
         const deletedTransactionThreadReportIDs = new Set<string>();
         const {splitTransactionsByOriginalTransactionID, nonSplitTransactions} = transactionsWithActions.reduce(
@@ -294,6 +300,7 @@ function useDeleteTransactions({report, reportActions, policy}: UseDeleteTransac
                 getCurrencySymbol,
                 allTransactionsList: allTransactions,
                 allReportsList: allReports,
+                reportDrafts,
                 allReportActionsList: allReportActions,
                 allReportNameValuePairsList: allReportNameValuePairs,
                 allSnapshots,
@@ -326,14 +333,18 @@ function useDeleteTransactions({report, reportActions, policy}: UseDeleteTransac
                 isTrackIntentUser,
                 formatPhoneNumber,
                 rules,
+                shouldFlagNewSplitsForReportTable: false,
+                personalDetailsByLogins: getPersonalDetailsByLogin(),
             });
         }
 
-        for (const {transactionID, action} of nonSplitTransactions) {
+        for (const {transactionID, action, transaction} of nonSplitTransactions) {
+            // Some expenses can have no IOU action, but the API can still delete them by transactionID
             if (!action) {
-                continue;
+                Log.info('[useDeleteTransactions] Deleting expense without an IOU action', false, {transactionID, reportID: transaction?.reportID});
             }
-            const iouReportID = isMoneyRequestAction(action) ? action?.reportID : undefined;
+
+            const iouReportID = isMoneyRequestAction(action) ? action?.reportID : transaction?.reportID;
             const candidateIOUReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${iouReportID}`];
             // For self-DM tracks and split bills, action.reportID resolves to a chat report, not an IOU/expense report.
             // Invoice reports also carry the money request action; without them the optimistic delete would run with an
@@ -374,6 +385,7 @@ function useDeleteTransactions({report, reportActions, policy}: UseDeleteTransac
                     isSingleTransactionView,
                     isChatReportArchived: isArchivedReport(allReportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${candidateIOUReport?.reportID}`]),
                     isChatIOUReportArchived: false,
+                    isArchivedIOUReport: false,
                     allTransactionViolationsParam: transactionViolations,
                     currentUserAccountID: currentUserPersonalDetails.accountID,
                     currentUserEmail: currentUserPersonalDetails.email ?? '',
@@ -389,18 +401,21 @@ function useDeleteTransactions({report, reportActions, policy}: UseDeleteTransac
 
             const chatIOUReportID = chatReport?.reportID;
             const isChatIOUReportArchived = isArchivedReport(allReportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${chatIOUReportID}`]);
+            const isArchivedIOUReport = isArchivedReport(allReportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${iouReport?.reportID}`]);
             const iouPolicy = iouReport?.policyID ? allPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${iouReport.policyID}`] : undefined;
             deleteMoneyRequest({
                 transactionID,
                 reportAction: action,
                 transactionThreadReport,
                 transactionThreadReportActions: allReportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${transactionThreadReport?.reportID}`],
+                chatReportActions: allReportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${chatIOUReportID}`],
                 transactions: duplicateTransactions,
                 violations: duplicateTransactionViolations,
                 iouReport,
                 iouReportTransactions: Object.values((iouReport?.reportID ? allReportsTransactionsAndViolations?.[iouReport.reportID]?.transactions : undefined) ?? {}),
                 chatReport,
                 isChatIOUReportArchived,
+                isArchivedIOUReport,
                 isSingleTransactionView,
                 transactionIDsPendingDeletion: deletedTransactionIDs,
                 selectedTransactionIDs: transactionIDs,
@@ -413,7 +428,7 @@ function useDeleteTransactions({report, reportActions, policy}: UseDeleteTransac
                 getCurrencyDecimals,
             });
             deletedTransactionIDs.push(transactionID);
-            if (action.childReportID) {
+            if (action?.childReportID) {
                 deletedTransactionThreadReportIDs.add(action.childReportID);
             }
         }

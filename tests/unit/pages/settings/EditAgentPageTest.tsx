@@ -8,12 +8,13 @@ import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavig
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
 import {buildQueryStringFromFilterFormValues} from '@libs/SearchQueryUtils';
 
-import EditAgentPage from '@pages/settings/Agents/EditAgentPage';
+import DynamicEditAgentPage from '@pages/settings/Agents/DynamicEditAgentPage';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
+import type {PersonalDetailsList} from '@src/types/onyx';
 
 import React from 'react';
 
@@ -112,24 +113,10 @@ jest.mock('@components/ConfirmModal', () => {
     return MockConfirmModal;
 });
 
-jest.mock('@components/MenuItem', () => {
-    function MockMenuItem({title}: {title: string}) {
-        return title ?? null;
-    }
-    return MockMenuItem;
-});
-
 jest.mock('@components/MenuItem/presets/MenuItemAction', () => {
     // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
     const {Text} = jest.requireActual('react-native');
     return ({title, onPress, isDisabled}: {title: string; onPress?: () => void; isDisabled?: boolean}) => <Text onPress={isDisabled ? undefined : onPress}>{title}</Text>;
-});
-
-jest.mock('@components/MenuItemWithTopDescription', () => {
-    function MockMenuItemWithTopDescription({title, description}: {title: string; description: string}) {
-        return `${description}::${title}`;
-    }
-    return MockMenuItemWithTopDescription;
 });
 
 jest.mock('@components/OfflineWithFeedback', () => {
@@ -144,13 +131,6 @@ jest.mock('@components/OfflineWithFeedback', () => {
     return MockOfflineWithFeedback;
 });
 
-jest.mock('@components/ReportActionAvatars', () => {
-    function MockReportActionAvatars() {
-        return null;
-    }
-    return MockReportActionAvatars;
-});
-
 jest.mock('@pages/ErrorPage/NotFoundPage', () => {
     function MockNotFoundPage() {
         return 'notFound.notHere';
@@ -160,22 +140,29 @@ jest.mock('@pages/ErrorPage/NotFoundPage', () => {
 
 const mockUseOnyx = jest.mocked(useOnyx);
 
+// Runs the selector a component passed to useOnyx over a given personal details list
+function selectFromPersonalDetails(selector: unknown, personalDetails: PersonalDetailsList) {
+    // jest erases the generic type info, so the selector needs a narrowing assertion back to its real signature.
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
+    return (selector as (personalDetailsList: PersonalDetailsList) => NonNullable<unknown> | undefined)(personalDetails);
+}
+
 const TEST_ACCOUNT_ID = 12345;
 
-type EditAgentPageRoute = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.SETTINGS.AGENTS.EDIT>['route'];
-type EditAgentPageNavigation = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.SETTINGS.AGENTS.EDIT>['navigation'];
+type DynamicEditAgentPageRoute = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.SETTINGS.AGENTS.DYNAMIC_EDIT>['route'];
+type DynamicEditAgentPageNavigation = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.SETTINGS.AGENTS.DYNAMIC_EDIT>['navigation'];
 
-const mockRoute = createMock<EditAgentPageRoute>({params: {accountID: TEST_ACCOUNT_ID}});
-const mockNavigation = createMock<EditAgentPageNavigation>({});
+const mockRoute = createMock<DynamicEditAgentPageRoute>({params: {accountID: TEST_ACCOUNT_ID}});
+const mockNavigation = createMock<DynamicEditAgentPageNavigation>({});
 
-describe('EditAgentPage', () => {
+describe('DynamicEditAgentPage', () => {
     beforeEach(() => {
         jest.clearAllMocks();
         mockUseOnyx.mockImplementation((key, options) => {
             if (key === ONYXKEYS.PERSONAL_DETAILS_LIST && options?.selector) {
-                return [{displayName: 'Default Agent'}, {status: 'loaded'}];
+                return [selectFromPersonalDetails(options.selector, {[TEST_ACCOUNT_ID]: {accountID: TEST_ACCOUNT_ID, displayName: 'Default Agent'}}), {status: 'loaded'}];
             }
-            if (typeof key === 'string' && key.startsWith(ONYXKEYS.COLLECTION.SHARED_NVP_AGENT_PROMPT)) {
+            if (typeof key === 'string' && key.startsWith(ONYXKEYS.COLLECTION.AGENT)) {
                 return [{prompt: 'Default prompt'}, {status: 'loaded'}];
             }
             return [undefined, {status: 'loaded'}];
@@ -185,13 +172,13 @@ describe('EditAgentPage', () => {
     it('renders agent name from personalDetails', () => {
         mockUseOnyx.mockImplementation((key, options) => {
             if (key === ONYXKEYS.PERSONAL_DETAILS_LIST && options?.selector) {
-                return [{displayName: 'Test Agent'}, {status: 'loaded'}];
+                return [selectFromPersonalDetails(options.selector, {[TEST_ACCOUNT_ID]: {accountID: TEST_ACCOUNT_ID, displayName: 'Test Agent'}}), {status: 'loaded'}];
             }
             return [undefined, {status: 'loaded'}];
         });
 
         const {toJSON} = render(
-            <EditAgentPage
+            <DynamicEditAgentPage
                 route={mockRoute}
                 navigation={mockNavigation}
             />,
@@ -202,14 +189,14 @@ describe('EditAgentPage', () => {
 
     it('renders prompt from agent Onyx key', () => {
         mockUseOnyx.mockImplementation((key) => {
-            if (key === `${ONYXKEYS.COLLECTION.SHARED_NVP_AGENT_PROMPT}${TEST_ACCOUNT_ID}`) {
+            if (key === `${ONYXKEYS.COLLECTION.AGENT}${TEST_ACCOUNT_ID}`) {
                 return [{prompt: 'Reject all gambling expenses.'}, {status: 'loaded'}];
             }
             return [undefined, {status: 'loaded'}];
         });
 
         const {toJSON} = render(
-            <EditAgentPage
+            <DynamicEditAgentPage
                 route={mockRoute}
                 navigation={mockNavigation}
             />,
@@ -220,7 +207,7 @@ describe('EditAgentPage', () => {
 
     it('renders delete agent menu item', () => {
         const {toJSON} = render(
-            <EditAgentPage
+            <DynamicEditAgentPage
                 route={mockRoute}
                 navigation={mockNavigation}
             />,
@@ -232,13 +219,16 @@ describe('EditAgentPage', () => {
     it('navigates to the agent chat history search when the view agent history menu item is pressed', () => {
         mockUseOnyx.mockImplementation((key, options) => {
             if (key === ONYXKEYS.PERSONAL_DETAILS_LIST && options?.selector) {
-                return [{displayName: 'Test Agent', login: 'agent@expensify.com'}, {status: 'loaded'}];
+                return [
+                    selectFromPersonalDetails(options.selector, {[TEST_ACCOUNT_ID]: {accountID: TEST_ACCOUNT_ID, displayName: 'Test Agent', login: 'agent@expensify.com'}}),
+                    {status: 'loaded'},
+                ];
             }
             return [undefined, {status: 'loaded'}];
         });
 
         render(
-            <EditAgentPage
+            <DynamicEditAgentPage
                 route={mockRoute}
                 navigation={mockNavigation}
             />,
@@ -255,14 +245,14 @@ describe('EditAgentPage', () => {
 
     it('shows error text when agent has nameErrors', () => {
         mockUseOnyx.mockImplementation((key) => {
-            if (key === `${ONYXKEYS.COLLECTION.SHARED_NVP_AGENT_PROMPT}${TEST_ACCOUNT_ID}`) {
+            if (key === `${ONYXKEYS.COLLECTION.AGENT}${TEST_ACCOUNT_ID}`) {
                 return [{prompt: 'Some prompt', nameErrors: {someKey: 'agentsPage.error.updateName'}}, {status: 'loaded'}];
             }
             return [undefined, {status: 'loaded'}];
         });
 
         const {toJSON} = render(
-            <EditAgentPage
+            <DynamicEditAgentPage
                 route={mockRoute}
                 navigation={mockNavigation}
             />,
@@ -273,14 +263,14 @@ describe('EditAgentPage', () => {
 
     it('shows error text when agent has promptErrors', () => {
         mockUseOnyx.mockImplementation((key) => {
-            if (key === `${ONYXKEYS.COLLECTION.SHARED_NVP_AGENT_PROMPT}${TEST_ACCOUNT_ID}`) {
+            if (key === `${ONYXKEYS.COLLECTION.AGENT}${TEST_ACCOUNT_ID}`) {
                 return [{prompt: 'Some prompt', promptErrors: {someKey: 'agentsPage.error.updatePrompt'}}, {status: 'loaded'}];
             }
             return [undefined, {status: 'loaded'}];
         });
 
         const {toJSON} = render(
-            <EditAgentPage
+            <DynamicEditAgentPage
                 route={mockRoute}
                 navigation={mockNavigation}
             />,
@@ -290,10 +280,15 @@ describe('EditAgentPage', () => {
     });
 
     it('renders NotFoundPage when agent and personalDetails are both missing after Onyx is loaded', () => {
-        mockUseOnyx.mockReturnValue([undefined, {status: 'loaded'}]);
+        mockUseOnyx.mockImplementation((key) => {
+            if (key === ONYXKEYS.IS_LOADING_APP) {
+                return [false, {status: 'loaded'}];
+            }
+            return [undefined, {status: 'loaded'}];
+        });
 
         const {toJSON} = render(
-            <EditAgentPage
+            <DynamicEditAgentPage
                 route={mockRoute}
                 navigation={mockNavigation}
             />,
@@ -304,16 +299,24 @@ describe('EditAgentPage', () => {
         expect(serialized).not.toContain('editAgentPage.deleteAgent');
     });
 
-    it('does not render NotFoundPage while Onyx is still loading', () => {
-        mockUseOnyx.mockReturnValue([undefined, {status: 'loading'}]);
+    it('does not render NotFoundPage while the app is still loading', () => {
+        // Given the agent and its personal details are missing because OpenApp hasn't returned them yet
+        mockUseOnyx.mockImplementation((key) => {
+            if (key === ONYXKEYS.IS_LOADING_APP) {
+                return [true, {status: 'loaded'}];
+            }
+            return [undefined, {status: 'loaded'}];
+        });
 
+        // When the edit agent page renders
         const {toJSON} = render(
-            <EditAgentPage
+            <DynamicEditAgentPage
                 route={mockRoute}
                 navigation={mockNavigation}
             />,
         );
 
+        // Then it waits for the app to load instead of showing Not Found for an agent that may still arrive
         expect(JSON.stringify(toJSON())).not.toContain('notFound.notHere');
     });
 });

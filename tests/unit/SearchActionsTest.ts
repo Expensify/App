@@ -9,32 +9,38 @@ import {
     getFooterConvertedAmounts,
     getPayOption,
     openSearch,
+    openSearchTagFiltersPage,
     queueExportSearchItemsToCSV,
     queueExportSearchWithTemplate,
     rejectMoneyRequestsOnSearch,
     saveSearch,
+    saveSearchFilters,
     search,
 } from '@libs/actions/Search';
 import {makeRequestWithSideEffects, waitForWrites, read, write} from '@libs/API';
+import type {OpenSearchTagFiltersPageResponse} from '@libs/API/parameters';
 import {READ_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import fileDownload from '@libs/fileDownload';
 import {translate} from '@libs/Localize';
+import enhanceParameters from '@libs/Network/enhanceParameters';
 import {savedSearchIDToSearchKey} from '@libs/SearchKeyUtils';
 import type {SearchKey} from '@libs/SearchKeyUtils';
-import {buildSearchQueryJSON} from '@libs/SearchQueryUtils';
+import {buildSearchQueryJSON, normalizeDatePresetsInQuery} from '@libs/SearchQueryUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
-import type {ExportTemplate, Policy, Report} from '@src/types/onyx';
+import type {ExportTemplate, Policy, Report, SearchTagFilterItem} from '@src/types/onyx';
 import type {ReportTransactionsAndViolationsDerivedValue} from '@src/types/onyx/DerivedValues';
 import type {AnyOnyxUpdate} from '@src/types/onyx/Request';
+import type Response from '@src/types/onyx/Response';
 
 import Onyx from 'react-native-onyx';
 
 import createRandomPolicy from '../utils/collections/policies';
 import {createRandomReport} from '../utils/collections/reports';
 import createRandomTransaction from '../utils/collections/transaction';
+import createMock from '../utils/createMock';
 import {translateLocal} from '../utils/TestHelper';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
@@ -42,9 +48,15 @@ const translateForTest: LocalizedTranslate = (path, ...parameters) => translate(
 
 jest.mock('@libs/API');
 jest.mock('@libs/fileDownload');
+jest.mock('@expensify/react-native-hybrid-app', () => ({
+    __esModule: true,
+    default: {
+        isHybridApp: jest.fn(() => false),
+    },
+}));
 jest.mock('@libs/Network/enhanceParameters', () => ({
     __esModule: true,
-    default: (_: string, params: Record<string, unknown>) => params,
+    default: jest.fn((_: string, params: Record<string, unknown>) => params),
 }));
 jest.mock('@libs/actions/IOU/RejectMoneyRequest', () => ({
     rejectMoneyRequest: jest.fn(),
@@ -140,13 +152,42 @@ describe('SearchActions', () => {
                 }),
             );
         });
+
+        it('saves a year to date query with this year', () => {
+            // Given a query on the deprecated year to date preset
+            const yearToDateQueryJSON = getQueryJSON('type:expense date:year-to-date');
+
+            // When it's saved
+            saveSearch({id: savedSearchID, queryJSON: yearToDateQueryJSON, newName: 'My search'});
+
+            // Then the saved query uses this year, so the saved search opens with the preset the date picker lists
+            const savedQueryJSON = getQueryJSON(normalizeDatePresetsInQuery(yearToDateQueryJSON.inputQuery));
+            expect(savedQueryJSON.inputQuery).toContain(`date:${CONST.SEARCH.DATE_PRESETS.THIS_YEAR}`);
+            expect(mockWrite).toHaveBeenCalledWith(
+                WRITE_COMMANDS.SAVE_SEARCH,
+                {jsonQuery: JSON.stringify(savedQueryJSON), savedSearchID, newName: 'My search'},
+                expect.objectContaining({
+                    optimisticData: [
+                        {
+                            onyxMethod: Onyx.METHOD.MERGE,
+                            key: ONYXKEYS.SAVED_SEARCHES,
+                            value: {[savedSearchID]: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD, name: 'My search', query: savedQueryJSON.inputQuery}},
+                        },
+                    ],
+                }),
+            );
+        });
     });
 
     describe('deleteSavedSearch', () => {
-        it('sends the optimistic DELETE, failure revert, and success removal keyed by the savedSearchID', () => {
+        it('sends the optimistic DELETE, failure revert, and success removal of the search and its column widths', () => {
+            // Given a saved search
             const savedSearchID = '987654321';
+
+            // When it's deleted
             deleteSavedSearch(savedSearchID);
 
+            // Then once the server confirms, its column widths go too, for every data type its query could have had
             expect(mockWrite).toHaveBeenCalledWith(
                 WRITE_COMMANDS.DELETE_SAVED_SEARCH,
                 {savedSearchID},
@@ -156,8 +197,37 @@ describe('SearchActions', () => {
                     successData: [
                         {onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.SAVED_SEARCHES, value: {[savedSearchID]: null}},
                         {onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.SEARCH_FILTERS, value: {[savedSearchIDToSearchKey(savedSearchID)]: null}},
+                        {
+                            onyxMethod: Onyx.METHOD.MERGE,
+                            key: ONYXKEYS.TABLE_COLUMN_WIDTHS,
+                            value: {
+                                [`search:expense:${savedSearchIDToSearchKey(savedSearchID)}`]: null,
+                                [`search:expense-report:${savedSearchIDToSearchKey(savedSearchID)}`]: null,
+                                [`search:invoice:${savedSearchIDToSearchKey(savedSearchID)}`]: null,
+                                [`search:task:${savedSearchIDToSearchKey(savedSearchID)}`]: null,
+                                [`search:trip:${savedSearchIDToSearchKey(savedSearchID)}`]: null,
+                                [`search:chat:${savedSearchIDToSearchKey(savedSearchID)}`]: null,
+                            },
+                        },
                     ],
                 },
+            );
+        });
+    });
+
+    describe('saveSearchFilters', () => {
+        it('stores the query as the one the Spend tab restores, locally and on the server', () => {
+            // Given a query that differs from the stored one by its pins alone, a change that sends no search
+            const query = 'type:expense left-pinned-columns:category';
+
+            // When it's saved for the Expenses tab
+            saveSearchFilters(CONST.SEARCH.SEARCH_KEYS.EXPENSES, query);
+
+            // Then the tab reads it at once, and the server keeps it for the next session
+            expect(mockWrite).toHaveBeenCalledWith(
+                WRITE_COMMANDS.SAVE_SEARCH_FILTERS,
+                {jsonQuery: JSON.stringify({searchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES, inputQuery: query})},
+                {optimisticData: [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.SEARCH_FILTERS, value: {[CONST.SEARCH.SEARCH_KEYS.EXPENSES]: {query}}}]},
             );
         });
     });
@@ -184,6 +254,25 @@ describe('SearchActions', () => {
     });
 
     describe('queueExportSearchItemsToCSV', () => {
+        it('passes the groups-only option to the queued export', () => {
+            // Given a summary-only export of a grouped search.
+            const parameters = {
+                jsonQuery: '{}',
+                reportIDList: [],
+                transactionIDList: [],
+                isBasicExport: false,
+                exportColumnLabels: '{}',
+                exportName: 'Current view (groups only)',
+                isGroupsOnly: true,
+            };
+
+            // When the export is queued.
+            queueExportSearchItemsToCSV(parameters);
+
+            // Then the worker receives the summary-only flag.
+            expect(mockWrite).toHaveBeenCalledWith(WRITE_COMMANDS.QUEUE_EXPORT_SEARCH_ITEMS_TO_CSV, expect.objectContaining({isGroupsOnly: true}), expect.any(Object));
+        });
+
         it('sets optimistic Onyx data with state preparing and returns exportID', () => {
             const exportID = queueExportSearchItemsToCSV({
                 jsonQuery: '{}',
@@ -240,10 +329,51 @@ describe('SearchActions', () => {
 
             expect(mockWrite.mock.calls.at(-1)?.at(1)).not.toHaveProperty('excludedTransactionIDList');
         });
+
+        it('leaves the session to the queue instead of baking an authToken into the persisted request', () => {
+            // Given a basic CSV export
+            // When it is queued
+            queueExportSearchItemsToCSV({
+                jsonQuery: '{}',
+                reportIDList: [],
+                transactionIDList: [],
+                isBasicExport: true,
+                exportColumnLabels: '{}',
+                exportName: 'Basic export',
+            });
+
+            // Then the parameters are not enhanced up front, so a reauthenticated retry sends the current token instead of a stale one
+            expect(enhanceParameters).not.toHaveBeenCalledWith(WRITE_COMMANDS.QUEUE_EXPORT_SEARCH_ITEMS_TO_CSV, expect.anything());
+        });
     });
 
     describe('exportSearchItemsToCSV', () => {
         beforeEach(() => jest.clearAllMocks());
+
+        it('passes the groups-only option in the direct CSV form payload', () => {
+            // Given a summary-only export of a grouped search.
+            const appendSpy = jest.spyOn(FormData.prototype, 'append');
+
+            // When the export is downloaded directly.
+            exportSearchItemsToCSV(
+                {
+                    jsonQuery: '{}',
+                    reportIDList: [],
+                    transactionIDList: [],
+                    isBasicExport: false,
+                    exportColumnLabels: '{}',
+                    exportName: 'Current view (groups only)',
+                    isGroupsOnly: true,
+                },
+                jest.fn(),
+                translateForTest,
+                undefined,
+            );
+
+            // Then the API receives the summary-only flag.
+            expect(appendSpy).toHaveBeenCalledWith('isGroupsOnly', 'true');
+            appendSpy.mockRestore();
+        });
 
         it('includes excluded transaction IDs in the direct CSV form payload', () => {
             const appendSpy = jest.spyOn(FormData.prototype, 'append');
@@ -337,6 +467,7 @@ describe('SearchActions', () => {
                 comment: 'rejecting',
                 allPolicies: {},
                 allReports: {[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`]: baseReport},
+                allReportNameValuePairs: {},
                 currentUserAccountIDParam: 1,
                 currentUserLogin: 'test@example.com',
                 isASAPSubmitBetaEnabled: false,
@@ -423,6 +554,23 @@ describe('SearchActions', () => {
 
             const options = mockWrite.mock.calls.at(-1)?.at(2);
             expect(options).toEqual({});
+        });
+
+        it('leaves the session to the queue instead of baking an authToken into the persisted request', () => {
+            // Given a template export
+            // When it is queued
+            queueExportSearchWithTemplate({
+                templateName: 'Test Template',
+                templateType: 'csv',
+                jsonQuery: '{}',
+                reportIDList: [],
+                transactionIDList: [],
+                policyID: 'policy123',
+                exportName: 'Test Template',
+            });
+
+            // Then the parameters are not enhanced up front, so a reauthenticated retry sends the current token instead of a stale one
+            expect(enhanceParameters).not.toHaveBeenCalledWith(WRITE_COMMANDS.QUEUE_EXPORT_SEARCH_WITH_TEMPLATE, expect.anything());
         });
     });
 
@@ -660,6 +808,7 @@ describe('getPayOption', () => {
             canApprove: false,
             canSubmit: false,
             canChangeApprover: false,
+            canReject: false,
         };
     }
 
@@ -677,15 +826,14 @@ describe('getPayOption', () => {
         expect(getShouldEnableBulkPayOption([makeSelectedReport('1', true), makeSelectedReport('2', true)])).toBe(true);
     });
 
-    it('keeps bulk pay enabled when only some of the selected reports are payable', () => {
-        // Given a selection mixing two payable reports with one the viewer cannot settle (it only offers View)
+    it('disables bulk pay when only some of the selected reports are payable', () => {
+        // Given a selection mixing two payable reports with one the viewer cannot pay (it only offers View)
 
         // When the bulk pay eligibility is computed
         const shouldEnableBulkPayOption = getShouldEnableBulkPayOption([makeSelectedReport('1', true), makeSelectedReport('2', true), makeSelectedReport('3', false)]);
 
-        // Then bulk pay stays available because it degrades to the payable subset instead of dropping the whole Pay
-        // group — the ineligible report is skipped at payment time rather than hiding Pay and Mark as paid for all three
-        expect(shouldEnableBulkPayOption).toBe(true);
+        // Then bulk pay is disabled, the same way Approve needs every selected report to be approvable
+        expect(shouldEnableBulkPayOption).toBe(false);
     });
 
     it('disables bulk pay when no selected report is payable', () => {
@@ -693,8 +841,7 @@ describe('getPayOption', () => {
     });
 
     it('keeps transaction selections all-or-nothing', () => {
-        // Given a transaction-level selection where one transaction cannot be paid. Individual transactions are not
-        // paid one by one, so unlike whole reports there is no payable subset to degrade to.
+        // Given a transaction-level selection where one transaction cannot be paid
         function makeSelectedTransaction(reportID: string, action: SelectedTransactions[string]['action']): SelectedTransactions[string] {
             return {
                 isSelected: true,
@@ -721,7 +868,7 @@ describe('getPayOption', () => {
 
         // When the bulk pay eligibility is computed
 
-        // Then bulk pay is unavailable, as it was before whole-report selections learned to degrade
+        // Then bulk pay is unavailable
         expect(getPayOption([], selectedTransactions, undefined, [], undefined).shouldEnableBulkPayOption).toBe(false);
     });
 
@@ -748,7 +895,7 @@ describe('getPayOption', () => {
     });
 
     it('disables bulk pay when the payable reports are of different types', async () => {
-        // Given a payable subset mixing an expense report with an IOU report. Bulk pay resolves one payment method
+        // Given payable reports mixing an expense report with an IOU report. Bulk pay resolves one payment method
         // for the whole group, so mixed types genuinely cannot be paid together.
         Onyx.init({keys: ONYXKEYS});
         await Onyx.clear();
@@ -762,5 +909,88 @@ describe('getPayOption', () => {
 
         // Then bulk pay stays disabled — scoping the type lookup to the snapshot must not drop the check itself
         expect(getShouldEnableBulkPayOption(selectedReports)).toBe(false);
+    });
+
+    describe('openSearchTagFiltersPage', () => {
+        beforeEach(async () => {
+            Onyx.init({keys: ONYXKEYS});
+            await Onyx.clear();
+        });
+
+        it('writes first-page tag results to scoped resultsKey for a non-empty search query', async () => {
+            const policyIDs = 'policy-1';
+            const tags: SearchTagFilterItem[] = [{tagName: 'Marketing', tagListName: 'Department'}];
+            mockMakeRequestWithSideEffects.mockResolvedValueOnce(
+                createMock<Response<never> & OpenSearchTagFiltersPageResponse>({
+                    hasMore: false,
+                    nextCursor: '',
+                    tags,
+                }),
+            );
+
+            await openSearchTagFiltersPage(
+                {
+                    searchQuery: 'Market',
+                    limit: CONST.SEARCH.TAG_FILTER_PAGE_SIZE,
+                    cursor: '',
+                    policyIDs,
+                },
+                true,
+            );
+
+            await waitForBatchedUpdates();
+
+            const resultsKey: `${typeof ONYXKEYS.COLLECTION.RAM_ONLY_SEARCH_TAG_FILTERS_RESULTS}${string}` = `${ONYXKEYS.COLLECTION.RAM_ONLY_SEARCH_TAG_FILTERS_RESULTS}${policyIDs}`;
+            let storedResults: SearchTagFilterItem[] | null = null;
+            const connection = Onyx.connect({
+                key: resultsKey,
+                callback: (val) => {
+                    storedResults = val ?? null;
+                },
+            });
+            await waitForBatchedUpdates();
+            connection.unsubscribe();
+
+            expect(storedResults).toEqual(tags);
+        });
+
+        it('appends next-page tag results to existing results when cursor is provided', async () => {
+            const policyIDs = 'policy-1';
+            const existingTags: SearchTagFilterItem[] = [{tagName: 'Tag1', tagListName: 'Department'}];
+            const nextTags: SearchTagFilterItem[] = [{tagName: 'Tag2', tagListName: 'Department'}];
+            mockMakeRequestWithSideEffects.mockResolvedValueOnce(
+                createMock<Response<never> & OpenSearchTagFiltersPageResponse>({
+                    hasMore: false,
+                    nextCursor: '',
+                    tags: nextTags,
+                }),
+            );
+
+            await openSearchTagFiltersPage(
+                {
+                    searchQuery: 'Tag',
+                    limit: CONST.SEARCH.TAG_FILTER_PAGE_SIZE,
+                    cursor: 'cursor-1',
+                    policyIDs,
+                },
+                false,
+                existingTags,
+            );
+
+            await waitForBatchedUpdates();
+
+            const resultsKey: `${typeof ONYXKEYS.COLLECTION.RAM_ONLY_SEARCH_TAG_FILTERS_RESULTS}${string}` = `${ONYXKEYS.COLLECTION.RAM_ONLY_SEARCH_TAG_FILTERS_RESULTS}${policyIDs}`;
+            let storedResults: SearchTagFilterItem[] | null = null;
+            const connection = Onyx.connect({
+                key: resultsKey,
+                callback: (val) => {
+                    storedResults = val ?? null;
+                },
+            });
+            await waitForBatchedUpdates();
+            connection.unsubscribe();
+
+            expect(storedResults).toEqual([...existingTags, ...nextTags]);
+        });
     });
 });

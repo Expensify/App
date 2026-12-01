@@ -1,8 +1,8 @@
 import {act, render, screen} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
+import type {DropdownFieldRowProps} from '@components/DropdownFieldRow';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
-import type {MenuItemProps} from '@components/MenuItem';
 import ConfirmationFieldsProvider from '@components/MoneyRequestConfirmationFields/Provider';
 import ManualFooter from '@components/MoneyRequestConfirmationListFooter/variants/ManualFooter';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
@@ -21,23 +21,22 @@ import {transactionR14932 as mockTransaction} from '../../__mocks__/reportData/t
 import createRandomPolicy from '../utils/collections/policies';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
-jest.mock('@libs/Navigation/Navigation', () => ({
-    navigate: jest.fn(),
-    getActiveRoute: jest.fn(() => 'activeRoute'),
-}));
-
-jest.mock('@components/MenuItemWithTopDescription', () => {
+// The manual form renders its selectable rows as bordered fields, stood in for a plain View exposing name, value and
+// disabled state.
+jest.mock('@components/DropdownFieldRow', () => {
     // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
     const {View, Text} = require('react-native');
-    return (props: MenuItemProps) => (
+    return (props: DropdownFieldRowProps) => (
         <View
-            testID={`menu-item-${props.description}`}
-            accessibilityLabel={props.description}
+            testID={`menu-item-${props.name}`}
+            accessibilityLabel={props.name}
             onPress={props.onPress}
-            accessibilityState={{disabled: !props.interactive}}
+            // Mirrors the component's own `isInteractive = true` default, so a row that simply omits the prop
+            // does not read as disabled.
+            accessibilityState={{disabled: !(props.isInteractive ?? true)}}
         >
-            <Text>{props.description}</Text>
-            <Text>{props.title}</Text>
+            <Text>{props.name}</Text>
+            <Text>{props.value}</Text>
         </View>
     );
 });
@@ -113,16 +112,17 @@ const renderMoneyRequestConfirmationListFooter = async (transaction: Transaction
             customUnitRateID: undefined,
         },
         amountDisplay: {amount: 10000, formattedAmount: '100', formattedAmountPerAttendee: '50'},
-        requiredFlags: {isCategoryRequired: false, isMerchantRequired: false, isDescriptionRequired: false},
+        requiredFlags: {isCategoryRequired: false, isMerchantRequired: false, isDescriptionRequired: false, descriptionHint: ''},
         visibilityFlags: {
             shouldShowSmartScanFields: false,
             shouldShowAmountField: true,
             shouldShowMerchant: false,
             shouldShowCategories: false,
             shouldShowTax: false,
-            isParticipantPickerVisible: false,
+            shouldShowAttendees: false,
+            hasParticipantSection: false,
         },
-        errorState: {shouldDisplayFieldError: false, formError: '', clearFormErrors: jest.fn(), setFormError: jest.fn()},
+        errorState: {shouldDisplayFieldError: false, formError: '' as const, fieldErrors: {}},
         receiptOptions: {
             receiptFilename: '',
             receiptPath: '',
@@ -150,6 +150,14 @@ describe('MoneyRequestConfirmationListFooter', () => {
 
         initOnyxDerivedValues();
         return waitForBatchedUpdatesWithAct();
+    });
+
+    beforeEach(async () => {
+        // The report owner must be signed in so creation eligibility retains the existing report as the default.
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.SESSION, {accountID: FAKE_ACCOUNT_ID, email: 'reportfooter@example.com'});
+        });
+        await waitForBatchedUpdatesWithAct();
     });
 
     afterEach(async () => {
@@ -199,7 +207,8 @@ describe('MoneyRequestConfirmationListFooter', () => {
         expect(reportItem.props.accessibilityState).toEqual(expect.objectContaining({disabled: false}));
     });
 
-    it('should disable report field when there is only 1 outstanding report and creating from policy chat', async () => {
+    it('should disable report field when the only eligible report is already selected and creating from policy chat', async () => {
+        // Given the submitter's only eligible report is already selected, so there is no alternative destination
         const mockTransactionReport: Transaction = {
             ...mockTransaction,
             isFromGlobalCreate: false,
@@ -222,10 +231,12 @@ describe('MoneyRequestConfirmationListFooter', () => {
         });
         initOnyxDerivedValues();
 
+        // When the confirmation footer renders the report field
         await renderMoneyRequestConfirmationListFooter(mockTransactionReport);
 
         await waitForBatchedUpdatesWithAct();
 
+        // Then the field is read-only because the selected report is the only eligible destination
         const reportItem = screen.getByTestId('menu-item-Report');
         expect(reportItem.props.accessibilityState).toEqual(expect.objectContaining({disabled: true}));
     });
@@ -252,7 +263,8 @@ describe('MoneyRequestConfirmationListFooter', () => {
         expect(reportItem.props.accessibilityState).toEqual(expect.objectContaining({disabled: true}));
     });
 
-    it('should disable report field when transaction has reportID and creating from FAB with only 1 outstanding report', async () => {
+    it('should disable report field when the only eligible report is already selected and creating from FAB', async () => {
+        // Given the submitter's only eligible report is already selected, so there is no alternative destination
         const mockTransactionReport: Transaction = {
             ...mockTransaction,
             isFromGlobalCreate: true,
@@ -275,10 +287,12 @@ describe('MoneyRequestConfirmationListFooter', () => {
         });
         initOnyxDerivedValues();
 
+        // When the confirmation footer renders the report field
         await renderMoneyRequestConfirmationListFooter(mockTransactionReport);
 
         await waitForBatchedUpdatesWithAct();
 
+        // Then the field is read-only because the selected report is the only eligible destination
         const reportItem = screen.getByTestId('menu-item-Report');
         expect(reportItem.props.accessibilityState).toEqual(expect.objectContaining({disabled: true}));
     });
