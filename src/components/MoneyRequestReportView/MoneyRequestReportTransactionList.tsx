@@ -18,8 +18,10 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import {turnOnMobileSelectionMode} from '@libs/actions/MobileSelectionMode';
 import {CAROUSEL_SOURCE} from '@libs/actions/TransactionThreadNavigation';
+import {canMeasureText} from '@libs/measureTextWidth';
 import {getReportRowPolicy, getReportRowReport} from '@libs/MoneyRequestReportUtils';
 import {getMoneyRequestSpendBreakdown, getReportOfflinePendingActionAndErrors, isExpenseReport, isIOUReport} from '@libs/ReportUtils';
+import {hasFlexColumn} from '@libs/SearchUIUtils';
 import {getTransactionPendingAction} from '@libs/TransactionUtils';
 
 import type ActionListRefType from '@pages/inbox/ActionListTypes';
@@ -36,6 +38,7 @@ import type {LayoutChangeEvent, NativeScrollEvent, NativeSyntheticEvent, StylePr
 import React, {useEffect, useRef} from 'react';
 import {View} from 'react-native';
 
+import type {ReportTableColumnSizingProps} from './ReportTableColumnSizing';
 import type {TransactionListItemData} from './useMoneyRequestReportGroupedTransactions';
 
 import MoneyRequestReportGroupByButton from './MoneyRequestReportGroupByButton';
@@ -82,6 +85,9 @@ type MoneyRequestReportTransactionListController = {
 
     /** Pixel width of the table at full column visibility — passed to the horizontal scroll wrapper as `contentWidth`. */
     tableMinWidth: number;
+
+    /** How the horizontally scrolling table sizes and resizes its columns. */
+    columnSizing: Omit<ReportTableColumnSizingProps, 'minTableWidth' | 'children'>;
 
     /** True when this report has no transactions; the parent should still render report actions but skip the transactions section. */
     isEmptyTransactions: boolean;
@@ -213,7 +219,7 @@ function MoneyRequestReportTransactionList({
     const {translate} = useLocalize();
     const {isBetaEnabled} = usePermissions();
     // eslint-disable-next-line rulesdir/prefer-shouldUseNarrowLayout-instead-of-isSmallScreenWidth
-    const {isSmallScreenWidth} = useResponsiveLayout();
+    const {isSmallScreenWidth, isMediumScreenWidth} = useResponsiveLayout();
     const {shouldUseNarrowLayout} = useResponsiveLayoutOnWideRHP();
     const {isOffline} = useNetwork();
     const navigateToTransactionThread = useNavigateToTransactionThread();
@@ -323,6 +329,9 @@ function MoneyRequestReportTransactionList({
     };
 
     const columnEditing = useReportColumnEditing(report.reportID, columnsToShow);
+
+    // A medium window lays the rows out as cards unless the table already scrolls, so only a wide one resizes.
+    const isColumnResizingEnabled = !isEmptyTransactions && !shouldUseNarrowLayout && !isMediumScreenWidth && canMeasureText() && isBetaEnabled(CONST.BETAS.RESIZABLE_TABLE_COLUMNS);
 
     useCopySelectionEvent();
     useMoneyRequestReportActiveTransactionIDs(visualOrderTransactionIDs, report?.reportID);
@@ -487,8 +496,25 @@ function MoneyRequestReportTransactionList({
         transactionListItems: isEmptyTransactions ? [] : listItems,
         renderTransactionListItem,
         afterListContent,
-        shouldScrollHorizontally,
+        // Resized columns can outgrow the page at any width, so the table always gets its own scroller while they can.
+        shouldScrollHorizontally: shouldScrollHorizontally || isColumnResizingEnabled,
         tableMinWidth: minTableWidth,
+        columnSizing: {
+            isResizable: isColumnResizingEnabled,
+            columns: columnsToShow,
+            transactions: isColumnResizingEnabled ? sortedTransactions.map((transaction) => ({...transaction, report, policy})) : [],
+            measurementContext: {
+                policyCategories: {[`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${report?.policyID}`]: policyCategories},
+                policyTags: {[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${report?.policyID}`]: policyTagLists},
+            },
+            columnSizeOptions: {
+                isDateColumnWide: dateColumnSize === CONST.SEARCH.TABLE_COLUMN_SIZES.WIDE,
+                isPostedColumnWide: postedColumnSize === CONST.SEARCH.TABLE_COLUMN_SIZES.WIDE,
+                isAmountColumnWide: amountColumnSize === CONST.SEARCH.TABLE_COLUMN_SIZES.WIDE,
+                isTaxAmountColumnWide: taxAmountColumnSize === CONST.SEARCH.TABLE_COLUMN_SIZES.WIDE,
+                shouldRemoveTotalColumnFlex: hasFlexColumn(columnsToShow),
+            },
+        },
         isEmptyTransactions,
     };
 

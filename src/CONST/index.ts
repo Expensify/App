@@ -10855,6 +10855,9 @@ const CONST = {
             DOMAIN_MEMBERS: 'domainMembers',
             PERSONAL_EXPENSE_RULES: 'personalExpenseRules',
 
+            /** Every report's expense table, since which columns it shows is also saved account-wide rather than per report. */
+            REPORT_TRANSACTIONS: 'reportTransactions',
+
             /** Prefix of the Search table IDs, one per search. See `getSearchColumnResizingID`. */
             SEARCH_PREFIX: 'search',
         },
