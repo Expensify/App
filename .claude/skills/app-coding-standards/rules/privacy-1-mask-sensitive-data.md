@@ -75,9 +75,9 @@ Flag ONLY when ALL of these are true:
     - an enclosing `FSClassView`, or a `FormProvider`, `ScreenWrapper`, `Modal` or `PopoverWithoutOverlay` with `forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}`. A `ScreenWrapper`, `Modal` or `PopoverWithoutOverlay` in between starts over unmasked, so a masked container above it doesn't count. A closer `UNMASK`, on the element or a nearer container, also overrides the mask
     - for text inputs only, `secureTextEntry`, or an `autoComplete` or `textContentType` value listed in `src/libs/Fullstory/isSensitiveInput.ts`
     - a masked-by-default sub-step (`FullNameStep`, `DateOfBirthStep`, `AddressStep`, `ConfirmationStep`) that the code doesn't override with `UNMASK`, or `RegistrationNumberStep`, which always masks. `ConfirmationStep` only masks its rows, so its `pageSubtitle`, group names and `children` need their own mask when they show sensitive data
-    - for anything that isn't a text input, a masked ancestor `View`. A plain `<View fsClass={CONST.FULLSTORY.CLASS.MASK}>` doesn't count for text inputs, because they set their own class
+    - for anything that isn't a text input, a masked ancestor `View`. A plain `<View fsClass={CONST.FULLSTORY.CLASS.MASK}>` doesn't count for text inputs, because they set their own class, nor for the accessibility labels below, because it sets no `FSClassContext`
 
-Also flag, even when the element is masked, an `accessibilityLabel`, `aria-label`, `accessibilityValue`, `testID`, `nativeID`, `sentryLabel` or `dataSet` value built from data in the first condition, unless the label goes through `useRecordableAccessibilityLabel` (or is dropped behind `useIsFSMasked`) or the control is named with `accessibilityLabelledBy`.
+Also flag, even when the element is masked, an `accessibilityLabel`, `aria-label`, `accessibilityValue`, `testID`, `nativeID`, `sentryLabel` or `dataSet` value built from data in the first condition, unless the label goes through `useRecordableAccessibilityLabel` (or is dropped behind `useIsFSMasked`) or the control is named with `accessibilityLabelledBy`. Those hooks only see a class passed to them or set by an enclosing `FSClassView`, `ScreenWrapper` or `Modal`, so still flag a label that relies on a plain `<View fsClass={CONST.FULLSTORY.CLASS.MASK}>` for its mask.
 
 **DO NOT flag if:**
 

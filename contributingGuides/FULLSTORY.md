@@ -126,6 +126,7 @@ Masking replaces text and input values, and strips the `value`, `placeholder`, `
 
 - **Labels built from the value the element shows** (field rows, messages, chat previews): pass them through `useRecordableAccessibilityLabel(label, forwardedFSClass)`. It empties the label when the element, or its `FSClassView`, is masked, and screen readers then name the element from its content, which is the same text. `MenuItemRoot`, `MenuItem` and `MenuItemField` already do this.
 - **Other masked-only behavior**: `useIsFSMasked(fsClass)` tells whether an element is masked, for example to drop the value from a calendar's day labels.
+- **Both hooks only see the class you pass them or the one in `FSClassContext`**, which `FSClassView`, `ScreenWrapper` and `Modal` (with `forwardedFSClass`) provide. A plain `<View fsClass={MASK}>` masks what it renders but sets no context, so a component inside it keeps its label. Wrap such content in `FSClassView`, or pass the class to the component.
 - **Controls named by their visible text** (radios): when masked, point at that text with `accessibilityLabelledBy` instead of copying it into the label, like `RadioButtonWithLabel`.
 - **Static labels** (icon buttons, field names, "More") don't hold a value. Leave them as they are: emptying them would leave the control without a name.
 - **Text inputs**: on iOS, the native `BaseTextInput` leaves `accessibilityValue` unset for masked or `secureTextEntry` inputs. Nothing to do in callers.
