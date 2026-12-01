@@ -53,7 +53,7 @@ jest.mock('@pages/Insights/controls/InsightsPageControls', () => () => <MockText
 jest.mock('@pages/Insights/InsightsTabSelector', () => () => <MockText>Dashboard tabs</MockText>);
 jest.mock('@pages/Insights/states/InsightsEmptyState', () => () => <MockText>No chart data</MockText>);
 jest.mock('@pages/Insights/states/InsightsUpsellState', () => () => <MockText>Upgrade</MockText>);
-jest.mock('@pages/Insights/useInsightsFilters', () => ({__esModule: true, default: () => ({filters: {policyIDs: [], date: {preset: 'this-month'}}, isResolved: false})}));
+jest.mock('@pages/Insights/useInsightsFilters', () => ({__esModule: true, default: () => ({filters: {policyIDs: [], date: {preset: 'this-month'}}})}));
 jest.mock('@pages/Insights/useInsightsExport', () => () => ({}));
 
 const DASHBOARDS = [CONST.INSIGHTS.DASHBOARD.SPEND, CONST.INSIGHTS.DASHBOARD.COMPLIANCE];
@@ -138,7 +138,7 @@ describe('Insights Spend headline cache', () => {
         let snapshot = createMock<SearchResults>({insightsResponseID: 'spend-response', data: {}});
         mockLayout(false);
         jest.spyOn(useIsTabVisibleModule, 'default').mockReturnValue(true);
-        jest.spyOn(useInsightsFiltersModule, 'default').mockReturnValue(createMock<ReturnType<typeof useInsightsFiltersModule.default>>({filters, isResolved: true}));
+        jest.spyOn(useInsightsFiltersModule, 'default').mockReturnValue(createMock<ReturnType<typeof useInsightsFiltersModule.default>>({filters}));
         jest.spyOn(useOnyxModule, 'default').mockImplementation((key) => createMock<ReturnType<typeof useOnyxModule.default>>([key === ONYXKEYS.COLLECTION.POLICY ? {} : undefined]));
         jest.spyOn(useMultipleSnapshotsModule, 'default').mockImplementation(() => ({[snapshotHash]: snapshot}));
         const getInsights = jest.spyOn(insightsActions, 'getInsights').mockReturnValue(undefined);
@@ -190,7 +190,7 @@ describe('Insights Spend headline cache', () => {
         let filters = levelTwoFilters;
         mockLayout(false);
         jest.spyOn(useNetworkModule, 'default').mockReturnValue(createMock<ReturnType<typeof useNetworkModule.default>>({isOffline: true}));
-        jest.spyOn(useInsightsFiltersModule, 'default').mockImplementation(() => createMock<ReturnType<typeof useInsightsFiltersModule.default>>({filters, isResolved: true}));
+        jest.spyOn(useInsightsFiltersModule, 'default').mockImplementation(() => createMock<ReturnType<typeof useInsightsFiltersModule.default>>({filters}));
         jest.spyOn(useOnyxModule, 'default').mockImplementation((key) => createMock<ReturnType<typeof useOnyxModule.default>>([key === ONYXKEYS.COLLECTION.POLICY ? {} : graphs[key]]));
         jest.spyOn(useMultipleSnapshotsModule, 'default').mockImplementation((hashes) =>
             Object.fromEntries(hashes.filter((hash) => hash in snapshots).map((hash) => [hash, snapshots[hash]])),

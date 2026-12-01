@@ -1018,6 +1018,9 @@ const CONST = {
             // The back-end is always returning account number with 4 last digits and mask the rest with X
             MASKED_US_ACCOUNT_NUMBER: /^[X]{0,13}[0-9]{4}$/,
             SWIFT_BIC: /^[A-Za-z0-9]{8,11}$/,
+            AU_BSB_NUMBER: /^[0-9]{3}-?[0-9]{3}$/,
+            AU_ACCOUNT_NUMBER: /^[0-9]{5,9}$/,
+            AU_BANK_USER_IDENTIFICATION_NUMBER: /^[0-9]{1,6}$/,
         },
         STATE: {
             VERIFYING: 'VERIFYING',
@@ -1425,6 +1428,11 @@ const CONST = {
             TECHNICAL_ISSUE_RETRYABLE: 'technicalIssueRetryable',
         },
     },
+    ABA_WITHDRAWAL_ACCOUNT: {
+        SUB_PAGE_NAMES: {
+            SUCCESS: 'success',
+        },
+    },
     NON_USD_BANK_ACCOUNT: {
         PURPOSE_OF_TRANSACTION_ID: 'Intercompany_Payment',
         CURRENT_USER_KEY: 'currentUser',
@@ -1441,6 +1449,7 @@ const CONST = {
         },
         PAGE_NAME: {
             CURRENCY_AND_COUNTRY: 'currency-and-country',
+            REIMBURSEMENT_INTENT: 'reimbursement-intent',
             BANK_INFO: 'bank-info',
             BUSINESS_INFO: 'business-info',
             BENEFICIAL_OWNER_INFO: 'beneficial-owner-info',
@@ -1658,6 +1667,19 @@ const CONST = {
         MILEAGE_UI: 'mileageUI',
         MERGE_DOMAIN_ACCOUNTS: 'mergeDomainAccounts',
         EXPENSE_DEFAULT_CONDITIONS: 'expenseDefaultConditions',
+        RECEIPT_SYNC: 'receiptSync',
+    },
+    OAUTH_CONNECTIONS: {
+        PROVIDER: {
+            GMAIL: 'gmail',
+        },
+        ERROR: {
+            /** Google revoked the token, so the user can fix it by reconnecting */
+            INVALID_GRANT: 'invalid_grant',
+
+            /** The user's Google Workspace admin blocks the app, so reconnecting won't help */
+            ADMIN_RESTRICTED: 'admin_restricted',
+        },
     },
     BUTTON_STATES: {
         DEFAULT: 'default',
@@ -5352,6 +5374,7 @@ const CONST = {
         SUCCESS: 'success',
         ERROR: 'error',
         WARNING: 'warning',
+        CELEBRATION: 'celebration',
         POSITION: {
             TOP: 'top',
             BOTTOM_RIGHT: 'bottomRight',
@@ -5363,6 +5386,25 @@ const CONST = {
         // Pixel distance used to park the growl fully offscreen before it slides in. It only needs to
         // exceed the growl's height + margins; the exact value isn't tied to a measured dimension.
         OFFSCREEN_OFFSET: 255,
+        // The celebration growl is much taller, so it needs room for its height, the bottom inset, the native safe area and its shadow.
+        CELEBRATION_OFFSCREEN_OFFSET: 360,
+    },
+
+    /**
+     * Timings of a Home to-do review moving from one report to the next, in ms. RESULT_FALLBACK_DURATION must exceed
+     * RESULT_HOLD_DURATION + EXIT_DURATION so the fallback only restores the action button when the review did not move on.
+     */
+    HOME_TODO_REVIEW_ANIMATION: {
+        RESULT_HOLD_DURATION: 550,
+        RESULT_FALLBACK_DURATION: 3000,
+        EXIT_DURATION: 150,
+        ENTER_DURATION: 250,
+
+        /** Shows the panel again even if the screen never renders a new report ID, so it cannot stay out of view */
+        ENTER_FALLBACK_DELAY: 1000,
+
+        /** How far the panel moves while it fades, a short slide so it reads as the same panel leaving and coming back */
+        PANEL_OFFSET: 24,
     },
 
     LOCALES,
@@ -5585,6 +5627,7 @@ const CONST = {
             EXPORT: 'export',
             SYNC_WITH_HR: 'syncWithHR',
             ADD_APPROVAL_WORKFLOW: 'addApprovalWorkflow',
+            LEAVE_WORKSPACE: 'leaveWorkspace',
         },
         MEMBERS_BULK_ACTION_TYPES: {
             REMOVE: 'remove',
@@ -8283,6 +8326,7 @@ const CONST = {
         NONDEFAULT_REIMBURSABLE: 'nonDefaultReimbursable',
         NONDEFAULT_TAG: 'nonDefaultTag',
         NONDEFAULT_TAX: 'nonDefaultTax',
+        NONDEFAULT_VENDOR: 'nonDefaultVendor',
         MODIFIED_AMOUNT: 'modifiedAmount',
         MODIFIED_DATE: 'modifiedDate',
         INCREASED_DISTANCE: 'increasedDistance',
@@ -8510,6 +8554,7 @@ const CONST = {
     SESSION_STORAGE_KEYS: {
         INITIAL_URL: 'INITIAL_URL',
         RETRY_LAZY_REFRESHED: 'RETRY_LAZY_REFRESHED',
+        EXPERIENCE_COOKIE_REPAIR: 'EXPERIENCE_COOKIE_REPAIR',
         UPDATE_REQUIRED_RELOADED_VERSION: 'UPDATE_REQUIRED_RELOADED_VERSION',
         LAST_REFRESH_TIMESTAMP: 'LAST_REFRESH_TIMESTAMP',
         LAST_VISITED_PATH: {
@@ -10369,6 +10414,7 @@ const CONST = {
         HAS_HR_CONNECTION_ERROR: 'hasHRConnectionError',
         HAS_APPROVAL_WORKFLOW_NON_MEMBER_APPROVER: 'hasApprovalWorkflowNonMemberApprover',
         HAS_AGENT_ERRORS: 'hasAgentErrors',
+        HAS_GMAIL_CONNECTION_ERRORS: 'hasGmailConnectionErrors',
     },
 
     DEBUG: {

@@ -18,6 +18,7 @@ import {
     ReceiptTelemetry,
     RecordFullReconnectTime,
     ReconcileBulkEditReportAction,
+    ReconcileConciergeProcessingStatus,
     ReplaceOptimisticAgentAccountID,
     SaveResponseInOnyx,
     SentryServerTiming,
@@ -97,6 +98,9 @@ function registerMiddlewares() {
 
     // FlagSearchTransactionWrites - Tells Search which transactions a successful user write changed, so it can fetch server-computed values again.
     addMiddleware(FlagSearchTransactionWrites);
+
+    // Applies the server's Concierge decision for a sent message, so the optimistic indicator follows the real reply destination or clears.
+    addMiddleware(ReconcileConciergeProcessingStatus);
 
     // StampInsightsResponse - Pairs headline summaries with their snapshots before SaveResponseInOnyx.
     addMiddleware(StampInsightsResponse);
