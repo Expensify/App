@@ -588,17 +588,7 @@ function useSelectedTransactionsActions({
             selectedTransactionsList.length === 1 &&
             report &&
             !(isExpenseSplit && hasMultipleSplits) &&
-            isSplitAction(
-                report,
-                [firstTransaction],
-                originalTransaction,
-                login ?? '',
-                currentUserAccountID,
-                rules,
-                getLoginByAccountID(report?.ownerAccountID, personalDetails),
-                policy,
-                parentReport,
-            );
+            isSplitAction(report, [firstTransaction], originalTransaction, login ?? '', currentUserAccountID, rules, reportOwnerLogin, policy, parentReport);
 
         if (canSplitTransaction) {
             options.push({
@@ -662,8 +652,8 @@ function useSelectedTransactionsActions({
                         getCombinedReportActions(report.reportID),
                         session.accountID,
                         rules,
-                        getLoginByAccountID(report?.ownerAccountID, personalDetails),
-                        getLoginByAccountID(report?.managerID, personalDetails),
+                        reportOwnerLogin,
+                        reportManagerLogin,
                         policy,
                         cardList,
                     )
