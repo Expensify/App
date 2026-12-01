@@ -88,12 +88,13 @@ const createModalStyleUtils: StyleUtilGenerator<GetModalStylesStyleUtil> = ({the
         isStackedOnRHP = false,
         stackedResizableRHPWidth,
     }): GetModalStyles => {
-        const {windowWidth, isSmallScreenWidth, isInLandscapeMode = false} = windowDimensions;
+        const {windowWidth, windowHeight, isSmallScreenWidth, isInLandscapeMode = false} = windowDimensions;
 
         // A tablet or an unfolded foldable phone is the only small screen width device whose window is wider than the mobile
-        // breakpoint outside landscape mode. A sheet across its whole window would be too wide to read, so it becomes a card in
-        // the middle of the window that still rises from the bottom edge, as iOS shows sheets on an iPad.
-        const shouldShowBottomDockedModalAsCard = isSmallScreenWidth && !isInLandscapeMode && windowWidth > variables.mobileResponsiveWidthBreakpoint;
+        // breakpoint outside landscape mode. Held sideways, a sheet across its whole window would be too wide to read, so it
+        // becomes a card in the middle of the window that still rises from the bottom edge, as iOS shows sheets on an iPad.
+        // Held upright, the window is narrow enough for the sheet to span it, as it does on a phone.
+        const shouldShowBottomDockedModalAsCard = isSmallScreenWidth && !isInLandscapeMode && windowWidth > variables.mobileResponsiveWidthBreakpoint && windowWidth > windowHeight;
 
         let modalStyle: GetModalStyles['modalStyle'] = {
             margin: 0,

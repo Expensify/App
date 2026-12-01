@@ -13,10 +13,10 @@ const CARD_STYLE = {maxWidth: variables.wideMobileBottomDockedModalMaxWidth, ali
 describe('getModalStyles', () => {
     it.each([
         ['an unfolded iPhone Duo in landscape', {windowWidth: 951, windowHeight: 669}],
-        ['an iPad in portrait', {windowWidth: 820, windowHeight: 1180}],
+        ['an iPad in landscape', {windowWidth: 1180, windowHeight: 820}],
     ])('shows a bottom docked modal as a card in the middle of %s', (_device, window) => {
-        // Given a native window wider than the mobile breakpoint that is not a phone held sideways, where a sheet across
-        // the whole window would be too wide
+        // Given a native tablet-sized window held sideways and wider than the mobile breakpoint, where a sheet across the
+        // whole window would be too wide
         const windowDimensions = {...window, isSmallScreenWidth: true, isInLandscapeMode: false};
 
         // When the styles of a bottom docked modal are computed
@@ -54,8 +54,10 @@ describe('getModalStyles', () => {
         ['a phone held sideways', {windowWidth: 932, windowHeight: 430, isInLandscapeMode: true}],
         ['a folded iPhone Duo in landscape', {windowWidth: 678, windowHeight: 466, isInLandscapeMode: true}],
         ['an unfolded iPhone Duo in portrait', {windowWidth: 669, windowHeight: 951, isInLandscapeMode: false}],
+        ['an iPad in portrait', {windowWidth: 820, windowHeight: 1180, isInLandscapeMode: false}],
+        ['a 13-inch iPad in portrait', {windowWidth: 1032, windowHeight: 1376, isInLandscapeMode: false}],
     ])('keeps a bottom docked modal across the whole window on %s', (_device, window) => {
-        // Given a native window held sideways or no wider than the mobile breakpoint, which keeps sheets across its whole width
+        // Given a native phone window held sideways, or a window held upright, which keeps sheets across its whole width
         const windowDimensions = {...window, isSmallScreenWidth: true};
 
         // When the styles of a bottom docked modal are computed

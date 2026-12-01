@@ -56,7 +56,8 @@ function FeatureTrainingModal({
     const styles = useThemeStyles();
     const {onboardingIsMediumOrLargerScreenWidth, isInLandscapeMode, shouldUseNarrowLayout} = useResponsiveLayout();
     // A tablet or an unfolded foldable phone is wide, but its native layout is narrow, and there a centered modal fills the
-    // window. The training shows there as a bottom docked modal instead, which such a window shows as a card that fits it.
+    // window. The training shows there as a bottom docked modal instead: a sheet across the window held upright, and a card
+    // in its middle held sideways.
     const shouldUseCenteredModal = onboardingIsMediumOrLargerScreenWidth && !shouldUseNarrowLayout;
     const shouldUseScrollView = shouldUseScrollViewProp || isInLandscapeMode;
     const [isModalVisible, setIsModalVisible] = useState(false);
