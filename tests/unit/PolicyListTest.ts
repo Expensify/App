@@ -9,7 +9,7 @@ import createRandomPolicy from '../utils/collections/policies';
 
 describe('getPolicyList', () => {
     it('returns the workspaces of a collection and skips empty entries', () => {
-        // Given a collection with an empty entry, which the OnyxCollection type allows even though Onyx leaves removed members out of its snapshots
+        // Given an empty entry, which the OnyxCollection type allows even though Onyx drops removed members from snapshots
         const firstPolicy = createRandomPolicy(1);
         const secondPolicy = createRandomPolicy(2);
         const policies: OnyxCollection<Policy> = {
@@ -21,14 +21,14 @@ describe('getPolicyList', () => {
         // When the workspaces are listed
         const policyList = getPolicyList(policies);
 
-        // Then only the real workspaces come back, so callers don't need their own empty checks
+        // Then only real workspaces come back, so callers skip their own empty checks
         expect(policyList).toEqual([firstPolicy, secondPolicy]);
     });
 
     it('returns an empty list when there is no collection', () => {
         // Given no policy collection yet, as before Onyx loads it
         // When the workspaces are listed
-        // Then callers get an empty list they can loop over safely
+        // Then callers can still loop over the result
         expect(getPolicyList(undefined)).toEqual([]);
     });
 
