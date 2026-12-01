@@ -97,6 +97,7 @@ import ROUTES from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 import {hasCompletedGuidedSetupFlowSelector, hasSeenTourSelector} from '@src/selectors/Onboarding';
 import {createMemberCustomFieldsSelector, fullPolicySnapshotLastModifiedByPolicyIDSelector} from '@src/selectors/Policy';
+import {isUnnamedSavedSearch} from '@src/selectors/SavedSearches';
 import type {PersonalDetailsList, SaveSearch} from '@src/types/onyx';
 import type SearchResults from '@src/types/onyx/SearchResults';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
@@ -1579,7 +1580,7 @@ function Search({
         }
         let chartTitle = translate(`search.chartTitles.${validGroupBy}`);
         if (savedSearch) {
-            if (savedSearch.name !== savedSearch.query) {
+            if (!isUnnamedSavedSearch(savedSearch)) {
                 chartTitle = savedSearch.name;
             }
         } else if (currentSearchKey && suggestedSearches[currentSearchKey]) {
