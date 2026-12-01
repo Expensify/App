@@ -16,6 +16,7 @@ import {alertUser} from './actions/UpdateRequired';
 import {READ_COMMANDS, SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from './API/types';
 import {getCommandURL} from './ApiUtils';
 import HttpsError from './Errors/HttpsError';
+import getJWTAuthorizationHeader from './Network/getJWTAuthorizationHeader';
 import {setLoadTestParameters} from './Network/LoadTestState';
 import preparePrefetchRequest from './Prefetch/preparePrefetchRequest';
 import registerPrefetchOnAppStart from './Prefetch/registerPrefetchOnAppStart';
@@ -86,6 +87,9 @@ type AttemptOptions = {
     /** Resolved once per request, so every attempt of that request sends the same prefetch key */
     prefetchKey?: string;
     prefetchHeaders?: Record<string, string>;
+
+    /** The JWT Authorization header, sent on every attempt alongside the prefetch headers */
+    authorizationHeaders?: Record<string, string>;
 };
 
 type AttemptResult<TKey extends OnyxKey> = {
@@ -105,11 +109,12 @@ function processHTTPRequest<TKey extends OnyxKey>(
     body: FormData | null = null,
     abortSignal: AbortSignal | undefined = undefined,
     shouldSkipPrefetch = false,
+    authorizationHeaders: Record<string, string> | undefined = undefined,
 ): Promise<Response<TKey>> {
     const command = url.match(APICommandRegex)?.[1];
     const {prefetchKey, prefetchHeaders} = shouldSkipPrefetch ? {prefetchKey: undefined, prefetchHeaders: undefined} : preparePrefetchRequest(command);
 
-    return attemptRequest<TKey>(url, {method, body, abortSignal, command, prefetchKey, prefetchHeaders})
+    return attemptRequest<TKey>(url, {method, body, abortSignal, command, prefetchKey, prefetchHeaders, authorizationHeaders})
         .then(({response, isPrefetchedResponse}) => {
             // Checked here rather than in processJSONResponse because retrying needs the request's url and body
             if (response.jsonCode === CONST.JSON_CODE.UPDATE_REQUIRED) {
@@ -117,7 +122,7 @@ function processHTTPRequest<TKey extends OnyxKey>(
                 // https://github.com/Expensify/App/pull/103842 leaves appversion out of saved bodies, but bodies saved by older builds still have it.
                 // Retry without the prefetchKey, because nitro-fetch can serve the same cached response again for a few seconds.
                 if (isPrefetchedResponse) {
-                    return processHTTPRequest<TKey>(url, method, body, abortSignal, true);
+                    return processHTTPRequest<TKey>(url, method, body, abortSignal, true, authorizationHeaders);
                 }
 
                 // Trigger a modal and disable the app as the user needs to upgrade to the latest minimum version to continue
@@ -131,17 +136,22 @@ function processHTTPRequest<TKey extends OnyxKey>(
 /**
  * Send the request once, check its HTTP status and parse the body. The JSON codes are handled separately in processJSONResponse.
  */
-function attemptRequest<TKey extends OnyxKey>(url: string, {method, body, abortSignal, command, prefetchKey, prefetchHeaders}: AttemptOptions): Promise<AttemptResult<TKey>> {
+function attemptRequest<TKey extends OnyxKey>(
+    url: string,
+    {method, body, abortSignal, command, prefetchKey, prefetchHeaders, authorizationHeaders}: AttemptOptions,
+): Promise<AttemptResult<TKey>> {
     const startTime = new Date().valueOf();
 
     let isPrefetchedResponse = false;
+    // Requests with neither header source keep sending no headers object, as before.
+    const headers = authorizationHeaders || prefetchHeaders ? {...authorizationHeaders, ...prefetchHeaders} : undefined;
 
     const fetchParams: NonNullable<Parameters<typeof nitroFetch>[1]> = {
         // We hook requests to the same Controller signal, so we can cancel them all at once
         signal: abortSignal,
         method,
         body,
-        headers: prefetchHeaders,
+        headers,
         // On Web fetch already defaults to 'omit' for credentials, but it seems that this is not the case for the ReactNative implementation
         // so to avoid sending cookies with the request we set it to 'omit' explicitly
         // this avoids us sending specially the expensifyWeb cookie, which makes a CSRF token required
@@ -319,7 +329,8 @@ function xhr<TKey extends OnyxKey>(
         const url = getCommandURL({shouldUseSecure, command});
         const abortSignalController = data.canCancel ? (abortControllerMap.get(command as AbortCommand) ?? abortControllerMap.get(ABORT_COMMANDS.All)) : undefined;
 
-        return processHTTPRequest(url, type, formData, abortSignalController?.signal);
+        // The header carries the same token as the authToken parameter, which callers can override (e.g. for LogOut or 2FA)
+        return processHTTPRequest(url, type, formData, abortSignalController?.signal, false, getJWTAuthorizationHeader(url, data.authToken));
     });
 }
 
