@@ -8,6 +8,7 @@ import {createWorkspace, generatePolicyID} from '@libs/actions/Policy/Policy';
 import {notifyNewAction} from '@libs/actions/Report/reportActionSubscribers';
 import * as APIActions from '@libs/API';
 import {WRITE_COMMANDS} from '@libs/API/types';
+import * as NetworkState from '@libs/NetworkState';
 import type * as PolicyUtils from '@libs/PolicyUtils';
 import {getOriginalMessage, getReportActionHtml, getReportActionText, isMoneyRequestAction} from '@libs/ReportActionsUtils';
 import {buildOptimisticIOUReport, buildOptimisticIOUReportAction} from '@libs/ReportUtils';
@@ -25,6 +26,8 @@ import type ReportAction from '@src/types/onyx/ReportAction';
 import type {ReportActions, ReportActionsCollectionDataSet} from '@src/types/onyx/ReportAction';
 import type Transaction from '@src/types/onyx/Transaction';
 import type {TransactionCollectionDataSet} from '@src/types/onyx/Transaction';
+import type WiseQuote from '@src/types/onyx/WiseQuote';
+import type {WiseQuoteRequest} from '@src/types/onyx/WiseQuote';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {OnyxCollection, OnyxEntry, OnyxInputValue} from 'react-native-onyx';
@@ -3001,8 +3004,20 @@ describe('actions/IOU/PayMoneyRequest', () => {
     describe('global reimbursements onboarding before paying', () => {
         const BANK_ACCOUNT_ID = 9053192;
         const OTHER_WORKSPACE_BANK_ACCOUNT_ID = 9053193;
+        const WISE_QUOTE: WiseQuote = {
+            wiseQuoteID: 'quote',
+            debitedAmount: 100,
+            creditedAmount: 92,
+            fee: 1,
+            rate: 0.92,
+            currency: CONST.CURRENCY.USD,
+            paymentCurrency: CONST.CURRENCY.EUR,
+            expectedDate: '2026-12-01',
+            expiresAt: '2026-12-01 10:00:00',
+        };
+        const WISE_QUOTE_REQUEST: WiseQuoteRequest = {full: true, amount: 100, bankAccountID: BANK_ACCOUNT_ID};
 
-        function buildBankAccountList(isGlobalReimbursementEnabled: boolean): BankAccountList {
+        function buildBankAccountList(isGlobalReimbursementEnabled: boolean, isWiseAccount = false): BankAccountList {
             return {
                 [BANK_ACCOUNT_ID]: {
                     bankCurrency: CONST.CURRENCY.USD,
@@ -3011,7 +3026,11 @@ describe('actions/IOU/PayMoneyRequest', () => {
                         bankAccountID: BANK_ACCOUNT_ID,
                         type: CONST.BANK_ACCOUNT.TYPE.BUSINESS,
                         state: CONST.BANK_ACCOUNT.STATE.OPEN,
-                        additionalData: {currency: CONST.CURRENCY.USD, isGlobalReimbursementEnabled},
+                        additionalData: {
+                            currency: CONST.CURRENCY.USD,
+                            isGlobalReimbursementEnabled,
+                            ...(isWiseAccount ? {globalReimbursementProvider: CONST.GLOBAL_REIMBURSEMENT_PROVIDER.WISE} : {}),
+                        },
                     },
                 },
             };
@@ -3022,6 +3041,7 @@ describe('actions/IOU/PayMoneyRequest', () => {
             isWiseReimbursementsBetaEnabled: boolean,
             requiresGlobalReimbursement = true,
             workspaceBankAccountID = BANK_ACCOUNT_ID,
+            wisePayment?: {full?: boolean},
         ) {
             const chatReport = {
                 ...createRandomReport(0, undefined),
@@ -3037,6 +3057,7 @@ describe('actions/IOU/PayMoneyRequest', () => {
                 stateNum: CONST.REPORT.STATE_NUM.APPROVED,
                 statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
                 nextStep: {messageKey: CONST.NEXT_STEP.MESSAGE_KEY.WAITING_TO_PAY, icon: CONST.NEXT_STEP.ICONS.HOURGLASS, requiresGlobalReimbursement},
+                ...(wisePayment ? {wiseQuote: WISE_QUOTE, wiseQuoteRequest: WISE_QUOTE_REQUEST} : {}),
             };
 
             payMoneyRequest({
@@ -3062,6 +3083,8 @@ describe('actions/IOU/PayMoneyRequest', () => {
                 isTrackIntentUser: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 rules: undefined,
+                full: wisePayment?.full,
+                wiseQuoteID: wisePayment ? WISE_QUOTE.wiseQuoteID : undefined,
             });
             return expenseReport;
         }
@@ -3165,6 +3188,124 @@ describe('actions/IOU/PayMoneyRequest', () => {
             expect(writeSpy).toHaveBeenCalledWith(WRITE_COMMANDS.PAY_MONEY_REQUEST, expect.anything(), expect.anything());
             expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`))?.statusNum).toBe(CONST.REPORT.STATUS_NUM.REIMBURSED);
             expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${expenseReport.reportID}`))?.isActionLoading).toBeUndefined();
+            await mockFetch?.resume?.();
+        });
+
+        /** Pays report 1 with the quote the admin confirmed, which is already on the report in Onyx and in the report passed to the action */
+        async function payWithWiseQuote(full = true) {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}1`, {wiseQuote: WISE_QUOTE, wiseQuoteRequest: WISE_QUOTE_REQUEST});
+            const expenseReport = payWithBusinessBankAccount(buildBankAccountList(true), true, false, BANK_ACCOUNT_ID, {full});
+            await waitForBatchedUpdates();
+            return expenseReport;
+        }
+
+        it('keeps the report unpaid with a loading state until the backend answers a payment with a Wise quote', async () => {
+            // Given an account the backend won't reject for global reimbursements, and a Wise quote the admin confirmed
+            mockFetch?.pause?.();
+
+            // When the admin pays the report with the quote
+            const expenseReport = await payWithWiseQuote();
+
+            // Then the report isn't shown as paid yet, because the backend takes several seconds to create the Wise transfer, and it shows a loading state instead
+            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`))?.statusNum).not.toBe(CONST.REPORT.STATUS_NUM.REIMBURSED);
+            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${expenseReport.reportID}`))?.isActionLoading).toBe(true);
+
+            // When the backend accepts the payment
+            await mockFetch?.resume?.();
+            await waitForBatchedUpdates();
+
+            // Then the loading state ends
+            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${expenseReport.reportID}`))?.isActionLoading).toBe(false);
+        });
+
+        it('keeps the report unpaid with a loading state until the backend answers a payment through Wise without a quote to confirm', async () => {
+            // Given a workspace account that pays through Wise, and a report the backend flags for global reimbursements in the account currency, so there is no quote to confirm
+            mockFetch?.pause?.();
+
+            // When the admin pays the report from the workspace account
+            const expenseReport = payWithBusinessBankAccount(buildBankAccountList(true, true), true, true);
+            await waitForBatchedUpdates();
+
+            // Then the report isn't shown as paid yet, because the backend creates the Wise transfer before it answers here too, and it shows a loading state instead
+            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`))?.statusNum).not.toBe(CONST.REPORT.STATUS_NUM.REIMBURSED);
+            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${expenseReport.reportID}`))?.isActionLoading).toBe(true);
+            await mockFetch?.resume?.();
+        });
+
+        it('shows the report as paid right away when a Wise account pays a report the backend does not flag', async () => {
+            // Given a workspace account that pays through Wise, and a domestic report the backend does not flag, which needs no Wise quote
+            mockFetch?.pause?.();
+
+            // When the admin pays the report from the workspace account
+            const expenseReport = payWithBusinessBankAccount(buildBankAccountList(true, true), true, false);
+            await waitForBatchedUpdates();
+
+            // Then the report is shown as paid before the backend answers, as for any other payment
+            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`))?.statusNum).toBe(CONST.REPORT.STATUS_NUM.REIMBURSED);
+            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${expenseReport.reportID}`))?.isActionLoading).toBeUndefined();
+            await mockFetch?.resume?.();
+        });
+
+        it('clears the used Wise quote as soon as the payment starts', async () => {
+            // Given a payment with a Wise quote the backend hasn't answered yet
+            mockFetch?.pause?.();
+
+            // When the admin pays the report with the quote
+            const expenseReport = await payWithWiseQuote();
+
+            // Then the quote is gone while the payment is in flight, because Wise takes a quote for one transfer only and another payment must not reuse it
+            const report = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`);
+            expect(report?.wiseQuote).toBeUndefined();
+            expect(report?.wiseQuoteRequest).toBeUndefined();
+            await mockFetch?.resume?.();
+        });
+
+        it('ends the loading state with an error and keeps the used Wise quote cleared when the backend rejects the payment', async () => {
+            // Given a payment with a Wise quote the backend hasn't answered yet
+            mockFetch?.pause?.();
+            const expenseReport = await payWithWiseQuote();
+
+            // When the backend rejects it
+            mockFetch?.fail?.();
+            await mockFetch?.resume?.();
+            await waitForBatchedUpdates();
+
+            // Then the loading state ends and the pay action shows the error
+            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${expenseReport.reportID}`))?.isActionLoading).toBe(false);
+            const reportActions = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${expenseReport.reportID}`);
+            const payAction = Object.values(reportActions ?? {}).find((action) => action?.actionName === CONST.REPORT.ACTIONS.TYPE.IOU);
+            expect(payAction?.errors).toBeTruthy();
+
+            // And the rollback, which restores the report as it was before paying, doesn't bring the used quote back, so a retry asks for a new one
+            const report = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`);
+            expect(report?.wiseQuote).toBeUndefined();
+            expect(report?.wiseQuoteRequest).toBeUndefined();
+        });
+
+        it('shows the report as paid right away when the admin pays only the expenses that are not on hold with a Wise quote', async () => {
+            // Given a payment the backend hasn't answered yet
+            mockFetch?.pause?.();
+
+            // When the admin pays only the expenses that are not on hold with a Wise quote
+            const expenseReport = await payWithWiseQuote(false);
+
+            // Then there is no loading state, because a partial payment creates the report for the held expenses optimistically
+            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${expenseReport.reportID}`))?.isActionLoading).toBeUndefined();
+            await mockFetch?.resume?.();
+        });
+
+        it('shows the report as paid right away when the admin pays with a Wise quote offline', async () => {
+            // Given an admin who is offline, so the payment is queued until they reconnect
+            const offlineSpy = jest.spyOn(NetworkState, 'getIsOffline').mockReturnValue(true);
+            mockFetch?.pause?.();
+
+            // When they pay the report with a Wise quote
+            const expenseReport = await payWithWiseQuote();
+
+            // Then the report is shown as paid right away with no loading state, because a queued payment can't wait for an answer
+            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`))?.statusNum).toBe(CONST.REPORT.STATUS_NUM.REIMBURSED);
+            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${expenseReport.reportID}`))?.isActionLoading).toBeUndefined();
+            offlineSpy.mockRestore();
             await mockFetch?.resume?.();
         });
 

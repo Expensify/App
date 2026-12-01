@@ -6,7 +6,7 @@ import * as API from '@libs/API';
 import type {MarkReportPaymentReceivedParams, PayInvoiceParams, PayMoneyRequestParams} from '@libs/API/parameters';
 import {WRITE_COMMANDS} from '@libs/API/types';
 import {getCommandURL} from '@libs/ApiUtils';
-import {getBusinessBankAccountForPayment, shouldSetUpGlobalReimbursementsBeforePaying} from '@libs/BankAccountUtils';
+import {getBusinessBankAccountForPayment, shouldGetWiseQuote, shouldSetUpGlobalReimbursementsBeforePaying} from '@libs/BankAccountUtils';
 import DateUtils from '@libs/DateUtils';
 import HttpsError from '@libs/Errors/HttpsError';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
@@ -1049,26 +1049,26 @@ function payMoneyRequest(params: PayMoneyRequestFunctionParams) {
         rules,
     });
 
-    // Wise takes a quote for one transfer only, so a payment retried after a failure asks for a new quote
-    if (wiseQuoteID && iouReport?.reportID) {
-        onyxData.optimisticData?.push({
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.REPORT}${iouReport.reportID}`,
-            value: {wiseQuote: null, wiseQuoteRequest: null},
-        });
-    }
-
     // For now, we need to call the PayMoneyRequestWithWallet API since PayMoneyRequest was not updated to work with
     // Expensify Wallets.
     const apiCommand = paymentType === CONST.IOU.PAYMENT_TYPE.EXPENSIFY ? WRITE_COMMANDS.PAY_MONEY_REQUEST_WITH_WALLET : WRITE_COMMANDS.PAY_MONEY_REQUEST;
 
-    // Offline the payment is queued and has to show as paid right away, and a partial payment creates the report for the held expenses optimistically
+    // Offline the payment is queued and has to show as paid right away, and a partial payment creates the report for the held expenses optimistically.
+    // A payment through Wise also waits, with or without a quote the admin confirmed, because the backend creates the Wise transfer before it
+    // answers, which takes several seconds. Showing it as paid in the meantime reads as a stuck request.
+    const paymentAccountParams = {paymentType, iouReport, policy, methodID, bankAccountList, isWiseReimbursementsBetaEnabled};
     const shouldHoldOptimisticPayment =
-        full &&
-        !getIsOffline() &&
-        !!iouReport?.reportID &&
-        canGlobalReimbursementsRejectPayment({paymentType, iouReport, policy, methodID, bankAccountList, isWiseReimbursementsBetaEnabled});
-    const requestOnyxData = shouldHoldOptimisticPayment && iouReport?.reportID ? holdOptimisticPayOnyxDataUntilResponse(onyxData, iouReport.reportID) : onyxData;
+        full && !getIsOffline() && !!iouReport?.reportID && (!!wiseQuoteID || shouldGetWiseQuote(paymentAccountParams) || canGlobalReimbursementsRejectPayment(paymentAccountParams));
+    const paymentOnyxData = shouldHoldOptimisticPayment && iouReport?.reportID ? holdOptimisticPayOnyxDataUntilResponse(onyxData, iouReport.reportID) : onyxData;
+
+    // Wise takes a quote for one transfer only, so the used quote is cleared as soon as the payment starts, even when the payment is held,
+    // and a payment retried after a failure asks for a new quote. The failure data restores the report as it was before paying, which can
+    // still hold the quote, so the quote is cleared again after it.
+    const clearWiseQuoteUpdates: AdditionalPayOnyxData['optimisticData'] =
+        wiseQuoteID && iouReport?.reportID
+            ? [{onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT}${iouReport.reportID}`, value: {wiseQuote: null, wiseQuoteRequest: null}}]
+            : undefined;
+    const requestOnyxData = mergeAdditionalPayOnyxData(paymentOnyxData, {optimisticData: clearWiseQuoteUpdates, failureData: clearWiseQuoteUpdates});
 
     // A held payment may still be rejected, so it doesn't celebrate before the backend answers
     if (!shouldHoldOptimisticPayment) {
