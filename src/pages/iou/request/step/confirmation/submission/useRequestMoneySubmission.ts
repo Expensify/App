@@ -13,7 +13,7 @@ import {completeTestDriveTask} from '@libs/actions/Task';
 import type {WriteReadyBarrier} from '@libs/API';
 import {WRITE_COMMANDS} from '@libs/API/types';
 import DistanceRequestUtils from '@libs/DistanceRequestUtils';
-import {getExistingTransactionID, getReusableP2PReportID, resolveOptimisticChatReportID} from '@libs/IOUUtils';
+import {getExistingTransactionID, getReusableP2PReportID, resolveOptimisticChatReportID, shouldDeferAutoSubmitForBatchItem} from '@libs/IOUUtils';
 import {rand64, roundToTwoDecimalPlaces} from '@libs/NumberUtils';
 import {isMoneyRequestReport as isMoneyRequestReportReportUtils} from '@libs/ReportUtils';
 import {
@@ -29,7 +29,7 @@ import type {GPSPoint as GpsPoint} from '@userActions/IOU/types/TrackExpenseTran
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {PersonalDetailsList, PolicyCategories, Report} from '@src/types/onyx';
+import type {PersonalDetailsList, PolicyCategories, Report, ReportAction} from '@src/types/onyx';
 import type {Participant} from '@src/types/onyx/IOU';
 import type {CurrentUserPersonalDetails} from '@src/types/onyx/PersonalDetails';
 import type Policy from '@src/types/onyx/Policy';
@@ -176,11 +176,20 @@ function useRequestMoneySubmission({
         const {chatReportID: optimisticChatReportID} = resolveOptimisticChatReportID(participantAccountIDs, undefined, reusableP2PReportID);
         const optimisticCreatedReportActionID = rand64();
         const optimisticReportPreviewActionID = rand64();
+        const isExpenseReport = isMoneyRequestReportReportUtils(report);
         let existingIOUReport: Report | undefined;
+        let existingReportPreviewAction: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW> | undefined;
         let allTransactionsCreated = true;
         let lastOptimisticTransactionID: string | undefined;
 
-        for (const item of transactions) {
+        for (const [index, item] of transactions.entries()) {
+            const shouldDeferAutoSubmit = shouldDeferAutoSubmitForBatchItem({
+                nextTransaction: transactions.at(index + 1),
+                hasNextItem: index < transactions.length - 1,
+                isFromExistingReport: isExpenseReport,
+                isASAPSubmitBetaEnabled,
+                action,
+            });
             lastOptimisticTransactionID = rand64();
             const receipt = receiptFiles[item.transactionID];
             logSubmittedReceiptMilestone({
@@ -242,6 +251,7 @@ function useRequestMoneySubmission({
                 getCurrencyDecimals,
                 report,
                 existingIOUReport,
+                existingReportPreviewAction,
                 optimisticChatReportID,
                 optimisticCreatedReportActionID,
                 optimisticReportPreviewActionID,
@@ -299,6 +309,7 @@ function useRequestMoneySubmission({
                 },
                 optimisticTransactionID: lastOptimisticTransactionID,
                 shouldGenerateTransactionThreadReport,
+                shouldDeferAutoSubmit,
                 isASAPSubmitBetaEnabled,
                 currentUserAccountIDParam: currentUserPersonalDetails.accountID,
                 currentUserEmailParam: currentUserPersonalDetails.email ?? '',
@@ -323,9 +334,9 @@ function useRequestMoneySubmission({
                 allTransactionsCreated = false;
             }
             existingIOUReport = requestMoneyPlan?.iouReport;
+            existingReportPreviewAction = requestMoneyPlan?.reportPreviewAction;
         }
 
-        const isExpenseReport = isMoneyRequestReportReportUtils(report);
         performPostBatchCleanup({
             transactions,
             report,
