@@ -44,6 +44,8 @@ type DescriptionFieldProps = {
 
     /** The selected category's description hint, shown below the input */
     descriptionHint?: string;
+
+    /** The description entry of the errors a blocked confirm revealed, from `getConfirmationFieldErrors` */
     fieldError?: TranslationPaths;
 };
 
