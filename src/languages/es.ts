@@ -1951,13 +1951,11 @@ const translations: TranslationDeepObject<typeof en> = {
         confirmPay: 'Confirmar importe de pago',
         wisePaymentSummary: {
             confirmPayment: 'Confirmar pago',
-            reportTotal: 'Total del informe',
             employeeWillReceive: 'El empleado recibirá',
             companyWillPay: 'La empresa pagará',
             totalFees: 'Comisiones totales',
             fxRate: 'Tipo de cambio',
             paymentDetails: 'Detalles del pago',
-            debitedAmount: 'Importe cargado',
             employeeReceived: 'El empleado recibió',
             paymentDisclosure: ({buttonText}: {buttonText: string}) =>
                 `<muted-text-micro>El destinatario podría recibir menos debido a las comisiones de su banco y a impuestos extranjeros. Al hacer clic en ${buttonText}, acepto los <a href="${CONST.WISE.TERMS_URL}">Términos de uso</a> y la <a href="${CONST.WISE.PRIVACY_URL}">Política de privacidad</a> de Wise.</muted-text-micro>`,

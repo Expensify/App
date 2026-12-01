@@ -2122,14 +2122,13 @@ const translations = {
         confirmPay: 'Confirm payment amount',
         wisePaymentSummary: {
             confirmPayment: 'Confirm payment',
-            reportTotal: 'Report total',
             employeeWillReceive: 'Employee will receive',
             companyWillPay: 'Company will pay',
             totalFees: 'Total fees',
             fxRate: 'FX rate',
             paymentDetails: 'Payment details',
             downloadReceipt: 'Download receipt',
-            debitedAmount: 'Debited amount',
+            companyPaid: 'Company paid',
             employeeReceived: 'Employee received',
             paymentServicesProvidedByWise: 'Payment services provided by Wise',
             paymentDisclosure: ({buttonText}: {buttonText: string}) =>
