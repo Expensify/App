@@ -5,7 +5,7 @@ import CollapsibleHeaderOnKeyboard from '@components/CollapsibleHeaderOnKeyboard
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormOnyxValues, FormRef} from '@components/Form/types';
-import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
+import HeaderWithBackButton from '@components/HeaderWithBackButton';
 import ScreenWrapper from '@components/ScreenWrapper';
 import Text from '@components/Text';
 import TextInput from '@components/TextInput';
@@ -254,7 +254,7 @@ function DynamicAddAgentPage({route}: DynamicAddAgentPageProps) {
         >
             <FullPageNotFoundView shouldShow={!canWriteAgents}>
                 <CollapsibleHeaderOnKeyboard>
-                    <HeaderWithBackButtonAndTitle
+                    <HeaderWithBackButton
                         title={translate('addAgentPage.title')}
                         onBackButtonPress={() => Navigation.goBack(backPath)}
                     />

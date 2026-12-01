@@ -2,7 +2,7 @@ import CollapsibleHeaderOnKeyboard from '@components/CollapsibleHeaderOnKeyboard
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormInputErrors, FormOnyxValues} from '@components/Form/types';
-import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
+import HeaderWithBackButton from '@components/HeaderWithBackButton';
 import ScreenWrapper from '@components/ScreenWrapper';
 import Text from '@components/Text';
 import TextInput from '@components/TextInput';
@@ -103,7 +103,7 @@ function DynamicEditPromptPage({route}: DynamicEditPromptPageProps) {
             shouldEnableMaxHeight={shouldAutoGrowPromptInput}
         >
             <CollapsibleHeaderOnKeyboard>
-                <HeaderWithBackButtonAndTitle
+                <HeaderWithBackButton
                     title={translate('editAgentPromptPage.title')}
                     onBackButtonPress={() => Navigation.goBack(backPath)}
                 />
