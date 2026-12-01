@@ -1137,14 +1137,18 @@ describe('ReportAlternateTextUtils', () => {
             ])('uses the report title only for loaded report previews: %j', async ({chatType, reportName, hasChildReport, isComment, hasDerivedName = true}) => {
                 // Given an invoice room or workspace chat with a report preview, or a newer comment
                 const report = makeReport({chatType});
-                const invoiceReport = makeReport({reportID: '200', type: CONST.REPORT.TYPE.INVOICE, reportName});
+                const childReport = makeReport({
+                    reportID: '200',
+                    type: chatType === CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT ? CONST.REPORT.TYPE.EXPENSE : CONST.REPORT.TYPE.INVOICE,
+                    reportName,
+                });
                 const lastAction: ReportAction = {
                     ...makeAction(isComment ? CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT : CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW),
                     reportID: report.reportID,
-                    message: {type: 'COMMENT', text: 'Fixture message text', html: '<em>Fixture message html</em>', linkedReportID: invoiceReport.reportID},
+                    message: {type: 'COMMENT', text: 'Fixture message text', html: '<em>Fixture message html</em>', linkedReportID: childReport.reportID},
                 };
                 if (hasChildReport) {
-                    await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${invoiceReport.reportID}`, invoiceReport);
+                    await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${childReport.reportID}`, childReport);
                     await waitForBatchedUpdates();
                 }
 
@@ -1164,7 +1168,7 @@ describe('ReportAlternateTextUtils', () => {
                     lastAction,
                     currentUserLogin: CURRENT_USER_LOGIN,
                     formatPhoneNumber,
-                    reportAttributesDerived: hasDerivedName ? {[invoiceReport.reportID]: {reportName}} : undefined,
+                    reportAttributesDerived: hasDerivedName ? {[childReport.reportID]: {reportName}} : undefined,
                 });
 
                 // Then loaded previews use the title, while missing reports and comments retain their existing preview

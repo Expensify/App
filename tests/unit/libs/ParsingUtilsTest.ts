@@ -170,15 +170,17 @@ describe('decorateRangesWithShortMentions', () => {
 describe('getParsedMessageWithShortMentions', () => {
     const availableMentionLogins = ['person@myCompany.com', 'john.doe@myCompany.com', 'steven@someother.org'];
 
-    test('keeps a pasted invoice title as plain text alongside room mentions', () => {
-        // Given a message that includes a copied invoice title and a workspace room mention
-        const text = 'See Invoice #R00SK9Qpc9BY in #finance';
+    test('keeps base-62 report IDs as plain text alongside room mentions', () => {
+        // Given a message that includes copied invoice, bill, and formula titles with base-62 report IDs alongside room mentions
+        const text = 'See Invoice #R00SK9Qpc9BY, Bill #R00SK9Qpc9BZ, and Acme #R00SK9Qpc9Ba in #finance or #r00sk9qpc9by';
 
         // When the message is parsed for sending
         const result = getParsedMessageWithShortMentions({text, availableMentionLogins, parserOptions: {}});
 
-        // Then only the workspace room can trigger a room mention
-        expect(result).toBe('See Invoice #R00SK9Qpc9BY in <mention-report>#finance</mention-report>');
+        // Then base-62 report IDs stay plain text while valid lowercase room names stay room mentions
+        expect(result).toBe(
+            'See Invoice #R00SK9Qpc9BY, Bill #R00SK9Qpc9BZ, and Acme #R00SK9Qpc9Ba in <mention-report>#finance</mention-report> or <mention-report>#r00sk9qpc9by</mention-report>',
+        );
     });
 
     test('returns text without any mentions unchanged', () => {
@@ -249,5 +251,16 @@ describe('parseExpensiMarkWithShortMentions', () => {
 
         // Then the parser should return the bold range instead of stopping at the library's lower default limit.
         expect(result).toContainEqual({type: 'bold', start: 1, length: CONST.MAX_MARKUP_LENGTH - 2});
+    });
+
+    test('does not highlight base-62 report IDs as room mentions in the composer', () => {
+        // Given composer text containing copied report titles with base-62 report IDs and a workspace room mention
+        const text = 'See Invoice #R00SK9Qpc9BY, Bill #R00SK9Qpc9BZ, and Acme #R00SK9Qpc9Ba in #finance';
+
+        // When live Markdown parses the composer text
+        const result = parseExpensiMarkWithShortMentions(text, [], []);
+
+        // Then only the workspace room receives a mention-report range
+        expect(result).toEqual([{type: 'mention-report', start: text.indexOf('#finance'), length: '#finance'.length}]);
     });
 });
