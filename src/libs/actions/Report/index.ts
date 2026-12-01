@@ -1143,7 +1143,8 @@ function addActions({
 
     // Reserve a reply identity for questions the user explicitly sends to Concierge. The
     // server reuses it for both draft events and the final action, excluding unsolicited replies.
-    const isConciergeConversation = isConciergeChat || (!!conciergeReportID && reportForAction.parentReportID === conciergeReportID) || isAdminRoom(reportForAction);
+    const isConciergeDMOrThread = isConciergeChat || (!!conciergeReportID && reportForAction.parentReportID === conciergeReportID);
+    const isConciergeConversation = isConciergeDMOrThread || isAdminRoom(reportForAction);
     if (isConciergeConversation && !resolvedPregeneratedResponseParams && resolvedReportActionID) {
         parameters.optimisticConciergeReportActionID = rand64();
         trackConciergeResponse({
@@ -1381,17 +1382,24 @@ function addActions({
         optimisticData.push(optimisticSnapshotUpdate);
     }
 
+    // Pregenerated and preloaded replies already show their own answer, so only questions waiting on Concierge track a turn here.
+    const conciergeProcessingReportID = isConciergeDMOrThread && !resolvedPregeneratedResponseParams ? (conciergeThreadReportID ?? reportID) : undefined;
+    if (conciergeProcessingReportID && resolvedReportActionID && parameters.optimisticConciergeReportActionID) {
+        AgentZeroOptimisticStore.addTurn(conciergeProcessingReportID, CONST.ACCOUNT_ID.CONCIERGE, conciergeThreadReportID ? null : (lastVisibleAction?.reportActionID ?? null), {
+            questionReportActionID: resolvedReportActionID,
+            responseReportActionID: parameters.optimisticConciergeReportActionID,
+        });
+    }
+
     API.write(commandName, parameters, {
         optimisticData,
         successData,
         failureData,
+        conciergeProcessingReportID,
     });
     startSendMessagePhase(reportActionID, CONST.TELEMETRY.SPAN_SEND_MESSAGE_PHASE.PROPAGATE);
 
     if (conciergeThreadReportID && resolvedReportActionID) {
-        if (isConciergeChat && sidePanelContext?.insightsScope && !resolvedPregeneratedResponseParams && !isOfflineNetwork()) {
-            AgentZeroOptimisticStore.increment(conciergeThreadReportID, CONST.ACCOUNT_ID.CONCIERGE, null);
-        }
         Onyx.update(conciergeThreadOnyxData).then(() => {
             if (!shouldNavigateToConciergeThread) {
                 return;

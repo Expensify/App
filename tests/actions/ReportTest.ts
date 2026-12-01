@@ -385,6 +385,93 @@ describe('actions/Report', () => {
         await waitForBatchedUpdates();
     });
 
+    it.each<[string, string, string | undefined, string | undefined, boolean]>([
+        ['Concierge DM', '300', undefined, undefined, true],
+        ['new Concierge thread', '300', undefined, '700', true],
+        ['existing Concierge thread', '400', '300', undefined, true],
+        ['ordinary chat', '600', undefined, undefined, false],
+    ])('starts thinking before the send completes in a %s', async (_name, reportID, parentReportID, conciergeThreadReportID, shouldStart) => {
+        // Given the network write has not completed.
+        apiWriteSpy.mockResolvedValue(undefined);
+        const targetReportID = conciergeThreadReportID ?? reportID;
+        AgentZeroOptimisticStore.clear(targetReportID, CONST.ACCOUNT_ID.CONCIERGE);
+
+        try {
+            // When a message is sent through the shared report action.
+            Report.addComment({
+                report: {
+                    ...createRandomReport(Number(reportID), undefined),
+                    reportID,
+                    parentReportID,
+                },
+                notifyReportID: reportID,
+                ancestors: [],
+                text: 'Please help me with expenses',
+                timezoneParam: CONST.DEFAULT_TIME_ZONE,
+                currentUserAccountID: 10,
+                delegateAccountID: undefined,
+                conciergeReportID: '300',
+                conciergeThreadReportID,
+                shouldNavigateToConciergeThread: false,
+            });
+
+            // Then only Concierge conversations start immediately, on the predicted reply destination.
+            const entry = AgentZeroOptimisticStore.getEntry(targetReportID, CONST.ACCOUNT_ID.CONCIERGE);
+            expect(!!entry).toBe(shouldStart);
+            if (shouldStart) {
+                expect(apiWriteSpy.mock.calls.at(-1)?.[1]).toEqual(
+                    expect.objectContaining({
+                        reportActionID: entry?.turns.at(0)?.questionReportActionID,
+                        optimisticConciergeReportActionID: entry?.turns.at(0)?.responseReportActionID,
+                    }),
+                );
+                expect(apiWriteSpy.mock.calls.at(-1)?.[2]).toEqual(
+                    expect.objectContaining({
+                        conciergeProcessingReportID: targetReportID,
+                    }),
+                );
+            }
+        } finally {
+            AgentZeroOptimisticStore.clear(targetReportID, CONST.ACCOUNT_ID.CONCIERGE);
+        }
+        await waitForBatchedUpdates();
+    });
+
+    it('does not start thinking for a pregenerated followup, which already shows its own scheduled reply', async () => {
+        // Given the network write has not completed.
+        apiWriteSpy.mockResolvedValue(undefined);
+        AgentZeroOptimisticStore.clear('300', CONST.ACCOUNT_ID.CONCIERGE);
+        const reportAction = createMock<OnyxTypes.ReportAction>({
+            reportActionID: '900',
+            actorAccountID: CONST.ACCOUNT_ID.CONCIERGE,
+            message: [
+                {
+                    html: '<p>Here is help</p><followup-list><followup><followup-text>How do I set up QuickBooks?</followup-text><followup-response>Go to Settings.</followup-response></followup></followup-list>',
+                    text: 'Here is help',
+                    type: CONST.REPORT.MESSAGE.TYPE.COMMENT,
+                },
+            ],
+        });
+
+        // When a followup with a pregenerated response is chosen in the Concierge DM.
+        resolveSuggestedFollowup(
+            {...createRandomReport(300, undefined), reportID: '300'},
+            undefined,
+            reportAction,
+            {text: 'How do I set up QuickBooks?', response: 'Go to Settings.'},
+            CONST.DEFAULT_TIME_ZONE,
+            10,
+            'user@example.com',
+            undefined,
+            '300',
+        );
+
+        // Then nothing waits for Concierge, because the scheduled reply is already on its way.
+        expect(AgentZeroOptimisticStore.getEntry('300', CONST.ACCOUNT_ID.CONCIERGE)).toBeUndefined();
+        expect(apiWriteSpy.mock.calls.at(-1)?.[2]?.conciergeProcessingReportID).toBeUndefined();
+        await waitForBatchedUpdates();
+    });
+
     it.each<[string, string, boolean]>([
         ['Concierge chat', '300', true],
         ['ordinary chat', '600', false],
@@ -2557,6 +2644,7 @@ describe('actions/Report', () => {
         const question = questionActions?.[String(request?.data?.reportActionID)];
 
         // Then the reply is visible immediately in the thread, after its question, using the server's reserved identity.
+        expect(AgentZeroOptimisticStore.getEntry(replyReportID, CONST.ACCOUNT_ID.CONCIERGE)).toBeUndefined();
         expect(replyActions?.[answerID]).toMatchObject({actorAccountID: CONST.ACCOUNT_ID.CONCIERGE, reportID: replyReportID});
         expect(replyActions?.[answerID]?.created).toBe(request?.data?.optimisticConciergeCreated);
         expect((replyActions?.[answerID]?.created ?? '') > (question?.created ?? '')).toBe(true);
@@ -2592,7 +2680,9 @@ describe('actions/Report', () => {
         });
 
         // Then thinking starts immediately in the new thread, not the parent chat.
-        expect(AgentZeroOptimisticStore.getEntry(replyReportID, CONST.ACCOUNT_ID.CONCIERGE)?.count).toBe(1);
+        const entry = AgentZeroOptimisticStore.getEntry(replyReportID, CONST.ACCOUNT_ID.CONCIERGE);
+        expect(AgentZeroOptimisticStore.getPendingCount(entry)).toBe(1);
+        expect(entry?.turns).toHaveLength(1);
         expect(AgentZeroOptimisticStore.getEntry(report.reportID, CONST.ACCOUNT_ID.CONCIERGE)).toBeUndefined();
         AgentZeroOptimisticStore.clear(replyReportID, CONST.ACCOUNT_ID.CONCIERGE);
     });
