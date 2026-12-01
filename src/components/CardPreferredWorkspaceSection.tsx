@@ -17,7 +17,8 @@ import type {CardFeedWithNumber} from '@src/types/onyx/CardFeeds';
 import React from 'react';
 import {View} from 'react-native';
 
-import MenuItemWithTopDescription from './MenuItemWithTopDescription';
+import MenuItem from './MenuItem';
+import MenuItemField from './MenuItem/presets/MenuItemField';
 import OfflineWithFeedback from './OfflineWithFeedback';
 import Text from './Text';
 
@@ -57,16 +58,17 @@ function CardPreferredWorkspaceSection({card, domainOrWorkspaceAccountID, bank, 
                 errors={getLatestErrorField(card?.nameValuePairs ?? {}, 'preferredPolicy')}
                 onClose={() => clearCompanyCardErrorField(domainOrWorkspaceAccountID, String(card?.cardID), bank, 'preferredPolicy')}
             >
-                <MenuItemWithTopDescription
-                    description={translate('workspace.card.preferredWorkspace.title')}
-                    title={title}
-                    helperText={helperText}
-                    shouldParseHelperText={!!helperText}
-                    shouldShowRightIcon={canWrite && isInteractive}
-                    interactive={canWrite && isInteractive}
-                    onPress={() => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.CARD_PREFERRED_WORKSPACE.getRoute(feedWithDomainID, String(card?.cardID))))}
+                <MenuItemField
+                    name={translate('workspace.card.preferredWorkspace.title')}
+                    value={title}
+                    onPress={
+                        canWrite && isInteractive
+                            ? () => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.CARD_PREFERRED_WORKSPACE.getRoute(feedWithDomainID, String(card?.cardID))))
+                            : undefined
+                    }
                     sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.COMPANY_CARDS.CARD_PREFERRED_WORKSPACE}
                 />
+                {!!helperText && <MenuItem.HelpTextHTML>{helperText}</MenuItem.HelpTextHTML>}
             </OfflineWithFeedback>
         </>
     );

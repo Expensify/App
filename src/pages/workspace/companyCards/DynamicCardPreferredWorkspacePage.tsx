@@ -1,4 +1,4 @@
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import {usePersonalDetails} from '@components/OnyxListItemProvider';
 import RenderHTML from '@components/RenderHTML';
 import ScreenWrapper from '@components/ScreenWrapper';
@@ -130,7 +130,7 @@ function DynamicCardPreferredWorkspacePage({route}: DynamicCardPreferredWorkspac
                 enableEdgeToEdgeBottomSafeAreaPadding
                 testID="DynamicCardPreferredWorkspacePage"
             >
-                <HeaderWithBackButton
+                <HeaderWithBackButtonAndTitle
                     title={translate('workspace.card.preferredWorkspace.title')}
                     subtitle={cardName}
                     onBackButtonPress={goBack}
