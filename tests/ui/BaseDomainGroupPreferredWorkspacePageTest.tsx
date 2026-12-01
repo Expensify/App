@@ -35,7 +35,6 @@ jest.mock('@react-navigation/native', () => {
 
 jest.mock('@components/SelectionList', () => jest.fn(() => null));
 jest.mock('@components/SelectionList/ListItem/UserListItem', () => jest.fn(() => null));
-jest.mock('@components/HeaderWithBackButton', () => jest.fn(() => null));
 jest.mock('@components/Text', () => jest.fn(() => null));
 jest.mock('@components/ScreenWrapper', () => jest.fn(({children}: PropsWithChildren) => children));
 jest.mock('@components/CollapsibleHeaderOnKeyboard', () => jest.fn(({children}: PropsWithChildren) => children));
