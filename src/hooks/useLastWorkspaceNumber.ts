@@ -1,4 +1,4 @@
-import type {LocalizedTranslate} from '@components/LocaleContextProvider';
+import memoize from '@libs/memoize';
 
 import ONYXKEYS from '@src/ONYXKEYS';
 import {displayNameSelector} from '@src/selectors/PersonalDetails';
@@ -12,25 +12,8 @@ import useLocalize from './useLocalize';
 import useOnyx from './useOnyx';
 import usePersonalDetailByLogin from './usePersonalDetailByLogin';
 
-type LastWorkspaceNumberCache = {
-    policies: OnyxCollection<Policy>;
-    email: string;
-    userDisplayName: string | undefined;
-    translate: LocalizedTranslate;
-    lastWorkspaceNumber: number | undefined;
-};
-
-let cache: LastWorkspaceNumberCache | undefined;
-
 // Every Pay row mounts this hook, so share one scan per policy collection snapshot instead of scanning per subscriber.
-function getLastWorkspaceNumber(policies: OnyxCollection<Policy>, email: string, userDisplayName: string | undefined, translate: LocalizedTranslate) {
-    if (cache && cache.policies === policies && cache.email === email && cache.userDisplayName === userDisplayName && cache.translate === translate) {
-        return cache.lastWorkspaceNumber;
-    }
-    const lastWorkspaceNumber = lastWorkspaceNumberSelector(policies, email, userDisplayName, translate);
-    cache = {policies, email, userDisplayName, translate, lastWorkspaceNumber};
-    return lastWorkspaceNumber;
-}
+const getLastWorkspaceNumber = memoize(lastWorkspaceNumberSelector, {maxSize: 2, equality: 'shallow', monitoringName: 'lastWorkspaceNumberSelector'});
 
 function useLastWorkspaceNumber(email?: string) {
     const [sessionEmail] = useOnyx(ONYXKEYS.SESSION, {selector: emailSelector});
