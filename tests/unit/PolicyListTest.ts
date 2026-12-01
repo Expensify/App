@@ -1,3 +1,7 @@
+import {act, renderHook} from '@testing-library/react-native';
+
+import useOnyx from '@hooks/useOnyx';
+
 import {getPolicyList} from '@libs/PolicyUtils';
 
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -5,7 +9,10 @@ import type {Policy} from '@src/types/onyx';
 
 import type {OnyxCollection} from 'react-native-onyx';
 
+import Onyx from 'react-native-onyx';
+
 import createRandomPolicy from '../utils/collections/policies';
+import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 describe('getPolicyList', () => {
     it('returns the workspaces of a collection and skips empty entries', () => {
@@ -73,5 +80,27 @@ describe('getPolicyList', () => {
         // Then the new workspace shows up, because only frozen collections are safe to cache
         expect(secondList).toContain(addedPolicy);
         expect(secondList).not.toBe(firstList);
+    });
+
+    it('reuses the list for the collection useOnyx returns', async () => {
+        // Given workspaces stored in Onyx and read with useOnyx, the way the Spend bulk actions read them
+        Onyx.init({keys: ONYXKEYS});
+        await act(async () => {
+            await Onyx.clear();
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}1`, createRandomPolicy(1));
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}2`, createRandomPolicy(2));
+        });
+        const {result} = renderHook(() => useOnyx(ONYXKEYS.COLLECTION.POLICY));
+        await waitForBatchedUpdatesWithAct();
+        const policies = result.current[0];
+
+        // When the workspaces are listed twice, like once per selected report
+        const firstList = getPolicyList(policies);
+        const secondList = getPolicyList(policies);
+
+        // Then the same array comes back, which only holds while Onyx keeps freezing collection snapshots
+        expect(Object.keys(policies ?? {})).toHaveLength(2);
+        expect(Object.isFrozen(policies)).toBe(true);
+        expect(secondList).toBe(firstList);
     });
 });
