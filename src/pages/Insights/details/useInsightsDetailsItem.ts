@@ -29,10 +29,6 @@ type InsightsDetailsItemData = {
     chartSpec: InsightsChartSpec | undefined;
     chartTitle: string | undefined;
     filters: InsightsFilters;
-
-    /** Whether the saved filters have loaded, which a period's title depends on */
-    isResolved: boolean;
-
     item: InsightsDetailsItem | undefined;
     itemColor: string;
 };
@@ -43,7 +39,7 @@ function useInsightsDetailsItem(params: InsightsDetailsParamList[typeof SCREENS.
     // The dashboard and chart the URL names
     const {graphKey, item: itemKey, end: periodEnd, level, parent: parentTagPath, stage} = params;
     const dashboardID = Object.values(CONST.INSIGHTS.DASHBOARD).find((id) => id === params.dashboardID && INSIGHTS_DASHBOARD_SPECS[id].hasDetailsPanel);
-    const {filters, isResolved} = useInsightsFilters(dashboardID ?? CONST.INSIGHTS.DASHBOARD.SPEND);
+    const {filters} = useInsightsFilters(dashboardID ?? CONST.INSIGHTS.DASHBOARD.SPEND);
     const pickedViolationStage = Object.values(CONST.INSIGHTS.VIOLATION_STAGE).find((value) => value === stage);
     const chartSpec = dashboardID ? getChartSpec(dashboardID, graphKey, pickedViolationStage) : undefined;
     const chartTitle = chartSpec?.hasViolationStageControl
@@ -58,7 +54,7 @@ function useInsightsDetailsItem(params: InsightsDetailsParamList[typeof SCREENS.
     const isMemberItem = chartSpec?.groupBy === CONST.SEARCH.GROUP_BY.FROM || chartSpec?.groupBy === CONST.SEARCH.GROUP_BY.APPROVER;
     const memberAccountID = isMemberItem ? Number(itemKey) : undefined;
     const [storedMember] = usePersonalDetail(memberAccountID);
-    const chartQueryJSON = dashboardID && chartSpec && isResolved ? buildChartSnapshotQueryJSON(dashboardID, chartSpec, filters) : undefined;
+    const chartQueryJSON = dashboardID && chartSpec ? buildChartSnapshotQueryJSON(dashboardID, chartSpec, filters) : undefined;
     const [chartMember] = useOnyx(`${ONYXKEYS.COLLECTION.SNAPSHOT}${chartQueryJSON?.hash}`, {
         selector: (snapshot) => (memberAccountID === undefined ? undefined : snapshot?.data?.personalDetailsList?.[memberAccountID]),
     });
@@ -70,22 +66,21 @@ function useInsightsDetailsItem(params: InsightsDetailsParamList[typeof SCREENS.
     });
 
     // The item's title, and the search filter that narrows the chart's query to it
-    const item =
-        chartSpec && isResolved
-            ? resolveInsightsDetailsItem({
-                  groupBy: chartSpec.groupBy ?? getQueryGroupBy(filters),
-                  itemKey,
-                  periodEnd,
-                  parentTagPath,
-                  tagLevel: level ? Number(level) : undefined,
-                  dateFilterKey: chartSpec.dateFilterKey,
-                  member: chartMember ?? storedMember,
-                  dateFnsLocale,
-                  translate,
-              })
-            : undefined;
+    const item = chartSpec
+        ? resolveInsightsDetailsItem({
+              groupBy: chartSpec.groupBy ?? getQueryGroupBy(filters),
+              itemKey,
+              periodEnd,
+              parentTagPath,
+              tagLevel: level ? Number(level) : undefined,
+              dateFilterKey: chartSpec.dateFilterKey,
+              member: chartMember ?? storedMember,
+              dateFnsLocale,
+              translate,
+          })
+        : undefined;
 
-    return {dashboardID, chartSpec, chartTitle, filters, isResolved, item, itemColor};
+    return {dashboardID, chartSpec, chartTitle, filters, item, itemColor};
 }
 
 export default useInsightsDetailsItem;
