@@ -1,3 +1,4 @@
+import DebugTabViewPlaceholder from '@components/Navigation/DebugTabViewPlaceholder';
 import NAVIGATION_TABS from '@components/Navigation/NavigationTabBar/NAVIGATION_TABS';
 import useTabRootScreenWrapperProps from '@components/Navigation/TabBarBottomContent/useTabRootScreenWrapperProps';
 import TopBarWithLoadingBar from '@components/Navigation/TopBarWithLoadingBar';
@@ -55,7 +56,7 @@ function BaseSidebarScreen() {
         <ScreenWrapper
             shouldEnableKeyboardAvoidingView={false}
             style={[styles.sidebar, isMobile() ? styles.userSelectNone : {}]}
-            testID="BaseSidebarScreen"
+            testID={CONST.TEST_ID.BASE_SIDEBAR_SCREEN}
             {...tabRootScreenWrapperProps}
         >
             {({insets}) => (
@@ -71,6 +72,7 @@ function BaseSidebarScreen() {
                             />
                         )}
                     </View>
+                    <DebugTabViewPlaceholder selectedTab={NAVIGATION_TABS.INBOX} />
                 </>
             )}
         </ScreenWrapper>

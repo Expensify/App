@@ -59,8 +59,10 @@ function DynamicReportDetailsExportPage({route}: DynamicReportDetailsExportPageP
         'RilletSquare',
         'DualEntrySquare',
         'CampfireSquare',
+        'DigitsSquare',
         'ZohoBooksSquare',
         'BusinessCentralSquare',
+        'OdooSquare',
         'GustoSquare',
     ]);
 

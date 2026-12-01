@@ -19,6 +19,7 @@ import {delegateEmailSelector} from '@selectors/Account';
 import {hasSeenTourSelector} from '@selectors/Onboarding';
 import {loginSelector} from '@selectors/PersonalDetails';
 
+import useConfirmApproveReportViolations from './useConfirmApproveReportViolations';
 import {useCurrencyListActions} from './useCurrencyList';
 import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
 import useDelegateAccountID from './useDelegateAccountID';
@@ -81,6 +82,12 @@ function useHoldMenuSubmit({moneyRequestReport, chatReport, requestType, payment
     const {showLockedAccountModal} = useLockedAccountActions();
 
     const isApprove = requestType === CONST.IOU.REPORT_ACTION_TYPE.APPROVE;
+    const confirmApproveReportViolations = useConfirmApproveReportViolations({
+        report: moneyRequestReport,
+        policy,
+        transactions: moneyRequestReportTransactions,
+        violationsCollection: transactionViolations,
+    });
 
     const onSubmit = (full: boolean) => {
         if (isDelegateAccessRestricted) {
@@ -98,31 +105,35 @@ function useHoldMenuSubmit({moneyRequestReport, chatReport, requestType, payment
         // like the last message text/time so it doesn't re-render on every new message). The pay/approve actions
         // restore the report on failure by merging it back in, so we grab the full reports here to make sure the
         // chat's last message comes back correctly if the payment fails.
-        const currentMoneyRequestReport = getReportOrDraftReport({reportID: moneyRequestReport?.reportID}) ?? moneyRequestReport;
-        const currentChatReport = getReportOrDraftReport({reportID: chatReport?.reportID}) ?? chatReport;
+        // A report can only be paid or approved once its workspace exists, so neither of these is still a REPORT_DRAFT entry.
+        const currentMoneyRequestReport = getReportOrDraftReport({reportID: moneyRequestReport?.reportID, reportDraft: {}}) ?? moneyRequestReport;
+        const currentChatReport = getReportOrDraftReport({reportID: chatReport?.reportID, reportDraft: {}}) ?? chatReport;
 
         if (isApprove) {
-            approveMoneyRequest({
-                personalDetailsByLogins: getPersonalDetailsByLogin(),
-                getCurrencyDecimals,
-                expenseReport: currentMoneyRequestReport,
-                rules,
-                currentUserAccountIDParam: currentUserDetails.accountID,
-                currentUserEmailParam: currentUserDetails.email ?? '',
-                hasViolations,
-                isASAPSubmitBetaEnabled,
-                userBillingGracePeriodEnds,
-                amountOwed,
-                ownerBillingGracePeriodEnd,
-                ownerLogin,
-                full,
-                onApproved: animationCallback,
-                expenseReportPolicy: policy,
-                delegateEmail,
-                delegateAccountID,
-                isTrackIntentUser,
-                allTransactionViolations: transactionViolations,
-            });
+            confirmApproveReportViolations(() => {
+                approveMoneyRequest({
+                    personalDetailsByLogins: getPersonalDetailsByLogin(),
+                    getCurrencyDecimals,
+                    expenseReport: currentMoneyRequestReport,
+                    expenseReportTransactions: moneyRequestReportTransactions,
+                    rules,
+                    currentUserAccountIDParam: currentUserDetails.accountID,
+                    currentUserEmailParam: currentUserDetails.email ?? '',
+                    hasViolations,
+                    isASAPSubmitBetaEnabled,
+                    userBillingGracePeriodEnds,
+                    amountOwed,
+                    ownerBillingGracePeriodEnd,
+                    ownerLogin,
+                    full,
+                    onApproved: animationCallback,
+                    expenseReportPolicy: policy,
+                    delegateEmail,
+                    delegateAccountID,
+                    isTrackIntentUser,
+                    allTransactionViolations: transactionViolations,
+                });
+            }, full);
         } else if (paymentMethod === CONST.PAYMENT_METHODS.ABA) {
             if (currentMoneyRequestReport?.reportID) {
                 payReportsViaABA([currentMoneyRequestReport], policy, {shouldReimburseHeldTransactions: full, onPaid: animationCallback});
