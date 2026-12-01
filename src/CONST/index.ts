@@ -1669,6 +1669,7 @@ const CONST = {
         MERGE_DOMAIN_ACCOUNTS: 'mergeDomainAccounts',
         EXPENSE_DEFAULT_CONDITIONS: 'expenseDefaultConditions',
         RECEIPT_SYNC: 'receiptSync',
+        AUTO_MILEAGE: 'autoMileage',
     },
     OAUTH_CONNECTIONS: {
         PROVIDER: {
