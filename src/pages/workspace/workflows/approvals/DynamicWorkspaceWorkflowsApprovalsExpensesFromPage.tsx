@@ -48,6 +48,7 @@ import type SCREENS from '@src/SCREENS';
 import type {Member} from '@src/types/onyx/ApprovalWorkflow';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
+import {useFocusEffect} from '@react-navigation/native';
 import {Str} from 'expensify-common';
 import React, {useEffect, useRef, useState} from 'react';
 
@@ -96,12 +97,10 @@ function DynamicWorkspaceWorkflowsApprovalsExpensesFromPage({policy, isLoadingRe
     const isInitialCreationFlowRef = useRef(false);
     const isFastEditRef = useRef(false);
 
-    useEffect(() => {
-        if (approvalWorkflow?.pendingInviteMembers) {
-            return;
-        }
+    useFocusEffect(() => {
+        // Clearing invitation candidates also happens on success; only focus returns ownership to this picker.
         isHandingOffToInviteRef.current = false;
-    }, [approvalWorkflow?.pendingInviteMembers]);
+    });
 
     const excludedUsers = getExcludedUsers(policy?.employeeList);
 

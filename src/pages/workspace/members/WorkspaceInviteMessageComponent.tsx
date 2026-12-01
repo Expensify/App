@@ -27,6 +27,7 @@ import {clearDraftValues} from '@libs/actions/FormActions';
 import {openExternalLink} from '@libs/actions/Link';
 import {
     addMembersToWorkspace,
+    clearInviteDraft,
     clearWorkspaceInviteApproverDraft,
     clearWorkspaceInviteCategoryVisibilityDraft,
     clearWorkspaceInviteRoleDraft,
@@ -35,7 +36,7 @@ import {
 } from '@libs/actions/Policy/Member';
 import {setWorkspaceInviteMessageDraft} from '@libs/actions/Policy/Policy';
 import {callIfAuthenticated} from '@libs/actions/Session';
-import {saveFastEditApprovalWorkflow, setApprovalWorkflowMembers, setApprovalWorkflowPendingInviteMembers} from '@libs/actions/Workflow';
+import {clearApprovalWorkflow, saveFastEditApprovalWorkflow, setApprovalWorkflowMembers, setApprovalWorkflowPendingInviteMembers} from '@libs/actions/Workflow';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import {getAssignableOfficeLocations, getMemberOfficeLocation} from '@libs/OfficeLocationUtils';
@@ -75,7 +76,7 @@ import type {OnyxEntry} from 'react-native-onyx';
 
 import {authTokenTypeSelector} from '@selectors/Session';
 import {Str} from 'expensify-common';
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {Keyboard, View} from 'react-native';
 
 type WorkspaceInviteMessageComponentProps = {
@@ -122,13 +123,22 @@ function WorkspaceInviteMessageComponent({
             ? {...approvalWorkflowDraft, members: approvalWorkflowDraft.pendingInviteMembers}
             : approvalWorkflowDraft;
 
-    useBeforeRemove(() => {
+    const hasSubmittedWorkflowInvitationRef = useRef(false);
+
+    useBeforeRemove((event) => {
         if (!isWorkflowApprovalExpensesFromRoute) {
             return;
         }
         // Removal also covers dismissing the entire modal, without returning to the member picker.
         setApprovalWorkflowPendingInviteMembers(null);
         setWorkspaceInviteMembersDraft(policyID, {});
+        // Dismissing an abandoned flow never focuses the picker again, so it cannot resume cleanup ownership.
+        if (!hasSubmittedWorkflowInvitationRef.current && event.data.action.type === CONST.NAVIGATION.ACTION_TYPE.DISMISS_MODAL) {
+            clearInviteDraft(policyID);
+            if (approvalWorkflowDraft?.isInitialFlow || approvalWorkflowDraft?.isFastEdit) {
+                clearApprovalWorkflow();
+            }
+        }
     });
 
     const [welcomeNote, setWelcomeNote] = useState<string>();
@@ -294,11 +304,12 @@ function WorkspaceInviteMessageComponent({
         }
 
         if (isWorkflowApprovalExpensesFromRoute) {
-            if (approvalWorkflow) {
-                setApprovalWorkflowMembers(approvalWorkflow.members);
-            }
+            hasSubmittedWorkflowInvitationRef.current = true;
             const nestedBackTo = getSearchParamFromPath(backTo?.toString() ?? '', 'backTo');
             if (nestedBackTo) {
+                if (approvalWorkflowDraft?.pendingInviteMembers) {
+                    setApprovalWorkflowMembers(approvalWorkflowDraft.pendingInviteMembers);
+                }
                 Navigation.goBack(nestedBackTo as Routes);
             } else if (approvalWorkflow?.isFastEdit) {
                 const invitedEmails = new Set(Object.keys(invitedEmailsToAccountIDsDraft ?? {}));
@@ -318,6 +329,9 @@ function WorkspaceInviteMessageComponent({
                         }),
                 });
             } else {
+                if (approvalWorkflowDraft?.pendingInviteMembers) {
+                    setApprovalWorkflowMembers(approvalWorkflowDraft.pendingInviteMembers);
+                }
                 // forceReplace so the invite page is removed from the stack. Otherwise it stays
                 // underneath the Approver page and an iOS swipe-back reopens the invite confirm page.
                 Navigation.navigate(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_APPROVER.getRoute(policyID, 0), {forceReplace: true});

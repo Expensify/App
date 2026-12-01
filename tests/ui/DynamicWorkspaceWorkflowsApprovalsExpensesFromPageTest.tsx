@@ -16,11 +16,14 @@ import DynamicWorkspaceWorkflowsApprovalsExpensesFromPage from '@pages/workspace
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Policy} from '@src/types/onyx';
+import type {ApprovalWorkflowOnyx} from '@src/types/onyx/ApprovalWorkflow';
 import type {PolicyEmployeeList} from '@src/types/onyx/PolicyEmployee';
 
+import type * as ReactNavigationNative from '@react-navigation/native';
 import type {PropsWithChildren} from 'react';
 import type {ValueOf} from 'type-fest';
 
+import {useFocusEffect} from '@react-navigation/native';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
@@ -37,6 +40,11 @@ const BOB_EMAIL = 'bob@example.com';
 const CAROL_EMAIL = 'carol@example.com';
 const INVITEE_EMAIL = 'invitee@example.com';
 const INVITEE_ACCOUNT_ID = 4;
+
+jest.mock('@react-navigation/native', () => ({
+    ...jest.requireActual<typeof ReactNavigationNative>('@react-navigation/native'),
+    useFocusEffect: jest.fn(),
+}));
 
 jest.mock('@libs/Navigation/Navigation', () => ({
     goBack: jest.fn(),
@@ -105,13 +113,33 @@ function getPage() {
     );
 }
 
-async function renderPage(action: ValueOf<typeof CONST.APPROVAL_WORKFLOW.ACTION>, memberEmails: string[]) {
+async function renderPage(action: ValueOf<typeof CONST.APPROVAL_WORKFLOW.ACTION>, memberEmails: string[], overrides: Partial<ApprovalWorkflowOnyx> = {}) {
     await act(async () => {
-        await Onyx.set(ONYXKEYS.APPROVAL_WORKFLOW, {...INITIAL_APPROVAL_WORKFLOW, action, members: memberEmails.map((email) => ({email, displayName: email}))});
+        await Onyx.set(ONYXKEYS.APPROVAL_WORKFLOW, {...INITIAL_APPROVAL_WORKFLOW, action, members: memberEmails.map((email) => ({email, displayName: email})), ...overrides});
     });
     const rendered = render(getPage());
     await waitForBatchedUpdatesWithAct();
     return rendered;
+}
+
+async function showInviteeOption(page: ReturnType<typeof render>) {
+    const searchSelector = buildSearchSelector();
+    jest.mocked(usePersonalDetailSearchSelector).mockReturnValue({
+        ...searchSelector,
+        debouncedSearchTerm: INVITEE_EMAIL,
+        availableOptions: {
+            ...searchSelector.availableOptions,
+            userToInvite: {
+                keyForList: INVITEE_EMAIL,
+                login: INVITEE_EMAIL,
+                text: 'Invited member',
+                accountID: INVITEE_ACCOUNT_ID,
+                icons: [{source: 'avatar', id: INVITEE_ACCOUNT_ID, type: CONST.ICON_TYPE_AVATAR}],
+            },
+        },
+    });
+    page.rerender(getPage());
+    await waitForBatchedUpdatesWithAct();
 }
 
 /** Selects a member the way ApproverSelectionList does: by handing back the current selection plus that member. */
@@ -285,23 +313,7 @@ describe('DynamicWorkspaceWorkflowsApprovalsExpensesFromPage', () => {
     it('stages invitees separately and keeps tentative selections when invitations are canceled', async () => {
         // Given an existing workflow and a non-member returned by search
         const page = await renderPage(CONST.APPROVAL_WORKFLOW.ACTION.EDIT, [ADMIN_EMAIL]);
-        const searchSelector = buildSearchSelector();
-        jest.mocked(usePersonalDetailSearchSelector).mockReturnValue({
-            ...searchSelector,
-            debouncedSearchTerm: INVITEE_EMAIL,
-            availableOptions: {
-                ...searchSelector.availableOptions,
-                userToInvite: {
-                    keyForList: INVITEE_EMAIL,
-                    login: INVITEE_EMAIL,
-                    text: 'Invited member',
-                    accountID: INVITEE_ACCOUNT_ID,
-                    icons: [{source: 'avatar', id: INVITEE_ACCOUNT_ID, type: CONST.ICON_TYPE_AVATAR}],
-                },
-            },
-        });
-        page.rerender(getPage());
-        await waitForBatchedUpdatesWithAct();
+        await showInviteeOption(page);
 
         // When the admin selects the invitee and personal details update
         await selectMember(INVITEE_EMAIL);
@@ -332,5 +344,48 @@ describe('DynamicWorkspaceWorkflowsApprovalsExpensesFromPage', () => {
         page.unmount();
         await waitForBatchedUpdatesWithAct();
         expect(await getWorkflowMemberEmails()).toEqual([ADMIN_EMAIL]);
+    });
+
+    it.each([false, true])('keeps cleanup with the invitation screen until the picker regains focus (fast edit: %s)', async (isFastEdit) => {
+        // Given a standalone picker that has handed off to invitation confirmation
+        const action = isFastEdit ? CONST.APPROVAL_WORKFLOW.ACTION.EDIT : CONST.APPROVAL_WORKFLOW.ACTION.CREATE;
+        const page = await renderPage(action, [ADMIN_EMAIL], {isFastEdit, isInitialFlow: !isFastEdit});
+        await showInviteeOption(page);
+        await selectMember(INVITEE_EMAIL);
+        await pressSave();
+
+        // When successful submission clears candidates while the picker stays blurred, then the picker unmounts
+        await act(async () => setApprovalWorkflowPendingInviteMembers(null));
+        await waitForBatchedUpdatesWithAct();
+        page.unmount();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then picker cleanup cannot erase the draft owned by the next step or a deferred fast-edit save
+        expect(await getWorkflowMemberEmails()).toEqual([ADMIN_EMAIL]);
+        await expect(getOnyxValue(`${ONYXKEYS.COLLECTION.WORKSPACE_INVITE_MEMBERS_DRAFT}${POLICY_ID}`)).resolves.toEqual({[INVITEE_EMAIL]: INVITEE_ACCOUNT_ID});
+    });
+
+    it.each([false, true])('discards a canceled standalone flow after invitation returns focus (fast edit: %s)', async (isFastEdit) => {
+        // Given a standalone picker waiting for invitation confirmation
+        const action = isFastEdit ? CONST.APPROVAL_WORKFLOW.ACTION.EDIT : CONST.APPROVAL_WORKFLOW.ACTION.CREATE;
+        const page = await renderPage(action, [ADMIN_EMAIL], {isFastEdit, isInitialFlow: !isFastEdit});
+        await showInviteeOption(page);
+        await selectMember(INVITEE_EMAIL);
+        await pressSave();
+
+        // When invitation is canceled, the picker regains focus and is then abandoned
+        await act(async () => {
+            setApprovalWorkflowPendingInviteMembers(null);
+        });
+        await waitForBatchedUpdatesWithAct();
+        await act(async () => {
+            jest.mocked(useFocusEffect).mock.lastCall?.[0]();
+        });
+        page.unmount();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the picker owns cleanup again and removes the abandoned draft
+        await expect(getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW)).resolves.toBeFalsy();
+        await expect(getOnyxValue(`${ONYXKEYS.COLLECTION.WORKSPACE_INVITE_MEMBERS_DRAFT}${POLICY_ID}`)).resolves.toEqual({});
     });
 });
