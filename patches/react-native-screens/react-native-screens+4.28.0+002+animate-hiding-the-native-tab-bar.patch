@@ -171,11 +171,18 @@ diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponen
    }
    return self;
  }
-@@ -121,6 +263,319 @@ - (void)invalidateImpl
+@@ -121,6 +263,329 @@ - (void)invalidateImpl
    });
  }
  
 +#pragma mark - Tab bar visibility
++
++/** A change of the hidden prop waits this many steps of this length, about 192 ms in all, for a stack transition. */
++static const NSUInteger RNSTabBarTransitionWaitSteps = 12;
++static const int64_t RNSTabBarTransitionWaitStepNs = 16 * NSEC_PER_MSEC;
++
++/** UIKit shifts the screen a push leaves by about this part of the window width. */
++static const CGFloat RNSLeavingScreenShift = 0.3;
 +
 +static UIView *_Nullable RNSDirectChildAncestor(UIView *_Nullable view, UIView *container)
 +{
@@ -251,8 +258,6 @@ diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponen
 +  UIViewController *from = [coordinator viewControllerForKey:UITransitionContextFromViewControllerKey];
 +  NSUInteger toIndex = [stackController.viewControllers indexOfObject:target];
 +  NSUInteger fromIndex = [stackController.viewControllers indexOfObject:from];
-+  // A narrow split navigator renders only its last two screens, so the first screen of the stack is not always its root.
-+  // A push between two screens above the root also goes from index 0 to 1, but the bar is already hidden then.
 +  BOOL travels = [self tabBarTravelsWithStack];
 +  if (!travels) {
 +    // A picture taken before the device was unfolded shows the bar where it no longer is.
@@ -265,6 +270,8 @@ diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponen
 +    [_tabBarStrips removeObjectForKey:stackController];
 +    strip = nil;
 +  }
++  // A narrow split navigator renders only its last two screens, so the first screen of the stack is not always its root.
++  // A push between two screens above the root also goes from index 0 to 1, but the bar is already hidden then.
 +  BOOL hiding = travels && toIndex == 1 && fromIndex == 0 && !_controller.isTabBarHidden;
 +  BOOL popsToFirst = toIndex == 0 && fromIndex == NSNotFound && _controller.isTabBarHidden;
 +  // A pop to the first screen comes back to the root when it is the screen the bar left this stack from, or when the
@@ -309,7 +316,7 @@ diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponen
 +  }
 +  UIView *stripView = strip.view;
 +  CGRect stripRect = strip.rect;
-+  CGFloat travel = window.bounds.size.width * 0.3;
++  CGFloat travel = window.bounds.size.width * RNSLeavingScreenShift;
 +
 +  RNSTabBarController *tabController = _controller;
 +  __weak auto weakSelf = self;
@@ -350,6 +357,8 @@ diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponen
 +                                                              tabBar:tabBar];
 +      }];
 +    } else if (hiding) {
++      // With no view of one of the screens there is nothing to put the picture between, so the bar leaves with the
++      // screen it was on and fades.
 +      tabBar.transform = CGAffineTransformMakeTranslation(-travel, 0);
 +      tabBar.alpha = 0;
 +    }
@@ -405,7 +414,7 @@ diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponen
 +
 +/**
 + * A pop to the first screen only starts with the bar hidden, so the screen that stays on top after a cancelled swipe
-+ * hides it. The prop can still show the bar at that point, as JS turns it off during the swipe and hears of the cancel
++ * hides it. The prop can still show the bar at that point, as JS turns `tabBarHidden` off during the swipe and hears of the cancel
 + * only afterwards, so it is not applied: the bar stays hidden until the prop changes again or the stack pops.
 + */
 +- (void)keepTabBarHiddenAfterCancelledPop API_AVAILABLE(ios(26.0))
@@ -422,7 +431,7 @@ diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponen
 +- (void)applyTabBarHiddenWithFade API_AVAILABLE(ios(26.0))
 +{
 +  _tabBarRetryToken++;
-+  [self attemptTabBarHiddenWithToken:_tabBarRetryToken retriesLeft:12];
++  [self attemptTabBarHiddenWithToken:_tabBarRetryToken retriesLeft:RNSTabBarTransitionWaitSteps];
 +}
 +
 +- (void)attemptTabBarHiddenWithToken:(NSUInteger)token retriesLeft:(NSUInteger)retriesLeft API_AVAILABLE(ios(26.0))
@@ -445,14 +454,15 @@ diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponen
 +    // so that bar hides without waiting.
 +    if (retriesLeft > 0 && (!_tabBarHidden || [self tabBarTravelsWithStack])) {
 +      __weak auto weakSelf = self;
-+      dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 16 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
++      dispatch_after(dispatch_time(DISPATCH_TIME_NOW, RNSTabBarTransitionWaitStepNs), dispatch_get_main_queue(), ^{
 +        [weakSelf attemptTabBarHiddenWithToken:token retriesLeft:retriesLeft - 1];
 +      });
 +      return;
 +    }
 +  }
 +
-+  // Before the bar is on screen, the first render would otherwise animate it out.
++  // UIKit's show animation brings the items and the glass in together, so it is kept. Before the bar is on screen the
++  // change is not animated, as the first render would otherwise animate the bar out.
 +  if (!_tabBarHidden || tabBar.window == nil) {
 +    [_controller setTabBarHidden:_tabBarHidden animated:tabBar.window != nil];
 +    return;
@@ -491,7 +501,7 @@ diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponen
  #pragma mark - UIView methods
  
  - (void)didMoveToWindow
-@@ -242,9 +697,16 @@ - (void)updateProps:(const facebook::react::Props::Shared &)props
+@@ -242,9 +707,16 @@ - (void)updateProps:(const facebook::react::Props::Shared &)props
  
    if (newComponentProps.tabBarHidden != oldComponentProps.tabBarHidden) {
      _tabBarHidden = newComponentProps.tabBarHidden;

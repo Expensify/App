@@ -34,7 +34,7 @@ function buildTabState(inboxScreens: string[]): NavigationState {
 
 const TAB_STATE_AT_ROOT = buildTabState([SCREENS.INBOX]);
 const TAB_STATE_WITH_CHAT = buildTabState([SCREENS.INBOX, SCREENS.REPORT]);
-const mockCommittedTabState = TAB_STATE_AT_ROOT;
+let mockCommittedTabState = TAB_STATE_AT_ROOT;
 
 let mockScreenOptions: ScreenOptionsGetter | undefined;
 
@@ -48,7 +48,7 @@ jest.mock('@react-navigation/bottom-tabs/unstable', () => ({
     }),
 }));
 // React Navigation hands `useNavigationState` the state one commit after the tab navigator renders it, so the committed
-// state still shows Inbox at its root while the rendering state already has the chat pushed.
+// state still shows the screens from before a push or a pop while the rendering state already has them changed.
 jest.mock('@react-navigation/native', () => {
     const actual = jest.requireActual<Record<string, unknown>>('@react-navigation/native');
     return {
@@ -87,6 +87,7 @@ function getTabBarDisplay(renderingTabState: NavigationState) {
 describe('NativeTabNavigator tab bar style', () => {
     beforeEach(() => {
         mockScreenOptions = undefined;
+        mockCommittedTabState = TAB_STATE_AT_ROOT;
     });
 
     it('hides the bar in the commit that pushes a chat, before the pushed state reaches useNavigationState', () => {
@@ -100,14 +101,15 @@ describe('NativeTabNavigator tab bar style', () => {
         expect(display).toBe('none');
     });
 
-    it('shows the bar when the state the tab navigator renders is back at the tab root', () => {
-        // Given the tab navigator rendered with Inbox at its root
+    it('shows the bar in the commit that pops back to the tab root, before the popped state reaches useNavigationState', () => {
+        // Given the tab navigator rendered while useNavigationState still holds the chat pushed over Inbox
+        mockCommittedTabState = TAB_STATE_WITH_CHAT;
         render(<TabNavigator />);
 
         // When the tab navigator asks for the options of a tab while rendering Inbox at its root
         const display = getTabBarDisplay(TAB_STATE_AT_ROOT);
 
-        // Then the bar is shown
+        // Then the bar is shown right away, so it comes back with the pop instead of a commit later
         expect(display).toBe('flex');
     });
 });

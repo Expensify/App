@@ -24,7 +24,10 @@ const LIQUID_GLASS_IOS_VERSION = 26;
 /** UITabBar sits above the home indicator inset, so the floating buttons clear both. */
 const getFloatingButtonsBottom = (bottomInset: number) => variables.iosNativeTabBarFloatingButtonsBottom + bottomInset;
 
-/** A bar laid out as a column sits beside the screens, so only the home indicator inset is under the content then. */
+/**
+ * How far above the bottom edge the bar ends. A bar laid out as a column sits beside the screens, so only the home
+ * indicator inset is under the content then.
+ */
 const getTabBarTop = (bottomInset: number, isTabBarVertical: boolean) => (isTabBarVertical ? bottomInset : getFloatingButtonsBottom(bottomInset));
 
 const TAB_ICON_LAYOUT: TabIconLayout = {
