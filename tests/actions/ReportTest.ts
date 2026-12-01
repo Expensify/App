@@ -4475,7 +4475,7 @@ describe('actions/Report', () => {
             await waitForBatchedUpdates();
 
             // When marking everything as read for an anonymous session passed by the caller
-            markAllMessagesAsRead(undefined, undefined, undefined, {authTokenType: CONST.AUTH_TOKEN_TYPES.ANONYMOUS});
+            markAllMessagesAsRead(undefined, undefined, undefined, {authTokenType: CONST.AUTH_TOKEN_TYPES.ANONYMOUS}, await getOnyxValue(ONYXKEYS.COLLECTION.REPORT), undefined);
             await waitForBatchedUpdates();
 
             // Then the passed session decides: anonymous users can't mark reports read, so the report keeps its read time
@@ -4491,7 +4491,7 @@ describe('actions/Report', () => {
             const isUnreadSpy = jest.spyOn(require('@libs/ReportUtils'), 'isUnread');
 
             // When marking everything as read for a signed-in session passed by the caller
-            markAllMessagesAsRead(undefined, undefined, undefined, {accountID: 1, email: 'user@example.com'});
+            markAllMessagesAsRead(undefined, undefined, undefined, {accountID: 1, email: 'user@example.com'}, await getOnyxValue(ONYXKEYS.COLLECTION.REPORT), undefined);
 
             // Then the passed session decides: the action is not blocked as anonymous and goes on to check the reports
             expect(isUnreadSpy).toHaveBeenCalled();
@@ -4519,7 +4519,7 @@ describe('actions/Report', () => {
             await Onyx.mergeCollection(ONYXKEYS.COLLECTION.REPORT, reportCollections);
 
             // When mark all reports as read
-            markAllMessagesAsRead(undefined, undefined, undefined, {accountID: 1});
+            markAllMessagesAsRead(undefined, undefined, undefined, {accountID: 1}, await getOnyxValue(ONYXKEYS.COLLECTION.REPORT), undefined);
 
             await waitForBatchedUpdates();
 
@@ -4561,7 +4561,7 @@ describe('actions/Report', () => {
             const emitSpy = jest.spyOn(DeviceEventEmitter, 'emit');
 
             // When the user marks all as read
-            markAllMessagesAsRead(undefined, [unreadReport.reportID, openedReport.reportID], undefined, {accountID: 1});
+            markAllMessagesAsRead(undefined, [unreadReport.reportID, openedReport.reportID], undefined, {accountID: 1}, await getOnyxValue(ONYXKEYS.COLLECTION.REPORT), undefined);
             await waitForBatchedUpdates();
 
             // Then both chats are in the event: the unread one with the new read time, the opened one with the time it was already read up to
@@ -4586,7 +4586,7 @@ describe('actions/Report', () => {
             const emitSpy = jest.spyOn(DeviceEventEmitter, 'emit');
 
             // When the user marks all as read
-            markAllMessagesAsRead(undefined, [openedReport.reportID], undefined, {accountID: 1});
+            markAllMessagesAsRead(undefined, [openedReport.reportID], undefined, {accountID: 1}, await getOnyxValue(ONYXKEYS.COLLECTION.REPORT), undefined);
             await waitForBatchedUpdates();
 
             // Then no API call is made, but the open chat still gets the event
@@ -4609,13 +4609,39 @@ describe('actions/Report', () => {
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${markedUnreadReport.reportID}`, markedUnreadReport);
 
             // When the user marks all as read
-            markAllMessagesAsRead(undefined, [markedUnreadReport.reportID], undefined, {accountID: 1});
+            markAllMessagesAsRead(undefined, [markedUnreadReport.reportID], undefined, {accountID: 1}, await getOnyxValue(ONYXKEYS.COLLECTION.REPORT), undefined);
             await waitForBatchedUpdates();
 
             // Then the anchor is gone, so the open chat no longer shows the "New" line on that message
             const report = await OnyxUtils.get(`${ONYXKEYS.COLLECTION.REPORT}${markedUnreadReport.reportID}`);
             expect(ReportUtils.isUnread(report, undefined, undefined, undefined)).toBe(false);
             expect(report?.manuallyMarkedUnreadReportActionID).toBeFalsy();
+        });
+
+        it('should mark the given reports as read on the first call after its module loads', () => {
+            // Given an unread chat, and the action loaded fresh as on native, where a module first loads when the user taps
+            const currentTime = DateUtils.getDBTime();
+            const unreadReport: OnyxTypes.Report = {
+                ...createRandomReport(5, undefined),
+                lastMessageText: 'test',
+                lastReadTime: DateUtils.subtractMillisecondsFromDateTime(currentTime, 1000),
+                lastVisibleActionCreated: currentTime,
+            };
+            let freshMarkAllMessagesAsRead: typeof markAllMessagesAsRead | undefined;
+            jest.isolateModules(() => {
+                freshMarkAllMessagesAsRead = jest.requireActual<{default: typeof markAllMessagesAsRead}>('@libs/actions/Report/MarkAllMessageAsRead').default;
+            });
+            if (!freshMarkAllMessagesAsRead) {
+                throw new Error('The action did not load');
+            }
+            const emitSpy = jest.spyOn(DeviceEventEmitter, 'emit');
+
+            // When the user marks all as read right away, before any Onyx subscription in that module could have fired
+            freshMarkAllMessagesAsRead(undefined, undefined, undefined, {accountID: 1}, {[`${ONYXKEYS.COLLECTION.REPORT}${unreadReport.reportID}`]: unreadReport}, undefined);
+
+            // Then the chat is marked read, because the action reads the reports it is given
+            expect(emitSpy).toHaveBeenCalledWith(CONST.EVENTS.MARK_ALL_AS_READ, {[unreadReport.reportID]: expect.any(String)});
+            emitSpy.mockRestore();
         });
     });
 

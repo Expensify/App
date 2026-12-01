@@ -16,20 +16,6 @@ import type {OnyxCollection, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
 import {DeviceEventEmitter} from 'react-native';
 import Onyx from 'react-native-onyx';
 
-// We use connectWithoutView because markAllMessagesAsRead doesn't affect the UI rendering
-// and this avoids unnecessary re-rendering in AuthScreen whenever any report or report action is updated
-let allReportActions: OnyxCollection<ReportActions>;
-Onyx.connectWithoutView({
-    key: ONYXKEYS.COLLECTION.REPORT_ACTIONS,
-    callback: (value) => (allReportActions = value),
-});
-
-let allReports: OnyxCollection<Report>;
-Onyx.connectWithoutView({
-    key: ONYXKEYS.COLLECTION.REPORT,
-    callback: (value) => (allReports = value),
-});
-
 // The archived state is passed in by the caller (read via useOnyx with reportNameValuePairsArchivedSelector) rather
 // than subscribed to here, so this action stays a plain function and callers only re-render when the archived flags
 // actually change.
@@ -42,6 +28,8 @@ function markAllMessagesAsRead(
     reportIDs: string[] | undefined,
     reportAttributesDerived: ReportAttributesDerivedValue['reports'] | undefined,
     session: OnyxEntry<SessionType>,
+    allReports: OnyxCollection<Report>,
+    allReportActions: OnyxCollection<ReportActions>,
 ) {
     if (isAnonymousUser(session)) {
         return;
