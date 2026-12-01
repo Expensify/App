@@ -11,7 +11,7 @@ import {useSearchQueryContext, useSearchResultsContext, useSearchSelectionAction
 import type {SplitListItemType} from '@components/SelectionList/ListItem/types';
 import TabSelector from '@components/TabSelector/TabSelector';
 
-import {buildAccountIDToNameMap} from '@hooks/useAccountIDToNameMap';
+import {useMentionedAccountIDToNameMap} from '@hooks/useAccountIDToNameMap';
 import useAllTransactions from '@hooks/useAllTransactions';
 import useConfirmModal from '@hooks/useConfirmModal';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
@@ -137,6 +137,7 @@ function DynamicSplitExpensePage({route}: DynamicSplitExpensePageProps) {
     const originalTransaction = allTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${getNonEmptyStringOnyxID(transaction?.comment?.originalTransactionID)}`];
     const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
     const [personalDetails] = useAllPersonalDetails();
+    const accountIDToName = useMentionedAccountIDToNameMap(transaction?.comment?.comment);
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
     const [allReportNameValuePairs] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS);
@@ -446,7 +447,7 @@ function DynamicSplitExpensePage({route}: DynamicSplitExpensePageProps) {
             isTrackIntentUser: isTrackIntentUserSelector(introSelected),
             formatPhoneNumber,
             rules,
-            accountIDToName: buildAccountIDToNameMap(personalDetails ?? undefined),
+            accountIDToName,
             personalDetailsByLogins: getPersonalDetailsByLogin(),
         });
     };

@@ -6,7 +6,7 @@ import type LastSearchParams from '@src/types/onyx/ReportNavigation';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
-import {buildAccountIDToNameMap} from './useAccountIDToNameMap';
+import useAccountIDToNameMap from './useAccountIDToNameMap';
 import useActionLoadingReportIDs from './useActionLoadingReportIDs';
 import {useCurrencyListActions} from './useCurrencyList';
 import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
@@ -38,6 +38,7 @@ function useSearchSections(): UseSearchSectionsResult {
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     const reportAttributesDerivedValue = useReportAttributes();
+    const accountIDToName = useAccountIDToNameMap();
 
     const {type, sortOrder, groupBy} = lastSearchQuery?.queryJSON ?? {};
     const searchResultsData = currentSearchResults?.data;
@@ -69,8 +70,7 @@ function useSearchSections(): UseSearchSectionsResult {
             conciergeReportID,
             convertToDisplayString,
             reportAttributesDerivedValue,
-            // The snapshot already carries the personal details of its rows, so there's no need to subscribe to the whole list.
-            accountIDToName: buildAccountIDToNameMap(searchResultsData.personalDetailsList),
+            accountIDToName,
         });
         results = getSortedSections(type, searchData, localeCompare, translate, getEffectiveSortBy(lastSearchQuery?.queryJSON), sortOrder, groupBy).map((value) => value.reportID);
     }

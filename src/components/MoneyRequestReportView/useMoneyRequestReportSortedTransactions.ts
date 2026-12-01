@@ -98,8 +98,6 @@ function useMoneyRequestReportSortedTransactions({
     policyTagLists,
 }: UseMoneyRequestReportSortedTransactionsParams): UseMoneyRequestReportSortedTransactionsResult {
     const {translate, localeCompare} = useLocalize();
-    // Only the users mentioned in these descriptions are looked up, so edits to anyone else's personal details don't re-render the rows
-    const accountIDToName = useMentionedAccountIDToNameMap(transactions.map((transaction) => transaction.comment?.comment ?? '').join(' '));
     const ownerLoginSelector = personalDetailsLoginSelector(report?.ownerAccountID);
     const [ownerLogin] = useAllPersonalDetails(ownerLoginSelector);
     const [cardList] = useOnyx(ONYXKEYS.CARD_LIST);
@@ -109,6 +107,8 @@ function useMoneyRequestReportSortedTransactions({
     });
 
     const {sortBy, sortOrder} = sortConfig;
+    const descriptionsForMentions = sortBy === CONST.SEARCH.TABLE_COLUMNS.DESCRIPTION ? transactions.map((transaction) => transaction.comment?.comment ?? '').join(' ') : undefined;
+    const accountIDToName = useMentionedAccountIDToNameMap(descriptionsForMentions);
 
     const onSortPress = (selectedSortBy: SearchSortBy, selectedSortOrder: SortOrder) => {
         if (!isSortableColumnName(selectedSortBy)) {

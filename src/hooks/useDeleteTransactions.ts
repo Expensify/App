@@ -33,7 +33,7 @@ import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 
 import type {CurrencyListActionsContextType} from './useCurrencyList';
 
-import {buildAccountIDToNameMap} from './useAccountIDToNameMap';
+import useAccountIDToNameMap from './useAccountIDToNameMap';
 import {useCurrencyListActions} from './useCurrencyList';
 import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
 import useDelegateAccountID from './useDelegateAccountID';
@@ -108,6 +108,7 @@ function useDeleteTransactions({report, reportActions, policy}: UseDeleteTransac
     const {isBetaEnabled, isBetaEnabledOrUnknown} = usePermissions();
     const isVendorMatchingBetaEnabled = isBetaEnabledOrUnknown(CONST.BETAS.VENDOR_MATCHING);
     const [personalDetails] = useAllPersonalDetails();
+    const accountIDToName = useAccountIDToNameMap();
     const [selfDMReportID] = useOnyx(ONYXKEYS.SELF_DM_REPORT_ID);
     const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
     const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
@@ -335,7 +336,7 @@ function useDeleteTransactions({report, reportActions, policy}: UseDeleteTransac
                 formatPhoneNumber,
                 rules,
                 shouldFlagNewSplitsForReportTable: false,
-                accountIDToName: buildAccountIDToNameMap(personalDetails ?? undefined),
+                accountIDToName,
                 personalDetailsByLogins: getPersonalDetailsByLogin(),
             });
         }
