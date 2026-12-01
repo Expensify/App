@@ -1,6 +1,6 @@
 import type {GroupedItem} from '@components/Search/types';
 
-import {buildSearchQueryJSON} from '@libs/SearchQueryUtils';
+import {buildSearchQueryJSON, sanitizeFilterValue} from '@libs/SearchQueryUtils';
 
 import {getInsightsDetailsItemParams, resolveInsightsDetailsItem} from '@pages/Insights/details/insightsDetailsItem';
 
@@ -163,14 +163,23 @@ describe('insightsDetailsItem', () => {
         expect(item).toBeUndefined();
     });
 
-    it('titles an empty merchant like the chart does', () => {
-        // Given the key of expenses with no merchant
+    it.each([CONST.TRANSACTION.DEFAULT_MERCHANT, CONST.TRANSACTION.PARTIAL_TRANSACTION_MERCHANT])('titles the %s merchant like the chart does', (merchant) => {
+        // Given the key of expenses saved without a merchant, which keep a placeholder name
+        // When the panel resolves it
+        const item = resolve(CONST.SEARCH.GROUP_BY.MERCHANT, merchant);
+
+        // Then the title reads No merchant like the chart's label, and View all opens exactly the expenses with that placeholder
+        expect(item).toEqual({title: 'search.noMerchant', filterQuery: `merchant=${sanitizeFilterValue(merchant)}`, shouldHideViewAll: false});
+    });
+
+    it('hides View all for an empty merchant', () => {
+        // Given the key of expenses whose merchant is empty
         // When the panel resolves it
         const item = resolve(CONST.SEARCH.GROUP_BY.MERCHANT, '');
 
-        // Then the title reads No merchant like the chart's label, and the filter matches only expenses without a merchant
+        // Then the title reads No merchant, but View all is hidden, since Spend can't filter to an empty merchant
         expect(item?.title).toBe('search.noMerchant');
-        expect(item?.filterQuery).toBe(`merchant=${CONST.SEARCH.MERCHANT_EMPTY_VALUE}`);
+        expect(item?.shouldHideViewAll).toBe(true);
     });
 
     it('names a dependent tag group by its tag and parents', () => {

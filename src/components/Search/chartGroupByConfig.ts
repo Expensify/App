@@ -18,7 +18,7 @@ function buildTagFilterQuery({tag, tagLevel, parentTagPath}: Pick<SearchTagGroup
 
 /** Builds the query fragment narrowing a query to a merchant's expenses, escaping quotes so the name can't end the filter early. */
 function buildMerchantFilterQuery(merchant: string): string {
-    return `merchant=${sanitizeFilterValue(merchant || CONST.SEARCH.MERCHANT_EMPTY_VALUE)}`;
+    return `merchant=${sanitizeFilterValue(merchant) || '""'}`;
 }
 
 /**

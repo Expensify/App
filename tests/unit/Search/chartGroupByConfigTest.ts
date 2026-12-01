@@ -265,11 +265,6 @@ describe('CHART_GROUP_BY_CONFIG', () => {
 
     it.each([
         {
-            name: 'the empty merchant group',
-            item: createMock<TransactionMerchantGroupListItemType>({groupedBy: CONST.SEARCH.GROUP_BY.MERCHANT, merchant: ''}),
-            expectedFilter: {key: CONST.SEARCH.SYNTAX_FILTER_KEYS.MERCHANT, value: CONST.SEARCH.MERCHANT_EMPTY_VALUE},
-        },
-        {
             name: 'a merchant named Draft',
             item: createMock<TransactionMerchantGroupListItemType>({groupedBy: CONST.SEARCH.GROUP_BY.MERCHANT, merchant: 'Draft'}),
             expectedFilter: {key: CONST.SEARCH.SYNTAX_FILTER_KEYS.MERCHANT, value: 'Draft'},
@@ -286,7 +281,7 @@ describe('CHART_GROUP_BY_CONFIG', () => {
         // When the group drills down to Spend, which parses the filter and rebuilds the query
         const drillDownQuery = queryJSON && buildChartDrillDownQuery(queryJSON, CHART_GROUP_BY_CONFIG[item.groupedBy].getFilterQuery(item));
 
-        // Then Spend keeps the group's filter, instead of dropping an empty merchant or reading a name as the per diem or drafts keyword
+        // Then Spend keeps the group's filter, instead of reading a name as the per diem or drafts keyword
         const filter = buildSearchQueryJSON(drillDownQuery ?? '')?.flatFilters.find(({key}) => key === expectedFilter.key);
         expect(filter?.filters).toEqual([{operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, value: expectedFilter.value}]);
     });
