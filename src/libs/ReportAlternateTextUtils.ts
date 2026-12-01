@@ -636,8 +636,8 @@ function getLastMessageTextForReport({
         const lastIOUMoneyReportAction =
             iouReportID && iouReportActions ? getLatestVisibleMoneyRequestAction(iouReportID, canPerformWrite, iouReportActions, visibleReportActionsForIOUReport) : undefined;
 
-        // For workspace chats, use the report title
-        if (reportUtilsIsPolicyExpenseChat(report) && !isEmptyObject(iouReport)) {
+        // Match the title on the report preview card in workspace chats and invoice rooms
+        if ((reportUtilsIsPolicyExpenseChat(report) || isInvoiceRoom(report)) && !isEmptyObject(iouReport)) {
             const reportName = reportAttributesDerived?.[iouReport.reportID]?.reportName ?? '';
             lastMessageTextFromReport = formatReportLastMessageText(reportName);
         } else {

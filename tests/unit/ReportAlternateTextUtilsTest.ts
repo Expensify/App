@@ -1127,6 +1127,70 @@ describe('ReportAlternateTextUtils', () => {
         });
 
         describe('getReportPreviewMessage', () => {
+            it.each([
+                {chatType: CONST.REPORT.CHAT_TYPE.INVOICE, reportName: 'Invoice #R123', hasChildReport: true, isComment: false},
+                {chatType: CONST.REPORT.CHAT_TYPE.INVOICE, reportName: 'Custom invoice title', hasChildReport: true, isComment: false},
+                {chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT, reportName: 'Formula report title', hasChildReport: true, isComment: false},
+                {chatType: CONST.REPORT.CHAT_TYPE.INVOICE, reportName: 'Invoice #R123', hasChildReport: false, isComment: false},
+                {chatType: CONST.REPORT.CHAT_TYPE.INVOICE, reportName: 'Invoice #R123', hasChildReport: true, isComment: true},
+            ])('uses the report title only for loaded report previews: %j', async ({chatType, reportName, hasChildReport, isComment}) => {
+                // Given an invoice room or workspace chat with a report preview, or a newer comment
+                const report = makeReport({chatType});
+                const invoiceReport = makeReport({reportID: '200', type: CONST.REPORT.TYPE.INVOICE, reportName});
+                const lastAction: ReportAction = {
+                    ...makeAction(isComment ? CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT : CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW),
+                    reportID: report.reportID,
+                    message: {type: 'COMMENT', text: 'Fixture message text', html: '<em>Fixture message html</em>', linkedReportID: invoiceReport.reportID},
+                };
+                if (hasChildReport) {
+                    await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${invoiceReport.reportID}`, invoiceReport);
+                    await waitForBatchedUpdates();
+                }
+
+                // When the Inbox builds its secondary preview using the derived report title
+                const lastMessage = getLastMessageTextForReport({
+                    lastOriginalAction: undefined,
+                    rules: undefined,
+                    dateFnsLocale: undefined,
+                    convertToDisplayString,
+                    conciergeReportID: undefined,
+                    currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+                    personalDetails: PERSONAL_DETAILS,
+                    translate: translateLocal,
+                    report,
+                    lastActorDetails: null,
+                    isReportArchived: false,
+                    lastAction,
+                    currentUserLogin: CURRENT_USER_LOGIN,
+                    formatPhoneNumber,
+                    reportAttributesDerived: {[invoiceReport.reportID]: {reportName}},
+                });
+
+                // Then loaded previews use the title, while missing reports and comments retain their existing preview
+                const expected = isComment
+                    ? 'Fixture message html'
+                    : formatReportLastMessageText(
+                          Parser.htmlToText(
+                              getReportPreviewMessage(
+                                  translateLocal,
+                                  convertToDisplayString,
+                                  {
+                                      personalDetails: PERSONAL_DETAILS,
+                                      policy: undefined,
+                                      reportOrID: null,
+                                      iouReportAction: lastAction,
+                                      isPreviewMessageForParentChatReport: true,
+                                      shouldConsiderScanningReceiptOrPendingRoute: true,
+                                      isForListPreview: true,
+                                      originalReportAction: lastAction,
+                                  },
+                                  formatPhoneNumber,
+                              ),
+                          ),
+                      );
+                expect(lastMessage).toBe(hasChildReport && !isComment ? reportName : expected);
+            });
+
             it('should format report preview message correctly for non-policy expense chat with IOU action', async () => {
                 const report: Report = {
                     ...createRandomReport(0, undefined),
