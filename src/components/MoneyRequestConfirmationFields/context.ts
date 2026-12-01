@@ -1,3 +1,4 @@
+import type {ConfirmationFieldViewRefs} from '@components/MoneyRequestConfirmationList/hooks/useScrollToFlaggedField';
 import type {MeasurableInput} from '@components/SelectionList/SelectionListWithSections/types';
 
 import type {IOUAction, IOUType} from '@src/CONST';
@@ -26,6 +27,8 @@ type ConfirmationFieldsContextValue = {
     /** Whether this surface offers manual entry of the amount / merchant / date. False for splits, test receipts and moved tracked expenses. */
     canEnterScanFieldsManually: boolean;
     isPolicyExpenseChat: boolean;
+    /** Whether the discard prompt covers the form, so the inline inputs go read-only and iOS can't raise a keyboard over it */
+    isDiscardModalVisible: boolean;
 
     // Mode — *what kind* of expense is being confirmed
     isScanRequest: boolean;
@@ -40,11 +43,17 @@ type ConfirmationFieldsContextValue = {
     /** Scrolls the surface so an inline field's input is not hidden behind the keyboard when focused (new manual expense flow). */
     scrollFocusedInputIntoView?: (input: MeasurableInput) => void;
 
+    /** The refs the fields that show their own errors attach their outer view to, so a blocked confirm can scroll to them */
+    fieldViewRefs?: ConfirmationFieldViewRefs;
+
     /** Submits the whole expense. Used by inline inputs to keep Enter-to-confirm on hardware-keyboard setups (new manual expense flow). */
     onSubmitForm?: () => void;
 
-    /** Reports whether the inline tax amount field is currently empty, so submission can be blocked when it is left empty (new manual expense flow). */
-    onTaxAmountEmptyChange?: (isEmpty: boolean) => void;
+    /** Records the receipt whose inline tax amount input was emptied, or undefined once it holds a value, so submission can be blocked while it is left empty (new manual expense flow). */
+    setEmptyTaxAmountTransactionID?: (transactionID: string | undefined) => void;
+
+    /** Reports whether the inline amount field holds input the draft can't show as the user's: a sign with no digits, or a currency the user picked (new manual expense flow). */
+    onUnsavedAmountInputChange?: (hasUnsavedInput: boolean) => void;
 };
 
 const ConfirmationFieldsContext = createContext<ConfirmationFieldsContextValue | null>(null);

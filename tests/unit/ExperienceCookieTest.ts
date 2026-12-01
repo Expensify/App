@@ -175,19 +175,19 @@ describe('ExperienceCookie', () => {
         expect(sharedProductHost).toBeUndefined();
     });
 
-    it('recognizes the shared product host only where the build says it is', () => {
+    it('recognizes only the shared product host of the build', () => {
         // Given a production build
         arrangeBuildForEnvironment(CONST.ENVIRONMENT.PRODUCTION);
         mockExpensifyURL = 'https://www.expensify.com/';
 
-        // When the page is opened on expensify.com and on New Expensify's own host
-        const hostResults = ['expensify.com', 'new.expensify.com'].map((hostname) => {
+        // When the page is opened on expensify.com, New Expensify's host and Classic's host
+        const hostResults = ['expensify.com', 'new.expensify.com', 'www.expensify.com'].map((hostname) => {
             arrangeHostname(hostname);
             return isSharedProductHost();
         });
 
-        // Then only expensify.com is the shared host
-        expect(hostResults).toEqual([true, false]);
+        // Then only expensify.com serves both products, while New Expensify's and Classic's own hosts don't
+        expect(hostResults).toEqual([true, false, false]);
     });
 
     it('treats every host as unshared when the build has no shared product host', () => {
