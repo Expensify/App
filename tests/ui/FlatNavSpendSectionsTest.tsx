@@ -223,23 +223,35 @@ describe('FlatNavSpendSections', () => {
             // When the rows render on the Search page
             await renderSections();
 
-            // Then Travel is selected instead of the Expenses fallback, and no subnav opens for its single search
+            // Then Travel is selected instead of Expenses, and no subnav opens for its single search
             expect(getRow(TRAVEL())).toBeSelected();
             expect(getRow(EXPENSES())).not.toBeSelected();
             expect(querySubnav()).toBeNull();
         });
 
-        it('should select Expenses while a search no section lists is open', async () => {
-            // Given the current search has no search key, such as a chat search
+        it('should select no section while a search no section lists is open', async () => {
+            // Given the current search has no search key, such as a search whose Type filter was changed to Chat
             mockCurrentSearchKey = undefined;
 
             // When the rows render on the Search page
             await renderSections();
 
-            // Then Expenses is selected, like on the tab bar, so the bar still shows the user is on Search, and no subnav opens
-            expect(getRow(EXPENSES())).toBeSelected();
-            expect(getRow(REPORTS())).not.toBeSelected();
+            // Then no row is selected, since Expenses would claim a search that lists no expenses, and no subnav opens
+            expect(screen.queryAllByRole(CONST.ROLE.TAB, {selected: true})).toHaveLength(0);
             expect(querySubnav()).toBeNull();
+        });
+
+        it('should open Expenses from its row while a search no section lists is open', async () => {
+            // Given the current search is listed by no section, so no row is selected
+            mockCurrentSearchKey = undefined;
+            await renderSections();
+
+            // When the Expenses row is pressed
+            fireEvent.press(getRow(EXPENSES()));
+
+            // Then Expenses opens, since the user is not on it yet
+            expect(navigateToFlatNavSection).toHaveBeenCalledTimes(1);
+            expect(getOpenedSection()).toMatchObject({id: FLAT_NAV.SECTION.EXPENSES});
         });
 
         it('should move the selection and the subnav as the URL moves between sections', async () => {
@@ -294,7 +306,7 @@ describe('FlatNavSpendSections', () => {
             // When the rows render while another tab is selected
             await renderSections({isSearchSelected: false});
 
-            // Then nothing is highlighted, not even the Expenses fallback, and no subnav data is read, since the rows are mounted on every tab
+            // Then nothing is highlighted and no subnav data is read, since the rows are mounted on every tab
             expect(screen.queryAllByRole(CONST.ROLE.TAB, {selected: true})).toHaveLength(0);
             expect(querySubnav()).toBeNull();
             expect(useTodoCounts).not.toHaveBeenCalled();

@@ -183,7 +183,7 @@ function buildFlatNavSections({typeMenuSections, savedSearchItems, todoCounts}: 
 /**
  * Finds where a search key sits in the visible sections. A search that belongs to a visible section but has no row,
  * such as a deleted saved search, still highlights the section. A chat, task or invoice search is listed by no section,
- * so it has no active item and the bars fall back to Expenses.
+ * so it has no active item. The web bar then highlights no section, since any of them would point to the wrong search.
  */
 function getActiveFlatNavItem(sections: FlatNavSection[], searchKey: SearchKey | undefined): ActiveFlatNavItem | undefined {
     const sectionID = getFlatNavSectionIDForSearchKey(searchKey);

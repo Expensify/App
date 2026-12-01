@@ -54,12 +54,10 @@ function FlatNavSpendSections({isSearchSelected, isVisuallyCollapsed}: FlatNavSp
     const getSignedInLinkRoute = useSignedInLinkRoute();
     const pressSection = useFlatNavSectionPress({isSearchSelected, activeItem});
 
-    const highlightedSectionID = activeItem?.sectionID ?? (isSearchSelected ? FLAT_NAV.SECTION.EXPENSES : undefined);
-
     return (
         <>
             {sections.map((section) => {
-                const isActiveSection = highlightedSectionID === section.id;
+                const isActiveSection = activeItem?.sectionID === section.id;
                 const shouldShowSubnav = isActiveSection && shouldShowFlatNavSectionSubnav(section);
                 const sectionRoute = getSectionRoute(section);
                 // Pressing the row neither opens nor closes its subnav, so a row whose subnav is hidden is not announced as collapsed.
