@@ -5,8 +5,10 @@ import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import {CAROUSEL_SOURCE, setActiveTransactionIDs} from '@libs/actions/TransactionThreadNavigation';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import Navigation from '@libs/Navigation/Navigation';
-import {getSubmitterUnfixableViolationNames, isOneTransactionReport, isOpenOrProcessingReport, isReportEligibleForViolationFix} from '@libs/ReportUtils';
+import {getSubmitterUnfixableViolationNames, isOneTransactionReport, isReportEligibleForViolationFix} from '@libs/ReportUtils';
 import {getVisibleTransactionViolations} from '@libs/TransactionUtils';
+
+import getHomeReportIndex from '@pages/home/getHomeReportIndex';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -94,17 +96,17 @@ function hasReviewableViolation(violations: TransactionViolations | null | undef
 /** The current user's open or processing expense reports, a superset of the reports `getFlaggedExpenses` accepts. */
 function pickOwnExpenseReports(allReports: OnyxCollection<Report>, currentUserAccountID: number): OnyxCollection<Report> {
     const ownExpenseReports: OnyxCollection<Report> = {};
-    for (const [key, report] of Object.entries(allReports ?? {})) {
-        if (report?.type === CONST.REPORT.TYPE.EXPENSE && report.ownerAccountID === currentUserAccountID && isOpenOrProcessingReport(report)) {
-            ownExpenseReports[key] = report;
-        }
+    for (const key of getHomeReportIndex(allReports, currentUserAccountID).ownOpenExpenseReportKeys) {
+        ownExpenseReports[key] = allReports?.[key];
     }
     return ownExpenseReports;
 }
 
 function pickTransactionsOnReports(allTransactions: OnyxCollection<Transaction>, reports: OnyxCollection<Report>): OnyxCollection<Transaction> {
     const transactions: OnyxCollection<Transaction> = {};
-    for (const [key, transaction] of Object.entries(allTransactions ?? {})) {
+    // Object.keys allocates one array, where Object.entries allocates one per transaction on every transaction write.
+    for (const key of Object.keys(allTransactions ?? {})) {
+        const transaction = allTransactions?.[key];
         if (transaction?.reportID && reports?.[`${ONYXKEYS.COLLECTION.REPORT}${transaction.reportID}`]) {
             transactions[key] = transaction;
         }

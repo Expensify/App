@@ -1,7 +1,8 @@
 import useOnyx from '@hooks/useOnyx';
 
 import {getOriginalMessage, isReimbursementDirectionInformationRequiredAction} from '@libs/ReportActionsUtils';
-import {isPolicyExpenseChat} from '@libs/ReportUtils';
+
+import getHomeReportIndex from '@pages/home/getHomeReportIndex';
 
 import type CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -28,20 +29,11 @@ function useTimeSensitiveSignerInfo() {
     const [accountID] = useOnyx(ONYXKEYS.SESSION, {selector: accountIDSelector});
     const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
 
-    // policyID -> current user's policy expense chat reportID.
+    // Maps each policyID to the current user's policy expense chat reportID.
     // The reimbursement-director-information-required action is posted in the signer's
     // policy expense chat, so we only need to look at that chat's actions per policy.
     const [expenseChatByPolicyID] = useOnyx(ONYXKEYS.COLLECTION.REPORT, {
-        selector: (reports: OnyxCollection<Report>) => {
-            const chatByPolicyID: Record<string, string> = {};
-            for (const report of Object.values(reports ?? {})) {
-                if (!report?.reportID || !report.policyID || report.ownerAccountID !== accountID || !isPolicyExpenseChat(report)) {
-                    continue;
-                }
-                chatByPolicyID[report.policyID] = report.reportID;
-            }
-            return chatByPolicyID;
-        },
+        selector: (reports: OnyxCollection<Report>) => (accountID ? getHomeReportIndex(reports, accountID).expenseChatReportIDByPolicyID : undefined),
     });
     // The scan runs in the selector, so other report action writes don't re-render Home.
     const [pendingSignerInfo = EMPTY_PENDING_SIGNER_INFO] = useOnyx(ONYXKEYS.COLLECTION.REPORT_ACTIONS, {
@@ -49,12 +41,10 @@ function useTimeSensitiveSignerInfo() {
             const signerInfo: PendingSignerInfo[] = [];
             const seenKeys = new Set<string>();
 
-            for (const policy of Object.values(allPolicies ?? {})) {
-                if (!policy?.achAccount?.bankAccountID) {
-                    continue;
-                }
-                const expenseChatReportID = expenseChatByPolicyID?.[policy.id];
-                if (!expenseChatReportID) {
+            for (const policyID of Object.keys(expenseChatByPolicyID ?? {})) {
+                const policy = allPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${policyID}`];
+                const expenseChatReportID = expenseChatByPolicyID?.[policyID];
+                if (!policy?.achAccount?.bankAccountID || !expenseChatReportID) {
                     continue;
                 }
                 const reportActions = allReportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${expenseChatReportID}`];

@@ -637,6 +637,7 @@ export {
     getTripEReceiptIcon,
     getTripReservationCode,
     getReservationsFromTripReport,
+    getReservationsFromSpotnanaPayload,
     getTripTotal,
     getReservationDetailsFromSequence,
     formatTransitLocationLabel,
