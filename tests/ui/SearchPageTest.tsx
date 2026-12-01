@@ -1724,7 +1724,7 @@ describe('SearchPageNarrow', () => {
                 transactions: [{transactionID: 'expense_1'}, {transactionID: 'expense_2'}],
             });
             const expenseRow = createMock<TransactionListItemType>({keyForList: 'expense_1', transactionID: 'expense_1', reportID: 'todo_1', reportAction: {childReportID: 'thread_1'}});
-            // A trip opens its trip room, or the read-only summary standing in for it, in a wide panel.
+            // A trip opens its trip room in a wide panel.
             const tripRow = createMock<TripListItemType>({keyForList: 'trip_1', reportID: 'trip_1', chatType: CONST.REPORT.CHAT_TYPE.TRIP_ROOM, travelerAccountID: TODO_ACCOUNT_ID});
             const rows = [
                 {rowName: 'a report with several expenses', row: reportRow, openedReportID: 'todo_1', width: 'super-wide'},
@@ -1753,8 +1753,18 @@ describe('SearchPageNarrow', () => {
 
             /** The press navigates in an animation frame, and this suite runs on real timers, so the frame runs at once. */
             async function pressRow(row: TransactionReportGroupListItemType | TransactionListItemType | TripListItemType, event?: ModifiedMouseEvent) {
+                // Frames requested while one runs are dropped, so an animation that asks for its next frame doesn't loop forever
+                let isRunningFrame = false;
                 const requestAnimationFrameSpy = jest.spyOn(global, 'requestAnimationFrame').mockImplementation((callback: FrameRequestCallback) => {
-                    callback(0);
+                    if (isRunningFrame) {
+                        return 0;
+                    }
+                    isRunningFrame = true;
+                    try {
+                        callback(0);
+                    } finally {
+                        isRunningFrame = false;
+                    }
                     return 0;
                 });
                 try {
