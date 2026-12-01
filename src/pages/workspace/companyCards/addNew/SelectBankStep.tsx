@@ -21,7 +21,6 @@ import variables from '@styles/variables';
 
 import {setAddNewCompanyCardStepAndData} from '@userActions/CompanyCards';
 
-import CONFIG from '@src/CONFIG';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
@@ -63,7 +62,7 @@ function SelectBankStep() {
     const data = Object.values(CONST.COMPANY_CARDS.BANKS)
         .filter((bank) => {
             if (bank === CONST.COMPANY_CARDS.BANKS.MOCK_BANK) {
-                return CONFIG.ENVIRONMENT !== CONST.ENVIRONMENT.PRODUCTION || isUsingNonProductionAPI(activeServer);
+                return isUsingNonProductionAPI(activeServer);
             }
             if (bank === CONST.COMPANY_CARDS.BANKS.FILE_IMPORT) {
                 return false;

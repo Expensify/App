@@ -39,22 +39,22 @@ describe('Workspace company cards bank selection', () => {
     });
 
     it.each([
-        {buildEnvironment: CONST.ENVIRONMENT.PRODUCTION, environment: CONST.ENVIRONMENT.PRODUCTION, storedServer: CONST.SERVER.PRODUCTION, qaApiRoot: QA_API_ROOT, shouldShowMockBank: false},
-        {buildEnvironment: CONST.ENVIRONMENT.PRODUCTION, environment: CONST.ENVIRONMENT.PRODUCTION, storedServer: undefined, qaApiRoot: QA_API_ROOT, shouldShowMockBank: false},
-        {buildEnvironment: CONST.ENVIRONMENT.PRODUCTION, environment: CONST.ENVIRONMENT.PRODUCTION, storedServer: CONST.SERVER.STAGING, qaApiRoot: QA_API_ROOT, shouldShowMockBank: true},
-        {buildEnvironment: CONST.ENVIRONMENT.PRODUCTION, environment: CONST.ENVIRONMENT.PRODUCTION, storedServer: CONST.SERVER.QA, qaApiRoot: QA_API_ROOT, shouldShowMockBank: false},
-        {buildEnvironment: CONST.ENVIRONMENT.PRODUCTION, environment: CONST.ENVIRONMENT.STAGING, storedServer: undefined, qaApiRoot: QA_API_ROOT, shouldShowMockBank: true},
-        {buildEnvironment: CONST.ENVIRONMENT.PRODUCTION, environment: CONST.ENVIRONMENT.STAGING, storedServer: CONST.SERVER.PRODUCTION, qaApiRoot: QA_API_ROOT, shouldShowMockBank: false},
-        {buildEnvironment: CONST.ENVIRONMENT.PRODUCTION, environment: CONST.ENVIRONMENT.QA, storedServer: CONST.SERVER.PRODUCTION, qaApiRoot: QA_API_ROOT, shouldShowMockBank: true},
-        {buildEnvironment: CONST.ENVIRONMENT.PRODUCTION, environment: CONST.ENVIRONMENT.QA, storedServer: CONST.SERVER.PRODUCTION, qaApiRoot: '', shouldShowMockBank: false},
-        {buildEnvironment: CONST.ENVIRONMENT.PRODUCTION, environment: CONST.ENVIRONMENT.DEV, storedServer: CONST.SERVER.QA, qaApiRoot: QA_API_ROOT, shouldShowMockBank: true},
-        {buildEnvironment: CONST.ENVIRONMENT.PRODUCTION, environment: CONST.ENVIRONMENT.DEV, storedServer: CONST.SERVER.QA, qaApiRoot: '', shouldShowMockBank: false},
-        {buildEnvironment: CONST.ENVIRONMENT.DEV, environment: CONST.ENVIRONMENT.PRODUCTION, storedServer: CONST.SERVER.PRODUCTION, qaApiRoot: QA_API_ROOT, shouldShowMockBank: true},
+        {environment: CONST.ENVIRONMENT.PRODUCTION, storedServer: CONST.SERVER.PRODUCTION, qaApiRoot: QA_API_ROOT, shouldShowMockBank: false},
+        {environment: CONST.ENVIRONMENT.PRODUCTION, storedServer: undefined, qaApiRoot: QA_API_ROOT, shouldShowMockBank: false},
+        {environment: CONST.ENVIRONMENT.PRODUCTION, storedServer: CONST.SERVER.STAGING, qaApiRoot: QA_API_ROOT, shouldShowMockBank: true},
+        {environment: CONST.ENVIRONMENT.PRODUCTION, storedServer: CONST.SERVER.QA, qaApiRoot: QA_API_ROOT, shouldShowMockBank: false},
+        {environment: CONST.ENVIRONMENT.STAGING, storedServer: undefined, qaApiRoot: QA_API_ROOT, shouldShowMockBank: true},
+        {environment: CONST.ENVIRONMENT.STAGING, storedServer: CONST.SERVER.PRODUCTION, qaApiRoot: QA_API_ROOT, shouldShowMockBank: false},
+        {environment: CONST.ENVIRONMENT.QA, storedServer: CONST.SERVER.PRODUCTION, qaApiRoot: QA_API_ROOT, shouldShowMockBank: true},
+        {environment: CONST.ENVIRONMENT.QA, storedServer: CONST.SERVER.PRODUCTION, qaApiRoot: '', shouldShowMockBank: false},
+        {environment: CONST.ENVIRONMENT.DEV, storedServer: CONST.SERVER.QA, qaApiRoot: QA_API_ROOT, shouldShowMockBank: true},
+        {environment: CONST.ENVIRONMENT.DEV, storedServer: CONST.SERVER.QA, qaApiRoot: '', shouldShowMockBank: false},
+        {environment: CONST.ENVIRONMENT.DEV, storedServer: CONST.SERVER.PRODUCTION, qaApiRoot: QA_API_ROOT, shouldShowMockBank: false},
+        {environment: CONST.ENVIRONMENT.DEV, storedServer: undefined, qaApiRoot: QA_API_ROOT, shouldShowMockBank: false},
     ])(
-        'sets Mock Bank visibility to $shouldShowMockBank for a $buildEnvironment build in $environment with $storedServer stored and QA root "$qaApiRoot"',
-        ({buildEnvironment, environment, storedServer, qaApiRoot, shouldShowMockBank}) => {
-            // Given the build, runtime env and stored server from the row
-            jest.replaceProperty(CONFIG, 'ENVIRONMENT', buildEnvironment);
+        'sets Mock Bank visibility to $shouldShowMockBank in $environment with $storedServer stored and QA root "$qaApiRoot"',
+        ({environment, storedServer, qaApiRoot, shouldShowMockBank}) => {
+            // Given the runtime env and stored server from the row
             jest.replaceProperty(CONFIG, 'IS_USING_LOCAL_WEB', false);
             jest.replaceProperty(CONFIG.EXPENSIFY, 'QA_API_ROOT', qaApiRoot);
             jest.mocked(useEnvironment).mockReturnValue({
@@ -68,7 +68,7 @@ describe('Workspace company cards bank selection', () => {
             // When the workspace card step builds the selectable bank list
             render(<SelectBankStep />);
 
-            // Then Mock Bank shows on a non-production build or when the resolved server is not production
+            // Then Mock Bank shows only when requests go to a non-production server, since only those can connect it
             const banks = jest.mocked(SelectionList).mock.lastCall?.[0].data.map((item) => item.keyForList);
             expect(banks?.includes(CONST.COMPANY_CARDS.BANKS.MOCK_BANK)).toBe(shouldShowMockBank);
         },
