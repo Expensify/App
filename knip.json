@@ -24,7 +24,8 @@
                 "rspack.config.mjs",
                 "tests/perf-test/**/*.perf-test.{ts,tsx}",
                 "tests/perf-local/**/*.perf-local.ts",
-                "jest/TimezoneEnvironment.ts"
+                "jest/TimezoneEnvironment.ts",
+                "jest/dependencyExtractor.ts"
             ],
             "project": [
                 "src/**/*.{js,jsx,ts,tsx}",
@@ -86,6 +87,7 @@
         "rock.config.mjs": ["unlisted"],
         "src/libs/SearchParser/searchParser.js": ["exports"],
         "src/libs/SearchParser/autocompleteParser.js": ["exports"],
-        "src/libs/actions/connections/Digits.ts": ["exports"]
+        "src/libs/actions/connections/Digits.ts": ["exports"],
+        "src/libs/actions/connections/Odoo.ts": ["exports"]
     }
 }
