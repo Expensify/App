@@ -9,22 +9,26 @@ import React, {useContext, useState} from 'react';
 
 type EditingCellStateContextType = {
     isEditingCell: boolean;
+    shouldPreserveEditorFocus: boolean;
     wasRecentlyEditingCell: boolean;
     focusedCellId: string | null;
 };
 
 type EditingCellActionsContextType = {
     setIsEditingCell: (value: boolean) => void;
+    setShouldPreserveEditorFocus: (value: boolean) => void;
     setFocusedCellId: (cellId: string | null) => void;
 };
 
 const defaultEditingCellActionsContextValue: EditingCellActionsContextType = {
     setIsEditingCell: () => {},
+    setShouldPreserveEditorFocus: () => {},
     setFocusedCellId: () => {},
 };
 
 const EditingCellStateContext = React.createContext<EditingCellStateContextType>({
     isEditingCell: false,
+    shouldPreserveEditorFocus: false,
     wasRecentlyEditingCell: false,
     focusedCellId: null,
 });
@@ -37,6 +41,7 @@ type EditingCellProviderProps = {
 
 function EditingCellProvider({children}: EditingCellProviderProps) {
     const [isEditingCell, setIsEditingCellState] = useState(false);
+    const [shouldPreserveEditorFocus, setShouldPreserveEditorFocus] = useState(false);
     const [wasRecentlyEditingCell, setWasRecentlyEditingCell] = useState(false);
     const [focusedCellId, setFocusedCellId] = useState<string | null>(null);
 
@@ -55,12 +60,14 @@ function EditingCellProvider({children}: EditingCellProviderProps) {
 
     const stateValue = {
         isEditingCell,
+        shouldPreserveEditorFocus,
         wasRecentlyEditingCell,
         focusedCellId,
     };
 
     const actionsValue = {
         setIsEditingCell,
+        setShouldPreserveEditorFocus,
         setFocusedCellId,
     };
 

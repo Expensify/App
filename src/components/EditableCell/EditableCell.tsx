@@ -20,7 +20,7 @@ import type {StyleProp, ViewStyle} from 'react-native';
 import React, {useDeferredValue, useEffect, useId, useState} from 'react';
 import {View} from 'react-native';
 
-import {useEditingCellActions} from './EditingCellContext';
+import {useEditingCellActions, useEditingCellState} from './EditingCellContext';
 
 type EditIconPosition = 'left' | 'right';
 
@@ -97,6 +97,7 @@ function EditableCell({
     const isEditable = isLargeScreenWidth && (!shouldUseNarrowLayout || isDisplayedInWideRHP);
     const cellId = useId();
     const {setIsEditingCell, setFocusedCellId} = useEditingCellActions();
+    const {shouldPreserveEditorFocus} = useEditingCellState();
     const isInteractive = useDeferredValue(true, false);
 
     useEffect(() => {
@@ -184,10 +185,17 @@ function EditableCell({
                                 accessible={shouldShowEditIcon}
                                 tabIndex={0}
                                 sentryLabel={CONST.SENTRY_LABEL.TABLE.EDITABLE_CELL}
-                                // Keep the previous editor from collapsing and moving this button before the click completes.
-                                onMouseDown={(event) => event.preventDefault()}
+                                // Only expanding editors can move this button on blur. Other inputs must blur on mouse-down so confirmation dialogs can intercept the press.
+                                onMouseDown={(event) => {
+                                    if (!shouldPreserveEditorFocus) {
+                                        return;
+                                    }
+                                    event.preventDefault();
+                                }}
                                 onPress={() => {
-                                    blurActiveElement();
+                                    if (shouldPreserveEditorFocus) {
+                                        blurActiveElement();
+                                    }
                                     onStartEditing();
                                 }}
                                 onFocus={handleEditIconFocus}

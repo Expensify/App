@@ -2,6 +2,7 @@ import {fireEvent, render, screen} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
 import {EditableCell} from '@components/EditableCell';
+import EditingCellProvider, {useEditingCellActions} from '@components/EditableCell/EditingCellContext';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import Text from '@components/Text';
@@ -20,7 +21,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type * as NativeNavigation from '@react-navigation/native';
 import type ReactNative from 'react-native';
 
-import React from 'react';
+import React, {useEffect} from 'react';
 import {StyleSheet, View} from 'react-native';
 import Onyx from 'react-native-onyx';
 
@@ -120,6 +121,15 @@ function renderCell(wideRHPState?: WideRHPStateContextType) {
     return render(buildTree(wideRHPState));
 }
 
+function ActiveEditor({shouldPreserveFocus, children}: {shouldPreserveFocus: boolean; children: React.ReactNode}) {
+    const {setIsEditingCell, setShouldPreserveEditorFocus} = useEditingCellActions();
+    useEffect(() => {
+        setIsEditingCell(true);
+        setShouldPreserveEditorFocus(shouldPreserveFocus);
+    }, [setIsEditingCell, setShouldPreserveEditorFocus, shouldPreserveFocus]);
+    return children;
+}
+
 describe('EditableCell', () => {
     beforeAll(() => {
         Onyx.init({keys: ONYXKEYS});
@@ -130,30 +140,32 @@ describe('EditableCell', () => {
         await waitForBatchedUpdates();
     });
 
-    it('keeps the previous editor focused until the edit pencil is activated', async () => {
-        // Given an editable cell next to an expanded editor that collapses on blur
+    it.each([true, false])('defers blur only when the active editor requests focus preservation: %s', async (shouldPreserveFocus) => {
+        // Given an active editor: Description needs focus preservation, while number inputs with confirmation dialogs do not
         mockedUseResponsiveLayout.mockReturnValue(MAIN_PANE_LAYOUT);
-        const startEditing = jest.fn(() => expect(blurActiveElement).toHaveBeenCalledTimes(1));
+        const startEditing = jest.fn(() => expect(blurActiveElement).toHaveBeenCalledTimes(shouldPreserveFocus ? 1 : 0));
         jest.mocked(blurActiveElement).mockClear();
         render(
-            <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
-                <EditableCell
-                    canEdit
-                    isEditing={false}
-                    onStartEditing={startEditing}
-                >
-                    <Text>Category</Text>
-                </EditableCell>
+            <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, EditingCellProvider]}>
+                <ActiveEditor shouldPreserveFocus={shouldPreserveFocus}>
+                    <EditableCell
+                        canEdit
+                        isEditing={false}
+                        onStartEditing={startEditing}
+                    >
+                        <Text>Category</Text>
+                    </EditableCell>
+                </ActiveEditor>
             </ComposeProviders>,
         );
         const button = await screen.findByTestId('mock-edit-button');
         const preventDefault = jest.fn();
 
-        // When the mouse goes down, keep the editor open so the target cannot move before release
+        // When the mouse goes down, only prevent the default focus change for an expanding editor
         fireEvent(button, 'mouseDown', {preventDefault});
 
-        // Then no blur or activation happens until a completed press, which blurs before opening the next editor
-        expect(preventDefault).toHaveBeenCalledTimes(1);
+        // Then ordinary inputs retain browser blur timing; only a preserved editor gets an explicit blur before activation
+        expect(preventDefault).toHaveBeenCalledTimes(shouldPreserveFocus ? 1 : 0);
         expect(blurActiveElement).not.toHaveBeenCalled();
         expect(startEditing).not.toHaveBeenCalled();
         fireEvent.press(button);
