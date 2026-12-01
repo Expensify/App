@@ -1,7 +1,6 @@
 import {act, renderHook, waitFor} from '@testing-library/react-native';
 
 import type {DropdownOption} from '@components/ButtonWithDropdownMenu/types';
-import {ModalActions} from '@components/Modal/Global/ModalContext';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import type {SearchQueryJSON, SelectedReports, SelectedTransactions} from '@components/Search/types';
 
@@ -45,13 +44,13 @@ jest.mock('@libs/actions/CompanyCards', () => ({
 // Mirrors the global modal stack for a fixed id: a show call while the modal is open updates it in place and
 // returns the same promise, and the promise resolves once the modal closes (after it has finished hiding).
 let mockStatementModalPromise: Promise<{action: string}> | undefined;
-let mockResolveStatementModal: (action?: string) => void = () => {};
+let mockResolveStatementModal: () => void = () => {};
 const mockShowExpensifyCardStatementPDFDownloadModal = jest.fn<Promise<{action: string}>, [{statementParams: ExpensifyCardStatementParams}]>(() => {
     if (!mockStatementModalPromise) {
         mockStatementModalPromise = new Promise((resolve) => {
-            mockResolveStatementModal = (action = ModalActions.CLOSE) => {
+            mockResolveStatementModal = () => {
                 mockStatementModalPromise = undefined;
-                resolve({action});
+                resolve({action: 'CLOSE'});
             };
         });
     }
@@ -800,7 +799,7 @@ describe('useSearchBulkActions - Download report', () => {
         expect(mockShowExpensifyCardStatementPDFDownloadModal.mock.calls.at(-1)?.[0].statementParams).toEqual(expect.objectContaining({entryIDs: [456], statementKey: 'statement-key-456'}));
     });
 
-    it.each([ModalActions.CLOSE, ModalActions.DISMISS])('retires the statement request after %s without reopening the modal', async (action) => {
+    it('should not reopen the modal when the statementKey arrives after the user closed it', async () => {
         // Given a statement request that is still in flight
         let resolveRequest: (response: {statementKey: string}) => void = () => {};
         jest.mocked(getExpensifyCardStatementPDF).mockReturnValueOnce(
@@ -825,9 +824,9 @@ describe('useSearchBulkActions - Download report', () => {
         });
         expect(mockShowExpensifyCardStatementPDFDownloadModal).toHaveBeenCalledTimes(1);
 
-        // When the user closes the modal or a session change dismisses it before the response arrives.
+        // When the user closes the modal and the response lands afterwards
         await act(async () => {
-            mockResolveStatementModal(action);
+            mockResolveStatementModal();
             await Promise.resolve();
         });
         await act(async () => {
@@ -838,7 +837,6 @@ describe('useSearchBulkActions - Download report', () => {
         // Then the modal is not shown again, because a show call with the same id after close would open a new one
         expect(mockShowExpensifyCardStatementPDFDownloadModal).toHaveBeenCalledTimes(1);
         expect(mockShowDecisionModal).not.toHaveBeenCalled();
-        expect(mockClearSelectedTransactions).toHaveBeenCalledTimes(action === ModalActions.DISMISS ? 0 : 1);
     });
 
     it('should open the multi-feed alert instead of requesting a statement PDF', async () => {

@@ -260,9 +260,15 @@ function isGroupSelection(key: string, transaction: SelectedTransactions[string]
     return key.startsWith(CONST.SEARCH.GROUP_PREFIX) || (!!transaction.isSelectedViaGroup && !!transaction.groupKey);
 }
 
-// Selecting a group stores its loaded children with isSelectedViaGroup. The group key is only stored when no children are loaded.
-// Use isGroupSelection rather than the key prefix so exports include every item matching the group filter.
-// `transactionIDList` drops the rows covered by that filter and keeps the rows the user ticked individually alongside them.
+/**
+ * How a selection on a grouped search has to be exported.
+ *
+ * Selecting a group stores its loaded children with isSelectedViaGroup. The group key is only stored when no children are loaded.
+ * Use isGroupSelection rather than the key prefix so exports include every item matching the group filter.
+ *
+ * `transactionIDList` drops the rows covered by that filter and keeps the rows the user ticked individually
+ * alongside them.
+ */
 function getGroupExportScope(queryJSON: SearchQueryJSON | undefined, selectedTransactions: SelectedTransactions): {isGroupExport: boolean; transactionIDList: string[]} {
     const selectedTransactionsKeys = Object.keys(selectedTransactions);
     const isGroupExport = !!queryJSON?.groupBy && Object.entries(selectedTransactions).some(([key, transaction]) => isGroupSelection(key, transaction));
@@ -272,18 +278,26 @@ function getGroupExportScope(queryJSON: SearchQueryJSON | undefined, selectedTra
     };
 }
 
-// A violation group export replaces the search's own `violation:` filter with the selected groups' names, so they are sent on their own.
-// The server then exports an expense ticked alongside a selected group only under the violations the search shows.
+/**
+ * The violation names the search's own `violation:` filter allows.
+ *
+ * A violation group export replaces them with the selected groups' names, so they are sent on their own. The server
+ * then exports an expense ticked alongside a selected group only under the violations the search shows.
+ */
 function getSearchViolationNames(queryJSON: SearchQueryJSON): string[] {
     return queryJSON.flatFilters
         .filter((filter) => filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.VIOLATION)
         .flatMap((filter) => filter.filters.filter((item) => item.operator === CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO).map((item) => String(item.value)));
 }
 
-// A group is fully selected when its rows carry `isEntireGroupSelected` at a covered count that reaches the group's count,
-// since the stamp counts pending-delete children, which snapshot `count` is not decremented for.
-// Clicking the group checkbox is not enough on its own: a `limit:` smaller than that count leaves children unloaded, so delete cannot remove the whole group.
-// An empty group row is still selected under its own group key.
+/**
+ * The group rows a selection covers in full.
+ *
+ * A group is fully selected when its rows carry `isEntireGroupSelected` at a covered count that reaches the group's count,
+ * since the stamp counts pending-delete children, which snapshot `count` is not decremented for.
+ * Clicking the group checkbox is not enough on its own: a `limit:` smaller than that count leaves children unloaded, so delete cannot remove the whole group.
+ * An empty group row is still selected under its own group key.
+ */
 function getSelectedGroupKeys(selectedTransactions: SelectedTransactions, searchData?: SearchResultDataType): SearchGroupKey[] {
     const coverageByGroupKey = new Map<SearchGroupKey, {isEntireGroupSelected: boolean; coveredGroupCount: number}>();
     const groupKeys = new Set<SearchGroupKey>();
@@ -319,7 +333,11 @@ function getSelectedGroupKeys(selectedTransactions: SelectedTransactions, search
     return [...groupKeys];
 }
 
-// Each delete request only flags its own fully covered group, so a failed request cannot restore a different group's snapshot row.
+/**
+ * Maps each selected transaction to the group it belongs to when that group is fully covered by the
+ * selection. Each delete request only flags its own group, so a failed request cannot restore a
+ * different group's snapshot row.
+ */
 function getFullyDeletedGroupKeysByTransactionID(selectedTransactions: SelectedTransactions, searchData?: SearchResultDataType): Record<string, SearchGroupKey> {
     const fullyDeletedGroupKeys = new Set(getSelectedGroupKeys(selectedTransactions, searchData));
     if (fullyDeletedGroupKeys.size === 0) {
@@ -336,8 +354,10 @@ function getFullyDeletedGroupKeysByTransactionID(selectedTransactions: SelectedT
     return byTransactionID;
 }
 
-// Include groups selected through a group header even when `limit:` left children unloaded.
-// Export uses this instead of `getSelectedGroupKeys`, which only covers a whole-group delete.
+/**
+ * Groups the user selected through a group header, including when `limit:` left children unloaded.
+ * Export uses this instead of `getSelectedGroupKeys`, which only covers a whole-group delete.
+ */
 function getGroupKeysSelectedViaGroup(selectedTransactions: SelectedTransactions): SearchGroupKey[] {
     const groupKeys = new Set<SearchGroupKey>();
 
@@ -351,8 +371,10 @@ function getGroupKeysSelectedViaGroup(selectedTransactions: SelectedTransactions
     return [...groupKeys];
 }
 
-// Scope a time-grouped query by ORing the selected groups' date ranges into the `filters` AST.
-// Only `filters` changes, so rebuilding the query from its text drops this scope.
+/**
+ * Scopes a time-grouped query to the selected groups' dates by ORing their ranges into the `filters` AST.
+ * Only `filters` changes, so rebuilding the query from its text drops this scope.
+ */
 function addSelectedDateRangesFilter(queryJSON: SearchQueryJSON, dateRanges: SearchDateRange[]): SearchQueryJSON {
     const dateFilterKey = getSearchTimeGroupingDateKey(queryJSON);
     const [firstRangeNode, ...otherRangeNodes] = dateRanges.map((range): ASTNode => ({
@@ -369,8 +391,10 @@ function addSelectedDateRangesFilter(queryJSON: SearchQueryJSON, dateRanges: Sea
     return {...queryJSON, filters};
 }
 
-// Return undefined unless every selected group can be scoped, because their row IDs aren't sent,
-// so an unscoped group would be exported wrongly or dropped.
+/**
+ * Scopes a group export to the selected groups. Returns undefined unless every group can be scoped,
+ * because their row IDs aren't sent, so an unscoped group would be exported wrongly or dropped.
+ */
 function addSelectedGroupsFilter(queryJSON: SearchQueryJSON, selectedTransactions: SelectedTransactions, searchData: SearchResultDataType | undefined): SearchQueryJSON | undefined {
     const {groupBy} = queryJSON;
     if (!groupBy || !searchData) {
@@ -1072,15 +1096,11 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
             showDownloadErrorModal();
         };
 
-        showExpensifyCardStatementPDFDownloadModal({statementParams}).then(({action}) => {
+        showExpensifyCardStatementPDFDownloadModal({statementParams}).then(() => {
             // The modal is gone, so retire this request: a response that lands later must not reopen it, since a
             // show call with the same id after close pushes a new modal instead of updating the old one.
             if (requestID === expensifyCardStatementRequestIDRef.current) {
                 expensifyCardStatementRequestIDRef.current++;
-            }
-
-            if (action === ModalActions.DISMISS) {
-                return;
             }
 
             // The promise resolves once the modal has finished hiding, so the selection clears after the flow is
@@ -3128,12 +3148,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                 if (dismissedRejectUseExplanation) {
                     Navigation.navigate(ROUTES.SEARCH_REJECT_REASON_RHP);
                 } else {
-                    showHoldOrRejectEducationalModal().then(({action}) => {
-                        if (action === ModalActions.DISMISS) {
-                            return;
-                        }
-                        dismissRejectModalBasedOnAction(CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.REJECT);
-                    });
+                    showHoldOrRejectEducationalModal().finally(() => dismissRejectModalBasedOnAction(CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.REJECT));
                 }
             },
         };
@@ -3161,19 +3176,9 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                 if (isDismissed) {
                     navigateToSearchRHP(ROUTES.TRANSACTION_HOLD_REASON_SEARCH, ROUTES.TRANSACTION_HOLD_REASON_RHP);
                 } else if (shouldShowHoldEducationalModal) {
-                    showHoldSubmitterEducationalModal({isDM: areAllTransactionsFromDMReports}).then(({action}) => {
-                        if (action === ModalActions.DISMISS) {
-                            return;
-                        }
-                        dismissModalAndUpdateUseHold();
-                    });
+                    showHoldSubmitterEducationalModal({isDM: areAllTransactionsFromDMReports}).finally(dismissModalAndUpdateUseHold);
                 } else {
-                    showHoldOrRejectEducationalModal().then(({action}) => {
-                        if (action === ModalActions.DISMISS) {
-                            return;
-                        }
-                        dismissRejectModalBasedOnAction(CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.HOLD);
-                    });
+                    showHoldOrRejectEducationalModal().finally(() => dismissRejectModalBasedOnAction(CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.HOLD));
                 }
             },
         };

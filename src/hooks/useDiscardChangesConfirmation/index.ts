@@ -81,9 +81,7 @@ function useDiscardChangesConfirmation({
             if (result.action !== ModalActions.CONFIRM) {
                 blockedNavigationAction.current = undefined;
                 shouldNavigateBack.current = false;
-                if (result.action !== ModalActions.DISMISS) {
-                    onCancel?.();
-                }
+                onCancel?.();
                 return;
             }
             runDiscardConfirmation(

@@ -42,7 +42,7 @@ jest.mock('@hooks/useLocalize', () => ({
 }));
 
 jest.mock('@components/Modal/Global/ModalContext', () => ({
-    ModalActions: {CONFIRM: 'CONFIRM', CLOSE: 'CLOSE', DISMISS: 'DISMISS'},
+    ModalActions: {CONFIRM: 'CONFIRM', CLOSE: 'CLOSE'},
 }));
 
 jest.mock('@libs/Log', () => ({
@@ -118,24 +118,6 @@ describe('useDiscardChangesConfirmation (native)', () => {
 
     afterEach(() => {
         backHandlerSpy.mockRestore();
-    });
-
-    it.each(['CLOSE', 'DISMISS'])('releases navigation guards on %s without treating session teardown as user cancellation', async (action) => {
-        // Given an unsaved-changes prompt with a caller-owned cancellation callback.
-        const onCancel = jest.fn();
-        const onVisibilityChange = jest.fn();
-        renderHook(() => useDiscardChangesConfirmation({getHasUnsavedChanges: () => true, onCancel, onVisibilityChange}));
-        pressHardwareBack();
-
-        // When the prompt is closed by the user or dismissed by a session change.
-        await resolveModalWith(action);
-
-        // Then local state is released, but only user cancellation invokes the account-scoped callback.
-        expect(onVisibilityChange).toHaveBeenLastCalledWith(false);
-        expect(onCancel).toHaveBeenCalledTimes(action === 'CLOSE' ? 1 : 0);
-        expect(mockNavigationGoBack).not.toHaveBeenCalled();
-        pressHardwareBack();
-        expect(mockShowConfirmModal).toHaveBeenCalledTimes(2);
     });
 
     describe('hardware back (tab-switch case: no removal, usePreventRemove blind)', () => {

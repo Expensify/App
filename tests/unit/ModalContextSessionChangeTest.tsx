@@ -76,14 +76,11 @@ describe('ModalProvider session changes', () => {
             await waitForBatchedUpdates();
         });
 
-        // Then the stack is cleared and callers can clean up without receiving a user action.
+        // Then no outgoing-account dialog remains and no continuation can act in the new session.
         expect(screen.queryByTestId('session-modal')).toBeNull();
-        for (const onResolve of [onFirstResolve, onSecondResolve]) {
-            expect(onResolve).toHaveBeenCalledTimes(1);
-            expect(onResolve).toHaveBeenCalledWith({action: ModalActions.DISMISS});
+        for (const onSettlement of [onFirstResolve, onSecondResolve, onReject, onFinally]) {
+            expect(onSettlement).not.toHaveBeenCalled();
         }
-        expect(onReject).not.toHaveBeenCalled();
-        expect(onFinally).toHaveBeenCalledTimes(1);
 
         // When a destination-account dialog reuses an old ID.
         const onNewResolve = jest.fn();
@@ -100,6 +97,73 @@ describe('ModalProvider session changes', () => {
             await waitForBatchedUpdates();
         });
         expect(onNewResolve).toHaveBeenCalledWith({action: ModalActions.CONFIRM});
+    });
+
+    it.each([
+        ['logout', null],
+        ['authentication loss', {accountID: 1}],
+        ['account switch', {accountID: 2, authToken: 'delegate-token'}],
+    ])('settles only opted-in interactions on %s', async (_description, session) => {
+        // Given an opted-in interaction beneath a default interaction whose finally must not run.
+        await renderModalContext();
+        const onCleanup = jest.fn();
+        const onResolve = jest.fn();
+        const onDefaultFinally = jest.fn();
+        const onNewResolve = jest.fn();
+        await act(async () => {
+            modalContext
+                .showModal({component: TestModal, props: {label: 'Cleanup'}, id: 'reused', settleOnSessionChange: true})
+                .then(onResolve)
+                .finally(onCleanup);
+            // A presentation update must not replace the original pending interaction's policy.
+            modalContext.showModal({component: TestModal, props: {label: 'Updated'}, id: 'reused'});
+            modalContext.showModal({component: TestModal, props: {label: 'Default'}}).finally(onDefaultFinally);
+            await waitForBatchedUpdates();
+        });
+
+        // When the session ends or switches, only the audited caller is allowed to resume.
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.SESSION, session);
+            await waitForBatchedUpdates();
+        });
+
+        // Then its cleanup runs once, all dialogs disappear, and a reused ID has an independent promise.
+        expect(screen.queryByTestId('session-modal')).toBeNull();
+        expect(onResolve).toHaveBeenCalledTimes(1);
+        expect(onResolve).toHaveBeenCalledWith({action: ModalActions.DISMISS});
+        expect(onCleanup).toHaveBeenCalledTimes(1);
+        expect(onDefaultFinally).not.toHaveBeenCalled();
+        await act(async () => {
+            modalContext.showModal({component: TestModal, props: {label: 'New'}, id: 'reused', settleOnSessionChange: true}).then(onNewResolve);
+            await waitForBatchedUpdates();
+        });
+        expect(onNewResolve).not.toHaveBeenCalled();
+        await act(async () => {
+            modalContext.closeModal({action: ModalActions.CONFIRM});
+            await waitForBatchedUpdates();
+        });
+        expect(onNewResolve).toHaveBeenCalledWith({action: ModalActions.CONFIRM});
+    });
+
+    it('does not opt an existing default interaction into settlement through a same-ID update', async () => {
+        // Given a default interaction with an account-sensitive continuation.
+        await renderModalContext();
+        const onFinally = jest.fn();
+        await act(async () => {
+            modalContext.showModal({component: TestModal, props: {label: 'Default'}, id: 'default'}).finally(onFinally);
+            modalContext.showModal({component: TestModal, props: {label: 'Updated'}, id: 'default', settleOnSessionChange: true});
+            await waitForBatchedUpdates();
+        });
+
+        // When the account changes after a presentation update with a different policy.
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.SESSION, {accountID: 2});
+            await waitForBatchedUpdates();
+        });
+
+        // Then the original caller's contract is preserved.
+        expect(onFinally).not.toHaveBeenCalled();
+        expect(screen.queryByTestId('session-modal')).toBeNull();
     });
 
     it('dismisses on return from Copilot as well as subsequent account switches', async () => {
@@ -120,8 +184,7 @@ describe('ModalProvider session changes', () => {
 
             // Then every switch dismisses that account's outstanding interaction.
             expect(screen.queryByTestId('session-modal')).toBeNull();
-            expect(onResolve).toHaveBeenCalledTimes(1);
-            expect(onResolve).toHaveBeenCalledWith({action: ModalActions.DISMISS});
+            expect(onResolve).not.toHaveBeenCalled();
         };
         await switchAccount(2);
         await switchAccount(1);
@@ -194,12 +257,11 @@ describe('ModalProvider session changes', () => {
         expect(onResolve).not.toHaveBeenCalled();
     });
 
-    it('allows cleanup to open a fresh dialog without losing its resolver', async () => {
-        // Given a caller which opens a new dialog when its previous interaction settles.
+    it('does not open a follow-up dialog from the outgoing session', async () => {
+        // Given a caller which opens another dialog in finally, like the hold education flow.
         await renderModalContext();
-        const onNewResolve = jest.fn();
         const onFollowUp = jest.fn(() => {
-            modalContext.showModal({component: TestModal, props: {label: 'Follow-up'}, id: 'reused'}).then(onNewResolve);
+            modalContext.showModal({component: TestModal, props: {label: 'Follow-up'}, id: 'reused'});
         });
         await act(async () => {
             modalContext.showModal({component: TestModal, props: {label: 'Outgoing'}, id: 'reused'}).finally(onFollowUp);
@@ -212,14 +274,8 @@ describe('ModalProvider session changes', () => {
             await waitForBatchedUpdates();
         });
 
-        // Then clearing the old registry before settlement preserves a new dialog's independent promise.
-        expect(onFollowUp).toHaveBeenCalledTimes(1);
-        expect(screen.getByLabelText('Follow-up')).toBeTruthy();
-        expect(onNewResolve).not.toHaveBeenCalled();
-        await act(async () => {
-            modalContext.resolveModal();
-            await waitForBatchedUpdates();
-        });
-        expect(onNewResolve).toHaveBeenCalledWith({action: ModalActions.CONFIRM});
+        // Then the outgoing caller cannot open another dialog in the destination session.
+        expect(onFollowUp).not.toHaveBeenCalled();
+        expect(screen.queryByTestId('session-modal')).toBeNull();
     });
 });

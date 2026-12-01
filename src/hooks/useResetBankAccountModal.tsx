@@ -133,7 +133,7 @@ function useResetBankAccountModal({
         }).then(({action}) => {
             isModalOpenRef.current = false;
             // Discard the resolution if the consuming component unmounted while the modal was open
-            if (!isMountedRef.current || action === ModalActions.DISMISS) {
+            if (!isMountedRef.current) {
                 return;
             }
             if (action !== ModalActions.CONFIRM) {

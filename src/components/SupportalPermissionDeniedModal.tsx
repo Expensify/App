@@ -8,8 +8,6 @@ import ONYXKEYS from '@src/ONYXKEYS';
 
 import {useEffect, useEffectEvent, useRef} from 'react';
 
-import {ModalActions} from './Modal/Global/ModalContext';
-
 function SupportalPermissionDeniedModal() {
     const {translate} = useLocalize();
     const [supportalPermissionDeniedPayload] = useOnyx(ONYXKEYS.SUPPORTAL_PERMISSION_DENIED);
@@ -26,11 +24,8 @@ function SupportalPermissionDeniedModal() {
             prompt: translate('supportalNoAccess.descriptionWithCommand', command),
             confirmText: translate('common.buttonConfirm'),
             shouldShowCancelButton: false,
-        }).then(({action}) => {
+        }).then(() => {
             isSupportalModalOpenRef.current = false;
-            if (action === ModalActions.DISMISS) {
-                return;
-            }
             clearSupportalPermissionDenied();
         });
     });

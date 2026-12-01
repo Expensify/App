@@ -2,8 +2,6 @@
  * Subscribes to BLOCKED_ROLE_CHANGE in Onyx and shows the blocked-reasons modal on the global modal stack
  * when the backend refuses an approve-only role change.
  */
-import {ModalActions} from '@components/Modal/Global/ModalContext';
-
 import {clearBlockedRoleChange} from '@userActions/Policy/Member';
 
 import CONST from '@src/CONST';
@@ -59,11 +57,8 @@ function useApproveOnlyRoleBlockedModal() {
             prompt: hasReasonLines ? [translate('workspace.people.approveOnlyRoleBlockedDescription'), '', ...reasonLines].join('\n') : translate('common.genericErrorMessage'),
             confirmText: translate(hasReasonLines ? 'workspace.people.approveOnlyRoleBlockedConfirm' : 'common.buttonConfirm'),
             shouldShowCancelButton: false,
-        }).then(({action}) => {
+        }).then(() => {
             isModalOpenRef.current = false;
-            if (action === ModalActions.DISMISS) {
-                return;
-            }
             clearBlockedRoleChange();
         });
     }, [blockedRoleChange, closeModalByID, showConfirmModal, translate]);

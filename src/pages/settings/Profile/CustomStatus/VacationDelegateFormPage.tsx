@@ -1,6 +1,5 @@
 import DelegatorList from '@components/DelegatorList';
 import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
-import {ModalActions} from '@components/Modal/Global/ModalContext';
 import ScreenWrapper from '@components/ScreenWrapper';
 import VacationDelegateForm from '@components/VacationDelegateForm';
 
@@ -50,16 +49,13 @@ function VacationDelegateFormPage() {
     const [isSaving, setIsSaving] = useState(false);
 
     const showErrorModal = async (delegateToRestore?: string, clearAfterToRestore?: string, message?: string) => {
-        const result = await showConfirmModal({
+        await showConfirmModal({
             title: translate('statusPage.addVacationDelegate'),
             prompt: message ?? translate('statusPage.vacationDelegateError'),
             confirmText: translate('common.buttonConfirm'),
             shouldShowCancelButton: false,
         });
 
-        if (result.action === ModalActions.DISMISS) {
-            return;
-        }
         clearVacationDelegateError(delegateToRestore, clearAfterToRestore);
     };
 

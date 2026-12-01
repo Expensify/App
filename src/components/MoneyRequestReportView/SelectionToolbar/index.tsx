@@ -234,12 +234,7 @@ function SelectionToolbar({reportID, transactions, reportActions}: SelectionTool
                         if (dismissedRejectUseExplanation) {
                             option.onSelected?.();
                         } else {
-                            showHoldOrRejectEducationalModal().then(({action}) => {
-                                if (action === ModalActions.DISMISS) {
-                                    return;
-                                }
-                                dismissRejectModalAndOpenBulkReject();
-                            });
+                            showHoldOrRejectEducationalModal().finally(dismissRejectModalAndOpenBulkReject);
                         }
                     },
                 };

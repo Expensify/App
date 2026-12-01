@@ -4,15 +4,18 @@ import {useModal} from '@components/Modal/Global/ModalContext';
 
 type ConfirmModalOptions = Omit<React.ComponentProps<typeof ConfirmModalWrapper>, keyof ModalProps> & {
     id?: string;
+    /** Opt in only when DISMISS safely cancels the caller and releases its resources. Defaults to false. */
+    settleOnSessionChange?: boolean;
 };
 
 const useConfirmModal = () => {
     const context = useModal();
 
-    const showConfirmModal = ({id, ...options}: ConfirmModalOptions) => {
+    const showConfirmModal = ({id, settleOnSessionChange, ...options}: ConfirmModalOptions) => {
         return context.showModal({
             component: ConfirmModalWrapper,
             id,
+            settleOnSessionChange,
             props: {
                 shouldHandleNavigationBack: true,
                 ...options,

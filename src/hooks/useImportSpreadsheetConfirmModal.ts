@@ -1,5 +1,3 @@
-import {ModalActions} from '@components/Modal/Global/ModalContext';
-
 import type {TranslationParameters} from '@src/languages/types';
 import type {ImportFinalModal} from '@src/types/onyx/ImportedSpreadsheet';
 
@@ -38,7 +36,7 @@ function useImportSpreadsheetConfirmModal() {
             : '';
         const fullPromptText = [promptText, pendingText, secondaryPendingText].filter(Boolean).join(' ');
 
-        const result = await showConfirmModal({
+        await showConfirmModal({
             id: 'import-spreadsheet-confirm-modal',
             title: titleText,
             prompt: fullPromptText,
@@ -48,7 +46,7 @@ function useImportSpreadsheetConfirmModal() {
             onModalHide,
         });
 
-        return result.action !== ModalActions.DISMISS;
+        return true;
     };
 }
 

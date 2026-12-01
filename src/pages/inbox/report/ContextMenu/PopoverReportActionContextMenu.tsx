@@ -1,6 +1,5 @@
 import {Actions, useActionSheetAwareScrollViewActions} from '@components/ActionSheetAwareScrollView';
 import ConfirmModal from '@components/ConfirmModal';
-import {ModalActions} from '@components/Modal/Global/ModalContext';
 import PopoverWithMeasuredContent from '@components/PopoverWithMeasuredContent';
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
@@ -420,18 +419,12 @@ function PopoverReportActionContextMenu({ref}: PopoverReportActionContextMenuPro
         if (isDismissed || shouldSuppressPromotionalUI) {
             performHold();
         } else if (shouldShowHoldEducationalModal) {
-            showHoldSubmitterEducationalModal({isDM: isChatReportDM}).then(({action}) => {
-                if (action === ModalActions.DISMISS) {
-                    return;
-                }
+            showHoldSubmitterEducationalModal({isDM: isChatReportDM}).finally(() => {
                 setNameValuePair(ONYXKEYS.NVP_DISMISSED_HOLD_USE_EXPLANATION, true, false, !shouldFailAllRequests);
                 performHold();
             });
         } else {
-            showHoldOrRejectEducationalModal().then(({action}) => {
-                if (action === ModalActions.DISMISS) {
-                    return;
-                }
+            showHoldOrRejectEducationalModal().finally(() => {
                 dismissRejectUseExplanation();
                 performHold();
             });

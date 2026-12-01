@@ -468,19 +468,9 @@ function MoneyRequestHeaderSecondaryActions({reportID, onBackButtonPress}: Money
                         rules,
                     });
                 } else if (shouldShowHoldEducationalModal) {
-                    showHoldSubmitterEducationalModal({isDM: isParentChatReportDM}).then(({action}) => {
-                        if (action === ModalActions.DISMISS) {
-                            return;
-                        }
-                        dismissModalAndUpdateUseHold();
-                    });
+                    showHoldSubmitterEducationalModal({isDM: isParentChatReportDM}).finally(dismissModalAndUpdateUseHold);
                 } else {
-                    showHoldOrRejectEducationalModal().then(({action}) => {
-                        if (action === ModalActions.DISMISS) {
-                            return;
-                        }
-                        dismissRejectModalBasedOnAction(CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.HOLD);
-                    });
+                    showHoldOrRejectEducationalModal().finally(() => dismissRejectModalBasedOnAction(CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.HOLD));
                 }
             },
         },
@@ -699,12 +689,7 @@ function MoneyRequestHeaderSecondaryActions({reportID, onBackButtonPress}: Money
                         rejectMoneyRequestReason(parentReportAction);
                     }
                 } else {
-                    showHoldOrRejectEducationalModal().then(({action}) => {
-                        if (action === ModalActions.DISMISS) {
-                            return;
-                        }
-                        dismissRejectModalBasedOnAction(CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.REJECT);
-                    });
+                    showHoldOrRejectEducationalModal().finally(() => dismissRejectModalBasedOnAction(CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.REJECT));
                 }
             },
         },

@@ -23,12 +23,14 @@ type ModalProps = {
 };
 
 type ModalContextType = {
-    /** Session changes resolve pending interactions with DISMISS for cleanup, not as a user confirmation or cancellation. */
+    /** Pending interactions are abandoned on session changes unless their caller explicitly opts into settlement. */
     showModal<P extends ModalProps>(options: {
         component: React.FunctionComponent<P>;
         props?: Omit<P, 'closeModal' | 'resolveModal'>;
         id?: string;
         isCloseable?: boolean;
+        /** Resolves with DISMISS on session changes. Opt in only when all continuations safely handle it; defaults to false. */
+        settleOnSessionChange?: boolean;
     }): Promise<ModalStateChangePayload>;
     closeModal(data?: ModalStateChangePayload): void;
     closeModalByID(id: string, data?: ModalStateChangePayload): void;
@@ -51,7 +53,7 @@ type ModalInfo = {
     isCloseable: boolean;
 };
 
-type CloseModalPromiseWithResolvers = ReturnType<typeof Promise.withResolvers<ModalStateChangePayload>>;
+type CloseModalPromiseWithResolvers = ReturnType<typeof Promise.withResolvers<ModalStateChangePayload>> & {settleOnSessionChange: boolean};
 
 function ModalProvider({children}: {children: React.ReactNode}) {
     const [modalStack, setModalStack] = useState<{modals: ModalInfo[]}>({modals: []});
@@ -66,20 +68,22 @@ function ModalProvider({children}: {children: React.ReactNode}) {
     }, [modalStack]);
 
     const dismissModals = () => {
-        const pendingPromises = modalPromisesStack.current;
+        const pendingInteractions = Object.values(modalPromisesStack.current);
         modalPromisesStack.current = {};
         modalStackRef.current = {modals: []};
         setModalStack({modals: []});
 
-        // Settle callers so they can release resources and in-flight guards without treating teardown as a user action.
-        for (const modalPromise of Object.values(pendingPromises)) {
-            modalPromise.resolve({action: ModalActions.DISMISS});
+        // Most callers cannot safely resume in another account. Audited callers can opt in to release their resources.
+        for (const interaction of pendingInteractions) {
+            if (interaction.settleOnSessionChange) {
+                interaction.resolve({action: ModalActions.DISMISS});
+            }
         }
     };
 
     useDismissModalsOnSessionChange(dismissModals);
 
-    const showModal: ModalContextType['showModal'] = ({component, props, id, isCloseable = true}) => {
+    const showModal: ModalContextType['showModal'] = ({component, props, id, isCloseable = true, settleOnSessionChange = false}) => {
         // This is a promise that will resolve when the modal is closed
         let closeModalPromise: CloseModalPromiseWithResolvers | null = id ? modalPromisesStack.current?.[id] : null;
 
@@ -88,7 +92,8 @@ function ModalProvider({children}: {children: React.ReactNode}) {
         if (!closeModalPromise) {
             // Create a new promise with resolvers to be resolved when the modal is closed
             const promiseWithResolvers = Promise.withResolvers<ModalStateChangePayload>();
-            closeModalPromise = promiseWithResolvers;
+            // Same-ID updates keep the original interaction's settlement policy along with its promise.
+            closeModalPromise = {...promiseWithResolvers, settleOnSessionChange};
 
             // New modal => update modals stack
             setModalStack((prevState) => ({

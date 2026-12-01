@@ -103,11 +103,8 @@ function UnshareBankAccount({route}: ShareBankAccountProps) {
             confirmText: translate('common.buttonConfirm'),
             shouldShowCancelButton: false,
             // Clearing on CLOSE as well as CONFIRM is what lets the modal be shown again after a backdrop/ESC dismissal.
-        }).then(({action}) => {
+        }).then(() => {
             isErrorModalShownRef.current = false;
-            if (action === ModalActions.DISMISS) {
-                return;
-            }
             clearUnshareBankAccountErrors(Number(bankAccountID));
         });
     };
