@@ -52,10 +52,10 @@ type WiseQuoteError = {
     /** Which of Wise's checks the payment failed */
     code: ValueOf<typeof CONST.WISE.QUOTE_ERROR_CODE>;
 
-    /** The most or least Wise sends, in hundredths of `limitCurrency` like every amount, even in a currency without decimals. Always sent for `maxAmount`, and for `minAmount` only when Wise gives its minimum */
+    /** Wise's maximum or minimum, in cents of `limitCurrency`. Missing when Wise gives no minimum */
     limit?: number;
 
-    /** Currency of `limit`, sent exactly when `limit` is */
+    /** Sent exactly when `limit` is */
     limitCurrency?: string;
 
     /** Currency of the employee's bank account */

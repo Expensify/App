@@ -41,7 +41,7 @@ function getWiseKYCReviewEmbeddedLink(bankAccountID: number, redirectURL: string
 
 /**
  * Asks Wise for a price for paying the report, unless the report holds a valid one for the same payment.
- * The server merges the new quote into `report.wiseQuote`, or the reason Wise refused it into `report.wiseQuoteError`, so the old ones are dropped first.
+ * The server merges the new quote, or why Wise refused it, into the report, so the old ones are dropped first.
  */
 function getWiseQuote(report: Report, full: boolean, isFXCostPaidByCompany: boolean | undefined) {
     const request = getWiseQuoteRequest(report, full, isFXCostPaidByCompany);

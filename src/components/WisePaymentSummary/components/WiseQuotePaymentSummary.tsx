@@ -1,17 +1,20 @@
 import ActivityIndicator from '@components/ActivityIndicator';
+import type {LocaleContextProps} from '@components/LocaleContextProvider';
 import getWisePaymentSummaryRows, {getAmountsWithoutQuote, WISE_PAYMENT_SUMMARY_ROW_COUNT} from '@components/WisePaymentSummary/utils/getWisePaymentSummaryRows';
 
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
+import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {convertToShortDisplayString} from '@libs/CurrencyUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report} from '@src/types/onyx';
+import type {Errors} from '@src/types/onyx/OnyxCommon';
+import type {WiseQuoteError} from '@src/types/onyx/WiseQuote';
 
 import React from 'react';
 import {StyleSheet, View} from 'react-native';
@@ -34,6 +37,26 @@ type WiseQuotePaymentSummaryProps = {
     shouldShowLoadingIndicator?: boolean;
 };
 
+/** Returns why Wise refused the quote, or undefined for a code this version of the app doesn't know */
+function getWiseQuoteErrorMessage(
+    {code, limit, limitCurrency, paymentCurrency}: WiseQuoteError,
+    translate: LocaleContextProps['translate'],
+    convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'],
+): string | undefined {
+    switch (code) {
+        case CONST.WISE.QUOTE_ERROR_CODE.MAX_AMOUNT:
+            return translate('iou.wisePaymentSummary.amountAboveWiseMaximum', {limit: convertToDisplayString(limit, limitCurrency)});
+        case CONST.WISE.QUOTE_ERROR_CODE.MIN_AMOUNT:
+            return limit === undefined
+                ? translate('iou.wisePaymentSummary.amountTooSmallForWise')
+                : translate('iou.wisePaymentSummary.amountBelowWiseMinimum', {limit: convertToDisplayString(limit, limitCurrency)});
+        case CONST.WISE.QUOTE_ERROR_CODE.UNAVAILABLE:
+            return translate('iou.wisePaymentSummary.paymentUnavailable', {currency: paymentCurrency});
+        default:
+            return undefined;
+    }
+}
+
 /** The payment summary filled from the report's Wise quote. While the quote loads, a loader covers an empty card as tall as a loaded card without tax */
 function WiseQuotePaymentSummary({reportID, searchReport, isPayingUnheldOnly, isQuoteRequired = true, shouldShowLoadingIndicator = true}: WiseQuotePaymentSummaryProps) {
     const styles = useThemeStyles();
@@ -49,33 +72,11 @@ function WiseQuotePaymentSummary({reportID, searchReport, isPayingUnheldOnly, is
         return null;
     }
 
-    const wiseQuoteError = isQuoteRequired ? report.wiseQuoteError : undefined;
-    let wiseQuoteErrorMessage: string | undefined;
-    if (wiseQuoteError) {
-        const {code, limit, limitCurrency, paymentCurrency} = wiseQuoteError;
-        let formattedLimit = '';
-        if (limit !== undefined) {
-            // A whole limit drops its decimals, like £1,000,000, while a limit like £0.01 keeps them so it doesn't read as £0
-            formattedLimit = limit % 100 === 0 ? convertToShortDisplayString(limit, limitCurrency) : convertToDisplayString(limit, limitCurrency);
-        }
-        switch (code) {
-            case CONST.WISE.QUOTE_ERROR_CODE.MAX_AMOUNT:
-                wiseQuoteErrorMessage = translate('iou.wisePaymentSummary.amountAboveWiseMaximum', {limit: formattedLimit});
-                break;
-            case CONST.WISE.QUOTE_ERROR_CODE.MIN_AMOUNT:
-                wiseQuoteErrorMessage =
-                    limit === undefined ? translate('iou.wisePaymentSummary.amountTooSmallForWise') : translate('iou.wisePaymentSummary.amountBelowWiseMinimum', {limit: formattedLimit});
-                break;
-            case CONST.WISE.QUOTE_ERROR_CODE.UNAVAILABLE:
-                wiseQuoteErrorMessage = translate('iou.wisePaymentSummary.paymentUnavailable', {currency: paymentCurrency});
-                break;
-            default:
-                // A code added on the server after this version of the app keeps the generic error from errorFields
-                break;
-        }
+    let quoteErrors: Errors | undefined;
+    if (isQuoteRequired) {
+        const refusalMessage = report.wiseQuoteError && getWiseQuoteErrorMessage(report.wiseQuoteError, translate, convertToDisplayString);
+        quoteErrors = refusalMessage ? {wiseQuoteError: refusalMessage} : (report.errorFields?.wiseQuote ?? undefined);
     }
-    const genericQuoteErrors = isQuoteRequired ? (report.errorFields?.wiseQuote ?? undefined) : undefined;
-    const quoteErrors = wiseQuoteErrorMessage ? {wiseQuoteError: wiseQuoteErrorMessage} : genericQuoteErrors;
     const amounts = isQuoteRequired ? report.wiseQuote : getAmountsWithoutQuote({report, isPayingUnheldOnly});
 
     if (amounts || quoteErrors) {
