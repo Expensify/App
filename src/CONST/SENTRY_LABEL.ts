@@ -27,6 +27,7 @@ const SENTRY_LABEL = {
         TOGGLE_LINK: 'DynamicForm-ToggleLink',
         LINK_ROW: 'DynamicForm-LinkRow',
         FILE_TYPE_MENU_ITEM: 'DynamicForm-FileTypeMenuItem',
+        REFRESH_RETRY: 'DynamicForm-RefreshRetry',
     },
     APPROVE_MENU: {
         OPTION: {
@@ -3548,6 +3549,7 @@ const SENTRY_LABEL = {
     },
     SETTINGS_SUBSCRIPTION: SUBSCRIPTION_SENTRY_LABEL,
     REIMBURSEMENT_ACCOUNT: {
+        ABA_WITHDRAWAL_SUCCESS_CONTINUE: 'ReimbursementAccount-ABAWithdrawalSuccessContinue',
         BENEFICIAL_OWNERS_CONFIRM: 'ReimbursementAccount-BeneficialOwnersConfirm',
         BANK_ACCOUNT_ADDED_CONFIRM: 'ReimbursementAccount-BankAccountAddedConfirm',
         BENEFICIAL_OWNER_ROW: 'ReimbursementAccount-BeneficialOwnerRow',
@@ -3577,6 +3579,8 @@ const SENTRY_LABEL = {
         FINISH_CHAT_WITH_CONCIERGE: 'ReimbursementAccount-FinishChatWithConcierge',
         FINISH_ENABLE_TWO_FACTOR_AUTH: 'ReimbursementAccount-FinishEnableTwoFactorAuth',
         KYB_DOCUMENTS_FINISH_VIA_CHAT: 'ReimbursementAccount-KYBDocumentsFinishViaChat',
+        REIMBURSEMENT_INTENT_PAY_VIA_ABA_FILE: 'ReimbursementAccount-ReimbursementIntentPayViaABAFile',
+        REIMBURSEMENT_INTENT_PAY_VIA_EXPENSIFY: 'ReimbursementAccount-ReimbursementIntentPayViaExpensify',
         SIGNER_INFO_DOWNLOAD_PDS_AND_FSG: 'ReimbursementAccount-SignerInfoDownloadPDSAndFSG',
         SIGNER_INFO_SEND_REMINDER: 'ReimbursementAccount-SignerInfoSendReminder',
         UBO_CONFIRM: 'ReimbursementAccount-UBOConfirm',
@@ -3916,6 +3920,7 @@ const SENTRY_LABEL = {
         SEND_FROM_CONCIERGE: 'BulkActionStatusModal-SendFromConcierge',
         GO_TO_CONCIERGE: 'BulkActionStatusModal-GoToConcierge',
         VIEW_FAILED_REPORTS: 'BulkActionStatusModal-ViewFailedReports',
+        VIEW_UNREPORTED_EXPENSES: 'BulkActionStatusModal-ViewUnreportedExpenses',
         CLOSE: 'BulkActionStatusModal-Close',
     },
     EXPORT_DOWNLOAD_STATUS_MODAL: {
