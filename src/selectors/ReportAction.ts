@@ -6,6 +6,8 @@ import {
     getOriginalMessage,
     getSortedReportActions,
     isActionOfType,
+    isForwardedAction,
+    isSubmittedAction,
 } from '@libs/ReportActionsUtils';
 import {hasReportBeenForwardedSinceLastSubmit} from '@libs/ReportUtils';
 
@@ -247,6 +249,11 @@ function forwardedSinceLastSubmitReportIDsSelector(allReportActions: OnyxCollect
     return result;
 }
 
+// hasReportBeenForwardedSinceLastSubmit only reads these two action types, so keeping just them stops every new comment from re-rendering the subscriber.
+function submittedAndForwardedActionsSelector(reportActions: OnyxEntry<ReportActions>): ReportAction[] {
+    return Object.values(reportActions ?? {}).filter((action) => isSubmittedAction(action) || isForwardedAction(action));
+}
+
 type ThreadReplyCounterFields = 'childVisibleActionCount' | 'childCommenterCount' | 'childLastVisibleActionCreated' | 'childOldestFourAccountIDs';
 
 type ReportActionWithoutThreadReplyCounters = Omit<ReportAction, ThreadReplyCounterFields>;
@@ -295,6 +302,7 @@ export {
     reportVisibleActionsSelector,
     relatedReportActionsSelector,
     forwardedSinceLastSubmitReportIDsSelector,
+    submittedAndForwardedActionsSelector,
     transactionThreadReportIDSelector,
     getParentReportActionWithoutThreadRepliesSelector,
 };
