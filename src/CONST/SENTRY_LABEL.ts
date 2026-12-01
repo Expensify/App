@@ -3912,6 +3912,7 @@ const SENTRY_LABEL = {
         SEND_FROM_CONCIERGE: 'BulkActionStatusModal-SendFromConcierge',
         GO_TO_CONCIERGE: 'BulkActionStatusModal-GoToConcierge',
         VIEW_FAILED_REPORTS: 'BulkActionStatusModal-ViewFailedReports',
+        VIEW_UNREPORTED_EXPENSES: 'BulkActionStatusModal-ViewUnreportedExpenses',
         CLOSE: 'BulkActionStatusModal-Close',
     },
     EXPORT_DOWNLOAD_STATUS_MODAL: {
