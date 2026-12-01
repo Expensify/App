@@ -2,15 +2,12 @@ import DotIndicatorMessage from '@components/DotIndicatorMessage';
 import HighlightableMenuItemWithTopDescription from '@components/HighlightableMenuItemWithTopDescription';
 import Icon from '@components/Icon';
 import MenuItem from '@components/MenuItem';
-import {useMenuItemAccessibilityLabel} from '@components/MenuItem/MenuItemAccessibilityContext';
-import {useMenuItemConfig} from '@components/MenuItem/MenuItemContext';
 import MenuItemAction from '@components/MenuItem/presets/MenuItemAction';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import {usePersonalDetails} from '@components/OnyxListItemProvider';
 import PressableWithoutFeedback from '@components/Pressable/PressableWithoutFeedback';
-import RenderHTML from '@components/RenderHTML';
 import ReportActionsSkeletonView from '@components/ReportActionsSkeletonView';
 import {useSearchResultsContext} from '@components/Search/SearchContext';
 import Switch from '@components/Switch';
@@ -58,7 +55,6 @@ import initSplitExpense from '@libs/actions/SplitExpenses';
 import {enrichAndSortAttendees, getIsMissingAttendeesViolation} from '@libs/AttendeeUtils';
 import {getBrokenConnectionUrlToFixPersonalCard, getCommercialFeedCardDescription, getCompanyCardDescription} from '@libs/CardUtils';
 import {getDecodedLeafCategoryName, isCategoryMissing} from '@libs/CategoryUtils';
-import convertToLTR from '@libs/convertToLTR';
 import DistanceRequestUtils from '@libs/DistanceRequestUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {insertTagIntoTransactionTagsString} from '@libs/IOUUtils';
@@ -202,35 +198,6 @@ type MoneyRequestViewProps = {
     /** Merge transaction ID to show in merge transaction flow */
     mergeTransactionID?: string;
 };
-
-type MoneyRequestHTMLValueProps = {
-    value: string;
-    isSelectable: boolean;
-};
-
-/** Keeps HTML selectable without putting a block renderer inside a text value leaf. */
-function MoneyRequestHTMLValue({value, isSelectable}: MoneyRequestHTMLValueProps) {
-    const styles = useThemeStyles();
-    const {shouldAllowTextSelection} = useMenuItemConfig();
-    useMenuItemAccessibilityLabel('bottom', Parser.htmlToText(value));
-    const html = `<comment>${value}</comment>`;
-
-    return (
-        <View
-            style={[styles.renderHTMLTitle, styles.textAlignLeft, isSelectable && styles.userSelectText]}
-            dataSet={isSelectable ? COPYABLE_TEXT_DATA_SET : undefined}
-        >
-            {Parser.isHTML(value) ? (
-                <RenderHTML
-                    html={html}
-                    isSelectable={shouldAllowTextSelection ? true : undefined}
-                />
-            ) : (
-                <Text style={styles.webViewStyles.baseFontStyle}>{convertToLTR(Parser.htmlToText(html))}</Text>
-            )}
-        </View>
-    );
-}
 
 const perDiemPoliciesSelector = (policies: OnyxCollection<OnyxTypes.Policy>) => {
     return Object.fromEntries(
@@ -1405,7 +1372,7 @@ function MoneyRequestView({
                                 : undefined
                         }
                     >
-                        <View style={[styles.flexRow, StyleUtils.getMenuItemTextContainerStyle(false)]}>
+                        <MenuItem.Row>
                             <MenuItem.Content>
                                 {amountTitle ? (
                                     <MenuItem.FieldName style={[styles.breakWord, styles.userSelectNone]}>{amountDescription}</MenuItem.FieldName>
@@ -1439,7 +1406,7 @@ function MoneyRequestView({
                                 {canEditAmount && <MenuItem.Chevron />}
                                 {!canEditAmount && !!amountCopyValue && <MenuItem.Copy value={amountCopyValue} />}
                             </MenuItem.Trailing>
-                        </View>
+                        </MenuItem.Row>
                         {!!getErrorForField('amount') && (
                             <MenuItem.HelpText
                                 isError
@@ -1472,21 +1439,16 @@ function MoneyRequestView({
                             }
                             style={[styles.pv2, styles.taskDescriptionMenuItem]}
                         >
-                            <View style={[styles.flexRow, StyleUtils.getMenuItemTextContainerStyle(false)]}>
+                            <MenuItem.Row>
                                 <MenuItemField.Content name={translate('common.description')}>
-                                    {!!descriptionTitle && (
-                                        <MoneyRequestHTMLValue
-                                            value={descriptionTitle}
-                                            isSelectable={!!descriptionCopyValue}
-                                        />
-                                    )}
+                                    {!!descriptionTitle && <MenuItem.FieldValueHTML isSelectable={!!descriptionCopyValue}>{descriptionTitle}</MenuItem.FieldValueHTML>}
                                 </MenuItemField.Content>
                                 <MenuItem.Trailing>
                                     {!!getErrorForField('comment') && <MenuItem.BrickRoadIndicator status={CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR} />}
                                     {canEdit && <MenuItem.Chevron />}
                                     {!canEdit && !!descriptionCopyValue && <MenuItem.Copy value={descriptionCopyValue} />}
                                 </MenuItem.Trailing>
-                            </View>
+                            </MenuItem.Row>
                             {!!getErrorForField('comment') && (
                                 <MenuItem.HelpText
                                     isError
@@ -1840,36 +1802,34 @@ function MoneyRequestView({
                                     : undefined
                             }
                         >
-                            <View style={[styles.flexRow, StyleUtils.getMenuItemTextContainerStyle(false)]}>
+                            <MenuItem.Row>
                                 <MenuItem.Content>
-                                    <View>
-                                        <MenuItem.FieldName style={[styles.textLabelSupportingNormal, styles.userSelectNone, StyleUtils.getLineHeightStyle(lineHeightScale.text)]}>
-                                            {`${translate('iou.attendees')} ${
-                                                Array.isArray(actualAttendees) && actualAttendees.length > 1 && formattedPerAttendeeAmount
-                                                    ? `${CONST.DOT_SEPARATOR} ${formattedPerAttendeeAmount} ${translate('common.perPerson')}`
-                                                    : ''
-                                            }`}
-                                        </MenuItem.FieldName>
-                                        {Array.isArray(actualAttendees) && (
-                                            <UserPills
-                                                users={actualAttendees.map((a) => ({
-                                                    avatar: a?.avatarUrl,
-                                                    displayName: a?.displayName ?? a?.email ?? '',
-                                                    accountID: a?.accountID,
-                                                    email: a?.email,
-                                                }))}
-                                                maxVisible={canEdit ? undefined : actualAttendees.length}
-                                                isSelectable={areAttendeesCopyable}
-                                            />
-                                        )}
-                                    </View>
+                                    <MenuItem.FieldName style={[styles.textLabelSupportingNormal, styles.userSelectNone, StyleUtils.getLineHeightStyle(lineHeightScale.text)]}>
+                                        {`${translate('iou.attendees')} ${
+                                            Array.isArray(actualAttendees) && actualAttendees.length > 1 && formattedPerAttendeeAmount
+                                                ? `${CONST.DOT_SEPARATOR} ${formattedPerAttendeeAmount} ${translate('common.perPerson')}`
+                                                : ''
+                                        }`}
+                                    </MenuItem.FieldName>
+                                    {Array.isArray(actualAttendees) && (
+                                        <UserPills
+                                            users={actualAttendees.map((a) => ({
+                                                avatar: a?.avatarUrl,
+                                                displayName: a?.displayName ?? a?.email ?? '',
+                                                accountID: a?.accountID,
+                                                email: a?.email,
+                                            }))}
+                                            maxVisible={canEdit ? undefined : actualAttendees.length}
+                                            isSelectable={areAttendeesCopyable}
+                                        />
+                                    )}
                                 </MenuItem.Content>
                                 <MenuItem.Trailing>
                                     {!!getErrorForField('attendees') && <MenuItem.BrickRoadIndicator status={CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR} />}
                                     {canEdit && <MenuItem.Chevron />}
                                     {!canEdit && !!attendeesCopyValue && <MenuItem.Copy value={attendeesCopyValue} />}
                                 </MenuItem.Trailing>
-                            </View>
+                            </MenuItem.Row>
                             {!!getErrorForField('attendees') && (
                                 <MenuItem.HelpText
                                     isError
@@ -1971,7 +1931,7 @@ function MoneyRequestView({
                                 canEditReport
                                     ? () =>
                                           callIfAuthenticated(() => {
-                                              if (!canEditReport || !transactionThreadReport) {
+                                              if (!transactionThreadReport) {
                                                   return;
                                               }
                                               if (shouldNavigateToUpgradePath) {
@@ -2002,20 +1962,15 @@ function MoneyRequestView({
                                     : undefined
                             }
                         >
-                            <View style={[styles.flexRow, StyleUtils.getMenuItemTextContainerStyle(false)]}>
+                            <MenuItem.Row>
                                 <MenuItemField.Content name={translate('common.report')}>
-                                    {!!reportNameToDisplay && (
-                                        <MoneyRequestHTMLValue
-                                            value={reportNameToDisplay}
-                                            isSelectable={!!reportCopyValue}
-                                        />
-                                    )}
+                                    {!!reportNameToDisplay && <MenuItem.FieldValueHTML isSelectable={!!reportCopyValue}>{reportNameToDisplay}</MenuItem.FieldValueHTML>}
                                 </MenuItemField.Content>
                                 <MenuItem.Trailing>
                                     {canEditReport && <MenuItem.Chevron />}
                                     {!canEditReport && !!reportCopyValue && <MenuItem.Copy value={reportCopyValue} />}
                                 </MenuItem.Trailing>
-                            </View>
+                            </MenuItem.Row>
                         </MenuItem.Root>
                     </OfflineWithFeedback>
                 )}
