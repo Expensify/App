@@ -10,6 +10,7 @@ import DateInputField from '@components/ReportActionItem/MoneyRequestViewFields/
 import DescriptionInputField from '@components/ReportActionItem/MoneyRequestViewFields/DescriptionInputField';
 import MerchantInputField from '@components/ReportActionItem/MoneyRequestViewFields/MerchantInputField';
 import TaxAmountInputField from '@components/ReportActionItem/MoneyRequestViewFields/TaxAmountInputField';
+import TextInput from '@components/TextInput';
 
 import type {DuplicateTransactionsAndViolations} from '@hooks/useDuplicateTransactionsAndViolations';
 import useMoneyRequestUpdateParams from '@hooks/useMoneyRequestUpdateParams';
@@ -50,11 +51,17 @@ jest.mock('@react-navigation/native', () => ({
 // The calendar is covered by the DatePicker tests; here only what the date field does with a pick matters.
 let mockPickDate: ((date: string) => void) | undefined;
 let mockShouldHideDateClearButton: boolean | undefined;
-jest.mock('@components/DatePicker', () => ({onInputChange, shouldHideClearButton}: {onInputChange?: (date: string) => void; shouldHideClearButton?: boolean}) => {
-    mockPickDate = onInputChange;
-    mockShouldHideDateClearButton = shouldHideClearButton;
-    return null;
-});
+let mockDateSentryLabel: string | undefined;
+jest.mock(
+    '@components/DatePicker',
+    () =>
+        ({onInputChange, shouldHideClearButton, sentryLabel}: {onInputChange?: (date: string) => void; shouldHideClearButton?: boolean; sentryLabel?: string}) => {
+            mockPickDate = onInputChange;
+            mockShouldHideDateClearButton = shouldHideClearButton;
+            mockDateSentryLabel = sentryLabel;
+            return null;
+        },
+);
 jest.mock('@hooks/useCurrencyList', () => ({
     useCurrencyListActions: jest.fn(() => ({
         // Yen has no decimals, unlike the dollar the expenses here start in
@@ -410,6 +417,16 @@ describe('saved expense inline fields', () => {
             expect(screen.getByLabelText('Amount').props.value).toBe('20');
         });
 
+        it('keeps the Sentry label of the amount row it took the place of', async () => {
+            // Given a saved expense whose amount is edited in place
+            renderAmount();
+            await waitForBatchedUpdatesWithAct();
+
+            // When the input shows
+            // Then it reports under the amount field's own label rather than the one every text input defaults to
+            expect(screen.UNSAFE_getByType(TextInput).props.sentryLabel).toBe(CONST.SENTRY_LABEL.MONEY_REQUEST_VIEW.AMOUNT_FIELD);
+        });
+
         it('saves the typed amount when the input loses focus', async () => {
             // Given a saved expense whose amount is shown in the input
             renderAmount();
@@ -506,6 +523,16 @@ describe('saved expense inline fields', () => {
                 />,
             );
 
+        it('keeps the Sentry label of the tax amount row it took the place of', async () => {
+            // Given a saved expense whose tax amount is edited in place
+            renderTaxAmount();
+            await waitForBatchedUpdatesWithAct();
+
+            // When the input shows
+            // Then it reports under the tax amount field's own label rather than the one every text input defaults to
+            expect(screen.UNSAFE_getByType(TextInput).props.sentryLabel).toBe(CONST.SENTRY_LABEL.MONEY_REQUEST_VIEW.TAX_AMOUNT_FIELD);
+        });
+
         it('saves the typed tax amount when the input loses focus', async () => {
             // Given a saved expense whose tax amount is shown in the input
             renderTaxAmount();
@@ -590,6 +617,8 @@ describe('saved expense inline fields', () => {
             // When its date field shows
             // Then the picker hides its clear button, which would blank the field without changing the saved date
             expect(mockShouldHideDateClearButton).toBe(true);
+            // And it keeps the Sentry label of the date row it took the place of
+            expect(mockDateSentryLabel).toBe(CONST.SENTRY_LABEL.MONEY_REQUEST_VIEW.DATE_FIELD);
         });
 
         it('saves the day already shown when the stored date also has a time', async () => {

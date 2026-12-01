@@ -13,6 +13,7 @@ import useUpdateTransactionTaxAmount from '@hooks/useUpdateTransactionTaxAmount'
 import {getLocalizedCurrencySymbol} from '@libs/CurrencyUtils';
 import {getCalculatedTaxAmount} from '@libs/TransactionUtils';
 
+import CONST from '@src/CONST';
 import type * as OnyxTypes from '@src/types/onyx';
 
 import type {OnyxEntry} from 'react-native-onyx';
@@ -77,6 +78,7 @@ function TaxAmountInputField({transaction, updateParams, policy, taxAmount, curr
                     onFocus={startEditing}
                     onBlur={saveTypedAmount}
                     onSubmitEditing={blurInput}
+                    sentryLabel={CONST.SENTRY_LABEL.MONEY_REQUEST_VIEW.TAX_AMOUNT_FIELD}
                 />
             </AmountFormField>
         </View>

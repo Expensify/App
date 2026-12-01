@@ -26,6 +26,7 @@ function AmountFormFieldInput({
     label,
     onFocus,
     prefixContainerStyle,
+    sentryLabel,
     shouldApplyPaddingToContainer,
     shouldUseDefaultLineHeightForPrefix,
     onSubmitEditing,
@@ -72,6 +73,7 @@ function AmountFormFieldInput({
             // BaseTextInput only exposes the area inside its border through this prop
             rightHandSideComponent={children ? <View style={[styles.flexRow, styles.gap2, styles.alignItemsCenter]}>{children}</View> : undefined}
             selection={selection}
+            sentryLabel={sentryLabel}
             shouldApplyPaddingToContainer={shouldApplyPaddingToContainer}
             shouldUseDefaultLineHeightForPrefix={shouldUseDefaultLineHeightForPrefix}
             submitBehavior={submitBehavior}

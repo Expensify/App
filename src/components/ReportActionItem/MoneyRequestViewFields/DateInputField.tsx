@@ -65,6 +65,7 @@ function DateInputField({transaction, updateParams, duplicates, isTrackExpense, 
                 onInputChange={saveDate}
                 errorText={errorText}
                 shouldDeferShowUntilPositioned
+                sentryLabel={CONST.SENTRY_LABEL.MONEY_REQUEST_VIEW.DATE_FIELD}
                 // An expense always has a date, so there is nothing to clear.
                 shouldHideClearButton
             />

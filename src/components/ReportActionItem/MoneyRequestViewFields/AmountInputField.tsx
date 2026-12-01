@@ -18,7 +18,7 @@ import {getBackendAmountFromInput, isValidMoneyRequestAmount, stripDecimalsFromA
 
 import IOURequestStepCurrencyModal from '@pages/iou/request/step/IOURequestStepCurrencyModal';
 
-import type CONST from '@src/CONST';
+import CONST from '@src/CONST';
 import type * as OnyxTypes from '@src/types/onyx';
 
 import type {OnyxEntry} from 'react-native-onyx';
@@ -144,6 +144,7 @@ function AmountInputField({
                         onFocus={startEditing}
                         onBlur={saveTypedAmount}
                         onSubmitEditing={blurInput}
+                        sentryLabel={CONST.SENTRY_LABEL.MONEY_REQUEST_VIEW.AMOUNT_FIELD}
                     >
                         <AmountFormField.SignFlipButton shouldUseBorderlessStyle />
                         {isCurrencyEditable && (
