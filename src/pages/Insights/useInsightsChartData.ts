@@ -22,7 +22,6 @@ import {isStackedChart, keepEnabledStageGroups} from './dashboardSpecs';
 import resolveComparisonPeriods from './insightsCompare';
 import {removeExcludedItems} from './insightsExclusions';
 import {getTrackedFrom, isBucketTracked} from './insightsTrackedFrom';
-import normalizeInsightsSnapshot from './normalizeInsightsSnapshot';
 
 type InsightsChartState = ValueOf<typeof INSIGHTS_CHART_STATE>;
 
@@ -58,13 +57,13 @@ function limitRows(items: GroupedItem[] | undefined, limit: number | undefined):
 
 /** Resolves a chart's rows, and what it is compared against when the page compares. Leaves out the items the user excluded from it. */
 function useInsightsChartData(dashboardChart: InsightsDashboardChart, filters: InsightsFilters, excludedItemKeys: string[]): InsightsChartData {
-    const {chart, queryJSON, snapshot, previousPeriodQueryJSON, previousPeriodSnapshot, averageQueryJSON, averageSnapshot, average, isDashboardLoaded, stages} = dashboardChart;
+    const {chart, queryJSON, snapshot, previousPeriodQueryJSON, previousPeriodSnapshot, averageQueryJSON, averageSnapshot, average, isAverageLoaded, stages, isAwaitingData} = dashboardChart;
     const theme = useTheme();
     const {translate} = useLocalize();
     const {isOffline} = useNetwork();
 
     // Groups every row the snapshot holds, since excluded items are left out before the rows are capped
-    const allGroupedData = useGroupedItems(normalizeInsightsSnapshot(snapshot, queryJSON?.groupBy), queryJSON && {...queryJSON, limit: undefined});
+    const allGroupedData = useGroupedItems(snapshot, queryJSON && {...queryJSON, limit: undefined});
     const compare = filters.compare;
     const isPreviousPeriod = compare === CONST.SEARCH.COMPARE.PREVIOUS_PERIOD;
     const isTagAverage = compare === CONST.SEARCH.COMPARE.AVERAGE && dashboardChart.chart.graphKey === CONST.INSIGHTS.GRAPH.TOP_TAGS;
@@ -73,7 +72,7 @@ function useInsightsChartData(dashboardChart: InsightsDashboardChart, filters: I
         comparedSnapshot = averageSnapshot;
     }
     // Keeps every compared group, so each plotted group finds its own and not only the top ones.
-    const comparedGroupedData = useGroupedItems(normalizeInsightsSnapshot(comparedSnapshot, queryJSON?.groupBy), queryJSON && {...queryJSON, limit: undefined});
+    const comparedGroupedData = useGroupedItems(comparedSnapshot, queryJSON && {...queryJSON, limit: undefined});
     const isStacked = isStackedChart(chart);
     // A stacked chart's buckets hold a duration per stage rather than one of their own, and a bucket whose stages are all unavailable is still drawn
     const rowMetric = isStacked ? undefined : chart.metric;
@@ -88,6 +87,10 @@ function useInsightsChartData(dashboardChart: InsightsDashboardChart, filters: I
     const trackedData = keepTrackedBuckets(resolvedCurrent.data);
     const current: InsightsChartData =
         resolvedCurrent.state === INSIGHTS_CHART_STATE.READY && trackedData.length === 0 ? {data: [], state: INSIGHTS_CHART_STATE.EMPTY} : {...resolvedCurrent, data: trackedData};
+
+    if (current.state === INSIGHTS_CHART_STATE.EMPTY && isAwaitingData) {
+        return {data: [], state: INSIGHTS_CHART_STATE.LOADING};
+    }
 
     if (current.state === INSIGHTS_CHART_STATE.EMPTY && excludedItemKeys.length > 0) {
         const unfiltered = resolveInsightsChartData({snapshot, queryJSON, sortedData: keepEnabledStageGroups(allGroupedData, stages), metric: rowMetric, isOffline});
@@ -110,7 +113,7 @@ function useInsightsChartData(dashboardChart: InsightsDashboardChart, filters: I
                 const color = VictoryTheme.colors.getComparisonColor(VictoryTheme.colors.default, theme.colorScheme);
                 return {...current, comparison: {data: compared.data, color, label: translate('insightsPage.compare.tagAverage')}};
             }
-            if (!isDashboardLoaded) {
+            if (!isAverageLoaded) {
                 return {data: current.data, state: isOffline ? INSIGHTS_CHART_STATE.OFFLINE : INSIGHTS_CHART_STATE.LOADING};
             }
             // The stage chart averages the stages it shows, so the line follows the stages the workspaces in scope have enabled
