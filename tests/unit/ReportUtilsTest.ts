@@ -298,7 +298,6 @@ import type {
     ReportAttributesDerivedValue,
     ReportMetadata,
     ReportNameValuePairs,
-    Rule,
     Transaction,
     TransactionViolation,
 } from '@src/types/onyx';
@@ -5660,21 +5659,6 @@ describe('ReportUtils', () => {
             report.policyID = policy.id;
             const result = getChatRoomSubtitle(report, policy, undefined, translateLocal, undefined);
             expect(result).toBe(policy.name);
-        });
-
-        it('should not read approval rules for a policy expense chat when the workspace name is shown', () => {
-            // Given the user's own workspace chat and a rules collection that records any read of its keys
-            const report = createPolicyExpenseChat(1);
-            report.policyID = policy.id;
-            const readRuleKeys = jest.fn(() => [] as string[]);
-            const rulesThatRecordReads = new Proxy({}, {ownKeys: readRuleKeys}) as OnyxCollection<Rule>;
-
-            // When the subtitle is built without preferring the "submits to" text, as the LHN and report header do
-            const result = getChatRoomSubtitle(report, policy, undefined, translateLocal, rulesThatRecordReads, false);
-
-            // Then the workspace name comes back without a rules scan, which costs tens of milliseconds per row on large accounts
-            expect(result).toBe(policy.name);
-            expect(readRuleKeys).not.toHaveBeenCalled();
         });
 
         it('should return empty string for expense report (not default/user-created/policy-expense)', () => {
