@@ -39,6 +39,7 @@ import type {StoredMarketingAttribution} from '@src/types/onyx/MarketingAttribut
 
 import type {OnyxEntry, OnyxUpdate} from 'react-native-onyx';
 
+import HybridAppModule from '@expensify/react-native-hybrid-app';
 import {CONST as COMMON_CONST} from 'expensify-common';
 import {openAuthSessionAsync, WebBrowserResultType} from 'expo-web-browser';
 import {clearTokenRefresh, removeAllFromAutoprefetch} from 'react-native-nitro-fetch';
@@ -1129,6 +1130,29 @@ describe('Session', () => {
 
             // Then OldDot's sign-out page opens too, as on a normal sign-out, so OldDot doesn't keep the old account
             expect(asyncOpenURL).toHaveBeenCalledWith(expect.any(Promise), `${CONFIG.EXPENSIFY.EXPENSIFY_URL}${CONST.OLDDOT_URLS.SIGN_OUT}`, true, true);
+        });
+
+        test('on HybridApp, signs OldDot out once LogOut has its answer and before the server switches', async () => {
+            // Given a signed-in user on HybridApp
+            await TestHelper.signInWithTestUser();
+            jest.replaceProperty(CONFIG, 'IS_HYBRID_APP', true);
+            const startSignOutSpy = jest.spyOn(HybridAppModule, 'startSignOut').mockImplementation(() => {});
+            const signOutFromOldDotSpy = jest.spyOn(HybridAppModule, 'signOutFromOldDot').mockImplementation(() => {});
+            const makeRequestSpy = jest.spyOn(API, 'makeRequestWithSideEffects').mockResolvedValue(undefined);
+            jest.spyOn(SignInRedirect, 'default').mockImplementation(() => Promise.resolve());
+            const switchServer = jest.fn();
+
+            // When switching from staging into QA
+            await SessionUtil.signOutForServerSwitch(await Onyx.get(ONYXKEYS.SESSION), CONST.SERVER.STAGING, switchServer);
+
+            // Then OldDot is signed out after LogOut answers but before the server switches, so it leaves the old server
+            const startSignOutOrder = startSignOutSpy.mock.invocationCallOrder.at(0) ?? 0;
+            const logOutOrder = makeRequestSpy.mock.invocationCallOrder.at(0) ?? 0;
+            const signOutFromOldDotOrder = signOutFromOldDotSpy.mock.invocationCallOrder.at(0) ?? 0;
+            expect(startSignOutOrder).toBeGreaterThan(0);
+            expect(startSignOutOrder).toBeLessThan(logOutOrder);
+            expect(logOutOrder).toBeLessThan(signOutFromOldDotOrder);
+            expect(signOutFromOldDotOrder).toBeLessThan(switchServer.mock.invocationCallOrder.at(0) ?? 0);
         });
     });
     describe('toggleTwoFactorAuth', () => {
