@@ -1390,12 +1390,12 @@ const translations: TranslationDeepObject<typeof en> = {
         approverLimitColumn: (position: number) => `承認者 ${position}（金額超過）`,
         approversOutOfOrder: (rowNumber: number) => `おっと！行 ${rowNumber} に承認者がいません。承認者は承認者 1 から順に入力して、もう一度お試しください。`,
         approverRepeated: (rowNumber: number) => `おっと！${rowNumber} 行目で同じ承認者が複数回指定されています。確認してから、もう一度お試しください。`,
-        invalidApprovalType: (rowNumber: number) => `おっと！${rowNumber} 行目の承認タイプが「常に」または「上限超過」のいずれでもありません。確認して、もう一度お試しください。`,
+        invalidApprovalType: (rowNumber: number) => `おっと！${rowNumber} 行目の承認タイプが「Always」または「Over limit」のいずれでもありません。確認して、もう一度お試しください。`,
         firstApproverOverLimit: (rowNumber: number) =>
-            `おっと！行 ${rowNumber} では承認者1が「上限超過」に設定されていますが、すべてのレポートは承認者1に送信されます。内容を確認して、もう一度お試しください。`,
-        approvalLimitMismatch: `これらの承認者について、承認タイプと超過金額が一致していません。「上限超過」承認者には超過金額が必要で、「常に」承認者には超過金額を設定できません。修正してから、もう一度お試しください。<a href="${CONST.IMPORT_SPREADSHEET.APPROVAL_WORKFLOWS_ARTICLE_LINK}">詳しくはこちら</a>。`,
+            `おっと！行 ${rowNumber} では承認者1が「Over limit」に設定されていますが、すべてのレポートは承認者1に送信されます。内容を確認して、もう一度お試しください。`,
+        approvalLimitMismatch: `これらの承認者について、承認タイプと超過金額が一致していません。「Over limit」承認者には超過金額が必要で、「Always」承認者には超過金額を設定できません。修正してから、もう一度お試しください。<a href="${CONST.IMPORT_SPREADSHEET.APPROVAL_WORKFLOWS_ARTICLE_LINK}">詳しくはこちら</a>。`,
         decreasingApprovalLimits: (rowNumber: number) =>
-            `おっと！行 ${rowNumber} の「上限超過」承認者の上限超過金額が、直前の「上限超過」承認者よりも少なくなっています。確認して、もう一度お試しください。`,
+            `おっと！行 ${rowNumber} の「Over limit」承認者の上限超過金額が、直前の「Over limit」承認者よりも少なくなっています。確認して、もう一度お試しください。`,
         fieldValueTooLong: (fieldName: string, limit: number) => `おっと！フィールド（「${fieldName}」）に${limit}文字を超える値が1つ以上含まれています。確認してもう一度お試しください。`,
         importSuccessfulTitle: 'インポートに成功しました',
         importCategoriesNoneAddedOrUpdated: 'カテゴリーは追加も更新もされていません。',

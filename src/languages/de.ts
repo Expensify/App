@@ -1405,12 +1405,12 @@ const translations: TranslationDeepObject<typeof en> = {
             `Ups! In Zeile ${rowNumber} fehlt eine approvierende Person. Bitte listen Sie die Genehmigenden der Reihe nach auf, beginnend mit Genehmiger 1, und versuchen Sie es erneut.`,
         approverRepeated: (rowNumber: number) => `Ups! In Zeile ${rowNumber} ist derselbe Genehmiger mehr als einmal aufgeführt. Bitte prüfen Sie dies und versuchen Sie es erneut.`,
         invalidApprovalType: (rowNumber: number) =>
-            `Ups! Zeile ${rowNumber} hat einen Genehmigungstyp, der nicht „Immer“ oder „Über Limit“ ist. Bitte prüfen Sie dies und versuchen Sie es erneut.`,
+            `Ups! Zeile ${rowNumber} hat einen Genehmigungstyp, der nicht „Always“ oder „Over limit“ ist. Bitte prüfen Sie dies und versuchen Sie es erneut.`,
         firstApproverOverLimit: (rowNumber: number) =>
-            `Ups! Zeile ${rowNumber} setzt Genehmiger 1 auf „Über Limit“, aber jeder Bericht geht an Genehmiger 1. Bitte überprüfen Sie dies und versuchen Sie es erneut.`,
-        approvalLimitMismatch: `Der Genehmigungstyp und der Betrag für Genehmigungen über diesem Wert passen für diese Genehmigenden nicht zusammen. Genehmigende vom Typ „Über Limit“ benötigen einen Betrag für Genehmigungen über diesem Wert, und Genehmigende vom Typ „Immer“ dürfen keinen solchen Betrag haben. Bitte korrigieren Sie dies und versuchen Sie es erneut. <a href="${CONST.IMPORT_SPREADSHEET.APPROVAL_WORKFLOWS_ARTICLE_LINK}">Weitere Informationen</a>.`,
+            `Ups! Zeile ${rowNumber} setzt Genehmiger 1 auf „Over limit“, aber jeder Bericht geht an Genehmiger 1. Bitte überprüfen Sie dies und versuchen Sie es erneut.`,
+        approvalLimitMismatch: `Der Genehmigungstyp und der Betrag für Genehmigungen über diesem Wert passen für diese Genehmigenden nicht zusammen. Genehmigende vom Typ „Over limit“ benötigen einen Betrag für Genehmigungen über diesem Wert, und Genehmigende vom Typ „Always“ dürfen keinen solchen Betrag haben. Bitte korrigieren Sie dies und versuchen Sie es erneut. <a href="${CONST.IMPORT_SPREADSHEET.APPROVAL_WORKFLOWS_ARTICLE_LINK}">Weitere Informationen</a>.`,
         decreasingApprovalLimits: (rowNumber: number) =>
-            `Hoppla! Zeile ${rowNumber} hat eine(n) „Über-Grenze“-Genehmiger:in mit einem niedrigeren Überbetrag als der/die „Über-Grenze“-Genehmiger:in direkt davor. Bitte prüfen Sie die Angaben und versuchen Sie es erneut.`,
+            `Hoppla! Zeile ${rowNumber} hat eine(n) „Over limit“-Genehmiger:in mit einem niedrigeren Überbetrag als der/die „Over limit“-Genehmiger:in direkt davor. Bitte prüfen Sie die Angaben und versuchen Sie es erneut.`,
         fieldValueTooLong: (fieldName: string, limit: number) =>
             `Ups! Das Feld („${fieldName}“) enthält einen oder mehrere Werte mit mehr als ${limit} Zeichen. Bitte überprüfe es und versuche es erneut.`,
         importSuccessfulTitle: 'Import erfolgreich',

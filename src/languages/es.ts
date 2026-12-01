@@ -1400,10 +1400,10 @@ const translations: TranslationDeepObject<typeof en> = {
         approverRepeated: (rowNumber: number) => `¡Ups! La fila ${rowNumber} indica al mismo aprobador más de una vez. Por favor, revísala e inténtalo de nuevo.`,
         invalidApprovalType: (rowNumber: number) => `¡Ups! La fila ${rowNumber} tiene un tipo de aprobación que no es "Always" ni "Over limit". Por favor, revísala e inténtalo de nuevo.`,
         firstApproverOverLimit: (rowNumber: number) =>
-            `¡Ups! La fila ${rowNumber} establece Aprobador 1 como "Fuera de límite", pero todos los informes van al Aprobador 1. Por favor, revísalo e inténtalo de nuevo.`,
-        approvalLimitMismatch: `Hay una discrepancia entre el tipo de aprobación y el importe máximo para estos aprobadores. Los aprobadores con tipo “Límite máximo” necesitan un importe máximo y los aprobadores con tipo “Siempre” no pueden tenerlo. Por favor, corrígelo e inténtalo de nuevo. <a href="${CONST.IMPORT_SPREADSHEET.APPROVAL_WORKFLOWS_ARTICLE_LINK}">Más información</a>.`,
+            `¡Ups! La fila ${rowNumber} establece Aprobador 1 como "Over limit", pero todos los informes van al Aprobador 1. Por favor, revísalo e inténtalo de nuevo.`,
+        approvalLimitMismatch: `Hay una discrepancia entre el tipo de aprobación y el importe máximo para estos aprobadores. Los aprobadores con tipo “Over limit” necesitan un importe máximo y los aprobadores con tipo “Always” no pueden tenerlo. Por favor, corrígelo e inténtalo de nuevo. <a href="${CONST.IMPORT_SPREADSHEET.APPROVAL_WORKFLOWS_ARTICLE_LINK}">Más información</a>.`,
         decreasingApprovalLimits: (rowNumber: number) =>
-            `¡Ups! La fila ${rowNumber} tiene un aprobador de «Límite excedido» con un importe de exceso menor que el aprobador de «Límite excedido» inmediatamente anterior. Por favor, revísalo e inténtalo de nuevo.`,
+            `¡Ups! La fila ${rowNumber} tiene un aprobador de «Over limit» con un importe de exceso menor que el aprobador de «Over limit» inmediatamente anterior. Por favor, revísalo e inténtalo de nuevo.`,
         fieldValueTooLong: (fieldName, limit) => `¡Vaya! El campo ("${fieldName}") contiene uno o más valores de más de ${limit} caracteres. Por favor, revísalo e inténtalo de nuevo.`,
         importFailedTitle: 'Fallo en la importación',
         importFailedDescription: 'Por favor, asegúrate de que todos los campos estén llenos correctamente e inténtalo de nuevo. Si el problema persiste, por favor contacta a Concierge.',

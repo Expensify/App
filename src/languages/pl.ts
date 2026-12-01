@@ -1435,12 +1435,12 @@ const translations: TranslationDeepObject<typeof en> = {
         approversOutOfOrder: (rowNumber: number) =>
             `Ups! W wierszu ${rowNumber} brakuje akceptującego. Wymień akceptujących w kolejności, zaczynając od Akceptującego 1, i spróbuj ponownie.`,
         approverRepeated: (rowNumber: number) => `Ups! Wiersz ${rowNumber} zawiera tego samego akceptującego więcej niż raz. Sprawdź to i spróbuj ponownie.`,
-        invalidApprovalType: (rowNumber: number) => `Ups! Wiersz ${rowNumber} ma typ zatwierdzania inny niż „Zawsze” lub „Po przekroczeniu limitu”. Sprawdź go i spróbuj ponownie.`,
+        invalidApprovalType: (rowNumber: number) => `Ups! Wiersz ${rowNumber} ma typ zatwierdzania inny niż „Always” lub „Over limit”. Sprawdź go i spróbuj ponownie.`,
         firstApproverOverLimit: (rowNumber: number) =>
-            `Ups! Wiersz ${rowNumber} ustawia Akceptującego 1 na „Ponad limit”, ale każdy raport trafia do Akceptującego 1. Sprawdź ustawienia i spróbuj ponownie.`,
-        approvalLimitMismatch: `Typ akceptacji i kwota limitu dla tych akceptujących nie są zgodne. Akceptujący „Powyżej limitu” muszą mieć określoną kwotę limitu, a akceptujący „Zawsze” nie mogą jej mieć. Popraw to i spróbuj ponownie. <a href="${CONST.IMPORT_SPREADSHEET.APPROVAL_WORKFLOWS_ARTICLE_LINK}">Dowiedz się więcej</a>.`,
+            `Ups! Wiersz ${rowNumber} ustawia Akceptującego 1 na „Over limit”, ale każdy raport trafia do Akceptującego 1. Sprawdź ustawienia i spróbuj ponownie.`,
+        approvalLimitMismatch: `Typ akceptacji i kwota limitu dla tych akceptujących nie są zgodne. Akceptujący „Over limit” muszą mieć określoną kwotę limitu, a akceptujący „Always” nie mogą jej mieć. Popraw to i spróbuj ponownie. <a href="${CONST.IMPORT_SPREADSHEET.APPROVAL_WORKFLOWS_ARTICLE_LINK}">Dowiedz się więcej</a>.`,
         decreasingApprovalLimits: (rowNumber: number) =>
-            `Ups! Wiersz ${rowNumber} ma akceptującego „Poza limitem” z niższą kwotą ponad limit niż akceptujący „Poza limitem” bezpośrednio przed nim. Sprawdź to i spróbuj ponownie.`,
+            `Ups! Wiersz ${rowNumber} ma akceptującego „Over limit” z niższą kwotą ponad limit niż akceptujący „Over limit” bezpośrednio przed nim. Sprawdź to i spróbuj ponownie.`,
         fieldValueTooLong: (fieldName: string, limit: number) => `Ups! Pole („${fieldName}”) zawiera jedną lub więcej wartości dłuższych niż ${limit} znaków. Sprawdź je i spróbuj ponownie.`,
         importSuccessfulTitle: 'Import zakończony powodzeniem',
         importCategoriesNoneAddedOrUpdated: 'Nie dodano ani nie zaktualizowano żadnych kategorii.',

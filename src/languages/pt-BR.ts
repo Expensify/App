@@ -1405,12 +1405,12 @@ const translations: TranslationDeepObject<typeof en> = {
         approverLimitColumn: (position: number) => `Aprovador ${position} acima do valor`,
         approversOutOfOrder: (rowNumber: number) => `Opa! A linha ${rowNumber} está sem aprovador. Liste os aprovadores em ordem, começando pelo Aprovador 1, e tente novamente.`,
         approverRepeated: (rowNumber: number) => `Ops! A linha ${rowNumber} lista o mesmo aprovador mais de uma vez. Revise e tente novamente.`,
-        invalidApprovalType: (rowNumber: number) => `Ops! A linha ${rowNumber} tem um tipo de aprovação que não é "Sempre" ou "Acima do limite". Revise e tente novamente.`,
+        invalidApprovalType: (rowNumber: number) => `Ops! A linha ${rowNumber} tem um tipo de aprovação que não é "Always" ou "Over limit". Revise e tente novamente.`,
         firstApproverOverLimit: (rowNumber: number) =>
-            `Opa! A linha ${rowNumber} define o Aprovador 1 como "Acima do limite", mas todos os relatórios vão para o Aprovador 1. Revise e tente novamente.`,
-        approvalLimitMismatch: `Há uma incompatibilidade entre o tipo de aprovação e o valor limite para esses aprovadores. Aprovadores com "Acima do limite" precisam de um valor limite, e aprovadores com "Sempre" não podem ter um. Corrija isso e tente novamente. <a href="${CONST.IMPORT_SPREADSHEET.APPROVAL_WORKFLOWS_ARTICLE_LINK}">Saiba mais</a>.`,
+            `Opa! A linha ${rowNumber} define o Aprovador 1 como "Over limit", mas todos os relatórios vão para o Aprovador 1. Revise e tente novamente.`,
+        approvalLimitMismatch: `Há uma incompatibilidade entre o tipo de aprovação e o valor limite para esses aprovadores. Aprovadores com "Over limit" precisam de um valor limite, e aprovadores com "Always" não podem ter um. Corrija isso e tente novamente. <a href="${CONST.IMPORT_SPREADSHEET.APPROVAL_WORKFLOWS_ARTICLE_LINK}">Saiba mais</a>.`,
         decreasingApprovalLimits: (rowNumber: number) =>
-            `Ops! A linha ${rowNumber} tem um aprovador "Acima do limite" com um valor superior menor do que o aprovador "Acima do limite" logo antes dele. Revise e tente novamente.`,
+            `Ops! A linha ${rowNumber} tem um aprovador "Over limit" com um valor superior menor do que o aprovador "Over limit" logo antes dele. Revise e tente novamente.`,
         fieldValueTooLong: (fieldName: string, limit: number) => `Ops! O campo ("${fieldName}") contém um ou mais valores com mais de ${limit} caracteres. Revise e tente novamente.`,
         importSuccessfulTitle: 'Importação concluída',
         importCategoriesNoneAddedOrUpdated: 'Nenhuma categoria foi adicionada ou atualizada.',
