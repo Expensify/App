@@ -38,17 +38,14 @@ type UserSelectorProps = SearchFilterCommonProps<string[] | undefined> & {
 
 const scopedLoginsSelector = (state: OnyxEntry<SearchUserFiltersState>) => state?.scopedLogins;
 
-const EMPTY_LOGINS: string[] = [];
-
 function useSelectedPolicies(policyID: Filter | undefined) {
     const [policies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
     const selectedPolicies = policyID?.value?.length ? getAllPolicyValues(policyID, ONYXKEYS.COLLECTION.POLICY, policies) : undefined;
-    const policyIDs = selectedPolicies
-        ? selectedPolicies
-              .map((policy) => policy.id)
-              .sort()
-              .join(',')
-        : '';
+    const policyIDs =
+        selectedPolicies
+            ?.map((policy) => policy.id)
+            .sort()
+            .join(',') ?? '';
 
     return {policies, selectedPolicies, policyIDs};
 }
@@ -64,7 +61,7 @@ function UserSelector({value = [], isNegatable, policyID, selectionListTextInput
     const {policies, selectedPolicies, policyIDs} = useSelectedPolicies(policyID);
     const policyIDsKey = policyIDs || ALL_POLICY_IDS_KEY;
     const [scopedLogins] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_SEARCH_USER_FILTERS_STATE}${policyIDsKey}`, {selector: scopedLoginsSelector});
-    const serverScopedLogins = policyIDs ? (scopedLogins ?? EMPTY_LOGINS) : EMPTY_LOGINS;
+    const serverScopedLogins = policyIDs ? (scopedLogins ?? CONST.EMPTY_ARRAY) : CONST.EMPTY_ARRAY;
 
     const initialSelectedAccountIDs = value.reduce<Set<string>>((acc, id) => {
         const participant = personalDetails?.[id];

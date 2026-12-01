@@ -138,6 +138,7 @@ function useSearchUserFilters({policyIDs, searchTerm, ready = true}: UseSearchUs
             // Replace scoped logins only when page 1 holds the complete workspace result set so removed logins are pruned.
             const nextScopedLogins = policyIDs ? mergeScopedLogins(prev?.scopedLogins, logins, isFirstPage && !nextHasMore) : prev?.scopedLogins;
             // Keep a deeper cached cursor when a page-1 refresh runs so scrolling continues from the next unloaded page.
+            // Since the cursor is a row offset, membership changes during refresh may slightly shift it, which is acceptable for this RAM-only cache.
             const shouldPreserveCursor = isFirstPage && nextHasMore && !!prev?.hasMore && Number(prev.nextCursor) > Number(responseCursor);
             const resolvedNextCursor = shouldPreserveCursor ? prev.nextCursor : responseCursor;
             refreshedPolicyIDsRef.current = policyIDs;
@@ -182,7 +183,12 @@ function useSearchUserFilters({policyIDs, searchTerm, ready = true}: UseSearchUs
         cachedBaseRef.current = cachedBase;
     }, [cachedBase]);
 
-    useEffect(() => invalidateInFlightRequests, [invalidateInFlightRequests]);
+    useEffect(
+        () => () => {
+            requestSeqRef.current++;
+        },
+        [],
+    );
 
     useEffect(() => {
         if (isOffline) {
