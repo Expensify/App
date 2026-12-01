@@ -375,17 +375,17 @@ index 62dc1c3..3376344 100644
        } = descriptors[route.key];
        const isFocused = state.index === index;
 -      const isShown = isFocused || isHostedExplicitly && route.key === shownHostedRouteKey;
-+      // While it is not focused the route is laid out only for an item that shows it rightly: while the host it names,
-+      // not counting a pending press, is its own tab or a tab whose item opens it, and, where the tabs trade places,
-+      // while its tab has the item of that host. Under any other item the tab shows its own content until JS answers
-+      // the tap.
++      // While it is not focused the route is laid out only for an item that shows it rightly. Native shows a tab as soon
++      // as its item is tapped, so that is the item its tab has while that item opens it, whichever host it names. Else
++      // it is the host it names, not counting a pending press, while that host is its own tab or a tab whose item opens
++      // it and, where the tabs trade places, while its tab has the item of that host. Under any other item the tab shows
++      // its own content until JS answers the tap.
 +      const namedHostRouteKey = getNamedHostRouteKey(route);
 +      const isOpenedByItemOf = itemRouteKey => descriptors[itemRouteKey]?.options.tabBarItemHiddenRouteName === route.name;
 +      const isOpenedByNamedHost = namedHostRouteKey === hostRouteKey || isOpenedByItemOf(namedHostRouteKey);
-+      // Where every item is a tab of its own, native shows the tab the route is drawn in as soon as its item is tapped,
-+      // so the route is also laid out there while that item opens it, whichever host it names.
++      const hostItemRouteKey = getItemRoute(hostRoute).key;
 +      // A tab that shows the view of another tab while selected has its own routes covered, so they are not laid out.
-+      const isLaidOutForItsHost = tradesPlaces ? isOpenedByNamedHost && getItemRoute(hostRoute).key === getExplicitHostRouteKey(route) : (isOpenedByNamedHost || isOpenedByItemOf(hostRouteKey)) && getHostedContentSourceScreenKey(hostRoute) === undefined;
++      const isLaidOutForItsHost = (isOpenedByItemOf(hostItemRouteKey) || isOpenedByNamedHost && (!tradesPlaces || hostItemRouteKey === getExplicitHostRouteKey(route))) && getHostedContentSourceScreenKey(hostRoute) === undefined;
 +      const isShown = route.key === pendingShownRoute?.key || !isCoveredByPendingShownRoute(route) && (isFocused || isHostedExplicitly && route.key === shownHostedRouteKey && isLaidOutForItsHost);
        const screen = /*#__PURE__*/_jsx(ScreenWithHeader, {
          isFocused: isFocused,

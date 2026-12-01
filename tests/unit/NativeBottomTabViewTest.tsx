@@ -585,7 +585,7 @@ describe('NativeBottomTabView', () => {
         expect(mockLatestHostProps?.tabBarItemOrder).toEqual(['Inbox', 'Expenses', 'Reports', 'More']);
     });
 
-    it('hides a hidden route under a pressed placeholder while it still names a tab that does not open it', () => {
+    it('lays a hidden route out under a pressed placeholder whose item opens it, while it still names another tab', () => {
         useTabsThatTradePlaces();
         // Given Spend drawn in Expenses, then Workspaces focused in More while Spend names More, as a saved search does
         const navigation = buildNavigation();
@@ -595,10 +595,10 @@ describe('NativeBottomTabView', () => {
         // When the user taps Reports, which is selected at once over the tab of Spend, before the navigation renders
         pressPreventedTab('Reports');
 
-        // Then Spend is not laid out yet, so Reports shows the placeholder of the tab rather than the saved search,
-        // until JS opens the search of Reports
+        // Then Spend is laid out under Reports, so the tap shows the Search page rather than an empty placeholder until JS
+        // opens the search of Reports
         expect(mockLatestScreenProps.get('Expenses')?.title).toBe('Reports');
-        expect(getHiddenRouteDisplay(screen, 'Spend-key')).toBe('none');
+        expect(getHiddenRouteDisplay(screen, 'Spend-key')).toBeUndefined();
     });
 
     it('lets a pressed placeholder expire when the navigation never names it as the host', () => {
@@ -622,7 +622,7 @@ describe('NativeBottomTabView', () => {
         expect(mockLatestHostProps?.tabBarItemOrder).toEqual(['Inbox', 'Expenses', 'Reports', 'More']);
     });
 
-    it('leaves a tab in its place when the focused route needs it, and hides the route that named it', () => {
+    it('leaves a tab in its place when the focused route needs it, and keeps the route that named it under its own item', () => {
         useTabsThatTradePlaces();
         // Given Workspaces focused in More while Spend, drawn in Expenses, names More too, as a saved search does
         const navigation = buildNavigation();
@@ -634,8 +634,9 @@ describe('NativeBottomTabView', () => {
         // Then no tab trades places, since More has to show Workspaces under its own item
         expect(mockLatestHostProps?.navStateRequest.selectedScreenKey).toBe('More');
         expect(mockLatestHostProps?.tabBarItemOrder).toEqual(['Inbox', 'Expenses', 'Reports', 'More']);
-        // And Spend is not laid out in Expenses, so a tap on Expenses does not show a search that belongs under More
-        expect(getHiddenRouteDisplay(screen, 'Spend-key')).toBe('none');
+        // And Spend stays laid out in Expenses, whose item opens it, so a tap on Expenses, which native selects at once,
+        // shows the Search page rather than an empty placeholder
+        expect(getHiddenRouteDisplay(screen, 'Spend-key')).toBeUndefined();
     });
 
     it('sends no tab order when no route has an explicit host', () => {
