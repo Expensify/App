@@ -110,7 +110,7 @@ To route each member's expenses through the right approvers, list their approver
 - **Approver N approval type**: `Always` if the approver gets every report, or `Over limit` if they only get reports over an amount. An empty approval type counts as `Always`. Every report goes to Approver 1, so Approver 1 can't be `Over limit`.
 - **Approver N over amount**: for an `Over limit` approver, the report total they get reports over. Leave it empty for `Always` approvers.
 
-For example, a row with a manager as Approver 1 (`Always`), a director as Approver 2 (`Over limit`, `1000`), and a finance lead as Approver 3 (`Always`) sends every report to the manager, reports over $1,000 to the director, and every report to the finance lead last. Each `Over limit` approver's over amount must be at least as high as the one of the `Over limit` approver before them.
+For example, a row with a manager as Approver 1 (`Always`), a director as Approver 2 (`Over limit`, `1000`), and a finance lead as Approver 3 (`Always`) sends every report to the manager, reports over $1,000 to the director, and every report to the finance lead last. When two `Over limit` approvers are next to each other, the second one's over amount must be at least as high as the first one's.
 
 These columns set up each member's approval workflow, which you can review under **Workflows** after the import completes. The CSV you get by selecting **More > Download CSV** under **Workspaces > [workspace name] > Members** uses the same columns, so you can download your current workflows, edit them, and import them back.
 
