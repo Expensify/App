@@ -1,20 +1,15 @@
 import MenuItemList from '@components/MenuItemList';
 import {useSearchSidebarCollapse} from '@components/Navigation/SearchSidebarCollapseStore';
-import {usePersonalDetails} from '@components/OnyxListItemProvider';
 import {useSearchQueryContext} from '@components/Search/SearchContext';
 
 import useDeleteSavedSearch from '@hooks/useDeleteSavedSearch';
-import useFeedKeysWithAssignedCards from '@hooks/useFeedKeysWithAssignedCards';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
-import useReportAttributes from '@hooks/useReportAttributes';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useShareSavedSearch from '@hooks/useShareSavedSearch';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {mergeCardListWithWorkspaceFeeds} from '@libs/CardUtils';
-import {getAllTaxRates} from '@libs/PolicyUtils';
 import type {SearchKey} from '@libs/SearchKeyUtils';
 import {savedSearchIDToSearchKey} from '@libs/SearchKeyUtils';
 import {navigateToSearch} from '@libs/SearchNavigationUtils';
@@ -29,17 +24,20 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {SaveSearchItem} from '@src/types/onyx/SaveSearch';
 import type IconAsset from '@src/types/utils/IconAsset';
 
-import {accountIDSelector} from '@selectors/Session';
+import {hasUnnamedSavedSearchSelector, isUnnamedSavedSearch} from '@selectors/SavedSearches';
 import React from 'react';
+import Onyx from 'react-native-onyx';
 
+import useResolvedSavedSearchTitles from './hooks/useResolvedSavedSearchTitles';
 import useSavedSearchIcons from './hooks/useSavedSearchIcons';
-import useSavedSearchTitles from './hooks/useSavedSearchTitles';
 import SavedSearchItemThreeDotMenu from './SavedSearchItemThreeDotMenu';
 import SearchTypeMenuItem from './SearchTypeMenuItem';
 
+const EMPTY_SAVED_SEARCH_TITLES: ReadonlyMap<string, string> = new Map<string, string>();
+
 type SavedSearchMenuItemBuilderParams = {
     item: SaveSearchItem;
-    itemQuery: string;
+    onPress: () => Promise<void>;
     key: string;
     index: number;
     currentSearchKey: SearchKey | undefined;
@@ -52,7 +50,7 @@ type SavedSearchMenuItemBuilderParams = {
 
 function buildSavedSearchMenuItem({
     item,
-    itemQuery,
+    onPress,
     key,
     index,
     currentSearchKey,
@@ -71,9 +69,7 @@ function buildSavedSearchMenuItem({
         icon,
         role: CONST.ROLE.TAB,
         sentryLabel: CONST.SENTRY_LABEL.SEARCH.SAVED_SEARCH_MENU_ITEM,
-        onPress: () => {
-            navigateToSearch({query: itemQuery, name: item?.name, searchKey: savedSearchKey});
-        },
+        onPress,
         rightComponent: (
             <SavedSearchItemThreeDotMenu
                 menuItems={getOverflowMenu(key, item.query)}
@@ -85,24 +81,18 @@ function buildSavedSearchMenuItem({
     };
 }
 
-function SavedSearchList() {
+type SavedSearchListBodyProps = {
+    /** Resolved titles by raw query, only read for saved searches that have no custom name */
+    savedSearchTitles: ReadonlyMap<string, string>;
+};
+
+function SavedSearchListBody({savedSearchTitles}: SavedSearchListBodyProps) {
     const styles = useThemeStyles();
-    const {translate, localeCompare, formatPhoneNumber} = useLocalize();
+    const {translate, localeCompare} = useLocalize();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const {isVisuallyCollapsed} = useSearchSidebarCollapse();
 
     const [savedSearches] = useOnyx(ONYXKEYS.SAVED_SEARCHES);
-    const [searchFilters] = useOnyx(ONYXKEYS.SEARCH_FILTERS);
-    const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
-    const personalDetails = usePersonalDetails();
-    const [cardList] = useOnyx(ONYXKEYS.CARD_LIST);
-    const [workspaceCardList] = useOnyx(ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST);
-    const [reports] = useOnyx(ONYXKEYS.COLLECTION.REPORT);
-    const [allFeeds] = useOnyx(ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER);
-    const [bankAccountList] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
-    const feedKeysWithCards = useFeedKeysWithAssignedCards();
-    const [currentUserAccountID = -1] = useOnyx(ONYXKEYS.SESSION, {selector: accountIDSelector});
-    const reportAttributes = useReportAttributes();
     const {currentSearchKey} = useSearchQueryContext();
 
     const {showDeleteModal} = useDeleteSavedSearch();
@@ -110,24 +100,14 @@ function SavedSearchList() {
     const expensifyIcons = useMemoizedLazyExpensifyIcons([...SAVED_SEARCH_ICON_NAMES, 'Pencil', 'Trashcan', 'LinkCopy', 'Checkmark']);
     const {copiedID, handleShare} = useShareSavedSearch();
 
-    const taxRates = getAllTaxRates(allPolicies);
-    const cardsForSavedSearchDisplay = mergeCardListWithWorkspaceFeeds(workspaceCardList ?? CONST.EMPTY_OBJECT, cardList);
-
-    const savedSearchTitles = useSavedSearchTitles({
-        savedSearches,
-        PersonalDetails: personalDetails,
-        reports,
-        taxRates,
-        cardList: cardsForSavedSearchDisplay,
-        cardFeeds: allFeeds,
-        policies: allPolicies,
-        currentUserAccountID,
-        translate,
-        formatPhoneNumber,
-        feedKeysWithCards,
-        reportAttributes,
-        bankAccountList,
-    });
+    const openSavedSearch = async (key: string, item: SaveSearchItem) => {
+        // A one-shot read, because the query this search was last left with is only needed once the row is pressed.
+        // Subscribing to it would add a render each time a search saves its last-used query.
+        const searchFilters = await Onyx.get(ONYXKEYS.SEARCH_FILTERS);
+        const savedSearchKey = savedSearchIDToSearchKey(key);
+        const itemQuery = normalizeDatePresetsInQuery(getValidLastQuery(getLastSearchQuery(searchFilters, savedSearchKey), item.query));
+        navigateToSearch({query: itemQuery, name: item.name, searchKey: savedSearchKey});
+    };
 
     const getOverflowMenu = (itemID: string, itemQuery: string) =>
         getOverflowMenuUtil(expensifyIcons, itemID, translate, showDeleteModal, false, undefined, {
@@ -142,21 +122,20 @@ function SavedSearchList() {
 
     const savedSearchesMenuItems = savedSearches
         ? Object.entries(savedSearches)
-              .map(([key, item], index) => {
-                  const itemQuery = normalizeDatePresetsInQuery(getValidLastQuery(getLastSearchQuery(searchFilters, savedSearchIDToSearchKey(key)), item.query));
-                  return buildSavedSearchMenuItem({
+              .map(([key, item], index) =>
+                  buildSavedSearchMenuItem({
                       item,
-                      itemQuery,
+                      onPress: () => openSavedSearch(key, item),
                       key,
                       index,
                       currentSearchKey,
-                      title: item.name === item.query ? (savedSearchTitles.get(item.query) ?? item.name) : item.name,
+                      title: isUnnamedSavedSearch(item) ? (savedSearchTitles.get(item.query) ?? item.name) : item.name,
                       getOverflowMenu,
                       itemStyle,
                       isCopied: copiedID === key,
                       icon: expensifyIcons[savedSearchIconNames.get(item.query) ?? SAVED_SEARCH_FALLBACK_ICON_NAME],
-                  });
-              })
+                  }),
+              )
               .sort((a, b) => localeCompare(a.title ?? '', b.title ?? ''))
         : [];
 
@@ -187,6 +166,29 @@ function SavedSearchList() {
             shouldUseSingleExecution
         />
     );
+}
+
+/**
+ * Reads the wide slice of Onyx that resolving a title needs (reports, policies, cards, personal details...).
+ * Kept apart from the list body so those writes rerender only this component, and the body only when a title actually changes.
+ */
+function SavedSearchListWithResolvedTitles() {
+    const [savedSearches] = useOnyx(ONYXKEYS.SAVED_SEARCHES);
+    const savedSearchTitles = useResolvedSavedSearchTitles(savedSearches);
+
+    return <SavedSearchListBody savedSearchTitles={savedSearchTitles} />;
+}
+
+function SavedSearchList() {
+    // A saved search named after its raw query gets a title resolved from reports, policies, cards and similar data.
+    // When every saved search has a custom name, none of that data is subscribed to.
+    const [hasUnnamedSavedSearch = false] = useOnyx(ONYXKEYS.SAVED_SEARCHES, {selector: hasUnnamedSavedSearchSelector});
+
+    if (hasUnnamedSavedSearch) {
+        return <SavedSearchListWithResolvedTitles />;
+    }
+
+    return <SavedSearchListBody savedSearchTitles={EMPTY_SAVED_SEARCH_TITLES} />;
 }
 
 export default SavedSearchList;
