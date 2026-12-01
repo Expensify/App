@@ -40,7 +40,7 @@ import getIsNarrowLayout from '@libs/getIsNarrowLayout';
 import Log from '@libs/Log';
 import enhanceParameters from '@libs/Network/enhanceParameters';
 import {hasEnabledOptions} from '@libs/OptionsListUtils';
-import {goBackWhenEnableFeature, removePendingFieldsFromCustomUnit} from '@libs/PolicyUtils';
+import {goBackWhenEnableFeature, isControlPolicy, removePendingFieldsFromCustomUnit} from '@libs/PolicyUtils';
 import {pushTransactionAutoSelectionsOnyxData, pushTransactionViolationsOnyxData} from '@libs/ReportUtils';
 
 import type {OnboardingTaskCompletionOnyxData} from '@userActions/Task';
@@ -1177,8 +1177,12 @@ function setWorkspaceRequiresCategory(
     reviewWorkspaceSettingsTaskData: OnboardingTaskCompletionOnyxData = {},
 ) {
     const policyID = policyData.policy?.id;
+
+    // Required categories are a rule, so the backend turns Rules on for a Control workspace when categories become required
+    const shouldEnableRules = requiresCategory && isControlPolicy(policyData.policy) && policyData.policy?.areRulesEnabled !== true;
     const policyOptimisticData: Partial<Policy> = {
         requiresCategory,
+        ...(shouldEnableRules ? {areRulesEnabled: true} : {}),
         errors: {
             requiresCategory: null,
         },
@@ -1215,6 +1219,7 @@ function setWorkspaceRequiresCategory(
                 key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
                 value: {
                     requiresCategory: !requiresCategory,
+                    ...(shouldEnableRules ? {areRulesEnabled: policyData.policy?.areRulesEnabled ?? null} : {}),
                     errors: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('workspace.categories.updateFailureMessage'),
                     pendingFields: {
                         requiresCategory: null,
@@ -1463,9 +1468,11 @@ function deleteWorkspaceCategories(
 
 function enablePolicyCategories(policyData: PolicyData, enabled: boolean, isVendorMatchingBetaEnabled: boolean | undefined, shouldGoBack = true) {
     const policyID = policyData.policy?.id;
+
+    // Turning categories on does not require them, since requiring categories is a rule the admin turns on separately
     const policyUpdate: Partial<Policy> = {
         areCategoriesEnabled: enabled,
-        requiresCategory: enabled,
+        ...(!enabled ? {requiresCategory: false} : {}),
         pendingFields: {
             areCategoriesEnabled: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
         },
@@ -1519,7 +1526,7 @@ function enablePolicyCategories(policyData: PolicyData, enabled: boolean, isVend
                 onyxMethod: Onyx.METHOD.MERGE,
                 key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
                 value: {
-                    requiresCategory: !enabled,
+                    ...(!enabled ? {requiresCategory: policyData.policy?.requiresCategory ?? null} : {}),
                     areCategoriesEnabled: !enabled,
                     pendingFields: {
                         areCategoriesEnabled: null,

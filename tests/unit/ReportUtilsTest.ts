@@ -17681,7 +17681,7 @@ describe('ReportUtils', () => {
                 [fakeCategoryName]: {enabled: true},
             };
 
-            // Enabling categories flips requiresCategory/areCategoriesEnabled on, matching enablePolicyCategories.
+            // Categories are turned on and required in the same update, so the recompute sees them as required.
             const fakePolicyUpdate = {requiresCategory: true, areCategoriesEnabled: true};
 
             const fakePolicyID = '0';
