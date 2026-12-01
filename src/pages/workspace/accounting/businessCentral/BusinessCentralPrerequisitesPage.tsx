@@ -68,10 +68,7 @@ function BusinessCentralPrerequisitesPage({route}: BusinessCentralPrerequisitesP
             testID="BusinessCentralPrerequisitesPage"
             enableEdgeToEdgeBottomSafeAreaPadding
         >
-            <HeaderWithBackButtonAndTitle
-                title={translate('workspace.businessCentral.businessCentralSetup')}
-                onBackButtonPress={() => Navigation.goBack()}
-            />
+            <HeaderWithBackButtonAndTitle title={translate('workspace.businessCentral.businessCentralSetup')} />
             <ScrollView>
                 <View style={[styles.alignSelfCenter, styles.computerIllustrationContainer]}>
                     <ImageSVG src={illustrations.Computer} />
