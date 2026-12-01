@@ -748,7 +748,7 @@ type ModalPaddingStylesParams = {
     insets: EdgeInsets;
 
     /** Whether the side inset is a foldable iPhone's vertical bar, read with useHasVerticalBar. The whole side inset is kept then. */
-    hasVerticalBar?: boolean;
+    hasVerticalBar: boolean;
 };
 
 function getModalPaddingStyles({
@@ -758,7 +758,7 @@ function getModalPaddingStyles({
     shouldAddTopSafeAreaPadding,
     modalContainerStyle,
     insets,
-    hasVerticalBar = false,
+    hasVerticalBar,
 }: ModalPaddingStylesParams): ViewStyle {
     const {
         paddingTop: safeAreaPaddingTop,
