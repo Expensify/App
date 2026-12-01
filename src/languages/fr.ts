@@ -231,6 +231,7 @@ const translations: TranslationDeepObject<typeof en> = {
         conjunctionAt: 'à',
         conjunctionTo: 'à',
         genericErrorMessage: 'Oups... une erreur s’est produite et votre requête n’a pas pu être effectuée. Veuillez réessayer plus tard.',
+        genericErrorMessageWithoutRetry: 'Oups... une erreur s’est produite et votre requête n’a pas pu être effectuée.',
         percentage: 'Pourcentage',
         converted: 'Converti',
         error: {

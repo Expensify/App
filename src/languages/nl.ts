@@ -231,6 +231,7 @@ const translations: TranslationDeepObject<typeof en> = {
         conjunctionAt: 'om',
         conjunctionTo: 'naar',
         genericErrorMessage: 'Oeps... er is iets misgegaan en je verzoek kon niet worden voltooid. Probeer het later opnieuw.',
+        genericErrorMessageWithoutRetry: 'Oeps... er is iets misgegaan en je verzoek kon niet worden voltooid.',
         percentage: 'Percentage',
         converted: 'Geconverteerd',
         error: {

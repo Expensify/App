@@ -231,6 +231,7 @@ const translations: TranslationDeepObject<typeof en> = {
         conjunctionAt: 'で',
         conjunctionTo: '宛先',
         genericErrorMessage: 'おっと…問題が発生したため、リクエストを完了できませんでした。時間をおいてもう一度お試しください。',
+        genericErrorMessageWithoutRetry: 'おっと…問題が発生したため、リクエストを完了できませんでした。',
         percentage: 'パーセンテージ',
         converted: '変換済み',
         error: {

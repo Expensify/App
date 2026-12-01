@@ -224,6 +224,7 @@ const translations: TranslationDeepObject<typeof en> = {
         conjunctionAt: 'a',
         conjunctionTo: 'a',
         genericErrorMessage: 'Ups... algo no ha ido bien y la acción no se ha podido completar. Por favor, inténtalo más tarde.',
+        genericErrorMessageWithoutRetry: 'Ups... algo no ha ido bien y la acción no se ha podido completar.',
         percentage: 'Porcentaje',
         converted: 'Convertido',
         error: {
