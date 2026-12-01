@@ -18,7 +18,7 @@ import type {ReactNode} from 'react';
 import React from 'react';
 import {View} from 'react-native';
 
-type StepScreenWrapperMenuItem = Pick<PopoverMenuItem, 'text' | 'onSelected' | 'sentryLabel' | 'shouldCallAfterModalHide'> & {
+type StepScreenWrapperMenuItem = PopoverMenuItem & {
     icon: IconAsset;
 };
 
