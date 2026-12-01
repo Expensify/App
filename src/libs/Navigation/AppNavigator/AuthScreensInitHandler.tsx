@@ -250,7 +250,7 @@ function AuthScreensInitHandler() {
             // Onboarding could still open for this account, and only OpenApp returns hasNonPersonalPolicy
             Log.info('[AuthScreens] Sending OpenApp to refresh onboarding eligibility');
             requireOpenApp();
-            App.openApp();
+            App.openAppOnceOnline();
         } else {
             Log.info('[AuthScreens] Sending ReconnectApp');
             trustCachedAppData();

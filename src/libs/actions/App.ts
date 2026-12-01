@@ -5,6 +5,7 @@ import clearWorkboxRecoveryCaches from '@libs/clearWorkboxRecoveryCaches';
 import {getLastFullReconnectTimeToRecord} from '@libs/FullReconnectUtils';
 import Log from '@libs/Log';
 import Navigation, {navigationRef} from '@libs/Navigation/Navigation';
+import {getIsOffline, subscribe as subscribeToNetworkState} from '@libs/NetworkState';
 import {rand64} from '@libs/NumberUtils';
 import {isPublicRoom, isValidReport} from '@libs/ReportUtils';
 import {sanitizeUrlForLogging} from '@libs/sanitizeLogParams';
@@ -320,6 +321,7 @@ function getOnyxDataForOpenOrReconnect(
     shouldKeepPublicRooms = false,
     allReportsWithDraftComments?: Record<string, string | undefined>,
     shouldClearAppLoading = false,
+    shouldShowAppLoading = isOpenApp,
 ): OnyxData<OnyxDataForOpenOrReconnectKeys> {
     let commandName: string;
     if (isOpenApp) {
@@ -356,7 +358,7 @@ function getOnyxDataForOpenOrReconnect(
         ],
     };
 
-    if (isOpenApp) {
+    if (shouldShowAppLoading) {
         result.optimisticData?.push({
             onyxMethod: Onyx.METHOD.MERGE,
             key: ONYXKEYS.IS_LOADING_APP,
@@ -431,8 +433,15 @@ function getOnyxDataForOpenOrReconnect(
  * @param allReportsWithDraftComments - All reports with draft comments
  * @param forceRun - Force run even when using imported state (used when exiting imported state mode)
  * @param shouldDedupeWithInFlight - Pass false when the response has to reflect state an in-flight OpenApp could not have seen.
+ * @param shouldShowAppLoading - Pass false when the cached data stays usable while OpenApp is in flight.
  */
-function openApp(shouldKeepPublicRooms = false, allReportsWithDraftComments?: Record<string, string | undefined>, forceRun = false, shouldDedupeWithInFlight = true) {
+function openApp(
+    shouldKeepPublicRooms = false,
+    allReportsWithDraftComments?: Record<string, string | undefined>,
+    forceRun = false,
+    shouldDedupeWithInFlight = true,
+    shouldShowAppLoading = true,
+) {
     // Don't make API calls when using imported state to avoid infinite loading
     // The imported state already contains all the data, so we just need to mark the app as loaded
     // Exception: When forceRun is true (exiting imported state), always make the API call
@@ -464,6 +473,8 @@ function openApp(shouldKeepPublicRooms = false, allReportsWithDraftComments?: Re
         undefined,
         shouldKeepPublicRooms,
         allReportsWithDraftComments,
+        undefined,
+        shouldShowAppLoading,
     );
     // Onboarding waits for this when OpenApp tells it whether the user was invited. A rejected OpenApp must not count, so it's in successData.
     // It's merged because Onyx applies the merges of one update in order, while a set would land before merged response data, and another
@@ -479,6 +490,43 @@ function openApp(shouldKeepPublicRooms = false, allReportsWithDraftComments?: Re
     loadPersonalDetails();
 
     return openAppPromise;
+}
+
+/**
+ * Sends the OpenApp that onboarding waits for. It replaces a ReconnectApp, so it must not cover a loaded app's cached data with loading states either.
+ */
+function sendRequiredOpenApp(shouldKeepPublicRooms = false) {
+    openApp(shouldKeepPublicRooms, undefined, false, true, !hasLoadedApp);
+}
+
+let unsubscribeFromNetworkState: (() => void) | undefined;
+
+/**
+ * Sends the OpenApp that onboarding waits for, now or as soon as the app is online. It isn't queued while offline, because pages that
+ * watch the queue would show loading spinners over usable cached data until the network is back.
+ */
+function openAppOnceOnline() {
+    unsubscribeFromNetworkState?.();
+    unsubscribeFromNetworkState = undefined;
+
+    if (!getIsOffline()) {
+        sendRequiredOpenApp();
+        return;
+    }
+
+    // reconnectApp isn't enough here, because the app can come back online without a reachability event that calls it.
+    unsubscribeFromNetworkState = subscribeToNetworkState(() => {
+        if (getIsOffline()) {
+            return;
+        }
+        unsubscribeFromNetworkState?.();
+        unsubscribeFromNetworkState = undefined;
+
+        // A sign-out or another tab's OpenApp can end the wait while the app is offline.
+        if (isWaitingForRequiredOpenApp()) {
+            sendRequiredOpenApp(isSidebarLoaded);
+        }
+    });
 }
 
 function loadPersonalDetails() {
@@ -522,7 +570,7 @@ function reconnectApp(updateIDFrom: OnyxEntry<number> = 0) {
             if (bootsplashSpan) {
                 endSpan(CONST.TELEMETRY.SPAN_NAVIGATION.APP_OPEN);
             }
-            openApp(isSidebarLoaded);
+            sendRequiredOpenApp(isSidebarLoaded);
             return;
         }
 
@@ -754,6 +802,7 @@ export {
     setSidebarLoaded,
     saveCurrentPathBeforeBackground,
     openApp,
+    openAppOnceOnline,
     reconnectApp,
     loadPostDataForOpenOrReconnect,
     triggerFullReconnect,

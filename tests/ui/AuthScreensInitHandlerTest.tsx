@@ -14,7 +14,7 @@ import Navigation from '@libs/Navigation/Navigation';
 import Pusher from '@libs/Pusher';
 import {didUserLogInDuringSession, isLoggingInAsNewUser} from '@libs/SessionUtils';
 
-import {openApp, reconnectApp} from '@userActions/App';
+import {openApp, openAppOnceOnline, reconnectApp} from '@userActions/App';
 import {signOutAndRedirectToSignIn} from '@userActions/Session';
 import {subscribeToUserEvents} from '@userActions/User';
 import {canDecideOnboarding, isWaitingForRequiredOpenApp, resetAppDataSync} from '@userActions/Welcome/AppDataSync';
@@ -92,6 +92,7 @@ jest.mock('@libs/ActiveClientManager', () => ({
 
 jest.mock('@userActions/App', () => ({
     openApp: jest.fn(),
+    openAppOnceOnline: jest.fn(),
     reconnectApp: jest.fn(),
     setLocale: jest.fn(),
 }));
@@ -356,7 +357,7 @@ describe('AuthScreensInitHandler', () => {
         expect(openApp).toHaveBeenCalled();
     });
 
-    it('calls openApp on reopen when the account has not finished onboarding and has no workspace yet', async () => {
+    it('calls openAppOnceOnline on reopen when the account has not finished onboarding and has no workspace yet', async () => {
         // Given a reopened app for an account that skipped onboarding and has no workspace in its cache, like a user invited to a workspace after closing the app
         await Onyx.merge(ONYXKEYS.SESSION, {accountID: TEST_ACCOUNT_ID, email: 'test@test.com'});
         await Onyx.set(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: false});
@@ -368,7 +369,7 @@ describe('AuthScreensInitHandler', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Then OpenApp is sent instead of ReconnectApp, because only OpenApp returns hasNonPersonalPolicy, which decides whether onboarding opens
-        expect(openApp).toHaveBeenCalled();
+        expect(openAppOnceOnline).toHaveBeenCalled();
         expect(reconnectApp).not.toHaveBeenCalled();
         expect(isWaitingForRequiredOpenApp()).toBe(true);
         expect(canDecideOnboarding()).toBe(false);
@@ -394,6 +395,7 @@ describe('AuthScreensInitHandler', () => {
         // Then the lighter ReconnectApp is kept, because onboarding is already skipped for workspace members
         expect(reconnectApp).toHaveBeenCalled();
         expect(openApp).not.toHaveBeenCalled();
+        expect(openAppOnceOnline).not.toHaveBeenCalled();
         expect(isWaitingForRequiredOpenApp()).toBe(false);
         // And onboarding is decided right away from the cached data, which is only safe because the guard also skips onboarding for this account
         expect(canDecideOnboarding()).toBe(true);
@@ -415,6 +417,7 @@ describe('AuthScreensInitHandler', () => {
         // Then ReconnectApp is kept, because invited accounts skip onboarding and don't need OpenApp to decide it
         expect(reconnectApp).toHaveBeenCalled();
         expect(openApp).not.toHaveBeenCalled();
+        expect(openAppOnceOnline).not.toHaveBeenCalled();
         expect(isWaitingForRequiredOpenApp()).toBe(false);
         // And onboarding is decided right away from the cached data, which is only safe because the guard also skips onboarding for this account
         expect(canDecideOnboarding()).toBe(true);
@@ -436,6 +439,7 @@ describe('AuthScreensInitHandler', () => {
         // Then ReconnectApp is kept, because migrated accounts skip onboarding, so a full OpenApp on every launch would be wasted
         expect(reconnectApp).toHaveBeenCalled();
         expect(openApp).not.toHaveBeenCalled();
+        expect(openAppOnceOnline).not.toHaveBeenCalled();
         expect(isWaitingForRequiredOpenApp()).toBe(false);
         // And onboarding is decided right away from the cached data, which is only safe because the guard also skips onboarding for this account
         expect(canDecideOnboarding()).toBe(true);
@@ -455,6 +459,7 @@ describe('AuthScreensInitHandler', () => {
         // Then ReconnectApp is kept, because onboarding can no longer open for this account
         expect(reconnectApp).toHaveBeenCalled();
         expect(openApp).not.toHaveBeenCalled();
+        expect(openAppOnceOnline).not.toHaveBeenCalled();
         expect(isWaitingForRequiredOpenApp()).toBe(false);
         // And onboarding is decided right away from the cached data, which is only safe because the guard also skips onboarding for this account
         expect(canDecideOnboarding()).toBe(true);

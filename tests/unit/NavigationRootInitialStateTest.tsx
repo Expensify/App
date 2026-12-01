@@ -154,6 +154,54 @@ describe('NavigationRoot initial state', () => {
         expect(mockCapturedInitialState).toBeUndefined();
     });
 
+    it.each([
+        ['a web or universal link', `https://new.expensify.com/${ROUTES.ONBOARDING_PURPOSE.route}`],
+        ['a native link, whose first path segment is parsed as the host', `new-expensify://${ROUTES.ONBOARDING_PURPOSE.route}`],
+    ])('starts on Home when a signed-in user who has not finished onboarding opens an onboarding page from %s', async (name, initialUrl) => {
+        // Given a user who left onboarding unfinished and may have been invited to a workspace since
+        await Onyx.set(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: false});
+        await waitForBatchedUpdates();
+
+        // When the app starts from the onboarding link
+        render(
+            <NavigationRoot
+                authenticated
+                lastVisitedPath={ROUTES.ONBOARDING_PURPOSE.route as Route}
+                initialUrl={initialUrl}
+                onReady={() => {}}
+            />,
+        );
+
+        // Then Home opens first, because React Navigation would open onboarding from the URL before the server says whether the user still needs it
+        if (!mockCapturedInitialState) {
+            throw new Error('NavigationRoot left the initial state to React Navigation');
+        }
+        expect(getPathFromState(mockCapturedInitialState)).toBe(`/${ROUTES.HOME}`);
+    });
+
+    it.each([
+        ['a join-workspace task page', true, ROUTES.ONBOARDING_WORK_EMAIL.getRoute(true)],
+        ['the Test Drive demo', true, ROUTES.TEST_DRIVE_DEMO_ROOT],
+        ['an onboarding page while signed out', false, ROUTES.ONBOARDING_PURPOSE.route],
+    ])('leaves %s to React Navigation when it is opened by URL', async (name, authenticated, route) => {
+        // Given a user who has not finished onboarding
+        await Onyx.set(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: false});
+        await waitForBatchedUpdates();
+
+        // When the app starts from the URL
+        render(
+            <NavigationRoot
+                authenticated={authenticated}
+                lastVisitedPath={ROUTES.HOME}
+                initialUrl={`https://new.expensify.com/${route}`}
+                onReady={() => {}}
+            />,
+        );
+
+        // Then the URL still decides the page, because useOnboardingFlowRouter can't bring these back and a signed-out user has nothing to resume
+        expect(mockCapturedInitialState).toBeUndefined();
+    });
+
     it('sends a copilot who opens an onboarding link to Home', async () => {
         // Given a copilot acting for an account that has not finished onboarding
         await Onyx.set(ONYXKEYS.ACCOUNT, {delegatedAccess: {delegate: 'copilot@test.com'}});

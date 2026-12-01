@@ -8,10 +8,11 @@ import OnboardingGuard from '@libs/Navigation/guards/OnboardingGuard';
 import {clearPendingNativeShare, setPendingNativeShare} from '@libs/Navigation/helpers/pendingNativeShare';
 import Navigation from '@libs/Navigation/Navigation';
 import {resetQueue, unpause} from '@libs/Network/SequentialQueue';
+import {setHasRadio, setInternetUnreachable} from '@libs/NetworkState';
 
-import {getMissingOnyxUpdates, openApp, reconnectApp, reconnectAppWithSideEffects} from '@userActions/App';
+import {getMissingOnyxUpdates, openApp, openAppOnceOnline, reconnectApp, reconnectAppWithSideEffects} from '@userActions/App';
 import OnyxUpdateManager, {resetDeferralLogicVariables} from '@userActions/OnyxUpdateManager';
-import {clear as clearPersistedRequests} from '@userActions/PersistedRequests';
+import {clear as clearPersistedRequests, getAllIncludingOngoing} from '@userActions/PersistedRequests';
 import {resetAllChecks} from '@userActions/Welcome';
 import {canDecideOnboarding, requireOpenApp, trustCachedAppData} from '@userActions/Welcome/AppDataSync';
 import type * as OnboardingFlowActions from '@userActions/Welcome/OnboardingFlow';
@@ -29,6 +30,7 @@ import {useEffect} from 'react';
 import Onyx from 'react-native-onyx';
 
 import createMock from '../utils/createMock';
+import getOnyxValue from '../utils/getOnyxValue';
 import OnyxUpdateMockUtils from '../utils/OnyxUpdateMockUtils';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
@@ -450,6 +452,136 @@ describe('onboarding and the first sync of a reopened app', () => {
                 throw new Error('OpenApp was not sent as form data');
             }
             expect(body.get('shouldOfferRetryOnFailure')).toBeNull();
+        });
+    });
+
+    describe('offline reopen', () => {
+        afterEach(() => {
+            setInternetUnreachable(false);
+            setHasRadio(true);
+        });
+
+        async function reopenOffline() {
+            setHasRadio(false);
+            await mountAuthScreens(() => {
+                requireOpenApp();
+                openAppOnceOnline();
+            });
+        }
+
+        it('does not queue OpenApp or show the app as loading while offline', async () => {
+            // Given a loaded app that is reopened offline
+            await reopenOffline();
+
+            // When the queue and the loading flag are read, which Profile, Wallet and other pages show spinners for
+            const isOpenAppQueued = getAllIncludingOngoing().some((request) => request.command === 'OpenApp');
+
+            // Then neither reports a load, because the cached data stays usable until the user is back online
+            expect(isOpenAppQueued).toBe(false);
+            expect(await getOnyxValue(ONYXKEYS.IS_LOADING_APP)).toBe(false);
+            expect(isOnboardingOpened()).toEqual(CLOSED);
+        });
+
+        it.each([
+            ['keeps onboarding closed for an invited member', invitedData, CLOSED],
+            ['opens onboarding for a regular new user', regularUserData, OPENED],
+        ])('%s once the app is back online', async (name, onyxData, expected) => {
+            // Given a loaded app that was reopened offline
+            await reopenOffline();
+
+            // When the network comes back without a reachability event, so reconnectApp is not called
+            setHasRadio(true);
+            await settle();
+
+            // Then exactly one OpenApp is sent and decides onboarding
+            expect(sentCommands.filter((command) => command === 'OpenApp')).toHaveLength(1);
+            await respondTo('OpenApp', {onyxData});
+            expect(isOnboardingOpened()).toEqual(expected);
+        });
+
+        it('keeps waiting when the network state changes but the app is still offline', async () => {
+            // Given a loaded app that was reopened offline
+            await reopenOffline();
+
+            // When the server is also found to be unreachable
+            setInternetUnreachable(true);
+            await settle();
+
+            // Then OpenApp is still not queued, and it is sent once both problems are gone
+            expect(getAllIncludingOngoing().some((request) => request.command === 'OpenApp')).toBe(false);
+            setInternetUnreachable(false);
+            setHasRadio(true);
+            await settle();
+            expect(sentCommands.filter((command) => command === 'OpenApp')).toHaveLength(1);
+        });
+
+        it('sends nothing for the previous account after a sign-out', async () => {
+            // Given a loaded app that was reopened offline
+            await reopenOffline();
+
+            // When the user signs out before the network comes back
+            resetAllChecks();
+            setHasRadio(true);
+            await settle();
+
+            // Then no OpenApp is sent, because nothing is waiting for it anymore
+            expect(sentCommands).not.toContain('OpenApp');
+        });
+
+        it('keeps a second offline reopen from sending OpenApp twice', async () => {
+            // Given signed-in screens that mounted twice while offline
+            await reopenOffline();
+            await reopenOffline();
+
+            // When the network comes back
+            setHasRadio(true);
+            await settle();
+
+            // Then one OpenApp is sent
+            expect(sentCommands.filter((command) => command === 'OpenApp')).toHaveLength(1);
+        });
+    });
+
+    describe('loading flag', () => {
+        it('does not show a loaded app as loading while onboarding waits for OpenApp', async () => {
+            // Given a loaded app that is reopened online
+            await mountAuthScreens(() => {
+                requireOpenApp();
+                openAppOnceOnline();
+            });
+
+            // When the loading flag is read while OpenApp is in flight
+            const isLoadingApp = await getOnyxValue(ONYXKEYS.IS_LOADING_APP);
+
+            // Then it is off, as with the ReconnectApp this OpenApp replaces, so cached pages stay usable
+            expect(isLoadingApp).toBe(false);
+        });
+
+        it('still shows the app as loading when its first load never finished', async () => {
+            // Given an app that has no loaded data yet
+            await Onyx.set(ONYXKEYS.HAS_LOADED_APP, false);
+            await settle();
+
+            // When OpenApp is sent
+            await mountAuthScreens(() => {
+                requireOpenApp();
+                openAppOnceOnline();
+            });
+
+            // Then the loading state is shown, because there is no data to show instead
+            expect(await getOnyxValue(ONYXKEYS.IS_LOADING_APP)).toBe(true);
+        });
+
+        it('still shows the app as loading for an OpenApp that reloads everything', async () => {
+            // Given a loaded app where onboarding is still waiting for its OpenApp
+            requireOpenApp();
+
+            // When something else sends OpenApp, like Clear cache and restart
+            openApp();
+            await settle();
+
+            // Then the loading state is shown, because the cached data may be gone
+            expect(await getOnyxValue(ONYXKEYS.IS_LOADING_APP)).toBe(true);
         });
     });
 

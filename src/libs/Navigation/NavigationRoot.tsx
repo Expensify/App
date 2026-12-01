@@ -11,6 +11,7 @@ import FS from '@libs/Fullstory';
 import {buildPageViewedEvent, trackFullstoryEvent} from '@libs/Fullstory/utils';
 import Log from '@libs/Log';
 import {setupNavigationFocusReturn, teardownNavigationFocusReturn} from '@libs/NavigationFocusReturn';
+import {getRouteFromLink} from '@libs/ReportUtils';
 import {sanitizeUrlForLogging} from '@libs/sanitizeLogParams';
 import shouldOpenLastVisitedPath from '@libs/shouldOpenLastVisitedPath';
 import {getPathFromURL} from '@libs/Url';
@@ -166,6 +167,13 @@ function NavigationRoot({authenticated, lastVisitedPath, initialUrl, onReady}: N
         const shouldRedirectCompletedUser = !!path && isOnboardingPath(path) && !isJoinWorkspaceTaskPath(path);
         // An initial state skips OnboardingGuard, so copilot and supportal sessions are kept out of onboarding here too
         if ((isOnboardingCompleted || shouldSuppressPromotionalUI) && shouldRedirectCompletedUser) {
+            return getAdaptedStateFromPath(ROUTES.HOME);
+        }
+
+        // React Navigation would open onboarding straight from the URL, before the server says whether the user still needs it.
+        // useOnboardingFlowRouter resumes the saved step from Home if they do.
+        // getRouteFromLink is used because the path of a native link (new-expensify://onboarding/purpose) loses its first segment.
+        if (authenticated && initialUrl && isGuidedOnboardingPath(getRouteFromLink(initialUrl))) {
             return getAdaptedStateFromPath(ROUTES.HOME);
         }
 
