@@ -66,6 +66,7 @@ const MCP_HELP_URL = 'https://help.expensify.com/articles/new-expensify/connecti
 const CLAUDE_CONNECT_URL = 'https://claude.ai/directory/connectors/expensify';
 const CLAUDE_MCP_HELP_URL = 'https://help.expensify.com/articles/new-expensify/connections/connect-ai-assistants/Connect-Claude-to-Expensify-Using-MCP';
 const CURSOR_MCP_HELP_URL = 'https://help.expensify.com/articles/new-expensify/connections/connect-ai-assistants/Connect-Cursor-to-Expensify-Using-MCP';
+const GROK_CONNECT_URL = 'https://grok.com/connectors';
 const DISTANCE_EXPENSES_FREQUENT_TRIPS_HELP_URL = 'https://help.expensify.com/articles/new-expensify/reports-and-expenses/Distance-Expenses#how-to-reuse-a-route-from-a-frequent-trip';
 const DISTANCE_RATES_AUTO_UPDATE_HELP_URL =
     'https://help.expensify.com/articles/new-expensify/workspaces/Set-distance-rates#how-to-automatically-update-distance-rates-when-government-rates-change';
@@ -136,7 +137,9 @@ type UnofferedOnboardingAccountingConnection =
     // Covered by the Microsoft Dynamics option, and still behind the BUSINESS_CENTRAL beta.
     | typeof CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL
     | typeof CONST.POLICY.CONNECTIONS.NAME.ZOHO_BOOKS
-    | typeof CONST.POLICY.CONNECTIONS.NAME.DIGITS;
+    | typeof CONST.POLICY.CONNECTIONS.NAME.DIGITS
+    // Still behind the ODOO beta.
+    | typeof CONST.POLICY.CONNECTIONS.NAME.ODOO;
 
 type UnhandledAccountingConnection = Exclude<TupleToUnion<typeof CONST.POLICY.CONNECTIONS.ACCOUNTING_CONNECTION_NAMES>, OnboardingAccountingOption | UnofferedOnboardingAccountingConnection>;
 
@@ -366,6 +369,15 @@ const CONST = {
         FADE_IN_DURATION: 350,
         PAUSE_DURATION: 250,
         RECOVERY_DURATION: 150,
+    },
+    MARQUEE_ANIMATION: {
+        MS_PER_PIXEL: 25,
+        MIN_DURATION: 600,
+        HOLD_DURATION: 2000,
+    },
+    FLAT_NAV_ROW_ACTION_ANIMATION: {
+        DURATION: 150,
+        HIDDEN_OFFSET: 8,
     },
     ANIMATION_IN_TIMING: 100,
     COMPOSER_FOCUS_DELAY: 150,
@@ -713,6 +725,14 @@ const CONST = {
             FAILED: 'failed',
         },
         DELETE_EXPENSES: 'deleteExpenses',
+
+        /** Why a bulk bank payment left a report unpaid, as the backend groups the skipped reports */
+        SKIP_REASON: {
+            NOTHING_TO_PAY: 'nothingToPay',
+            NEEDS_GLOBAL_REIMBURSEMENTS: 'needsGlobalReimbursements',
+            DEPOSIT_ACCOUNT_NEEDS_GLOBAL_REIMBURSEMENTS: 'depositAccountNeedsGlobalReimbursements',
+            NEEDS_QUOTE: 'needsQuote',
+        },
     },
 
     SECURE_DOWNLOAD_TYPE: {
@@ -737,6 +757,7 @@ const CONST = {
         DIGITS: 'Digits',
         ZOHO_BOOKS: 'Zoho Books',
         BUSINESS_CENTRAL: 'Dynamics 365 Business Central',
+        ODOO: 'Odoo',
     },
 
     REVERSED_TRANSACTION_ATTRIBUTE: 'is-reversed-transaction',
@@ -802,7 +823,7 @@ const CONST = {
     ASSIGN_CARD_CARDHOLDER_ROW_TEST_ID: 'assignCardCardholderRowTestID',
     // Sizes needed for report empty state background image handling
     EMPTY_STATE_BACKGROUND: {
-        ASPECT_RATIO: 3.72,
+        ASPECT_RATIO: 3.3,
         OVERLAP: 60,
         SMALL_SCREEN: {
             IMAGE_HEIGHT: 300,
@@ -820,6 +841,7 @@ const CONST = {
     CLAUDE_CONNECT_URL,
     CLAUDE_MCP_HELP_URL,
     CURSOR_MCP_HELP_URL,
+    GROK_CONNECT_URL,
     DISTANCE_EXPENSES_FREQUENT_TRIPS_HELP_URL,
     DISTANCE_RATES_AUTO_UPDATE_HELP_URL,
     XERO_PARTNER_LINK,
@@ -1636,6 +1658,19 @@ const CONST = {
         MILEAGE_UI: 'mileageUI',
         MERGE_DOMAIN_ACCOUNTS: 'mergeDomainAccounts',
         EXPENSE_DEFAULT_CONDITIONS: 'expenseDefaultConditions',
+        RECEIPT_SYNC: 'receiptSync',
+    },
+    OAUTH_CONNECTIONS: {
+        PROVIDER: {
+            GMAIL: 'gmail',
+        },
+        ERROR: {
+            /** Google revoked the token, so the user can fix it by reconnecting */
+            INVALID_GRANT: 'invalid_grant',
+
+            /** The user's Google Workspace admin blocks the app, so reconnecting won't help */
+            ADMIN_RESTRICTED: 'admin_restricted',
+        },
     },
     BUTTON_STATES: {
         DEFAULT: 'default',
@@ -1655,6 +1690,7 @@ const CONST = {
     COUNTRY: {
         AS: 'AS',
         AU: 'AU',
+        BE: 'BE',
         BR: 'BR',
         CA: 'CA',
         FI: 'FI',
@@ -1669,6 +1705,7 @@ const CONST = {
         MP: 'MP',
         MX: 'MX',
         PR: 'PR',
+        SE: 'SE',
         US: 'US',
         VI: 'VI',
     },
@@ -1993,6 +2030,15 @@ const CONST = {
     SAGE_INTACCT_INSTRUCTIONS: 'https://help.expensify.com/articles/expensify-classic/integrations/accounting-integrations/Sage-Intacct',
     HOW_TO_CONNECT_TO_SAGE_INTACCT: 'https://help.expensify.com/articles/expensify-classic/integrations/accounting-integrations/Sage-Intacct#how-to-connect-to-sage-intacct',
     BUSINESS_CENTRAL_HELP_URL: 'https://help.expensify.com/new-expensify/hubs/connections/business-central',
+    RECEIPT_INTEGRATION_HELP_URLS: {
+        LYFT: 'https://help.expensify.com/articles/new-expensify/connections/Lyft',
+        INSTACART: 'https://help.expensify.com/articles/new-expensify/connections/Instacart',
+        DOORDASH: 'https://help.expensify.com/articles/new-expensify/connections/DoorDash',
+        AMERICAN_AIRLINES: 'https://help.expensify.com/articles/new-expensify/connections/American-Airlines',
+        UNITED: 'https://help.expensify.com/articles/new-expensify/connections/United-Airlines',
+        DELTA: 'https://help.expensify.com/articles/new-expensify/connections/Travel-receipt-integrations#delta-for-business',
+        KAYAK: 'https://help.expensify.com/articles/new-expensify/connections/Travel-receipt-integrations#kayak-for-business',
+    },
     PRICING: `https://www.expensify.com/pricing`,
     COMPANY_CARDS_MASTERCARD_COMMERCIAL_CARDS:
         'https://help.expensify.com/articles/new-expensify/connect-credit-cards/connect-company-cards/Set-up-a-Commercial-Feed-for-Company-Cards#how-to-enable-a-mastercard-commercial-card-feed-cdf',
@@ -2692,6 +2738,8 @@ const CONST = {
         DEFAULT_REPORT_NAME: 'Chat Report',
         // Not translated because default report names are not translated on the backend (matches Expensify Classic behavior)
         DEFAULT_EXPENSE_REPORT_NAME: 'New Report',
+        // Auth names a new invoice with this prefix and its short reportID, so the optimistic name matches the server
+        DEFAULT_INVOICE_REPORT_NAME_PREFIX: 'Invoice #',
         PERMISSIONS: {
             READ: 'read',
             COMMENT: 'comment',
@@ -3043,6 +3091,7 @@ const CONST = {
         SPAN_RECEIPT_CAPTURE: 'ManualReceiptCapture',
         SPAN_RECEIPT_PREPARE: 'ManualReceiptPrepare',
         SPAN_RECEIPT_UPGRADE: 'ManualReceiptUpgrade',
+        SPAN_RECEIPT_ENHANCE: 'ManualReceiptEnhance',
         SPAN_SCAN_PROCESS_AND_NAVIGATE: 'ManualScanProcessAndNavigate',
         SPAN_CONFIRMATION_MOUNT: 'ManualConfirmationMount',
         SPAN_CONFIRMATION_LIST_READY: 'ManualConfirmationListReady',
@@ -3172,6 +3221,11 @@ const CONST = {
         ATTRIBUTE_FLASH_USED: 'flash_used',
         ATTRIBUTE_UPGRADE_ATTEMPTED: 'upgrade_attempted',
         ATTRIBUTE_UPGRADE_OUTCOME: 'upgrade_outcome',
+        ATTRIBUTE_RECEIPT_ENHANCED: 'receipt_enhanced',
+        ATTRIBUTE_ENHANCE_OUTCOME: 'enhance_outcome',
+        ATTRIBUTE_DETECT_DURATION_MS: 'detect_duration_ms',
+        ATTRIBUTE_WARP_DURATION_MS: 'warp_duration_ms',
+        ATTRIBUTE_CAPTURED_RECEIPT_PREVIEW_MS: 'captured_receipt_preview_ms',
         ATTRIBUTE_PHOTO_WIDTH: 'photo_width',
         ATTRIBUTE_PHOTO_HEIGHT: 'photo_height',
         ATTRIBUTE_CAPTURE_DURATION_MS: 'capture_duration_ms',
@@ -3196,6 +3250,14 @@ const CONST = {
             CLAIMED_FOR_UPLOAD: 'claimed_for_upload',
             SWAP_FAILED: 'swap_failed',
             STACKED_CAPTURE_SKIPPED: 'stacked_capture_skipped',
+            ENHANCE_FAILED: 'enhance_failed',
+        },
+        ENHANCE_OUTCOME: {
+            CROPPED: 'cropped',
+            NO_DOCUMENT: 'no_document',
+            SKIPPED: 'skipped',
+            FAILED: 'failed',
+            TIMED_OUT: 'timed_out',
         },
         SPAN_PLATFORM: {
             NATIVE: 'native',
@@ -3432,6 +3494,7 @@ const CONST = {
     },
     HTTP_HEADER_NAMES: {
         AUTH_TOKEN: 'authToken',
+        AUTHORIZATION: 'Authorization',
     },
     ERROR: {
         XHR_FAILED: 'xhrFailed',
@@ -4529,6 +4592,7 @@ const CONST = {
         CREDIT_CARD_ACCOUNTCODE: 'creditCardAccountCode',
         EXPORT_TO_MULTIPLE_ACCOUNTS: 'exportToMultipleAccounts',
         ACCOUNTING_METHOD: 'accountingMethod',
+        AUTO_CREATE_VENDOR: 'autoCreateVendor',
         AUTO_SYNC: 'autoSync',
         SYNC_REIMBURSED_REPORTS: 'syncReimbursedReports',
         BILL_PAYMENT_ACCOUNT_CODE: 'billPaymentAccountCode',
@@ -4752,6 +4816,10 @@ const CONST = {
         BANK_ACCOUNTS: 'BankAccounts',
         CREDIT_CARDS: 'CreditCards',
         OTHER_CURRENT_LIABILITIES: 'OtherCurrentLiabilities',
+    },
+
+    ODOO_CONFIG: {
+        SUBSIDIARY_ID: 'subsidiaryID',
     },
 
     ZOHO_BOOKS_CONFIG: {
@@ -5098,11 +5166,22 @@ const CONST = {
         VARIANT: {
             VIDEO: 'video',
         },
-        ERROR: {
-            USER_CANCELLED: 'User canceled flow.',
-            USER_TAPPED_BACK: 'User exited by clicking the back button.',
-            USER_EXITED: 'User exited by manual action.',
+        // The backend picks the face report from this value: anything other than "standard" requests a video report, and a
+        // missing value falls back to the photo report and fails the check. "VIDEO" is what the previous native SDK sent.
+        NATIVE_FACE_VARIANT: {
+            VIDEO: 'VIDEO',
         },
+        NATIVE_DOCUMENT_SIDE: {
+            FRONT: 'front',
+            BACK: 'back',
+        },
+        // The native SDK doesn't export its error categories, so this mirrors the one it uses for camera and microphone errors
+        NATIVE_ERROR_CATEGORY: {
+            PERMISSIONS: 'Permissions',
+        },
+        // Lowercase, because iOS sends Swift case names (`cameraPermissionDenied`) while the SDK's types use `PermissionsUnavailable`
+        NATIVE_PERMISSION_ERROR_TYPES: ['camerapermissiondenied', 'microphonepermissiondenied', 'permissionsunavailable'],
+        DOCUMENT_COUNTRY_CODE: 'USA',
     },
 
     KYC_WALL_SOURCE: {
@@ -5124,6 +5203,12 @@ const CONST = {
         CHROME: 'chrome',
         SAFARI: 'safari',
         OTHER: 'other',
+    },
+
+    // Why PayViaABA left a report out of the ABA file
+    ABA_SKIPPED_REPORT_REASON: {
+        MISSING_DEPOSIT_ACCOUNT: 'missingDepositAccount',
+        NOTHING_TO_PAY: 'nothingToPay',
     },
 
     PAYMENT_METHODS: {
@@ -5514,6 +5599,7 @@ const CONST = {
             EXPORT: 'export',
             SYNC_WITH_HR: 'syncWithHR',
             ADD_APPROVAL_WORKFLOW: 'addApprovalWorkflow',
+            LEAVE_WORKSPACE: 'leaveWorkspace',
         },
         MEMBERS_BULK_ACTION_TYPES: {
             REMOVE: 'remove',
@@ -5757,6 +5843,7 @@ const CONST = {
                 DIGITS: 'digits',
                 ZOHO_BOOKS: 'zoho-books',
                 BUSINESS_CENTRAL: 'business-central',
+                ODOO: 'odoo',
                 GUSTO: 'gusto',
                 ZENEFITS: 'zenefits',
                 MERGE_HR: 'merge-hr',
@@ -5800,6 +5887,7 @@ const CONST = {
                     this.NAME.XERO,
                     this.NAME.NETSUITE,
                     this.NAME.SAGE_INTACCT,
+                    this.NAME.ODOO,
                     this.NAME.CERTINIA,
                     this.NAME.RILLET,
                     this.NAME.DUALENTRY,
@@ -5812,6 +5900,10 @@ const CONST = {
             // Integrations that aren't available yet, so the Connections page offers their waitlist instead of connecting
             get WAITLIST_CONNECTION_NAMES() {
                 return [this.NAME.SAGE_ACCOUNTING, this.NAME.ACUMATICA] as const;
+            },
+            // Integrations whose connect flow leaves the app or opens a menu, so the Connections page opens a connect page for them first
+            get CONNECT_PAGE_CONNECTION_NAMES() {
+                return [this.NAME.QBO, this.NAME.XERO, this.NAME.CERTINIA] as const;
             },
             // The `origin` the backend stamps on a report field imported by an accounting integration. These values
             // differ from the connection names above (e.g. `quickbooksOnline` is stamped as `qbo`), so map them here.
@@ -5829,6 +5921,8 @@ const CONST = {
                     [this.NAME.DIGITS]: 'digits',
                     [this.NAME.ZOHO_BOOKS]: 'zohoBooks',
                     [this.NAME.BUSINESS_CENTRAL]: 'businessCentral',
+                    // Odoo doesn't import report fields, so nothing is stamped with this origin yet
+                    [this.NAME.ODOO]: 'odoo',
                 } as const;
             },
             get HR_CONNECTION_NAMES() {
@@ -5961,6 +6055,12 @@ const CONST = {
                 BUSINESS_CENTRAL_SYNC_TITLE: 'businessCentralSyncTitle',
                 BUSINESS_CENTRAL_SYNC_CONNECTION: 'businessCentralSyncConnection',
                 BUSINESS_CENTRAL_SYNC_IMPORT_DATA: 'businessCentralSyncImportData',
+                ODOO_SYNC_SUBSIDIARIES: 'odooSyncSubsidiaries',
+                ODOO_SYNC_ACCOUNTS: 'odooSyncAccounts',
+                ODOO_SYNC_ANALYTIC_PLANS: 'odooSyncAnalyticPlans',
+                ODOO_SYNC_TAX_RATES: 'odooSyncTaxRates',
+                ODOO_SYNC_VENDORS: 'odooSyncVendors',
+                ODOO_SYNC_CONNECTION: 'odooSyncConnection',
             },
             SYNC_STAGE_TIMEOUT_MINUTES: 20,
             /** How many days before a QuickBooks Online refresh token expires the workspace starts warning admins to reconnect */
@@ -6056,6 +6156,9 @@ const CONST = {
         DISTANCE_RATE_DEFAULT_EURO_COUNTRY: 'AT',
         // Countries without a government rate whose reason is explained on the Add rate page
         DISTANCE_RATE_COUNTRIES_WITH_NO_GOVERNMENT_RATE_NOTE: ['FR', 'IT', 'GR', 'BG', 'SK', 'CZ', 'HU', 'RO', 'SG', 'HK'] as const,
+        // Countries whose government rate summary on the Add rate page has a fixed note
+        DISTANCE_RATE_COUNTRIES_WITH_GOVERNMENT_RATE_NOTE: ['AU', 'AT', 'NL', 'NO'] as const,
+        KILOMETERS_PER_SWEDISH_MIL: 10,
         DISTANCE_RATE_KIND: {
             GOVERNMENT: 'government',
             CUSTOM: 'custom',
@@ -6621,6 +6724,8 @@ const CONST = {
         DEFAULT: 'default',
     },
     SUBSCRIPTION: {
+        /** Href marker for the #admins room link inside subscription tooltip copy */
+        ADMINS_ROOM_LINK: 'adminsRoom',
         TEAM_2025_PRICING_START_DATE: new Date(2025, 3, 1),
         PRICING_TYPE_2025: 'team2025Pricing',
         EARLY_RENEWAL: {
@@ -6637,6 +6742,22 @@ const CONST = {
             ANNUAL: 'yearly2018',
             PAY_PER_USE: 'monthly2018',
             INVOICING: 'invoicing2018',
+        },
+        PLAN_CARD: {
+            CODE_MENU: {
+                ADD: 'add',
+                HIDDEN: 'hidden',
+            },
+            TYPE_LABEL: {
+                ANNUAL: 'annual',
+                PAY_PER_USE: 'payPerUse',
+            },
+            AUTO_RENEW_ACTION: {
+                DELEGATE: 'delegate',
+                ENABLE: 'enable',
+                SURVEY: 'survey',
+                DISABLE: 'disable',
+            },
         },
     },
     EXPENSE_RULES: {
@@ -6783,6 +6904,7 @@ const CONST = {
         CARD_EXPIRATION_DATE: /^(0[1-9]|1[0-2])([^0-9])?([0-9]{4}|([0-9]{2}))$/,
         ROOM_NAME: /^#[\p{Ll}0-9-]{1,100}$/u,
         ROOM_NAME_WITHOUT_LIMIT: /^#[\p{Ll}0-9-]+$/u,
+        ODOO_ONLINE_URL: /^https:\/\/[a-z0-9-]+\.odoo\.com\/?$/i,
         DOMAIN_BASE: '^(?:https?:\\/\\/)?(?:www\\.)?([^\\/]+)',
         ALPHANUMERIC_WITH_SPACE_AND_HYPHEN: /^[A-Za-z0-9 -]+$/,
         ISO_8601_UTC_OFFSET_SUFFIX: /([+-]\d{2}:\d{2})$/,
@@ -8403,6 +8525,7 @@ const CONST = {
     SESSION_STORAGE_KEYS: {
         INITIAL_URL: 'INITIAL_URL',
         RETRY_LAZY_REFRESHED: 'RETRY_LAZY_REFRESHED',
+        EXPERIENCE_COOKIE_REPAIR: 'EXPERIENCE_COOKIE_REPAIR',
         UPDATE_REQUIRED_RELOADED_VERSION: 'UPDATE_REQUIRED_RELOADED_VERSION',
         LAST_REFRESH_TIMESTAMP: 'LAST_REFRESH_TIMESTAMP',
         LAST_VISITED_PATH: {
@@ -10262,6 +10385,7 @@ const CONST = {
         HAS_HR_CONNECTION_ERROR: 'hasHRConnectionError',
         HAS_APPROVAL_WORKFLOW_NON_MEMBER_APPROVER: 'hasApprovalWorkflowNonMemberApprover',
         HAS_AGENT_ERRORS: 'hasAgentErrors',
+        HAS_GMAIL_CONNECTION_ERRORS: 'hasGmailConnectionErrors',
     },
 
     DEBUG: {
@@ -10421,7 +10545,6 @@ const CONST = {
         HAS_FILTER_NEGATION: 'hasFilterNegation',
         MILEAGE_RATE_AUTO_UPDATED: 'mileageRateAutoUpdated',
         MARK_ALL_AS_READ: 'markAllAsRead',
-        ACCOUNT_MOVED_TO_TOP_BAR: 'accountMovedToTopBar',
         CONNECTIONS_MOVED: 'connectionsMoved',
         REQUIRE_FIELDS_RULE_RECEIPT_COUPLING_TOOLTIP: 'requireFieldsRuleReceiptCouplingTooltip',
         REQUIRE_FIELDS_RULE_ITEMIZED_RECEIPT_COUPLING_TOOLTIP: 'requireFieldsRuleItemizedReceiptCouplingTooltip',
@@ -10871,6 +10994,11 @@ const CONST = {
             SUBMITTED: 'submitted',
             APPROVED: 'approved',
         },
+        DETAILS_SECTION: {
+            SUMMARY: 'summary',
+            RECENT_HISTORY: 'recentHistory',
+            TOP_EXPENSES: 'topExpenses',
+        },
     },
 
     SECTION_LIST_ITEM_TYPE: {
@@ -10958,7 +11086,10 @@ const FRAUD_PROTECTION_EVENT = {
     REQUEST_NEW_VIRTUAL_EXPENSIFY_CARD: 'RequestNewVirtualExpensifyCard',
     MERGE_ACCOUNT: 'MergeAccount',
     TOGGLE_TWO_FACTOR_AUTH: 'ToggleTwoFactorAuth',
+    DISABLE_TWO_FACTOR_AUTH: 'DisableTwoFactorAuth',
     ADD_SECONDARY_LOGIN: 'AddSecondaryLogin',
+    REMOVE_SECONDARY_LOGIN: 'RemoveSecondaryLogin',
+    REMOVE_DEVICE: 'RemoveDevice',
     ADD_BILLING_CARD: 'AddBillingCard',
     VIEW_VIRTUAL_CARD_PAN: 'ViewVirtualCardPAN',
     BUSINESS_BANK_ACCOUNT_SETUP: 'BusinessBankAccountSetup',
