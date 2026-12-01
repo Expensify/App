@@ -11754,6 +11754,8 @@ const translations = {
             submit: 'Drafts',
             approve: 'Needs approval',
             pay: 'Ready to pay',
+            rejected: 'Rejected',
+            held: 'Held',
             accounting: 'Accounting',
             export: 'Awaiting export',
             unapprovedCash: 'Cash accruals',

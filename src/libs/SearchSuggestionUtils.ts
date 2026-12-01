@@ -269,7 +269,7 @@ function getSuggestedSearches(
         },
         [CONST.SEARCH.SEARCH_KEYS.REJECTED]: {
             key: CONST.SEARCH.SEARCH_KEYS.REJECTED,
-            translationPath: 'search.filters.rejected',
+            translationPath: 'search.tabs.rejected',
             type: CONST.SEARCH.DATA_TYPES.EXPENSE,
             icon: 'ThumbsDown',
             searchQuery: buildQueryStringFromFilterFormValues({
@@ -292,7 +292,7 @@ function getSuggestedSearches(
         },
         [CONST.SEARCH.SEARCH_KEYS.HELD]: {
             key: CONST.SEARCH.SEARCH_KEYS.HELD,
-            translationPath: 'search.filters.held',
+            translationPath: 'search.tabs.held',
             type: CONST.SEARCH.DATA_TYPES.EXPENSE,
             icon: 'Stopwatch',
             searchQuery: buildQueryStringFromFilterFormValues({

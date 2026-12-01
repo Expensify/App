@@ -10859,6 +10859,10 @@ describe('SearchUIUtils', () => {
             const rejected = expenseReports?.menuItems.find((item) => item.key === CONST.SEARCH.SEARCH_KEYS.REJECTED);
             const held = expenseReports?.menuItems.find((item) => item.key === CONST.SEARCH.SEARCH_KEYS.HELD);
 
+            // Navigation labels have independent keys so filter-copy changes cannot rename these items
+            expect(rejected?.translationPath).toBe('search.tabs.rejected');
+            expect(held?.translationPath).toBe('search.tabs.held');
+
             // Then both parsed queries restrict results to the current user, including after switching accounts
             expect(rejected?.searchQuery).toContain('declinedUnresolved:yes');
             expect(rejected?.searchQueryJSON?.flatFilters).toContainEqual({key: 'declinedUnresolved', filters: [{operator: 'eq', value: 'yes'}]});
