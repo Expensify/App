@@ -52,5 +52,15 @@ function getPlaceAutocompleteTerms(addressTerms: AddressTerm[]): GetPlaceAutocom
     return result;
 }
 
-export {getAddressComponents, getPlaceAutocompleteTerms};
+type AdrAddressClassName = 'street-address' | 'locality';
+
+/**
+ * Finds the value Google tagged with the given class name in a place's adr_address, which is formatted like:
+ * <span class="street-address">18 Salisbury Rd</span>, <span class="locality">Tsim Sha Tsui</span>
+ */
+function getAdrAddressValue(adrAddress: string | undefined, className: AdrAddressClassName): string {
+    return adrAddress?.match(new RegExp(`<span class="${className}">([^<]*)</span>`))?.[1] ?? '';
+}
+
+export {getAddressComponents, getPlaceAutocompleteTerms, getAdrAddressValue};
 export type {AddressComponent, FieldsToExtract, AddressTerm};
