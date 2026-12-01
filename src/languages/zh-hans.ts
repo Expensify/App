@@ -590,6 +590,10 @@ const translations: TranslationDeepObject<typeof en> = {
         amount: '金额',
         submitter: '提交人',
         clearField: (fieldName: string) => `清除${fieldName}`,
+        previousExpense: '上一笔费用',
+        nextExpense: '下一笔报销',
+        previousReport: '上一份报表',
+        nextReport: '下一份报告',
     },
     socials: {
         podcast: '在播客上关注我们',

@@ -594,6 +594,10 @@ const translations: TranslationDeepObject<typeof en> = {
         amount: 'Valor',
         submitter: 'Remetente',
         clearField: (fieldName: string) => `Limpar ${fieldName}`,
+        previousExpense: 'Despesa anterior',
+        nextExpense: 'Próxima despesa',
+        previousReport: 'Relatório anterior',
+        nextReport: 'Próximo relatório',
     },
     socials: {
         podcast: 'Siga-nos no Podcast',
