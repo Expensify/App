@@ -347,6 +347,112 @@ describe('onboarding and the first sync of a reopened app', () => {
         });
     });
 
+    describe('success ID order', () => {
+        it.each([
+            ['set', Onyx.METHOD.SET],
+            ['merge', Onyx.METHOD.MERGE],
+        ])('writes the success ID after the workspace data the server sent as a %s', async (name, onyxMethod) => {
+            // Given a ReconnectApp in flight when OpenApp is queued, so both responses land in one Onyx update and IS_LOADING_APP clears early
+            reconnectApp(CLIENT_UPDATE_ID);
+            await waitFor(() => expect(isPending('ReconnectApp')).toBe(true));
+            await mountAuthScreens(() => {
+                requireOpenApp();
+                openApp();
+            });
+            const writes: string[] = [];
+            const connections = [ONYXKEYS.HAS_NON_PERSONAL_POLICY, ONYXKEYS.LAST_OPEN_APP_SUCCESS_ID].map((key) => Onyx.connectWithoutView({key, callback: () => writes.push(key)}));
+            await settle();
+            writes.length = 0;
+
+            // When both requests succeed
+            await respondTo('ReconnectApp');
+            await waitFor(() => expect(isPending('OpenApp')).toBe(true));
+            await respondTo('OpenApp', {onyxData: [{onyxMethod, key: ONYXKEYS.HAS_NON_PERSONAL_POLICY, value: true}]});
+
+            // Then the ID comes last, because another tab decides onboarding as soon as it sees the ID
+            expect(writes).toEqual([ONYXKEYS.HAS_NON_PERSONAL_POLICY, ONYXKEYS.LAST_OPEN_APP_SUCCESS_ID]);
+            for (const connection of connections) {
+                connection.unsubscribe();
+            }
+        });
+    });
+
+    describe('retry prompt', () => {
+        let isRetryPromptOpen: boolean | undefined;
+        let connection: ReturnType<typeof Onyx.connectWithoutView>;
+
+        beforeEach(async () => {
+            connection = Onyx.connectWithoutView({
+                key: ONYXKEYS.IS_OPEN_APP_FAILURE_MODAL_OPEN,
+                callback: (value) => {
+                    isRetryPromptOpen = value;
+                },
+            });
+            await settle();
+        });
+
+        afterEach(() => connection.unsubscribe());
+
+        it('offers a retry when the server rejects the OpenApp that onboarding needs, and the retry opens onboarding', async () => {
+            // Given an already loaded app waiting for OpenApp
+            await startOpenApp();
+
+            // When the server rejects it while the user stays online
+            await respondTo('OpenApp', {jsonCode: 500, message: 'Rejected'});
+
+            // Then the user can retry, because no reconnect may come to send OpenApp again
+            expect(isRetryPromptOpen).toBe(true);
+            openApp();
+            await settle();
+            await respondTo('OpenApp', {onyxData: regularUserData});
+            expect(isOnboardingOpened()).toEqual(OPENED);
+        });
+
+        it('offers a retry when the tab that sends the request is not the one waiting for it', async () => {
+            // Given an OpenApp queued by a waiting tab
+            requireOpenApp();
+            openApp();
+            await settle();
+            expect(isPending('OpenApp')).toBe(true);
+
+            // When the leader tab, which has nothing to wait for, gets the rejection
+            trustCachedAppData();
+            await respondTo('OpenApp', {jsonCode: 500, message: 'Rejected'});
+
+            // Then the retry is still offered, because the request itself records that onboarding needs it
+            expect(isRetryPromptOpen).toBe(true);
+        });
+
+        it('stays quiet when nothing depends on the rejected OpenApp', async () => {
+            // Given a loaded app that sends OpenApp without onboarding needing it, as on an account switch
+            await mountAuthScreens(() => {
+                trustCachedAppData();
+                openApp();
+            });
+
+            // When the server rejects it
+            await respondTo('OpenApp', {jsonCode: 500, message: 'Rejected'});
+
+            // Then no retry is offered, because the user can keep working with the loaded data
+            expect(isRetryPromptOpen).toBeFalsy();
+        });
+
+        it('does not send the local mark to the server', async () => {
+            // Given the OpenApp that onboarding needs
+            await startOpenApp();
+
+            // When its request body is inspected
+            const call = jest.mocked(global.fetch).mock.calls.find(([input]) => typeof input === 'string' && input.includes('OpenApp'));
+            const body = call?.[1]?.body;
+
+            // Then it carries only API parameters, because the mark is meant for the client queue
+            if (!(body instanceof FormData)) {
+                throw new Error('OpenApp was not sent as form data');
+            }
+            expect(body.get('shouldOfferRetryOnFailure')).toBeNull();
+        });
+    });
+
     describe('native share that arrives while onboarding is undecided', () => {
         const didOpenShareFlow = () => jest.mocked(Navigation.navigate).mock.calls.some(([route]) => route === ROUTES.SHARE_ROOT);
 

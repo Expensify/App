@@ -66,8 +66,10 @@ function hasResponseAlreadyPromptedUser<TKey extends OnyxKey>(response: Response
     return isUnauthorizedSupportalResponse(response);
 }
 
-function shouldShowOpenAppFailureModal<TKey extends OnyxKey>(command: string, response: Response<TKey> | void): boolean {
-    return command === WRITE_COMMANDS.OPEN_APP && !hasLoadedApp && response?.jsonCode !== CONST.JSON_CODE.SUCCESS && !hasResponseAlreadyPromptedUser(response);
+function shouldShowOpenAppFailureModal<TKey extends OnyxKey>({command, shouldOfferRetryOnFailure}: AnyRequest, response: Response<TKey> | void): boolean {
+    return (
+        command === WRITE_COMMANDS.OPEN_APP && (!hasLoadedApp || !!shouldOfferRetryOnFailure) && response?.jsonCode !== CONST.JSON_CODE.SUCCESS && !hasResponseAlreadyPromptedUser(response)
+    );
 }
 
 // Use connectWithoutView since this is for network data and don't affect to any UI
@@ -499,7 +501,7 @@ function process(): Promise<void> {
                     queueFlushedDataLength: requestToProcess.queueFlushedData.length,
                 });
                 saveQueueFlushedData(...requestToProcess.queueFlushedData);
-            } else if (shouldShowOpenAppFailureModal(requestToProcess.command, response)) {
+            } else if (shouldShowOpenAppFailureModal(requestToProcess, response)) {
                 Log.info('[SequentialQueue] OpenApp resolved with an app-level error, showing the failure modal', false, {jsonCode: response?.jsonCode});
                 setIsOpenAppFailureModalOpen(true);
             }

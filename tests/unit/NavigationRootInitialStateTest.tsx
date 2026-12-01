@@ -90,6 +90,28 @@ describe('NavigationRoot initial state', () => {
         expect(mockCapturedInitialState).toBeUndefined();
     });
 
+    it('restores the saved Test Drive demo on a cold start', async () => {
+        // Given an onboarded user who closed the app on the Test Drive demo, whose path also starts with onboarding/
+        await Onyx.set(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: true});
+        await waitForBatchedUpdates();
+
+        // When the app starts again from the root URL
+        render(
+            <NavigationRoot
+                authenticated
+                lastVisitedPath={ROUTES.TEST_DRIVE_DEMO_ROOT}
+                initialUrl={null}
+                onReady={() => {}}
+            />,
+        );
+
+        // Then the demo is restored, because it is not a guided onboarding step and useOnboardingFlowRouter would not bring it back
+        if (!mockCapturedInitialState) {
+            throw new Error('NavigationRoot did not restore an initial state');
+        }
+        expect(getPathFromState(mockCapturedInitialState)).toBe(`/${ROUTES.TEST_DRIVE_DEMO_ROOT}`);
+    });
+
     it('restores a saved join-workspace task page on a cold start', async () => {
         // Given an onboarded user who closed the app on the private-domain step of the Concierge join-workspace task
         await Onyx.set(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: true});

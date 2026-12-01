@@ -32,7 +32,7 @@ import Onyx from 'react-native-onyx';
 
 import clearOnyxAndSeedFullReconnect from './clearOnyxAndSeedFullReconnect';
 import {setShouldForceOffline} from './Network';
-import {getAll, getOngoingRequest, rollbackOngoingRequest, save} from './PersistedRequests';
+import {getAll, getAllIncludingOngoing, rollbackOngoingRequest, save} from './PersistedRequests';
 import {isWaitingForRequiredOpenApp} from './Welcome/AppDataSync';
 
 type PolicyParamsForOpenOrReconnect = {
@@ -466,7 +466,10 @@ function openApp(shouldKeepPublicRooms = false, allReportsWithDraftComments?: Re
         allReportsWithDraftComments,
     );
     // Onboarding waits for this when OpenApp tells it whether the user was invited. A rejected OpenApp must not count, so it's in successData.
-    onyxData.successData?.push({onyxMethod: Onyx.METHOD.SET, key: ONYXKEYS.LAST_OPEN_APP_SUCCESS_ID, value: rand64()});
+    // It's merged because Onyx applies the merges of one update in order, while a set would land before merged response data, and another
+    // tab could decide onboarding without it.
+    onyxData.successData?.push({onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.LAST_OPEN_APP_SUCCESS_ID, value: rand64()});
+    onyxData.shouldOfferRetryOnFailure = isWaitingForRequiredOpenApp();
     const openAppPromise = API.writeWithNoDuplicatesOpenAppConflictAction(params, onyxData, shouldDedupeWithInFlight && !hasPreservationData).finally(() => {
         if (!bootsplashSpan) {
             return;
@@ -514,8 +517,7 @@ function reconnectApp(updateIDFrom: OnyxEntry<number> = 0) {
         }
 
         // Onboarding needs data that only OpenApp returns, so send it again if it failed. While it is still queued it covers this reconnect.
-        const isOpenAppQueued = [getOngoingRequest(), ...getAll()].some((request) => request?.command === WRITE_COMMANDS.OPEN_APP);
-        if (isWaitingForRequiredOpenApp() && !isOpenAppQueued) {
+        if (isWaitingForRequiredOpenApp() && !getAllIncludingOngoing().some((request) => request.command === WRITE_COMMANDS.OPEN_APP)) {
             Log.info('[App] Sending OpenApp instead of ReconnectApp because the required OpenApp has not succeeded yet');
             if (bootsplashSpan) {
                 endSpan(CONST.TELEMETRY.SPAN_NAVIGATION.APP_OPEN);

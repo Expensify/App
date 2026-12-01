@@ -332,6 +332,31 @@ describe('OnboardingFlow', () => {
             expect(path).toBe('/onboarding/work-email');
         });
 
+        it.each([
+            {shouldValidate: true, signupQualifier: CONST.ONBOARDING_SIGNUP_QUALIFIERS.INDIVIDUAL, expectedPath: '/onboarding/work-email-validation'},
+            {shouldValidate: true, signupQualifier: CONST.ONBOARDING_SIGNUP_QUALIFIERS.SMB, expectedPath: '/onboarding/work-email-validation'},
+            {shouldValidate: undefined, signupQualifier: CONST.ONBOARDING_SIGNUP_QUALIFIERS.INDIVIDUAL, expectedPath: '/onboarding/work-email'},
+        ])('resumes the saved work email code step at $expectedPath with shouldValidate=$shouldValidate for $signupQualifier', ({shouldValidate, signupQualifier, expectedPath}) => {
+            // Given an unvalidated public-domain user who closed the app on the code step
+            const params: GetOnboardingInitialPathParamsType = {
+                isUserFromPublicDomain: true,
+                isAccountValidated: false,
+                hasAccessiblePolicies: false,
+                onboardingValuesParam: {hasCompletedGuidedSetupFlow: false, signupQualifier, shouldValidate},
+                onboardingValues: undefined,
+                currentOnboardingPurposeSelected: CONST.ONBOARDING_CHOICES.JOIN_WORKSPACE,
+                currentOnboardingCompanySize: undefined,
+                onboardingInitialPath: `/${ROUTES.ONBOARDING_WORK_EMAIL_VALIDATION.route}`,
+            };
+
+            // When the app is reopened
+            const path = getOnboardingInitialPath(params);
+
+            // Then the code step comes back while a code is expected, because Join a workspace would otherwise ask for the same email again.
+            // Pressing Back clears shouldValidate, and then the user belongs on the work email form.
+            expect(path).toBe(expectedPath);
+        });
+
         it('should not redirect away from a work-email-validation URL for a public-domain user', () => {
             const params: GetOnboardingInitialPathParamsType = {
                 isUserFromPublicDomain: true,

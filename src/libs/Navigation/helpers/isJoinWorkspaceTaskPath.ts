@@ -24,5 +24,13 @@ function isOnboardingPath(path: string) {
     return pathname === ROUTES.ONBOARDING_ROOT.route || pathname.startsWith(`${ROUTES.ONBOARDING_ROOT.route}/`);
 }
 
-export {hasJoinWorkspaceTaskParam, isOnboardingPath};
+/**
+ * Guided onboarding pages are the ones useOnboardingFlowRouter can resume. The Test Drive demo and the join-workspace task
+ * also live under onboarding/, but users reach them outside of guided onboarding.
+ */
+function isGuidedOnboardingPath(path: string) {
+    return isOnboardingPath(path) && !hasJoinWorkspaceTaskParam(path) && getPathname(path) !== ROUTES.TEST_DRIVE_DEMO_ROOT;
+}
+
+export {hasJoinWorkspaceTaskParam, isGuidedOnboardingPath, isOnboardingPath};
 export default isJoinWorkspaceTaskPath;

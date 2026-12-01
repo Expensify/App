@@ -101,6 +101,12 @@ function getOnboardingInitialPath(getOnboardingInitialPathParams: GetOnboardingI
     // Preserve onboarding progress after a direct add while the public domain flag is stale.
     const shouldResumeOnboardingAfterDirectAdd = currentOnboardingValues?.shouldValidate === false && state?.routes?.at(-1)?.name === NAVIGATORS.ONBOARDING_MODAL_NAVIGATOR;
 
+    // A reopened app no longer restores the saved onboarding screen. The work email form waits for a new submit in Join a workspace,
+    // so a user who still has a code to enter goes back to the code step directly.
+    if (currentOnboardingValues?.shouldValidate && initialPath.includes(ROUTES.ONBOARDING_WORK_EMAIL_VALIDATION.route)) {
+        return initialPath;
+    }
+
     // A validated account has no reason to be on the onboarding "add work email" screen.
     if (isUserFromPublicDomain && !onboardingValuesParam?.isMergeAccountStepCompleted && !isAccountValidated && !shouldResumeOnboardingAfterDirectAdd) {
         return `/${ROUTES.ONBOARDING_WORK_EMAIL.route}`;
