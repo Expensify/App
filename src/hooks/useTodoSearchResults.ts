@@ -210,6 +210,7 @@ function useTodoSearchResults(
         bankAccountList,
         currentUserAccountID: userAccountID,
         login,
+        areTransactionsLoaded: true,
         rules,
     };
 

@@ -46,6 +46,7 @@ function useHasReportAwaitingApproval(shouldWatchForApprovals = true): boolean {
         bankAccountList: undefined,
         currentUserAccountID,
         login: '',
+        areTransactionsLoaded: true,
         rules,
     });
     const hasReportAwaitingApproval = reports.length > 0;
