@@ -1247,17 +1247,6 @@ Onyx.connectWithoutView({
     },
 });
 
-let allReportNameValuePair: OnyxCollection<ReportNameValuePairs>;
-Onyx.connect({
-    key: ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS,
-    callback: (value) => {
-        if (!value) {
-            return;
-        }
-        allReportNameValuePair = value;
-    },
-});
-
 let onboarding: OnyxEntry<Onboarding>;
 Onyx.connect({
     key: ONYXKEYS.NVP_ONBOARDING,
@@ -3873,16 +3862,11 @@ function hasOutstandingChildRequest(
     currentUserAccountIDParam: number,
     allTransactionViolations: OnyxCollection<TransactionViolations>,
     bankAccountList: OnyxEntry<BankAccountList>,
-    isChatReportArchivedParam?: boolean,
+    isChatReportArchived: boolean,
 ) {
     const reportActions = getAllReportActions(chatReport.reportID);
     // This will be fixed as part of https://github.com/Expensify/Expensify/issues/507850
     const policy = getPolicy(chatReport.policyID);
-
-    // Tech debt: reading from the module-level allReportNameValuePair cache is deprecated — the chat report's archived
-    // state should be threaded down from this function's callers (useReportIsArchived in components) instead.
-    // TODO: https://github.com/Expensify/App/issues/66422
-    const isChatReportArchived = isChatReportArchivedParam ?? isArchivedReport(allReportNameValuePair?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${chatReport.reportID}`]);
 
     const excludedReportIDSet = new Set<string>();
     if (typeof iouReportOrIDorArray === 'string') {
@@ -15091,30 +15075,28 @@ function getSourceIDFromReportAction(reportAction: OnyxEntry<ReportAction>): str
     return sourceID;
 }
 
+/** Every icon getIntegrationIcon can return, so a caller that shows any integration loads them all */
+const INTEGRATION_ICON_NAMES = [
+    'XeroSquare',
+    'QBOSquare',
+    'NetSuiteSquare',
+    'IntacctSquare',
+    'QBDSquare',
+    'CertiniaSquare',
+    'RilletSquare',
+    'DualEntrySquare',
+    'CampfireSquare',
+    'DigitsSquare',
+    'ZohoBooksSquare',
+    'BusinessCentralSquare',
+    'OdooSquare',
+    'GustoSquare',
+    'IntuitSquare',
+] as const;
+
 function getIntegrationIcon(
     connectionName?: ConnectionName,
-    expensifyIcons?:
-        | Partial<
-              Record<
-                  | 'XeroSquare'
-                  | 'QBOSquare'
-                  | 'NetSuiteSquare'
-                  | 'IntacctSquare'
-                  | 'QBDSquare'
-                  | 'CertiniaSquare'
-                  | 'RilletSquare'
-                  | 'DualEntrySquare'
-                  | 'CampfireSquare'
-                  | 'DigitsSquare'
-                  | 'ZohoBooksSquare'
-                  | 'BusinessCentralSquare'
-                  | 'OdooSquare'
-                  | 'GustoSquare'
-                  | 'IntuitSquare',
-                  IconAsset
-              >
-          >
-        | undefined,
+    expensifyIcons?: Partial<Record<TupleToUnion<typeof INTEGRATION_ICON_NAMES>, IconAsset>> | undefined,
     policy?: OnyxEntry<Policy>,
 ) {
     if (connectionName === CONST.POLICY.CONNECTIONS.NAME.XERO) {
@@ -16756,6 +16738,7 @@ export {
     getFieldViolation,
     findPolicyExpenseChatByPolicyID,
     getIntegrationIcon,
+    INTEGRATION_ICON_NAMES,
     canBeExported,
     canShareReport,
     isExported,

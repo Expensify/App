@@ -2,7 +2,7 @@ import type {SearchFooterTotal} from '@components/Search/types';
 
 import type {SearchKey} from '@libs/SearchKeyUtils';
 import {doesTransactionMatchFooterTotal} from '@libs/SearchUIUtils';
-import {getTodoReportsForSearchKey} from '@libs/TodosUtils';
+import {getTodoReportsForSearchKey, peekTodosReportsAndTransactions} from '@libs/TodosUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -206,7 +206,7 @@ function useTodoSearchResults(
     const userAccountID = session?.accountID ?? CONST.DEFAULT_NUMBER_ID;
     const login = personalDetailsList?.[userAccountID]?.login ?? session?.email ?? '';
     const areTransactionsLoaded = transactionsMetadata.status === 'loaded';
-    // Every input of getTodoReportsForSearchKey must be listed here, or a report still loading counts as left.
+    // Every input of the to-do classification must be listed here, or a report still loading counts as left.
     const isLoaded =
         (approvalRulesByPolicyID !== undefined || isEmptyObject(rules)) &&
         !isLoadingOnyxValue(
@@ -222,7 +222,7 @@ function useTodoSearchResults(
             rulesResult,
         );
 
-    const {reports, transactionsByReportID} = getTodoReportsForSearchKey(searchKey, {
+    const todoParams = {
         allReports,
         allTransactions,
         allPolicies,
@@ -235,7 +235,19 @@ function useTodoSearchResults(
         login,
         areTransactionsLoaded,
         approvalRulesByPolicyID,
-    });
+    };
+
+    // Reuse the classification the to-do counts already computed for this data; otherwise classify only this search's bucket.
+    const cachedTodos = peekTodosReportsAndTransactions(todoParams);
+    const reportsBySearchKey: Partial<Record<SearchKey, Report[]>> = {
+        [CONST.SEARCH.SEARCH_KEYS.SUBMIT]: cachedTodos?.reportsToSubmit,
+        [CONST.SEARCH.SEARCH_KEYS.APPROVE]: cachedTodos?.reportsToApprove,
+        [CONST.SEARCH.SEARCH_KEYS.PAY]: cachedTodos?.reportsToPay,
+        [CONST.SEARCH.SEARCH_KEYS.EXPORT]: cachedTodos?.reportsToExport,
+    };
+    const {reports, transactionsByReportID} = cachedTodos
+        ? {reports: reportsBySearchKey[searchKey] ?? [], transactionsByReportID: cachedTodos.transactionsByReportID}
+        : getTodoReportsForSearchKey(searchKey, todoParams);
 
     const data = buildSearchResultsData(reports, transactionsByReportID, allPolicies, allReportActions, allReportNameValuePairs, personalDetailsList, allTransactionViolations);
     const {count, total, currency} = computeMetadata(reports, transactionsByReportID, footerTotal);
