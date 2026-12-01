@@ -1482,6 +1482,38 @@ describe('OptionsListUtils', () => {
             expect(results.recentReports).toEqual(expect.arrayContaining([expect.objectContaining({login: 'concierge@expensify.com'})]));
         });
 
+        it('should not read the participants of reports that the list config leaves out', () => {
+            // Given only threads, which the default config leaves out, so their participants cannot change the result
+            const threadOptions = OPTIONS.reports.map((option) => ({...option, isThread: true}));
+            const getParticipantsSpy = jest.spyOn(require('@libs/ReportUtils'), 'getParticipantsAccountIDsForDisplay');
+
+            // When the options are built with the default config
+            const {options: results} = getValidOptions(
+                {reports: threadOptions, personalDetails: []},
+                allPolicies,
+                {},
+                loginList,
+                CURRENT_USER_ACCOUNT_ID,
+                CURRENT_USER_EMAIL,
+                undefined,
+                {
+                    lastActions: undefined,
+                    getReportByID: getReportByIDFromOnyx,
+                    dateFnsLocale: undefined,
+                    convertToDisplayString,
+                },
+                {translate: translateLocal, formatPhoneNumber},
+                undefined,
+            );
+
+            // Then every thread is left out before its participants are read, because the thread check alone decides it
+            expect(results.recentReports).toEqual([]);
+            for (const option of threadOptions) {
+                expect(getParticipantsSpy).not.toHaveBeenCalledWith(option.item, undefined);
+            }
+            getParticipantsSpy.mockRestore();
+        });
+
         it('should only check write access for each report when the list hides reports the user cannot write in', () => {
             // Given the default config, which keeps reports the user cannot write in, so write access cannot change which reports are shown
             const canUserPerformWriteActionSpy = jest.spyOn(require('@libs/ReportUtils'), 'canUserPerformWriteAction');
