@@ -17,6 +17,7 @@ import type {
     SearchFilterKey,
     SearchFooterCount,
     SearchFooterTotal,
+    SearchGroupBy,
     SearchQueryJSON,
     SearchQueryString,
     SearchSortBy,
@@ -97,7 +98,7 @@ import {temporaryGetDisplayNameOrDefault} from './PersonalDetailsUtils';
 import {getCleanedTagName, getValidConnectedIntegration} from './PolicyUtils';
 import {getReportName} from './ReportNameUtils';
 import {parseAmountFilterValue, supportsAmountFilterCurrency} from './SearchAmountFilterUtils';
-import {getCustomColumns, getSortByForColumn} from './SearchColumnsUtils';
+import {getCustomColumns, getSortByForColumn, isColumnAvailableForViolationFilter} from './SearchColumnsUtils';
 import {TODO_SEARCH_KEYS} from './SearchKeyUtils';
 import {parse as parseSearchQuery} from './SearchParser/searchParser';
 import {getPinnedColumns, getPinsOnSavedColumns} from './SearchPinnedColumnsUtils';
@@ -251,6 +252,28 @@ const INSIGHTS_ONLY_GROUP_BYS = new Set<string>([CONST.SEARCH.GROUP_BY.PAID_BY, 
 
 function isGroupBySupportedBySearch(groupBy: string | undefined): boolean {
     return !groupBy || !INSIGHTS_ONLY_GROUP_BYS.has(groupBy);
+}
+
+function isSearchGroupBy(value: string): value is SearchGroupBy {
+    return VALID_GROUP_BYS.has(value);
+}
+
+function getValidGroupBy(groupBy: string | undefined): SearchGroupBy | undefined {
+    // Insights-only group-bys are treated like unknown values because Search can't group by them
+    return groupBy && isGroupBySupportedBySearch(groupBy) && isSearchGroupBy(groupBy) ? groupBy : undefined;
+}
+
+/**
+ * Whether the table on screen can still sort and edit its columns for the search the user is on. While a new search loads, the page keeps
+ * the previous results on screen. When the new search has another type, grouping or view, its table has other columns and sort options,
+ * so the column actions of the table on screen don't apply.
+ */
+function canEditShownSearchTable(shownQueryJSON: Readonly<SearchQueryJSON>, currentSearchQueryJSON: Readonly<SearchQueryJSON>): boolean {
+    return (
+        shownQueryJSON.type === currentSearchQueryJSON.type &&
+        getValidGroupBy(shownQueryJSON.groupBy) === getValidGroupBy(currentSearchQueryJSON.groupBy) &&
+        shownQueryJSON.view === currentSearchQueryJSON.view
+    );
 }
 
 // Create reverse lookup maps for O(1) performance
@@ -845,7 +868,7 @@ function getFilterFromQuery(queryJSON: SearchQueryJSON | undefined, filterKey: S
 /**
  * The Spend footer's display selections, read off the query the footer is showing. A value the footer cannot render is
  * dropped rather than displayed, so a hand-typed one behaves like no selection at all. The currency is upper-cased so
- * `footerCurrency:eur` and `footerCurrency:EUR` are one selection rather than two.
+ * `footer-currency:eur` and `footer-currency:EUR` are one selection rather than two.
  */
 function getFooterSelectionFromQuery(queryJSON: SearchQueryJSON | undefined) {
     const count = getFilterFromQuery(queryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.FOOTER_COUNT).value?.at(0);
@@ -1758,9 +1781,8 @@ function buildQueryStringFromFilterFormValues(filterValues: Partial<SearchAdvanc
     }
 
     if (columns?.length) {
-        // Violations is only meaningful with has:submitted-violation / has:approved-violation.
-        const shouldIncludeViolationsColumn = hasValuesIncludeViolationFilter(supportedFilterValues.has);
-        const filterValueArray = [...new Set<string>(columns)].filter((column) => shouldIncludeViolationsColumn || column !== CONST.SEARCH.TABLE_COLUMNS.VIOLATIONS);
+        const hasViolationFilter = hasValuesIncludeViolationFilter(supportedFilterValues.has);
+        const filterValueArray = [...new Set<string>(columns)].filter((column) => isColumnAvailableForViolationFilter(column, hasViolationFilter));
         if (filterValueArray.length) {
             filtersString.push(`${CONST.SEARCH.SYNTAX_ROOT_KEYS.COLUMNS}:${filterValueArray.map((value) => sanitizeSearchValue(value)).join(',')}`);
         }
@@ -3808,6 +3830,8 @@ function getAllMatchingReportQuery(queryJSON: SearchQueryJSON, excludedTransacti
 }
 
 export {
+    canEditShownSearchTable,
+    getValidGroupBy,
     getAllMatchingReportQuery,
     getDateRangeDisplayValueFromFormValue,
     getRangeBoundariesFromFormValue,
