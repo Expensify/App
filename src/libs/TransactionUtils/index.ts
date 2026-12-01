@@ -77,6 +77,7 @@ import getDistanceInMeters from './getDistanceInMeters';
 import getSelectedRouteKey from './getSelectedRouteKey';
 import getTagArrayFromName from './getTagArrayFromName';
 import {getClearedPendingFields, getDistanceMerchantForTransaction, getUpdatedTransaction} from './getUpdatedTransaction';
+import hasCreateFailed from './hasCreateFailed';
 import {
     calculateTaxAmount,
     getCalculatedTaxAmount,
@@ -544,6 +545,19 @@ function getOriginalAmount(transaction: Transaction): number {
     return Math.abs(amount);
 }
 
+/**
+ * Return an amount stored with the transaction's sign, signed for display.
+ * IOU amounts show as positive, while expense report and tracked expense amounts are stored with the opposite sign and are flipped.
+ */
+function getAmountWithDisplaySign(amount: number, isFromExpenseReport = false, isFromTrackedExpense = false, allowNegative = false): number {
+    if (!isFromExpenseReport && !isFromTrackedExpense && !allowNegative) {
+        return Math.abs(amount);
+    }
+
+    // To avoid -0 being shown, lets only change the sign if the value is other than 0.
+    return amount ? -amount : 0;
+}
+
 function getConvertedAmount(
     transaction: OnyxInputOrEntry<Transaction>,
     isFromExpenseReport = false,
@@ -551,22 +565,13 @@ function getConvertedAmount(
     allowNegative = false,
     disableOppositeConversion = false,
 ): number {
-    // IOU requests cannot have negative values, but they can be stored as negative values, let's return absolute value
-    if (!isFromExpenseReport && !isFromTrackedExpense && !allowNegative) {
-        return Math.abs(transaction?.convertedAmount ?? 0);
-    }
-
-    if (disableOppositeConversion) {
-        return transaction?.convertedAmount ?? 0;
-    }
-
-    // Expense report case:
-    // The amounts are stored using an opposite sign and negative values can be set,
-    // we need to return an opposite sign than is saved in the transaction object
     const convertedAmount = transaction?.convertedAmount ?? 0;
+    const canBeNegative = isFromExpenseReport || isFromTrackedExpense || allowNegative;
+    if (canBeNegative && disableOppositeConversion) {
+        return convertedAmount;
+    }
 
-    // To avoid -0 being shown, lets only change the sign if the value is other than 0.
-    return convertedAmount ? -convertedAmount : 0;
+    return getAmountWithDisplaySign(convertedAmount, isFromExpenseReport, isFromTrackedExpense, allowNegative);
 }
 
 /**
@@ -1251,7 +1256,7 @@ function getAllSortedTransactions(iouReportID?: string): Array<OnyxEntry<Transac
 function isExpenseSplit(transaction: OnyxEntry<Transaction>, originalTransaction?: OnyxEntry<Transaction>): boolean {
     const isAddedToReport = !!transaction?.reportID && transaction.reportID !== CONST.REPORT.SPLIT_REPORT_ID && transaction.reportID !== CONST.REPORT.UNREPORTED_REPORT_ID;
     if (isAddedToReport) {
-        const report = getReportOrDraftReport({reportID: transaction.reportID});
+        const report = getReportOrDraftReport({reportID: transaction.reportID, reportDraft: {}});
         if (report && report.type !== CONST.REPORT.TYPE.EXPENSE) {
             return false;
         }
@@ -1359,12 +1364,14 @@ function getChildTransactions(transactions: OnyxCollection<Transaction>, origina
 function createUnreportedExpenses(transactions: Array<OnyxEntry<Transaction> | undefined>): UnreportedExpenseListItemType[] {
     return transactions
         .filter((t): t is Transaction => t !== undefined)
-        .map((transaction): UnreportedExpenseListItemType => ({
-            ...transaction,
-            isDisabled: isTransactionPendingDelete(transaction),
-            keyForList: transaction.transactionID,
-            errors: transaction.errors as Errors | undefined,
-        }));
+        .map(
+            (transaction): UnreportedExpenseListItemType => ({
+                ...transaction,
+                isDisabled: isTransactionPendingDelete(transaction),
+                keyForList: transaction.transactionID,
+                errors: transaction.errors as Errors | undefined,
+            }),
+        );
 }
 
 type GetEligibleTransactionsToAddParams = {
@@ -1426,6 +1433,11 @@ function getEligibleTransactionsToAdd({
 
         // Don't show expenses that are already on the current report
         if (transaction.reportID === reportID) {
+            return false;
+        }
+
+        // The server has no such expense until its create goes through, so adding it to a report would only fail
+        if (hasCreateFailed(transaction)) {
             return false;
         }
 
@@ -1800,6 +1812,7 @@ export {
     getOriginalCurrencyForDisplay,
     getMCCForDisplay,
     hasDisplayableMCC,
+    getAmountWithDisplaySign,
     getConvertedAmount,
     isTimeRequest,
     getExpenseTypeTranslationKey,
