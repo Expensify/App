@@ -259,9 +259,40 @@ function createTodosReportsAndTransactions(params: CreateTodosReportsAndTransact
     return {reportsToSubmit, reportsToApprove, reportsToPay, reportsToExport, transactionsByReportID};
 }
 
+type TodosReportsAndTransactions = ReturnType<typeof createTodosReportsAndTransactions>;
+
+let lastTodosParams: CreateTodosReportsAndTransactionsParams | undefined;
+let lastTodos: TodosReportsAndTransactions | undefined;
+
+/**
+ * Returns the last result of `getTodosReportsAndTransactions` if every param is the same reference, without computing anything.
+ */
+function peekTodosReportsAndTransactions(params: CreateTodosReportsAndTransactionsParams): TodosReportsAndTransactions | undefined {
+    const previousParams: Record<string, unknown> | undefined = lastTodosParams;
+    const paramEntries = Object.entries(params);
+    if (lastTodos && previousParams && paramEntries.length === Object.keys(previousParams).length && paramEntries.every(([key, value]) => previousParams[key] === value)) {
+        return lastTodos;
+    }
+    return undefined;
+}
+
+/**
+ * Same as `createTodosReportsAndTransactions`, but returns the previous result while every param is the same reference,
+ * so the to-do counts and the live to-do search share one classification pass per Onyx update.
+ */
+function getTodosReportsAndTransactions(params: CreateTodosReportsAndTransactionsParams): TodosReportsAndTransactions {
+    const cachedTodos = peekTodosReportsAndTransactions(params);
+    if (cachedTodos) {
+        return cachedTodos;
+    }
+    lastTodos = createTodosReportsAndTransactions(params);
+    lastTodosParams = params;
+    return lastTodos;
+}
+
 /**
  * Classifies expense reports for a single to-do bucket only, running just that bucket's predicate.
- * Used by the live search results path so viewing one to-do search doesn't compute the other buckets.
+ * Used where only one bucket is needed, so the other buckets aren't computed.
  */
 function getTodoReportsForSearchKey(searchKey: SearchKey, params: CreateTodosReportsAndTransactionsParams) {
     const reports: Report[] = [];
@@ -310,5 +341,12 @@ function sortTodoReportsBySearchOrder(reports: Report[]): Report[] {
 }
 
 export default createTodosReportsAndTransactions;
-export {buildTransactionsByReportID, filterReportIDsNeedingTodoAction, getTodoReportsForSearchKey, sortTodoReportsBySearchOrder};
+export {
+    buildTransactionsByReportID,
+    filterReportIDsNeedingTodoAction,
+    getTodoReportsForSearchKey,
+    getTodosReportsAndTransactions,
+    peekTodosReportsAndTransactions,
+    sortTodoReportsBySearchOrder,
+};
 export type {CreateTodosReportsAndTransactionsParams};

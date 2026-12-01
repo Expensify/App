@@ -470,6 +470,7 @@ function handleActionButtonPress({
                     getCurrencyDecimals,
                     iouReportTransactions: allReportTransactions,
                     personalDetailsByLogins,
+                    isChatReportArchived: isArchivedReport(searchData?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${snapshotReport.chatReportID}`]),
                 }),
             );
             return;
@@ -772,6 +773,7 @@ function getPayActionCallback({
         bankAccountList,
         paymentType: lastPolicyPaymentMethod,
         chatReport: chatReportForPayment,
+        isChatIOUReportArchived: isArchivedReport(searchData?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${chatReportForPayment.reportID}`]),
         iouReport: snapshotReport,
         iouReportTransactions,
         introSelected,
@@ -819,6 +821,7 @@ type GetApproveActionCallbackParams = {
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
     iouReportTransactions: Transaction[];
     personalDetailsByLogins: PersonalDetailsByLogin;
+    isChatReportArchived: boolean;
 };
 
 function getApproveActionCallback({
@@ -843,6 +846,7 @@ function getApproveActionCallback({
     getCurrencyDecimals,
     iouReportTransactions,
     personalDetailsByLogins,
+    isChatReportArchived,
 }: GetApproveActionCallbackParams) {
     if (!item.reportID) {
         return;
@@ -872,6 +876,7 @@ function getApproveActionCallback({
         getCurrencyDecimals,
         allTransactionViolations: allViolations,
         personalDetailsByLogins,
+        isChatReportArchived,
     });
 }
 
