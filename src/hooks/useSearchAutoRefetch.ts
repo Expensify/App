@@ -5,7 +5,7 @@ import {search} from '@libs/actions/Search';
 import {isClientTheLeader} from '@libs/ActiveClientManager';
 import isSearchTopmostFullScreenRoute from '@libs/Navigation/helpers/isSearchTopmostFullScreenRoute';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
-import {hasPendingSearchWrite} from '@libs/pendingSearchWrite';
+import {isSearchWriteHeld, waitForSearchWriteRelease} from '@libs/pendingSearchWrite';
 import type {SearchKey} from '@libs/SearchKeyUtils';
 import {shouldRefetchSearchOnReportActionChange, getValidGroupBy} from '@libs/SearchQueryUtils';
 import {isReportActionEntry} from '@libs/SearchUIUtils';
@@ -20,7 +20,7 @@ import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
 import {useIsFocused} from '@react-navigation/native';
 import {deepEqual} from 'fast-equals';
-import {useEffect, useRef} from 'react';
+import {useEffect, useRef, useState} from 'react';
 
 import useIsInPreloadedTab from './useIsInPreloadedTab';
 import useNetwork from './useNetwork';
@@ -104,6 +104,9 @@ function useSearchAutoRefetch({
     const isInPreloadedTab = useIsInPreloadedTab();
     const searchTriggeredRef = useRef(false);
     const [transactionWrites] = useOnyx(ONYXKEYS.RAM_ONLY_SEARCH_TRANSACTION_WRITES);
+
+    // Bumped when a held submit write is released, so a check deferred for it runs again even if no collection changes
+    const [searchWriteReleaseCount, setSearchWriteReleaseCount] = useState(0);
     // A write from before this Search mounted is not refetched here, the same as any other change made while it was unmounted.
     const handledTransactionWriteIDRef = useRef(transactionWrites?.writeID ?? CONST.DEFAULT_NUMBER_ID);
     const deferredRefetchBaselineRef = useRef<DeferredRefetchBaseline | undefined>(undefined);
@@ -166,8 +169,10 @@ function useSearchAutoRefetch({
         // entries the user creates from the RHP until they close it.
         const isSearchStillActive = isFocused || isSearchTopmostFullScreenRoute();
 
+        const isSubmitWriteHeld = isSearchWriteHeld();
+
         // The refetch a submit's held write triggers once Search shows it also covers earlier writes, so wait for it
-        if (!isSearchStillActive || isOffline || hasPendingSearchWrite()) {
+        if (!isSearchStillActive || isOffline || isSubmitWriteHeld) {
             // Skip the full diff while inactive and compare once on return. Empty (still loading) collections aren't saved,
             // or every later change would look like the initial load. Writes stay unhandled until then, so they are compared on return too.
             if (!baseline) {
@@ -178,7 +183,21 @@ function useSearchAutoRefetch({
                 // Policies and members that first show up while inactive start their baseline here, so their later edits still refetch.
                 baseline.memberCustomFields = addMissingMembers(baseline.memberCustomFields, previousMemberCustomFields);
             }
-            return;
+            if (!isSubmitWriteHeld) {
+                return;
+            }
+
+            // The submit can end without a write, e.g. when its checks reject it, so do not wait on a collection change
+            let isCancelled = false;
+            waitForSearchWriteRelease().then(() => {
+                if (isCancelled) {
+                    return;
+                }
+                setSearchWriteReleaseCount((count) => count + 1);
+            });
+            return () => {
+                isCancelled = true;
+            };
         }
 
         // Keep the baseline until the in-flight search responds.
@@ -314,6 +333,7 @@ function useSearchAutoRefetch({
         shouldReturnTripRooms,
         isInPreloadedTab,
         transactionWrites,
+        searchWriteReleaseCount,
     ]);
 
     const [runningBulkActionKeys = ''] = useOnyx(ONYXKEYS.COLLECTION.BULK_ACTION, {selector: runningBulkActionKeysSelector});

@@ -33,6 +33,12 @@ type PendingSearchWrite = {
     /** Set when a flush arrives before any write has received the barrier. */
     isFlushRequested: boolean;
 
+    /** Set once `release` runs, since a flush with no write yet keeps this object around after the barrier resolves. */
+    isReleased: boolean;
+
+    /** Settles when `release` runs, for readers that wait on the release without taking the barrier. */
+    released: Promise<void>;
+
     /** Clears this object automatically if nothing releases it first. */
     safetyTimeoutID: ReturnType<typeof setTimeout>;
 };
@@ -76,26 +82,48 @@ function markPendingSearchWrite() {
     generationCounter += 1;
     const generation = generationCounter;
 
-    let release: () => void = () => {};
+    let resolveReleased: () => void = () => {};
     const released = new Promise<void>((resolve) => {
-        release = resolve;
+        resolveReleased = resolve;
     });
 
     // Self-clearing so a submission that never reaches a Search release point doesn't leave the skeleton up forever.
     const safetyTimeoutID = setTimeout(() => clearPending(generation), SAFETY_TIMEOUT_MS);
 
-    pending = {
+    const newPending: PendingSearchWrite = {
         barrier: () => released,
-        release,
+        release: () => {
+            newPending.isReleased = true;
+            resolveReleased();
+        },
         generation,
         consumerCount: 0,
         isFlushRequested: false,
+        isReleased: false,
+        released,
         safetyTimeoutID,
     };
+    pending = newPending;
 }
 
 function hasPendingSearchWrite(): boolean {
     return !!pending;
+}
+
+/** Whether a submit's write is held back, not yet released by a flush or the safety timeout. */
+function isSearchWriteHeld(): boolean {
+    return !!pending && !pending.isReleased;
+}
+
+/**
+ * Resolves once the held write is released, or right away when nothing is held.
+ * Unlike the barrier getters, it does not count as a consumer.
+ */
+function waitForSearchWriteRelease(): Promise<void> {
+    if (!pending || pending.isReleased) {
+        return Promise.resolve();
+    }
+    return pending.released;
 }
 
 function getPendingSearchWriteGeneration(): number | undefined {
@@ -227,6 +255,8 @@ function resetForTesting() {
 export {
     markPendingSearchWrite,
     hasPendingSearchWrite,
+    isSearchWriteHeld,
+    waitForSearchWriteRelease,
     getPendingSearchWriteGeneration,
     acquireSearchWriteBarrier,
     consumePendingSearchWrite,

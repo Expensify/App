@@ -5,10 +5,12 @@ import {
     getSearchWriteWatchKey,
     hasPendingSearchWrite,
     holdPendingSearchWriteFlush,
+    isSearchWriteHeld,
     markPendingSearchWrite,
     releasePendingSearchWriteFlush,
     resetForTesting,
     setSearchWriteWatchKey,
+    waitForSearchWriteRelease,
 } from '@libs/pendingSearchWrite';
 
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -126,6 +128,47 @@ describe('pendingSearchWrite', () => {
 
         // Then the signal comes down, since the write it was held up for has now arrived
         expect(hasPendingSearchWrite()).toBe(false);
+    });
+
+    it('stops reporting the write as held once a flush releases it, even while the signal stays up', async () => {
+        // Given a submission marked the signal and a reader waiting for its release
+        markPendingSearchWrite();
+        let isReleased = false;
+        waitForSearchWriteRelease().then(() => {
+            isReleased = true;
+        });
+        expect(isSearchWriteHeld()).toBe(true);
+
+        // When Search flushes before any write has acquired the barrier
+        flushPendingSearchWrite();
+        await Promise.resolve();
+
+        // Then the write counts as released for readers, while the signal stays up for the late write
+        expect(isReleased).toBe(true);
+        expect(isSearchWriteHeld()).toBe(false);
+        expect(hasPendingSearchWrite()).toBe(true);
+    });
+
+    it('releases a reader when the safety timeout drops a write that never came', async () => {
+        jest.useFakeTimers();
+        try {
+            // Given a submission marked the signal but never wrote, and a reader waiting for its release
+            markPendingSearchWrite();
+            let isReleased = false;
+            waitForSearchWriteRelease().then(() => {
+                isReleased = true;
+            });
+
+            // When the safety timeout elapses
+            jest.advanceTimersByTime(SAFETY_TIMEOUT_MS);
+            await Promise.resolve();
+
+            // Then the reader is released, so work deferred for that submit does not wait forever
+            expect(isReleased).toBe(true);
+            expect(isSearchWriteHeld()).toBe(false);
+        } finally {
+            jest.useRealTimers();
+        }
     });
 
     it('hands out an already-resolved barrier when nothing was marked', async () => {

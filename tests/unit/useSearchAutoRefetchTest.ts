@@ -40,8 +40,29 @@ jest.mock('@hooks/useNetwork', () => jest.fn(() => ({isOffline: mockIsOffline}))
 let mockIsInPreloadedTab = false;
 jest.mock('@hooks/useIsInPreloadedTab', () => jest.fn(() => mockIsInPreloadedTab));
 
-let mockHasPendingSearchWrite = false;
-jest.mock('@libs/pendingSearchWrite', () => ({...jest.requireActual<Record<string, unknown>>('@libs/pendingSearchWrite'), hasPendingSearchWrite: jest.fn(() => mockHasPendingSearchWrite)}));
+let mockIsSearchWriteHeld = false;
+let releaseMockSearchWrite: () => void = () => {};
+let mockSearchWriteRelease = Promise.resolve();
+jest.mock('@libs/pendingSearchWrite', () => ({
+    ...jest.requireActual<Record<string, unknown>>('@libs/pendingSearchWrite'),
+    isSearchWriteHeld: jest.fn(() => mockIsSearchWriteHeld),
+    waitForSearchWriteRelease: jest.fn(() => mockSearchWriteRelease),
+}));
+
+/** Holds a submit write until the returned function releases it, the way Search's write barrier does. */
+function holdSearchWrite() {
+    mockIsSearchWriteHeld = true;
+    mockSearchWriteRelease = new Promise((resolve) => {
+        releaseMockSearchWrite = resolve;
+    });
+    return async () => {
+        mockIsSearchWriteHeld = false;
+        await act(async () => {
+            releaseMockSearchWrite();
+            await mockSearchWriteRelease;
+        });
+    };
+}
 
 let mockIsClientTheLeader = true;
 jest.mock('@libs/ActiveClientManager', () => ({...jest.requireActual<Record<string, unknown>>('@libs/ActiveClientManager'), isClientTheLeader: jest.fn(() => mockIsClientTheLeader)}));
@@ -72,7 +93,8 @@ afterEach(async () => {
     mockIsInPreloadedTab = false;
     mockIsSearchTopmostFullScreenRoute = false;
     mockIsClientTheLeader = true;
-    mockHasPendingSearchWrite = false;
+    mockIsSearchWriteHeld = false;
+    mockSearchWriteRelease = Promise.resolve();
 });
 
 /** Counts reads of the transaction's fields */
@@ -350,7 +372,7 @@ describe('useSearchAutoRefetch', () => {
         // Given Search showing expense 1, opened by a submit whose own write is still held until Search shows it
         const transaction = createMock<Transaction>({transactionID: '1', amount: 100});
         const {rerender} = renderWithResults({transactions_1: row('1')}, {transactions_1: transaction});
-        mockHasPendingSearchWrite = true;
+        holdSearchWrite();
 
         // When an earlier write to expense 1 is noticed while the submit's write is still held
         await signalTransactionWrite(['1']);
@@ -359,10 +381,24 @@ describe('useSearchAutoRefetch', () => {
         expect(search).not.toHaveBeenCalled();
 
         // When the held write lands and adds the submitted expense
-        mockHasPendingSearchWrite = false;
+        mockIsSearchWriteHeld = false;
         rerender({transactions: {transactions_1: transaction, transactions_2: createMock<Transaction>({transactionID: '2', amount: 300})}});
 
         // Then a single search covers both the earlier write and the new expense
+        expect(search).toHaveBeenCalledTimes(1);
+    });
+
+    it('should refetch for an earlier write when a pending submit is released without writing anything', async () => {
+        // Given Search showing expense 1 while a submit holds its write
+        renderWithResults({transactions_1: row('1')}, {transactions_1: createMock<Transaction>({transactionID: '1', amount: 100})});
+        const releaseSearchWrite = holdSearchWrite();
+
+        // When an earlier write is noticed and the submit is released without a write, as when its checks reject it
+        await signalTransactionWrite(['1']);
+        expect(search).not.toHaveBeenCalled();
+        await releaseSearchWrite();
+
+        // Then the deferred check runs again and the search goes out, so the results do not stay stale
         expect(search).toHaveBeenCalledTimes(1);
     });
 
