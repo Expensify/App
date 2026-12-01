@@ -3393,9 +3393,12 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
             if (!isOffline && isExpenseReportType && selectedReports.some(canChangeWorkspaceOfReport)) {
                 allMatchingOptions.push(changeWorkspaceOption);
             }
-            // The bulk delete has no way to include an expense checked again inside a deselected group.
+            // The bulk delete can't stop at the search's limit, or include an expense checked again inside a deselected group.
             const canQueueDelete =
-                (isExpenseType || isExpenseReportType) && canQueueExpenseAction && isEmptyObject(getRowsCheckedInExcludedGroups(selectedTransactions, excludedTransactions));
+                (isExpenseType || isExpenseReportType) &&
+                canQueueExpenseAction &&
+                queryJSON?.limit === undefined &&
+                isEmptyObject(getRowsCheckedInExcludedGroups(selectedTransactions, excludedTransactions));
             // The backend only deletes what the user can delete, so one deletable loaded item is enough to offer it.
             const shouldShowDeleteOptionForAllMatchingItems =
                 canQueueDelete &&

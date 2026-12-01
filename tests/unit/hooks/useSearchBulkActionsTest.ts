@@ -2320,6 +2320,20 @@ describe('useSearchBulkActions - Delete under Select all', () => {
         expect(result.current.headerButtonsOptions.some((option) => option.value === CONST.SEARCH.BULK_ACTION_TYPES.DELETE)).toBe(false);
     });
 
+    it('hides Delete when the search has a limit', async () => {
+        // Given "Select all" on an expenses search limited to 60 results, with a loaded expense the user can delete
+        mockCanDeleteAnyLoadedItem = true;
+
+        // When the bulk actions are built
+        const {result} = renderHook(() => useSearchBulkActions({queryJSON: {...baseQueryJSON, limit: 60}}), {wrapper: OnyxListItemProvider});
+        await waitFor(() => {
+            expect(result.current.headerButtonsOptions.length).toBeGreaterThan(0);
+        });
+
+        // Then Delete isn't offered, since the backend would delete the matches past the limit too
+        expect(result.current.headerButtonsOptions.some((option) => option.value === CONST.SEARCH.BULK_ACTION_TYPES.DELETE)).toBe(false);
+    });
+
     it('leaves out a report the user deselected from the bulk delete', async () => {
         // Given "Select all" on a reports search, with report2 deselected afterwards, and a user who confirms the delete
         mockSelectedReports = [makeSelectedReport()];
