@@ -1056,6 +1056,7 @@ function getSecondaryReportActions({
     parentReport,
     isOffline,
     rules,
+    policyApprovalRules,
     cardList,
     areStrictPolicyRulesEnabled = true,
     isLoadingSecurityGroup = true,
@@ -1081,6 +1082,7 @@ function getSecondaryReportActions({
     /** TODO: Should be a required field in the future. Refactor issue: https://github.com/Expensify/App/issues/66407 */
     isOffline?: boolean;
     rules: OnyxCollection<Rule>;
+    policyApprovalRules: OnyxCollection<Rule>;
     cardList: OnyxEntry<CardList>;
     areStrictPolicyRulesEnabled?: boolean;
     /** Defaults to loading so callers without security-group data cannot grant member reassignment. */
@@ -1113,7 +1115,7 @@ function getSecondaryReportActions({
         options.push(CONST.REPORT.SECONDARY_ACTIONS.PAY);
     }
 
-    if (isAddExpenseAction(report, reportTransactions, rules, isChatReportArchived || isArchivedReport(reportNameValuePairs))) {
+    if (isAddExpenseAction(report, reportTransactions, policyApprovalRules, isChatReportArchived || isArchivedReport(reportNameValuePairs))) {
         options.push(CONST.REPORT.SECONDARY_ACTIONS.ADD_EXPENSE);
     }
 
@@ -1131,7 +1133,7 @@ function getSecondaryReportActions({
         reportMetadata,
         isChatReportArchived,
         ownerLogin: submitterLogin,
-        rules,
+        rules: policyApprovalRules,
         isOffline,
     });
 
@@ -1147,7 +1149,7 @@ function getSecondaryReportActions({
             currentUserLogin,
             currentUserAccountID,
             ownerLogin: submitterLogin,
-            rules,
+            rules: policyApprovalRules,
         })
     ) {
         options.push(CONST.REPORT.SECONDARY_ACTIONS.SUBMIT);
@@ -1177,7 +1179,7 @@ function getSecondaryReportActions({
         options.push(CONST.REPORT.SECONDARY_ACTIONS.REOPEN);
     }
 
-    if (isHoldAction(report, chatReport, reportTransactions, reportActions, policy, currentUserAccountID, rules, submitterLogin, isOffline)) {
+    if (isHoldAction(report, chatReport, reportTransactions, reportActions, policy, currentUserAccountID, policyApprovalRules, submitterLogin, isOffline)) {
         options.push(CONST.REPORT.SECONDARY_ACTIONS.HOLD);
     }
 
@@ -1190,13 +1192,13 @@ function getSecondaryReportActions({
     }
 
     if (
-        isSplitAction(report, reportTransactions, originalTransaction, currentUserLogin, currentUserAccountID, rules, submitterLogin, policy, parentReport) &&
-        !shouldShowEditSplitInDeleteAction(report, reportTransactions, reportActions, originalTransaction, currentUserAccountID, policy, rules, submitterLogin, cardList)
+        isSplitAction(report, reportTransactions, originalTransaction, currentUserLogin, currentUserAccountID, policyApprovalRules, submitterLogin, policy, parentReport) &&
+        !shouldShowEditSplitInDeleteAction(report, reportTransactions, reportActions, originalTransaction, currentUserAccountID, policy, policyApprovalRules, submitterLogin, cardList)
     ) {
         options.push(CONST.REPORT.SECONDARY_ACTIONS.SPLIT);
     }
 
-    if (reportTransactions?.length === 1 && isMergeAction(report, reportTransactions, rules, submitterLogin, policy)) {
+    if (reportTransactions?.length === 1 && isMergeAction(report, reportTransactions, policyApprovalRules, submitterLogin, policy)) {
         options.push(CONST.REPORT.SECONDARY_ACTIONS.MERGE);
     }
 
@@ -1268,7 +1270,20 @@ function getSecondaryReportActions({
 
     options.push(CONST.REPORT.SECONDARY_ACTIONS.VIEW_DETAILS);
 
-    if (isDeleteAction(report, reportTransactions, currentUserAccountID, rules, submitterLogin, policy, cardList, reportActions ?? [], true, isArchivedReport(reportNameValuePairs))) {
+    if (
+        isDeleteAction(
+            report,
+            reportTransactions,
+            currentUserAccountID,
+            policyApprovalRules,
+            submitterLogin,
+            policy,
+            cardList,
+            reportActions ?? [],
+            true,
+            isArchivedReport(reportNameValuePairs),
+        )
+    ) {
         options.push(CONST.REPORT.SECONDARY_ACTIONS.DELETE);
     }
 

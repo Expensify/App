@@ -607,6 +607,10 @@ const translations: TranslationDeepObject<typeof en> = {
         amount: 'Kwota',
         submitter: 'Zgłaszający',
         clearField: (fieldName: string) => `Wyczyść pole ${fieldName}`,
+        previousExpense: 'Poprzedni wydatek',
+        nextExpense: 'Następny wydatek',
+        previousReport: 'Poprzedni raport',
+        nextReport: 'Następny raport',
     },
     socials: {
         podcast: 'Śledź nas na Podcast',
@@ -1299,6 +1303,25 @@ const translations: TranslationDeepObject<typeof en> = {
         },
     },
     insightsPage: {
+        headline: {
+            averageExpense: (amount) => `Średnio ${amount}`,
+            flaggedExpenses: ({formattedCount}) => ({
+                one: `W ${formattedCount} wydatku`,
+                few: `W ${formattedCount} wydatkach`,
+                many: `W ${formattedCount} wydatkach`,
+                other: `W ${formattedCount} wydatku`,
+            }),
+            violationCount: ({formattedCount}) => ({
+                one: `${formattedCount} naruszenie`,
+                few: `${formattedCount} naruszenia`,
+                many: `${formattedCount} naruszeń`,
+                other: `${formattedCount} naruszenia`,
+            }),
+            timeToSubmit: (time) => `${time} do przesłania`,
+            timeToApprove: (time) => `${time} do zatwierdzenia`,
+            timeToPay: (time) => `${time} do zapłaty`,
+            vsPreviousPeriod: (change) => `${change} względem poprzedniego okresu`,
+        },
         tagLevel: (level: string) => `Poziom tagu ${level}`,
         noTaggedExpenses: 'Brak wydatków z tagami',
         noExpensesForTagLevel: (tagLevelName: string) => `Brak wydatków dla ${tagLevelName} w tym zakresie dat.`,
@@ -1932,6 +1955,7 @@ const translations: TranslationDeepObject<typeof en> = {
             saveReceipt: 'Zapisz paragon',
             genericDeleteFailureMessage: 'Nieoczekiwany błąd podczas usuwania tego wydatku. Spróbuj ponownie później.',
             genericEditFailureMessage: 'Nieoczekiwany błąd podczas edycji tego wydatku. Spróbuj ponownie później.',
+            descriptionTooLong: 'Ten opis jest zbyt długi. Skróć go lub usuń część formatowania.',
             genericSplitFailureMessage: 'Nieoczekiwany błąd podczas dzielenia tego wydatku. Spróbuj ponownie później.',
             genericSmartscanFailureMessage: 'W transakcji brakuje pól',
             duplicateWaypointsErrorMessage: 'Usuń zduplikowane punkty trasy',
@@ -3675,6 +3699,7 @@ ${amount} dla ${merchant} - ${date}`,
         approverFromProvider: ({provider}: {provider: string}) => `od ${provider}`,
         ifReportIsOver: ({amount}: {amount: string}) => `Jeśli raport przekracza ${amount}`,
         finalApprover: 'Ostateczny akceptujący',
+        approvalForkTooltip: 'W tym przepływie pracy wystąpił problem. Kliknij, aby wyświetlić.',
         manager: 'Menedżer',
         submitFrequency: 'Częstotliwość przesyłania',
         submitOn: 'Wyślij dnia',
@@ -3748,9 +3773,6 @@ ${amount} dla ${merchant} - ${date}`,
         title: 'Edytuj proces zatwierdzania',
         deleteTitle: 'Usuń proces zatwierdzania',
         deletePrompt: 'Czy na pewno chcesz usunąć ten proces zatwierdzania? Wszyscy członkowie będą następnie korzystać z domyślnego procesu.',
-        hiddenRoutesTitle: 'Niektóre raporty będą kierowane inaczej',
-        hiddenRoutesPrompt:
-            'Ten proces został skonfigurowany z osobami zatwierdzającymi, które wysyłają niektóre raporty do innych osób zatwierdzających w zależności od sumy raportu. Zapisanie go zachowa tylko pokazane tutaj osoby zatwierdzające, więc każdy raport przejdzie przez nie.',
     },
     workflowsExpensesFromPage: {
         title: 'Wydatki od',
@@ -3778,6 +3800,32 @@ ${amount} dla ${merchant} - ${date}`,
         removeApprover: 'Usuń zatwierdzającego',
         next: 'Dalej',
         enterAmountError: 'Wprowadź prawidłową kwotę',
+    },
+    workflowsApprovalForkPage: {
+        title: 'Rozgałęzienie zatwierdzania',
+        description: () => ({
+            one: 'Ten proces przejął z Expensify Classic rozgałęzienie w ścieżce zatwierdzania, które różni się od obecnie skonfigurowanego procesu.',
+            other: 'Ten proces przejął z Expensify Classic rozgałęzienia w ścieżce zatwierdzania, które różnią się od skonfigurowanego procesu.',
+        }),
+        forkNumber: ({number}: {number: number}) => `Rozgałęzienie ${number}`,
+        approvesReportsInWorkflow: ({approver}: {approver: string}) => `<strong>${approver}</strong> zatwierdza raporty w tym obiegu.`,
+        approvesReportsOverAmountInWorkflow: ({approver, amount}: {approver: string; amount: string}) =>
+            `<strong>${approver}</strong> zatwierdza raporty powyżej ${amount} w tym przepływie pracy.`,
+        approvesReportsFrom: ({approver, sender, range}: {approver: string; sender: string; range?: string}) =>
+            range
+                ? `<strong>${approver}</strong> zatwierdza raporty od <strong>${sender}</strong> ${range}.`
+                : `<strong>${approver}</strong> zatwierdza raporty od <strong>${sender}</strong>.`,
+        finalApprovesReports: ({approver, range}: {approver: string; range?: string}) =>
+            range ? `<strong>${approver}</strong> ostatecznie zatwierdza raporty ${range}.` : `<strong>${approver}</strong> ostatecznie zatwierdza raporty.`,
+        finalApprovesReportsFrom: ({approver, sender, range}: {approver: string; sender: string; range?: string}) =>
+            range
+                ? `<strong>${approver}</strong> ostatecznie zatwierdza raporty od <strong>${sender}</strong> ${range}.`
+                : `<strong>${approver}</strong> ostatecznie zatwierdza raporty od <strong>${sender}</strong>.`,
+        underAmount: ({amount}: {amount: string}) => `poniżej ${amount}`,
+        overAmount: ({amount}: {amount: string}) => `powyżej ${amount}`,
+        betweenAmounts: ({lowerAmount, upperAmount}: {lowerAmount: string; upperAmount: string}) => `między ${lowerAmount} a ${upperAmount}`,
+        removeFork: 'Usuń rozgałęzienie',
+        removeForks: 'Usuń rozgałęzienia',
     },
     workflowsPayerPage: {
         title: 'Upoważniony płatnik',
@@ -5843,6 +5891,7 @@ ${amount} dla ${merchant} - ${date}`,
                 other: 'Usuń stawki',
             }),
             deletePerDiemRate: 'Usuń stawkę ryczałtową',
+            deleteRatesError: 'Nie udało się usunąć stawek ryczałtowych. Spróbuj ponownie.',
             findPerDiemRate: 'Znajdź stawkę ryczałtu dziennego',
             areYouSureDelete: () => ({
                 one: 'Na pewno chcesz usunąć tę stawkę?',
@@ -11696,7 +11745,6 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
             updateExisting: 'Zaktualizuj istniejące',
         },
         chartValueUnavailable: 'Niedostępne',
-        seriesInPeriod: ({series, period}: {series: string; period: string}) => `${series} ${period}`,
     },
     genericErrorPage: {
         title: 'Ups, coś poszło nie tak!',
@@ -12035,6 +12083,7 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
         selectAllMembers: 'Zaznacz wszystkich członków',
         selectAllValues: 'Zaznacz wszystkie wartości',
         selectAllRules: 'Zaznacz wszystkie reguły',
+        chatDetails: (chatName: string) => `Szczegóły: ${chatName}`,
     },
     parentReportAction: {
         deletedReport: 'Usunięty raport',

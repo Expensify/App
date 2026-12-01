@@ -15,7 +15,6 @@ import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {getDistanceRateCustomUnitRate} from '@libs/PolicyUtils';
 import {getIOUActionForTransactionID} from '@libs/ReportActionsUtils';
 import {applyRules, doesNeedRules, isTrackExpenseReportNew} from '@libs/ReportUtils';
-import {filterRulesForPolicy} from '@libs/RuleUtils';
 import showInlineEditError from '@libs/showInlineEditError';
 import {isDistanceRequest, isExpenseUnreported, isPerDiemRequest} from '@libs/TransactionUtils';
 
@@ -47,6 +46,7 @@ import useOnyx from './useOnyx';
 import usePermissions from './usePermissions';
 import {useAllPersonalDetails} from './usePersonalDetails';
 import usePersonalPolicy from './usePersonalPolicy';
+import usePolicyApprovalRules from './usePolicyApprovalRules';
 import usePolicyForMovingExpenses from './usePolicyForMovingExpenses';
 import usePolicyForTransaction from './usePolicyForTransaction';
 import useSelfDMReport from './useSelfDMReport';
@@ -103,12 +103,6 @@ type EditParamsReadOnSave =
     | 'currentUserAccountID'
     | 'currentUserEmail'
     | 'rules';
-
-// A hook of its own so the compiler memoizes the selector: in the caller it shares a scope with the permissions and loses memoization.
-function usePolicyRules(policyID: string | undefined) {
-    const [policyRules] = useOnyx(ONYXKEYS.COLLECTION.RULE, {selector: (rules) => filterRulesForPolicy(rules, policyID)});
-    return policyRules;
-}
 
 function useTransactionInlineEdit({transactionID, hash, linkedReportAction}: UseTransactionInlineEditParams): UseTransactionInlineEditReturn {
     const {translate} = useLocalize();
@@ -214,8 +208,8 @@ function useTransactionInlineEdit({transactionID, hash, linkedReportAction}: Use
     });
     const doPermissionsNeedRules = doesNeedRules(resolvedPermissions);
     // Without a policyID the selector skips the scan.
-    const policyRules = usePolicyRules(doPermissionsNeedRules ? editPolicy?.id : undefined);
-    const permissions = applyRules(resolvedPermissions, policyRules);
+    const policyApprovalRules = usePolicyApprovalRules(doPermissionsNeedRules ? editPolicy?.id : undefined);
+    const permissions = applyRules(resolvedPermissions, policyApprovalRules);
 
     const wasEditingOnMouseDownRef = useRef(false);
 
