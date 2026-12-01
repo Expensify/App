@@ -8,7 +8,7 @@
  * (VisionCamera #4156).
  */
 import getCameraAspectRatio from '@libs/cameraCapture/getCameraAspectRatio';
-import isTabletSizedWindow from '@libs/isTablet/isTabletSizedWindow';
+import shouldShowWholeCameraFrame from '@libs/cameraCapture/shouldShowWholeCameraFrame';
 
 import CONST from '@src/CONST';
 
@@ -28,9 +28,9 @@ const FULL_SENSOR_PHOTO_TARGET_RESOLUTION = {width: 4032, height: 3024};
 
 function useReceiptPhotoOutput(qualityPrioritization: QualityPrioritization, isInLandscapeMode: boolean, shouldUseFullSensorResolution = false) {
     const {windowWidth, windowHeight} = useWindowDimensions();
-    // On a tablet-sized window a photo-shaped viewfinder doesn't match the photo: on the iPhone Duo's inner display, which
-    // isn't aligned with the camera, the preview isn't shaped like the photo. So the preview fits the whole frame instead.
-    const shouldShowWholeFrame = isTabletSizedWindow(windowWidth, windowHeight);
+    // Where the display isn't aligned with the camera (the unfolded iPhone Duo), a photo-shaped viewfinder doesn't match
+    // the photo, so the preview fits the whole frame instead.
+    const shouldShowWholeFrame = shouldShowWholeCameraFrame(windowWidth, windowHeight);
     const targetResolution = shouldUseFullSensorResolution ? FULL_SENSOR_PHOTO_TARGET_RESOLUTION : PHOTO_TARGET_RESOLUTION;
     // v5's default 'native' container is HEIC on iOS.
     const photoOutput = usePhotoOutput({targetResolution, containerFormat: 'jpeg', qualityPrioritization});
