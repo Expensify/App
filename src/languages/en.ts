@@ -5556,6 +5556,10 @@ const translations = {
                 passed: 'The approval deadline has passed.',
             },
             genericError: "Couldn't update this booking. Please try again.",
+            noLongerNeedsApproval: 'This booking no longer needs your approval.',
+            approveAll: 'Approve all',
+            rejectBookingTitle: 'Reject booking',
+            rejectBookingDescription: 'Explain why you will not approve this booking. This is optional.',
         },
         termsAndConditions: {
             header: 'Before we continue...',

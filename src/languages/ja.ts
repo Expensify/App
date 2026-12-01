@@ -5439,6 +5439,10 @@ ${integrationName === CONST.ONBOARDING_ACCOUNTING_MAPPING.other ? 'あなたの'
                 passed: '承認期限が過ぎました。',
             },
             genericError: 'この予約を更新できませんでした。もう一度お試しください。',
+            noLongerNeedsApproval: 'この予約は、あなたの承認はもう不要です。',
+            approveAll: 'すべて承認',
+            rejectBookingTitle: '予約を拒否',
+            rejectBookingDescription: 'この予約を承認しない理由を説明してください（任意）。',
         },
         bookingCount: ({count}: {count: number}) => ({
             one: '1件の予約',

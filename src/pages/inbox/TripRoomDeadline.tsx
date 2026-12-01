@@ -10,25 +10,22 @@ import {getTripDeadlineText, hasOutstandingBooking} from '@libs/TravelApprovalUt
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type ReportNameValuePairs from '@src/types/onyx/ReportNameValuePairs';
 
-import type {OnyxEntry} from 'react-native-onyx';
-
+import {tripBookingApprovalSelector} from '@selectors/ReportNameValuePairs';
 import React from 'react';
+
+/** The deadline line under a trip room's header, shown while one of its bookings waits for approval */
 
 type TripRoomDeadlineProps = {
     /** The trip room whose earliest booking deadline is shown */
     reportID: string;
 };
 
-const tripDataSelector = (reportNameValuePairs: OnyxEntry<ReportNameValuePairs>) => reportNameValuePairs?.tripData;
-
-/** The deadline line under a trip room's header, shown while one of its bookings waits for approval */
 function TripRoomDeadline({reportID}: TripRoomDeadlineProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const {isBetaEnabled} = usePermissions();
-    const [tripData] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`, {selector: tripDataSelector});
+    const [tripData] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`, {selector: tripBookingApprovalSelector});
     const isTravelApprovalEnabled = isBetaEnabled(CONST.BETAS.TRAVEL_APPROVAL);
     const now = useTravelApprovalNow(isTravelApprovalEnabled && hasOutstandingBooking(tripData));
 

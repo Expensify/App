@@ -117,6 +117,7 @@ import React from 'react';
 import {Keyboard, View} from 'react-native';
 
 import {useConciergeChatHistoryActions} from './ConciergeChatHistoryContext';
+import TripRoomApproveAllButton from './TripRoomApproveAllButton';
 import TripRoomDeadline from './TripRoomDeadline';
 
 type HeaderViewProps = {
@@ -554,6 +555,7 @@ function HeaderView({onNavigationMenuButtonClicked, reportID}: HeaderViewProps) 
                                     )}
                                     {!shouldUseNarrowLayout && chatIncludesChronos(report) && <ChronosTimerHeaderButton report={report} />}
                                     {!shouldUseNarrowLayout && isOpenTaskReport(report, parentReportAction) && <TaskHeaderActionButton reportID={report.reportID} />}
+                                    {!shouldUseNarrowLayout && !!report && isTripRoom(report) && <TripRoomApproveAllButton reportID={report.reportID} />}
                                     {!isParentReportLoading && canJoin && !shouldUseNarrowLayout && joinButton}
                                 </View>
                                 <SidePanelExpandButton reportID={reportID} />
@@ -616,6 +618,12 @@ function HeaderView({onNavigationMenuButtonClicked, reportID}: HeaderViewProps) 
                             <TaskHeaderActionButton reportID={report.reportID} />
                         </View>
                     </View>
+                )}
+                {!!report && shouldUseNarrowLayout && isTripRoom(report) && (
+                    <TripRoomApproveAllButton
+                        reportID={report.reportID}
+                        style={[styles.ph5, stackedRowBottomPadding]}
+                    />
                 )}
                 {!!report && isTripRoom(report) && <TripRoomDeadline reportID={report.reportID} />}
                 <HeaderLoadingBar />

@@ -1,6 +1,3 @@
-import Icon from '@components/Icon';
-import Text from '@components/Text';
-
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -11,6 +8,9 @@ import type {StyleProp, ViewStyle} from 'react-native';
 
 import React from 'react';
 import {View} from 'react-native';
+
+import Icon from './Icon';
+import Text from './Text';
 
 /** A travel approval deadline line with its flag icon, as shown on booking cards and under the trip room header */
 

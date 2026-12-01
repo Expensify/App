@@ -996,6 +996,10 @@ type TravelNavigatorParamList = {
         sequenceIndex: string;
         pnr: string;
     };
+    [SCREENS.TRAVEL.DYNAMIC_BOOKING_REJECT]: {
+        reportID: string;
+        pnrID: string;
+    };
     [SCREENS.TRAVEL.DYNAMIC_DOMAIN_PERMISSION_INFO]: {
         domain: string;
         policyID?: string;

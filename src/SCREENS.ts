@@ -45,6 +45,7 @@ const SCREENS = {
         DYNAMIC_DOMAIN_PERMISSION_INFO: 'Dynamic_Travel_DomainPermissionInfo',
         DYNAMIC_TRIP_SUMMARY: 'Dynamic_Travel_TripSummary',
         DYNAMIC_TRIP_DETAILS: 'Dynamic_Travel_TripDetails',
+        DYNAMIC_BOOKING_REJECT: 'Dynamic_Travel_BookingReject',
         DYNAMIC_PUBLIC_DOMAIN_ERROR: 'Dynamic_Travel_PublicDomainError',
         DYNAMIC_WORKSPACE_CONFIRMATION: 'Dynamic_Travel_WorkspaceConfirmation',
         TRAVEL_DOT_LINK_WEB_VIEW: 'Travel_DotLinkWebView',

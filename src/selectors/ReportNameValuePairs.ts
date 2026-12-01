@@ -78,5 +78,24 @@ function isLinkedToBillSelector(reportNameValuePairs: OnyxEntry<ReportNameValueP
     return !!reportNameValuePairs?.billID;
 }
 
-export {getAgentZeroProcessingLabel, agentZeroProcessingAgentIDsSelector, isLinkedToBillSelector, latestCalendlyCallSelector, reportNameValuePairsArchivedSelector};
+/** Only the trip's booking approvals, so trip room UI doesn't deep-compare Spotnana's whole trip payload on every update */
+function tripBookingApprovalSelector(reportNameValuePairs: OnyxEntry<ReportNameValuePairs>): ReportNameValuePairs['tripData'] {
+    const tripData = reportNameValuePairs?.tripData;
+    if (!tripData?.bookingApprovalState) {
+        return undefined;
+    }
+    return {
+        tripID: tripData.tripID,
+        bookingApprovalState: tripData.bookingApprovalState,
+    };
+}
+
+export {
+    getAgentZeroProcessingLabel,
+    agentZeroProcessingAgentIDsSelector,
+    isLinkedToBillSelector,
+    latestCalendlyCallSelector,
+    reportNameValuePairsArchivedSelector,
+    tripBookingApprovalSelector,
+};
 export type {ReportNameValuePairsArchivedState};

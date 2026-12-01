@@ -1931,6 +1931,11 @@ const DYNAMIC_ROUTES = {
             return `trip-details/${reportID}/${transactionID}/${pnr}/${sequenceIndex}` as const;
         },
     },
+    TRAVEL_BOOKING_REJECT: {
+        path: 'reject-booking/:reportID/:pnrID',
+        entryScreens: [SCREENS.REPORT, SCREENS.RIGHT_MODAL.SEARCH_REPORT],
+        getRoute: (reportID: string, pnrID: string) => `reject-booking/${reportID}/${pnrID}` as const,
+    },
     TRAVEL_TRIP_SUMMARY: {
         path: 'trip-summary/:reportID/:transactionID',
         entryScreens: [

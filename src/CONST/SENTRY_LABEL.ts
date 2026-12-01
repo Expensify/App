@@ -479,6 +479,7 @@ const SENTRY_LABEL = {
         DETAILS_BUTTON: 'HeaderView-DetailsButton',
         EXPAND_BUTTON: 'HeaderView-ExpandButton',
         JOIN_BUTTON: 'HeaderView-JoinButton',
+        TRAVEL_APPROVE_ALL_BUTTON: 'HeaderView-TravelApproveAllButton',
         NEW_CONCIERGE_CHAT_BUTTON: 'HeaderView-NewConciergeChatButton',
         CHRONOS_TIMER_MENU_START_TIMER: 'HeaderView-ChronosTimerMenuStartTimer',
         CHRONOS_TIMER_MENU_STOP_TIMER: 'HeaderView-ChronosTimerMenuStopTimer',
@@ -1375,6 +1376,8 @@ const SENTRY_LABEL = {
     },
     TRIP_DETAILS: {
         RESERVATION: 'TripDetails-Reservation',
+        APPROVE_BOOKING: 'TripDetails-ApproveBooking',
+        REJECT_BOOKING: 'TripDetails-RejectBooking',
     },
     TRANSACTION_ITEM_ROW: {
         ARROW_RIGHT: 'TransactionItemRow-ArrowRight',
