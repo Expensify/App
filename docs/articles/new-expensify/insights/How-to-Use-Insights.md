@@ -40,6 +40,9 @@ Insights summarize spending data, while **Spend** lets you review individual exp
 
 To explore the expenses behind an insight, select **More (⋮)** on the visualization, then select **View on Spend**. This opens the related results in **Spend**, where you can review individual expenses, apply additional filters, and use grouping options to analyze spending from different perspectives.
 
+1. Select a merchant, spender, or category in **Top merchants**, **Top spenders**, or **Top categories** to open **Details** and compare spending across periods in **Recent history**.
+2. Select **View all** in **Recent history** to open that item's expenses in **Spend**.
+
 [Learn how to use search operators to analyze spend](/articles/new-expensify/reports-and-expenses/Using-search-operators).
 
 ## How to change how insight data is displayed
