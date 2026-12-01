@@ -39,7 +39,6 @@ jest.mock('@react-navigation/native', () => ({
 }));
 jest.mock('@pages/Insights/charts/InsightsChartWidget', () => () => null);
 jest.mock('@pages/Insights/controls/InsightsPageControls', () => () => null);
-jest.mock('@pages/Insights/InsightsTagPolicyLoader', () => () => null);
 jest.mock('@pages/Insights/states/InsightsEmptyState', () => () => null);
 jest.mock('@pages/Insights/states/InsightsUpsellState', () => ({upgradeablePolicyIDs}: {upgradeablePolicyIDs: string[]}) => (
     <MockText>{`Upgrade ${upgradeablePolicyIDs.join(',')}`}</MockText>
