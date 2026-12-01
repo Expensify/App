@@ -40,11 +40,12 @@ function TimeDetailsFields({policy, amountDisplay, isDescriptionRequired, descri
                     isDistanceRequest={false}
                     shouldShowTimeRequestFields
                     policy={policy}
-                    {...errorState}
+                    shouldDisplayFieldError={errorState.shouldDisplayFieldError}
                 />
             )}
 
             <DescriptionField
+                fieldError={errorState.fieldErrors.description}
                 isDescriptionRequired={isDescriptionRequired}
                 descriptionHint={descriptionHint}
                 policy={policy}

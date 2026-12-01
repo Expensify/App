@@ -1164,6 +1164,18 @@ type PolicyRulesModifiedFields = {
         // eslint-disable-next-line @typescript-eslint/naming-convention
         field_id_TAX: PolicyRuleTaxRate;
     };
+
+    /** The vendor the rule set */
+    vendor?: RulesModifiedVendor;
+};
+
+/** A vendor written by a rule */
+type RulesModifiedVendor = {
+    /** The ID of the vendor in the accounting integration */
+    externalID: string;
+
+    /** The display name of the vendor, empty when it is no longer in the integration's vendor list */
+    name?: string;
 };
 
 /** Personal rules modified fields. Each member holds the new value the rule wrote, not the current one */
@@ -1189,6 +1201,9 @@ type PersonalRulesModifiedFields = {
         field_id_TAX: PolicyRuleTaxRate;
     };
 
+    /** The vendor the rule set */
+    vendor?: RulesModifiedVendor;
+
     reportName?: string;
 };
 
@@ -1198,6 +1213,24 @@ type OriginalMessageTravelUpdate = Reservation & UpdateOperationType;
 /** Travel update operation type */
 type UpdateOperationType = {
     operation: ValueOf<typeof CONST.TRAVEL.UPDATE_OPERATION_TYPE>;
+
+    /** Spotnana PNR ID of the booking the update is about */
+    pnrID?: string;
+
+    /** Spotnana trip ID the booking belongs to */
+    tripID?: string;
+
+    /** In flight updates, the airline ticket number */
+    ticketNumber?: string;
+
+    /** In flight exchanges, the ticket number the new ticket replaced */
+    previousTicketNumber?: string;
+
+    /** In flight ticket charges and refunds, the signed amount of the ticket in cents */
+    amount?: number;
+
+    /** ISO 4217 currency code of `amount` */
+    currency?: string;
 };
 
 /** Model of the `deleted transaction` report action */
@@ -1978,6 +2011,7 @@ type OriginalMessage<T extends ReportActionName> = T extends keyof OriginalMessa
 
 export default OriginalMessage;
 export type {
+    RulesModifiedVendor,
     DecisionName,
     OriginalMessageIOU,
     OriginalMessageReportPreview,

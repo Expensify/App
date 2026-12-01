@@ -7,12 +7,13 @@ import {useAllReportsTransactionsAndViolations} from '@components/OnyxListItemPr
 import type {PopoverMenuItem} from '@components/PopoverMenu';
 import {useOpenSearchReportSubmitToPopover} from '@components/ReportSubmitToPopoverAnchor';
 import {useSearchQueryContext, useSearchResultsContext, useSearchSelectionActions, useSearchSelectionContext} from '@components/Search/SearchContext';
-import {getClaimedGroupKey, getRowsCheckedInExcludedGroups, getSearchGroupCountByKey, mergeRowsIntoPartlyLoadedGroups} from '@components/Search/selectionBuilders';
+import {getFullyDeletedGroupKeysByTransactionID, getGroupKeysSelectedViaGroup, getRowsCheckedInExcludedGroups, mergeRowsIntoPartlyLoadedGroups} from '@components/Search/selectionBuilders';
 import type {ASTNode, BulkPaySelectionData, PaymentData, SearchColumnType, SearchGroupBy, SearchQueryJSON, SelectedReports, SelectedTransactions} from '@components/Search/types';
 
 import {getAccountingIntegrationDisplayName, getExportLabelForConnection, isIntuitEnterpriseSuiteConnection} from '@libs/AccountingUtils';
 import {getExpensifyCardStatementPDF} from '@libs/actions/CompanyCards';
 import {exportReceiptsToZip, exportReportsToPDF} from '@libs/actions/Export';
+import {followGlobalReimbursementsBulkPay} from '@libs/actions/GlobalReimbursementsBulkPay';
 import {unholdRequest} from '@libs/actions/IOU/Hold';
 import {getBankAccountToSetUpBeforePaying, payInvoice, payMoneyRequest} from '@libs/actions/IOU/PayMoneyRequest';
 import type {PayMoneyRequestFunctionParams} from '@libs/actions/IOU/PayMoneyRequest';
@@ -39,6 +40,8 @@ import {
     getTotalFormattedAmount,
     isCurrencySupportWalletBulkPay,
     queueBulkApproveReports,
+    queueBulkDeleteExpenses,
+    queueBulkDeleteReports,
     queueBulkMarkAsExported,
     queueBulkPayReports,
     queueBulkExpenseAction,
@@ -51,31 +54,38 @@ import {
 import initSplitExpense from '@libs/actions/SplitExpenses';
 import {setNameValuePair} from '@libs/actions/User';
 import {getWiseQuote} from '@libs/actions/Wise';
-import {shouldConfirmWiseQuoteBeforePaying, shouldGetWiseQuote} from '@libs/BankAccountUtils';
-import {canResolveTransactionCard} from '@libs/CardUtils';
+import {isClientTheLeader} from '@libs/ActiveClientManager';
+import {getBankAccountIDForPayment, shouldConfirmWiseQuoteBeforePaying, shouldGetWiseQuote} from '@libs/BankAccountUtils';
+import {isSelectedReportBankPayBlocked} from '@libs/BulkPaySkippedReportsUtils';
 import {getConnectionCompanyID} from '@libs/CopyPolicySettingsUtils';
 import deferModalPresentationAfterPopoverDismiss from '@libs/deferModalPresentationAfterPopoverDismiss';
 import {getExpensifyCardStatementParamsFromFeed, getExpensifyCardStatementSelection} from '@libs/ExpensifyCardStatementUtils';
+import formatReportNamesAsBulletList from '@libs/formatReportNamesAsBulletList';
 import getSearchTimeGroupingDateKey from '@libs/getSearchTimeGroupingDateKey';
-import getSelectedTransactionOwnerAccountID from '@libs/getSelectedTransactionOwnerAccountID';
 import Log from '@libs/Log';
 import {getTransactionsAndReportsFromSearch} from '@libs/MergeTransactionUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
+import {getIsOffline} from '@libs/NetworkState';
 import Parser from '@libs/Parser';
+import {canPayOffline} from '@libs/PaymentUtils';
 import {getLoginByAccountID} from '@libs/PersonalDetailsUtils';
 import {canAccessPolicyBankAccount} from '@libs/PolicyPaymentUtils';
-import {canPayViaABA, getConnectedIntegration, isAdminOfCardEnabledPolicy, isSubmitPolicy} from '@libs/PolicyUtils';
+import {canPayViaABA, getConnectedIntegration, hasDynamicExternalWorkflow, isAdminOfCardEnabledPolicy, isSubmitPolicy} from '@libs/PolicyUtils';
+import {getReportName} from '@libs/ReportNameUtils';
 import {getReportAccountingExportActions, isMergeActionForSelectedTransactions} from '@libs/ReportSecondaryActionUtils';
 import {
     canEditMultipleTransactions,
     canIOUBePaid,
     canMergeReports,
+    canReassignAsApprover,
     getAllPolicyExpenseChatReportActions,
     getIntegrationIcon,
+    INTEGRATION_ICON_NAMES,
     getReportOrDraftReport,
     hasOnlyHeldExpenses,
     hasViolations as hasViolationsReportUtils,
+    isAllowedToApproveExpenseReport,
     isArchivedReport,
     isBusinessInvoiceRoom,
     isCurrentUserSubmitter,
@@ -84,9 +94,12 @@ import {
     isIndividualInvoiceRoom,
     isInvoiceReport,
     isIOUReport as isIOUReportUtil,
+    isMoneyRequestReportPendingDeletion,
+    isProcessingReport,
     isSelfDM,
     shouldShowMarkAsDone,
 } from '@libs/ReportUtils';
+import {getExportableColumns} from '@libs/SearchColumnsUtils';
 import type {SearchKey} from '@libs/SearchKeyUtils';
 import {
     buildSearchQueryJSON,
@@ -96,21 +109,25 @@ import {
     isDefaultExpensesQuery,
     queryHasViolationFilter,
     serializeQueryJSONForBackend,
+    getValidGroupBy,
 } from '@libs/SearchQueryUtils';
 import refreshSearchAfterReportAction from '@libs/SearchRefreshUtils';
-import type {SearchDateRange, SearchGroupKey, SelectedGroupValueFilter} from '@libs/SearchUIUtils';
+import type {SearchDateRange, SelectedGroupValueFilter} from '@libs/SearchUIUtils';
 import {
     canChangeWorkspaceOfSearchReport,
+    canDeleteAnyLoadedItem,
+    canPolicyAdminChangeApprover,
     getAllMatchingExpenseActionQuery,
     getAllMatchingExportQueryAndExclusions,
     getColumnsToShow,
     getSearchColumnTranslationKey,
     getSelectedGroupFilterEntry,
     getTransactionsByReportID,
-    getValidGroupBy,
+    getViolationsFromSearchData,
     insertColumnBeforeTotalAmount,
     isGroupEntry,
     navigateToSearchRHP,
+    replaceIncludedFilterValues,
     shouldShowDeleteOption,
 } from '@libs/SearchUIUtils';
 import showConfirmModalAfterMoreMenuDismiss from '@libs/showConfirmModalAfterMoreMenuDismiss';
@@ -129,13 +146,14 @@ import {
     isDeletedTransaction,
     isDistanceRequest,
     isManagedCardTransaction,
-    isManualDistanceRequest,
-    isOdometerDistanceRequest,
     isPending,
     isPerDiemRequest,
     isScanning,
 } from '@libs/TransactionUtils';
+import confirmApproveViolationsThenProceed from '@libs/Violations/confirmApproveViolationsThenProceed';
 import confirmSubmitViolationsThenProceed from '@libs/Violations/confirmSubmitViolationsThenProceed';
+import getReportApprovalWarningData from '@libs/Violations/getReportApprovalWarningData';
+import getReportApproveViolationSummary from '@libs/Violations/getReportApproveViolationSummary';
 import {getReportSubmitViolationSummary, mergeReportSubmitViolationSummaries} from '@libs/Violations/getReportSubmitViolationSummary';
 
 import variables from '@styles/variables';
@@ -166,6 +184,7 @@ import type {RejectModalAction} from './useHoldRejectEducationalModal';
 
 import useAllTransactions from './useAllTransactions';
 import useBulkPayOptions from './useBulkPayOptions';
+import useCanMoveSelectedTransactions from './useCanMoveSelectedTransactions';
 import useConfirmModal from './useConfirmModal';
 import {useCurrencyListActions} from './useCurrencyList';
 import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
@@ -179,7 +198,6 @@ import useHoldRejectEducationalModal from './useHoldRejectEducationalModal';
 import useHoldSubmitterEducationalModal from './useHoldSubmitterEducationalModal';
 import useIsVendorColumnAvailable from './useIsVendorColumnAvailable';
 import {useMemoizedLazyExpensifyIcons} from './useLazyAsset';
-import useLoadSearchCardData from './useLoadSearchCardData';
 import useLocalize from './useLocalize';
 import useNetwork from './useNetwork';
 import useOnyx from './useOnyx';
@@ -193,10 +211,12 @@ import usePersonalPolicy from './usePersonalPolicy';
 import usePolicyForMovingExpenses from './usePolicyForMovingExpenses';
 import useReportPDFDownloadModal from './useReportPDFDownloadModal';
 import useRestrictedActionPolicyID from './useRestrictedActionPolicyID';
+import useSearchBankPaySkippedReports from './useSearchBankPaySkippedReports';
 import useSearchShouldCalculateTotals from './useSearchShouldCalculateTotals';
 import useSelfDMReport from './useSelfDMReport';
 import useShouldReturnTripRooms from './useShouldReturnTripRooms';
 import useSplitEffectivePolicy from './useSplitEffectivePolicy';
+import useStrictPolicyRules from './useStrictPolicyRules';
 import useTheme from './useTheme';
 import useThemeStyles from './useThemeStyles';
 import useUndeleteTransactions from './useUndeleteTransactions';
@@ -263,84 +283,15 @@ function getGroupExportScope(queryJSON: SearchQueryJSON | undefined, selectedTra
 }
 
 /**
- * The group rows a selection covers in full.
+ * The violation names the search's own `violation:` filter allows.
  *
- * A group is fully selected when its rows carry `isEntireGroupSelected` at a covered count that reaches the group's count,
- * since the stamp counts pending-delete children, which snapshot `count` is not decremented for.
- * Clicking the group checkbox is not enough on its own: a `limit:` smaller than that count leaves children unloaded, so delete cannot remove the whole group.
- * An empty group row is still selected under its own group key.
+ * A violation group export replaces them with the selected groups' names, so they are sent on their own. The server
+ * then exports an expense ticked alongside a selected group only under the violations the search shows.
  */
-function getSelectedGroupKeys(selectedTransactions: SelectedTransactions, searchData?: SearchResultDataType): SearchGroupKey[] {
-    const coverageByGroupKey = new Map<SearchGroupKey, {isEntireGroupSelected: boolean; coveredGroupCount: number}>();
-    const groupKeys = new Set<SearchGroupKey>();
-
-    for (const [key, transaction] of Object.entries(selectedTransactions)) {
-        if (isGroupEntry(key)) {
-            groupKeys.add(key);
-            continue;
-        }
-        if (!transaction.groupKey || !isGroupEntry(transaction.groupKey)) {
-            continue;
-        }
-        const current = coverageByGroupKey.get(transaction.groupKey) ?? {isEntireGroupSelected: false, coveredGroupCount: 0};
-        current.isEntireGroupSelected = current.isEntireGroupSelected || !!transaction.isEntireGroupSelected;
-        current.coveredGroupCount = Math.max(current.coveredGroupCount, transaction.coveredGroupCount ?? 0);
-        coverageByGroupKey.set(transaction.groupKey, current);
-    }
-
-    for (const [groupKey, {isEntireGroupSelected, coveredGroupCount}] of coverageByGroupKey) {
-        const groupCount = getSearchGroupCountByKey(searchData, groupKey);
-        if (groupCount !== undefined) {
-            // A group whose own search returned every expense is stamped whole on its rows, which can be newer or older than its count, so it is taken whole only once it covers that count.
-            if (isEntireGroupSelected && coveredGroupCount >= groupCount) {
-                groupKeys.add(groupKey);
-            }
-            continue;
-        }
-        if (isEntireGroupSelected) {
-            groupKeys.add(groupKey);
-        }
-    }
-
-    return [...groupKeys];
-}
-
-/**
- * Maps each selected transaction to the group it belongs to when that group is fully covered by the
- * selection. Each delete request only flags its own group, so a failed request cannot restore a
- * different group's snapshot row.
- */
-function getFullyDeletedGroupKeysByTransactionID(selectedTransactions: SelectedTransactions, searchData?: SearchResultDataType): Record<string, SearchGroupKey> {
-    const fullyDeletedGroupKeys = new Set(getSelectedGroupKeys(selectedTransactions, searchData));
-    if (fullyDeletedGroupKeys.size === 0) {
-        return {};
-    }
-
-    const byTransactionID: Record<string, SearchGroupKey> = {};
-    for (const [key, transaction] of Object.entries(selectedTransactions)) {
-        if (isGroupEntry(key) || !transaction.groupKey || !isGroupEntry(transaction.groupKey) || !fullyDeletedGroupKeys.has(transaction.groupKey)) {
-            continue;
-        }
-        byTransactionID[key] = transaction.groupKey;
-    }
-    return byTransactionID;
-}
-
-/**
- * Groups the user selected through a group header, including when `limit:` left children unloaded.
- * Export uses this instead of `getSelectedGroupKeys`, which only covers a whole-group delete.
- */
-function getGroupKeysSelectedViaGroup(selectedTransactions: SelectedTransactions): SearchGroupKey[] {
-    const groupKeys = new Set<SearchGroupKey>();
-
-    for (const [key, transaction] of Object.entries(selectedTransactions)) {
-        const groupKey = isGroupEntry(key) ? key : getClaimedGroupKey(transaction);
-        if (groupKey) {
-            groupKeys.add(groupKey);
-        }
-    }
-
-    return [...groupKeys];
+function getSearchViolationNames(queryJSON: SearchQueryJSON): string[] {
+    return queryJSON.flatFilters
+        .filter((filter) => filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.VIOLATION)
+        .flatMap((filter) => filter.filters.filter((item) => item.operator === CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO).map((item) => String(item.value)));
 }
 
 /**
@@ -381,9 +332,10 @@ function addSelectedGroupsFilter(queryJSON: SearchQueryJSON, selectedTransaction
     const filterEntries: SelectedGroupValueFilter[] = [];
     const dateRanges: SearchDateRange[] = [];
     for (const key of groupKeys) {
-        const group = searchData[key as keyof SearchResultDataType];
+        const group = searchData[key];
         const entry = group ? getSelectedGroupFilterEntry(groupBy, group) : undefined;
         if (!entry) {
+            Log.warn('[Export] Dropping group export: selected group cannot be turned into a filter', {groupBy, key, hasGroup: !!group});
             return undefined;
         }
         if (entry.kind === 'dateRange') {
@@ -401,11 +353,11 @@ function addSelectedGroupsFilter(queryJSON: SearchQueryJSON, selectedTransaction
     if (!filterKey) {
         return undefined;
     }
-    const newFlatFilters = queryJSON.flatFilters.filter((filter) => filter.key !== filterKey);
-    newFlatFilters.push({
-        key: filterKey,
-        filters: filterEntries.map((e) => ({operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, value: e.value})),
-    });
+    const newFlatFilters = replaceIncludedFilterValues(
+        queryJSON.flatFilters,
+        filterKey,
+        filterEntries.map((e) => e.value),
+    );
 
     return buildSearchQueryJSON(buildSearchQueryString({...queryJSON, flatFilters: newFlatFilters}));
 }
@@ -451,6 +403,7 @@ const TEMPLATE_EXPORTABLE_GROUP_BYS = new Set<SearchGroupBy>([
     CONST.SEARCH.GROUP_BY.CATEGORY,
     CONST.SEARCH.GROUP_BY.MERCHANT,
     CONST.SEARCH.GROUP_BY.TAG,
+    CONST.SEARCH.GROUP_BY.VIOLATION,
 ]);
 
 /**
@@ -468,12 +421,6 @@ function getTemplateGroupExportQuery(queryJSON: SearchQueryJSON, selectedTransac
 }
 
 type CSVExportQueryJSON = Omit<SearchQueryJSON, 'columns'> & {columns: SearchColumnType[]; searchKey: SearchKey | undefined};
-
-const NON_EXPORTABLE_COLUMNS = new Set<SearchColumnType>([CONST.SEARCH.TABLE_COLUMNS.AVATAR, CONST.SEARCH.TABLE_COLUMNS.ACTION]);
-
-function getExportableColumns(columns: SearchColumnType[]): SearchColumnType[] {
-    return columns.filter((column) => !NON_EXPORTABLE_COLUMNS.has(column));
-}
 
 /**
  * The query an action on whole reports, such as Pay or Mark as exported, sends under Select all, or undefined when the unchecked rows cannot be left out of it.
@@ -638,6 +585,7 @@ function getChatReportForBulkPay(
 type ExportMenuItem = DropdownOption<SearchHeaderOptionValue> & Pick<PopoverMenuItem, 'accessibilityLabel' | 'shouldCallAfterModalHide'>;
 
 function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
+    const {areStrictPolicyRulesEnabled, isLoadingSecurityGroup} = useStrictPolicyRules();
     const {translate, localeCompare, dateFnsLocale} = useLocalize();
     const styles = useThemeStyles();
     const theme = useTheme();
@@ -664,6 +612,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
     const [amountOwed] = useOnyx(ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED);
     const [ownerBillingGracePeriodEnd] = useOnyx(ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END);
     const allTransactions = useAllTransactions();
+    const canMoveSelectedTransactions = useCanMoveSelectedTransactions(selectedTransactions, allTransactions);
     const allReportsTransactionsAndViolations = useAllReportsTransactionsAndViolations();
     const [allReports] = useOnyx(ONYXKEYS.COLLECTION.REPORT);
     const [allReportActions] = useOnyx(ONYXKEYS.COLLECTION.REPORT_ACTIONS);
@@ -746,9 +695,6 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
     const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     const [cardList] = useOnyx(ONYXKEYS.CARD_LIST);
-    const [nonPersonalAndWorkspaceCards] = useOnyx(ONYXKEYS.DERIVED.NON_PERSONAL_AND_WORKSPACE_CARD_LIST);
-    // "Auto report" cannot read a card's absence as no access until every card has arrived.
-    const {areCardsLoaded: isSearchCardListComplete} = useLoadSearchCardData();
     const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
 
     const isExpenseReportType = queryJSON?.type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT;
@@ -771,19 +717,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
         'ExpenseCopy',
         'ReportCopy',
         'RotateLeft',
-        'QBOSquare',
-        'IntuitSquare',
-        'XeroSquare',
-        'NetSuiteSquare',
-        'IntacctSquare',
-        'QBDSquare',
-        'CertiniaSquare',
-        'RilletSquare',
-        'DualEntrySquare',
-        'CampfireSquare',
-        'ZohoBooksSquare',
-        'BusinessCentralSquare',
-        'GustoSquare',
+        ...INTEGRATION_ICON_NAMES,
         'Pencil',
         'Workflows',
         'Document',
@@ -821,7 +755,6 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
     const hasOnlyEmptyReports = selectedReports.length > 0 && emptyReports.length === selectedReports.length;
 
     const payableSelectedReports = useMemo(() => selectedReports.filter((report) => report.canPay), [selectedReports]);
-    const payableSelectedReportIDs = useMemo(() => payableSelectedReports.map((report) => report.reportID).filter((reportID) => reportID !== undefined), [payableSelectedReports]);
     const payScopedReports = useMemo(() => (payableSelectedReports.length > 0 ? payableSelectedReports : selectedReports), [payableSelectedReports, selectedReports]);
     const payScopedReportIDs = useMemo(() => payScopedReports.map((report) => report.reportID).filter((reportID) => reportID !== undefined), [payScopedReports]);
 
@@ -941,7 +874,9 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                     true,
                     isChatReportArchived,
                     invoiceReceiverPolicy,
-                )
+                ) &&
+                // A bank payment leaves out a report with nothing owed instead of hiding the bank account for the whole selection
+                !isSelectedReportBankPayBlocked(report, currentSearchResults?.data, policies, transactionsByReportID)
             );
         });
     }, [
@@ -952,11 +887,28 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
         bankAccountList,
         currentUserPersonalDetails.login,
         currentUserPersonalDetails.accountID,
+        policies,
     ]);
 
     const selectedBulkPayReportID = payScopedReportIDs.at(0) ?? selectedTransactionReportIDs.at(0);
     const selectedBulkPayReport = selectedBulkPayReportID ? currentSearchResults?.data?.[`${ONYXKEYS.COLLECTION.REPORT}${selectedBulkPayReportID}`] : undefined;
     const selectedBulkPayChatReportID = selectedBulkPayReport?.chatReportID;
+
+    // Bulk pay pays every selected report, or the reports behind the selected expenses when no report is selected
+    const bulkPaySelectedOptions = useMemo(() => (selectedReports.length ? selectedReports : Object.values(selectedTransactions)), [selectedReports, selectedTransactions]);
+
+    const {isBankPayBlockedForSelection, getSkippedReportsForPayment} = useSearchBankPaySkippedReports({
+        bulkPaySelectedOptions,
+        areAllMatchingItemsSelected,
+        policyID: payScopedPolicyIDs.at(0),
+        searchData: searchResults?.data,
+        allReports,
+        policies,
+        personalPolicyID,
+        lastPaymentMethods,
+        bankAccountList,
+    });
+
     // Since ABA files pay from one workspace's withdrawal account, we only show it if all the reports are from one workspace.
     // Selecting all items is not supported for now, it will be added in the second release.
     const bulkPayPolicy = payScopedPolicyIDs.length === 1 ? policies?.[`${ONYXKEYS.COLLECTION.POLICY}${payScopedPolicyIDs.at(0)}`] : undefined;
@@ -980,7 +932,8 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
         isCurrencySupportedWallet: isCurrencySupportedBulkWallet,
         currency: selectedBulkCurrency,
         formattedAmount: totalFormattedAmount,
-        onlyShowPayElsewhere: onlyShowPayElsewhere || areAllMatchingItemsSelected,
+        // The backend can pay a "Select all" selection through a bank account only for expense reports
+        onlyShowPayElsewhere: onlyShowPayElsewhere || (areAllMatchingItemsSelected && !isExpenseReportUtil(selectedBulkPayReport)),
         hasMultipleCurrencies,
         shouldShowPayViaABAOption,
     });
@@ -1368,6 +1321,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                 return;
             }
             const exportParameters = getCSVExportParameters(isBasicExport, queryJSONToExport);
+            const searchViolationNameList = isGroupExport && transactionIDList.length > 0 && queryJSON?.groupBy === CONST.SEARCH.GROUP_BY.VIOLATION ? getSearchViolationNames(queryJSON) : [];
             await exportSearchItemsToCSV(
                 {
                     jsonQuery: exportParameters.jsonQuery,
@@ -1378,6 +1332,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                     exportName,
                     isGroupExport,
                     isGroupsOnly,
+                    searchViolationNameList,
                 },
                 () => {
                     didFail = true;
@@ -1448,81 +1403,102 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
             return;
         }
 
-        // "Select all" can cover more reports than are loaded, so hand the search query to the backend to approve every match.
-        if (areAllMatchingItemsSelected) {
-            if (!queryJSON) {
-                Log.info('[BulkApprove] Dropping bulk approve: no search query');
-                return;
-            }
-            const allMatchingQuery = getAllMatchingReportQuery(queryJSON, excludedTransactions);
-            if (!allMatchingQuery) {
-                Log.info('[BulkApprove] Dropping bulk approve: report exclusion has no reportID');
-                return;
-            }
-            queueBulkApproveReports(serializeQueryJSONForBackend(allMatchingQuery));
-            playSound(SOUNDS.SUCCESS);
-            clearSelectedTransactions();
-            return;
-        }
-
-        const reportIDList = !selectedReports.length
-            ? Object.values(selectedTransactions).map((transaction) => transaction.reportID)
-            : (selectedReports?.filter((report) => !!report).map((report) => report.reportID) ?? []);
+        const reportIDList = !selectedReports.length ? Object.values(selectedTransactions).map((transaction) => transaction.reportID) : selectedReports.map((report) => report.reportID);
         const uniqueReportIDs = [...new Set(reportIDList.filter((reportID): reportID is string => reportID !== undefined))];
         const searchData = searchResults?.data;
-        const isASAPSubmitBetaEnabled = isBetaEnabled(CONST.BETAS.ASAP_SUBMIT);
-
-        let approvedReportCount = 0;
-        for (const reportID of uniqueReportIDs) {
+        const snapshotTransactionsByReportID = getTransactionsByReportID(searchData ?? {});
+        const snapshotViolations = getViolationsFromSearchData(searchData ?? {});
+        const perReportSummaries = uniqueReportIDs.map((reportID) => {
             const expenseReport = getReportFromSearchSnapshot(reportID, searchData, allReports);
-            if (!expenseReport) {
-                Log.info('[BulkApprove] Skipping report: expense report not found in the search snapshot or Onyx', false, {reportID});
-                continue;
-            }
+            const reportPolicy = getPolicyFromSearchSnapshot(expenseReport?.policyID, searchData, policies);
+            const liveTransactions = Object.values(allReportsTransactionsAndViolations?.[reportID]?.transactions ?? {});
+            const warningData = getReportApprovalWarningData(reportID, snapshotTransactionsByReportID.get(reportID), liveTransactions, snapshotViolations, allTransactionViolations);
+            return getReportApproveViolationSummary(warningData.transactions, warningData.violations, expenseReport, reportPolicy, email ?? '', accountID);
+        });
+        const summary = mergeReportSubmitViolationSummaries(perReportSummaries);
 
-            const reportPolicy = getPolicyFromSearchSnapshot(expenseReport.policyID, searchData, policies);
-            const hasViolations = hasViolationsReportUtils(reportID, allTransactionViolations, accountID, email ?? '');
-            const policyToUpgrade = reportPolicy;
-            const wouldNavigateToUpgrade = isSubmitPolicy(policyToUpgrade) && !!policyToUpgrade?.id;
-            const wouldNavigateToRestricted =
-                !!expenseReport.policyID && shouldRestrictUserBillableActions(reportPolicy, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed, accountID);
-
-            approveMoneyRequest({
-                personalDetailsByLogins: getPersonalDetailsByLogin(),
-                getCurrencyDecimals,
-                expenseReport,
-                expenseReportPolicy: reportPolicy,
-                rules,
-                currentUserAccountIDParam: accountID,
-                currentUserEmailParam: email ?? '',
-                hasViolations,
-                isASAPSubmitBetaEnabled,
-                userBillingGracePeriodEnds,
-                amountOwed,
-                ownerBillingGracePeriodEnd,
-                ownerLogin: getLoginByAccountID(expenseReport.ownerAccountID, personalDetails),
-                delegateEmail,
-                delegateAccountID,
-                full: true,
-                additionalOnyxData: getSearchApproveOnyxData(hash, reportID, currentSearchKey),
-                shouldPlaySuccessSound: false,
-                isTrackIntentUser,
-                allTransactionViolations,
-            });
-
-            if (!wouldNavigateToUpgrade && !wouldNavigateToRestricted) {
-                approvedReportCount += 1;
-            }
-        }
-
-        if (approvedReportCount > 0) {
-            playSound(SOUNDS.SUCCESS);
-            TransitionTracker.runAfterTransitions({
-                callback: () => {
+        // As with submit, warnings use local violations; reports not loaded by Select all cannot contribute bullets.
+        confirmApproveViolationsThenProceed({
+            summary,
+            showConfirmModal,
+            translate,
+            dateFnsLocale,
+            convertToDisplayString,
+            onProceed: () => {
+                // "Select all" can cover more reports than are loaded, so hand the search query to the backend to approve every match.
+                if (areAllMatchingItemsSelected) {
+                    if (!queryJSON) {
+                        Log.info('[BulkApprove] Dropping bulk approve: no search query');
+                        return;
+                    }
+                    const allMatchingQuery = getAllMatchingReportQuery(queryJSON, excludedTransactions);
+                    if (!allMatchingQuery) {
+                        Log.info('[BulkApprove] Dropping bulk approve: report exclusion has no reportID');
+                        return;
+                    }
+                    queueBulkApproveReports(serializeQueryJSONForBackend(allMatchingQuery));
+                    playSound(SOUNDS.SUCCESS);
                     clearSelectedTransactions();
-                },
-            });
-        }
+                    return;
+                }
+
+                const isASAPSubmitBetaEnabled = isBetaEnabled(CONST.BETAS.ASAP_SUBMIT);
+
+                let approvedReportCount = 0;
+                for (const reportID of uniqueReportIDs) {
+                    const expenseReport = getReportFromSearchSnapshot(reportID, searchData, allReports);
+                    if (!expenseReport) {
+                        Log.info('[BulkApprove] Skipping report: expense report not found in the search snapshot or Onyx', false, {reportID});
+                        continue;
+                    }
+
+                    const reportPolicy = getPolicyFromSearchSnapshot(expenseReport.policyID, searchData, policies);
+                    const hasViolations = hasViolationsReportUtils(reportID, allTransactionViolations, accountID, email ?? '');
+                    const policyToUpgrade = reportPolicy;
+                    const wouldNavigateToUpgrade = isSubmitPolicy(policyToUpgrade) && !!policyToUpgrade?.id;
+                    const wouldNavigateToRestricted =
+                        !!expenseReport.policyID && shouldRestrictUserBillableActions(reportPolicy, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed, accountID);
+
+                    approveMoneyRequest({
+                        personalDetailsByLogins: getPersonalDetailsByLogin(),
+                        getCurrencyDecimals,
+                        expenseReport,
+                        expenseReportTransactions: Object.values(allReportsTransactionsAndViolations?.[reportID]?.transactions ?? {}),
+                        expenseReportPolicy: reportPolicy,
+                        rules,
+                        currentUserAccountIDParam: accountID,
+                        currentUserEmailParam: email ?? '',
+                        hasViolations,
+                        isASAPSubmitBetaEnabled,
+                        userBillingGracePeriodEnds,
+                        amountOwed,
+                        ownerBillingGracePeriodEnd,
+                        ownerLogin: getLoginByAccountID(expenseReport.ownerAccountID, personalDetails),
+                        delegateEmail,
+                        delegateAccountID,
+                        full: true,
+                        additionalOnyxData: getSearchApproveOnyxData(hash, reportID, currentSearchKey),
+                        shouldPlaySuccessSound: false,
+                        isTrackIntentUser,
+                        allTransactionViolations,
+                        isChatReportArchived: isArchivedReport(allReportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${expenseReport.chatReportID}`]),
+                    });
+
+                    if (!wouldNavigateToUpgrade && !wouldNavigateToRestricted) {
+                        approvedReportCount += 1;
+                    }
+                }
+
+                if (approvedReportCount > 0) {
+                    playSound(SOUNDS.SUCCESS);
+                    TransitionTracker.runAfterTransitions({
+                        callback: () => {
+                            clearSelectedTransactions();
+                        },
+                    });
+                }
+            },
+        });
     }, [
         isOffline,
         showOfflineModal,
@@ -1545,6 +1521,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
         email,
         searchResults?.data,
         allReports,
+        allReportNameValuePairs,
         allTransactionViolations,
         isBetaEnabled,
         delegateEmail,
@@ -1555,6 +1532,11 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
         delegateAccountID,
         getCurrencyDecimals,
         rules,
+        allReportsTransactionsAndViolations,
+        showConfirmModal,
+        translate,
+        dateFnsLocale,
+        convertToDisplayString,
     ]);
 
     const {expenseCount, uniqueReportCount} = useMemo(() => {
@@ -1580,12 +1562,12 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
     const isDeletingOnlyExpenses = queryJSON?.type === CONST.SEARCH.DATA_TYPES.EXPENSE && expenseCount > 0;
     const deleteCount = isDeletingOnlyExpenses ? expenseCount : uniqueReportCount;
     const hasSomePendingExpenses =
-        expenseCount > 1 &&
+        (expenseCount > 1 || areAllMatchingItemsSelected) &&
         selectedTransactionsKeys.some((id) => {
             const tx = currentSearchResults?.data?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${id}`] ?? allTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${id}`];
             return isPending(tx);
         });
-    const deleteModalTitle = isDeletingOnlyExpenses
+    let deleteModalTitle = isDeletingOnlyExpenses
         ? getDeleteExpenseTitle(translate, expenseCount === 1 ? firstTransaction : undefined, expenseCount)
         : translate('iou.deleteReport', {count: deleteCount});
     let deleteModalPrompt = translate('iou.deleteReportConfirmation', {count: deleteCount});
@@ -1593,6 +1575,12 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
         deleteModalPrompt = getDeleteConfirmationPrompt(translate, expenseCount === 1 ? firstTransaction : undefined, expenseCount, hasSomePendingExpenses);
     } else if (isExpenseReportType && deleteCount === 1) {
         deleteModalPrompt = translate('iou.deleteExpenseReportConfirmation');
+    }
+    // "Select all" covers results that aren't loaded, so the loaded rows left checked can't word the confirmation.
+    if (areAllMatchingItemsSelected) {
+        const selectAllExpensesPrompt = hasSomePendingExpenses ? 'iou.deleteAllSelectedExpensesSomePendingConfirmation' : 'iou.deleteAllSelectedExpensesConfirmation';
+        deleteModalTitle = translate(isExpenseReportType ? 'iou.deleteReport' : 'iou.deleteExpense', {count: CONST.SEARCH.RESULTS_PAGE_SIZE});
+        deleteModalPrompt = translate(isExpenseReportType ? 'iou.deleteAllSelectedReportsConfirmation' : selectAllExpensesPrompt);
     }
 
     const handleDeleteSelectedTransactions = useCallback(async () => {
@@ -1610,6 +1598,27 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
         if (result.action !== ModalActions.CONFIRM) {
             return;
         }
+        // "Select all" can cover more than is loaded, so hand the search query to the backend to delete every match.
+        if (areAllMatchingItemsSelected) {
+            // The user can go offline while the confirmation is open.
+            if (getIsOffline()) {
+                showOfflineModal();
+                return;
+            }
+            const allMatchingQuery = getAllMatchingExpenseActionQuery(queryJSON, excludedTransactions, currentSearchResults?.data, currentSearchKey);
+            if (!allMatchingQuery) {
+                Log.info('[BulkDelete] Dropping bulk delete: an excluded row could not be resolved');
+                return;
+            }
+            if (isExpenseReportType) {
+                queueBulkDeleteReports(allMatchingQuery.jsonQuery);
+            } else {
+                queueBulkDeleteExpenses(allMatchingQuery.jsonQuery, allMatchingQuery.excludedTransactionIDList);
+            }
+            clearSelectedTransactions();
+            return;
+        }
+
         const validTransactions = Object.fromEntries(Object.entries(allTransactions ?? {}).filter((entry): entry is [string, Transaction] => entry[1] !== undefined));
         const searchData = searchResults?.data;
         if (isExpenseReportType) {
@@ -1629,6 +1638,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                     bankAccountList,
                     delegateAccountID,
                     hash,
+                    isChatReportArchived: isArchivedReport(allReportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${report?.parentReportID}`]),
                 });
             }
         } else {
@@ -1684,6 +1694,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                     bankAccountList,
                     delegateAccountID,
                     hash,
+                    isChatReportArchived: isArchivedReport(allReportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${report?.parentReportID}`]),
                 });
             }
         }
@@ -1693,7 +1704,12 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
         showConfirmModal,
         deleteModalTitle,
         deleteModalPrompt,
-        queryJSON?.groupBy,
+        areAllMatchingItemsSelected,
+        showOfflineModal,
+        queryJSON,
+        excludedTransactions,
+        currentSearchResults?.data,
+        currentSearchKey,
         translate,
         allTransactions,
         allTransactionViolations,
@@ -1712,6 +1728,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
         duplicateTransactions,
         duplicateTransactionViolations,
         delegateAccountID,
+        allReportNameValuePairs,
     ]);
 
     const onBulkPaySelected = useCallback(
@@ -1720,7 +1737,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                 Log.info('[BulkPay] Dropping bulk pay: no search hash');
                 return;
             }
-            if (isOffline) {
+            if (isOffline && !canPayOffline(paymentMethod, areAllMatchingItemsSelected)) {
                 // On iOS, presenting the offline modal while the payment popover is still dismissing freezes the app,
                 // so defer it until the popover transition completes (matching the delegate/locked-account guards).
                 deferModalPresentationAfterPopoverDismiss(() => showOfflineModal());
@@ -1732,10 +1749,17 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                 return;
             }
 
-            const selectedOptions = selectedReports.length ? payableSelectedReports : Object.values(selectedTransactions);
             const expenseReportBankAccountID = additionalData?.bankAccountID;
 
-            const restrictedPolicyID = getRestrictedPolicyID(selectedOptions, userBillingGracePeriodEnds, ownerBillingGracePeriodEnd, amountOwed, policies, accountID);
+            // Only Select all can include reports that can't be paid, and those aren't paid.
+            const restrictedPolicyID = getRestrictedPolicyID(
+                selectedReports.length ? payableSelectedReports : Object.values(selectedTransactions),
+                userBillingGracePeriodEnds,
+                ownerBillingGracePeriodEnd,
+                amountOwed,
+                policies,
+                accountID,
+            );
             if (restrictedPolicyID) {
                 Log.info('[BulkPay] Blocking bulk pay: billable actions are restricted', false, {policyID: restrictedPolicyID});
                 Navigation.navigate(ROUTES.RESTRICTED_ACTION.getRoute(restrictedPolicyID));
@@ -1748,25 +1772,47 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                     Log.info('[BulkPay] Dropping bulk pay: the unchecked expenses cannot be left out of the matching reports');
                     return;
                 }
-                queueBulkPayReports(serializeQueryJSONForBackend(allMatchingQuery));
+                queueBulkPayReports(
+                    serializeQueryJSONForBackend(allMatchingQuery),
+                    paymentMethod === CONST.IOU.PAYMENT_TYPE.VBBA ? {paymentType: paymentMethod, bankAccountID: expenseReportBankAccountID} : undefined,
+                );
                 playSound(SOUNDS.SUCCESS);
                 clearSelectedTransactions();
                 return;
             }
 
-            const [conciergeReportID, introSelected, onboarding] = await Onyx.multiGet([ONYXKEYS.CONCIERGE_REPORT_ID, ONYXKEYS.NVP_INTRO_SELECTED, ONYXKEYS.NVP_ONBOARDING]);
+            // A report with nothing owed can only be marked as paid, so a bank payment leaves it out and lists it for the user once the rest are paid
+            const isABAPayment = additionalData?.paymentMethod === CONST.PAYMENT_METHODS.ABA;
+            const bankPaySkippedReports = getSkippedReportsForPayment({paymentMethod, isABAPayment, bankAccountID: expenseReportBankAccountID});
+            const bankPaySkippedReportsByID = bankPaySkippedReports.skippedReportsByID;
+            if (bankPaySkippedReports.isEveryReportSkipped) {
+                Log.info('[BulkPay] Dropping bulk pay: every selected report is non-reimbursable or totals $0 or less');
+                bankPaySkippedReports.showAllReportsSkipped();
+                return;
+            }
+
+            const [conciergeReportID, introSelected, onboarding, reportAttributes] = await Onyx.multiGet([
+                ONYXKEYS.CONCIERGE_REPORT_ID,
+                ONYXKEYS.NVP_INTRO_SELECTED,
+                ONYXKEYS.NVP_ONBOARDING,
+                ONYXKEYS.DERIVED.REPORT_ATTRIBUTES,
+            ]);
+            const showBankPaySkippedReports = () => bankPaySkippedReports.showSkippedReports(reportAttributes);
             const conciergeChat = await Onyx.get(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
             const isSelfTourViewed = hasSeenTourSelector(onboarding);
             const activeRoute = Navigation.getActiveRoute();
             const searchData = searchResults?.data;
             const policyExpenseChatReportActions = getAllPolicyExpenseChatReportActions(allReports, allReportActions);
 
-            for (const item of selectedOptions) {
+            for (const item of bulkPaySelectedOptions) {
                 const itemPolicyID = item.policyID;
                 const itemReportID = item.reportID;
                 if (!itemReportID) {
                     Log.info('[BulkPay] Dropping bulk pay: selected item has no reportID');
                     return;
+                }
+                if (bankPaySkippedReportsByID.has(itemReportID)) {
+                    continue;
                 }
                 const itemReport = getReportFromSearchSnapshot(itemReportID, searchData, allReports);
                 const isExpenseReport = isExpenseReportUtil(itemReportID);
@@ -1839,9 +1885,9 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                     }
                 }
             }
-            const itemsToPay =
+            const itemsToPay = (
                 selectedReports.length > 0
-                    ? payableSelectedReports.map((report) => ({
+                    ? selectedReports.map((report) => ({
                           reportID: report.reportID,
                           amount: report.total,
                           policyID: report.policyID,
@@ -1855,14 +1901,19 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                               policyID: transaction.policyID,
                               chatReportID: transactionReport?.chatReportID ?? transactionReport?.parentReportID,
                           };
-                      });
+                      })
+            ).filter((item) => !item.reportID || !bankPaySkippedReportsByID.has(item.reportID));
+            if (bankPaySkippedReportsByID.size > 0) {
+                Log.info('[BulkPay] Skipping reports with nothing owed, which can only be marked as paid', false, {reportIDs: [...bankPaySkippedReportsByID.keys()]});
+            }
 
-            if (additionalData?.paymentMethod === CONST.PAYMENT_METHODS.ABA) {
+            if (isABAPayment) {
                 // Paying several expenses from one report only needs the report in the file once
                 const reportIDs = [...new Set(itemsToPay.map((item) => item.reportID).filter((reportID): reportID is string => !!reportID))];
                 payReportsViaABA(
                     reportIDs.map((reportID) => ({reportID, ownerAccountID: getReportFromSearchSnapshot(reportID, searchData, allReports)?.ownerAccountID})),
                     bulkPayPolicy,
+                    bankPaySkippedReportsByID.size > 0 ? {onPaid: showBankPaySkippedReports} : undefined,
                 );
                 clearSelectedTransactions();
                 return;
@@ -1870,6 +1921,10 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
 
             let paidReportCount = 0;
             const expensePayments: PayMoneyRequestFunctionParams[] = [];
+            // Bulk pay pays every expense report from one bank account: the one the user picked, or else the first one a report resolves to
+            let bulkPayBankAccountID = expenseReportBankAccountID;
+            // Reports skipped because the bank account needs global reimbursements, keyed by reportID because selecting several expenses of one report yields one item per expense
+            const reportNamesNeedingGlobalReimbursements = new Map<string, string>();
             for (const item of itemsToPay) {
                 if (!item.reportID) {
                     Log.info('[BulkPay] Skipping report: item has no reportID');
@@ -1930,6 +1985,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                 const chatReportPolicy = getPolicyFromSearchSnapshot(chatReport.policyID, searchData, policies);
                 const reportPolicy = workspacePayPolicy ?? getPolicyFromSearchSnapshot(item.policyID, searchData, policies);
                 const additionalOnyxData = getSearchPayOnyxData(hash, item.reportID, currentSearchKey);
+                const isChatReportArchived = isArchivedReport(allReportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${chatReport.reportID}`]);
 
                 if (isItemInvoice) {
                     const invoiceReceiverPolicyID = chatReport?.invoiceReceiver && 'policyID' in chatReport.invoiceReceiver ? chatReport.invoiceReceiver.policyID : undefined;
@@ -1970,13 +2026,32 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                         delegateAccountID,
                         isTrackIntentUser,
                         rules,
+                        isChatIOUReportArchived: isChatReportArchived,
                     });
                     paidReportCount += 1;
                     continue;
                 }
 
-                const methodID =
-                    paymentItem.paymentType === CONST.IOU.PAYMENT_TYPE.VBBA ? (paymentItem.bankAccountID ?? workspaceMethodID ?? reportPolicy?.achAccount?.bankAccountID) : undefined;
+                if (paymentItem.paymentType === CONST.IOU.PAYMENT_TYPE.VBBA) {
+                    bulkPayBankAccountID ??= workspaceMethodID ?? reportPolicy?.achAccount?.bankAccountID;
+                }
+                const methodID = paymentItem.paymentType === CONST.IOU.PAYMENT_TYPE.VBBA ? bulkPayBankAccountID : undefined;
+
+                // The backend rejects this payment until the account is set up for global reimbursements, so keep the report unpaid and list it in the modal after the loop
+                const bankAccountToSetUp = getBankAccountToSetUpBeforePaying({
+                    paymentType: paymentItem.paymentType,
+                    iouReport,
+                    policy: reportPolicy,
+                    methodID,
+                    bankAccountList,
+                    isWiseReimbursementsBetaEnabled: isBetaEnabled(CONST.BETAS.WISE_REIMBURSEMENTS),
+                });
+
+                if (methodID && bankAccountToSetUp) {
+                    reportNamesNeedingGlobalReimbursements.set(item.reportID, getReportName(iouReport) || translate('common.report'));
+                    continue;
+                }
+
                 const payMoneyRequestParams: PayMoneyRequestFunctionParams = {
                     bankAccountList,
                     isASAPSubmitBetaEnabled: isBetaEnabled(CONST.BETAS.ASAP_SUBMIT),
@@ -2006,37 +2081,51 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                     conciergeChat,
                     isFallbackChatReport,
                     rules,
+                    isChatIOUReportArchived: isChatReportArchived,
                 };
 
                 expensePayments.push(payMoneyRequestParams);
             }
 
+            const hasPaidInvoices = paidReportCount > 0;
+            const bankAccountFollowedForGlobalReimbursements = bulkPayBankAccountID && isBetaEnabled(CONST.BETAS.WISE_REIMBURSEMENTS) ? bankAccountList?.[bulkPayBankAccountID] : undefined;
             const payExpenseReports = (wiseQuoteIDsByReportID: Record<string, string> = {}) => {
-                let count = 0;
+                if (bulkPayBankAccountID && bankAccountFollowedForGlobalReimbursements) {
+                    // One modal lists every skipped report and the ones the backend rejects once every payment has a response, which only the leader tab gets
+                    const shouldWaitForResponses = isClientTheLeader();
+                    const pendingReportNames = new Map<string, string>();
+                    if (shouldWaitForResponses) {
+                        for (const {iouReport} of expensePayments) {
+                            if (iouReport?.reportID) {
+                                pendingReportNames.set(iouReport.reportID, getReportName(iouReport) || translate('common.report'));
+                            }
+                        }
+                    }
+                    followGlobalReimbursementsBulkPay({
+                        bankAccount: {
+                            bankAccountID: bulkPayBankAccountID,
+                            bankCountry: bankAccountFollowedForGlobalReimbursements.bankCountry,
+                            bankCurrency: bankAccountFollowedForGlobalReimbursements.bankCurrency,
+                            accountNumber: bankAccountFollowedForGlobalReimbursements.accountData?.accountNumber,
+                        },
+                        pendingReportNames,
+                        skippedReportNames: [...reportNamesNeedingGlobalReimbursements.values()],
+                        nothingOwedReportNames: bankPaySkippedReports.getSkippedReportNames(reportAttributes),
+                        hasPaidReports: hasPaidInvoices || (!shouldWaitForResponses && expensePayments.length > 0),
+                    });
+                }
+
                 for (const params of expensePayments) {
                     const reportID = params.iouReport?.reportID;
                     payMoneyRequest({...params, wiseQuoteID: reportID ? wiseQuoteIDsByReportID[reportID] : undefined});
-
-                    // payMoneyRequest opens the global reimbursements onboarding instead of paying, so this report stays unpaid
-                    if (
-                        getBankAccountToSetUpBeforePaying({
-                            paymentType: params.paymentType,
-                            methodID: params.methodID,
-                            bankAccountList,
-                            isWiseReimbursementsBetaEnabled: params.isWiseReimbursementsBetaEnabled,
-                        })
-                    ) {
-                        continue;
-                    }
-                    count += 1;
                 }
-                return count;
             };
 
             // One report with an expense in another currency than the bank account is enough to show every report with its quote before paying
             const shouldConfirmWiseQuotes = expensePayments.some((params) => shouldConfirmWiseQuoteBeforePaying(params));
             if (!shouldConfirmWiseQuotes) {
-                paidReportCount += payExpenseReports();
+                payExpenseReports();
+                paidReportCount += expensePayments.length;
             }
 
             if (paidReportCount + (shouldConfirmWiseQuotes ? expensePayments.length : 0) < itemsToPay.length) {
@@ -2048,33 +2137,52 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                 clearSelectedTransactions();
             }
 
-            if (shouldConfirmWiseQuotes) {
-                const reports = expensePayments.flatMap((params) => (params.iouReport?.reportID ? [params.iouReport] : []));
-                const quotedReports = expensePayments.flatMap((params) => (params.iouReport?.reportID && shouldGetWiseQuote(params) ? [params.iouReport] : []));
-                for (const report of quotedReports) {
-                    // Search results don't hold the quote, which the server merges into the report in Onyx
-                    getWiseQuote({...report, ...allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`]}, true);
+            // With a Wise quote to confirm, the skipped reports are listed once the expense reports are paid
+            if (!shouldConfirmWiseQuotes) {
+                // Unless the global reimbursements flow lists them next to its own reports, they're listed here once any other report was paid or needs global reimbursements
+                if (!bankAccountFollowedForGlobalReimbursements && bankPaySkippedReportsByID.size > 0 && (paidReportCount > 0 || reportNamesNeedingGlobalReimbursements.size > 0)) {
+                    showBankPaySkippedReports();
                 }
-                const quotedReportIDs = quotedReports.map((report) => report.reportID);
-                // Bulk pay runs while the pay popover is still dismissing, and iOS can't present a modal until it's gone
-                deferModalPresentationAfterPopoverDismiss(() => {
-                    showWiseQuoteCarouselModal({
-                        reports,
-                        quotedReportIDs,
-                        onConfirm: (wiseQuoteIDsByReportID) => {
-                            if (payExpenseReports(wiseQuoteIDsByReportID) === 0) {
-                                return;
-                            }
-                            playSound(SOUNDS.SUCCESS);
-                            clearSelectedTransactions();
-                        },
-                    });
-                });
+                return;
             }
+
+            const reports = expensePayments.flatMap((params) => (params.iouReport?.reportID ? [params.iouReport] : []));
+            const quotedPayments = expensePayments.flatMap((params) => {
+                const bankAccountID = getBankAccountIDForPayment(params);
+                return params.iouReport?.reportID && bankAccountID && shouldGetWiseQuote(params)
+                    ? [{report: params.iouReport, bankAccountID, isFXCostPaidByCompany: params.policy?.globalReimbursementFXPreferCompany}]
+                    : [];
+            });
+            const getQuotes = () => {
+                for (const {report, bankAccountID, isFXCostPaidByCompany} of quotedPayments) {
+                    // Search results don't hold the quote, which the server merges into the report in Onyx
+                    getWiseQuote({...report, ...allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`]}, true, bankAccountID, isFXCostPaidByCompany);
+                }
+            };
+            getQuotes();
+            const quotedReportIDs = quotedPayments.map(({report}) => report.reportID);
+            // Bulk pay runs while the pay popover is still dismissing, and iOS can't present a modal until it's gone
+            deferModalPresentationAfterPopoverDismiss(() => {
+                showWiseQuoteCarouselModal({
+                    reports,
+                    quotedReportIDs,
+                    getNewQuotes: getQuotes,
+                    onConfirm: (wiseQuoteIDsByReportID) => {
+                        payExpenseReports(wiseQuoteIDsByReportID);
+                        playSound(SOUNDS.SUCCESS);
+                        clearSelectedTransactions();
+                        if (!bankAccountFollowedForGlobalReimbursements && bankPaySkippedReportsByID.size > 0) {
+                            showBankPaySkippedReports();
+                        }
+                    },
+                });
+            });
         },
         [
             hash,
             showWiseQuoteCarouselModal,
+            getSkippedReportsForPayment,
+            bulkPaySelectedOptions,
             showOfflineModal,
             areAllMatchingItemsSelected,
             queryJSON,
@@ -2083,7 +2191,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
             isOffline,
             isBetaEnabled,
             isDelegateAccessRestricted,
-            selectedReports.length,
+            selectedReports,
             payableSelectedReports,
             selectedTransactions,
             userBillingGracePeriodEnds,
@@ -2116,6 +2224,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
             isTrackIntentUser,
             getCurrencyDecimals,
             rules,
+            translate,
             payReportsViaABA,
         ],
     );
@@ -2303,10 +2412,6 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
 
         const options: Array<DropdownOption<SearchHeaderOptionValue>> = [];
         const isAnyTransactionOnHold = Object.values(selectedTransactions).some((transaction) => transaction.isHeld);
-        const isAnyPayableTransactionOnHold =
-            payableSelectedReports.length > 0
-                ? Object.values(selectedTransactions).some((transaction) => transaction.isHeld && !!transaction.reportID && payableSelectedReportIDs.includes(transaction.reportID))
-                : isAnyTransactionOnHold;
         const allMatchingReportActionQuery = areAllMatchingItemsSelected && queryJSON ? getAllMatchingReportActionQuery(queryJSON, excludedTransactions, isExpenseReportType) : undefined;
 
         const getExportOptions = () => {
@@ -2499,7 +2604,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                                 connectionNameFriendly,
                                 reportName: '',
                             }).trim(),
-                            prompt: exportedReportNames.map((reportName) => `${CONST.DOT_SEPARATOR} ${reportName}`).join('\n'),
+                            prompt: formatReportNamesAsBulletList(exportedReportNames),
                             confirmText: translate('workspace.exportAgainModal.confirmText'),
                             cancelText: translate('workspace.exportAgainModal.cancelText'),
                             shouldEnablePromptScroll: true,
@@ -2532,7 +2637,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                             integrationReportIDs.length < integrationGroupSize,
                             connectionNameFriendly,
                         ),
-                        prompt: exportableReportNames.map((reportName) => `${CONST.DOT_SEPARATOR} ${reportName}`).join('\n'),
+                        prompt: formatReportNamesAsBulletList(exportableReportNames),
                         confirmText: translate('workspace.exportPartialModal.confirmText', {count: integrationReportIDs.length}),
                         cancelText: translate('workspace.exportPartialModal.cancelText'),
                         shouldEnablePromptScroll: true,
@@ -2740,41 +2845,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
             dropdownButtonsOptions: openExportOptionsDirectlyIfSoleAction(builtOptions),
         });
 
-        // These checks only see the loaded page. The backend enforces the same rules on the full set.
-        const moveOwnerAccountIDs = new Set<number>();
-        let moveHasUnknownOwner = false;
-        for (const id of selectedTransactionsKeys) {
-            const transactionEntry = selectedTransactions[id];
-            if (!transactionEntry) {
-                continue;
-            }
-            const ownerAccountID = getSelectedTransactionOwnerAccountID(id, transactionEntry, {cardList, nonPersonalAndWorkspaceCards, allReports, allTransactions});
-            if (typeof ownerAccountID === 'number') {
-                moveOwnerAccountIDs.add(ownerAccountID);
-            } else {
-                moveHasUnknownOwner = true;
-            }
-        }
-        const moveHasMultipleOwners = moveOwnerAccountIDs.size > 1 || (moveHasUnknownOwner && (moveOwnerAccountIDs.size > 0 || selectedTransactionsKeys.length > 1));
-
-        // For selections across submitters, offer only Auto report when every expense has a resolved owner, is on a
-        // card the mover can resolve, and does not depend on the destination workspace. Otherwise hide the flow.
-        // The backend resolves each destination through the card. No card, or a feed they do not administer, fails
-        // the whole request.
-        const canAutoReportAcrossSubmitters =
-            moveOwnerAccountIDs.size > 1 &&
-            !moveHasUnknownOwner &&
-            selectedTransactionsKeys.every((id) => {
-                const transaction = selectedTransactions[id]?.transaction ?? allTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${id}`];
-                if (!canResolveTransactionCard(transaction, nonPersonalAndWorkspaceCards, isSearchCardListComplete)) {
-                    return false;
-                }
-                return !(isPerDiemRequest(transaction) || isManualDistanceRequest(transaction) || isOdometerDistanceRequest(transaction));
-            });
-
-        // `every` returns true for an empty selection, so check the length too. The destination page has nothing to move.
-        const canAllTransactionsBeMoved = selectedTransactionsKeys.length > 0 && selectedTransactionsKeys.every((id) => selectedTransactions[id].canChangeReport);
-        const canMoveExpenses = canAllTransactionsBeMoved && !isExpenseReportType && (!moveHasMultipleOwners || canAutoReportAcrossSubmitters);
+        const canMoveExpenses = canMoveSelectedTransactions && !isExpenseReportType;
 
         const moveExpensesOption: DropdownOption<SearchHeaderOptionValue> = {
             text: translate('iou.moveExpenses'),
@@ -2794,9 +2865,10 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
 
         const {shouldEnableBulkPayOption} = getPayOption(selectedReports, selectedTransactions, lastPaymentMethods, selectedReportIDs, personalPolicyID);
         const hasLoadedPayableReport = payableSelectedReports.length > 0 || selectedReports.length === 0;
+        // Select all can cover reports that aren't loaded, so the server picks which matching reports it can pay.
         const shouldShowPayOption = areAllMatchingItemsSelected
             ? hasLoadedPayableReport && !!bulkPayButtonOptions?.length && !!allMatchingReportActionQuery
-            : !isAnyPayableTransactionOnHold && shouldEnableBulkPayOption && !!bulkPayButtonOptions?.length;
+            : !isAnyTransactionOnHold && shouldEnableBulkPayOption && !!bulkPayButtonOptions?.length;
         const payButtonOption: DropdownOption<SearchHeaderOptionValue> & Pick<PopoverMenuItem, 'rightIcon'> = {
             icon: expensifyIcons.MoneyBag,
             text: translate('search.bulkActions.pay'),
@@ -2995,7 +3067,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                         showConfirmModalAfterMoreMenuDismiss(showConfirmModal, {
                             title: translate(allReportsShouldMarkAsDone ? 'iou.error.reportsNotMarkedAsDoneTitle' : 'iou.error.reportsNotSubmittedTitle'),
                             subtitle: translate(allReportsShouldMarkAsDone ? 'iou.error.reportsNotMarkedAsDoneDescription' : 'iou.error.reportsNotSubmittedDescription'),
-                            prompt: blockedReportNames.map((reportName) => `${CONST.DOT_SEPARATOR} ${reportName}`).join('\n'),
+                            prompt: formatReportNamesAsBulletList(blockedReportNames),
                             confirmText: translate('common.buttonConfirm'),
                             shouldShowCancelButton: false,
                             shouldEnablePromptScroll: true,
@@ -3055,6 +3127,15 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                     showHoldOrRejectEducationalModal().finally(() => dismissRejectModalBasedOnAction(CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.REJECT));
                 }
             },
+        };
+
+        const deleteOption: DropdownOption<SearchHeaderOptionValue> = {
+            icon: expensifyIcons.Trashcan,
+            text: translate('search.bulkActions.delete'),
+            value: CONST.SEARCH.BULK_ACTION_TYPES.DELETE,
+            sentryLabel: CONST.SENTRY_LABEL.SEARCH.BULK_ACTIONS_DELETE,
+            shouldCloseModalOnSelect: true,
+            onSelected: handleDeleteSelectedTransactions,
         };
 
         const holdOption: DropdownOption<SearchHeaderOptionValue> = {
@@ -3247,6 +3328,26 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
             if (!isOffline && isExpenseReportType && selectedReports.some(canChangeWorkspaceOfReport)) {
                 allMatchingOptions.push(changeWorkspaceOption);
             }
+            // The bulk delete can't stop at the search's limit, or include an expense checked again inside a deselected group.
+            const canQueueDelete =
+                (isExpenseType || isExpenseReportType) &&
+                canQueueExpenseAction &&
+                queryJSON?.limit === undefined &&
+                isEmptyObject(getRowsCheckedInExcludedGroups(selectedTransactions, excludedTransactions));
+            // The backend only deletes what the user can delete, so one deletable loaded item is enough to offer it.
+            const shouldShowDeleteOptionForAllMatchingItems =
+                canQueueDelete &&
+                canDeleteAnyLoadedItem(selectedTransactions, selectedReports, queryJSON?.type, getTransactionsByReportID(currentSearchResults?.data ?? {}), {
+                    currentSearchResults: currentSearchResults?.data,
+                    currentUserAccountID: accountID,
+                    rules,
+                    personalDetails,
+                    cardList,
+                    allReportActions,
+                });
+            if (shouldShowDeleteOptionForAllMatchingItems) {
+                allMatchingOptions.push(deleteOption);
+            }
             allMatchingOptions.push(exportButtonOption);
             if (isExpenseReportSearch) {
                 allMatchingOptions.push(downloadPDFOption);
@@ -3306,10 +3407,11 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
         const selectedTransactionsList = Object.values(selectedTransactions)
             .map((transaction) => transaction.transaction)
             .filter((transaction): transaction is Transaction => !!transaction);
+        // Check the beta first, so users without it skip checking edit permissions for every selected expense on each selection change
         const canEditMultiple =
             !hasGroupEntrySelected &&
-            canEditMultipleTransactions(selectedTransactionsList, allReportActions, allReports, policies, rules, isExpenseReportSearch, searchResults?.data) &&
-            isBetaEnabled(CONST.BETAS.BULK_EDIT);
+            isBetaEnabled(CONST.BETAS.BULK_EDIT) &&
+            canEditMultipleTransactions(selectedTransactionsList, allReportActions, allReports, policies, rules, isExpenseReportSearch, searchResults?.data);
 
         if (canEditMultiple) {
             options.push({
@@ -3361,22 +3463,50 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
             options.push(rejectOption);
         }
 
-        const shouldShowChangeApproverOption =
-            queryJSON?.type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT &&
-            !isAnyTransactionOnHold &&
-            areSelectedTransactionsIncludedInReports &&
-            selectedReports.length &&
-            selectedReports.every((report) => report.canChangeApprover);
+        if (queryJSON?.type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT && !isAnyTransactionOnHold && areSelectedTransactionsIncludedInReports && selectedReports.length > 0) {
+            const approverActionsByReport = selectedReports.map((selectedReport) => {
+                const report = getReportFromSearchSnapshot(selectedReport.reportID, currentSearchResults?.data, allReports);
+                const policy = getPolicyFromSearchSnapshot(selectedReport.policyID, currentSearchResults?.data, policies);
+                const isDEWEnabled = hasDynamicExternalWorkflow(policy);
+                // Read admin access from the live workspace, because the selection's canChangeApprover flag keeps the
+                // settings from when the report was selected, such as Prevent self-approvals or the workflow type.
+                const canAdminChangeApprover = canPolicyAdminChangeApprover(report, policy);
+                const canReassignCurrentReport = canReassignAsApprover({
+                    report,
+                    currentUserAccountID: accountID,
+                    isLoadingSecurityGroup,
+                    areStrictPolicyRulesEnabled,
+                });
 
-        if (shouldShowChangeApproverOption) {
-            options.push({
-                icon: expensifyIcons.Workflows,
-                text: translate('iou.changeApprover.title'),
-                value: CONST.SEARCH.BULK_ACTION_TYPES.CHANGE_APPROVER,
-                sentryLabel: CONST.SENTRY_LABEL.SEARCH.BULK_ACTIONS_CHANGE_APPROVER,
-                shouldCloseModalOnSelect: true,
-                onSelected: () => navigateToSearchRHP(ROUTES.CHANGE_APPROVER_SEARCH_RHP),
+                return {
+                    canAdd: canAdminChangeApprover && !isDEWEnabled,
+                    canBypass: canAdminChangeApprover && isAllowedToApproveExpenseReport(report, accountID, policy),
+                    canReassign:
+                        !isDEWEnabled &&
+                        (canAdminChangeApprover || canReassignCurrentReport) &&
+                        isExpenseReportUtil(report) &&
+                        isProcessingReport(report) &&
+                        !isMoneyRequestReportPendingDeletion(report) &&
+                        !!policy?.approvalMode &&
+                        policy.approvalMode !== CONST.POLICY.APPROVAL_MODE.OPTIONAL,
+                };
             });
+            // The picker applies one action to the whole selection, so that action must be available on every report.
+            const shouldShowChangeApproverOption =
+                approverActionsByReport.every(({canAdd}) => canAdd) ||
+                approverActionsByReport.every(({canBypass}) => canBypass) ||
+                approverActionsByReport.every(({canReassign}) => canReassign);
+
+            if (shouldShowChangeApproverOption) {
+                options.push({
+                    icon: expensifyIcons.Workflows,
+                    text: translate('iou.changeApprover.title'),
+                    value: CONST.SEARCH.BULK_ACTION_TYPES.CHANGE_APPROVER,
+                    sentryLabel: CONST.SENTRY_LABEL.SEARCH.BULK_ACTIONS_CHANGE_APPROVER,
+                    shouldCloseModalOnSelect: true,
+                    onSelected: () => navigateToSearchRHP(ROUTES.CHANGE_APPROVER_SEARCH_RHP),
+                });
+            }
         }
 
         // The same as Select all, the reports that can't move are skipped and listed in the status modal.
@@ -3414,7 +3544,6 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                   .map(({reportID}) => currentSearchResults?.data?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`])
                   .filter((report) => !!report?.reportID && report.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
         if (
-            isBetaEnabled(CONST.BETAS.REPORT_MERGE) &&
             selectedMergeReports.length === selectedReports.length &&
             queryJSON?.type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT &&
             canMergeReports(
@@ -3634,14 +3763,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
             });
         }
         if (canShowDeleteAction && !isFirstTransactionPerDiemSplit) {
-            options.push({
-                icon: expensifyIcons.Trashcan,
-                text: translate('search.bulkActions.delete'),
-                value: CONST.SEARCH.BULK_ACTION_TYPES.DELETE,
-                sentryLabel: CONST.SENTRY_LABEL.SEARCH.BULK_ACTIONS_DELETE,
-                shouldCloseModalOnSelect: true,
-                onSelected: handleDeleteSelectedTransactions,
-            });
+            options.push(deleteOption);
         }
 
         if (options.length === 0) {
@@ -3666,14 +3788,14 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
         return buildResult(options);
     }, [
         selectedTransactionsKeys,
+        areStrictPolicyRulesEnabled,
+        isLoadingSecurityGroup,
         showOfflineModal,
         showDownloadErrorModal,
         cardList,
         hash,
         selectedTransactions,
         excludedTransactions,
-        nonPersonalAndWorkspaceCards,
-        isSearchCardListComplete,
         queryJSON,
         expensifyIcons,
         translate,
@@ -3684,7 +3806,6 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
         isOffline,
         selectedReports,
         payableSelectedReports.length,
-        payableSelectedReportIDs,
         lastPaymentMethods,
         selectedReportIDs,
         personalPolicyID,
@@ -3772,6 +3893,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
         allReportNameValuePairs,
         showReportPDFDownloadModal,
         getPersonalDetailsByLogin,
+        canMoveSelectedTransactions,
     ]);
 
     // When the dropdown surfaces the export options directly there is no "Export" row above them, so on its own the
@@ -3789,7 +3911,9 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
         selectedTransactionReportIDs,
         selectedReportIDs,
         businessBankAccountOptions,
+        isBankPayBlockedForSelection,
         confirmPayment: stableOnBulkPaySelected,
+        showOfflineModal,
         isDuplicateOptionVisible,
         setDuplicateHandler,
         isDuplicateReportOptionVisible,
@@ -3801,5 +3925,5 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
 }
 
 export default useSearchBulkActions;
-export {getFullyDeletedGroupKeysByTransactionID, getGroupKeysSelectedViaGroup, getSelectedGroupKeys, getTemplateGroupExportQuery, shouldShowBulkDuplicateOption};
+export {getTemplateGroupExportQuery, shouldShowBulkDuplicateOption};
 export type {SearchHeaderOptionValue};
