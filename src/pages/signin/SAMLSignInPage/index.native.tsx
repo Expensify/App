@@ -10,13 +10,14 @@ import useOnyx from '@hooks/useOnyx';
 
 import getPlatform from '@libs/getPlatform';
 import Log from '@libs/Log';
-import {getNativeSAMLCallbackCode, redeemNativeSAMLCode, startNativeSAMLAttempt} from '@libs/NativeSAMLHandoff.native';
+import {getNativeSAMLCallbackCode, startNativeSAMLAttempt, supportsHTTPSCallback} from '@libs/NativeSAMLHandoff.native';
 import Navigation from '@libs/Navigation/Navigation';
 import {rand64} from '@libs/NumberUtils';
 import Visibility from '@libs/Visibility';
 
-import {clearSignInData, setAccountError, setIsAuthenticatingWithShortLivedToken, signInWithShortLivedAuthToken} from '@userActions/Session';
+import {clearSignInData, setAccountError, setIsAuthenticatingWithShortLivedToken, signInWithSAMLCode} from '@userActions/Session';
 
+import CONFIG from '@src/CONFIG';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {authTokenSelector} from '@src/selectors/Session';
@@ -27,7 +28,7 @@ import type {AppStateStatus} from 'react-native';
 import * as Sentry from '@sentry/react-native';
 import {dismissAuthSession, openAuthSessionAsync} from 'expo-web-browser';
 import React, {useEffect, useRef, useState} from 'react';
-import {AppState} from 'react-native';
+import {AppState, Linking} from 'react-native';
 
 import handleSAMLLoginError from './handleSAMLLoginError';
 
@@ -68,7 +69,6 @@ function SAMLSignInPage() {
     const backgroundedAt = useRef<number | null>(null);
     const lastBackgroundMs = useRef<number | undefined>(undefined);
     const pendingExchange = useRef<PendingSAMLExchange | null>(null);
-    const exchangeController = useRef<AbortController | null>(null);
     const attemptID = useRef('');
     const foregroundedAt = useRef<number | null>(null);
     const backgroundCount = useRef(0);
@@ -112,7 +112,6 @@ function SAMLSignInPage() {
         }
         hasExitedSAMLFlow.current = true;
         pendingExchange.current = null;
-        exchangeController.current?.abort();
         dismissOpenAuthSession('exit');
 
         setIsAuthenticatingWithShortLivedToken(false);
@@ -132,63 +131,57 @@ function SAMLSignInPage() {
     });
 
     const completeSAMLSignIn = async ({code, codeVerifier, login}: PendingSAMLExchange) => {
-        const controller = new AbortController();
-        exchangeController.current = controller;
-        let failureMessage = 'SAMLSignInPage - Could not redeem the native SAML code';
+        hasStartedFinalSignIn.current = true;
+        setIsFinalizingSignIn(true);
+        const failureMessage = 'SAMLSignInPage - Could not finish sign-in with the SAML code';
         try {
-            const shortLivedAuthToken = await redeemNativeSAMLCode(code, codeVerifier, controller.signal);
-            if (controller.signal.aborted) {
-                return;
-            }
-            exchangeController.current = null;
-            hasStartedFinalSignIn.current = true;
-            setIsFinalizingSignIn(true);
-            Log.info('SAMLSignInPage - Successfully received shortLivedAuthToken. Signing in...', false, getAuthSessionLogParams());
-            failureMessage = 'SAMLSignInPage - Could not finish sign-in with shortLivedAuthToken';
-            const response = await signInWithShortLivedAuthToken(shortLivedAuthToken, authToken, true, lastVisitedPath, login);
+            Log.info('SAMLSignInPage - Completing SAML sign-in', false, getAuthSessionLogParams());
+            const response = await signInWithSAMLCode(code, codeVerifier, authToken, lastVisitedPath, login);
             if (response?.jsonCode === CONST.JSON_CODE.SUCCESS) {
                 return;
             }
             Log.hmmm(failureMessage, {...getAuthSessionLogParams(), jsonCode: response?.jsonCode});
         } catch {
-            if (controller.signal.aborted || !isMounted.current) {
+            if (!isMounted.current) {
                 return;
             }
             Log.hmmm(failureMessage, getAuthSessionLogParams());
         }
-        exchangeController.current = null;
         if (isMounted.current) {
             handleExitSAMLFlow('error', translate('common.error.login'));
         }
     };
 
+    const recordAuthSessionAppState = (nextAppState: AppStateStatus) => {
+        if (nextAppState === CONST.APP_STATE.BACKGROUND) {
+            backgroundedAt.current = Date.now();
+            // The browser can close before the app returns from an authenticator app.
+            wasAuthSessionOpenWhenBackgrounded.current = isAuthSessionOpen.current;
+            addBreadcrumb('background', {authSessionOpen: isAuthSessionOpen.current});
+            return;
+        }
+        if (nextAppState !== CONST.APP_STATE.ACTIVE || backgroundedAt.current === null) {
+            return;
+        }
+        lastBackgroundMs.current = Date.now() - backgroundedAt.current;
+        backgroundedAt.current = null;
+        foregroundedAt.current = Date.now();
+        if (wasAuthSessionOpenWhenBackgrounded.current) {
+            backgroundCount.current += 1;
+            totalBackgroundMs.current += lastBackgroundMs.current;
+        }
+        addBreadcrumb('foreground', {elapsedMs: lastBackgroundMs.current, authSessionOpen: isAuthSessionOpen.current});
+    };
+
     useAppState({
-        onAppStateChange: (nextAppState: AppStateStatus) => {
-            if (nextAppState === CONST.APP_STATE.BACKGROUND) {
-                backgroundedAt.current = Date.now();
-                // The browser can close before the app returns from an authenticator app.
-                wasAuthSessionOpenWhenBackgrounded.current = isAuthSessionOpen.current;
-                addBreadcrumb('background', {authSessionOpen: isAuthSessionOpen.current});
+        onAppStateChange: (nextAppState) => {
+            recordAuthSessionAppState(nextAppState);
+            if (nextAppState !== CONST.APP_STATE.ACTIVE || !pendingExchange.current) {
                 return;
             }
-            if (nextAppState !== CONST.APP_STATE.ACTIVE) {
-                return;
-            }
-            if (backgroundedAt.current !== null) {
-                lastBackgroundMs.current = Date.now() - backgroundedAt.current;
-                backgroundedAt.current = null;
-                foregroundedAt.current = Date.now();
-                if (wasAuthSessionOpenWhenBackgrounded.current) {
-                    backgroundCount.current += 1;
-                    totalBackgroundMs.current += lastBackgroundMs.current;
-                }
-                addBreadcrumb('foreground', {elapsedMs: lastBackgroundMs.current, authSessionOpen: isAuthSessionOpen.current});
-            }
-            if (pendingExchange.current) {
-                const exchange = pendingExchange.current;
-                pendingExchange.current = null;
-                completeSAMLSignIn(exchange);
-            }
+            const exchange = pendingExchange.current;
+            pendingExchange.current = null;
+            completeSAMLSignIn(exchange);
         },
     });
 
@@ -196,9 +189,8 @@ function SAMLSignInPage() {
         isMounted.current = true;
         return () => {
             isMounted.current = false;
-            const shouldResetSignIn = !!pendingExchange.current || !!exchangeController.current || isAuthSessionOpen.current;
+            const shouldResetSignIn = !!startedLogin.current && !hasStartedFinalSignIn.current;
             pendingExchange.current = null;
-            exchangeController.current?.abort();
             addBreadcrumb('unmount', {authSessionOpen: isAuthSessionOpen.current});
             dismissOpenAuthSession('unmount');
             if (shouldResetSignIn) {
@@ -225,13 +217,30 @@ function SAMLSignInPage() {
         }
         startedLogin.current = login;
 
+        if (!supportsHTTPSCallback()) {
+            Linking.openURL(`${CONFIG.EXPENSIFY.SAML_URL}/login`)
+                .then(() => {
+                    if (!isMounted.current) {
+                        return;
+                    }
+                    handleExitSAMLFlow('cancel');
+                })
+                .catch(() => {
+                    if (!isMounted.current) {
+                        return;
+                    }
+                    handleExitSAMLFlow('error', translate('common.error.login'));
+                });
+            return;
+        }
+
+        // Reconnect can run with an expired session while sign-in is starting or finishing.
+        setIsAuthenticatingWithShortLivedToken(true);
         startNativeSAMLAttempt(login)
-            .then(async ({startURL, callbackURL, useHTTPSCallback, state, codeVerifier}) => {
+            .then(async ({idpURL, callbackURL, state, codeVerifier}) => {
                 if (!isMounted.current || hasExitedSAMLFlow.current) {
                     return;
                 }
-                // Reconnect can run with an expired session when the browser returns.
-                setIsAuthenticatingWithShortLivedToken(true);
                 isAuthSessionOpen.current = true;
                 authSessionOpenedAt.current = Date.now();
                 lastBackgroundMs.current = undefined;
@@ -240,7 +249,7 @@ function SAMLSignInPage() {
                 addBreadcrumb('open');
                 // Send this immediately so attempts that end without a result can still be tracked.
                 Log.info('SAMLSignInPage - Opening the auth session', true, getAuthSessionLogParams());
-                const response = await openAuthSessionAsync(startURL, callbackURL, {preferUniversalLinks: useHTTPSCallback});
+                const response = await openAuthSessionAsync(idpURL, callbackURL, {preferUniversalLinks: true});
                 if (!isMounted.current || hasExitedSAMLFlow.current) {
                     return;
                 }
@@ -282,9 +291,10 @@ function SAMLSignInPage() {
                 if (!isMounted.current || hasExitedSAMLFlow.current) {
                     return;
                 }
+                const didOpenBrowser = isAuthSessionOpen.current;
                 isAuthSessionOpen.current = false;
-                addBreadcrumb('error', {reason: 'open', openForMs: msSince(authSessionOpenedAt.current)}, 'warning');
-                Log.hmmm('SAMLSignInPage - Could not open the auth session', getAuthSessionLogParams());
+                addBreadcrumb('error', {reason: didOpenBrowser ? 'open' : 'start', openForMs: msSince(authSessionOpenedAt.current)}, 'warning');
+                Log.hmmm(didOpenBrowser ? 'SAMLSignInPage - Could not open the auth session' : 'SAMLSignInPage - Could not start SAML sign-in', getAuthSessionLogParams());
                 handleExitSAMLFlow('error', translate('common.error.login'));
             });
     }, [credentials?.login, completeSAMLSignIn, handleExitSAMLFlow, isFinalizingSignIn, translate]);

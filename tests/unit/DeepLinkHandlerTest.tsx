@@ -2,6 +2,7 @@ import {act, render, waitFor} from '@testing-library/react-native';
 
 import {openReportFromDeepLink} from '@libs/actions/Link';
 import * as Report from '@libs/actions/Report';
+import Log from '@libs/Log';
 
 import CONST from '@src/CONST';
 import DeepLinkHandler from '@src/DeepLinkHandler';
@@ -229,6 +230,30 @@ describe('DeepLinkHandler', () => {
         const dispatchedUrl = jest.mocked(openReportFromDeepLink).mock.calls.at(0)?.[0];
         expect(dispatchedUrl).toBeDefined();
         expect(dispatchedUrl).toBe(url);
+    });
+
+    it('keeps native SAML callback URLs out of ordinary deep links and diagnostics', async () => {
+        // Given the auth session can receive its callback on either a cold start or a warm return
+        await prepareDeepLinkSession();
+        const url = 'https://new.expensify.com/saml/native-callback?code=example&state=example';
+        jest.spyOn(Linking, 'getInitialURL').mockResolvedValue(url);
+        const addEventListener = jest.spyOn(Linking, 'addEventListener');
+        const logInfo = jest.spyOn(Log, 'info');
+        const publishInitialUrl = jest.fn<void, [string | null]>();
+
+        // When the ordinary handler sees the callback through both paths
+        render(<DeepLinkHandler onInitialUrl={publishInitialUrl} />);
+        await waitForBatchedUpdatesWithAct();
+        const urlChangeHandler = addEventListener.mock.calls.find(([eventType]) => eventType === 'url')?.[1];
+        if (!urlChangeHandler) {
+            throw new Error('DeepLinkHandler must register its URL listener');
+        }
+        act(() => urlChangeHandler({url}));
+
+        // Then only the auth session can use the callback, and ordinary diagnostics never include it
+        expect(publishInitialUrl).toHaveBeenCalledWith(null);
+        expect(openReportFromDeepLink).not.toHaveBeenCalled();
+        expect(logInfo).not.toHaveBeenCalledWith(expect.any(String), expect.anything(), expect.objectContaining({url}));
     });
 
     it('publishes null for an initial URL that resolves without a link', async () => {

@@ -969,7 +969,9 @@ function beginGoogleSignIn(token: string | null, preferredLocale: Locale | undef
  * Will create a temporary login for the user in the passed authenticate response which is used when
  * re-authenticating after an authToken expires.
  */
-function signInWithShortLivedAuthToken(authToken: string, currentAuthToken: string | undefined, isSAML: boolean, exitTo: string | undefined, login: string | undefined) {
+type TemporaryLoginProof = {authToken: string} | {nativeSAMLCode: string; nativeSAMLVerifier: string};
+
+function signInWithTemporaryLogin(proof: TemporaryLoginProof, currentAuthToken: string | undefined, isSAML: boolean, exitTo: string | undefined, login: string | undefined) {
     const {optimisticData, failureData, finallyData} = getShortLivedLoginParams(false, isSAML);
     const authMethod = isSAML ? CONST.AUTH_METHOD.SAML : CONST.AUTH_METHOD.SHORT_LIVED_AUTH_TOKEN;
     // Set the in-flight guard synchronously, before awaiting device info. optimisticData below (which also sets this key)
@@ -978,16 +980,17 @@ function signInWithShortLivedAuthToken(authToken: string, currentAuthToken: stri
     // re-fires and loops. This key is RAM-only (resets on reload), so setting it early carries no stuck-state risk; the
     // optimisticData re-sets it and finallyData reverts it exactly as before.
     Onyx.set(ONYXKEYS.RAM_ONLY_IS_AUTHENTICATING_WITH_SHORT_LIVED_TOKEN, true);
-    NetworkStore.setLastShortAuthToken(authToken);
+    if ('authToken' in proof) {
+        NetworkStore.setLastShortAuthToken(proof.authToken);
+    }
 
+    const {command, signInParams} =
+        'nativeSAMLCode' in proof
+            ? {command: SIDE_EFFECT_REQUEST_COMMANDS.SIGN_IN_WITH_SAML_CODE, signInParams: proof}
+            : {command: SIDE_EFFECT_REQUEST_COMMANDS.SIGN_IN_WITH_SHORT_LIVED_AUTH_TOKEN, signInParams: {...proof, authMethod}};
     const signInPromise = Device.getDeviceInfoWithID().then((deviceInfo) =>
-        // We use makeRequestWithSideEffects here because the caller needs to inspect the response to detect an ACCOUNT_MISMATCH error
-        // eslint-disable-next-line rulesdir/no-api-side-effects-method
-        API.makeRequestWithSideEffects(
-            SIDE_EFFECT_REQUEST_COMMANDS.SIGN_IN_WITH_SHORT_LIVED_AUTH_TOKEN,
-            {authToken, skipReauthentication: true, authMethod, deviceInfo, currentAuthToken},
-            {optimisticData, failureData, finallyData},
-        ),
+        // eslint-disable-next-line rulesdir/no-api-side-effects-method -- Sign-in credentials must not be persisted for offline replay.
+        API.makeRequestWithSideEffects(command, {...signInParams, skipReauthentication: true, deviceInfo, currentAuthToken}, {optimisticData, failureData, finallyData}),
     );
 
     if (!exitTo) {
@@ -1011,6 +1014,14 @@ function signInWithShortLivedAuthToken(authToken: string, currentAuthToken: stri
     });
 
     return signInPromise;
+}
+
+function signInWithShortLivedAuthToken(authToken: string, currentAuthToken: string | undefined, isSAML: boolean, exitTo: string | undefined, login: string | undefined) {
+    return signInWithTemporaryLogin({authToken}, currentAuthToken, isSAML, exitTo, login);
+}
+
+function signInWithSAMLCode(nativeSAMLCode: string, codeVerifier: string, currentAuthToken: string | undefined, exitTo: string | undefined, login: string | undefined) {
+    return signInWithTemporaryLogin({nativeSAMLCode, nativeSAMLVerifier: codeVerifier}, currentAuthToken, true, exitTo, login);
 }
 
 /**
@@ -2002,6 +2013,7 @@ export {
     handleExitToNavigation,
     signInWithValidateCodeAndNavigate,
     initAutoAuthState,
+    signInWithSAMLCode,
     signInWithShortLivedAuthToken,
     setIsAuthenticatingWithShortLivedToken,
     cleanupSession,

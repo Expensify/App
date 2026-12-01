@@ -10,15 +10,16 @@ import {CurrentReportIDContextProvider} from '@hooks/useCurrentReportID';
 import getPlatform from '@libs/getPlatform';
 import Log from '@libs/Log';
 import type * as NativeSAMLHandoff from '@libs/NativeSAMLHandoff.native';
-import {redeemNativeSAMLCode, startNativeSAMLAttempt} from '@libs/NativeSAMLHandoff.native';
+import {startNativeSAMLAttempt, supportsHTTPSCallback} from '@libs/NativeSAMLHandoff.native';
 import Navigation, {navigationRef} from '@libs/Navigation/Navigation';
 import createPlatformStackNavigator from '@libs/Navigation/PlatformStackNavigation/createPlatformStackNavigator';
 import type {PublicScreensParamList} from '@libs/Navigation/types';
 
 import SAMLSignInPage from '@pages/signin/SAMLSignInPage/index.native';
 
-import {clearSignInData, setAccountError, setIsAuthenticatingWithShortLivedToken, signInWithShortLivedAuthToken} from '@userActions/Session';
+import {clearSignInData, setAccountError, setIsAuthenticatingWithShortLivedToken, signInWithSAMLCode} from '@userActions/Session';
 
+import CONFIG from '@src/CONFIG';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
@@ -29,7 +30,7 @@ import {PortalProvider} from '@gorhom/portal';
 import {NavigationContainer} from '@react-navigation/native';
 import {dismissAuthSession, openAuthSessionAsync, WebBrowserResultType} from 'expo-web-browser';
 import React from 'react';
-import {AppState} from 'react-native';
+import {AppState, Linking} from 'react-native';
 import Onyx from 'react-native-onyx';
 
 import {translateLocal} from '../utils/TestHelper';
@@ -53,19 +54,18 @@ jest.mock('react-native-quick-crypto', () => ({
 jest.mock('@libs/NativeSAMLHandoff.native', () => ({
     ...jest.requireActual<typeof NativeSAMLHandoff>('@libs/NativeSAMLHandoff.native'),
     startNativeSAMLAttempt: jest.fn(),
-    redeemNativeSAMLCode: jest.fn(),
+    supportsHTTPSCallback: jest.fn(),
 }));
 
 jest.mock('@userActions/Session', () => ({
     clearSignInData: jest.fn(),
     setAccountError: jest.fn(),
     setIsAuthenticatingWithShortLivedToken: jest.fn(),
-    signInWithShortLivedAuthToken: jest.fn().mockResolvedValue({jsonCode: 200}),
+    signInWithSAMLCode: jest.fn().mockResolvedValue({jsonCode: 200}),
 }));
 
 const mockedOpenAuthSessionAsync = jest.mocked(openAuthSessionAsync);
 const mockedStartNativeSAMLAttempt = jest.mocked(startNativeSAMLAttempt);
-const mockedRedeemNativeSAMLCode = jest.mocked(redeemNativeSAMLCode);
 const mockedGetPlatform = jest.mocked(getPlatform);
 
 const callbackURL = 'https://new.expensify.com/saml/native-callback';
@@ -104,13 +104,12 @@ describe('SAMLSignInPage', () => {
         jest.clearAllMocks();
         mockedGetPlatform.mockReturnValue(CONST.PLATFORM.IOS);
         mockedStartNativeSAMLAttempt.mockResolvedValue({
-            startURL: 'https://www.expensify.com/authentication/saml/login',
+            idpURL: 'https://idp.example.com/sso',
             callbackURL,
             state: samlState,
             codeVerifier,
-            useHTTPSCallback: true,
         });
-        mockedRedeemNativeSAMLCode.mockResolvedValue('token');
+        jest.mocked(supportsHTTPSCallback).mockReturnValue(true);
         mockedOpenAuthSessionAsync.mockResolvedValue({type: 'success', url: callbackResultURL});
         jest.spyOn(Navigation, 'goBack').mockImplementation(() => {});
         jest.spyOn(Navigation, 'navigate').mockImplementation(() => {});
@@ -167,6 +166,22 @@ describe('SAMLSignInPage', () => {
         // Then there is nothing left to close and the user leaves the page once
         expect(dismissAuthSession).not.toHaveBeenCalled();
         expect(Navigation.goBack).toHaveBeenCalledTimes(1);
+    });
+
+    it('opens web sign-in when the device cannot use an HTTPS callback', async () => {
+        // Given an iOS version without HTTPS auth-session callbacks
+        jest.mocked(supportsHTTPSCallback).mockReturnValue(false);
+        const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+
+        // When the user starts SAML sign-in
+        renderPage();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then only the web login opens, without creating a native handoff
+        expect(openURL).toHaveBeenCalledWith(`${CONFIG.EXPENSIFY.SAML_URL}/login`);
+        expect(mockedStartNativeSAMLAttempt).not.toHaveBeenCalled();
+        expect(mockedOpenAuthSessionAsync).not.toHaveBeenCalled();
+        openURL.mockRestore();
     });
 
     it('logs why the in-app browser closed without signing in', async () => {
@@ -280,7 +295,7 @@ describe('SAMLSignInPage', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Then the success log still counts the trip even though the browser closed in the background
-        expect(infoSpy).toHaveBeenCalledWith('SAMLSignInPage - Successfully received shortLivedAuthToken. Signing in...', false, expect.objectContaining({backgroundCount: 1}));
+        expect(infoSpy).toHaveBeenCalledWith('SAMLSignInPage - Completing SAML sign-in', false, expect.objectContaining({backgroundCount: 1}));
 
         currentStateSpy.mockRestore();
         addEventListenerSpy.mockRestore();
@@ -316,7 +331,7 @@ describe('SAMLSignInPage', () => {
         expect(Navigation.goBack).toHaveBeenCalledTimes(1);
     });
 
-    it('signs in with the token while the account is still marked loading by a forced re-auth', async () => {
+    it('signs in with the code while the account is still marked loading by a forced re-auth', async () => {
         // Given a forced re-auth left sign-in loading
         await act(async () => {
             await Onyx.set(ONYXKEYS.ACCOUNT, {isLoading: true});
@@ -327,25 +342,27 @@ describe('SAMLSignInPage', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Then the app redeems it with its verifier and resumes sign-in
-        expect(redeemNativeSAMLCode).toHaveBeenCalledWith(code, codeVerifier, expect.any(AbortSignal));
-        expect(signInWithShortLivedAuthToken).toHaveBeenCalledWith('token', undefined, true, '/search?q=status:outstanding', 'user@saml.example.com');
+        expect(signInWithSAMLCode).toHaveBeenCalledWith(code, codeVerifier, undefined, '/search?q=status:outstanding', 'user@saml.example.com');
         expect(clearSignInData).not.toHaveBeenCalled();
     });
 
-    it('signs in with the token after a sign-in the user started', async () => {
+    it('signs in with the code after a sign-in the user started', async () => {
+        // Given the app is signed out and no forced reauthentication is in progress
         await act(async () => {
             await Onyx.set(ONYXKEYS.ACCOUNT, {isLoading: false});
         });
 
+        // When the browser returns a code for this attempt
         renderPage();
         await waitForBatchedUpdatesWithAct();
 
-        expect(signInWithShortLivedAuthToken).toHaveBeenCalledWith('token', undefined, true, '/search?q=status:outstanding', 'user@saml.example.com');
+        // Then the app signs in with its code and verifier
+        expect(signInWithSAMLCode).toHaveBeenCalledWith(code, codeVerifier, undefined, '/search?q=status:outstanding', 'user@saml.example.com');
     });
 
     it('lets the user retry if the server rejects the final sign-in', async () => {
-        // Given the code exchange succeeded but the sign-in API returns an error
-        jest.mocked(signInWithShortLivedAuthToken).mockResolvedValueOnce({jsonCode: CONST.JSON_CODE.NOT_AUTHENTICATED});
+        // Given the sign-in API rejects the code
+        jest.mocked(signInWithSAMLCode).mockResolvedValueOnce({jsonCode: CONST.JSON_CODE.NOT_AUTHENTICATED});
 
         // When the app finishes the handoff
         renderPage();
@@ -362,7 +379,7 @@ describe('SAMLSignInPage', () => {
         mockedGetPlatform.mockReturnValue(CONST.PLATFORM.ANDROID);
         const backHandler = jest.mocked(useAndroidBackButtonHandler);
         let backHandled: boolean | undefined;
-        jest.mocked(signInWithShortLivedAuthToken).mockImplementationOnce(() => {
+        jest.mocked(signInWithSAMLCode).mockImplementationOnce(() => {
             // When Back arrives before the screen re-renders
             const [pressBack] = backHandler.mock.lastCall ?? [];
             backHandled = pressBack?.();
@@ -373,7 +390,7 @@ describe('SAMLSignInPage', () => {
 
         // Then sign-in proceeds without leaving the page or clearing sign-in data
         expect(backHandled).toBe(true);
-        expect(signInWithShortLivedAuthToken).toHaveBeenCalledTimes(1);
+        expect(signInWithSAMLCode).toHaveBeenCalledTimes(1);
         expect(Navigation.goBack).not.toHaveBeenCalled();
         expect(clearSignInData).not.toHaveBeenCalled();
     });
@@ -391,8 +408,7 @@ describe('SAMLSignInPage', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Then nothing is sent yet, since iOS cancels a request sent before the app is active
-        expect(redeemNativeSAMLCode).not.toHaveBeenCalled();
-        expect(signInWithShortLivedAuthToken).not.toHaveBeenCalled();
+        expect(signInWithSAMLCode).not.toHaveBeenCalled();
 
         // When the app becomes active
         currentStateSpy.mockReturnValue(CONST.APP_STATE.ACTIVE);
@@ -402,10 +418,9 @@ describe('SAMLSignInPage', () => {
             }
         });
 
-        // Then it signs in once with the token it kept
-        expect(redeemNativeSAMLCode).toHaveBeenCalledTimes(1);
-        expect(signInWithShortLivedAuthToken).toHaveBeenCalledTimes(1);
-        expect(signInWithShortLivedAuthToken).toHaveBeenCalledWith('token', undefined, true, '/search?q=status:outstanding', 'user@saml.example.com');
+        // Then it signs in once with the code it kept
+        expect(signInWithSAMLCode).toHaveBeenCalledTimes(1);
+        expect(signInWithSAMLCode).toHaveBeenCalledWith(code, codeVerifier, undefined, '/search?q=status:outstanding', 'user@saml.example.com');
 
         currentStateSpy.mockRestore();
         addEventListenerSpy.mockRestore();
