@@ -47,6 +47,9 @@ type ProviderProps = {
     /** Whether the Report row is shown. Defaults to `isPolicyExpenseChat`. */
     shouldShowReportField?: boolean;
 
+    /** Whether the discard prompt covers the form, which keeps the inline inputs read-only */
+    isDiscardModalVisible?: boolean;
+
     /** Whether the active transaction is a scan request */
     isScanRequest?: boolean;
 
@@ -106,6 +109,7 @@ function Provider({
     canEnterScanFieldsManually = false,
     isPolicyExpenseChat = false,
     shouldShowReportField = isPolicyExpenseChat,
+    isDiscardModalVisible = false,
     isScanRequest = false,
     isDistanceRequest = false,
     isPerDiemRequest = false,
@@ -135,6 +139,7 @@ function Provider({
         canEnterScanFieldsManually,
         isPolicyExpenseChat,
         shouldShowReportField,
+        isDiscardModalVisible,
         isScanRequest,
         isDistanceRequest,
         isPerDiemRequest,

@@ -59,6 +59,7 @@ type TooltipParams = {
     isEducationTooltip?: boolean;
     isInteractive?: boolean;
     computeHorizontalShiftForNative?: boolean;
+    shouldSetWidth?: boolean;
 };
 
 type TooltipAnimationProps = {
@@ -118,6 +119,7 @@ const createTooltipStyleUtils: StyleUtilGenerator<GetTooltipStylesStyleUtil> = (
         isEducationTooltip = false,
         isInteractive = false,
         computeHorizontalShiftForNative = false,
+        shouldSetWidth = true,
     }) => {
         const pointerWidth = isEducationTooltip ? EDUCATION_POINTER_WIDTH : POINTER_WIDTH;
         const pointerHeight = isEducationTooltip ? EDUCATION_POINTER_HEIGHT : POINTER_HEIGHT;
@@ -250,7 +252,7 @@ const createTooltipStyleUtils: StyleUtilGenerator<GetTooltipStylesStyleUtil> = (
                 ...tooltipVerticalPadding,
                 ...spacing.ph2,
                 zIndex: variables.tooltipZIndex,
-                width: tooltipWidth,
+                width: shouldSetWidth ? tooltipWidth : undefined,
                 maxWidth,
                 top: rootWrapperTop,
                 left: rootWrapperLeft,

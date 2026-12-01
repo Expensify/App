@@ -3620,6 +3620,60 @@ type QBDConnectionConfig = OnyxCommon.OnyxValueWithOfflineFeedback<
     keyof QBDExportConfig
 >;
 
+/**
+ * A company in the connected Odoo database that the connection can sync with.
+ */
+type OdooSubsidiary = {
+    /** Unique identifier of the company. Company IDs repeat across Odoo databases, so it's only unique within one. */
+    id: string;
+
+    name: string;
+
+    /** ISO 4217 code of the currency the company operates in. */
+    currency: string;
+};
+
+/**
+ * Connection data retrieved from Odoo.
+ */
+type OdooConnectionData = {
+    /** Companies in the connected Odoo database. */
+    subsidiaries?: OdooSubsidiary[];
+};
+
+/**
+ * Automatic synchronization settings for Odoo.
+ */
+type OdooAutoSync = {
+    enabled: boolean;
+
+    jobID?: string | null;
+};
+
+/**
+ * Connection config for Odoo.
+ */
+type OdooConnectionsConfig = OnyxCommon.OnyxValueWithOfflineFeedback<
+    {
+        /** URL of the connected Odoo database, for example https://acme.odoo.com */
+        url: string;
+
+        /** The ID of the selected company in Odoo */
+        subsidiaryID: string;
+
+        isConfigured: boolean;
+
+        /** Auto-sync settings, which the Advanced page adds in a later release */
+        autoSync?: OdooAutoSync;
+
+        /** Collection of errors coming from BE */
+        errors?: OnyxCommon.Errors;
+
+        errorFields?: OnyxCommon.ErrorFields;
+    },
+    typeof CONST.ODOO_CONFIG.SUBSIDIARY_ID
+>;
+
 /** State of integration connection */
 type Connection<ConnectionData, ConnectionConfig, TLastSync extends ConnectionLastSync = ConnectionLastSync> = {
     lastSync?: TLastSync;
@@ -3667,6 +3721,8 @@ type Connections = {
 
     /** Business Central integration connection */
     [CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL]: Connection<BusinessCentralConnectionData, BusinessCentralConnectionsConfig>;
+
+    [CONST.POLICY.CONNECTIONS.NAME.ODOO]: Connection<OdooConnectionData, OdooConnectionsConfig>;
 
     /** Gusto integration connection */
     [CONST.POLICY.CONNECTIONS.NAME.GUSTO]: Connection<GustoConnectionData, GustoConnectionConfig>;
@@ -4379,6 +4435,9 @@ type Policy = OnyxCommon.OnyxValueWithOfflineFeedback<
         /** Indicates if the Policy ownership change is failed */
         isChangeOwnerFailed?: boolean;
 
+        /** How many workspaces the ownership change took over billing for, when it took over more than this one */
+        changeOwnerPolicyCount?: number;
+
         /** Object containing all policy information necessary to connect with Spotnana */
         travelSettings?: WorkspaceTravelSettings;
 
@@ -4618,3 +4677,10 @@ export type {ZohoBooksAutoSync, ZohoBooksCoding, ZohoBooksConnectionsConfig, Zoh
  * @public
  */
 export type {DigitsAutoSync, DigitsCoding, DigitsConnectionsConfig, DigitsExport, DigitsSync};
+
+/**
+ * The Odoo action module and the company selector are the only importers of these types, and the selector arrives in a later release.
+ *
+ * @public
+ */
+export type {OdooConnectionsConfig, OdooSubsidiary};

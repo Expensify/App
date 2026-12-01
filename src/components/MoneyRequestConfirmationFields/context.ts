@@ -30,6 +30,9 @@ type ConfirmationFieldsContextValue = {
     /** Whether the Report row is shown, which follows `isPolicyExpenseChat` unless the form says otherwise */
     shouldShowReportField: boolean;
 
+    /** Whether the discard prompt covers the form, so the inline inputs go read-only and iOS can't raise a keyboard over it */
+    isDiscardModalVisible: boolean;
+
     // Mode — *what kind* of expense is being confirmed
     isScanRequest: boolean;
     isDistanceRequest: boolean;
