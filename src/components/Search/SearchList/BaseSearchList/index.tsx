@@ -90,7 +90,7 @@ function BaseSearchList({
     const tabRootScrollProps = useTabRootScrollProps(contentContainerStyle);
     const isListScrollingBothAxes = useIsListScrollingBothAxes();
     const listScroller = useListScroller();
-    const {pageGutter} = useLayoutSpacing().values;
+    const {pageGutterMarginLeft, pageGutterEdgeToEdgeLeft} = useLayoutSpacing();
     // Chrome ends a drag at the first scroller with `overscroll-behavior` set even when that scroller can't move,
     // so a list shorter than its viewport would keep a pull on its rows from reaching the outer scroller that brings the header back.
     const isUnderScrollAwayHeader = useContext(SearchListScrollLockContext) !== undefined;
@@ -216,7 +216,7 @@ function BaseSearchList({
         if (isListScrollingBothAxes) {
             // Reserves the scrollbar's width up front, before the columns are sized. The scroller starts after the page margin, so the
             // rows it scrolls sideways are cut off at the table's edge instead of sliding into the margin.
-            return {style: [scrollLockStyle, styles.overflowXAuto, styles.scrollbarGutterStable, {marginLeft: pageGutter}], dataSet: listScroller?.scrollerDataSet};
+            return {style: [scrollLockStyle, styles.overflowXAuto, styles.scrollbarGutterStable, pageGutterMarginLeft], dataSet: listScroller?.scrollerDataSet};
         }
         return scrollLockStyle ? {style: scrollLockStyle} : undefined;
     };
@@ -248,9 +248,7 @@ function BaseSearchList({
                 // Absolutely positioned rows don't widen the scroller's content, so it's held at the table's width. It starts a page margin
                 // early, which puts the rows' own left margin outside the scroller that now begins after it.
                 contentContainerStyle={
-                    isListScrollingBothAxes
-                        ? [tabRootScrollProps.contentContainerStyle, listScroller?.contentWidthStyle, {marginLeft: -pageGutter}]
-                        : tabRootScrollProps.contentContainerStyle
+                    isListScrollingBothAxes ? [tabRootScrollProps.contentContainerStyle, listScroller?.contentWidthStyle, pageGutterEdgeToEdgeLeft] : tabRootScrollProps.contentContainerStyle
                 }
                 maintainVisibleContentPosition={{disabled: true}}
                 stickyHeaderIndices={stickyHeaderIndices}

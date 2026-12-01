@@ -28,7 +28,9 @@ function resolveLayoutSpacing(shouldUseNarrowLayout: boolean) {
         cardGapBottom: {marginBottom: cardGap},
         pageGutter: {paddingHorizontal: pageGutter},
         pageGutterMargin: {marginHorizontal: pageGutter},
+        pageGutterMarginLeft: {marginLeft: pageGutter},
         pageGutterEdgeToEdge: {marginHorizontal: -pageGutter},
+        pageGutterEdgeToEdgeLeft: {marginLeft: -pageGutter},
         pageGutterRight: {paddingRight: pageGutter},
     };
 }
