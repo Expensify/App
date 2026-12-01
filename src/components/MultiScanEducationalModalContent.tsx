@@ -2,14 +2,13 @@ import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import variables from '@styles/variables';
+
 import CONST from '@src/CONST';
 
 import React from 'react';
 
 import FeatureTraining from './FeatureTraining';
-
-/** Matches the illustration's 375x220 viewBox, so the image scales with the modal width instead of being cropped. */
-const MULTI_SCAN_ILLUSTRATION_ASPECT_RATIO = 375 / 220;
 
 /** Educational content shared by the native multi-scan modal's global stack entry. */
 function MultiScanEducationalModalContent() {
@@ -21,7 +20,7 @@ function MultiScanEducationalModalContent() {
         <>
             <FeatureTraining.Illustration
                 image={lazyIllustrations.MultiScan}
-                aspectRatio={MULTI_SCAN_ILLUSTRATION_ASPECT_RATIO}
+                aspectRatio={variables.multiScanIllustrationAspectRatio}
                 outerContainerStyle={styles.multiScanEducationalPopupImage}
             />
             <FeatureTraining.Body>

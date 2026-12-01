@@ -111,6 +111,7 @@ const createModalStyleUtils: StyleUtilGenerator<GetModalStylesStyleUtil> = ({the
         let shouldAddTopSafeAreaMargin = false;
         let shouldAddBottomSafeAreaPadding = false;
         let shouldAddTopSafeAreaPadding = false;
+        let shouldAddSideSafeAreaPadding = true;
 
         switch (type) {
             case CONST.MODAL.MODAL_TYPE.FULLSCREEN:
@@ -282,6 +283,7 @@ const createModalStyleUtils: StyleUtilGenerator<GetModalStylesStyleUtil> = ({the
 
                 shouldAddBottomSafeAreaPadding = !enableEdgeToEdgeBottomSafeAreaPadding && !safeAreaOptions?.shouldDisableBottomSafeAreaPadding;
                 shouldAddTopSafeAreaMargin = !!safeAreaOptions?.modalOverlapsWithTopSafeArea;
+                shouldAddSideSafeAreaPadding = !shouldShowBottomDockedModalAsCard;
                 swipeDirection = undefined;
                 animationIn = 'slideInUp';
                 animationOut = 'slideOutDown';
@@ -381,7 +383,7 @@ const createModalStyleUtils: StyleUtilGenerator<GetModalStylesStyleUtil> = ({the
             shouldAddBottomSafeAreaMargin,
             shouldAddBottomSafeAreaPadding,
             shouldAddTopSafeAreaPadding,
-            shouldAddSideSafeAreaPadding: !(type === CONST.MODAL.MODAL_TYPE.BOTTOM_DOCKED && shouldShowBottomDockedModalAsCard),
+            shouldAddSideSafeAreaPadding,
         };
     },
 });
