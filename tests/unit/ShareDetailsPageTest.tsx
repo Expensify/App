@@ -41,7 +41,6 @@ jest.mock('@pages/Share/ShareButton', () => jest.fn(() => null));
 jest.mock('@components/ScreenWrapper', () => jest.fn(({children}: {children: React.ReactNode}) => children));
 jest.mock('@components/ScrollView', () => jest.fn(({children}: {children: React.ReactNode}) => children));
 jest.mock('@components/Pressable', () => ({PressableWithoutFeedback: ({children}: {children: React.ReactNode}) => children}));
-jest.mock('@components/HeaderWithBackButton', () => jest.fn(() => null));
 jest.mock('@components/SelectionList/ListItem/BareUserListItem', () => jest.fn(() => null));
 jest.mock('@components/AttachmentPreview', () => jest.fn(() => null));
 jest.mock('@components/TextInput', () => jest.fn(() => null));

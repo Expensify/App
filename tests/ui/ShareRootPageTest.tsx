@@ -40,7 +40,6 @@ jest.mock(
         ({children}: {children: React.ReactNode}) =>
             children,
 );
-jest.mock('@components/HeaderWithBackButton', () => () => null);
 jest.mock('@components/Skeletons/TabNavigatorSkeleton', () => () => null);
 jest.mock('@libs/Navigation/OnyxTabNavigator', () => ({__esModule: true, default: () => null, TopTab: {Screen: () => null}}));
 jest.mock('@pages/Share/ShareTab', () => () => null);

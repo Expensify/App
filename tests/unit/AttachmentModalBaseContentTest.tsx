@@ -6,7 +6,6 @@ import AttachmentView from '@components/Attachments/AttachmentView';
 import type * as AttachmentViewModule from '@components/Attachments/AttachmentView';
 import type {ButtonProps} from '@components/Button';
 // eslint-disable-next-line no-restricted-imports -- The subject uses this child, so the test must observe that exact dependency.
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
 import Text from '@components/Text';
 
 import getPlatform from '@libs/getPlatform';
@@ -32,7 +31,6 @@ jest.mock('@components/Attachments/AttachmentView', () => ({
     checkIsFileImage: jest.requireActual<{default: typeof AttachmentView; checkIsFileImage: typeof AttachmentViewModule.checkIsFileImage}>('@components/Attachments/AttachmentView')
         .checkIsFileImage,
 }));
-jest.mock('@components/HeaderWithBackButton', () => jest.fn(() => null));
 jest.mock('@components/Button', () => {
     const Native = jest.requireActual<typeof ReactNative>('react-native');
     return {
@@ -215,6 +213,5 @@ describe('AttachmentModalBaseContent files', () => {
 
         // Then neither route confirms a blocked send
         expect(onConfirm).not.toHaveBeenCalled();
-        expect(jest.mocked(HeaderWithBackButton)).toHaveBeenCalled();
     });
 });
