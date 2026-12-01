@@ -241,7 +241,7 @@ function WorkspaceCategoriesPage({route}: WorkspaceCategoriesPageProps) {
             return;
         }
 
-        // Only Control enforces category visibility per member; Collect ignores restrictions retained after a downgrade.
+        // Only Control supports category visibility per member; Collect permits disabling all categories when categorization is optional.
         if (!enabled && isControlPolicy(policy)) {
             const membersWithoutVisibleCategories = getMembersWithoutVisibleCategories(policyCategories, [category.name], policyMemberAccountIDs);
             if (membersWithoutVisibleCategories.length > 0) {
@@ -490,7 +490,7 @@ function WorkspaceCategoriesPage({route}: WorkspaceCategoriesPageProps) {
                         return acc;
                     }, {});
                 const isDisablingLastEnabledCategory = isDisablingOrDeletingLastEnabledCategory(policy, policyCategories, selectedCategoriesObject);
-                // Only Control enforces category visibility per member; an empty list skips this guard on Collect despite retained restrictions.
+                // Only Control supports category visibility per member; an empty list skips this guard and preserves normal focus restoration on Collect.
                 const membersWithoutVisibleCategories = isControlPolicy(policy) ? getMembersWithoutVisibleCategories(policyCategories, enabledCategories, policyMemberAccountIDs) : [];
                 options.push({
                     icon: icons.Close,

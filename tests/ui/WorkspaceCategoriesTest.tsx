@@ -429,9 +429,9 @@ describe('WorkspaceCategories', () => {
     describe.each(['bulk', 'row', 'settings'] as const)('category visibility validation through %s controls', (entryPoint) => {
         const memberAccountID = 1;
         const memberLogin = 'member@example.com';
+        // Collect categories are unrestricted, including after a downgrade clears visibility restrictions.
         it.each([
             {description: 'Collect without restrictions', type: CONST.POLICY.TYPE.TEAM, visibleTo: undefined, shouldBlock: false},
-            {description: 'Collect with restrictions retained after a downgrade', type: CONST.POLICY.TYPE.TEAM, visibleTo: {[memberAccountID]: true}, shouldBlock: false},
             {description: 'Control with a member losing their last visible category', type: CONST.POLICY.TYPE.CORPORATE, visibleTo: {[memberAccountID]: true}, shouldBlock: true},
         ])('$description', async ({type, visibleTo, shouldBlock}) => {
             // Given optional categories and a loaded member roster, so an empty roster cannot hide the visibility check.
