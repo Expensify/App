@@ -777,6 +777,49 @@ describe('ReportAlternateTextUtils', () => {
     });
 
     describe('getLastMessageTextForReport', () => {
+        it("resolves a closed report's fallback last message from the current user's own whisper visibility", async () => {
+            const REPORT_ID = '83001';
+            const WHISPER_TARGET_ACCOUNT_ID = 959;
+            const report = makeReport({reportID: REPORT_ID, lastActionType: CONST.REPORT.ACTIONS.TYPE.CLOSED});
+            /** The report's only action, and only the whispered-to account can see it. */
+            const whisper = makeAction(CONST.REPORT.ACTIONS.TYPE.MODIFIED_EXPENSE, {
+                reportActionID: '83002',
+                reportID: REPORT_ID,
+                created: '2024-01-01 12:00:00.000',
+                message: [{type: 'COMMENT', html: 'changed the amount', text: 'changed the amount', whisperedTo: [WHISPER_TARGET_ACCOUNT_ID]}],
+            });
+
+            // Given a non-archived report whose last action was closing it, and whose only action is a whisper aimed at one account
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {[whisper.reportActionID]: whisper});
+            await waitForBatchedUpdates();
+
+            // When the last message text is resolved with no last action, so the closed report falls back to its own last message
+            const getLastMessageFor = (currentUserAccountID: number) =>
+                getLastMessageTextForReport({
+                    dateFnsLocale: undefined,
+                    conciergeReportID: undefined,
+                    currentUserAccountID,
+                    personalDetails: PERSONAL_DETAILS,
+                    translate: translateLocal,
+                    convertToDisplayString,
+                    report,
+                    lastActorDetails: null,
+                    isReportArchived: false,
+                    currentUserLogin: CURRENT_USER_LOGIN,
+                    lastAction: undefined,
+                    lastOriginalAction: undefined,
+                    formatPhoneNumber,
+                    rules: undefined,
+                });
+
+            // Then the whisper's target sees the whisper as the fallback last message
+            expect(getLastMessageFor(WHISPER_TARGET_ACCOUNT_ID)).toBe('changed the amount');
+
+            // Then anyone else cannot see the whisper, so there is no last message
+            expect(getLastMessageFor(WHISPER_TARGET_ACCOUNT_ID + 1)).toBe('');
+        });
+
         it("falls back to the parent's last action from the current user's own whisper visibility when the thread's newest action is the expense itself", async () => {
             const REPORT_ID = '81001';
             const THREAD_REPORT_ID = '81002';
@@ -1127,6 +1170,75 @@ describe('ReportAlternateTextUtils', () => {
         });
 
         describe('getReportPreviewMessage', () => {
+            it.each([
+                {chatType: CONST.REPORT.CHAT_TYPE.INVOICE, reportName: 'Invoice #R123', hasChildReport: true, isComment: false},
+                {chatType: CONST.REPORT.CHAT_TYPE.INVOICE, reportName: 'Invoice #R123', hasChildReport: true, isComment: false, hasDerivedName: false},
+                {chatType: CONST.REPORT.CHAT_TYPE.INVOICE, reportName: 'Custom invoice title', hasChildReport: true, isComment: false},
+                {chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT, reportName: 'Formula report title', hasChildReport: true, isComment: false},
+                {chatType: CONST.REPORT.CHAT_TYPE.INVOICE, reportName: 'Invoice #R123', hasChildReport: false, isComment: false},
+                {chatType: CONST.REPORT.CHAT_TYPE.INVOICE, reportName: 'Invoice #R123', hasChildReport: true, isComment: true},
+            ])('uses the report title only for loaded report previews: %j', async ({chatType, reportName, hasChildReport, isComment, hasDerivedName = true}) => {
+                // Given an invoice room or workspace chat with a report preview, or a newer comment
+                const report = makeReport({chatType});
+                const childReport = makeReport({
+                    reportID: '200',
+                    type: chatType === CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT ? CONST.REPORT.TYPE.EXPENSE : CONST.REPORT.TYPE.INVOICE,
+                    reportName,
+                });
+                const lastAction: ReportAction = {
+                    ...makeAction(isComment ? CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT : CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW),
+                    reportID: report.reportID,
+                    message: {type: 'COMMENT', text: 'Fixture message text', html: '<em>Fixture message html</em>', linkedReportID: childReport.reportID},
+                };
+                if (hasChildReport) {
+                    await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${childReport.reportID}`, childReport);
+                    await waitForBatchedUpdates();
+                }
+
+                // When the Inbox builds its secondary preview
+                const lastMessage = getLastMessageTextForReport({
+                    lastOriginalAction: undefined,
+                    rules: undefined,
+                    dateFnsLocale: undefined,
+                    convertToDisplayString,
+                    conciergeReportID: undefined,
+                    currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+                    personalDetails: PERSONAL_DETAILS,
+                    translate: translateLocal,
+                    report,
+                    lastActorDetails: null,
+                    isReportArchived: false,
+                    lastAction,
+                    currentUserLogin: CURRENT_USER_LOGIN,
+                    formatPhoneNumber,
+                    reportAttributesDerived: hasDerivedName ? {[childReport.reportID]: {reportName}} : undefined,
+                });
+
+                // Then loaded previews use the title, while missing reports and comments retain their existing preview
+                const expected = isComment
+                    ? 'Fixture message html'
+                    : formatReportLastMessageText(
+                          Parser.htmlToText(
+                              getReportPreviewMessage(
+                                  translateLocal,
+                                  convertToDisplayString,
+                                  {
+                                      personalDetails: PERSONAL_DETAILS,
+                                      policy: undefined,
+                                      reportOrID: null,
+                                      iouReportAction: lastAction,
+                                      isPreviewMessageForParentChatReport: true,
+                                      shouldConsiderScanningReceiptOrPendingRoute: true,
+                                      isForListPreview: true,
+                                      originalReportAction: lastAction,
+                                  },
+                                  formatPhoneNumber,
+                              ),
+                          ),
+                      );
+                expect(lastMessage).toBe(hasChildReport && !isComment ? reportName : expected);
+            });
+
             it('should format report preview message correctly for non-policy expense chat with IOU action', async () => {
                 const report: Report = {
                     ...createRandomReport(0, undefined),
