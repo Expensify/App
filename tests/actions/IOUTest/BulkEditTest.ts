@@ -46,6 +46,30 @@ function getOptimisticReportNamesFromWriteSpy(writeSpy: jest.SpiedFunction<typeo
     });
 }
 
+type OptimisticExpenseMessage = {
+    actionsKey: string;
+    actionID: string;
+    originalMessage: Record<PropertyKey, unknown>;
+};
+
+/** Collects the optimistic MODIFIED_EXPENSE messages (merchant or attendees) a write call puts into any report actions key. */
+function getOptimisticExpenseMessages(writeSpy: jest.SpiedFunction<typeof API.write>, callIndex: number): OptimisticExpenseMessage[] {
+    const [, , onyxData] = getRequiredWriteCall(writeSpy.mock.calls, callIndex);
+    return getRequiredOnyxUpdates(onyxData, 'optimisticData').flatMap((update) => {
+        if (!isObject(update) || typeof update.key !== 'string' || !update.key.startsWith(ONYXKEYS.COLLECTION.REPORT_ACTIONS) || !isObject(update.value)) {
+            return [];
+        }
+        const actionsKey = update.key;
+        return Object.entries(update.value).flatMap(([actionID, action]) => {
+            if (!isObject(action) || !isObject(action.originalMessage)) {
+                return [];
+            }
+            const originalMessage = action.originalMessage;
+            return 'merchant' in originalMessage || 'newAttendees' in originalMessage ? [{actionsKey, actionID, originalMessage}] : [];
+        });
+    });
+}
+
 describe('actions/IOU/BulkEdit', () => {
     describe('updateMultipleMoneyRequests', () => {
         it('applies expense report sign to amount updates', () => {
@@ -3212,8 +3236,8 @@ describe('actions/IOU/BulkEdit', () => {
                             }),
                         }),
                     ]),
-                    successData: [expect.objectContaining({key: transactionKey, value: {pendingFields: {attendees: null}}})],
-                    failureData: [
+                    successData: expect.arrayContaining([expect.objectContaining({key: transactionKey, value: {pendingFields: {attendees: null}}})]),
+                    failureData: expect.arrayContaining([
                         expect.objectContaining({
                             key: transactionKey,
                             value: expect.objectContaining({
@@ -3222,9 +3246,248 @@ describe('actions/IOU/BulkEdit', () => {
                                 errorFields: expect.objectContaining({attendees: anyError}),
                             }),
                         }),
-                    ],
+                    ]),
                 }),
             );
+
+            writeSpy.mockRestore();
+            canEditFieldSpy.mockRestore();
+        });
+
+        it('keeps attendees out of the generic history message and gives the attendees command its own', () => {
+            // Given an expense whose merchant and attendees are both bulk edited, so the two changes
+            // are persisted by UpdateMoneyRequest and UpdateMoneyRequestAttendees separately
+            const transactionID = 'transaction-attendees-message-1';
+            const transactionThreadReportID = 'thread-attendees-message-1';
+            const iouReportID = 'iou-attendees-message-1';
+            const policy = {
+                ...createRandomPolicy(104, CONST.POLICY.TYPE.CORPORATE),
+                isAttendeeTrackingEnabled: true,
+            };
+            const transactionThread: Report = {
+                ...createRandomReport(105, undefined),
+                reportID: transactionThreadReportID,
+                parentReportID: iouReportID,
+                policyID: policy.id,
+            };
+            const iouReport: Report = {
+                ...createRandomReport(106, undefined),
+                reportID: iouReportID,
+                policyID: policy.id,
+                type: CONST.REPORT.TYPE.EXPENSE,
+            };
+            const reports = {
+                [`${ONYXKEYS.COLLECTION.REPORT}${transactionThreadReportID}`]: transactionThread,
+                [`${ONYXKEYS.COLLECTION.REPORT}${iouReportID}`]: iouReport,
+            };
+            const transaction: Transaction = {
+                ...createRandomTransaction(104),
+                transactionID,
+                reportID: iouReportID,
+                transactionThreadReportID,
+                amount: -5000,
+                currency: CONST.CURRENCY.USD,
+                merchant: 'Old merchant',
+                comment: {attendees: [{avatarUrl: '', displayName: 'Original Attendee', email: 'original@example.com'}]},
+            };
+            const transactions = {
+                [`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`]: transaction,
+            };
+            const nextAttendees = [
+                {avatarUrl: '', displayName: 'Alice', email: 'alice@example.com'},
+                {avatarUrl: '', displayName: 'Bob', email: 'bob@example.com'},
+            ];
+
+            const canEditFieldSpy = jest.spyOn(require('@libs/ReportUtils'), 'canEditFieldOfMoneyRequest').mockReturnValue(true);
+            // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Spying on API.write to assert the message each command writes.
+            const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
+
+            // When both fields are saved in the same bulk edit
+            updateMultipleMoneyRequests({
+                isVendorMatchingBetaEnabled: false,
+                personalDetailsList: undefined,
+                transactionIDs: [transactionID],
+                changes: {merchant: 'New merchant', attendees: nextAttendees},
+                policy,
+                reports,
+                transactions,
+                reportActions: {},
+                policyCategories: undefined,
+                policyTags: {},
+                violations: undefined,
+                hash: undefined,
+                currentUserAccountID: RORY_ACCOUNT_ID,
+                delegateAccountID: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                getCurrencySymbol: getCurrencySymbolLocal,
+                allPolicies: {
+                    [`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`]: policy,
+                },
+                rules: undefined,
+            });
+
+            // Then UpdateMoneyRequest's optimistic message describes the merchant only, and the attendees
+            // command carries its own action ID plus a message that only mentions the attendees
+            expect(writeSpy.mock.calls.at(0)?.[0]).toBe('UpdateMoneyRequest');
+            const [genericAction] = getOptimisticExpenseMessages(writeSpy, 0);
+            expect(genericAction?.originalMessage).toEqual(expect.objectContaining({merchant: 'New merchant'}));
+            expect(genericAction?.originalMessage).not.toHaveProperty('newAttendees');
+            expect(genericAction?.originalMessage).not.toHaveProperty('oldAttendees');
+
+            expect(writeSpy.mock.calls.at(1)?.[0]).toBe('UpdateMoneyRequestAttendees');
+            const [attendeesAction] = getOptimisticExpenseMessages(writeSpy, 1);
+            expect(attendeesAction?.actionsKey).toBe(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${transactionThreadReportID}`);
+            expect(attendeesAction?.originalMessage).toEqual(expect.objectContaining({newAttendees: nextAttendees}));
+            expect(attendeesAction?.originalMessage).not.toHaveProperty('merchant');
+            expect(attendeesAction?.actionID).toBeTruthy();
+            expect(attendeesAction?.actionID).not.toBe(genericAction?.actionID);
+            expect(writeSpy.mock.calls.at(1)?.[1]).toEqual(expect.objectContaining({reportActionID: attendeesAction?.actionID}));
+
+            writeSpy.mockRestore();
+            canEditFieldSpy.mockRestore();
+        });
+
+        it('keeps the attendees in the single history message when the bulk edit seeds the transaction thread', () => {
+            // Given a workspace expense that has no transaction thread yet, so the bulk edit seeds one locally
+            const transactionID = 'transaction-attendees-seeded-thread-1';
+            const iouReportID = 'iou-attendees-seeded-thread-1';
+            const policy = {
+                ...createRandomPolicy(107, CONST.POLICY.TYPE.CORPORATE),
+                isAttendeeTrackingEnabled: true,
+            };
+            const iouReport: Report = {
+                ...createRandomReport(108, undefined),
+                reportID: iouReportID,
+                policyID: policy.id,
+                type: CONST.REPORT.TYPE.EXPENSE,
+            };
+            const reports = {
+                [`${ONYXKEYS.COLLECTION.REPORT}${iouReportID}`]: iouReport,
+            };
+            const transaction: Transaction = {
+                ...createRandomTransaction(107),
+                transactionID,
+                reportID: iouReportID,
+                amount: -5000,
+                currency: CONST.CURRENCY.USD,
+                merchant: 'Old merchant',
+                comment: {attendees: [{avatarUrl: '', displayName: 'Original Attendee', email: 'original@example.com'}]},
+            };
+            const transactions = {
+                [`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`]: transaction,
+            };
+            const nextAttendees = [
+                {avatarUrl: '', displayName: 'Alice', email: 'alice@example.com'},
+                {avatarUrl: '', displayName: 'Bob', email: 'bob@example.com'},
+            ];
+
+            const canEditFieldSpy = jest.spyOn(require('@libs/ReportUtils'), 'canEditFieldOfMoneyRequest').mockReturnValue(true);
+            // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Spying on API.write to collect the history messages both commands write.
+            const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
+
+            // When merchant and attendees are saved in the same bulk edit
+            updateMultipleMoneyRequests({
+                isVendorMatchingBetaEnabled: false,
+                personalDetailsList: undefined,
+                transactionIDs: [transactionID],
+                changes: {merchant: 'New merchant', attendees: nextAttendees},
+                policy,
+                reports,
+                transactions,
+                reportActions: {},
+                policyCategories: undefined,
+                policyTags: {},
+                violations: undefined,
+                hash: undefined,
+                currentUserAccountID: RORY_ACCOUNT_ID,
+                delegateAccountID: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                getCurrencySymbol: getCurrencySymbolLocal,
+                allPolicies: {
+                    [`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`]: policy,
+                },
+                rules: undefined,
+            });
+
+            // Then, before the server answers (or while offline), there is exactly one history message, it still
+            // describes the attendees change, and the attendees command sends no action ID for the seeded thread
+            expect(writeSpy.mock.calls.at(1)?.[0]).toBe('UpdateMoneyRequestAttendees');
+            const messages = [...getOptimisticExpenseMessages(writeSpy, 0), ...getOptimisticExpenseMessages(writeSpy, 1)];
+            expect(messages).toHaveLength(1);
+            expect(messages.at(0)?.originalMessage).toEqual(expect.objectContaining({merchant: 'New merchant', newAttendees: nextAttendees}));
+            expect(writeSpy.mock.calls.at(1)?.[1]).not.toHaveProperty('reportActionID');
+
+            writeSpy.mockRestore();
+            canEditFieldSpy.mockRestore();
+        });
+
+        it('splits the history messages on a Self DM thread that came back from the server with ownerAccountID 0', () => {
+            // Given an unreported Self DM expense whose thread exists and has ownerAccountID 0, as the server sends it
+            const transactionID = 'transaction-attendees-self-dm-1';
+            const transactionThreadReportID = 'thread-attendees-self-dm-1';
+            const policy = {
+                ...createRandomPolicy(109, CONST.POLICY.TYPE.CORPORATE),
+                isAttendeeTrackingEnabled: true,
+            };
+            const transactionThread: Report = {
+                ...createRandomReport(110, undefined),
+                reportID: transactionThreadReportID,
+                ownerAccountID: CONST.POLICY.OWNER_ACCOUNT_ID_FAKE,
+                policyID: policy.id,
+            };
+            const reports = {
+                [`${ONYXKEYS.COLLECTION.REPORT}${transactionThreadReportID}`]: transactionThread,
+            };
+            const transaction: Transaction = {
+                ...createRandomTransaction(109),
+                transactionID,
+                reportID: CONST.REPORT.UNREPORTED_REPORT_ID,
+                transactionThreadReportID,
+                amount: -5000,
+                currency: CONST.CURRENCY.USD,
+                merchant: 'Old merchant',
+                comment: {attendees: [{avatarUrl: '', displayName: 'Original Attendee', email: 'original@example.com'}]},
+            };
+            const transactions = {
+                [`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`]: transaction,
+            };
+            const nextAttendees = [{avatarUrl: '', displayName: 'Alice', email: 'alice@example.com'}];
+
+            const canEditFieldSpy = jest.spyOn(require('@libs/ReportUtils'), 'canEditFieldOfMoneyRequest').mockReturnValue(true);
+            // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Spying on API.write to assert the message each command writes.
+            const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
+
+            // When merchant and attendees are saved in the same bulk edit
+            updateMultipleMoneyRequests({
+                isVendorMatchingBetaEnabled: false,
+                personalDetailsList: undefined,
+                transactionIDs: [transactionID],
+                changes: {merchant: 'New merchant', attendees: nextAttendees},
+                policy,
+                reports,
+                transactions,
+                reportActions: {},
+                policyCategories: undefined,
+                policyTags: {},
+                violations: undefined,
+                hash: undefined,
+                currentUserAccountID: RORY_ACCOUNT_ID,
+                delegateAccountID: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                getCurrencySymbol: getCurrencySymbolLocal,
+                allPolicies: {
+                    [`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`]: policy,
+                },
+                rules: undefined,
+            });
+
+            // Then the merchant message leaves the attendees out, and the attendees command owns the only attendees message
+            const [genericAction] = getOptimisticExpenseMessages(writeSpy, 0);
+            expect(genericAction?.originalMessage).not.toHaveProperty('newAttendees');
+            expect(writeSpy.mock.calls.at(1)?.[0]).toBe('UpdateMoneyRequestAttendees');
+            const attendeesMessages = getOptimisticExpenseMessages(writeSpy, 1);
+            expect(attendeesMessages).toHaveLength(1);
+            expect(writeSpy.mock.calls.at(1)?.[1]).toEqual(expect.objectContaining({reportActionID: attendeesMessages.at(0)?.actionID}));
 
             writeSpy.mockRestore();
             canEditFieldSpy.mockRestore();

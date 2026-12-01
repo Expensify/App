@@ -441,8 +441,10 @@ function updateMultipleMoneyRequests({
               )
             : undefined;
 
+        const hasGenericUpdates = Object.keys(updates).length > 0;
+
         // Skip if no updates
-        if (Object.keys(updates).length === 0 && !serializedAttendees) {
+        if (!hasGenericUpdates && !serializedAttendees) {
             continue;
         }
 
@@ -513,6 +515,20 @@ function updateMultipleMoneyRequests({
         // Attendees are kept apart from the other changes because they are sent by a different command.
         const {attendees: updatedAttendees, ...genericChanges} = transactionChanges;
         const hasAttendeesUpdate = !!serializedAttendees;
+        const isOptimisticThread = didCreateThreadInThisIteration || transactionThread?.ownerAccountID === CONST.POLICY.OWNER_ACCOUNT_ID_FAKE;
+        // A mixed edit sends two commands, and each one gets its own MODIFIED_EXPENSE so neither message
+        // describes a change the other command owns. A thread seeded by this edit keeps the single combined
+        // action instead: UpdateMoneyRequestAttendees does not create threads, and that thread is retired once
+        // the server answers with its own (see Middleware/ReconcileBulkEditReportAction). Keeping it combined
+        // means the attendees change is never missing from the history, offline included. Self DM threads
+        // come back from the server with ownerAccountID 0, so isOptimisticThread cannot be used here.
+        const shouldSplitAttendeesAction = hasAttendeesUpdate && hasGenericUpdates && !!transactionThreadReportID && !didCreateThreadInThisIteration;
+        const attendeesReportActionID = shouldSplitAttendeesAction ? NumberUtils.rand64() : undefined;
+        let attendeesRequestActionID = attendeesReportActionID;
+        if (!hasGenericUpdates && !didCreateThreadInThisIteration) {
+            // An attendees-only edit has no UpdateMoneyRequest, so the shared action belongs to this command.
+            attendeesRequestActionID = modifiedExpenseReportActionID;
+        }
 
         // Pending fields for the transaction
         const pendingFields: OnyxTypes.Transaction['pendingFields'] = Object.fromEntries(Object.keys(genericChanges).map((field) => [field, CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE]));
@@ -723,9 +739,13 @@ function updateMultipleMoneyRequests({
             }
         }
 
+        // UpdateMoneyRequest never saves the attendees, so its message must not mention them when
+        // UpdateMoneyRequestAttendees writes its own message for that change.
+        const genericActionChanges = shouldSplitAttendeesAction ? genericChanges : transactionChanges;
+
         // To build proper offline update message, we need to include the currency
         const optimisticTransactionChanges =
-            transactionChanges?.amount !== undefined && !transactionChanges?.currency ? {...transactionChanges, currency: getCurrency(transaction)} : transactionChanges;
+            genericActionChanges?.amount !== undefined && !genericActionChanges?.currency ? {...genericActionChanges, currency: getCurrency(transaction)} : genericActionChanges;
 
         // Build optimistic modified expense report action
         const optimisticReportAction = buildOptimisticModifiedExpenseReportAction(
@@ -737,6 +757,19 @@ function updateMultipleMoneyRequests({
             delegateAccountID,
             updatedTransaction,
         );
+
+        // The attendees command's own message, so the change still shows up right away (and offline).
+        const optimisticAttendeesReportAction = attendeesReportActionID
+            ? buildOptimisticModifiedExpenseReportAction(
+                  transactionThread,
+                  transaction,
+                  {attendees: updatedAttendees},
+                  isFromExpenseReport,
+                  transactionPolicy,
+                  delegateAccountID,
+                  updatedTransaction,
+              )
+            : undefined;
 
         const reportIDForTracking = iouReport?.reportID;
         const priorOptimisticTransactions = reportIDForTracking ? (optimisticTransactionsByReportID[reportIDForTracking] ?? {}) : {};
@@ -823,6 +856,34 @@ function updateMultipleMoneyRequests({
                     },
                 },
             });
+            if (attendeesReportActionID && optimisticAttendeesReportAction) {
+                attendeesOptimisticData.push({
+                    onyxMethod: Onyx.METHOD.MERGE,
+                    key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${transactionThreadReportID}`,
+                    value: {
+                        [attendeesReportActionID]: {
+                            ...optimisticAttendeesReportAction,
+                            reportActionID: attendeesReportActionID,
+                        },
+                    },
+                });
+                attendeesSuccessData.push({
+                    onyxMethod: Onyx.METHOD.MERGE,
+                    key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${transactionThreadReportID}`,
+                    value: {[attendeesReportActionID]: {pendingAction: null}},
+                });
+                attendeesFailureData.push({
+                    onyxMethod: Onyx.METHOD.MERGE,
+                    key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${transactionThreadReportID}`,
+                    value: {
+                        [attendeesReportActionID]: {
+                            pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
+                            errors: getMicroSecondOnyxErrorWithTranslationKey('iou.error.genericEditFailureMessage'),
+                        },
+                    },
+                });
+            }
+
             optimisticData.push({
                 onyxMethod: Onyx.METHOD.MERGE,
                 key: `${ONYXKEYS.COLLECTION.REPORT}${transactionThreadReportID}`,
@@ -901,7 +962,7 @@ function updateMultipleMoneyRequests({
                     threadReportID: transactionThreadReportID,
                     parentReportID: iouReport?.reportID,
                     parentActionID: reportAction?.reportActionID,
-                    isOptimisticThread: didCreateThreadInThisIteration || transactionThread?.ownerAccountID === CONST.POLICY.OWNER_ACCOUNT_ID_FAKE,
+                    isOptimisticThread,
                 },
             }),
         };
@@ -910,8 +971,6 @@ function updateMultipleMoneyRequests({
             successData: attendeesSuccessData,
             failureData: attendeesFailureData,
         };
-
-        const hasGenericUpdates = Object.keys(updates).length > 0;
 
         if (hasGenericUpdates) {
             writeBulkEditMoneyRequest(
@@ -931,7 +990,9 @@ function updateMultipleMoneyRequests({
                     reportID: iouReport?.reportID,
                     // UpdateMoneyRequestAttendees does not create transaction threads. Only attach
                     // reportActionID when a real thread already exists (not one we just seeded locally).
-                    ...(!hasGenericUpdates && !didCreateThreadInThisIteration ? {reportActionID: modifiedExpenseReportActionID} : {}),
+                    // In a mixed edit that ID is the attendees command's own action, so the saved message
+                    // replaces the optimistic one instead of landing next to it as a second message.
+                    ...(attendeesRequestActionID ? {reportActionID: attendeesRequestActionID} : {}),
                     attendees: serializedAttendees,
                 },
                 // When attendees are the only change there is no UpdateMoneyRequest to carry the shared updates.
