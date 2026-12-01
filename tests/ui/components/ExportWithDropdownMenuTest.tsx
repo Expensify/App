@@ -12,7 +12,7 @@ import React from 'react';
 
 const REPORT_ID = '1001';
 const POLICY_ID = 'policy1';
-const mockReport = {reportID: REPORT_ID, policyID: POLICY_ID, reportName: 'Approved report'} as Report;
+const mockReport = {reportID: REPORT_ID, policyID: POLICY_ID, reportName: 'Approved report', isExportedToIntegration: true} as Report;
 
 // Captures the props ExportWithDropdownMenu hands to the dropdown so the test can fire `onPress` for a
 // specific export option without rendering the real menu.
@@ -85,7 +85,8 @@ describe('ExportWithDropdownMenu', () => {
         mockDropdownProps.current?.onPress?.(undefined, CONST.REPORT.EXPORT_OPTIONS.MARK_AS_EXPORTED);
 
         expect(mockShowConfirmModal).not.toHaveBeenCalled();
-        expect(markAsManuallyExported).toHaveBeenCalledWith([REPORT_ID], CONST.POLICY.CONNECTIONS.NAME.QBO, undefined);
+        // The report's current export state goes along so a failed request restores it.
+        expect(markAsManuallyExported).toHaveBeenCalledWith([{reportID: REPORT_ID, isExportedToIntegration: true}], CONST.POLICY.CONNECTIONS.NAME.QBO, undefined);
         expect(exportToIntegration).not.toHaveBeenCalled();
     });
 

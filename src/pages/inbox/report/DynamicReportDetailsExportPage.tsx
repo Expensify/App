@@ -75,7 +75,7 @@ function DynamicReportDetailsExportPage({route}: DynamicReportDetailsExportPageP
         if (type === CONST.REPORT.EXPORT_OPTIONS.EXPORT_TO_INTEGRATION) {
             exportToIntegration(reportID, connectionName, policy);
         } else if (type === CONST.REPORT.EXPORT_OPTIONS.MARK_AS_EXPORTED) {
-            markAsManuallyExported([reportID], connectionName, policy);
+            markAsManuallyExported([{reportID, isExportedToIntegration: report?.isExportedToIntegration}], connectionName, policy);
         }
         Navigation.dismissModal();
     };

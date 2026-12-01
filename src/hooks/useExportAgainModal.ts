@@ -38,7 +38,7 @@ function useExportAgainModal(reportID: string | undefined, policyID: string | un
             if (!reportID) {
                 return;
             }
-            markAsManuallyExported([reportID], integrationForExport, policy);
+            markAsManuallyExported([{reportID, isExportedToIntegration: report?.isExportedToIntegration}], integrationForExport, policy);
             return;
         }
 

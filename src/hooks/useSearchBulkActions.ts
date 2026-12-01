@@ -20,7 +20,7 @@ import type {PayMoneyRequestFunctionParams} from '@libs/actions/IOU/PayMoneyRequ
 import {approveMoneyRequest} from '@libs/actions/IOU/ReportWorkflow';
 import {setupMergeTransactionDataAndNavigate} from '@libs/actions/MergeTransaction';
 import {openPaymentMethods} from '@libs/actions/PaymentMethods';
-import {deleteAppReport, exportReportToPDF, markAsManuallyExported, moveIOUReportToPolicy, moveIOUReportToPolicyAndInviteSubmitter} from '@libs/actions/Report';
+import {deleteAppReport, exportReportToPDF, getReportsToMarkAsExported, markAsManuallyExported, moveIOUReportToPolicy, moveIOUReportToPolicyAndInviteSubmitter} from '@libs/actions/Report';
 import {
     exportSearchItemsToCSV,
     exportToIntegrationOnSearch,
@@ -2769,7 +2769,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                                   integrationGroupSize,
                                   false,
                                   connectionNameFriendly,
-                              )(() => markAsManuallyExported(reportIDsToMark, integration, integrationPolicy));
+                              )(() => markAsManuallyExported(getReportsToMarkAsExported(reportIDsToMark, allReports), integration, integrationPolicy));
                     exportOptions.push({
                         text: translate('workspace.common.markAsExported'),
                         value: CONST.SEARCH.BULK_ACTION_TYPES.EXPORT,

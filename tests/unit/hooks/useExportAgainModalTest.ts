@@ -66,7 +66,12 @@ describe('useExportAgainModal', () => {
         result.current.triggerExportOrConfirm(CONST.REPORT.EXPORT_OPTIONS.MARK_AS_EXPORTED);
 
         expect(mockShowConfirmModal).not.toHaveBeenCalled();
-        expect(markAsManuallyExported).toHaveBeenCalledWith([REPORT_ID], CONST.POLICY.CONNECTIONS.NAME.QBO, expect.objectContaining({id: POLICY_ID}));
+        // The report's current export state goes along so a failed request restores it.
+        expect(markAsManuallyExported).toHaveBeenCalledWith(
+            [{reportID: REPORT_ID, isExportedToIntegration: true}],
+            CONST.POLICY.CONNECTIONS.NAME.QBO,
+            expect.objectContaining({id: POLICY_ID}),
+        );
         expect(exportToIntegration).not.toHaveBeenCalled();
     });
 

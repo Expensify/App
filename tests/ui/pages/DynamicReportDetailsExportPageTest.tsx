@@ -92,7 +92,7 @@ describe('DynamicReportDetailsExportPage', () => {
         mockSelectionProps.current?.onSelectRow?.({value: CONST.REPORT.EXPORT_OPTIONS.MARK_AS_EXPORTED});
 
         expect(mockShowConfirmModal).not.toHaveBeenCalled();
-        expect(markAsManuallyExported).toHaveBeenCalledWith([REPORT_ID], CONST.POLICY.CONNECTIONS.NAME.QBO, undefined);
+        expect(markAsManuallyExported).toHaveBeenCalledWith([expect.objectContaining({reportID: REPORT_ID})], CONST.POLICY.CONNECTIONS.NAME.QBO, undefined);
         expect(exportToIntegration).not.toHaveBeenCalled();
     });
 

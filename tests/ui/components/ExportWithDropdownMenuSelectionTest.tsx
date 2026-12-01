@@ -85,7 +85,7 @@ describe('ExportWithDropdownMenu selection', () => {
 
             // Then the main button executes that selection, not the action formerly at the same array index.
             if (selectedMethod === CONST.REPORT.EXPORT_OPTIONS.MARK_AS_EXPORTED) {
-                expect(markAsManuallyExported).toHaveBeenCalledWith([REPORT_ID], CONST.POLICY.CONNECTIONS.NAME.QBO, undefined);
+                expect(markAsManuallyExported).toHaveBeenCalledWith([expect.objectContaining({reportID: REPORT_ID})], CONST.POLICY.CONNECTIONS.NAME.QBO, undefined);
                 expect(exportToIntegration).not.toHaveBeenCalled();
             } else {
                 expect(exportToIntegration).toHaveBeenCalledWith(REPORT_ID, CONST.POLICY.CONNECTIONS.NAME.QBO, undefined);
