@@ -6322,9 +6322,9 @@ function getAutoReconciliationFailedMessage(
     const issueLines: string[] = [];
 
     for (const issue of issues) {
-        if (issue.programme === CONST.AUTO_RECONCILIATION_ISSUE.PROGRAMME.EXPENSIFY_CARD) {
+        if (issue.program === CONST.AUTO_RECONCILIATION_ISSUE.PROGRAM.EXPENSIFY_CARD) {
             hasExpensifyCard = true;
-        } else if (issue.programme === CONST.AUTO_RECONCILIATION_ISSUE.PROGRAMME.TRAVEL_BILLING) {
+        } else if (issue.program === CONST.AUTO_RECONCILIATION_ISSUE.PROGRAM.TRAVEL_BILLING) {
             hasTravelBilling = true;
         }
         issueLines.push(formatAutoReconciliationIssueLine(translate, issue, label, convertToDisplayString));

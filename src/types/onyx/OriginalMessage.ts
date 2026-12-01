@@ -1559,8 +1559,8 @@ type OriginalMessageIntegrationSyncFailed = {
 
 /** Single continuous reconciliation problem reported by Integration-Server */
 type ReconciliationIssue = {
-    /** Reconciliation programme identifier such as expensifyCard or travelBilling */
-    programme?: string;
+    /** Reconciliation program identifier such as expensifyCard or travelBilling */
+    program?: string;
 
     /** Issue category such as didNotPost or postedBut */
     kind?: string;

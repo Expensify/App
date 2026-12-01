@@ -9173,7 +9173,7 @@ describe('ReportActionsUtils', () => {
                     mentionedAccountIDs: [99],
                     issues: [
                         {
-                            programme: 'expensifyCard',
+                            program: 'expensifyCard',
                             kind: 'didNotPost',
                             code: 'ENTRY_REJECTED',
                             date: '30 Nov 2026',
@@ -9182,7 +9182,7 @@ describe('ReportActionsUtils', () => {
                             errorMessage: 'Missing <Department> dimension',
                         },
                         {
-                            programme: 'travelBilling',
+                            program: 'travelBilling',
                             kind: 'didNotPost',
                             code: 'TOO_MANY_SETTLEMENTS_WAITING',
                             waitingCount: 35,

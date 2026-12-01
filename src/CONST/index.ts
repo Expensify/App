@@ -4116,7 +4116,7 @@ const CONST = {
     },
 
     AUTO_RECONCILIATION_ISSUE: {
-        PROGRAMME: {
+        PROGRAM: {
             EXPENSIFY_CARD: 'expensifyCard',
             TRAVEL_BILLING: 'travelBilling',
         },

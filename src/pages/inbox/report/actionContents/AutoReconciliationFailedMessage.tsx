@@ -34,8 +34,8 @@ function AutoReconciliationFailedMessage({action, policyID}: AutoReconciliationF
     const originalMessage = isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.AUTO_RECONCILIATION_FAILED) ? getOriginalMessage(action) : undefined;
     const resolvedPolicyID = originalMessage?.policyID || policyID;
     const issues = originalMessage?.issues ?? [];
-    const hasExpensifyCard = issues.some((issue) => issue.programme === CONST.AUTO_RECONCILIATION_ISSUE.PROGRAMME.EXPENSIFY_CARD);
-    const hasTravelBilling = issues.some((issue) => issue.programme === CONST.AUTO_RECONCILIATION_ISSUE.PROGRAMME.TRAVEL_BILLING);
+    const hasExpensifyCard = issues.some((issue) => issue.program === CONST.AUTO_RECONCILIATION_ISSUE.PROGRAM.EXPENSIFY_CARD);
+    const hasTravelBilling = issues.some((issue) => issue.program === CONST.AUTO_RECONCILIATION_ISSUE.PROGRAM.TRAVEL_BILLING);
     const message = getAutoReconciliationFailedMessage(translate, action, convertToDisplayString);
 
     const openSettings = () => {
