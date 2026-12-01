@@ -1,4 +1,5 @@
 import FullPageNotFoundView from '@components/BlockingViews/FullPageNotFoundView';
+import ChartTooltipPortalHost from '@components/Charts/components/ChartTooltipPortalHost';
 import CollapsibleHeaderOnKeyboardGroup from '@components/CollapsibleHeaderOnKeyboard/Group';
 import CollapsibleHeaderOnKeyboardGroupMember from '@components/CollapsibleHeaderOnKeyboard/GroupMember';
 import HeaderWithBackButton from '@components/HeaderWithBackButton';
@@ -370,94 +371,99 @@ function SearchPageNarrow({
                             </View>
                         )}
                         {!shouldScrollMainHeader && isMobileSelectionModeEnabled && selectionModeHeader}
-                        <ScrollAwayHeaderContainer
-                            ref={scrollAwayHeaderRef}
-                            isEnabled={shouldScrollMainHeader}
-                            header={
-                                isMobileSelectionModeEnabled ? (
-                                    selectionModeHeader
-                                ) : (
-                                    <>
-                                        {searchPageHeader}
-                                        {searchHeaderContent}
-                                    </>
-                                )
-                            }
+                        <ChartTooltipPortalHost
+                            enabled={!shouldScrollMainHeader}
+                            style={styles.flex1}
                         >
-                            {useStaticRendering && (
-                                <>
-                                    {isInteractive &&
-                                        (shouldShowStaticLoadingSkeleton ? (
-                                            <SearchLoadingSkeleton containerStyle={searchListContentContainerStyle} />
-                                        ) : (
-                                            <Search
-                                                searchResults={contentSearchResults}
-                                                shownQueryJSON={contentQueryJSON}
-                                                currentSearchQueryJSON={queryJSON}
-                                                key={contentQueryJSON.hash}
-                                                contentContainerStyle={contentContainerStyle}
-                                                handleSearch={handleSearchAction}
-                                                isMobileSelectionModeEnabled={isMobileSelectionModeEnabled}
-                                                onSearchListScroll={scrollHandler}
-                                                onDestinationVisible={endSubmitNavigationSpans}
-                                                onContentReady={onSearchContentReady}
-                                                hasFilterBars={hasFilterBars}
-                                            />
-                                        ))}
-                                    {!isInteractive && !searchOverlayContent && (
-                                        <SearchRowSkeleton
-                                            shouldAnimate={hasBeenFocused}
-                                            containerStyle={searchListContentContainerStyle}
-                                        />
-                                    )}
-                                    {shouldRenderLayoutProbe && <View onLayout={onSearchLayout} />}
-                                    {!!searchOverlayContent && (
-                                        <View
-                                            style={[StyleSheet.absoluteFill, styles.appBG]}
-                                            onLayout={onSearchLayout}
-                                        >
-                                            {searchOverlayContent}
-                                        </View>
-                                    )}
-                                </>
-                            )}
-                            {!useStaticRendering && (
-                                <>
-                                    <Animated.View
-                                        key={contentQueryJSON.hash}
-                                        entering={FadeIn.duration(CONST.SEARCH.ANIMATION.FADE_DURATION)}
-                                        style={StyleSheet.absoluteFill}
-                                    >
-                                        {shouldShowLoadingSkeleton ? (
-                                            <SearchLoadingSkeleton containerStyle={searchListContentContainerStyle} />
-                                        ) : (
-                                            <SearchWithNavigationDeferredMount
-                                                isReplacingContent={isReplacingPreviousContent}
-                                                searchResults={contentSearchResults}
-                                                shownQueryJSON={contentQueryJSON}
-                                                currentSearchQueryJSON={queryJSON}
-                                                onSearchListScroll={scrollHandler}
-                                                contentContainerStyle={contentContainerStyle}
-                                                handleSearch={handleSearchAction}
-                                                isMobileSelectionModeEnabled={isMobileSelectionModeEnabled}
-                                                onDestinationVisible={endSubmitNavigationSpans}
-                                                onContentReady={onSearchContentReady}
-                                                hasFilterBars={hasFilterBars}
+                            <ScrollAwayHeaderContainer
+                                ref={scrollAwayHeaderRef}
+                                isEnabled={shouldScrollMainHeader}
+                                header={
+                                    isMobileSelectionModeEnabled ? (
+                                        selectionModeHeader
+                                    ) : (
+                                        <>
+                                            {searchPageHeader}
+                                            {searchHeaderContent}
+                                        </>
+                                    )
+                                }
+                            >
+                                {useStaticRendering && (
+                                    <>
+                                        {isInteractive &&
+                                            (shouldShowStaticLoadingSkeleton ? (
+                                                <SearchLoadingSkeleton containerStyle={searchListContentContainerStyle} />
+                                            ) : (
+                                                <Search
+                                                    searchResults={contentSearchResults}
+                                                    shownQueryJSON={contentQueryJSON}
+                                                    currentSearchQueryJSON={queryJSON}
+                                                    key={contentQueryJSON.hash}
+                                                    contentContainerStyle={contentContainerStyle}
+                                                    handleSearch={handleSearchAction}
+                                                    isMobileSelectionModeEnabled={isMobileSelectionModeEnabled}
+                                                    onSearchListScroll={scrollHandler}
+                                                    onDestinationVisible={endSubmitNavigationSpans}
+                                                    onContentReady={onSearchContentReady}
+                                                    hasFilterBars={hasFilterBars}
+                                                />
+                                            ))}
+                                        {!isInteractive && !searchOverlayContent && (
+                                            <SearchRowSkeleton
+                                                shouldAnimate={hasBeenFocused}
+                                                containerStyle={searchListContentContainerStyle}
                                             />
                                         )}
-                                    </Animated.View>
-                                    {shouldRenderLayoutProbe && <View onLayout={onSearchLayout} />}
-                                    {!!searchOverlayContent && (
-                                        <View
-                                            style={[StyleSheet.absoluteFill, styles.appBG]}
-                                            onLayout={onSearchLayout}
+                                        {shouldRenderLayoutProbe && <View onLayout={onSearchLayout} />}
+                                        {!!searchOverlayContent && (
+                                            <View
+                                                style={[StyleSheet.absoluteFill, styles.appBG]}
+                                                onLayout={onSearchLayout}
+                                            >
+                                                {searchOverlayContent}
+                                            </View>
+                                        )}
+                                    </>
+                                )}
+                                {!useStaticRendering && (
+                                    <>
+                                        <Animated.View
+                                            key={contentQueryJSON.hash}
+                                            entering={FadeIn.duration(CONST.SEARCH.ANIMATION.FADE_DURATION)}
+                                            style={StyleSheet.absoluteFill}
                                         >
-                                            {searchOverlayContent}
-                                        </View>
-                                    )}
-                                </>
-                            )}
-                        </ScrollAwayHeaderContainer>
+                                            {shouldShowLoadingSkeleton ? (
+                                                <SearchLoadingSkeleton containerStyle={searchListContentContainerStyle} />
+                                            ) : (
+                                                <SearchWithNavigationDeferredMount
+                                                    isReplacingContent={isReplacingPreviousContent}
+                                                    searchResults={contentSearchResults}
+                                                    shownQueryJSON={contentQueryJSON}
+                                                    currentSearchQueryJSON={queryJSON}
+                                                    onSearchListScroll={scrollHandler}
+                                                    contentContainerStyle={contentContainerStyle}
+                                                    handleSearch={handleSearchAction}
+                                                    isMobileSelectionModeEnabled={isMobileSelectionModeEnabled}
+                                                    onDestinationVisible={endSubmitNavigationSpans}
+                                                    onContentReady={onSearchContentReady}
+                                                    hasFilterBars={hasFilterBars}
+                                                />
+                                            )}
+                                        </Animated.View>
+                                        {shouldRenderLayoutProbe && <View onLayout={onSearchLayout} />}
+                                        {!!searchOverlayContent && (
+                                            <View
+                                                style={[StyleSheet.absoluteFill, styles.appBG]}
+                                                onLayout={onSearchLayout}
+                                            >
+                                                {searchOverlayContent}
+                                            </View>
+                                        )}
+                                    </>
+                                )}
+                            </ScrollAwayHeaderContainer>
+                        </ChartTooltipPortalHost>
                         <View
                             style={styles.searchFooterZIndexStyle}
                             onLayout={(event) => setFooterHeight(event.nativeEvent.layout.height)}

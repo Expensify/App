@@ -1,3 +1,4 @@
+import {useChartTooltipPortal} from '@components/Charts/context/ChartTooltipPortalContext';
 import {TOOLTIP_BAR_GAP} from '@components/Charts/hooks';
 import {markChartTouch, pinChartTooltip, unpinChartTooltip} from '@components/Charts/utils/pinnedChartTooltip';
 import FSClassView from '@components/FSClassView';
@@ -66,6 +67,10 @@ function ChartTooltip({label, children, chartWidth, initialTooltipPosition, isVi
     const styles = useThemeStyles();
     const {windowWidth, windowHeight} = useWindowDimensions();
     const {top: safeAreaTop, bottom: safeAreaBottom} = useSafeAreaInsets();
+    const portalContext = useChartTooltipPortal();
+    const isScopedPortal = !!portalContext;
+    const portalWidth = portalContext && portalContext.hostWidth > 0 ? portalContext.hostWidth : windowWidth;
+    const portalHeight = portalContext && portalContext.hostHeight > 0 ? portalContext.hostHeight : windowHeight;
 
     /** Shared value to store the measured width of the tooltip container */
     const tooltipMeasuredWidth = useSharedValue(0);
@@ -156,7 +161,7 @@ function ChartTooltip({label, children, chartWidth, initialTooltipPosition, isVi
         return Math.max(halfWidth, Math.min(chartWidth - halfWidth, x));
     }, [initialTooltipPosition, tooltipMeasuredWidth, chartWidth]);
 
-    /** Animated window position of the tooltip, placed above the point and kept within the chart horizontally and within the window's safe area, since the portal also spans the status bar */
+    /** Animated position of the tooltip, placed above the point and clamped within the portal layer; when scoped to a clipping host, allows top to slide smoothly beneath the host's top edge */
     const tooltipStyle = useAnimatedStyle(() => {
         const {y} = initialTooltipPosition.get();
         const {x: originX, y: originY} = origin.get();
@@ -164,19 +169,29 @@ function ChartTooltip({label, children, chartWidth, initialTooltipPosition, isVi
         const height = tooltipMeasuredHeight.get();
 
         const left = originX + clampedCenter.get() - width / 2;
+        const topAbove = originY + y - height;
+        const shiftedLeft = left + PopoverWithMeasuredContentUtils.computeHorizontalShift(left, width, portalWidth);
+        const isTooltipShown = (isVisible?.get() ?? true) && (isContentCurrent?.get() ?? true) && isOriginMeasured.get() && width > 0;
+
+        if (isScopedPortal) {
+            const maxTop = portalHeight - height;
+            return {
+                left: Math.max(0, Math.min(portalWidth - width, shiftedLeft)),
+                top: Math.min(maxTop, topAbove),
+                opacity: isTooltipShown ? 1 : 0,
+            };
+        }
+
         const minTop = safeAreaTop;
         const maxBottom = windowHeight - safeAreaBottom;
-        const topAbove = originY + y - height;
-        const shiftedLeft = left + PopoverWithMeasuredContentUtils.computeHorizontalShift(left, width, windowWidth);
         const shiftedTop = topAbove + PopoverWithMeasuredContentUtils.computeVerticalShift(topAbove - minTop, height, maxBottom - minTop, 2 * TOOLTIP_BAR_GAP, true);
-        const isTooltipShown = (isVisible?.get() ?? true) && (isContentCurrent?.get() ?? true) && isOriginMeasured.get() && width > 0;
 
         return {
             left: Math.max(0, Math.min(windowWidth - width, shiftedLeft)),
             top: Math.max(minTop, Math.min(maxBottom - height, shiftedTop)),
             opacity: isTooltipShown ? 1 : 0,
         };
-    }, [initialTooltipPosition, windowWidth, windowHeight, safeAreaTop, safeAreaBottom]);
+    }, [initialTooltipPosition, windowWidth, windowHeight, safeAreaTop, safeAreaBottom, isScopedPortal, portalWidth, portalHeight]);
 
     const content = (
         <View
@@ -207,7 +222,7 @@ function ChartTooltip({label, children, chartWidth, initialTooltipPosition, isVi
             {isFocused && (
                 <ChartTooltipPortal>
                     <Animated.View
-                        style={[styles.chartTooltipLayer, tooltipStyle]}
+                        style={[styles.chartTooltipLayer, isScopedPortal && styles.pAbsolute, tooltipStyle]}
                         pointerEvents={onPress && isShown ? 'auto' : 'none'}
                         // Any touch start hides the pinned tooltip unless it's marked as on its chart, and a tap on the tooltip must keep it shown for the press to fire
                         onTouchStart={onPress ? () => markChartTouch(onDismiss) : undefined}
