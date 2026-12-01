@@ -107,17 +107,18 @@ describe('UserUtils', () => {
         });
 
         it('falls back to the default contact method when nothing usable is saved', () => {
-            // Given an unvalidated phone, a phone being removed, and a contact method that is no longer on the account
+            // Given an unvalidated phone, a contact method being removed, and a contact method that is no longer on the account
+            const removingEmail = 'removing@example.com';
             const loginList: LoginList = {
                 [defaultEmail]: {partnerUserID: defaultEmail, validatedDate: '2024-01-01'},
                 [phone]: {partnerUserID: phone},
-                'removing@example.com': {partnerUserID: 'removing@example.com', validatedDate: '2024-01-01', pendingFields: {deletedLogin: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}},
+                [removingEmail]: {partnerUserID: removingEmail, validatedDate: '2024-01-01', pendingFields: {deletedLogin: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}},
             };
 
             // Then alerts go to the default contact method, which is where the server sends them in those cases
             expect(UserUtils.getAlertContactMethod(loginList, defaultEmail, undefined)).toBe(defaultEmail);
             expect(UserUtils.getAlertContactMethod(loginList, defaultEmail, phone)).toBe(defaultEmail);
-            expect(UserUtils.getAlertContactMethod(loginList, defaultEmail, 'removing@example.com')).toBe(defaultEmail);
+            expect(UserUtils.getAlertContactMethod(loginList, defaultEmail, removingEmail)).toBe(defaultEmail);
             expect(UserUtils.getAlertContactMethod(loginList, defaultEmail, 'gone@example.com')).toBe(defaultEmail);
         });
     });
@@ -125,10 +126,11 @@ describe('UserUtils', () => {
     describe('getContactMethodSections', () => {
         const defaultEmail = 'user@example.com';
         const phone = '+15555551234@expensify.sms';
+        const unverifiedEmail = 'unverified@example.com';
         const loginList: LoginList = {
             [defaultEmail]: {partnerUserID: defaultEmail, validatedDate: '2024-01-01'},
             [phone]: {partnerUserID: phone, validatedDate: '2024-01-01'},
-            'unverified@example.com': {partnerUserID: 'unverified@example.com'},
+            [unverifiedEmail]: {partnerUserID: unverifiedEmail},
         };
 
         it('puts the default contact method under alerts when no other one is saved', () => {
@@ -139,7 +141,7 @@ describe('UserUtils', () => {
             expect(alertOption?.partnerUserID).toBe(defaultEmail);
             expect(alertOption?.isDefault).toBe(true);
             expect(alertOption?.description).toBe(translateLocal('contacts.usedForNotificationsAndAlerts'));
-            expect(otherOptions.map((option) => option.partnerUserID)).toEqual([phone, 'unverified@example.com']);
+            expect(otherOptions.map((option) => option.partnerUserID)).toEqual([phone, unverifiedEmail]);
             expect(otherOptions.at(0)?.description).toBe('');
             expect(otherOptions.at(1)?.isValidated).toBe(false);
             expect(otherOptions.at(1)?.description).toBe(translateLocal('contacts.pleaseVerify'));
