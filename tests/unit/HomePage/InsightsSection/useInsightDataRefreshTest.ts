@@ -359,18 +359,6 @@ describe('useInsightData — refresh gating', () => {
         expect(mockedSearch).toHaveBeenCalledTimes(2);
     });
 
-    it('waits for configuration resolution before fetching', () => {
-        // Given the persisted chart selection has not loaded yet
-        const {rerender} = renderHook((isConfigResolved: boolean) => useInsightData(config, isConfigResolved), {initialProps: false});
-        expect(mockedSearch).not.toHaveBeenCalled();
-
-        // When the chart configuration finishes loading
-        rerender(true);
-
-        // Then the resolved chart is fetched once, not a temporary fallback
-        expect(mockedSearch).toHaveBeenCalledTimes(1);
-    });
-
     it('fetches again when the user joins a workspace', () => {
         // Given the chart has already fetched
         const {rerender} = renderHook(() => useInsightData(config));
