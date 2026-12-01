@@ -311,19 +311,11 @@ function getUserFriendlyValue(value: string): string {
     return isUserFriendlyValueKey(value) ? CONST.SEARCH.SEARCH_USER_FRIENDLY_VALUES_MAP[value] : value;
 }
 
-/** Returns whether the parser reads the user-friendly spelling of a value back as that value for the key */
-function isUserFriendlyValueReadBack(key: string, value: string, userFriendlyValue: string): boolean {
-    const queryJSON = buildSearchQueryJSON(`${key}:${sanitizeSearchValue(userFriendlyValue)}`);
-    const filterValues: unknown[] = queryJSON?.flatFilters.find((filter) => filter.key === key)?.filters.map((filter) => filter.value) ?? [];
-    const queryFields: unknown = queryJSON;
-    const rootValues: unknown[] = isRecord(queryFields) ? [queryFields[key]].flat() : [];
-    return [...filterValues, ...rootValues].some((readValue) => (typeof readValue === 'string' || typeof readValue === 'number') && `${readValue}` === value);
-}
+const userFriendlyValuesByKey = new Map(Object.entries(CONST.SEARCH.SEARCH_USER_FRIENDLY_VALUES_BY_KEY).map(([key, values]) => [key, new Set(values)]));
 
-/** Converts a value to its user-friendly spelling only when the parser reads that spelling back for the key, so a merchant named `drafts` stays `drafts` */
+/** Converts a value to its user-friendly spelling only for keys that read that spelling back, so a merchant named `drafts` stays `drafts` */
 function getUserFriendlyValueForKey(key: string, value: string): string {
-    const userFriendlyValue = getUserFriendlyValue(value);
-    return userFriendlyValue !== value && isUserFriendlyValueReadBack(key, value, userFriendlyValue) ? userFriendlyValue : value;
+    return userFriendlyValuesByKey.get(key)?.has(value) ? getUserFriendlyValue(value) : value;
 }
 
 /**

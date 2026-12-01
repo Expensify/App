@@ -9580,6 +9580,17 @@ const CONST = {
                 [this.TABLE_COLUMNS.AMOUNT_REIMBURSED]: 'amount-reimbursed',
             };
         },
+        /** Values whose `SEARCH_USER_FRIENDLY_VALUES_MAP` spelling the parser reads back for each key, so a merchant named `drafts` isn't written as `draft` */
+        get SEARCH_USER_FRIENDLY_VALUES_BY_KEY(): Readonly<Record<string, readonly string[]>> {
+            const columns = Object.values(this.TABLE_COLUMNS);
+            return {
+                [this.SYNTAX_FILTER_KEYS.EXPENSE_TYPE]: [this.TRANSACTION_TYPE.PER_DIEM],
+                [this.SYNTAX_FILTER_KEYS.STATUS]: [this.STATUS.EXPENSE.DRAFTS],
+                [this.SYNTAX_ROOT_KEYS.COLUMNS]: columns,
+                [this.SYNTAX_ROOT_KEYS.LEFT_PINNED_COLUMNS]: columns,
+                [this.SYNTAX_ROOT_KEYS.RIGHT_PINNED_COLUMNS]: columns,
+            };
+        },
         NOT_PREFIX: '-',
         NOT_MODIFIER: 'Not',
         DATE_MODIFIERS: {

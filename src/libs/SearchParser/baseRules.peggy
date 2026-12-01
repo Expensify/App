@@ -147,6 +147,9 @@ columnsValues
   / taxRateValue
   / taxAmount
   / policyName
+  / taxCode
+  / categoryGLCode
+  / tagGLCode
   / withdrawalId
   / bankAccountColumn
   / reportId
@@ -164,6 +167,7 @@ columnsValues
   / groupBankAccount
   / groupWithdrawn
   / groupWithdrawalId
+  / groupWithdrawalStatus
   / groupAmountDebited
   / groupAmountReimbursed
   / amountDebitedColumn
@@ -186,6 +190,9 @@ convertedAmountColumn   = "converted-amount"i &wordBoundary         { return "co
 taxAmount               = "tax"i &wordBoundary                      { return "taxAmount"; }
 taxRateValue            = "tax-rate"i &wordBoundary                 { return "taxrate"; }
 policyName              = "policy-name"i &wordBoundary              { return "policyname"; }
+taxCode                 = "tax-code"i &wordBoundary                 { return "taxCode"; }
+categoryGLCode          = "category-gl-code"i &wordBoundary         { return "categoryGLCode"; }
+tagGLCode               = "tag-gl-code"i &wordBoundary              { return "tagGLCode"; }
 withdrawalId            = "withdrawal-id"i &wordBoundary            { return "withdrawalID"; }
 bankAccountColumn       = "bank-account"i &wordBoundary             { return "bankAccount"; }
 reportId                = "long-report-id"i &wordBoundary           { return "reportID"; }
@@ -207,6 +214,7 @@ groupFeed               = "group-feed"i &wordBoundary               { return "gr
 groupBankAccount        = "group-bank-account"i &wordBoundary       { return "groupBankAccount"; }
 groupWithdrawn          = "group-withdrawn"i &wordBoundary          { return "groupWithdrawn"; }
 groupWithdrawalId       = "group-withdrawal-id"i &wordBoundary      { return "groupWithdrawalID"; }
+groupWithdrawalStatus   = "group-withdrawal-status"i &wordBoundary  { return "groupWithdrawalStatus"; }
 groupAmountDebited      = "group-amount-debited"i &wordBoundary     { return "groupAmountDebited"; }
 groupAmountReimbursed   = "group-amount-reimbursed"i &wordBoundary  { return "groupAmountReimbursed"; }
 amountDebitedColumn     = "amount-debited"i &wordBoundary           { return "amountDebited"; }

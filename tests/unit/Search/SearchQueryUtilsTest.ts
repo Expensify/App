@@ -49,6 +49,7 @@ import {
     getRangeBoundariesFromFormValue,
     getRoutes,
     getSearchRootParamsFromRootState,
+    getUserFriendlyValue,
     getValidLastQuery,
     hasFiltersChangedFromDefault,
     isSearchQuerySavable,
@@ -2069,12 +2070,34 @@ describe('SearchQueryUtils', () => {
             }
 
             // When the search URL is built from it and parsed again, which writes the parent before the tag
-            const reparsedQueryJSON = buildSearchQueryJSON(buildSearchQueryString(queryJSON));
+            const searchedQueryJSON = buildSearchQueryJSON(buildSearchQueryString(queryJSON));
 
             // Then the quote doesn't swallow the tag filter, so the search still narrows to App Dev under Mo"bile
-            expect(reparsedQueryJSON?.tagParent).toBe('Mo"bile');
-            expect(getFilterFromQuery(reparsedQueryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.TAG).value).toEqual(['App Dev']);
+            expect(searchedQueryJSON?.tagParent).toBe('Mo"bile');
+            expect(getFilterFromQuery(searchedQueryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.TAG).value).toEqual(['App Dev']);
         });
+
+        test.each([...new Set([...Object.values(CONST.SEARCH.SYNTAX_FILTER_KEYS), ...Object.values(CONST.SEARCH.SYNTAX_ROOT_KEYS)])])(
+            'writes the user-friendly spellings of %s that the parser reads back',
+            (key) => {
+                // Given every value with a user-friendly spelling of its own
+                const spelledValues = Object.entries(CONST.SEARCH.SEARCH_USER_FRIENDLY_VALUES_MAP).filter(([value, userFriendlyValue]) => value !== userFriendlyValue);
+
+                // When each spelling is parsed for the key
+                const valuesReadBack = spelledValues
+                    .filter(([value, userFriendlyValue]) => {
+                        const queryJSON = buildSearchQueryJSON(`${key}:${sanitizeSearchValue(userFriendlyValue)}`);
+                        const queryFields: Record<string, unknown> = {...queryJSON};
+                        const filterValues = queryJSON?.flatFilters.find((filter) => filter.key === key)?.filters.map((filter) => filter.value) ?? [];
+                        return [...filterValues, queryFields[key]].flat().includes(value);
+                    })
+                    .map(([value]) => value);
+
+                // Then the map lists exactly the values read back, so it can't drift from the grammar
+                const mappedValues = (CONST.SEARCH.SEARCH_USER_FRIENDLY_VALUES_BY_KEY[key] ?? []).filter((value) => getUserFriendlyValue(value) !== value);
+                expect([...valuesReadBack].sort()).toEqual([...mappedValues].sort());
+            },
+        );
 
         test('keeps names like drafts and constructor when searching again from the search box', () => {
             // Given a typed query with names spelled like keywords next to the keywords themselves
