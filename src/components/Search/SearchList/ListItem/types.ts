@@ -353,6 +353,9 @@ type TransactionReportGroupListItemType = TransactionGroupListItemType & {groupe
         /** Whether the current user can change the approver of this report */
         canChangeApprover: boolean;
 
+        /** Whether the current user can reject this report, by the same check as the report's own Reject action */
+        canReject: boolean;
+
         /** Pre-computed total display spend amount */
         totalDisplaySpend?: number;
 
@@ -594,10 +597,15 @@ type TransactionGroupListItemProps<TItem extends ListItem> = ListItemProps<TItem
         searchType?: SearchDataTypes;
         accountID?: number;
         columns?: SearchColumnType[];
-        newTransactionID?: string;
         /** Non-personal and workspace cards for company card display */
         nonPersonalAndWorkspaceCards?: CardList;
         onUndelete?: (transaction: Transaction) => void;
+
+        /** Owned by the list */
+        isExpanded: boolean;
+
+        /** Asks the list to open or close the group */
+        onToggle: () => void;
     };
 
 type TransactionGroupListExpandedProps<TItem extends ListItem> = Pick<
@@ -665,7 +673,6 @@ function isGroupChildrenContainerItem(item: SearchListItem): item is GroupChildr
 
 type GroupChildrenContentProps = {
     item: GroupChildrenContainerItemType;
-    isExpanded: boolean;
     groupBy?: SearchGroupBy;
     searchType?: SearchDataTypes;
     columns?: SearchColumnType[];
@@ -675,7 +682,6 @@ type GroupChildrenContentProps = {
     onLongPressRow?: (item: SearchListItem, itemTransactions?: TransactionListItemType[]) => void;
     nonPersonalAndWorkspaceCards?: CardList;
     onUndelete?: (transaction: Transaction) => void;
-    newTransactionID?: string;
 };
 
 type UnreportedExpenseListItemType = Transaction & {
