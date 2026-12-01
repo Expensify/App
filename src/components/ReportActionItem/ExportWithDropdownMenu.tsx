@@ -73,6 +73,7 @@ function ExportWithDropdownMenu({
         'DigitsSquare',
         'ZohoBooksSquare',
         'BusinessCentralSquare',
+        'OdooSquare',
         'GustoSquare',
     ]);
 
