@@ -739,6 +739,12 @@ function Search({
                     hasParentReportAction: !!parentReportActions?.[`${transaction.reportAction?.reportActionID}`],
                 };
             };
+            const saveOptimisticPreviewData = (transaction: TransactionListItemType) =>
+                readTransactionPreviewData(transaction)
+                    .then((transactionPreviewData) =>
+                        setOptimisticDataForTransactionThreadPreview(transaction, transactionPreviewData, getCurrencyDecimals, delegateAccountID, transaction.reportAction?.childReportID),
+                    )
+                    .catch((error: unknown) => Log.warn('[Search] Could not save the expense placeholder data', {error}));
             // A cash back row has no expenses to open, and Enter on a focused row still lands here.
             if (item.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE || isCashBackWithdrawalGroup(item)) {
                 return;
@@ -840,7 +846,7 @@ function Search({
                 if (item.isOneTransactionReport && firstTransaction && shouldSetOptimisticPreviewData) {
                     if (!firstTransaction?.reportAction?.childReportID) {
                         // Nothing after this needs the thread ID, so read the Concierge chat without awaiting and keep the new-tab and navigation code inside the click
-                        Promise.all([readConciergeChat(), readTransactionPreviewData(firstTransaction)]).then(([conciergeChat, transactionPreviewData]) => {
+                        Promise.all([readConciergeChat(), readTransactionPreviewData(firstTransaction).catch(() => undefined)]).then(([conciergeChat, transactionPreviewData]) => {
                             createAndOpenSearchTransactionThread({
                                 conciergeChat,
                                 getCurrencyDecimals,
@@ -860,15 +866,7 @@ function Search({
                             });
                         });
                     } else {
-                        readTransactionPreviewData(firstTransaction).then((transactionPreviewData) =>
-                            setOptimisticDataForTransactionThreadPreview(
-                                firstTransaction,
-                                transactionPreviewData,
-                                getCurrencyDecimals,
-                                delegateAccountID,
-                                firstTransaction?.reportAction?.childReportID,
-                            ),
-                        );
+                        saveOptimisticPreviewData(firstTransaction);
                     }
                 }
 
@@ -926,15 +924,7 @@ function Search({
             }
 
             if (isTransactionItem && shouldSetOptimisticPreviewData) {
-                readTransactionPreviewData(transactionItem).then((transactionPreviewData) =>
-                    setOptimisticDataForTransactionThreadPreview(
-                        transactionItem,
-                        transactionPreviewData,
-                        getCurrencyDecimals,
-                        delegateAccountID,
-                        transactionItem?.reportAction?.childReportID,
-                    ),
-                );
+                saveOptimisticPreviewData(transactionItem);
             }
 
             const route = ROUTES.SEARCH_REPORT.getRoute({
