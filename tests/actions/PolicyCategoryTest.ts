@@ -42,6 +42,7 @@ import createRandomPolicyCategories from '../utils/collections/policyCategory';
 import createRandomPolicyTags from '../utils/collections/policyTags';
 import {createExpenseReport} from '../utils/collections/reports';
 import createRandomTransaction from '../utils/collections/transaction';
+import getOnyxValue from '../utils/getOnyxValue';
 import * as TestHelper from '../utils/TestHelper';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
@@ -100,6 +101,36 @@ describe('actions/PolicyCategory', () => {
                     },
                 });
             });
+        });
+
+        it('Requiring categories on a Control workspace turns Rules on', async () => {
+            // Given a Control workspace with Rules off and categories not required
+            const fakePolicy: Policy = {
+                ...createRandomPolicy(0, CONST.POLICY.TYPE.CORPORATE),
+                requiresCategory: false,
+                areRulesEnabled: false,
+            };
+
+            mockFetch?.pause?.();
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}`, fakePolicy);
+
+            // When categories become required
+            const {result: policyData} = renderHook(() => usePolicyData(fakePolicy.id), {wrapper: OnyxListItemProvider});
+            setWorkspaceRequiresCategory(policyData.current, true, false);
+            await waitForBatchedUpdates();
+
+            // Then Rules is turned on, since required categories are a rule
+            const optimisticPolicy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}`);
+            expect(optimisticPolicy?.requiresCategory).toBe(true);
+            expect(optimisticPolicy?.areRulesEnabled).toBe(true);
+
+            // And when the request fails, Rules goes back to off
+            mockFetch?.fail?.();
+            await mockFetch?.resume?.();
+            await waitForBatchedUpdates();
+            const failedPolicy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}`);
+            expect(failedPolicy?.requiresCategory).toBe(false);
+            expect(failedPolicy?.areRulesEnabled).toBe(false);
         });
     });
     describe('setPolicyMemberCategoryVisibility', () => {
@@ -604,6 +635,7 @@ describe('actions/PolicyCategory', () => {
             const fakePolicy: Policy = {
                 ...createRandomPolicy(0),
                 areCategoriesEnabled: false,
+                requiresCategory: false,
             };
             const fakeCategories = createRandomPolicyCategories(3);
             const fakeTags = createRandomPolicyTags('Fake tag', 3);
@@ -653,7 +685,9 @@ describe('actions/PolicyCategory', () => {
                     callback: (policy) => {
                         connection.unsubscribe();
                         expect(policy?.areCategoriesEnabled).toBe(true);
-                        expect(policy?.requiresCategory).toBe(true);
+
+                        // Turning categories on does not require them
+                        expect(policy?.requiresCategory).toBe(false);
                         expect(policy?.pendingFields?.areCategoriesEnabled).toBeFalsy();
                         resolve();
                     },

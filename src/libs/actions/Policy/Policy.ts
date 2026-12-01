@@ -112,6 +112,8 @@ import {
     getOwnerChangePayerSuccessData,
     goBackWhenEnableFeature,
     isControlPolicy,
+    isPaidGroupPolicy,
+    isPaidGroupPolicyByType,
     navigateToExpensifyCardPage,
 } from '@libs/PolicyUtils';
 import * as ReportUtils from '@libs/ReportUtils';
@@ -3122,7 +3124,7 @@ function buildPolicyData(options: BuildPolicyDataOptions): OnyxData<BuildPolicyD
                 areConnectionsEnabled: false,
                 areExpensifyCardsEnabled: false,
                 areInvoicesEnabled: false,
-                areRulesEnabled: false,
+                areRulesEnabled: isPaidGroupPolicyByType(workspaceType),
                 arePerDiemRatesEnabled: false,
                 employeeList: {
                     ...(policyOwnerEmail && policyOwnerEmail !== currentUserEmailParam
@@ -3762,7 +3764,7 @@ function buildOptimisticDuplicatePolicy(
         areTagsEnabled: isTagsFeatureSelected,
         areDistanceRatesEnabled: isDistanceRatesFeatureSelected,
         areInvoicesEnabled: isInvoicesFeatureSelected,
-        areRulesEnabled: isRulesFeatureSelected,
+        areRulesEnabled: !!isRulesFeatureSelected || (isPaidGroupPolicy(sourcePolicy) && (duplicatedParts?.categories ? !!sourcePolicy?.requiresCategory : true)),
         areWorkflowsEnabled: isWorkflowsFeatureSelected,
         isCollectDepositAccountsEnabled: isWorkflowsFeatureSelected ? sourcePolicy?.isCollectDepositAccountsEnabled : false,
         areReportFieldsEnabled: isReportsFeatureSelected ? sourcePolicy?.areReportFieldsEnabled : false,
@@ -3955,10 +3957,6 @@ function buildDuplicatePolicyData(policy: Policy, options: DuplicatePolicyDataOp
             key: `${ONYXKEYS.COLLECTION.POLICY}${targetPolicyID}`,
             value: {
                 pendingAction: null,
-                // The DuplicatePolicy response can merge a stray `areRulesEnabled: true` into the new policy after the full
-                // policy merge (seen when categories are copied from a Control workspace). successData is applied after the
-                // response's onyxData, so set the final value here, or Rules shows in the new workspace until the policy reloads.
-                areRulesEnabled: !!parts?.expenses,
                 pendingFields: {
                     autoReporting: null,
                     approvalMode: null,
@@ -5890,6 +5888,9 @@ function enablePolicyRules(policy: OnyxEntry<Policy>, enabled: boolean, isVendor
 
     const policyID = policy.id;
 
+    // Required categories are a rule, so the backend stops requiring them when Rules is turned off
+    const shouldDisableRequiredCategory = !enabled && !!policy.requiresCategory;
+
     const onyxData: OnyxData<typeof ONYXKEYS.COLLECTION.POLICY> = {
         optimisticData: [
             {
@@ -5898,6 +5899,7 @@ function enablePolicyRules(policy: OnyxEntry<Policy>, enabled: boolean, isVendor
                 value: {
                     areRulesEnabled: enabled,
                     ...(!enabled ? DISABLED_MAX_EXPENSE_VALUES : {}),
+                    ...(shouldDisableRequiredCategory ? {requiresCategory: false} : {}),
                     pendingFields: {
                         areRulesEnabled: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
                     },
@@ -5929,6 +5931,7 @@ function enablePolicyRules(policy: OnyxEntry<Policy>, enabled: boolean, isVendor
                               maxExpenseAge: policy?.maxExpenseAge,
                           }
                         : {}),
+                    ...(shouldDisableRequiredCategory ? {requiresCategory: true} : {}),
                     pendingFields: {
                         areRulesEnabled: null,
                     },
@@ -5937,10 +5940,12 @@ function enablePolicyRules(policy: OnyxEntry<Policy>, enabled: boolean, isVendor
         ],
     };
     if (policyData) {
+        // Recomputing with requiresCategory off clears "Missing category" violations on expenses already loaded
         ReportUtils.pushTransactionViolationsOnyxData(onyxData, policyData, isVendorMatchingBetaEnabled, {
             areRulesEnabled: enabled,
             preventSelfApproval: false,
             ...(!enabled ? DISABLED_MAX_EXPENSE_VALUES : {}),
+            ...(shouldDisableRequiredCategory ? {requiresCategory: false} : {}),
             pendingFields: {
                 areRulesEnabled: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
             },
@@ -6466,6 +6471,9 @@ function getCorporateUpgradeReceiptThresholds(policy: OnyxEntry<Policy>) {
 function getCorporateUpgradeOnyxFields(policy: OnyxEntry<Policy>) {
     const receiptThresholds = getCorporateUpgradeReceiptThresholds(policy);
 
+    // Required categories are a rule, so the backend turns Rules on when a policy that requires them is upgraded to Control
+    const shouldEnableRules = !!policy?.requiresCategory;
+
     return {
         optimistic: {
             ...receiptThresholds,
@@ -6475,6 +6483,7 @@ function getCorporateUpgradeOnyxFields(policy: OnyxEntry<Policy>) {
                 enabled: false,
             },
             isAttendeeTrackingEnabled: false,
+            ...(shouldEnableRules ? {areRulesEnabled: true} : {}),
         },
         // successData must re-apply these because SaveResponseInOnyx applies successData last, and the
         // UpgradeToCorporate response otherwise leaves receipt thresholds DISABLED.
@@ -6488,6 +6497,7 @@ function getCorporateUpgradeOnyxFields(policy: OnyxEntry<Policy>) {
             harvesting: policy?.harvesting ?? null,
             isAttendeeTrackingEnabled: null,
             eReceipts: policy?.eReceipts,
+            ...(shouldEnableRules ? {areRulesEnabled: policy?.areRulesEnabled ?? null} : {}),
         },
     };
 }
