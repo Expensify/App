@@ -158,6 +158,7 @@ describe('default workspace parity across flows', () => {
             CONST.TEACHERS_UNITE.TEST_POLICY_ID,
             POLICY_B_ID,
         ],
+        ['the active workspace still has a pending join request', [personalPolicy, makePolicy(POLICY_A_ID, {isJoinRequestPending: true}), makePolicy(POLICY_B_ID)], POLICY_A_ID, POLICY_B_ID],
         [
             'the user failed to leave the active workspace',
             [
