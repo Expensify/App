@@ -102,8 +102,8 @@ const buildSnapshotGuardSelector =
         return {hasMultiple: count > 1, includesReport};
     };
 
-// Mounts the heavy useSearchSections subscriptions (card feeds, report NVPs, bank accounts, report
-// attributes) and the getSections/getSortedSections rebuild, then lifts the computed list up. It is
+// Mounts the heavy useSearchSections subscriptions (card feeds, bank accounts, approval rules) and the
+// getSections/getSortedSections rebuild, then lifts the computed list up. It is
 // rendered by the content component ONLY on the slow path (pagination in flight or no context list), so
 // those subscriptions never run while the fast context path is active — restoring the lightweight fast
 // path from #86238. Keeping the lifted value in the always-mounted content component means it (and the

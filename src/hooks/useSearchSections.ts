@@ -12,7 +12,6 @@ import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
 import useFilterPendingDeleteReports from './useFilterPendingDeleteReports';
 import useLocalize from './useLocalize';
 import useOnyx from './useOnyx';
-import useReportAttributes from './useReportAttributes';
 
 type UseSearchSectionsResult = {
     allReports: Array<string | undefined>;
@@ -33,10 +32,8 @@ function useSearchSections(): UseSearchSectionsResult {
     const [nonPersonalAndWorkspaceCards] = useOnyx(ONYXKEYS.DERIVED.NON_PERSONAL_AND_WORKSPACE_CARD_LIST);
     const [bankAccountList] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
 
-    const [reportNameValuePairs] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS);
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const [approvalRulesByPolicyID] = useOnyx(ONYXKEYS.DERIVED.RAM_ONLY_APPROVAL_RULES_BY_POLICY_ID);
-    const reportAttributesDerivedValue = useReportAttributes();
 
     const {type, sortOrder, groupBy} = lastSearchQuery?.queryJSON ?? {};
     const searchResultsData = currentSearchResults?.data;
@@ -60,14 +57,13 @@ function useSearchSections(): UseSearchSectionsResult {
             groupBy,
             queryJSON: lastSearchQuery?.queryJSON,
             currentSearch: searchKey,
-            reportNameValuePairs,
             isActionLoadingSet,
             cardFeeds,
             cardList: personalAndWorkspaceCards,
             nonPersonalAndWorkspaceCardList: nonPersonalAndWorkspaceCards,
             conciergeReportID,
             convertToDisplayString,
-            reportAttributesDerivedValue,
+            reportAttributesDerivedValue: undefined,
         });
         results = getSortedSections(type, searchData, localeCompare, translate, getEffectiveSortBy(lastSearchQuery?.queryJSON), sortOrder, groupBy).map((value) => value.reportID);
     }
