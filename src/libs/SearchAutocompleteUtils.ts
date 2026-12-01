@@ -12,6 +12,10 @@ import {EXPORT_TEMPLATE_SEARCH_PREFIX, getExportedToDisplayName} from './Account
 import {getTagNamesFromTagsLists} from './PolicyUtils';
 import {parse} from './SearchParser/autocompleteParser';
 import {getUserFriendlyKey, getUserFriendlyValue, isGroupBySupportedBySearch, resolvePolicyIDFromName, sanitizeSearchValue} from './SearchQueryUtils';
+import StringUtils from './StringUtils';
+
+const exportedToKeyPattern = [CONST.SEARCH.SEARCH_USER_FRIENDLY_KEYS.EXPORTED_TO, CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORTED_TO].map(StringUtils.escapeRegExp).join('|');
+const EXPORTED_TO_HEADER = new RegExp(String.raw`(?:${exportedToKeyPattern})\s*(!=|[:=])\s*$`, 'i');
 
 const CONTINUATION_DETECTION_SEARCH_FILTER_KEYS: SearchFilterKey[] = [
     CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORTED_TO,
@@ -488,11 +492,10 @@ function getQueryWithAutocompleteSelection(textInputValue: string, fieldKey: str
     if (fieldKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORTED_TO && selectedValue.startsWith(EXPORT_TEMPLATE_SEARCH_PREFIX)) {
         value = getExportedToDisplayName(selectedValue);
         const templateKey = CONST.SEARCH.SEARCH_USER_FRIENDLY_KEYS.EXPORTED_TO_TEMPLATE;
-        const header = /(?:exported-to|exportedTo)\s*(!=|[:=])\s*$/i;
-        const headerMatch = queryPrefix.match(header);
+        const headerMatch = queryPrefix.match(EXPORTED_TO_HEADER);
         // Template values use a separate key so an existing name beginning with "template:" stays literal.
         if (headerMatch) {
-            queryPrefix = queryPrefix.replace(header, `${templateKey}${headerMatch[1] === '!=' ? '!=' : ':'}`);
+            queryPrefix = queryPrefix.replace(EXPORTED_TO_HEADER, `${templateKey}${headerMatch[1] === '!=' ? '!=' : ':'}`);
         } else {
             const parsedQuery = parseForAutocomplete(textInputValue);
             const activeRange = parsedQuery?.autocomplete ?? parsedQuery?.ranges.at(-1);
@@ -510,7 +513,7 @@ function getQueryWithAutocompleteSelection(textInputValue: string, fieldKey: str
                 }
                 firstValueStart = range.start;
             }
-            const operator = textInputValue.slice(0, firstValueStart).match(header)?.[1] === '!=' ? '!=' : ':';
+            const operator = textInputValue.slice(0, firstValueStart).match(EXPORTED_TO_HEADER)?.[1] === '!=' ? '!=' : ':';
             const negation = activeRange?.negated ? CONST.SEARCH.NOT_PREFIX : '';
             queryPrefix = `${queryPrefix.replace(/,\s*$/, '')} ${negation}${templateKey}${operator}`;
         }

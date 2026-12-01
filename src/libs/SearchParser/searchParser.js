@@ -580,14 +580,26 @@ function peg$parse(input, options) {
       if (keywordFilter.right.length > 0) {
         nonKeywords.push(keywordFilter);
       }
-      const exportFilters = nonKeywords.filter((filter) =>
-        filter.operator === "eq" && (filter.left === "exportedTo" || filter.left === "exportedToTemplate")
-      );
-      // Both query keys belong to one multi-select picker, where selecting destinations means either may match.
-      if (new Set(exportFilters.map((filter) => filter.left)).size > 1) {
-        const exportFilterSet = new Set(exportFilters);
+      const integrationFilters = [];
+      const templateFilters = [];
+      for (const filter of nonKeywords) {
+        if (filter.operator !== "eq") {
+          continue;
+        }
+        if (filter.left === "exportedTo") {
+          integrationFilters.push(filter);
+        } else if (filter.left === "exportedToTemplate") {
+          templateFilters.push(filter);
+        }
+      }
+
+      // Picker selections match either destination type. Repeated clauses within each type still require every clause.
+      if (integrationFilters.length > 0 && templateFilters.length > 0) {
+        const exportFilterSet = new Set([...integrationFilters, ...templateFilters]);
         const otherFilters = nonKeywords.filter((filter) => !exportFilterSet.has(filter));
-        otherFilters.push(exportFilters.reduce((result, filter) => buildFilter("or", result, filter)));
+        const integrationGroup = integrationFilters.reduce((result, filter) => buildFilter("and", result, filter));
+        const templateGroup = templateFilters.reduce((result, filter) => buildFilter("and", result, filter));
+        otherFilters.push(buildFilter("or", integrationGroup, templateGroup));
         return otherFilters.reduce((result, filter) => buildFilter("and", result, filter));
       }
       return nonKeywords.reduce((result, filter) =>

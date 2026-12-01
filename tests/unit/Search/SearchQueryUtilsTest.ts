@@ -7744,7 +7744,53 @@ describe('SearchQueryUtils', () => {
 });
 
 describe('template destination queries', () => {
-    it.each(['NetSuite', 'COUNT'])('preserves a saved %s integration filter when reapplying Advanced Filters', (name) => {
+    it('keeps repeated export clauses ANDed within each destination type', () => {
+        // Given separate clauses for two integrations and two templates
+        const query = 'exported-to:NetSuite exported-to:Xero exported-to-template:Budget exported-to-template:Payroll';
+
+        // When Search builds the filter tree for Auth
+        const parsedQuery = buildSearchQueryJSON(query);
+
+        // Then either group can match, but a matching group must satisfy both of its clauses
+        expect(parsedQuery?.filters).toEqual({
+            operator: 'or',
+            left: {operator: 'and', left: {operator: 'eq', left: 'exportedTo', right: 'NetSuite'}, right: {operator: 'eq', left: 'exportedTo', right: 'Xero'}},
+            right: {operator: 'and', left: {operator: 'eq', left: 'exportedToTemplate', right: 'Budget'}, right: {operator: 'eq', left: 'exportedToTemplate', right: 'Payroll'}},
+        });
+    });
+
+    it('keeps repeated export clauses when a different filter changes', () => {
+        // Given a typed search with repeated integration clauses and a template clause
+        const text = 'exported-to:NetSuite exported-to:Xero exported-to-template:Budget';
+        const query = buildSearchQueryJSON(text);
+        if (!query) {
+            throw new Error('Expected valid query');
+        }
+        const form = buildFilterFormValuesFromQuery(query, {}, {}, {}, {}, {}, {});
+
+        // When applying a date filter without editing the destinations
+        const updated = buildFilterQueryWithSortDefaults({...form, dateAfter: '2026-01-01'}, {}, query) ?? '';
+
+        // Then the original integration clauses still require both integrations
+        expect(buildSearchQueryJSON(updated)?.filters).toEqual(buildSearchQueryJSON(`${text} date>2026-01-01`)?.filters);
+    });
+
+    it('uses the picker’s any-match behavior after changing the selected destinations', () => {
+        // Given a typed search requiring two integrations or a template
+        const query = buildSearchQueryJSON('exported-to:NetSuite exported-to:Xero exported-to-template:Budget');
+        if (!query) {
+            throw new Error('Expected valid query');
+        }
+        const form = buildFilterFormValuesFromQuery(query, {}, {}, {}, {}, {}, {});
+
+        // When adding a destination in the picker
+        const updated = buildFilterQueryWithSortDefaults({...form, exportedTo: ['NetSuite', 'Xero', 'COUNT', 'template:Budget']}, {}, query) ?? '';
+
+        // Then a report exported to any selected destination can match
+        expect(buildSearchQueryJSON(updated)?.filters).toEqual(buildSearchQueryJSON('exported-to:NetSuite,Xero,COUNT exported-to-template:Budget')?.filters);
+    });
+
+    it.each(['NetSuite', 'netsuite', 'COUNT'])('preserves a saved %s integration filter when reapplying Advanced Filters', (name) => {
         // Given a saved integration filter for a destination the picker may not list
         const query = buildSearchQueryJSON(`exported-to:${name}`);
         if (!query) {

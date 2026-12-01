@@ -9329,6 +9329,8 @@ const CONST = {
             EXPENSE: 'expense',
             REPORT: 'report',
         },
+        // Auth supports COUNT exports even though App does not list the connection.
+        COUNT_EXPORT_LABEL: 'COUNT',
         SYNTAX_FILTER_KEYS: {
             TYPE: 'type',
             STATUS: 'status',

@@ -57,12 +57,9 @@ const STANDARD_EXPORT_TEMPLATE_NAME_MAPPING = {
 const STANDARD_EXPORT_TEMPLATE_LABELS = new Set<string>(Object.values(STANDARD_EXPORT_TEMPLATE_NAME_MAPPING));
 
 const EXPORT_TEMPLATE_SEARCH_PREFIX = 'template:';
-const ACCOUNTING_EXPORT_SEARCH_VALUES = new Set<string>([
-    ...Object.values(CONST.EXPORT_LABELS),
-    ...CONST.POLICY.CONNECTIONS.EXPORTED_TO_INTEGRATION_DISPLAY_NAMES,
-    // Auth supports searching COUNT exports even though App does not list the connection.
-    'COUNT',
-]);
+const ACCOUNTING_EXPORT_SEARCH_VALUES = new Set(
+    [...Object.values(CONST.EXPORT_LABELS), ...CONST.POLICY.CONNECTIONS.EXPORTED_TO_INTEGRATION_DISPLAY_NAMES, CONST.SEARCH.COUNT_EXPORT_LABEL].map((label) => label.toLowerCase()),
+);
 
 /** Returns a picker ID distinct from accounting destinations, even for identical names. */
 function getExportTemplateSearchValue(label: string): string {
@@ -71,7 +68,7 @@ function getExportTemplateSearchValue(label: string): string {
 
 /** Maps a query destination to its picker ID, preserving literal names in existing searches. */
 function getExportedToPickerValue(label: string, isTemplate: boolean): string {
-    return !isTemplate && ACCOUNTING_EXPORT_SEARCH_VALUES.has(label) ? label : getExportTemplateSearchValue(label);
+    return !isTemplate && ACCOUNTING_EXPORT_SEARCH_VALUES.has(label.toLowerCase()) ? label : getExportTemplateSearchValue(label);
 }
 
 /** Returns the recorded template name without its Search discriminator. */
