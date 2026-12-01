@@ -457,14 +457,14 @@ describe('actions/IOU', () => {
             const EXPIRED_GRACE_PERIOD_END = 1600000000;
             // The workspace as the callers' policy selectors hand it to the billing gate: only the fields the gate reads.
             const ACCESSIBLE_POLICY: BillingRestrictionPolicy = {id: POLICY_ID, ownerAccountID: RORY_ACCOUNT_ID};
-            const getWorkspaceCreationParams = async () => ({
+            const WORKSPACE_CREATION_PARAMS = {
                 conciergeChat: undefined,
                 isSelfTourViewed: false,
                 onboardingPurposeSelected: undefined,
                 hasActiveAdminPolicies: false,
                 delegateAccountID: undefined,
                 hasOwnedPaidPolicy: false,
-            });
+            };
 
             async function setUpSelfDMTrackedExpense() {
                 const selfDMReport = createSelfDM(1, RORY_ACCOUNT_ID);
@@ -688,7 +688,7 @@ describe('actions/IOU', () => {
                     defaultWorkspaceName: "Rory's Workspace",
                     filteredPoliciesCount: 0,
                     firstPolicy: undefined,
-                    getWorkspaceCreationParams,
+                    workspaceCreationParams: WORKSPACE_CREATION_PARAMS,
                 });
                 await waitForBatchedUpdates();
 
@@ -720,7 +720,7 @@ describe('actions/IOU', () => {
                     defaultWorkspaceName: "Rory's Workspace",
                     filteredPoliciesCount: 0,
                     firstPolicy: undefined,
-                    getWorkspaceCreationParams,
+                    workspaceCreationParams: WORKSPACE_CREATION_PARAMS,
                 });
                 await waitForBatchedUpdates();
 
@@ -729,13 +729,18 @@ describe('actions/IOU', () => {
 
                 const draft = await getDraftTransaction(trackedExpense.transactionID);
                 const participant = draft?.participants?.at(0);
-                // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- Verifies live action output outside any Search scope.
-                const policy = await Onyx.get(`${ONYXKEYS.COLLECTION.POLICY}${participant?.policyID}`);
-                expect(policy?.type).toBe(CONST.POLICY.TYPE.SUBMIT);
-                expect(policy?.name).toBe("Rory's Workspace");
-                expect(await Onyx.get(ONYXKEYS.COLLECTION.POLICY_DRAFTS)).toEqual({});
-                // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- Verifies live action output outside any Search scope.
-                expect(await Onyx.get(`${ONYXKEYS.COLLECTION.REPORT}${participant?.reportID}`)).toMatchObject({policyID: participant?.policyID});
+                await getOnyxData({
+                    key: `${ONYXKEYS.COLLECTION.POLICY}${participant?.policyID}`,
+                    callback: (policy) => {
+                        expect(policy?.type).toBe(CONST.POLICY.TYPE.SUBMIT);
+                        expect(policy?.name).toBe("Rory's Workspace");
+                    },
+                });
+                await getOnyxData({key: ONYXKEYS.COLLECTION.POLICY_DRAFTS, callback: (policies) => expect(policies).toEqual({})});
+                await getOnyxData({
+                    key: `${ONYXKEYS.COLLECTION.REPORT}${participant?.reportID}`,
+                    callback: (report) => expect(report).toMatchObject({policyID: participant?.policyID}),
+                });
                 expect(draft?.reportID).toBe(participant?.reportID);
                 expect(Navigation.navigate).toHaveBeenCalledWith(
                     ROUTES.MONEY_REQUEST_STEP_CONFIRMATION.getRoute(
@@ -750,9 +755,12 @@ describe('actions/IOU', () => {
                 );
             });
 
-            it('should create only one workspace when employer is pressed twice while Onyx data is loading', async () => {
+            it('should create only one workspace when employer is pressed twice before confirmation opens', async () => {
                 // Given two presses from a render that has not seen the new workspace yet
                 const {selfDMReport, trackedExpense} = await setUpSelfDMTrackedExpense();
+                jest.mocked(Navigation.setNavigationActionToMicrotaskQueue).mockImplementationOnce(
+                    jest.requireActual<{default: typeof Navigation.setNavigationActionToMicrotaskQueue}>('@libs/Navigation/helpers/setNavigationActionToMicrotaskQueue').default,
+                );
                 const params: Parameters<typeof createDraftTransactionAndNavigateToParticipantSelector>[0] = {
                     reportID: selfDMReport.reportID,
                     reportActions: undefined,
@@ -770,18 +778,19 @@ describe('actions/IOU', () => {
                     submitDestination: CONST.IOU.SUBMIT_DESTINATION.EMPLOYER,
                     filteredPoliciesCount: 0,
                     firstPolicy: undefined,
-                    getWorkspaceCreationParams,
+                    workspaceCreationParams: WORKSPACE_CREATION_PARAMS,
                 };
 
-                // When the user presses twice before the handler reads finish
+                // When the user presses twice before the queued navigation runs
                 createDraftTransactionAndNavigateToParticipantSelector(params);
                 createDraftTransactionAndNavigateToParticipantSelector(params);
                 await waitForBatchedUpdates();
 
                 // Then only one real workspace exists and the destination remains bound
-                // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- Verifies live action output outside any Search scope.
-                const policies = await Onyx.get(ONYXKEYS.COLLECTION.POLICY);
-                expect(Object.values(policies ?? {}).filter((policy) => policy?.type === CONST.POLICY.TYPE.SUBMIT)).toHaveLength(1);
+                await getOnyxData({
+                    key: ONYXKEYS.COLLECTION.POLICY,
+                    callback: (policies) => expect(Object.values(policies ?? {}).filter((policy) => policy?.type === CONST.POLICY.TYPE.SUBMIT)).toHaveLength(1),
+                });
                 expect((await getDraftTransaction(trackedExpense.transactionID))?.participants).toHaveLength(1);
                 expect(Navigation.navigate).toHaveBeenCalledTimes(1);
             });
@@ -813,7 +822,7 @@ describe('actions/IOU', () => {
                     defaultWorkspaceName: "Rory's Workspace",
                     filteredPoliciesCount: 0,
                     firstPolicy: undefined,
-                    getWorkspaceCreationParams,
+                    workspaceCreationParams: WORKSPACE_CREATION_PARAMS,
                 });
 
                 // Then navigation does not happen synchronously, because the participants merge has not landed yet and the

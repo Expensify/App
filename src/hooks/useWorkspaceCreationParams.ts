@@ -1,23 +1,25 @@
+import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
+
 import ONYXKEYS from '@src/ONYXKEYS';
 
 import {hasSeenTourSelector} from '@selectors/Onboarding';
-import Onyx from 'react-native-onyx';
 
 import useDelegateAccountID from './useDelegateAccountID';
 import useHasActiveAdminPolicies from './useHasActiveAdminPolicies';
 import useHasOwnedPaidPolicy from './useHasOwnedPaidPolicy';
+import useOnyx from './useOnyx';
 
-/** Supplies workspace creation data on demand without subscribing buttons to onboarding or Concierge updates. */
+/** Shares subscribed workspace creation values across tracked-expense entry points. */
 function useWorkspaceCreationParams() {
     const delegateAccountID = useDelegateAccountID();
     const hasActiveAdminPolicies = useHasActiveAdminPolicies();
     const hasOwnedPaidPolicy = useHasOwnedPaidPolicy();
 
-    return async () => {
-        const [conciergeReportID, onboarding, onboardingPurposeSelected] = await Onyx.multiGet([ONYXKEYS.CONCIERGE_REPORT_ID, ONYXKEYS.NVP_ONBOARDING, ONYXKEYS.ONBOARDING_PURPOSE_SELECTED]);
-        const [conciergeChat] = await Onyx.multiGet([`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`]);
-        return {conciergeChat, isSelfTourViewed: hasSeenTourSelector(onboarding), onboardingPurposeSelected, delegateAccountID, hasActiveAdminPolicies, hasOwnedPaidPolicy};
-    };
+    const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
+    const [conciergeChat] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(conciergeReportID)}`);
+    const [isSelfTourViewed] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {selector: hasSeenTourSelector});
+    const [onboardingPurposeSelected] = useOnyx(ONYXKEYS.ONBOARDING_PURPOSE_SELECTED);
+    return {conciergeChat, isSelfTourViewed, onboardingPurposeSelected, delegateAccountID, hasActiveAdminPolicies, hasOwnedPaidPolicy};
 }
 
 export default useWorkspaceCreationParams;

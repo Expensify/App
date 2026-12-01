@@ -42,7 +42,7 @@ function ReportDetailsMenuTrackExpenseItems({reportID, requestData}: ReportDetai
     const {isRestrictedPolicyCreation, showRestrictedPolicyCreationModal} = useRestrictedPolicyCreationModal();
     const activePolicy = useActivePolicy();
     const lastWorkspaceNumber = useLastWorkspaceNumber();
-    const getWorkspaceCreationParams = useWorkspaceCreationParams();
+    const workspaceCreationParams = useWorkspaceCreationParams();
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['Send', 'Folder', 'UserPlus']);
 
     const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
@@ -134,7 +134,7 @@ function ReportDetailsMenuTrackExpenseItems({reportID, requestData}: ReportDetai
                             ...baseSubmitParams,
                             actionName: CONST.IOU.ACTION.SUBMIT,
                             submitDestination: CONST.IOU.SUBMIT_DESTINATION.EMPLOYER,
-                            getWorkspaceCreationParams,
+                            workspaceCreationParams,
                             defaultWorkspaceName,
                         });
                     }}

@@ -11,7 +11,6 @@ import useWorkspaceCreationParams from '@hooks/useWorkspaceCreationParams';
 import {setMoneyRequestAccountant} from '@libs/actions/IOU/MoneyRequest';
 import {createWorkspaceAndNavigateToConfirmation} from '@libs/actions/IOU/StartExpenseFlows';
 import {generateDefaultWorkspaceName} from '@libs/actions/Policy/Policy';
-import Log from '@libs/Log';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 
@@ -41,7 +40,7 @@ function DynamicIOURequestStepAccountant({
     const {accountID, email = '', displayName, localCurrencyCode} = useCurrentUserPersonalDetails();
     const hasActiveAdminPolicies = useHasActiveAdminPolicies();
     const activePolicy = useActivePolicy();
-    const getWorkspaceCreationParams = useWorkspaceCreationParams();
+    const workspaceCreationParams = useWorkspaceCreationParams();
     const isCreatingWorkspace = useRef(false);
     const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
     const lastWorkspaceNumber = useLastWorkspaceNumber();
@@ -52,7 +51,7 @@ function DynamicIOURequestStepAccountant({
         setMoneyRequestAccountant(transactionID, accountant, true);
     };
 
-    const navigateToNextStep = async () => {
+    const navigateToNextStep = () => {
         if (isCreatingWorkspace.current) {
             return;
         }
@@ -64,31 +63,25 @@ function DynamicIOURequestStepAccountant({
             }
 
             isCreatingWorkspace.current = true;
-            try {
-                const workspaceCreationParams = await getWorkspaceCreationParams();
-                createWorkspaceAndNavigateToConfirmation({
-                    transactionID,
-                    action,
-                    workspaceOptions: {
-                        ...workspaceCreationParams,
-                        policyOwner: undefined,
-                        policyID: undefined,
-                        policyName: generateDefaultWorkspaceName(email, displayName, lastWorkspaceNumber, translate),
-                        engagementChoice: CONST.ONBOARDING_CHOICES.TRACK_WORKSPACE,
-                        currency: localCurrencyCode ?? CONST.CURRENCY.USD,
-                        introSelected,
-                        activePolicy,
-                        currentUserAccountIDParam: accountID,
-                        currentUserEmailParam: email,
-                    },
-                    onBeforeNavigate: () => {
-                        isCreatingWorkspace.current = false;
-                    },
-                });
-            } catch (error) {
-                isCreatingWorkspace.current = false;
-                Log.warn('Unable to create workspace for Share with accountant', {error});
-            }
+            createWorkspaceAndNavigateToConfirmation({
+                transactionID,
+                action,
+                workspaceOptions: {
+                    ...workspaceCreationParams,
+                    policyOwner: undefined,
+                    policyID: undefined,
+                    policyName: generateDefaultWorkspaceName(email, displayName, lastWorkspaceNumber, translate),
+                    engagementChoice: CONST.ONBOARDING_CHOICES.TRACK_WORKSPACE,
+                    currency: localCurrencyCode ?? CONST.CURRENCY.USD,
+                    introSelected,
+                    activePolicy,
+                    currentUserAccountIDParam: accountID,
+                    currentUserEmailParam: email,
+                },
+                onBeforeNavigate: () => {
+                    isCreatingWorkspace.current = false;
+                },
+            });
             return;
         }
 
@@ -107,9 +100,7 @@ function DynamicIOURequestStepAccountant({
             testID="DynamicIOURequestStepAccountant"
         >
             <MoneyRequestAccountantSelector
-                onFinish={() => {
-                    navigateToNextStep();
-                }}
+                onFinish={navigateToNextStep}
                 onAccountantSelected={setAccountant}
                 iouType={iouType}
             />

@@ -13,12 +13,15 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
+import type {Transaction} from '@src/types/onyx';
+
+import type {OnyxEntry} from 'react-native-onyx';
 
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
 import createMock from '../utils/createMock';
-import {getGlobalFetchMock} from '../utils/TestHelper';
+import {getGlobalFetchMock, getOnyxData} from '../utils/TestHelper';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
 jest.mock('@pages/iou/request/step/withWritableReportOrNotFound', () => (Component: React.ComponentType<Record<string, unknown>>) => Component);
@@ -79,10 +82,12 @@ describe('sharing with an accountant without an admin workspace', () => {
     it('creates one real Collect workspace before confirmation and preserves the selected accountant', async () => {
         // Given a tracked expense with no admin workspace
         const selector = renderPage();
-        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- This page is rendered outside Search scope and assertions inspect live action output.
-        expect(await Onyx.get(ONYXKEYS.COLLECTION.POLICY)).toEqual({});
+        await getOnyxData({key: ONYXKEYS.COLLECTION.POLICY, callback: (policies) => expect(policies).toEqual({})});
+        jest.mocked(Navigation.setNavigationActionToMicrotaskQueue).mockImplementationOnce(
+            jest.requireActual<{default: typeof Navigation.setNavigationActionToMicrotaskQueue}>('@libs/Navigation/helpers/setNavigationActionToMicrotaskQueue').default,
+        );
 
-        // When the accountant is selected and the user continues twice before reads finish
+        // When the accountant is selected and the user continues twice before confirmation opens
         await act(async () => {
             selector.onAccountantSelected({accountID: 4, login: 'accountant@expensifail.com'});
             selector.onFinish();
@@ -91,17 +96,28 @@ describe('sharing with an accountant without an admin workspace', () => {
         });
 
         // Then confirmation uses a real workspace expense chat without losing the accountant
-        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- This page is rendered outside Search scope and assertions inspect live action output.
-        const policies = Object.values((await Onyx.get(ONYXKEYS.COLLECTION.POLICY)) ?? {}).filter(Boolean);
-        expect(policies).toHaveLength(1);
-        expect(policies.at(0)?.type).toBe(CONST.POLICY.TYPE.TEAM);
-        expect(await Onyx.get(ONYXKEYS.COLLECTION.POLICY_DRAFTS)).toEqual({});
-        const draft = await Onyx.get(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}tracked-expense`);
+        let policyID: string | undefined;
+        await getOnyxData({
+            key: ONYXKEYS.COLLECTION.POLICY,
+            callback: (policyCollection) => {
+                const policies = Object.values(policyCollection ?? {}).filter(Boolean);
+                expect(policies).toHaveLength(1);
+                expect(policies.at(0)?.type).toBe(CONST.POLICY.TYPE.TEAM);
+                policyID = policies.at(0)?.id;
+            },
+        });
+        await getOnyxData({key: ONYXKEYS.COLLECTION.POLICY_DRAFTS, callback: (policies) => expect(policies).toEqual({})});
+        let draft: OnyxEntry<Transaction>;
+        await getOnyxData({
+            key: `${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}tracked-expense`,
+            callback: (transaction) => {
+                draft = transaction;
+            },
+        });
         expect(draft?.accountant).toMatchObject({accountID: 4});
-        expect(draft?.participants?.at(0)?.policyID).toBe(policies.at(0)?.id);
+        expect(draft?.participants?.at(0)?.policyID).toBe(policyID);
         expect(draft?.reportID).toBe(draft?.participants?.at(0)?.reportID);
-        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- This page is rendered outside Search scope and assertions inspect live action output.
-        expect(await Onyx.get(`${ONYXKEYS.COLLECTION.REPORT}${draft?.reportID}`)).toMatchObject({policyID: policies.at(0)?.id});
+        await getOnyxData({key: `${ONYXKEYS.COLLECTION.REPORT}${draft?.reportID}`, callback: (report) => expect(report).toMatchObject({policyID})});
         expect(Navigation.navigate).toHaveBeenCalledWith(
             ROUTES.MONEY_REQUEST_STEP_CONFIRMATION.getRoute(CONST.IOU.ACTION.SHARE, CONST.IOU.TYPE.SUBMIT, 'tracked-expense', draft?.reportID, undefined, true),
         );
@@ -119,8 +135,7 @@ describe('sharing with an accountant without an admin workspace', () => {
 
         // Then the restriction is shown without creating a workspace or navigating
         expect(showRestrictedPolicyCreationModal).toHaveBeenCalledTimes(1);
-        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- This page is rendered outside Search scope and assertions inspect live action output.
-        expect(await Onyx.get(ONYXKEYS.COLLECTION.POLICY)).toEqual({});
+        await getOnyxData({key: ONYXKEYS.COLLECTION.POLICY, callback: (policies) => expect(policies).toEqual({})});
         expect(Navigation.navigate).not.toHaveBeenCalled();
     });
 });

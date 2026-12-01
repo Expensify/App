@@ -267,8 +267,8 @@ type CreateDraftTransactionParams = {
      * to" and "I have the policy to gate on" are the same fact and cannot come apart.
      */
     firstPolicy: BillingRestrictionPolicy | undefined;
-    /** Read only when the employer destination needs a new workspace. */
-    getWorkspaceCreationParams?: ReturnType<typeof useWorkspaceCreationParams>;
+    /** Required when the employer destination needs a new workspace. */
+    workspaceCreationParams?: ReturnType<typeof useWorkspaceCreationParams>;
 };
 
 function createDraftTransactionAndNavigateToParticipantSelector({
@@ -293,7 +293,7 @@ function createDraftTransactionAndNavigateToParticipantSelector({
     defaultWorkspaceName = '',
     filteredPoliciesCount,
     firstPolicy,
-    getWorkspaceCreationParams,
+    workspaceCreationParams,
 }: CreateDraftTransactionParams): void {
     if (isCreatingSubmitWorkspace && actionName === CONST.IOU.ACTION.SUBMIT && submitDestination === CONST.IOU.SUBMIT_DESTINATION.EMPLOYER) {
         return;
@@ -428,7 +428,7 @@ function createDraftTransactionAndNavigateToParticipantSelector({
                 return;
             }
 
-            if (!getWorkspaceCreationParams) {
+            if (!workspaceCreationParams) {
                 Log.warn('Workspace creation data is missing for Submit to my employer');
                 return;
             }
@@ -436,38 +436,31 @@ function createDraftTransactionAndNavigateToParticipantSelector({
             // Return to the visible expense thread rather than replacing it with the self DM.
             const visibleReportID = isReportTopmostSplitNavigator() ? Navigation.getTopmostReportId() : undefined;
             isCreatingSubmitWorkspace = true;
-            getWorkspaceCreationParams()
-                .then((workspaceCreationParams) => {
-                    createWorkspaceAndNavigateToConfirmation({
-                        transactionID,
-                        action: actionName,
-                        workspaceOptions: {
-                            ...workspaceCreationParams,
-                            policyOwner: undefined,
-                            makeMeAdmin: true,
-                            policyName: defaultWorkspaceName,
-                            policyID: generatePolicyID(),
-                            engagementChoice: CONST.ONBOARDING_CHOICES.EMPLOYER,
-                            currency: currentUserLocalCurrency,
-                            file: undefined,
-                            shouldAddOnboardingTasks: false,
-                            introSelected,
-                            activePolicy,
-                            currentUserAccountIDParam: currentUserAccountID,
-                            currentUserEmailParam: currentUserEmail,
-                            shouldAddGuideWelcomeMessage: false,
-                            type: CONST.POLICY.TYPE.SUBMIT,
-                        },
-                        backTo: ROUTES.REPORT_WITH_ID.getRoute(visibleReportID ?? reportID),
-                        onBeforeNavigate: () => {
-                            isCreatingSubmitWorkspace = false;
-                        },
-                    });
-                })
-                .catch((error: unknown) => {
+            createWorkspaceAndNavigateToConfirmation({
+                transactionID,
+                action: actionName,
+                workspaceOptions: {
+                    ...workspaceCreationParams,
+                    policyOwner: undefined,
+                    makeMeAdmin: true,
+                    policyName: defaultWorkspaceName,
+                    policyID: generatePolicyID(),
+                    engagementChoice: CONST.ONBOARDING_CHOICES.EMPLOYER,
+                    currency: currentUserLocalCurrency,
+                    file: undefined,
+                    shouldAddOnboardingTasks: false,
+                    introSelected,
+                    activePolicy,
+                    currentUserAccountIDParam: currentUserAccountID,
+                    currentUserEmailParam: currentUserEmail,
+                    shouldAddGuideWelcomeMessage: false,
+                    type: CONST.POLICY.TYPE.SUBMIT,
+                },
+                backTo: ROUTES.REPORT_WITH_ID.getRoute(visibleReportID ?? reportID),
+                onBeforeNavigate: () => {
                     isCreatingSubmitWorkspace = false;
-                    Log.warn('Unable to create workspace for Submit to my employer', {error});
-                });
+                },
+            });
             return;
         }
 
