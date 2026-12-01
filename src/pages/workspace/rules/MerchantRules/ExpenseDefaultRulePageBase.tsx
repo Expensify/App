@@ -374,6 +374,11 @@ function ExpenseDefaultRulePageBase({
     // still a rate the workspace has, so the check resolves the code the way the label does.
     const taxDisplayName = (form?.tax && getTaxByID(policy, resolveCurrentTaxCode(policy, form.tax)) ? getTaxRateDisplayName(policy, form.tax) : '') || undefined;
 
+    // Two rules match on the same rate even when they were saved under different codes for it, so both sides of a
+    // comparison are read on the code the rate answers to now.
+    const withResolvedTaxRates = (formValues: Partial<ExpenseDefaultFormValues>) =>
+        formValues.taxRatesToMatch?.length ? {...formValues, taxRatesToMatch: [...new Set(formValues.taxRatesToMatch.map((taxCode) => resolveCurrentTaxCode(policy, taxCode)))]} : formValues;
+
     /**
      * Checks if another rule already matches on the same conditions.
      * When editing, we exclude the current rule from the comparison.
@@ -383,11 +388,7 @@ function ExpenseDefaultRulePageBase({
             return false;
         }
 
-        // A saved rule reads back on the code its rate answers to now, so the draft is resolved the same way before
-        // the two are compared.
-        const resolvedFormValues = formValues.taxRatesToMatch?.length
-            ? {...formValues, taxRatesToMatch: [...new Set(formValues.taxRatesToMatch.map((taxCode) => resolveCurrentTaxCode(policy, taxCode)))]}
-            : formValues;
+        const resolvedFormValues = withResolvedTaxRates(formValues);
 
         // A rule deleted offline no longer applies to anything, so recreating it is not a duplicate.
         return getPolicyExpenseDefaultRules(rules, policyID, true).some(({ruleID: existingRuleID, rule}) => {
@@ -402,7 +403,7 @@ function ExpenseDefaultRulePageBase({
                 return false;
             }
 
-            if (!haveSameConditions(existingFormValues, resolvedFormValues)) {
+            if (!haveSameConditions(withResolvedTaxRates(existingFormValues), resolvedFormValues)) {
                 return false;
             }
 

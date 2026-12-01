@@ -689,8 +689,18 @@ function getConditionFromLeaf(leaf: RuleFilterComparison, policy: Policy | undef
 
     if (leaf.left === CONDITION.TAX_RATE) {
         // A rule matches on every code its rate has answered to, which is one condition the editor shows as one
-        // rate rather than as a row per code.
-        return {taxRatesToMatch: [...new Set(values.map((value) => resolveCurrentTaxCode(policy, value)))]};
+        // rate rather than as a row per code. The code the rule carries is the one kept, so a rename that rolls
+        // back while the editor is open leaves the draft on a code the policy still has.
+        const seenTaxRates = new Set<string>();
+        const taxRatesToMatch = values.filter((value) => {
+            const currentTaxCode = resolveCurrentTaxCode(policy, value);
+            if (seenTaxRates.has(currentTaxCode)) {
+                return false;
+            }
+            seenTaxRates.add(currentTaxCode);
+            return true;
+        });
+        return {taxRatesToMatch};
     }
 
     if (leaf.left === CONDITION.SUBMITTER) {
