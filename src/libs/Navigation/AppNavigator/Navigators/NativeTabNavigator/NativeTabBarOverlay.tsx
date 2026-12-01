@@ -37,8 +37,10 @@ function NativeTabBarOverlay({state, descriptors}: Pick<NativeTabLayoutProps, 's
     const floatingButtonsRight = isTabHostFullWidth ? rightInset : 0;
     const debugBannerHeight = useContext(TabBarDebugBannerHeightContext);
     const hasVerticalBar = useHasVerticalBar();
-    // The debug banner sits on the bar, so the buttons sit on the banner while it is there.
-    const floatingButtonsBottom = debugBannerHeight > 0 ? getTabBarTop(bottomInset, hasVerticalBar) + debugBannerHeight : getFloatingButtonsBottom(bottomInset);
+    // The buttons sit on the debug banner while it is there. A banner under a bar laid out as a column sits on the home
+    // indicator inset, which can be lower than the buttons sit without it, so they never go lower.
+    const floatingButtonsBottom =
+        debugBannerHeight > 0 ? Math.max(getTabBarTop(bottomInset, hasVerticalBar) + debugBannerHeight, getFloatingButtonsBottom(bottomInset)) : getFloatingButtonsBottom(bottomInset);
     const activeRoute = state.routes[state.index];
     const selectedTab = ROUTE_TO_NAVIGATION_TAB[activeRoute?.name ?? SCREENS.HOME] ?? NAVIGATION_TABS.HOME;
 
