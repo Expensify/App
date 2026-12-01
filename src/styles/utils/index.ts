@@ -634,7 +634,7 @@ function getPDFViewStyle(width: number, height: number): Pick<ViewStyle, 'height
     };
 }
 
-function getWidthAndHeightStyle(width: number, height?: number): Pick<ViewStyle, 'height' | 'width'> {
+function getWidthAndHeightStyle(width: number, height?: number): Dimensions {
     return {
         width,
         height: height ?? width,
@@ -787,6 +787,15 @@ function getEmojiPickerStyle(isSmallScreenWidth: boolean): ViewStyle {
     };
 }
 
+/**
+ * Sticks a list's header box at minus the height above its column header, so exactly that much scrolls off and leaves
+ * the column header flush against the scroller. `zIndex` lifts it above the rows, which paint later in tree order.
+ * Only for platforms where `canUseCssPositionSticky()` is true.
+ */
+function getStickyListHeaderStyle(scrolledOffHeight: number): ViewStyle {
+    return toViewStyle({position: 'sticky', top: -scrolledOffHeight, zIndex: 1});
+}
+
 function getPaymentMethodMenuWidth(isSmallScreenWidth: boolean): ViewStyle {
     const margin = 20;
     return {
@@ -822,7 +831,7 @@ function combineStyles<T extends AllStyles>(...allStyles: Array<T | T[]>): T[] {
 /**
  * Get variable padding-left as style
  */
-function getPaddingLeft(paddingLeft: number): ViewStyle {
+function getPaddingLeft(paddingLeft: number): Pick<ViewStyle, 'paddingLeft'> {
     return {
         paddingLeft,
     };
@@ -875,9 +884,23 @@ function getVerticalPaddingDiffFromStyle(textInputContainerStyles: ViewStyle): n
         return typeof paddingValue === 'number' ? paddingValue : 0;
     };
 
-    const paddingTop = getNumericPadding(flatStyle?.paddingTop ?? flatStyle.padding);
-    const paddingBottom = getNumericPadding(flatStyle?.paddingBottom ?? flatStyle.padding);
+    const paddingTop = getNumericPadding(flatStyle?.paddingTop ?? flatStyle?.padding);
+    const paddingBottom = getNumericPadding(flatStyle?.paddingBottom ?? flatStyle?.padding);
     return paddingTop - paddingBottom;
+}
+
+/**
+ * Get the padding and border a style puts on each side of its content horizontally
+ */
+function getHorizontalInsetsFromStyle(style: StyleProp<ViewStyle>): {left: number; right: number} {
+    const {padding, paddingHorizontal, paddingLeft, paddingRight, paddingStart, paddingEnd, borderWidth, borderLeftWidth, borderRightWidth, borderStartWidth, borderEndWidth} =
+        StyleSheet.flatten(style) ?? {};
+    const getNumericValue = (value: string | number | Animated.AnimatedNode | null | undefined): number => (typeof value === 'number' ? value : 0);
+
+    return {
+        left: getNumericValue(paddingLeft ?? paddingStart ?? paddingHorizontal ?? padding) + getNumericValue(borderLeftWidth ?? borderStartWidth ?? borderWidth),
+        right: getNumericValue(paddingRight ?? paddingEnd ?? paddingHorizontal ?? padding) + getNumericValue(borderRightWidth ?? borderEndWidth ?? borderWidth),
+    };
 }
 
 /**
@@ -1493,6 +1516,7 @@ const staticStyleUtils = {
     getPaddingRight,
     getPaddingBottom,
     getVerticalPaddingDiffFromStyle,
+    getHorizontalInsetsFromStyle,
     getAutoGrowHeightInputVerticalInset,
     hasSafeAreas,
     getHeight,
@@ -1517,6 +1541,7 @@ const staticStyleUtils = {
     getDropDownButtonHeight,
     getEmojiPickerListHeight,
     getEmojiPickerStyle,
+    getStickyListHeaderStyle,
     getEmojiReactionBubbleTextStyle,
     getTransformScaleStyle,
     getTopLeftTransformScaleStyle,
@@ -1661,6 +1686,7 @@ function getReportTableColumnLayout(styles: ThemeStyles, columnName: string, opt
             columnWidth = {...getWidthStyle(variables.w36), ...styles.flex1};
             break;
         case CONST.SEARCH.TABLE_COLUMNS.VIOLATIONS:
+        case CONST.SEARCH.TABLE_COLUMNS.GROUP_VIOLATION:
             // Wider than category/tag so short violation labels are less likely to truncate.
             columnWidth = {...getWidthStyle(variables.w130), ...styles.flex1};
             break;
@@ -1683,6 +1709,7 @@ function getReportTableColumnLayout(styles: ThemeStyles, columnName: string, opt
         case CONST.SEARCH.TABLE_COLUMNS.REIMBURSABLE_TOTAL:
         case CONST.SEARCH.TABLE_COLUMNS.NON_REIMBURSABLE_TOTAL:
         case CONST.SEARCH.TABLE_COLUMNS.ORIGINAL_AMOUNT:
+        case CONST.SEARCH.TABLE_COLUMNS.CONVERTED_AMOUNT:
         case CONST.SEARCH.TABLE_COLUMNS.TOTAL_AMOUNT:
         case CONST.SEARCH.TABLE_COLUMNS.GROUP_TOTAL:
         case CONST.SEARCH.TABLE_COLUMNS.TOTAL_PER_ATTENDEE:
@@ -1741,6 +1768,7 @@ function getReportTableColumnLayout(styles: ThemeStyles, columnName: string, opt
         case CONST.SEARCH.TABLE_COLUMNS.CARD:
         case CONST.SEARCH.TABLE_COLUMNS.REPORT_ID:
         case CONST.SEARCH.TABLE_COLUMNS.BASE_62_REPORT_ID:
+        case CONST.SEARCH.TABLE_COLUMNS.TRANSACTION_ID:
         case CONST.SEARCH.TABLE_COLUMNS.MERCHANT:
         case CONST.SEARCH.TABLE_COLUMNS.VENDOR:
         case CONST.SEARCH.TABLE_COLUMNS.FROM:
@@ -2121,8 +2149,11 @@ const createStyleUtils = (theme: ThemeColors, styles: ThemeStyles) => ({
      */
     getMentionTextColor: (isOurMention: boolean): string => (isOurMention ? theme.ourMentionText : theme.mentionText),
 
-    /** Returns the color of a change in spend, red when it went up and green when it went down */
-    getSpendChangeColor: (isIncrease: boolean): string => (isIncrease ? theme.danger : theme.successHover),
+    /** Returns the arrow color of a change in spend, red when it went up and green when it went down */
+    getSpendChangeIconColor: (isIncrease: boolean): string => (isIncrease ? theme.danger : theme.success),
+
+    /** Returns the text color of a change in spend, red when it went up and green when it went down */
+    getSpendChangeTextColor: (isIncrease: boolean): string => (isIncrease ? theme.textError : theme.textSuccess),
 
     /**
      * Generate the wrapper styles for the mini ReportActionContextMenu.

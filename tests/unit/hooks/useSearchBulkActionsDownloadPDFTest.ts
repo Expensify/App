@@ -28,6 +28,11 @@ import {makeSearchData, makeSelectedTransaction, makeSettlementGroup} from '../.
 jest.mock('@libs/actions/Export', () => ({
     exportReportsToPDF: jest.fn(() => 'mock-export-id'),
 }));
+jest.mock('@libs/actions/PaymentMethods', () => ({
+    ...jest.requireActual<Record<string, unknown>>('@libs/actions/PaymentMethods'),
+    openPaymentMethods: jest.fn(),
+}));
+
 jest.mock('@libs/actions/Report', () => ({
     exportReportToPDF: jest.fn(),
 }));
@@ -195,6 +200,7 @@ function makeSelectedReport(overrides: Partial<SelectedReports> = {}): SelectedR
         canApprove: false,
         canSubmit: false,
         canChangeApprover: false,
+        canReject: false,
         total: 100,
         currency: 'USD',
         chatReportID: undefined,

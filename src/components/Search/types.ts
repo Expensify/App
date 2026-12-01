@@ -6,7 +6,7 @@ import type {SearchKey} from '@libs/SearchKeyUtils';
 import type {SearchTypeMenuItem} from '@libs/SearchSuggestionUtils';
 
 import type CONST from '@src/CONST';
-import type {Report, ReportAction, SearchResults, Transaction, TransactionViolation} from '@src/types/onyx';
+import type {Report, ReportAction, Rule, SearchResults, Transaction, TransactionViolation} from '@src/types/onyx';
 import type {SearchDataTypes} from '@src/types/onyx/SearchResults';
 import type IconAsset from '@src/types/utils/IconAsset';
 
@@ -118,6 +118,10 @@ type SelectedTransactionInfo = {
     /** The group-by count at the header check, lowered if that count falls. A rise past it means a new expense joined. */
     claimedGroupCount?: number;
 
+    /** Set on a group selected under its own key: the totals the server returned for it, keyed by the breakdown each
+     * one belongs to. The client cannot derive them, since the group stands for rows it never loaded. */
+    groupTotalsByBreakdown?: Partial<Record<SearchFooterTotal, number>>;
+
     /** The group's count when the selection last covered all of it, so a rise past it means a new expense joined */
     coveredGroupCount?: number;
 
@@ -137,6 +141,7 @@ type SelectedReports = {
     canApprove: boolean;
     canSubmit: boolean;
     canChangeApprover: boolean;
+    canReject: boolean;
     total: number;
     currency?: string;
     chatReportID: string | undefined;
@@ -212,7 +217,8 @@ type SearchCustomColumnIds =
     | ValueOf<typeof CONST.SEARCH.GROUP_CUSTOM_COLUMNS.WEEK>
     | ValueOf<typeof CONST.SEARCH.GROUP_CUSTOM_COLUMNS.YEAR>
     | ValueOf<typeof CONST.SEARCH.GROUP_CUSTOM_COLUMNS.QUARTER>
-    | ValueOf<typeof CONST.SEARCH.GROUP_CUSTOM_COLUMNS.APPROVER>;
+    | ValueOf<typeof CONST.SEARCH.GROUP_CUSTOM_COLUMNS.APPROVER>
+    | ValueOf<typeof CONST.SEARCH.GROUP_CUSTOM_COLUMNS.VIOLATION>;
 
 type SearchQueryContextValue = {
     currentSearchHash: number;
@@ -234,6 +240,8 @@ type SearchResultsContextValue = {
     currentSearchResults: SearchResults | undefined;
     currentSearchTransactionsByReportID: Map<string, Transaction[]>;
     currentSearchViolations: OnyxCollection<TransactionViolation[]>;
+    /** The policy approval workflow rules, read once for the screen so rows don't each subscribe to every rule */
+    approvalWorkflowRules: OnyxCollection<Rule>;
     /** Whether we're on a main to-do search and should use live Onyx data instead of snapshots */
     shouldUseLiveData: boolean;
     sortedReportIDs: ReadonlyArray<string | undefined>;
@@ -372,6 +380,7 @@ type SearchTextFilterKeys =
     | typeof CONST.SEARCH.SYNTAX_FILTER_KEYS.MERCHANT
     | typeof CONST.SEARCH.SYNTAX_FILTER_KEYS.DESCRIPTION
     | typeof CONST.SEARCH.SYNTAX_FILTER_KEYS.REPORT_ID
+    | typeof CONST.SEARCH.SYNTAX_FILTER_KEYS.TRANSACTION_ID
     | typeof CONST.SEARCH.SYNTAX_FILTER_KEYS.KEYWORD
     | typeof CONST.SEARCH.SYNTAX_FILTER_KEYS.TITLE
     | typeof CONST.SEARCH.SYNTAX_FILTER_KEYS.WITHDRAWAL_ID
@@ -384,6 +393,7 @@ type SearchTextFilterKeys =
 type SearchDateFilterKeys =
     | typeof CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE
     | typeof CONST.SEARCH.SYNTAX_FILTER_KEYS.SUBMITTED
+    | typeof CONST.SEARCH.SYNTAX_FILTER_KEYS.ANY_SUBMISSION
     | typeof CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVED
     | typeof CONST.SEARCH.SYNTAX_FILTER_KEYS.ANY_APPROVAL
     | typeof CONST.SEARCH.SYNTAX_FILTER_KEYS.PAID
@@ -397,6 +407,7 @@ type SearchDateKey = `${SearchDateFilterKeys}${ValueOf<typeof CONST.SEARCH.DATE_
 type SearchAmountFilterKeys =
     | typeof CONST.SEARCH.SYNTAX_FILTER_KEYS.AMOUNT
     | typeof CONST.SEARCH.SYNTAX_FILTER_KEYS.TOTAL
+    | typeof CONST.SEARCH.SYNTAX_FILTER_KEYS.CONVERTED_AMOUNT
     | typeof CONST.SEARCH.SYNTAX_FILTER_KEYS.PURCHASE_AMOUNT
     | typeof CONST.SEARCH.SYNTAX_FILTER_KEYS.AMOUNT_DEBITED
     | typeof CONST.SEARCH.SYNTAX_FILTER_KEYS.AMOUNT_REIMBURSED;
@@ -417,8 +428,12 @@ type SearchFilterKey =
     | typeof CONST.SEARCH.SYNTAX_ROOT_KEYS.GROUP_BY
     | typeof CONST.SEARCH.SYNTAX_ROOT_KEYS.VIEW
     | typeof CONST.SEARCH.SYNTAX_ROOT_KEYS.COLUMNS
+    | typeof CONST.SEARCH.SYNTAX_ROOT_KEYS.LEFT_PINNED_COLUMNS
+    | typeof CONST.SEARCH.SYNTAX_ROOT_KEYS.RIGHT_PINNED_COLUMNS
     | typeof CONST.SEARCH.SYNTAX_ROOT_KEYS.LIMIT
-    | typeof CONST.SEARCH.SYNTAX_ROOT_KEYS.COMPARE;
+    | typeof CONST.SEARCH.SYNTAX_ROOT_KEYS.COMPARE
+    | typeof CONST.SEARCH.SYNTAX_ROOT_KEYS.TAG_LEVEL
+    | typeof CONST.SEARCH.SYNTAX_ROOT_KEYS.TAG_PARENT;
 
 type RawFilterKey = SyntaxFilterKey | ValueOf<typeof CONST.SEARCH.SYNTAX_ROOT_KEYS>;
 
@@ -440,9 +455,19 @@ type SearchQueryAST = {
     filters: ASTNode;
     rawFilterList?: RawQueryFilter[];
     columns?: SearchCustomColumnIds | SearchCustomColumnIds[];
+    /** Columns moved to the table's start, in the order they were pinned. They change only how the table is laid out, so they never change the search's hash. */
+    leftPinnedColumns?: SearchColumnType | SearchColumnType[];
+    /** Columns moved to the table's end, in the order they were pinned. */
+    rightPinnedColumns?: SearchColumnType | SearchColumnType[];
     groupColumns?: SearchColumnType[];
     limit?: number;
     compare?: SearchCompareMode;
+
+    /** 1-based position; omitted queries retain full-tag grouping and text matching. */
+    tagLevel?: number;
+
+    /** Encoded ancestor path for an exact level-aware tag filter; empty selects independent tags. */
+    tagParent?: string;
 };
 
 type SearchQueryJSON = {
@@ -455,6 +480,15 @@ type SearchQueryJSON = {
     flatFilters: QueryFilters;
     isViewExplicitlySet?: boolean;
 } & SearchQueryAST;
+
+/** The query whose results are on screen and the query of the search the user is on, named so the two can't be swapped. */
+type ShownAndCurrentSearchQueries = {
+    /** The query whose results are on screen */
+    shownQueryJSON: SearchQueryJSON;
+
+    /** The query of the search the user is on */
+    currentSearchQueryJSON: SearchQueryJSON;
+};
 
 type SearchAutocompleteResult = {
     autocomplete: SearchAutocompleteQueryRange | null;
@@ -535,6 +569,7 @@ export type {
     SearchAmountValues,
     SearchQueryJSON,
     SearchQueryString,
+    ShownAndCurrentSearchQueries,
     ReportFieldKey,
     ReportFieldTextKey,
     ReportFieldDateKey,

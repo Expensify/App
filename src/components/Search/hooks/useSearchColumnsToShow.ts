@@ -7,8 +7,8 @@ import useOnyx from '@hooks/useOnyx';
 import usePolicyForMovingExpenses from '@hooks/usePolicyForMovingExpenses';
 import useShouldReturnTripRooms from '@hooks/useShouldReturnTripRooms';
 
-import {isDefaultExpensesQuery, queryHasViolationFilter} from '@libs/SearchQueryUtils';
-import {getColumnsToShow, getValidGroupBy} from '@libs/SearchUIUtils';
+import {isDefaultExpensesQuery, queryHasViolationFilter, getValidGroupBy} from '@libs/SearchQueryUtils';
+import {getColumnsToShow} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
