@@ -25,6 +25,7 @@ import usePermissions from './usePermissions';
 import {usePersonalDetail} from './usePersonalDetails';
 import useReportTransactions from './useReportTransactions';
 import useReportTransactionViolations from './useReportTransactionViolations';
+import useSubmittedAndForwardedReportActions from './useSubmittedAndForwardedReportActions';
 
 function useSaveReportField(report: OnyxEntry<Report>, policy: OnyxEntry<Policy>) {
     const session = useSession();
@@ -37,6 +38,7 @@ function useSaveReportField(report: OnyxEntry<Report>, policy: OnyxEntry<Policy>
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     const [reportOwnerLogin] = usePersonalDetail(report?.ownerAccountID, loginSelector);
     const [reportManagerLogin] = usePersonalDetail(report?.managerID, loginSelector);
+    const submittedAndForwardedActions = useSubmittedAndForwardedReportActions(report?.reportID);
 
     return (reportField: PolicyReportField, value: string) => {
         if (!report) {
@@ -63,7 +65,7 @@ function useSaveReportField(report: OnyxEntry<Report>, policy: OnyxEntry<Policy>
             undefined,
             reportTransactions,
         );
-        const isFieldDisabled = isReportFieldDisabled(report, reportField, policy, rules, reportOwnerLogin, reportManagerLogin);
+        const isFieldDisabled = isReportFieldDisabled(report, reportField, policy, rules, reportOwnerLogin, reportManagerLogin, submittedAndForwardedActions);
         const hasOtherViolations = Object.entries(report.fieldList ?? {}).some(([key, field]) => key !== fieldKey && field.value === '' && !isFieldDisabled);
         let externalID = reportField.externalID;
         if (reportField.type === CONST.REPORT_FIELD_TYPES.LIST) {
