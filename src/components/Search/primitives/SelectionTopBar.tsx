@@ -3,7 +3,10 @@ import SearchSelectAllMenu from '@components/Search/SearchList/SearchSelectAllMe
 import {useColumnResizeController} from '@components/Table/columnResize/ColumnResizeContext';
 import {TABLE_ROW_DATA_SET} from '@components/Table/columnResize/columnWidthExpressions';
 
+import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
+
+import variables from '@styles/variables';
 
 import React from 'react';
 import {View} from 'react-native';
@@ -59,8 +62,10 @@ function SelectionTopBar({
     SearchTableHeader,
 }: SelectionTopBarProps) {
     const styles = useThemeStyles();
-    // Only with the checkbox, which then carries the row's vertical padding so the headings can span its full height.
-    const shouldCheckboxCarryPadding = !!SearchTableHeader && canSelectMultiple;
+    const StyleUtils = useStyleUtils();
+    // A table header row has no vertical padding of its own, so the headings and their resize handles span its full
+    // height. The checkbox carries that padding, and the row keeps the same height without one.
+    const isTableHeader = !!SearchTableHeader;
     const columnResize = useColumnResizeController();
 
     return (
@@ -71,13 +76,13 @@ function SelectionTopBar({
                 isLargeScreenWidth && shouldSplitGroups && styles.searchListHeaderTableStickyOverlap,
                 // Resize lines hang below the column header, so keep them above the rows. Without one there are no handles.
                 !!columnResize && !!SearchTableHeader && styles.zIndex1,
-                shouldCheckboxCarryPadding && [styles.pv0, styles.pb0],
+                isTableHeader && [styles.pv0, styles.pb0, StyleUtils.getMinimumHeight(variables.tableHeaderContentHeight + 2 * styles.pv2.paddingVertical)],
             ]}
             // The resize line starts at the row with this marker, and the sticky header's height is measured on it.
             dataSet={{...(columnResize ? TABLE_ROW_DATA_SET : {}), ...(SearchTableHeader ? PINNED_HEADER_ROW_DATA_SET : {})}}
         >
             {canSelectMultiple && (
-                <View style={[styles.flexRow, styles.alignItemsCenter, shouldCheckboxCarryPadding && styles.pv2]}>
+                <View style={[styles.flexRow, styles.alignItemsCenter, isTableHeader && styles.pv2]}>
                     <SearchSelectAllMenu
                         isSelectAllChecked={isSelectAllChecked}
                         isIndeterminate={selectedItemsLength > 0 && (selectedItemsLength !== totalItems || !hasLoadedAllTransactions)}
