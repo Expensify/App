@@ -1157,24 +1157,59 @@ describe('domainSelectors', () => {
     });
 
     describe('getPendingAccountMergeApprovals', () => {
+        const request: DomainAccountMergeRequest = {
+            requestID: 'request1',
+            requesterAccountID: 1,
+            sourceAccountID: 2,
+            targetAccountID: 3,
+            sourceDomainAccountID: 4,
+            targetDomainAccountID: 5,
+            createdAt: '2026-11-20T00:00:00Z',
+        };
+
         it('returns an empty result when the summary is missing', () => {
             expect(getPendingAccountMergeApprovals(undefined)).toEqual({count: 0, domainAccountIDs: []});
         });
 
-        it('returns an empty result when no domain has approvable requests', () => {
-            expect(getPendingAccountMergeApprovals({pendingApprovalCountByDomainAccountID: {}})).toEqual({count: 0, domainAccountIDs: []});
+        it('returns an empty result when the collection is empty', () => {
+            expect(getPendingAccountMergeApprovals({})).toEqual({count: 0, domainAccountIDs: []});
         });
 
         it('sums a single domain count', () => {
-            expect(getPendingAccountMergeApprovals({pendingApprovalCountByDomainAccountID: {'1': 2}})).toEqual({count: 2, domainAccountIDs: [1]});
+            expect(
+                getPendingAccountMergeApprovals({
+                    [`${ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW}1`]: {
+                        request1: request,
+                        request2: {...request, requestID: 'request2'},
+                    },
+                }),
+            ).toEqual({count: 2, domainAccountIDs: [1]});
         });
 
         it('sums counts across domains and lists each affected domain once', () => {
-            expect(getPendingAccountMergeApprovals({pendingApprovalCountByDomainAccountID: {'1': 2, '2': 1}})).toEqual({count: 3, domainAccountIDs: [1, 2]});
+            expect(
+                getPendingAccountMergeApprovals({
+                    [`${ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW}1`]: {
+                        request1: request,
+                        request2: {...request, requestID: 'request2'},
+                    },
+                    [`${ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW}2`]: {
+                        request3: {...request, requestID: 'request3'},
+                    },
+                }),
+            ).toEqual({count: 3, domainAccountIDs: [1, 2]});
         });
 
-        it('ignores non-positive counts', () => {
-            expect(getPendingAccountMergeApprovals({pendingApprovalCountByDomainAccountID: {'1': 0, '2': 1}})).toEqual({count: 1, domainAccountIDs: [2]});
+        it('skips empty or missing domain entries', () => {
+            expect(
+                getPendingAccountMergeApprovals({
+                    [`${ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW}1`]: {},
+                    [`${ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW}2`]: undefined,
+                    [`${ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW}3`]: {
+                        request1: request,
+                    },
+                }),
+            ).toEqual({count: 1, domainAccountIDs: [3]});
         });
     });
 });

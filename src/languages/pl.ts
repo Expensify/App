@@ -1198,6 +1198,12 @@ const translations: TranslationDeepObject<typeof en> = {
                 many: `Przejrzyj ${count} próśb administratora domeny`,
                 other: `Przejrzyj ${count} prośby administratora domeny`,
             }),
+            approveAccountMergeRequests: ({count}: {count: number}) => ({
+                one: 'Zatwierdź 1 prośbę o scalenie konta',
+                few: `Zatwierdź ${count} prośby o scalenie konta`,
+                many: `Zatwierdź ${count} próśb o scalenie konta`,
+                other: `Zatwierdź ${count} prośby o scalenie konta`,
+            }),
         },
         upcomingTravel: 'Nadchodząca podróż',
         upcomingTravelSection: {

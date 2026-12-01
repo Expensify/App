@@ -1173,6 +1173,10 @@ const translations: TranslationDeepObject<typeof en> = {
                 one: `Examiner ${count} demande d'administrateur de domaine`,
                 other: `Examiner ${count} demandes d'administrateur de domaine`,
             }),
+            approveAccountMergeRequests: ({count}: {count: number}) => ({
+                one: `Approuver ${count} demande de fusion de compte`,
+                other: `Approuver ${count} demandes de fusion de compte`,
+            }),
         },
         upcomingTravel: 'Voyages à venir',
         upcomingTravelSection: {

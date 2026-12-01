@@ -1168,6 +1168,10 @@ const translations: TranslationDeepObject<typeof en> = {
                 one: 'Beoordeel 1 domeinbeheerdersverzoek',
                 other: `Beoordeel ${count} domeinbeheerdersverzoeken`,
             }),
+            approveAccountMergeRequests: ({count}: {count: number}) => ({
+                one: 'Keur 1 accountsamenvoegingsverzoek goed',
+                other: `Keur ${count} accountsamenvoegingsverzoeken goed`,
+            }),
         },
         upcomingTravel: 'Aankomende reizen',
         upcomingTravelSection: {
