@@ -1,3 +1,5 @@
+import SUBSCRIPTION_SENTRY_LABEL from './subscriptionSentryLabel';
+
 const SENTRY_LABEL = {
     TEXT_INPUT: {
         FIELD: 'TextInput-Field',
@@ -25,6 +27,7 @@ const SENTRY_LABEL = {
         TOGGLE_LINK: 'DynamicForm-ToggleLink',
         LINK_ROW: 'DynamicForm-LinkRow',
         FILE_TYPE_MENU_ITEM: 'DynamicForm-FileTypeMenuItem',
+        REFRESH_RETRY: 'DynamicForm-RefreshRetry',
     },
     APPROVE_MENU: {
         OPTION: {
@@ -950,6 +953,7 @@ const SENTRY_LABEL = {
         },
         DETAILS_TOP_EXPENSE: 'Insights-DetailsTopExpense',
         DETAILS_TOP_EXPENSES_VIEW_ALL: 'Insights-DetailsTopExpensesViewAll',
+        DETAILS_RECENT_HISTORY_VIEW_ALL: 'Insights-DetailsRecentHistoryViewAll',
         FUTURE_EXPENSES_VIEW: 'Insights-FutureExpensesView',
     },
     EXPENSE_RULES: {
@@ -1440,6 +1444,7 @@ const SENTRY_LABEL = {
         PROFILE: 'Account-Profile',
         WALLET: 'Account-Wallet',
         AGENTS: 'Account-Agents',
+        CONNECTIONS: 'Account-Connections',
         RULES: 'Account-Rules',
         PREFERENCES: 'Account-Preferences',
         COPILOT: 'Account-Copilot',
@@ -1966,11 +1971,17 @@ const SENTRY_LABEL = {
             OWNER_CHANGE_ERROR_CONFIRM: 'WorkspaceMembers-OwnerChangeErrorConfirm',
             BULK_ACTIONS_DROPDOWN: 'WorkspaceMembers-BulkActionsDropdown',
             MORE_DROPDOWN: 'WorkspaceMembers-MoreDropdown',
+            LEAVE_WORKSPACE: 'WorkspaceMembers-LeaveWorkspace',
+            DETAILS_LEAVE_WORKSPACE: 'WorkspaceMemberDetails-LeaveWorkspace',
             LIST_ROW: 'WorkspaceMembers-ListRow',
             ROLE_SAVE_BUTTON: 'WorkspaceMembers-RoleSaveButton',
             CATEGORY_VISIBILITY: 'WorkspaceMemberDetails-CategoryVisibility',
             ROLE_FEEDBACK_CONCIERGE_LINK: 'WorkspaceMembers-RoleFeedbackConciergeLink',
             CONFIGURE_HR_SYNC_LINK: 'WorkspaceMembers-ConfigureHRSyncLink',
+        },
+        OWNER_CHANGE: {
+            TAKE_OVER_ALL_WORKSPACES: 'WorkspaceOwnerChange-TakeOverAllWorkspaces',
+            TAKE_OVER_THIS_WORKSPACE: 'WorkspaceOwnerChange-TakeOverThisWorkspace',
         },
         CATEGORIES: {
             ROW: 'WorkspaceCategories-Row',
@@ -2107,12 +2118,15 @@ const SENTRY_LABEL = {
         },
         VENDORS: {
             ROW_ENABLE_SWITCH: 'WorkspaceVendors-RowEnableSwitch',
+            ROW_ACCOUNTING_EXPORT_SETTINGS_LINK: 'WorkspaceVendors-RowAccountingExportSettingsLink',
             BULK_ACTIONS: {
                 ENABLE: 'WorkspaceVendors-BulkActions-Enable',
                 DISABLE: 'WorkspaceVendors-BulkActions-Disable',
             },
             ROW: 'WorkspaceVendors-Row',
             BULK_ACTIONS_DROPDOWN: 'WorkspaceVendors-BulkActionsDropdown',
+            DETAILS_ENABLE_SWITCH: 'WorkspaceVendors-DetailsEnableSwitch',
+            DETAILS_ACCOUNTING_EXPORT_SETTINGS_LINK: 'WorkspaceVendors-DetailsAccountingExportSettingsLink',
         },
         DISTANCE_RATES: {
             ROW: 'WorkspaceDistanceRates-Row',
@@ -2182,6 +2196,8 @@ const SENTRY_LABEL = {
             APPROVAL_SECTION_EXPENSES_FROM: 'WorkspaceWorkflows-ApprovalSectionExpensesFrom',
             APPROVAL_SECTION_APPROVER: 'WorkspaceWorkflows-ApprovalSectionApprover',
             APPROVAL_SECTION_SHOW_ALL_MEMBERS: 'WorkspaceWorkflows-ApprovalSectionShowAllMembers',
+            APPROVAL_SECTION_FORK: 'WorkspaceWorkflows-ApprovalSectionFork',
+            APPROVAL_FORK_REMOVE: 'WorkspaceWorkflows-ApprovalForkRemove',
             REMOVE_APPROVER: 'WorkspaceWorkflows-RemoveApprover',
             ADD_APPROVALS_SWITCH: 'WorkspaceWorkflows-AddApprovalsSwitch',
             COLLECT_EMPLOYEE_BANK_DETAILS_SWITCH: 'WorkspaceWorkflows-CollectEmployeeBankDetailsSwitch',
@@ -2202,6 +2218,8 @@ const SENTRY_LABEL = {
                 XERO: 'WorkspaceAccounting-ClaimOfferConnect-Xero',
                 UBER: 'WorkspaceAccounting-ClaimOfferConnect-Uber',
             },
+            CONNECT_PAGE_CONNECT: 'WorkspaceAccounting-ConnectPageConnect',
+            CONNECT_PAGE_CONNECT_SANDBOX: 'WorkspaceAccounting-ConnectPageConnectSandbox',
             TRAVEL_BILLING_RECONCILIATION_ACCOUNT: {
                 QBO: 'WorkspaceAccounting-TravelBillingReconciliationAccount-QBO',
                 XERO: 'WorkspaceAccounting-TravelBillingReconciliationAccount-Xero',
@@ -3517,46 +3535,19 @@ const SENTRY_LABEL = {
         CREATE_REPORT_SWITCH: 'SettingsRules-CreateReportSwitch',
         APPLY_TO_EXISTING_EXPENSES_SWITCH: 'SettingsRules-ApplyToExistingExpensesSwitch',
     },
+    SETTINGS_CONNECTIONS: {
+        GMAIL_MENU: 'SettingsConnections-GmailMenu',
+        GMAIL_MENU_REMOVE: 'SettingsConnections-GmailMenuRemove',
+    },
     SETTINGS_TEACHERS_UNITE: {
         I_KNOW_A_TEACHER: 'SettingsTeachersUnite-IKnowATeacher',
         I_AM_A_TEACHER: 'SettingsTeachersUnite-IAmATeacher',
         PERSONAL_KARMA_SWITCH: 'SettingsTeachersUnite-PersonalKarmaSwitch',
         UPDATE_EMAIL_BUTTON: 'SettingsTeachersUnite-UpdateEmailButton',
     },
-    SETTINGS_SUBSCRIPTION: {
-        EXPLORE_PLANS: 'SettingsSubscription-ExplorePlans',
-        PAYMENT_CARD_MENU_ITEM: {
-            CHANGE_CARD: 'SettingsSubscription-PaymentCardMenuItem-ChangeCard',
-            CHANGE_CURRENCY: 'SettingsSubscription-PaymentCardMenuItem-ChangeCurrency',
-        },
-        SAVE_WITH_EXPENSIFY: 'SettingsSubscription-SaveWithExpensify',
-        RETRY_PAYMENT: 'SettingsSubscription-RetryPayment',
-        AUTHENTICATE_PAYMENT: 'SettingsSubscription-AuthenticatePayment',
-        VIEW_PAYMENT_HISTORY: 'SettingsSubscription-ViewPaymentHistory',
-        PAYMENT_HISTORY_ROW: 'SettingsSubscription-PaymentHistoryRow',
-        PAYMENT_ACTIVITY_ROW: 'SettingsSubscription-PaymentActivityRow',
-        VIEW_BILLING_RECEIPT: 'SettingsSubscription-ViewBillingReceipt',
-        REQUEST_REFUND: 'SettingsSubscription-RequestRefund',
-        CANCEL_SUBSCRIPTION: 'SettingsSubscription-CancelSubscription',
-        AUTO_RENEW_SWITCH: 'SettingsSubscription-AutoRenewSwitch',
-        AUTO_INCREASE_SWITCH: 'SettingsSubscription-AutoIncreaseSwitch',
-        ADD_PAYMENT_CARD: 'SettingsSubscription-AddPaymentCard',
-        BILLING_CURRENCY: 'SettingsSubscription-BillingCurrency',
-        CANCEL_SUBSCRIPTION_DONE: 'SettingsSubscription-CancelSubscriptionDone',
-        EARLY_RENEWAL_BANNER_CLAIM: 'SettingsSubscription-EarlyRenewalBannerClaim',
-        EARLY_RENEWAL_BANNER_RENEW: 'SettingsSubscription-EarlyRenewalBannerRenew',
-        EDIT_SUBSCRIPTION: 'SettingsSubscription-EditSubscription',
-        EXPENSIFY_CODE: 'SettingsSubscription-ExpensifyCode',
-        EXPIRING_SOON_BANNER_MANAGE: 'SettingsSubscription-ExpiringSoonBannerManage',
-        PAYMENT_CARD_MENU: 'SettingsSubscription-PaymentCardMenu',
-        PLAN_DOWNGRADE: 'SettingsSubscription-PlanDowngrade',
-        PLAN_UPGRADE: 'SettingsSubscription-PlanUpgrade',
-        SUBSCRIPTION_SIZE: 'SettingsSubscription-SubscriptionSize',
-        SUBSCRIPTION_SIZE_SAVE: 'SettingsSubscription-SubscriptionSizeSave',
-        TAX_EXEMPT: 'SettingsSubscription-TaxExempt',
-        PAYMENT_CARD_SECURITY_LINK: 'SettingsSubscription-PaymentCardSecurityLink',
-    },
+    SETTINGS_SUBSCRIPTION: SUBSCRIPTION_SENTRY_LABEL,
     REIMBURSEMENT_ACCOUNT: {
+        ABA_WITHDRAWAL_SUCCESS_CONTINUE: 'ReimbursementAccount-ABAWithdrawalSuccessContinue',
         BENEFICIAL_OWNERS_CONFIRM: 'ReimbursementAccount-BeneficialOwnersConfirm',
         BANK_ACCOUNT_ADDED_CONFIRM: 'ReimbursementAccount-BankAccountAddedConfirm',
         BENEFICIAL_OWNER_ROW: 'ReimbursementAccount-BeneficialOwnerRow',
@@ -3586,6 +3577,8 @@ const SENTRY_LABEL = {
         FINISH_CHAT_WITH_CONCIERGE: 'ReimbursementAccount-FinishChatWithConcierge',
         FINISH_ENABLE_TWO_FACTOR_AUTH: 'ReimbursementAccount-FinishEnableTwoFactorAuth',
         KYB_DOCUMENTS_FINISH_VIA_CHAT: 'ReimbursementAccount-KYBDocumentsFinishViaChat',
+        REIMBURSEMENT_INTENT_PAY_VIA_ABA_FILE: 'ReimbursementAccount-ReimbursementIntentPayViaABAFile',
+        REIMBURSEMENT_INTENT_PAY_VIA_EXPENSIFY: 'ReimbursementAccount-ReimbursementIntentPayViaExpensify',
         SIGNER_INFO_DOWNLOAD_PDS_AND_FSG: 'ReimbursementAccount-SignerInfoDownloadPDSAndFSG',
         SIGNER_INFO_SEND_REMINDER: 'ReimbursementAccount-SignerInfoSendReminder',
         UBO_CONFIRM: 'ReimbursementAccount-UBOConfirm',
@@ -3925,6 +3918,7 @@ const SENTRY_LABEL = {
         SEND_FROM_CONCIERGE: 'BulkActionStatusModal-SendFromConcierge',
         GO_TO_CONCIERGE: 'BulkActionStatusModal-GoToConcierge',
         VIEW_FAILED_REPORTS: 'BulkActionStatusModal-ViewFailedReports',
+        VIEW_UNREPORTED_EXPENSES: 'BulkActionStatusModal-ViewUnreportedExpenses',
         CLOSE: 'BulkActionStatusModal-Close',
     },
     EXPORT_DOWNLOAD_STATUS_MODAL: {
