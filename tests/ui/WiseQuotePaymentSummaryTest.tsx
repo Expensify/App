@@ -12,6 +12,8 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report} from '@src/types/onyx';
 
+import type {ValueOf} from 'type-fest';
+
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
@@ -165,6 +167,19 @@ describe('WiseQuotePaymentSummary', () => {
             await waitForBatchedUpdatesWithAct();
 
             // Then the card shows the generic error, so a failed quote never leaves it empty
+            expect(screen.getByText(translateLocal('common.genericErrorMessage'))).toBeTruthy();
+        });
+
+        it('shows the generic error for a reason this version of the app does not know', async () => {
+            // Given the server sends a refusal code added after this version of the app
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the code is one the app's type doesn't list, as an older app receives it
+            await mergeQuoteFailure({code: 'newRefusalCode' as ValueOf<typeof CONST.WISE.QUOTE_ERROR_CODE>, paymentCurrency: CONST.CURRENCY.GBP});
+
+            // When the admin opens the payment summary
+            renderSummary(true);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the card falls back to the generic error, since it has no message for that code
             expect(screen.getByText(translateLocal('common.genericErrorMessage'))).toBeTruthy();
         });
     });
