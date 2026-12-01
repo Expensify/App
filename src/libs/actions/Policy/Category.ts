@@ -40,7 +40,7 @@ import getIsNarrowLayout from '@libs/getIsNarrowLayout';
 import Log from '@libs/Log';
 import enhanceParameters from '@libs/Network/enhanceParameters';
 import {hasEnabledOptions} from '@libs/OptionsListUtils';
-import {goBackWhenEnableFeature, isControlPolicy, removePendingFieldsFromCustomUnit} from '@libs/PolicyUtils';
+import {goBackWhenEnableFeature, isPaidGroupPolicy, removePendingFieldsFromCustomUnit} from '@libs/PolicyUtils';
 import {pushTransactionAutoSelectionsOnyxData, pushTransactionViolationsOnyxData} from '@libs/ReportUtils';
 
 import type {OnboardingTaskCompletionOnyxData} from '@userActions/Task';
@@ -1178,8 +1178,8 @@ function setWorkspaceRequiresCategory(
 ) {
     const policyID = policyData.policy?.id;
 
-    // Required categories are a rule, so the backend turns Rules on for a Control workspace when categories become required
-    const shouldEnableRules = requiresCategory && isControlPolicy(policyData.policy) && policyData.policy?.areRulesEnabled !== true;
+    // Required categories are a rule, so the backend turns Rules on for a Collect or Control workspace when categories become required
+    const shouldEnableRules = requiresCategory && isPaidGroupPolicy(policyData.policy) && policyData.policy?.areRulesEnabled !== true;
     const policyOptimisticData: Partial<Policy> = {
         requiresCategory,
         ...(shouldEnableRules ? {areRulesEnabled: true} : {}),

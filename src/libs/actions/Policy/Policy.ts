@@ -112,6 +112,8 @@ import {
     getOwnerChangePayerSuccessData,
     goBackWhenEnableFeature,
     isControlPolicy,
+    isPaidGroupPolicy,
+    isPaidGroupPolicyByType,
     navigateToExpensifyCardPage,
 } from '@libs/PolicyUtils';
 import * as ReportUtils from '@libs/ReportUtils';
@@ -3122,7 +3124,7 @@ function buildPolicyData(options: BuildPolicyDataOptions): OnyxData<BuildPolicyD
                 areConnectionsEnabled: false,
                 areExpensifyCardsEnabled: false,
                 areInvoicesEnabled: false,
-                areRulesEnabled: workspaceType === CONST.POLICY.TYPE.CORPORATE,
+                areRulesEnabled: isPaidGroupPolicyByType(workspaceType),
                 arePerDiemRatesEnabled: false,
                 employeeList: {
                     ...(policyOwnerEmail && policyOwnerEmail !== currentUserEmailParam
@@ -3762,7 +3764,7 @@ function buildOptimisticDuplicatePolicy(
         areTagsEnabled: isTagsFeatureSelected,
         areDistanceRatesEnabled: isDistanceRatesFeatureSelected,
         areInvoicesEnabled: isInvoicesFeatureSelected,
-        areRulesEnabled: !!isRulesFeatureSelected || (isControlPolicy(sourcePolicy) && (duplicatedParts?.categories ? !!sourcePolicy?.requiresCategory : true)),
+        areRulesEnabled: !!isRulesFeatureSelected || (isPaidGroupPolicy(sourcePolicy) && (duplicatedParts?.categories ? !!sourcePolicy?.requiresCategory : true)),
         areWorkflowsEnabled: isWorkflowsFeatureSelected,
         isCollectDepositAccountsEnabled: isWorkflowsFeatureSelected ? sourcePolicy?.isCollectDepositAccountsEnabled : false,
         areReportFieldsEnabled: isReportsFeatureSelected ? sourcePolicy?.areReportFieldsEnabled : false,
@@ -3842,11 +3844,6 @@ function buildDuplicatePolicyData(policy: Policy, options: DuplicatePolicyDataOp
     const isMemberOptionSelected = parts?.people;
     const isCategoriesOptionSelected = parts?.categories;
     const isOverviewOptionSelected = parts?.overview;
-
-    // A new workspace starts with categories required unless the copy brings over the source's setting. Required
-    // categories are a rule, so the backend keeps Rules on for a Control copy that requires them.
-    const doesDuplicateRequireCategory = isCategoriesOptionSelected ? !!policy?.requiresCategory : true;
-    const areDuplicateRulesEnabled = !!parts?.expenses || (isControlPolicy(policy) && doesDuplicateRequireCategory);
 
     const outputCurrency = isOverviewOptionSelected && policy?.outputCurrency ? policy?.outputCurrency : localCurrency;
 
@@ -3960,10 +3957,6 @@ function buildDuplicatePolicyData(policy: Policy, options: DuplicatePolicyDataOp
             key: `${ONYXKEYS.COLLECTION.POLICY}${targetPolicyID}`,
             value: {
                 pendingAction: null,
-                // The DuplicatePolicy response can merge a stray `areRulesEnabled: true` into the new policy after the full
-                // policy merge (seen when categories are copied from a Control workspace). successData is applied after the
-                // response's onyxData, so set the final value here, or Rules shows in the new workspace until the policy reloads.
-                areRulesEnabled: areDuplicateRulesEnabled,
                 pendingFields: {
                     autoReporting: null,
                     approvalMode: null,
