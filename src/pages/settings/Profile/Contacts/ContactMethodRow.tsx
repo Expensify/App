@@ -1,0 +1,188 @@
+/**
+ * One contact method on the Contact methods page. A validated one shows what it's used for and a menu to make it the
+ * default, use it for alerts, or remove it. An unvalidated one opens its details page, where the user verifies it.
+ */
+import Badge from '@components/Badge';
+import {useDelegateNoAccessActions, useDelegateNoAccessState} from '@components/DelegateNoAccessModalProvider';
+import {useLockedAccountActions, useLockedAccountState} from '@components/LockedAccountModalProvider';
+import MenuItem from '@components/MenuItem';
+import {ModalActions} from '@components/Modal/Global/ModalContext';
+import OfflineWithFeedback from '@components/OfflineWithFeedback';
+import type {PopoverMenuItem} from '@components/PopoverMenu';
+import ThreeDotsMenu from '@components/ThreeDotsMenu';
+
+import useConfirmModal from '@hooks/useConfirmModal';
+import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
+import useLocalize from '@hooks/useLocalize';
+import useOnyx from '@hooks/useOnyx';
+import useThemeStyles from '@hooks/useThemeStyles';
+import useUserSecurityGroup from '@hooks/useUserSecurityGroup';
+
+import {deleteContactMethod, setAlertContactMethod} from '@libs/actions/User';
+import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
+import Navigation from '@libs/Navigation/Navigation';
+import {expensifyLoginsSelector} from '@libs/UserUtils';
+import type {ContactMethodSectionOption} from '@libs/UserUtils';
+
+import FontUtils from '@styles/utils/FontUtils';
+
+import {close} from '@userActions/Modal';
+import {callIfAuthenticated} from '@userActions/Session';
+
+import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
+import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
+
+import React from 'react';
+
+type ContactMethodRowProps = {
+    /** The contact method to show */
+    contactMethod: ContactMethodSectionOption;
+
+    /** The screen the contact methods page goes back to, kept when a menu action reopens the page */
+    backTo: string;
+};
+
+function ContactMethodRow({contactMethod, backTo}: ContactMethodRowProps) {
+    const styles = useThemeStyles();
+    const {translate} = useLocalize();
+    const icons = useMemoizedLazyExpensifyIcons(['Bell', 'Star', 'Trashcan']);
+    const [session] = useOnyx(ONYXKEYS.SESSION);
+    const [loginList] = useOnyx(ONYXKEYS.LOGINS, {selector: expensifyLoginsSelector});
+    const [savedAlertContactMethod] = useOnyx(ONYXKEYS.NVP_PRIVATE_ALERT_LOGIN);
+    const {securityGroup} = useUserSecurityGroup();
+    const {isActingAsDelegate} = useDelegateNoAccessState();
+    const {showDelegateNoAccessModal} = useDelegateNoAccessActions();
+    const {isAccountLocked} = useLockedAccountState();
+    const {showLockedAccountModal} = useLockedAccountActions();
+    const {showConfirmModal} = useConfirmModal();
+
+    const {partnerUserID, menuItemTitle, description, indicator, pendingAction, isDefault, isAlert, isValidated} = contactMethod;
+
+    const openDetails = () => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.CONTACT_METHOD_DETAILS.getRoute(partnerUserID)));
+
+    if (!isValidated) {
+        return (
+            <OfflineWithFeedback pendingAction={pendingAction}>
+                <MenuItem.Root
+                    sentryLabel={CONST.SENTRY_LABEL.SETTINGS_PROFILE.CONTACT_METHOD_ROW}
+                    onPress={callIfAuthenticated(openDetails, session)}
+                    isDisabled={!!pendingAction}
+                >
+                    <MenuItem.Row>
+                        <MenuItem.Content>
+                            <MenuItem.Title style={FontUtils.fontFamily.platform.EXP_NEUE}>{menuItemTitle}</MenuItem.Title>
+                            {!!description && <MenuItem.Description>{description}</MenuItem.Description>}
+                        </MenuItem.Content>
+                        <MenuItem.Trailing>
+                            {!!indicator && <MenuItem.BrickRoadIndicator status={indicator} />}
+                            <MenuItem.Chevron />
+                        </MenuItem.Trailing>
+                    </MenuItem.Row>
+                </MenuItem.Root>
+            </OfflineWithFeedback>
+        );
+    }
+
+    const setAsDefault = () => {
+        if (isAccountLocked) {
+            showLockedAccountModal();
+            return;
+        }
+        Navigation.navigate(ROUTES.SETTINGS_CONTACT_METHOD_SET_DEFAULT_CONFIRM.getRoute(partnerUserID, backTo));
+    };
+
+    const setAsAlertContactMethod = () => {
+        if (isActingAsDelegate) {
+            showDelegateNoAccessModal();
+            return;
+        }
+        if (isAccountLocked) {
+            showLockedAccountModal();
+            return;
+        }
+        setAlertContactMethod(partnerUserID, savedAlertContactMethod);
+    };
+
+    const remove = async () => {
+        if (isActingAsDelegate) {
+            showDelegateNoAccessModal();
+            return;
+        }
+        const result = await showConfirmModal({
+            title: translate('contacts.removeContactMethod'),
+            prompt: translate('contacts.removeAreYouSure'),
+            confirmText: translate('common.yesContinue'),
+            cancelText: translate('common.cancel'),
+            shouldShowCancelButton: true,
+            buttonVariant: CONST.BUTTON_VARIANT.DANGER,
+        });
+        if (result.action !== ModalActions.CONFIRM) {
+            return;
+        }
+        deleteContactMethod(partnerUserID, loginList ?? {}, backTo);
+    };
+
+    const menuItems: PopoverMenuItem[] = [];
+    if (!isDefault && !securityGroup?.enableRestrictedPrimaryLogin) {
+        menuItems.push({
+            icon: icons.Star,
+            text: translate('contacts.setAsDefault'),
+            sentryLabel: CONST.SENTRY_LABEL.SETTINGS_PROFILE.CONTACT_METHOD_MENU_SET_AS_DEFAULT,
+            onSelected: setAsDefault,
+        });
+    }
+    if (!isAlert) {
+        menuItems.push({
+            icon: icons.Bell,
+            text: translate('contacts.useForAlerts'),
+            sentryLabel: CONST.SENTRY_LABEL.SETTINGS_PROFILE.CONTACT_METHOD_MENU_USE_FOR_ALERTS,
+            onSelected: setAsAlertContactMethod,
+        });
+    }
+    if (!isDefault) {
+        menuItems.push({
+            icon: icons.Trashcan,
+            text: translate('common.remove'),
+            sentryLabel: CONST.SENTRY_LABEL.SETTINGS_PROFILE.CONTACT_METHOD_MENU_REMOVE,
+            onSelected: () => close(remove),
+        });
+    }
+
+    return (
+        <OfflineWithFeedback pendingAction={pendingAction}>
+            {/* The row has no press action, so it stays out of the accessibility tree and the menu button stays reachable */}
+            <MenuItem.Root shouldBeAccessible={false}>
+                <MenuItem.Row>
+                    <MenuItem.Content>
+                        <MenuItem.Title style={FontUtils.fontFamily.platform.EXP_NEUE}>{menuItemTitle}</MenuItem.Title>
+                        {!!description && <MenuItem.Description>{description}</MenuItem.Description>}
+                    </MenuItem.Content>
+                    <MenuItem.Trailing>
+                        {isDefault && (
+                            <Badge
+                                text={translate('common.default')}
+                                textStyles={styles.textStrong}
+                                badgeStyles={styles.ml0}
+                            />
+                        )}
+                        {!!indicator && <MenuItem.BrickRoadIndicator status={indicator} />}
+                        {menuItems.length > 0 && (
+                            <ThreeDotsMenu
+                                shouldSelfPosition
+                                sentryLabel={CONST.SENTRY_LABEL.SETTINGS_PROFILE.CONTACT_METHOD_MENU}
+                                menuItems={menuItems}
+                                anchorAlignment={{
+                                    horizontal: CONST.MODAL.ANCHOR_ORIGIN_HORIZONTAL.RIGHT,
+                                    vertical: CONST.MODAL.ANCHOR_ORIGIN_VERTICAL.TOP,
+                                }}
+                            />
+                        )}
+                    </MenuItem.Trailing>
+                </MenuItem.Row>
+            </MenuItem.Root>
+        </OfflineWithFeedback>
+    );
+}
+
+export default ContactMethodRow;

@@ -319,6 +319,59 @@ function getContactMethodsOptions(translate: LocalizedTranslate, formatPhoneNumb
     });
 }
 
+/**
+ * Returns the contact method that gets action-required notifications. That's the saved one while it's still a validated
+ * contact method on the account, and the default contact method otherwise, which is also where the server sends them.
+ */
+function getAlertContactMethod(loginList: LoginList | undefined, defaultEmail: string | undefined, savedAlertContactMethod: string | undefined) {
+    const savedLogin = savedAlertContactMethod ? loginList?.[savedAlertContactMethod] : undefined;
+    if (savedLogin?.validatedDate && !savedLogin.pendingFields?.deletedLogin) {
+        return savedAlertContactMethod;
+    }
+    return defaultEmail;
+}
+
+type ContactMethodOption = NonNullable<ReturnType<typeof getContactMethodsOptions>[number]>;
+
+type ContactMethodSectionOption = ContactMethodOption & {
+    isDefault: boolean;
+    isAlert: boolean;
+    isValidated: boolean;
+};
+
+/**
+ * Splits the contact methods into the one that gets alerts and the others, and describes what each one is used for
+ */
+function getContactMethodSections(
+    translate: LocalizedTranslate,
+    formatPhoneNumber: LocaleContextProps['formatPhoneNumber'],
+    loginList: LoginList | undefined,
+    defaultEmail: string | undefined,
+    savedAlertContactMethod: string | undefined,
+) {
+    const alertContactMethod = getAlertContactMethod(loginList, defaultEmail, savedAlertContactMethod);
+    const options: ContactMethodSectionOption[] = getContactMethodsOptions(translate, formatPhoneNumber, loginList, defaultEmail)
+        .filter((option): option is ContactMethodOption => !!option)
+        .map((option) => {
+            const isDefault = option.partnerUserID === defaultEmail;
+            const isAlert = option.partnerUserID === alertContactMethod;
+            let description = option.description;
+            if (isDefault && isAlert) {
+                description = translate('contacts.usedForNotificationsAndAlerts');
+            } else if (isAlert) {
+                description = translate('contacts.usedForAlerts');
+            } else if (isDefault) {
+                description = translate('contacts.usedForNotifications');
+            }
+            return {...option, description, isDefault, isAlert, isValidated: !!loginList?.[option.partnerUserID]?.validatedDate};
+        });
+
+    return {
+        alertOption: options.find((option) => option.isAlert),
+        otherOptions: options.filter((option) => !option.isAlert),
+    };
+}
+
 export {
     DEVICE_PARTNER_IDS,
     generateAccountID,
@@ -328,6 +381,8 @@ export {
     hasLoginListInfo,
     hashText,
     getContactMethod,
+    getAlertContactMethod,
+    getContactMethodSections,
     isCurrentUserValidated,
     getContactMethodsOptions,
     getLoginKey,
@@ -341,4 +396,4 @@ export {
     hasIntegrationServerLoginError,
     getIntegrationServerLoginCopy,
 };
-export type {AvatarSource};
+export type {AvatarSource, ContactMethodSectionOption};
