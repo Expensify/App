@@ -233,7 +233,7 @@ function useTodoSearchResults(
         rules,
     };
 
-    // Reuse the pass the to-do counts already ran for this data; otherwise classify only this search's bucket.
+    // Reuse the classification the to-do counts already computed for this data; otherwise classify only this search's bucket.
     const cachedTodos = peekTodosReportsAndTransactions(todoParams);
     const reportsBySearchKey: Partial<Record<SearchKey, Report[]>> = {
         [CONST.SEARCH.SEARCH_KEYS.SUBMIT]: cachedTodos?.reportsToSubmit,
