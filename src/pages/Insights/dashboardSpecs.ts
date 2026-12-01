@@ -545,14 +545,5 @@ export {
     shouldUpsellControlPlan,
     VIOLATION_HAS_VALUES,
 };
-export type {
-    InsightsChartSpec,
-    InsightsChartStage,
-    InsightsControlPlanCoverage,
-    InsightsDateFilterKey,
-    InsightsDetailsSection,
-    InsightsScopeEligibility,
-    InsightsViolationStage,
-    InsightsViolationStages,
-};
+export type {InsightsChartSpec, InsightsChartStage, InsightsDateFilterKey, InsightsDetailsSection, InsightsViolationStage, InsightsViolationStages};
 export default INSIGHTS_DASHBOARD_SPECS;
