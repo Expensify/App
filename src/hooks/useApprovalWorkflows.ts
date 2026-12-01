@@ -15,7 +15,7 @@ import {
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {PersonalDetailsList, Policy} from '@src/types/onyx';
+import type {Policy} from '@src/types/onyx';
 import type ApprovalWorkflow from '@src/types/onyx/ApprovalWorkflow';
 import type {Member} from '@src/types/onyx/ApprovalWorkflow';
 import type {PendingAction} from '@src/types/onyx/OnyxCommon';
@@ -28,7 +28,22 @@ import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
 import useLocalize from './useLocalize';
 import useOnyx from './useOnyx';
 import usePermissions from './usePermissions';
-import {useAllPersonalDetails} from './usePersonalDetails';
+import {usePersonalDetailsByLogins} from './usePersonalDetailByLogin';
+
+type ApprovalWorkflowConversion = ReturnType<typeof convertPolicyEmployeesToApprovalWorkflows>;
+
+function getApprovalWorkflowLogins({approvalWorkflows, availableMembers}: ApprovalWorkflowConversion): string[] {
+    const logins = new Set(availableMembers.map((member) => member.email));
+    for (const workflow of approvalWorkflows) {
+        for (const member of workflow.members) {
+            logins.add(member.email);
+        }
+        for (const approver of workflow.approvers) {
+            logins.add(approver.email);
+        }
+    }
+    return [...logins];
+}
 
 type UseApprovalWorkflowsResult = {
     /** Every approval workflow the workspace's data describes, derived from the policy employees or the approval-workflow rules */
@@ -65,9 +80,6 @@ type UseApprovalWorkflowsResult = {
 
     /** The workspace's approval-workflow rules, exposed so consumers don't need a second `RULE` subscription */
     rulesCollection: OnyxCollection<Rule>;
-
-    /** Personal details, exposed so consumers don't need a second `PERSONAL_DETAILS_LIST` subscription */
-    personalDetails: OnyxEntry<PersonalDetailsList>;
 };
 
 /**
@@ -80,18 +92,16 @@ function useApprovalWorkflows(policy: OnyxEntry<Policy>): UseApprovalWorkflowsRe
     const {localeCompare} = useLocalize();
     const {isBetaEnabled} = usePermissions();
     const {login: currentUserLogin = ''} = useCurrentUserPersonalDetails();
-    const [personalDetails] = useAllPersonalDetails();
     const [rulesCollection] = useOnyx(ONYXKEYS.COLLECTION.RULE, {selector: (rules: OnyxCollection<Rule>) => filterRulesForPolicy(rules, policyID)});
 
-    const params = {
-        policy,
-        personalDetails: personalDetails ?? {},
-        localeCompare,
-        currentUserLogin,
-        rules: getApprovalWorkflowRulesForPolicy(rulesCollection, policyID),
-    };
-    const shouldUseRules = shouldUseApprovalWorkflowRules(policy, !isEmptyObject(params.rules), isBetaEnabled(CONST.BETAS.MULTIPLE_APPROVERS));
-    const {approvalWorkflows, availableMembers, usedApproverEmails} = shouldUseRules ? convertApprovalWorkflowRulesToWorkflows(params) : convertPolicyEmployeesToApprovalWorkflows(params);
+    const rules = getApprovalWorkflowRulesForPolicy(rulesCollection, policyID);
+    const shouldUseRules = shouldUseApprovalWorkflowRules(policy, !isEmptyObject(rules), isBetaEnabled(CONST.BETAS.MULTIPLE_APPROVERS));
+    const convertToWorkflows = shouldUseRules ? convertApprovalWorkflowRulesToWorkflows : convertPolicyEmployeesToApprovalWorkflows;
+
+    // Rules can route to approvers outside employeeList, so a first pass without names finds every login the workflows show
+    const workflowsWithoutNames = convertToWorkflows({policy, personalDetails: {}, localeCompare, currentUserLogin, rules});
+    const personalDetails = usePersonalDetailsByLogins(getApprovalWorkflowLogins(workflowsWithoutNames));
+    const {approvalWorkflows, availableMembers, usedApproverEmails} = convertToWorkflows({policy, personalDetails, localeCompare, currentUserLogin, rules});
 
     const isAdvanceApproval = (approvalWorkflows.length > 1 || (approvalWorkflows?.at(0)?.approvers ?? []).length > 1) && isControlPolicy(policy);
 
@@ -108,7 +118,6 @@ function useApprovalWorkflows(policy: OnyxEntry<Policy>): UseApprovalWorkflowsRe
         approverPendingActionByMemberEmail: getApproverPendingActionByMemberEmail(policy, enforcedApprovalWorkflows, shouldUseRules ? rulesCollection : undefined),
         shouldUseApprovalWorkflowRules: shouldUseRules,
         rulesCollection,
-        personalDetails,
     };
 }
 
