@@ -72,7 +72,7 @@ jest.mock('@libs/ErrorUtils', () => ({getLatestErrorField: () => ({})}));
 jest.mock('@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute', () => jest.fn());
 jest.mock('@libs/PersonalDetailsUtils', () => ({temporaryGetDisplayNameOrDefault: () => ''}));
 jest.mock('@libs/PolicyUtils', () => ({getConnectedIntegration: () => undefined}));
-jest.mock('@libs/ReportUtils', () => ({getIntegrationIcon: jest.fn()}));
+jest.mock('@libs/ReportUtils', () => ({...jest.requireActual<Record<string, unknown>>('@libs/ReportUtils'), getIntegrationIcon: jest.fn()}));
 jest.mock('@navigation/Navigation', () => ({goBack: jest.fn(), navigate: jest.fn(), setNavigationActionToMicrotaskQueue: jest.fn()}));
 jest.mock('@pages/ErrorPage/NotFoundPage', () => jest.fn(() => null));
 jest.mock('@pages/settings/Wallet/CardDetailsActionButtons', () => ({
