@@ -46,22 +46,22 @@ function MoneyReportHeaderActions({reportID, primaryAction, isReportInSearch, ba
     const [moneyRequestReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
     const [chatReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(moneyRequestReport?.chatReportID)}`);
 
-    const {transactionThreadReportID} = useMoneyReportTransactionThread();
+    const {transactionThreadReportID, isSingleExpenseTableView} = useMoneyReportTransactionThread();
 
     const {triggerExportOrConfirm} = useExportAgainModal(moneyRequestReport?.reportID, moneyRequestReport?.policyID);
 
     const {selectedTransactionIDs} = useSearchSelectionContext();
     const {clearSelectedTransactions} = useSearchSelectionActions();
     const hasSelectedTransactions = !!selectedTransactionIDs.length;
-    const isTransactionThread = !!transactionThreadReportID;
+    const isTransactionThread = !!transactionThreadReportID && !isSingleExpenseTableView;
 
     useEffect(() => {
-        if (!transactionThreadReportID) {
+        if (!isTransactionThread) {
             return;
         }
 
         clearSelectedTransactions(true);
-    }, [transactionThreadReportID]); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [isTransactionThread, transactionThreadReportID]); // eslint-disable-line react-hooks/exhaustive-deps
 
     // Report-level actions must not be usable while expenses are selected, otherwise they get mixed up with the bulk expense actions.
     const shouldDisableReportActions = hasSelectedTransactions && !isTransactionThread;

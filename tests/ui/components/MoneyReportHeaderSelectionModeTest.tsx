@@ -3,6 +3,7 @@ import {render} from '@testing-library/react-native';
 import HeaderWithBackButton from '@components/HeaderWithBackButton';
 import MoneyReportHeader from '@components/MoneyReportHeader';
 import MoneyReportHeaderActions from '@components/MoneyReportHeaderActions';
+import {useMoneyReportTransactionThread} from '@components/MoneyReportTransactionThreadContext';
 
 import useMobileSelectionMode from '@hooks/useMobileSelectionMode';
 import useMoneyReportHeaderMoreContentVisibility from '@hooks/useMoneyReportHeaderMoreContentVisibility';
@@ -55,6 +56,7 @@ jest.mock('@components/HeaderWithBackButton', () => {
 
 // Siblings of the header row are stubbed to keep the render lightweight; only their mounting is asserted.
 jest.mock('@components/MoneyReportHeaderActions', () => jest.fn(() => null));
+jest.mock('@components/MoneyReportTransactionThreadContext', () => ({useMoneyReportTransactionThread: jest.fn()}));
 jest.mock('@components/MoneyReportHeaderMoreContent', () => jest.fn(() => null));
 jest.mock('@components/HeaderLoadingBar', () => jest.fn(() => null));
 
@@ -197,6 +199,14 @@ const lastHeaderReport = () => mockHeaderWithBackButton.mock.calls.at(-1)?.at(0)
 describe('MoneyReportHeader selection mode header', () => {
     beforeEach(() => {
         jest.clearAllMocks();
+        jest.mocked(useMoneyReportTransactionThread).mockReturnValue({
+            iouTransactionID: undefined,
+            requestParentReportAction: null,
+            transactionThreadReportID: 'expense-thread',
+            transactionThreadReport: undefined,
+            isSingleExpenseTableView: false,
+            reportActions: [],
+        });
 
         mockUseNetwork.mockReturnValue({isOffline: false});
         mockUseMobileSelectionMode.mockReturnValue(true);
@@ -290,6 +300,21 @@ describe('MoneyReportHeader selection mode header', () => {
     });
 
     describe('selection mode cleanup when one or no transactions remain', () => {
+        it.each([NARROW_WINDOW, WIDE_WINDOW_IN_RHP])('keeps a single table expense selected in layout %j', (layout) => {
+            // Given a single-expense table still has its underlying expense thread
+            const context = useMoneyReportTransactionThread();
+            jest.mocked(useMoneyReportTransactionThread).mockReturnValue({...context, isSingleExpenseTableView: true});
+            mockWindow(layout);
+            mockTransactions([null]);
+
+            // When its focused header renders with mobile selection active
+            renderHeader();
+
+            // Then the one-row table must not exit selection mode
+            expect(mockTurnOffMobileSelectionMode).not.toHaveBeenCalled();
+            expect(lastHeaderTitle()).toBe('common.selectMultiple');
+        });
+
         it.each([
             ['narrow window', NARROW_WINDOW, 'narrowPane'],
             ['wide RHP', WIDE_WINDOW_IN_RHP, 'wideRHP'],

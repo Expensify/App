@@ -199,6 +199,7 @@ function renderPage(options: RenderOptions) {
     const report = 'report' in options ? options.report : mockReport;
     mockUseTransactionsAndViolationsForReport.mockReturnValue({transactions: allReportTransactions, violations: {}, isLoaded: true});
     mockUseTransactionThreadReportID.mockReturnValue({
+        isSingleExpenseTableView: false,
         transactionThreadReportID,
         effectiveTransactionThreadReportID: transactionThreadReportID,
         reportActions,

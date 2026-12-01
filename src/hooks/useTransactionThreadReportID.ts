@@ -1,5 +1,5 @@
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
-import {getAllNonDeletedTransactions, shouldDisplayReportTableView} from '@libs/MoneyRequestReportUtils';
+import {getAllNonDeletedTransactions, isSingleTransactionReport, shouldDisplayReportTableView} from '@libs/MoneyRequestReportUtils';
 import {getFilteredReportActionsForReportView, getOneTransactionThreadReportID, isSentMoneyReportAction} from '@libs/ReportActionsUtils';
 
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -31,11 +31,13 @@ function useTransactionThreadReportID(reportID: string | undefined) {
     const transactionThreadReportID = getOneTransactionThreadReportID(moneyRequestReport, chatReport, reportActions ?? [], isOffline, reportTransactionIDs);
     const isSentMoneyReport = reportActions.some((action) => isSentMoneyReportAction(action));
     const isTableView = shouldDisplayReportTableView(moneyRequestReport, visibleTransactions, shouldUseSingleExpenseTableView, reportActions);
+    const isSingleExpenseTableView = isTableView && isSingleTransactionReport(moneyRequestReport, visibleTransactions);
     const effectiveTransactionThreadReportID = isSentMoneyReport || isTableView ? undefined : transactionThreadReportID;
 
     return {
         transactionThreadReportID,
         effectiveTransactionThreadReportID,
+        isSingleExpenseTableView,
         reportActions,
     };
 }

@@ -33,6 +33,7 @@ import HeaderWithBackButton from './HeaderWithBackButton';
 import MoneyReportHeaderActions from './MoneyReportHeaderActions';
 import MoneyReportHeaderModals from './MoneyReportHeaderModals';
 import MoneyReportHeaderMoreContent from './MoneyReportHeaderMoreContent';
+import {useMoneyReportTransactionThread} from './MoneyReportTransactionThreadContext';
 import MoneyRequestReportNavigation from './MoneyRequestReportView/MoneyRequestReportNavigation';
 import MoneyRequestReportTransactionsNavigation from './MoneyRequestReportView/MoneyRequestReportTransactionsNavigation';
 import {PaymentAnimationsProvider} from './PaymentAnimationsContext';
@@ -64,6 +65,7 @@ function MoneyReportHeader({reportID, shouldDisplayBackButton = false, onBackBut
 
 function MoneyReportHeaderContent({reportID: reportIDProp, shouldDisplayBackButton = false, onBackButtonPress}: MoneyReportHeaderProps) {
     const {clearSelectedTransactions} = useSearchSelectionActions();
+    const {isSingleExpenseTableView} = useMoneyReportTransactionThread();
     const [moneyRequestReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportIDProp}`);
 
     // We need to use isSmallScreenWidth instead of shouldUseNarrowLayout to use a correct layout for the hold expense modal https://github.com/Expensify/App/pull/47990#issuecomment-2362382026
@@ -140,11 +142,11 @@ function MoneyReportHeaderContent({reportID: reportIDProp, shouldDisplayBackButt
     }, []);
 
     if (isMobileSelectionModeEnabled && shouldUseNarrowLayout && isFocused) {
-        // If mobile selection mode is enabled but only one or no transactions remain, turn it off. The selection mode
+        // Inline expense views cannot keep a selection when only one or no transactions remain. The selection mode
         // is shared with every screen, so this report only gets to turn it off while it is the focused one. Another
         // screen on top of it, such as the add existing expense modal, owns the mode for as long as it is open.
         const visibleTransactions = transactions.filter((t) => t.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE || isOffline);
-        if (visibleTransactions.length <= 1) {
+        if (visibleTransactions.length <= 1 && !isSingleExpenseTableView) {
             turnOffMobileSelectionMode();
         }
 
