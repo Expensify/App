@@ -119,6 +119,22 @@ describe('useAskConcierge', () => {
             await waitFor(() => expect(result.current.conciergeTargetReportID).toBe(CONCIERGE_REPORT_ID));
         });
 
+        it('targets Concierge when the side panel shows a reply thread nested inside a Concierge thread', async () => {
+            // Given web, with the side panel showing a thread started from a Concierge answer inside an earlier Concierge thread
+            mockIsInSidePanel = true;
+            await seedReports();
+            const conciergeThread = {reportID: '300', parentReportID: CONCIERGE_REPORT_ID} as Report;
+            const nestedThread = {reportID: '400', parentReportID: conciergeThread.reportID} as Report;
+            await Promise.all([conciergeThread, nestedThread].map((report) => Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`, report)));
+            mockSidePanelReportID = nestedThread.reportID;
+
+            // When the hook resolves its target
+            const {result} = renderAskConcierge();
+
+            // Then it targets Concierge, so a Search question starts a new thread instead of landing in the nested one
+            await waitFor(() => expect(result.current.conciergeTargetReportID).toBe(CONCIERGE_REPORT_ID));
+        });
+
         it('targets Concierge when forced, even though the side panel maps elsewhere', async () => {
             // Given web, where the side panel maps the Home page to the #admins room for a workspace admin
             mockIsInSidePanel = true;

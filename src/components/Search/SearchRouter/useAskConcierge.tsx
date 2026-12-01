@@ -17,7 +17,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {SidePanelContext} from '@src/types/onyx';
 import type {FileObject} from '@src/types/utils/Attachment';
 
-import {getReportParentReportID} from '@selectors/Report';
+import {reportParentChainSelector} from '@selectors/Report';
 
 /**
  * Returns a callback that opens the side panel (or Concierge chat on native)
@@ -31,9 +31,9 @@ function useAskConcierge({forceConcierge = false}: {forceConcierge?: boolean} = 
     const sidePanelReportID = useSidePanelReportID();
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const {openConciergeAnywhere, isInSidePanel} = useOpenConciergeAnywhere();
-    const [sidePanelParentReportID] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(sidePanelReportID)}`, {selector: getReportParentReportID});
-
-    const isSidePanelOnConciergeThread = !!conciergeReportID && sidePanelParentReportID === conciergeReportID;
+    const [isSidePanelOnConciergeThread = false] = useOnyx(ONYXKEYS.COLLECTION.REPORT, {
+        selector: (reports) => !!conciergeReportID && Object.values(reportParentChainSelector(sidePanelReportID)(reports) ?? {}).some((link) => link?.parentReportID === conciergeReportID),
+    });
     const targetReportID = !forceConcierge && isInSidePanel && sidePanelReportID && !isSidePanelOnConciergeThread ? sidePanelReportID : conciergeReportID;
     const [targetReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(targetReportID)}`);
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
