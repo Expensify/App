@@ -2171,6 +2171,7 @@ function hasReportBeenForwardedSinceLastSubmit(report: OnyxEntry<Report>, report
         return false;
     }
 
+    // TODO: Callers are still being threaded, so undefined falls back to the allReportActions store. Remove this fallback once every caller passes reportActions. See https://github.com/Expensify/App/issues/66419.
     const reportActionsArray = Object.values(reportActions ?? allReportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.reportID}`] ?? {});
     const lastSubmittedAt = reportActionsArray.filter(isSubmittedAction).reduce<string>((latest, action) => (action.created > latest ? action.created : latest), '');
 
@@ -5251,17 +5252,28 @@ function buildOptimisticCancelPaymentReportAction(expenseReportID: string, amoun
  * Returns the last visible message for a given report after considering the given optimistic actions
  *
  * @param reportID - the report for which last visible message has to be fetched
+ * @param isReportArchived - whether the report is archived, which decides if the user can still write in it
  * @param [actionsToMerge] - the optimistic merge actions that needs to be considered while fetching last visible message
+ * @param [currentUserAccountID] - the account whose whisper visibility decides which action is the last visible one
  * @param [reportIDToName] - names for the rooms the message mentions by reportID, so they aren't shown as #Hidden
  */
 function getLastVisibleMessage(
     reportID: string | undefined,
     isReportArchived: boolean | undefined,
     actionsToMerge: Record<string, NullishDeep<ReportAction> | null> = {},
+    // Optional while some callers (e.g. generateIsEmptyReport) still omit currentUserAccountID. Refactor issue: https://github.com/Expensify/App/issues/66408
+    currentUserAccountID?: number,
     reportIDToName?: Record<string, string>,
 ): LastVisibleMessage {
     const report = getReportOrDraftReport({reportID});
-    const lastVisibleAction = getLastVisibleActionReportActionsUtils(reportID, canUserPerformWriteAction(report, isReportArchived), actionsToMerge);
+    const lastVisibleAction = getLastVisibleActionReportActionsUtils(
+        reportID,
+        canUserPerformWriteAction(report, isReportArchived),
+        actionsToMerge,
+        undefined,
+        undefined,
+        currentUserAccountID,
+    );
 
     // For Chat Report with deleted parent actions, let us fetch the correct message
     if (isDeletedParentAction(lastVisibleAction) && !isEmptyObject(report) && isChatReport(report)) {
@@ -5272,7 +5284,7 @@ function getLastVisibleMessage(
     }
 
     // Fetch the last visible message for report represented by reportID and based on actions to merge.
-    return getLastVisibleMessageReportActionsUtils(reportID, canUserPerformWriteAction(report, isReportArchived), actionsToMerge, undefined, undefined, undefined, reportIDToName);
+    return getLastVisibleMessageReportActionsUtils(reportID, canUserPerformWriteAction(report, isReportArchived), actionsToMerge, undefined, undefined, currentUserAccountID, reportIDToName);
 }
 
 /**
@@ -5874,6 +5886,8 @@ function isReportExcludedForHeldExpenses(iouReport: OnyxEntry<Report>, transacti
  * For non title fields, its considered disabled if:
  * 1. The user is not admin of the report
  * 2. Report is settled, closed, approved, or submitted and already forwarded for review
+ *
+ * @param reportActions - The report's own actions. Only its submit and forward actions are read, so a list narrowed to those two types is enough.
  */
 function isReportFieldDisabled(
     report: OnyxEntry<Report>,
@@ -5882,6 +5896,7 @@ function isReportFieldDisabled(
     rules: OnyxCollection<Rule>,
     reportOwnerLogin: string | undefined,
     reportManagerLogin: string | undefined,
+    reportActions: OnyxEntry<ReportActions> | ReportAction[],
 ): boolean {
     const isReportSettled = isSettled(report?.reportID);
     const isReportClosed = isClosedReport(report);
@@ -5889,7 +5904,7 @@ function isReportFieldDisabled(
     const isAdmin = isPolicyAdmin(policy);
     const isApproved = isReportApproved({report});
     const isForwardedForSubmitter =
-        isReportOwner(report) && isExpenseReport(report) && isProcessingReport(report) && !isAwaitingFirstLevelApproval(report, rules, reportOwnerLogin, reportManagerLogin);
+        isReportOwner(report) && isExpenseReport(report) && isProcessingReport(report) && !isAwaitingFirstLevelApproval(report, rules, reportOwnerLogin, reportManagerLogin, reportActions);
     if (!isAdmin && (isReportSettled || isReportClosed || isApproved || isForwardedForSubmitter)) {
         return true;
     }
@@ -5914,8 +5929,12 @@ function isReportFieldDisabledForUser(
     rules: OnyxCollection<Rule>,
     reportOwnerLogin: string | undefined,
     reportManagerLogin: string | undefined,
+    reportActions: OnyxEntry<ReportActions> | ReportAction[],
 ): boolean {
-    return isReportFieldDisabled(report, reportField, policy, rules, reportOwnerLogin, reportManagerLogin) || !isAdminOwnerApproverOrReportOwner(report, policy, currentUserAccountID);
+    return (
+        isReportFieldDisabled(report, reportField, policy, rules, reportOwnerLogin, reportManagerLogin, reportActions) ||
+        !isAdminOwnerApproverOrReportOwner(report, policy, currentUserAccountID)
+    );
 }
 
 /**
@@ -5935,10 +5954,11 @@ function canEditReportTitle(
     rules: OnyxCollection<Rule>,
     reportOwnerLogin: string | undefined,
     reportManagerLogin: string | undefined,
+    reportActions: OnyxEntry<ReportActions> | ReportAction[],
 ): boolean {
     const titleField =
         getAvailableReportFields(report, Object.values(policy?.fieldList ?? {})).find((reportField) => isReportFieldOfTypeTitle(reportField)) ?? getTitleFieldWithFallback(policy);
-    const isFieldDisabled = isReportFieldDisabled(report, titleField, policy, rules, reportOwnerLogin, reportManagerLogin);
+    const isFieldDisabled = isReportFieldDisabled(report, titleField, policy, rules, reportOwnerLogin, reportManagerLogin, reportActions);
 
     return !isFieldDisabled && isAdminOwnerApproverOrReportOwner(report, policy, currentUserAccountID) && isExpenseReport(report) && isGroupPolicyPolicyUtils(policy);
 }
@@ -7684,11 +7704,16 @@ function getChatRoomSubtitle(
         return report?.reportName?.substring(1) ?? '';
     }
     if ((isPolicyExpenseChat(report) && !!report?.isOwnPolicyExpenseChat) || isExpenseReport(report)) {
+        // Finding the approver scans every approval rule, so skip it when the workspace name is shown anyway
+        if (!isPolicyNamePreferred) {
+            return getPolicyName({report, policy, unavailableTranslation: translate('workspace.common.unavailable')});
+        }
+
         const submitToAccountID = getSubmitToAccountID(policy, report, getLoginByAccountID(report?.ownerAccountID, getAllPersonalDetails()), rules);
         const submitsToAccountDetails = getPersonalDetail(submitToAccountID);
         const subtitle = submitsToAccountDetails?.displayName ?? submitsToAccountDetails?.login;
 
-        if (!subtitle || !isPolicyNamePreferred) {
+        if (!subtitle) {
             return getPolicyName({report, policy, unavailableTranslation: translate('workspace.common.unavailable')});
         }
         return `${getReportSubtitlePrefix(report)}${translate('iou.submitsTo', subtitle ?? '')}`;
@@ -11516,6 +11541,7 @@ function hasVisibleReportFieldViolations(
     reportOwnerLogin: string | undefined,
     reportManagerLogin: string | undefined,
     reportNameValuePairs: OnyxEntry<ReportNameValuePairs>,
+    reportActions: OnyxEntry<ReportActions> | ReportAction[],
 ): boolean {
     const areFieldsEnabledForReport = isInvoiceReport(report) ? policy?.areInvoiceFieldsEnabled : policy?.areReportFieldsEnabled;
     if (!report || !policy?.fieldList || !areFieldsEnabledForReport) {
@@ -11546,7 +11572,7 @@ function hasVisibleReportFieldViolations(
         if (shouldHideSingleReportField(field)) {
             return false;
         }
-        if (isReportFieldDisabledForUser(report, field, policy, currentUserAccountID, rules, reportOwnerLogin, reportManagerLogin)) {
+        if (isReportFieldDisabledForUser(report, field, policy, currentUserAccountID, rules, reportOwnerLogin, reportManagerLogin, reportActions)) {
             return false;
         }
         return !!getFieldViolation(field, report);
@@ -15008,23 +15034,37 @@ function findPolicyExpenseChatByPolicyID(policyID: string): OnyxEntry<Report> {
 
 /**
  * A function to get the report last message. This is usually used to restore the report message preview in LHN after report actions change.
- * @param reportID
- * @param actionsToMerge
- * @param canUserPerformWriteActionInReport
+ * @param reportID - the report whose last message is calculated
+ * @param isReportArchived - whether the report is archived, which decides if the user can still write in it
+ * @param actionsToMerge - the optimistic actions to consider on top of the stored ones
+ * @param currentUserAccountID - the account whose whisper visibility decides which action is the last visible one
  * @param reportIDToName - names for the rooms the last message mentions by reportID, so they aren't shown as #Hidden
  * @returns containing the calculated message preview data of the report
  */
-function getReportLastMessage(reportID: string, isReportArchived: boolean | undefined, actionsToMerge?: ReportActions, reportIDToName?: Record<string, string>) {
+function getReportLastMessage(
+    reportID: string,
+    isReportArchived: boolean | undefined,
+    actionsToMerge: ReportActions | undefined,
+    currentUserAccountID: number,
+    reportIDToName?: Record<string, string>,
+) {
     let result: Partial<Report> = {
         lastMessageText: '',
         lastVisibleActionCreated: '',
     };
 
-    const {lastMessageText = ''} = getLastVisibleMessage(reportID, isReportArchived, actionsToMerge, reportIDToName);
+    const {lastMessageText = ''} = getLastVisibleMessage(reportID, isReportArchived, actionsToMerge, currentUserAccountID, reportIDToName);
 
     if (lastMessageText) {
         const report = getReport(reportID, deprecatedAllReports);
-        const lastVisibleAction = getLastVisibleActionReportActionsUtils(reportID, canUserPerformWriteAction(report, isReportArchived), actionsToMerge);
+        const lastVisibleAction = getLastVisibleActionReportActionsUtils(
+            reportID,
+            canUserPerformWriteAction(report, isReportArchived),
+            actionsToMerge,
+            undefined,
+            undefined,
+            currentUserAccountID,
+        );
         const lastVisibleActionCreated = lastVisibleAction?.created;
         const lastActorAccountID = lastVisibleAction?.actorAccountID;
         result = {
