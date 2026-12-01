@@ -1067,18 +1067,19 @@ describe('WorkspaceMemberDetailsPage', () => {
     });
 
     it('shows a generic bank account row when only whether the member has a bank account is sent', async () => {
-        // Given a workspace with payments on, where the admin only gets whether the member has a bank account
+        // Given a workspace with payments on, where the admin gets the member's bank account without its bank name and last four
         await act(async () => {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_MANUAL});
-            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_MEMBER_BANK_ACCOUNTS}${policy.id}`, {[invitedAccountID]: {hasBankAccount: true}});
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_MEMBER_BANK_ACCOUNTS}${policy.id}`, {[invitedAccountID]: {hasBankAccount: true, bankName: null, bankAccountLastFour: null}});
         });
 
         // When the admin opens the member details
         const {unmount} = renderPage({policyID: policy.id, accountID: String(invitedAccountID)});
         await waitForBatchedUpdatesWithAct();
 
-        // Then the bank account section still shows, with the generic Bank account title in both the header and the row
+        // Then the bank account section still shows, with the generic Bank account title in both the header and the row, and no last four
         expect(screen.getAllByText(TestHelper.translateLocal('common.bankAccount'))).toHaveLength(2);
+        expect(screen.queryByText(/^\d{4}$/)).not.toBeOnTheScreen();
 
         unmount();
         await waitForBatchedUpdatesWithAct();

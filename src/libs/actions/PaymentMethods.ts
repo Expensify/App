@@ -136,7 +136,18 @@ function makeDefaultPaymentMethod(
             }
             const key = `${ONYXKEYS.COLLECTION.POLICY_MEMBER_BANK_ACCOUNTS}${policy.id}` as const;
             optimisticData.push({onyxMethod: Onyx.METHOD.MERGE, key, value: {[accountID]: memberBankAccount}});
-            failureData.push({onyxMethod: Onyx.METHOD.MERGE, key, value: {[accountID]: policyMemberBankAccounts?.[key]?.[accountID] ?? null}});
+            const previousMemberBankAccount = policyMemberBankAccounts?.[key]?.[accountID];
+
+            // The previous entry may have no bank name or last four, so they are set back to null instead of keeping the optimistic ones
+            failureData.push({
+                onyxMethod: Onyx.METHOD.MERGE,
+                key,
+                value: {
+                    [accountID]: previousMemberBankAccount
+                        ? {hasBankAccount: true, bankName: previousMemberBankAccount.bankName ?? null, bankAccountLastFour: previousMemberBankAccount.bankAccountLastFour ?? null}
+                        : null,
+                },
+            });
         }
     }
 

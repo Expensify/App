@@ -58,8 +58,6 @@ function getBankAccountLabel(item: WorkspaceMemberRowData, translate: LocalizedT
     return translate(item.hasBankAccount ? 'common.yes' : 'common.no');
 }
 
-export {getBankAccountLabel};
-
 export default function WorkspaceMembersTableRow({
     item,
     rowIndex,
@@ -269,3 +267,5 @@ export default function WorkspaceMembersTableRow({
         </Table.Row>
     );
 }
+
+export {getBankAccountLabel};

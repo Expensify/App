@@ -87,5 +87,28 @@ describe('actions/PaymentMethods', () => {
             const paymentsOn = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY_MEMBER_BANK_ACCOUNTS}${PAYMENTS_ON_POLICY_ID}`);
             expect(paymentsOn?.[ACCOUNT_ID]).toEqual(previousBankAccount);
         });
+
+        test('removes the new bank name and last four when the request fails and the previous bank account had none', async () => {
+            // Given the previous bank account was sent without its bank name and last four, and the backend rejects the change
+            const previousBankAccountWithoutDetails = {hasBankAccount: true};
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_MEMBER_BANK_ACCOUNTS}${PAYMENTS_ON_POLICY_ID}`, {[ACCOUNT_ID]: previousBankAccountWithoutDetails});
+            mockFetch.fail?.();
+
+            // When an admin makes a different bank account their default
+            makeDefaultPaymentMethod(
+                BANK_ACCOUNT_ID,
+                0,
+                undefined,
+                newDefault,
+                policies,
+                {[`${ONYXKEYS.COLLECTION.POLICY_MEMBER_BANK_ACCOUNTS}${PAYMENTS_ON_POLICY_ID}`]: {[ACCOUNT_ID]: previousBankAccountWithoutDetails}},
+                ACCOUNT_ID,
+            );
+            await waitForBatchedUpdates();
+
+            // Then the Members page goes back to a bank account without details, instead of keeping the new one's
+            const paymentsOn = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY_MEMBER_BANK_ACCOUNTS}${PAYMENTS_ON_POLICY_ID}`);
+            expect(paymentsOn?.[ACCOUNT_ID]).toEqual(previousBankAccountWithoutDetails);
+        });
     });
 });
