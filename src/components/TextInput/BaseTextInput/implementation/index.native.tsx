@@ -15,6 +15,7 @@ import TextInputClearButton from '@components/TextInput/TextInputClearButton';
 import TextInputLabel from '@components/TextInput/TextInputLabel';
 import TextInputMeasurement from '@components/TextInput/TextInputMeasurement';
 
+import useInputFSClass from '@hooks/useInputFSClass';
 import useIsInLandscapeMode from '@hooks/useIsInLandscapeMode';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
@@ -311,7 +312,11 @@ function BaseTextInput({
     const shouldApplyHeight = !shouldUseFullInputHeight && !isMultiline && !isMarkdownEnabled;
     const accessibilityLabel = [label, hint].filter(Boolean).join(', ');
     const resolvedAccessibilityLabel = inputProps.accessibilityLabel ?? accessibilityLabel;
-    const {accessibilityValue, accessibilityLabelledBy, hiddenLabel} = useTextInputAccessibility(value, resolvedAccessibilityLabel);
+    const inputFSClass = useInputFSClass(getSecretInputFSClass(inputProps.forwardedFSClass, inputProps.secureTextEntry), inputProps);
+    // A masked or secret input's value stays out of its accessibility value, which FullStory can record and which would make
+    // VoiceOver read a password instead of its dots. VoiceOver then falls back to the field's own value handling.
+    const shouldHideAccessibilityValue = inputFSClass === CONST.FULLSTORY.CLASS.MASK || !!inputProps.secureTextEntry;
+    const {accessibilityValue, accessibilityLabelledBy, hiddenLabel} = useTextInputAccessibility(value, resolvedAccessibilityLabel, shouldHideAccessibilityValue);
     const isKeyboardType = props.keyboardType ? undefined : props.inputMode;
 
     return (
@@ -450,7 +455,7 @@ function BaseTextInput({
                                 onBlur={onBlur}
                                 onChangeText={setValue}
                                 secureTextEntry={passwordHidden}
-                                forwardedFSClass={getSecretInputFSClass(inputProps.forwardedFSClass, inputProps.secureTextEntry)}
+                                forwardedFSClass={inputFSClass}
                                 onPressOut={inputProps.onPress}
                                 showSoftInputOnFocus={!disableKeyboard}
                                 keyboardType={inputProps.keyboardType}
