@@ -105,10 +105,7 @@ function DeviceManagementPage() {
             includeSafeAreaPaddingBottom
             testID="DeviceManagementPage"
         >
-            <HeaderWithBackButtonAndTitle
-                title={translate('deviceManagementPage.title')}
-                onBackButtonPress={Navigation.goBack}
-            />
+            <HeaderWithBackButtonAndTitle title={translate('deviceManagementPage.title')} />
             <View style={styles.flex1}>
                 <FlashList
                     testID="DeviceManagementList"
