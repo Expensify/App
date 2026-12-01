@@ -4009,6 +4009,7 @@ const translations = {
         heading: 'Import matching card expenses from Gmail',
         description: 'We only look for receipts that match your card transactions and you can disconnect anytime.',
         setUpNow: 'Set up now',
+        consent: `<muted-text-micro><centered-text>By clicking Set up now, you let Expensify read your Gmail to find receipts that match your card transactions. A third-party AI provider reads those emails to match them and doesn't store them or train on them. See our <a href="${CONST.OLD_DOT_PUBLIC_URLS.PRIVACY_URL}">Privacy Policy</a>.</centered-text></muted-text-micro>`,
         successHeading: 'Setup complete',
         successDescription: "Your connection is active. We'll attach matching receipts from Gmail to your card transactions.",
         letsGo: "Let's go",
