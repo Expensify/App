@@ -1,8 +1,8 @@
 import ImageView from '@components/ImageView';
 import PressableWithoutFeedback from '@components/Pressable/PressableWithoutFeedback';
 
+import useIsFSMasked from '@hooks/useIsFSMasked';
 import useLocalize from '@hooks/useLocalize';
-import {useIsFSMasked} from '@hooks/useRecordableAccessibilityLabel';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import CONST from '@src/CONST';

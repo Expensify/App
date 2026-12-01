@@ -4,8 +4,8 @@ import shouldBreakAccessibilityGrouping from '@libs/shouldBreakAccessibilityGrou
 import {useState} from 'react';
 
 import useAccessibilityAnnouncement from './useAccessibilityAnnouncement';
+import useIsFSMasked from './useIsFSMasked';
 import useLocalize from './useLocalize';
-import {useIsFSMasked} from './useRecordableAccessibilityLabel';
 
 function useTaskCheckboxAccessibility(isCompletedFromOnyx: boolean, taskTitlePlainText: string) {
     const {translate} = useLocalize();

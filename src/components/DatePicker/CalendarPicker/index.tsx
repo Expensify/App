@@ -2,8 +2,8 @@ import PressableWithFeedback from '@components/Pressable/PressableWithFeedback';
 import PressableWithoutFeedback from '@components/Pressable/PressableWithoutFeedback';
 import Text from '@components/Text';
 
+import useIsFSMasked from '@hooks/useIsFSMasked';
 import useLocalize from '@hooks/useLocalize';
-import {useIsFSMasked} from '@hooks/useRecordableAccessibilityLabel';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useThemeStyles from '@hooks/useThemeStyles';
 

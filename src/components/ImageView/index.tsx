@@ -11,8 +11,8 @@ import PressableWithoutFeedback from '@components/Pressable/PressableWithoutFeed
 import useClickZoomPan from '@hooks/useClickZoomPan';
 import useImageLoadStall from '@hooks/useImageLoadStall';
 import type {ImageLoadStallReason} from '@hooks/useImageLoadStall';
+import useIsFSMasked from '@hooks/useIsFSMasked';
 import useNetwork from '@hooks/useNetwork';
-import {useIsFSMasked} from '@hooks/useRecordableAccessibilityLabel';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 

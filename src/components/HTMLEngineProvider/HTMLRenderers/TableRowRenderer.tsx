@@ -5,9 +5,9 @@ import {showContextMenuForReport, useShowContextMenuActions, useShowContextMenuS
 
 import useEnvironment from '@hooks/useEnvironment';
 import useHover from '@hooks/useHover';
+import useIsFSMasked from '@hooks/useIsFSMasked';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
-import {useIsFSMasked} from '@hooks/useRecordableAccessibilityLabel';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
