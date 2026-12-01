@@ -23,8 +23,6 @@ import {convertToShortDisplayString} from '@libs/CurrencyUtils';
 import {isPolicyAdmin} from '@libs/PolicyUtils';
 import {getSubscriptionPrice, isSubscriptionTypeOfInvoicing, shouldUseSimplifiedCollectSubscriptionUI} from '@libs/SubscriptionUtils';
 
-import Navigation from '@navigation/Navigation';
-
 import NotFoundPage from '@pages/ErrorPage/NotFoundPage';
 import {openSubscriptionDescriptionLink} from '@pages/settings/Subscription/utils';
 
