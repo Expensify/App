@@ -108,8 +108,10 @@ function useExportActions({reportID, policy, onPDFModalOpen}: UseExportActionsPa
         'RilletSquare',
         'DualEntrySquare',
         'CampfireSquare',
+        'DigitsSquare',
         'ZohoBooksSquare',
         'BusinessCentralSquare',
+        'OdooSquare',
         'GustoSquare',
         'ArrowRight',
     ]);

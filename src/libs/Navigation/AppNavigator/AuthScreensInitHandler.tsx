@@ -18,6 +18,7 @@ import useRootNavigationState from '@hooks/useRootNavigationState';
 
 import {init, isClientTheLeader} from '@libs/ActiveClientManager';
 import {isQAServerActive} from '@libs/ApiUtils';
+import {isSharedProductHost} from '@libs/ExperienceCookie';
 import Log from '@libs/Log';
 import getCurrentUrl from '@libs/Navigation/currentUrl';
 import {getReportsTabPreloadTarget, getTabNavigatorStateKey} from '@libs/Navigation/helpers/tabNavigatorUtils';
@@ -54,6 +55,7 @@ import {guidedSetupAndTourStatusSelector} from '@selectors/Onboarding';
 import {accountIDSelector, displayNameSelector} from '@selectors/PersonalDetails';
 import React, {useEffect, useRef} from 'react';
 
+import ExperienceCookieRepairHandler from './ExperienceCookieRepairHandler';
 import SearchTabPreload from './SearchTabPreload';
 
 function initializePusher(
@@ -178,8 +180,10 @@ function AuthScreensInitHandler() {
         const isLoggingInAsNewUser = !!session?.email && SessionUtils.isLoggingInAsNewUser(currentUrl, session.email);
         // Sign out the current user if we're transitioning with a different user
         const isTransitioning = currentUrl.includes(ROUTES.TRANSITION_BETWEEN_APPS);
-        const isSupportalTransition = currentUrl.includes('authTokenType=support');
-        if (isLoggingInAsNewUser && isTransitioning) {
+        const isSupportalTransition = getSearchParamFromUrl(currentUrl, 'authTokenType') === CONST.AUTH_TOKEN_TYPES.SUPPORT;
+
+        // A non-supportal account switch waits for the user to confirm in LogOutPreviousUserPage instead of signing out here.
+        if (isLoggingInAsNewUser && isTransitioning && isSupportalTransition) {
             Log.info('[AuthScreensInitHandler] Signing out for a transition to another user', false, {
                 isLinkNamingDelegator: SessionUtils.isLoggingInAsDelegate(currentUrl),
                 isDelegateSession: Session.isDelegateSession(session),
@@ -291,12 +295,16 @@ function AuthScreensInitHandler() {
         return () => task.cancel();
     }, [isLoadingApp, tabNavigatorStateKey]);
 
-    // Its own component, so its Onyx reads re-render only the preload. Rendered here to reuse isLoadingApp and tabNavigatorStateKey.
     return (
-        <SearchTabPreload
-            isLoadingApp={isLoadingApp}
-            tabNavigatorStateKey={tabNavigatorStateKey}
-        />
+        <>
+            {/* Only the host that serves both products uses the cookie, so the repair's Onyx reads exist nowhere else */}
+            {isSharedProductHost() && <ExperienceCookieRepairHandler />}
+            {/* Its own component, so its Onyx reads re-render only the preload. Rendered here to reuse isLoadingApp and tabNavigatorStateKey. */}
+            <SearchTabPreload
+                isLoadingApp={isLoadingApp}
+                tabNavigatorStateKey={tabNavigatorStateKey}
+            />
+        </>
     );
 }
 

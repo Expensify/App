@@ -1,7 +1,7 @@
 import type ChildrenProps from '@src/types/utils/ChildrenProps';
 
 import type {ForwardedRef, ReactNode} from 'react';
-import type {EdgeInsets, useSafeAreaFrame as LibUseSafeAreaFrame, WithSafeAreaInsetsProps} from 'react-native-safe-area-context';
+import type {EdgeInsets, useSafeAreaFrame as LibUseSafeAreaFrame, SafeAreaListenerProps, WithSafeAreaInsetsProps} from 'react-native-safe-area-context';
 
 import React from 'react';
 import {View} from 'react-native';
@@ -9,9 +9,6 @@ import {View} from 'react-native';
 type SafeAreaProviderProps = ChildrenProps;
 type SafeAreaConsumerProps = {
     children?: (insets: EdgeInsets) => ReactNode;
-};
-type SafeAreaInsetsContextValue = {
-    Consumer: (props: SafeAreaConsumerProps) => ReactNode;
 };
 
 const insets: EdgeInsets = {
@@ -47,9 +44,9 @@ function withSafeAreaInsets(WrappedComponent: React.ComponentType<WithSafeAreaIn
 const SafeAreaView = View;
 const SafeAreaProvider = (props: SafeAreaProviderProps) => props.children;
 const SafeAreaConsumer = (props: SafeAreaConsumerProps) => props.children?.(insets);
-const SafeAreaInsetsContext: SafeAreaInsetsContextValue = {
-    Consumer: SafeAreaConsumer,
-};
+const SafeAreaListener = (props: SafeAreaListenerProps) => props.children;
+// A real context, so screens that override the insets for their subtree (ScreenSafeAreaInsets) can provide it.
+const SafeAreaInsetsContext = React.createContext<EdgeInsets | null>(insets);
 
 const useSafeAreaFrame: jest.Mock<ReturnType<typeof LibUseSafeAreaFrame>> = jest.fn(() => ({
     x: 0,
@@ -59,4 +56,4 @@ const useSafeAreaFrame: jest.Mock<ReturnType<typeof LibUseSafeAreaFrame>> = jest
 }));
 const useSafeAreaInsets: jest.Mock<EdgeInsets> = jest.fn(() => insets);
 
-export {SafeAreaProvider, SafeAreaConsumer, SafeAreaInsetsContext, withSafeAreaInsets, SafeAreaView, useSafeAreaFrame, useSafeAreaInsets};
+export {SafeAreaProvider, SafeAreaConsumer, SafeAreaListener, SafeAreaInsetsContext, withSafeAreaInsets, SafeAreaView, useSafeAreaFrame, useSafeAreaInsets};
