@@ -657,6 +657,42 @@ describe('OnyxUpdateManager', () => {
         expect(lastUpdateIDAppliedToClient).toBe(4);
     });
 
+    it('should drop the held deferred updates when the user signs out before the queued catch-up flushes', async () => {
+        // Given a signed-in user with a WRITE staged for the deferred flush
+        await Onyx.set(ONYXKEYS.SESSION, {accountID: 1});
+        await ActualOnyxUpdates.apply({
+            type: CONST.ONYX_UPDATE_TYPES.HTTPS,
+            previousUpdateID: 1,
+            lastUpdateID: 2,
+            request: {command: 'AddComment', data: {apiRequestType: CONST.API_REQUEST_TYPE.WRITE}},
+            response: {jsonCode: 200, onyxData: [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.NVP_PRIORITY_MODE, value: CONST.PRIORITY_MODE.GSD}]},
+        });
+        await waitForBatchedUpdates();
+
+        // When the gap fetch's catch-up is queued behind it, so the deferred update4 is held back until the flush
+        const catchUpResponse = {jsonCode: 200, previousUpdateID: 2, lastUpdateID: 3, onyxData: []};
+        App.getMissingOnyxUpdates.mockImplementationOnce(async () => {
+            await ActualOnyxUpdates.apply({
+                type: CONST.ONYX_UPDATE_TYPES.HTTPS,
+                previousUpdateID: 2,
+                lastUpdateID: 3,
+                request: {command: 'GetMissingOnyxMessages', data: {updateIDFrom: 2, updateIDTo: 3}},
+                response: catchUpResponse,
+            });
+            return catchUpResponse;
+        });
+        OnyxUpdateManager.handleMissingOnyxUpdates(update4);
+        await OnyxUpdateManager.queryPromise;
+
+        // When the user signs out before the flush, which then advances the cleared watermark back to the catch-up's ID
+        await Onyx.clear();
+        await flushQueue();
+        await waitForBatchedUpdates();
+
+        // Then the previous session's update4 is not written into the cleared storage
+        expect(ApplyUpdates.applyUpdates).not.toHaveBeenCalled();
+    });
+
     it('should not escalate when the client advances through another path while the fetch is in flight', async () => {
         // The response itself reports no progress, but a contiguous update advanced the client mid-fetch,
         // so the next fetch fires from a new ID and the client can still catch up.

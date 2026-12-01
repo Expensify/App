@@ -6,7 +6,7 @@ import {getCurrentRequest, registerPauseWatchdogEscalation, unpause as unpauseSe
 import {finalReconnectAppAfterActivatingReliableUpdates, getMissingOnyxUpdates, reconnectApp, reconnectAppWithSideEffects} from '@userActions/App';
 import {getEffectiveLastUpdateID, getPersistedLastUpdateID} from '@userActions/OnyxUpdates';
 import {getOngoingRequest} from '@userActions/PersistedRequests';
-import {getCurrentFlushPromise} from '@userActions/QueuedOnyxUpdates';
+import {getCurrentAccountID, getCurrentFlushPromise} from '@userActions/QueuedOnyxUpdates';
 import {isReconnectFamilyRequest, reconnectCoverageFrom} from '@userActions/RequestConflictUtils';
 import updateSessionAuthTokens from '@userActions/Session/updateSessionAuthTokens';
 
@@ -179,11 +179,13 @@ function fetchMissingUpdates(lastUpdateIDFromClient: number, updateIDTo: number 
 
 // The flush only runs once this manager finishes and unpauses the SequentialQueue, so this must not be awaited.
 function replayDeferredUpdatesAfterFlush(updates: ReturnType<typeof getDeferredOnyxUpdates>) {
+    const accountID = getCurrentAccountID();
     getCurrentFlushPromise()
         .catch(() => {})
         .then(() => {
-            // Signed out in the meantime, so the held updates belong to the previous session.
-            if (!getPersistedLastUpdateID()) {
+            // Signed out or switched accounts in the meantime, so the held updates belong to the previous session. The
+            // watermark can't tell: the flush advances it back from the queued catch-up even after a sign-out.
+            if (getCurrentAccountID() !== accountID) {
                 return;
             }
             const isCycleRunning = !!getMissingOnyxUpdatesQueryPromise();
