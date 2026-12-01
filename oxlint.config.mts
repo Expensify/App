@@ -144,6 +144,11 @@ const victoryChartRendererRestrictedImportPatterns = typescriptRestrictedImportP
 
 /** `no-restricted-syntax` entries for all code. */
 const restrictedSyntax = [
+    // Components use useActiveServer, which drops a stored server the build ignores, like 'qa' on production.
+    {
+        selector: 'CallExpression[callee.name="useOnyx"][arguments.0.object.name="ONYXKEYS"][arguments.0.property.name="ACTIVE_SERVER"]',
+        message: 'Do not read ONYXKEYS.ACTIVE_SERVER with useOnyx. Use useActiveServer() from @hooks/useActiveServer, which returns the server requests actually go to.',
+    },
     {selector: 'TSEnumDeclaration', message: "Please don't declare enums, use union types instead."},
     {
         selector: 'CallExpression[callee.object.name="React"][callee.property.name="forwardRef"]',
