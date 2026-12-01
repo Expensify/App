@@ -11,8 +11,9 @@ import {
     getTransactionEditPermissions,
     resolveTransactionEditPermissions,
 } from '@libs/actions/TransactionInlineEdit';
-import {applyRules} from '@libs/ReportUtils';
+import {applyRules, getParsedComment} from '@libs/ReportUtils';
 import {toIndexMap} from '@libs/RuleUtils';
+import StringUtils from '@libs/StringUtils';
 
 import {
     updateMoneyRequestAmountAndCurrency,
@@ -918,7 +919,7 @@ describe('TransactionInlineEdit', () => {
             expect(updateMoneyRequestAmountAndCurrency).not.toHaveBeenCalled();
         });
 
-        it('rejects a description past the character limit without saving', () => {
+        it('rejects a description past the saved HTML limit without saving', () => {
             // Given a description longer than the description step allows
             const tooLongDescription = 'a'.repeat(CONST.DESCRIPTION_LIMIT + 1);
 
@@ -926,7 +927,53 @@ describe('TransactionInlineEdit', () => {
             const rejection = editTransactionDescriptionInline(translate, buildParams(), tooLongDescription);
 
             // Then the edit is dropped so the cell reverts instead of storing text the description step would refuse
-            expect(rejection).toBe(`common.error.characterLimitExceedCounter|${tooLongDescription.length}|${CONST.DESCRIPTION_LIMIT}`);
+            expect(rejection).toBe('iou.error.descriptionTooLong');
+            expect(updateMoneyRequestDescription).not.toHaveBeenCalled();
+        });
+
+        describe.each([
+            ['links', 'see https://example.com/x'],
+            ['line breaks', 'a\nb'],
+            ['escaped characters', 'a & b < c'],
+            ['multibyte text', 'é'.repeat(498)],
+        ])('description HTML byte boundaries with %s', (_name, prefix) => {
+            it.each([999, 1000, 1001])('validates %i bytes of parsed HTML before saving', (byteLength) => {
+                // Given formatting and encoding can make a short input exceed the saved HTML limit
+                const prefixByteLength = StringUtils.getUTF8ByteLength(getParsedComment(`${prefix} `));
+                const description = `${prefix} ${'a'.repeat(byteLength - prefixByteLength)}`;
+                expect(StringUtils.getUTF8ByteLength(getParsedComment(description))).toBe(byteLength);
+                expect(description.length).toBeLessThan(CONST.DESCRIPTION_LIMIT);
+
+                // When that description is saved from the table
+                const rejection = editTransactionDescriptionInline(translate, buildParams(), description);
+
+                // Then the inclusive byte limit, rather than the Markdown length, determines whether it is submitted
+                if (byteLength > CONST.DESCRIPTION_LIMIT) {
+                    expect(rejection).toBe('iou.error.descriptionTooLong');
+                    expect(updateMoneyRequestDescription).not.toHaveBeenCalled();
+                    expect(markInFlightSearchRequestsStale).not.toHaveBeenCalled();
+                    expect(mockCreateTransactionThreadReport).not.toHaveBeenCalled();
+                    return;
+                }
+                expect(rejection).toBeUndefined();
+                expect(updateMoneyRequestDescription).toHaveBeenCalledWith(expect.objectContaining({comment: description}));
+            });
+        });
+
+        it.each([500, 501])('validates %i accented characters by UTF-8 size', (count) => {
+            // Given each accented character occupies two UTF-8 bytes without HTML expansion
+            const description = 'é'.repeat(count);
+
+            // When the description is saved from the table
+            const rejection = editTransactionDescriptionInline(translate, buildParams(), description);
+
+            // Then 500 characters fit exactly and 501 are rejected without a request
+            if (count === 500) {
+                expect(rejection).toBeUndefined();
+                expect(updateMoneyRequestDescription).toHaveBeenCalledWith(expect.objectContaining({comment: description}));
+                return;
+            }
+            expect(rejection).toBe('iou.error.descriptionTooLong');
             expect(updateMoneyRequestDescription).not.toHaveBeenCalled();
         });
 
@@ -943,7 +990,7 @@ describe('TransactionInlineEdit', () => {
             expect(updateMoneyRequestDescription).toHaveBeenCalledWith(expect.objectContaining({comment: description}));
         });
 
-        it('counts a too-long description after trimming surrounding spaces', () => {
+        it('rejects a description still over the limit after trimming surrounding spaces', () => {
             // Given text that is still over the limit once the spaces the description step ignores are removed
             const description = 'a'.repeat(CONST.DESCRIPTION_LIMIT + 1);
             const paddedDescription = `  ${description}  `;
@@ -951,8 +998,8 @@ describe('TransactionInlineEdit', () => {
             // When that description is saved from the table
             const rejection = editTransactionDescriptionInline(translate, buildParams(), paddedDescription);
 
-            // Then the toast uses the trimmed length, the same count the description step shows
-            expect(rejection).toBe(`common.error.characterLimitExceedCounter|${description.length}|${CONST.DESCRIPTION_LIMIT}`);
+            // Then the error does not misrepresent the HTML byte count as a character count
+            expect(rejection).toBe('iou.error.descriptionTooLong');
             expect(updateMoneyRequestDescription).not.toHaveBeenCalled();
         });
 
