@@ -1,6 +1,8 @@
 import type {DynamicFormValues} from '@components/DynamicForm/types';
+import type {DropdownChoice} from '@components/FormDropdownField/DropdownChoiceAdapter';
 import type {LocalizedTranslate} from '@components/LocaleContextProvider';
-import type {Choice} from '@components/RadioButtons';
+
+import StringUtils from '@libs/StringUtils';
 
 import CONST from '@src/CONST';
 import type {DynamicFormChoiceField, DynamicFormCountryField, DynamicFormFieldOption, DynamicFormMultiChoiceField} from '@src/types/onyx';
@@ -40,12 +42,27 @@ function getOptionLabel(option: DynamicFormFieldOption, translate: LocalizedTran
     return getLocalizedText(translate, option.labelKey, option.label) ?? option.key;
 }
 
-function getFieldChoices(field: DynamicFormOptionField, values: DynamicFormValues, translate: LocalizedTranslate): Choice[] {
-    return getFieldOptions(field, values).map((option) => ({
-        value: option.key,
-        label: getOptionLabel(option, translate),
-    }));
+function getChoices(options: DynamicFormFieldOption[], translate: LocalizedTranslate): DropdownChoice[] {
+    return options.map((option) => {
+        const label = getOptionLabel(option, translate);
+        return {
+            value: option.key,
+            label,
+            // A `select` field can list countries keyed by country codes. Each option is checked on its own,
+            // so a code we don't list loses only its own code search instead of turning it off for the whole list
+            searchValue: isCountryCode(option.key) ? StringUtils.sanitizeString(`${option.key}${label}`) : undefined,
+        };
+    });
+}
+
+function getFieldChoices(field: DynamicFormOptionField, values: DynamicFormValues, translate: LocalizedTranslate): DropdownChoice[] {
+    return getChoices(getFieldOptions(field, values), translate);
+}
+
+/** Every country, listed and searched the way a country field lists them, for the country of an address */
+function getCountryChoices(translate: LocalizedTranslate): DropdownChoice[] {
+    return getChoices(COUNTRY_OPTIONS, translate);
 }
 
 export default getFieldOptions;
-export {getFieldChoices, getOptionLabel};
+export {getCountryChoices, getFieldChoices, getOptionLabel};

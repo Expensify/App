@@ -87,9 +87,22 @@
             pointer-events: none;
             z-index: 1000;
         }
+        /* Reserve the width of a tab's bold label without putting the label in the link text that browsers drag and copy */
+        [data-tab-bar-label-bold-placeholder]::after {
+            content: attr(data-tab-bar-label-bold-placeholder);
+        }
         :focus[data-focusvisible-polyfill]:not([data-programmatic-focus="true"]) {
             outline: 0;
             box-shadow: inset 0px 0px 0px 1px #5AB0FF;
+        }
+        /* Leaves no ring at all, unlike the rules above, which only swap the browser's outline for the app's. */
+        :focus-visible[data-suppressed-focus-ring="true"],
+        :focus[data-focusvisible-polyfill][data-suppressed-focus-ring="true"] {
+            outline: 0;
+            box-shadow: none;
+        }
+        :focus-visible[data-suppressed-focus-ring="true"][data-inner-box-shadow-element="true"]::before {
+            box-shadow: none;
         }
         input:focus-visible, input:focus[data-focusvisible-polyfill],
         select:focus-visible, select:focus[data-focusvisible-polyfill]  {
@@ -108,6 +121,11 @@
         div:has(input:-webkit-autofill, input[chrome-autofilled]) > label {
             transform: translateY(var(--active-label-translate-y)) scale(var(--active-label-scale)) !important;
             transition: transform var(--label-transition-duration);
+        }
+
+        /* Keeps focus scrolling clear of the sticky column header. Focusable elements only, not the header's own controls */
+        [data-pinned-table-scroller='true'] :is([tabindex], a[href], button, input, select, textarea):not([data-pinned-header-row='true'], [data-pinned-header-row='true'] *) {
+            scroll-margin-top: var(--table-sticky-header-height, 0px);
         }
 
         /* Hold a table's columns still while the pointer is on the filter bar pinned inside their scroller */
