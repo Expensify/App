@@ -5,9 +5,7 @@
 const SHARED_PRODUCT_HOSTS: Record<string, string> = {
     development: 'expensify.com.dev',
     staging: 'staging.expensify.com',
-    qa: 'qa.exops.io',
     production: 'expensify.com',
-    adhoc: 'staging.expensify.com',
 };
 
 function getSharedProductHostForEnvironment(environment: string): string | undefined {

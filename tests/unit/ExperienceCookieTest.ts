@@ -154,13 +154,25 @@ describe('ExperienceCookie', () => {
         expect(getCookieWrites()).toEqual([]);
     });
 
-    it.each(Object.values(CONST.ENVIRONMENT))('uses the Expensify Classic host without www. as the shared product host for %s builds', (environment) => {
-        // Given a build for an environment
+    it.each([CONST.ENVIRONMENT.DEV, CONST.ENVIRONMENT.STAGING, CONST.ENVIRONMENT.PRODUCTION])(
+        'uses the Expensify Classic host without www. as the shared product host for %s builds',
+        (environment) => {
+            // Given a build for an environment
+            // When the build config looks up the shared host for it
+            const sharedProductHost = getSharedProductHostForEnvironment(environment);
+
+            // Then it is the host Expensify Classic runs on in that environment, which also serves New Expensify
+            expect(sharedProductHost).toBe(new URL(getOldDotURLFromEnvironment(environment)).hostname.replace(/^www\./, ''));
+        },
+    );
+
+    it.each([CONST.ENVIRONMENT.QA, CONST.ENVIRONMENT.ADHOC])('has no shared product host for %s builds', (environment) => {
+        // Given a build for an environment whose New Expensify is never served from the Expensify Classic host
         // When the build config looks up the shared host for it
         const sharedProductHost = getSharedProductHostForEnvironment(environment);
 
-        // Then it is the host Expensify Classic runs on in that environment, which also serves New Expensify
-        expect(sharedProductHost).toBe(new URL(getOldDotURLFromEnvironment(environment)).hostname.replace(/^www\./, ''));
+        // Then there is none
+        expect(sharedProductHost).toBeUndefined();
     });
 
     it('recognizes the shared product host only where the build says it is', () => {
