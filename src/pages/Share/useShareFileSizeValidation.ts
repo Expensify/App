@@ -1,6 +1,6 @@
 import useLocalize from '@hooks/useLocalize';
 
-import {getErrorMessage} from '@libs/ErrorUtils';
+import {getErrorCode} from '@libs/ErrorUtils';
 import Log from '@libs/Log';
 
 import type {Dispatch, SetStateAction} from 'react';
@@ -34,7 +34,7 @@ function useShareFileSizeValidation(content: string | undefined, setErrorTitle: 
                 setErrorMessage(sizeError.message);
             })
             .catch((error: unknown) => {
-                Log.warn('[useShareFileSizeValidation] Failed to get the shared file size', {error: getErrorMessage(error)});
+                Log.warn('[useShareFileSizeValidation] Failed to get the shared file size', {code: getErrorCode(error)});
             });
         return () => {
             ignore = true;

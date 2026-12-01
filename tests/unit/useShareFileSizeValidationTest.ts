@@ -1,5 +1,7 @@
 import {renderHook} from '@testing-library/react-native';
 
+import Log from '@libs/Log';
+
 import getFileSize from '@pages/Share/getFileSize';
 import useShareFileSizeValidation from '@pages/Share/useShareFileSizeValidation';
 
@@ -22,7 +24,8 @@ const mockTranslate = (key: string) => key;
 jest.mock('@hooks/useLocalize', () => () => ({translate: mockTranslate}));
 
 const mockGetFileSize = jest.mocked(getFileSize);
-const mockLogWarn = jest.requireMock<{default: {warn: jest.Mock}}>('@libs/Log').default.warn;
+// eslint-disable-next-line @typescript-eslint/unbound-method -- jest.fn() mock doesn't rely on `this` binding
+const mockLogWarn = jest.mocked(Log.warn);
 
 const SHARED_FILE = 'file:///data/user/0/com.expensify.chat/files/Expensify/receipt.pdf';
 
@@ -48,7 +51,9 @@ describe('useShareFileSizeValidation', () => {
 
     it('logs and shows no error when the size cannot be read', async () => {
         // Given a shared file whose size can't be read, for example because it was removed
-        mockGetFileSize.mockRejectedValue(new Error('ENOENT'));
+        mockGetFileSize.mockRejectedValue(
+            Object.assign(new Error("ENOENT: no such file or directory, open '/data/user/0/com.expensify.chat/files/Expensify/receipt.pdf'"), {code: 'ENOENT'}),
+        );
         const setErrorTitle = jest.fn();
         const setErrorMessage = jest.fn();
 
@@ -56,8 +61,8 @@ describe('useShareFileSizeValidation', () => {
         renderHook(() => useShareFileSizeValidation(SHARED_FILE, setErrorTitle, setErrorMessage));
         await waitForBatchedUpdates();
 
-        // Then the failure is logged with its message, and the share isn't blocked by a size error it can't prove
-        expect(mockLogWarn).toHaveBeenCalledWith('[useShareFileSizeValidation] Failed to get the shared file size', {error: 'ENOENT'});
+        // Then only the error code is logged, because the message names the file, and the share isn't blocked by a size error it can't prove
+        expect(mockLogWarn).toHaveBeenCalledWith('[useShareFileSizeValidation] Failed to get the shared file size', {code: 'ENOENT'});
         expect(setErrorTitle).not.toHaveBeenCalled();
         expect(setErrorMessage).not.toHaveBeenCalled();
     });

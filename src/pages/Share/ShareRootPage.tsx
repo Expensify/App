@@ -9,7 +9,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import {addTempShareFile, addValidatedShareFile, clearShareData} from '@libs/actions/Share';
 import {canUseTouchScreen} from '@libs/DeviceCapabilities';
-import {getErrorMessage} from '@libs/ErrorUtils';
+import {getErrorCode, getErrorMessage} from '@libs/ErrorUtils';
 import {splitExtensionFromFileName, validateImageForCorruption} from '@libs/fileDownload/FileUtils';
 import Log from '@libs/Log';
 import Navigation from '@libs/Navigation/Navigation';
@@ -54,7 +54,7 @@ function ShareRootPage() {
 
         getFileSize(file.content)
             .catch((error: unknown) => {
-                Log.warn('[ShareRootPage] Failed to get file size for validation', {error: getErrorMessage(error)});
+                Log.warn('[ShareRootPage] Failed to get file size for validation', {code: getErrorCode(error)});
                 return undefined;
             })
             .then((size) => {
@@ -109,7 +109,7 @@ function ShareRootPage() {
             setErrorTitle(sizeError.title);
             setErrorMessage(sizeError.message);
         } catch (error: unknown) {
-            Log.warn('[ShareRootPage] Failed to get the shared file size', {error: getErrorMessage(error)});
+            Log.warn('[ShareRootPage] Failed to get the shared file size', {code: getErrorCode(error)});
         }
     };
 
