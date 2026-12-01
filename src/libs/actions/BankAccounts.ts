@@ -1358,7 +1358,8 @@ function getWiseBankAccountFields(country: string, currency?: string, inputs?: R
                 onyxMethod: Onyx.METHOD.MERGE,
                 key: ONYXKEYS.RAM_ONLY_WISE_BANK_ACCOUNT_FIELDS,
                 value: {
-                    errors: getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage'),
+                    // The form shows a Try again link next to this error, and the country list a Confirm button, so the message does not ask to try later
+                    errors: getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessageWithoutRetry'),
                 },
             },
         ],
