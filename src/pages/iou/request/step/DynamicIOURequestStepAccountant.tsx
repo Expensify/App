@@ -8,8 +8,9 @@ import useOnyx from '@hooks/useOnyx';
 import useRestrictedPolicyCreationModal from '@hooks/useRestrictedPolicyCreationModal';
 import useWorkspaceCreationParams from '@hooks/useWorkspaceCreationParams';
 
-import {setMoneyRequestAccountant, setMoneyRequestParticipants, setMoneyRequestReportID} from '@libs/actions/IOU/MoneyRequest';
-import {createWorkspace, generateDefaultWorkspaceName} from '@libs/actions/Policy/Policy';
+import {setMoneyRequestAccountant} from '@libs/actions/IOU/MoneyRequest';
+import {createWorkspaceAndNavigateToConfirmation} from '@libs/actions/IOU/StartExpenseFlows';
+import {generateDefaultWorkspaceName} from '@libs/actions/Policy/Policy';
 import Log from '@libs/Log';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
@@ -18,7 +19,7 @@ import MoneyRequestAccountantSelector from '@pages/iou/request/MoneyRequestAccou
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
+import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 import type {Accountant} from '@src/types/onyx/IOU';
 
@@ -65,24 +66,24 @@ function DynamicIOURequestStepAccountant({
             isCreatingWorkspace.current = true;
             try {
                 const workspaceCreationParams = await getWorkspaceCreationParams();
-                const {expenseChatReportID, policyID, policyName} = createWorkspace({
-                    ...workspaceCreationParams,
-                    policyOwner: undefined,
-                    policyID: undefined,
-                    policyName: generateDefaultWorkspaceName(email, displayName, lastWorkspaceNumber, translate),
-                    engagementChoice: CONST.ONBOARDING_CHOICES.TRACK_WORKSPACE,
-                    currency: localCurrencyCode ?? CONST.CURRENCY.USD,
-                    introSelected,
-                    activePolicy,
-                    currentUserAccountIDParam: accountID,
-                    currentUserEmailParam: email,
-                });
-                setMoneyRequestParticipants(transactionID, [{selected: true, accountID: 0, isPolicyExpenseChat: true, reportID: expenseChatReportID, policyID, searchText: policyName}]);
-                setMoneyRequestReportID(transactionID, expenseChatReportID);
-                // Confirmation needs the participant merges to finish before it renders.
-                Navigation.setNavigationActionToMicrotaskQueue(() => {
-                    isCreatingWorkspace.current = false;
-                    Navigation.navigate(ROUTES.MONEY_REQUEST_STEP_CONFIRMATION.getRoute(action, CONST.IOU.TYPE.SUBMIT, transactionID, expenseChatReportID, undefined, true));
+                createWorkspaceAndNavigateToConfirmation({
+                    transactionID,
+                    action,
+                    workspaceOptions: {
+                        ...workspaceCreationParams,
+                        policyOwner: undefined,
+                        policyID: undefined,
+                        policyName: generateDefaultWorkspaceName(email, displayName, lastWorkspaceNumber, translate),
+                        engagementChoice: CONST.ONBOARDING_CHOICES.TRACK_WORKSPACE,
+                        currency: localCurrencyCode ?? CONST.CURRENCY.USD,
+                        introSelected,
+                        activePolicy,
+                        currentUserAccountIDParam: accountID,
+                        currentUserEmailParam: email,
+                    },
+                    onBeforeNavigate: () => {
+                        isCreatingWorkspace.current = false;
+                    },
                 });
             } catch (error) {
                 isCreatingWorkspace.current = false;

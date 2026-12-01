@@ -24,6 +24,7 @@ import {removeDraftTransactionsByIDs} from '@userActions/TransactionEdit';
 
 import CONST from '@src/CONST';
 import type {IOUAction, IOURequestType} from '@src/CONST';
+import type {Route} from '@src/ROUTES';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type {BillingGraceEndPeriod, IntroSelected, Policy, Transaction} from '@src/types/onyx';
 import type {ReportActions} from '@src/types/onyx/ReportAction';
@@ -204,6 +205,26 @@ function createDraftWorkspaceAndNavigateToConfirmationScreen(
             return;
         }
         Navigation.navigate(ROUTES.MONEY_REQUEST_STEP_CONFIRMATION.getRoute(actionName, CONST.IOU.TYPE.SUBMIT, transactionID, expenseChatReportID, undefined, true));
+    });
+}
+
+type CreateWorkspaceAndNavigateToConfirmationParams = {
+    transactionID: string;
+    action: IOUAction;
+    workspaceOptions: Parameters<typeof createWorkspace>[0];
+    backTo?: Route;
+    /** Release the caller's duplicate-press guard only once the queued navigation runs. */
+    onBeforeNavigate: () => void;
+};
+
+function createWorkspaceAndNavigateToConfirmation({transactionID, action, workspaceOptions, backTo, onBeforeNavigate}: CreateWorkspaceAndNavigateToConfirmationParams): void {
+    const {expenseChatReportID, policyID, policyName} = createWorkspace(workspaceOptions);
+    setMoneyRequestParticipants(transactionID, [{selected: true, accountID: 0, isPolicyExpenseChat: true, reportID: expenseChatReportID, policyID, searchText: policyName}]);
+    setMoneyRequestReportID(transactionID, expenseChatReportID);
+    // Confirmation needs the participant merges to finish before it renders.
+    Navigation.setNavigationActionToMicrotaskQueue(() => {
+        onBeforeNavigate();
+        Navigation.navigate(ROUTES.MONEY_REQUEST_STEP_CONFIRMATION.getRoute(action, CONST.IOU.TYPE.SUBMIT, transactionID, expenseChatReportID, undefined, true, backTo));
     });
 }
 
@@ -417,39 +438,30 @@ function createDraftTransactionAndNavigateToParticipantSelector({
             isCreatingSubmitWorkspace = true;
             getWorkspaceCreationParams()
                 .then((workspaceCreationParams) => {
-                    const {expenseChatReportID, policyID, policyName} = createWorkspace({
-                        ...workspaceCreationParams,
-                        policyOwner: undefined,
-                        makeMeAdmin: true,
-                        policyName: defaultWorkspaceName,
-                        policyID: generatePolicyID(),
-                        engagementChoice: CONST.ONBOARDING_CHOICES.EMPLOYER,
-                        currency: currentUserLocalCurrency,
-                        file: undefined,
-                        shouldAddOnboardingTasks: false,
-                        introSelected,
-                        activePolicy,
-                        currentUserAccountIDParam: currentUserAccountID,
-                        currentUserEmailParam: currentUserEmail,
-                        shouldAddGuideWelcomeMessage: false,
-                        type: CONST.POLICY.TYPE.SUBMIT,
-                    });
-                    setMoneyRequestParticipants(transactionID, [{selected: true, accountID: 0, isPolicyExpenseChat: true, reportID: expenseChatReportID, policyID, searchText: policyName}]);
-                    setMoneyRequestReportID(transactionID, expenseChatReportID);
-                    // Confirmation needs the participant merges to finish before it renders.
-                    Navigation.setNavigationActionToMicrotaskQueue(() => {
-                        isCreatingSubmitWorkspace = false;
-                        Navigation.navigate(
-                            ROUTES.MONEY_REQUEST_STEP_CONFIRMATION.getRoute(
-                                actionName,
-                                CONST.IOU.TYPE.SUBMIT,
-                                transactionID,
-                                expenseChatReportID,
-                                undefined,
-                                true,
-                                ROUTES.REPORT_WITH_ID.getRoute(visibleReportID ?? reportID),
-                            ),
-                        );
+                    createWorkspaceAndNavigateToConfirmation({
+                        transactionID,
+                        action: actionName,
+                        workspaceOptions: {
+                            ...workspaceCreationParams,
+                            policyOwner: undefined,
+                            makeMeAdmin: true,
+                            policyName: defaultWorkspaceName,
+                            policyID: generatePolicyID(),
+                            engagementChoice: CONST.ONBOARDING_CHOICES.EMPLOYER,
+                            currency: currentUserLocalCurrency,
+                            file: undefined,
+                            shouldAddOnboardingTasks: false,
+                            introSelected,
+                            activePolicy,
+                            currentUserAccountIDParam: currentUserAccountID,
+                            currentUserEmailParam: currentUserEmail,
+                            shouldAddGuideWelcomeMessage: false,
+                            type: CONST.POLICY.TYPE.SUBMIT,
+                        },
+                        backTo: ROUTES.REPORT_WITH_ID.getRoute(visibleReportID ?? reportID),
+                        onBeforeNavigate: () => {
+                            isCreatingSubmitWorkspace = false;
+                        },
                     });
                 })
                 .catch((error: unknown) => {
@@ -540,4 +552,4 @@ function createDraftTransactionAndNavigateToParticipantSelector({
     return createDraftWorkspaceAndNavigateToConfirmationScreen(introSelected, transactionID, actionName, '', currentUserAccountID, currentUserEmail, currentUserLocalCurrency);
 }
 
-export {createDraftTransactionAndNavigateToParticipantSelector, getAddExpenseDropdownOptions};
+export {createDraftTransactionAndNavigateToParticipantSelector, createWorkspaceAndNavigateToConfirmation, getAddExpenseDropdownOptions};
