@@ -45,6 +45,9 @@ type OriginalMessageIOU = {
      */
     IOUReportID?: string;
 
+    /** ID of the payment entry a pay action records. The REIMBURSED action of the same payment carries the same ID. */
+    entryID?: number;
+
     expenseReportID?: string;
 
     /** Was the action created automatically, not by a human */
@@ -1370,6 +1373,9 @@ type OriginalMessageMarkedReimbursed = {
 type OriginalMessageReimbursed = {
     /** Accounts the payment message is actionable for, supplied by Auth. */
     actionableForAccountIDs?: number[];
+
+    /** ID of the payment entry. The IOU pay action of the same payment carries the same ID. */
+    entryID?: number;
 
     /** Whether this action was created from NewDot */
     isNewDot?: boolean;
