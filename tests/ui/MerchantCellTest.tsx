@@ -4,6 +4,8 @@ import type EditableCell from '@components/EditableCell/EditableCell';
 import type TextInput from '@components/TextInput';
 import MerchantOrDescriptionCell from '@components/TransactionItemRow/DataCells/MerchantCell';
 
+import showInlineEditError from '@libs/showInlineEditError';
+
 import type {PressableProps, TextInputProps, TextProps} from 'react-native';
 
 import React from 'react';
@@ -11,6 +13,7 @@ import React from 'react';
 jest.mock('@hooks/useLocalize', () => () => ({translate: (key: string) => key}));
 jest.mock('@hooks/useThemeStyles', () => () => ({}));
 jest.mock('@hooks/useKeyboardShortcut', () => jest.fn());
+jest.mock('@libs/showInlineEditError', () => jest.fn());
 jest.mock('@components/TextWithTooltip', () => () => null);
 jest.mock('@components/EditableCell', () => ({
     ...jest.requireActual<Record<string, unknown>>('@components/EditableCell'),
@@ -49,7 +52,9 @@ jest.mock('@components/TextInput', () => ({
 }));
 
 describe('inline expense description validation', () => {
-    it('retains oversized input with a field error and saves it after correction', () => {
+    beforeEach(() => jest.clearAllMocks());
+
+    it('retains oversized input with a visible error toast and saves it after correction', () => {
         // Given a description cell with a changed value that exceeds the parsed HTML byte limit
         const onSave = jest.fn();
         render(
@@ -62,16 +67,16 @@ describe('inline expense description validation', () => {
             />,
         );
         fireEvent.press(screen.getByTestId('start-editing'));
-        const description = 'https://example.com '.repeat(20);
+        const description = 'é'.repeat(501);
         fireEvent.changeText(screen.getByLabelText('common.description'), description);
 
         // When the user tries to save, including the blur that follows submit
         fireEvent(screen.getByLabelText('common.description'), 'submitEditing');
         fireEvent(screen.getByLabelText('common.description'), 'blur');
 
-        // Then the draft stays editable with a field error and no save callback
+        // Then the draft stays editable and the error uses a toast outside the clipped cell
         expect(screen.getByLabelText('common.description').props.value).toBe(description);
-        expect(screen.getByText('iou.error.descriptionTooLong')).toBeOnTheScreen();
+        expect(showInlineEditError).toHaveBeenCalledWith('iou.error.descriptionTooLong');
         expect(onSave).not.toHaveBeenCalled();
 
         // When the user shortens the description to exactly 1,000 UTF-8 bytes
@@ -105,6 +110,7 @@ describe('inline expense description validation', () => {
 
         // Then there is no error or save callback because the original value is not resubmitted
         expect(onSave).not.toHaveBeenCalled();
+        expect(showInlineEditError).not.toHaveBeenCalled();
         expect(screen.queryByLabelText('common.description')).toBeNull();
         expect(screen.queryByText('iou.error.descriptionTooLong')).toBeNull();
     });

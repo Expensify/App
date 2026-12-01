@@ -29,6 +29,7 @@ import isValidMoneyRequestDescription from '@libs/isValidMoneyRequestDescription
 import Parser from '@libs/Parser';
 import {arePolicyRulesEnabled} from '@libs/PolicyUtils';
 import shouldForceKeyboardIfAlreadyFocused from '@libs/shouldForceKeyboardIfAlreadyFocused';
+import StringUtils from '@libs/StringUtils';
 import {getDescription, hasReceipt} from '@libs/TransactionUtils';
 
 import variables from '@styles/variables';
@@ -121,7 +122,7 @@ function DynamicIOURequestStepDescription({
             return errors;
         }
 
-        if (!isValidMoneyRequestDescription(values.moneyRequestComment)) {
+        if (!isValidMoneyRequestDescription(StringUtils.removeInvisibleCharacters(values.moneyRequestComment))) {
             addErrorMessage(errors, 'moneyRequestComment', translate('iou.error.descriptionTooLong'));
         }
 
