@@ -70,8 +70,6 @@ jest.mock('@components/ScreenWrapper', () => {
     return MockScreenWrapper;
 });
 
-jest.mock('@components/HeaderWithBackButton', () => () => null);
-
 jest.mock('@components/CollapsibleHeaderOnKeyboard', () => {
     function MockCollapsibleHeaderOnKeyboard({children}: {children: React.ReactNode}) {
         return children;

@@ -9,7 +9,6 @@ import IOURequestStepCurrencyModal from '@pages/iou/request/step/IOURequestStepC
 
 import React from 'react';
 
-jest.mock('@components/HeaderWithBackButton', () => jest.fn(() => null));
 jest.mock('@components/Modal', () => jest.fn(({children}: {children: React.ReactNode}) => children));
 jest.mock('@components/ScreenWrapper', () => jest.fn(({children}: {children: React.ReactNode}) => children));
 jest.mock('@components/CurrencySelectionList', () => jest.fn(() => null));

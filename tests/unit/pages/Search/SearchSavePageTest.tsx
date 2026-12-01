@@ -26,7 +26,6 @@ import {translateLocal} from '../../../utils/TestHelper';
 
 jest.mock('@components/Form/FormProvider', () => jest.fn((props: React.PropsWithChildren) => props.children));
 jest.mock('@components/Form/InputWrapper', () => jest.fn(() => null));
-jest.mock('@components/HeaderWithBackButton', () => jest.fn(() => null));
 jest.mock('@components/ScreenWrapper', () => jest.fn((props: React.PropsWithChildren) => props.children));
 jest.mock('@components/Search/hooks/useFilterFeedValue');
 jest.mock('@components/Search/hooks/useFilterTaxRateValue');
