@@ -246,6 +246,21 @@ describe('useSelection middleware', () => {
             // Then the selection doesn't change
             expect(onRowSelectionChange).not.toHaveBeenCalled();
         });
+
+        it('answers for the first of two rows that share a key, as a scan of the data does', () => {
+            // Given two rows that share a key, the first of them disabled, so the key lookup has to pick the same row a scan would
+            const data: TestItem[] = [
+                {keyForList: 'same', name: 'First', disabled: true},
+                {keyForList: 'same', name: 'Second'},
+            ];
+            const {result, onRowSelectionChange} = renderSelection({data, selectedKeys: []});
+
+            // When that key is toggled
+            result.current.methods.handleSingleRowSelection('same');
+
+            // Then the disabled first row decides, and the selection doesn't change
+            expect(onRowSelectionChange).not.toHaveBeenCalled();
+        });
     });
 
     describe('clearing the selection when the search changes', () => {

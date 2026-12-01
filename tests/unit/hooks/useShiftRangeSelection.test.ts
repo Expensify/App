@@ -1075,6 +1075,65 @@ describe('useShiftRangeSelection', () => {
             expect(onApplyRange).not.toHaveBeenCalled();
         });
     });
+
+    describe('work per click', () => {
+        it('asks whether a row is protected only for the rows inside the range', () => {
+            // Given a list whose protection test is costly in Search, so asking it for every row on each shift+click scales with the list
+            const isItemProtected = jest.fn((row: Row) => row.keyForList === 'b');
+            const onApplyRange = makeApplyMock();
+            const {result} = renderHook(() => useShiftRangeSelection<Row>(makeParams({isItemProtected, onApplyRange})));
+            act(() => result.current.notifyAnchor(ROW_A));
+
+            // When a shift+click spans the first three rows
+            act(() => {
+                result.current.applyShiftClick(ROW_C, true);
+            });
+
+            // Then only those three rows are asked, and the protected one still stays out of what a later shrink gives back
+            expect(isItemProtected.mock.calls.map(([row]) => row.keyForList)).toEqual(['a', 'b', 'c']);
+            act(() => {
+                result.current.applyShiftClick(ROW_A, true);
+            });
+            expect(nthBatchKeys(onApplyRange, 1)).toEqual({toSelect: ['a'], toDeselect: ['c']});
+        });
+
+        it('does not scan the list again on a later plain click while the rows stay the same', () => {
+            // Given a list whose rows and key function stay the same across clicks, as a list that keeps its data does
+            const getItemKey = jest.fn((row: Row) => row.keyForList);
+            const items = [...ROWS];
+            const {result} = renderHook(() => useShiftRangeSelection<Row>(makeParams({items, getItemKey})));
+            act(() => result.current.notifyAnchor(ROW_A));
+            getItemKey.mockClear();
+
+            // When the user clicks another row
+            act(() => result.current.notifyAnchor(ROW_E));
+
+            // Then only the clicked row's key is read, rather than every row's key up to it
+            expect(getItemKey).toHaveBeenCalledTimes(1);
+        });
+
+        it('reads the keys again when the same rows come with another key function', () => {
+            // Given the same rows read first by one key function and then by another that names them differently
+            const onApplyRange = makeApplyMock();
+            const items = [...ROWS];
+            const byKey = (row: Row) => row.keyForList;
+            const byPrefixedKey = (row: Row) => `x-${row.keyForList}`;
+            const {result, rerender} = renderHook(({getItemKey}: {getItemKey: (row: Row) => string}) => useShiftRangeSelection<Row>(makeParams({items, getItemKey, onApplyRange})), {
+                initialProps: {getItemKey: byKey},
+            });
+            act(() => result.current.notifyAnchor(ROW_A));
+            rerender({getItemKey: byPrefixedKey});
+
+            // When a row is anchored under the new keys and a shift+click follows
+            act(() => result.current.notifyAnchor(ROW_C));
+            act(() => {
+                result.current.applyShiftClick(ROW_E, true);
+            });
+
+            // Then the range starts at that row, which only the new keys can find
+            expect(nthBatchKeys(onApplyRange, 0)).toEqual({toSelect: ['c', 'd', 'e'], toDeselect: []});
+        });
+    });
 });
 
 describe('getShiftKeyFromEvent', () => {

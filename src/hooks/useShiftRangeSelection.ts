@@ -121,8 +121,22 @@ type ShiftRangeResult<TItem> = {
     painted: ReadonlySet<string>;
 };
 
-/** Built once per shift+click so the anchor/target/painted lookups are O(1) instead of repeated linear scans. */
-function buildKeyIndex<TItem>(params: Params<TItem>): Map<string, number> {
+type KeyIndexEntry = {
+    /** Another key function can name the same rows differently, so an entry is only reused for the function that built it */
+    getItemKey: unknown;
+
+    keyToIndex: Map<string, number>;
+};
+
+// Lists usually keep the same items array across clicks, so each click can look rows up without scanning them again.
+const keyIndexCache = new WeakMap<WeakKey, KeyIndexEntry>();
+
+/** The anchor, target and painted lookups are O(1) instead of repeated linear scans. */
+function getKeyIndex<TItem>(params: Params<TItem>): Map<string, number> {
+    const cached = keyIndexCache.get(params.items);
+    if (cached?.getItemKey === params.getItemKey) {
+        return cached.keyToIndex;
+    }
     const keyToIndex = new Map<string, number>();
     for (const [index, row] of params.items.entries()) {
         const key = keyOf(params, row);
@@ -130,6 +144,7 @@ function buildKeyIndex<TItem>(params: Params<TItem>): Map<string, number> {
             keyToIndex.set(key, index);
         }
     }
+    keyIndexCache.set(params.items, {getItemKey: params.getItemKey, keyToIndex});
     return keyToIndex;
 }
 
@@ -196,29 +211,13 @@ function adoptUnprotectedBlock<TItem>(params: Params<TItem>, keyToIndex: Map<str
     return anchor !== null && painted.size > 0 ? {anchor, painted} : null;
 }
 
-/** Selected keys the session didn't paint — derived fresh each click so protection tracks the live selection; the session never deselects these. */
-function protectedKeys<TItem>(params: Params<TItem>, painted: ReadonlySet<string>): ReadonlySet<string> {
-    const keys = new Set<string>();
-    const isProtected = params.isItemProtected ?? params.isItemSelected;
-    for (const row of params.items) {
-        if (isExcluded(params, row)) {
-            continue;
-        }
-        const key = keyOf(params, row);
-        if (key != null && !painted.has(key) && isProtected(row)) {
-            keys.add(key);
-        }
-    }
-    return keys;
-}
-
 function computeShiftRange<TItem>(params: Params<TItem>, state: SessionState, target: TItem): ShiftRangeResult<TItem> | null {
     const targetKey = keyOf(params, target);
     if (targetKey == null || isExcluded(params, target)) {
         return null;
     }
 
-    const keyToIndex = buildKeyIndex(params);
+    const keyToIndex = getKeyIndex(params);
 
     // With none of a seeded block on screen there is nothing to narrow, so the click starts a range where it landed.
     const resolved: ResolvedSession = state.kind === 'seeded' ? (seedRangeState(params, state.isMember, state.carried) ?? {kind: 'anchored', anchor: targetKey}) : state;
@@ -240,7 +239,6 @@ function computeShiftRange<TItem>(params: Params<TItem>, state: SessionState, ta
     } else {
         prevPainted = adoptedBlock?.painted ?? NO_KEYS;
     }
-    const preSelected = protectedKeys(params, prevPainted);
 
     const anchorIdx = keyToIndex.get(anchor);
     const targetIdx = keyToIndex.get(targetKey);
@@ -248,9 +246,11 @@ function computeShiftRange<TItem>(params: Params<TItem>, state: SessionState, ta
         return null;
     }
 
+    const isProtected = params.isItemProtected ?? params.isItemSelected;
     const newRange = orderedRange(anchorIdx, targetIdx);
     const rangeRows: TItem[] = [];
     const newRangeKeys = new Set<string>();
+    const painted = new Set<string>();
     for (let i = newRange[0]; i <= newRange[1]; i++) {
         const row = params.items.at(i);
         if (row == null || isExcluded(params, row)) {
@@ -263,6 +263,10 @@ function computeShiftRange<TItem>(params: Params<TItem>, state: SessionState, ta
         }
         rangeRows.push(row);
         newRangeKeys.add(key);
+        // A protected row this session has not painted stays out of `painted`, so a later shrink never deselects it.
+        if (prevPainted.has(key) || !isProtected(row)) {
+            painted.add(key);
+        }
     }
 
     // Painted rows that leave the range collapse back to deselected, matched by key so re-sorts and removals can't hide them.
@@ -293,12 +297,6 @@ function computeShiftRange<TItem>(params: Params<TItem>, state: SessionState, ta
         }
     }
 
-    const painted = new Set<string>();
-    for (const key of newRangeKeys) {
-        if (!preSelected.has(key)) {
-            painted.add(key);
-        }
-    }
     for (const key of carriedPainted) {
         painted.add(key);
     }
@@ -313,9 +311,10 @@ function keyOf<TItem>(params: Params<TItem>, item: TItem | null | undefined): st
     return params.getItemKey(item) ?? null;
 }
 
-/** Matched by key, since callers pass clones. */
+/** Matched by key, since callers pass clones. Asks the same row `resolveAnchor` will, so a stored anchor is one the next shift+click accepts. */
 function canAnchor<TItem>(params: Params<TItem>, key: string): boolean {
-    return params.items.some((row) => keyOf(params, row) === key && !isExcluded(params, row));
+    const index = getKeyIndex(params).get(key);
+    return index !== undefined && !isExcluded(params, params.items.at(index));
 }
 
 function isExcluded<TItem>(params: Params<TItem>, item: TItem | null | undefined): boolean {
