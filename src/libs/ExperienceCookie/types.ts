@@ -4,7 +4,7 @@ import type {ValueOf} from 'type-fest';
 
 type ExperienceCookieValue = ValueOf<typeof CONST.EXPERIENCE_COOKIE.VALUES>;
 
-/** Whether the page is served from the host that serves both products, for example `expensify.com` in production. Always false on native. */
+/** Whether this page runs on the host that serves both New Expensify and Expensify Classic, where the cookie decides which one opens. */
 type IsSharedProductHost = () => boolean;
 
 /** Returns the product the `experience` cookie selects, or undefined when the cookie is missing or holds an unknown value. */

@@ -3,12 +3,12 @@
  */
 import type {ClearExperienceCookie, IsSharedProductHost, ReadExperienceCookie, WriteExperienceCookie} from './types';
 
-const isSharedProductHost: IsSharedProductHost = () => false;
-
 const writeExperienceCookie: WriteExperienceCookie = () => false;
 
 const clearExperienceCookie: ClearExperienceCookie = () => false;
 
 const readExperienceCookie: ReadExperienceCookie = () => undefined;
 
-export {isSharedProductHost, writeExperienceCookie, clearExperienceCookie, readExperienceCookie};
+const isSharedProductHost: IsSharedProductHost = () => false;
+
+export {writeExperienceCookie, clearExperienceCookie, readExperienceCookie, isSharedProductHost};

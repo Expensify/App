@@ -109,4 +109,4 @@ const readExperienceCookie: ReadExperienceCookie = () => {
     return isExperienceCookieValue(value) ? value : undefined;
 };
 
-export {isSharedProductHost, writeExperienceCookie, clearExperienceCookie, readExperienceCookie};
+export {writeExperienceCookie, clearExperienceCookie, readExperienceCookie, isSharedProductHost};

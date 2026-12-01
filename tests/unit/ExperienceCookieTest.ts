@@ -32,7 +32,7 @@ jest.mock('@libs/Log', () => ({
 }));
 
 // The React Native preset resolves index.native.ts first, so the web implementation is loaded by its file name
-const {isSharedProductHost, writeExperienceCookie, clearExperienceCookie, readExperienceCookie} = jest.requireActual<typeof WebExperienceCookie>('@libs/ExperienceCookie/index.ts');
+const {writeExperienceCookie, clearExperienceCookie, readExperienceCookie, isSharedProductHost} = jest.requireActual<typeof WebExperienceCookie>('@libs/ExperienceCookie/index.ts');
 
 const HOST_ONLY_DELETE = 'experience=; Max-Age=0; Path=/; Secure; SameSite=Lax';
 
@@ -133,30 +133,33 @@ describe('ExperienceCookie', () => {
         expect(mockLogHmmm).toHaveBeenCalledWith(expect.stringContaining('[ExperienceCookie]'), {hostname: 'expensify.com.dev', cookieDomain: '.expensify.com'});
     });
 
-    it.each([
-        ['expensify.com.dev', true],
-        ['www.expensify.com.dev', false],
-        ['dev.new.expensify.com', false],
-    ])('reports whether %s is the shared product host', (hostname, expected) => {
-        // Given the dev build served from the shared product host, Classic's own host or New Expensify's own host
-        arrangeHostname(hostname);
-
-        // When the app checks where it is served from
-        const isShared = isSharedProductHost();
-
-        // Then only the host without www serves both products
-        expect(isShared).toBe(expected);
-    });
-
-    it('never treats the page as the shared product host on native', () => {
-        // Given the native implementation, which has no page host
+    it('never writes a cookie on native', () => {
+        // Given the native implementation, which can't run on the shared product host
         arrangeHostname('expensify.com.dev');
 
-        // When the app checks where it is served from
-        const isShared = NativeExperienceCookie.isSharedProductHost();
+        // When the user switches to Classic and signs out
+        const didWrite = NativeExperienceCookie.writeExperienceCookie(CONST.EXPERIENCE_COOKIE.VALUES.CLASSIC);
+        const didClear = NativeExperienceCookie.clearExperienceCookie();
 
-        // Then it is never the shared product host
-        expect(isShared).toBe(false);
+        // Then nothing is written
+        expect(didWrite).toBe(false);
+        expect(didClear).toBe(false);
+        expect(getCookieWrites()).toEqual([]);
+    });
+
+    it('recognizes only the shared product host of the build', () => {
+        // Given a production build
+        mockEnvironment = CONST.ENVIRONMENT.PRODUCTION;
+        mockExpensifyURL = 'https://www.expensify.com/';
+
+        // When the page is opened on expensify.com, New Expensify's host and Classic's host
+        const hostResults = ['expensify.com', 'new.expensify.com', 'www.expensify.com'].map((hostname) => {
+            arrangeHostname(hostname);
+            return isSharedProductHost();
+        });
+
+        // Then only expensify.com serves both products, while New Expensify's and Classic's own hosts don't
+        expect(hostResults).toEqual([true, false, false]);
     });
 
     it.each([
@@ -172,31 +175,19 @@ describe('ExperienceCookie', () => {
         // When the app reads the experience cookie
         const experience = readExperienceCookie();
 
-        // Then only a known experience value is returned, because the host serves Classic for any other value
+        // Then only a known experience value is returned
         expect(experience).toBe(expected);
         cookieGetter.mockRestore();
     });
 
     it('never reads a cookie on native', () => {
         // Given the native implementation, which has no browser cookies
-        // When the app reads the experience cookie
+        // When the app reads the cookie and checks the host
         const experience = NativeExperienceCookie.readExperienceCookie();
+        const isShared = NativeExperienceCookie.isSharedProductHost();
 
-        // Then there is no cookie to read
+        // Then there is no cookie and no shared product host
         expect(experience).toBeUndefined();
-    });
-
-    it('never writes a cookie on native', () => {
-        // Given the native implementation, which can't run on the shared product host
-        arrangeHostname('expensify.com.dev');
-
-        // When the user switches to Classic and signs out
-        const didWrite = NativeExperienceCookie.writeExperienceCookie(CONST.EXPERIENCE_COOKIE.VALUES.CLASSIC);
-        const didClear = NativeExperienceCookie.clearExperienceCookie();
-
-        // Then nothing is written
-        expect(didWrite).toBe(false);
-        expect(didClear).toBe(false);
-        expect(getCookieWrites()).toEqual([]);
+        expect(isShared).toBe(false);
     });
 });

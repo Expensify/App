@@ -25,14 +25,6 @@ Onyx.connectWithoutView({
     callback: (value) => (allReportActions = value),
 });
 
-let allReports: OnyxCollection<OnyxTypes.Report>;
-Onyx.connectWithoutView({
-    key: ONYXKEYS.COLLECTION.REPORT,
-    callback: (value) => {
-        allReports = value;
-    },
-});
-
 function clearReportActionErrors(reportAction: ReportAction, originalReportID: string | undefined, keys?: string[], reportActions?: OnyxCollection<OnyxTypes.ReportActions>) {
     if (!reportAction?.reportActionID) {
         return;
@@ -124,7 +116,8 @@ type ClearAllRelatedReportActionErrorsParams = {
     /** `undefined` checks both parent and child report actions; 'parent' or 'child' skips the side that has already been checked */
     ignore?: IgnoreDirection;
     keys?: string[];
-    reports?: OnyxCollection<ReportHierarchyInfo>;
+    /** Parent links of the report and its ancestors (see `useReportsParentHierarchy`), used to walk up the chain */
+    reports: OnyxCollection<ReportHierarchyInfo>;
     reportActions?: OnyxCollection<OnyxTypes.ReportActions>;
 };
 
@@ -138,7 +131,7 @@ function clearAllRelatedReportActionErrors({reportID, reportAction, originalRepo
 
     clearReportActionErrors(reportAction, originalReportID, keys, reportActions);
 
-    const report = (reports ?? allReports)?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`];
+    const report = reports?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`];
     if (report?.parentReportID && report?.parentReportActionID && ignore !== 'parent') {
         const parentReportActions = (reportActions ?? allReportActions)?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.parentReportID}`] ?? {};
         const parentReportAction = parentReportActions[report.parentReportActionID];
