@@ -47,7 +47,6 @@ jest.mock('@hooks/useActiveServer', () => ({
 
 jest.mock('@libs/ApiUtils', () => ({
     ...jest.requireActual<Record<string, unknown>>('@libs/ApiUtils'),
-    getActiveServer: () => mockActiveServer,
     isQAServerActive: () => mockActiveServer === mockQAServer,
     getCommandURL: () => 'https://test-api.expensify.com/api/Ping?',
 }));
@@ -220,7 +219,7 @@ describe('Server selection', () => {
             act(() => getSelectionListProps().onSelectRow({keyForList: CONST.SERVER.STAGING}));
             pressSave();
 
-            expect(setActiveServer).toHaveBeenCalledWith(CONST.SERVER.STAGING, mockSession);
+            expect(setActiveServer).toHaveBeenCalledWith(CONST.SERVER.STAGING, CONST.SERVER.PRODUCTION, mockSession);
             expect(Navigation.goBack).toHaveBeenCalledWith(undefined, {compareParams: false});
         });
 
@@ -282,7 +281,7 @@ describe('Server selection', () => {
             act(() => getSelectionListProps().onSelectRow({keyForList: CONST.SERVER.QA}));
             pressSave();
 
-            expect(setActiveServer).toHaveBeenCalledWith(CONST.SERVER.QA, mockSession);
+            expect(setActiveServer).toHaveBeenCalledWith(CONST.SERVER.QA, CONST.SERVER.PRODUCTION, mockSession);
         });
     });
 

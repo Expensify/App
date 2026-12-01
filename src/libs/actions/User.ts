@@ -1,6 +1,7 @@
 import type {LocaleContextProps} from '@components/LocaleContextProvider';
 
 import * as ActiveClientManager from '@libs/ActiveClientManager';
+import AgentZeroOptimisticStore from '@libs/AgentZeroOptimisticStore';
 import * as API from '@libs/API';
 import type {
     AddNewContactMethodParams,
@@ -24,7 +25,6 @@ import type {
 } from '@libs/API/parameters';
 import type LockAccountParams from '@libs/API/parameters/LockAccountParams';
 import {READ_COMMANDS, SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
-import {getActiveServer} from '@libs/ApiUtils';
 import type {Server} from '@libs/ApiUtils';
 import DateUtils from '@libs/DateUtils';
 import * as ErrorUtils from '@libs/ErrorUtils';
@@ -881,6 +881,13 @@ function subscribeToUserEvents(
     // Keep events in arrival order even when they wait on different queued requests.
     let processingStatusEventsPromise = Promise.resolve();
     PusherUtils.subscribeToPrivateUserChannelEvent(Pusher.TYPE.AGENT_ZERO_PROCESSING_STATUS, currentUserAccountID.toString(), (pushJSON) => {
+        // Each tab keeps its own pending messages in memory, so every tab applies the decision. It does not write Onyx,
+        // so it does not need to wait for this tab's queued requests, which may not include the send at all.
+        const status = pushJSON.conciergeProcessingStatus;
+        if (status && sessionAccountID === currentUserAccountID) {
+            AgentZeroOptimisticStore.reconcile(status);
+        }
+
         processingStatusEventsPromise = processingStatusEventsPromise
             .then(() => SequentialQueue.getCurrentRequest())
             .then(() => {
@@ -1037,8 +1044,7 @@ function storeActiveServer(server: Server) {
  * Switches the server the app sends requests to. Only moving into or out of QA signs the user out, because only QA
  * has its own database.
  */
-function setActiveServer(server: Server, session: OnyxEntry<Session>) {
-    const currentServer = getActiveServer();
+function setActiveServer(server: Server, currentServer: Server, session: OnyxEntry<Session>) {
     const isCrossingQA = (currentServer === CONST.SERVER.QA) !== (server === CONST.SERVER.QA);
     if (!isCrossingQA) {
         storeActiveServer(server);

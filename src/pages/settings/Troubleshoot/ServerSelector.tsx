@@ -58,7 +58,7 @@ function ServerSelector({shouldAddBottomSafeAreaPadding = false, backToRoute}: S
     const goBack = () => Navigation.goBack(backToRoute, {compareParams: false});
 
     const saveAndGoBack = () => {
-        setActiveServer(selectedServer, session);
+        setActiveServer(selectedServer, activeServer, session);
         goBack();
     };
 

@@ -1,4 +1,3 @@
-import {getActiveServer} from '@libs/ApiUtils';
 import Log from '@libs/Log';
 
 import {signOutForServerSwitch} from '@userActions/Session';
@@ -10,11 +9,6 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import Onyx from 'react-native-onyx';
 
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
-
-jest.mock('@libs/ApiUtils', () => ({
-    ...jest.requireActual<Record<string, unknown>>('@libs/ApiUtils'),
-    getActiveServer: jest.fn(),
-}));
 
 jest.mock('@userActions/Session', () => ({
     signOutForServerSwitch: jest.fn(),
@@ -40,11 +34,9 @@ describe('setActiveServer', () => {
         [CONST.SERVER.QA, CONST.SERVER.PRODUCTION],
         [CONST.SERVER.QA, CONST.SERVER.STAGING],
     ])('signs out when moving into or out of QA (%s to %s)', async (from, to) => {
-        // Given the app is on one server
-        jest.mocked(getActiveServer).mockReturnValue(from);
-
+        // Given the app is on one server, passed in as the current server
         // When the tester switches into or out of QA, which has its own database
-        setActiveServer(to, SESSION);
+        setActiveServer(to, from, SESSION);
         await waitForBatchedUpdates();
 
         // Then the user is signed out, with LogOut pinned to the server being left, the only one that knows the token,
@@ -58,11 +50,9 @@ describe('setActiveServer', () => {
         [CONST.SERVER.STAGING, CONST.SERVER.PRODUCTION],
         [CONST.SERVER.QA, CONST.SERVER.QA],
     ])('keeps the session when not moving into or out of QA (%s to %s)', async (from, to) => {
-        // Given the app is on one server
-        jest.mocked(getActiveServer).mockReturnValue(from);
-
+        // Given the app is on one server, passed in as the current server
         // When the tester switches to a server sharing its database
-        setActiveServer(to, SESSION);
+        setActiveServer(to, from, SESSION);
 
         // Then the user stays signed in and the new server is stored right away
         expect(signOutForServerSwitch).not.toHaveBeenCalled();
@@ -71,13 +61,12 @@ describe('setActiveServer', () => {
 
     it('keeps the server when the sign-out does not go through', async () => {
         // Given the app is on production and the sign-out will fail, as when the SAML sign-out window is closed
-        jest.mocked(getActiveServer).mockReturnValue(CONST.SERVER.PRODUCTION);
         await Onyx.set(ONYXKEYS.ACTIVE_SERVER, CONST.SERVER.PRODUCTION);
         jest.mocked(signOutForServerSwitch).mockRejectedValue(new Error('Logout cancelled'));
         const warnSpy = jest.spyOn(Log, 'warn');
 
         // When the tester switches to QA
-        setActiveServer(CONST.SERVER.QA, SESSION);
+        setActiveServer(CONST.SERVER.QA, CONST.SERVER.PRODUCTION, SESSION);
         await waitForBatchedUpdates();
 
         // Then production stays, because the user is still signed in to it, and the failure is logged
