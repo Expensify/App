@@ -239,6 +239,7 @@ jest.mock('@libs/SearchUIUtils', () => {
         getAllMatchingExpenseActionQuery,
         getAllMatchingExportQueryAndExclusions,
         shouldShowDeleteOption: () => false,
+        canDeleteAnyLoadedItem: () => false,
         getSelectedGroupFilterEntry: jest.fn(),
         isGroupEntry: (key: string) => key.startsWith(actualCONSTForSearchUIUtils.SEARCH.GROUP_PREFIX),
         navigateToSearchRHP: jest.fn(),
