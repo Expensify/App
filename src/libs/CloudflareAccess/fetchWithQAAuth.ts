@@ -2,7 +2,8 @@
  * `fetch` against the Cloudflare Access-protected QA origin: attaches the bearer token and recovers from an
  * expired one.
  */
-import {getCloudflareSession, refreshCloudflareSession} from '@userActions/CloudflareSession';
+import {refreshCloudflareSession} from '@userActions/CloudflareSession';
+import {readCloudflareSession} from '@userActions/CloudflareSessionStorage';
 
 import CONST from '@src/CONST';
 
@@ -23,7 +24,7 @@ type QAAuthRequestOptions = {
  * retries once, and a second 401 rejects with CF_REAUTH_REQUIRED. Transient refresh failures reject as-is.
  */
 async function fetchWithQAAuth(url: string, options: QAAuthRequestOptions = {}, isRetry = false): Promise<Response> {
-    const accessToken = isQAServerRequest(url) ? (getCloudflareSession()?.accessToken ?? null) : null;
+    const accessToken = isQAServerRequest(url) ? (readCloudflareSession()?.accessToken ?? null) : null;
 
     const response = await fetch(url, {
         method: options.method,

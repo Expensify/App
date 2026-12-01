@@ -7,6 +7,8 @@ import {isRecord} from '@libs/ObjectUtils';
 
 import CONST from '@src/CONST';
 
+import getLocalStorage from './getLocalStorage';
+
 /** Cloudflare's authorization codes are short-lived anyway. An older record is treated as absent */
 const PENDING_AUTH_FLOW_TTL_MS = 10 * 60 * 1000;
 
@@ -23,18 +25,6 @@ type PendingAuthFlow = {
     /** Epoch ms. See PENDING_AUTH_FLOW_TTL_MS */
     createdAt: number;
 };
-
-/** Storage access itself throws in hardened browser configurations, not just the write */
-function getLocalStorage(): Storage | null {
-    if (typeof window === 'undefined') {
-        return null;
-    }
-    try {
-        return window.localStorage ?? null;
-    } catch {
-        return null;
-    }
-}
 
 function getStorageKey(state: string): string {
     return `${CONST.LOCAL_STORAGE_KEYS.QA_AUTH_REDIRECT_FLOW_PREFIX}${state}`;
