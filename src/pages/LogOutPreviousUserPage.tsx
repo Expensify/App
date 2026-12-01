@@ -110,7 +110,10 @@ function LogOutPreviousUserPage({route}: LogOutPreviousUserPageProps) {
                     prompt: translate('deeplinkWrapper.sessionMismatch'),
                     confirmText: translate('common.buttonConfirm'),
                     shouldShowCancelButton: false,
-                }).then(() => {
+                }).then(({action}) => {
+                    if (action === ModalActions.DISMISS) {
+                        return;
+                    }
                     Navigation.isNavigationReady().then(() => {
                         Navigation.goBack(ROUTES.HOME);
                     });

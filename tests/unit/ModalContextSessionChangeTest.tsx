@@ -76,11 +76,14 @@ describe('ModalProvider session changes', () => {
             await waitForBatchedUpdates();
         });
 
-        // Then no outgoing-account dialog remains and no continuation can act in the new session.
+        // Then the stack is cleared and callers can clean up without receiving a user action.
         expect(screen.queryByTestId('session-modal')).toBeNull();
-        for (const onSettlement of [onFirstResolve, onSecondResolve, onReject, onFinally]) {
-            expect(onSettlement).not.toHaveBeenCalled();
+        for (const onResolve of [onFirstResolve, onSecondResolve]) {
+            expect(onResolve).toHaveBeenCalledTimes(1);
+            expect(onResolve).toHaveBeenCalledWith({action: ModalActions.DISMISS});
         }
+        expect(onReject).not.toHaveBeenCalled();
+        expect(onFinally).toHaveBeenCalledTimes(1);
 
         // When a destination-account dialog reuses an old ID.
         const onNewResolve = jest.fn();
@@ -117,7 +120,8 @@ describe('ModalProvider session changes', () => {
 
             // Then every switch dismisses that account's outstanding interaction.
             expect(screen.queryByTestId('session-modal')).toBeNull();
-            expect(onResolve).not.toHaveBeenCalled();
+            expect(onResolve).toHaveBeenCalledTimes(1);
+            expect(onResolve).toHaveBeenCalledWith({action: ModalActions.DISMISS});
         };
         await switchAccount(2);
         await switchAccount(1);
@@ -190,11 +194,12 @@ describe('ModalProvider session changes', () => {
         expect(onResolve).not.toHaveBeenCalled();
     });
 
-    it('does not open a follow-up dialog from the outgoing session', async () => {
-        // Given a caller which opens another dialog in finally, like the hold education flow.
+    it('allows cleanup to open a fresh dialog without losing its resolver', async () => {
+        // Given a caller which opens a new dialog when its previous interaction settles.
         await renderModalContext();
+        const onNewResolve = jest.fn();
         const onFollowUp = jest.fn(() => {
-            modalContext.showModal({component: TestModal, props: {label: 'Follow-up'}, id: 'reused'});
+            modalContext.showModal({component: TestModal, props: {label: 'Follow-up'}, id: 'reused'}).then(onNewResolve);
         });
         await act(async () => {
             modalContext.showModal({component: TestModal, props: {label: 'Outgoing'}, id: 'reused'}).finally(onFollowUp);
@@ -207,8 +212,14 @@ describe('ModalProvider session changes', () => {
             await waitForBatchedUpdates();
         });
 
-        // Then the outgoing caller cannot open another dialog in the destination session.
-        expect(onFollowUp).not.toHaveBeenCalled();
-        expect(screen.queryByTestId('session-modal')).toBeNull();
+        // Then clearing the old registry before settlement preserves a new dialog's independent promise.
+        expect(onFollowUp).toHaveBeenCalledTimes(1);
+        expect(screen.getByLabelText('Follow-up')).toBeTruthy();
+        expect(onNewResolve).not.toHaveBeenCalled();
+        await act(async () => {
+            modalContext.resolveModal();
+            await waitForBatchedUpdates();
+        });
+        expect(onNewResolve).toHaveBeenCalledWith({action: ModalActions.CONFIRM});
     });
 });

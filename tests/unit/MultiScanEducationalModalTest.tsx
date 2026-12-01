@@ -104,6 +104,27 @@ describe('multi-scan education', () => {
         expect(result.current.isMultiScanEnabled).toBe(false);
     });
 
+    it('does not dismiss product training for the new account when session teardown closes education', async () => {
+        // Given native education still awaiting an answer in the outgoing account.
+        let session = {accountID: 1, isAuthenticated: true};
+        jest.mocked(useOnyx).mockImplementation((key) => [key === ONYXKEYS.SESSION ? session : {}, {status: 'loaded'}]);
+        const {result, rerender} = renderMultiScan();
+        await act(waitForBatchedUpdates);
+        await act(async () => {
+            result.current.toggleMultiScan();
+            await waitForBatchedUpdates();
+        });
+        expect(mockModalProps).toBeDefined();
+
+        // When a session update switches the effective account while the prompt is open.
+        session = {accountID: 2, isAuthenticated: true};
+        rerender({});
+        await act(waitForBatchedUpdates);
+
+        // Then no training preference is written for the destination account.
+        expect(dismissProductTraining).not.toHaveBeenCalled();
+    });
+
     it.each(['dismissed', 'suppressed'] as const)('does not open education when training is %s', async (reason) => {
         // Given a user who already dismissed training or cannot see promotional UI
         jest.mocked(useShouldSuppressPromotionalUI).mockReturnValue(reason === 'suppressed');

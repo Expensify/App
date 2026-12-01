@@ -1096,11 +1096,15 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
             showDownloadErrorModal();
         };
 
-        showExpensifyCardStatementPDFDownloadModal({statementParams}).then(() => {
+        showExpensifyCardStatementPDFDownloadModal({statementParams}).then(({action}) => {
             // The modal is gone, so retire this request: a response that lands later must not reopen it, since a
             // show call with the same id after close pushes a new modal instead of updating the old one.
             if (requestID === expensifyCardStatementRequestIDRef.current) {
                 expensifyCardStatementRequestIDRef.current++;
+            }
+
+            if (action === ModalActions.DISMISS) {
+                return;
             }
 
             // The promise resolves once the modal has finished hiding, so the selection clears after the flow is
@@ -3148,7 +3152,12 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                 if (dismissedRejectUseExplanation) {
                     Navigation.navigate(ROUTES.SEARCH_REJECT_REASON_RHP);
                 } else {
-                    showHoldOrRejectEducationalModal().finally(() => dismissRejectModalBasedOnAction(CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.REJECT));
+                    showHoldOrRejectEducationalModal().then(({action}) => {
+                        if (action === ModalActions.DISMISS) {
+                            return;
+                        }
+                        dismissRejectModalBasedOnAction(CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.REJECT);
+                    });
                 }
             },
         };
@@ -3176,9 +3185,19 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                 if (isDismissed) {
                     navigateToSearchRHP(ROUTES.TRANSACTION_HOLD_REASON_SEARCH, ROUTES.TRANSACTION_HOLD_REASON_RHP);
                 } else if (shouldShowHoldEducationalModal) {
-                    showHoldSubmitterEducationalModal({isDM: areAllTransactionsFromDMReports}).finally(dismissModalAndUpdateUseHold);
+                    showHoldSubmitterEducationalModal({isDM: areAllTransactionsFromDMReports}).then(({action}) => {
+                        if (action === ModalActions.DISMISS) {
+                            return;
+                        }
+                        dismissModalAndUpdateUseHold();
+                    });
                 } else {
-                    showHoldOrRejectEducationalModal().finally(() => dismissRejectModalBasedOnAction(CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.HOLD));
+                    showHoldOrRejectEducationalModal().then(({action}) => {
+                        if (action === ModalActions.DISMISS) {
+                            return;
+                        }
+                        dismissRejectModalBasedOnAction(CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.HOLD);
+                    });
                 }
             },
         };

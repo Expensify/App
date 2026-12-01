@@ -375,7 +375,7 @@ function CopilotPage() {
                     setShouldShowDelegatePopoverMenu(false);
                     setSelectedEmail(undefined);
                     showRemoveCopilotModal().then((result) => {
-                        if (result.action === ModalActions.CLOSE) {
+                        if (result.action !== ModalActions.CONFIRM) {
                             setSelectedDelegate(undefined);
                         } else {
                             if (selectedDelegate?.email !== account?.delegatedAccess?.delegate && isActingAsDelegate) {
@@ -421,7 +421,7 @@ function CopilotPage() {
                     setShouldShowDelegatorPopoverMenu(false);
                     setSelectedEmail(undefined);
                     showRemoveDelegatorModal(selectedDelegator?.email ?? '').then((result) => {
-                        if (result.action === ModalActions.CLOSE) {
+                        if (result.action !== ModalActions.CONFIRM) {
                             setSelectedDelegator(undefined);
                         } else {
                             removeDelegator({email: selectedDelegator?.email ?? '', delegatedAccess: account?.delegatedAccess});

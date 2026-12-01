@@ -23,7 +23,7 @@ type ModalProps = {
 };
 
 type ModalContextType = {
-    /** Pending interactions are abandoned without settlement when the session changes, so old account actions cannot continue. */
+    /** Session changes resolve pending interactions with DISMISS for cleanup, not as a user confirmation or cancellation. */
     showModal<P extends ModalProps>(options: {
         component: React.FunctionComponent<P>;
         props?: Omit<P, 'closeModal' | 'resolveModal'>;
@@ -66,10 +66,15 @@ function ModalProvider({children}: {children: React.ReactNode}) {
     }, [modalStack]);
 
     const dismissModals = () => {
-        // Do not resolve or reject these promises: even DISMISS or rejection runs callers' finally handlers in the new session.
+        const pendingPromises = modalPromisesStack.current;
         modalPromisesStack.current = {};
         modalStackRef.current = {modals: []};
         setModalStack({modals: []});
+
+        // Settle callers so they can release resources and in-flight guards without treating teardown as a user action.
+        for (const modalPromise of Object.values(pendingPromises)) {
+            modalPromise.resolve({action: ModalActions.DISMISS});
+        }
     };
 
     useDismissModalsOnSessionChange(dismissModals);

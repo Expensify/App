@@ -1,3 +1,5 @@
+import {ModalActions} from '@components/Modal/Global/ModalContext';
+
 import useMultiScanEducationalModal from '@hooks/useMultiScanEducationalModal';
 import useOnyx from '@hooks/useOnyx';
 import useShouldSuppressPromotionalUI from '@hooks/useShouldSuppressPromotionalUI';
@@ -64,7 +66,10 @@ function MultiScanProvider({children}: MultiScanProviderProps) {
 
     function toggleMultiScan() {
         if (!shouldSuppressPromotionalUI && !dismissedProductTrainingResult?.[CONST.PRODUCT_TRAINING_TOOLTIP_NAMES.MULTI_SCAN_EDUCATIONAL_MODAL]) {
-            showMultiScanEducationalModal()?.then(() => {
+            showMultiScanEducationalModal()?.then(({action}) => {
+                if (action === ModalActions.DISMISS) {
+                    return;
+                }
                 dismissProductTraining(CONST.PRODUCT_TRAINING_TOOLTIP_NAMES.MULTI_SCAN_EDUCATIONAL_MODAL);
             });
         }

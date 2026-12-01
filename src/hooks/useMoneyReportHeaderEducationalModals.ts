@@ -1,3 +1,4 @@
+import {ModalActions} from '@components/Modal/Global/ModalContext';
 import {useMoneyReportTransactionThread} from '@components/MoneyReportTransactionThreadContext';
 
 import {changeMoneyRequestHoldStatus} from '@libs/actions/IOU/Hold';
@@ -108,8 +109,20 @@ function useMoneyReportHeaderEducationalModals(reportID: string | undefined) {
     const {showHoldSubmitterEducationalModal} = useHoldSubmitterEducationalModal();
 
     return {
-        openHoldEducational: () => showHoldSubmitterEducationalModal({isDM: isDM(chatReport)}).finally(dismissModalAndUpdateUseHold),
-        openRejectModal: (action: RejectModalAction) => showHoldOrRejectEducationalModal().finally(() => dismissRejectModalBasedOnAction(action)),
+        openHoldEducational: () =>
+            showHoldSubmitterEducationalModal({isDM: isDM(chatReport)}).then(({action}) => {
+                if (action === ModalActions.DISMISS) {
+                    return;
+                }
+                dismissModalAndUpdateUseHold();
+            }),
+        openRejectModal: (rejectAction: RejectModalAction) =>
+            showHoldOrRejectEducationalModal().then(({action}) => {
+                if (action === ModalActions.DISMISS) {
+                    return;
+                }
+                dismissRejectModalBasedOnAction(rejectAction);
+            }),
     };
 }
 

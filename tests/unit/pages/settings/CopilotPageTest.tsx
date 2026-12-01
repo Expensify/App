@@ -1,5 +1,9 @@
-import {fireEvent, render, screen, waitFor} from '@testing-library/react-native';
+import {act, fireEvent, render, screen, waitFor} from '@testing-library/react-native';
 
+import {ModalActions} from '@components/Modal/Global/ModalContext';
+import type {PopoverMenuItem} from '@components/PopoverMenu';
+
+import {removeDelegate, removeDelegator} from '@libs/actions/Delegate';
 import Navigation from '@libs/Navigation/Navigation';
 import type * as PersonalDetailsUtils from '@libs/PersonalDetailsUtils';
 
@@ -15,6 +19,16 @@ const OWNER_EMAIL = 'owner@example.com';
 let mockIsAgentAccount = false;
 let mockPersonalDetailsByLogin: Record<string, {displayName: string}> = {};
 let mockIsOffline = false;
+const mockShowConfirmModal = jest.fn();
+let mockPopoverMenuItems: PopoverMenuItem[] = [];
+
+jest.mock('@components/PopoverMenu', () => ({isVisible, menuItems}: {isVisible: boolean; menuItems: PopoverMenuItem[]}) => {
+    if (isVisible) {
+        mockPopoverMenuItems = menuItems;
+    }
+    return null;
+});
+jest.mock('@userActions/Modal', () => ({close: (callback: () => void) => callback()}));
 
 jest.mock('@hooks/useIsAgentAccount', () => () => mockIsAgentAccount);
 
@@ -45,7 +59,7 @@ jest.mock('@components/LockedAccountModalProvider', () => ({
 
 jest.mock('@hooks/useNetwork', () => jest.fn(() => ({isOffline: mockIsOffline})));
 
-jest.mock('@hooks/useConfirmModal', () => jest.fn(() => ({showConfirmModal: jest.fn()})));
+jest.mock('@hooks/useConfirmModal', () => jest.fn(() => ({showConfirmModal: mockShowConfirmModal})));
 
 jest.mock('@hooks/useLocalize', () =>
     jest.fn(() => ({
@@ -176,6 +190,8 @@ describe('CopilotPage', () => {
         mockIsAgentAccount = false;
         mockPersonalDetailsByLogin = {};
         mockIsOffline = false;
+        mockPopoverMenuItems = [];
+        mockShowConfirmModal.mockResolvedValue({action: ModalActions.DISMISS});
     });
 
     function setOnyxAccount(account: Record<string, unknown> | undefined, overrides: {sessionEmail?: string} = {}) {
@@ -189,6 +205,30 @@ describe('CopilotPage', () => {
             return [undefined];
         });
     }
+
+    describe.each(['delegate', 'delegator'] as const)('remove %s', (relationship) => {
+        it.each([ModalActions.DISMISS, ModalActions.CLOSE, ModalActions.CONFIRM])('only removes after explicit confirmation, not %s', async (action) => {
+            // Given an open removal prompt for a Copilot relationship.
+            const email = 'copilot@example.com';
+            setOnyxAccount({validated: true, delegatedAccess: {delegates: [], delegators: [], [`${relationship}s`]: [{email, role: 'all'}]}});
+            mockShowConfirmModal.mockResolvedValue({action});
+            render(<CopilotPage />);
+            fireEvent.press(screen.getByText(email), {});
+            const removeText = relationship === 'delegate' ? 'delegate.removeCopilot' : 'delegate.removeCopilotAccess';
+            const removeItem = mockPopoverMenuItems.find((item) => item.text === removeText);
+            expect(removeItem).toBeDefined();
+
+            // When the prompt settles, including DISMISS from a session change.
+            await act(async () => {
+                removeItem?.onPress?.(new KeyboardEvent('keydown'));
+            });
+
+            // Then teardown and ordinary cancellation cannot remove either relationship.
+            const remove = relationship === 'delegate' ? removeDelegate : removeDelegator;
+            expect(mockShowConfirmModal).toHaveBeenCalledTimes(1);
+            expect(remove).toHaveBeenCalledTimes(action === ModalActions.CONFIRM ? 1 : 0);
+        });
+    });
 
     it('hides both section labels when the user has no delegators or delegates', () => {
         setOnyxAccount({validated: true, delegatedAccess: {delegators: [], delegates: []}});

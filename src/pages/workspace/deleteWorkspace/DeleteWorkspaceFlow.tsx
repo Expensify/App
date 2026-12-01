@@ -142,7 +142,11 @@ function DeleteWorkspaceFlow({policyID, onDismiss, onDeleteComplete}: DeleteWork
             confirmText: translate('common.buttonConfirm'),
             shouldShowCancelButton: false,
             shouldHandleNavigationBack: false,
-        }).then(() => {
+        }).then(({action}) => {
+            if (action === ModalActions.DISMISS) {
+                onDismiss();
+                return;
+            }
             dismissDeleteWorkspaceFlow();
         });
     };
@@ -173,7 +177,11 @@ function DeleteWorkspaceFlow({policyID, onDismiss, onDeleteComplete}: DeleteWork
             confirmText: translate('common.buttonConfirm'),
             shouldShowCancelButton: false,
             shouldHandleNavigationBack: false,
-        }).then(() => {
+        }).then(({action}) => {
+            if (action === ModalActions.DISMISS) {
+                onDismiss();
+                return;
+            }
             dismissDeleteWorkspaceFlow();
         });
     };

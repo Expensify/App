@@ -73,6 +73,11 @@ function useScreenShareRequestPrompt() {
             // to take it down again.
             isPromptOpenRef.current = false;
 
+            if (result.action === ModalActions.DISMISS) {
+                isPromptShownRef.current = false;
+                return;
+            }
+
             const request = screenShareRequestRef.current;
 
             // The key is already gone when the effect above closed this prompt because the request disappeared on its

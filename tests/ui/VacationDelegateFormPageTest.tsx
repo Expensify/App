@@ -302,6 +302,36 @@ describe('VacationDelegateFormPage', () => {
         expect(mockShowConfirmModal).toHaveBeenCalledWith(expect.objectContaining({prompt: TestHelper.translateLocal('statusPage.vacationDelegateError')}));
     });
 
+    it('does not restore the outgoing vacation delegate when session teardown dismisses an error', async () => {
+        // Given a failed save whose error dialog still belongs to the outgoing account.
+        apiSideEffectSpy = jest.spyOn(require('@libs/API'), 'makeRequestWithSideEffects').mockImplementation(() => Promise.resolve({jsonCode: CONST.JSON_CODE.BAD_REQUEST}));
+        let dismissModal: () => void = () => {};
+        mockShowConfirmModal.mockImplementation(
+            () =>
+                new Promise((resolve) => {
+                    dismissModal = () => resolve({action: 'DISMISS'});
+                }),
+        );
+        renderPage();
+        await waitForBatchedUpdatesWithAct();
+        fireEvent.press(screen.getByTestId('select-delegate-a'));
+        await waitForBatchedUpdatesWithAct();
+        expect(mockShowConfirmModal).toHaveBeenCalledTimes(1);
+
+        // When the destination account has its own vacation delegate and teardown settles the old prompt.
+        const destinationDelegate = {creator: 'destination@example.com', delegate: DELEGATE_B_EMAIL, clearAfter: CLEAR_AFTER};
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.SESSION, {accountID: 2});
+            await Onyx.set(ONYXKEYS.NVP_PRIVATE_VACATION_DELEGATE, destinationDelegate);
+            dismissModal();
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then cleanup stops the spinner without overwriting the destination account's delegate.
+        expect(await getOnyxValue(ONYXKEYS.NVP_PRIVATE_VACATION_DELEGATE)).toEqual(destinationDelegate);
+        expect(screen.getByTestId('save-loading')).toHaveTextContent('false');
+    });
+
     it('keeps Save loading until the error modal is dismissed, then lets it submit again', async () => {
         // Given a request that fails, and an error modal held open until the test dismisses it
         apiSideEffectSpy = jest.spyOn(require('@libs/API'), 'makeRequestWithSideEffects').mockImplementation(() => Promise.resolve({jsonCode: CONST.JSON_CODE.BAD_REQUEST}));

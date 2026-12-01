@@ -4,9 +4,17 @@ import {ModalProvider} from '@components/Modal/Global/ModalContext';
 
 import useHoldRejectEducationalModal from '@hooks/useHoldRejectEducationalModal';
 import useHoldSubmitterEducationalModal from '@hooks/useHoldSubmitterEducationalModal';
+import useMoneyReportHeaderEducationalModals from '@hooks/useMoneyReportHeaderEducationalModals';
+
+import {changeMoneyRequestHoldStatus} from '@libs/actions/IOU/Hold';
+import {setNameValuePair} from '@libs/actions/User';
+import Navigation from '@libs/Navigation/Navigation';
 
 import variables from '@styles/variables';
 
+import {dismissRejectUseExplanation} from '@userActions/IOU/RejectMoneyRequest';
+
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
 import React from 'react';
@@ -26,6 +34,17 @@ type MockFeatureTrainingModalProps = {
 let mockFeatureTrainingModalProps: MockFeatureTrainingModalProps | undefined;
 let mockRenderedContent: string | undefined;
 let mockHoldSubmitterIsDM: boolean | undefined;
+
+jest.mock('@components/MoneyReportTransactionThreadContext', () => ({
+    useMoneyReportTransactionThread: () => ({requestParentReportAction: {reportActionID: '1'}}),
+}));
+jest.mock('@hooks/useCurrentUserPersonalDetails', () => () => ({accountID: 1, login: 'test@example.com'}));
+jest.mock('@hooks/useDelegateAccountID', () => () => undefined);
+jest.mock('@hooks/useNetwork', () => () => ({isOffline: false}));
+jest.mock('@libs/actions/IOU/Hold', () => ({changeMoneyRequestHoldStatus: jest.fn()}));
+jest.mock('@libs/actions/User', () => ({setNameValuePair: jest.fn()}));
+jest.mock('@userActions/IOU/RejectMoneyRequest', () => ({dismissRejectUseExplanation: jest.fn()}));
+jest.mock('@libs/Navigation/Navigation', () => ({navigate: jest.fn()}));
 
 jest.mock('@components/FeatureTrainingModal', () => ({
     __esModule: true,
@@ -70,6 +89,7 @@ describe('expense educational modal hooks', () => {
     });
 
     beforeEach(async () => {
+        jest.clearAllMocks();
         await Onyx.clear();
         await Onyx.set(ONYXKEYS.SESSION, {accountID: 1, authToken: 'original-token'});
         mockFeatureTrainingModalProps = undefined;
@@ -77,24 +97,46 @@ describe('expense educational modal hooks', () => {
         mockHoldSubmitterIsDM = undefined;
     });
 
-    it.each(['showHoldSubmitterEducationalModal', 'showHoldOrRejectEducationalModal'] as const)('does not run the %s follow-up after switching accounts', async (showModal) => {
-        // Given the real educational hook and the finally continuation used by hold/reject callers.
-        const onFollowUp = jest.fn();
-        const {result} = renderEducationalModalHooks();
-        await act(async () => {
-            result.current[showModal]().finally(onFollowUp);
-            await waitForBatchedUpdates();
-        });
-        expect(mockFeatureTrainingModalProps).toBeDefined();
+    describe.each(['hold', 'reject'] as const)('%s consumer', (operation) => {
+        it.each(['session change', 'close', 'confirm'] as const)('handles %s without confusing teardown with a user action', async (action) => {
+            // Given the real report-header consumer with an educational modal awaiting an answer.
+            const {result} = renderHook(() => useMoneyReportHeaderEducationalModals('report-id'), {
+                wrapper: ({children}: {children: React.ReactNode}) => <ModalProvider>{children}</ModalProvider>,
+            });
+            const onSettled = jest.fn();
+            await act(async () => {
+                if (operation === 'hold') {
+                    result.current.openHoldEducational().then(onSettled);
+                } else {
+                    result.current.openRejectModal(CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.REJECT_REPORT).then(onSettled);
+                }
+                await waitForBatchedUpdates();
+            });
+            expect(mockFeatureTrainingModalProps).toBeDefined();
 
-        // When a Copilot switch replaces the effective account before the user answers.
-        await act(async () => {
-            await Onyx.merge(ONYXKEYS.SESSION, {accountID: 2});
-            await waitForBatchedUpdates();
-        });
+            // When another tab switches accounts, or the user answers the education dialog normally.
+            await act(async () => {
+                if (action === 'session change') {
+                    await Onyx.merge(ONYXKEYS.SESSION, {accountID: 2});
+                } else if (action === 'close') {
+                    mockFeatureTrainingModalProps?.onClose?.();
+                } else {
+                    mockFeatureTrainingModalProps?.onConfirm?.(false);
+                }
+                await waitForBatchedUpdates();
+            });
 
-        // Then no caller-owned hold/reject action can continue under the new account.
-        expect(onFollowUp).not.toHaveBeenCalled();
+            // Then teardown releases callers but only a user answer performs account-scoped follow-up work.
+            expect(onSettled).toHaveBeenCalledTimes(1);
+            const expectedCalls = action === 'session change' ? 0 : 1;
+            if (operation === 'hold') {
+                expect(setNameValuePair).toHaveBeenCalledTimes(expectedCalls);
+                expect(changeMoneyRequestHoldStatus).toHaveBeenCalledTimes(expectedCalls);
+            } else {
+                expect(dismissRejectUseExplanation).toHaveBeenCalledTimes(expectedCalls);
+                expect(Navigation.navigate).toHaveBeenCalledTimes(expectedCalls);
+            }
+        });
     });
 
     it.each(['close', 'confirm'] as const)('lets the caller chain its follow-up when the user chooses to %s the hold/reject modal', async (action) => {

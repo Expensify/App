@@ -59,7 +59,9 @@ function useDiscardChangesConfirmation({
             onVisibilityChange?.(false);
             if (result.action !== ModalActions.CONFIRM) {
                 blockedNavigationAction.current = undefined;
-                onCancel?.();
+                if (result.action !== ModalActions.DISMISS) {
+                    onCancel?.();
+                }
                 return;
             }
             const confirmNavigation = () => {

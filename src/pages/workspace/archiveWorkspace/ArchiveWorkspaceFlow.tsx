@@ -102,7 +102,11 @@ function ArchiveWorkspaceFlow({policyID, onDismiss, onArchiveComplete}: ArchiveW
             confirmText: translate('common.buttonConfirm'),
             shouldShowCancelButton: false,
             shouldHandleNavigationBack: false,
-        }).then(() => {
+        }).then(({action}) => {
+            if (action === ModalActions.DISMISS) {
+                onDismiss();
+                return;
+            }
             dismissArchiveFlow();
         });
     };
