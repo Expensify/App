@@ -308,7 +308,7 @@ describe('ExpenseGroupedSearchView Enter on a focused group header', () => {
 
     it('opens the report under its own key, not the prefixed header key', async () => {
         // Given a list of expense reports, where clicking a header opens the report
-        const onSelectRow = jest.fn();
+        const onSelectRow = jest.fn<void, [SearchListItem]>();
         renderView(createMockGroupData([{}]), {onSelectRow, queryJSON: {...STABLE_QUERY_JSON, type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT}});
         await waitForBatchedUpdates();
 
@@ -317,7 +317,7 @@ describe('ExpenseGroupedSearchView Enter on a focused group header', () => {
 
         // Then the report is selected under its own key, and the group doesn't open
         expect(onSelectRow).toHaveBeenCalledTimes(1);
-        expect(onSelectRow).toHaveBeenCalledWith(expect.objectContaining({keyForList: 'group-0'}), undefined, undefined);
+        expect(onSelectRow.mock.calls.at(0)?.[0]).toEqual(expect.objectContaining({keyForList: 'group-0'}));
         expect(isGroupExpanded('group-0')).toBe(false);
     });
 
