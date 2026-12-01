@@ -1,0 +1,39 @@
+diff --git a/node_modules/react-native-keyboard-controller/ios/KeyboardControllerModule.mm b/node_modules/react-native-keyboard-controller/ios/KeyboardControllerModule.mm
+index e0ccfc9..0d5c82a 100644
+--- a/node_modules/react-native-keyboard-controller/ios/KeyboardControllerModule.mm
++++ b/node_modules/react-native-keyboard-controller/ios/KeyboardControllerModule.mm
+@@ -152,7 +152,7 @@ - (void)viewPositionInWindow:(double)viewTag
+ #ifdef RCT_NEW_ARCH_ENABLED
+     // Layout events can precede Fabric mounting. Allow a display interval before the only lookup.
+     dispatch_after(
+-        dispatch_time(DISPATCH_TIME_NOW, (int64_t)(UIUtils.nextFrame * NSEC_PER_SEC)),
++        dispatch_time(DISPATCH_TIME_NOW, (int64_t)(KCUIUtils.nextFrame * NSEC_PER_SEC)),
+         dispatch_get_main_queue(),
+         measure);
+ #else
+diff --git a/node_modules/react-native-keyboard-controller/ios/KeyboardControllerSwift.h b/node_modules/react-native-keyboard-controller/ios/KeyboardControllerSwift.h
+index 7cd3900..27bd66a 100644
+--- a/node_modules/react-native-keyboard-controller/ios/KeyboardControllerSwift.h
++++ b/node_modules/react-native-keyboard-controller/ios/KeyboardControllerSwift.h
+@@ -483,7 +483,7 @@ SWIFT_CLASS_PROPERTY(@property (nonatomic, class) BOOL isKeyboardPreloading;)
+ @end
+ 
+ SWIFT_CLASS_NAMED("UIUtils")
+-@interface UIUtils : NSObject
++@interface KCUIUtils : NSObject
+ SWIFT_CLASS_PROPERTY(@property (nonatomic, class, readonly) double nextFrame;)
+ + (double)nextFrame SWIFT_WARN_UNUSED_RESULT;
+ - (nonnull instancetype)init OBJC_DESIGNATED_INITIALIZER;
+diff --git a/node_modules/react-native-keyboard-controller/ios/core/UIUtils.swift b/node_modules/react-native-keyboard-controller/ios/core/UIUtils.swift
+index 62e539e..1bc5879 100644
+--- a/node_modules/react-native-keyboard-controller/ios/core/UIUtils.swift
++++ b/node_modules/react-native-keyboard-controller/ios/core/UIUtils.swift
+@@ -8,7 +8,7 @@
+ 
+ import Foundation
+ 
+-@objc(UIUtils)
++@objc(KCUIUtils)
+ public final class UIUtils: NSObject {
+   @objc public static let nextFrame = 1.0 / 60
+ }
