@@ -224,6 +224,7 @@ const translations: TranslationDeepObject<typeof en> = {
         conjunctionAt: 'a',
         conjunctionTo: 'a',
         genericErrorMessage: 'Ups... algo no ha ido bien y la acción no se ha podido completar. Por favor, inténtalo más tarde.',
+        genericErrorMessageWithoutRetry: 'Ups... algo no ha ido bien y la acción no se ha podido completar.',
         percentage: 'Porcentaje',
         converted: 'Convertido',
         error: {
@@ -579,6 +580,10 @@ const translations: TranslationDeepObject<typeof en> = {
         amount: 'Importe',
         submitter: 'Remitente',
         clearField: (fieldName: string) => `Borrar ${fieldName}`,
+        previousExpense: 'Gasto anterior',
+        nextExpense: 'Gasto siguiente',
+        previousReport: 'Informe anterior',
+        nextReport: 'Informe siguiente',
     },
     socials: {
         podcast: 'Síguenos en Podcast',
@@ -1181,6 +1186,15 @@ const translations: TranslationDeepObject<typeof en> = {
                 one: 'Revisa 1 solicitud de administrador de dominio',
                 other: `Revisa ${count} solicitudes de administrador de dominio`,
             }),
+            reportSubmitted: 'Informe enviado',
+            reportApproved: 'Informe aprobado',
+            reportPaid: 'Informe pagado',
+            reportExported: 'Informe exportado',
+            allDone: '¡Todo listo!',
+            allReportsSubmitted: 'Completaste todas tus tareas pendientes de envío. Bien hecho.',
+            allReportsApproved: 'Completaste todas tus tareas pendientes de aprobación. Bien hecho.',
+            allReportsPaid: 'Completaste todas tus tareas pendientes de pago. Bien hecho.',
+            allReportsExported: 'Completaste todas tus tareas pendientes de exportación. Bien hecho.',
         },
         gettingStartedSection: {
             title: 'Primeros pasos',
@@ -1252,6 +1266,15 @@ const translations: TranslationDeepObject<typeof en> = {
         },
     },
     insightsPage: {
+        headline: {
+            averageExpense: (amount) => `${amount} de media`,
+            flaggedExpenses: ({formattedCount}) => ({one: `En ${formattedCount} gasto`, other: `En ${formattedCount} gastos`}),
+            violationCount: ({formattedCount}) => ({one: `${formattedCount} infracción`, other: `${formattedCount} infracciones`}),
+            timeToSubmit: (time) => `${time} para enviar`,
+            timeToApprove: (time) => `${time} para aprobar`,
+            timeToPay: (time) => `${time} para pagar`,
+            vsPreviousPeriod: (change) => `${change} respecto al periodo anterior`,
+        },
         tagLevel: (level: string) => `Nivel de etiqueta ${level}`,
         noTaggedExpenses: 'No hay gastos con etiquetas',
         noExpensesForTagLevel: (tagLevelName: string) => `No hay gastos para ${tagLevelName} en este intervalo de fechas.`,
@@ -1704,6 +1727,10 @@ const translations: TranslationDeepObject<typeof en> = {
             other: '¿Estás seguro de que quieres eliminar estos informes?',
         }),
         deleteExpenseReportConfirmation: '¿Estás seguro de que quieres eliminar este informe? Todos los gastos de este informe quedarán sin reportar.',
+        deleteAllSelectedExpensesConfirmation: '¿Seguro que quieres eliminar todos los gastos seleccionados, incluidos los que aún no se han cargado?',
+        deleteAllSelectedExpensesSomePendingConfirmation:
+            '¿Seguro que quieres eliminar todos los gastos seleccionados, incluidos los que aún no se han cargado? Algunos están pendientes y es posible que los volvamos a importar si se contabilizan.',
+        deleteAllSelectedReportsConfirmation: '¿Seguro que quieres eliminar todos los informes seleccionados, incluidos los que aún no se han cargado?',
         settledExpensify: 'Pagado',
         paidStatusMarkedAsPaid: 'Marcado como pagado',
         paidStatusWithdrawing: 'Retirada',
@@ -1885,6 +1912,7 @@ const translations: TranslationDeepObject<typeof en> = {
             saveReceipt: 'Guardar recibo',
             genericDeleteFailureMessage: 'Error inesperado al eliminar este gasto. Por favor, inténtalo más tarde.',
             genericEditFailureMessage: 'Error inesperado al editar este gasto. Por favor, inténtalo más tarde.',
+            descriptionTooLong: 'Esta descripción es demasiado larga. Acórtala o elimina parte del formato.',
             genericSplitFailureMessage: 'Error inesperado al dividir este gasto. Por favor, inténtalo más tarde.',
             genericSmartscanFailureMessage: 'La transacción tiene campos vacíos',
             duplicateWaypointsErrorMessage: 'Por favor, elimina los puntos de ruta duplicados',
@@ -2824,7 +2852,6 @@ const translations: TranslationDeepObject<typeof en> = {
             Si pierdes el acceso a tu aplicación de autenticación y no tienes estos códigos, quedarás bloqueado fuera de tu cuenta.<br><br>
             <strong>Nota</strong>: Al habilitar la autenticación de dos factores, se cerrará tu sesión en todas las demás sesiones.
         `),
-        errorStepCodes: 'Copia o descarga los códigos antes de continuar',
         stepVerify: 'Verificar',
         scanCode: 'Escanea el código QR usando tu',
         authenticatorApp: 'aplicación de autenticación',
@@ -3535,6 +3562,7 @@ ${amount} para ${merchant} - ${date}`,
         approverFromProvider: ({provider}: {provider: string}) => `de ${provider}`,
         ifReportIsOver: ({amount}: {amount: string}) => `Si el informe supera ${amount}`,
         finalApprover: 'Aprobador final',
+        approvalForkTooltip: 'Hay un problema con este flujo de trabajo. Haz clic para ver.',
         manager: 'Responsable',
         makeOrTrackPaymentsTitle: 'Realizar o seguir pagos',
         makeOrTrackPaymentsDescription: 'Añade un pagador autorizado para los pagos realizados en Expensify o realiza un seguimiento de los pagos realizados en otro lugar.',
@@ -3670,9 +3698,6 @@ ${amount} para ${merchant} - ${date}`,
         title: 'Edicion flujo de aprobación',
         deleteTitle: 'Eliminar flujo de trabajo de aprobación',
         deletePrompt: '¿Estás seguro de que quieres eliminar este flujo de trabajo de aprobación? Todos los miembros pasarán a usar el flujo de trabajo predeterminado.',
-        hiddenRoutesTitle: 'Algunos informes se enviarán de otra forma',
-        hiddenRoutesPrompt:
-            'Este flujo de trabajo se configuró con aprobadores que envían algunos informes a otros aprobadores según el total del informe. Al guardarlo, solo se mantienen los aprobadores que se muestran aquí, así que todos los informes pasarán por ellos.',
     },
     workflowsExpensesFromPage: {
         title: 'Gastos de',
@@ -3700,6 +3725,32 @@ ${amount} para ${merchant} - ${date}`,
         removeApprover: 'Eliminar aprobador',
         next: 'Siguiente',
         enterAmountError: 'Por favor, introduce un importe válido',
+    },
+    workflowsApprovalForkPage: {
+        title: 'Bifurcación de aprobación',
+        description: () => ({
+            one: 'Este flujo de trabajo ha heredado una bifurcación en el flujo de aprobación de Expensify Classic que difiere del flujo de trabajo configurado.',
+            other: 'Este flujo de trabajo ha heredado bifurcaciones en el flujo de aprobación de Expensify Classic que difieren del flujo de trabajo configurado.',
+        }),
+        forkNumber: ({number}: {number: number}) => `Bifurcación ${number}`,
+        approvesReportsInWorkflow: ({approver}: {approver: string}) => `<strong>${approver}</strong> aprueba informes en este flujo de trabajo.`,
+        approvesReportsOverAmountInWorkflow: ({approver, amount}: {approver: string; amount: string}) =>
+            `<strong>${approver}</strong> aprueba los informes superiores a ${amount} en este flujo de trabajo.`,
+        approvesReportsFrom: ({approver, sender, range}: {approver: string; sender: string; range?: string}) =>
+            range
+                ? `<strong>${approver}</strong> aprueba los informes de <strong>${sender}</strong> ${range}.`
+                : `<strong>${approver}</strong> aprueba los informes de <strong>${sender}</strong>.`,
+        finalApprovesReports: ({approver, range}: {approver: string; range?: string}) =>
+            range ? `<strong>${approver}</strong> aprueba de forma definitiva los informes ${range}.` : `<strong>${approver}</strong> aprueba de forma definitiva los informes.`,
+        finalApprovesReportsFrom: ({approver, sender, range}: {approver: string; sender: string; range?: string}) =>
+            range
+                ? `<strong>${approver}</strong> aprueba de forma definitiva los informes de <strong>${sender}</strong> ${range}.`
+                : `<strong>${approver}</strong> aprueba de forma definitiva los informes de <strong>${sender}</strong>.`,
+        underAmount: ({amount}: {amount: string}) => `por debajo de ${amount}`,
+        overAmount: ({amount}: {amount: string}) => `más de ${amount}`,
+        betweenAmounts: ({lowerAmount, upperAmount}: {lowerAmount: string; upperAmount: string}) => `entre ${lowerAmount} y ${upperAmount}`,
+        removeFork: 'Eliminar bifurcación',
+        removeForks: 'Eliminar bifurcaciones',
     },
     workflowsPayerPage: {
         title: 'Pagador autorizado',
@@ -5810,6 +5861,7 @@ ${amount} para ${merchant} - ${date}`,
                 other: 'Eliminar tasas',
             }),
             deletePerDiemRate: 'Eliminar tasa per diem',
+            deleteRatesError: 'No pudimos eliminar tus tasas per diem. Inténtalo de nuevo.',
             findPerDiemRate: 'Encontrar tasa per diem',
             areYouSureDelete: () => ({
                 one: '¿Estás seguro de que quieres eliminar esta tasa?',
@@ -6815,7 +6867,7 @@ ${amount} para ${merchant} - ${date}`,
                 },
             },
             syncReimbursedReports: 'Sincronizar informes reembolsados',
-            syncReimbursedReportsDescription: 'Cuando un informe se pague mediante ACH, se generará un pago en esta cuenta.',
+            syncReimbursedReportsDescription: 'Cuando un informe se pague mediante ACH o se marque como pagado, se generará un pago en esta cuenta.',
             syncExpensifyCardSettlements: 'Sincronizar liquidaciones de la Tarjeta Expensify',
             settlementAccount: {label: 'Cuenta de liquidación de la Tarjeta Expensify', description: 'Elige tu cuenta de liquidación y crearemos el pago en Rillet.'},
             syncTravelBillingSettlements: 'Sincronizar liquidaciones de facturación de viajes consolidadas',
@@ -6969,7 +7021,7 @@ ${amount} para ${merchant} - ${date}`,
                 },
             },
             syncReimbursedReports: 'Sincronizar informes reembolsados',
-            syncReimbursedReportsDescription: 'Cuando un informe se pague mediante ACH, se generará un pago de factura en esta cuenta.',
+            syncReimbursedReportsDescription: 'Cuando un informe se pague mediante ACH o se marque como pagado, se generará un pago de factura en esta cuenta.',
             billPaymentAccount: {label: 'Cuenta de pago de facturas', description: 'Elige desde dónde pagar las facturas y crearemos el pago en DualEntry.'},
             fxExpenseAccount: {
                 label: 'Cuenta de comisión por conversión de divisa de DualEntry',
@@ -8132,6 +8184,8 @@ El plan Controlar empieza en 9 $ por miembro activo al mes.`,
                         return 'Zoho Books';
                     case CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL:
                         return 'Dynamics 365 Business Central';
+                    case CONST.POLICY.CONNECTIONS.NAME.ODOO:
+                        return 'Odoo';
                     default: {
                         return '';
                     }
@@ -8367,6 +8421,18 @@ El plan Controlar empieza en 9 $ por miembro activo al mes.`,
                             return 'Sincronizando datos de Zoho Books';
                         case 'zohoBooksSyncConnection':
                             return 'Iniciando conexión con Zoho Books';
+                        case 'odooSyncSubsidiaries':
+                            return 'Sincronizando empresas';
+                        case 'odooSyncAccounts':
+                            return 'Sincronizando el plan de cuentas';
+                        case 'odooSyncAnalyticPlans':
+                            return 'Sincronizando planes analíticos';
+                        case 'odooSyncTaxRates':
+                            return 'Sincronizando tasas de impuestos';
+                        case 'odooSyncVendors':
+                            return 'Sincronizando proveedores';
+                        case 'odooSyncConnection':
+                            return 'Inicializando la conexión con Odoo';
                         case 'campfireSyncImportData':
                             return 'Cargando datos';
                         case 'campfireSyncPayments':
@@ -8440,6 +8506,7 @@ El plan Controlar empieza en 9 $ por miembro activo al mes.`,
             continuousReconciliationFeedSelection:
                 '<muted-text-label>La conciliación continua se configura por cada fuente de tarjetas. Selecciona una fuente para cambiar cuál estás configurando.</muted-text-label>',
             businessCentral: 'Dynamics 365 Business Central',
+            odoo: 'Odoo',
             qboConnectionExpiring: ({date}: {date: string}) => `Tu conexión con QuickBooks Online caduca el ${date}.`,
             qboConnectionExpired: ({date}: {date: string}) => `Tu conexión con QuickBooks Online caducó el ${date}.`,
             netSuiteOAuthMigrationRequired: 'Actualiza tu conexión con NetSuite a OAuth 2.0 antes de febrero de 2027.',
@@ -8995,6 +9062,25 @@ El plan Controlar empieza en 9 $ por miembro activo al mes.`,
             successDescription: 'Ahora eres el propietario de este espacio de trabajo.',
             errorTitle: '¡Ups! No tan rapido...',
             errorDescription: `<muted-text><centered-text>Hubo un problema al transferir la propiedad de este espacio de trabajo. Inténtalo de nuevo, o <concierge-link>contacta con Concierge</concierge-link> por ayuda.</centered-text></muted-text>`,
+            takeOverAllWorkspacesTitle: 'Hacerse cargo de espacios de trabajo',
+            takeOverAllWorkspacesText: ({ownerName}: {ownerName: string}) => ({
+                one: `${ownerName} es propietario de 1 espacio de trabajo en el que eres administrador. ¿Quieres hacerte cargo de él?`,
+                other: (count: number) => `${ownerName} es propietario de ${count} espacios de trabajo en los que eres administrador. ¿Quieres hacerte cargo de todos o solo de este?`,
+            }),
+            takeOverAllWorkspacesButtonText: () => ({
+                one: 'Sí, hacerme cargo',
+                other: (count: number) => `Sí, los ${count}`,
+            }),
+            takeOverThisWorkspaceButtonText: 'No, solo este',
+            successAllWorkspacesDescription: () => ({
+                one: 'Serás el propietario de este espacio de trabajo en unos minutos.',
+                other: (count: number) => `Serás el propietario de los ${count} espacios de trabajo en unos minutos.`,
+            }),
+            takeOverAllWorkspacesSubscriptionText: ({finalCount}: {finalCount: number}) => ({
+                one: `Al hacerte cargo de todos, su suscripción anual se fusionará con la tuya. Esto aumentará el tamaño de tu suscripción en 1 miembro, y el nuevo tamaño de tu suscripción será de ${finalCount}.`,
+                other: (count: number) =>
+                    `Al hacerte cargo de todos, su suscripción anual se fusionará con la tuya. Esto aumentará el tamaño de tu suscripción en ${count} miembros, y el nuevo tamaño de tu suscripción será de ${finalCount}.`,
+            }),
         },
         exportAgainModal: {
             title: '¡Cuidado!',
@@ -10108,7 +10194,7 @@ ${reportName}`,
                 },
             },
             syncReimbursedReports: 'Sincronizar informes reembolsados',
-            syncReimbursedReportsDescription: 'Cuando un informe se pague mediante ACH, se generará un pago de factura en esta cuenta.',
+            syncReimbursedReportsDescription: 'Cuando un informe se pague mediante ACH o se marque como pagado, se generará un pago de factura en esta cuenta.',
             billPaymentAccount: {label: 'Cuenta de pago de facturas', description: 'Elige desde dónde pagar las facturas y crearemos el pago en Digits.'},
             syncExpensifyCardSettlements: 'Sincronizar liquidaciones de la Tarjeta Expensify',
             settlementAccount: {label: 'Cuenta de liquidación de la Tarjeta Expensify', description: 'Elige tu cuenta de liquidación y crearemos el pago en Digits.'},
@@ -10119,6 +10205,17 @@ ${reportName}`,
             },
             travelBillingPayableAccount: {label: 'Cuenta por pagar de facturación de viajes consolidada'},
             missingSettlementAccount: (accountName: string) => `Los pagos no se sincronizarán hasta que elijas ${accountName}.`,
+        },
+        odoo: {
+            odooSetup: 'Configuración de Odoo',
+            enterCredentials: 'Introduce tu URL de Odoo y tu clave de API',
+            howToFindAPIKey:
+                '<strong>Encontrar tu clave API.</strong><ol><li>Inicia sesión en Odoo</li><li>Ve a Mi perfil -> Seguridad de la cuenta</li><li>Haz clic en Nueva clave API</li><li>Confirma tu contraseña, ponle un nombre descriptivo a tu clave y establece Duración en Clave persistente. Si Odoo pide un alcance, elige RPC</li><li>Copia la clave API de Odoo y pégala abajo</li></ol>',
+            persistentKeyNote:
+                'Solo los administradores de Odoo pueden elegir Clave persistente. El resto de usuarios puede elegir como máximo 3 meses, así su clave caduca y necesitan volver a conectarse con una nueva.',
+            odooURL: 'URL de Odoo',
+            odooURLHint: 'Por ejemplo, https://acme.odoo.com',
+            invalidURL: 'Introduce una URL de Odoo válida, como https://acme.odoo.com',
         },
         zohoBooks: {
             organization: 'Organización Zoho Books',
@@ -11557,7 +11654,6 @@ ${reportName}`,
             updateExisting: 'Actualizar existente',
         },
         chartValueUnavailable: 'No disponible',
-        seriesInPeriod: ({series, period}: {series: string; period: string}) => `${series} ${period}`,
     },
     genericErrorPage: {
         title: '¡Oh-oh, algo salió mal!',
@@ -12353,6 +12449,7 @@ ${reportName}`,
         selectAllMembers: 'Seleccionar todos los miembros',
         selectAllValues: 'Seleccionar todos los valores',
         selectAllRules: 'Seleccionar todas las reglas',
+        chatDetails: (chatName: string) => `Detalles de ${chatName}`,
     },
     parentReportAction: {
         deletedReport: 'Informe eliminado',
@@ -12803,6 +12900,7 @@ ${reportName}`,
             nonDefaultReimbursable: 'Configuración reembolsable no predeterminada',
             nonDefaultTag: 'Etiqueta no predeterminada',
             nonDefaultTax: 'Impuesto no predeterminado',
+            nonDefaultVendor: 'Proveedor no predeterminado',
         },
         ruleViolation: {
             fallback: 'Infringe la política de gastos',
@@ -12846,6 +12944,7 @@ ${reportName}`,
         nonDefaultReimbursable: 'Reembolsable difiere del valor predeterminado del espacio de trabajo',
         nonDefaultTag: 'La etiqueta difiere del valor predeterminado del espacio de trabajo',
         nonDefaultTax: 'El impuesto difiere del valor predeterminado del espacio de trabajo',
+        nonDefaultVendor: 'El proveedor es distinto del proveedor predeterminado del espacio de trabajo',
     },
     reportViolations: {
         [CONST.REPORT_VIOLATIONS.FIELD_REQUIRED]: (fieldName) => `${fieldName} es obligatorio`,
@@ -13355,6 +13454,7 @@ ${reportName}`,
             completeHrSetup: 'Completa la configuración de RR. HH.',
             theresAProblemWithAnHRConnection: 'Hay un problema con una conexión de RR. HH.',
             theresAProblemWithYourAgent: 'Hay un problema con tu(s) agente(s)',
+            theresAProblemWithAGmailConnection: 'Hay un problema con una conexión de Gmail',
         },
     },
     emptySearchView: {
@@ -13872,6 +13972,7 @@ ${reportName}`,
         noReportsTitle: 'No hay informes coincidentes',
         noReportsBody: 'Ninguno de los informes que seleccionaste necesitaba esta acción.',
         viewFailedReports: 'Ver informes',
+        viewUnreportedExpenses: 'Ver gastos no reportados',
         failedTitle: 'Algo salió mal',
         failedBody: 'No se pudo iniciar esta acción. Por favor, inténtalo de nuevo más tarde.',
         notApprovedBody: ({count}: {count: number}) => ({
@@ -13980,6 +14081,43 @@ ${reportName}`,
         offlineMessage: 'Estás sin conexión. El historial de informes puede estar desactualizado.',
         receivedPayment: 'pago recibido',
         markedAsManuallyExported: (label: string) => `marcó este informe como exportado manualmente a ${label}`,
+    },
+    connectionsPage: {
+        title: 'Conexiones',
+        gmail: {
+            title: 'Gmail',
+            description: 'Extrae recibos de correo electrónico directamente de tu bandeja de entrada.',
+            active: 'Activo',
+            inactive: 'Inactivo',
+            notSyncedYet: 'Nunca sincronizado',
+            notSynced: 'No sincronizado',
+            removeConnection: 'Eliminar conexión',
+            removeConnectionTitle: 'Eliminar conexión de Gmail',
+            removeConnectionPrompt: (email: string) => `¿Seguro que quieres dejar de importar recibos para ${email}? Esta acción no se puede deshacer.`,
+            error: {
+                [CONST.OAUTH_CONNECTIONS.ERROR.INVALID_GRANT]: 'No se pudo conectar a Gmail debido a credenciales incorrectas.',
+                [CONST.OAUTH_CONNECTIONS.ERROR.ADMIN_RESTRICTED]: 'Tu administrador de Google Workspace tiene que aprobar Expensify.',
+            },
+        },
+    },
+    reimbursementIntentStep: {
+        title: '¿Cómo sueles querer pagar?',
+        subtitle: 'No te preocupes, puedes configurar ambas opciones más tarde.',
+        payViaExpensify: 'Pagar con Expensify',
+        payViaExpensifyDescription: 'Rápido, seguro y fácil',
+        payViaABAFile: 'Paga en otro lugar mediante un archivo ABA',
+        payViaABAFileDescription: 'Para pagos manuales',
+    },
+    abaWithdrawalDetailsStep: {
+        title: '¿Cuáles son los datos de tu cuenta?',
+        bsbNumber: 'BSB',
+        bankUserIdentificationNumber: 'Número de identificación de usuario bancario',
+        companyName: 'Nombre de la empresa',
+        includeSelfBalancingTransaction: 'Incluir transacción de autocuadre en el archivo ABA',
+        error: {
+            bsbNumber: 'Por favor, introduce un BSB válido, como 123-456',
+            bankUserIdentificationNumber: 'Por favor, introduce un número de identificación de usuario bancario válido de hasta 6 dígitos',
+        },
     },
 };
 export default translations;

@@ -120,6 +120,14 @@ function getConnectionCompanyID(policy: Policy | undefined, connectionName: Conn
             return readCredentialsCompanyID(connections[CONST.POLICY.CONNECTIONS.NAME.CAMPFIRE]?.config);
         case CONST.POLICY.CONNECTIONS.NAME.ZOHO_BOOKS:
             return readCredentialsCompanyID(connections[CONST.POLICY.CONNECTIONS.NAME.ZOHO_BOOKS]?.config);
+        case CONST.POLICY.CONNECTIONS.NAME.ODOO: {
+            // Odoo company IDs repeat across databases, so the database URL is part of the identity
+            const odooConfig = connections[CONST.POLICY.CONNECTIONS.NAME.ODOO]?.config;
+            if (!odooConfig?.url) {
+                return undefined;
+            }
+            return odooConfig.subsidiaryID ? `${odooConfig.url}:${odooConfig.subsidiaryID}` : odooConfig.url;
+        }
         case CONST.POLICY.CONNECTIONS.NAME.DIGITS: {
             // Digits credentials carry a per-sign-in connection key rather than the company, so two workspaces signed
             // in to the same Digits company are only recognized as such by the company the sync returned.

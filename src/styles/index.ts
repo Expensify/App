@@ -1596,6 +1596,10 @@ const staticStyles = (theme: ThemeColors) =>
             fontSize: variables.fontSizeNormal,
         },
 
+        editableCellMultilineInputStyle: {
+            height: 'auto',
+        },
+
         editableCellSymbolStyle: {
             ...FontUtils.fontFamily.platform.EXP_NEUE,
             color: theme.textSupporting,
@@ -3941,6 +3945,26 @@ const staticStyles = (theme: ThemeColors) =>
         // Roomier padding preserved for action-less growls (e.g. Onfido errors), matching the original p5.
         growlNotificationBoxWithoutAction: {
             ...spacing.p5,
+        },
+
+        // Square growl for finishing a whole list of work, parked with CONST.GROWL.CELEBRATION_OFFSCREEN_OFFSET.
+        growlNotificationCelebrationBox: {
+            width: variables.growlNotificationCelebrationSize,
+            minHeight: variables.growlNotificationCelebrationSize,
+            flexDirection: 'column',
+            justifyContent: 'center',
+            ...spacing.p5,
+            ...spacing.gap1,
+        },
+
+        growlNotificationCelebrationAnimation: {
+            width: variables.growlNotificationCelebrationAnimationSize,
+            height: variables.growlNotificationCelebrationAnimationSize,
+            marginBottom: 0,
+        },
+
+        growlNotificationSupportingText: {
+            color: theme.tooltipSupportingText,
         },
 
         growlNotificationText: {
@@ -7066,6 +7090,10 @@ const staticStyles = (theme: ThemeColors) =>
         helpStaticIllustration: {
             width: 174,
             height: 156,
+        },
+        connectionsStaticIllustration: {
+            width: 364,
+            height: 166,
         },
         copilotsIllustration: {
             width: 272,

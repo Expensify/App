@@ -80,6 +80,7 @@ jest.mock('@pages/workspace/accounting/certinia/utils', () => ({
 jest.mock('@pages/workspace/accounting/utils', () => ({
     getAccountingIntegrationData: () => undefined,
     getAccountingIntegrationDisplayName: () => '',
+    getAvailableAccountingIntegrations: () => jest.requireActual<{default: typeof CONST}>('@src/CONST').default.POLICY.CONNECTIONS.ACCOUNTING_CONNECTION_NAMES,
     getSynchronizationErrorMessage: () => mockSynchronizationError,
     isIntuitEnterpriseSuiteConnectionOrSync: () => false,
 }));
