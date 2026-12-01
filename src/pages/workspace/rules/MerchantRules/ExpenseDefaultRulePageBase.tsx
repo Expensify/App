@@ -515,10 +515,11 @@ function ExpenseDefaultRulePageBase({
                 return;
             }
             // Removing the amount can leave the rule with nothing to set, which the form has an error for and the
-            // API rejects.
+            // API rejects. The Amount row is emptied in that case so the error names a field the admin can see, and
+            // left alone otherwise so backing out of the save leaves the rule as it was.
             const clearedValues = {...form, amount: ''};
-            updateDraftMerchantRule({amount: ''});
             if (getErrorMessage(translate, clearedValues)) {
+                updateDraftMerchantRule({amount: ''});
                 setShouldShowError(true);
                 return;
             }
