@@ -32,6 +32,7 @@ function BareUserListItem<TItem extends ListItem>({
     forwardedFSClass,
     shouldDisableHoverStyle,
     shouldHighlightSelectedItem,
+    shouldUseOptionRole,
 }: BareUserListItemProps<TItem>) {
     // Disable accessible grouping when a right-side button is visible, so VoiceOver can focus it independently.
     const shouldDisableAccessibleGrouping = !!item.actionElement;
@@ -52,6 +53,7 @@ function BareUserListItem<TItem extends ListItem>({
             accessible={shouldDisableAccessibleGrouping ? false : undefined}
             shouldDisableHoverStyle={shouldDisableHoverStyle}
             shouldHighlightSelectedItem={shouldHighlightSelectedItem}
+            shouldUseOptionRole={shouldUseOptionRole}
             // A masked row's subtitle can be a chat preview, which mustn't end up in the row's label
             accessibilityLabel={forwardedFSClass === CONST.FULLSTORY.CLASS.MASK ? item.text : undefined}
         >

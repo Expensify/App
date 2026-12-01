@@ -83,18 +83,13 @@ function Pressable({optionItem, isOptionFocused, selectedStyle, hoveredStyle, on
 
     // The preview is masked in FullStory for masked chats, but the row's label isn't, so the preview stays out of it there
     const isPreviewMasked = FS.getChatFSClass(optionItem) === CONST.FULLSTORY.CLASS.MASK;
-    const accessibilityLabel = [
-        `${translate('accessibilityHints.navigatesToChat')} ${optionItem.text}`,
-        optionItem.isUnread ? translate('common.unread') : '',
-        isPreviewMasked ? '' : (optionItem.alternateText ?? ''),
-        accessibilityLabelForBadge,
-    ]
+    const accessibilityLabel = [optionItem.text, optionItem.isUnread ? translate('common.unread') : '', isPreviewMasked ? '' : (optionItem.alternateText ?? ''), accessibilityLabelForBadge]
         .filter(Boolean)
         .join('. ');
     const contextMenuHint = getContextMenuAccessibilityHint({translate});
     const {accessibilityLabel: accessibilityLabelWithContextMenuHint, accessibilityHint} = getContextMenuAccessibilityProps({
         accessibilityLabel,
-        nativeAccessibilityHint: accessibilityLabel,
+        accessibilityHint: translate('accessibilityHints.navigatesToChat'),
         contextMenuHint,
     });
 
