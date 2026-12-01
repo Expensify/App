@@ -541,7 +541,6 @@
 "../../src/hooks/useSuggestedAgentRules.ts"	"rulesdir/no-onyx-loading-status"	1
 "../../src/hooks/useSuggestedAgents.ts"	"rulesdir/no-onyx-loading-status"	1
 "../../src/hooks/useThemePreference.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	1
-"../../src/hooks/useTodoCounts.ts"	"rulesdir/no-onyx-loading-status"	1
 "../../src/hooks/useTodoSearchResults.ts"	"rulesdir/no-onyx-loading-status"	2
 "../../src/hooks/useTransactionViolationOfWorkspace.tsx"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/hooks/useTrialPaymentReminder.ts"	"rulesdir/no-onyx-loading-status"	3
@@ -908,7 +907,7 @@
 "../../src/libs/SearchQueryUtils.ts"	"@typescript-eslint/no-unsafe-type-assertion"	47
 "../../src/libs/SearchQueryUtils.ts"	"unicorn/prefer-string-replace-all"	1
 "../../src/libs/SearchUIUtils.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	3
-"../../src/libs/SearchUIUtils.ts"	"@typescript-eslint/no-unsafe-type-assertion"	52
+"../../src/libs/SearchUIUtils.ts"	"@typescript-eslint/no-unsafe-type-assertion"	50
 "../../src/libs/SearchUIUtils.ts"	"no-restricted-imports"	1
 "../../src/libs/ShortcutManager/index.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../src/libs/SidebarUtils.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	1
