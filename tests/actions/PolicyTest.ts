@@ -5358,6 +5358,48 @@ describe('actions/Policy', () => {
             const message = closedAction && 'message' in closedAction && Array.isArray(closedAction.message) ? closedAction.message.at(0) : undefined;
             expect(message?.text).toBe('');
         });
+
+        it.each(['workspace.common.deleteOpenExpensifyCardsError', 'workspace.common.deleteTravelBillingError'] as const)(
+            'should show %s on the workspace without queuing the delete when the delete is known to be blocked',
+            async (blockedErrorKey) => {
+                // Given a workspace whose delete the backend is known to reject
+                const fakePolicy = createRandomPolicy(0);
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}`, fakePolicy);
+                const apiWriteSpy = jest.spyOn(APIModule, 'write').mockImplementation(() => Promise.resolve());
+
+                try {
+                    // When the delete flow passes the blocker's error key, as it does while offline
+                    Policy.deleteWorkspace({
+                        policies: {[`${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}`]: fakePolicy},
+                        policyID: fakePolicy.id,
+                        personalPolicyID: undefined,
+                        activePolicyID: undefined,
+                        policyName: fakePolicy.name,
+                        lastAccessedWorkspacePolicyID: undefined,
+                        policyCardFeeds: undefined,
+                        lastSelectedFeed: undefined,
+                        lastSelectedExpensifyCardFeed: undefined,
+                        reportsToArchive: [],
+                        transactionViolations: undefined,
+                        reimbursementAccountError: undefined,
+                        lastUsedPaymentMethods: undefined,
+                        localeCompare: TestHelper.localeCompare,
+                        deleteWorkspaceBlockedErrorKey: blockedErrorKey,
+                        currentUserAccountID: ESH_ACCOUNT_ID,
+                        accountIDToLogin: {},
+                    });
+                    await waitForBatchedUpdates();
+
+                    // Then the workspace shows that blocker's error and stays, since a queued delete would only fail on reconnect
+                    const policy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}`);
+                    expect(Object.values(policy?.errors ?? {})).toEqual([TestHelper.translateLocal(blockedErrorKey)]);
+                    expect(policy?.pendingAction).not.toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
+                    expect(apiWriteSpy).not.toHaveBeenCalled();
+                } finally {
+                    apiWriteSpy.mockRestore();
+                }
+            },
+        );
     });
 
     describe('leaveWorkspace', () => {
@@ -6047,6 +6089,51 @@ describe('actions/Policy', () => {
             TestHelper.expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.SET_WORKSPACE_REIMBURSEMENT, 1);
             const policy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${FAKE_POLICY_ID}`);
             expect(policy?.achAccount?.bankAccountID).toBe(FAKE_BANK_ACCOUNT_ID);
+        });
+
+        it('does not make an ABA account the workspace bank account', async () => {
+            // Given a workspace without a bank account, and an AU account that's only used to pay with ABA files
+            mockFetch?.pause?.();
+            const fakePolicy = createRandomPolicy(0);
+            fakePolicy.id = FAKE_POLICY_ID;
+            fakePolicy.reimbursementChoice = CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_MANUAL;
+            fakePolicy.achAccount = undefined;
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${FAKE_POLICY_ID}`, fakePolicy);
+            await waitForBatchedUpdates();
+
+            // When the ABA account is connected to the workspace
+            Policy.setWorkspaceReimbursement({
+                policyID: FAKE_POLICY_ID,
+                currentAchAccount: fakePolicy.achAccount,
+                currentReimbursementChoice: fakePolicy.reimbursementChoice,
+                reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES,
+                bankAccountID: FAKE_BANK_ACCOUNT_ID,
+                reimburserEmail: FAKE_REIMBURSER_EMAIL,
+                accountNumber: FAKE_ACCOUNT_NUMBER,
+                addressName: FAKE_ADDRESS_NAME,
+                bankName: FAKE_BANK_NAME,
+                state: FAKE_BANK_STATE,
+                bankAccountList: {
+                    [FAKE_BANK_ACCOUNT_ID]: {
+                        methodID: FAKE_BANK_ACCOUNT_ID,
+                        bankCurrency: CONST.CURRENCY.AUD,
+                        bankCountry: CONST.COUNTRY.AU,
+                        accountData: {bankAccountID: FAKE_BANK_ACCOUNT_ID, state: FAKE_BANK_STATE, additionalData: {isForABA: true}},
+                    },
+                },
+            });
+            await waitForBatchedUpdates();
+
+            // Then it isn't shown as the account Expensify pays from while the request is in flight, since Expensify can't pay from it
+            let policy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${FAKE_POLICY_ID}`);
+            expect(policy?.achAccount).toBeUndefined();
+            expect(policy?.reimbursementChoice).toBe(CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES);
+
+            // And it still isn't once the request succeeds
+            await mockFetch?.resume?.();
+            await waitForBatchedUpdates();
+            policy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${FAKE_POLICY_ID}`);
+            expect(policy?.achAccount).toBeUndefined();
         });
 
         it('does not send the request when the selected bank account is already the workspace bank account', async () => {
