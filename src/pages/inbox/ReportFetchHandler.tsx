@@ -213,7 +213,9 @@ function ReportFetchHandler() {
             return;
         }
 
-        // Opening a draft workspace report before confirmation creates it on the server would shadow the draft with a notFound error.
+        // A draft-only workspace report has no server counterpart until confirmation persists it.
+        // Calling openReport before then would return 403 and merge a notFound error into REPORT,
+        // shadowing REPORT_DRAFT, so skip fetching it.
         if (!reportOnyx?.reportID && !!reportDraftOnyx?.reportID) {
             return;
         }
