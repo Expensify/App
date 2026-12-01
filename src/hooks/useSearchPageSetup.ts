@@ -4,8 +4,9 @@ import type {SearchQueryJSON} from '@components/Search/types';
 import {saveLastSearchParams} from '@libs/actions/ReportNavigation';
 import {clearPageRequestedSearch, isFirstPageSearchInFlight, markPageRequestedSearch, openSearch, search} from '@libs/actions/Search';
 import isSearchTopmostFullScreenRoute from '@libs/Navigation/helpers/isSearchTopmostFullScreenRoute';
+import navigationRef from '@libs/Navigation/navigationRef';
 import {hasPendingSearchWrite} from '@libs/pendingSearchWrite';
-import {getCurrentSearchQueryJSON, getQueryJSONWithoutTripGroupBy} from '@libs/SearchQueryUtils';
+import {buildSearchQueryJSON, getQueryJSONWithoutTripGroupBy, getSearchRootParamsFromRootState} from '@libs/SearchQueryUtils';
 import {isSearchDataLoaded, isSearchPending} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
@@ -109,8 +110,9 @@ function useSearchPageSetup(queryJSON: Readonly<SearchQueryJSON> | undefined) {
         }
 
         // The preloaded page can unfreeze before SearchQueryProvider receives the submitted route params.
-        const navigationQuery = getCurrentSearchQueryJSON();
-        // A route without `q` resolves to undefined while the provider falls back to the default query, so only a resolved route can disagree.
+        const navigationParams = getSearchRootParamsFromRootState(navigationRef.getRootState(), false);
+        const navigationQuery = navigationParams ? buildSearchQueryJSON(navigationParams.q, navigationParams.rawQuery) : undefined;
+        // Same resolver as SearchQueryProvider: no Search route, or one without `q`, resolves to undefined and never blocks.
         if (navigationQuery && hash !== getQueryJSONWithoutTripGroupBy(navigationQuery, shouldReturnTripRooms)?.hash) {
             return;
         }
