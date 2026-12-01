@@ -231,6 +231,7 @@ const translations: TranslationDeepObject<typeof en> = {
         conjunctionAt: 'alle',
         conjunctionTo: 'a',
         genericErrorMessage: 'Ops... qualcosa è andato storto e la tua richiesta non può essere completata. Riprova più tardi.',
+        genericErrorMessageWithoutRetry: 'Ops... qualcosa è andato storto e la tua richiesta non può essere completata.',
         percentage: 'Percentuale',
         converted: 'Convertito',
         error: {

@@ -231,6 +231,7 @@ const translations: TranslationDeepObject<typeof en> = {
         conjunctionAt: 'em',
         conjunctionTo: 'para',
         genericErrorMessage: 'Ops... algo deu errado e sua solicitação não pôde ser concluída. Tente novamente mais tarde.',
+        genericErrorMessageWithoutRetry: 'Ops... algo deu errado e sua solicitação não pôde ser concluída.',
         percentage: 'Porcentagem',
         converted: 'Convertido',
         error: {
