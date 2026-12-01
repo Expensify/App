@@ -231,6 +231,7 @@ const translations: TranslationDeepObject<typeof en> = {
         conjunctionAt: 'で',
         conjunctionTo: '宛先',
         genericErrorMessage: 'おっと…問題が発生したため、リクエストを完了できませんでした。時間をおいてもう一度お試しください。',
+        genericErrorMessageWithoutRetry: 'おっと…問題が発生したため、リクエストを完了できませんでした。',
         percentage: 'パーセンテージ',
         converted: '変換済み',
         error: {
@@ -1497,6 +1498,8 @@ const translations: TranslationDeepObject<typeof en> = {
         multiScan: 'マルチスキャン',
         receiptEnhancements: 'レシート補正',
         receiptEnhancementsEnabled: 'レシート補正をオンにしました',
+        processingReceipt: 'レシートを処理しています...',
+        receiptCaptured: 'レシートを取り込みました',
         shutter: 'シャッター',
         gallery: 'ギャラリー',
         deleteReceipt: '領収書を削除',
@@ -5686,6 +5689,13 @@ ${integrationName === CONST.ONBOARDING_ACCOUNTING_MAPPING.other ? 'あなたの'
             allConnectedPrompt: '<muted-text><centered-text>ここにあるものはすべてすでに連携されています。<a href="#">連携を提案</a>することもできます。</centered-text></muted-text>',
         },
         receiptPartners: {
+            lyft: {title: 'Lyft'},
+            instacart: {title: 'Instacart'},
+            doordash: {title: 'DoorDash'},
+            americanAirlines: {title: 'American Airlines'},
+            united: {title: 'United'},
+            delta: {title: 'Delta'},
+            kayak: {title: 'KAYAK'},
             uber: {
                 subtitle: (organizationName: string) => (organizationName ? `${organizationName} に接続しました` : '組織全体の出張費や飲食デリバリー経費を自動化しましょう。'),
                 sendInvites: '招待を送信',
@@ -8091,6 +8101,8 @@ Control プランは、アクティブメンバー1人あたり月額 $9 から�
                         return 'Zoho Books';
                     case CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL:
                         return 'Dynamics 365 Business Central';
+                    case CONST.POLICY.CONNECTIONS.NAME.ODOO:
+                        return 'Odoo';
                     default: {
                         return '';
                     }
@@ -8326,6 +8338,18 @@ Control プランは、アクティブメンバー1人あたり月額 $9 から�
                             return 'Zoho Books データを同期しています';
                         case 'zohoBooksSyncConnection':
                             return 'Zoho Books への接続を初期化しています';
+                        case 'odooSyncSubsidiaries':
+                            return '会社を同期しています';
+                        case 'odooSyncAccounts':
+                            return '勘定科目表を同期しています';
+                        case 'odooSyncAnalyticPlans':
+                            return '分析プランを同期しています';
+                        case 'odooSyncTaxRates':
+                            return '税率を同期しています';
+                        case 'odooSyncVendors':
+                            return '取引先を同期しています';
+                        case 'odooSyncConnection':
+                            return 'Odoo への接続を初期化しています';
                         case 'campfireSyncImportData':
                             return 'データを読み込んでいます';
                         case 'campfireSyncPayments':
@@ -8398,11 +8422,19 @@ Control プランは、アクティブメンバー1人あたり月額 $9 から�
             continuousReconciliationFeedSelection:
                 '<muted-text-label>継続的な照合はカードフィードごとに設定されます。設定するフィードを変更するには、フィードを選択してください。</muted-text-label>',
             businessCentral: 'Dynamics 365 Business Central',
+            odoo: 'Odoo',
             qboConnectionExpiring: ({date}: {date: string}) => `QuickBooks Online との接続は ${date} に有効期限が切れます。`,
             qboConnectionExpired: ({date}: {date: string}) => `QuickBooks Online との接続は ${date} に期限切れになりました。`,
             netSuiteOAuthMigrationRequired: '2027年2月までに、NetSuite 接続を OAuth 2.0 にアップグレードしてください。',
             netSuiteOAuthMigrationRequiredUrgent: 'NetSuite との接続は、ただちに OAuth 2.0 へのアップグレードが必要です。',
             netSuiteOAuthUpgradeNow: '今すぐアップグレード',
+            connectPage: {
+                title: (integrationName: string) => `${integrationName}に接続する`,
+                importChartOfAccounts: '勘定科目表をインポート',
+                importCodingFields: 'コーディング項目をインポート',
+                exportApprovedExpenses: '承認済み経費をエクスポート',
+                exportPaymentsAndSettlements: '支払いと精算をエクスポート',
+            },
         },
         export: {
             notReadyHeading: 'エクスポートの準備ができていません',
@@ -8722,6 +8754,26 @@ Control プランは、アクティブメンバー1人あたり月額 $9 から�
             successDescription: 'あなたはこのワークスペースのオーナーになりました。',
             errorTitle: 'おっと！ちょっと待って…',
             errorDescription: `<muted-text><centered-text>このワークスペースの所有権の移譲中に問題が発生しました。もう一度お試しいただくか、サポートが必要な場合は<concierge-link>Concierge にお問い合わせください</concierge-link>。</centered-text></muted-text>`,
+            takeOverAllWorkspacesTitle: 'ワークスペースを引き継ぐ',
+            takeOverAllWorkspacesText: ({ownerName}: {ownerName: string}) => ({
+                one: `${ownerName} さんは、あなたが管理者になっているワークスペースを 1 つ所有しています。引き継ぎますか？`,
+                other: (count: number) =>
+                    `${ownerName} さんは、あなたが管理者になっているワークスペースを ${count} 件所有しています。すべて引き継ぎますか、それともこのワークスペースだけにしますか？`,
+            }),
+            takeOverAllWorkspacesButtonText: () => ({
+                one: 'はい、引き継ぎます',
+                other: (count: number) => `はい、${count} 件すべて`,
+            }),
+            takeOverThisWorkspaceButtonText: 'いいえ、このワークスペースだけ',
+            successAllWorkspacesDescription: () => ({
+                one: '数分後に、あなたがこのワークスペースのオーナーになります。',
+                other: (count: number) => `数分後には、${count} 個すべてのワークスペースのオーナーになります。`,
+            }),
+            takeOverAllWorkspacesSubscriptionText: ({finalCount}: {finalCount: number}) => ({
+                one: `すべて引き継ぐと、オーナーの年額サブスクリプションがあなたのサブスクリプションに統合されます。これによりサブスクリプションの人数が1名増え、新しいサブスクリプションの人数は${finalCount}名になります。`,
+                other: (count: number) =>
+                    `すべて引き継ぐと、オーナーの年額サブスクリプションがあなたのサブスクリプションに統合されます。これによりサブスクリプションの人数が${count}名増え、新しいサブスクリプションの人数は${finalCount}名になります。`,
+            }),
         },
         exportAgainModal: {
             title: '注意！',
@@ -9995,6 +10047,17 @@ ${reportName}`,
             travelBillingSettlementAccount: {label: '集中管理された出張請求の決済口座', description: '清算口座を選択すると、Digits で支払いを作成します。'},
             travelBillingPayableAccount: {label: '統合旅行請求支払勘定'},
             missingSettlementAccount: (accountName: string) => `${accountName} を選択するまで決済は同期されません。`,
+        },
+        odoo: {
+            odooSetup: 'Odoo 設定',
+            enterCredentials: 'Odoo の URL と API キーを入力してください',
+            howToFindAPIKey:
+                '<strong>API キーの見つけ方</strong><ol><li>Odoo にログインします</li><li>[My Profile] → [Account Security] に移動します</li><li>[New API Key] をクリックします</li><li>パスワードを確認し、キーにわかりやすい名前を付け、「Duration」を「Persistent Key」に設定します。Odoo がスコープの選択を求める場合は「RPC」を選択します</li><li>Odoo で表示された API キーをコピーして、下に貼り付けます</li></ol>',
+            persistentKeyNote:
+                'Persistent Key を選択できるのは Odoo 管理者のみです。他のユーザーは最長でも 3 か月までしか選択できないため、キーの有効期限が切れたら、新しいキーで再接続する必要があります。',
+            odooURL: 'Odoo URL',
+            odooURLHint: '例：https://acme.odoo.com',
+            invalidURL: 'https://acme.odoo.com のような有効な Odoo URL を入力してください',
         },
         zohoBooks: {
             organization: 'Zoho Books 組織',
@@ -12819,6 +12882,7 @@ ${reportName}`,
             theresAProblemWithAnHRConnection: '人事連携に問題が発生しています',
             theresAProblemWithAWorkspaceReimbursementExport: 'ワークスペース接続のエクスポート設定で問題が発生しました。',
             theresAProblemWithYourAgent: 'エージェントに問題があります',
+            theresAProblemWithAGmailConnection: 'Gmail 連携に問題が発生しています',
         },
     },
     emptySearchView: {
@@ -12867,7 +12931,6 @@ ${reportName}`,
         mileageRateAutoUpdated: '<tooltip>出張日にもとづいてレートを更新しました。</tooltip>',
         markAllAsRead: '<tooltip>右クリックで<strong>すべて既読にする</strong>ことができます。</tooltip>',
         markAllAsReadTouchScreen: '<tooltip>長押しで<strong>すべて既読にする</strong>ことができます。</tooltip>',
-        accountMovedToTopBar: '<tooltip>アカウントと個人設定にアクセスします。</tooltip>',
         connectionsMoved: 'すべての連携をひとまとめに',
     },
     discardChangesConfirmation: {
@@ -13364,6 +13427,24 @@ ${reportName}`,
         toMarkAsDone: '完了としてマークする',
         receivedPayment: '支払いを受け取りました',
         markedAsManuallyExported: (label: string) => `このレポートを ${label} へ手動でエクスポート済みとしてマークしました`,
+    },
+    connectionsPage: {
+        title: '接続',
+        gmail: {
+            title: 'Gmail',
+            description: '受信トレイからメールのレシートを直接取得します。',
+            active: '有効',
+            inactive: '無効',
+            notSyncedYet: '同期なし',
+            notSynced: '未同期',
+            removeConnection: '接続を削除',
+            removeConnectionTitle: 'Gmail 連携を削除',
+            removeConnectionPrompt: (email: string) => `${email} のレシートの取り込みを停止してもよろしいですか？この操作は元に戻せません。`,
+            error: {
+                [CONST.OAUTH_CONNECTIONS.ERROR.INVALID_GRANT]: '認証情報が正しくないため、Gmail に接続できませんでした。',
+                [CONST.OAUTH_CONNECTIONS.ERROR.ADMIN_RESTRICTED]: 'Google Workspace の管理者が Expensify を承認する必要があります。',
+            },
+        },
     },
 };
 export default translations;

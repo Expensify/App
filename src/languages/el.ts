@@ -235,6 +235,7 @@ const translations: TranslationDeepObject<typeof en> = {
         conjunctionAt: 'στις',
         conjunctionTo: 'σε',
         genericErrorMessage: 'Ουπς... κάτι πήγε στραβά και το αίτημά σας δεν μπόρεσε να ολοκληρωθεί. Παρακαλούμε δοκιμάστε ξανά αργότερα.',
+        genericErrorMessageWithoutRetry: 'Ουπς... κάτι πήγε στραβά και το αίτημά σας δεν μπόρεσε να ολοκληρωθεί.',
         percentage: 'Ποσοστό',
         converted: 'Μετατράπηκε',
         off: 'Ανενεργό',
@@ -1561,6 +1562,8 @@ const translations: TranslationDeepObject<typeof en> = {
         multiScan: 'πολλαπλή σάρωση',
         receiptEnhancements: 'Βελτιώσεις αποδείξεων',
         receiptEnhancementsEnabled: 'Οι βελτιώσεις αποδείξεων ενεργοποιήθηκαν',
+        processingReceipt: 'Επεξεργασία απόδειξης...',
+        receiptCaptured: 'Η απόδειξη καταγράφηκε',
         shutter: 'κλείστρο',
         gallery: 'συλλογή',
         deleteReceipt: 'Διαγραφή απόδειξης',
@@ -5848,6 +5851,13 @@ ${amount} για ${merchant} - ${date}`,
             allConnectedPrompt: '<muted-text><centered-text>Όλα εδώ είναι ήδη συνδεδεμένα. Μπορείτε επίσης να <a href="#">προτείνετε μια ενσωμάτωση</a>.</centered-text></muted-text>',
         },
         receiptPartners: {
+            lyft: {title: 'Lyft'},
+            instacart: {title: 'Instacart'},
+            doordash: {title: 'DoorDash'},
+            americanAirlines: {title: 'American Airlines'},
+            united: {title: 'United'},
+            delta: {title: 'Delta'},
+            kayak: {title: 'KAYAK'},
             uber: {
                 subtitle: (organizationName: string) =>
                     organizationName ? `Συνδεθήκατε με την ${organizationName}` : 'Αυτοματοποιήστε τα έξοδα ταξιδιών και παράδοσης γευμάτων σε ολόκληρο τον οργανισμό σας.',
@@ -8373,6 +8383,8 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
                         return 'Zoho Books';
                     case CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL:
                         return 'Dynamics 365 Business Central';
+                    case CONST.POLICY.CONNECTIONS.NAME.ODOO:
+                        return 'Odoo';
                     default: {
                         return '';
                     }
@@ -8608,6 +8620,18 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
                             return 'Γίνεται συγχρονισμός δεδομένων Zoho Books';
                         case 'zohoBooksSyncConnection':
                             return 'Γίνεται αρχικοποίηση σύνδεσης με το Zoho Books';
+                        case 'odooSyncSubsidiaries':
+                            return 'Γίνεται συγχρονισμός εταιρειών';
+                        case 'odooSyncAccounts':
+                            return 'Γίνεται συγχρονισμός του λογιστικού σχεδίου';
+                        case 'odooSyncAnalyticPlans':
+                            return 'Γίνεται συγχρονισμός αναλυτικών πλάνων';
+                        case 'odooSyncTaxRates':
+                            return 'Γίνεται συγχρονισμός φορολογικών συντελεστών';
+                        case 'odooSyncVendors':
+                            return 'Γίνεται συγχρονισμός προμηθευτών';
+                        case 'odooSyncConnection':
+                            return 'Γίνεται προετοιμασία σύνδεσης με το Odoo';
                         case 'campfireSyncImportData':
                             return 'Φόρτωση δεδομένων';
                         case 'campfireSyncPayments':
@@ -8681,11 +8705,19 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
             continuousReconciliationFeedSelection:
                 '<muted-text-label>Η συνεχής συμφωνία είναι ρυθμισμένη ανά ροή καρτών. Επιλέξτε μια ροή για να αλλάξετε ποια ρυθμίζετε.</muted-text-label>',
             businessCentral: 'Dynamics 365 Business Central',
+            odoo: 'Odoo',
             qboConnectionExpiring: ({date}: {date: string}) => `Η σύνδεσή σας με το QuickBooks Online λήγει στις ${date}.`,
             qboConnectionExpired: ({date}: {date: string}) => `Η σύνδεσή σας με το QuickBooks Online έληξε στις ${date}.`,
             netSuiteOAuthMigrationRequired: 'Αναβαθμίστε τη σύνδεσή σας με το NetSuite σε OAuth 2.0 έως τον Φεβρουάριο 2027.',
             netSuiteOAuthMigrationRequiredUrgent: 'Η σύνδεσή σας με το NetSuite απαιτεί άμεση αναβάθμιση σε OAuth 2.0.',
             netSuiteOAuthUpgradeNow: 'Αναβαθμίστε τώρα',
+            connectPage: {
+                title: (integrationName: string) => `Σύνδεση με ${integrationName}`,
+                importChartOfAccounts: 'Εισαγωγή σχεδίου λογαριασμών',
+                importCodingFields: 'Εισαγωγή πεδίων κωδικοποίησης',
+                exportApprovedExpenses: 'Εξαγωγή εγκεκριμένων εξόδων',
+                exportPaymentsAndSettlements: 'Εξαγωγή πληρωμών και διακανονισμών',
+            },
         },
         hr: {
             connectionsSubtitle:
@@ -9184,6 +9216,25 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
             successDescription: 'Είστε πλέον ο ιδιοκτήτης αυτού του χώρου εργασίας.',
             errorTitle: 'Ουπς! Όχι τόσο γρήγορα...',
             errorDescription: `<muted-text><centered-text>Παρουσιάστηκε πρόβλημα κατά τη μεταφορά της ιδιοκτησίας αυτού του χώρου εργασίας. Δοκιμάστε ξανά ή <concierge-link>επικοινωνήστε με το Concierge</concierge-link> για βοήθεια.</centered-text></muted-text>`,
+            takeOverAllWorkspacesTitle: 'Αναλάβετε χώρους εργασίας',
+            takeOverAllWorkspacesText: ({ownerName}: {ownerName: string}) => ({
+                one: `Ο/Η ${ownerName} είναι κάτοχος 1 χώρου εργασίας όπου είστε διαχειριστής. Θέλετε να τον αναλάβετε;`,
+                other: (count: number) => `Ο/Η ${ownerName} είναι κάτοχος ${count} χώρων εργασίας στους οποίους είστε διαχειριστής. Θέλετε να αναλάβετε όλους ή μόνο αυτόν;`,
+            }),
+            takeOverAllWorkspacesButtonText: () => ({
+                one: 'Ναι, αναλάβετέ τον',
+                other: (count: number) => `Ναι, και τους ${count}`,
+            }),
+            takeOverThisWorkspaceButtonText: 'Όχι, μόνο αυτόν',
+            successAllWorkspacesDescription: () => ({
+                one: 'Θα γίνετε ο κάτοχος αυτού του χώρου εργασίας σε λίγα λεπτά.',
+                other: (count: number) => `Θα γίνετε ο κάτοχος και των ${count} χώρων εργασίας σε λίγα λεπτά.`,
+            }),
+            takeOverAllWorkspacesSubscriptionText: ({finalCount}: {finalCount: number}) => ({
+                one: `Αν τους αναλάβετε όλους, η ετήσια συνδρομή του κατόχου θα συγχωνευτεί με τη δική σας. Αυτό θα αυξήσει το μέγεθος της συνδρομής σας κατά 1 μέλος, κάνοντας το νέο μέγεθος της συνδρομής σας ${finalCount}.`,
+                other: (count: number) =>
+                    `Αν τους αναλάβετε όλους, η ετήσια συνδρομή του κατόχου θα συγχωνευτεί με τη δική σας. Αυτό θα αυξήσει το μέγεθος της συνδρομής σας κατά ${count} μέλη, κάνοντας το νέο μέγεθος της συνδρομής σας ${finalCount}.`,
+            }),
         },
         exportAgainModal: {
             title: 'Προσοχή!',
@@ -10368,6 +10419,17 @@ ${reportName}`,
             },
             travelBillingPayableAccount: {label: 'Λογαριασμός πληρωτέων για ενοποιημένη χρέωση ταξιδιών'},
             missingSettlementAccount: (accountName: string) => `Οι διακανονισμοί δεν θα συγχρονιστούν μέχρι να επιλέξετε τον/την ${accountName}.`,
+        },
+        odoo: {
+            odooSetup: 'Ρύθμιση Odoo',
+            enterCredentials: 'Εισαγάγετε το URL και το κλειδί API του Odoo σας',
+            howToFindAPIKey:
+                '<strong>Εύρεση του κλειδιού API σας.</strong><ol><li>Συνδεθείτε στο Odoo</li><li>Μεταβείτε στο My Profile -> Account Security</li><li>Κάντε κλικ στο New API Key</li><li>Επιβεβαιώστε τον κωδικό πρόσβασής σας, δώστε στο κλειδί σας ένα περιγραφικό όνομα και ορίστε το Duration σε Persistent Key. Αν το Odoo ζητήσει scope, επιλέξτε RPC</li><li>Αντιγράψτε το κλειδί API από το Odoo και επικολλήστε το παρακάτω</li></ol>',
+            persistentKeyNote:
+                'Μόνο οι διαχειριστές του Odoo μπορούν να επιλέξουν μόνιμο κλειδί. Οι υπόλοιποι χρήστες μπορούν να επιλέξουν το πολύ 3 μήνες, ώστε το κλειδί τους να λήγει και να χρειάζεται να επανασυνδεθούν με ένα νέο.',
+            odooURL: 'URL Odoo',
+            odooURLHint: 'Για παράδειγμα, https://acme.odoo.com',
+            invalidURL: 'Παρακαλούμε εισαγάγετε ένα έγκυρο URL Odoo, όπως https://acme.odoo.com',
         },
         zohoBooks: {
             organization: 'Οργανισμός Zoho Books',
@@ -13296,6 +13358,7 @@ ${reportName}`,
             completeHrSetup: 'Ολοκληρώστε τη ρύθμιση HR',
             theresAProblemWithAnHRConnection: 'Υπάρχει πρόβλημα με μια σύνδεση HR',
             theresAProblemWithYourAgent: 'Υπάρχει πρόβλημα με τον/τους εκπρόσωπό σας',
+            theresAProblemWithAGmailConnection: 'Υπάρχει πρόβλημα με μια σύνδεση Gmail',
         },
     },
     emptySearchView: {
@@ -13322,7 +13385,6 @@ ${reportName}`,
         mileageRateAutoUpdated: '<tooltip>Ενημερώσαμε την τιμή με βάση την ημερομηνία του ταξιδιού σας.</tooltip>',
         markAllAsRead: '<tooltip>Δεξί κλικ για <strong>επισήμανση όλων ως αναγνωσμένων</strong>.</tooltip>',
         markAllAsReadTouchScreen: '<tooltip>Παρατεταμένο πάτημα για <strong>επισήμανση όλων ως αναγνωσμένων</strong>.</tooltip>',
-        accountMovedToTopBar: '<tooltip>Αποκτήστε πρόσβαση στον λογαριασμό και τις προσωπικές σας ρυθμίσεις.</tooltip>',
         connectionsMoved: 'Όλες οι συνδέσεις σας σε ένα σημείο',
     },
     discardChangesConfirmation: {
@@ -13866,6 +13928,24 @@ ${reportName}`,
         toMarkAsDone: 'να επισημάνετε ως ολοκληρωμένο',
         receivedPayment: 'λάβατε πληρωμή',
         markedAsManuallyExported: (label: string) => `σήμανε αυτήν την αναφορά ως μη αυτόματα εξαχθείσα σε ${label}`,
+    },
+    connectionsPage: {
+        title: 'Συνδέσεις',
+        gmail: {
+            title: 'Gmail',
+            description: 'Αντλήστε αποδείξεις email απευθείας από τα εισερχόμενά σας.',
+            active: 'Ενεργό',
+            inactive: 'Ανενεργό',
+            notSyncedYet: 'Δεν συγχρονίστηκε ποτέ',
+            notSynced: 'Μη συγχρονισμένο',
+            removeConnection: 'Κατάργηση σύνδεσης',
+            removeConnectionTitle: 'Κατάργηση σύνδεσης Gmail',
+            removeConnectionPrompt: (email: string) => `Είστε βέβαιοι ότι θέλετε να σταματήσετε την εισαγωγή αποδείξεων για ${email}; Αυτή η ενέργεια δεν μπορεί να αναιρεθεί.`,
+            error: {
+                [CONST.OAUTH_CONNECTIONS.ERROR.INVALID_GRANT]: 'Αδυναμία σύνδεσης στο Gmail λόγω λανθασμένων διαπιστευτηρίων.',
+                [CONST.OAUTH_CONNECTIONS.ERROR.ADMIN_RESTRICTED]: 'Ο διαχειριστής του Google Workspace σας πρέπει να εγκρίνει το Expensify.',
+            },
+        },
     },
 };
 export default translations;
