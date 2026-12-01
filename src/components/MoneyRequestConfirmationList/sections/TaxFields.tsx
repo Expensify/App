@@ -12,7 +12,7 @@ import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {setMoneyRequestTaxAmount} from '@libs/actions/IOU/MoneyRequest';
+import {setDraftHasUserEdits, setMoneyRequestTaxAmount} from '@libs/actions/IOU/MoneyRequest';
 import {convertToBackendAmount, convertToFrontendAmountAsString, getLocalizedCurrencySymbol} from '@libs/CurrencyUtils';
 import {isMovingTransactionFromTrackExpense} from '@libs/IOUUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
@@ -64,7 +64,7 @@ function TaxFields({policy, policyForMovingExpenses, iouCurrencyCode, canModifyT
     const styles = useThemeStyles();
     const {translate, preferredLocale} = useLocalize();
     const {convertToDisplayString, getCurrencyDecimals, getCurrencySymbol} = useCurrencyListActions();
-    const {isEditingSplitBill, setEmptyTaxAmountTransactionID, fieldViewRefs} = useConfirmationFields();
+    const {isEditingSplitBill, isDiscardModalVisible, setEmptyTaxAmountTransactionID, fieldViewRefs} = useConfirmationFields();
     const numberFormRef = useRef<NumberWithSymbolFormRef | null>(null);
 
     const taxSlice = useTransactionSelector(transactionID, taxSliceSelector);
@@ -115,6 +115,7 @@ function TaxFields({policy, policyForMovingExpenses, iouCurrencyCode, canModifyT
         }
 
         setMoneyRequestTaxAmount(transactionID, taxAmountInSmallestCurrencyUnits);
+        setDraftHasUserEdits(transactionID);
     };
 
     useEffect(() => {
@@ -256,6 +257,8 @@ function TaxFields({policy, policyForMovingExpenses, iouCurrencyCode, canModifyT
                         onInputChange={handleTaxAmountChange}
                         shouldShowBigNumberPad={false}
                         disabled={didConfirm}
+                        // The input reads `readOnly` over `disabled`, so the confirmed lock has to be repeated here.
+                        readOnly={didConfirm || isDiscardModalVisible}
                     />
                 </View>
             ) : (
