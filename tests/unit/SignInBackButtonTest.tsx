@@ -61,7 +61,6 @@ jest.mock('@components/CustomStatusBarAndBackground', () => 'CustomStatusBarAndB
 // Read lazily: jest hoists this factory above the constant below.
 jest.mock('@components/OnyxListItemProvider', () => ({useSession: () => ({authTokenType: mockAnonymousAuthTokenType})}));
 jest.mock('@components/ScreenWrapper', () => 'ScreenWrapper');
-jest.mock('@components/HeaderWithBackButton', () => 'HeaderWithBackButton');
 
 describe('sign-in Android hardware back handling', () => {
     beforeEach(() => {
