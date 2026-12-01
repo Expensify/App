@@ -156,6 +156,10 @@ const SCREENS = {
             DYNAMIC_EDIT_AVATAR: 'Dynamic_Settings_Agents_Edit_Avatar',
         },
 
+        CONNECTIONS: {
+            ROOT: 'Settings_Connections',
+        },
+
         RULES: {
             ROOT: 'Settings_Rules',
             ADD: 'Settings_Rules_Add',
@@ -810,6 +814,7 @@ const SCREENS = {
             DIGITS_TRAVEL_BILLING_PAYABLE_ACCOUNT: 'Policy_Accounting_Digits_Travel_Billing_Payable_Account',
             BUSINESS_CENTRAL_PREREQUISITES: 'Policy_Accounting_Business_Central_Prerequisites',
             BUSINESS_CENTRAL_SETUP: 'Policy_Accounting_Business_Central_Setup',
+            ODOO_SETUP: 'Policy_Accounting_Odoo_Setup',
             BUSINESS_CENTRAL_COMPANY_SELECTOR: 'Policy_Accounting_Business_Central_Company_Selector',
             BUSINESS_CENTRAL_IMPORT: 'Policy_Accounting_Business_Central_Import',
             BUSINESS_CENTRAL_EXPORT: 'Policy_Accounting_Business_Central_Export',

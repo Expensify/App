@@ -8215,6 +8215,8 @@ Il piano Control parte da 9 $ al mese per ogni membro attivo.`,
                         return 'Zoho Books';
                     case CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL:
                         return 'Dynamics 365 Business Central';
+                    case CONST.POLICY.CONNECTIONS.NAME.ODOO:
+                        return 'Odoo';
                     default: {
                         return '';
                     }
@@ -8449,6 +8451,18 @@ Il piano Control parte da 9 $ al mese per ogni membro attivo.`,
                             return 'Sincronizzazione dei dati Zoho Books';
                         case 'zohoBooksSyncConnection':
                             return 'Inizializzazione della connessione a Zoho Books';
+                        case 'odooSyncSubsidiaries':
+                            return 'Sincronizzazione aziende';
+                        case 'odooSyncAccounts':
+                            return 'Sincronizzazione piano dei conti';
+                        case 'odooSyncAnalyticPlans':
+                            return 'Sincronizzazione dei piani di analisi';
+                        case 'odooSyncTaxRates':
+                            return 'Sincronizzazione delle aliquote fiscali';
+                        case 'odooSyncVendors':
+                            return 'Sincronizzazione fornitori';
+                        case 'odooSyncConnection':
+                            return 'Inizializzazione della connessione a Odoo';
                         case 'campfireSyncImportData':
                             return 'Caricamento dei dati';
                         case 'campfireSyncPayments':
@@ -8522,6 +8536,7 @@ Il piano Control parte da 9 $ al mese per ogni membro attivo.`,
             continuousReconciliationFeedSelection:
                 '<muted-text-label>La Riconciliazione continua è configurata per ogni flusso di carte. Seleziona un flusso per cambiare quello che stai configurando.</muted-text-label>',
             businessCentral: 'Dynamics 365 Business Central',
+            odoo: 'Odoo',
             qboConnectionExpiring: ({date}: {date: string}) => `La tua connessione a QuickBooks Online scade il ${date}.`,
             qboConnectionExpired: ({date}: {date: string}) => `La tua connessione a QuickBooks Online è scaduta il ${date}.`,
             netSuiteOAuthMigrationRequired: 'Aggiorna la tua connessione NetSuite a OAuth 2.0 entro febbraio 2027.',
@@ -8860,6 +8875,25 @@ Se vuoi assumere la fatturazione per l'intero abbonamento, chiedi loro di aggiun
             successDescription: 'Ora sei il proprietario di questo spazio di lavoro.',
             errorTitle: 'Ops! Non così in fretta...',
             errorDescription: `<muted-text><centered-text>Si è verificato un problema durante il trasferimento della proprietà di questo spazio di lavoro. Riprova oppure <concierge-link>contatta Concierge</concierge-link> per assistenza.</centered-text></muted-text>`,
+            takeOverAllWorkspacesTitle: 'Assumi il controllo degli spazi di lavoro',
+            takeOverAllWorkspacesText: ({ownerName}: {ownerName: string}) => ({
+                one: `${ownerName} possiede 1 spazio di lavoro in cui sei amministratore. Vuoi prenderne il controllo?`,
+                other: (count: number) => `${ownerName} possiede ${count} spazi di lavoro in cui sei amministratore. Vuoi prendere il controllo di tutti o solo di questo?`,
+            }),
+            takeOverAllWorkspacesButtonText: () => ({
+                one: 'Sì, prendine il controllo',
+                other: (count: number) => `Sì, tutti e ${count}`,
+            }),
+            takeOverThisWorkspaceButtonText: 'No, solo questo',
+            successAllWorkspacesDescription: () => ({
+                one: 'Tra pochi minuti sarai il proprietario di questo spazio di lavoro.',
+                other: (count: number) => `Sarai il proprietario di tutti i ${count} spazi di lavoro tra pochi minuti.`,
+            }),
+            takeOverAllWorkspacesSubscriptionText: ({finalCount}: {finalCount: number}) => ({
+                one: `Prendere il controllo di tutti unirà l’abbonamento annuale del proprietario al tuo. Questo aumenterà le dimensioni del tuo abbonamento di 1 membro, portando la nuova dimensione del tuo abbonamento a ${finalCount}.`,
+                other: (count: number) =>
+                    `Prendere il controllo di tutti unirà l’abbonamento annuale del proprietario al tuo. Questo aumenterà le dimensioni del tuo abbonamento di ${count} membri, portando la nuova dimensione del tuo abbonamento a ${finalCount}.`,
+            }),
         },
         exportAgainModal: {
             title: 'Attenzione!',
@@ -10169,6 +10203,17 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
             },
             travelBillingPayableAccount: {label: 'Conto passivo per fatturazione di viaggio consolidata'},
             missingSettlementAccount: (accountName: string) => `Le regolazioni non verranno sincronizzate finché non scegli ${accountName}.`,
+        },
+        odoo: {
+            odooSetup: 'Configurazione Odoo',
+            enterCredentials: 'Inserisci il tuo URL Odoo e la chiave API',
+            howToFindAPIKey:
+                '<strong>Come trovare la tua chiave API.</strong><ol><li>Accedi a Odoo</li><li>Vai a Il mio profilo -> Sicurezza account</li><li>Fai clic su Nuova chiave API</li><li>Conferma la password, dai alla chiave un nome descrittivo e imposta Durata su Chiave persistente. Se Odoo richiede un ambito, scegli RPC</li><li>Copia la chiave API da Odoo e incollala qui sotto</li></ol>',
+            persistentKeyNote:
+                'Solo gli amministratori Odoo possono scegliere Chiave persistente. Gli altri utenti possono scegliere al massimo 3 mesi, così la loro chiave scade e devono riconnettersi con una nuova.',
+            odooURL: 'URL Odoo',
+            odooURLHint: 'Ad esempio, https://acme.odoo.com',
+            invalidURL: 'Inserisci un URL Odoo valido, ad esempio https://acme.odoo.com',
         },
         zohoBooks: {
             organization: 'Organizzazione Zoho Books',
@@ -13045,6 +13090,7 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
             completeHrSetup: 'Completa la configurazione HR',
             theresAProblemWithAnHRConnection: 'C’è un problema con una connessione HR',
             theresAProblemWithYourAgent: "C'è un problema con il tuo agente/i tuoi agenti",
+            theresAProblemWithAGmailConnection: 'Si è verificato un problema con una connessione Gmail',
         },
     },
     emptySearchView: {
@@ -13594,6 +13640,24 @@ Ecco una *ricevuta di prova* per mostrarti come funziona:`,
         toMarkAsDone: 'segnare come completato',
         receivedPayment: 'pagamento ricevuto',
         markedAsManuallyExported: (label: string) => `ha contrassegnato questo resoconto come esportato manualmente su ${label}`,
+    },
+    connectionsPage: {
+        title: 'Connessioni',
+        gmail: {
+            title: 'Gmail',
+            description: 'Recupera automaticamente le ricevute via email direttamente dalla tua casella di posta.',
+            active: 'Attivo',
+            inactive: 'Inattivo',
+            notSyncedYet: 'Mai sincronizzato',
+            notSynced: 'Non sincronizzato',
+            removeConnection: 'Rimuovi connessione',
+            removeConnectionTitle: 'Rimuovi connessione Gmail',
+            removeConnectionPrompt: (email: string) => `Sei sicuro di voler interrompere l’importazione delle ricevute per ${email}? Questa azione non può essere annullata.`,
+            error: {
+                [CONST.OAUTH_CONNECTIONS.ERROR.INVALID_GRANT]: 'Impossibile connettersi a Gmail a causa di credenziali non corrette.',
+                [CONST.OAUTH_CONNECTIONS.ERROR.ADMIN_RESTRICTED]: 'Il tuo amministratore di Google Workspace deve approvare Expensify.',
+            },
+        },
     },
 };
 export default translations;

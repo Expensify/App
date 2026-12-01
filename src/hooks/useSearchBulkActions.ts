@@ -107,6 +107,7 @@ import {
     isDefaultExpensesQuery,
     queryHasViolationFilter,
     serializeQueryJSONForBackend,
+    getValidGroupBy,
 } from '@libs/SearchQueryUtils';
 import refreshSearchAfterReportAction from '@libs/SearchRefreshUtils';
 import type {SearchDateRange, SearchGroupKey, SelectedGroupValueFilter} from '@libs/SearchUIUtils';
@@ -120,7 +121,6 @@ import {
     getSelectedGroupFilterEntry,
     getTransactionsByReportID,
     getViolationsFromSearchData,
-    getValidGroupBy,
     insertColumnBeforeTotalAmount,
     isGroupEntry,
     navigateToSearchRHP,
@@ -811,6 +811,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
         'CampfireSquare',
         'ZohoBooksSquare',
         'BusinessCentralSquare',
+        'OdooSquare',
         'GustoSquare',
         'Pencil',
         'Workflows',
