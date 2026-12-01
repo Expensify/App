@@ -383,6 +383,12 @@ function ExpenseDefaultRulePageBase({
             return false;
         }
 
+        // A saved rule reads back on the code its rate answers to now, so the draft is resolved the same way before
+        // the two are compared.
+        const resolvedFormValues = formValues.taxRatesToMatch?.length
+            ? {...formValues, taxRatesToMatch: [...new Set(formValues.taxRatesToMatch.map((taxCode) => resolveCurrentTaxCode(policy, taxCode)))]}
+            : formValues;
+
         // A rule deleted offline no longer applies to anything, so recreating it is not a duplicate.
         return getPolicyExpenseDefaultRules(rules, policyID, true).some(({ruleID: existingRuleID, rule}) => {
             // Skip the rule being edited
@@ -396,7 +402,7 @@ function ExpenseDefaultRulePageBase({
                 return false;
             }
 
-            if (!haveSameConditions(existingFormValues, formValues)) {
+            if (!haveSameConditions(existingFormValues, resolvedFormValues)) {
                 return false;
             }
 
