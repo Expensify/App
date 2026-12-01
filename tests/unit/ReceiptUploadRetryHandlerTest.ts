@@ -152,7 +152,7 @@ describe('buildRetryPayload', () => {
 
     it('passes the Concierge chat from the dispatch context, so the retry does not look it up in the whole report collection', () => {
         // Given a failed RequestMoney whose dispatch context carries the Concierge chat read when Try again was pressed
-        const conciergeChat = {reportID: CONCIERGE_REPORT_ID} as Report;
+        const conciergeChat = createMock<Report>({reportID: CONCIERGE_REPORT_ID});
         const context = {...buildContext(buildFailedTransaction()), conciergeChat};
 
         // When the retry payload is rebuilt
@@ -472,7 +472,7 @@ describe('buildRetryPayload', () => {
 
         it('passes the Concierge chat from the dispatch context, so the retry does not look it up in the whole report collection', () => {
             // Given a failed track whose dispatch context carries the Concierge chat read when Try again was pressed
-            const conciergeChat = {reportID: CONCIERGE_REPORT_ID} as Report;
+            const conciergeChat = createMock<Report>({reportID: CONCIERGE_REPORT_ID});
             const context = {...buildTrackExpenseContext(), conciergeChat};
 
             // When the retry payload is rebuilt
