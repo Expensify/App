@@ -8,6 +8,7 @@ import useInitialSelection from '@hooks/useInitialSelection';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import type {FSClass} from '@libs/Fullstory/types';
 import moveInitialSelectionToTop, {shouldMoveInitialSelectionToTop} from '@libs/SelectionListOrderUtils';
 
 import CONST from '@src/CONST';
@@ -36,9 +37,12 @@ type YearPickerModalProps = {
 
     /** Whether RIGHT_DOCKED modal should keep backdrop in narrow pane context */
     shouldEnableBackdropInNarrowPane?: boolean;
+
+    /** FullStory class of the calendar that opened the picker. The picker opens its own modal and screen, which would otherwise reset it to unmasked */
+    forwardedFSClass?: FSClass;
 };
 
-function YearPickerModal({isVisible, minYear, maxYear, currentYear, onYearChange, onClose, shouldEnableBackdropInNarrowPane = false}: YearPickerModalProps) {
+function YearPickerModal({isVisible, minYear, maxYear, currentYear, onYearChange, onClose, shouldEnableBackdropInNarrowPane = false, forwardedFSClass}: YearPickerModalProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const [searchText, setSearchText] = useState('');
@@ -95,11 +99,13 @@ function YearPickerModal({isVisible, minYear, maxYear, currentYear, onYearChange
             onBackdropPress={onClose}
             shouldKeepRightDockedBackdropInNarrowPane={shouldEnableBackdropInNarrowPane}
             enableEdgeToEdgeBottomSafeAreaPadding
+            forwardedFSClass={forwardedFSClass}
         >
             <ScreenWrapper
                 style={[styles.pb0]}
                 includePaddingTop={false}
                 enableEdgeToEdgeBottomSafeAreaPadding
+                forwardedFSClass={forwardedFSClass}
                 testID="YearPickerModal"
             >
                 <HeaderWithBackButton

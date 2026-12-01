@@ -8,6 +8,7 @@ import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import DateUtils from '@libs/DateUtils';
+import type {FSClass} from '@libs/Fullstory/types';
 
 import CONST from '@src/CONST';
 
@@ -36,9 +37,12 @@ type MonthPickerModalProps = {
 
     /** Whether RIGHT_DOCKED modal should keep backdrop in narrow pane context */
     shouldEnableBackdropInNarrowPane?: boolean;
+
+    /** FullStory class of the calendar that opened the picker. The picker opens its own modal and screen, which would otherwise reset it to unmasked */
+    forwardedFSClass?: FSClass;
 };
 
-function MonthPickerModal({isVisible, currentMonth, minMonth, maxMonth, onMonthChange, onClose, shouldEnableBackdropInNarrowPane = false}: MonthPickerModalProps) {
+function MonthPickerModal({isVisible, currentMonth, minMonth, maxMonth, onMonthChange, onClose, shouldEnableBackdropInNarrowPane = false, forwardedFSClass}: MonthPickerModalProps) {
     const styles = useThemeStyles();
     const {translate, dateFnsLocale} = useLocalize();
     const [searchText, setSearchText] = useState('');
@@ -80,11 +84,13 @@ function MonthPickerModal({isVisible, currentMonth, minMonth, maxMonth, onMonthC
             onBackdropPress={onClose}
             shouldKeepRightDockedBackdropInNarrowPane={shouldEnableBackdropInNarrowPane}
             enableEdgeToEdgeBottomSafeAreaPadding
+            forwardedFSClass={forwardedFSClass}
         >
             <ScreenWrapper
                 style={[styles.pb0]}
                 includePaddingTop={false}
                 enableEdgeToEdgeBottomSafeAreaPadding
+                forwardedFSClass={forwardedFSClass}
                 testID="MonthPickerModal"
             >
                 <HeaderWithBackButton
