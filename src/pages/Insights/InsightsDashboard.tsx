@@ -58,6 +58,7 @@ import InsightsPageControls from './controls/InsightsPageControls';
 import InsightsTagLevelControl from './controls/InsightsTagLevelControl';
 import INSIGHTS_DASHBOARD_SPECS, {
     applyViolationStage,
+    getEligiblePolicyIDs,
     getEnabledStages,
     getPoliciesInScope,
     getUpgradeablePolicyIDsInScope,
@@ -421,6 +422,7 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
     const [violationStages, setViolationStages] = useState<InsightsViolationStages>({});
     const {headlineChart: headlineSpec, supportingCharts: supportingSpecs, isPolicyEligible: isDashboardPolicyEligible, queryType} = INSIGHTS_DASHBOARD_SPECS[dashboardID];
     const policiesInScope = getPoliciesInScope(policies, filters.policyIDs);
+    const compliancePolicyIDs = dashboardID === CONST.INSIGHTS.DASHBOARD.COMPLIANCE ? getEligiblePolicyIDs(dashboardID, policiesInScope, login) : undefined;
     const eligibleCharts = getVisibleCharts(supportingSpecs, policiesInScope, login, isDashboardPolicyEligible);
     // Settled from the policies already in Onyx, so the charts are never requested for a dashboard the upsell stands in for
     const shouldUpsell = arePoliciesLoaded && shouldUpsellControlPlan(dashboardID, policiesInScope, filters.policyIDs, login);
@@ -510,7 +512,7 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
                 [CONST.SEARCH.CHART_METRIC.DURATION]: graph?.averageDuration,
             },
             isAverageLoaded: isCurrentDashboardLoaded || !!graph,
-            eligiblePolicyIDs: graph?.eligiblePolicyIDs,
+            eligiblePolicyIDs: graph?.eligiblePolicyIDs ?? compliancePolicyIDs,
             stages: getEnabledStages(chartQuery.chart, policiesInScope, login, isDashboardPolicyEligible),
             isAwaitingData: isTopTagsWaitingForLevel && chartQuery.chart.graphKey === CONST.INSIGHTS.GRAPH.TOP_TAGS,
         };

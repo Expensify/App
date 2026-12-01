@@ -364,6 +364,20 @@ function getPoliciesInScope(policies: OnyxCollection<Policy>, policyIDs: string[
     return Object.values(policies ?? {}).filter((policy): policy is Policy => !!policy && (policyIDs.length === 0 || policyIDs.includes(policy.id)));
 }
 
+/** Whether the dashboard counts the workspace's data: it's active and passes the dashboard's own eligibility check. */
+function isPolicyCountedByDashboard(dashboardID: InsightsDashboardID, policy: Policy, login: string | undefined): boolean {
+    const {isPolicyEligible} = INSIGHTS_DASHBOARD_SPECS[dashboardID];
+    return !isArchivedOrPendingDeletePolicy(policy) && (!isPolicyEligible || isPolicyEligible(policy, login));
+}
+
+/** Returns the workspaces in scope the dashboard counts. */
+function getEligiblePolicyIDs(dashboardID: InsightsDashboardID, policiesInScope: Policy[], login: string | undefined): string[] {
+    return policiesInScope
+        .filter((policy) => isPolicyCountedByDashboard(dashboardID, policy, login))
+        .map((policy) => policy.id)
+        .sort();
+}
+
 /**
  * Returns the charts or stages that at least one workspace in scope is eligible for.
  * A dashboard's own eligibility narrows the scope too, so a chart or stage only counts the workspaces the dashboard reports on.
@@ -402,11 +416,11 @@ function getEnabledStages(
  * A stored filter can still hold workspaces that left Onyx. When none of its workspaces are left, it says nothing about the user's plans, so the dashboard keeps its usual states.
  */
 function shouldUpsellControlPlan(dashboardID: InsightsDashboardID, policiesInScope: Policy[], policyIDs: string[], login: string | undefined): boolean {
-    const {requiresControlPlan, isPolicyEligible} = INSIGHTS_DASHBOARD_SPECS[dashboardID];
+    const {requiresControlPlan} = INSIGHTS_DASHBOARD_SPECS[dashboardID];
     if (!requiresControlPlan || (policyIDs.length > 0 && policiesInScope.length === 0)) {
         return false;
     }
-    return !policiesInScope.some((policy) => isControlPolicy(policy) && !isArchivedOrPendingDeletePolicy(policy) && (!isPolicyEligible || isPolicyEligible(policy, login)));
+    return !policiesInScope.some((policy) => isControlPolicy(policy) && isPolicyCountedByDashboard(dashboardID, policy, login));
 }
 
 /**
@@ -461,6 +475,7 @@ export {
     applyViolationStage,
     getAccessibleDashboards,
     getChartSpec,
+    getEligiblePolicyIDs,
     getEnabledStages,
     getPoliciesInScope,
     getUpgradeablePolicyIDsInScope,
