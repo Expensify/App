@@ -25,7 +25,7 @@ import useStableArrayReference from '@hooks/useStableArrayReference';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {setMoneyRequestBillable, setMoneyRequestReimbursable} from '@libs/actions/IOU/MoneyRequest';
+import {setMoneyRequestBillable, setDraftHasUserEdits, setMoneyRequestReimbursable} from '@libs/actions/IOU/MoneyRequest';
 import {isMobileSafari} from '@libs/Browser';
 import {canUseTouchScreen} from '@libs/DeviceCapabilities';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
@@ -391,7 +391,7 @@ function IOURequestStepConfirmationContent({report: reportReal, reportDraft, rou
     const submitLock = useSubmitLock();
     const {isConfirmed, formHasBeenSubmitted} = submitLock;
 
-    const {setHasUnsavedAmountInput, suppressDiscardPrompt} = useConfirmationDiscardGuard({
+    const {setHasUnsavedAmountInput, suppressDiscardPrompt, isDiscardModalVisible} = useConfirmationDiscardGuard({
         // Embedded on the start page, this confirmation is the flow's first step, so leaving it throws the draft away
         shouldConfirmDiscardingChanges: shouldHideHeader,
         requestType,
@@ -556,10 +556,12 @@ function IOURequestStepConfirmationContent({report: reportReal, reportDraft, rou
 
     const setBillable = (billable: boolean) => {
         setMoneyRequestBillable(currentTransactionID, billable);
+        setDraftHasUserEdits(currentTransactionID);
     };
 
     const setReimbursable = (reimbursable: boolean) => {
         setMoneyRequestReimbursable(currentTransactionID, reimbursable);
+        setDraftHasUserEdits(currentTransactionID);
     };
 
     // This loading indicator is shown because the transaction originalCurrency is being updated later than the component mounts.
@@ -649,6 +651,7 @@ function IOURequestStepConfirmationContent({report: reportReal, reportDraft, rou
         shouldHideToSection,
         onUnsavedAmountInputChange: setHasUnsavedAmountInput,
         onSubmitWillStart: suppressDiscardPrompt,
+        isDiscardModalVisible,
     };
 
     const renderSubmissionVariant = () => {

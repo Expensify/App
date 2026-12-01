@@ -130,7 +130,7 @@ type NumberWithSymbolFormProps = {
     /**
      * Renders the flip and currency buttons as their icon plus label, without the pill background, so they read as
      * part of the field rather than as controls stacked on top of it. Their tap targets are unchanged.
-     * Left off for `AmountForm`, whose trailing button (e.g. the Chronos OOO duration unit) is a control on top of a
+     * Left off for `AmountFormInline`, whose trailing button (e.g. the Chronos OOO duration unit) is a control on top of a
      * standalone amount input rather than a row inside a form, so it keeps the pill.
      */
     shouldUseBorderlessButtons?: boolean;
@@ -575,6 +575,7 @@ function NumberWithSymbolForm({
                     textInput.current = newRef;
                 }}
                 disabled={disabled}
+                readOnly={props.readOnly}
                 prefixCharacter={hideSymbol ? '' : symbol}
                 prefixStyle={styles.colorMuted}
                 keyboardType={props.keyboardType ?? CONST.KEYBOARD_TYPE.DECIMAL_PAD}
@@ -612,6 +613,7 @@ function NumberWithSymbolForm({
                 textInput.current = newRef;
             }}
             disabled={disabled}
+            readOnly={props.readOnly}
             symbol={symbol}
             hideSymbol={hideSymbol}
             symbolPosition={symbolPosition}
