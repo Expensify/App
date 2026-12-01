@@ -11809,6 +11809,8 @@ ${reportName}`,
             description: 'Ουάου, αυτά είναι πολλά στοιχεία! Θα τα συγκεντρώσουμε και ο Concierge θα σας στείλει σύντομα ένα αρχείο.',
         },
         exportedTo: 'Εξήχθη σε',
+        exportIntegrationAccessibilityLabel: (name: string) => `${name}, ενσωμάτωση`,
+        exportTemplateAccessibilityLabel: (name: string) => `${name}, πρότυπο εξαγωγής`,
         exportAll: {
             selectAllMatchingItems: 'Επιλέξτε όλα τα στοιχεία που ταιριάζουν',
             allMatchingItemsSelected: 'Έχουν επιλεγεί όλα τα στοιχεία που ταιριάζουν',

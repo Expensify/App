@@ -11591,6 +11591,8 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             description: 'Wow, das sind aber viele Elemente! Wir bündeln sie, und Concierge schickt dir in Kürze eine Datei.',
         },
         exportedTo: 'Exportiert nach',
+        exportIntegrationAccessibilityLabel: (name: string) => `${name}, Integration`,
+        exportTemplateAccessibilityLabel: (name: string) => `${name}, Exportvorlage`,
         exportAll: {
             selectAllMatchingItems: 'Alle passenden Einträge auswählen',
             allMatchingItemsSelected: 'Alle passenden Elemente ausgewählt',

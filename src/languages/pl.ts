@@ -11552,6 +11552,8 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
             description: 'Wow, ale dużo pozycji! Spakujemy je, a Concierge wkrótce wyśle Ci plik.',
         },
         exportedTo: 'Wyeksportowano do',
+        exportIntegrationAccessibilityLabel: (name: string) => `${name}, integracja`,
+        exportTemplateAccessibilityLabel: (name: string) => `${name}, szablon eksportu`,
         exportAll: {
             selectAllMatchingItems: 'Zaznacz wszystkie pasujące elementy',
             allMatchingItemsSelected: 'Zaznaczono wszystkie pasujące elementy',
