@@ -1,6 +1,5 @@
 import HorizontalSafeArea from '@components/HorizontalSafeArea';
 import ScreenSafeAreaInsets from '@components/ScreenSafeAreaInsets';
-import SelectedTabProvider from '@components/ScreenWrapper/SelectedTabProvider';
 
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
 import type {TransitionHandle} from '@libs/Navigation/TransitionTracker';
@@ -52,14 +51,8 @@ function screenLayoutWrapper({navigation, ...rest}: ScreenLayoutArgs<ParamListBa
 
 // Same as screenLayoutWrapper above, but for bottom-tab navigators, JS and native. No cast needed here - their
 // `navigation` props' `addListener` structurally satisfies TransitionAwareNavigation.
-// The tab's screens learn whether it is the selected tab, so the hidden ones can skip work nobody sees.
 function bottomTabScreenLayoutWrapper(props: ScreenLayoutProps) {
-    return keepOutOfHorizontalSafeArea(
-        props.route.name,
-        <SelectedTabProvider tabRouteKey={props.route.key}>
-            <ScreenLayout {...props} />
-        </SelectedTabProvider>,
-    );
+    return keepOutOfHorizontalSafeArea(props.route.name, <ScreenLayout {...props} />);
 }
 
 type ScreenLayoutProps = ScreenLayoutArgs<

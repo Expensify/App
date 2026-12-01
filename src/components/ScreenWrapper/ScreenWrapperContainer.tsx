@@ -5,7 +5,6 @@ import ModalContext from '@components/Modal/ModalContext';
 
 import useBottomSafeSafeAreaPaddingStyle from '@hooks/useBottomSafeSafeAreaPaddingStyle';
 import useInitialDimensions from '@hooks/useInitialWindowDimensions';
-import useIsInSelectedTab from '@hooks/useIsInSelectedTab';
 import useSafeAreaPaddings from '@hooks/useSafeAreaPaddings';
 import useTackInputFocus from '@hooks/useTackInputFocus';
 import useTestToolsTapResponder from '@hooks/useTestToolsTapResponder';
@@ -22,9 +21,13 @@ import CONST from '@src/CONST';
 import type {ComponentRef, ForwardedRef, ReactNode} from 'react';
 import type {StyleProp, ViewStyle} from 'react-native';
 
-import React, {useContext, useEffect, useState} from 'react';
+import React, {useContext, useEffect, useState, useSyncExternalStore} from 'react';
 import {Keyboard, PanResponder, View} from 'react-native';
+import {KeyboardController, KeyboardEvents} from 'react-native-keyboard-controller';
 import {PickerAvoidingView} from 'react-native-picker-select';
+
+// The keyboard's visibility is read when a screen renders, not followed, so keyboard events do not re-render every mounted screen
+const subscribeToNothing = () => () => {};
 
 type ScreenWrapperContainerProps = ForwardedFSClassProps &
     React.PropsWithChildren<{
@@ -128,9 +131,6 @@ function ScreenWrapperContainer({
     // since Modals are drawn in separate native view hierarchy we should always add paddings
     const ignoreInsetsConsumption = !useContext(ModalContext).default;
 
-    // A bottom tab that is not selected stays mounted. Following the keyboard there would lay out its screens again on every frame of the keyboard's movement, for a padding nobody can see.
-    const isInSelectedTab = useIsInSelectedTab();
-
     const paddingTopStyle: StyleProp<ViewStyle> = !includePaddingTop
         ? {}
         : {
@@ -152,6 +152,31 @@ function ScreenWrapperContainer({
     const bottomContentStyle = [isUsingEdgeToEdgeMode ? edgeToEdgeBottomContentStyle : legacyBottomContentStyle, bottomContentStyleProp];
 
     const testToolsTapResponder = useTestToolsTapResponder();
+
+    // A screen that is not focused cannot be seen in most cases (a hidden bottom tab, a screen under another page), and following the keyboard there
+    // would lay it out again on every frame of the keyboard's movement. One that loses focus while the keyboard is open or moving keeps following
+    // it until it has closed, so it does not keep the padding it had at that moment and show it when it is focused again.
+    const isKeyboardVisible = useSyncExternalStore(subscribeToNothing, KeyboardController.isVisible);
+    const [isFollowingKeyboardAfterBlur, setIsFollowingKeyboardAfterBlur] = useState(false);
+    const [prevIsFocused, setPrevIsFocused] = useState(isFocused);
+    if (isFocused !== prevIsFocused) {
+        setPrevIsFocused(isFocused);
+        setIsFollowingKeyboardAfterBlur(!isFocused && isKeyboardVisible);
+    }
+
+    useEffect(() => {
+        if (!isFollowingKeyboardAfterBlur) {
+            return;
+        }
+        const subscription = KeyboardEvents.addListener('keyboardDidHide', (event) => {
+            // A swipe that starts to dismiss the keyboard and is cancelled ends with the keyboard still open
+            if (event.height !== 0) {
+                return;
+            }
+            setIsFollowingKeyboardAfterBlur(false);
+        });
+        return () => subscription.remove();
+    }, [isFollowingKeyboardAfterBlur]);
 
     const [keyboardDismissPanResponder] = useState(
         () =>
@@ -206,7 +231,7 @@ function ScreenWrapperContainer({
                 <KeyboardAvoidingView
                     style={[styles.w100, styles.h100, !isBlurred ? {maxHeight} : undefined, isAvoidingViewportScroll ? [styles.overflowAuto, styles.overscrollBehaviorContain] : {}]}
                     behavior={keyboardAvoidingViewBehavior}
-                    enabled={shouldEnableKeyboardAvoidingView && isInSelectedTab}
+                    enabled={shouldEnableKeyboardAvoidingView && (isFocused || isFollowingKeyboardAfterBlur)}
                     // Whether the mobile offline indicator or the content in general
                     // should be offset by the bottom safe area padding when the keyboard is open.
                     shouldOffsetBottomSafeAreaPadding={shouldKeyboardOffsetBottomSafeAreaPadding}
