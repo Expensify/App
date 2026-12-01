@@ -1,3 +1,5 @@
+import type {LocalizedTranslate} from '@components/LocaleContextProvider';
+
 import ONYXKEYS from '@src/ONYXKEYS';
 import {displayNameSelector} from '@src/selectors/PersonalDetails';
 import {lastWorkspaceNumberSelector} from '@src/selectors/Policy';
@@ -10,14 +12,32 @@ import useLocalize from './useLocalize';
 import useOnyx from './useOnyx';
 import usePersonalDetailByLogin from './usePersonalDetailByLogin';
 
+type LastWorkspaceNumberCache = {
+    policies: OnyxCollection<Policy>;
+    email: string;
+    userDisplayName: string | undefined;
+    translate: LocalizedTranslate;
+    lastWorkspaceNumber: number | undefined;
+};
+
+let cache: LastWorkspaceNumberCache | undefined;
+
+// Every Pay row mounts this hook, so share one scan per policy collection snapshot instead of scanning per subscriber.
+function getLastWorkspaceNumber(policies: OnyxCollection<Policy>, email: string, userDisplayName: string | undefined, translate: LocalizedTranslate) {
+    if (cache && cache.policies === policies && cache.email === email && cache.userDisplayName === userDisplayName && cache.translate === translate) {
+        return cache.lastWorkspaceNumber;
+    }
+    const lastWorkspaceNumber = lastWorkspaceNumberSelector(policies, email, userDisplayName, translate);
+    cache = {policies, email, userDisplayName, translate, lastWorkspaceNumber};
+    return lastWorkspaceNumber;
+}
+
 function useLastWorkspaceNumber(email?: string) {
     const [sessionEmail] = useOnyx(ONYXKEYS.SESSION, {selector: emailSelector});
     const {translate} = useLocalize();
     const resolvedEmail = email ?? sessionEmail ?? '';
     const userDisplayName = usePersonalDetailByLogin(resolvedEmail, displayNameSelector);
-    // Memoize so the POLICY-collection regex scan only re-runs when the resolved email or display name changes, not on
-    // every render of consumers (e.g. the expense header renders this on every expense).
-    const selector = (policies: OnyxCollection<Policy>) => lastWorkspaceNumberSelector(policies, resolvedEmail, userDisplayName, translate);
+    const selector = (policies: OnyxCollection<Policy>) => getLastWorkspaceNumber(policies, resolvedEmail, userDisplayName, translate);
     const [lastWorkspaceNumber] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector});
     return lastWorkspaceNumber;
 }
