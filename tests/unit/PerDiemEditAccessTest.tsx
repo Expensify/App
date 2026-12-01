@@ -28,7 +28,6 @@ jest.mock('@userActions/Policy/PerDiem', () => ({deleteWorkspacePerDiemRates: je
 jest.mock('@pages/workspace/AccessOrNotFoundWrapper', () => jest.fn(() => null));
 jest.mock('@components/Form/FormProvider', () => () => null);
 jest.mock('@components/Form/InputWrapper', () => () => null);
-jest.mock('@components/HeaderWithBackButton', () => () => null);
 jest.mock('@components/ScreenWrapper', () => () => null);
 jest.mock('@components/ScrollView', () => () => null);
 jest.mock('@components/TextInput', () => () => null);
