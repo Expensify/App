@@ -1682,6 +1682,12 @@ const config: LinkingOptions<RootNavigatorParamList>['config'] = {
                         [SCREENS.DOMAIN.MEMBERS_VERIFIED]: {
                             path: ROUTES.DOMAIN_MEMBERS_VERIFIED.route,
                         },
+                        [SCREENS.DOMAIN.GROUPS_VERIFY]: {
+                            path: ROUTES.DOMAIN_GROUPS_VERIFY.route,
+                        },
+                        [SCREENS.DOMAIN.GROUPS_VERIFIED]: {
+                            path: ROUTES.DOMAIN_GROUPS_VERIFIED.route,
+                        },
                         [SCREENS.DOMAIN.ADD_ADMIN]: {
                             path: ROUTES.DOMAIN_ADD_ADMIN.route,
                         },

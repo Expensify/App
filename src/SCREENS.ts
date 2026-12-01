@@ -1314,6 +1314,8 @@ const SCREENS = {
         SAML_VERIFIED: 'Domain_SAML_Verified',
         MEMBERS_VERIFY: 'Domain_Members_Verify',
         MEMBERS_VERIFIED: 'Domain_Members_Verified',
+        GROUPS_VERIFY: 'Domain_Groups_Verify',
+        GROUPS_VERIFIED: 'Domain_Groups_Verified',
         INITIAL: 'Domain_Initial',
         SAML: 'Domain_SAML',
         ADMINS: 'Domain_Admins',

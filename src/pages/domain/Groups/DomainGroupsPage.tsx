@@ -94,7 +94,7 @@ function DomainGroupsPage({route}: DomainGroupsPageProps) {
         <Button
             accessibilityLabel={groupActionText}
             sentryLabel={isDomainVerified ? CONST.SENTRY_LABEL.DOMAIN.GROUPS.CREATE_GROUP_BUTTON : CONST.SENTRY_LABEL.DOMAIN.GROUPS.VERIFY_DOMAIN}
-            onPress={() => Navigation.navigate(isDomainVerified ? ROUTES.DOMAIN_GROUP_CREATE.getRoute(domainAccountID) : ROUTES.DOMAIN_MEMBERS_VERIFY.getRoute(domainAccountID, 'groups'))}
+            onPress={() => Navigation.navigate(isDomainVerified ? ROUTES.DOMAIN_GROUP_CREATE.getRoute(domainAccountID) : ROUTES.DOMAIN_GROUPS_VERIFY.getRoute(domainAccountID))}
             innerStyles={[shouldDisplayButtonsInSeparateLine && styles.alignItemsCenter]}
             style={shouldDisplayButtonsInSeparateLine && [styles.flexGrow1, styles.mb3]}
             variant={CONST.BUTTON_VARIANT.SUCCESS}

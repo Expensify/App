@@ -41,7 +41,7 @@ describe('DomainGroupsPage', () => {
     });
 
     it.each([
-        {validated: false, buttonText: 'domain.verifyDomain.title', expectedRoute: ROUTES.DOMAIN_MEMBERS_VERIFY.getRoute(domainAccountID, 'groups')},
+        {validated: false, buttonText: 'domain.verifyDomain.title', expectedRoute: ROUTES.DOMAIN_GROUPS_VERIFY.getRoute(domainAccountID)},
         {validated: true, buttonText: 'domain.groups.createNewGroupButton', expectedRoute: ROUTES.DOMAIN_GROUP_CREATE.getRoute(domainAccountID)},
     ] as const)('opens the appropriate flow when domain verification is $validated', async ({validated, buttonText, expectedRoute}) => {
         // Given a domain admin whose domain may still need verification

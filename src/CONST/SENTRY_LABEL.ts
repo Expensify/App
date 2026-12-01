@@ -3767,6 +3767,7 @@ const SENTRY_LABEL = {
         VERIFIED_CONFIRM: {
             SAML: 'DomainVerified-Confirm-Saml',
             MEMBERS: 'DomainVerified-Confirm-Members',
+            GROUPS: 'DomainVerified-Confirm-Groups',
             WORKSPACES: 'DomainVerified-Confirm-Workspaces',
         },
         VERIFY_SUBMIT: 'DomainVerify-Submit',
