@@ -101,6 +101,13 @@ describe('FraudMonitoring middleware', () => {
         {command: WRITE_COMMANDS.UPDATE_PERSONAL_DETAILS_FOR_WALLET, data: {validateCode: VALIDATE_CODE}, expectedEvent: FRAUD_PROTECTION_EVENT.USE_VALIDATE_CODE},
         {command: WRITE_COMMANDS.SET_PERSONAL_DETAILS_AND_SHIP_EXPENSIFY_CARDS, data: {validateCode: VALIDATE_CODE}, expectedEvent: FRAUD_PROTECTION_EVENT.USE_VALIDATE_CODE},
         {command: WRITE_COMMANDS.APPROVE_DIGITAL_WALLET_CARD_ADDITION, data: {cardID: 1, validateCode: VALIDATE_CODE}, expectedEvent: FRAUD_PROTECTION_EVENT.USE_VALIDATE_CODE},
+        {command: WRITE_COMMANDS.UNLINK_LOGIN, data: {accountID: 1, validateCode: VALIDATE_CODE}, expectedEvent: FRAUD_PROTECTION_EVENT.USE_VALIDATE_CODE},
+        {command: WRITE_COMMANDS.VALIDATE_USER_AND_GET_ACCESSIBLE_POLICIES, data: {validateCode: VALIDATE_CODE}, expectedEvent: FRAUD_PROTECTION_EVENT.USE_VALIDATE_CODE},
+        {
+            command: SIDE_EFFECT_REQUEST_COMMANDS.MERGE_INTO_ACCOUNT_AND_LOGIN,
+            data: {workEmail: EMAIL_LOGIN, validateCode: VALIDATE_CODE, accountID: 1},
+            expectedEvent: FRAUD_PROTECTION_EVENT.USE_VALIDATE_CODE,
+        },
         {command: WRITE_COMMANDS.REPLACE_TWO_FACTOR_DEVICE, data: {step: 'verify_new', twoFactorAuthCode: VALIDATE_CODE}, expectedEvent: FRAUD_PROTECTION_EVENT.REPLACE_TWO_FACTOR_DEVICE},
         {command: WRITE_COMMANDS.ADD_DELEGATE, data: {delegateEmail: EMAIL_LOGIN, role: 'all', validateCode: VALIDATE_CODE}, expectedEvent: FRAUD_PROTECTION_EVENT.ADD_DELEGATE},
         {command: WRITE_COMMANDS.REMOVE_DELEGATE, data: {delegateEmail: EMAIL_LOGIN}, expectedEvent: FRAUD_PROTECTION_EVENT.REMOVE_DELEGATE},
