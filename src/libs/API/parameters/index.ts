@@ -35,6 +35,7 @@ export type {default as ConnectPolicyToCampfireParams} from './ConnectPolicyToCa
 export type {default as ConnectPolicyToDigitsParams} from './ConnectPolicyToDigitsParams';
 export type {default as ConnectPolicyToZohoBooksParams} from './ConnectPolicyToZohoBooksParams';
 export type {default as ConnectPolicyToBusinessCentralParams} from './ConnectPolicyToBusinessCentralParams';
+export type {default as ConnectPolicyToOdooParams} from './ConnectPolicyToOdooParams';
 export type {default as OpenPolicyProfilePageParams} from './OpenPolicyProfilePageParams';
 export type {default as OpenPolicyInitialPageParams} from './OpenPolicyInitialPageParams';
 export type {default as SyncPolicyToGustoParams} from './SyncPolicyToGustoParams';
@@ -60,6 +61,7 @@ export type {default as UpdateRilletExportToMultipleAccountsParams} from './Upda
 export type {default as UpdateRilletCardProgramAccountParams} from './UpdateRilletCardProgramAccountParams';
 export type {default as UpdateRilletAutoSyncParams} from './UpdateRilletAutoSyncParams';
 export type {default as UpdateRilletAccountingMethodParams} from './UpdateRilletAccountingMethodParams';
+export type {default as UpdateRilletAutoCreateVendorParams} from './UpdateRilletAutoCreateVendorParams';
 export type {default as UpdateRilletSyncReimbursedReportsParams} from './UpdateRilletSyncReimbursedReportsParams';
 export type {default as UpdateRilletBillPaymentAccountParams} from './UpdateRilletBillPaymentAccountParams';
 export type {default as UpdateRilletFxExpenseAccountParams} from './UpdateRilletFxExpenseAccountParams';
@@ -147,6 +149,8 @@ export type {default as UpdateZohoBooksSyncTravelBillingSettlementsParams} from 
 export type {default as UpdateZohoBooksTravelBillingSettlementsAccountParams} from './UpdateZohoBooksTravelBillingSettlementsAccountParams';
 export type {default as UpdateZohoBooksTravelBillingPayableAccountParams} from './UpdateZohoBooksTravelBillingPayableAccountParams';
 export type {default as SyncPolicyToBusinessCentralParams} from './SyncPolicyToBusinessCentralParams';
+export type {default as SyncPolicyToOdooParams} from './SyncPolicyToOdooParams';
+export type {default as UpdateOdooSubsidiaryParams} from './UpdateOdooSubsidiaryParams';
 export type {default as UpdateBusinessCentralCompanyParams} from './UpdateBusinessCentralCompanyParams';
 export type {default as UpdateBusinessCentralCustomerMappingParams} from './UpdateBusinessCentralCustomerMappingParams';
 export type {default as UpdateBusinessCentralEnableNewCategoriesParams} from './UpdateBusinessCentralEnableNewCategoriesParams';
@@ -180,6 +184,7 @@ export type {default as UpdateQuickbooksDesktopAccountingMethodParams} from './U
 export type {default as ShareBankAccountParams} from './ShareBankAccountParams';
 export type {default as UpdateBankAccountParams} from './UpdateBankAccountParams';
 export type {default as RemovePolicyReceiptPartnersConnectionParams} from './RemovePolicyReceiptPartnersConnectionParams';
+export type {default as DisconnectGmailParams} from './DisconnectGmailParams';
 export type {default as SyncPolicyToQuickbooksDesktopParams} from './SyncPolicyToQuickbooksDesktopParams';
 export type {default as DeleteContactMethodParams} from './DeleteContactMethodParams';
 export type {default as DeletePaymentBankAccountParams} from './DeletePaymentBankAccountParams';
@@ -450,6 +455,8 @@ export type {default as DeletePolicyDistanceRatesParams} from './DeletePolicyDis
 export type {default as CreatePolicyTagsParams} from './CreatePolicyTagsParams';
 export type {default as RequestWorkspaceOwnerChangeParams} from './RequestWorkspaceOwnerChangeParams';
 export type {default as AddBillingCardAndRequestWorkspaceOwnerChangeParams} from './AddBillingCardAndRequestWorkspaceOwnerChangeParams';
+export type {default as CheckBulkTransferPolicyBillingOwnerParams} from './CheckBulkTransferPolicyBillingOwnerParams';
+export type {default as QueueBulkTransferPolicyBillingOwnerParams} from './QueueBulkTransferPolicyBillingOwnerParams';
 export type {default as SetPolicyTaxesEnabledParams} from './SetPolicyTaxesEnabledParams';
 export type {default as DeletePolicyTaxesParams} from './DeletePolicyTaxesParams';
 export type {default as UpdatePolicyTaxValueParams} from './UpdatePolicyTaxValueParams';
@@ -790,4 +797,6 @@ export type {default as UpgradeSubmitParams} from './UpgradeSubmitParams';
 export type {default as UploadOFXParams} from './UploadOFXParams';
 export type {default as UploadUserKYBDocsParams} from './UploadUserKYBDocsParams';
 export type {default as JoinReportViaSecureLinkParams} from './JoinReportViaSecureLinkParams';
+export type {default as ApproveTravelBookingsParams} from './ApproveTravelBookingsParams';
+export type {default as RejectTravelBookingParams} from './RejectTravelBookingParams';
 export type {default as DismissMarketingWindowParams} from './DismissMarketingWindow';
