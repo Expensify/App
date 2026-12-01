@@ -2341,6 +2341,49 @@ describe('useSearchBulkActions - Delete under Select all', () => {
         expect(result.current.headerButtonsOptions.some((option) => option.value === CONST.SEARCH.BULK_ACTION_TYPES.DELETE)).toBe(false);
     });
 
+    it('confirms the whole selection when one loaded expense is left checked', async () => {
+        // Given "Select all" on an expenses search with one loaded expense left checked
+        mockShowConfirmModal.mockResolvedValue({action: ModalActions.CLOSE});
+        const {result} = renderHook(() => useSearchBulkActions({queryJSON: baseQueryJSON}), {wrapper: OnyxListItemProvider});
+
+        // When the user chooses Delete
+        await pressDelete(result);
+
+        // Then the confirmation is about every selected expense, since the ones that aren't loaded are deleted too
+        expect(mockTranslate).toHaveBeenCalledWith('iou.deleteExpense', {count: CONST.SEARCH.RESULTS_PAGE_SIZE});
+        expect(mockTranslate).toHaveBeenCalledWith('iou.deleteAllSelectedExpensesConfirmation');
+    });
+
+    it('warns about pending expenses when one is loaded', async () => {
+        // Given "Select all" on an expenses search with a pending expense left checked
+        mockCurrentSearchResults = {
+            search: {type: CONST.SEARCH.DATA_TYPES.EXPENSE},
+            data: {[`${ONYXKEYS.COLLECTION.TRANSACTION}tx1`]: {transactionID: 'tx1', status: CONST.TRANSACTION.STATUS.PENDING}},
+        };
+        mockShowConfirmModal.mockResolvedValue({action: ModalActions.CLOSE});
+        const {result} = renderHook(() => useSearchBulkActions({queryJSON: baseQueryJSON}), {wrapper: OnyxListItemProvider});
+
+        // When the user chooses Delete
+        await pressDelete(result);
+
+        // Then the confirmation says it may be imported again
+        expect(mockTranslate).toHaveBeenCalledWith('iou.deleteAllSelectedExpensesSomePendingConfirmation');
+    });
+
+    it('confirms the whole selection of reports', async () => {
+        // Given "Select all" on a reports search with one loaded report left checked
+        mockSelectedReports = [makeSelectedReport()];
+        mockShowConfirmModal.mockResolvedValue({action: ModalActions.CLOSE});
+        const {result} = renderHook(() => useSearchBulkActions({queryJSON: expenseReportQueryJSON}), {wrapper: OnyxListItemProvider});
+
+        // When the user chooses Delete
+        await pressDelete(result);
+
+        // Then the confirmation is about every selected report
+        expect(mockTranslate).toHaveBeenCalledWith('iou.deleteReport', {count: CONST.SEARCH.RESULTS_PAGE_SIZE});
+        expect(mockTranslate).toHaveBeenCalledWith('iou.deleteAllSelectedReportsConfirmation');
+    });
+
     it('hides Delete when the search has a limit', async () => {
         // Given "Select all" on an expenses search limited to 60 results, with a loaded expense the user can delete
         mockCanDeleteAnyLoadedItem = true;

@@ -1578,12 +1578,12 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
     const isDeletingOnlyExpenses = queryJSON?.type === CONST.SEARCH.DATA_TYPES.EXPENSE && expenseCount > 0;
     const deleteCount = isDeletingOnlyExpenses ? expenseCount : uniqueReportCount;
     const hasSomePendingExpenses =
-        expenseCount > 1 &&
+        (expenseCount > 1 || areAllMatchingItemsSelected) &&
         selectedTransactionsKeys.some((id) => {
             const tx = currentSearchResults?.data?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${id}`] ?? allTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${id}`];
             return isPending(tx);
         });
-    const deleteModalTitle = isDeletingOnlyExpenses
+    let deleteModalTitle = isDeletingOnlyExpenses
         ? getDeleteExpenseTitle(translate, expenseCount === 1 ? firstTransaction : undefined, expenseCount)
         : translate('iou.deleteReport', {count: deleteCount});
     let deleteModalPrompt = translate('iou.deleteReportConfirmation', {count: deleteCount});
@@ -1591,6 +1591,12 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
         deleteModalPrompt = getDeleteConfirmationPrompt(translate, expenseCount === 1 ? firstTransaction : undefined, expenseCount, hasSomePendingExpenses);
     } else if (isExpenseReportType && deleteCount === 1) {
         deleteModalPrompt = translate('iou.deleteExpenseReportConfirmation');
+    }
+    // "Select all" covers results that aren't loaded, so the loaded rows left checked can't word the confirmation.
+    if (areAllMatchingItemsSelected) {
+        const selectAllExpensesPrompt = hasSomePendingExpenses ? 'iou.deleteAllSelectedExpensesSomePendingConfirmation' : 'iou.deleteAllSelectedExpensesConfirmation';
+        deleteModalTitle = translate(isExpenseReportType ? 'iou.deleteReport' : 'iou.deleteExpense', {count: CONST.SEARCH.RESULTS_PAGE_SIZE});
+        deleteModalPrompt = translate(isExpenseReportType ? 'iou.deleteAllSelectedReportsConfirmation' : selectAllExpensesPrompt);
     }
 
     const handleDeleteSelectedTransactions = useCallback(async () => {
