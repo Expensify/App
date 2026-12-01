@@ -84,6 +84,7 @@ import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
 
 import {getDefaultMatchType} from './matchTypeOptions';
+import useCardAmountConflictModal from './useCardAmountConflictModal';
 import useMerchantRuleRoute from './useMerchantRuleRoute';
 
 type ExpenseDefaultRulePageBaseProps = {
@@ -200,6 +201,7 @@ function ExpenseDefaultRulePageBase({
     const policyTags = getTagLists(policyTagsFromOnyx) ?? getEmptyArray<ValueOf<PolicyTagLists>>();
     const [shouldShowError, setShouldShowError] = useState(false);
     const {showConfirmModal} = useConfirmModal();
+    const {confirmSaveClearsAmount} = useCardAmountConflictModal();
     const [shouldUpdateMatchingTransactions, setShouldUpdateMatchingTransactions] = useState(false);
     // The footer remounts when it moves on rotation, so the page owns the modal to keep it open
     const [isDescribeRuleModalVisible, setIsDescribeRuleModalVisible] = useState(false);
@@ -505,13 +507,8 @@ function ExpenseDefaultRulePageBase({
         }
 
         // The press handler stays synchronous, because the Save button spins for as long as it is given a promise.
-        showConfirmModal({
-            title: translate('workspace.rules.merchantRules.cardClearsAmountTitle'),
-            prompt: translate('workspace.rules.merchantRules.savingClearsAmountPrompt'),
-            confirmText: translate('workspace.rules.merchantRules.removeAmount'),
-            cancelText: translate('common.cancel'),
-        }).then((result) => {
-            if (result.action !== ModalActions.CONFIRM) {
+        confirmSaveClearsAmount().then((isConfirmed) => {
+            if (!isConfirmed) {
                 return;
             }
             // Removing the amount can leave the rule with nothing to set, which the form has an error for and the

@@ -1,6 +1,3 @@
-import {ModalActions} from '@components/Modal/Global/ModalContext';
-
-import useConfirmModal from '@hooks/useConfirmModal';
 import useExpenseDefaultCardNames from '@hooks/useExpenseDefaultCardNames';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
@@ -22,6 +19,7 @@ import React from 'react';
 import type {RuleConditionItem} from './RuleConditionMultiSelectPage';
 
 import RuleConditionMultiSelectPage from './RuleConditionMultiSelectPage';
+import useCardAmountConflictModal from './useCardAmountConflictModal';
 import useMerchantRuleRoute from './useMerchantRuleRoute';
 
 type AddCardToMatchPageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.RULES_CARD_TO_MATCH | typeof SCREENS.WORKSPACE.DYNAMIC_RULES_CARD_TO_MATCH>;
@@ -31,7 +29,7 @@ function AddCardToMatchPage({route}: AddCardToMatchPageProps) {
     const {backToRoute} = useMerchantRuleRoute(DYNAMIC_ROUTES.RULES_CARD_TO_MATCH_FROM_EXPENSE.path, policyID, ruleID);
     const {translate} = useLocalize();
     const {cards: policyCards, isLoadingCards} = usePolicyCards(policyID);
-    const {showConfirmModal} = useConfirmModal();
+    const {confirmCardClearsAmount} = useCardAmountConflictModal();
     const [form] = useOnyx(ONYXKEYS.FORMS.MERCHANT_RULE_FORM);
     // `usePolicyCards` already asks for every card, so a second loader here would send the same request twice.
     const cardNames = useExpenseDefaultCardNames(false);
@@ -46,13 +44,7 @@ function AddCardToMatchPage({route}: AddCardToMatchPageProps) {
         if (!hasCardAndAmountConflict(cardsToMatch, form?.amount)) {
             return true;
         }
-        const result = await showConfirmModal({
-            title: translate('workspace.rules.merchantRules.cardClearsAmountTitle'),
-            prompt: translate('workspace.rules.merchantRules.cardClearsAmountPrompt'),
-            confirmText: translate('workspace.rules.merchantRules.removeAmount'),
-            cancelText: translate('common.cancel'),
-        });
-        return result.action === ModalActions.CONFIRM;
+        return confirmCardClearsAmount();
     };
 
     return (

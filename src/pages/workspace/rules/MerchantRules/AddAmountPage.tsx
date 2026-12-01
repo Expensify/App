@@ -3,11 +3,9 @@ import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormOnyxValues} from '@components/Form/types';
 import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
-import {ModalActions} from '@components/Modal/Global/ModalContext';
 import ScreenWrapper from '@components/ScreenWrapper';
 
 import useAutoFocusInput from '@hooks/useAutoFocusInput';
-import useConfirmModal from '@hooks/useConfirmModal';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
@@ -30,6 +28,7 @@ import MERCHANT_RULE_INPUT_IDS from '@src/types/form/MerchantRuleForm';
 import React from 'react';
 import {View} from 'react-native';
 
+import useCardAmountConflictModal from './useCardAmountConflictModal';
 import useMerchantRuleRoute from './useMerchantRuleRoute';
 
 type AddAmountPageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.RULES_MERCHANT_AMOUNT | typeof SCREENS.WORKSPACE.DYNAMIC_RULES_MERCHANT_AMOUNT>;
@@ -40,7 +39,7 @@ function AddAmountPage({route}: AddAmountPageProps) {
     const {translate} = useLocalize();
     const {inputCallbackRef} = useAutoFocusInput();
     const {getCurrencyDecimals} = useCurrencyListActions();
-    const {showConfirmModal} = useConfirmModal();
+    const {confirmAmountClearsCard} = useCardAmountConflictModal();
     const policy = usePolicy(policyID);
     const {backToRoute} = useMerchantRuleRoute(DYNAMIC_ROUTES.RULES_MERCHANT_AMOUNT_FROM_EXPENSE.path, policyID, ruleID);
 
@@ -64,13 +63,8 @@ function AddAmountPage({route}: AddAmountPageProps) {
         }
 
         // The press handler stays synchronous, because the Save button spins for as long as it is given a promise.
-        showConfirmModal({
-            title: translate('workspace.rules.merchantRules.amountClearsCardTitle'),
-            prompt: translate('workspace.rules.merchantRules.amountClearsCardPrompt'),
-            confirmText: translate('workspace.rules.merchantRules.removeCard'),
-            cancelText: translate('common.cancel'),
-        }).then((result) => {
-            if (result.action !== ModalActions.CONFIRM) {
+        confirmAmountClearsCard().then((isConfirmed) => {
+            if (!isConfirmed) {
                 return;
             }
             save(true);
