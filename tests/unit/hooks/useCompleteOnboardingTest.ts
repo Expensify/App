@@ -125,6 +125,22 @@ describe('useCompleteOnboarding accounting waitlist enrollment', () => {
         expect(joinAccountingIntegrationWaitlist).toHaveBeenCalledWith('existing-policy', 'acumatica');
     });
 
+    it('keeps the client-side connector ID out of both onboarding API boundaries', async () => {
+        // Given Home retains a connector ID that is not a canonical API answer
+        await Onyx.set(ONYXKEYS.ONBOARDING_USER_REPORTED_INTEGRATION, 'dualEntry');
+        const {result} = renderHook(() => useCompleteOnboarding());
+        await waitForBatchedUpdates();
+
+        // When the accounting step supplies the separate canonical reporting values
+        await act(async () => result.current.completeOnboardingFlow({featuresMap, userReportedIntegration: 'other', userReportedIntegrationName: 'DualEntry'}));
+
+        // Then workspace creation and completion receive Other/name without replacing the local connector preference
+        const reporting = {userReportedIntegration: 'other', userReportedIntegrationName: 'DualEntry'};
+        expect(createWorkspace).toHaveBeenCalledWith(expect.objectContaining(reporting));
+        expect(completeOnboarding).toHaveBeenCalledWith(expect.objectContaining(reporting));
+        expect(await Onyx.get(ONYXKEYS.ONBOARDING_USER_REPORTED_INTEGRATION)).toBe('dualEntry');
+    });
+
     it.each([true, false])('does not enroll custom software when accounting enabled is %s', async (enabled) => {
         // Given custom software without an explicit catalog waitlist ID
         // When onboarding is submitted

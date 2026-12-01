@@ -16,7 +16,6 @@ import INPUT_IDS from '@src/types/form/OnboardingWorkEmailForm';
 import type {OnboardingPurpose} from '@src/types/onyx';
 import type Onboarding from '@src/types/onyx/Onboarding';
 import type OnboardingAccountingDraft from '@src/types/onyx/OnboardingAccountingDraft';
-import type {OnboardingAccountingConnector} from '@src/types/onyx/OnboardingAccountingDraft';
 import type OnboardingRHPVariant from '@src/types/onyx/OnboardingRHPVariant';
 import type Report from '@src/types/onyx/Report';
 
@@ -71,10 +70,6 @@ function setOnboardingUserReportedIntegration(value: OnboardingAccounting | null
 
 function setOnboardingAccountingDraft(value: OnboardingAccountingDraft | null) {
     Onyx.set(ONYXKEYS.ONBOARDING_ACCOUNTING_DRAFT, value);
-}
-
-function setGettingStartedAccountingIntegration(value: OnboardingAccountingConnector | null) {
-    Onyx.set(ONYXKEYS.GETTING_STARTED_ACCOUNTING_INTEGRATION, value);
 }
 
 function setOnboardingAccountingEnabled(value: boolean | null) {
@@ -337,7 +332,6 @@ export {
     resetOnboardingWorkEmailValidation,
     setOnboardingUserReportedIntegration,
     setOnboardingAccountingDraft,
-    setGettingStartedAccountingIntegration,
     setOnboardingAccountingEnabled,
     setOnboardingInterestedFeaturesMap,
     setOnboardingPersonalTrackGoal,

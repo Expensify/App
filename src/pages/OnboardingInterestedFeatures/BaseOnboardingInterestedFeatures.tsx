@@ -19,7 +19,6 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import {
     setOnboardingAccountingDraft,
-    setGettingStartedAccountingIntegration,
     setOnboardingAccountingEnabled,
     setOnboardingAdminsChatReportID,
     setOnboardingInterestedFeaturesMap,
@@ -176,7 +175,6 @@ function BaseOnboardingInterestedFeatures({shouldUseNativeStyles}: BaseOnboardin
 
         setOnboardingUserReportedIntegration(null);
         setOnboardingAccountingDraft(null);
-        setGettingStartedAccountingIntegration(null);
         await completeOnboardingFlow({featuresMap});
     };
 

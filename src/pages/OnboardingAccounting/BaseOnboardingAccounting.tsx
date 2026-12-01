@@ -23,7 +23,6 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import {isAccountingConnectionAvailable, isOnboardingAccountingConnector} from '@libs/AccountingUtils';
 import {
     setOnboardingAccountingDraft,
-    setGettingStartedAccountingIntegration,
     setOnboardingAccountingEnabled,
     setOnboardingAdminsChatReportID,
     setOnboardingPolicyID,
@@ -93,17 +92,29 @@ function BaseOnboardingAccounting({shouldUseNativeStyles}: BaseOnboardingAccount
         return [{...option, isComingSoon: !isReleasedConnector || !isAvailable}];
     });
 
-    const savedIntegration = draft ? draft.integration : onboardingUserReportedIntegration;
+    // Drafts hold canonical API answers; the submitted client-side selection can instead hold a connector ID.
+    const restoredOption =
+        !draft && onboardingUserReportedIntegration
+            ? accountingOptions.find(
+                  (option) => option.connectionName === onboardingUserReportedIntegration || (option.integration !== 'other' && option.integration === onboardingUserReportedIntegration),
+              )
+            : undefined;
+    const savedIntegration = draft ? draft.integration : (restoredOption?.integration ?? onboardingUserReportedIntegration);
     const selectedAnswerIntegration = savedIntegration && (isOnboardingAccountingOption(savedIntegration) ? savedIntegration : 'other');
-    const selectedAnswerName = draft?.name;
+    const restoredName = restoredOption?.integration === 'other' ? restoredOption.name : undefined;
+    const selectedAnswerName = draft ? draft.name : restoredName;
     const selectedOption = availableOptions.find((option) => {
+        if (!draft && onboardingUserReportedIntegration && option.connectionName === onboardingUserReportedIntegration) {
+            return true;
+        }
         if (option.integration === 'other') {
             return selectedAnswerIntegration === 'other' && selectedAnswerName === option.name;
         }
         return selectedAnswerIntegration === option.integration;
     });
     const selectedWaitlistConnectionName = selectedOption?.isComingSoon ? draft?.waitlistConnectionName : undefined;
-    const selectedConnector = selectedOption && !selectedOption.isComingSoon ? draft?.connectionName : undefined;
+    const savedConnector = draft ? draft.connectionName : restoredOption?.connectionName;
+    const selectedConnector = selectedOption && !selectedOption.isComingSoon ? savedConnector : undefined;
     // Saved answers may refer to a legacy product or a connection whose beta is no longer enabled.
     const customOption: AccountingOption | undefined =
         selectedAnswerIntegration && !selectedOption && (selectedAnswerIntegration !== 'other' || selectedAnswerName)
@@ -136,8 +147,7 @@ function BaseOnboardingAccounting({shouldUseNativeStyles}: BaseOnboardingAccount
         const integrationValue: OnboardingAccounting = selectedAnswerIntegration;
         const integrationName = integrationValue === 'other' ? selectedAnswerName?.trim() || undefined : undefined;
         setOnboardingAccountingEnabled(true);
-        setGettingStartedAccountingIntegration(selectedConnector ?? null);
-        setOnboardingUserReportedIntegration(integrationValue);
+        setOnboardingUserReportedIntegration(selectedConnector ?? integrationValue);
         await completeOnboardingFlow({
             featuresMap: onboardingFeaturesMap ?? getDefaultOnboardingFeaturesMap(),
             userReportedIntegration: integrationValue,

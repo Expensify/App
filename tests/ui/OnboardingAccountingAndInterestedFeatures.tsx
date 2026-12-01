@@ -180,7 +180,7 @@ describe('Onboarding interested features and accounting pages', () => {
     it('clears the accounting draft and completes immediately when accounting is disabled', async () => {
         // Given a draft from a previous visit
         await act(async () => Onyx.set(ONYXKEYS.ONBOARDING_ACCOUNTING_DRAFT, {integration: 'other', name: 'Acme Books'}));
-        await act(async () => Onyx.set(ONYXKEYS.GETTING_STARTED_ACCOUNTING_INTEGRATION, 'dualEntry'));
+        await act(async () => Onyx.set(ONYXKEYS.ONBOARDING_USER_REPORTED_INTEGRATION, 'dualEntry'));
         renderInterestedFeaturesPage();
         await waitForBatchedUpdatesWithAct();
         // When accounting is disabled
@@ -190,7 +190,7 @@ describe('Onboarding interested features and accounting pages', () => {
         await waitFor(() => expect(mockCompleteOnboardingFlow).toHaveBeenCalledTimes(1));
         expect(mockCompleteOnboardingFlow.mock.calls.at(0)?.at(0)?.userReportedIntegration).toBeUndefined();
         expect(await Onyx.get(ONYXKEYS.ONBOARDING_ACCOUNTING_DRAFT)).toBeUndefined();
-        expect(await Onyx.get(ONYXKEYS.GETTING_STARTED_ACCOUNTING_INTEGRATION)).toBeUndefined();
+        expect(await Onyx.get(ONYXKEYS.ONBOARDING_USER_REPORTED_INTEGRATION)).toBeUndefined();
     });
 
     it('preserves the submission handler when search changes around the selected integration', async () => {
@@ -482,7 +482,7 @@ describe('Onboarding interested features and accounting pages', () => {
             // Then the name is forwarded without inventing a backend integration value
             await waitFor(() => expect(mockCompleteOnboardingFlow).toHaveBeenCalledWith(expect.objectContaining({userReportedIntegration: 'other', userReportedIntegrationName: name})));
             const connectionName = accountingOptions.find((option) => option.name === name)?.connectionName;
-            expect(await Onyx.get(ONYXKEYS.GETTING_STARTED_ACCOUNTING_INTEGRATION)).toBe(badge ? undefined : connectionName);
+            expect(await Onyx.get(ONYXKEYS.ONBOARDING_USER_REPORTED_INTEGRATION)).toBe(badge ? 'other' : connectionName);
             expect(mockCompleteOnboardingFlow.mock.calls.at(-1)?.at(0)?.waitlistConnectionName).toBe(
                 connectionName && connectionName !== CONST.POLICY.CONNECTIONS.NAME.ODOO && isOnboardingAccountingWaitlist(connectionName) ? connectionName : undefined,
             );
@@ -540,6 +540,54 @@ describe('Onboarding interested features and accounting pages', () => {
         );
     });
 
+    it.each([
+        {connection: 'dualEntry', label: 'DualEntry', integration: 'other', name: 'DualEntry'},
+        {connection: 'campfire', label: 'Campfire', integration: 'other', name: 'Campfire'},
+        {connection: 'digits', label: 'Digits', integration: 'other', name: 'Digits'},
+        {connection: 'zohoBooks', label: 'Zoho Books', integration: 'other', name: 'Zoho Books'},
+        {connection: 'businessCentral', label: 'Dynamics 365 Business Central', integration: 'other', name: 'Dynamics 365 Business Central'},
+        {connection: 'intuitEnterpriseSuite', label: 'Intuit Enterprise Suite', integration: 'intuitEnterpriseSuite', name: undefined},
+    ])('restores saved $connection without a draft and preserves its API answer', async ({connection, label, integration, name}) => {
+        // Given only the submitted client-side connector identity remains
+        await act(async () => Onyx.set(ONYXKEYS.ONBOARDING_USER_REPORTED_INTEGRATION, connection));
+
+        // When returning to accounting and continuing without making another selection
+        renderAccountingPage();
+        await waitForBatchedUpdatesWithAct();
+        expect(screen.getByRole(CONST.ROLE.RADIO, {name: label})).toBeChecked();
+        continueOnboarding();
+
+        // Then connector identity is retained locally, but the backend still receives canonical integration/name values
+        await waitFor(() => expect(mockCompleteOnboardingFlow).toHaveBeenCalledWith(expect.objectContaining({userReportedIntegration: integration, userReportedIntegrationName: name})));
+        expect(await Onyx.get(ONYXKEYS.ONBOARDING_USER_REPORTED_INTEGRATION)).toBe(connection);
+    });
+
+    it.each([
+        {draft: {integration: 'other', name: 'DualEntry'}, label: 'DualEntry', expected: 'other'},
+        {draft: {integration: 'other', name: 'Exact Online', waitlistConnectionName: 'exactOnline'}, label: 'Exact Online', expected: 'other'},
+        {draft: {integration: 'xero', connectionName: 'xero'}, label: 'Xero', expected: 'xero'},
+    ] as const)('lets the current $label draft override an older submitted connector', async ({draft, label, expected}) => {
+        // Given an older connector selection and a newer canonical draft
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.ONBOARDING_USER_REPORTED_INTEGRATION, 'dualEntry');
+            await Onyx.set(ONYXKEYS.ONBOARDING_ACCOUNTING_DRAFT, draft);
+        });
+
+        // When resuming the current draft
+        renderAccountingPage();
+        await waitForBatchedUpdatesWithAct();
+        expect(screen.getByRole(CONST.ROLE.RADIO, {name: label})).toBeChecked();
+        continueOnboarding();
+
+        // Then neither stale connector identity nor name-based inference overrides it
+        await waitFor(() =>
+            expect(mockCompleteOnboardingFlow).toHaveBeenCalledWith(
+                expect.objectContaining({userReportedIntegration: draft.integration, userReportedIntegrationName: 'name' in draft ? draft.name : undefined}),
+            ),
+        );
+        expect(await Onyx.get(ONYXKEYS.ONBOARDING_USER_REPORTED_INTEGRATION)).toBe(expected);
+    });
+
     it('discloses waitlist enrollment before Continue and removes the note for other choices', async () => {
         // Given no waitlist option is selected
         renderAccountingPage();
@@ -576,7 +624,7 @@ describe('Onboarding interested features and accounting pages', () => {
         // Then matching a display name alone does not opt the user into a waitlist
         await waitFor(() => expect(mockCompleteOnboardingFlow).toHaveBeenCalledWith(expect.objectContaining({userReportedIntegrationName: name, waitlistConnectionName: undefined})));
         expect(screen.queryByText(TestHelper.translateLocal('onboarding.accounting.waitlistNotice'))).not.toBeOnTheScreen();
-        expect(await Onyx.get(ONYXKEYS.GETTING_STARTED_ACCOUNTING_INTEGRATION)).toBeUndefined();
+        expect(await Onyx.get(ONYXKEYS.ONBOARDING_USER_REPORTED_INTEGRATION)).toBe('other');
     });
 
     it.each([
@@ -588,7 +636,7 @@ describe('Onboarding interested features and accounting pages', () => {
         await waitForBatchedUpdatesWithAct();
         fireEvent.press(screen.getByRole(CONST.ROLE.RADIO, {name: label}));
         await waitForBatchedUpdatesWithAct();
-        expect(await Onyx.get(ONYXKEYS.GETTING_STARTED_ACCOUNTING_INTEGRATION)).toBeUndefined();
+        expect(await Onyx.get(ONYXKEYS.ONBOARDING_USER_REPORTED_INTEGRATION)).toBeUndefined();
         firstVisit.unmount();
 
         // When revisiting the step and continuing
@@ -598,13 +646,13 @@ describe('Onboarding interested features and accounting pages', () => {
 
         // Then Home gets the durable connector identity while the backend receives its unchanged canonical answer
         await waitFor(() => expect(mockCompleteOnboardingFlow).toHaveBeenCalledWith(expect.objectContaining({userReportedIntegration: integration, userReportedIntegrationName: name})));
-        expect(await Onyx.get(ONYXKEYS.GETTING_STARTED_ACCOUNTING_INTEGRATION)).toBe(connection);
+        expect(await Onyx.get(ONYXKEYS.ONBOARDING_USER_REPORTED_INTEGRATION)).toBe(connection);
         searchFor('NewCustomSoftware');
         fireEvent.press(screen.getByText(TestHelper.translateLocal('onboarding.accounting.confirmSoftware', 'NewCustomSoftware')));
         await waitForBatchedUpdatesWithAct();
         continueOnboarding();
         await waitFor(() => expect(mockCompleteOnboardingFlow.mock.calls.at(-1)?.at(0)?.userReportedIntegrationName).toBe('NewCustomSoftware'));
-        expect(await Onyx.get(ONYXKEYS.GETTING_STARTED_ACCOUNTING_INTEGRATION)).toBeUndefined();
+        expect(await Onyx.get(ONYXKEYS.ONBOARDING_USER_REPORTED_INTEGRATION)).toBe('other');
     });
 
     it('selects a Coming soon row with Space without scrolling the page', async () => {

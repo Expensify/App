@@ -82,8 +82,7 @@ function useGettingStartedItems(): UseGettingStartedItemsResult {
     const [hasMerchantRules] = useOnyx(ONYXKEYS.COLLECTION.RULE, {selector: createHasExpenseDefaultRulesSelector(activePolicyID)});
     const [currentUserAccountID] = useOnyx(ONYXKEYS.SESSION, {selector: accountIDSelector});
     const [firstDayFreeTrial] = useOnyx(ONYXKEYS.NVP_FIRST_DAY_FREE_TRIAL);
-    const [reportedIntegration] = useOnyx(ONYXKEYS.ONBOARDING_USER_REPORTED_INTEGRATION);
-    const [gettingStartedIntegration] = useOnyx(ONYXKEYS.GETTING_STARTED_ACCOUNTING_INTEGRATION);
+    const [selectedIntegration] = useOnyx(ONYXKEYS.ONBOARDING_USER_REPORTED_INTEGRATION);
     const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${activePolicyID}`);
     const [policyCategories] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${activePolicyID}`);
 
@@ -282,7 +281,6 @@ function useGettingStartedItems(): UseGettingStartedItemsResult {
         return buildResult(items);
     }
 
-    const selectedIntegration = gettingStartedIntegration ?? reportedIntegration;
     const isDirectConnect = !!selectedIntegration && isOnboardingAccountingConnector(selectedIntegration);
     // Only route to the Connections page when the user picked a directly supported integration or the workspace already has a
     // real accounting connection. Otherwise (e.g. the "Other" onboarding choice merely enables the connections feature) we send
