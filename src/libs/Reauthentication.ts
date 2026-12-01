@@ -37,6 +37,7 @@ let isAuthenticatingWithShortLivedToken = false;
 let isSupportAuthTokenUsed = false;
 let isSupportSession = false;
 let isDelegateTokenSession = false;
+let sessionAccountID: number | undefined;
 
 type ReauthenticationResult = {
     wasSuccessful: boolean;
@@ -66,6 +67,7 @@ Onyx.connectWithoutView({
         isSupportAuthTokenUsed = !!value?.isSupportAuthTokenUsed;
         isSupportSession = value?.authTokenType === CONST.AUTH_TOKEN_TYPES.SUPPORT;
         isDelegateTokenSession = value?.authTokenType === CONST.AUTH_TOKEN_TYPES.DELEGATE;
+        sessionAccountID = value?.accountID;
     },
 });
 
@@ -252,6 +254,7 @@ function reauthenticate(command = ''): Promise<ReauthenticationResult> {
             command,
         });
 
+        const accountIDAtStart = sessionAccountID;
         return Authenticate({
             partnerName,
             partnerPassword,
@@ -321,6 +324,13 @@ function reauthenticate(command = ''): Promise<ReauthenticationResult> {
                         });
                     });
                     return {wasSuccessful: false, didRestoreOriginalSession: true};
+                }
+
+                // Another tab can sign out while this request runs. Saving the token then would leave a session with a token but no account.
+                if (sessionAccountID !== accountIDAtStart) {
+                    setIsAuthenticating(false);
+                    Log.hmmm('[Reauthenticate] Session changed during re-authentication, not saving the new token', {command});
+                    return {wasSuccessful: false};
                 }
 
                 // Update authToken in Onyx and in our local variables so that API requests will use the new authToken
