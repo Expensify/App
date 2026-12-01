@@ -97,6 +97,6 @@ When **Auto-sync** is on, Expensify exports reports automatically, so the button
 
 No. You export whole reports to Digits. Reimbursable expenses become vendor bills and company card expenses become transactions.
 
-## Why does my report say "No Digits vendor matches" when exporting to Digits?
+## Why does my report say **No Digits vendor matches** when exporting to Digits?
 
 Digits couldn't find a vendor with the same email address as the person who submitted the report. Add that person as a vendor in Digits, make sure the email addresses match, and export the report again.
