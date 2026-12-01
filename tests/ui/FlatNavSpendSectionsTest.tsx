@@ -326,6 +326,33 @@ describe('FlatNavSpendSections', () => {
             // Then the subnav opens without remounting, which lets it animate
             expect(querySubnav()?.props.accessibilityElementsHidden).toBe(false);
         });
+
+        it('should announce the row as expanded while its subnav is listed under it', async () => {
+            // Given the current search is Needs approval, which lists the Reports subnav
+            mockCurrentSearchKey = SEARCH_KEYS.APPROVE;
+
+            // When the rows render on an expanded bar
+            await renderSections();
+
+            // Then a screen reader hears that the selected tab opened a list below it, and not that it opens a popup
+            expect(getRow(REPORTS()).props.accessibilityState).toMatchObject({selected: true, expanded: true});
+            expect(getRow(REPORTS()).props.accessibilityHasPopup).toBeUndefined();
+            expect(getRow(EXPENSES()).props.accessibilityState).toMatchObject({selected: false, expanded: undefined});
+        });
+
+        it.each([
+            ['a row with a single search', SEARCH_KEYS.EXPENSES, EXPENSES, false],
+            ['a row whose subnav is hidden on the rail', SEARCH_KEYS.APPROVE, REPORTS, true],
+        ] as const)('should not announce %s as collapsed', async (_, searchKey, getSectionLabel, isVisuallyCollapsed) => {
+            // Given a selected row that lists no subnav, either because it has one search or because the bar is a rail
+            mockCurrentSearchKey = searchKey;
+
+            // When the rows render
+            await renderSections({isVisuallyCollapsed});
+
+            // Then the row has no expanded state, since pressing it would not list anything
+            expect(getRow(getSectionLabel()).props.accessibilityState).toMatchObject({selected: true, expanded: undefined});
+        });
     });
 
     describe('presses', () => {

@@ -62,6 +62,8 @@ function FlatNavSpendSections({isSearchSelected, isVisuallyCollapsed}: FlatNavSp
                 const isActiveSection = highlightedSectionID === section.id;
                 const shouldShowSubnav = isActiveSection && shouldShowFlatNavSectionSubnav(section);
                 const sectionRoute = getSectionRoute(section);
+                // Pressing the row neither opens nor closes its subnav, so a row whose subnav is hidden is not announced as collapsed.
+                const isSubnavListed = shouldShowSubnav && !isVisuallyCollapsed;
                 return (
                     <Fragment key={section.id}>
                         <FlatNavItem
@@ -69,6 +71,7 @@ function FlatNavSpendSections({isSearchSelected, isVisuallyCollapsed}: FlatNavSp
                             label={translate(section.translationPath)}
                             icon={icons[section.iconName]}
                             isSelected={isActiveSection}
+                            isExpanded={isSubnavListed || undefined}
                             sentryLabel={SECTION_SENTRY_LABELS[section.id]}
                             onPress={singleExecution(() => pressSection(section))}
                             linkRoute={sectionRoute ? getSignedInLinkRoute(sectionRoute) : undefined}
