@@ -9,7 +9,6 @@ import RenderHTML from '@components/RenderHTML';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
 
-import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
@@ -48,7 +47,6 @@ function DynamicContactMethodsPage() {
     const {showLockedAccountModal} = useLockedAccountActions();
     const {isBetaEnabled} = usePermissions();
     const isAlertContactMethodEnabled = isBetaEnabled(CONST.BETAS.ALERT_CONTACT_METHOD);
-    const backTo = useDynamicBackPath(DYNAMIC_ROUTES.CONTACT_METHODS.path, isAlertContactMethodEnabled);
 
     const options = isAlertContactMethodEnabled ? [] : getContactMethodsOptions(translate, formatPhoneNumber, loginList, session?.email);
 
@@ -82,7 +80,7 @@ function DynamicContactMethodsPage() {
                 <View style={[styles.ph5, styles.mv3, styles.flexRow, styles.flexWrap]}>
                     <RenderHTML html={translate('contacts.helpText', {email: CONST.EMAIL.RECEIPTS})} />
                 </View>
-                {isAlertContactMethodEnabled && <ContactMethodSections backTo={backTo} />}
+                {isAlertContactMethodEnabled && <ContactMethodSections />}
                 {options.map(
                     (option) =>
                         !!option && (
@@ -112,9 +110,11 @@ function DynamicContactMethodsPage() {
                             </OfflineWithFeedback>
                         ),
                 )}
-                {!!integrationServerLogins && integrationServerLogins.length > 0 && <View style={styles.dividerLine} />}
-                {isAlertContactMethodEnabled && !!integrationServerLogins && integrationServerLogins.length > 0 && (
-                    <ContactMethodSectionTitle>{translate('contacts.integrationServerLogin.title')}</ContactMethodSectionTitle>
+                {!!integrationServerLogins && integrationServerLogins.length > 0 && (
+                    <>
+                        <View style={styles.dividerLine} />
+                        {isAlertContactMethodEnabled && <ContactMethodSectionTitle>{translate('contacts.integrationServerLogin.title')}</ContactMethodSectionTitle>}
+                    </>
                 )}
                 {integrationServerLogins?.map((login) => {
                     const {title, description} = getIntegrationServerLoginCopy(login, translate);
