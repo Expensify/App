@@ -7,6 +7,7 @@ import type {ContinueActionParams, KYCWallRef} from '@components/KYCWall/types';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
+import type * as ReportActionsModule from '@libs/actions/Report';
 import {moveIOUReportToPolicyAndInviteSubmitter} from '@libs/actions/Report';
 
 import CONST from '@src/CONST';
@@ -32,9 +33,7 @@ jest.mock('@libs/Navigation/Navigation', () => ({
 }));
 
 jest.mock('@libs/actions/Report', () => {
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-    const actual = jest.requireActual('@libs/actions/Report');
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-return
+    const actual = jest.requireActual<typeof ReportActionsModule>('@libs/actions/Report');
     return {
         ...actual,
         __esModule: true,
