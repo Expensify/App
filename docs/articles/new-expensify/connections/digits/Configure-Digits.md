@@ -69,7 +69,7 @@ On the Digits connection, select **Advanced** to configure:
 - **Export method** sets when reports export automatically. It only appears when **Auto-sync** is on.
   - **Accrual** exports out-of-pocket expenses when they're final approved. This is the default.
   - **Cash** exports out-of-pocket expenses when they're paid.
-- **Sync reimbursed reports** creates a bill payment in Digits for the exported vendor bill when a report is paid via ACH. Choose the **Bill payment account** the payment comes from. This setting is on by default.
+- **Sync reimbursed reports** creates a bill payment in Digits for the exported vendor bill once the report is paid via ACH or marked as paid. Choose the **Bill payment account** the payment comes from. This setting is on by default.
 - **Sync Expensify Card settlements** creates Expensify Card settlement payments in Digits. Choose the **Expensify Card settlement account** the settlement is paid from. This option only appears when the Expensify Card is set up on the workspace.
 - **Sync Consolidated Travel Billing settlements** creates Consolidated Travel Billing settlement payments in Digits. Choose a **Consolidated Travel Billing settlement account** and a **Consolidated Travel Billing payable account**. This option only appears when Consolidated Travel Billing is enabled.
 
@@ -91,7 +91,9 @@ Active Digits accounts of these types import as categories: expenses, cost of go
 
 ## When does a bill payment show up in Digits?
 
-Expensify creates the bill payment during the next Digits sync after the report is paid. With **Auto-sync** on, that happens within a day. To create it sooner, select **More (⋮) > Sync now** on the Digits connection.
+Expensify creates the bill payment during the next Digits sync after the report is paid via ACH or marked as paid. With **Auto-sync** on, that happens within a day. To create it sooner, select **More (⋮) > Sync now** on the Digits connection.
+
+Reports you marked as exported don't get a bill payment, because Expensify didn't create a vendor bill for them in Digits.
 
 ## Why do I see "Settlements won't sync until you choose" on the Advanced page?
 
