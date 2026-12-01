@@ -625,6 +625,11 @@ function callIfAuthenticated<TCallback extends ((...args: any[]) => any) | void>
     return callback;
 }
 
+/** Returns the route only for a signed-in user, since opening it in a new tab would skip the sign-in prompt of `callIfAuthenticated` */
+function getLinkRouteIfAuthenticated(route: Route | undefined, session: OnyxEntry<Session>): Route | undefined {
+    return isAnonymousUser(session) ? undefined : route;
+}
+
 /**
  * Request a new validateCode for user to sign in via passwordless flow
  */
@@ -726,6 +731,12 @@ function buildOnyxDataToCleanUpAnonymousUser(session: OnyxEntry<Session>): Perso
     return buildPersonalDetailsUpdate(data);
 }
 
+/** The text message consents collected when someone signs up with a phone number */
+type SMSConsent = {
+    hasSMSTransactionalConsent: boolean;
+    hasSMSMarketingConsent: boolean;
+};
+
 /**
  * Creates an account for the new user and signs them into the application with the newly created account.
  * The marketing attribution captured from the landing URL is sent with the request and cleared once signup succeeds.
@@ -733,7 +744,7 @@ function buildOnyxDataToCleanUpAnonymousUser(session: OnyxEntry<Session>): Perso
 function signUpUser(
     login: string | undefined,
     preferredLocale: Locale | undefined,
-    hasSMSMarketingConsent: boolean | undefined,
+    smsConsent: SMSConsent | undefined,
     storedMarketingAttribution: OnyxEntry<StoredMarketingAttribution>,
     session: OnyxEntry<Session>,
 ) {
@@ -785,8 +796,9 @@ function signUpUser(
             ...getAdvertisingConsentParams(),
             ...getFreshMarketingAttribution(storedMarketingAttribution),
         };
-        if (hasSMSMarketingConsent !== undefined) {
-            params.hasSMSMarketingConsent = hasSMSMarketingConsent;
+        if (smsConsent) {
+            params.hasSMSTransactionalConsent = smsConsent.hasSMSTransactionalConsent;
+            params.hasSMSMarketingConsent = smsConsent.hasSMSMarketingConsent;
         }
         API.write(WRITE_COMMANDS.SIGN_UP_USER, params, {optimisticData, successData, failureData});
     });
@@ -2035,6 +2047,7 @@ export {
     beginGoogleSignIn,
     setSupportAuthToken,
     callIfAuthenticated,
+    getLinkRouteIfAuthenticated,
     signIn,
     signInWithValidateCode,
     handleExitToNavigation,
