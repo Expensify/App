@@ -148,6 +148,10 @@ const translations = {
         searchWithThreeDots: 'Search...',
         next: 'Next',
         previous: 'Previous',
+        previousExpense: 'Previous expense',
+        nextExpense: 'Next expense',
+        previousReport: 'Previous report',
+        nextReport: 'Next report',
         previousMonth: 'Previous month',
         nextMonth: 'Next month',
         previousYear: 'Previous year',
@@ -305,6 +309,7 @@ const translations = {
         conjunctionAt: 'at',
         conjunctionTo: 'to',
         genericErrorMessage: 'Oops... something went wrong and your request could not be completed. Please try again later.',
+        genericErrorMessageWithoutRetry: 'Oops... something went wrong and your request could not be completed.',
         percentage: 'Percentage',
         converted: 'Converted',
         off: 'Off',
@@ -1303,6 +1308,15 @@ const translations = {
                 other: `Review ${count} domain admin requests`,
             }),
             begin: 'Begin',
+            reportSubmitted: 'Report submitted',
+            reportApproved: 'Report approved',
+            reportPaid: 'Report paid',
+            reportExported: 'Report exported',
+            allDone: 'All done!',
+            allReportsSubmitted: "You've completed all your submit to-dos, nice work.",
+            allReportsApproved: "You've completed all your approval to-dos, nice work.",
+            allReportsPaid: "You've completed all your payment to-dos, nice work.",
+            allReportsExported: "You've completed all your export to-dos, nice work.",
             emptyStateMessages: {
                 thumbsUpStarsTitle: "You're done!",
                 thumbsUpStarsDescription: 'Thumbs up to you, stay tuned for more tasks.',
@@ -1401,6 +1415,15 @@ const translations = {
         },
     },
     insightsPage: {
+        headline: {
+            averageExpense: (amount: string) => `${amount} average`,
+            flaggedExpenses: ({formattedCount}: {count: number; formattedCount: string}) => ({one: `On ${formattedCount} expense`, other: `On ${formattedCount} expenses`}),
+            violationCount: ({formattedCount}: {count: number; formattedCount: string}) => ({one: `${formattedCount} violation`, other: `${formattedCount} violations`}),
+            timeToSubmit: (time: string) => `${time} to submit`,
+            timeToApprove: (time: string) => `${time} to approve`,
+            timeToPay: (time: string) => `${time} to pay`,
+            vsPreviousPeriod: (change: string) => `${change} vs previous period`,
+        },
         generatingAIInsights: 'Generating AI Insights...',
         generatingAIInsightsSubtitle: "This shouldn't take more than a minute",
         readingChart: (chartTitle: string) => `Reading ${chartTitle}`,
@@ -1662,6 +1685,8 @@ const translations = {
         multiScan: 'multi-scan',
         receiptEnhancements: 'Receipt enhancements',
         receiptEnhancementsEnabled: 'Receipt enhancements enabled',
+        processingReceipt: 'Processing receipt...',
+        receiptCaptured: 'Receipt captured',
         shutter: 'shutter',
         gallery: 'gallery',
         deleteReceipt: 'Delete receipt',
@@ -1865,6 +1890,10 @@ const translations = {
             other: 'Are you sure that you want to delete these reports?',
         }),
         deleteExpenseReportConfirmation: 'Are you sure that you want to delete this report? All expenses in this report will become unreported.',
+        deleteAllSelectedExpensesConfirmation: "Are you sure that you want to delete all selected expenses, including any that haven't loaded yet?",
+        deleteAllSelectedExpensesSomePendingConfirmation:
+            "Are you sure that you want to delete all selected expenses, including any that haven't loaded yet? Some of them are pending and we may import them again if they post.",
+        deleteAllSelectedReportsConfirmation: "Are you sure that you want to delete all selected reports, including any that haven't loaded yet?",
         settledExpensify: 'Paid',
         paidStatusMarkedAsPaid: 'Marked as paid',
         paidStatusWithdrawing: 'Withdrawing',
@@ -2050,6 +2079,7 @@ const translations = {
             saveReceipt: 'Save receipt',
             genericDeleteFailureMessage: 'Unexpected error deleting this expense. Please try again later.',
             genericEditFailureMessage: 'Unexpected error editing this expense. Please try again later.',
+            descriptionTooLong: 'This description is too long. Shorten it or remove some formatting.',
             genericSplitFailureMessage: 'Unexpected error splitting this expense. Please try again later.',
             genericSmartscanFailureMessage: 'Transaction is missing fields',
             duplicateWaypointsErrorMessage: 'Please remove duplicate waypoints',
@@ -3777,6 +3807,7 @@ const translations = {
         approverFromProvider: ({provider}: {provider: string}) => `from ${provider}`,
         ifReportIsOver: ({amount}: {amount: string}) => `If report is over ${amount}`,
         finalApprover: 'Final approver',
+        approvalForkTooltip: "There's a problem with this workflow. Click to view.",
         manager: 'Manager',
         makeOrTrackPaymentsTitle: 'Payments',
         makeOrTrackPaymentsDescription: 'Add an authorized payer for payments made in Expensify or track payments made elsewhere.',
@@ -3861,9 +3892,6 @@ const translations = {
         title: 'Edit approval workflow',
         deleteTitle: 'Delete approval workflow',
         deletePrompt: 'Are you sure you want to delete this approval workflow? All members will subsequently follow the default workflow.',
-        hiddenRoutesTitle: 'Some reports will be routed differently',
-        hiddenRoutesPrompt:
-            'This workflow was set up with approvers who send some reports to other approvers, depending on the report total. Saving it keeps only the approvers shown here, so every report will go through them.',
     },
     workflowsExpensesFromPage: {
         title: 'Expenses from',
@@ -3890,6 +3918,31 @@ const translations = {
         removeApprover: 'Remove approver',
         next: 'Next',
         enterAmountError: 'Please enter a valid amount',
+    },
+    workflowsApprovalForkPage: {
+        title: 'Approval fork',
+        description: () => ({
+            one: 'This workflow has inherited a fork in the approval workflow from Expensify Classic that differs from the configured workflow.',
+            other: 'This workflow has inherited forks in the approval workflow from Expensify Classic that differ from the configured workflow.',
+        }),
+        forkNumber: ({number}: {number: number}) => `Fork ${number}`,
+        approvesReportsInWorkflow: ({approver}: {approver: string}) => `<strong>${approver}</strong> approves reports in this workflow.`,
+        approvesReportsOverAmountInWorkflow: ({approver, amount}: {approver: string; amount: string}) => `<strong>${approver}</strong> approves reports over ${amount} in this workflow.`,
+        approvesReportsFrom: ({approver, sender, range}: {approver: string; sender: string; range?: string}) =>
+            range
+                ? `<strong>${approver}</strong> approves reports from <strong>${sender}</strong> ${range}.`
+                : `<strong>${approver}</strong> approves reports from <strong>${sender}</strong>.`,
+        finalApprovesReports: ({approver, range}: {approver: string; range?: string}) =>
+            range ? `<strong>${approver}</strong> final approves the reports ${range}.` : `<strong>${approver}</strong> final approves the reports.`,
+        finalApprovesReportsFrom: ({approver, sender, range}: {approver: string; sender: string; range?: string}) =>
+            range
+                ? `<strong>${approver}</strong> final approves the reports from <strong>${sender}</strong> ${range}.`
+                : `<strong>${approver}</strong> final approves the reports from <strong>${sender}</strong>.`,
+        underAmount: ({amount}: {amount: string}) => `under ${amount}`,
+        overAmount: ({amount}: {amount: string}) => `over ${amount}`,
+        betweenAmounts: ({lowerAmount, upperAmount}: {lowerAmount: string; upperAmount: string}) => `between ${lowerAmount} and ${upperAmount}`,
+        removeFork: 'Remove fork',
+        removeForks: 'Remove forks',
     },
     workflowsPayerPage: {
         title: 'Authorized payer',
@@ -3999,6 +4052,24 @@ const translations = {
             updateName: "There was a problem updating this agent's name",
             updatePrompt: "There was a problem updating this agent's instructions",
             updateAvatar: "There was a problem updating this agent's avatar",
+        },
+    },
+    connectionsPage: {
+        title: 'Connections',
+        gmail: {
+            title: 'Gmail',
+            description: 'Pull email receipts directly from your inbox.',
+            active: 'Active',
+            inactive: 'Inactive',
+            notSyncedYet: 'Never synced',
+            notSynced: 'Not synced',
+            removeConnection: 'Remove connection',
+            removeConnectionTitle: 'Remove Gmail connection',
+            removeConnectionPrompt: (email: string) => `Are you sure you want to stop importing receipts for ${email}? This action cannot be undone.`,
+            error: {
+                [CONST.OAUTH_CONNECTIONS.ERROR.INVALID_GRANT]: "Couldn't connect to Gmail due to incorrect credentials.",
+                [CONST.OAUTH_CONNECTIONS.ERROR.ADMIN_RESTRICTED]: 'Your Google Workspace admin needs to approve Expensify.',
+            },
         },
     },
     agentPromptUpdated: ({updatedBy, previousPrompt, newPrompt}: {updatedBy: string; previousPrompt: string; newPrompt: string}) =>
@@ -5402,6 +5473,25 @@ const translations = {
                 `This bank account must be linked to a workspace. Go to <a href="${workspaceRoute}">Workspaces</a>, select your workspace, then navigate to Workflows > Payments > Add bank account.`,
         },
     },
+    reimbursementIntentStep: {
+        title: 'How do you usually wanna pay?',
+        subtitle: "Don't worry, you can set up both ways later.",
+        payViaExpensify: 'Pay via Expensify',
+        payViaExpensifyDescription: 'Fast, secure, and easy',
+        payViaABAFile: 'Pay elsewhere via ABA file',
+        payViaABAFileDescription: 'For manual payments',
+    },
+    abaWithdrawalDetailsStep: {
+        title: 'What are your account details?',
+        bsbNumber: 'BSB',
+        bankUserIdentificationNumber: 'Bank user identification number',
+        companyName: 'Company name',
+        includeSelfBalancingTransaction: 'Include self-balancing transaction in the ABA file',
+        error: {
+            bsbNumber: 'Please enter a valid BSB, like 123-456',
+            bankUserIdentificationNumber: 'Please enter a valid bank user identification number of up to 6 digits',
+        },
+    },
     bankInfoStep: {
         whatAreYour: 'What are your business bank account details?',
         letsDoubleCheck: 'Let’s double check that everything looks fine.',
@@ -6054,6 +6144,7 @@ const translations = {
                 other: 'Delete rates',
             }),
             deletePerDiemRate: 'Delete per diem rate',
+            deleteRatesError: 'We couldn’t delete your per diem rates. Please try again.',
             findPerDiemRate: 'Find per diem rate',
             areYouSureDelete: () => ({
                 one: 'Are you sure you want to delete this rate?',
@@ -7105,7 +7196,7 @@ const translations = {
             autoCreateVendor: 'Auto-create vendors',
             autoCreateVendorDescription: "Expensify will automatically create vendors in Rillet if they don't exist already.",
             syncReimbursedReports: 'Sync reimbursed reports',
-            syncReimbursedReportsDescription: 'When a report is paid via ACH, a payment will be generated in this account.',
+            syncReimbursedReportsDescription: 'When a report is paid via ACH or marked as paid, a payment will be generated in this account.',
             achPaymentAccount: {
                 label: 'ACH payment account',
                 description: "Choose where to pay reports from and we'll create the payment in Rillet.",
@@ -7228,7 +7319,7 @@ const translations = {
                 },
             },
             syncReimbursedReports: 'Sync reimbursed reports',
-            syncReimbursedReportsDescription: 'When a report is paid via ACH, a bill payment will be generated in this account.',
+            syncReimbursedReportsDescription: 'When a report is paid via ACH or marked as paid, a bill payment will be generated in this account.',
             billPaymentAccount: {
                 label: 'Bill payment account',
                 description: "Choose where to pay bills from and we'll create the payment in DualEntry.",
@@ -7446,7 +7537,7 @@ const translations = {
                 },
             },
             syncReimbursedReports: 'Sync reimbursed reports',
-            syncReimbursedReportsDescription: 'When a report is paid via ACH, a bill payment will be generated in this account.',
+            syncReimbursedReportsDescription: 'When a report is paid via ACH or marked as paid, a bill payment will be generated in this account.',
             billPaymentAccount: {
                 label: 'Bill payment account',
                 description: "Choose where to pay bills from and we'll create the payment in Digits.",
@@ -7465,6 +7556,16 @@ const translations = {
                 label: 'Consolidated Travel Billing payable account',
             },
             missingSettlementAccount: (accountName: string) => `Settlements won't sync until you choose the ${accountName}.`,
+        },
+        odoo: {
+            odooSetup: 'Odoo setup',
+            enterCredentials: 'Enter your Odoo URL and API key',
+            howToFindAPIKey:
+                '<strong>Finding your API key.</strong><ol><li>Log in to Odoo</li><li>Navigate to My Profile -> Account Security</li><li>Click New API Key</li><li>Confirm your password, give your key a descriptive name, and set Duration to Persistent Key. If Odoo asks for a scope, pick RPC</li><li>Copy the API key from Odoo and paste it below</li></ol>',
+            persistentKeyNote: 'Only Odoo administrators can pick Persistent Key. Other users can pick at most 3 months, so their key expires and they need to reconnect with a new one.',
+            odooURL: 'Odoo URL',
+            odooURLHint: 'For example, https://acme.odoo.com',
+            invalidURL: 'Please enter a valid Odoo URL, like https://acme.odoo.com',
         },
         zohoBooks: {
             organization: 'Zoho Books organization',
@@ -8916,6 +9017,7 @@ const translations = {
             digits: 'Digits',
             zohoBooks: 'Zoho Books',
             businessCentral: 'Dynamics 365 Business Central',
+            odoo: 'Odoo',
             sap: 'SAP',
             oracle: 'Oracle',
             microsoftDynamics: 'Microsoft Dynamics',
@@ -8941,6 +9043,8 @@ const translations = {
                         return 'Zoho Books';
                     case CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL:
                         return 'Dynamics 365 Business Central';
+                    case CONST.POLICY.CONNECTIONS.NAME.ODOO:
+                        return 'Odoo';
                     default: {
                         return '';
                     }
@@ -9188,6 +9292,18 @@ const translations = {
                             return 'Syncing Zoho Books data';
                         case 'zohoBooksSyncConnection':
                             return 'Initializing connection to Zoho Books';
+                        case 'odooSyncSubsidiaries':
+                            return 'Syncing companies';
+                        case 'odooSyncAccounts':
+                            return 'Syncing chart of accounts';
+                        case 'odooSyncAnalyticPlans':
+                            return 'Syncing analytic plans';
+                        case 'odooSyncTaxRates':
+                            return 'Syncing tax rates';
+                        case 'odooSyncVendors':
+                            return 'Syncing vendors';
+                        case 'odooSyncConnection':
+                            return 'Initializing connection to Odoo';
                         case 'campfireSyncImportData':
                             return 'Loading data';
                         case 'campfireSyncPayments':
@@ -9734,6 +9850,21 @@ const translations = {
             duplicateSubscriptionButtonText: 'Continue',
             duplicateSubscriptionText: (email: string, workspaceName: string) =>
                 `It looks like you may be trying to take over billing for ${email}'s workspaces, but to do that, you need to be an admin on all their workspaces first.\n\nClick "Continue" if you only want to take over billing for the workspace ${workspaceName}.\n\nIf you want to take over billing for their entire subscription, please have them add you as an admin to all their workspaces first before taking over billing.`,
+            takeOverAllWorkspacesTitle: 'Take over workspaces',
+            takeOverAllWorkspacesText: ({ownerName}: {ownerName: string}) => ({
+                one: `${ownerName} owns 1 workspace where you're an admin. Do you want to take it over?`,
+                other: (count: number) => `${ownerName} owns ${count} workspaces where you're an admin. Do you want to take over all of them, or just this one?`,
+            }),
+            takeOverAllWorkspacesSubscriptionText: ({finalCount}: {finalCount: number}) => ({
+                one: `Taking over all of them will merge their annual subscription with yours. This will increase your subscription size by 1 member making your new subscription size ${finalCount}.`,
+                other: (count: number) =>
+                    `Taking over all of them will merge their annual subscription with yours. This will increase your subscription size by ${count} members making your new subscription size ${finalCount}.`,
+            }),
+            takeOverAllWorkspacesButtonText: () => ({
+                one: 'Yes, take it over',
+                other: (count: number) => `Yes, all ${count}`,
+            }),
+            takeOverThisWorkspaceButtonText: 'No, just this one',
             hasFailedSettlementsTitle: 'Cannot transfer ownership',
             hasFailedSettlementsButtonText: 'Got it',
             hasFailedSettlementsText: (email: string) =>
@@ -9743,6 +9874,10 @@ const translations = {
             failedToClearBalanceText: 'We were unable to clear the balance. Please try again later.',
             successTitle: 'Woohoo! All set.',
             successDescription: "You're now the owner of this workspace.",
+            successAllWorkspacesDescription: () => ({
+                one: "You'll be the owner of this workspace in a few minutes.",
+                other: (count: number) => `You'll be the owner of all ${count} workspaces in a few minutes.`,
+            }),
             errorTitle: 'Oops! Not so fast...',
             errorDescription: `<muted-text><centered-text>There was a problem transferring ownership of this workspace. Try again, or <concierge-link>reach out to Concierge</concierge-link> for help.</centered-text></muted-text>`,
         },
@@ -11735,7 +11870,6 @@ const translations = {
         spendOverTime: 'Spend over time',
         periodSoFar: ({period}: {period: string}) => `${period} so far`,
         chartValueUnavailable: 'Unavailable',
-        seriesInPeriod: ({series, period}: {series: string; period: string}) => `${series} ${period}`,
         weekOf: ({date}: {date: string}) => `Week of ${date}`,
         groupedExpenses: 'grouped expenses',
         bulkActions: {
@@ -12331,6 +12465,8 @@ const translations = {
     accessibilityHints: {
         navigateToChatsList: 'Navigate back to chats list',
         chatWelcomeMessage: 'Chat welcome message',
+        // @context Screen reader label of the avatar at the top of a chat, which opens that chat's details page. chatName is the chat's name, such as a person, room or workspace.
+        chatDetails: (chatName: string) => `${chatName} details`,
         navigatesToChat: 'Navigates to a chat',
         newMessageLineIndicator: 'New message line indicator',
         chatMessage: 'Chat message',
@@ -12674,6 +12810,7 @@ const translations = {
         nonDefaultReimbursable: 'Reimbursable differs from workspace default',
         nonDefaultTag: 'Tag differs from workspace default',
         nonDefaultTax: 'Tax differs from workspace default',
+        nonDefaultVendor: 'Vendor differs from workspace default',
         modifiedAmount: (type?: ViolationDataType, displayPercentVariance?: number) => {
             switch (type) {
                 case 'distance':
@@ -12927,6 +13064,7 @@ const translations = {
             nonDefaultReimbursable: 'Non-default reimbursable setting',
             nonDefaultTag: 'Non-default tag',
             nonDefaultTax: 'Non-default tax',
+            nonDefaultVendor: 'Non-default vendor',
             nonExpensiworksExpense: 'Non-Expensiworks expense',
             overAutoApprovalLimit: 'Over auto-approval limit',
             overCategoryLimit: 'Over category limit',
@@ -13471,6 +13609,7 @@ const translations = {
             completeHrSetup: 'Complete HR setup',
             theresAProblemWithAnHRConnection: "There's a problem with an HR connection",
             theresAProblemWithYourAgent: "There's a problem with your agent(s)",
+            theresAProblemWithAGmailConnection: "There's a problem with a Gmail connection",
         },
     },
     emptySearchView: {
@@ -13521,7 +13660,6 @@ const translations = {
         mileageRateAutoUpdated: '<tooltip>We updated the rate based on your travel date.</tooltip>',
         markAllAsRead: '<tooltip>Right-click to <strong>mark all as read</strong>.</tooltip>',
         markAllAsReadTouchScreen: '<tooltip>Long-press to <strong>mark all as read</strong>.</tooltip>',
-        accountMovedToTopBar: '<tooltip>Access your account and personal settings.</tooltip>',
         connectionsMoved: 'All your connections in one place',
     },
     discardChangesConfirmation: {
@@ -13712,6 +13850,7 @@ const translations = {
             other: `Expenses on ${count} reports couldn't be deleted.`,
         }),
         viewFailedReports: 'View reports',
+        viewUnreportedExpenses: 'View unreported expenses',
         failedTitle: 'Something went wrong',
         failedBody: 'This action could not be started. Please try again later.',
     },

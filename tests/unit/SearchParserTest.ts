@@ -1592,9 +1592,9 @@ const keywordTests = [
             sortOrder: 'desc',
             view: 'table',
             columns: [
-                'perDiem',
+                'per-diem',
                 'drafts',
-                'drafts',
+                'draft',
                 CONST.SEARCH.TABLE_COLUMNS.TAX_RATE,
                 CONST.SEARCH.TABLE_COLUMNS.POLICY_NAME,
                 CONST.SEARCH.TABLE_COLUMNS.WITHDRAWAL_ID,
@@ -2223,5 +2223,22 @@ describe('search parser - Spend footer selections', () => {
 describe('search parser - compare root key', () => {
     test.each(compareTests)('$description: $query', ({query, expected}) => {
         expect(parseSearchQueryWithoutRawFilters(query)).toEqual(expected);
+    });
+});
+
+describe('search parser - keyword values', () => {
+    test.each([
+        {query: 'expense-type:Per-Diem,cash', expected: {filters: {operator: 'eq', left: 'expenseType', right: ['perDiem', 'cash']}}},
+        {query: 'status:Draft', expected: {filters: {operator: 'eq', left: 'status', right: 'drafts'}}},
+        {query: 'category:Per-Diem', expected: {filters: {operator: 'eq', left: 'category', right: 'Per-Diem'}}},
+        {query: 'merchant=Draft', expected: {filters: {operator: 'eq', left: 'merchant', right: 'Draft'}}},
+        {query: 'tag:A tagLevel:2 tagParent:Per-Diem', expected: {tagParent: 'Per-Diem'}},
+    ])('parses $query', ({query, expected}) => {
+        // Given a value spelled like the per diem or drafts keyword
+        // When the query is parsed
+        const result: unknown = parse(`type:expense ${query}`);
+
+        // Then only expense type and status read the value as the keyword, so every other key keeps the exact name
+        expect(result).toMatchObject(expected);
     });
 });

@@ -30,7 +30,7 @@ import {
     getSubmitToAccountID,
     isTimeTrackingEnabled,
 } from '@libs/PolicyUtils';
-import {getIOUReportIDFromReportActionPreview, getOneTransactionThreadReportID, isActionOfType} from '@libs/ReportActionsUtils';
+import {getIOUReportIDFromReportActionPreview, getOneTransactionThreadReportID, getOriginalMessage, isActionOfType, isSplitBillAction, isTrackExpenseAction} from '@libs/ReportActionsUtils';
 import {getReportAlternateText, resolveLastActionContext} from '@libs/ReportAlternateTextUtils';
 import {getReportName} from '@libs/ReportNameUtils';
 import type {OptionData} from '@libs/ReportUtils';
@@ -90,6 +90,7 @@ import type {
     ReportAction,
     ReportAttributesDerivedValue,
     Rule,
+    Transaction,
     VisibleReportActionsDerivedValue,
 } from '@src/types/onyx';
 import type {Participant} from '@src/types/onyx/IOU';
@@ -215,6 +216,7 @@ function uniqFast(items: string[]): string[] {
 }
 
 type GetAlternateTextConfig = {
+    report: OnyxEntry<Report>;
     dateFnsLocale: DateFnsLocale | undefined;
     isReportArchived: boolean | undefined;
     personalDetails: OnyxEntry<PersonalDetailsList>;
@@ -236,6 +238,7 @@ type GetAlternateTextConfig = {
     localeCompare?: LocaleContextProps['localeCompare'];
     formatPhoneNumber?: LocaleContextProps['formatPhoneNumber'];
     rules: OnyxCollection<Rule>;
+    splitAndTrackTransactions?: Transaction[];
 };
 
 /**
@@ -260,6 +263,7 @@ function getAlternateText(
     option: OptionData,
     {showChatPreviewLine = false, forcePolicyNamePreview = false}: PreviewConfig,
     {
+        report,
         isReportArchived,
         personalDetails,
         policy,
@@ -280,9 +284,9 @@ function getAlternateText(
         localeCompare,
         formatPhoneNumber,
         rules,
+        splitAndTrackTransactions,
     }: GetAlternateTextConfig,
 ) {
-    const report = getReportOrDraftReport({reportID: option.reportID});
     const isAdminRoom = reportUtilsIsAdminRoom(report);
     const isAnnounceRoom = reportUtilsIsAnnounceRoom(report);
     const isGroupChat = reportUtilsIsGroupChat(report);
@@ -292,9 +296,15 @@ function getAlternateText(
     const forcePolicyName = forcePolicyNamePreview && ((option.isPolicyExpenseChat ?? false) || isAdminRoom || isAnnounceRoom);
     if (showChatPreviewLine && !forcePolicyName) {
         if (report) {
-            const resolvedCurrentUserAccountID = currentUserAccountID ?? CONST.DEFAULT_NUMBER_ID;
             const oneTransactionThreadReportID = transactionThreadIDs?.[report.reportID];
-            const {lastAction, lastActionReport, movedFromReport, movedToReport} = resolveLastActionContext(report, isReportArchived, visibleReportActionsData, oneTransactionThreadReportID);
+            const {lastAction, lastActionReport, movedFromReport, movedToReport} = resolveLastActionContext(
+                report,
+                isReportArchived,
+                visibleReportActionsData,
+                currentUserAccountID,
+                oneTransactionThreadReportID,
+            );
+            const splitOrTrackTransactionID = isSplitBillAction(lastAction) || isTrackExpenseAction(lastAction) ? getOriginalMessage(lastAction)?.IOUTransactionID : undefined;
             return getReportAlternateText({
                 report,
                 lastAction,
@@ -316,7 +326,7 @@ function getAlternateText(
                 // combines one-transaction reports with their thread and drops the IOU action the report preview needs.
                 oneTransactionThreadReportID,
                 lastOriginalAction: lastActions?.[report.reportID],
-                currentUserAccountID: resolvedCurrentUserAccountID,
+                currentUserAccountID,
                 currentUserLogin: currentUserLogin ?? '',
                 isTrackIntentUser,
                 translate: translateFn,
@@ -326,6 +336,7 @@ function getAlternateText(
                 convertToDisplayString,
                 convertToDisplayStringWithoutCurrency: convertToDisplayStringWithoutCurrency ?? fallbackConvertToDisplayStringWithoutCurrency,
                 rules,
+                lastActionTransaction: splitOrTrackTransactionID ? splitAndTrackTransactions?.find((transaction) => transaction.transactionID === splitOrTrackTransactionID) : undefined,
             });
         }
         if (option.lastMessageText) {
@@ -530,6 +541,7 @@ function createOption({
                       result,
                       {showChatPreviewLine, forcePolicyNamePreview},
                       {
+                          report,
                           dateFnsLocale,
                           isReportArchived: !!result.private_isArchived,
                           personalDetails,
@@ -2028,7 +2040,6 @@ function isValidReport(
     const isMoneyRequestReport = option.isMoneyRequestReport;
     const isSelfDM = option.isSelfDM;
     const isChatRoom = option.isChatRoom;
-    const accountIDs = getParticipantsAccountIDsForDisplay(option.item, undefined);
 
     if (excludeNonAdminWorkspaces && !isPolicyAdmin(policy)) {
         return false;
@@ -2072,6 +2083,8 @@ function isValidReport(
         return false;
     }
 
+    // Read the participants only after the flag checks above, because most lists leave out threads, tasks and expense reports by default
+    const accountIDs = getParticipantsAccountIDsForDisplay(option.item, undefined);
     if ((!accountIDs || accountIDs.length === 0) && !isChatRoom) {
         return false;
     }
@@ -2233,6 +2246,7 @@ function prepareReportOptionsForDisplay(
         formatPhoneNumber,
         transactionThreadIDs,
         lastActions,
+        splitAndTrackTransactions,
     } = config;
 
     const validOptions: Array<SearchOption<Report>> = [];
@@ -2249,6 +2263,7 @@ function prepareReportOptionsForDisplay(
         sortedActions,
         transactionThreadIDs,
         lastActions,
+        splitAndTrackTransactions,
         rules,
         conciergeReportID,
         isTrackIntentUser,
@@ -2288,6 +2303,7 @@ function prepareReportOptionsForDisplay(
                 option,
                 {showChatPreviewLine, forcePolicyNamePreview},
                 {
+                    report,
                     dateFnsLocale: config.dateFnsLocale,
                     isReportArchived: !!option.private_isArchived,
                     personalDetails,
@@ -2308,6 +2324,7 @@ function prepareReportOptionsForDisplay(
                     localeCompare,
                     formatPhoneNumber,
                     rules,
+                    splitAndTrackTransactions,
                 },
             ),
         );
@@ -2799,6 +2816,7 @@ type SearchOptionsConfig = {
     sortedActions: Record<string, ReportAction[]> | undefined;
     transactionThreadIDs?: Record<string, string | undefined>;
     lastActions: Record<string, ReportAction> | undefined;
+    splitAndTrackTransactions?: Transaction[];
     currentUserLogin?: string;
     localeCompare?: LocaleContextProps['localeCompare'];
     formatPhoneNumber: LocaleContextProps['formatPhoneNumber'];
@@ -2840,6 +2858,7 @@ function getSearchOptions({
     sortedActions,
     transactionThreadIDs,
     lastActions,
+    splitAndTrackTransactions,
     currentUserLogin,
     localeCompare,
     formatPhoneNumber,
@@ -2891,6 +2910,7 @@ function getSearchOptions({
             sortedActions,
             transactionThreadIDs,
             lastActions,
+            splitAndTrackTransactions,
             currentUserLogin: currentUserLogin ?? currentUserEmail,
             localeCompare,
             excludeFromSuggestionsOnly,

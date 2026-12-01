@@ -46,6 +46,7 @@ import type {CardFeedForDisplay} from '@src/libs/CardFeedUtils';
 import {getCardDescriptionForSearchTable} from '@src/libs/CardUtils';
 import DateUtils from '@src/libs/DateUtils';
 import getTransactionFromTransactionListItem, {SEARCH_TRANSACTION_ROW_ONLY_FIELD_NAMES} from '@src/libs/getTransactionFromTransactionListItem';
+import * as ReportActionsUtils from '@src/libs/ReportActionsUtils';
 import {findSelfDMReportID} from '@src/libs/ReportUtils';
 import {getCustomColumns} from '@src/libs/SearchColumnsUtils';
 import {savedSearchIDToSearchKey, TODO_SEARCH_KEYS} from '@src/libs/SearchKeyUtils';
@@ -1222,6 +1223,7 @@ const transactionReportGroupListItems = createMock<Array<TransactionReportGroupL
         canApprove: false,
         canSubmit: true,
         canChangeApprover: false,
+        canReject: false,
         chatReportID: '1706144653204915',
         created: '2024-12-21 13:05:20',
         currency: 'USD',
@@ -1358,6 +1360,7 @@ const transactionReportGroupListItems = createMock<Array<TransactionReportGroupL
         canApprove: true,
         canSubmit: false,
         canChangeApprover: true,
+        canReject: true,
         chatReportID: '1706144653204915',
         created: '2024-12-21 13:05:20',
         submitted: '2024-12-21 13:05:20',
@@ -1563,6 +1566,7 @@ const transactionReportGroupListItems = createMock<Array<TransactionReportGroupL
         canApprove: false,
         canSubmit: false,
         canChangeApprover: false,
+        canReject: false,
         keyForList: '99999',
         from: {
             accountID: 18439984,
@@ -1730,6 +1734,7 @@ const transactionReportGroupListItems = createMock<Array<TransactionReportGroupL
         canApprove: false,
         canSubmit: false,
         canChangeApprover: false,
+        canReject: false,
         chatReportID: '1706144653204915',
         created: '2024-12-21 13:05:20',
         exported: '',
@@ -3102,6 +3107,59 @@ describe('SearchUIUtils', () => {
             });
             expect(filteredReportActions).toStrictEqual(reportActionListItems);
             expect(allReportActionsLength).toBe(6);
+        });
+
+        it('should not check the visibility of created and closed actions, which chat search never lists', () => {
+            // Given a chat in the search results whose actions are a created action and a closed action, which the action type checks already leave out
+            const chatReportID = 'createdAndClosedReportID';
+            const createdAction = {
+                actionName: CONST.REPORT.ACTIONS.TYPE.CREATED,
+                reportActionID: 'createdActionID',
+                reportID: chatReportID,
+                created: '2025-01-01 00:00:00',
+                message: [{type: 'TEXT', style: 'normal', text: 'created'}],
+                originalMessage: {},
+            } as OnyxTypes.ReportAction;
+            const closedAction = {
+                actionName: CONST.REPORT.ACTIONS.TYPE.CLOSED,
+                reportActionID: 'closedActionID',
+                reportID: chatReportID,
+                created: '2025-01-01 00:00:01',
+                message: [{type: 'TEXT', style: 'normal', text: 'closed'}],
+                originalMessage: {},
+            } as OnyxTypes.ReportAction;
+            const data: OnyxTypes.SearchResults['data'] = {
+                ...searchResults.data,
+                [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${chatReportID}`]: {
+                    [createdAction.reportActionID]: createdAction,
+                    [closedAction.reportActionID]: closedAction,
+                },
+            };
+            const isReportActionVisibleSpy = jest.spyOn(ReportActionsUtils, 'isReportActionVisible');
+
+            // When the CHAT sections are built, which checks every action in the search results
+            const [sections] = SearchUIUtils.getSections({
+                dateFnsLocale: undefined,
+                type: CONST.SEARCH.DATA_TYPES.CHAT,
+                data,
+                currentAccountID: 2074551,
+                currentUserEmail: '',
+                translate: translateLocal,
+                formatPhoneNumber,
+                bankAccountList: {},
+                rules: undefined,
+                conciergeReportID: undefined,
+                convertToDisplayString,
+                reportAttributesDerivedValue: {},
+            });
+
+            // Then neither action is listed or reaches the visibility check, because the action type alone already leaves them out
+            const checkedActionIDs = isReportActionVisibleSpy.mock.calls.map(([action]) => action?.reportActionID);
+            const listedChatActions = sections.filter(SearchUIUtils.isReportActionListItemType).filter((item) => item.reportID === chatReportID);
+            expect(listedChatActions).toStrictEqual([]);
+            expect(checkedActionIDs).not.toContain(createdAction.reportActionID);
+            expect(checkedActionIDs).not.toContain(closedAction.reportActionID);
+            isReportActionVisibleSpy.mockRestore();
         });
 
         it('should hide a MARKED_REIMBURSED action that has a sibling PAY action in the Search snapshot when the report is not loaded into Onyx', () => {
@@ -16017,6 +16075,38 @@ describe('SearchUIUtils', () => {
             // When resolving the shared owner
             // Then there's none
             expect(SearchUIUtils.getSearchBulkEditExpenseOwnerAccountID([], 1, transactions, reports)).toBeUndefined();
+        });
+    });
+
+    describe('canDeleteAnyLoadedItem', () => {
+        const deleteOptionData = {
+            currentSearchResults: undefined,
+            currentUserAccountID: 1,
+            rules: undefined,
+            personalDetails: undefined,
+            cardList: undefined,
+            allReportActions: undefined,
+        };
+        const makeSelected = (id: string, comment: OnyxTypes.Transaction['comment']) =>
+            createMock<SelectedTransactionInfo>({transaction: createMock<OnyxTypes.Transaction>({transactionID: id, comment})});
+
+        it('is false when every loaded expense is a split', () => {
+            // Given a loaded split expense the user could delete on its own
+            const selectedTransactions = {split1: makeSelected('split1', {isDemoTransaction: true, originalTransactionID: 'original1', source: CONST.IOU.TYPE.SPLIT})};
+
+            // Then there is nothing to delete, since the backend skips split expenses
+            expect(SearchUIUtils.canDeleteAnyLoadedItem(selectedTransactions, [], CONST.SEARCH.DATA_TYPES.EXPENSE, new Map(), deleteOptionData)).toBe(false);
+        });
+
+        it('is true when an expense next to a split can be deleted', () => {
+            // Given a loaded split expense and one that isn't split
+            const selectedTransactions = {
+                split1: makeSelected('split1', {isDemoTransaction: true, originalTransactionID: 'original1', source: CONST.IOU.TYPE.SPLIT}),
+                expense1: makeSelected('expense1', {isDemoTransaction: true}),
+            };
+
+            // Then the one that isn't split can be deleted
+            expect(SearchUIUtils.canDeleteAnyLoadedItem(selectedTransactions, [], CONST.SEARCH.DATA_TYPES.EXPENSE, new Map(), deleteOptionData)).toBe(true);
         });
     });
 

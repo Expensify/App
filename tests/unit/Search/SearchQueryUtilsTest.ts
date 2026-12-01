@@ -49,6 +49,7 @@ import {
     getRangeBoundariesFromFormValue,
     getRoutes,
     getSearchRootParamsFromRootState,
+    getUserFriendlyValue,
     getValidLastQuery,
     hasFiltersChangedFromDefault,
     isSearchQuerySavable,
@@ -62,6 +63,7 @@ import {
     serializeQueryJSONForBackend,
     resolvePolicyIDFromName,
     sanitizeSearchValue,
+    sanitizeTagParentValue,
     shouldHighlight,
     shouldResetSort,
     shouldResetSortForViewChange,
@@ -1060,6 +1062,24 @@ describe('SearchQueryUtils', () => {
     });
 
     describe('buildQueryStringFromFilterFormValues', () => {
+        test('keeps the quotes of names that start or end with one', () => {
+            // Given a filter form naming a category, a description and a report field that start or end with a quote of their own
+            const filterValues: Partial<SearchAdvancedFiltersForm> = {
+                type: 'expense',
+                category: ['"Acme"'],
+                description: '"Acme"',
+                'reportField-project': '“Acme”',
+            };
+
+            // When the query string is built from the form and parsed again
+            const queryJSON = buildSearchQueryJSON(buildQueryStringFromFilterFormValues(filterValues));
+
+            // Then every name keeps its quotes
+            expect(getFilterFromQuery(queryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.CATEGORY).value).toEqual(['"Acme"']);
+            expect(getFilterFromQuery(queryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.DESCRIPTION).value).toEqual(['"Acme"']);
+            expect(queryJSON?.flatFilters.find(({key}) => key === 'reportField-project')?.filters.at(0)?.value).toBe('“Acme”');
+        });
+
         test('simple filter value', () => {
             const filterValues: Partial<SearchAdvancedFiltersForm> = {
                 type: 'expense',
@@ -2036,6 +2056,133 @@ describe('SearchQueryUtils', () => {
             expect(result).toBe('type:expense date:this-month group-by:from tag:travel');
         });
 
+        /** Shows a query in the search box and parses that text again, as when the user presses Enter without edits */
+        function searchAgainFromSearchBox(queryJSON: SearchQueryJSON) {
+            const searchBoxQuery = buildUserReadableQueryString({
+                queryJSON,
+                PersonalDetails: undefined,
+                reports: emptyReports,
+                taxRates: emptyTaxRates,
+                cardList: emptyCardList,
+                cardFeeds: emptyCardFeeds,
+                policies: emptyPolicies,
+                currentUserAccountID,
+                autoCompleteWithSpace: false,
+                translate: translateLocal,
+                formatPhoneNumber,
+                reportAttributes: undefined,
+            });
+            return buildSearchQueryJSON(searchBoxQuery);
+        }
+
+        test.each(['"Acme"', ''])('keeps the tag level and parent "%s" of a typed search', (tagParent) => {
+            // Given a dependent tag search the user typed, so the search box is built from the typed filters
+            const queryString = `type:expense tag:Downtown tagLevel:3 tagParent:${sanitizeTagParentValue(tagParent)}`;
+            const queryJSON = buildSearchQueryJSON(queryString, queryString);
+
+            if (!queryJSON) {
+                throw new Error('Failed to parse query string');
+            }
+
+            // When the query is shown in the search box and searched again without edits
+            const searchedQueryJSON = searchAgainFromSearchBox(queryJSON);
+
+            // Then the search still matches the tag under the same parent, instead of another parent or every parent
+            expect(searchedQueryJSON?.tagLevel).toBe(3);
+            expect(searchedQueryJSON?.tagParent).toBe(tagParent);
+        });
+
+        test.each(['"Acme"', ''])('keeps the tag level and parent "%s" of a chart drill-down', (tagParent) => {
+            // Given a dependent tag search opened from a chart, without typed filters
+            const queryJSON = buildSearchQueryJSON(`type:expense tag:Downtown tagLevel:3 tagParent:${sanitizeTagParentValue(tagParent)}`);
+
+            if (!queryJSON) {
+                throw new Error('Failed to parse query string');
+            }
+
+            // When the query is shown in the search box and searched again without edits
+            const searchedQueryJSON = searchAgainFromSearchBox(queryJSON);
+
+            // Then the search still matches the tag under the same parent, instead of another parent or every parent
+            expect(searchedQueryJSON?.tagLevel).toBe(3);
+            expect(searchedQueryJSON?.tagParent).toBe(tagParent);
+        });
+
+        test('keeps the filters after a tag parent with a quote in the middle', () => {
+            // Given a chart drill-down into a tag under a parent named Mo"bile
+            const queryJSON = buildSearchQueryJSON(`type:expense tag:"App Dev" tagLevel:2 tagParent:${sanitizeTagParentValue('Mo"bile')}`);
+
+            if (!queryJSON) {
+                throw new Error('Failed to parse query string');
+            }
+
+            // When the search URL is built from it and parsed again, which writes the parent before the tag
+            const searchedQueryJSON = buildSearchQueryJSON(buildSearchQueryString(queryJSON));
+
+            // Then the quote doesn't swallow the tag filter, so the search still narrows to App Dev under Mo"bile
+            expect(searchedQueryJSON?.tagParent).toBe('Mo"bile');
+            expect(getFilterFromQuery(searchedQueryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.TAG).value).toEqual(['App Dev']);
+        });
+
+        test.each([...new Set([...Object.values(CONST.SEARCH.SYNTAX_FILTER_KEYS), ...Object.values(CONST.SEARCH.SYNTAX_ROOT_KEYS)])])(
+            'writes the user-friendly spellings of %s that the parser reads back',
+            (key) => {
+                // Given every value with a user-friendly spelling of its own
+                const spelledValues = Object.entries(CONST.SEARCH.SEARCH_USER_FRIENDLY_VALUES_MAP).filter(([value, userFriendlyValue]) => value !== userFriendlyValue);
+
+                // When each spelling is parsed for the key
+                const valuesReadBack = spelledValues
+                    .filter(([value, userFriendlyValue]) => {
+                        const queryJSON = buildSearchQueryJSON(`${key}:${sanitizeSearchValue(userFriendlyValue)}`);
+                        const queryFields: Record<string, unknown> = {...queryJSON};
+                        const filterValues = queryJSON?.flatFilters.find((filter) => filter.key === key)?.filters.map((filter) => filter.value) ?? [];
+                        return [...filterValues, queryFields[key]].flat().includes(value);
+                    })
+                    .map(([value]) => value);
+
+                // Then the map lists exactly the values read back, so it can't drift from the grammar
+                const mappedValues = (CONST.SEARCH.SEARCH_USER_FRIENDLY_VALUES_BY_KEY[key] ?? []).filter((value) => getUserFriendlyValue(value) !== value);
+                expect([...valuesReadBack].sort()).toEqual([...mappedValues].sort());
+            },
+        );
+
+        test('keeps names like drafts and constructor when searching again from the search box', () => {
+            // Given a typed query with names spelled like keywords next to the keywords themselves
+            const queryString = 'type:expense merchant=drafts category:perDiem description:constructor tag:A tagLevel:2 tagParent:drafts expense-type:per-diem status:drafts';
+            const queryJSON = buildSearchQueryJSON(getQueryWithUpdatedValues(queryString) ?? '', queryString);
+
+            if (!queryJSON) {
+                throw new Error('Failed to parse query string');
+            }
+
+            // When the query is shown in the search box and searched again without edits
+            const result = buildUserReadableQueryString({
+                queryJSON,
+                PersonalDetails: undefined,
+                reports: emptyReports,
+                taxRates: emptyTaxRates,
+                cardList: emptyCardList,
+                cardFeeds: emptyCardFeeds,
+                policies: emptyPolicies,
+                currentUserAccountID,
+                autoCompleteWithSpace: false,
+                translate: translateLocal,
+                formatPhoneNumber,
+                reportAttributes: undefined,
+            });
+            const searchedQueryJSON = buildSearchQueryJSON(result);
+
+            // Then the names come back unchanged, while the keywords are shown in their user-friendly spelling and still read as keywords
+            expect(result).toContain('expense-type:per-diem');
+            expect(result).toContain('status:draft');
+            expect(getFilterFromQuery(searchedQueryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.MERCHANT).value).toEqual(['drafts']);
+            expect(getFilterFromQuery(searchedQueryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.CATEGORY).value).toEqual(['perDiem']);
+            expect(getFilterFromQuery(searchedQueryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.DESCRIPTION).value).toEqual(['constructor']);
+            expect(searchedQueryJSON?.tagParent).toBe('drafts');
+            expect(getFilterFromQuery(searchedQueryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPENSE_TYPE).value).toEqual([CONST.SEARCH.TRANSACTION_TYPE.PER_DIEM]);
+            expect(getFilterFromQuery(searchedQueryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.STATUS).value).toEqual([CONST.SEARCH.STATUS.EXPENSE.DRAFTS]);
+        });
+
         test('preserves status all default value from manual query', () => {
             const queryString = 'type:expense status:all merchant:Uber';
             const canonicalQueryString = getQueryWithUpdatedValues(queryString);
@@ -2121,7 +2268,7 @@ describe('SearchQueryUtils', () => {
         });
 
         test('renders the Spend footer selections in their user-friendly spelling, so an edited query keeps them', () => {
-            const queryJSON = buildSearchQueryJSON('type:expense footerCount:reports footerTotal:non-reimbursable footerCurrency:EUR');
+            const queryJSON = buildSearchQueryJSON('type:expense footer-count:reports footer-total:non-reimbursable footer-currency:EUR');
 
             if (!queryJSON) {
                 throw new Error('Failed to parse query string');
@@ -2373,7 +2520,7 @@ describe('SearchQueryUtils', () => {
         });
 
         test('reads the Spend footer selections back into the filter form', () => {
-            const queryJSON = buildSearchQueryJSON('type:expense-report footerCount:reports footerTotal:reimbursable footerCurrency:EUR');
+            const queryJSON = buildSearchQueryJSON('type:expense-report footer-count:reports footer-total:reimbursable footer-currency:EUR');
 
             if (!queryJSON) {
                 throw new Error('Failed to parse query string');
@@ -3654,8 +3801,8 @@ describe('SearchQueryUtils', () => {
     });
     describe('Spend footer selection hashing', () => {
         it('gives the footer count selection no effect on any hash, so switching it needs no new search', () => {
-            const expenses = buildSearchQueryJSON('type:expense-report footerCount:expenses');
-            const reports = buildSearchQueryJSON('type:expense-report footerCount:reports');
+            const expenses = buildSearchQueryJSON('type:expense-report footer-count:expenses');
+            const reports = buildSearchQueryJSON('type:expense-report footer-count:reports');
             const noSelection = buildSearchQueryJSON('type:expense-report');
 
             expect(getFooterSelectionFromQuery(expenses).footerCount).toEqual(CONST.SEARCH.FOOTER_COUNT.EXPENSES);
@@ -3667,7 +3814,7 @@ describe('SearchQueryUtils', () => {
         });
 
         it('leaves the plain total out of the query, so switching back to it returns the query to what it was', () => {
-            const queryJSON = buildSearchQueryJSON('type:expense footerTotal:billable footerCurrency:EUR');
+            const queryJSON = buildSearchQueryJSON('type:expense footer-total:billable footer-currency:EUR');
             if (!queryJSON) {
                 throw new Error('Failed to parse query string');
             }
@@ -3681,8 +3828,8 @@ describe('SearchQueryUtils', () => {
 
         it("leaves the type's own count out of the query, so resetting it returns the query to what it was", () => {
             // Given an Expenses and a Reports search each switched to the other count
-            const expensesQueryJSON = buildSearchQueryJSON('type:expense footerCount:reports');
-            const reportsQueryJSON = buildSearchQueryJSON('type:expense-report footerCount:expenses');
+            const expensesQueryJSON = buildSearchQueryJSON('type:expense footer-count:reports');
+            const reportsQueryJSON = buildSearchQueryJSON('type:expense-report footer-count:expenses');
             if (!expensesQueryJSON || !reportsQueryJSON) {
                 throw new Error('Failed to parse query string');
             }
@@ -3712,8 +3859,8 @@ describe('SearchQueryUtils', () => {
 
         it('leaves every hash alone for the footer total, so one search keeps one snapshot', () => {
             const noSelection = buildSearchQueryJSON('type:expense');
-            const reimbursable = buildSearchQueryJSON('type:expense footerTotal:reimbursable');
-            const billable = buildSearchQueryJSON('type:expense footerTotal:billable');
+            const reimbursable = buildSearchQueryJSON('type:expense footer-total:reimbursable');
+            const billable = buildSearchQueryJSON('type:expense footer-total:billable');
 
             // The breakdown is a different aggregate over the same rows, so it keys nothing: the list keeps its
             // snapshot, its pages and its selection across a switch, and the footer refreshes the figures itself.
@@ -3725,8 +3872,8 @@ describe('SearchQueryUtils', () => {
 
         it('leaves every hash alone for the footer currency, which Search ignores and a separate command converts', () => {
             const noSelection = buildSearchQueryJSON('type:expense');
-            const usd = buildSearchQueryJSON('type:expense footerCurrency:USD');
-            const eur = buildSearchQueryJSON('type:expense footerCurrency:EUR');
+            const usd = buildSearchQueryJSON('type:expense footer-currency:USD');
+            const eur = buildSearchQueryJSON('type:expense footer-currency:EUR');
 
             expect(usd?.hash).toEqual(eur?.hash);
             expect(usd?.hash).toEqual(noSelection?.hash);
@@ -3742,15 +3889,15 @@ describe('SearchQueryUtils', () => {
                 return queryJSON ? isDefaultExpenseReportsQuery(queryJSON) : undefined;
             };
 
-            expect(isDefaultExpenses('type:expense footerTotal:billable footerCurrency:EUR')).toBe(true);
-            expect(isDefaultExpenses('type:expense footerTotal:billable category:Travel')).toBe(false);
-            expect(isDefaultExpenseReports('type:expense-report footerCount:expenses')).toBe(true);
+            expect(isDefaultExpenses('type:expense footer-total:billable footer-currency:EUR')).toBe(true);
+            expect(isDefaultExpenses('type:expense footer-total:billable category:Travel')).toBe(false);
+            expect(isDefaultExpenseReports('type:expense-report footer-count:expenses')).toBe(true);
             expect(isDefaultExpenseReports('type:expense-report groupBy:merchant')).toBe(false);
         });
 
         it('keeps every footer selection out of the recent and similar search hashes, since none of them changes a result', () => {
             const noSelection = buildSearchQueryJSON('type:expense');
-            const withSelections = buildSearchQueryJSON('type:expense footerCount:reports footerTotal:billable footerCurrency:EUR');
+            const withSelections = buildSearchQueryJSON('type:expense footer-count:reports footer-total:billable footer-currency:EUR');
 
             expect(withSelections?.recentSearchHash).toEqual(noSelection?.recentSearchHash);
             expect(withSelections?.similarSearchHash).toEqual(noSelection?.similarSearchHash);
@@ -3758,7 +3905,7 @@ describe('SearchQueryUtils', () => {
 
         it('drops a footer selection the footer cannot render, so it hashes as no selection at all', () => {
             const noSelection = buildSearchQueryJSON('type:expense');
-            const junk = buildSearchQueryJSON('type:expense footerCount:pandas footerTotal:whatever');
+            const junk = buildSearchQueryJSON('type:expense footer-count:pandas footer-total:whatever');
 
             expect(getFooterSelectionFromQuery(junk).footerCount).toBeUndefined();
             expect(getFooterSelectionFromQuery(junk).footerTotal).toBeUndefined();
@@ -3792,8 +3939,8 @@ describe('SearchQueryUtils', () => {
         });
 
         it('reads the footer currency back in upper case, so the same currency in either case is one selection', () => {
-            const lower = buildSearchQueryJSON('type:expense footerCurrency:eur');
-            const upper = buildSearchQueryJSON('type:expense footerCurrency:EUR');
+            const lower = buildSearchQueryJSON('type:expense footer-currency:eur');
+            const upper = buildSearchQueryJSON('type:expense footer-currency:EUR');
 
             expect(getFooterSelectionFromQuery(lower).footerCurrency).toEqual('EUR');
             expect(getFooterSelectionFromQuery(upper).footerCurrency).toEqual('EUR');
@@ -4132,10 +4279,10 @@ describe('SearchQueryUtils', () => {
 
         it('returns false when only a Spend footer selection differs from the default query', () => {
             // Given a saved search on the reimbursable total
-            const defaultQueryJSON = buildSearchQueryJSON('type:expense category:travel footerTotal:reimbursable');
+            const defaultQueryJSON = buildSearchQueryJSON('type:expense category:travel footer-total:reimbursable');
 
             // When only the footer selections change, which the footer's own Reset undoes
-            const currentQueryJSON = buildSearchQueryJSON('type:expense category:travel footerTotal:billable footerCount:reports footerCurrency:EUR');
+            const currentQueryJSON = buildSearchQueryJSON('type:expense category:travel footer-total:billable footer-count:reports footer-currency:EUR');
 
             // Then the header doesn't offer Save
             expect(isSearchQuerySavable(currentQueryJSON, defaultQueryJSON)).toBe(false);
@@ -4146,7 +4293,7 @@ describe('SearchQueryUtils', () => {
             const defaultQueryJSON = buildSearchQueryJSON('type:expense category:travel');
 
             // When the category changes along with the footer total
-            const currentQueryJSON = buildSearchQueryJSON('type:expense category:meals footerTotal:billable');
+            const currentQueryJSON = buildSearchQueryJSON('type:expense category:meals footer-total:billable');
 
             // Then the header offers Save, since a row filter changed
             expect(isSearchQuerySavable(currentQueryJSON, defaultQueryJSON)).toBe(true);
@@ -6120,7 +6267,7 @@ describe('SearchQueryUtils', () => {
     describe('Spend footer selections and the filters Reset button', () => {
         it('does not count a footer selection as a filter change, so Reset stays hidden', () => {
             const defaultFooterQuery = buildSearchQueryJSON('type:expense');
-            const withFooterSelections = buildSearchQueryJSON('type:expense footerCount:reports footerTotal:billable footerCurrency:EUR');
+            const withFooterSelections = buildSearchQueryJSON('type:expense footer-count:reports footer-total:billable footer-currency:EUR');
 
             if (!defaultFooterQuery || !withFooterSelections) {
                 throw new Error('Failed to parse query string');
@@ -6131,7 +6278,7 @@ describe('SearchQueryUtils', () => {
 
         it('still counts a real filter as a change', () => {
             const defaultFooterQuery = buildSearchQueryJSON('type:expense');
-            const withFilter = buildSearchQueryJSON('type:expense merchant:Amazon footerTotal:billable');
+            const withFilter = buildSearchQueryJSON('type:expense merchant:Amazon footer-total:billable');
 
             if (!defaultFooterQuery || !withFilter) {
                 throw new Error('Failed to parse query string');
@@ -6142,7 +6289,7 @@ describe('SearchQueryUtils', () => {
 
         it('keeps the footer selections when the filters are reset', () => {
             const defaultFooterQuery = buildSearchQueryJSON('type:expense');
-            const current = buildSearchQueryJSON('type:expense merchant:Amazon footerCount:reports footerTotal:billable');
+            const current = buildSearchQueryJSON('type:expense merchant:Amazon footer-count:reports footer-total:billable');
 
             if (!current || !defaultFooterQuery) {
                 throw new Error('Failed to parse query string');
@@ -6158,7 +6305,7 @@ describe('SearchQueryUtils', () => {
 
     describe('Spend footer selections sent to the backend', () => {
         it('serializes the footer selections inside the filters, which is where the backend reads them', () => {
-            const queryJSON = buildSearchQueryJSON('type:expense footerCount:reports footerTotal:billable footerCurrency:EUR');
+            const queryJSON = buildSearchQueryJSON('type:expense footer-count:reports footer-total:billable footer-currency:EUR');
 
             if (!queryJSON) {
                 throw new Error('Failed to parse query string');
@@ -7531,19 +7678,19 @@ describe('SearchQueryUtils', () => {
         describe('with the Spend footer selections', () => {
             it('keeps a last query switched back to the default total, which leaves the total out', () => {
                 // Given a saved search on the reimbursable total
-                const savedQuery = 'type:expense status:all footerTotal:reimbursable';
+                const savedQuery = 'type:expense status:all footer-total:reimbursable';
 
                 // When it is switched back to the plain total, which leaves the total out of the last query
                 const lastQuery = 'type:expense status:all';
 
                 // Then the last choice comes back, the same as when switching to any other total
                 expect(getValidLastQuery(lastQuery, savedQuery)).toBe(lastQuery);
-                expect(getValidLastQuery('type:expense status:all footerTotal:non-reimbursable', savedQuery)).toBe('type:expense status:all footerTotal:non-reimbursable');
+                expect(getValidLastQuery('type:expense status:all footer-total:non-reimbursable', savedQuery)).toBe('type:expense status:all footer-total:non-reimbursable');
             });
 
             it('keeps a last query switched back to the default count, which leaves the count out', () => {
                 // Given a saved search on the report count
-                const savedQuery = 'type:expense status:all footerCount:reports';
+                const savedQuery = 'type:expense status:all footer-count:reports';
 
                 // When it is switched back to the expense count, which leaves the count out of the last query
                 const lastQuery = 'type:expense status:all';
@@ -7554,10 +7701,10 @@ describe('SearchQueryUtils', () => {
 
             it('still drops a last query that lost a real filter', () => {
                 // Given a saved search with a footer total
-                const savedQuery = 'type:expense status:all footerTotal:reimbursable';
+                const savedQuery = 'type:expense status:all footer-total:reimbursable';
 
                 // When its last query drops the status filter
-                const lastQuery = 'type:expense footerTotal:reimbursable';
+                const lastQuery = 'type:expense footer-total:reimbursable';
 
                 // Then the saved query comes back, since a row filter still decides
                 expect(getValidLastQuery(lastQuery, savedQuery)).toBe(savedQuery);
