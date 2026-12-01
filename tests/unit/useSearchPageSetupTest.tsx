@@ -29,10 +29,16 @@ let mockSearchKey: SearchKey | undefined;
 let mockIsInPreloadedTab = false;
 let mockShouldUseLiveData = false;
 let mockIsLoadingApp = false;
+let mockHasFreshSearchPageData: boolean | undefined;
 
 jest.mock('@hooks/useOnyx', () => ({
     __esModule: true,
-    default: (key: string) => [key === mockOnyxKeys.IS_LOADING_APP ? mockIsLoadingApp : undefined],
+    default: (key: string) => {
+        if (key === mockOnyxKeys.IS_LOADING_APP) {
+            return [mockIsLoadingApp];
+        }
+        return [key === mockOnyxKeys.RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA ? mockHasFreshSearchPageData : undefined];
+    },
 }));
 
 jest.mock('@react-navigation/native', () => {
@@ -157,6 +163,7 @@ describe('useSearchPageSetup', () => {
         mockShouldUseLiveData = false;
         mockIsOffline = false;
         mockIsLoadingApp = false;
+        mockHasFreshSearchPageData = undefined;
         mockLastFocusCallback = undefined;
         mockMarkPageRequestedSearch.mockClear();
         mockClearPageRequestedSearch.mockClear();
@@ -227,6 +234,31 @@ describe('useSearchPageSetup', () => {
         // Then the first-open refresh still runs exactly once, including the live-data branch
         expect(mockSearch).toHaveBeenCalledTimes(1);
         expect(mockSearch).toHaveBeenCalledWith(expect.objectContaining({queryJSON, offset: 0}));
+    });
+
+    it('requests the search page data on focus only until it has loaded in this session', () => {
+        const getPlainOpenSearchCalls = () => mockOpenSearch.mock.calls.filter((call) => call[1] === undefined).length;
+
+        // Given a session where the search page data was never loaded
+        const {rerender} = renderHook(() => useSearchPageSetup(queryJSON));
+
+        // Then focusing Spend requests it
+        expect(getPlainOpenSearchCalls()).toBe(1);
+
+        // When the response lands and the focus callbacks run again, as the mocked useFocusEffect does on every render
+        mockHasFreshSearchPageData = true;
+        rerender({});
+        rerender({});
+
+        // Then the same data, which can hold thousands of workspaces, is not downloaded again
+        expect(getPlainOpenSearchCalls()).toBe(1);
+
+        // When clearing the cache drops the flag, as Onyx.clear does for RAM-only keys
+        mockHasFreshSearchPageData = undefined;
+        rerender({});
+
+        // Then the next focus requests the data again, so Spend doesn't stay empty after a cache clear
+        expect(getPlainOpenSearchCalls()).toBe(2);
     });
 
     it('defers inherited-error recovery without recording the hash while the app loads', () => {

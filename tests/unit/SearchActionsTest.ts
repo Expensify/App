@@ -770,12 +770,32 @@ describe('SearchActions', () => {
 
     describe('openSearchPage', () => {
         it('does not persist a completion flag that a failed request could strand', () => {
+            // Given the Search page needs its bank account and workspace data
+            // When it asks for that data without a stale error to clear
             openSearch({includePartiallySetupBankAccounts: false, includeLockedBankAccounts: false});
 
-            expect(mockRead).toHaveBeenCalledWith(READ_COMMANDS.OPEN_SEARCH_PAGE, {
-                includePartiallySetupBankAccounts: false,
-                includeLockedBankAccounts: false,
-            });
+            // Then only a success marks the data fresh, and only in memory, so a failed request leaves nothing behind
+            // that could hide a loading state or stop the next focus from asking again
+            expect(mockRead).toHaveBeenCalledWith(
+                READ_COMMANDS.OPEN_SEARCH_PAGE,
+                {includePartiallySetupBankAccounts: false, includeLockedBankAccounts: false},
+                {successData: [{onyxMethod: Onyx.METHOD.SET, key: ONYXKEYS.RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA, value: true}]},
+            );
+        });
+
+        it('marks the data fresh after a request that also clears a stale error', () => {
+            // Given a snapshot left errored by an earlier session
+            const hashWithStaleError = 123;
+
+            // When the Search page asks for its data and clears that error
+            openSearch(undefined, hashWithStaleError);
+
+            // Then a success also marks the data fresh, so later focuses don't download it again
+            expect(mockRead).toHaveBeenCalledWith(
+                READ_COMMANDS.OPEN_SEARCH_PAGE,
+                {includePartiallySetupBankAccounts: true, includeLockedBankAccounts: true},
+                expect.objectContaining({successData: [{onyxMethod: Onyx.METHOD.SET, key: ONYXKEYS.RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA, value: true}]}),
+            );
         });
     });
 
