@@ -7,7 +7,7 @@ import {useAllReportsTransactionsAndViolations} from '@components/OnyxListItemPr
 import type {PopoverMenuItem} from '@components/PopoverMenu';
 import {useOpenSearchReportSubmitToPopover} from '@components/ReportSubmitToPopoverAnchor';
 import {useSearchQueryContext, useSearchResultsContext, useSearchSelectionActions, useSearchSelectionContext} from '@components/Search/SearchContext';
-import {getClaimedGroupKey, getRowsCheckedInExcludedGroups, getSearchGroupCountByKey, mergeRowsIntoPartlyLoadedGroups} from '@components/Search/selectionBuilders';
+import {getFullyDeletedGroupKeysByTransactionID, getGroupKeysSelectedViaGroup, getRowsCheckedInExcludedGroups, mergeRowsIntoPartlyLoadedGroups} from '@components/Search/selectionBuilders';
 import type {ASTNode, BulkPaySelectionData, PaymentData, SearchColumnType, SearchGroupBy, SearchQueryJSON, SelectedReports, SelectedTransactions} from '@components/Search/types';
 
 import {getAccountingIntegrationDisplayName, getExportLabelForConnection, isIntuitEnterpriseSuiteConnection} from '@libs/AccountingUtils';
@@ -40,6 +40,8 @@ import {
     getTotalFormattedAmount,
     isCurrencySupportWalletBulkPay,
     queueBulkApproveReports,
+    queueBulkDeleteExpenses,
+    queueBulkDeleteReports,
     queueBulkMarkAsExported,
     queueBulkPayReports,
     queueBulkExpenseAction,
@@ -66,6 +68,7 @@ import Log from '@libs/Log';
 import {getTransactionsAndReportsFromSearch} from '@libs/MergeTransactionUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
+import {getIsOffline} from '@libs/NetworkState';
 import Parser from '@libs/Parser';
 import {canPayOffline} from '@libs/PaymentUtils';
 import {getLoginByAccountID} from '@libs/PersonalDetailsUtils';
@@ -107,11 +110,13 @@ import {
     isDefaultExpensesQuery,
     queryHasViolationFilter,
     serializeQueryJSONForBackend,
+    getValidGroupBy,
 } from '@libs/SearchQueryUtils';
 import refreshSearchAfterReportAction from '@libs/SearchRefreshUtils';
-import type {SearchDateRange, SearchGroupKey, SelectedGroupValueFilter} from '@libs/SearchUIUtils';
+import type {SearchDateRange, SelectedGroupValueFilter} from '@libs/SearchUIUtils';
 import {
     canChangeWorkspaceOfSearchReport,
+    canDeleteAnyLoadedItem,
     canPolicyAdminChangeApprover,
     getAllMatchingExpenseActionQuery,
     getAllMatchingExportQueryAndExclusions,
@@ -120,7 +125,6 @@ import {
     getSelectedGroupFilterEntry,
     getTransactionsByReportID,
     getViolationsFromSearchData,
-    getValidGroupBy,
     insertColumnBeforeTotalAmount,
     isGroupEntry,
     navigateToSearchRHP,
@@ -291,87 +295,6 @@ function getSearchViolationNames(queryJSON: SearchQueryJSON): string[] {
     return queryJSON.flatFilters
         .filter((filter) => filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.VIOLATION)
         .flatMap((filter) => filter.filters.filter((item) => item.operator === CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO).map((item) => String(item.value)));
-}
-
-/**
- * The group rows a selection covers in full.
- *
- * A group is fully selected when its rows carry `isEntireGroupSelected` at a covered count that reaches the group's count,
- * since the stamp counts pending-delete children, which snapshot `count` is not decremented for.
- * Clicking the group checkbox is not enough on its own: a `limit:` smaller than that count leaves children unloaded, so delete cannot remove the whole group.
- * An empty group row is still selected under its own group key.
- */
-function getSelectedGroupKeys(selectedTransactions: SelectedTransactions, searchData?: SearchResultDataType): SearchGroupKey[] {
-    const coverageByGroupKey = new Map<SearchGroupKey, {isEntireGroupSelected: boolean; coveredGroupCount: number}>();
-    const groupKeys = new Set<SearchGroupKey>();
-
-    for (const [key, transaction] of Object.entries(selectedTransactions)) {
-        if (isGroupEntry(key)) {
-            groupKeys.add(key);
-            continue;
-        }
-        if (!transaction.groupKey || !isGroupEntry(transaction.groupKey)) {
-            continue;
-        }
-        const current = coverageByGroupKey.get(transaction.groupKey) ?? {isEntireGroupSelected: false, coveredGroupCount: 0};
-        current.isEntireGroupSelected = current.isEntireGroupSelected || !!transaction.isEntireGroupSelected;
-        current.coveredGroupCount = Math.max(current.coveredGroupCount, transaction.coveredGroupCount ?? 0);
-        coverageByGroupKey.set(transaction.groupKey, current);
-    }
-
-    for (const [groupKey, {isEntireGroupSelected, coveredGroupCount}] of coverageByGroupKey) {
-        const groupCount = getSearchGroupCountByKey(searchData, groupKey);
-        if (groupCount !== undefined) {
-            // A group whose own search returned every expense is stamped whole on its rows, which can be newer or older than its count, so it is taken whole only once it covers that count.
-            if (isEntireGroupSelected && coveredGroupCount >= groupCount) {
-                groupKeys.add(groupKey);
-            }
-            continue;
-        }
-        if (isEntireGroupSelected) {
-            groupKeys.add(groupKey);
-        }
-    }
-
-    return [...groupKeys];
-}
-
-/**
- * Maps each selected transaction to the group it belongs to when that group is fully covered by the
- * selection. Each delete request only flags its own group, so a failed request cannot restore a
- * different group's snapshot row.
- */
-function getFullyDeletedGroupKeysByTransactionID(selectedTransactions: SelectedTransactions, searchData?: SearchResultDataType): Record<string, SearchGroupKey> {
-    const fullyDeletedGroupKeys = new Set(getSelectedGroupKeys(selectedTransactions, searchData));
-    if (fullyDeletedGroupKeys.size === 0) {
-        return {};
-    }
-
-    const byTransactionID: Record<string, SearchGroupKey> = {};
-    for (const [key, transaction] of Object.entries(selectedTransactions)) {
-        if (isGroupEntry(key) || !transaction.groupKey || !isGroupEntry(transaction.groupKey) || !fullyDeletedGroupKeys.has(transaction.groupKey)) {
-            continue;
-        }
-        byTransactionID[key] = transaction.groupKey;
-    }
-    return byTransactionID;
-}
-
-/**
- * Groups the user selected through a group header, including when `limit:` left children unloaded.
- * Export uses this instead of `getSelectedGroupKeys`, which only covers a whole-group delete.
- */
-function getGroupKeysSelectedViaGroup(selectedTransactions: SelectedTransactions): SearchGroupKey[] {
-    const groupKeys = new Set<SearchGroupKey>();
-
-    for (const [key, transaction] of Object.entries(selectedTransactions)) {
-        const groupKey = isGroupEntry(key) ? key : getClaimedGroupKey(transaction);
-        if (groupKey) {
-            groupKeys.add(groupKey);
-        }
-    }
-
-    return [...groupKeys];
 }
 
 /**
@@ -1655,12 +1578,12 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
     const isDeletingOnlyExpenses = queryJSON?.type === CONST.SEARCH.DATA_TYPES.EXPENSE && expenseCount > 0;
     const deleteCount = isDeletingOnlyExpenses ? expenseCount : uniqueReportCount;
     const hasSomePendingExpenses =
-        expenseCount > 1 &&
+        (expenseCount > 1 || areAllMatchingItemsSelected) &&
         selectedTransactionsKeys.some((id) => {
             const tx = currentSearchResults?.data?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${id}`] ?? allTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${id}`];
             return isPending(tx);
         });
-    const deleteModalTitle = isDeletingOnlyExpenses
+    let deleteModalTitle = isDeletingOnlyExpenses
         ? getDeleteExpenseTitle(translate, expenseCount === 1 ? firstTransaction : undefined, expenseCount)
         : translate('iou.deleteReport', {count: deleteCount});
     let deleteModalPrompt = translate('iou.deleteReportConfirmation', {count: deleteCount});
@@ -1668,6 +1591,12 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
         deleteModalPrompt = getDeleteConfirmationPrompt(translate, expenseCount === 1 ? firstTransaction : undefined, expenseCount, hasSomePendingExpenses);
     } else if (isExpenseReportType && deleteCount === 1) {
         deleteModalPrompt = translate('iou.deleteExpenseReportConfirmation');
+    }
+    // "Select all" covers results that aren't loaded, so the loaded rows left checked can't word the confirmation.
+    if (areAllMatchingItemsSelected) {
+        const selectAllExpensesPrompt = hasSomePendingExpenses ? 'iou.deleteAllSelectedExpensesSomePendingConfirmation' : 'iou.deleteAllSelectedExpensesConfirmation';
+        deleteModalTitle = translate(isExpenseReportType ? 'iou.deleteReport' : 'iou.deleteExpense', {count: CONST.SEARCH.RESULTS_PAGE_SIZE});
+        deleteModalPrompt = translate(isExpenseReportType ? 'iou.deleteAllSelectedReportsConfirmation' : selectAllExpensesPrompt);
     }
 
     const handleDeleteSelectedTransactions = useCallback(async () => {
@@ -1685,6 +1614,27 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
         if (result.action !== ModalActions.CONFIRM) {
             return;
         }
+        // "Select all" can cover more than is loaded, so hand the search query to the backend to delete every match.
+        if (areAllMatchingItemsSelected) {
+            // The user can go offline while the confirmation is open.
+            if (getIsOffline()) {
+                showOfflineModal();
+                return;
+            }
+            const allMatchingQuery = getAllMatchingExpenseActionQuery(queryJSON, excludedTransactions, currentSearchResults?.data, currentSearchKey);
+            if (!allMatchingQuery) {
+                Log.info('[BulkDelete] Dropping bulk delete: an excluded row could not be resolved');
+                return;
+            }
+            if (isExpenseReportType) {
+                queueBulkDeleteReports(allMatchingQuery.jsonQuery);
+            } else {
+                queueBulkDeleteExpenses(allMatchingQuery.jsonQuery, allMatchingQuery.excludedTransactionIDList);
+            }
+            clearSelectedTransactions();
+            return;
+        }
+
         const validTransactions = Object.fromEntries(Object.entries(allTransactions ?? {}).filter((entry): entry is [string, Transaction] => entry[1] !== undefined));
         const searchData = searchResults?.data;
         if (isExpenseReportType) {
@@ -1770,7 +1720,12 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
         showConfirmModal,
         deleteModalTitle,
         deleteModalPrompt,
-        queryJSON?.groupBy,
+        areAllMatchingItemsSelected,
+        showOfflineModal,
+        queryJSON,
+        excludedTransactions,
+        currentSearchResults?.data,
+        currentSearchKey,
         translate,
         allTransactions,
         allTransactionViolations,
@@ -3221,6 +3176,15 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
             },
         };
 
+        const deleteOption: DropdownOption<SearchHeaderOptionValue> = {
+            icon: expensifyIcons.Trashcan,
+            text: translate('search.bulkActions.delete'),
+            value: CONST.SEARCH.BULK_ACTION_TYPES.DELETE,
+            sentryLabel: CONST.SENTRY_LABEL.SEARCH.BULK_ACTIONS_DELETE,
+            shouldCloseModalOnSelect: true,
+            onSelected: handleDeleteSelectedTransactions,
+        };
+
         const holdOption: DropdownOption<SearchHeaderOptionValue> = {
             icon: expensifyIcons.Stopwatch,
             text: translate('search.bulkActions.hold'),
@@ -3410,6 +3374,26 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
             // The backend only moves the matching reports the user can move, so one movable loaded report is enough to offer it.
             if (!isOffline && isExpenseReportType && selectedReports.some(canChangeWorkspaceOfReport)) {
                 allMatchingOptions.push(changeWorkspaceOption);
+            }
+            // The bulk delete can't stop at the search's limit, or include an expense checked again inside a deselected group.
+            const canQueueDelete =
+                (isExpenseType || isExpenseReportType) &&
+                canQueueExpenseAction &&
+                queryJSON?.limit === undefined &&
+                isEmptyObject(getRowsCheckedInExcludedGroups(selectedTransactions, excludedTransactions));
+            // The backend only deletes what the user can delete, so one deletable loaded item is enough to offer it.
+            const shouldShowDeleteOptionForAllMatchingItems =
+                canQueueDelete &&
+                canDeleteAnyLoadedItem(selectedTransactions, selectedReports, queryJSON?.type, getTransactionsByReportID(currentSearchResults?.data ?? {}), {
+                    currentSearchResults: currentSearchResults?.data,
+                    currentUserAccountID: accountID,
+                    rules,
+                    personalDetails,
+                    cardList,
+                    allReportActions,
+                });
+            if (shouldShowDeleteOptionForAllMatchingItems) {
+                allMatchingOptions.push(deleteOption);
             }
             allMatchingOptions.push(exportButtonOption);
             if (isExpenseReportSearch) {
@@ -3826,14 +3810,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
             });
         }
         if (canShowDeleteAction && !isFirstTransactionPerDiemSplit) {
-            options.push({
-                icon: expensifyIcons.Trashcan,
-                text: translate('search.bulkActions.delete'),
-                value: CONST.SEARCH.BULK_ACTION_TYPES.DELETE,
-                sentryLabel: CONST.SENTRY_LABEL.SEARCH.BULK_ACTIONS_DELETE,
-                shouldCloseModalOnSelect: true,
-                onSelected: handleDeleteSelectedTransactions,
-            });
+            options.push(deleteOption);
         }
 
         if (options.length === 0) {
@@ -3996,5 +3973,5 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
 }
 
 export default useSearchBulkActions;
-export {getFullyDeletedGroupKeysByTransactionID, getGroupKeysSelectedViaGroup, getSelectedGroupKeys, getTemplateGroupExportQuery, shouldShowBulkDuplicateOption};
+export {getTemplateGroupExportQuery, shouldShowBulkDuplicateOption};
 export type {SearchHeaderOptionValue};

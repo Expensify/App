@@ -17,6 +17,7 @@ import {
     clearApprovalWorkflowApprover,
     clearApprovalWorkflowApprovers,
     selectMemberApprovalWorkflowDestination,
+    removeApprovalWorkflowApprover,
     setApprovalWorkflowApprover,
     setApprovalWorkflowIsInitialFlow,
 } from '@libs/actions/Workflow';
@@ -66,21 +67,13 @@ function WorkspaceWorkflowsApprovalsApproverPage({policy, isLoadingReportData = 
     const [approvalWorkflow] = useOnyx(ONYXKEYS.APPROVAL_WORKFLOW);
     const personalDetailsByEmail = usePersonalDetailsByEmail();
     const employeePersonalDetails = usePersonalDetailsByLogins(Object.keys(policy?.employeeList ?? {}));
-    const shouldUseApprovalWorkflowRules = useShouldUseApprovalWorkflowRules(policy);
+    const shouldUseApprovalWorkflowRules = useShouldUseApprovalWorkflowRules();
     const {login: currentUserLogin = ''} = useCurrentUserPersonalDetails();
     const approverIndex = Number(route.params.approverIndex) ?? 0;
     const isMemberFirstApprover = !!approvalWorkflow?.memberWorkflow && approverIndex === 0;
     const [rulesCollection] = useOnyx(ONYXKEYS.COLLECTION.RULE, {
         selector: (rules: OnyxCollection<Rule>) => (isMemberFirstApprover ? filterRulesForPolicy(rules, policy?.id) : undefined),
     });
-    const getMemberApprovalWorkflows = () => {
-        if (!isMemberFirstApprover) {
-            return [];
-        }
-        const params = {policy, personalDetails: personalDetails ?? {}, localeCompare, currentUserLogin, rules: getApprovalWorkflowRulesForPolicy(rulesCollection, policy?.id)};
-        return (shouldUseApprovalWorkflowRules ? convertApprovalWorkflowRulesToWorkflows(params) : convertPolicyEmployeesToApprovalWorkflows(params)).approvalWorkflows;
-    };
-    const approvalWorkflows = getMemberApprovalWorkflows();
     const [selectedEmail, setSelectedEmail] = useState<string>();
     const [choosingApprover, setChoosingApprover] = useState<Approver>();
     const rhpRoutes = useNavigationState((state) => state.routes);
@@ -90,6 +83,16 @@ function WorkspaceWorkflowsApprovalsApproverPage({policy, isLoadingReportData = 
     // Without this temporary state, clearing the approver immediately causes the empty state to flash
     // while this screen is still mounted during the dismiss animation.
     const [removingApprover, setRemovingApprover] = useState<Approver>();
+
+    // Keep workflow derivation after the hooks so the compiler can cache the approver list below.
+    const getMemberApprovalWorkflows = () => {
+        if (!isMemberFirstApprover) {
+            return [];
+        }
+        const params = {policy, personalDetails: personalDetails ?? {}, localeCompare, currentUserLogin, rules: getApprovalWorkflowRulesForPolicy(rulesCollection, policy?.id)};
+        return (shouldUseApprovalWorkflowRules ? convertApprovalWorkflowRulesToWorkflows(params) : convertPolicyEmployeesToApprovalWorkflows(params)).approvalWorkflows;
+    };
+    const approvalWorkflows = getMemberApprovalWorkflows();
 
     const isChangeApproverRoute = route.name === SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_APPROVER_CHANGE;
     const isInitialCreationFlow = approvalWorkflow?.action === CONST.APPROVAL_WORKFLOW.ACTION.CREATE && approvalWorkflow?.isInitialFlow;
@@ -221,6 +224,9 @@ function WorkspaceWorkflowsApprovalsApproverPage({policy, isLoadingReportData = 
             clearApprovalWorkflowApprovers();
         } else if (approvalWorkflow?.action === CONST.APPROVAL_WORKFLOW.ACTION.EDIT) {
             backToRoute = rhpRoutes.length > 1 ? undefined : ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_EDIT.getRoute(route.params.policyID, firstApprover, approvalWorkflow?.memberEmail);
+        } else if (isChangeApproverRoute) {
+            // An approver of a new workflow is changed from their own page, which is still open under this one
+            backToRoute = ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_APPROVAL_LIMIT.getRoute(route.params.policyID, approverIndex);
         } else {
             backToRoute = ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_NEW.getRoute(route.params.policyID);
         }
@@ -239,13 +245,26 @@ function WorkspaceWorkflowsApprovalsApproverPage({policy, isLoadingReportData = 
 
         if (isRemovingApprover) {
             setRemovingApprover(visibleSelectedApprover);
-            clearApprovalWorkflowApprover({approverIndex, currentApprovalWorkflow: approvalWorkflow});
-            if (isChangeApproverRoute && approvalWorkflow?.action === CONST.APPROVAL_WORKFLOW.ACTION.EDIT) {
+            // Unselecting an approver after the first on their own page removes their step, the same as Remove approver there, so no empty step is left
+            // between the approvers before and after them. The first approver's step stays, since every workflow needs one.
+            if (isChangeApproverRoute && approverIndex > 0) {
+                removeApprovalWorkflowApprover({approverIndex, currentApprovalWorkflow: approvalWorkflow});
+            } else {
+                clearApprovalWorkflowApprover({approverIndex, currentApprovalWorkflow: approvalWorkflow});
+            }
+            // The page the approver was changed from has nothing left to edit once they're removed, so the admin goes back to the workflow
+            if (isChangeApproverRoute) {
+                const workflowRoute =
+                    approvalWorkflow?.action === CONST.APPROVAL_WORKFLOW.ACTION.EDIT
+                        ? ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_EDIT.getRoute(
+                              route.params.policyID,
+                              firstApprover,
+                              approvalWorkflow?.memberEmail,
+                              approvalWorkflow?.memberWorkflow?.member.email,
+                          )
+                        : ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_NEW.getRoute(route.params.policyID);
                 // Don't compare params — see goBack above.
-                Navigation.goBack(
-                    ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_EDIT.getRoute(route.params.policyID, firstApprover, approvalWorkflow?.memberEmail, approvalWorkflow?.memberWorkflow?.member.email),
-                    {compareParams: false},
-                );
+                Navigation.goBack(workflowRoute, {compareParams: false});
                 return;
             }
             goBack();
@@ -302,7 +321,9 @@ function WorkspaceWorkflowsApprovalsApproverPage({policy, isLoadingReportData = 
         }
         const context = approvalWorkflow.memberWorkflow;
         // Compare the chosen persisted destination, not the edited draft, so returning to it preserves pending edits.
-        const isSameDestination = destination ? !hasMemberApprovalWorkflowChanges({...approvalWorkflow, ...destination}) : !context?.destination;
+        const isSameDestination = destination
+            ? !hasMemberApprovalWorkflowChanges({...approvalWorkflow, members: destination.members, approvers: destination.approvers, isDefault: destination.isDefault})
+            : !context?.destination;
         if (context?.isConfirmed && approver.email === currentApprover?.email && isSameDestination) {
             goBack();
             return;

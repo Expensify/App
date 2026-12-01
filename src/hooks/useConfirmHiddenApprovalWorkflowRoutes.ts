@@ -2,7 +2,7 @@
 import {ModalActions} from '@components/Modal/Global/ModalContext';
 
 import {getApprovalWorkflowRulesForPolicy} from '@libs/RuleUtils';
-import {extractSubmitterEmails, hasHiddenEmployeeRoutes} from '@libs/WorkflowUtils';
+import {extractSubmitterEmails, hasApprovalWorkflowForks} from '@libs/WorkflowUtils';
 
 import type {Policy} from '@src/types/onyx';
 import type ApprovalWorkflow from '@src/types/onyx/ApprovalWorkflow';
@@ -29,7 +29,7 @@ function useConfirmHiddenApprovalWorkflowRoutes() {
             return true;
         }
         const listedSubmitters = new Set(Object.values(getApprovalWorkflowRulesForPolicy(rules, policy?.id)).flatMap(extractSubmitterEmails));
-        if (workflow.members.some((member) => listedSubmitters.has(member.email)) || !hasHiddenEmployeeRoutes(workflow.approvers, policy?.employeeList ?? {})) {
+        if (workflow.members.some((member) => listedSubmitters.has(member.email)) || !hasApprovalWorkflowForks(workflow)) {
             return true;
         }
         const result = await showConfirmModal({

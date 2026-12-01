@@ -6,7 +6,6 @@ import HeaderWithBackButton from '@components/HeaderWithBackButton';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
 import ScreenWrapper from '@components/ScreenWrapper';
 
-import useConfirmHiddenApprovalWorkflowRoutes from '@hooks/useConfirmHiddenApprovalWorkflowRoutes';
 import useConfirmModal from '@hooks/useConfirmModal';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useLocalize from '@hooks/useLocalize';
@@ -25,6 +24,7 @@ import {
     convertApprovalWorkflowRulesToWorkflows,
     convertPolicyEmployeesToApprovalWorkflows,
     getWorkflowMemberEmails,
+    hasApprovalWorkflowForks,
     includesEveryWorkspaceMember,
     isApprovalWorkflowLockedByIntegration,
 } from '@libs/WorkflowUtils';
@@ -76,11 +76,10 @@ function WorkspaceWorkflowsApprovalsEditPageContent({policy, isLoadingReportData
     const policyRulesSelector = (rules: OnyxCollection<Rule>) => filterRulesForPolicy(rules, route.params.policyID);
     const [rulesCollection] = useOnyx(ONYXKEYS.COLLECTION.RULE, {selector: policyRulesSelector});
     const {login: currentUserLogin = ''} = useCurrentUserPersonalDetails();
-    const shouldUseApprovalWorkflowRules = useShouldUseApprovalWorkflowRules(policy);
+    const shouldUseApprovalWorkflowRules = useShouldUseApprovalWorkflowRules();
     const [initialApprovalWorkflow, setInitialApprovalWorkflow] = useState<ApprovalWorkflow | undefined>();
     const formRef = useRef<ComponentRef<typeof ScrollView>>(null);
     const {showConfirmModal} = useConfirmModal();
-    const confirmHiddenRoutes = useConfirmHiddenApprovalWorkflowRoutes();
     const isDeleting = useRef(false);
     const {isLoading, startWithLoading} = usePressLoading();
 
@@ -115,16 +114,12 @@ function WorkspaceWorkflowsApprovalsEditPageContent({policy, isLoadingReportData
 
     const {currentApprovalWorkflow, defaultApprovalWorkflow, defaultWorkflowMembers, usedApproverEmails} = getApprovalWorkflowData();
 
-    const updateApprovalWorkflowCallback = async () => {
+    const updateApprovalWorkflowCallback = () => {
         if (!approvalWorkflow || !initialApprovalWorkflow) {
             return;
         }
 
         if (!validateApprovalWorkflow(approvalWorkflow)) {
-            return;
-        }
-
-        if (!(await confirmHiddenRoutes({workflow: initialApprovalWorkflow, policy, rules: rulesCollection, shouldUseApprovalWorkflowRules}))) {
             return;
         }
 
@@ -183,6 +178,8 @@ function WorkspaceWorkflowsApprovalsEditPageContent({policy, isLoadingReportData
         !canWriteApprovals ||
         isPendingDeletePolicy(policy) ||
         !currentApprovalWorkflow ||
+        // Saving a workflow with forks here would drop them unseen, so only its fork page saves it, by removing them
+        hasApprovalWorkflowForks(currentApprovalWorkflow) ||
         isApprovalWorkflowLockedByIntegration(policy) ||
         shouldHideDynamicExternalWorkflowPeople(policy);
 

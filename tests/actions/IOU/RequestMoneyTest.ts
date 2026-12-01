@@ -2,6 +2,7 @@ import type {PersonalDetailsByLogin} from '@components/PersonalDetailsByLoginPro
 import type {SearchQueryJSON} from '@components/Search/types';
 
 import {clearAllRelatedReportActionErrors} from '@libs/actions/ClearReportActionErrors';
+import type {ReportHierarchyInfo} from '@libs/actions/ClearReportActionErrors';
 import {createTransaction} from '@libs/actions/IOU/MoneyRequest';
 import {requestMoney, trackExpense} from '@libs/actions/IOU/TrackExpense';
 import initOnyxDerivedValues from '@libs/actions/OnyxDerived';
@@ -37,6 +38,7 @@ import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
 /* eslint-disable @typescript-eslint/no-unsafe-assignment */
+import {reportParentChainSelector} from '@selectors/Report';
 import {format} from 'date-fns';
 import Onyx from 'react-native-onyx';
 
@@ -870,6 +872,7 @@ describe('actions/IOU', () => {
             const comment = 'Giv money plz';
             let chatReportID: string | undefined;
             let iouReportID: string | undefined;
+            let iouReportParentHierarchy: OnyxCollection<ReportHierarchyInfo>;
             let createdAction: OnyxEntry<ReportAction>;
             let iouAction: OnyxEntry<ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU>>;
             let transactionID: string | undefined;
@@ -932,6 +935,9 @@ describe('actions/IOU', () => {
 
                                         const iouReport = iouReports.at(0);
                                         iouReportID = iouReport?.reportID;
+
+                                        // Scope the reports to the IOU report's ancestor chain, the same data ReportActionItem passes when an error is dismissed
+                                        iouReportParentHierarchy = reportParentChainSelector(iouReportID)(allReports);
 
                                         expect(chatReport?.participants).toStrictEqual({[RORY_ACCOUNT_ID]: RORY_PARTICIPANT, [CARLOS_ACCOUNT_ID]: CARLOS_PARTICIPANT});
 
@@ -1076,7 +1082,13 @@ describe('actions/IOU', () => {
                         () =>
                             new Promise<void>((resolve) => {
                                 if (iouReportID) {
-                                    clearAllRelatedReportActionErrors({reportID: iouReportID, reportAction: iouAction ?? null, originalReportID: iouReportID, isOffline: false});
+                                    clearAllRelatedReportActionErrors({
+                                        reportID: iouReportID,
+                                        reportAction: iouAction ?? null,
+                                        originalReportID: iouReportID,
+                                        isOffline: false,
+                                        reports: iouReportParentHierarchy,
+                                    });
                                 }
                                 resolve();
                             }),

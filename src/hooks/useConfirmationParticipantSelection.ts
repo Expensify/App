@@ -8,6 +8,7 @@ import {
     setCustomUnitRateID,
     setMoneyRequestCategory,
     setDraftHasUserEdits,
+    setMoneyRequestCurrency,
     setMoneyRequestParticipants,
     setMoneyRequestParticipantsFromReport,
     setMoneyRequestTag,
@@ -184,6 +185,16 @@ function useConfirmationParticipantSelection({
                         setMoneyRequestTag(transactionIDToUpdate, '');
                     }
                 }
+            }
+        }
+        if (selectedParticipant && iouType !== CONST.IOU.TYPE.SPLIT && iouType !== CONST.IOU.TYPE.INVOICE) {
+            const currency = !shouldKeepOnSelfDM && selectedParticipant.isPolicyExpenseChat ? selectedPolicy?.outputCurrency : (personalPolicy?.outputCurrency ?? CONST.CURRENCY.USD);
+            for (const transactionToUpdate of transactions) {
+                // An entered amount includes its currency, so only untouched Manual defaults follow the recipient.
+                if (transactionToUpdate.iouRequestType !== CONST.IOU.REQUEST_TYPE.MANUAL || transactionToUpdate.isAmountSet || transactionToUpdate.isCurrencySet || !currency) {
+                    continue;
+                }
+                setMoneyRequestCurrency(transactionToUpdate.transactionID, currency);
             }
         }
         return participantsList.length > 0;

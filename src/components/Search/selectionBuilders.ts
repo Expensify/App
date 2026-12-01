@@ -1,6 +1,14 @@
 import {isSplitAction} from '@libs/ReportSecondaryActionUtils';
 import {canEditFieldOfMoneyRequest, canHoldUnholdReportAction, canRejectReportAction, getReimbursableTotal, isMoneyRequestReport, isOneTransactionReport} from '@libs/ReportUtils';
-import {isGroupedItemArray, isGroupEntry, isTransactionGroupListItemType, isTransactionListItemType, isTransactionReportGroupListItemType, isTripListItemType} from '@libs/SearchUIUtils';
+import {
+    getGroupTotalsByBreakdown,
+    isGroupedItemArray,
+    isGroupEntry,
+    isTransactionGroupListItemType,
+    isTransactionListItemType,
+    isTransactionReportGroupListItemType,
+    isTripListItemType,
+} from '@libs/SearchUIUtils';
 import type {SearchGroupKey} from '@libs/SearchUIUtils';
 import type {ShiftRangeBatch} from '@libs/shiftRangeSelection';
 import {getOriginalTransactionWithSplitInfo, hasValidModifiedAmount, isExpenseUnreported, isOnHold, isTransactionPendingDelete} from '@libs/TransactionUtils';
@@ -267,6 +275,7 @@ function mapEmptyReportToSelectedEntry(item: TransactionReportGroupListItemType 
                 policyID: item.policyID,
             }),
             claimedGroupCount: getSearchGroupCount(item),
+            groupTotalsByBreakdown: getGroupTotalsByBreakdown(item),
         },
     ];
 }
@@ -436,6 +445,7 @@ function mergeRowsIntoPartlyLoadedGroups(
                 policyID: rows.every((row) => row.policyID === firstRowPolicyID) ? firstRowPolicyID : undefined,
             }),
             isFromOneTransactionReport: rows.every((row) => row.isFromOneTransactionReport),
+            groupTotalsByBreakdown: getGroupTotalsByBreakdown(group),
         };
     }
     return merged;
@@ -953,6 +963,87 @@ function applyShiftRangeBatchToSelection(
     return hasWritten ? updated : selection;
 }
 
+/**
+ * The group rows a selection covers in full.
+ *
+ * A group is fully selected when its rows carry `isEntireGroupSelected` at a covered count that reaches the group's count,
+ * since the stamp counts pending-delete children, which snapshot `count` is not decremented for.
+ * Clicking the group checkbox is not enough on its own: a `limit:` smaller than that count leaves children unloaded, so delete cannot remove the whole group.
+ * An empty group row is still selected under its own group key.
+ */
+function getSelectedGroupKeys(selectedTransactions: SelectedTransactions, searchData?: SearchResultDataType): SearchGroupKey[] {
+    const coverageByGroupKey = new Map<SearchGroupKey, {isEntireGroupSelected: boolean; coveredGroupCount: number}>();
+    const groupKeys = new Set<SearchGroupKey>();
+
+    for (const [key, transaction] of Object.entries(selectedTransactions)) {
+        if (isGroupEntry(key)) {
+            groupKeys.add(key);
+            continue;
+        }
+        if (!transaction.groupKey || !isGroupEntry(transaction.groupKey)) {
+            continue;
+        }
+        const current = coverageByGroupKey.get(transaction.groupKey) ?? {isEntireGroupSelected: false, coveredGroupCount: 0};
+        current.isEntireGroupSelected = current.isEntireGroupSelected || !!transaction.isEntireGroupSelected;
+        current.coveredGroupCount = Math.max(current.coveredGroupCount, transaction.coveredGroupCount ?? 0);
+        coverageByGroupKey.set(transaction.groupKey, current);
+    }
+
+    for (const [groupKey, {isEntireGroupSelected, coveredGroupCount}] of coverageByGroupKey) {
+        const groupCount = getSearchGroupCountByKey(searchData, groupKey);
+        if (groupCount !== undefined) {
+            // A group whose own search returned every expense is stamped whole on its rows, which can be newer or older than its count, so it is taken whole only once it covers that count.
+            if (isEntireGroupSelected && coveredGroupCount >= groupCount) {
+                groupKeys.add(groupKey);
+            }
+            continue;
+        }
+        if (isEntireGroupSelected) {
+            groupKeys.add(groupKey);
+        }
+    }
+
+    return [...groupKeys];
+}
+
+/**
+ * Maps each selected transaction to the group it belongs to when that group is fully covered by the
+ * selection. Each delete request only flags its own group, so a failed request cannot restore a
+ * different group's snapshot row.
+ */
+function getFullyDeletedGroupKeysByTransactionID(selectedTransactions: SelectedTransactions, searchData?: SearchResultDataType): Record<string, SearchGroupKey> {
+    const fullyDeletedGroupKeys = new Set(getSelectedGroupKeys(selectedTransactions, searchData));
+    if (fullyDeletedGroupKeys.size === 0) {
+        return {};
+    }
+
+    const byTransactionID: Record<string, SearchGroupKey> = {};
+    for (const [key, transaction] of Object.entries(selectedTransactions)) {
+        if (isGroupEntry(key) || !transaction.groupKey || !isGroupEntry(transaction.groupKey) || !fullyDeletedGroupKeys.has(transaction.groupKey)) {
+            continue;
+        }
+        byTransactionID[key] = transaction.groupKey;
+    }
+    return byTransactionID;
+}
+
+/**
+ * Groups the user selected through a group header, including when `limit:` left children unloaded.
+ * Export uses this instead of `getSelectedGroupKeys`, which only covers a whole-group delete.
+ */
+function getGroupKeysSelectedViaGroup(selectedTransactions: SelectedTransactions): SearchGroupKey[] {
+    const groupKeys = new Set<SearchGroupKey>();
+
+    for (const [key, transaction] of Object.entries(selectedTransactions)) {
+        const groupKey = isGroupEntry(key) ? key : getClaimedGroupKey(transaction);
+        if (groupKey) {
+            groupKeys.add(groupKey);
+        }
+    }
+
+    return [...groupKeys];
+}
+
 export {
     getCoveredGroupCount,
     mapTransactionItemToSelectedEntry,
@@ -966,10 +1057,11 @@ export {
     isGroupSelected,
     getGroupCheckboxState,
     isRowChecked,
-    getSearchGroupCountByKey,
     getGroupByCount,
     resolveGroupCount,
-    getClaimedGroupKey,
+    getFullyDeletedGroupKeysByTransactionID,
+    getGroupKeysSelectedViaGroup,
+    getSelectedGroupKeys,
     getGroupClaims,
     getLowerCount,
     getClaimedGroupCountField,
