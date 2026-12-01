@@ -9661,7 +9661,7 @@ function saveConciergePromptDraft(draft: string | null) {
     Onyx.set(ONYXKEYS.CONCIERGE_PROMPT_DRAFT, draft);
 }
 
-export type {Video, GuidedSetupData, GuidedSetupTask, TaskForParameters, IntroSelected, OpenReportActionParams, ReportToMarkAsExported};
+export type {Video, GuidedSetupData, GuidedSetupTask, TaskForParameters, IntroSelected, OpenReportActionParams};
 
 export {
     addAttachmentWithComment,
