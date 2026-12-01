@@ -1,10 +1,9 @@
 import FloatingCameraButton from '@components/FloatingCameraButton';
 import FloatingGPSButton from '@components/FloatingGPSButton';
-import DebugTabView from '@components/Navigation/DebugTabView';
 import NAVIGATION_TABS from '@components/Navigation/NavigationTabBar/NAVIGATION_TABS';
 import ROUTE_TO_NAVIGATION_TAB from '@components/Navigation/NavigationTabBar/ROUTE_TO_NAVIGATION_TAB';
 
-import useOnyx from '@hooks/useOnyx';
+import useHasVerticalBar from '@hooks/useHasVerticalBar';
 import useSafeAreaInsets from '@hooks/useSafeAreaInsets';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -14,27 +13,32 @@ import cancelTabNavigationSpans, {NAVIGATION_TAB_TO_SPANS} from '@libs/telemetry
 import NavigationTabBarFloatingActionButton from '@pages/inbox/sidebar/NavigationTabBarFloatingActionButton';
 
 import CONST from '@src/CONST';
-import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
 
-import React, {useEffect} from 'react';
+import React, {useContext, useEffect} from 'react';
 import {StyleSheet, View} from 'react-native';
 import Animated, {FadeIn, FadeOut} from 'react-native-reanimated';
 
 import type {NativeTabLayoutProps} from './NativeTabLayout';
 
+import doesTabBarJoinStackTransitions from './doesTabBarJoinStackTransitions';
 import isTabHostFullWidth from './isTabHostFullWidth';
+import NativeTabBarDebugBanner from './NativeTabBarDebugBanner';
 import NativeTabBarShadow from './NativeTabBarShadow';
-import {getFloatingButtonsBottom} from './useNativeTabBarOptions';
+import TabBarDebugBannerHeightContext from './TabBarDebugBannerHeightContext';
+import {getFloatingButtonsBottom, getTabBarTop} from './useNativeTabBarOptions';
 
 /** What a narrow layout draws over the tabs along with the native bar, kept apart so wide layouts skip its hooks. */
 function NativeTabBarOverlay({state, descriptors}: Pick<NativeTabLayoutProps, 'state' | 'descriptors'>) {
-    const [isDebugModeEnabled] = useOnyx(ONYXKEYS.IS_DEBUG_MODE_ENABLED);
     const styles = useThemeStyles();
     const {bottom: bottomInset, left: leftInset, right: rightInset} = useSafeAreaInsets();
     // A full-width tab host doesn't keep the buttons out of the horizontal safe area, so they do it themselves.
     const floatingButtonsLeft = isTabHostFullWidth ? leftInset : 0;
     const floatingButtonsRight = isTabHostFullWidth ? rightInset : 0;
+    const debugBannerHeight = useContext(TabBarDebugBannerHeightContext);
+    const hasVerticalBar = useHasVerticalBar();
+    // The debug banner sits on the bar, so the buttons sit on the banner while it is there.
+    const floatingButtonsBottom = debugBannerHeight > 0 ? getTabBarTop(bottomInset, hasVerticalBar) + debugBannerHeight : getFloatingButtonsBottom(bottomInset);
     const activeRoute = state.routes[state.index];
     const selectedTab = ROUTE_TO_NAVIGATION_TAB[activeRoute?.name ?? SCREENS.HOME] ?? NAVIGATION_TABS.HOME;
 
@@ -48,10 +52,13 @@ function NativeTabBarOverlay({state, descriptors}: Pick<NativeTabLayoutProps, 's
     // The bar comes back under the screen leaving in a swipe back, while the buttons sit above every screen, so they wait
     // for the navigation state to reach the root.
     const shouldShowFloatingButtons = shouldShowNativeTabBar && isTabRouteAtRoot(activeRoute);
+    // A bar that joins the stack transitions has the debug banner laid over the screens, so it waits for the root like the
+    // buttons. Otherwise the banner takes a row of the layout, which changes with the bar so the bar never moves on its own.
+    const shouldShowDebugBanner = doesTabBarJoinStackTransitions ? shouldShowFloatingButtons : shouldShowNativeTabBar;
 
     return (
         <>
-            {!!isDebugModeEnabled && shouldShowNativeTabBar && <DebugTabView selectedTab={selectedTab} />}
+            {shouldShowDebugBanner && <NativeTabBarDebugBanner selectedTab={selectedTab} />}
             {shouldShowFloatingButtons && (
                 // The shadow and the buttons belong to the bar, so they fade with it rather than appearing in place.
                 // They leave faster than they come in, so they stop covering a bar that is still sliding out.
@@ -63,7 +70,7 @@ function NativeTabBarOverlay({state, descriptors}: Pick<NativeTabLayoutProps, 's
                 >
                     <NativeTabBarShadow />
                     <View
-                        style={styles.nativeTabBarFloatingButtons(getFloatingButtonsBottom(bottomInset), floatingButtonsLeft, floatingButtonsRight)}
+                        style={styles.nativeTabBarFloatingButtons(floatingButtonsBottom, floatingButtonsLeft, floatingButtonsRight)}
                         pointerEvents="box-none"
                     >
                         <View style={[styles.navigationTabBarFABItem, styles.ph0, styles.floatingActionButtonPosition]}>

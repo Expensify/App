@@ -2,13 +2,16 @@ import {render} from '@testing-library/react-native';
 
 import FlatNavTabPressListeners from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/FlatNavTabPressListeners';
 import type {NativeTabName} from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/NATIVE_TAB_GLYPHS';
+import NativeTabBarOverlay from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/NativeTabBarOverlay';
 import NativeTabLayout from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/NativeTabLayout';
 import type {NativeTabLayoutProps} from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/NativeTabLayout';
+import SetTabBarDebugBannerHeightContext from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/SetTabBarDebugBannerHeightContext';
+import TabBarDebugBannerHeightContext from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/TabBarDebugBannerHeightContext';
 
 import NAVIGATORS from '@src/NAVIGATORS';
 import SCREENS from '@src/SCREENS';
 
-import React, {useEffect} from 'react';
+import React, {useContext, useEffect} from 'react';
 
 import createMock from '../utils/createMock';
 
@@ -83,5 +86,45 @@ describe('NativeTabLayout', () => {
 
         // Then their presses are handled
         expect(FlatNavTabPressListeners).toHaveBeenCalled();
+    });
+
+    it('gives a tab root that hides the bar no room for the debug banner', () => {
+        // Given an overlay that drew the debug banner at its measured height
+        const DEBUG_BANNER_HEIGHT = 64;
+        function DebugBannerHeightReporter() {
+            const setDebugBannerHeight = useContext(SetTabBarDebugBannerHeightContext);
+            useEffect(() => setDebugBannerHeight(DEBUG_BANNER_HEIGHT), [setDebugBannerHeight]);
+            return null;
+        }
+        jest.mocked(NativeTabBarOverlay).mockImplementation(() => <DebugBannerHeightReporter />);
+        const readBannerHeight = jest.fn();
+        function BannerRoomReader() {
+            readBannerHeight(useContext(TabBarDebugBannerHeightContext));
+            return null;
+        }
+        const renderAtTabRoot = (display: 'flex' | 'none') => {
+            const route = {key: `${NAVIGATORS.REPORTS_SPLIT_NAVIGATOR}-key`, name: NAVIGATORS.REPORTS_SPLIT_NAVIGATOR};
+            return (
+                <NativeTabLayout
+                    state={createMock<NativeTabLayoutProps['state']>({routes: [route], index: 0})}
+                    navigation={createMock<NativeTabLayoutProps['navigation']>({})}
+                    descriptors={{[route.key]: createMock<NativeTabLayoutProps['descriptors'][string]>({options: {tabBarStyle: {display}}})}}
+                >
+                    <BannerRoomReader />
+                </NativeTabLayout>
+            );
+        };
+
+        // When the bar shows at the tab root
+        const {rerender} = render(renderAtTabRoot('flex'));
+
+        // Then the screens get room for the banner
+        expect(readBannerHeight).toHaveBeenLastCalledWith(DEBUG_BANNER_HEIGHT);
+
+        // When the tab root hides the bar, as behind a blocking view, where the banner is not drawn
+        rerender(renderAtTabRoot('none'));
+
+        // Then the screens get no room for a banner that is not there
+        expect(readBannerHeight).toHaveBeenLastCalledWith(0);
     });
 });

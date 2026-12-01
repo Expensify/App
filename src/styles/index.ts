@@ -7335,6 +7335,15 @@ const dynamicStyles = (theme: ThemeColors) =>
                 height: 0,
             }) satisfies ViewStyle,
 
+        // Lays the debug mode banner over the bottom of the screen, right above the native tab bar.
+        nativeTabBarDebugBanner: (bottom: number, left: number, right: number) =>
+            ({
+                position: 'absolute',
+                right,
+                bottom,
+                left,
+            }) satisfies ViewStyle,
+
         // Covers Material's bar and the gesture inset under it, and casts the shadow up over the screen content.
         androidNativeTabBarShadow: (bottomInset: number) =>
             ({

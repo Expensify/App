@@ -2,16 +2,19 @@ import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import TabNavigatorBar from '@libs/Navigation/AppNavigator/Navigators/TabNavigatorBar';
+import isTabRouteAtRoot from '@libs/Navigation/helpers/isTabRouteAtRoot';
 
 import SCREENS from '@src/SCREENS';
 
 import type {NativeBottomTabNavigatorProps} from '@react-navigation/bottom-tabs/unstable';
 
-import React from 'react';
+import React, {useState} from 'react';
 import {View} from 'react-native';
 
 import FlatNavTabPressListeners from './FlatNavTabPressListeners';
 import NativeTabBarOverlay from './NativeTabBarOverlay';
+import SetTabBarDebugBannerHeightContext from './SetTabBarDebugBannerHeightContext';
+import TabBarDebugBannerHeightContext from './TabBarDebugBannerHeightContext';
 import TabPressListeners from './TabPressListeners';
 
 type NativeTabLayoutProps = Parameters<NonNullable<NativeBottomTabNavigatorProps['layout']>>[0];
@@ -28,34 +31,44 @@ function NativeTabLayout({children, state, descriptors}: NativeTabLayoutProps) {
         .join();
     // The More placeholder is registered only with the flat nav bar, so the layout does not read the beta itself.
     const isFlatNavTabBarShown = state.routes.some((route) => route.name === SCREENS.NATIVE_TAB_ITEM.MORE);
+    const [debugBannerHeight, setDebugBannerHeight] = useState(0);
+    // The banner keeps its last height while a screen is pushed over the tab root, so the root's list keeps its room and
+    // does not move when it comes back into view. A tab root that hides the bar, like one behind a blocking view, shows
+    // no banner, so it gets no room for one.
+    const activeRoute = state.routes.at(state.index);
+    const isTabBarHiddenAtTabRoot = !!activeRoute && isTabRouteAtRoot(activeRoute) && descriptors[activeRoute.key]?.options.tabBarStyle?.display === 'none';
 
     // The tabs stay at the same place in the tree in both layouts, so crossing the breakpoint does not remount them.
     return (
-        <View style={[styles.flex1, !shouldUseNarrowLayout && styles.flexRow]}>
-            {!shouldUseNarrowLayout && <TabNavigatorBar state={state} />}
-            <View
-                key={tabsWithoutBarItemKey}
-                style={styles.flex1}
-            >
-                {children}
-            </View>
-            <TabPressListeners
-                state={state}
-                descriptors={descriptors}
-            />
-            {isFlatNavTabBarShown && (
-                <FlatNavTabPressListeners
-                    state={state}
-                    descriptors={descriptors}
-                />
-            )}
-            {shouldUseNarrowLayout && (
-                <NativeTabBarOverlay
-                    state={state}
-                    descriptors={descriptors}
-                />
-            )}
-        </View>
+        <TabBarDebugBannerHeightContext.Provider value={isTabBarHiddenAtTabRoot ? 0 : debugBannerHeight}>
+            <SetTabBarDebugBannerHeightContext.Provider value={setDebugBannerHeight}>
+                <View style={[styles.flex1, !shouldUseNarrowLayout && styles.flexRow]}>
+                    {!shouldUseNarrowLayout && <TabNavigatorBar state={state} />}
+                    <View
+                        key={tabsWithoutBarItemKey}
+                        style={styles.flex1}
+                    >
+                        {children}
+                    </View>
+                    <TabPressListeners
+                        state={state}
+                        descriptors={descriptors}
+                    />
+                    {isFlatNavTabBarShown && (
+                        <FlatNavTabPressListeners
+                            state={state}
+                            descriptors={descriptors}
+                        />
+                    )}
+                    {shouldUseNarrowLayout && (
+                        <NativeTabBarOverlay
+                            state={state}
+                            descriptors={descriptors}
+                        />
+                    )}
+                </View>
+            </SetTabBarDebugBannerHeightContext.Provider>
+        </TabBarDebugBannerHeightContext.Provider>
     );
 }
 

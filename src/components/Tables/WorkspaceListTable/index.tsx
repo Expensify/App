@@ -75,7 +75,7 @@ type WorkspaceListTableProps = {
 
 export default function WorkspaceListTable({ref, workspaces, headerComponent, onDeleteWorkspace, onArchiveWorkspace, pendingDeletePolicyID}: WorkspaceListTableProps) {
     const [session] = useOnyx(ONYXKEYS.SESSION);
-    const {contentInsetAdjustmentBehavior} = useTabRootScrollProps();
+    const {contentInsetAdjustmentBehavior, scrollIndicatorInsets} = useTabRootScrollProps();
     const styles = useThemeStyles();
     const {translate, localeCompare} = useLocalize();
     const {isBetaEnabled} = usePermissions();
@@ -245,6 +245,7 @@ export default function WorkspaceListTable({ref, workspaces, headerComponent, on
             filters={filterConfig}
             isItemInFilter={isItemInFilter}
             contentInsetAdjustmentBehavior={contentInsetAdjustmentBehavior}
+            scrollIndicatorInsets={scrollIndicatorInsets}
         >
             <Table.ListHeader>{tableHeaderComponent}</Table.ListHeader>
             <Table.NoResultsState />

@@ -15,6 +15,9 @@ import type NativeTabBarOptionsParams from './types';
 /** Material's bar sits above the system gesture inset, so the floating buttons clear both. */
 const getFloatingButtonsBottom = (bottomInset: number) => variables.androidNativeTabBarFloatingButtonsBottom + bottomInset;
 
+/** Material's bar always runs along the bottom, so it ends where the floating buttons start. */
+const getTabBarTop = (bottomInset: number) => getFloatingButtonsBottom(bottomInset);
+
 /**
  * Material draws each icon in its fixed icon slot, with a label of its own. The status dot is drawn into the icon rather
  * than as a Material badge, because RNScreens paints every badge in the badge color of the selected tab.
@@ -52,4 +55,4 @@ function useNativeTabBarOptions({dotColors, tabLabels}: NativeTabBarOptionsParam
 }
 
 export default useNativeTabBarOptions;
-export {getFloatingButtonsBottom};
+export {getFloatingButtonsBottom, getTabBarTop};
