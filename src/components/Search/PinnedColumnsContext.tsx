@@ -1,6 +1,8 @@
 /** Left-pinned Spend columns and how rows group them. */
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {NO_PINNED_COLUMNS} from '@libs/SearchPinnedColumnsUtils';
+
 import type {GetReportTableColumnStylesParams} from '@styles/utils';
 import variables from '@styles/variables';
 
@@ -14,9 +16,7 @@ import {getPinnedGroupFlexStyle, getPinnedLineStyle} from './pinnedCellStyles';
 import {useIsListScrollingBothAxes} from './primitives/ListScrollAxesContext';
 import {useSearchColumnStyles} from './SearchColumnWidthsContext';
 
-const NO_PINNED_COLUMNS: SearchColumnType[] = [];
-
-const PinnedColumnsContext = createContext<SearchColumnType[]>(NO_PINNED_COLUMNS);
+const PinnedColumnsContext = createContext<SearchColumnType[]>(NO_PINNED_COLUMNS.left);
 
 /** Group background. Context, so hover re-renders only the group. */
 const PinnedGroupBackgroundContext = createContext<ColorValue | undefined>(undefined);
