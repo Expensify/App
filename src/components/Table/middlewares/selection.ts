@@ -8,7 +8,7 @@ import useShiftRangeSelection from '@hooks/useShiftRangeSelection';
 import {applyShiftRangeBatchToKeySet} from '@libs/shiftRangeSelection';
 
 import {useIsFocused} from '@react-navigation/native';
-import {useEffect} from 'react';
+import {useEffect, useEffectEvent} from 'react';
 
 import type {MiddlewareHookResult} from './types';
 
@@ -214,13 +214,23 @@ export default function useSelection<DataType extends TableData>({
         clearSelection();
     }, [isSelectionModeEnabled, selectedKeys.length, clearSelection, wasSelectionModeEnabled]);
 
+    // An effect event, so the effect below reads the latest selection without re-running (and clearing) when the selection itself changes.
+    const clearSelectionIfAny = useEffectEvent(() => {
+        // Clearing an empty selection still hands the page a new empty array, which renders the whole table again on every keystroke.
+        if (!selectedKeys.length) {
+            return;
+        }
+
+        clearSelection();
+    });
+
     // When the table filters or the search string change, clear the current selection
     useEffect(() => {
         if (shouldPreserveSelectionOnSearchAndFilter) {
             return;
         }
 
-        clearSelection();
+        clearSelectionIfAny();
     }, [currentFilters, activeSearchString, clearSelection, shouldPreserveSelectionOnSearchAndFilter]);
 
     // When the table unmounts, clear the selection. Should only run on unmount

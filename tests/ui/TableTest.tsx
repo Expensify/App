@@ -4079,6 +4079,39 @@ describe('Table', () => {
             expect(screen.getByTestId('selected-keys')).toHaveTextContent(/^$/);
         });
 
+        it('should not report a selection change when the search string changes with nothing selected', () => {
+            // Given a controlled table with no selected rows, where each selection callback would hand the page a new array
+            const onRowSelectionChange = jest.fn();
+            function EmptySelectionTable() {
+                const props = createDefaultProps();
+                return (
+                    <Table<TestItem, TestColumnKey>
+                        data={mockData}
+                        columns={props.columns}
+                        renderItem={renderSelectableRow}
+                        keyExtractor={props.keyExtractor}
+                        compareItems={props.compareItems}
+                        selectionEnabled
+                        selectedKeys={[]}
+                        isItemInSearch={props.isItemInSearch}
+                        onRowSelectionChange={onRowSelectionChange}
+                    >
+                        <Table.FilterBar label="Search" />
+                        <Table.Header />
+                        <Table.Body />
+                    </Table>
+                );
+            }
+            render(<EmptySelectionTable />);
+            onRowSelectionChange.mockClear();
+
+            // When the user types in the search
+            fireEvent.changeText(screen.getByTestId('search-input'), 'veg');
+
+            // Then the page is not handed a new empty array, which would render the table a second time per keystroke
+            expect(onRowSelectionChange).not.toHaveBeenCalled();
+        });
+
         it('should clear a Select All made inside a search once the search string is cleared', () => {
             render(<ControlledSelectableTable showSearch />);
 
