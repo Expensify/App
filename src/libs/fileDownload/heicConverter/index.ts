@@ -12,8 +12,9 @@ type HeicConverter = {
 
 const getHeicConverter = () => {
     // Use the CSP variant to ensure the library is loaded in a secure context. See https://github.com/hoppergee/heic-to?tab=readme-ov-file#cotent-security-policy
-    // Use webpackMode: "eager" to ensure the library is loaded immediately without evaluating the code. See https://github.com/Expensify/App/pull/68727#issuecomment-3227196372
-    return import(/* webpackMode: "eager" */ 'heic-to/csp').then(({heicTo, isHeic}: HeicConverter) => ({heicTo, isHeic}));
+    // Loaded from its own `heicTo` chunk (see rsbuild.common.ts), so its ~2.5 MB stays off the initial load.
+    // prefetchDeferredAssets downloads the chunk once the app has started and the service worker caches it, so conversion works offline.
+    return import('heic-to/csp').then(({heicTo, isHeic}: HeicConverter) => ({heicTo, isHeic}));
 };
 
 /**

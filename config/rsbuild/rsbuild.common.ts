@@ -291,11 +291,14 @@ const getSharedConfiguration = ({file = '.env', isDevServer = false}: Environmen
 
                 addRules([
                     // Emit the PDF.js worker as its own content-hashed file rather than inlining its ~1.2 MB source as a
-                    // string in the importing chunk. Offline is covered by the GenerateSW precache below, which
-                    // includes every emitted asset under its size cap. @libs/pdfWorker points pdfjs at the URL.
+                    // string in the importing chunk. Offline is covered by the deferred prefetch and the InjectManifest precache
+                    // below, which includes every emitted asset under its size cap. @libs/pdfWorker points pdfjs at the URL.
                     {
                         test: new RegExp('node_modules/pdfjs-dist/legacy/build/pdf.worker.min.mjs'),
                         type: 'asset/resource' as const,
+                        // A `.js` extension gets the worker a Brotli twin (BrotliCompressionPlugin) that the Cloudflare
+                        // worker serves, and the content-hashed name gets it the immutable Cache-Control header.
+                        generator: {filename: '[name].[contenthash:10].js'},
                     },
                     {
                         // Small Lottie archives cannot be inlined because they have no data URL MIME type.
@@ -479,6 +482,8 @@ const getCommonConfiguration = async ({file = '.env', platform = 'web', isDevSer
                     cacheGroups: {
                         heicTo: {
                             test: /[\\/]node_modules[\\/](heic-to)[\\/]/,
+                            // Prefetched once the app has started (see the deferred RspackPreloadPlugin below), so HEIC conversion
+                            // works offline even before the service worker has finished installing.
                             name: 'heicTo',
                             chunks: 'all',
                             priority: 10,
@@ -564,6 +569,18 @@ const getCommonConfiguration = async ({file = '.env', platform = 'web', isDevSer
                         fileWhitelist: [/(.+)\.prefetch(.*)\.js$/],
                         htmlPlugin: HtmlPlugin,
                     }),
+                    // Files the app only needs after startup: the PDF.js worker, the heic-to chunk and the Lottie animations.
+                    // A prefetch link in the head starts downloading while the page loads and shares bandwidth with the
+                    // scripts the first render waits for, so these links are kept out of the head and prefetchDeferredAssets
+                    // downloads them once the splash screen hides. Fetching them before the service worker has finished
+                    // precaching lets PDFs, HEIC conversion and animations work offline on the first visit.
+                    new RspackPreloadPlugin({
+                        rel: 'prefetch',
+                        as: 'script',
+                        fileWhitelist: [/^pdf\.worker\.min\.[0-9a-f]+\.js$/, /^heicTo-[0-9a-f]+\.bundle\.js$/],
+                        htmlPlugin: HtmlPlugin,
+                        deferred: true,
+                    }),
                     new RspackPreloadPlugin({
                         rel: 'preload',
                         as: 'font',
@@ -575,6 +592,7 @@ const getCommonConfiguration = async ({file = '.env', platform = 'web', isDevSer
                         as: 'fetch',
                         fileWhitelist: [/\.lottie$/],
                         htmlPlugin: HtmlPlugin,
+                        deferred: true,
                     }),
                     new rspack.ProvidePlugin({process: 'process/browser'}),
                     new ModuleInitTimingPlugin(),

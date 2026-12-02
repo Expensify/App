@@ -43,6 +43,12 @@ type Options = {
      * bundler actually instantiates internally.
      */
     htmlPlugin: HtmlPluginClass;
+
+    /**
+     * Put the links inside an inert `<template data-deferred-prefetch>` instead of the document head, so the browser
+     * does not fetch them while the page loads. `prefetchDeferredAssets` downloads them once the app has started.
+     */
+    deferred?: boolean;
 };
 
 /**
@@ -68,22 +74,36 @@ class RspackPreloadPlugin {
         compiler.hooks.compilation.tap(this.constructor.name, (compilation) => {
             const hooks = this.options.htmlPlugin.getCompilationHooks(compilation);
             hooks.alterAssetTags.tap(this.constructor.name, (htmlPluginData: HtmlPluginTagsData) => {
-                const {rel, as, fileWhitelist} = this.options;
+                const {rel, as, fileWhitelist, deferred} = this.options;
                 const publicPath = compilation.outputOptions.publicPath;
                 const resolvedPublicPath = typeof publicPath === 'string' && publicPath !== 'auto' ? publicPath : '';
 
-                const links: HtmlPluginTagsData['assetTags']['styles'] = [...compilation.getAssets()]
+                const files = [...compilation.getAssets()]
                     .map((asset) => asset.name)
                     .filter((name) => !name.endsWith('.map'))
                     .filter((name) => fileWhitelist.some((regex) => regex.test(name)))
-                    .sort()
-                    .map((file) => ({
-                        tagName: 'link',
-                        voidTag: true,
-                        // Fonts must be requested in CORS mode or the browser won't reuse the preloaded
-                        // resource, matching @vue/preload-webpack-plugin's `as === 'font'` behavior.
-                        attributes: as === 'font' ? {href: `${resolvedPublicPath}${file}`, rel, as, crossorigin: ''} : {href: `${resolvedPublicPath}${file}`, rel, as},
-                    }));
+                    .sort();
+                if (deferred) {
+                    const template = {
+                        tagName: 'template',
+                        voidTag: false,
+                        // HTML data attribute names are kebab-case.
+                        // eslint-disable-next-line @typescript-eslint/naming-convention
+                        attributes: {'data-deferred-prefetch': true},
+                        innerHTML: files.map((file) => `<link rel="${rel}" as="${as}" href="${resolvedPublicPath}${file}">`).join(''),
+                    };
+                    // eslint-disable-next-line no-param-reassign
+                    htmlPluginData.assetTags.styles = [...htmlPluginData.assetTags.styles, template];
+                    return htmlPluginData;
+                }
+
+                const links: HtmlPluginTagsData['assetTags']['styles'] = files.map((file) => ({
+                    tagName: 'link',
+                    voidTag: true,
+                    // Fonts must be requested in CORS mode or the browser won't reuse the preloaded
+                    // resource, matching @vue/preload-webpack-plugin's `as === 'font'` behavior.
+                    attributes: as === 'font' ? {href: `${resolvedPublicPath}${file}`, rel, as, crossorigin: ''} : {href: `${resolvedPublicPath}${file}`, rel, as},
+                }));
 
                 // eslint-disable-next-line no-param-reassign
                 htmlPluginData.assetTags.styles = [...links, ...htmlPluginData.assetTags.styles];
