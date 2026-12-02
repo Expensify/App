@@ -36,7 +36,7 @@ type ReportTableColumnSizingProps = {
     /** Which columns render in their wider variant, as the header and rows are told. */
     columnSizeOptions: GetReportTableColumnStylesParams;
 
-    /** Width the table scrolls to when its columns are not resized. */
+    /** Narrowest the table renders when no column resizes. It fills the pane when the pane is wider. */
     minTableWidth: number;
 
     /** Renders the table at the width it scrolls to, which is a CSS expression while its columns resize. */
@@ -64,7 +64,7 @@ function ResizableReportTable({columns, transactions, measurementContext, column
             tableSizing={tableSizing}
             style={styles.w100}
         >
-            {children(tableSizing.resizableLayout?.scrollWidth ?? minTableWidth)}
+            {children(tableSizing.resizableLayout?.scrollWidth ?? Math.max(minTableWidth, tableSizing.measuredTableWidth))}
         </SearchColumnResizeScope>
     );
 }
