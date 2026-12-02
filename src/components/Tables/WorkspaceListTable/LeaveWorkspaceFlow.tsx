@@ -52,13 +52,7 @@ function LeaveWorkspaceFlow({policyID, onDismiss, onLeave}: LeaveWorkspaceFlowPr
     }, []);
 
     // Closes the row popover (if still open) and shows the confirmation modal once, when the flow mounts.
-    const hasStartedRef = useRef(false);
     useEffect(() => {
-        if (hasStartedRef.current) {
-            return;
-        }
-        hasStartedRef.current = true;
-
         close(() => {
             const userLogin = currentUserPersonalDetails.login ?? '';
             const prompt = getLeaveWorkspaceConfirmationPrompt(policy, userLogin, policyOwnerDisplayName ?? '', translate, isApproverOfOutstandingReports);
@@ -96,7 +90,8 @@ function LeaveWorkspaceFlow({policyID, onDismiss, onLeave}: LeaveWorkspaceFlowPr
                 }
             });
         });
-    });
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- run only on mount, re-running would reopen the modal
+    }, []);
 
     return null;
 }
