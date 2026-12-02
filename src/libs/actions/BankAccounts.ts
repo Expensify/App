@@ -183,7 +183,8 @@ function createDepositABAAccount(parameters: CreateDepositABAAccountParams) {
             {
                 onyxMethod: Onyx.METHOD.MERGE,
                 key: ONYXKEYS.FORMS.ABA_DEPOSIT_ACCOUNT_FORM,
-                value: {isLoading: false, isSuccess: false, errors: getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage')},
+                // Key 0 so a server-sent error always sorts newer than this fallback, even with device clock skew
+                value: {isLoading: false, isSuccess: false, errors: getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage', 0)},
             },
         ],
     };
