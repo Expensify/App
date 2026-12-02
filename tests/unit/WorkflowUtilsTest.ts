@@ -4307,6 +4307,9 @@ describe('WorkflowUtils', () => {
         const getShownLogins = ({approvalWorkflows, availableMembers}: ReturnType<typeof convertPolicyEmployeesToApprovalWorkflows>) => [
             ...availableMembers.map((member) => member.email),
             ...approvalWorkflows.flatMap((workflow) => [...workflow.members, ...workflow.approvers].map((person) => person.email)),
+            ...approvalWorkflows.flatMap((workflow) =>
+                workflow.approvers.flatMap((approver) => approver.forkBranches ?? []).flatMap((branch) => branch.approvers.map((approver) => approver.email)),
+            ),
         ];
 
         it('should include every login the employeeList workflows show', () => {
@@ -4369,6 +4372,37 @@ describe('WorkflowUtils', () => {
             const shownLogins = getShownLogins(convertApprovalWorkflowRulesToWorkflows({policy, personalDetails: {}, localeCompare, currentUserLogin: ownerEmail, rules}));
             expect(shownLogins).toContain('7@example.com');
             expect(logins).toEqual(expect.arrayContaining(shownLogins));
+        });
+        it('should include a removed approver that only a fork branch shows', () => {
+            // Given rule-based workflows where member 1 has no rules, so employeeList routes them. Their approver sends reports
+            // over 1,000.00 to 3@example.com, who sends them to someone no longer on the workspace instead of on to 4@example.com
+            const policy = createMock<Policy>({
+                id: '1',
+                type: CONST.POLICY.TYPE.CORPORATE,
+                owner: ownerEmail,
+                approver: ownerEmail,
+                approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED,
+                employeeList: {
+                    [ownerEmail]: {email: ownerEmail, submitsTo: ownerEmail},
+                    '1@example.com': {email: '1@example.com', submitsTo: '2@example.com'},
+                    '2@example.com': {email: '2@example.com', submitsTo: ownerEmail, forwardsTo: '4@example.com', approvalLimit: 100000, overLimitForwardsTo: '3@example.com'},
+                    '3@example.com': {email: '3@example.com', submitsTo: ownerEmail, forwardsTo: '9@example.com'},
+                    '4@example.com': {email: '4@example.com', submitsTo: ownerEmail},
+                },
+            });
+            const {approvalWorkflows} = convertApprovalWorkflowRulesToWorkflows({policy, personalDetails: {}, localeCompare, currentUserLogin: ownerEmail, rules: {}});
+            const topLevelLogins = approvalWorkflows.flatMap((workflow) => workflow.approvers.map((approver) => approver.email));
+            const forkBranchLogins = approvalWorkflows.flatMap((workflow) =>
+                workflow.approvers.flatMap((approver) => approver.forkBranches ?? []).flatMap((branch) => branch.approvers.map((approver) => approver.email)),
+            );
+            expect(topLevelLogins).not.toContain('9@example.com');
+            expect(forkBranchLogins).toContain('9@example.com');
+
+            // When the logins are collected without building the workflows
+            const logins = getApprovalWorkflowLogins(policy, {});
+
+            // Then the fork branch's approver is among them, so the fork description shows their name instead of their email
+            expect(logins).toContain('9@example.com');
         });
     });
 
