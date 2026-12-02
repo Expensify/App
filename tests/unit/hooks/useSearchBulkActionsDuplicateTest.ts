@@ -839,6 +839,40 @@ describe('useSearchBulkActions - duplicate option', () => {
         );
     });
 
+    it('should pass the default workspace tags as participantsPolicyTags', async () => {
+        // Given a default workspace with tags and its workspace chat, which the copies go to
+        const policyID = 'POLICY_PARTICIPANT_TAGS_TEST';
+        mockDefaultExpensePolicy = createMock<Policy>({id: policyID, type: CONST.POLICY.TYPE.TEAM, name: 'Tags WS'});
+        const tags: PolicyTagLists = {
+            Tag: {name: 'Tag', required: false, tags: {ProjectB: {name: 'ProjectB', enabled: true, 'GL Code': '', pendingAction: undefined}}, orderWeight: 1},
+        };
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${policyID}`, tags);
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}pec_tags`, {
+            reportID: 'pec_tags',
+            policyID,
+            type: CONST.REPORT.TYPE.CHAT,
+            chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT,
+            ownerAccountID: CURRENT_USER_ACCOUNT_ID,
+            reportName: 'Tags Workspace',
+        });
+        const txn = {...createRandomTransaction(1), transactionID: '1050', managedCard: false};
+        mockSelectedTransactions = {[txn.transactionID]: makeSelectedTransaction({policyID})};
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${txn.transactionID}`, txn);
+        const {result} = renderHookWithProvider(() => useSearchBulkActionsWithDuplicate({queryJSON: baseQueryJSON}));
+        await waitFor(() => {
+            expect(result.current.headerButtonsOptions.find((o) => o.value === CONST.SEARCH.BULK_ACTION_TYPES.DUPLICATE)).toBeDefined();
+        });
+
+        // When the user duplicates the selected expense
+        await act(async () => {
+            result.current.headerButtonsOptions.find((o) => o.value === CONST.SEARCH.BULK_ACTION_TYPES.DUPLICATE)?.onSelected?.();
+            await waitForBatchedUpdates();
+        });
+
+        // Then the workspace's stored tags reach bulkDuplicateExpenses keyed by its policy ID
+        expect(bulkDuplicateExpenses).toHaveBeenCalledWith(expect.objectContaining({participantsPolicyTags: {[policyID]: tags}}));
+    });
+
     it('should duplicate expenses from multiple policies using the default expense policy data', async () => {
         const defaultPolicyID = 'DEFAULT_POLICY';
         const otherPolicyID = 'OTHER_POLICY';
