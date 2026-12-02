@@ -164,4 +164,21 @@ describe('ActivatePhysicalCardPageBase', () => {
         expect(screen.getByText(TestHelper.translateLocal('activateCardPage.fillInAllDetails'))).toBeOnTheScreen();
         expect(TestHelper.getFetchMockCalls(WRITE_COMMANDS.ACTIVATE_PHYSICAL_EXPENSIFY_CARD)).toHaveLength(activateCallCount);
     });
+
+    it('activates right away when the card was shipped to an address the cardholder entered', async () => {
+        // Given a card with no admin shipping address, for a cardholder with no saved details
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.CARD_LIST, {[CARD_ID]: {...card, nameValuePairs: {}}});
+        });
+        renderPage();
+        await waitForBatchedUpdatesWithAct();
+        const activateCallCount = TestHelper.getFetchMockCalls(WRITE_COMMANDS.ACTIVATE_PHYSICAL_EXPENSIFY_CARD).length;
+
+        // When they enter the last four digits
+        await enterLastFourDigits();
+
+        // Then the card is activated without the details step, since the cardholder already gave their details to order it
+        expect(TestHelper.getFetchMockCalls(WRITE_COMMANDS.ACTIVATE_PHYSICAL_EXPENSIFY_CARD)).toHaveLength(activateCallCount + 1);
+        expect(screen.queryByText(TestHelper.translateLocal('activateCardPage.fillInAllDetails'))).toBeNull();
+    });
 });
