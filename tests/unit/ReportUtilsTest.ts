@@ -21566,6 +21566,22 @@ describe('ReportUtils', () => {
             // Then the current user is treated as the final approver, since they are last in the chain
             expect(nextApproverAccountID).toBeUndefined();
         });
+
+        it('should ignore the list on a report that is not waiting on approvals', () => {
+            // Given an open report that still carries a list
+            const report: Report = {
+                ...processingReport,
+                stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+                approvedAccountIDs: [],
+            };
+
+            // When predicting who approves after the current user
+            const nextApproverAccountID = getNextApproverAccountID(report, undefined, personalDetailsByLogins, false, currentUserEmail);
+
+            // Then the list is ignored, because it only describes a report that waits on approvals
+            expect(nextApproverAccountID).toBeUndefined();
+        });
     });
 
     describe('canRejectReportAction', () => {
