@@ -112,6 +112,9 @@ function DynamicConfirmationPage({route}: DynamicConfirmationPageProps) {
 
     // Build the merged transaction data for display
     const mergedTransactionData = buildMergedTransactionData(targetTransaction, mergeTransaction);
+    // A delete that reached this device removes the expense, and sending the merge deletes the source too
+    const isMergeExpenseDeleted = !isMergingExpenses && !!mergeTransaction?.targetTransactionID && !!mergeTransaction?.sourceTransactionID && (!targetTransaction || !sourceTransaction);
+    const errorMessage = isMergeExpenseDeleted ? translate('transactionMerge.confirmationPage.sourceExpenseDeleted') : mergeErrorMessage;
 
     const mergeExpenses = () => {
         if (!targetTransaction || !mergeTransaction || !sourceTransaction) {
@@ -260,9 +263,9 @@ function DynamicConfirmationPage({route}: DynamicConfirmationPageProps) {
                     />
                 </ScrollView>
                 <FixedFooter style={styles.ph5}>
-                    {!!mergeErrorMessage && (
+                    {!!errorMessage && (
                         <FormHelpMessage
-                            message={mergeErrorMessage}
+                            message={errorMessage}
                             style={styles.mb3}
                         />
                     )}

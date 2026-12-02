@@ -430,15 +430,25 @@ function willReportBecomeOneTransactionReportAfterMerge(
  * Build the merged transaction data for display by combining target transaction with merge transaction updates
  * @param targetTransaction - The target transaction to merge into
  * @param mergeTransaction - The merge transaction containing the updates
- * @returns The merged transaction data or null if required data is missing
+ * @returns The merged transaction data, or null if there is no merge transaction
  */
 function buildMergedTransactionData(targetTransaction: OnyxEntry<Transaction>, mergeTransaction: OnyxEntry<MergeTransaction>): Transaction | null {
-    if (!targetTransaction || !mergeTransaction) {
+    if (!mergeTransaction) {
         return null;
     }
 
+    // The kept expense can be deleted while the confirm page is open, we still want to show the chosen details
+    const baseTransaction: Transaction = targetTransaction ?? {
+        transactionID: mergeTransaction.targetTransactionID,
+        amount: mergeTransaction.amount,
+        currency: mergeTransaction.currency,
+        merchant: mergeTransaction.merchant,
+        created: mergeTransaction.created,
+        reportID: mergeTransaction.reportID,
+    };
+
     return {
-        ...targetTransaction,
+        ...baseTransaction,
         amount: mergeTransaction.amount,
         modifiedAmount: mergeTransaction.amount,
         modifiedCurrency: mergeTransaction.currency,
@@ -447,7 +457,7 @@ function buildMergedTransactionData(targetTransaction: OnyxEntry<Transaction>, m
         category: mergeTransaction.category,
         tag: mergeTransaction.tag,
         comment: {
-            ...targetTransaction.comment,
+            ...baseTransaction.comment,
             comment: mergeTransaction.description,
             customUnit: mergeTransaction.customUnit,
             waypoints: mergeTransaction.waypoints,
