@@ -430,6 +430,10 @@ function BaseSelectionListImpl({
         setFocusedIndex,
     });
 
+    // A search input inside the list sits in the list header above the first row, so scrolling to that row would move the
+    // input off screen while the user types in it.
+    const scrollToTop = textInputOptions?.shouldBeInsideList ? () => listRef.current?.scrollToOffset({offset: 0, animated: false}) : undefined;
+
     useSearchFocusSync({
         searchValue: syncedSearchValue,
         data,
@@ -439,6 +443,7 @@ function BaseSelectionListImpl({
         shouldUpdateFocusedIndex,
         scrollToIndex,
         setFocusedIndex,
+        scrollToTop,
     });
 
     useEffect(() => {
