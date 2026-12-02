@@ -189,7 +189,7 @@ describe('AddToWalletButton', () => {
     it('shows the added status after a successful add without a focus refresh', async () => {
         // Given a card that is not in the wallet yet
         mockGetCardStatus.mockResolvedValue('not found');
-        let resolveAdd: (status: TokenizationStatus) => void = () => {};
+        let resolveAdd: (result: IOSAddCardResult) => void = () => {};
         mockAddCardToAppleWallet.mockReturnValue(
             new Promise((resolve) => {
                 resolveAdd = resolve;
@@ -202,7 +202,7 @@ describe('AddToWalletButton', () => {
         fireEvent(screen.getByTestId('add-to-wallet-button'), 'touchEnd');
         mockGetCardStatus.mockResolvedValue('active');
         await act(async () => {
-            resolveAdd('success');
+            resolveAdd({status: 'success'});
         });
 
         // Then the status text shows and the button is hidden, without waiting for the app to come back to the foreground
