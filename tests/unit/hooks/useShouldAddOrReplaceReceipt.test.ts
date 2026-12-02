@@ -45,6 +45,7 @@ const expenseReport: Report = {
 
 const iouAction: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU> = {
     reportActionID: 'action1',
+    reportID: REPORT_ID,
     actorAccountID: ACCOUNT_ID,
     actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
     originalMessage: {
