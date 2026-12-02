@@ -49,7 +49,7 @@ import {flushPendingSearchWrite, hasPendingSearchWrite} from '@libs/pendingSearc
 import {isCreatedTaskReportAction} from '@libs/ReportActionsUtils';
 import {isOneTransactionReport} from '@libs/ReportUtils';
 import {searchKeyToSavedSearchID} from '@libs/SearchKeyUtils';
-import {getPinnedColumnOrder, getQueryWithPinnedColumns, NO_PINNED_COLUMNS} from '@libs/SearchPinnedColumnsUtils';
+import {getPinnedColumnOrder, getQueryWithPinnedColumns, getShownPinnedColumns, NO_PINNED_COLUMNS} from '@libs/SearchPinnedColumnsUtils';
 import {buildCannedSearchQuery, buildSearchQueryString, getFilterFromQuery} from '@libs/SearchQueryUtils';
 import {
     canEditSearchColumns,
@@ -1033,7 +1033,7 @@ function Search({
     const orderedColumns = useStableArrayReference(getPinnedColumnOrder(columnsToShow, shouldPinColumns ? pinSearchColumn.pinnedColumns : NO_PINNED_COLUMNS));
     // Report rows don't pin, so pinning only reorders columns there.
     const canHoldPinnedColumns = shouldPinColumns && !isExpenseReportType;
-    const leftPinnedColumns = useStableArrayReference(canHoldPinnedColumns ? pinSearchColumn.pinnedColumns.left.filter((column) => columnsToShow.includes(column)) : NO_PINNED_COLUMNS.left);
+    const leftPinnedColumns = useStableArrayReference(canHoldPinnedColumns ? getShownPinnedColumns(columnsToShow, pinSearchColumn.pinnedColumns).left : NO_PINNED_COLUMNS.left);
 
     // If columns have changed, trigger an animation before settings columnsToShow to prevent
     // new columns appearing before the fade out animation happens

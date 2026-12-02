@@ -1,4 +1,4 @@
-import {getPinnedColumnOrder, getPinnedColumns, getPinsOnSavedColumns, setColumnPin} from '@libs/SearchPinnedColumnsUtils';
+import {getPinnedColumnOrder, getPinnedColumns, getPinsOnSavedColumns, getShownPinnedColumns, setColumnPin} from '@libs/SearchPinnedColumnsUtils';
 
 import CONST from '@src/CONST';
 
@@ -64,6 +64,25 @@ describe('getPinnedColumnOrder', () => {
         // Then the action column ends the row either way
         expect(rightPinnedLayout).toEqual([CONST.SEARCH.TABLE_COLUMNS.MERCHANT, CONST.SEARCH.TABLE_COLUMNS.TOTAL_AMOUNT, CONST.SEARCH.TABLE_COLUMNS.DATE, CONST.SEARCH.TABLE_COLUMNS.ACTION]);
         expect(leftPinnedLayout).toEqual([CONST.SEARCH.TABLE_COLUMNS.TOTAL_AMOUNT, CONST.SEARCH.TABLE_COLUMNS.DATE, CONST.SEARCH.TABLE_COLUMNS.MERCHANT, CONST.SEARCH.TABLE_COLUMNS.ACTION]);
+    });
+});
+
+describe('getShownPinnedColumns', () => {
+    it('keeps only the shown pins, in pin order, matching the edges of the column order', () => {
+        // Given pins out of table order, some of them on hidden columns
+        const columns = [CONST.SEARCH.TABLE_COLUMNS.TYPE, CONST.SEARCH.TABLE_COLUMNS.DATE, CONST.SEARCH.TABLE_COLUMNS.MERCHANT, CONST.SEARCH.TABLE_COLUMNS.CATEGORY];
+        const pinnedColumns = {
+            left: [CONST.SEARCH.TABLE_COLUMNS.MERCHANT, CONST.SEARCH.TABLE_COLUMNS.DESCRIPTION, CONST.SEARCH.TABLE_COLUMNS.DATE],
+            right: [CONST.SEARCH.TABLE_COLUMNS.TAG, CONST.SEARCH.TABLE_COLUMNS.TYPE],
+        };
+
+        // When the shown pins and the column order are read
+        const shownPins = getShownPinnedColumns(columns, pinnedColumns);
+        const layout = getPinnedColumnOrder(columns, pinnedColumns);
+
+        // Then hidden pins are dropped, and the left pins are exactly the columns the order puts first, so the sticky group matches the layout
+        expect(shownPins).toEqual({left: [CONST.SEARCH.TABLE_COLUMNS.MERCHANT, CONST.SEARCH.TABLE_COLUMNS.DATE], right: [CONST.SEARCH.TABLE_COLUMNS.TYPE]});
+        expect(layout.slice(0, shownPins.left.length)).toEqual(shownPins.left);
     });
 });
 
