@@ -9,6 +9,14 @@ import SCREENS from '@src/SCREENS';
 
 import React from 'react';
 
+let mockDoesTabBarJoinStackTransitions = true;
+jest.mock('@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/doesTabBarJoinStackTransitions', () => ({
+    __esModule: true,
+    get default() {
+        return mockDoesTabBarJoinStackTransitions;
+    },
+}));
+
 type Listener = (event: {data?: {closing?: boolean}}) => void;
 
 type FakeNavigation = {
@@ -45,6 +53,23 @@ const chat: Route = {key: 'chat', name: SCREENS.REPORT};
 const otherChat: Route = {key: 'otherChat', name: SCREENS.REPORT};
 
 describe('useReportTabRootRevealing (iOS)', () => {
+    beforeEach(() => {
+        mockDoesTabBarJoinStackTransitions = true;
+    });
+
+    it('reports nothing on an iOS whose tab bar stays out of the stack transitions', () => {
+        // Given an iOS before 26, where the bar is drawn above every screen once it is shown, and a chat over the Inbox root
+        mockDoesTabBarJoinStackTransitions = false;
+        const root = createNavigation();
+        const top = createNavigation();
+        renderReporting([inbox, chat], {inbox: root, chat: top});
+
+        // When the stack is rendered
+        // Then it does not listen to its screens, so a swipe back never shows the bar over the chat that is still leaving
+        expect(root.addListener).not.toHaveBeenCalled();
+        expect(top.addListener).not.toHaveBeenCalled();
+    });
+
     it('reports the tab root coming back into view once the screen on top starts leaving', () => {
         // Given a tab whose stack has a chat pushed over the Inbox root
         const root = createNavigation();

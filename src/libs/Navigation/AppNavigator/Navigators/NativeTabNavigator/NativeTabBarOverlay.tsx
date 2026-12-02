@@ -37,10 +37,6 @@ function NativeTabBarOverlay({state, descriptors}: Pick<NativeTabLayoutProps, 's
     const floatingButtonsRight = isTabHostFullWidth ? rightInset : 0;
     const debugBannerHeight = useContext(TabBarDebugBannerHeightContext);
     const hasVerticalBar = useHasVerticalBar();
-    // The buttons sit on the debug banner while it is there. A banner under a bar laid out as a column sits on the home
-    // indicator inset, which can be lower than the buttons sit without it, so they never go lower.
-    const floatingButtonsBottom =
-        debugBannerHeight > 0 ? Math.max(getTabBarTop(bottomInset, hasVerticalBar) + debugBannerHeight, getFloatingButtonsBottom(bottomInset)) : getFloatingButtonsBottom(bottomInset);
     const activeRoute = state.routes[state.index];
     const selectedTab = ROUTE_TO_NAVIGATION_TAB[activeRoute?.name ?? SCREENS.HOME] ?? NAVIGATION_TABS.HOME;
 
@@ -50,11 +46,16 @@ function NativeTabBarOverlay({state, descriptors}: Pick<NativeTabLayoutProps, 's
         cancelTabNavigationSpans(NAVIGATION_TAB_TO_SPANS[selectedTab]);
     }, [selectedTab]);
 
+    // The buttons sit on the debug banner while it is there. A banner under a bar laid out as a column sits on the home
+    // indicator inset, which can be lower than the buttons sit without it, so they never go lower.
+    const floatingButtonsBottom =
+        debugBannerHeight > 0 ? Math.max(getTabBarTop(bottomInset, hasVerticalBar) + debugBannerHeight, getFloatingButtonsBottom(bottomInset)) : getFloatingButtonsBottom(bottomInset);
+
     const shouldShowNativeTabBar = !!activeRoute && descriptors[activeRoute.key]?.options.tabBarStyle?.display !== 'none';
     // A bar that joins the stack transitions comes back under the screen leaving in a swipe back, while the buttons and
     // the debug banner laid over the screens sit above every screen, so they wait for the navigation state to reach the
-    // root. Otherwise they follow the bar, and the banner takes a row of the layout that changes with the bar, so the bar
-    // never moves on its own.
+    // root. Otherwise they follow the bar. Material's banner takes a row of the layout that changes with the bar, so the
+    // bar never moves on its own.
     const shouldShowFloatingButtons = shouldShowNativeTabBar && (!doesTabBarJoinStackTransitions || isTabRouteAtRoot(activeRoute));
 
     return (

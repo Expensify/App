@@ -1,3 +1,4 @@
+import doesTabBarJoinStackTransitions from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/doesTabBarJoinStackTransitions';
 import TabRootRevealingContext from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/TabRootRevealingContext';
 import {isAtTabRootLevel} from '@libs/Navigation/helpers/isTabRouteAtRoot';
 
@@ -16,7 +17,8 @@ const useReportTabRootRevealing: UseReportTabRootRevealing = (state, descriptors
     const setIsRevealing = useContext(TabRootRevealingContext);
     const rootRoute = state.routes.at(0);
     const topRoute = state.routes.at(-1);
-    const isRootTabRoot = !!rootRoute && isAtTabRootLevel(rootRoute.name);
+    // A bar that stays out of the stack transitions would be drawn above the leaving screen, so nothing reveals it early.
+    const isRootTabRoot = doesTabBarJoinStackTransitions && !!rootRoute && isAtTabRootLevel(rootRoute.name);
     const rootNavigation = isRootTabRoot ? descriptors[rootRoute.key]?.navigation : undefined;
     const topNavigation = isRootTabRoot && topRoute && topRoute.key !== rootRoute.key ? descriptors[topRoute.key]?.navigation : undefined;
     // The root also starts to appear when a screen above the whole stack goes away, like a dismissed modal, and that can

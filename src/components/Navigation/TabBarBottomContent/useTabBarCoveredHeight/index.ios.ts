@@ -7,6 +7,10 @@ import {getTabBarTop} from '@libs/Navigation/AppNavigator/Navigators/NativeTabNa
 
 import {useContext} from 'react';
 
+function getCoveredHeight(bottomInset: number, isTabBarVertical: boolean, debugBannerHeight: number): number {
+    return getTabBarTop(bottomInset, isTabBarVertical) + debugBannerHeight;
+}
+
 /**
  * The translucent UITabBar and the home indicator inset under it cover the bottom of a narrow tab root screen. A tab bar
  * laid out as a column sits beside the content, so only the home indicator inset covers it then. The debug mode banner
@@ -21,7 +25,7 @@ function useTabBarCoveredHeight(): number {
     if (!shouldUseNarrowLayout) {
         return 0;
     }
-    return getTabBarTop(bottomInset, isTabBarVertical) + debugBannerHeight;
+    return getCoveredHeight(bottomInset, isTabBarVertical, debugBannerHeight);
 }
 
 export default useTabBarCoveredHeight;

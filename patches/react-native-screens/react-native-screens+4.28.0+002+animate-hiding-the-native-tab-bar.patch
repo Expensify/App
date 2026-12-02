@@ -9,7 +9,7 @@ diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponen
  #import "RNSTabBarController.h"
  #import "RNSTabsBottomAccessoryComponentView.h"
  #import "RNSTabsBottomAccessoryHelper.h"
-@@ -22,6 +23,135 @@
+@@ -22,6 +23,137 @@
  
  namespace react = facebook::react;
  
@@ -128,7 +128,8 @@ diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponen
 +
 +/**
 + * The picture of the bar taken when it left the root of one stack. Each tab has its own stack, so a push in another tab
-+ * does not replace it, and it is only used while the window has the size it was taken at.
++ * does not replace it, and it is only used while the window has the size it was taken at and the bar still looks the
++ * way it did then.
 + */
 +@interface RNSTabBarStrip : NSObject
 +
@@ -136,6 +137,7 @@ diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponen
 +@property (nonatomic) CGRect rect;
 +@property (nonatomic) CGSize windowSize;
 +@property (nonatomic, copy, nullable) NSString *rootScreenId;
++@property (nonatomic, copy) NSString *look;
 +
 +@end
 +
@@ -145,7 +147,7 @@ diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponen
  #pragma mark - Modified React Subviews extension
  
  @interface RNSTabsHostComponentView ()
-@@ -51,6 +181,11 @@ @implementation RNSTabsHostComponentView {
+@@ -51,6 +183,12 @@ @implementation RNSTabsHostComponentView {
  
    RNSTabsNavigationStateUpdateRequest *_Nullable _navStateRequest;
  
@@ -153,11 +155,12 @@ diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponen
 +  __weak id<UIViewControllerTransitionCoordinator> _tabBarTransitionCoordinator;
 +  NSMapTable<UINavigationController *, RNSTabBarStrip *> *_tabBarStrips;
 +  NSUInteger _tabBarRetryToken;
++  CFTimeInterval _tabBarShowAnimationEnd;
 +
  #if RNS_TABS_BOTTOM_ACCESSORY_AVAILABLE
    UIView *_Nullable _bottomAccessoryWrapperView;
  #endif // RNS_TABS_BOTTOM_ACCESSORY_AVAILABLE
-@@ -60,6 +195,13 @@ - (instancetype)initWithFrame:(CGRect)frame
+@@ -60,6 +198,13 @@ - (instancetype)initWithFrame:(CGRect)frame
  {
    if (self = [super initWithFrame:frame]) {
      [self initState];
@@ -171,7 +174,7 @@ diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponen
    }
    return self;
  }
-@@ -121,6 +263,329 @@ - (void)invalidateImpl
+@@ -121,6 +266,386 @@ - (void)invalidateImpl
    });
  }
  
@@ -183,6 +186,9 @@ diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponen
 +
 +/** UIKit shifts the screen a push leaves by about this part of the window width. */
 +static const CGFloat RNSLeavingScreenShift = 0.3;
++
++/** UIKit's animation that shows the bar takes about this long, in seconds. */
++static const CFTimeInterval RNSTabBarShowAnimationDuration = 0.4;
 +
 +static UIView *_Nullable RNSDirectChildAncestor(UIView *_Nullable view, UIView *container)
 +{
@@ -206,6 +212,26 @@ diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponen
 +static NSString *_Nullable RNSStackScreenId(UIViewController *_Nullable controller)
 +{
 +  return [controller isKindOfClass:[RNSScreen class]] ? ((RNSScreen *)controller).screenView.screenId : nil;
++}
++
++/**
++ * What a picture of the bar shows besides where the bar is: its items, the selected one, and the appearance and text
++ * size it is drawn with. A bar that changed since it was pictured, as after a switch to dark mode, a new language or a
++ * new badge, is not shown from the old picture.
++ */
++static NSString *RNSTabBarLook(UITabBarController *controller)
++{
++  UITraitCollection *traits = controller.traitCollection;
++  NSMutableString *look = [NSMutableString stringWithFormat:@"%ld|%ld|%@|%ld|%ld",
++                                                            (long)controller.selectedIndex,
++                                                            (long)traits.userInterfaceStyle,
++                                                            traits.preferredContentSizeCategory,
++                                                            (long)traits.legibilityWeight,
++                                                            (long)traits.layoutDirection];
++  for (UITabBarItem *item in controller.tabBar.items) {
++    [look appendFormat:@"|%@|%@|%p|%p", item.title ?: @"", item.badgeValue ?: @"", item.image, item.selectedImage];
++  }
++  return look;
 +}
 +
 +// The glass the tab items sit on is a private view of the bar, found by its class name.
@@ -265,8 +291,10 @@ diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponen
 +  }
 +  UIWindow *window = tabBar.window;
 +  RNSTabBarStrip *strip = [_tabBarStrips objectForKey:stackController];
-+  if (strip != nil && !CGSizeEqualToSize(strip.windowSize, window.bounds.size)) {
-+    // A picture taken before the window was resized or rotated shows the bar where it no longer is.
++  if (strip != nil &&
++      (!CGSizeEqualToSize(strip.windowSize, window.bounds.size) || ![strip.look isEqualToString:RNSTabBarLook(_controller)])) {
++    // A picture taken before the window was resized or rotated shows the bar where it no longer is, and one taken before
++    // the bar changed shows a bar that is no longer there.
 +    [_tabBarStrips removeObjectForKey:stackController];
 +    strip = nil;
 +  }
@@ -283,11 +311,18 @@ diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponen
 +  if (!(hiding && _tabBarHidden) && !popsToFirst) {
 +    return;
 +  }
-+  // A push that starts after the bar began fading out would picture it half faded, so the bar keeps fading in place and
-+  // the pop back to the root brings it without a picture.
++  // A push that starts after the bar began fading out leaves the bar to the fade, and the pop back to the root brings it
++  // without a picture.
 +  if (hiding && _tabBarFadeOutAnimator != nil) {
 +    [_tabBarStrips removeObjectForKey:stackController];
 +    return;
++  }
++  // A push that starts before UIKit finished showing the bar would picture it half drawn, so the bar leaves with the
++  // screen it was on without a picture, and the pop back to the root brings it without one.
++  BOOL isBarAppearing = hiding && CACurrentMediaTime() < _tabBarShowAnimationEnd;
++  if (isBarAppearing) {
++    [_tabBarStrips removeObjectForKey:stackController];
++    strip = nil;
 +  }
 +  _tabBarTransitionCoordinator = coordinator;
 +
@@ -299,7 +334,7 @@ diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponen
 +
 +  // The glass of the bar is only there in a capture of the window, not of the bar alone. Popping back brings the picture
 +  // taken when the bar left, as the bar is not on screen then.
-+  if (hiding) {
++  if (hiding && !isBarAppearing) {
 +    // Only the floating bar is pictured, so everything around it stays the live screen underneath. The margin leaves
 +    // room for the edge of the glass.
 +    UIView *platter = RNSTabBarPlatter(tabBar);
@@ -312,6 +347,7 @@ diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponen
 +    strip.rect = stripRect;
 +    strip.windowSize = window.bounds.size;
 +    strip.rootScreenId = RNSStackScreenId(from);
++    strip.look = RNSTabBarLook(_controller);
 +    [_tabBarStrips setObject:strip forKey:stackController];
 +  }
 +  UIView *stripView = strip.view;
@@ -378,8 +414,15 @@ diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponen
 +            [strongSelf keepTabBarHiddenAfterCancelledPop];
 +            return;
 +          }
-+          BOOL endsHidden = context.isCancelled ? !hiding : hiding;
-+          [strongSelf->_controller setTabBarHidden:endsHidden animated:!endsHidden && !wasPictured];
++          // A pop ends on a screen that shows the bar only if JS shows it by then, as the first screen of a stack is not
++          // always its root: a tab switched to while its stack was above the root pushes from a screen the bar was over.
++          BOOL endsHidden = context.isCancelled ? !hiding : hiding || strongSelf->_tabBarHidden;
++          if (!endsHidden && !wasPictured) {
++            [strongSelf showTabBarAnimated];
++          } else {
++            strongSelf->_tabBarShowAnimationEnd = 0;
++            [strongSelf->_controller setTabBarHidden:endsHidden animated:NO];
++          }
 +          // The prop may have changed while the transition owned the bar, as with a back tap during a push.
 +          if (endsHidden != strongSelf->_tabBarHidden) {
 +            [strongSelf applyTabBarHiddenWithFade];
@@ -407,9 +450,21 @@ diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponen
 +                                 if (context.isCancelled) {
 +                                   [strongSelf keepTabBarHiddenAfterCancelledPop];
 +                                 } else if (!strongSelf->_tabBarHidden) {
-+                                   [strongSelf->_controller setTabBarHidden:NO animated:YES];
++                                   [strongSelf showTabBarAnimated];
 +                                 }
 +                               }];
++}
++
++/**
++ * UIKit's show animation brings the items and the glass in together. Until it ends, the bar is not fully drawn, so no
++ * picture of it is taken.
++ */
++- (void)showTabBarAnimated API_AVAILABLE(ios(26.0))
++{
++  if (_controller.isTabBarHidden) {
++    _tabBarShowAnimationEnd = CACurrentMediaTime() + RNSTabBarShowAnimationDuration;
++  }
++  [_controller setTabBarHidden:NO animated:YES];
 +}
 +
 +/**
@@ -420,6 +475,7 @@ diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponen
 +- (void)keepTabBarHiddenAfterCancelledPop API_AVAILABLE(ios(26.0))
 +{
 +  _tabBarRetryToken++;
++  _tabBarShowAnimationEnd = 0;
 +  [_controller setTabBarHidden:YES animated:NO];
 +}
 +
@@ -463,8 +519,12 @@ diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponen
 +
 +  // UIKit's show animation brings the items and the glass in together, so it is kept. Before the bar is on screen the
 +  // change is not animated, as the first render would otherwise animate the bar out.
-+  if (!_tabBarHidden || tabBar.window == nil) {
-+    [_controller setTabBarHidden:_tabBarHidden animated:tabBar.window != nil];
++  if (tabBar.window == nil) {
++    [_controller setTabBarHidden:_tabBarHidden animated:NO];
++    return;
++  }
++  if (!_tabBarHidden) {
++    [self showTabBarAnimated];
 +    return;
 +  }
 +
@@ -501,7 +561,7 @@ diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponen
  #pragma mark - UIView methods
  
  - (void)didMoveToWindow
-@@ -242,9 +707,16 @@ - (void)updateProps:(const facebook::react::Props::Shared &)props
+@@ -242,9 +767,16 @@ - (void)updateProps:(const facebook::react::Props::Shared &)props
  
    if (newComponentProps.tabBarHidden != oldComponentProps.tabBarHidden) {
      _tabBarHidden = newComponentProps.tabBarHidden;
