@@ -213,7 +213,8 @@ function CameraViewport({
             {shouldShowFlashButton ? (
                 <View style={[styles.flashButtonContainer, styles.primaryMediumIcon, flash && styles.bgGreenSuccess, !hasFlash && styles.opacity0]}>
                     <PressableWithFeedback
-                        role={CONST.ROLE.BUTTON}
+                        role={CONST.ROLE.SWITCH}
+                        aria-checked={flash}
                         accessibilityLabel={translate('receipt.flash')}
                         sentryLabel={flashSentryLabel}
                         disabled={cameraPermissionStatus !== RESULTS.GRANTED || !hasFlash}
