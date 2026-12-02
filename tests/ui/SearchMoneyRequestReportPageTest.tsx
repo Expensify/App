@@ -440,3 +440,56 @@ describe('SearchMoneyRequestReportPage bill access', () => {
         },
     );
 });
+
+describe('SearchMoneyRequestReportPage not-found telemetry', () => {
+    beforeAll(() => {
+        Onyx.init({keys: ONYXKEYS});
+    });
+
+    beforeEach(() => {
+        jest.clearAllMocks();
+
+        setUpDefaultMocks();
+    });
+
+    afterEach(async () => {
+        await waitForBatchedUpdatesWithAct();
+        await Onyx.clear();
+    });
+
+    function getReceiptNotFoundLogCalls(logSpy: jest.SpyInstance<void, Parameters<typeof Log.info>>) {
+        return logSpy.mock.calls.filter(([message]) => message === '[Receipt] not found page shown');
+    }
+
+    it('logs the not-found screen with a [Receipt] line so it reaches Sentry', async () => {
+        // Given a Search report with the placeholder ID -1, which the page shows as not found
+        const logSpy = jest.spyOn(Log, 'info');
+        const transaction = buildTransaction('txn1', REPORT_ID);
+
+        // When the page renders
+        renderPage({allReportTransactions: {[transaction.transactionID]: transaction}, report: {...mockReport, reportID: '-1'}});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then one [Receipt] line is logged, since the page's own [SearchMoneyRequestReportPage] line is never forwarded
+        const notFoundLogCalls = getReceiptNotFoundLogCalls(logSpy);
+        expect(notFoundLogCalls).toHaveLength(1);
+        expect(notFoundLogCalls.at(0)?.at(2)).toEqual(
+            expect.objectContaining({event: 'notFound', screen: 'searchReport', reportID: '-1', isInvalidReportPath: 'true', hasDeleteTransactionNavigateBackUrl: 'false'}),
+        );
+        logSpy.mockRestore();
+    });
+
+    it('does not log a not-found line for a report that loads', async () => {
+        // Given a Search report with one expense
+        const logSpy = jest.spyOn(Log, 'info');
+        const transaction = buildTransaction('txn1', REPORT_ID);
+
+        // When the page renders
+        renderPage({allReportTransactions: {[transaction.transactionID]: transaction}});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then nothing is logged, so the Sentry count only holds screens the user actually saw
+        expect(getReceiptNotFoundLogCalls(logSpy)).toHaveLength(0);
+        logSpy.mockRestore();
+    });
+});

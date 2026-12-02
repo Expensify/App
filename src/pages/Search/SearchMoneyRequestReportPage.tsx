@@ -36,6 +36,7 @@ import {getIOUActionForTransactionID, getReportAction} from '@libs/ReportActions
 import {getReportName} from '@libs/ReportNameUtils';
 import {isMoneyRequestReportPendingDeletion, isValidReportIDFromPath} from '@libs/ReportUtils';
 import {isTransactionEntry} from '@libs/SearchUIUtils';
+import {logReceiptNotFound} from '@libs/telemetry/ReceiptObservability';
 import {cancelSendMessageSpansForReport} from '@libs/telemetry/sendMessageSpans';
 import {doesDeleteNavigateBackUrlIncludeDuplicatesReview, getParentReportActionDeletionStatus, hasLoadedReportActions, isThreadReportDeleted} from '@libs/TransactionNavigationUtils';
 
@@ -378,8 +379,21 @@ function SearchMoneyRequestReportPage({route}: SearchMoneyRequestPageProps) {
             shouldUseSnapshotTransaction,
             isBillHidden,
         });
+        logReceiptNotFound({
+            screen: 'searchReport',
+            reportID: reportID ?? reportIDFromRoute,
+            isLoadingApp,
+            isOffline,
+            hasDeleteTransactionNavigateBackUrl: !!deleteTransactionNavigateBackUrl,
+            isInvalidReportPath: !!reportID && !doesReportIDLookValid,
+            isBillHidden,
+            isParentActionDeleted: wasParentActionDeleted,
+        });
     }, [
         shouldShowAccessErrorPage,
+        reportIDFromRoute,
+        isLoadingApp,
+        isOffline,
         reportID,
         hasLoadedReportActionsForAccessError,
         doesReportIDLookValid,

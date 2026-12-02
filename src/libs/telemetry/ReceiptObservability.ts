@@ -314,8 +314,9 @@ function logReceiptRolledBack({
 }
 
 /**
- * Records a not-found page on a report or transaction thread screen. An expense that vanished after a failed request
- * often surfaces here first. The navigate-back URL can hold private route params, so only whether it is set is logged.
+ * Records a not-found page on a report, transaction thread or Search report screen. An expense that vanished after a
+ * failed request often surfaces here first. The navigate-back URL can hold private route params, so only whether it
+ * is set is logged.
  */
 function logReceiptNotFound({
     screen,
@@ -330,7 +331,7 @@ function logReceiptNotFound({
     isParentActionDeleted,
     isParentActionMissingAfterLoad,
 }: {
-    screen: 'report' | 'transactionThread';
+    screen: 'report' | 'transactionThread' | 'searchReport';
     reportID: string | undefined;
     isOptimisticDelete?: boolean;
     isPendingCreation?: boolean;
