@@ -1,6 +1,7 @@
 import {buildSearchQueryJSON, buildUserReadableQueryString} from '@libs/SearchQueryUtils';
 import type {BuildUserReadableQueryStringParams} from '@libs/SearchQueryUtils';
 
+import {isUnnamedSavedSearch} from '@src/selectors/SavedSearches';
 import type {SaveSearchItem} from '@src/types/onyx/SaveSearch';
 
 import {deepEqual} from 'fast-equals';
@@ -24,7 +25,7 @@ function useSavedSearchTitles({savedSearches, translate, formatPhoneNumber, enab
     const titles = new Map<string, string>();
 
     for (const item of savedSearches && enabled ? Object.values(savedSearches) : []) {
-        if (item.name !== item.query || titles.has(item.query)) {
+        if (!isUnnamedSavedSearch(item) || titles.has(item.query)) {
             continue;
         }
 
