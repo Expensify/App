@@ -48,6 +48,12 @@ jest.mock('@react-navigation/native', () => ({
     ...jest.requireActual<Record<string, unknown>>('@react-navigation/native'),
     useIsFocused: jest.fn(() => true),
 }));
+// The test renderer counts as a touch device; a test turns this off to stand in for a hardware keyboard.
+let mockCanUseTouchScreen = true;
+jest.mock('@libs/DeviceCapabilities', () => ({
+    ...jest.requireActual<Record<string, unknown>>('@libs/DeviceCapabilities'),
+    canUseTouchScreen: () => mockCanUseTouchScreen,
+}));
 // The calendar is covered by the DatePicker tests; here only what the date field does with a pick matters.
 let mockPickDate: ((date: string) => void) | undefined;
 let mockShouldHideDateClearButton: boolean | undefined;
@@ -266,6 +272,19 @@ describe('saved expense inline fields', () => {
         );
         const renderDescription = (hint?: string) => render(descriptionField(hint));
 
+        it('leaves the input on Enter with a hardware keyboard, so Enter saves and Shift+Enter adds a line', async () => {
+            // Given a saved expense's description on a device without a touch screen
+            mockCanUseTouchScreen = false;
+            renderDescription();
+            await waitForBatchedUpdatesWithAct();
+
+            // When the input shows
+            // Then Enter blurs it, which saves on blur, the way the description page saves on Enter
+            const {submitBehavior} = screen.getByLabelText('Description').props;
+            mockCanUseTouchScreen = true;
+            expect(submitBehavior).toBe('blurAndSubmit');
+        });
+
         it('drops the error once a description saved elsewhere replaces the refused text', async () => {
             // Given a description input left with a description over the length limit, so it shows an error
             const {rerender} = renderDescription();
@@ -433,6 +452,17 @@ describe('saved expense inline fields', () => {
             // Then nothing is sent, since the typed amount was in dollars and would otherwise be saved as ¥12, and the input shows the new amount
             expect(updateMoneyRequestAmountAndCurrency).not.toHaveBeenCalled();
             expect(screen.getByLabelText('Amount').props.value).toBe('20');
+        });
+
+        it('does not save when the input reformats an amount it cannot hold as it mounts', async () => {
+            // Given a saved expense of $12,345,678,901.25, which has more digits than the amount input accepts
+            renderAmount(1234567890125);
+
+            // When the expense view opens and nobody touches the field
+            await waitForBatchedUpdatesWithAct();
+
+            // Then nothing is sent, since the input dropping the cents to fit the amount is not an edit
+            expect(updateMoneyRequestAmountAndCurrency).not.toHaveBeenCalled();
         });
 
         it('keeps the Sentry label of the amount row it took the place of', async () => {

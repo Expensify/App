@@ -123,12 +123,22 @@ function useSavedAmountInput({amount, currency, decimals, getAmountError, onSave
     };
 
     const applyTypedAmount = (typedAmount: string) => {
+        if (isFocused) {
+            setInputValue(typedAmount);
+            setInputError('');
+            return;
+        }
+        // An input that isn't focused only changes on the user's behalf through the flip button, which has no blur to
+        // save it. The input also reformats an amount it can't hold as it mounts, e.g. one with too many digits loses its
+        // cents, and that is not an edit, so anything but a change of sign is left out of the expense.
+        const typedBackendAmount = getBackendAmountFromInput(typedAmount);
+        const isSignFlip = typedBackendAmount !== null && typedBackendAmount === -amount;
+        if (!isSignFlip) {
+            return;
+        }
         setInputValue(typedAmount);
         setInputError('');
-        // The flip button changes the sign without focusing the input, so that change has no blur to save it.
-        if (!isFocused) {
-            saveAmount(typedAmount);
-        }
+        saveAmount(typedAmount);
     };
 
     const inputRef = useRef<BaseTextInputRef>(null);
