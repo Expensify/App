@@ -502,7 +502,7 @@ describe('PolicyUtils', () => {
             expect(getPolicyBrickRoadIndicatorStatus(policy, false)).toBe(taxCode === 'valid' ? undefined : CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR);
         });
 
-        it.each(['taxOff', 'distanceTaxOff', 'distanceFeatureOff', 'member', 'dismissed', 'disabled', 'deleting', 'standardMileage', 'nonUK', 'custom'])(
+        it.each(['taxOff', 'distanceTaxOff', 'distanceFeatureOff', 'member', 'dismissed', 'disabled', 'deleting', 'adding', 'standardMileage', 'nonUK', 'custom'])(
             'does not warn for %s',
             (scenario) => {
                 // Given a policy outside the warning's eligibility rules
@@ -533,6 +533,10 @@ describe('PolicyUtils', () => {
                 }
                 if (scenario === 'deleting') {
                     rate.pendingAction = CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
+                }
+                if (scenario === 'adding') {
+                    rate.pendingAction = CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD;
+                    delete rate.attributes?.taxRateExternalID;
                 }
                 if (scenario === 'standardMileage') {
                     governmentRate.sourceRateID = 'GB_2026-04-06';

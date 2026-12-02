@@ -248,7 +248,7 @@ function CreateDistanceRatePage({
             return;
         }
         if (isDistanceTaxOn && !isTaxEnabled) {
-            enablePolicyTaxes(policyID, true, isBetaEnabledOrUnknown(CONST.BETAS.VENDOR_MATCHING), {policy, governmentMileageRates, policyData});
+            enablePolicyTaxes(policyID, true, isBetaEnabledOrUnknown(CONST.BETAS.VENDOR_MATCHING), {policy, governmentMileageRates, policyData}, false);
         }
         if (shouldAddUKFuelVATTaxRate) {
             createPolicyTax(policyID, {
