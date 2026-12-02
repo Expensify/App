@@ -19,6 +19,8 @@ import type {OnyxEntry, OnyxKey, OnyxUpdate} from 'react-native-onyx';
 
 import Onyx from 'react-native-onyx';
 
+import type {AnyDeferredUpdatesDictionary} from './types';
+
 import {validateAndApplyDeferredUpdates} from './utils';
 import {
     clear as clearDeferredOnyxUpdates,
@@ -178,7 +180,7 @@ function fetchMissingUpdates(lastUpdateIDFromClient: number, updateIDTo: number 
 }
 
 // The flush only runs once this manager finishes and unpauses the SequentialQueue, so this must not be awaited.
-function replayDeferredUpdatesAfterFlush(updates: ReturnType<typeof getDeferredOnyxUpdates>) {
+function replayDeferredUpdatesAfterFlush(updates: AnyDeferredUpdatesDictionary) {
     const accountID = getCurrentAccountID();
     getCurrentFlushPromise()
         // flushQueue already logs the failure. Replay anyway: validation then fetches the range again from the persisted ID.
@@ -186,7 +188,7 @@ function replayDeferredUpdatesAfterFlush(updates: ReturnType<typeof getDeferredO
         .then(() => replayDeferredUpdatesWhenIdle(updates, accountID));
 }
 
-function replayDeferredUpdatesWhenIdle(updates: ReturnType<typeof getDeferredOnyxUpdates>, accountID: number | undefined) {
+function replayDeferredUpdatesWhenIdle(updates: AnyDeferredUpdatesDictionary, accountID: number | undefined) {
     // Signed out or switched accounts in the meantime, so the held updates belong to the previous session. The
     // watermark can't tell: the flush advances it back from the queued catch-up even after a sign-out.
     if (getCurrentAccountID() !== accountID || Object.keys(updates).length === 0) {
