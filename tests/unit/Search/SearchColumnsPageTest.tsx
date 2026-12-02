@@ -14,7 +14,7 @@ import React from 'react';
 const capturedProps: {currentColumns?: SearchCustomColumnIds[]; allColumns?: SearchCustomColumnIds[]; groupColumns?: SearchCustomColumnIds[]; isLoadingIndicatorShown?: boolean} = {};
 jest.mock('@components/ColumnsSettingsList', () => ({
     __esModule: true,
-    default: (props: {currentColumns: SearchCustomColumnIds[]; allColumns: SearchCustomColumnIds[]; groupColumns: SearchCustomColumnIds[]}) => {
+    default: (props: {currentColumns: SearchCustomColumnIds[] | undefined; allColumns: SearchCustomColumnIds[]; groupColumns: SearchCustomColumnIds[]}) => {
         capturedProps.currentColumns = props.currentColumns;
         capturedProps.allColumns = props.allColumns;
         capturedProps.groupColumns = props.groupColumns;
@@ -191,7 +191,7 @@ describe('SearchColumnsPage seeding (Part A)', () => {
         render(<SearchColumnsPage />);
 
         // Then nothing is seeded, leaving ColumnsSettingsList on its own group-defaults fallback
-        expect(capturedProps.currentColumns).toEqual([]);
+        expect(capturedProps.currentColumns).toBeUndefined();
     });
 
     test.each([CONST.SEARCH.GROUP_BY.PAID_BY, CONST.SEARCH.GROUP_BY.WORKFLOW_STAGE])('does not offer group columns for the unsupported %s grouping', (groupBy) => {
@@ -230,6 +230,6 @@ describe('SearchColumnsPage seeding (Part A)', () => {
 
         // Then the list mounts on its static-defaults fallback rather than spinning indefinitely
         expect(capturedProps.isLoadingIndicatorShown).toBeUndefined();
-        expect(capturedProps.currentColumns).toEqual([]);
+        expect(capturedProps.currentColumns).toBeUndefined();
     });
 });

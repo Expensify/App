@@ -27,7 +27,17 @@ const ALL_COLUMNS: SearchCustomColumnIds[] = [
 const DEFAULT_COLUMNS: SearchCustomColumnIds[] = [CONST.SEARCH.TABLE_COLUMNS.DATE, CONST.SEARCH.TABLE_COLUMNS.TOTAL_AMOUNT];
 const GROUP_COLUMNS: SearchCustomColumnIds[] = [CONST.SEARCH.TABLE_COLUMNS.GROUP_EXPENSES, CONST.SEARCH.TABLE_COLUMNS.GROUP_TOTAL];
 
-function renderColumnsList({onSave = jest.fn(), isGrouped = false, currentColumns = DEFAULT_COLUMNS} = {}) {
+type RenderColumnsListOptions = {
+    onSave?: jest.Mock;
+    isGrouped?: boolean;
+    currentColumns?: SearchCustomColumnIds[];
+};
+
+function renderColumnsList(options: RenderColumnsListOptions = {}) {
+    const onSave = options.onSave ?? jest.fn();
+    const isGrouped = options.isGrouped ?? false;
+    const currentColumns = Object.hasOwn(options, 'currentColumns') ? options.currentColumns : DEFAULT_COLUMNS;
+
     render(
         <NavigationContainer>
             <ColumnsSettingsList
@@ -80,6 +90,28 @@ describe('ColumnsSettingsList search', () => {
 
         // Then the save keeps both the earlier selection and the one made under the search
         expect(onSave).toHaveBeenCalledWith([...DEFAULT_COLUMNS, CONST.SEARCH.TABLE_COLUMNS.MERCHANT]);
+    });
+
+    it('keeps an explicitly empty saved selection empty when saving', () => {
+        // Given a picker whose saved selection contains no selectable columns, with Total still required by the view.
+        const onSave = renderColumnsList({currentColumns: []});
+
+        // When the user saves without selecting any optional columns.
+        fireEvent.press(screen.getByText('Save'));
+
+        // Then the picker reports only its required Total column instead of seeding the defaults.
+        expect(onSave).toHaveBeenCalledWith([CONST.SEARCH.TABLE_COLUMNS.TOTAL_AMOUNT]);
+    });
+
+    it('uses the default selection when no saved selection is provided', () => {
+        // Given a new picker with no saved selection, which should start from its configured defaults.
+        const onSave = renderColumnsList({currentColumns: undefined});
+
+        // When the user saves without making changes.
+        fireEvent.press(screen.getByText('Save'));
+
+        // Then the default selection is saved.
+        expect(onSave).toHaveBeenCalledWith(DEFAULT_COLUMNS);
     });
 
     it('shows a no results message when no column matches', () => {

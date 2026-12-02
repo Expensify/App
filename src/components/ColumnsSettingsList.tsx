@@ -49,13 +49,15 @@ type ColumnItem = {
 };
 
 type ColumnsSettingsListProps = {
+    /** Optional title override for callers that use the column picker to customize fields. */
+    title?: string;
     allColumns: SearchCustomColumnIds[];
 
     /** The default set of selected columns when no customization has been applied */
     defaultSelectedColumns: SearchCustomColumnIds[];
 
-    /** The currently selected and ordered columns */
-    currentColumns: SearchCustomColumnIds[];
+    /** The saved selection; undefined uses defaults, while an empty array means no selectable columns are saved. */
+    currentColumns: SearchCustomColumnIds[] | undefined;
 
     /** Columns that cannot be deselected by the user */
     requiredColumns: Set<SearchCustomColumnIds>;
@@ -83,6 +85,7 @@ type ColumnsSettingsListProps = {
 };
 
 function ColumnsSettingsList({
+    title,
     allColumns,
     defaultSelectedColumns,
     currentColumns,
@@ -125,11 +128,15 @@ function ColumnsSettingsList({
     }));
 
     const [columns, setColumns] = useState(() => {
-        const currentGroupColumns = currentColumns.filter((columnId) => groupColumns.includes(columnId));
-        const currentTypeColumns = currentColumns.filter((columnId) => allColumns.includes(columnId));
+        const currentGroupColumns = currentColumns?.filter((columnId) => groupColumns.includes(columnId)) ?? [];
+        const currentTypeColumns = currentColumns?.filter((columnId) => allColumns.includes(columnId)) ?? [];
 
-        if (!currentGroupColumns.length && !currentTypeColumns.length) {
+        if (currentColumns === undefined) {
             return defaultColumns;
+        }
+
+        if (!currentColumns.length) {
+            return allCustomColumns.map((columnId) => ({columnId, isSelected: false}));
         }
 
         // A search can save columns for only one of the sections, and the table shows the other section's defaults then.
@@ -143,7 +150,7 @@ function ColumnsSettingsList({
         return [...selected, ...unselected];
     });
 
-    const selectedColumnIds = columns.filter((col) => col.isSelected).map((col) => col.columnId);
+    const selectedColumnIds = columns.filter((col) => col.isSelected || requiredColumns.has(col.columnId)).map((col) => col.columnId);
 
     const allColumnsList = sortColumns(
         columns.map(({columnId, isSelected}) => {
@@ -278,7 +285,7 @@ function ColumnsSettingsList({
             offlineIndicatorStyle={styles.mtAuto}
             includeSafeAreaPaddingBottom
         >
-            <HeaderWithBackButton title={translate('search.columns')}>
+            <HeaderWithBackButton title={title ?? translate('search.columns')}>
                 {isResetColumnsVisible && (
                     <TextLink
                         onPress={resetColumns}
