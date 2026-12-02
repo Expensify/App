@@ -334,42 +334,47 @@ describe('NetworkState — a successful request clears the INTERNET_UNREACHABLE 
         expect(reconnectListener).toHaveBeenCalledTimes(1);
     });
 
-    test('success while NO_RADIO is set clears it, re-reads NetInfo and fires reconnect once', async () => {
+    test('success while NO_RADIO is set clears it once a NetInfo re-read finds a connection', async () => {
         jest.useFakeTimers();
         const reconnectListener = jest.fn();
         onReachabilityConfirmed(reconnectListener);
         const {refresh} = jest.requireMock<{refresh: jest.Mock}>('@react-native-community/netinfo');
-        refresh.mockClear();
 
-        // Given NetInfo missed the reconnect and still reports no connection
+        // Given NetInfo missed the reconnect, so only a re-read sees the connection
         fireNetInfoState({isConnected: false, isInternetReachable: false});
-        expect(getIsOffline()).toBe(true);
+        refresh.mockImplementationOnce(async () => fireNetInfoState({isConnected: true, isInternetReachable: false}));
 
         // When a request succeeds
         await FailureTracking(Promise.resolve({jsonCode: 200}), mockRequest, false);
+        await Promise.resolve();
 
-        // Then the app is back online, NetInfo re-reads the connection and one reconnect fires
+        // Then the app is back online and fires one reconnect to catch up on missed updates
         expect(getIsOffline()).toBe(false);
-        expect(refresh).toHaveBeenCalledTimes(1);
         jest.runAllTimers();
         expect(reconnectListener).toHaveBeenCalledTimes(1);
     });
 
-    test('success while NO_RADIO is set goes back offline when the NetInfo re-read still reports no connection', async () => {
+    test('success while NO_RADIO is set never brings the app online when the NetInfo re-read still reports no connection', async () => {
+        jest.useFakeTimers();
+        const reconnectListener = jest.fn();
+        onReachabilityConfirmed(reconnectListener);
         const {refresh} = jest.requireMock<{refresh: jest.Mock}>('@react-native-community/netinfo');
-        refresh.mockClear();
-        refresh.mockImplementationOnce(() => fireNetInfoState({isConnected: false, isInternetReachable: false}));
 
-        // Given the radio is off
+        // Given NetInfo is stuck on no connection while requests still succeed
         fireNetInfoState({isConnected: false, isInternetReachable: false});
-        expect(getIsOffline()).toBe(true);
+        refresh.mockImplementationOnce(async () => fireNetInfoState({isConnected: false, isInternetReachable: false}));
+        const offlineStates: boolean[] = [];
+        subscribe(() => offlineStates.push(getIsOffline()));
 
-        // When a request succeeds, for example one whose response landed just after the radio dropped
+        // When a request succeeds
         await FailureTracking(Promise.resolve({jsonCode: 200}), mockRequest, false);
+        await Promise.resolve();
 
-        // Then the re-read has the final say: NetInfo still reports no connection, so the app is offline again
-        expect(refresh).toHaveBeenCalledTimes(1);
+        // Then the app stays offline throughout, because a brief online state re-fires reads that loop with each re-read
+        expect(offlineStates).not.toContain(false);
         expect(getIsOffline()).toBe(true);
+        jest.runAllTimers();
+        expect(reconnectListener).not.toHaveBeenCalled();
     });
 
     test('success while the app was never offline is a complete no-op', async () => {

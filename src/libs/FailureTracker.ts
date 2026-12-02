@@ -17,8 +17,9 @@ function onSustainedFailureChange(listener: (active: boolean) => void): () => vo
 /**
  * Register a listener fired on every successful request, even with zero recorded
  * failures. Reads and side-effect commands bypass the paused queue and can succeed
- * while the NO_RADIO or INTERNET_UNREACHABLE hard stop is set. NetworkState needs that
- * signal to clear them, because NetInfo can miss the reconnect and the Ping may keep failing.
+ * while the NO_RADIO or INTERNET_UNREACHABLE hard stop is set. NetworkState uses that
+ * signal to clear INTERNET_UNREACHABLE, because the Ping may keep failing, and to have NetInfo
+ * re-check NO_RADIO, because NetInfo can miss the reconnect.
  */
 function onSuccess(listener: () => void): () => void {
     successListeners.add(listener);

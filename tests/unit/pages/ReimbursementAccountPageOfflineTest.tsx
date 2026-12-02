@@ -134,14 +134,14 @@ describe('ReimbursementAccountPage offline', () => {
     });
 
     beforeEach(() => {
-        // The mount fetch is a read, so it still goes out offline. Without a radio it never gets an answer.
-        mockFetch.pause();
+        // The mount fetch is a read, so it still goes out offline. It fails, which applies the command's failureData.
+        mockFetch.fail();
         act(() => setHasRadio(false));
     });
 
     afterEach(async () => {
         act(() => setHasRadio(true));
-        mockFetch.resume();
+        mockFetch.succeed();
         jest.clearAllMocks();
         await act(async () => {
             await Onyx.clear();
@@ -153,7 +153,7 @@ describe('ReimbursementAccountPage offline', () => {
         // Given the account key has never been written, as when a workspace opens the page for the first time
         await seedOnyx();
 
-        // When the page is opened offline and its mount writes settle while the fetch stays paused
+        // When the page is opened offline and its mount writes plus the failed fetch settle
         await renderPage();
 
         // Then the `{achData: {}}` shell those writes leave behind does not swap the offline view for the entry point

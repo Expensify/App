@@ -105,15 +105,6 @@ Onyx.init({
 
 OnyxUpdateManager();
 initReconnect();
-
-function goOffline() {
-    jest.mocked(HttpUtils.xhr).mockReturnValue(new Promise(() => {}));
-    setHasRadio(false);
-}
-function goOnline() {
-    jest.mocked(HttpUtils.xhr).mockReset();
-    setHasRadio(true);
-}
 beforeEach(() => {
     setHasRadio(true);
     return Onyx.clear().then(waitForBatchedUpdates);
@@ -544,7 +535,7 @@ describe('Session', () => {
     test('ReconnectApp should push request to the queue', async () => {
         await TestHelper.signInWithTestUser();
         await Onyx.set(ONYXKEYS.HAS_LOADED_APP, true);
-        goOffline();
+        setHasRadio(false);
         await waitForBatchedUpdates();
 
         reconnectApp();
@@ -554,7 +545,7 @@ describe('Session', () => {
         expect(getAllPersistedRequests().length).toBe(1);
         expect(getAllPersistedRequests().at(0)?.command).toBe(WRITE_COMMANDS.RECONNECT_APP);
 
-        goOnline();
+        setHasRadio(true);
         await waitForBatchedUpdates();
 
         await waitForBatchedUpdates();
@@ -565,7 +556,7 @@ describe('Session', () => {
     test('ReconnectApp should open if app is not loaded', async () => {
         await TestHelper.signInWithTestUser();
         await Onyx.set(ONYXKEYS.HAS_LOADED_APP, false);
-        goOffline();
+        setHasRadio(false);
         await waitForBatchedUpdates();
 
         reconnectApp();
@@ -575,7 +566,7 @@ describe('Session', () => {
         expect(getAllPersistedRequests().length).toBe(1);
         expect(getAllPersistedRequests().at(0)?.command).toBe(WRITE_COMMANDS.OPEN_APP);
 
-        goOnline();
+        setHasRadio(true);
         await waitForBatchedUpdates();
 
         await waitForBatchedUpdates();
@@ -586,7 +577,7 @@ describe('Session', () => {
     test('ReconnectApp should replace same requests from the queue', async () => {
         await TestHelper.signInWithTestUser();
         await Onyx.set(ONYXKEYS.HAS_LOADED_APP, true);
-        goOffline();
+        setHasRadio(false);
         await waitForBatchedUpdates();
 
         reconnectApp();
@@ -599,7 +590,7 @@ describe('Session', () => {
         expect(getAllPersistedRequests().length).toBe(1);
         expect(getAllPersistedRequests().at(0)?.command).toBe(WRITE_COMMANDS.RECONNECT_APP);
 
-        goOnline();
+        setHasRadio(true);
         await waitForBatchedUpdates();
 
         expect(getAllPersistedRequests().length).toBe(0);
@@ -607,7 +598,7 @@ describe('Session', () => {
 
     test('OpenApp should push request to the queue', async () => {
         await TestHelper.signInWithTestUser();
-        goOffline();
+        setHasRadio(false);
         await waitForBatchedUpdates();
 
         openApp();
@@ -617,7 +608,7 @@ describe('Session', () => {
         expect(getAllPersistedRequests().length).toBe(1);
         expect(getAllPersistedRequests().at(0)?.command).toBe(WRITE_COMMANDS.OPEN_APP);
 
-        goOnline();
+        setHasRadio(true);
         await waitForBatchedUpdates();
 
         await waitForBatchedUpdates();
@@ -627,7 +618,7 @@ describe('Session', () => {
 
     test('OpenApp should replace same requests from the queue', async () => {
         await TestHelper.signInWithTestUser();
-        goOffline();
+        setHasRadio(false);
         await waitForBatchedUpdates();
 
         openApp();
@@ -640,7 +631,7 @@ describe('Session', () => {
         expect(getAllPersistedRequests().length).toBe(1);
         expect(getAllPersistedRequests().at(0)?.command).toBe(WRITE_COMMANDS.OPEN_APP);
 
-        goOnline();
+        setHasRadio(true);
         await waitForBatchedUpdates();
 
         expect(getAllPersistedRequests().length).toBe(0);

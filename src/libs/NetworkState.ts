@@ -33,8 +33,8 @@ const listeners = new Set<() => void>();
 const reconnectListeners = new Set<() => void>();
 
 // Wire FailureTracker to NetworkState so sustained failures trigger offline state and a
-// successful request clears the NO_RADIO and INTERNET_UNREACHABLE hard stops. Without the
-// latter only NetInfo could clear them. Reads and side-effect commands bypass the paused
+// successful request clears INTERNET_UNREACHABLE and has NetInfo re-check NO_RADIO. Without the
+// latter only NetInfo events could clear them. Reads and side-effect commands bypass the paused
 // queue, so the app could keep succeeding at real requests while staying stuck offline.
 onSustainedFailureChange((active) => setSustainedFailures(active));
 // A server response proves the network works, same as a passing Ping.
@@ -42,18 +42,21 @@ onSustainedFailureChange((active) => setSustainedFailures(active));
 // false does not re-set the hard stop. When the Ping finally passes, the NetInfo listener
 // sees the app is already online and does nothing.
 onRequestSuccess(() => {
-    if (hasRadio && !internetUnreachable) {
+    if (!hasRadio) {
+        NetInfo.refresh().then(() => {
+            if (!hasRadio) {
+                return;
+            }
+            Log.info('[NetworkState] NO_RADIO cleared — a NetInfo re-read after a successful request found a connection');
+            clearHardStops();
+            scheduleJitteredReconnect();
+        });
         return;
     }
-    if (!hasRadio) {
-        Log.info('[NetworkState] NO_RADIO cleared — a successful request proved connectivity');
-        hasRadio = true;
-        // NetInfo keeps the final say: if it still reports no connection, the re-read sets NO_RADIO again
-        NetInfo.refresh();
+    if (!internetUnreachable) {
+        return;
     }
-    if (internetUnreachable) {
-        Log.info('[NetworkState] INTERNET_UNREACHABLE cleared — a successful request proved connectivity');
-    }
+    Log.info('[NetworkState] INTERNET_UNREACHABLE cleared — a successful request proved connectivity');
     clearHardStops();
     scheduleJitteredReconnect();
 });
