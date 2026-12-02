@@ -2030,6 +2030,7 @@ const translations: TranslationDeepObject<typeof en> = {
             downloadReceipt: 'Télécharger le reçu',
             paymentServicesProvidedByWise: 'Services de paiement fournis par Wise',
             companyPaid: 'Payé par l’entreprise',
+            vet: 'VET (taux effectif)',
         },
         confirmPayAmount: 'Payez ce qui n’est pas en attente, ou payez l’intégralité de la note de frais.',
         confirmPayAllHoldAmount: () => ({

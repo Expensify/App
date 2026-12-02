@@ -2008,6 +2008,7 @@ const translations: TranslationDeepObject<typeof en> = {
             downloadReceipt: 'Descargar recibo',
             paymentServicesProvidedByWise: 'Servicios de pago proporcionados por Wise',
             companyPaid: 'Pagado por la empresa',
+            vet: 'VET (tipo de cambio efectivo)',
         },
         confirmPayAmount: 'Paga lo que no está retenido, o paga el informe completo.',
         confirmPayAllHoldAmount: () => ({

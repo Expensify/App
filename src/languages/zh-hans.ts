@@ -1945,6 +1945,7 @@ const translations: TranslationDeepObject<typeof en> = {
             downloadReceipt: '下载收据',
             paymentServicesProvidedByWise: '支付服务由 Wise 提供',
             companyPaid: '公司支付',
+            vet: 'VET（实际汇率）',
         },
         confirmPayAmount: '支付未冻结的部分，或支付整份报告。',
         confirmPayAllHoldAmount: () => ({

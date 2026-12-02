@@ -2015,6 +2015,7 @@ const translations: TranslationDeepObject<typeof en> = {
             downloadReceipt: 'Bon downloaden',
             paymentServicesProvidedByWise: 'Betaaldiensten geleverd door Wise',
             companyPaid: 'Door bedrijf betaald',
+            vet: 'VET (effectieve koers)',
         },
         confirmPayAmount: 'Betaal wat niet in de wacht staat, of betaal het volledige rapport.',
         confirmPayAllHoldAmount: () => ({

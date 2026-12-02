@@ -2018,6 +2018,7 @@ const translations: TranslationDeepObject<typeof en> = {
             downloadReceipt: 'Scarica ricevuta',
             paymentServicesProvidedByWise: 'Servizi di pagamento forniti da Wise',
             companyPaid: "A carico dell'azienda",
+            vet: 'VET (tasso effettivo di cambio)',
         },
         confirmPayAmount: 'Paga le voci non in sospeso oppure paga l’intero resoconto.',
         confirmPayAllHoldAmount: () => ({

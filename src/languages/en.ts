@@ -2160,6 +2160,8 @@ const translations = {
             companyWillPay: 'Company will pay',
             totalFees: 'Total fees',
             fxRate: 'FX rate',
+            // @context Row label on a payment to or from Brazil. "VET" is a Brazilian Central Bank acronym, not VAT; keep it untranslated. "Effective rate" is the currency exchange rate after all fees and taxes, not an interest rate.
+            vet: 'VET (effective rate)',
             paymentDetails: 'Payment details',
             downloadReceipt: 'Download receipt',
             companyPaid: 'Company paid',
