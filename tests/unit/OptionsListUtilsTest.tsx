@@ -36,6 +36,7 @@ import {
     getSearchValueForPhoneOrEmail,
     getUserToInviteOption,
     getValidOptions,
+    hasEnabledOptions,
     hydrateContactOption,
     optionsOrderAndGroupBy,
     optionsOrderBy,
@@ -45,7 +46,7 @@ import {
     recentReportComparator,
 } from '@libs/OptionsListUtils';
 import {getCurrentUserSearchTerms, getPersonalDetailSearchTerms} from '@libs/OptionsListUtils/searchMatchUtils';
-import {canCreateTaskInReport, canUserPerformWriteAction, isCanceledTaskReport, isExpensifyOnlyParticipantInReport} from '@libs/ReportUtils';
+import {canCreateTaskInReport, canUserPerformWriteAction, isCanceledTaskReport} from '@libs/ReportUtils';
 import type {OptionData} from '@libs/ReportUtils';
 import SidebarUtils from '@libs/SidebarUtils';
 import sortAlphabetically from '@libs/sortAlphabetically';
@@ -116,6 +117,35 @@ Onyx.connectWithoutView({
 const getReportByIDFromOnyx = (reportID: string | undefined): OnyxEntry<Report> => onyxReports?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`];
 
 describe('OptionsListUtils', () => {
+    describe('hasEnabledOptions', () => {
+        it.each([undefined, null, {}, []])('returns false for an absent or empty collection: %p', (options) => {
+            // Given an empty collection or an omitted tags property from an empty policy tag list.
+            // When checking whether it offers anything selectable.
+            const result = hasEnabledOptions(options);
+
+            // Then an empty list cannot make an expense tag row visible.
+            expect(result).toBe(false);
+        });
+
+        it.each([
+            {enabled: false, pendingAction: undefined, expected: false},
+            {enabled: true, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE, expected: false},
+            {enabled: true, pendingAction: undefined, expected: true},
+            {enabled: true, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD, expected: true},
+        ])('preserves option availability for %p', ({enabled, pendingAction, expected}) => {
+            // Given a tag or category whose availability depends on both its enabled state and pending deletion.
+            const option = {name: 'Travel', enabled, pendingAction};
+
+            // When checking either supported collection shape, including a disabled sibling.
+            const arrayResult = hasEnabledOptions([{name: 'Disabled', enabled: false}, option]);
+            const objectResult = hasEnabledOptions({Disabled: {name: 'Disabled', enabled: false}, Travel: option});
+
+            // Then nullish collection handling has not changed which existing options are selectable.
+            expect(arrayResult).toBe(expected);
+            expect(objectResult).toBe(expected);
+        });
+    });
+
     const policyID = 'ABC123';
 
     const POLICY: Policy = {
@@ -814,6 +844,7 @@ describe('OptionsListUtils', () => {
             EMPTY_PRIVATE_IS_ARCHIVED_MAP,
             allPolicies,
             {
+                lastActions: undefined,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
@@ -829,7 +860,15 @@ describe('OptionsListUtils', () => {
             MOCK_REPORT_ATTRIBUTES_DERIVED_WITH_CONCIERGE,
             EMPTY_PRIVATE_IS_ARCHIVED_MAP,
             undefined,
-            {currentUserAccountID: CURRENT_USER_ACCOUNT_ID, dateFnsLocale: undefined, convertToDisplayString, conciergeReportID: undefined, isSearching: true, formatPhoneNumber},
+            {
+                lastActions: undefined,
+                currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+                dateFnsLocale: undefined,
+                convertToDisplayString,
+                conciergeReportID: undefined,
+                isSearching: true,
+                formatPhoneNumber,
+            },
             undefined,
         );
         OPTIONS_WITH_CHRONOS = createFilteredOptionList(
@@ -838,7 +877,15 @@ describe('OptionsListUtils', () => {
             MOCK_REPORT_ATTRIBUTES_DERIVED_WITH_CHRONOS,
             EMPTY_PRIVATE_IS_ARCHIVED_MAP,
             undefined,
-            {currentUserAccountID: CURRENT_USER_ACCOUNT_ID, dateFnsLocale: undefined, convertToDisplayString, conciergeReportID: undefined, isSearching: true, formatPhoneNumber},
+            {
+                lastActions: undefined,
+                currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+                dateFnsLocale: undefined,
+                convertToDisplayString,
+                conciergeReportID: undefined,
+                isSearching: true,
+                formatPhoneNumber,
+            },
             undefined,
         );
         OPTIONS_WITH_RECEIPTS = createFilteredOptionList(
@@ -847,7 +894,15 @@ describe('OptionsListUtils', () => {
             MOCK_REPORT_ATTRIBUTES_DERIVED_WITH_RECEIPTS,
             EMPTY_PRIVATE_IS_ARCHIVED_MAP,
             undefined,
-            {currentUserAccountID: CURRENT_USER_ACCOUNT_ID, dateFnsLocale: undefined, convertToDisplayString, conciergeReportID: undefined, isSearching: true, formatPhoneNumber},
+            {
+                lastActions: undefined,
+                currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+                dateFnsLocale: undefined,
+                convertToDisplayString,
+                conciergeReportID: undefined,
+                isSearching: true,
+                formatPhoneNumber,
+            },
             undefined,
         );
         OPTIONS_WITH_WORKSPACE_ROOM = createFilteredOptionList(
@@ -856,7 +911,15 @@ describe('OptionsListUtils', () => {
             MOCK_REPORT_ATTRIBUTES_DERIVED_WITH_WORKSPACE_ROOM,
             EMPTY_PRIVATE_IS_ARCHIVED_MAP,
             undefined,
-            {currentUserAccountID: CURRENT_USER_ACCOUNT_ID, dateFnsLocale: undefined, convertToDisplayString, conciergeReportID: undefined, isSearching: true, formatPhoneNumber},
+            {
+                lastActions: undefined,
+                currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+                dateFnsLocale: undefined,
+                convertToDisplayString,
+                conciergeReportID: undefined,
+                isSearching: true,
+                formatPhoneNumber,
+            },
             undefined,
         );
     });
@@ -886,6 +949,7 @@ describe('OptionsListUtils', () => {
             // Given a set of options
             // When we call getSearchOptions with the default rooms beta enabled
             const {options: results} = getSearchOptions({
+                lastActions: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 rules: undefined,
                 dateFnsLocale: undefined,
@@ -941,12 +1005,21 @@ describe('OptionsListUtils', () => {
                 createMockReportAttributesDerived(memberWorkspaceChat, PERSONAL_DETAILS, CURRENT_USER_ACCOUNT_ID),
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 allPolicies,
-                {currentUserAccountID: CURRENT_USER_ACCOUNT_ID, dateFnsLocale: undefined, convertToDisplayString, conciergeReportID: undefined, isSearching: true, formatPhoneNumber},
+                {
+                    lastActions: undefined,
+                    currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+                    dateFnsLocale: undefined,
+                    convertToDisplayString,
+                    conciergeReportID: undefined,
+                    isSearching: true,
+                    formatPhoneNumber,
+                },
                 undefined,
             );
 
             // When we call getSearchOptions
             const {options: results} = getSearchOptions({
+                lastActions: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 rules: undefined,
                 dateFnsLocale: undefined,
@@ -974,6 +1047,7 @@ describe('OptionsListUtils', () => {
             // Given a set of options where the current user is Iron Man (accountID: 2)
             // When we call getSearchOptions with includeCurrentUser set to true
             const {options: results} = getSearchOptions({
+                lastActions: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 rules: undefined,
                 dateFnsLocale: undefined,
@@ -1013,6 +1087,7 @@ describe('OptionsListUtils', () => {
             // Given a set of options where the current user is Iron Man (accountID: 2)
             // When we call getSearchOptions with includeCurrentUser set to false (default behavior)
             const {options: results} = getSearchOptions({
+                lastActions: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 rules: undefined,
                 dateFnsLocale: undefined,
@@ -1049,6 +1124,7 @@ describe('OptionsListUtils', () => {
             // Given a set of options with workspace rooms
             // When we call getSearchOptions with policyCollection
             const {options: results} = getSearchOptions({
+                lastActions: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 rules: undefined,
                 dateFnsLocale: undefined,
@@ -1085,6 +1161,7 @@ describe('OptionsListUtils', () => {
             // Given a set of options
             // When we call getSearchOptions with empty policyCollection
             const {options: results} = getSearchOptions({
+                lastActions: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 rules: undefined,
                 dateFnsLocale: undefined,
@@ -1120,6 +1197,7 @@ describe('OptionsListUtils', () => {
             // Given a set of options
             // When we call getSearchOptions with undefined policyCollection
             const {options: results} = getSearchOptions({
+                lastActions: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 rules: undefined,
                 dateFnsLocale: undefined,
@@ -1156,6 +1234,7 @@ describe('OptionsListUtils', () => {
             const conciergeReportID = '11';
             // When we call getSearchOptions with conciergeReportID
             const {options: results} = getSearchOptions({
+                lastActions: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 rules: undefined,
                 dateFnsLocale: undefined,
@@ -1186,6 +1265,7 @@ describe('OptionsListUtils', () => {
             // Given a set of options with Concierge
             // When we call getSearchOptions with conciergeReportID set to undefined
             const {options: results} = getSearchOptions({
+                lastActions: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 rules: undefined,
                 dateFnsLocale: undefined,
@@ -1218,6 +1298,7 @@ describe('OptionsListUtils', () => {
             const conciergeReportID = '11';
             // When we call getSearchOptions with a search query matching Concierge
             const {options: results} = getSearchOptions({
+                lastActions: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 rules: undefined,
                 dateFnsLocale: undefined,
@@ -1261,6 +1342,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_EMAIL,
                 undefined,
                 {
+                    lastActions: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -1308,6 +1390,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_EMAIL,
                 undefined,
                 {
+                    lastActions: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -1351,6 +1434,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_EMAIL,
                 undefined,
                 {
+                    lastActions: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -1383,6 +1467,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_EMAIL,
                 undefined,
                 {
+                    lastActions: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -1395,6 +1480,146 @@ describe('OptionsListUtils', () => {
             expect(results.personalDetails.length).toBe(Object.values(OPTIONS_WITH_CONCIERGE.personalDetails).length - 1);
             // Then the result should include Concierge
             expect(results.recentReports).toEqual(expect.arrayContaining([expect.objectContaining({login: 'concierge@expensify.com'})]));
+        });
+
+        it('should not read the participants of reports that the list config leaves out', () => {
+            // Given only threads, which the default config leaves out, so their participants cannot change the result
+            const threadOptions = OPTIONS.reports.map((option) => ({...option, isThread: true}));
+            const getParticipantsSpy = jest.spyOn(require('@libs/ReportUtils'), 'getParticipantsAccountIDsForDisplay');
+
+            // When the options are built with the default config
+            const {options: results} = getValidOptions(
+                {reports: threadOptions, personalDetails: []},
+                allPolicies,
+                {},
+                loginList,
+                CURRENT_USER_ACCOUNT_ID,
+                CURRENT_USER_EMAIL,
+                undefined,
+                {
+                    lastActions: undefined,
+                    getReportByID: getReportByIDFromOnyx,
+                    dateFnsLocale: undefined,
+                    convertToDisplayString,
+                },
+                {translate: translateLocal, formatPhoneNumber},
+                undefined,
+            );
+
+            // Then every thread is left out before its participants are read, because the thread check alone decides it
+            expect(results.recentReports).toEqual([]);
+            for (const option of threadOptions) {
+                expect(getParticipantsSpy).not.toHaveBeenCalledWith(option.item, undefined);
+            }
+            getParticipantsSpy.mockRestore();
+        });
+
+        it('should only check write access for each report when the list hides reports the user cannot write in', () => {
+            // Given the default config, which keeps reports the user cannot write in, so write access cannot change which reports are shown
+            const canUserPerformWriteActionSpy = jest.spyOn(require('@libs/ReportUtils'), 'canUserPerformWriteAction');
+            const getOptions = (includeReadOnly?: boolean) =>
+                getValidOptions(
+                    {reports: OPTIONS.reports, personalDetails: OPTIONS.personalDetails},
+                    allPolicies,
+                    {},
+                    loginList,
+                    CURRENT_USER_ACCOUNT_ID,
+                    CURRENT_USER_EMAIL,
+                    undefined,
+                    {
+                        lastActions: undefined,
+                        getReportByID: getReportByIDFromOnyx,
+                        dateFnsLocale: undefined,
+                        convertToDisplayString,
+                        includeReadOnly,
+                    },
+                    {translate: translateLocal, formatPhoneNumber},
+                    undefined,
+                );
+
+            // When the options are built with the default config
+            const {options: results} = getOptions();
+
+            // Then the reports are listed without a write check for any of them, because write access cannot remove a report from this list
+            expect(results.recentReports.length).toBeGreaterThan(0);
+            expect(canUserPerformWriteActionSpy).not.toHaveBeenCalled();
+
+            // When the options are built for a list that hides reports the user cannot write in, like the share page
+            getOptions(false);
+
+            // Then each report is still checked, because only writable reports may appear there
+            expect(canUserPerformWriteActionSpy).toHaveBeenCalled();
+            canUserPerformWriteActionSpy.mockRestore();
+        });
+
+        it('includes the owned workspace chat when its expense report is waiting on a bank account', async () => {
+            // Given an owned workspace chat with a payment waiting for the current user to add a bank account
+            const waitingReport: Report = {
+                reportID: 'waitingOnBankAccountReport',
+                type: CONST.REPORT.TYPE.EXPENSE,
+                ownerAccountID: CURRENT_USER_ACCOUNT_ID,
+                isWaitingOnBankAccount: true,
+            };
+            const chatReport: Report = {
+                reportID: 'waitingOnBankAccountChat',
+                type: CONST.REPORT.TYPE.CHAT,
+                chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT,
+                isOwnPolicyExpenseChat: true,
+                ownerAccountID: CURRENT_USER_ACCOUNT_ID,
+                policyID,
+                iouReportID: waitingReport.reportID,
+                reportName: 'Workspace',
+                lastVisibleActionCreated: '2022-11-22 03:26:02.001',
+                participants: {[CURRENT_USER_ACCOUNT_ID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS}},
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${waitingReport.reportID}`, waitingReport);
+            await waitForBatchedUpdates();
+            const reports = {[`${ONYXKEYS.COLLECTION.REPORT}${chatReport.reportID}`]: chatReport};
+            const optionList = createFilteredOptionList(
+                PERSONAL_DETAILS,
+                reports,
+                createMockReportAttributesDerived(reports, PERSONAL_DETAILS, CURRENT_USER_ACCOUNT_ID),
+                EMPTY_PRIVATE_IS_ARCHIVED_MAP,
+                allPolicies,
+                {
+                    lastActions: undefined,
+                    currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+                    dateFnsLocale: undefined,
+                    convertToDisplayString,
+                    conciergeReportID: undefined,
+                    isSearching: true,
+                    formatPhoneNumber,
+                },
+                undefined,
+            );
+
+            // When choosing a workspace for a new expense from the global create flow
+            const {options: results} = getValidOptions(
+                optionList,
+                allPolicies,
+                {},
+                loginList,
+                CURRENT_USER_ACCOUNT_ID,
+                CURRENT_USER_EMAIL,
+                undefined,
+                {
+                    lastActions: undefined,
+                    getReportByID: getReportByIDFromOnyx,
+                    dateFnsLocale: undefined,
+                    convertToDisplayString,
+                    includeOwnedWorkspaceChats: true,
+                    includeRecentReports: true,
+                    shouldSeparateWorkspaceChat: true,
+                    action: CONST.IOU.ACTION.CREATE,
+                    personalDetails: PERSONAL_DETAILS,
+                },
+                {translate: translateLocal, formatPhoneNumber},
+                undefined,
+            );
+
+            // Then the workspace remains selectable despite the earlier payment
+            expect(results.workspaceChats).toEqual(expect.arrayContaining([expect.objectContaining({reportID: chatReport.reportID})]));
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${waitingReport.reportID}`, null);
         });
 
         describe('excludeWorkspacesWithoutCreateExpensePermission', () => {
@@ -1447,7 +1672,15 @@ describe('OptionsListUtils', () => {
                     createMockReportAttributesDerived(workspaceChatReports, PERSONAL_DETAILS, CURRENT_USER_ACCOUNT_ID),
                     EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                     policies,
-                    {currentUserAccountID: CURRENT_USER_ACCOUNT_ID, dateFnsLocale: undefined, convertToDisplayString, conciergeReportID: undefined, isSearching: true, formatPhoneNumber},
+                    {
+                        lastActions: undefined,
+                        currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+                        dateFnsLocale: undefined,
+                        convertToDisplayString,
+                        conciergeReportID: undefined,
+                        isSearching: true,
+                        formatPhoneNumber,
+                    },
                     undefined,
                 );
 
@@ -1460,6 +1693,7 @@ describe('OptionsListUtils', () => {
                     CURRENT_USER_EMAIL,
                     undefined,
                     {
+                        lastActions: undefined,
                         getReportByID: getReportByIDFromOnyx,
                         dateFnsLocale: undefined,
                         convertToDisplayString,
@@ -1526,6 +1760,7 @@ describe('OptionsListUtils', () => {
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 allPolicies,
                 {
+                    lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -1545,6 +1780,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_EMAIL,
                 undefined,
                 {
+                    lastActions: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -1596,6 +1832,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_EMAIL,
                 undefined,
                 {
+                    lastActions: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -1628,6 +1865,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_EMAIL,
                 conciergeReportID,
                 {
+                    lastActions: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -1658,6 +1896,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_EMAIL,
                 undefined,
                 {
+                    lastActions: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -1689,6 +1928,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_EMAIL,
                 undefined,
                 {
+                    lastActions: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -1749,6 +1989,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_EMAIL,
                 undefined,
                 {
+                    lastActions: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -1809,6 +2050,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_EMAIL,
                 undefined,
                 {
+                    lastActions: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -1867,6 +2109,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_EMAIL,
                 undefined,
                 {
+                    lastActions: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -1929,6 +2172,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_EMAIL,
                 undefined,
                 {
+                    lastActions: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -1970,6 +2214,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_EMAIL,
                 undefined,
                 {
+                    lastActions: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -2000,6 +2245,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_EMAIL,
                 undefined,
                 {
+                    lastActions: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -2031,6 +2277,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_EMAIL,
                 undefined,
                 {
+                    lastActions: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -2053,6 +2300,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_EMAIL,
                 undefined,
                 {
+                    lastActions: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -2074,6 +2322,7 @@ describe('OptionsListUtils', () => {
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 undefined,
                 {
+                    lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -2095,6 +2344,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_EMAIL,
                 undefined,
                 {
+                    lastActions: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -2130,6 +2380,7 @@ describe('OptionsListUtils', () => {
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 allPolicies,
                 {
+                    lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -2159,6 +2410,7 @@ describe('OptionsListUtils', () => {
 
             // When both lists go through getValidOptions with a top-N cap that exercises the heap
             const config = {
+                lastActions: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
@@ -2203,6 +2455,7 @@ describe('OptionsListUtils', () => {
 
             // When both lists go through getValidOptions with a search string (contact filtering reads text/login/participantsList)
             const config = {
+                lastActions: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
@@ -2298,6 +2551,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_EMAIL,
                 undefined,
                 {
+                    lastActions: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -2387,6 +2641,7 @@ describe('OptionsListUtils', () => {
 
             // When both lists go through getValidOptions with a custom exclusion (filter reads shell.login)
             const config = {
+                lastActions: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
@@ -2432,6 +2687,7 @@ describe('OptionsListUtils', () => {
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 allPolicies,
                 {
+                    lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -2452,6 +2708,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_EMAIL,
                 undefined,
                 {
+                    lastActions: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -2479,6 +2736,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_EMAIL,
                 undefined,
                 {
+                    lastActions: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -2509,6 +2767,7 @@ describe('OptionsListUtils', () => {
             // When both lists go through getValidOptions with search + maxElements together
             // (filter selects matches, then the heap keeps only the top-N survivors to hydrate)
             const config = {
+                lastActions: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
@@ -2558,6 +2817,7 @@ describe('OptionsListUtils', () => {
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 allPolicies,
                 {
+                    lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -2573,6 +2833,7 @@ describe('OptionsListUtils', () => {
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 allPolicies,
                 {
+                    lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -2600,6 +2861,7 @@ describe('OptionsListUtils', () => {
 
             // When both the fresh and cached lazy lists go through getValidOptions
             const config = {
+                lastActions: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
@@ -2670,7 +2932,7 @@ describe('OptionsListUtils', () => {
                 MOCK_REPORT_ATTRIBUTES_DERIVED,
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 allPolicies,
-                {...options, formatPhoneNumber},
+                {lastActions: undefined, ...options, formatPhoneNumber},
                 undefined,
             );
             const opened = createFilteredOptionList(
@@ -2679,7 +2941,7 @@ describe('OptionsListUtils', () => {
                 MOCK_REPORT_ATTRIBUTES_DERIVED,
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 allPolicies,
-                {...options, formatPhoneNumber},
+                {lastActions: undefined, ...options, formatPhoneNumber},
                 undefined,
             );
 
@@ -2695,7 +2957,7 @@ describe('OptionsListUtils', () => {
                     MOCK_REPORT_ATTRIBUTES_DERIVED,
                     EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                     allPolicies,
-                    {...options, isSearching: true, formatPhoneNumber},
+                    {lastActions: undefined, ...options, isSearching: true, formatPhoneNumber},
                     undefined,
                 ).personalDetails.length,
             ).toBeGreaterThan(0);
@@ -2720,6 +2982,7 @@ describe('OptionsListUtils', () => {
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 allPolicies,
                 {
+                    lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -2817,6 +3080,7 @@ describe('OptionsListUtils', () => {
 
             // When both mixed lists are filtered for the device contact
             const config = {
+                lastActions: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
@@ -2911,6 +3175,7 @@ describe('OptionsListUtils', () => {
                 PARITY_ARCHIVED_MAP,
                 allPolicies,
                 {
+                    lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -2943,6 +3208,7 @@ describe('OptionsListUtils', () => {
             const expected: HydratedPersonalDetailOption = {
                 item: PARITY_PERSONAL_DETAIL,
                 ...createOption({
+                    lastActions: undefined,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
@@ -2997,6 +3263,7 @@ describe('OptionsListUtils', () => {
                 PARITY_ARCHIVED_MAP,
                 allPolicies,
                 {
+                    lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -3016,6 +3283,7 @@ describe('OptionsListUtils', () => {
             // rather than the one it would build with conciergeReportID dropped
             const hydrated = hydrateContactOption(shell);
             const withConcierge = createOption({
+                lastActions: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
@@ -3053,6 +3321,7 @@ describe('OptionsListUtils', () => {
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 allPolicies,
                 {
+                    lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -3068,6 +3337,7 @@ describe('OptionsListUtils', () => {
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 allPolicies,
                 {
+                    lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -3081,6 +3351,7 @@ describe('OptionsListUtils', () => {
 
             // When both are run through getValidOptions (the first pass builds, the second must not)
             const config = {
+                lastActions: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
@@ -3136,6 +3407,7 @@ describe('OptionsListUtils', () => {
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 allPolicies,
                 {
+                    lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -3185,6 +3457,7 @@ describe('OptionsListUtils', () => {
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 allPolicies,
                 {
+                    lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -3227,6 +3500,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_EMAIL,
                 undefined,
                 {
+                    lastActions: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -3274,6 +3548,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_EMAIL,
                 undefined,
                 {
+                    lastActions: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -3307,6 +3582,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_EMAIL,
                 undefined,
                 {
+                    lastActions: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -3339,6 +3615,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_EMAIL,
                 undefined,
                 {
+                    lastActions: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -3371,6 +3648,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_EMAIL,
                 undefined,
                 {
+                    lastActions: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -3405,6 +3683,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_EMAIL,
                 undefined,
                 {
+                    lastActions: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -3433,6 +3712,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_EMAIL,
                 undefined,
                 {
+                    lastActions: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -3463,6 +3743,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_EMAIL,
                 undefined,
                 {
+                    lastActions: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -3492,6 +3773,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_EMAIL,
                 undefined,
                 {
+                    lastActions: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -3524,6 +3806,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_EMAIL,
                 undefined,
                 {
+                    lastActions: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -3556,6 +3839,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_EMAIL,
                 undefined,
                 {
+                    lastActions: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -3586,6 +3870,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_EMAIL,
                 undefined,
                 {
+                    lastActions: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -3612,6 +3897,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_EMAIL,
                 undefined,
                 {
+                    lastActions: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -3628,6 +3914,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_EMAIL,
                 undefined,
                 {
+                    lastActions: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -3654,6 +3941,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_EMAIL,
                 undefined,
                 {
+                    lastActions: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -3670,6 +3958,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_EMAIL,
                 undefined,
                 {
+                    lastActions: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -3698,6 +3987,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_EMAIL,
                 undefined,
                 {
+                    lastActions: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -3743,6 +4033,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_EMAIL,
                 undefined,
                 {
+                    lastActions: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -3774,7 +4065,7 @@ describe('OptionsListUtils', () => {
                 const report = option.item;
                 const {result: isReportArchived} = renderHook(() => useReportIsArchived(report.reportID));
 
-                if (canUserPerformWriteAction(report, isReportArchived.current) || isExpensifyOnlyParticipantInReport(report)) {
+                if (canUserPerformWriteAction(report, isReportArchived.current)) {
                     filtered.push(option);
                 }
                 return filtered;
@@ -3793,6 +4084,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_EMAIL,
                 undefined,
                 {
+                    lastActions: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -3844,6 +4136,7 @@ describe('OptionsListUtils', () => {
             // Given a set of options
             // When we call getSearchOptions with the default rooms beta enabled
             const {options} = getSearchOptions({
+                lastActions: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 rules: undefined,
                 dateFnsLocale: undefined,
@@ -3891,6 +4184,7 @@ describe('OptionsListUtils', () => {
             // Given a set of options
             // When we call getSearchOptions with the default rooms beta enabled
             const {options} = getSearchOptions({
+                lastActions: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 rules: undefined,
                 dateFnsLocale: undefined,
@@ -3946,6 +4240,7 @@ describe('OptionsListUtils', () => {
             // Given a set of options
             // When we call getSearchOptions with the default rooms beta enabled
             const {options} = getSearchOptions({
+                lastActions: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 rules: undefined,
                 dateFnsLocale: undefined,
@@ -4003,6 +4298,7 @@ describe('OptionsListUtils', () => {
                 archivedMap,
                 undefined,
                 {
+                    lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -4014,6 +4310,7 @@ describe('OptionsListUtils', () => {
             );
             // When we call getSearchOptions with the default rooms beta enabled
             const {options} = getSearchOptions({
+                lastActions: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 rules: undefined,
                 dateFnsLocale: undefined,
@@ -4069,6 +4366,7 @@ describe('OptionsListUtils', () => {
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 undefined,
                 {
+                    lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -4080,6 +4378,7 @@ describe('OptionsListUtils', () => {
             );
             // When we call getSearchOptions with the default rooms beta enabled
             const {options} = getSearchOptions({
+                lastActions: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 rules: undefined,
                 dateFnsLocale: undefined,
@@ -4129,6 +4428,7 @@ describe('OptionsListUtils', () => {
             // Given a set of options with workspace rooms
             // When we call getSearchOptions with the default rooms beta enabled
             const {options} = getSearchOptions({
+                lastActions: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 rules: undefined,
                 dateFnsLocale: undefined,
@@ -4176,6 +4476,7 @@ describe('OptionsListUtils', () => {
             const searchText = 'reedrichards@expensify.com';
             // Given a set of options with the default rooms beta enabled
             const {options} = getSearchOptions({
+                lastActions: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 rules: undefined,
                 dateFnsLocale: undefined,
@@ -4230,11 +4531,20 @@ describe('OptionsListUtils', () => {
                 MOCK_REPORT_ATTRIBUTES_DERIVED_WITH_CHAT_ROOM,
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 undefined,
-                {currentUserAccountID: CURRENT_USER_ACCOUNT_ID, dateFnsLocale: undefined, convertToDisplayString, conciergeReportID: undefined, isSearching: true, formatPhoneNumber},
+                {
+                    lastActions: undefined,
+                    currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+                    dateFnsLocale: undefined,
+                    convertToDisplayString,
+                    conciergeReportID: undefined,
+                    isSearching: true,
+                    formatPhoneNumber,
+                },
                 undefined,
             );
             // When we call getSearchOptions with the default rooms beta enabled
             const {options} = getSearchOptions({
+                lastActions: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 rules: undefined,
                 dateFnsLocale: undefined,
@@ -4283,6 +4593,7 @@ describe('OptionsListUtils', () => {
             const searchText = 'fantastic';
             // Given a set of options
             const {options} = getSearchOptions({
+                lastActions: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 rules: undefined,
                 dateFnsLocale: undefined,
@@ -4332,6 +4643,7 @@ describe('OptionsListUtils', () => {
             const searchText = 'test@email.com';
             // Given a set of options
             const {options} = getSearchOptions({
+                lastActions: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 rules: undefined,
                 dateFnsLocale: undefined,
@@ -4386,6 +4698,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_EMAIL,
                 undefined,
                 {
+                    lastActions: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -4424,6 +4737,7 @@ describe('OptionsListUtils', () => {
             const searchText = 'test@email.com';
             // Given a set of options
             const {options} = getSearchOptions({
+                lastActions: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 rules: undefined,
                 dateFnsLocale: undefined,
@@ -4471,6 +4785,7 @@ describe('OptionsListUtils', () => {
             const searchText = '';
             // Given a set of options
             const {options} = getSearchOptions({
+                lastActions: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 rules: undefined,
                 dateFnsLocale: undefined,
@@ -4543,6 +4858,7 @@ describe('OptionsListUtils', () => {
             const searchText = 'natasharomanoff@expensify.com';
             // Given a set of options with the default rooms beta enabled
             const {options} = getSearchOptions({
+                lastActions: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 rules: undefined,
                 dateFnsLocale: undefined,
@@ -4606,6 +4922,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_EMAIL,
                 undefined,
                 {
+                    lastActions: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -4655,7 +4972,7 @@ describe('OptionsListUtils', () => {
             const filteredReportsWithWorkspaceRooms = Object.values(OPTIONS_WITH_WORKSPACE_ROOM.reports).reduce<OptionList['reports']>((filtered, option) => {
                 const report = option.item;
 
-                if (canUserPerformWriteAction(report, false) || isExpensifyOnlyParticipantInReport(report)) {
+                if (canUserPerformWriteAction(report, false)) {
                     filtered.push(option);
                 }
                 return filtered;
@@ -4674,6 +4991,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_EMAIL,
                 undefined,
                 {
+                    lastActions: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -4723,7 +5041,7 @@ describe('OptionsListUtils', () => {
             const filteredReportsWithWorkspaceRooms = Object.values(OPTIONS_WITH_WORKSPACE_ROOM.reports).reduce<OptionList['reports']>((filtered, option) => {
                 const report = option.item;
 
-                if (canUserPerformWriteAction(report, false) || isExpensifyOnlyParticipantInReport(report)) {
+                if (canUserPerformWriteAction(report, false)) {
                     filtered.push(option);
                 }
                 return filtered;
@@ -4742,6 +5060,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_EMAIL,
                 undefined,
                 {
+                    lastActions: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -4797,6 +5116,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_EMAIL,
                 undefined,
                 {
+                    lastActions: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -4864,6 +5184,7 @@ describe('OptionsListUtils', () => {
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 undefined,
                 {
+                    lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -4876,6 +5197,7 @@ describe('OptionsListUtils', () => {
 
             // When we call getSearchOptions with a search query that matches a participant display name
             const {options} = getSearchOptions({
+                lastActions: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 rules: undefined,
                 dateFnsLocale: undefined,
@@ -4933,6 +5255,7 @@ describe('OptionsListUtils', () => {
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 undefined,
                 {
+                    lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -4945,6 +5268,7 @@ describe('OptionsListUtils', () => {
 
             // When we call getSearchOptions with a search query that matches a participant login
             const {options} = getSearchOptions({
+                lastActions: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 rules: undefined,
                 dateFnsLocale: undefined,
@@ -5002,6 +5326,7 @@ describe('OptionsListUtils', () => {
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 undefined,
                 {
+                    lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -5014,6 +5339,7 @@ describe('OptionsListUtils', () => {
 
             // When we call getSearchOptions with a search query that matches a participant name
             const {options} = getSearchOptions({
+                lastActions: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 rules: undefined,
                 dateFnsLocale: undefined,
@@ -5071,6 +5397,7 @@ describe('OptionsListUtils', () => {
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 undefined,
                 {
+                    lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -5083,6 +5410,7 @@ describe('OptionsListUtils', () => {
 
             // When we call getSearchOptions with a search query that does not match any participant
             const {options} = getSearchOptions({
+                lastActions: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 rules: undefined,
                 dateFnsLocale: undefined,
@@ -5134,12 +5462,21 @@ describe('OptionsListUtils', () => {
                 undefined,
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 undefined,
-                {currentUserAccountID: CURRENT_USER_ACCOUNT_ID, dateFnsLocale: undefined, convertToDisplayString, conciergeReportID: undefined, isSearching: true, formatPhoneNumber},
+                {
+                    lastActions: undefined,
+                    currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+                    dateFnsLocale: undefined,
+                    convertToDisplayString,
+                    conciergeReportID: undefined,
+                    isSearching: true,
+                    formatPhoneNumber,
+                },
                 undefined,
             );
 
             // When we call getSearchOptions with the default rooms beta enabled
             const {options} = getSearchOptions({
+                lastActions: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 rules: undefined,
                 dateFnsLocale: undefined,
@@ -5194,6 +5531,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_EMAIL,
                 undefined,
                 {
+                    lastActions: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -5239,6 +5577,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_EMAIL,
                 undefined,
                 {
+                    lastActions: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -5284,6 +5623,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_EMAIL,
                 undefined,
                 {
+                    lastActions: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -5328,6 +5668,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_EMAIL,
                 undefined,
                 {
+                    lastActions: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -5370,6 +5711,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_EMAIL,
                 undefined,
                 {
+                    lastActions: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -5417,6 +5759,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_EMAIL,
                 undefined,
                 {
+                    lastActions: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -5464,6 +5807,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_EMAIL,
                 undefined,
                 {
+                    lastActions: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -5511,6 +5855,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_EMAIL,
                 undefined,
                 {
+                    lastActions: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -5556,6 +5901,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_EMAIL,
                 undefined,
                 {
+                    lastActions: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -5602,6 +5948,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_EMAIL,
                 undefined,
                 {
+                    lastActions: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -5648,6 +5995,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_EMAIL,
                 undefined,
                 {
+                    lastActions: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -5690,6 +6038,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_EMAIL,
                 undefined,
                 {
+                    lastActions: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -5737,6 +6086,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_EMAIL,
                 undefined,
                 {
+                    lastActions: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -5779,6 +6129,7 @@ describe('OptionsListUtils', () => {
         it('should return matching option when searching (getSearchOptions)', () => {
             // Given a set of options
             const {options} = getSearchOptions({
+                lastActions: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 rules: undefined,
                 dateFnsLocale: undefined,
@@ -5825,6 +6176,7 @@ describe('OptionsListUtils', () => {
         it('should return latest lastVisibleActionCreated item on top when search value matches multiple items (getSearchOptions)', () => {
             // Given a set of options
             const {options} = getSearchOptions({
+                lastActions: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 rules: undefined,
                 dateFnsLocale: undefined,
@@ -5880,6 +6232,7 @@ describe('OptionsListUtils', () => {
                         EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                         undefined,
                         {
+                            lastActions: undefined,
                             currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                             dateFnsLocale: undefined,
                             convertToDisplayString,
@@ -5891,6 +6244,7 @@ describe('OptionsListUtils', () => {
                     );
                     // When we call getSearchOptions
                     const {options: results} = getSearchOptions({
+                        lastActions: undefined,
                         getReportByID: getReportByIDFromOnyx,
                         rules: undefined,
                         dateFnsLocale: undefined,
@@ -5938,6 +6292,7 @@ describe('OptionsListUtils', () => {
 
             // Given a set of options
             const {options} = getSearchOptions({
+                lastActions: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 rules: undefined,
                 dateFnsLocale: undefined,
@@ -5992,6 +6347,7 @@ describe('OptionsListUtils', () => {
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 undefined,
                 {
+                    lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -6004,6 +6360,7 @@ describe('OptionsListUtils', () => {
 
             // Given a set of options with self dm and the default rooms beta enabled
             const {options} = getSearchOptions({
+                lastActions: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 rules: undefined,
                 dateFnsLocale: undefined,
@@ -6054,6 +6411,7 @@ describe('OptionsListUtils', () => {
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 undefined,
                 {
+                    lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -6064,6 +6422,7 @@ describe('OptionsListUtils', () => {
                 undefined,
             );
             const {options} = getSearchOptions({
+                lastActions: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 rules: undefined,
                 dateFnsLocale: undefined,
@@ -6108,6 +6467,7 @@ describe('OptionsListUtils', () => {
 
         it('should return the same matches for normalized multi-word queries with extra spaces', () => {
             const {options} = getSearchOptions({
+                lastActions: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 rules: undefined,
                 translate: translateLocal,
@@ -6221,6 +6581,7 @@ describe('OptionsListUtils', () => {
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 allPolicies,
                 {
+                    lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -6246,6 +6607,7 @@ describe('OptionsListUtils', () => {
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 allPolicies,
                 {
+                    lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -6324,7 +6686,7 @@ describe('OptionsListUtils', () => {
     describe('Alternative text', () => {
         it("The text should not contain the last actor's name at prefix if the report is archived.", async () => {
             renderLocaleContextProvider();
-            // Given the English locale, report 10 in Onyx (the preview reads it from there) and an ADD_COMMENT report action
+            // Given the English locale, report 10 and an ADD_COMMENT report action in Onyx
             await Onyx.multiSet({
                 [ONYXKEYS.NVP_PREFERRED_LOCALE]: CONST.LOCALES.EN,
                 [`${ONYXKEYS.COLLECTION.REPORT}10` as const]: REPORTS?.['10'],
@@ -6345,6 +6707,7 @@ describe('OptionsListUtils', () => {
                 archivedMap,
                 undefined,
                 {
+                    lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -6360,6 +6723,8 @@ describe('OptionsListUtils', () => {
                       archivedReport,
                       {showChatPreviewLine: true},
                       {
+                          report: REPORTS?.['10'],
+                          lastActions: undefined,
                           isReportArchived: true,
                           personalDetails: PERSONAL_DETAILS,
                           dateFnsLocale: undefined,
@@ -6443,11 +6808,14 @@ describe('OptionsListUtils', () => {
         const setReport = async (report: Report) => {
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`, report);
             await waitForBatchedUpdates();
+            return report;
         };
 
         type AlternateTextConfig = Parameters<typeof getAlternateText>[2];
 
         const buildConfig = (overrides: Partial<AlternateTextConfig> = {}): AlternateTextConfig => ({
+            report: undefined,
+            lastActions: undefined,
             isReportArchived: false,
             personalDetails: PERSONAL_DETAILS,
             dateFnsLocale: undefined,
@@ -6475,7 +6843,7 @@ describe('OptionsListUtils', () => {
                 lastMessageText: '<b>test</b>',
             };
 
-            const result = getAlternateText(option, {showChatPreviewLine: true}, buildConfig());
+            const result = getAlternateText(option, {showChatPreviewLine: true}, buildConfig({report}));
 
             // Then the markup is preserved as typed (https://github.com/Expensify/App/issues/82036)
             expect(result).toBe('<b>test</b>');
@@ -6494,7 +6862,7 @@ describe('OptionsListUtils', () => {
                 lastMessageText: '<b>test</b>',
             };
 
-            const result = getAlternateText(option, {showChatPreviewLine: true}, buildConfig());
+            const result = getAlternateText(option, {showChatPreviewLine: true}, buildConfig({report}));
 
             // Then the stored text is returned untouched, which is what the LHN shows for the same report
             expect(result).toBe('<b>test</b>');
@@ -6503,7 +6871,7 @@ describe('OptionsListUtils', () => {
         it('should strip HTML from the last message when the last action is not ADD_COMMENT', async () => {
             // Given a report whose last action is not a comment and carries HTML in its message
             const reportID = '9251';
-            await setReport(
+            const report = await setReport(
                 buildDMReport({
                     reportID,
                     lastMessageText: '<b>test</b>',
@@ -6516,15 +6884,51 @@ describe('OptionsListUtils', () => {
                 keyForList: '',
             };
 
-            const result = getAlternateText(option, {showChatPreviewLine: true}, buildConfig());
+            const result = getAlternateText(option, {showChatPreviewLine: true}, buildConfig({report}));
 
             // Then the markup is stripped (https://github.com/Expensify/App/issues/82036)
             expect(result).toBe('test');
         });
 
+        it('should build the split preview from the passed split transaction', async () => {
+            // Given a group chat whose last action is a split, and the split transaction isn't in Onyx,
+            // so only the transaction passed in `splitAndTrackTransactions` can produce the preview
+            const reportID = '9261';
+            const transactionID = '9262';
+            const report = buildDMReport({reportID, chatType: CONST.REPORT.CHAT_TYPE.GROUP, lastActionType: CONST.REPORT.ACTIONS.TYPE.IOU});
+            await setReport(report);
+            await seedActions(
+                reportID,
+                buildAction(CONST.REPORT.ACTIONS.TYPE.IOU, 3, {
+                    IOUTransactionID: transactionID,
+                    type: CONST.IOU.REPORT_ACTION_TYPE.SPLIT,
+                    amount: 1000,
+                    currency: CONST.CURRENCY.USD,
+                }),
+            );
+            const splitTransaction: Transaction = {
+                transactionID,
+                reportID: CONST.REPORT.SPLIT_REPORT_ID,
+                amount: 1000,
+                currency: CONST.CURRENCY.USD,
+                merchant: 'Lunch',
+                created: '2026-10-15',
+            };
+            const option: OptionData = {
+                reportID,
+                keyForList: '',
+            };
+
+            // When the preview line is built with the split transaction passed in
+            const result = getAlternateText(option, {showChatPreviewLine: true}, buildConfig({report, splitAndTrackTransactions: [splitTransaction]}));
+
+            // Then the preview shows the split amount and merchant from that transaction
+            expect(result).toContain(translateLocal('iou.didSplitAmount', convertToDisplayString(1000, CONST.CURRENCY.USD), 'Lunch'));
+        });
+
         it('should prefix the room preview with the last actor display name', async () => {
             const reportID = '9351';
-            await setReport(buildRoomReport({reportID}));
+            const report = await setReport(buildRoomReport({reportID}));
             await seedActions(reportID, buildAction(CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT, 3, undefined, 'hello'));
             const option: OptionData = {
                 reportID,
@@ -6533,14 +6937,14 @@ describe('OptionsListUtils', () => {
                 isChatRoom: true,
             };
 
-            const result = getAlternateText(option, {showChatPreviewLine: true}, buildConfig());
+            const result = getAlternateText(option, {showChatPreviewLine: true}, buildConfig({report}));
 
             expect(result).toBe('Spider-Man: hello');
         });
 
         it('should use "You" as the prefix when the current user sent the last message', async () => {
             const reportID = '9352';
-            await setReport(
+            const report = await setReport(
                 buildRoomReport({
                     reportID,
                     lastActorAccountID: CURRENT_USER_ACCOUNT_ID,
@@ -6554,14 +6958,14 @@ describe('OptionsListUtils', () => {
                 isChatRoom: true,
             };
 
-            const result = getAlternateText(option, {showChatPreviewLine: true}, buildConfig());
+            const result = getAlternateText(option, {showChatPreviewLine: true}, buildConfig({report}));
 
             expect(result).toBe('You: hello');
         });
 
         it('should show the archive reason without an actor prefix when the report is archived', async () => {
             const reportID = '9353';
-            await setReport(buildRoomReport({reportID}));
+            const report = await setReport(buildRoomReport({reportID}));
             await seedActions(reportID, buildAction(CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT, 3, undefined, 'hello'));
             const option: OptionData = {
                 reportID,
@@ -6570,14 +6974,14 @@ describe('OptionsListUtils', () => {
                 isChatRoom: true,
             };
 
-            const result = getAlternateText(option, {showChatPreviewLine: true}, buildConfig({isReportArchived: true}));
+            const result = getAlternateText(option, {showChatPreviewLine: true}, buildConfig({report, isReportArchived: true}));
 
             expect(result).toBe('This chat room has been archived.');
         });
 
         it('should keep the actor prefix when currentUserAccountID is undefined', async () => {
             const reportID = '9354';
-            await setReport(buildRoomReport({reportID}));
+            const report = await setReport(buildRoomReport({reportID}));
             await seedActions(reportID, buildAction(CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT, 3, undefined, 'hello'));
             const option: OptionData = {
                 reportID,
@@ -6586,7 +6990,7 @@ describe('OptionsListUtils', () => {
                 isChatRoom: true,
             };
 
-            const result = getAlternateText(option, {showChatPreviewLine: true}, buildConfig({currentUserAccountID: undefined}));
+            const result = getAlternateText(option, {showChatPreviewLine: true}, buildConfig({report, currentUserAccountID: undefined}));
 
             expect(result).toBe('Spider-Man: hello');
         });
@@ -6617,7 +7021,7 @@ describe('OptionsListUtils', () => {
             await waitForBatchedUpdates();
 
             const option: OptionData = {reportID, keyForList: '', isMoneyRequestReport: true};
-            return getAlternateText(option, {showChatPreviewLine: true}, buildConfig({currentUserAccountID}));
+            return getAlternateText(option, {showChatPreviewLine: true}, buildConfig({report, currentUserAccountID}));
         };
 
         it('should address the current user directly when they own the reimbursed report', async () => {
@@ -6639,7 +7043,7 @@ describe('OptionsListUtils', () => {
 
         it('should omit the actor prefix when the last action is a report preview', async () => {
             const reportID = '9355';
-            await setReport(
+            const report = await setReport(
                 buildRoomReport({
                     reportID,
                     lastActionType: CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW,
@@ -6654,14 +7058,14 @@ describe('OptionsListUtils', () => {
                 isChatRoom: true,
             };
 
-            const result = getAlternateText(option, {showChatPreviewLine: true}, buildConfig());
+            const result = getAlternateText(option, {showChatPreviewLine: true}, buildConfig({report}));
 
             expect(result).toBe('owes $10');
         });
 
         it('should fall back to the report action person text when the actor is missing from personal details', async () => {
             const reportID = '9356';
-            await setReport(buildRoomReport({reportID, lastActorAccountID: 999}));
+            const report = await setReport(buildRoomReport({reportID, lastActorAccountID: 999}));
             // The fake action carries person: [{text: 'Email One'}] and account 999 is not in PERSONAL_DETAILS
             await seedActions(reportID, buildAction(CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT, 999, undefined, 'hello'));
             const option: OptionData = {
@@ -6671,14 +7075,14 @@ describe('OptionsListUtils', () => {
                 isChatRoom: true,
             };
 
-            const result = getAlternateText(option, {showChatPreviewLine: true}, buildConfig());
+            const result = getAlternateText(option, {showChatPreviewLine: true}, buildConfig({report}));
 
             expect(result).toBe('Email One: hello');
         });
 
         it('should replace the preview with the rename message for a RENAMED last action', async () => {
             const reportID = '9357';
-            await setReport(
+            const report = await setReport(
                 buildRoomReport({
                     reportID,
                     lastActionType: CONST.REPORT.ACTIONS.TYPE.RENAMED,
@@ -6699,14 +7103,14 @@ describe('OptionsListUtils', () => {
                 isChatRoom: true,
             };
 
-            const result = getAlternateText(option, {showChatPreviewLine: true}, buildConfig());
+            const result = getAlternateText(option, {showChatPreviewLine: true}, buildConfig({report}));
 
             expect(result).toBe('Spider-Man renamed this room to "New Room" (previously "Old Room")');
         });
 
         it('should replace the preview with the leave message for a room LEAVE_ROOM last action', async () => {
             const reportID = '9358';
-            await setReport(buildRoomReport({reportID, lastMessageText: 'left the chat'}));
+            const report = await setReport(buildRoomReport({reportID, lastMessageText: 'left the chat'}));
             await seedActions(reportID, buildAction(CONST.REPORT.ACTIONS.TYPE.ROOM_CHANGE_LOG.LEAVE_ROOM, 3));
             const option: OptionData = {
                 reportID,
@@ -6715,14 +7119,14 @@ describe('OptionsListUtils', () => {
                 isChatRoom: true,
             };
 
-            const result = getAlternateText(option, {showChatPreviewLine: true}, buildConfig());
+            const result = getAlternateText(option, {showChatPreviewLine: true}, buildConfig({report}));
 
             expect(result).toBe('Spider-Man: left the chat');
         });
 
         it('should prefix the action message with the actor for a policy LEAVE_ROOM last action', async () => {
             const reportID = '9359';
-            await setReport(buildRoomReport({reportID, lastMessageText: 'left the workspace'}));
+            const report = await setReport(buildRoomReport({reportID, lastMessageText: 'left the workspace'}));
             // The fake action's message text is 'hey'
             await seedActions(reportID, buildAction(CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.LEAVE_ROOM, 3));
             const option: OptionData = {
@@ -6732,14 +7136,14 @@ describe('OptionsListUtils', () => {
                 isChatRoom: true,
             };
 
-            const result = getAlternateText(option, {showChatPreviewLine: true}, buildConfig());
+            const result = getAlternateText(option, {showChatPreviewLine: true}, buildConfig({report}));
 
             expect(result).toBe('Spider-Man: hey');
         });
 
         it('should build the invite message with member count and room name', async () => {
             const reportID = '9360';
-            await setReport(buildRoomReport({reportID, lastMessageText: 'invited'}));
+            const report = await setReport(buildRoomReport({reportID, lastMessageText: 'invited'}));
             await seedActions(reportID, buildAction(CONST.REPORT.ACTIONS.TYPE.ROOM_CHANGE_LOG.INVITE_TO_ROOM, 3, {targetAccountIDs: [4, 5], roomName: '#galaxy'}));
             const option: OptionData = {
                 reportID,
@@ -6748,14 +7152,14 @@ describe('OptionsListUtils', () => {
                 isChatRoom: true,
             };
 
-            const result = getAlternateText(option, {showChatPreviewLine: true}, buildConfig());
+            const result = getAlternateText(option, {showChatPreviewLine: true}, buildConfig({report}));
 
             expect(result).toBe('Spider-Man: invited 2 members to #galaxy');
         });
 
         it('should build the remove message with a singular member and room name', async () => {
             const reportID = '9361';
-            await setReport(buildRoomReport({reportID, lastMessageText: 'removed'}));
+            const report = await setReport(buildRoomReport({reportID, lastMessageText: 'removed'}));
             await seedActions(reportID, buildAction(CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.REMOVE_FROM_ROOM, 3, {targetAccountIDs: [4], roomName: '#galaxy'}));
             const option: OptionData = {
                 reportID,
@@ -6764,14 +7168,14 @@ describe('OptionsListUtils', () => {
                 isChatRoom: true,
             };
 
-            const result = getAlternateText(option, {showChatPreviewLine: true}, buildConfig());
+            const result = getAlternateText(option, {showChatPreviewLine: true}, buildConfig({report}));
 
             expect(result).toBe('Spider-Man: removed 1 member from #galaxy');
         });
 
         it('should count invited members from lastMessageHtml mentions when targetAccountIDs is empty', async () => {
             const reportID = '9362';
-            await setReport(
+            const report = await setReport(
                 buildRoomReport({
                     reportID,
                     lastMessageText: 'invited',
@@ -6786,7 +7190,7 @@ describe('OptionsListUtils', () => {
                 isChatRoom: true,
             };
 
-            const result = getAlternateText(option, {showChatPreviewLine: true}, buildConfig());
+            const result = getAlternateText(option, {showChatPreviewLine: true}, buildConfig({report}));
 
             expect(result).toBe('Spider-Man: invited 2 members');
         });
@@ -6796,7 +7200,7 @@ describe('OptionsListUtils', () => {
             [CONST.REPORT.ACTIONS.TYPE.RETRACTED, 'retracted'],
         ])('should suppress the actor prefix for %s because its text already embeds the actor', async (actionName, expectedText) => {
             const reportID = actionName === CONST.REPORT.ACTIONS.TYPE.CARD_ISSUED ? '9363' : '9364';
-            await setReport(
+            const report = await setReport(
                 buildRoomReport({
                     reportID,
                     lastActionType: actionName,
@@ -6811,14 +7215,14 @@ describe('OptionsListUtils', () => {
                 isChatRoom: true,
             };
 
-            const result = getAlternateText(option, {showChatPreviewLine: true}, buildConfig());
+            const result = getAlternateText(option, {showChatPreviewLine: true}, buildConfig({report}));
 
             expect(result).toBe(expectedText);
         });
 
         it('should skip whisper actions when picking the last visible action', async () => {
             const reportID = '9365';
-            await setReport(buildRoomReport({reportID}));
+            const report = await setReport(buildRoomReport({reportID}));
             // getWhisperedTo prefers message.whisperedTo over originalMessage, so mark the whisper there
             const whisper = {
                 ...buildAction(CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT, 4),
@@ -6848,14 +7252,14 @@ describe('OptionsListUtils', () => {
                 isChatRoom: true,
             };
 
-            const result = getAlternateText(option, {showChatPreviewLine: true}, buildConfig());
+            const result = getAlternateText(option, {showChatPreviewLine: true}, buildConfig({report}));
 
             expect(result).toBe('Spider-Man: hello');
         });
 
         it('should resolve the last action from the live report-action collection', async () => {
             const reportID = '9150';
-            await setReport(buildRoomReport({reportID}));
+            const report = await setReport(buildRoomReport({reportID}));
             await seedActions(reportID, buildAction(CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT, 3, undefined, 'hello'));
             const option: OptionData = {
                 reportID,
@@ -6864,13 +7268,13 @@ describe('OptionsListUtils', () => {
                 isChatRoom: true,
             };
 
-            const result = getAlternateText(option, {showChatPreviewLine: true}, buildConfig());
+            const result = getAlternateText(option, {showChatPreviewLine: true}, buildConfig({report}));
 
             expect(result).toBe('Spider-Man: hello');
         });
 
         it('should fall back to type subtitles when showChatPreviewLine is false', async () => {
-            await setReport(buildRoomReport());
+            const report = await setReport(buildRoomReport());
             const roomOption: OptionData = {
                 reportID: ROOM_REPORT_ID,
                 keyForList: '',
@@ -6884,7 +7288,7 @@ describe('OptionsListUtils', () => {
                 isThread: true,
             };
 
-            expect(getAlternateText(roomOption, {showChatPreviewLine: false}, buildConfig())).toBe('Custom subtitle');
+            expect(getAlternateText(roomOption, {showChatPreviewLine: false}, buildConfig({report}))).toBe('Custom subtitle');
             expect(getAlternateText(threadOption, {showChatPreviewLine: false}, buildConfig())).toBe(translateLocal('threads.thread'));
         });
 
@@ -6902,6 +7306,7 @@ describe('OptionsListUtils', () => {
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 undefined,
                 {
+                    lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -6921,6 +7326,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_EMAIL,
                 undefined,
                 {
+                    lastActions: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -6958,6 +7364,7 @@ describe('OptionsListUtils', () => {
             await seedActions(reportID, comment);
 
             const lhnOption = SidebarUtils.getOptionData({
+                lastOriginalAction: undefined,
                 rules: undefined,
                 report,
                 reportAttributes: undefined,
@@ -6988,7 +7395,7 @@ describe('OptionsListUtils', () => {
                 lastMessageText: 'hello',
                 isChatRoom: true,
             };
-            const searchAlternateText = getAlternateText(option, {showChatPreviewLine: true}, buildConfig());
+            const searchAlternateText = getAlternateText(option, {showChatPreviewLine: true}, buildConfig({report}));
 
             expect(lhnOption?.alternateText).toBe('Spider-Man: hello');
             expect(searchAlternateText).toBe(lhnOption?.alternateText);
@@ -7021,6 +7428,7 @@ describe('OptionsListUtils', () => {
                 await seedActions(reportID, action);
 
                 const lhnOption = SidebarUtils.getOptionData({
+                    lastOriginalAction: undefined,
                     rules: undefined,
                     report,
                     reportAttributes: undefined,
@@ -7051,7 +7459,7 @@ describe('OptionsListUtils', () => {
                     lastMessageText: 'updated a custom unit',
                     isChatRoom: true,
                 };
-                const searchAlternateText = getAlternateText(option, {showChatPreviewLine: true}, buildConfig());
+                const searchAlternateText = getAlternateText(option, {showChatPreviewLine: true}, buildConfig({report}));
 
                 expect(lhnOption?.alternateText).toBe('Spider-Man: updated a custom unit');
                 expect(searchAlternateText).toBe(lhnOption?.alternateText);
@@ -7115,7 +7523,6 @@ describe('OptionsListUtils', () => {
                 ],
             };
 
-            // Reports must exist before the report actions merge so the one-transaction thread caches resolve the thread ID
             await setReport(expenseReport);
             await setReport(transactionThreadReport);
             await Onyx.mergeCollection(ONYXKEYS.COLLECTION.REPORT_ACTIONS, {
@@ -7133,10 +7540,142 @@ describe('OptionsListUtils', () => {
                 isMoneyRequestReport: true,
             };
 
-            const result = getAlternateText(option, {showChatPreviewLine: true}, buildConfig());
+            // When the alternate text is built with the one-transaction thread IDs from the sorted report actions derived value
+            const result = getAlternateText(
+                option,
+                {showChatPreviewLine: true},
+                buildConfig({report: expenseReport, transactionThreadIDs: {[EXPENSE_REPORT_ID]: TRANSACTION_THREAD_REPORT_ID}}),
+            );
 
             // Then the actor prefix comes from the transaction thread comment, not from the parent report's IOU action
             expect(result).toBe('Spider-Man: thread comment');
+        });
+
+        describe('report resolution', () => {
+            // getAlternateText used to look the report up by option.reportID in the module-level Onyx.connect() cache.
+            // These cases pin down that it now reads only the `report` the caller passes (https://github.com/Expensify/App/issues/66378).
+
+            it('should use the passed report instead of the Onyx copy that shares its reportID', async () => {
+                // Given Onyx holds a plain DM for a reportID, while the caller's snapshot says that report is the workspace admins room
+                const reportID = '9501';
+                await setReport(buildDMReport({reportID}));
+                const adminRoom = buildRoomReport({reportID, chatType: CONST.REPORT.CHAT_TYPE.POLICY_ADMINS});
+                const option: OptionData = {
+                    reportID,
+                    keyForList: '',
+                    lastMessageText: 'hello',
+                    subtitle: 'Workspace subtitle',
+                };
+
+                // When the policy name preview is forced, which only applies to admin, announce and workspace chats
+                const result = getAlternateText(option, {showChatPreviewLine: true, forcePolicyNamePreview: true}, buildConfig({report: adminRoom}));
+
+                // Then the passed report decides the room type, so the workspace subtitle is shown instead of the DM preview
+                expect(result).toBe('Workspace subtitle');
+            });
+
+            it('should not fall back to the Onyx reports collection when no report is passed', async () => {
+                // Given a room and its last comment are both in Onyx, so a lookup by reportID would find them and build `Name: message`
+                const reportID = '9503';
+                await setReport(buildRoomReport({reportID}));
+                await seedActions(reportID, buildAction(CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT, 3, undefined, 'hello'));
+                const option: OptionData = {
+                    reportID,
+                    keyForList: '',
+                    lastMessageText: '<b>hello</b>',
+                };
+
+                // When the caller passes no report
+                const result = getAlternateText(option, {showChatPreviewLine: true}, buildConfig({report: undefined}));
+
+                // Then the Onyx copy is ignored and only the option's own last message text is used
+                expect(result).toBe('hello');
+            });
+
+            it('should pass the option report through createOptionFromReport so a group chat outside Onyx is labelled', () => {
+                // Given a group chat with several participants that only exists in the caller's snapshot
+                const report: Report = {
+                    reportID: '9506',
+                    reportName: '',
+                    type: CONST.REPORT.TYPE.CHAT,
+                    chatType: CONST.REPORT.CHAT_TYPE.GROUP,
+                    participants: {
+                        [CURRENT_USER_ACCOUNT_ID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS},
+                        3: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS},
+                        4: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS},
+                    },
+                };
+
+                // When the option is built from it
+                const option = createOptionFromReport({
+                    lastActions: undefined,
+                    dateFnsLocale: undefined,
+                    currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+                    convertToDisplayString,
+                    report,
+                    personalDetails: PERSONAL_DETAILS,
+                    privateIsArchived: undefined,
+                    rules: undefined,
+                    policy: undefined,
+                    sortedActions: undefined,
+                    conciergeReportID: undefined,
+                    pendingDeleteMemberAccountIDs: undefined,
+                    formatPhoneNumber,
+                });
+
+                // Then createOption hands its report to getAlternateText, which labels the option as a group
+                expect(option.alternateText).toBe(translateLocal('common.group'));
+            });
+
+            it('should pass the option report through getValidOptions so the preview resolves without the Onyx reports collection', async () => {
+                // Given a room that is not in the Onyx reports collection and a resolver that knows no reports
+                const reportID = '9507';
+                const report = buildRoomReport({reportID});
+                await seedActions(reportID, buildAction(CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT, 3, undefined, 'hello'));
+                const optionList = createFilteredOptionList(
+                    PERSONAL_DETAILS,
+                    {[reportID]: report},
+                    undefined,
+                    EMPTY_PRIVATE_IS_ARCHIVED_MAP,
+                    undefined,
+                    {
+                        lastActions: undefined,
+                        currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+                        dateFnsLocale: undefined,
+                        convertToDisplayString,
+                        conciergeReportID: undefined,
+                        isSearching: true,
+                        formatPhoneNumber,
+                    },
+                    undefined,
+                );
+
+                // When the search options are prepared with the chat preview line
+                const {options} = getValidOptions(
+                    {reports: optionList.reports, personalDetails: []},
+                    undefined,
+                    {},
+                    loginList,
+                    CURRENT_USER_ACCOUNT_ID,
+                    CURRENT_USER_EMAIL,
+                    undefined,
+                    {
+                        getReportByID: () => undefined,
+                        lastActions: undefined,
+                        dateFnsLocale: undefined,
+                        convertToDisplayString,
+                        showChatPreviewLine: true,
+                        includeMultipleParticipantReports: true,
+                        personalDetails: PERSONAL_DETAILS,
+                    },
+                    {translate: translateLocal, formatPhoneNumber},
+                    undefined,
+                );
+
+                // Then the preview is built from the option's own report and keeps the `Name: message` format
+                const roomOption = options.recentReports.find((option) => option.reportID === reportID);
+                expect(roomOption?.alternateText).toBe('Spider-Man: hello');
+            });
         });
     });
 
@@ -7157,6 +7696,7 @@ describe('OptionsListUtils', () => {
                 privateIsArchivedMap,
                 undefined,
                 {
+                    lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -7186,6 +7726,7 @@ describe('OptionsListUtils', () => {
                 emptyMap,
                 undefined,
                 {
+                    lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -7217,6 +7758,7 @@ describe('OptionsListUtils', () => {
                 privateIsArchivedMap,
                 undefined,
                 {
+                    lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -7253,6 +7795,7 @@ describe('OptionsListUtils', () => {
                 privateIsArchivedMap,
                 undefined,
                 {
+                    lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -7286,6 +7829,7 @@ describe('OptionsListUtils', () => {
                 emptyMap,
                 undefined,
                 {
+                    lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -7321,6 +7865,7 @@ describe('OptionsListUtils', () => {
                 privateIsArchivedMap,
                 undefined,
                 {
+                    lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -7362,6 +7907,7 @@ describe('OptionsListUtils', () => {
                 privateIsArchivedMap,
                 undefined,
                 {
+                    lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -8231,6 +8777,7 @@ describe('OptionsListUtils', () => {
             await waitForBatchedUpdates();
 
             const result = createOption({
+                lastActions: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
                 currentUserAccountID: 1,
@@ -8275,6 +8822,7 @@ describe('OptionsListUtils', () => {
             await waitForBatchedUpdates();
 
             const result = createOption({
+                lastActions: undefined,
                 dateFnsLocale: undefined,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                 convertToDisplayString,
@@ -8309,6 +8857,7 @@ describe('OptionsListUtils', () => {
 
             // Should not throw when reports is undefined
             const result = createOption({
+                lastActions: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
@@ -8767,6 +9316,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_EMAIL,
                 undefined,
                 {
+                    lastActions: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -8791,6 +9341,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_EMAIL,
                 undefined,
                 {
+                    lastActions: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -8815,6 +9366,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_EMAIL,
                 undefined,
                 {
+                    lastActions: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -8855,6 +9407,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_EMAIL,
                 undefined,
                 {
+                    lastActions: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -8924,7 +9477,6 @@ describe('OptionsListUtils', () => {
             });
 
             expect(option.text).toBe('Test Workspace');
-            expect(option.alternateText).toBe(translateLocal('workspace.common.workspace'));
             expect(option.isSelected).toBe(undefined);
         });
 
@@ -8967,75 +9519,6 @@ describe('OptionsListUtils', () => {
             });
 
             expect(option.text).toBe(`Test (${translateLocal('common.you').toLowerCase()})`);
-            expect(option.alternateText).toBe(translateLocal('reportActionsView.yourSpace'));
-        });
-
-        it('should show submits to info when policy has approval workflow', async () => {
-            const reportID = '102';
-            const testPolicyID = 'policy124';
-            const ownerAccountID = 8888;
-            const approverAccountID = 9999;
-            const policy: Policy = {
-                id: testPolicyID,
-                name: 'Test Workspace with Submit',
-                role: 'user',
-                type: CONST.POLICY.TYPE.TEAM,
-                owner: 'owner@test.com',
-                outputCurrency: 'USD',
-                approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
-            };
-            const report: Report = {
-                reportID,
-                reportName: 'Test Report',
-                type: CONST.REPORT.TYPE.EXPENSE,
-                policyID: testPolicyID,
-                chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT,
-                ownerAccountID,
-            };
-
-            const personalDetails = {
-                [ownerAccountID]: {
-                    accountID: ownerAccountID,
-                    displayName: 'Report Owner',
-                    login: 'owner@test.com',
-                },
-                [approverAccountID]: {
-                    accountID: approverAccountID,
-                    displayName: 'John Manager',
-                    login: 'manager@test.com',
-                },
-            };
-
-            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, personalDetails);
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, report);
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${testPolicyID}`, policy);
-            await waitForBatchedUpdates();
-
-            const participant = {
-                reportID,
-                policyID: testPolicyID,
-                isPolicyExpenseChat: true,
-            };
-
-            // Pass the real personalDetails so the submits-to subtitle resolves to a name
-            const option = getReportOption({
-                participant,
-                privateIsArchived: undefined,
-                policy,
-                personalDetails,
-                conciergeReportID: undefined,
-                reportAttributesDerived: undefined,
-                reportDraft: undefined,
-                currentUserAccountID: CONST.DEFAULT_NUMBER_ID,
-                localize: {translate: translateLocal, dateFnsLocale: undefined, convertToDisplayString, formatPhoneNumber},
-                rules: undefined,
-                pendingDeleteMemberAccountIDs: undefined,
-            });
-
-            expect(option.text).toBe('Test Workspace with Submit');
-            // For a BASIC-approval policy the report submits to the default approver (the owner),
-            // so the subtitle is produced by the injected translate via the `iou.submitsTo` copy
-            expect(option.alternateText).toBe(translateLocal('iou.submitsTo', 'Report Owner'));
         });
 
         it('should mark draft reports as disabled', async () => {
@@ -9120,14 +9603,8 @@ describe('OptionsListUtils', () => {
                 pendingDeleteMemberAccountIDs: undefined,
             });
 
-            // The option.isSelfDM is set by createOption based on the report type
-            // Just verify the alternateText is correct for self DM
-            if (option.isSelfDM) {
-                expect(option.alternateText).toBe(translateLocal('reportActionsView.yourSpace'));
-            } else {
-                // If not detected as selfDM, just ensure option was created
-                expect(option).toBeDefined();
-            }
+            // Then the option is flagged as the self DM, which ConfirmationParticipantListItem reads to label the row
+            expect(option.isSelfDM).toBe(true);
         });
 
         it('should handle invoice rooms correctly', async () => {
@@ -9168,7 +9645,6 @@ describe('OptionsListUtils', () => {
             });
 
             expect(option.isInvoiceRoom).toBe(true);
-            expect(option.alternateText).toBe(translateLocal('workspace.common.invoices'));
         });
 
         it('should return option with correct text for workspace chat', async () => {
@@ -9222,8 +9698,6 @@ describe('OptionsListUtils', () => {
             });
 
             expect(option.text).toBe(POLICY.name);
-            expect(option.alternateText).toBeTruthy();
-            expect(option.alternateText === translateLocal('workspace.common.workspace') || option.alternateText?.includes('Submits to')).toBe(true);
         });
 
         it('should handle draft reports', async () => {
@@ -11122,7 +11596,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_ACCOUNT_ID,
                 CURRENT_USER_EMAIL,
                 undefined,
-                {dateFnsLocale: undefined, convertToDisplayString, getReportByID: getReportByIDFromOnyx},
+                {lastActions: undefined, dateFnsLocale: undefined, convertToDisplayString, getReportByID: getReportByIDFromOnyx},
                 {translate: translateLocal, formatPhoneNumber},
                 undefined,
             );
@@ -11160,7 +11634,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_ACCOUNT_ID,
                 CURRENT_USER_EMAIL,
                 undefined,
-                {dateFnsLocale: undefined, convertToDisplayString, getReportByID: getReportByIDFromOnyx},
+                {lastActions: undefined, dateFnsLocale: undefined, convertToDisplayString, getReportByID: getReportByIDFromOnyx},
                 {translate: translateLocal, formatPhoneNumber},
                 undefined,
             );
@@ -11197,7 +11671,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_ACCOUNT_ID,
                 CURRENT_USER_EMAIL,
                 undefined,
-                {dateFnsLocale: undefined, convertToDisplayString, getReportByID: getReportByIDFromOnyx},
+                {lastActions: undefined, dateFnsLocale: undefined, convertToDisplayString, getReportByID: getReportByIDFromOnyx},
                 {translate: translateLocal, formatPhoneNumber},
                 undefined,
             );
@@ -11313,6 +11787,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_EMAIL,
                 undefined,
                 {
+                    lastActions: undefined,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
                     includeRecentReports: true,
@@ -11367,6 +11842,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_EMAIL,
                 undefined,
                 {
+                    lastActions: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -11392,6 +11868,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_EMAIL,
                 undefined,
                 {
+                    lastActions: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -11429,6 +11906,7 @@ describe('OptionsListUtils', () => {
         it('getSearchOptions should use reports parameter from config', () => {
             // When we call getSearchOptions with reports in the config
             const {options} = getSearchOptions({
+                lastActions: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 rules: undefined,
                 dateFnsLocale: undefined,
@@ -11455,6 +11933,7 @@ describe('OptionsListUtils', () => {
         it('getSearchOptions should forward sortedActions to getValidOptions', () => {
             const sortedActions = {};
             const {options} = getSearchOptions({
+                lastActions: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 rules: undefined,
                 dateFnsLocale: undefined,
@@ -11507,6 +11986,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_EMAIL,
                 undefined,
                 {
+                    lastActions: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -11532,6 +12012,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_EMAIL,
                 undefined,
                 {
+                    lastActions: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -11579,6 +12060,7 @@ describe('OptionsListUtils', () => {
 
             // When we call createOption with the linked chat report
             const result = createOption({
+                lastActions: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
@@ -11710,6 +12192,7 @@ describe('OptionsListUtils', () => {
 
             // When the threaded conciergeReportID matches the report
             const conciergeOption = createOptionFromReport({
+                lastActions: undefined,
                 dateFnsLocale: undefined,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                 convertToDisplayString,
@@ -11727,6 +12210,7 @@ describe('OptionsListUtils', () => {
 
             // And an identical report with a non-matching conciergeReportID is not treated as Concierge
             const regularOption = createOptionFromReport({
+                lastActions: undefined,
                 dateFnsLocale: undefined,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                 convertToDisplayString,
@@ -11761,6 +12245,7 @@ describe('OptionsListUtils', () => {
             const sortedActions = {[report.reportID]: [reportAction]};
 
             const result = createOptionFromReport({
+                lastActions: undefined,
                 dateFnsLocale: undefined,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                 convertToDisplayString,
@@ -11798,6 +12283,7 @@ describe('OptionsListUtils', () => {
             const sortedActions = {[report.reportID]: [reportAction]};
 
             const result = createOptionFromReport({
+                lastActions: undefined,
                 dateFnsLocale: undefined,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                 convertToDisplayString,
@@ -11834,6 +12320,7 @@ describe('OptionsListUtils', () => {
             const sortedActions = {[report.reportID]: [reportAction]};
 
             const result = createOptionFromReport({
+                lastActions: undefined,
                 dateFnsLocale: undefined,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                 convertToDisplayString,
@@ -11870,6 +12357,7 @@ describe('OptionsListUtils', () => {
             const sortedActions = {[report.reportID]: [reportAction]};
 
             const result = createOptionFromReport({
+                lastActions: undefined,
                 dateFnsLocale: undefined,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                 convertToDisplayString,
@@ -11907,6 +12395,7 @@ describe('OptionsListUtils', () => {
 
             const config = {showPersonalDetails: true};
             const result = createOptionFromReport({
+                lastActions: undefined,
                 dateFnsLocale: undefined,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                 convertToDisplayString,
@@ -11949,6 +12438,7 @@ describe('OptionsListUtils', () => {
             await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, PERSONAL_DETAILS);
 
             const roomOption = createOptionFromReport({
+                lastActions: undefined,
                 dateFnsLocale: undefined,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                 convertToDisplayString,
@@ -11963,6 +12453,7 @@ describe('OptionsListUtils', () => {
                 formatPhoneNumber,
             });
             const personalDetailsOption = createOptionFromReport({
+                lastActions: undefined,
                 dateFnsLocale: undefined,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                 convertToDisplayString,
@@ -12040,8 +12531,8 @@ describe('OptionsListUtils', () => {
                 });
 
                 // When the option is built for the report owner, and for somebody else
-                const ownOption = createOptionFromReport({...params, currentUserAccountID: ownerAccountID, formatPhoneNumber});
-                const otherOption = createOptionFromReport({...params, currentUserAccountID: 999, formatPhoneNumber});
+                const ownOption = createOptionFromReport({lastActions: undefined, ...params, currentUserAccountID: ownerAccountID, formatPhoneNumber});
+                const otherOption = createOptionFromReport({lastActions: undefined, ...params, currentUserAccountID: 999, formatPhoneNumber});
 
                 // Then the wording follows the passed currentUserAccountID
                 expect(ownOption.alternateText).toContain('your bank account ending in 1111');
@@ -12058,8 +12549,8 @@ describe('OptionsListUtils', () => {
                 });
 
                 // When the option is built for the report owner, and for somebody else
-                const ownOption = createOptionFromReport({...params, currentUserAccountID: ownerAccountID, formatPhoneNumber});
-                const otherOption = createOptionFromReport({...params, currentUserAccountID: 999, formatPhoneNumber});
+                const ownOption = createOptionFromReport({lastActions: undefined, ...params, currentUserAccountID: ownerAccountID, formatPhoneNumber});
+                const otherOption = createOptionFromReport({lastActions: undefined, ...params, currentUserAccountID: 999, formatPhoneNumber});
 
                 // Then the wording follows the passed currentUserAccountID
                 expect(ownOption.alternateText).toContain('your bank account ending in 2222');
@@ -12075,7 +12566,7 @@ describe('OptionsListUtils', () => {
                 });
 
                 // When the option is built for a different account than the one in the session
-                const option = createOptionFromReport({...params, currentUserAccountID: 999, formatPhoneNumber});
+                const option = createOptionFromReport({lastActions: undefined, ...params, currentUserAccountID: 999, formatPhoneNumber});
 
                 // Then the passed account wins over the module-level session value, so the owner is named explicitly
                 expect(option.alternateText).toContain(`${SUBMITTER_LOGIN}'s bank account ending in 3333`);
@@ -12091,8 +12582,8 @@ describe('OptionsListUtils', () => {
                 });
 
                 // When the option is built for the report owner, and for somebody else
-                const ownOption = createOptionFromReport({...params, currentUserAccountID: 42, formatPhoneNumber});
-                const otherOption = createOptionFromReport({...params, currentUserAccountID: 999, formatPhoneNumber});
+                const ownOption = createOptionFromReport({lastActions: undefined, ...params, currentUserAccountID: 42, formatPhoneNumber});
+                const otherOption = createOptionFromReport({lastActions: undefined, ...params, currentUserAccountID: 999, formatPhoneNumber});
 
                 // Then both previews are identical
                 expect(ownOption.alternateText).toBe(otherOption.alternateText);
@@ -12130,6 +12621,7 @@ describe('OptionsListUtils', () => {
                 {},
                 undefined,
                 {
+                    lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -12154,6 +12646,7 @@ describe('OptionsListUtils', () => {
                 {},
                 undefined,
                 {
+                    lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -12185,6 +12678,7 @@ describe('OptionsListUtils', () => {
                 {},
                 undefined,
                 {
+                    lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -12218,6 +12712,7 @@ describe('OptionsListUtils', () => {
                 {},
                 undefined,
                 {
+                    lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -12253,6 +12748,7 @@ describe('OptionsListUtils', () => {
                 {},
                 policies,
                 {
+                    lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -12274,6 +12770,7 @@ describe('OptionsListUtils', () => {
                     CURRENT_USER_EMAIL,
                     undefined,
                     {
+                        lastActions: undefined,
                         getReportByID: getReportByIDFromOnyx,
                         dateFnsLocale: undefined,
                         convertToDisplayString,
@@ -12306,6 +12803,7 @@ describe('OptionsListUtils', () => {
                 privateIsArchivedMap,
                 undefined,
                 {
+                    lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -12330,6 +12828,7 @@ describe('OptionsListUtils', () => {
                 {},
                 undefined,
                 {
+                    lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -12355,6 +12854,7 @@ describe('OptionsListUtils', () => {
                 {},
                 undefined,
                 {
+                    lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -12376,6 +12876,7 @@ describe('OptionsListUtils', () => {
                 {},
                 undefined,
                 {
+                    lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -12443,6 +12944,7 @@ describe('OptionsListUtils', () => {
                 {},
                 undefined,
                 {
+                    lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -12465,6 +12967,7 @@ describe('OptionsListUtils', () => {
                 {},
                 undefined,
                 {
+                    lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -12488,6 +12991,7 @@ describe('OptionsListUtils', () => {
                 {},
                 undefined,
                 {
+                    lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -12510,6 +13014,7 @@ describe('OptionsListUtils', () => {
                 {},
                 undefined,
                 {
+                    lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -12531,6 +13036,7 @@ describe('OptionsListUtils', () => {
                 {},
                 undefined,
                 {
+                    lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -12575,6 +13081,7 @@ describe('OptionsListUtils', () => {
                 privateIsArchivedMap,
                 undefined,
                 {
+                    lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -12596,6 +13103,7 @@ describe('OptionsListUtils', () => {
                 {},
                 undefined,
                 {
+                    lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -12618,6 +13126,7 @@ describe('OptionsListUtils', () => {
                 {},
                 {},
                 {
+                    lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -12641,6 +13150,7 @@ describe('OptionsListUtils', () => {
                 {},
                 undefined,
                 {
+                    lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -12665,6 +13175,7 @@ describe('OptionsListUtils', () => {
                 {},
                 undefined,
                 {
+                    lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -12687,6 +13198,7 @@ describe('OptionsListUtils', () => {
                 {},
                 undefined,
                 {
+                    lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -12709,6 +13221,7 @@ describe('OptionsListUtils', () => {
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 undefined,
                 {
+                    lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -12730,6 +13243,7 @@ describe('OptionsListUtils', () => {
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 undefined,
                 {
+                    lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -12758,6 +13272,7 @@ describe('OptionsListUtils', () => {
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 undefined,
                 {
+                    lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -12773,6 +13288,7 @@ describe('OptionsListUtils', () => {
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 undefined,
                 {
+                    lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -12799,6 +13315,7 @@ describe('OptionsListUtils', () => {
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 undefined,
                 {
+                    lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -12824,6 +13341,7 @@ describe('OptionsListUtils', () => {
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 undefined,
                 {
+                    lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -12866,6 +13384,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_EMAIL,
                 undefined,
                 {
+                    lastActions: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -12893,6 +13412,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_EMAIL,
                 undefined,
                 {
+                    lastActions: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -12920,6 +13440,7 @@ describe('OptionsListUtils', () => {
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 allPolicies,
                 {
+                    lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -12952,6 +13473,7 @@ describe('OptionsListUtils', () => {
             const sortedActions = {[report.reportID]: [reportAction]};
 
             const result = createOptionFromReport({
+                lastActions: undefined,
                 dateFnsLocale: undefined,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                 convertToDisplayString,
@@ -13134,6 +13656,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_EMAIL,
                 undefined,
                 {
+                    lastActions: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -13202,6 +13725,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_EMAIL,
                 undefined,
                 {
+                    lastActions: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -13266,6 +13790,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_EMAIL,
                 undefined,
                 {
+                    lastActions: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -13356,6 +13881,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_EMAIL,
                 undefined,
                 {
+                    lastActions: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -13440,6 +13966,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_EMAIL,
                 undefined,
                 {
+                    lastActions: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -13512,6 +14039,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_EMAIL,
                 undefined,
                 {
+                    lastActions: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -13637,6 +14165,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_EMAIL,
                 undefined,
                 {
+                    lastActions: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -13707,6 +14236,7 @@ describe('OptionsListUtils', () => {
                 CURRENT_USER_EMAIL,
                 undefined,
                 {
+                    lastActions: undefined,
                     getReportByID: getReportByIDFromOnyx,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -13764,6 +14294,7 @@ describe('OptionsListUtils', () => {
             };
 
             const {options: results} = getSearchOptions({
+                lastActions: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 rules: undefined,
                 dateFnsLocale: undefined,
@@ -13836,6 +14367,7 @@ describe('OptionsListUtils', () => {
             };
 
             const {options: results} = getSearchOptions({
+                lastActions: undefined,
                 getReportByID: getReportByIDFromOnyx,
                 rules: undefined,
                 dateFnsLocale: undefined,
@@ -13887,6 +14419,7 @@ describe('OptionsListUtils', () => {
                 EMPTY_PRIVATE_IS_ARCHIVED_MAP,
                 allPolicies,
                 {
+                    lastActions: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -13937,6 +14470,7 @@ describe('OptionsListUtils', () => {
 
             // When the option is built with that member passed as pending removal
             const option = createOptionFromReport({
+                lastActions: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
                 report: groupChatReport,

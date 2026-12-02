@@ -40,6 +40,7 @@ import useLocalize from './useLocalize';
 import useNetwork from './useNetwork';
 import useOnyx from './useOnyx';
 import usePermissions from './usePermissions';
+import {useGetPersonalDetailsByLogin} from './usePersonalDetailByLogin';
 import {useAllPersonalDetails} from './usePersonalDetails';
 import usePersonalPolicy from './usePersonalPolicy';
 import usePolicyForMovingExpenses from './usePolicyForMovingExpenses';
@@ -110,6 +111,7 @@ function useDeleteTransactions({report, reportActions, policy}: UseDeleteTransac
     const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
     const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
+    const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
     const {policyForMovingExpenses} = usePolicyForMovingExpenses();
     const personalPolicy = usePersonalPolicy();
     const restrictedActionPolicyID = useRestrictedActionPolicyID(policy);
@@ -331,6 +333,8 @@ function useDeleteTransactions({report, reportActions, policy}: UseDeleteTransac
                 isTrackIntentUser,
                 formatPhoneNumber,
                 rules,
+                shouldFlagNewSplitsForReportTable: false,
+                personalDetailsByLogins: getPersonalDetailsByLogin(),
             });
         }
 
@@ -381,6 +385,7 @@ function useDeleteTransactions({report, reportActions, policy}: UseDeleteTransac
                     isSingleTransactionView,
                     isChatReportArchived: isArchivedReport(allReportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${candidateIOUReport?.reportID}`]),
                     isChatIOUReportArchived: false,
+                    isArchivedIOUReport: false,
                     allTransactionViolationsParam: transactionViolations,
                     currentUserAccountID: currentUserPersonalDetails.accountID,
                     currentUserEmail: currentUserPersonalDetails.email ?? '',
@@ -396,6 +401,7 @@ function useDeleteTransactions({report, reportActions, policy}: UseDeleteTransac
 
             const chatIOUReportID = chatReport?.reportID;
             const isChatIOUReportArchived = isArchivedReport(allReportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${chatIOUReportID}`]);
+            const isArchivedIOUReport = isArchivedReport(allReportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${iouReport?.reportID}`]);
             const iouPolicy = iouReport?.policyID ? allPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${iouReport.policyID}`] : undefined;
             deleteMoneyRequest({
                 transactionID,
@@ -409,6 +415,7 @@ function useDeleteTransactions({report, reportActions, policy}: UseDeleteTransac
                 iouReportTransactions: Object.values((iouReport?.reportID ? allReportsTransactionsAndViolations?.[iouReport.reportID]?.transactions : undefined) ?? {}),
                 chatReport,
                 isChatIOUReportArchived,
+                isArchivedIOUReport,
                 isSingleTransactionView,
                 transactionIDsPendingDeletion: deletedTransactionIDs,
                 selectedTransactionIDs: transactionIDs,

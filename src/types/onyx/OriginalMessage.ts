@@ -45,6 +45,9 @@ type OriginalMessageIOU = {
      */
     IOUReportID?: string;
 
+    /** ID of the payment entry a pay action records. The REIMBURSED action of the same payment carries the same ID. */
+    entryID?: number;
+
     expenseReportID?: string;
 
     /** Was the action created automatically, not by a human */
@@ -115,6 +118,9 @@ type OriginalMessageIOU = {
 
     /** Wise payment: tax Wise charges on the transfer in some corridors, in cents of `currency` */
     tax?: number;
+
+    /** Wise payment: true once the transfer is `outgoing_payment_sent`, which is when Wise starts to provide its receipt */
+    isWiseReceiptAvailable?: boolean;
 
     /** Only exists when we are sending money */
     IOUDetails?: IOUDetails;
@@ -1154,6 +1160,9 @@ type PolicyRulesModifiedFields = {
     /** The value that the description was changed to (display key, mapped from "comment") */
     description?: string;
 
+    /** The amount the rule set, which the backend sends already formatted for display */
+    amount?: string;
+
     billable?: boolean;
     reimbursable?: boolean;
     tax?: {
@@ -1161,6 +1170,18 @@ type PolicyRulesModifiedFields = {
         // eslint-disable-next-line @typescript-eslint/naming-convention
         field_id_TAX: PolicyRuleTaxRate;
     };
+
+    /** The vendor the rule set */
+    vendor?: RulesModifiedVendor;
+};
+
+/** A vendor written by a rule */
+type RulesModifiedVendor = {
+    /** The ID of the vendor in the accounting integration */
+    externalID: string;
+
+    /** The display name of the vendor, empty when it is no longer in the integration's vendor list */
+    name?: string;
 };
 
 /** Personal rules modified fields. Each member holds the new value the rule wrote, not the current one */
@@ -1175,6 +1196,9 @@ type PersonalRulesModifiedFields = {
     /** The value that the description was changed to (display key, mapped from "comment") */
     description?: string;
 
+    /** The amount the rule set, which the backend sends already formatted for display */
+    amount?: string;
+
     billable?: boolean;
     reimbursable?: boolean;
     tax?: {
@@ -1182,6 +1206,9 @@ type PersonalRulesModifiedFields = {
         // eslint-disable-next-line @typescript-eslint/naming-convention
         field_id_TAX: PolicyRuleTaxRate;
     };
+
+    /** The vendor the rule set */
+    vendor?: RulesModifiedVendor;
 
     reportName?: string;
 };
@@ -1192,6 +1219,24 @@ type OriginalMessageTravelUpdate = Reservation & UpdateOperationType;
 /** Travel update operation type */
 type UpdateOperationType = {
     operation: ValueOf<typeof CONST.TRAVEL.UPDATE_OPERATION_TYPE>;
+
+    /** Spotnana PNR ID of the booking the update is about */
+    pnrID?: string;
+
+    /** Spotnana trip ID the booking belongs to */
+    tripID?: string;
+
+    /** In flight updates, the airline ticket number */
+    ticketNumber?: string;
+
+    /** In flight exchanges, the ticket number the new ticket replaced */
+    previousTicketNumber?: string;
+
+    /** In flight ticket charges and refunds, the signed amount of the ticket in cents */
+    amount?: number;
+
+    /** ISO 4217 currency code of `amount` */
+    currency?: string;
 };
 
 /** Model of the `deleted transaction` report action */
@@ -1341,6 +1386,12 @@ type OriginalMessageMarkedReimbursed = {
 
 /** Model of `reimbursed` report action */
 type OriginalMessageReimbursed = {
+    /** Accounts the payment message is actionable for, supplied by Auth. */
+    actionableForAccountIDs?: number[];
+
+    /** ID of the payment entry. The IOU pay action of the same payment carries the same ID. */
+    entryID?: number;
+
     /** Whether this action was created from NewDot */
     isNewDot?: boolean;
 
@@ -1560,6 +1611,32 @@ type OriginalMessageCompanyCardConnectionBroken = {
 
     /** The feed's bank, used as the feed name when the feed has no custom name */
     bank?: CompanyCardFeedWithNumber;
+};
+
+/**
+ * Original message for an upcoming company card consent expiration
+ */
+type OriginalMessageCompanyCardConsentExpiring = {
+    /** The policy ID that owns the card feed */
+    policyID?: string;
+
+    /** The feed's internal name */
+    bank?: CompanyCardFeedWithNumber;
+
+    /** The feed's custom name, or its internal name when the feed has no custom name */
+    feedName?: string;
+
+    /** The admin who can renew consent, mentioned at the start of the warning */
+    mentionedAccountIDs?: number[];
+
+    /** Unix timestamp for the consent period that created this warning */
+    consentGrantedAt?: number;
+
+    /** Unix timestamp for the expected consent expiration */
+    consentExpiresAt?: number;
+
+    /** Number of days before expiry when this warning was delivered */
+    warningDaysBeforeExpiry?: number;
 };
 
 /**
@@ -1855,6 +1932,10 @@ type OriginalMessageMap = {
     [CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_ACCOUNT_CHANGED]: never;
     [CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_DEQUEUED]: OriginalMessageReimbursementDequeued;
     [CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_DELAYED]: never;
+    [CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_DEPOSIT_FAILED]: never;
+    [CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_HELD]: never;
+    [CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_REFUNDED]: never;
+    [CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_RELEASED]: never;
     [CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_QUEUED]: OriginalMessageReimbursementQueued;
     [CONST.REPORT.ACTIONS.TYPE.REMOVED_FROM_APPROVAL_CHAIN]: OriginalMessageRemovedFromApprovalChain;
     [CONST.REPORT.ACTIONS.TYPE.DEMOTED_FROM_WORKSPACE]: OriginalMessageDemotedFromWorkspace;
@@ -1907,6 +1988,7 @@ type OriginalMessageMap = {
     [CONST.REPORT.ACTIONS.TYPE.CONCIERGE_AUTO_MAP_MCC_GROUPS]: OriginalMessageConciergeAutoMapMccGroups;
     [CONST.REPORT.ACTIONS.TYPE.COMPANY_CARD_CONNECTION_BROKEN]: OriginalMessageCompanyCardConnectionBroken;
     [CONST.REPORT.ACTIONS.TYPE.COMPANY_CARD_CONNECTION_BROKEN_30_DAYS]: OriginalMessageCompanyCardConnectionBroken;
+    [CONST.REPORT.ACTIONS.TYPE.COMPANY_CARD_CONSENT_EXPIRING]: OriginalMessageCompanyCardConsentExpiring;
     [CONST.REPORT.ACTIONS.TYPE.COMMUTER_EXCLUSION]: OriginalMessageCommuterExclusion;
     [CONST.REPORT.ACTIONS.TYPE.PLAID_BALANCE_FAILURE]: OriginalMessagePlaidBalanceFailure;
     [CONST.REPORT.ACTIONS.TYPE.RETRACTED]: never;
@@ -1938,6 +2020,7 @@ type OriginalMessage<T extends ReportActionName> = T extends keyof OriginalMessa
 
 export default OriginalMessage;
 export type {
+    RulesModifiedVendor,
     DecisionName,
     OriginalMessageIOU,
     OriginalMessageReportPreview,

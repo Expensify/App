@@ -1,4 +1,4 @@
-import {renderHook, waitFor} from '@testing-library/react-native';
+import {renderHook} from '@testing-library/react-native';
 
 import useHomeInsightConfigs from '@pages/home/InsightsSection/useHomeInsightConfigs';
 import INSIGHTS_DASHBOARD_SPECS from '@pages/Insights/dashboardSpecs';
@@ -31,23 +31,23 @@ describe('useHomeInsightConfigs', () => {
 
         // When Home resolves its insights
         const {result} = renderHook(() => useHomeInsightConfigs());
-        await waitFor(() => expect(result.current.isResolved).toBe(true));
+        await waitForBatchedUpdates();
 
         // Then the widget's subtitle names the default range the charts already query
-        expect(result.current.date).toEqual(DEFAULT_INSIGHTS_FILTERS.date);
+        expect(result.current.date).toEqual(DEFAULT_INSIGHTS_FILTERS[CONST.INSIGHTS.DASHBOARD.SPEND].date);
     });
 
     it('reports the date saved on the Insights page', async () => {
         // Given a Spend dashboard saved on a custom range
         const date = {from: '2026-09-01', to: '2026-10-15'};
         await Onyx.merge(ONYXKEYS.SEARCH_FILTERS, {
-            [SPEND_SEARCH_KEY]: {query: buildInsightsQueryString({...DEFAULT_INSIGHTS_FILTERS, date, groupCurrency: CONST.CURRENCY.USD})},
+            [SPEND_SEARCH_KEY]: {query: buildInsightsQueryString({...DEFAULT_INSIGHTS_FILTERS[CONST.INSIGHTS.DASHBOARD.SPEND], date, groupCurrency: CONST.CURRENCY.USD})},
         });
         await waitForBatchedUpdates();
 
         // When Home resolves its insights
         const {result} = renderHook(() => useHomeInsightConfigs());
-        await waitFor(() => expect(result.current.isResolved).toBe(true));
+        await waitForBatchedUpdates();
 
         // Then the widget's subtitle names the saved range, since Home's charts share it
         expect(result.current.date).toEqual(date);

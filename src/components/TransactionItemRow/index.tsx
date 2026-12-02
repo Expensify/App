@@ -12,6 +12,7 @@ import {
     getDescription,
     getExchangeRate,
     getMerchantName,
+    getTransactionSelectionAccessibilityLabel,
     getCreated as getTransactionCreated,
     hasMissingSmartscanFields,
     isAmountMissing,
@@ -54,7 +55,7 @@ function TransactionItemRow({
     amountColumnSize,
     taxAmountColumnSize,
     onCheckboxPress = () => {},
-    shouldShowCheckbox = false,
+    shouldShowCheckbox,
     columns,
     onButtonPress = () => {},
     style,
@@ -117,6 +118,7 @@ function TransactionItemRow({
 
     const bgActiveStyles = isSelected && shouldHighlightItemWhenSelected ? styles.activeComponentBG : EMPTY_ACTIVE_STYLE;
     const merchant = getMerchantName(transactionItem, translate);
+    const selectionAccessibilityLabel = getTransactionSelectionAccessibilityLabel(transactionItem, translate);
 
     const getMissingFieldError = () => {
         if (isSettled(report)) {
@@ -150,6 +152,8 @@ function TransactionItemRow({
         const shouldRenderChatBubbleCell = columns?.includes(CONST.SEARCH.TABLE_COLUMNS.COMMENTS) ?? false;
 
         // TransactionItemRowNarrow intentionally omits column sizing, hover, action button, and related table-only props that only the wide layout consumes.
+        // A narrow row needs a checkbox label only when it shows the checkbox.
+        const checkboxProps = shouldShowCheckbox ? {shouldShowCheckbox, checkboxSentryLabel} : {};
         const narrowForwardedProps = {
             transactionItem,
             report,
@@ -157,7 +161,6 @@ function TransactionItemRow({
             isSelected,
             shouldShowTooltip,
             onCheckboxPress,
-            shouldShowCheckbox,
             style,
             dataSet,
             isInSingleTransactionReport,
@@ -172,15 +175,16 @@ function TransactionItemRow({
             shouldShowBottomBorder,
             onArrowRightPress,
             shouldShowArrowRightOnNarrowLayout,
-            checkboxSentryLabel,
         };
 
         return (
             <TransactionItemRowNarrow
                 {...narrowForwardedProps}
+                {...checkboxProps}
                 bgActiveStyles={bgActiveStyles}
                 merchant={merchant}
                 merchantOrDescription={merchantOrDescription}
+                selectionAccessibilityLabel={selectionAccessibilityLabel}
                 missingFieldError={missingFieldError}
                 categoryForDisplay={categoryForDisplay}
                 createdAt={createdAt}
@@ -265,6 +269,7 @@ function TransactionItemRow({
             bgActiveStyles={bgActiveStyles}
             merchant={merchant}
             description={description}
+            selectionAccessibilityLabel={selectionAccessibilityLabel}
             missingFieldError={missingFieldError}
             exchangeRateMessage={exchangeRateMessage}
             cardName={cardName}

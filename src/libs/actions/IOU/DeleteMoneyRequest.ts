@@ -14,23 +14,16 @@ import {
     getOutstandingChildRequest,
     getPersonalDetailsForAccountID,
     getReimbursableTotal,
-    getReportTransactions,
     getUnheldReimbursableTotal,
     hasOutstandingChildRequest,
-    isArchivedReport,
     isExpenseReport,
     isInvoiceReport,
     isReportTotalPending,
     updateOptimisticParentReportAction,
 } from '@libs/ReportUtils';
 import type {SearchGroupKey} from '@libs/SearchUIUtils';
-import {
-    getAmount,
-    getCurrency,
-    hasNonReimbursableTransactions as hasNonReimbursableTransactionsTransactionUtils,
-    isOnHold,
-    removeTransactionFromDuplicateTransactionViolation,
-} from '@libs/TransactionUtils';
+import {getAmount, getCurrency, hasNonReimbursableTransactions as hasNonReimbursableTransactionsTransactionUtils, isOnHold} from '@libs/TransactionUtils';
+import {removeTransactionFromDuplicateTransactionViolation} from '@libs/TransactionUtils/duplicates';
 
 import {clearByKey as clearPdfByOnyxKey} from '@userActions/CachedPDFPaths';
 import {clearAllRelatedReportActionErrors} from '@userActions/ClearReportActionErrors';
@@ -49,7 +42,7 @@ import type {NullishDeep, OnyxCollection, OnyxEntry, OnyxInputValue, OnyxUpdate}
 import cloneDeep from 'lodash/cloneDeep';
 import Onyx from 'react-native-onyx';
 
-import {getAllReportActionsFromIOU, getAllReportNameValuePairs, getAllTransactions, getAllTransactionViolations} from '.';
+import {getAllReportActionsFromIOU, getAllTransactions} from '.';
 import {getReportPreviewReportAction, maybeUpdateReportNameForFormulaTitle} from './MoneyRequestBuilder';
 import {getGroupPendingDeleteOnyxUpdate} from './SearchUpdate';
 
@@ -62,7 +55,6 @@ type PrepareToCleanUpMoneyRequestResult = {
     transactionThreadID: string | undefined;
     transactionThreadReport: OnyxEntry<OnyxTypes.Report>;
     transaction: OnyxEntry<OnyxTypes.Transaction>;
-    transactionViolations: OnyxEntry<OnyxTypes.TransactionViolations>;
     reportPreviewAction: OnyxInputValue<OnyxTypes.ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW>>;
     iouReportActions: OnyxEntry<OnyxTypes.ReportActions>;
     isTotalIndeterminate: boolean;
@@ -76,7 +68,8 @@ type DeleteMoneyRequestFunctionParams = {
     iouReport: OnyxEntry<OnyxTypes.Report>;
     iouReportTransactions: OnyxTypes.Transaction[];
     chatReport: OnyxEntry<OnyxTypes.Report>;
-    isChatIOUReportArchived?: boolean | undefined;
+    isChatIOUReportArchived: boolean;
+    isArchivedIOUReport: boolean;
     isSingleTransactionView?: boolean;
     transactionIDsPendingDeletion?: string[];
     selectedTransactionIDs?: string[];
@@ -100,7 +93,7 @@ type PrepareToCleanUpMoneyRequestParams = {
     reportAction: OnyxTypes.ReportAction | undefined;
     transactionThreadReport: OnyxEntry<OnyxTypes.Report>;
     iouReport: OnyxEntry<OnyxTypes.Report>;
-    iouReportTransactions?: OnyxTypes.Transaction[];
+    iouReportTransactions: OnyxTypes.Transaction[];
     chatReport: OnyxEntry<OnyxTypes.Report>;
     isChatReportArchived: boolean | undefined;
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
@@ -118,7 +111,7 @@ function prepareToCleanUpMoneyRequest({
     reportAction,
     transactionThreadReport,
     iouReport,
-    iouReportTransactions = [],
+    iouReportTransactions,
     chatReport,
     isChatReportArchived,
     getCurrencyDecimals,
@@ -130,9 +123,6 @@ function prepareToCleanUpMoneyRequest({
     chatReportActions,
 }: PrepareToCleanUpMoneyRequestParams): PrepareToCleanUpMoneyRequestResult {
     const allTransactions = getAllTransactions();
-    // TODO: https://github.com/Expensify/App/issues/66512
-    // eslint-disable-next-line @typescript-eslint/no-deprecated
-    const allTransactionViolations = getAllTransactionViolations();
     const allReportActions = getAllReportActionsFromIOU();
 
     // STEP 1: Get all collections we're updating
@@ -140,7 +130,6 @@ function prepareToCleanUpMoneyRequest({
     const reportPreviewAction = getReportPreviewReportAction(iouReport?.chatReportID, iouReport?.reportID, chatReportActions);
     const transaction = allTransactions[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`];
     const isTransactionOnHold = isOnHold(transaction);
-    const transactionViolations = allTransactionViolations[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transactionID}`];
 
     // STEP 2: Decide if we need to:
     // 1. Delete the transactionThread - delete if there are no visible comments in the thread
@@ -179,7 +168,7 @@ function prepareToCleanUpMoneyRequest({
         canUserPerformWriteAction = !!canUserPerformWriteActionReportUtils(chatReport, isChatReportArchived);
     }
     // If we are deleting the last transaction on a report, then delete the report too
-    const shouldDeleteIOUReport = getReportTransactions(iouReportID).filter((trans) => !transactionIDsPendingDeletion?.includes(trans.transactionID)).length === 1;
+    const shouldDeleteIOUReport = iouReportTransactions.filter((trans) => !transactionIDsPendingDeletion?.includes(trans.transactionID)).length === 1;
 
     const iouReportActions = allReportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${iouReportID}`];
     if (shouldDeleteIOUReport) {
@@ -339,32 +328,43 @@ function prepareToCleanUpMoneyRequest({
         transactionThreadID: transactionThreadReport?.reportID,
         transactionThreadReport,
         transaction,
-        transactionViolations,
         reportPreviewAction,
         iouReportActions,
         isTotalIndeterminate,
     };
 }
 
+type GetNavigationUrlOnMoneyRequestDeleteParams = {
+    transactionID: string | undefined;
+    reportAction: OnyxTypes.ReportAction | undefined;
+    transactionThreadReport: OnyxEntry<OnyxTypes.Report>;
+    iouReport: OnyxEntry<OnyxTypes.Report>;
+    iouReportTransactions: OnyxTypes.Transaction[];
+    chatReport: OnyxEntry<OnyxTypes.Report>;
+    isChatReportArchived: boolean | undefined;
+    getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
+    currentUserAccountID: number;
+    isSingleTransactionView?: boolean;
+    chatReportActions?: OnyxEntry<OnyxTypes.ReportActions>;
+};
+
 /**
  * Calculate the URL to navigate to after a money request deletion
- * @param transactionID - The ID of the money request being deleted
- * @param reportAction - The report action associated with the money request
- * @param isSingleTransactionView - whether we are in the transaction thread report
  * @returns The URL to navigate to
  */
-function getNavigationUrlOnMoneyRequestDelete(
-    transactionID: string | undefined,
-    reportAction: OnyxTypes.ReportAction | undefined,
-    transactionThreadReport: OnyxEntry<OnyxTypes.Report>,
-    iouReport: OnyxEntry<OnyxTypes.Report>,
-    chatReport: OnyxEntry<OnyxTypes.Report>,
-    isChatReportArchived: boolean | undefined,
-    getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'],
-    currentUserAccountID: number,
+function getNavigationUrlOnMoneyRequestDelete({
+    transactionID,
+    reportAction,
+    transactionThreadReport,
+    iouReport,
+    iouReportTransactions,
+    chatReport,
+    isChatReportArchived,
+    getCurrencyDecimals,
+    currentUserAccountID,
     isSingleTransactionView = false,
-    chatReportActions?: OnyxEntry<OnyxTypes.ReportActions>,
-): Route | undefined {
+    chatReportActions,
+}: GetNavigationUrlOnMoneyRequestDeleteParams): Route | undefined {
     if (!transactionID) {
         return undefined;
     }
@@ -373,6 +373,7 @@ function getNavigationUrlOnMoneyRequestDelete(
         reportAction,
         transactionThreadReport,
         iouReport,
+        iouReportTransactions,
         chatReport,
         isChatReportArchived,
         getCurrencyDecimals,
@@ -423,6 +424,7 @@ type CleanUpMoneyRequestParams = {
     isSingleTransactionView?: boolean;
     policy?: OnyxEntry<OnyxTypes.Policy>;
     parentHierarchicalReports: OnyxCollection<ReportHierarchyInfo>;
+    relatedReportActions: OnyxCollection<OnyxTypes.ReportActions>;
     chatReportActions?: OnyxEntry<OnyxTypes.ReportActions>;
 };
 
@@ -442,6 +444,7 @@ function cleanUpMoneyRequest({
     isSingleTransactionView = false,
     policy,
     parentHierarchicalReports,
+    relatedReportActions,
     chatReportActions,
 }: CleanUpMoneyRequestParams) {
     const {shouldDeleteTransactionThread, shouldDeleteIOUReport, updatedReportAction, updatedIOUReport, updatedReportPreviewAction, transactionThreadID, reportPreviewAction} =
@@ -460,18 +463,19 @@ function cleanUpMoneyRequest({
             chatReportActions,
         });
 
-    const urlToNavigateBack = getNavigationUrlOnMoneyRequestDelete(
+    const urlToNavigateBack = getNavigationUrlOnMoneyRequestDelete({
         transactionID,
         reportAction,
         transactionThreadReport,
         iouReport,
+        iouReportTransactions,
         chatReport,
-        isChatIOUReportArchived,
+        isChatReportArchived: isChatIOUReportArchived,
         getCurrencyDecimals,
         currentUserAccountID,
         isSingleTransactionView,
         chatReportActions,
-    );
+    });
     // build Onyx data
 
     // Onyx operations to delete the transaction, update the IOU report action and chat report action
@@ -633,7 +637,7 @@ function cleanUpMoneyRequest({
     }
 
     if (!shouldDeleteIOUReport) {
-        clearAllRelatedReportActionErrors({reportID, reportAction, originalReportID, isOffline, reports: parentHierarchicalReports});
+        clearAllRelatedReportActionErrors({reportID, reportAction, originalReportID, isOffline, reports: parentHierarchicalReports, reportActions: relatedReportActions});
     }
 
     // First, update the reportActions to ensure related actions are not displayed.
@@ -641,7 +645,7 @@ function cleanUpMoneyRequest({
         Navigation.goBack(urlToNavigateBack, {
             afterTransition: () => {
                 if (shouldDeleteIOUReport) {
-                    clearAllRelatedReportActionErrors({reportID, reportAction, originalReportID, isOffline, reports: parentHierarchicalReports});
+                    clearAllRelatedReportActionErrors({reportID, reportAction, originalReportID, isOffline, reports: parentHierarchicalReports, reportActions: relatedReportActions});
                 }
                 Onyx.update(onyxUpdates);
             },
@@ -665,6 +669,7 @@ function getCleanUpTransactionThreadReportOnyxData({
     currentUserAccountID,
     transactionThread: transactionThreadParam,
     iouReport,
+    isArchivedIOUReport,
     chatReport,
     transactionThreadReportActionsParam,
 }: {
@@ -677,21 +682,21 @@ function getCleanUpTransactionThreadReportOnyxData({
     transactionThread?: OnyxEntry<OnyxTypes.Report>;
     transactionThreadReportActionsParam?: OnyxEntry<OnyxTypes.ReportActions>;
 } &
-    // IouReport and chatReport is required when reportAction is passed. As reportAction can be optional, this union gives better type check
+    // IouReport, chatReport and isArchivedIOUReport are required when reportAction is passed. As reportAction can be optional, this union gives better type check
     (
         | {
               reportAction: ReportAction;
               iouReport: OnyxEntry<OnyxTypes.Report>;
               chatReport: OnyxEntry<OnyxTypes.Report>;
+              isArchivedIOUReport: boolean;
           }
         | {
               reportAction?: undefined;
               iouReport?: OnyxEntry<OnyxTypes.Report>;
               chatReport?: OnyxEntry<OnyxTypes.Report>;
+              isArchivedIOUReport?: boolean;
           }
     )) {
-    const allReportNameValuePairs = getAllReportNameValuePairs();
-
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS>> = [];
     const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS>> = [];
     const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS>> = [];
@@ -762,10 +767,7 @@ function getCleanUpTransactionThreadReportOnyxData({
     ) {
         let canUserPerformWriteAction = true;
         if (chatReport) {
-            const reportNameValuePairs = allReportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${iouReport?.reportID}`];
-            const isArchivedExpenseReport = isArchivedReport(reportNameValuePairs);
-
-            canUserPerformWriteAction = !!canUserPerformWriteActionReportUtils(chatReport, isChatIOUReportArchived ?? isArchivedExpenseReport);
+            canUserPerformWriteAction = !!canUserPerformWriteActionReportUtils(chatReport, isChatIOUReportArchived ?? isArchivedIOUReport);
         }
         const lastVisibleAction = getLastVisibleAction(iouReportID, canUserPerformWriteAction, {}, undefined, undefined, currentUserAccountID);
 
@@ -838,6 +840,7 @@ function deleteMoneyRequest({
     iouReportTransactions,
     chatReport,
     isChatIOUReportArchived,
+    isArchivedIOUReport,
     isSingleTransactionView = false,
     transactionIDsPendingDeletion,
     selectedTransactionIDs,
@@ -864,7 +867,6 @@ function deleteMoneyRequest({
         updatedReportPreviewAction,
         transactionThreadID,
         transaction,
-        transactionViolations,
         reportPreviewAction,
         iouReportActions,
         isTotalIndeterminate,
@@ -885,18 +887,19 @@ function deleteMoneyRequest({
         chatReportActions,
     });
 
-    const urlToNavigateBack = getNavigationUrlOnMoneyRequestDelete(
+    const urlToNavigateBack = getNavigationUrlOnMoneyRequestDelete({
         transactionID,
         reportAction,
         transactionThreadReport,
         iouReport,
+        iouReportTransactions,
         chatReport,
-        isChatIOUReportArchived,
+        isChatReportArchived: isChatIOUReportArchived,
         getCurrencyDecimals,
         currentUserAccountID,
         isSingleTransactionView,
         chatReportActions,
-    );
+    });
 
     // STEP 2: Build Onyx data
     // The logic mostly resembles the cleanUpMoneyRequest function
@@ -931,10 +934,11 @@ function deleteMoneyRequest({
             | typeof ONYXKEYS.COLLECTION.SNAPSHOT
         >
     > = [
+        // The transaction is only removed on success. Setting back the queue-time copy would restore pending fields that earlier requests already cleared.
         {
-            onyxMethod: Onyx.METHOD.SET,
+            onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`,
-            value: {...transaction, pendingAction: null},
+            value: {pendingAction: null},
         },
     ];
 
@@ -977,7 +981,15 @@ function deleteMoneyRequest({
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.REPORT}${chatReport?.reportID}`,
             value: {
-                hasOutstandingChildRequest: hasOutstandingChildRequest(chatReport, updatedIOUReport, currentUserEmail, currentUserAccountID, allTransactionViolationsParam, undefined),
+                hasOutstandingChildRequest: hasOutstandingChildRequest(
+                    chatReport,
+                    updatedIOUReport,
+                    currentUserEmail,
+                    currentUserAccountID,
+                    allTransactionViolationsParam,
+                    undefined,
+                    isChatIOUReportArchived,
+                ),
             },
         });
     }
@@ -1001,7 +1013,15 @@ function deleteMoneyRequest({
                 onyxMethod: Onyx.METHOD.MERGE,
                 key: `${ONYXKEYS.COLLECTION.REPORT}${chatReport?.reportID}`,
                 value: {
-                    hasOutstandingChildRequest: hasOutstandingChildRequest(chatReport, iouReport?.reportID, currentUserEmail, currentUserAccountID, allTransactionViolationsParam, undefined),
+                    hasOutstandingChildRequest: hasOutstandingChildRequest(
+                        chatReport,
+                        iouReport?.reportID,
+                        currentUserEmail,
+                        currentUserAccountID,
+                        allTransactionViolationsParam,
+                        undefined,
+                        isChatIOUReportArchived,
+                    ),
                     iouReportID: null,
                     ...optimisticLastReportData,
                 },
@@ -1027,6 +1047,7 @@ function deleteMoneyRequest({
         currentUserAccountID,
         transactionThread: transactionThreadReport,
         iouReport,
+        isArchivedIOUReport,
         chatReport,
         transactionThreadReportActionsParam: transactionThreadReportActions,
     });
@@ -1092,7 +1113,7 @@ function deleteMoneyRequest({
     failureData.push({
         onyxMethod: Onyx.METHOD.SET,
         key: `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transactionID}`,
-        value: transactionViolations ?? null,
+        value: allTransactionViolationsParam?.[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transactionID}`] ?? null,
     });
 
     failureData.push(...cleanUpTransactionThreadReportOnyxData.failureData);

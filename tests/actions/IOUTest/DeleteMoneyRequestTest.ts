@@ -1,3 +1,5 @@
+import type {PersonalDetailsByLogin} from '@components/PersonalDetailsByLoginProvider';
+
 import * as ClearReportActionErrorsActions from '@libs/actions/ClearReportActionErrors';
 import {cleanUpMoneyRequest, deleteMoneyRequest, getCleanUpTransactionThreadReportOnyxData, getNavigationUrlOnMoneyRequestDelete} from '@libs/actions/IOU/DeleteMoneyRequest';
 import {getReportPreviewReportAction} from '@libs/actions/IOU/MoneyRequestBuilder';
@@ -6,6 +8,8 @@ import {updateMoneyRequestAmountAndCurrency} from '@libs/actions/IOU/UpdateMoney
 import initOnyxDerivedValues from '@libs/actions/OnyxDerived';
 import {addComment, openReport} from '@libs/actions/Report';
 import {subscribeToUserEvents} from '@libs/actions/User';
+import * as API from '@libs/API';
+import {WRITE_COMMANDS} from '@libs/API/types';
 import {getOriginalMessage, getReportActionMessage, getReportActionText, isMoneyRequestAction} from '@libs/ReportActionsUtils';
 import type {OptimisticChatReport} from '@libs/ReportUtils';
 import {buildTransactionThread, isIOUReport} from '@libs/ReportUtils';
@@ -16,7 +20,7 @@ import OnyxUpdateManager from '@src/libs/actions/OnyxUpdateManager';
 import DateUtils from '@src/libs/DateUtils';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
-import type {IntroSelected, Policy, Report} from '@src/types/onyx';
+import type {IntroSelected, Policy, Report, TransactionViolations} from '@src/types/onyx';
 import type ReportAction from '@src/types/onyx/ReportAction';
 import type {ReportActions} from '@src/types/onyx/ReportAction';
 import type Transaction from '@src/types/onyx/Transaction';
@@ -33,9 +37,19 @@ import {createRandomReport} from '../../utils/collections/reports';
 import createRandomTransaction from '../../utils/collections/transaction';
 import getOnyxValue from '../../utils/getOnyxValue';
 import PusherHelper from '../../utils/PusherHelper';
-import {createGlobalFetchMock, formatPhoneNumber, getCurrencyDecimalsLocal, getCurrencySymbolLocal, getOnyxData, setPersonalDetails, signInWithTestUser} from '../../utils/TestHelper';
+import {
+    createGlobalFetchMock,
+    formatPhoneNumber,
+    getCurrencyDecimalsLocal,
+    getCurrencySymbolLocal,
+    getOnyxData,
+    setPersonalDetails,
+    signInWithTestUser,
+    translateLocal,
+} from '../../utils/TestHelper';
 import {isObject} from '../../utils/typeGuards';
 import waitForBatchedUpdates from '../../utils/waitForBatchedUpdates';
+import waitForNetworkPromises from '../../utils/waitForNetworkPromises';
 
 const topMostReportID = '23423423';
 jest.mock('@src/libs/Navigation/Navigation', () => ({
@@ -72,7 +86,16 @@ const TEST_INTRO_SELECTED: IntroSelected = {
 
 const RORY_EMAIL = 'rory@expensifail.com';
 const RORY_ACCOUNT_ID = 3;
+const RORY_PERSONAL_DETAILS_BY_LOGINS: PersonalDetailsByLogin = {
+    [RORY_EMAIL]: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
+};
 const CARLOS_ACCOUNT_ID = 1;
+
+/** Reads every transaction on the report from Onyx, so a test passes deleteMoneyRequest the same list the app would. */
+async function getReportTransactionsFromOnyx(reportID: string | undefined): Promise<Transaction[]> {
+    const allTransactions = await getOnyxValue(ONYXKEYS.COLLECTION.TRANSACTION);
+    return Object.values(allTransactions ?? {}).filter((transaction): transaction is Transaction => !!transaction && transaction.reportID === reportID);
+}
 
 OnyxUpdateManager();
 
@@ -149,6 +172,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
 
             // When a submit IOU expense is made
             requestMoney({
+                personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
                 isVendorMatchingBetaEnabled: false,
                 conciergeChat: undefined,
                 report: chatReport,
@@ -269,6 +293,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             if (transaction && createIOUAction) {
                 // When the expense is deleted
                 deleteMoneyRequest({
+                    isArchivedIOUReport: false,
                     transactionThreadReportActions: undefined,
                     getCurrencyDecimals: getCurrencyDecimalsLocal,
                     transactionID: transaction?.transactionID,
@@ -352,6 +377,76 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             expect(tr).toBeFalsy();
         });
 
+        it('does not leave the expense stuck as pending when the delete fails after an earlier edit succeeded', async () => {
+            if (!transaction || !createIOUAction) {
+                throw new Error('Expected the expense and its IOU action to exist');
+            }
+
+            // Given an amount edit that is still pending when the expense is deleted
+            mockFetch.mockAPICommand(WRITE_COMMANDS.DELETE_MONEY_REQUEST, () => ({jsonCode: 400}));
+            mockFetch.pause();
+            updateMoneyRequestAmountAndCurrency({
+                translate: translateLocal,
+                isVendorMatchingBetaEnabled: false,
+                rules: undefined,
+                transactionID: transaction.transactionID,
+                transaction,
+                transactions: {},
+                transactionThreadReport: thread,
+                parentReport: iouReport,
+                iouReportOwnerLogin: undefined,
+                transactionViolations: {},
+                reportPolicyTags: undefined,
+                amount: 20000,
+                currency: CONST.CURRENCY.USD,
+                taxAmount: 0,
+                taxCode: '',
+                taxValue: '',
+                policy: undefined,
+                policyTagList: {},
+                policyCategories: {},
+                currentUserAccountIDParam: TEST_USER_ACCOUNT_ID,
+                currentUserEmailParam: TEST_USER_LOGIN,
+                delegateAccountID: undefined,
+                isASAPSubmitBetaEnabled: false,
+                policyRecentlyUsedCurrencies: [],
+                isTrackIntentUser: false,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                getCurrencySymbol: getCurrencySymbolLocal,
+            });
+            await waitForBatchedUpdates();
+            const editedTransaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`);
+            expect(editedTransaction?.pendingFields?.amount).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
+
+            // When the expense is deleted, the edit succeeds and the delete fails
+            deleteMoneyRequest({
+                transactionThreadReportActions: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                transactionID: transaction.transactionID,
+                reportAction: createIOUAction,
+                transactions: {},
+                violations: {},
+                iouReport,
+                iouReportTransactions: editedTransaction ? [editedTransaction] : [],
+                chatReport,
+                transactionThreadReport: thread,
+                isChatIOUReportArchived: false,
+                isArchivedIOUReport: false,
+                allTransactionViolationsParam: {},
+                currentUserAccountID: TEST_USER_ACCOUNT_ID,
+                currentUserEmail: TEST_USER_LOGIN,
+            });
+            await waitForBatchedUpdates();
+            await mockFetch.resume();
+            await waitForBatchedUpdates();
+
+            // Then the expense is restored with the edited amount and nothing pending
+            const restoredTransaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`);
+            expect(restoredTransaction?.pendingAction).toBeFalsy();
+            expect(restoredTransaction?.pendingFields?.amount).toBeFalsy();
+            expect(restoredTransaction?.modifiedAmount).toBe(editedTransaction?.modifiedAmount);
+        });
+
         it('delete the IOU report when there are no expenses left in the IOU report', async () => {
             // Given an IOU report and a paused fetch state
             mockFetch?.pause?.();
@@ -359,6 +454,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             if (transaction && createIOUAction) {
                 // When the IOU expense is deleted
                 deleteMoneyRequest({
+                    isArchivedIOUReport: false,
                     transactionThreadReportActions: undefined,
                     getCurrencyDecimals: getCurrencyDecimalsLocal,
                     transactionID: transaction?.transactionID,
@@ -411,6 +507,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
         it('does not delete the IOU report when there are expenses left in the IOU report', async () => {
             // Given multiple expenses on an IOU report
             requestMoney({
+                personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
                 isVendorMatchingBetaEnabled: false,
                 conciergeChat: undefined,
                 report: chatReport,
@@ -450,6 +547,8 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             mockFetch?.pause?.();
             if (transaction && createIOUAction) {
                 deleteMoneyRequest({
+                    isArchivedIOUReport: false,
+                    isChatIOUReportArchived: false,
                     transactionThreadReportActions: undefined,
                     getCurrencyDecimals: getCurrencyDecimalsLocal,
                     transactionID: transaction?.transactionID,
@@ -457,7 +556,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
                     transactions: {},
                     violations: {},
                     iouReport,
-                    iouReportTransactions: transaction ? [transaction] : [],
+                    iouReportTransactions: await getReportTransactionsFromOnyx(iouReport?.reportID),
                     chatReport,
                     transactionThreadReport: thread,
                     allTransactionViolationsParam: {},
@@ -504,10 +603,11 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             expect(iouReport).toHaveProperty('chatReportID');
         });
 
-        it('cleanUpMoneyRequest forwards the reports parameter to clearAllRelatedReportActionErrors', async () => {
+        it('cleanUpMoneyRequest forwards the reports and report actions parameters to clearAllRelatedReportActionErrors', async () => {
             // Given a second expense on the IOU report, so the report is not deleted and the error
             // clearing runs synchronously instead of inside the navigation transition callback
             requestMoney({
+                personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
                 isVendorMatchingBetaEnabled: false,
                 conciergeChat: undefined,
                 report: chatReport,
@@ -542,13 +642,14 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             });
             await waitForBatchedUpdates();
 
-            // Given a spy on the error-clearing function and the report hierarchy data a component caller would pass
+            // Given a spy on the error-clearing function and the report hierarchy and report actions a component caller would pass
             const spy = jest.spyOn(ClearReportActionErrorsActions, 'clearAllRelatedReportActionErrors');
             const parentHierarchicalReports = {
                 [`${ONYXKEYS.COLLECTION.REPORT}${iouReport?.reportID}`]: {parentReportID: iouReport?.parentReportID, parentReportActionID: iouReport?.parentReportActionID},
             };
+            const relatedReportActions = createIOUAction ? {[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${iouReport?.reportID}`]: {[createIOUAction.reportActionID]: createIOUAction}} : undefined;
 
-            // When cleaning up the expense with the parentHierarchicalReports parameter supplied
+            // When cleaning up the expense with the parentHierarchicalReports and relatedReportActions parameters supplied
             if (transaction && createIOUAction && iouReport?.reportID) {
                 cleanUpMoneyRequest({
                     transactionID: transaction.transactionID,
@@ -557,7 +658,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
                     reportID: iouReport.reportID,
                     transactionThreadReport: thread,
                     iouReport,
-                    iouReportTransactions: [transaction],
+                    iouReportTransactions: await getReportTransactionsFromOnyx(iouReport.reportID),
                     chatReport,
                     isChatIOUReportArchived: false,
                     originalReportID: iouReport.reportID,
@@ -565,12 +666,15 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
                     isOffline: false,
                     isSingleTransactionView: true,
                     parentHierarchicalReports,
+                    relatedReportActions,
                 });
             }
             await waitForBatchedUpdates();
 
-            // Then the parentHierarchicalReports parameter should be forwarded so the ancestor walk reads the caller's data
-            expect(spy).toHaveBeenCalledWith(expect.objectContaining({reportID: iouReport?.reportID, isOffline: false, reports: parentHierarchicalReports}));
+            // Then both parameters should be forwarded so the walk reads the caller's data instead of the module-level fallback
+            expect(spy).toHaveBeenCalledWith(
+                expect.objectContaining({reportID: iouReport?.reportID, isOffline: false, reports: parentHierarchicalReports, reportActions: relatedReportActions}),
+            );
             spy.mockRestore();
         });
 
@@ -639,6 +743,8 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             if (transaction && createIOUAction) {
                 // When Deleting an expense
                 deleteMoneyRequest({
+                    isArchivedIOUReport: false,
+                    isChatIOUReportArchived: false,
                     transactionThreadReportActions: undefined,
                     getCurrencyDecimals: getCurrencyDecimalsLocal,
                     transactionID: transaction?.transactionID,
@@ -745,8 +851,10 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             jest.advanceTimersByTime(10);
             if (transaction && createIOUAction) {
                 updateMoneyRequestAmountAndCurrency({
+                    translate: translateLocal,
                     isVendorMatchingBetaEnabled: false,
                     transactionID: transaction.transactionID,
+                    transaction,
                     transactions: {},
                     transactionThreadReport: thread,
                     parentReport: iouReport,
@@ -801,6 +909,8 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             if (transaction && createIOUAction) {
                 // When Deleting an expense
                 deleteMoneyRequest({
+                    isArchivedIOUReport: false,
+                    isChatIOUReportArchived: false,
                     transactionThreadReportActions: undefined,
                     getCurrencyDecimals: getCurrencyDecimalsLocal,
                     transactionID: transaction?.transactionID,
@@ -926,6 +1036,8 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             if (transaction && createIOUAction) {
                 // When deleting expense
                 deleteMoneyRequest({
+                    isArchivedIOUReport: false,
+                    isChatIOUReportArchived: false,
                     transactionThreadReportActions: undefined,
                     getCurrencyDecimals: getCurrencyDecimalsLocal,
                     transactionID: transaction?.transactionID,
@@ -1123,6 +1235,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             if (transaction && createIOUAction) {
                 // When we delete the expense
                 deleteMoneyRequest({
+                    isArchivedIOUReport: false,
                     transactionThreadReportActions: undefined,
                     getCurrencyDecimals: getCurrencyDecimalsLocal,
                     transactionID: transaction.transactionID,
@@ -1133,7 +1246,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
                     iouReportTransactions: transaction ? [transaction] : [],
                     chatReport,
                     transactionThreadReport: thread,
-                    isChatIOUReportArchived: undefined,
+                    isChatIOUReportArchived: false,
                     allTransactionViolationsParam: {},
                     currentUserAccountID: TEST_USER_ACCOUNT_ID,
                     currentUserEmail: TEST_USER_LOGIN,
@@ -1192,6 +1305,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             const comment2 = 'Send me money please 2';
             if (chatReport) {
                 requestMoney({
+                    personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
                     isVendorMatchingBetaEnabled: false,
                     conciergeChat: undefined,
                     report: chatReport,
@@ -1244,6 +1358,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             jest.advanceTimersByTime(10);
             if (transaction && createIOUAction) {
                 deleteMoneyRequest({
+                    isArchivedIOUReport: false,
                     transactionThreadReportActions: undefined,
                     getCurrencyDecimals: getCurrencyDecimalsLocal,
                     transactionID: transaction.transactionID,
@@ -1251,10 +1366,10 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
                     transactions: {},
                     violations: {},
                     iouReport,
-                    iouReportTransactions: transaction ? [transaction] : [],
+                    iouReportTransactions: await getReportTransactionsFromOnyx(iouReport?.reportID),
                     chatReport,
                     transactionThreadReport: thread,
-                    isChatIOUReportArchived: undefined,
+                    isChatIOUReportArchived: false,
                     allTransactionViolationsParam: {},
                     currentUserAccountID: TEST_USER_ACCOUNT_ID,
                     currentUserEmail: TEST_USER_LOGIN,
@@ -1282,6 +1397,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
         it('navigate the user correctly to the iou Report when appropriate', async () => {
             // Given multiple expenses on an IOU report
             requestMoney({
+                personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
                 isVendorMatchingBetaEnabled: false,
                 conciergeChat: undefined,
                 report: chatReport,
@@ -1364,6 +1480,8 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             let navigateToAfterDelete;
             if (transaction && createIOUAction) {
                 navigateToAfterDelete = deleteMoneyRequest({
+                    isArchivedIOUReport: false,
+                    isChatIOUReportArchived: false,
                     transactionThreadReportActions: undefined,
                     getCurrencyDecimals: getCurrencyDecimalsLocal,
                     transactionID: transaction.transactionID,
@@ -1371,7 +1489,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
                     transactions: {},
                     violations: {},
                     iouReport,
-                    iouReportTransactions: transaction ? [transaction] : [],
+                    iouReportTransactions: await getReportTransactionsFromOnyx(iouReport?.reportID),
                     chatReport,
                     transactionThreadReport: thread,
                     isSingleTransactionView: true,
@@ -1425,6 +1543,8 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             if (transaction && createIOUAction) {
                 // When we delete the expense and we should delete the IOU report
                 navigateToAfterDelete = deleteMoneyRequest({
+                    isArchivedIOUReport: false,
+                    isChatIOUReportArchived: false,
                     transactionThreadReportActions: undefined,
                     getCurrencyDecimals: getCurrencyDecimalsLocal,
                     transactionID: transaction.transactionID,
@@ -1463,6 +1583,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             const comment2 = 'Send me money please 2';
             if (chatReport) {
                 requestMoney({
+                    personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
                     isVendorMatchingBetaEnabled: false,
                     conciergeChat: undefined,
                     report: chatReport,
@@ -1607,6 +1728,8 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             jest.advanceTimersByTime(10);
             if (transaction && createIOUAction) {
                 deleteMoneyRequest({
+                    isArchivedIOUReport: false,
+                    isChatIOUReportArchived: false,
                     transactionThreadReportActions: undefined,
                     getCurrencyDecimals: getCurrencyDecimalsLocal,
                     transactionID: transaction.transactionID,
@@ -1614,7 +1737,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
                     transactions: {},
                     violations: {},
                     iouReport,
-                    iouReportTransactions: transaction ? [transaction] : [],
+                    iouReportTransactions: await getReportTransactionsFromOnyx(iouReport?.reportID),
                     chatReport,
                     transactionThreadReport: thread,
                     allTransactionViolationsParam: {},
@@ -1701,6 +1824,8 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
 
             const selectedTransactionIDs = [transaction1.transactionID, transaction2.transactionID];
             deleteMoneyRequest({
+                isArchivedIOUReport: false,
+                isChatIOUReportArchived: false,
                 transactionThreadReportActions: undefined,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 transactionID: transaction1.transactionID,
@@ -1718,6 +1843,8 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
                 currentUserEmail: TEST_USER_LOGIN,
             });
             deleteMoneyRequest({
+                isArchivedIOUReport: false,
+                isChatIOUReportArchived: false,
                 transactionThreadReportActions: undefined,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 transactionID: transaction2.transactionID,
@@ -1809,6 +1936,8 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             await waitForBatchedUpdates();
 
             deleteMoneyRequest({
+                isArchivedIOUReport: false,
+                isChatIOUReportArchived: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 transactionID: transactionToDelete.transactionID,
                 reportAction: moneyRequestAction,
@@ -1881,6 +2010,8 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             };
 
             deleteMoneyRequest({
+                isArchivedIOUReport: false,
+                isChatIOUReportArchived: false,
                 transactionThreadReportActions: undefined,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 transactionID: transaction1.transactionID,
@@ -1949,6 +2080,8 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
 
             // And we call deleteMoneyRequest with empty transaction violations
             deleteMoneyRequest({
+                isArchivedIOUReport: false,
+                isChatIOUReportArchived: false,
                 transactionThreadReportActions: undefined,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 transactionID: transaction1.transactionID,
@@ -1978,6 +2111,160 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             });
 
             expect(deletedTransaction).toBeUndefined();
+        });
+    });
+
+    describe('deleteMoneyRequest failureData for the deleted transaction violations', () => {
+        const TEST_USER_ACCOUNT_ID = 1;
+        const TEST_USER_LOGIN = 'test@email.com';
+
+        // eslint-disable-next-line rulesdir/no-multiple-api-calls -- This is a spy type, not an API command call.
+        let writeSpy: jest.SpiedFunction<typeof API.write> | undefined;
+
+        afterEach(() => {
+            writeSpy?.mockRestore();
+            writeSpy = undefined;
+        });
+
+        function spyOnWrite() {
+            // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Installing a test spy blocks the request; it does not execute an API command.
+            writeSpy = jest.spyOn(API, 'write').mockImplementation(() => Promise.resolve());
+        }
+
+        function buildDeleteFixtures(id: number) {
+            const expenseReport: Report = {
+                ...createRandomReport(id, undefined),
+                type: CONST.REPORT.TYPE.EXPENSE,
+                total: 100,
+                currency: CONST.CURRENCY.USD,
+            };
+            const transaction: Transaction = {
+                ...createRandomTransaction(id),
+                amount: 100,
+                currency: CONST.CURRENCY.USD,
+                reportID: expenseReport.reportID,
+                reimbursable: true,
+            };
+            const moneyRequestAction: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU> = {
+                ...createRandomReportAction(id),
+                actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                reportID: expenseReport.reportID,
+                childReportID: undefined,
+                originalMessage: {
+                    amount: transaction.amount,
+                    currency: transaction.currency,
+                    type: CONST.IOU.REPORT_ACTION_TYPE.CREATE,
+                    IOUTransactionID: transaction.transactionID,
+                },
+                message: undefined,
+                previousMessage: undefined,
+            };
+            return {expenseReport, transaction, moneyRequestAction, violationsKey: `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transaction.transactionID}` as const};
+        }
+
+        function callDeleteMoneyRequest(
+            {expenseReport, transaction, moneyRequestAction}: ReturnType<typeof buildDeleteFixtures>,
+            allTransactionViolationsParam: OnyxCollection<TransactionViolations>,
+        ) {
+            deleteMoneyRequest({
+                isArchivedIOUReport: false,
+                isChatIOUReportArchived: false,
+                transactionThreadReportActions: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                transactionID: transaction.transactionID,
+                reportAction: moneyRequestAction,
+                transactions: {},
+                violations: {},
+                iouReport: expenseReport,
+                iouReportTransactions: [transaction],
+                chatReport: expenseReport,
+                transactionThreadReport: undefined,
+                allTransactionViolationsParam,
+                currentUserAccountID: TEST_USER_ACCOUNT_ID,
+                currentUserEmail: TEST_USER_LOGIN,
+            });
+        }
+
+        function getViolationsFailureUpdate(violationsKey: string) {
+            const deleteCall = writeSpy?.mock.calls.find(([command]) => command === WRITE_COMMANDS.DELETE_MONEY_REQUEST);
+            return deleteCall?.[2]?.failureData?.find((update) => update.key === violationsKey);
+        }
+
+        it('restores the violations from allTransactionViolationsParam instead of the ones stored in Onyx', async () => {
+            // Given a transaction whose violations in Onyx differ from the ones the caller passes in
+            const fixtures = buildDeleteFixtures(30);
+            const onyxViolations: TransactionViolations = [{name: CONST.VIOLATIONS.MISSING_CATEGORY, type: CONST.VIOLATION_TYPES.VIOLATION}];
+            const paramViolations: TransactionViolations = [{name: CONST.VIOLATIONS.AUTO_REPORTED_REJECTED_EXPENSE, type: CONST.VIOLATION_TYPES.VIOLATION}];
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${fixtures.transaction.transactionID}`, fixtures.transaction);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${fixtures.expenseReport.reportID}`, fixtures.expenseReport);
+            await Onyx.set(fixtures.violationsKey, onyxViolations);
+            await waitForBatchedUpdates();
+            spyOnWrite();
+
+            // When the expense is deleted with the caller's violations collection
+            callDeleteMoneyRequest(fixtures, {[fixtures.violationsKey]: paramViolations});
+
+            // Then the rollback for the deleted transaction's violations uses the caller's data, because the action no longer reads violations from Onyx directly
+            const violationsFailureUpdate = getViolationsFailureUpdate(fixtures.violationsKey);
+            expect(violationsFailureUpdate?.onyxMethod).toBe(Onyx.METHOD.SET);
+            expect(violationsFailureUpdate?.value).toEqual(paramViolations);
+        });
+
+        it('sets the violations to null on failure when allTransactionViolationsParam has no entry for the transaction', async () => {
+            // Given violations stored in Onyx for the transaction, but a caller collection that only has another transaction's violations
+            const fixtures = buildDeleteFixtures(31);
+            const otherTransactionViolationsKey = `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}otherTransaction`;
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${fixtures.transaction.transactionID}`, fixtures.transaction);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${fixtures.expenseReport.reportID}`, fixtures.expenseReport);
+            await Onyx.set(fixtures.violationsKey, [{name: CONST.VIOLATIONS.MISSING_CATEGORY, type: CONST.VIOLATION_TYPES.VIOLATION}]);
+            await waitForBatchedUpdates();
+            spyOnWrite();
+
+            // When the expense is deleted
+            callDeleteMoneyRequest(fixtures, {[otherTransactionViolationsKey]: [{name: CONST.VIOLATIONS.MISSING_TAG, type: CONST.VIOLATION_TYPES.VIOLATION}]});
+
+            // Then only the deleted transaction's entry is read from the caller's collection, so there is nothing to restore and the rollback clears the key
+            const violationsFailureUpdate = getViolationsFailureUpdate(fixtures.violationsKey);
+            expect(violationsFailureUpdate?.onyxMethod).toBe(Onyx.METHOD.SET);
+            expect(violationsFailureUpdate?.value).toBeNull();
+        });
+
+        it('sets the violations to null on failure when allTransactionViolationsParam is undefined', async () => {
+            // Given violations stored in Onyx for the transaction, but the caller has not loaded the violations collection
+            const fixtures = buildDeleteFixtures(32);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${fixtures.transaction.transactionID}`, fixtures.transaction);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${fixtures.expenseReport.reportID}`, fixtures.expenseReport);
+            await Onyx.set(fixtures.violationsKey, [{name: CONST.VIOLATIONS.MISSING_CATEGORY, type: CONST.VIOLATION_TYPES.VIOLATION}]);
+            await waitForBatchedUpdates();
+            spyOnWrite();
+
+            // When the expense is deleted without a violations collection
+            callDeleteMoneyRequest(fixtures, undefined);
+
+            // Then the rollback still targets the deleted transaction's violations key, falling back to null instead of crashing
+            const violationsFailureUpdate = getViolationsFailureUpdate(fixtures.violationsKey);
+            expect(violationsFailureUpdate?.onyxMethod).toBe(Onyx.METHOD.SET);
+            expect(violationsFailureUpdate?.value).toBeNull();
+        });
+
+        it('rolls the violations back to the caller-provided ones when the DeleteMoneyRequest request fails', async () => {
+            // Given a transaction whose violations in Onyx differ from the ones in the caller's collection
+            const fixtures = buildDeleteFixtures(33);
+            const onyxViolations: TransactionViolations = [{name: CONST.VIOLATIONS.MISSING_CATEGORY, type: CONST.VIOLATION_TYPES.VIOLATION}];
+            const paramViolations: TransactionViolations = [{name: CONST.VIOLATIONS.MISSING_TAG, type: CONST.VIOLATION_TYPES.VIOLATION}];
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${fixtures.transaction.transactionID}`, fixtures.transaction);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${fixtures.expenseReport.reportID}`, fixtures.expenseReport);
+            await Onyx.set(fixtures.violationsKey, onyxViolations);
+            await waitForBatchedUpdates();
+
+            // When the delete request fails on the server
+            mockFetch.fail();
+            callDeleteMoneyRequest(fixtures, {[fixtures.violationsKey]: paramViolations});
+            await waitForNetworkPromises();
+
+            // Then the violations of the deleted transaction are restored from the caller's collection, so the user still sees them after the failed delete
+            const restoredViolations = await getOnyxValue(fixtures.violationsKey);
+            expect(restoredViolations).toEqual(paramViolations);
         });
     });
 
@@ -2043,6 +2330,8 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             // When the last expense on the report is deleted with the threaded chatReportActions.
             mockFetch?.pause?.();
             deleteMoneyRequest({
+                isArchivedIOUReport: false,
+                isChatIOUReportArchived: false,
                 transactionThreadReportActions: undefined,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 transactionID: transaction.transactionID,
@@ -2079,6 +2368,8 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             // When the expense is deleted without the threaded data.
             mockFetch?.pause?.();
             deleteMoneyRequest({
+                isArchivedIOUReport: false,
+                isChatIOUReportArchived: false,
                 transactionThreadReportActions: undefined,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 transactionID: transaction.transactionID,
@@ -2219,6 +2510,8 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             mockFetch?.pause?.();
 
             deleteMoneyRequest({
+                isArchivedIOUReport: false,
+                isChatIOUReportArchived: false,
                 transactionThreadReportActions: undefined,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 transactionID: t21.transactionID,
@@ -2247,6 +2540,8 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             });
 
             deleteMoneyRequest({
+                isArchivedIOUReport: false,
+                isChatIOUReportArchived: false,
                 transactionThreadReportActions: undefined,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 transactionID: t25.transactionID,
@@ -2298,6 +2593,8 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             // Pause the fetch so the delete stays in the optimistic (offline) state.
             mockFetch?.pause?.();
             deleteMoneyRequest({
+                isArchivedIOUReport: false,
+                isChatIOUReportArchived: false,
                 transactionThreadReportActions: undefined,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 transactionID: oldest.transactionID,
@@ -2344,6 +2641,8 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
 
             mockFetch?.pause?.();
             deleteMoneyRequest({
+                isArchivedIOUReport: false,
+                isChatIOUReportArchived: false,
                 transactionThreadReportActions: undefined,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 transactionID: eurTxn.transactionID,
@@ -2396,6 +2695,8 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
 
             mockFetch?.pause?.();
             deleteMoneyRequest({
+                isArchivedIOUReport: false,
+                isChatIOUReportArchived: false,
                 transactionThreadReportActions: undefined,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 transactionID: t25.transactionID,
@@ -2448,6 +2749,8 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             mockFetch?.pause?.();
             // Iter 1: cross-currency delete → total unchanged → marker must be persisted to Onyx.
             deleteMoneyRequest({
+                isArchivedIOUReport: false,
+                isChatIOUReportArchived: false,
                 transactionThreadReportActions: undefined,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 transactionID: eurTxn.transactionID,
@@ -2481,6 +2784,8 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             // Iter 2: same-currency delete. Its own totals would be computable, but the sticky marker
             // from iter 1 must make it inherit indeterminate → recompute skipped → title preserved.
             deleteMoneyRequest({
+                isArchivedIOUReport: false,
+                isChatIOUReportArchived: false,
                 transactionThreadReportActions: undefined,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 transactionID: usdTxn.transactionID,
@@ -2564,6 +2869,8 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             const CHAT_REPORT_ID = '70001';
             const IOU_REPORT_ID = '70002';
             const WHISPER_TARGET_ACCOUNT_ID = 808;
+            const ACTIONABLE_WHISPER_TARGET_ACCOUNT_ID = WHISPER_TARGET_ACCOUNT_ID + 1;
+            const UNRELATED_ACCOUNT_ID = WHISPER_TARGET_ACCOUNT_ID + 2;
 
             const olderIOUAction: ReportAction = {
                 ...createRandomReportAction(10),
@@ -2583,6 +2890,16 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
                 created: '2026-10-01 12:00:00.000',
                 message: [{type: 'COMMENT', html: 'changed the amount', text: 'changed the amount', whisperedTo: [WHISPER_TARGET_ACCOUNT_ID]}],
                 originalMessage: {whisperedTo: [WHISPER_TARGET_ACCOUNT_ID]},
+            };
+            /** Newer than `olderIOUAction`, and only visible to the whispered-to account while they can write. */
+            const actionableWhisper: ReportAction = {
+                ...createRandomReportAction(14),
+                reportActionID: 'deleteActionableWhisper',
+                reportID: IOU_REPORT_ID,
+                actionName: CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_MENTION_WHISPER,
+                created: '2026-10-01 13:00:00.000',
+                message: [{type: 'COMMENT', html: 'mentioned you', text: 'mentioned you', whisperedTo: [ACTIONABLE_WHISPER_TARGET_ACCOUNT_ID]}],
+                originalMessage: {whisperedTo: [ACTIONABLE_WHISPER_TARGET_ACCOUNT_ID]},
             };
             const previewAction: ReportAction = {
                 ...createRandomReportAction(12),
@@ -2616,17 +2933,19 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${IOU_REPORT_ID}`, {
                 [olderIOUAction.reportActionID]: olderIOUAction,
                 [whisper.reportActionID]: whisper,
+                [actionableWhisper.reportActionID]: actionableWhisper,
                 [deletedIOUAction.reportActionID]: deletedIOUAction,
             });
             await waitForBatchedUpdates();
 
-            const getPreviewCreated = (currentUserAccountID: number) => {
+            const getPreviewCreated = (currentUserAccountID: number, isArchivedIOUReport = false) => {
                 const result = getCleanUpTransactionThreadReportOnyxData({
                     shouldDeleteTransactionThread: false,
                     reportAction: deletedIOUAction,
                     iouReport,
                     chatReport,
                     currentUserAccountID,
+                    isArchivedIOUReport,
                 });
                 const entry = result.optimisticData.find((update) => update.key === `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${CHAT_REPORT_ID}`);
                 const value: unknown = entry && 'value' in entry ? entry.value : undefined;
@@ -2643,8 +2962,102 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             // Given the whisper targets the deleting user, it is the newest action they can see
             expect(getPreviewCreated(WHISPER_TARGET_ACCOUNT_ID)).toBe(whisper.created);
 
-            // Given the whisper targets somebody else, it is invisible and the older comment wins
-            expect(getPreviewCreated(WHISPER_TARGET_ACCOUNT_ID + 1)).toBe(olderIOUAction.created);
+            // Given the actionable whisper targets the deleting user, it is the newest action they can see while they can write
+            expect(getPreviewCreated(ACTIONABLE_WHISPER_TARGET_ACCOUNT_ID)).toBe(actionableWhisper.created);
+
+            // Given the whispers target somebody else, they are invisible and the older comment wins
+            expect(getPreviewCreated(UNRELATED_ACCOUNT_ID)).toBe(olderIOUAction.created);
+
+            // Given the IOU report is archived, the user can't write, so the actionable whisper is hidden
+            expect(getPreviewCreated(ACTIONABLE_WHISPER_TARGET_ACCOUNT_ID, true)).toBe(olderIOUAction.created);
+        });
+
+        it('falls back to isArchivedIOUReport when isChatIOUReportArchived is not passed', async () => {
+            const CHAT_REPORT_ID = '71001';
+            const IOU_REPORT_ID = '71002';
+            const WHISPER_TARGET_ACCOUNT_ID = 811;
+
+            const olderComment: ReportAction = {
+                ...createRandomReportAction(20),
+                reportActionID: 'archivedFallbackOlderComment',
+                reportID: IOU_REPORT_ID,
+                actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+                created: '2026-10-01 10:00:00.000',
+                message: [{type: 'COMMENT', html: 'Older comment', text: 'Older comment'}],
+                originalMessage: {html: 'Older comment'},
+            };
+            /** Newer than `olderComment`, and only visible to the whispered-to account while they can write. */
+            const actionableWhisper: ReportAction = {
+                ...createRandomReportAction(21),
+                reportActionID: 'archivedFallbackActionableWhisper',
+                reportID: IOU_REPORT_ID,
+                actionName: CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_MENTION_WHISPER,
+                created: '2026-10-01 12:00:00.000',
+                message: [{type: 'COMMENT', html: 'mentioned you', text: 'mentioned you', whisperedTo: [WHISPER_TARGET_ACCOUNT_ID]}],
+                originalMessage: {whisperedTo: [WHISPER_TARGET_ACCOUNT_ID]},
+            };
+            const previewAction: ReportAction = {
+                ...createRandomReportAction(22),
+                reportActionID: 'archivedFallbackPreview',
+                reportID: CHAT_REPORT_ID,
+                actionName: CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW,
+                childVisibleActionCount: 2,
+                originalMessage: {linkedReportID: IOU_REPORT_ID},
+            };
+            const deletedIOUAction: ReportAction = {
+                ...createRandomReportAction(23),
+                reportActionID: 'archivedFallbackDeletedIOU',
+                reportID: IOU_REPORT_ID,
+                actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                childVisibleActionCount: 1,
+                originalMessage: {type: CONST.IOU.REPORT_ACTION_TYPE.CREATE, IOUTransactionID: '71003', amount: 100, currency: 'USD', IOUReportID: IOU_REPORT_ID},
+            };
+
+            const chatReport: Report = {...createRandomReport(71001, undefined), reportID: CHAT_REPORT_ID, type: CONST.REPORT.TYPE.CHAT};
+            const iouReport: Report = {
+                ...createRandomReport(71002, undefined),
+                reportID: IOU_REPORT_ID,
+                type: CONST.REPORT.TYPE.EXPENSE,
+                chatReportID: CHAT_REPORT_ID,
+            };
+
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${CHAT_REPORT_ID}`, chatReport);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${IOU_REPORT_ID}`, iouReport);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${CHAT_REPORT_ID}`, {[previewAction.reportActionID]: previewAction});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${IOU_REPORT_ID}`, {
+                [olderComment.reportActionID]: olderComment,
+                [actionableWhisper.reportActionID]: actionableWhisper,
+                [deletedIOUAction.reportActionID]: deletedIOUAction,
+            });
+            await waitForBatchedUpdates();
+
+            const getPreviewCreated = (isArchivedIOUReport: boolean) => {
+                // isChatIOUReportArchived is intentionally omitted so the fallback to isArchivedIOUReport is exercised.
+                const result = getCleanUpTransactionThreadReportOnyxData({
+                    shouldDeleteTransactionThread: false,
+                    reportAction: deletedIOUAction,
+                    iouReport,
+                    chatReport,
+                    currentUserAccountID: WHISPER_TARGET_ACCOUNT_ID,
+                    isArchivedIOUReport,
+                });
+                const entry = result.optimisticData.find((update) => update.key === `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${CHAT_REPORT_ID}`);
+                const value: unknown = entry && 'value' in entry ? entry.value : undefined;
+                if (!isObject(value)) {
+                    return undefined;
+                }
+                const updatedPreview = value[previewAction.reportActionID];
+                if (!isObject(updatedPreview) || typeof updatedPreview.childLastVisibleActionCreated !== 'string') {
+                    return undefined;
+                }
+                return updatedPreview.childLastVisibleActionCreated;
+            };
+
+            // Given the fallback marks the IOU report as archived, the user can't write, so the actionable whisper is hidden
+            expect(getPreviewCreated(true)).toBe(olderComment.created);
+
+            // Given the fallback marks the IOU report as not archived, the actionable whisper is the newest action they can see
+            expect(getPreviewCreated(false)).toBe(actionableWhisper.created);
         });
     });
 
@@ -2722,6 +3135,7 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
                 await waitForBatchedUpdates();
 
                 deleteMoneyRequest({
+                    isArchivedIOUReport: false,
                     transactionThreadReportActions: undefined,
                     getCurrencyDecimals: getCurrencyDecimalsLocal,
                     transactionID: deletedTransactionID,
@@ -2809,11 +3223,142 @@ describe('actions/IOU/DeleteMoneyRequest', () => {
             const getLastVisibleActionSpy = jest.spyOn(require('@libs/ReportActionsUtils'), 'getLastVisibleAction');
 
             // When the navigation URL is calculated for the current user
-            getNavigationUrlOnMoneyRequestDelete(DELETED_TRANSACTION_ID, deletedIOUAction, undefined, iouReport, chatReport, false, getCurrencyDecimalsLocal, CURRENT_USER_ACCOUNT_ID, false);
+            getNavigationUrlOnMoneyRequestDelete({
+                transactionID: DELETED_TRANSACTION_ID,
+                reportAction: deletedIOUAction,
+                transactionThreadReport: undefined,
+                iouReport,
+                iouReportTransactions: await getReportTransactionsFromOnyx(IOU_REPORT_ID),
+                chatReport,
+                isChatReportArchived: false,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+                isSingleTransactionView: false,
+            });
 
             // Then the last visible action is resolved with that user's whisper visibility instead of the session fallback
             expect(getLastVisibleActionSpy).toHaveBeenCalledWith(IOU_REPORT_ID, expect.anything(), expect.anything(), undefined, undefined, CURRENT_USER_ACCOUNT_ID);
             getLastVisibleActionSpy.mockRestore();
+        });
+    });
+
+    describe('archived invoice chat handling', () => {
+        it('clears hasOutstandingChildRequest when deleting an invoice in an archived invoice chat with a remaining sibling invoice', async () => {
+            // Given an archived individual invoice chat holding two submitted invoices, where the first invoice's only transaction is deleted
+            const invoiceChatReportID = '84001';
+            const deletedInvoiceReportID = '84002';
+            const siblingInvoiceReportID = '84003';
+            const deletedTransactionID = '84004';
+
+            const invoiceChatReport: Report = {
+                ...createRandomReport(84001, CONST.REPORT.CHAT_TYPE.INVOICE),
+                reportID: invoiceChatReportID,
+                type: CONST.REPORT.TYPE.CHAT,
+                hasOutstandingChildRequest: true,
+                invoiceReceiver: {type: CONST.REPORT.INVOICE_RECEIVER_TYPE.INDIVIDUAL, accountID: RORY_ACCOUNT_ID},
+            };
+            const deletedInvoiceReport: Report = {
+                ...createRandomReport(84002, undefined),
+                reportID: deletedInvoiceReportID,
+                type: CONST.REPORT.TYPE.INVOICE,
+                chatReportID: invoiceChatReportID,
+                stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                total: 1000,
+                currency: CONST.CURRENCY.USD,
+            };
+            const siblingInvoiceReport: Report = {
+                ...createRandomReport(84003, undefined),
+                reportID: siblingInvoiceReportID,
+                type: CONST.REPORT.TYPE.INVOICE,
+                chatReportID: invoiceChatReportID,
+                stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                total: 2000,
+                currency: CONST.CURRENCY.USD,
+            };
+            const deletedTransaction: Transaction = {
+                ...createRandomTransaction(84004),
+                transactionID: deletedTransactionID,
+                reportID: deletedInvoiceReportID,
+                amount: 1000,
+                currency: CONST.CURRENCY.USD,
+            };
+            const deletedIOUAction: ReportAction = {
+                ...createRandomReportAction(84005),
+                reportActionID: '84005',
+                reportID: deletedInvoiceReportID,
+                actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                originalMessage: {
+                    type: CONST.IOU.REPORT_ACTION_TYPE.CREATE,
+                    IOUTransactionID: deletedTransactionID,
+                    IOUReportID: deletedInvoiceReportID,
+                    amount: 1000,
+                    currency: CONST.CURRENCY.USD,
+                },
+            };
+            const deletedPreview: ReportAction = {
+                ...createRandomReportAction(84006),
+                reportActionID: '84006',
+                actionName: CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW,
+                childReportID: deletedInvoiceReportID,
+                originalMessage: {linkedReportID: deletedInvoiceReportID},
+            };
+            const siblingPreview: ReportAction = {
+                ...createRandomReportAction(84007),
+                reportActionID: '84007',
+                actionName: CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW,
+                childReportID: siblingInvoiceReportID,
+                originalMessage: {linkedReportID: siblingInvoiceReportID},
+            };
+            const chatReportActions: ReportActions = {
+                [deletedPreview.reportActionID]: deletedPreview,
+                [siblingPreview.reportActionID]: siblingPreview,
+            };
+
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${invoiceChatReportID}`, invoiceChatReport);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${deletedInvoiceReportID}`, deletedInvoiceReport);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${siblingInvoiceReportID}`, siblingInvoiceReport);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${deletedTransactionID}`, deletedTransaction);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${deletedInvoiceReportID}`, {[deletedIOUAction.reportActionID]: deletedIOUAction});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${invoiceChatReportID}`, chatReportActions);
+            await waitForBatchedUpdates();
+
+            // When deleting the invoice's only transaction while offline with isChatIOUReportArchived set to true
+            mockFetch?.pause?.();
+            deleteMoneyRequest({
+                isChatIOUReportArchived: true,
+                isArchivedIOUReport: true,
+                transactionThreadReportActions: undefined,
+                chatReportActions,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                transactionID: deletedTransactionID,
+                reportAction: deletedIOUAction,
+                transactions: {},
+                violations: {},
+                iouReport: deletedInvoiceReport,
+                iouReportTransactions: [deletedTransaction],
+                chatReport: invoiceChatReport,
+                transactionThreadReport: undefined,
+                allTransactionViolationsParam: {},
+                currentUserAccountID: RORY_ACCOUNT_ID,
+                currentUserEmail: RORY_EMAIL,
+                policy: undefined,
+            });
+            await waitForBatchedUpdates();
+
+            // Then the archived chat clears hasOutstandingChildRequest because the remaining sibling invoice is not payable
+            const updatedChatReport = await new Promise<OnyxEntry<Report>>((resolve) => {
+                const connection = Onyx.connect({
+                    key: `${ONYXKEYS.COLLECTION.REPORT}${invoiceChatReportID}`,
+                    callback: (val) => {
+                        connection.unsubscribe();
+                        resolve(val);
+                    },
+                });
+            });
+            expect(updatedChatReport?.hasOutstandingChildRequest).toBe(false);
+            mockFetch?.resume?.();
         });
     });
 });

@@ -5,7 +5,6 @@ import getSidePanelWidthBounds from '@libs/Navigation/helpers/sidePanelWidth/get
 
 import variables from '@styles/variables';
 
-import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type PaneWidthBounds from '@src/types/utils/PaneWidthBounds';
 
@@ -17,7 +16,6 @@ import useWindowDimensions from './useWindowDimensions';
 type SidePanelWidth = {
     width: number;
     bounds: PaneWidthBounds;
-    isResizable: boolean;
 };
 
 /** Clamped rather than saved, so the dragged width comes back once the wide RHP closes. */
@@ -29,10 +27,9 @@ function useSidePanelWidth(): SidePanelWidth {
 
     // Only an extra large window docks the panel. A smaller one floats it over the page, which leaves the page and the RHP where they are.
     const bounds = getSidePanelWidthBounds(windowWidth, isExtraLargeScreenWidth ? {navigationBarWidth, isWideRHPDisplayed} : undefined);
-    const {width, isResizable} = usePaneWidth(ONYXKEYS.SIDE_PANEL_WIDTH, CONST.BETAS.RESIZABLE_SIDE_PANEL, variables.resizableSidePanelDefaultWidth, bounds);
+    const width = usePaneWidth(ONYXKEYS.SIDE_PANEL_WIDTH, variables.sidePanelDefaultWidth, bounds);
 
-    // Outside the beta the panel keeps its fixed width.
-    return {width: isResizable ? width : variables.sidePanelWidth, bounds, isResizable};
+    return {width, bounds};
 }
 
 export default useSidePanelWidth;

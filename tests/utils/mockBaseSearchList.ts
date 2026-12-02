@@ -2,11 +2,11 @@ import {act} from '@testing-library/react-native';
 
 /**
  * Test-only wrapper around `BaseSearchList` that still renders the real list, but captures its `onSelectRow`, `data`,
- * focus stops and `onSelectFocusStop`. The list only calls those two callbacks when Enter is pressed on what has focus,
- * so this lets a test press Enter on any row or focus stop.
+ * focus stops and `onSelectFocusStop`. The list calls those two callbacks when Enter is pressed on what has focus,
+ * so this lets a test activate any row or focus stop the same way, without going through the keyboard handler.
  *
- * Wire it up with `jest.mock('@components/Search/SearchList/BaseSearchList', ...)` returning this module's default export
- * through `jest.requireActual`, and call `resetMockBaseSearchList` in `beforeEach`.
+ * Wire it up with `jest.mock('@components/Search/SearchList/BaseSearchList', ...)` returning this module's default export,
+ * which is the mocked module, through `jest.requireActual`, and call `resetMockBaseSearchList` in `beforeEach`.
  */
 import type {SearchListFocusStop} from '@components/Search/SearchList/BaseSearchList/types';
 import type {SearchListItem} from '@components/Search/SearchList/ListItem/types';
@@ -35,8 +35,8 @@ function MockBaseSearchList(props: CapturedListProps) {
     return createElement(ActualBaseSearchList, props);
 }
 
-/** Presses Enter on the first row the list renders that matches, the way the list does when that row has keyboard focus. */
-function pressEnterOnListRow(isRow: (item: SearchListItem) => boolean, rowDescription: string) {
+/** Calls the list's `onSelectRow` with the first row it renders that matches, the way Enter on the focused row does. */
+function activateListRow(isRow: (item: SearchListItem) => boolean, rowDescription: string) {
     const row = capturedListProps.data?.find(isRow);
     if (!row) {
         throw new Error(`No row for ${rowDescription}`);
@@ -49,8 +49,8 @@ function getFocusStopKeys(): string[] {
     return capturedListProps.focusStops?.map((stop) => stop.keyForList) ?? [];
 }
 
-/** Tells the view that Enter was pressed on the focus stop with this key. The stop's own action isn't run. */
-function pressEnterOnFocusStop(keyForList: string) {
+/** Calls the list's `onSelectFocusStop` with the stop with this key, the way Enter on that stop does. The stop's own action isn't run. */
+function activateFocusStop(keyForList: string) {
     const stop = capturedListProps.focusStops?.find((candidate) => candidate.keyForList === keyForList);
     if (!stop) {
         throw new Error(`No focus stop for ${keyForList}`);
@@ -65,5 +65,5 @@ function resetMockBaseSearchList() {
     capturedListProps.onSelectFocusStop = undefined;
 }
 
-export default MockBaseSearchList;
-export {getFocusStopKeys, pressEnterOnFocusStop, pressEnterOnListRow, resetMockBaseSearchList};
+export default {__esModule: true, default: MockBaseSearchList};
+export {activateFocusStop, activateListRow, getFocusStopKeys, resetMockBaseSearchList};

@@ -8,13 +8,17 @@ import OnyxUpdateManager from '@libs/actions/OnyxUpdateManager';
 import {getAll as getAllPersistedRequests} from '@libs/actions/PersistedRequests';
 import {initReconnect} from '@libs/actions/Reconnect';
 import * as SignInRedirect from '@libs/actions/SignInRedirect';
-import {READ_COMMANDS, SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
+import {SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import asyncOpenURL from '@libs/asyncOpenURL';
 import buildOldDotURL from '@libs/buildOldDotURL';
+import {forgetClassicSignOut, openClassicSignOutAfter, preventClassicSignInDuring} from '@libs/ClassicSignIn';
+import {clearExperienceCookie, isSharedProductHost} from '@libs/ExperienceCookie';
 import getPlatform from '@libs/getPlatform';
+import Growl from '@libs/Growl';
 import HttpUtils from '@libs/HttpUtils';
 import Navigation, {navigationRef} from '@libs/Navigation/Navigation';
 import * as NetworkStore from '@libs/Network/NetworkStore';
+import * as NetworkState from '@libs/NetworkState';
 import {setHasRadio} from '@libs/NetworkState';
 import PushNotification from '@libs/Notification/PushNotification';
 import {isRecord} from '@libs/ObjectUtils';
@@ -30,6 +34,7 @@ import * as SessionUtil from '@src/libs/actions/Session';
 import {KEYS_TO_PRESERVE_SUPPORTAL, signOutAndRedirectToSignIn} from '@src/libs/actions/Session';
 import * as API from '@src/libs/API';
 import ONYXKEYS from '@src/ONYXKEYS';
+import ROUTES from '@src/ROUTES';
 import type {Account, Credentials, MarketingAttribution, Session} from '@src/types/onyx';
 import type {StoredMarketingAttribution} from '@src/types/onyx/MarketingAttribution';
 
@@ -70,6 +75,19 @@ jest.mock('@libs/openExternalLink', () => ({
 
 jest.mock('@libs/getPlatform', () => jest.fn());
 
+// Mocked to check that the sign in redirect clears the experience cookie, and to choose the host the sign out runs on
+jest.mock('@libs/ExperienceCookie', () => ({
+    writeExperienceCookie: jest.fn(),
+    clearExperienceCookie: jest.fn(),
+    isSharedProductHost: jest.fn(() => false),
+}));
+
+jest.mock('@libs/ClassicSignIn', () => ({
+    forgetClassicSignOut: jest.fn(),
+    openClassicSignOutAfter: jest.fn(),
+    preventClassicSignInDuring: jest.fn(),
+}));
+
 const mockedGetPlatform = jest.mocked(getPlatform);
 
 type AccountMergeUpdate = Extract<OnyxUpdate<typeof ONYXKEYS.ACCOUNT>, {onyxMethod: typeof Onyx.METHOD.MERGE}>;
@@ -101,6 +119,130 @@ beforeEach(() => {
 });
 
 describe('Session', () => {
+    describe('canAnonymousUserAccessRoute', () => {
+        test.each(['r/123', '/r/123', ROUTES.SIGN_IN_MODAL, `/${ROUTES.SIGN_IN_MODAL}`, 'attachment/?type=r&reportID=123#preview'])('preserves anonymous access to %s', (route) => {
+            // Given a report, sign-in modal, or report attachment route
+            // When startup checks anonymous route eligibility
+            const canAccess = SessionUtil.canAnonymousUserAccessRoute(route);
+
+            // Then the existing public-room and sign-in flows remain available
+            expect(canAccess).toBe(true);
+        });
+
+        test.each(['', '/'])('allows a report attachment on refresh with prefix "%s"', (prefix) => {
+            // Given an attachment URL from a report that an anonymous user can view
+            const route = `${prefix}${ROUTES.REPORT_ATTACHMENTS.getRoute({type: CONST.ATTACHMENT_TYPE.REPORT, reportID: '123', source: 'https://example.com/image.png'})}`;
+
+            // When startup checks whether to redirect the anonymous user
+            const canAccess = SessionUtil.canAnonymousUserAccessRoute(route);
+
+            // Then the attachment remains accessible without an unnecessary sign-in modal
+            expect(canAccess).toBe(true);
+        });
+
+        test.each([
+            'attachment',
+            'attachment?type=r',
+            'attachment?type=r&reportID=',
+            'attachment?reportID=123',
+            'attachment?type=s&reportID=123',
+            'attachment?type=n&reportID=123',
+            'attachment?type=o&reportID=123',
+            'attachment/other?type=r&reportID=123',
+            'settings?type=r&reportID=123',
+        ])('does not allow an unrelated or incomplete attachment route: %s', (route) => {
+            // Given a route that does not identify a report attachment
+            // When startup checks anonymous route eligibility
+            const canAccess = SessionUtil.canAnonymousUserAccessRoute(route);
+
+            // Then attachment query parameters do not bypass the existing sign-in requirement
+            expect(canAccess).toBe(false);
+        });
+    });
+
+    describe('revokeAllSessions', () => {
+        const translate = jest.fn(() => 'You’ve been signed out on all devices.');
+        const mockAPI = jest.mocked(API);
+
+        beforeEach(() => {
+            jest.spyOn(NetworkState, 'getIsOffline').mockReturnValue(false);
+            jest.spyOn(Growl, 'success').mockImplementation(() => {});
+            jest.spyOn(API, 'makeRequestWithSideEffects').mockResolvedValue(undefined);
+            jest.spyOn(API, 'write').mockResolvedValue(undefined);
+            jest.spyOn(SignInRedirect, 'default').mockResolvedValue(undefined);
+        });
+
+        afterEach(() => {
+            jest.restoreAllMocks();
+        });
+
+        it('waits for confirmed success and the sign-in redirect before showing success', async () => {
+            // Given the server response and local sign-out can each take time to finish
+            const response = Promise.withResolvers<{jsonCode: number}>();
+            const redirect = Promise.withResolvers<void>();
+            mockAPI.makeRequestWithSideEffects.mockReturnValueOnce(response.promise);
+            jest.mocked(SignInRedirect.default).mockReturnValueOnce(redirect.promise);
+
+            // When the user signs out on all devices
+            const result = SessionUtil.revokeAllSessions(translate);
+            expect(SignInRedirect.default).not.toHaveBeenCalled();
+            expect(Growl.success).not.toHaveBeenCalled();
+            response.resolve({jsonCode: CONST.JSON_CODE.SUCCESS});
+            await waitForBatchedUpdates();
+
+            // Then local sign-out finishes before the success toast can be shown
+            expect(mockAPI.makeRequestWithSideEffects).toHaveBeenCalledWith(SIDE_EFFECT_REQUEST_COMMANDS.REVOKE_ALL_SESSIONS, null);
+            expect(mockAPI.write).not.toHaveBeenCalled();
+            expect(SignInRedirect.default).toHaveBeenCalledTimes(1);
+            expect(Growl.success).not.toHaveBeenCalled();
+            expect(openClassicSignOutAfter).toHaveBeenCalledWith(redirect.promise);
+            redirect.resolve();
+            await expect(result).resolves.toBe(true);
+            expect(Growl.success).toHaveBeenCalledWith({bodyText: 'You’ve been signed out on all devices.', position: CONST.GROWL.POSITION.BOTTOM_RIGHT});
+        });
+
+        it.each([undefined, {jsonCode: 500}])('keeps the current session after an unsuccessful response: %p', async (response) => {
+            // Given a response that does not confirm that sessions were revoked
+            mockAPI.makeRequestWithSideEffects.mockResolvedValueOnce(response);
+
+            // When the action finishes
+            const result = await SessionUtil.revokeAllSessions(translate);
+
+            // Then the caller can offer retry without signing out or claiming success
+            expect(result).toBe(false);
+            expect(SignInRedirect.default).not.toHaveBeenCalled();
+            expect(Growl.success).not.toHaveBeenCalled();
+        });
+
+        it('allows retry after a network failure without clearing the session', async () => {
+            // Given a request that fails before a confirmed server response
+            mockAPI.makeRequestWithSideEffects.mockRejectedValueOnce(new Error('Connection lost'));
+
+            // When the action handles the failure
+            const result = await SessionUtil.revokeAllSessions(translate);
+
+            // Then failure is returned to the confirmation without signing out
+            expect(result).toBe(false);
+            expect(SignInRedirect.default).not.toHaveBeenCalled();
+            expect(Growl.success).not.toHaveBeenCalled();
+        });
+
+        it('does not send or queue a destructive request while offline', async () => {
+            // Given connectivity was lost before the action could send its request
+            jest.mocked(NetworkState.getIsOffline).mockReturnValue(true);
+
+            // When the confirmation attempts to submit
+            const result = await SessionUtil.revokeAllSessions(translate);
+
+            // Then reconnecting cannot later execute an offline sign-out request
+            expect(result).toBe(false);
+            expect(mockAPI.makeRequestWithSideEffects).not.toHaveBeenCalled();
+            expect(mockAPI.write).not.toHaveBeenCalled();
+            expect(SignInRedirect.default).not.toHaveBeenCalled();
+            expect(Growl.success).not.toHaveBeenCalled();
+        });
+    });
+
     describe('callIfAuthenticated', () => {
         test('blocks a non-anonymous action for a passed anonymous session even when the stored session is signed in', async () => {
             // Given a signed-in session stored in Onyx
@@ -564,29 +706,62 @@ describe('Session', () => {
     });
 
     describe('SignOutAndRedirectToSignIn', () => {
-        test('SignOutAndRedirectToSignIn should redirect to OldDot when LogOut returns truthy hasOldDotAuthCookies', async () => {
-            await TestHelper.signInWithTestUser();
-            setHasRadio(false);
-            await waitForBatchedUpdates();
+        describe('when LogOut reports Classic session cookies', () => {
+            let redirectToSignInSpy: jest.SpiedFunction<typeof SignInRedirect.default>;
 
-            jest.mocked(HttpUtils.xhr)
-                // This will make the call to OpenApp below return with an expired session code
-                .mockImplementationOnce(() =>
-                    Promise.resolve({
-                        jsonCode: CONST.JSON_CODE.SUCCESS,
-                        hasOldDotAuthCookies: true,
-                    }),
-                );
+            beforeEach(async () => {
+                // Given a signed-in user whose browser has Classic session cookies
+                await TestHelper.signInWithTestUser();
+                jest.clearAllMocks();
+                jest.spyOn(API, 'makeRequestWithSideEffects').mockResolvedValue({jsonCode: CONST.JSON_CODE.SUCCESS, hasOldDotAuthCookies: true});
+                redirectToSignInSpy = jest.spyOn(SignInRedirect, 'default').mockImplementation(() => Promise.resolve());
+            });
 
-            const redirectToSignInSpy = jest.spyOn(SignInRedirect, 'default').mockImplementation(() => Promise.resolve());
+            afterEach(() => {
+                jest.restoreAllMocks();
+                jest.mocked(isSharedProductHost).mockReturnValue(false);
+                jest.clearAllMocks();
+            });
 
-            signOutAndRedirectToSignIn();
+            test('SignOutAndRedirectToSignIn should redirect to OldDot on other hosts', async () => {
+                // Given a host that serves only New Expensify
+                jest.mocked(isSharedProductHost).mockReturnValue(false);
 
-            await waitForBatchedUpdates();
+                // When the user signs out
+                await signOutAndRedirectToSignIn(await Onyx.get(ONYXKEYS.SESSION));
 
-            expect(asyncOpenURL).toHaveBeenCalledWith(expect.any(Promise), `${CONFIG.EXPENSIFY.EXPENSIFY_URL}${CONST.OLDDOT_URLS.SIGN_OUT}`, true, true);
-            expect(redirectToSignInSpy).toHaveBeenCalled();
-            jest.clearAllMocks();
+                // Then the Classic sign-out page opens after the sign in redirect
+                expect(redirectToSignInSpy).toHaveBeenCalled();
+                expect(asyncOpenURL).toHaveBeenCalledWith(expect.any(Promise), `${CONFIG.EXPENSIFY.EXPENSIFY_URL}${CONST.OLDDOT_URLS.SIGN_OUT}`, true, true);
+                expect(openClassicSignOutAfter).not.toHaveBeenCalled();
+            });
+
+            test('SignOutAndRedirectToSignIn should open the Classic sign-out page of the same host on the shared product host', async () => {
+                // Given the host that serves both products
+                jest.mocked(isSharedProductHost).mockReturnValue(true);
+
+                // When the user signs out
+                await signOutAndRedirectToSignIn(await Onyx.get(ONYXKEYS.SESSION));
+
+                // Then the sign-out page of this host opens after the sign in redirect, since only it can end the Classic session the sign-in page would restore
+                expect(redirectToSignInSpy).toHaveBeenCalledTimes(1);
+                expect(openClassicSignOutAfter).toHaveBeenCalledTimes(1);
+                expect(openClassicSignOutAfter).toHaveBeenCalledWith(expect.any(Promise));
+                expect(asyncOpenURL).not.toHaveBeenCalled();
+            });
+
+            test('SignOutAndRedirectToSignIn should keep the Classic session on the shared product host when asked to', async () => {
+                // Given the host that serves both products
+                jest.mocked(isSharedProductHost).mockReturnValue(true);
+
+                // When the session is cleared for a user that Classic is signing in
+                await signOutAndRedirectToSignIn(await Onyx.get(ONYXKEYS.SESSION), {signOutReason: CONST.SIGN_OUT_REASON.LOGIN_AS_NEW_USER, shouldEndClassicBrowserSession: false});
+
+                // Then no Classic sign-out page opens, since the Classic session belongs to the new user
+                expect(redirectToSignInSpy).toHaveBeenCalledTimes(1);
+                expect(openClassicSignOutAfter).not.toHaveBeenCalled();
+                expect(asyncOpenURL).not.toHaveBeenCalled();
+            });
         });
 
         test('SignOutAndRedirectToSignIn should not redirect to OldDot when LogOut return falsy hasOldDotAuthCookies', async () => {
@@ -604,12 +779,66 @@ describe('Session', () => {
 
             const redirectToSignInSpy = jest.spyOn(SignInRedirect, 'default').mockImplementation(() => Promise.resolve());
 
-            signOutAndRedirectToSignIn();
+            signOutAndRedirectToSignIn(await Onyx.get(ONYXKEYS.SESSION));
 
             await waitForBatchedUpdates();
 
             expect(asyncOpenURL).not.toHaveBeenCalled();
             expect(redirectToSignInSpy).toHaveBeenCalled();
+            jest.clearAllMocks();
+        });
+
+        test('SignOutAndRedirectToSignIn should sign out of Classic after the sign in redirect', async () => {
+            // Given a signed-in user
+            await TestHelper.signInWithTestUser();
+            jest.spyOn(SessionUtil, 'signOut').mockResolvedValue(undefined);
+            const redirectToSignInSpy = jest.spyOn(SignInRedirect, 'default').mockImplementation(() => Promise.resolve());
+
+            // When the user signs out
+            signOutAndRedirectToSignIn(await Onyx.get(ONYXKEYS.SESSION));
+
+            await waitForBatchedUpdates();
+
+            // Then the Classic sign out waits for the sign in redirect, which clears the local session
+            expect(redirectToSignInSpy).toHaveBeenCalled();
+            expect(openClassicSignOutAfter).toHaveBeenCalledWith(expect.any(Promise));
+            jest.restoreAllMocks();
+            jest.clearAllMocks();
+        });
+
+        test('SignOutAndRedirectToSignIn should not sign out of Classic when stashing the session', async () => {
+            // Given a signed-in user
+            await TestHelper.signInWithTestUser();
+            jest.spyOn(SessionUtil, 'signOut').mockResolvedValue(undefined);
+            const redirectToSignInSpy = jest.spyOn(SignInRedirect, 'default').mockImplementation(() => Promise.resolve());
+
+            // When the session is stashed to come back to it later
+            signOutAndRedirectToSignIn(await Onyx.get(ONYXKEYS.SESSION), {shouldStashSession: true});
+
+            await waitForBatchedUpdates();
+
+            // Then the Classic session stays, since the stashed session still needs it
+            expect(redirectToSignInSpy).toHaveBeenCalled();
+            expect(openClassicSignOutAfter).not.toHaveBeenCalled();
+            jest.restoreAllMocks();
+            jest.clearAllMocks();
+        });
+
+        test('SignOutAndRedirectToSignIn should not sign out of Classic when another user is signing in from Classic', async () => {
+            // Given a signed-in user
+            await TestHelper.signInWithTestUser();
+            jest.spyOn(SessionUtil, 'signOut').mockResolvedValue(undefined);
+            const redirectToSignInSpy = jest.spyOn(SignInRedirect, 'default').mockImplementation(() => Promise.resolve());
+
+            // When the session is cleared for a user that Classic is signing in
+            signOutAndRedirectToSignIn(await Onyx.get(ONYXKEYS.SESSION), {signOutReason: CONST.SIGN_OUT_REASON.LOGIN_AS_NEW_USER, shouldEndClassicBrowserSession: false});
+
+            await waitForBatchedUpdates();
+
+            // Then the Classic session stays, since it belongs to the new user
+            expect(redirectToSignInSpy).toHaveBeenCalled();
+            expect(openClassicSignOutAfter).not.toHaveBeenCalled();
+            jest.restoreAllMocks();
             jest.clearAllMocks();
         });
 
@@ -629,7 +858,7 @@ describe('Session', () => {
 
             await waitForBatchedUpdates();
 
-            signOutAndRedirectToSignIn(false, false, true, true);
+            signOutAndRedirectToSignIn(await Onyx.get(ONYXKEYS.SESSION), {shouldForceUseStashedSession: true});
 
             await waitForBatchedUpdates();
 
@@ -663,7 +892,7 @@ describe('Session', () => {
 
             const redirectToSignInSpy = jest.spyOn(SignInRedirect, 'default').mockImplementation(() => Promise.resolve());
 
-            signOutAndRedirectToSignIn(true, false, true, true);
+            signOutAndRedirectToSignIn(await Onyx.get(ONYXKEYS.SESSION), {shouldResetToHome: true, shouldForceUseStashedSession: true});
 
             await waitForBatchedUpdates();
 
@@ -677,6 +906,31 @@ describe('Session', () => {
                 [ONYXKEYS.CREDENTIALS]: testStashedCredentials,
                 [ONYXKEYS.SESSION]: testStashedSession,
             });
+        });
+
+        test('SignOutAndRedirectToSignIn should keep the Classic sign-in page closed while a supportal agent without a stashed session goes back to supportal', async () => {
+            // Given a supportal session of an agent who wasn't signed in before it started.
+            // The tests above replace Onyx.clear, so their stashed session has to be cleared for real first.
+            jest.restoreAllMocks();
+            await Onyx.clear();
+            await waitForBatchedUpdates();
+            jest.spyOn(SessionUtil, 'isSupportAuthToken').mockReturnValue(true);
+            jest.spyOn(SessionUtil, 'hasStashedSession').mockReturnValue(false);
+            jest.spyOn(SessionUtil, 'signOut').mockResolvedValue(undefined);
+            const redirectToSignInSpy = jest.spyOn(SignInRedirect, 'default').mockImplementation(() => Promise.resolve());
+            jest.clearAllMocks();
+            await Onyx.merge(ONYXKEYS.SESSION, {authTokenType: CONST.AUTH_TOKEN_TYPES.SUPPORT});
+            await waitForBatchedUpdates();
+
+            // When the agent signs out
+            signOutAndRedirectToSignIn(await Onyx.get(ONYXKEYS.SESSION), {shouldForceUseStashedSession: true});
+            await waitForBatchedUpdates();
+
+            // Then supportal opens, and the signed-out sign-in screen can't open the Classic sign-in page before it
+            expect(redirectToSignInSpy).toHaveBeenCalledWith(CONST.SIGN_OUT_REASON.SUPPORTAL_LOGOUT);
+            expect(preventClassicSignInDuring).toHaveBeenCalledWith(expect.any(Promise));
+            expect(openExternalLink).toHaveBeenCalledWith('mockOldDotURL', undefined, true);
+            jest.clearAllMocks();
         });
     });
 
@@ -790,6 +1044,26 @@ describe('Session', () => {
 
             expect(makeRequestSpy).toHaveBeenCalledWith(SIDE_EFFECT_REQUEST_COMMANDS.LOG_OUT, expect.objectContaining({authToken: 'testAuthToken', partnerUserID: 'testLogin'}), {});
             makeRequestSpy.mockRestore();
+        });
+
+        test('SignOut should skip the SAML browser session on the shared product host', async () => {
+            // Given a user who signed in with SAML on the host that serves both products
+            await TestHelper.signInWithTestUser();
+            await waitForBatchedUpdates();
+            jest.mocked(isSharedProductHost).mockReturnValue(true);
+            mockedOpenAuthSessionAsync.mockClear();
+            const makeRequestSpy = jest.spyOn(API, 'makeRequestWithSideEffects').mockResolvedValue(undefined);
+
+            // When the user signs out
+            await SessionUtil.signOut({signedInWithSAML: true, authToken: 'testAuthToken', autoGeneratedLogin: 'testLogin'});
+            await waitForBatchedUpdates();
+
+            // Then no SAML browser session opens, since it could never report back there, and the session still ends on the server
+            expect(mockedOpenAuthSessionAsync).not.toHaveBeenCalled();
+            expect(makeRequestSpy).toHaveBeenCalledWith(SIDE_EFFECT_REQUEST_COMMANDS.LOG_OUT, expect.objectContaining({authToken: 'testAuthToken', partnerUserID: 'testLogin'}), {});
+
+            makeRequestSpy.mockRestore();
+            jest.mocked(isSharedProductHost).mockReturnValue(false);
         });
 
         test('SignOut should follow normal LOG_OUT path when signedInWithSAML is false', async () => {
@@ -991,7 +1265,7 @@ describe('Session', () => {
                 callback: (val) => (session = val),
             });
 
-            SessionUtil.signInWithShortLivedAuthToken('testAuthToken', true, undefined, undefined);
+            SessionUtil.signInWithShortLivedAuthToken('testAuthToken', undefined, true, undefined, undefined);
             await waitForBatchedUpdates();
 
             expect(session?.signedInWithSAML).toBe(true);
@@ -1004,41 +1278,55 @@ describe('Session', () => {
                 callback: (val) => (session = val),
             });
 
-            SessionUtil.signInWithShortLivedAuthToken('testAuthToken', false, undefined, undefined);
+            SessionUtil.signInWithShortLivedAuthToken('testAuthToken', undefined, false, undefined, undefined);
             await waitForBatchedUpdates();
 
             expect(session?.signedInWithSAML).toBe(false);
         });
 
         test('signInWithShortLivedAuthToken sends the token to the API with the SAML auth method', async () => {
-            const readSpy = jest.spyOn(API, 'read').mockImplementation(() => {});
+            const makeRequestSpy = jest.spyOn(API, 'makeRequestWithSideEffects').mockResolvedValue(undefined);
 
-            SessionUtil.signInWithShortLivedAuthToken('testAuthToken', true, undefined, undefined);
+            SessionUtil.signInWithShortLivedAuthToken('testAuthToken', undefined, true, undefined, undefined);
             await waitForBatchedUpdates();
 
-            const call = readSpy.mock.calls.at(0);
-            expect(call?.at(0)).toBe(READ_COMMANDS.SIGN_IN_WITH_SHORT_LIVED_AUTH_TOKEN);
+            const call = makeRequestSpy.mock.calls.at(0);
+            expect(call?.at(0)).toBe(SIDE_EFFECT_REQUEST_COMMANDS.SIGN_IN_WITH_SHORT_LIVED_AUTH_TOKEN);
             expect(call?.at(1)).toEqual(expect.objectContaining({authToken: 'testAuthToken', authMethod: CONST.AUTH_METHOD.SAML, skipReauthentication: true}));
 
-            readSpy.mockRestore();
+            makeRequestSpy.mockRestore();
         });
 
         test('signInWithShortLivedAuthToken sends the token to the API with the short-lived-token auth method when it is not a SAML sign in', async () => {
-            const readSpy = jest.spyOn(API, 'read').mockImplementation(() => {});
+            const makeRequestSpy = jest.spyOn(API, 'makeRequestWithSideEffects').mockResolvedValue(undefined);
 
-            SessionUtil.signInWithShortLivedAuthToken('testAuthToken', false, undefined, undefined);
+            SessionUtil.signInWithShortLivedAuthToken('testAuthToken', undefined, false, undefined, undefined);
             await waitForBatchedUpdates();
 
-            expect(readSpy.mock.calls.at(0)?.at(1)).toEqual(expect.objectContaining({authToken: 'testAuthToken', authMethod: CONST.AUTH_METHOD.SHORT_LIVED_AUTH_TOKEN}));
+            expect(makeRequestSpy.mock.calls.at(0)?.at(1)).toEqual(expect.objectContaining({authToken: 'testAuthToken', authMethod: CONST.AUTH_METHOD.SHORT_LIVED_AUTH_TOKEN}));
 
-            readSpy.mockRestore();
+            makeRequestSpy.mockRestore();
+        });
+
+        test('signInWithShortLivedAuthToken sends the current session authToken to the API as currentAuthToken', async () => {
+            // Given a device that is already signed in with its own authToken
+            const makeRequestSpy = jest.spyOn(API, 'makeRequestWithSideEffects').mockResolvedValue(undefined);
+
+            // When it signs in with a shortLivedAuthToken from a transition link
+            SessionUtil.signInWithShortLivedAuthToken('testAuthToken', 'existingSessionAuthToken', false, undefined, undefined);
+            await waitForBatchedUpdates();
+
+            // Then the request also sends the current authToken, so the server can reject a token that belongs to another account
+            expect(makeRequestSpy.mock.calls.at(0)?.at(1)).toEqual(expect.objectContaining({authToken: 'testAuthToken', currentAuthToken: 'existingSessionAuthToken'}));
+
+            makeRequestSpy.mockRestore();
         });
 
         test('signInWithShortLivedAuthToken does not wait on navigation when no exitTo is passed', async () => {
             const waitForProtectedRoutesSpy = jest.spyOn(Navigation, 'waitForProtectedRoutes').mockResolvedValue(undefined);
             const resetRootSpy = jest.spyOn(navigationRef, 'resetRoot').mockImplementation(() => {});
 
-            SessionUtil.signInWithShortLivedAuthToken('testAuthToken', true, undefined, 'user@saml.example.com');
+            SessionUtil.signInWithShortLivedAuthToken('testAuthToken', undefined, true, undefined, 'user@saml.example.com');
             await waitForBatchedUpdates();
 
             expect(waitForProtectedRoutesSpy).not.toHaveBeenCalled();
@@ -1053,7 +1341,7 @@ describe('Session', () => {
             jest.spyOn(Navigation, 'waitForProtectedRoutes').mockResolvedValue(undefined);
             const resetRootSpy = jest.spyOn(navigationRef, 'resetRoot').mockImplementation(() => {});
 
-            SessionUtil.signInWithShortLivedAuthToken('testAuthToken', true, '/search?q=status:outstanding', 'user@saml.example.com');
+            SessionUtil.signInWithShortLivedAuthToken('testAuthToken', undefined, true, '/search?q=status:outstanding', 'user@saml.example.com');
             await waitForBatchedUpdates();
 
             expect(resetRootSpy).toHaveBeenCalledTimes(1);
@@ -1072,7 +1360,7 @@ describe('Session', () => {
                 }),
             );
             const resetRootSpy = jest.spyOn(navigationRef, 'resetRoot').mockImplementation(() => {});
-            SessionUtil.signInWithShortLivedAuthToken('testAuthToken', true, '/search?q=status:outstanding', 'user@saml.example.com');
+            SessionUtil.signInWithShortLivedAuthToken('testAuthToken', undefined, true, '/search?q=status:outstanding', 'user@saml.example.com');
             await waitForBatchedUpdates();
 
             // When the sign-in stores the SAML account's session before the protected routes mount
@@ -1094,7 +1382,7 @@ describe('Session', () => {
             jest.spyOn(Navigation, 'waitForProtectedRoutes').mockResolvedValue(undefined);
             const resetRootSpy = jest.spyOn(navigationRef, 'resetRoot').mockImplementation(() => {});
 
-            SessionUtil.signInWithShortLivedAuthToken('testAuthToken', true, '/search?q=status:outstanding', undefined);
+            SessionUtil.signInWithShortLivedAuthToken('testAuthToken', undefined, true, '/search?q=status:outstanding', undefined);
             await waitForBatchedUpdates();
 
             expect(resetRootSpy).not.toHaveBeenCalled();
@@ -1107,7 +1395,7 @@ describe('Session', () => {
             jest.spyOn(Navigation, 'waitForProtectedRoutes').mockResolvedValue(undefined);
             const resetRootSpy = jest.spyOn(navigationRef, 'resetRoot').mockImplementation(() => {});
 
-            SessionUtil.signInWithShortLivedAuthToken('testAuthToken', true, '/search?q=status:outstanding', 'user@saml.example.com');
+            SessionUtil.signInWithShortLivedAuthToken('testAuthToken', undefined, true, '/search?q=status:outstanding', 'user@saml.example.com');
             await waitForBatchedUpdates();
 
             expect(resetRootSpy).not.toHaveBeenCalled();
@@ -1196,23 +1484,24 @@ describe('Session', () => {
             writeSpy.mockRestore();
         });
 
-        test('includes hasSMSMarketingConsent when it is provided', async () => {
+        test('includes both SMS consents when they are provided', async () => {
             const writeSpy = jest.spyOn(API, 'write').mockResolvedValue(undefined);
 
-            SessionUtil.signUpUser('new-user@expensify.com', undefined, true, undefined, undefined);
+            SessionUtil.signUpUser('new-user@expensify.com', undefined, {hasSMSTransactionalConsent: true, hasSMSMarketingConsent: false}, undefined, undefined);
             await waitForBatchedUpdates();
 
-            expect(writeSpy.mock.calls.at(0)?.at(1)).toEqual(expect.objectContaining({hasSMSMarketingConsent: true}));
+            expect(writeSpy.mock.calls.at(0)?.at(1)).toEqual(expect.objectContaining({hasSMSTransactionalConsent: true, hasSMSMarketingConsent: false}));
 
             writeSpy.mockRestore();
         });
 
-        test('omits hasSMSMarketingConsent when it is undefined', async () => {
+        test('omits the SMS consents when they are undefined', async () => {
             const writeSpy = jest.spyOn(API, 'write').mockResolvedValue(undefined);
 
             SessionUtil.signUpUser('new-user@expensify.com', undefined, undefined, undefined, undefined);
             await waitForBatchedUpdates();
 
+            expect(writeSpy.mock.calls.at(0)?.at(1)).not.toHaveProperty('hasSMSTransactionalConsent');
             expect(writeSpy.mock.calls.at(0)?.at(1)).not.toHaveProperty('hasSMSMarketingConsent');
 
             writeSpy.mockRestore();
@@ -1441,6 +1730,202 @@ describe('Session', () => {
         });
     });
 
+    describe('session passed by the caller instead of the module-level session', () => {
+        beforeEach(() => {
+            jest.restoreAllMocks();
+        });
+
+        test('signOutAndRedirectToSignIn logs out with the authToken of the passed session, not the stored one', async () => {
+            // Given a signed-in session stored in Onyx
+            await Onyx.merge(ONYXKEYS.SESSION, {authToken: 'storedAuthToken', email: 'stored@example.com', accountID: 1});
+            await waitForBatchedUpdates();
+            jest.spyOn(SignInRedirect, 'default').mockImplementation(() => Promise.resolve());
+            const makeRequestSpy = jest.spyOn(API, 'makeRequestWithSideEffects').mockResolvedValue(undefined);
+
+            // When the user signs out with a session passed by the caller
+            signOutAndRedirectToSignIn({authToken: 'passedAuthToken', email: 'passed@example.com', accountID: 2});
+            await waitForBatchedUpdates();
+
+            // Then LogOut invalidates the passed session's token, because the stored session is no longer read
+            expect(makeRequestSpy).toHaveBeenCalledWith(SIDE_EFFECT_REQUEST_COMMANDS.LOG_OUT, expect.objectContaining({authToken: 'passedAuthToken'}), {});
+        });
+
+        test('signOutAndRedirectToSignIn stashes the passed session when asked to stash it', async () => {
+            // Given a signed-in session stored in Onyx
+            await Onyx.merge(ONYXKEYS.SESSION, {authToken: 'storedAuthToken', email: 'stored@example.com', accountID: 1});
+            await waitForBatchedUpdates();
+            jest.spyOn(SignInRedirect, 'default').mockImplementation(() => Promise.resolve());
+            const onyxMultiSetSpy = jest.spyOn(Onyx, 'multiSet').mockResolvedValue(undefined);
+            const passedSession: Session = {authToken: 'passedAuthToken', email: 'passed@example.com', accountID: 2};
+
+            // When the user signs out and asks to keep the session for later, as a supportal login does
+            signOutAndRedirectToSignIn(passedSession, {shouldStashSession: true});
+            await waitForBatchedUpdates();
+
+            // Then the passed session is the one stashed, so it is the one restored afterwards
+            expect(onyxMultiSetSpy).toHaveBeenCalledWith(expect.objectContaining({[ONYXKEYS.STASHED_SESSION]: passedSession}));
+        });
+
+        test('isAnonymousUser returns false for an undefined session even when the stored session is anonymous', async () => {
+            // Given an anonymous session stored in Onyx
+            await Onyx.merge(ONYXKEYS.SESSION, {authTokenType: CONST.AUTH_TOKEN_TYPES.ANONYMOUS});
+            await waitForBatchedUpdates();
+
+            // When the check is made before the caller's session has loaded
+            // Then it no longer falls back to the stored session
+            expect(SessionUtil.isAnonymousUser(undefined)).toBe(false);
+        });
+
+        test('isSupportAuthToken returns false for an undefined session even when the stored session is a support session', async () => {
+            // Given a support session stored in Onyx
+            await Onyx.merge(ONYXKEYS.SESSION, {authToken: 'supportAuthToken', authTokenType: CONST.AUTH_TOKEN_TYPES.SUPPORT});
+            await waitForBatchedUpdates();
+
+            // When the check is made before the caller's session has loaded
+            // Then it no longer falls back to the stored session
+            expect(SessionUtil.isSupportAuthToken(undefined)).toBe(false);
+        });
+    });
+
+    describe('waitForUserSignIn', () => {
+        test('resolves right away when the user is already signed in', async () => {
+            // Given a signed-in session stored in Onyx
+            await Onyx.merge(ONYXKEYS.SESSION, {authToken: 'authToken'});
+            await waitForBatchedUpdates();
+            const onSignIn = jest.fn();
+
+            // When a caller waits for sign-in
+            SessionUtil.waitForUserSignIn().then(onSignIn);
+            await waitForBatchedUpdates();
+
+            // Then it resolves without waiting for another session update, since the auth token is read live
+            expect(onSignIn).toHaveBeenCalledWith(true);
+        });
+
+        test('resolves once an auth token arrives', async () => {
+            // Given a signed-out user waiting for sign-in
+            const onSignIn = jest.fn();
+            SessionUtil.waitForUserSignIn().then(onSignIn);
+            await waitForBatchedUpdates();
+            expect(onSignIn).not.toHaveBeenCalled();
+
+            // When the session receives an auth token
+            await Onyx.merge(ONYXKEYS.SESSION, {authToken: 'authToken'});
+            await waitForBatchedUpdates();
+
+            // Then the wait resolves
+            expect(onSignIn).toHaveBeenCalledWith(true);
+        });
+    });
+
+    describe('session creationDate', () => {
+        test('stamps a creationDate on a session written without one', async () => {
+            // Given a session written without a creationDate, as the HybridApp transition from OldDot does
+            await Onyx.set(ONYXKEYS.SESSION, {authToken: 'authToken', email: 'user@example.com', accountID: 1});
+            await waitForBatchedUpdates();
+
+            // When the session is read
+            const session = await getOnyxValue(ONYXKEYS.SESSION);
+
+            // Then it has a creationDate, which Image needs to attach the auth token to authenticated images
+            expect(session?.creationDate).toEqual(expect.any(Number));
+        });
+
+        test('keeps the creationDate a session was written with', async () => {
+            // Given a session written with its own creationDate
+            const creationDate = 1_000;
+            await Onyx.set(ONYXKEYS.SESSION, {authToken: 'authToken', creationDate});
+            await waitForBatchedUpdates();
+
+            // When the session is read
+            const session = await getOnyxValue(ONYXKEYS.SESSION);
+
+            // Then the stamp leaves it unchanged
+            expect(session?.creationDate).toBe(creationDate);
+        });
+    });
+
+    describe('unfinished Classic sign out', () => {
+        const SIGNED_IN_SESSION = {authToken: 'authToken', accountID: 1, email: 'user@example.com'};
+
+        test('is forgotten once the user signs in', async () => {
+            // Given a signed out page
+            await Onyx.set(ONYXKEYS.SESSION, null);
+            await waitForBatchedUpdates();
+            jest.mocked(forgetClassicSignOut).mockClear();
+
+            // When the user signs in
+            await Onyx.set(ONYXKEYS.SESSION, SIGNED_IN_SESSION);
+            await waitForBatchedUpdates();
+
+            // Then the sign out is forgotten, so a later sign-in request doesn't end the Classic session the user has now
+            expect(forgetClassicSignOut).toHaveBeenCalledTimes(1);
+        });
+
+        test('is kept while the signed in session only changes', async () => {
+            // Given a signed in user
+            await Onyx.set(ONYXKEYS.SESSION, SIGNED_IN_SESSION);
+            await waitForBatchedUpdates();
+            jest.mocked(forgetClassicSignOut).mockClear();
+
+            // When the auth token is renewed
+            await Onyx.merge(ONYXKEYS.SESSION, {authToken: 'renewedAuthToken'});
+            await waitForBatchedUpdates();
+
+            // Then nothing is forgotten, since a sign out that starts now must still reach Classic
+            expect(forgetClassicSignOut).not.toHaveBeenCalled();
+        });
+
+        test.each([
+            ['an anonymous session starts', {authToken: 'anonymousAuthToken', authTokenType: CONST.AUTH_TOKEN_TYPES.ANONYMOUS}],
+            ['the session has no auth token', {email: 'user@example.com'}],
+        ])('is kept when %s', async (_description, session) => {
+            // Given a signed out page
+            await Onyx.set(ONYXKEYS.SESSION, null);
+            await waitForBatchedUpdates();
+            jest.mocked(forgetClassicSignOut).mockClear();
+
+            // When the session changes without the user signing in
+            await Onyx.set(ONYXKEYS.SESSION, session);
+            await waitForBatchedUpdates();
+
+            // Then nothing is forgotten
+            expect(forgetClassicSignOut).not.toHaveBeenCalled();
+        });
+
+        test('is kept for the session the page loaded with', () => {
+            // Given a freshly loaded page whose session subscriptions haven't received anything yet
+            let connectSpy: jest.SpiedFunction<typeof Onyx.connectWithoutView> | undefined;
+            let isolatedForgetClassicSignOut: jest.Mock | undefined;
+            jest.isolateModules(() => {
+                const isolatedOnyx = jest.requireActual<{default: typeof Onyx}>('react-native-onyx').default;
+                connectSpy = jest.spyOn(isolatedOnyx, 'connectWithoutView');
+                isolatedForgetClassicSignOut = jest.requireMock<{forgetClassicSignOut: jest.Mock}>('@libs/ClassicSignIn').forgetClassicSignOut;
+                jest.requireActual('@src/libs/actions/Session');
+            });
+            const deliverSession = (session: OnyxEntry<Session>) => {
+                for (const [options] of connectSpy?.mock.calls ?? []) {
+                    if (options.key === ONYXKEYS.SESSION) {
+                        options.callback?.(session, ONYXKEYS.SESSION);
+                    }
+                }
+            };
+
+            // When the stored session of a signed in user is the first one delivered
+            deliverSession({...SIGNED_IN_SESSION});
+
+            // Then nothing is forgotten, since that session may be one a sign out in another tab is about to clear
+            expect(isolatedForgetClassicSignOut).not.toHaveBeenCalled();
+
+            // When the user signs out and in again on this page
+            deliverSession(undefined);
+            deliverSession({...SIGNED_IN_SESSION});
+
+            // Then the sign out is forgotten
+            expect(isolatedForgetClassicSignOut).toHaveBeenCalledTimes(1);
+        });
+    });
+
     describe('GPS trip on the sign in redirect', () => {
         const gpsTrip = {
             gpsPoints: [[{lat: 1, long: 2}]],
@@ -1505,6 +1990,96 @@ describe('Session', () => {
             await waitForBatchedUpdates();
 
             expect(await getOnyxValue(ONYXKEYS.LAST_VISITED_PATH)).toBeUndefined();
+        });
+    });
+
+    describe('experience cookie on the sign in redirect', () => {
+        beforeEach(() => {
+            jest.restoreAllMocks();
+            jest.mocked(clearExperienceCookie).mockClear();
+        });
+
+        test('clears the experience cookie when the user signs out', async () => {
+            // Given a signed in user
+            await TestHelper.signInWithTestUser();
+
+            // When the session ends
+            await SignInRedirect.default(CONST.SIGN_OUT_REASON.USER_SIGN_OUT);
+            await waitForBatchedUpdates();
+
+            // Then the cookie is cleared, so the next user isn't served the signed out user's product
+            expect(clearExperienceCookie).toHaveBeenCalledTimes(1);
+        });
+
+        test.each<[string, Partial<Session>]>([
+            ['Supportal', {authTokenType: CONST.AUTH_TOKEN_TYPES.SUPPORT}],
+            ['Supportal with a used support token', {isSupportAuthTokenUsed: true}],
+            ['Copilot', {authTokenType: CONST.AUTH_TOKEN_TYPES.DELEGATE}],
+        ])('keeps the experience cookie when a %s session ends', async (_, session) => {
+            // Given an agent session. Onyx.clear empties SESSION before the redirect finishes, so this also checks the session type is read first.
+            await TestHelper.signInWithTestUser();
+            await Onyx.merge(ONYXKEYS.SESSION, session);
+            await waitForBatchedUpdates();
+
+            // When the session ends
+            await SignInRedirect.default(CONST.SIGN_OUT_REASON.USER_SIGN_OUT);
+            await waitForBatchedUpdates();
+
+            // Then the agent's own cookie in this browser is left alone
+            expect(clearExperienceCookie).not.toHaveBeenCalled();
+        });
+
+        test('keeps the experience cookie when an agent starts a Supportal session', async () => {
+            // Given an agent signed in to their own account
+            await TestHelper.signInWithTestUser();
+
+            // When they open Supportal, which signs them out and stashes their session to come back to it
+            signOutAndRedirectToSignIn(await Onyx.get(ONYXKEYS.SESSION), {shouldStashSession: true, shouldSignOutFromOldDot: false, signOutReason: CONST.SIGN_OUT_REASON.LOGIN_AS_NEW_USER});
+            await waitForBatchedUpdates();
+
+            // Then their own cookie is left alone, because their session continues after Supportal
+            expect(await getOnyxValue(ONYXKEYS.STASHED_SESSION)).toEqual(expect.objectContaining({email: 'test@user.com'}));
+            expect(clearExperienceCookie).not.toHaveBeenCalled();
+        });
+
+        test('keeps the experience cookie when the redirect is a step of switching accounts', async () => {
+            // Given a signed in user
+            await TestHelper.signInWithTestUser();
+
+            // When the redirect runs for a switch to another account
+            await SignInRedirect.default(CONST.SIGN_OUT_REASON.LOGIN_AS_NEW_USER, undefined, undefined, true);
+            await waitForBatchedUpdates();
+
+            // Then a cookie written for the next account survives
+            expect(clearExperienceCookie).not.toHaveBeenCalled();
+        });
+
+        test('keeps the experience cookie when the full sign out is a step of switching accounts', async () => {
+            // Given a signed in user whose sign out request succeeds
+            await TestHelper.signInWithTestUser();
+            jest.spyOn(API, 'makeRequestWithSideEffects').mockResolvedValue(undefined);
+
+            // When they sign out to switch to another account
+            signOutAndRedirectToSignIn(await Onyx.get(ONYXKEYS.SESSION), {signOutReason: CONST.SIGN_OUT_REASON.LOGIN_AS_NEW_USER, shouldKeepExperienceCookie: true});
+            await waitForBatchedUpdates();
+
+            // Then the session is cleared and a cookie written for the next account survives
+            expect(await getOnyxValue(ONYXKEYS.SESSION)).toBeUndefined();
+            expect(clearExperienceCookie).not.toHaveBeenCalled();
+        });
+
+        test('clears the experience cookie when the full sign out does not ask to keep it', async () => {
+            // Given a signed in user whose sign out request succeeds
+            await TestHelper.signInWithTestUser();
+            jest.spyOn(API, 'makeRequestWithSideEffects').mockResolvedValue(undefined);
+
+            // When they sign out the same way without asking to keep the cookie
+            signOutAndRedirectToSignIn(await Onyx.get(ONYXKEYS.SESSION), {signOutReason: CONST.SIGN_OUT_REASON.LOGIN_AS_NEW_USER});
+            await waitForBatchedUpdates();
+
+            // Then the session and the cookie are both cleared
+            expect(await getOnyxValue(ONYXKEYS.SESSION)).toBeUndefined();
+            expect(clearExperienceCookie).toHaveBeenCalledTimes(1);
         });
     });
 

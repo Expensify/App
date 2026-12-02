@@ -41,10 +41,19 @@ import {
     getLastActorDisplayNameFromLastVisibleActions,
     getLastMessageTextForReport,
     getReportAlternateText,
+    getSplitAndTrackTransactionIDs,
     getWelcomeMessage,
+    resolveLastActionContext,
     shouldShowLastActorDisplayName,
 } from '@libs/ReportAlternateTextUtils';
-import {formatReportLastMessageText, getMovedActionMessage, getMovedTransactionMessage, getReportPreviewMessage, parseMovedTransactionReportIDs} from '@libs/ReportUtils';
+import {
+    buildOptimisticIOUReportAction,
+    formatReportLastMessageText,
+    getMovedActionMessage,
+    getMovedTransactionMessage,
+    getReportPreviewMessage,
+    parseMovedTransactionReportIDs,
+} from '@libs/ReportUtils';
 import {isScanning} from '@libs/TransactionUtils';
 
 import initOnyxDerivedValues from '@userActions/OnyxDerived';
@@ -62,7 +71,7 @@ import {createRandomReport} from '../utils/collections/reports';
 import createRandomTransaction from '../utils/collections/transaction';
 import createMock from '../utils/createMock';
 import * as LHNTestUtils from '../utils/LHNTestUtils';
-import {convertToDisplayString, convertToDisplayStringWithoutCurrency, formatPhoneNumber, localeCompare, translateLocal} from '../utils/TestHelper';
+import {convertToDisplayString, convertToDisplayStringWithoutCurrency, formatPhoneNumber, getCurrencyDecimalsLocal, localeCompare, translateLocal} from '../utils/TestHelper';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
@@ -122,16 +131,24 @@ type AlternateTextCase = {
     lastAction?: ReportAction;
     lastMessageTextFromReport?: string;
     isReportArchived?: boolean;
+    personalDetails?: PersonalDetailsList;
 };
 
-function getAlternateText({report = makeReport(), lastAction, lastMessageTextFromReport = 'Fixture last message', isReportArchived = false}: AlternateTextCase): string | undefined {
+function getAlternateText({
+    report = makeReport(),
+    lastAction,
+    lastMessageTextFromReport = 'Fixture last message',
+    isReportArchived = false,
+    personalDetails = PERSONAL_DETAILS,
+}: AlternateTextCase): string | undefined {
     return getReportAlternateText({
+        lastOriginalAction: undefined,
         report,
         lastAction,
         lastActionReport: undefined,
         card: undefined,
         lastMessageTextFromReport,
-        personalDetails: PERSONAL_DETAILS,
+        personalDetails,
         policy: undefined,
         invoiceReceiverPolicy: undefined,
         isReportArchived,
@@ -168,24 +185,24 @@ describe('ReportAlternateTextUtils', () => {
 
     describe('getLastActorDisplayName', () => {
         it('should return an empty string when lastActorDetails is null', () => {
-            expect(getLastActorDisplayName(null, CURRENT_USER_ACCOUNT_ID, translateLocal)).toBe('');
+            expect(getLastActorDisplayName(null, CURRENT_USER_ACCOUNT_ID, translateLocal, formatPhoneNumber)).toBe('');
         });
 
         it('should return the Concierge display name for the Concierge account', () => {
-            expect(getLastActorDisplayName({accountID: CONST.ACCOUNT_ID.CONCIERGE}, CURRENT_USER_ACCOUNT_ID, translateLocal)).toBe(CONST.CONCIERGE_DISPLAY_NAME);
+            expect(getLastActorDisplayName({accountID: CONST.ACCOUNT_ID.CONCIERGE}, CURRENT_USER_ACCOUNT_ID, translateLocal, formatPhoneNumber)).toBe(CONST.CONCIERGE_DISPLAY_NAME);
         });
 
         it('should return the "you" translation when the actor is the current user', () => {
-            expect(getLastActorDisplayName(PERSONAL_DETAILS[CURRENT_USER_ACCOUNT_ID], CURRENT_USER_ACCOUNT_ID, translateLocal)).toBe(translateLocal('common.you'));
+            expect(getLastActorDisplayName(PERSONAL_DETAILS[CURRENT_USER_ACCOUNT_ID], CURRENT_USER_ACCOUNT_ID, translateLocal, formatPhoneNumber)).toBe(translateLocal('common.you'));
         });
 
         it('should prefer firstName for other users', () => {
-            expect(getLastActorDisplayName(PERSONAL_DETAILS[1], CURRENT_USER_ACCOUNT_ID, translateLocal)).toBe('Alice');
+            expect(getLastActorDisplayName(PERSONAL_DETAILS[1], CURRENT_USER_ACCOUNT_ID, translateLocal, formatPhoneNumber)).toBe('Alice');
         });
 
         it('should fall back to displayName when firstName is missing', () => {
             const details: Partial<PersonalDetails> = {accountID: 42, displayName: 'Mystery Person'};
-            expect(getLastActorDisplayName(details, CURRENT_USER_ACCOUNT_ID, translateLocal)).toBe('Mystery Person');
+            expect(getLastActorDisplayName(details, CURRENT_USER_ACCOUNT_ID, translateLocal, formatPhoneNumber)).toBe('Mystery Person');
         });
 
         it('should resolve the you label and hidden fallback through the provided translate function', () => {
@@ -199,8 +216,8 @@ describe('ReportAlternateTextUtils', () => {
                 return translateLocal(path, ...parameters);
             };
 
-            expect(getLastActorDisplayName(PERSONAL_DETAILS[CURRENT_USER_ACCOUNT_ID], CURRENT_USER_ACCOUNT_ID, translateWithMarkers)).toBe('YouMarker');
-            expect(getLastActorDisplayName({accountID: 999}, CURRENT_USER_ACCOUNT_ID, translateWithMarkers)).toBe('HiddenMarker');
+            expect(getLastActorDisplayName(PERSONAL_DETAILS[CURRENT_USER_ACCOUNT_ID], CURRENT_USER_ACCOUNT_ID, translateWithMarkers, formatPhoneNumber)).toBe('YouMarker');
+            expect(getLastActorDisplayName({accountID: 999}, CURRENT_USER_ACCOUNT_ID, translateWithMarkers, formatPhoneNumber)).toBe('HiddenMarker');
         });
     });
 
@@ -208,12 +225,14 @@ describe('ReportAlternateTextUtils', () => {
         const lastActorDetails: Partial<PersonalDetails> = PERSONAL_DETAILS[1] ?? {};
 
         it('should return false when there is no last action and no report lastActionType', () => {
-            expect(shouldShowLastActorDisplayName(makeReport(), lastActorDetails, undefined, CURRENT_USER_ACCOUNT_ID, translateLocal)).toBe(false);
+            expect(shouldShowLastActorDisplayName(makeReport(), lastActorDetails, undefined, CURRENT_USER_ACCOUNT_ID, translateLocal, formatPhoneNumber)).toBe(false);
         });
 
         it('should return false for a self DM', () => {
             const report = makeReport({chatType: CONST.REPORT.CHAT_TYPE.SELF_DM});
-            expect(shouldShowLastActorDisplayName(report, lastActorDetails, makeAction(CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT), CURRENT_USER_ACCOUNT_ID, translateLocal)).toBe(false);
+            expect(
+                shouldShowLastActorDisplayName(report, lastActorDetails, makeAction(CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT), CURRENT_USER_ACCOUNT_ID, translateLocal, formatPhoneNumber),
+            ).toBe(false);
         });
 
         it('should return false for a DM when the actor is another user', () => {
@@ -224,19 +243,27 @@ describe('ReportAlternateTextUtils', () => {
                     [CURRENT_USER_ACCOUNT_ID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS},
                 },
             });
-            expect(shouldShowLastActorDisplayName(report, lastActorDetails, makeAction(CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT), CURRENT_USER_ACCOUNT_ID, translateLocal)).toBe(false);
+            expect(
+                shouldShowLastActorDisplayName(report, lastActorDetails, makeAction(CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT), CURRENT_USER_ACCOUNT_ID, translateLocal, formatPhoneNumber),
+            ).toBe(false);
         });
 
         it('should return false when the last action is an IOU action', () => {
-            expect(shouldShowLastActorDisplayName(makeReport(), lastActorDetails, makeAction(CONST.REPORT.ACTIONS.TYPE.IOU), CURRENT_USER_ACCOUNT_ID, translateLocal)).toBe(false);
+            expect(
+                shouldShowLastActorDisplayName(makeReport(), lastActorDetails, makeAction(CONST.REPORT.ACTIONS.TYPE.IOU), CURRENT_USER_ACCOUNT_ID, translateLocal, formatPhoneNumber),
+            ).toBe(false);
         });
 
         it('should return true in a room when the actor is known', () => {
-            expect(shouldShowLastActorDisplayName(makeReport(), lastActorDetails, makeAction(CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT), CURRENT_USER_ACCOUNT_ID, translateLocal)).toBe(true);
+            expect(
+                shouldShowLastActorDisplayName(makeReport(), lastActorDetails, makeAction(CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT), CURRENT_USER_ACCOUNT_ID, translateLocal, formatPhoneNumber),
+            ).toBe(true);
         });
 
         it('should return false when lastActorDetails is null', () => {
-            expect(shouldShowLastActorDisplayName(makeReport(), null, makeAction(CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT), CURRENT_USER_ACCOUNT_ID, translateLocal)).toBe(false);
+            expect(shouldShowLastActorDisplayName(makeReport(), null, makeAction(CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT), CURRENT_USER_ACCOUNT_ID, translateLocal, formatPhoneNumber)).toBe(
+                false,
+            );
         });
 
         it('should return true in a group chat when the last actor is the current user', () => {
@@ -247,6 +274,7 @@ describe('ReportAlternateTextUtils', () => {
                     makeAction(CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT),
                     CURRENT_USER_ACCOUNT_ID,
                     translateLocal,
+                    formatPhoneNumber,
                 ),
             ).toBe(true);
         });
@@ -265,6 +293,7 @@ describe('ReportAlternateTextUtils', () => {
                     makeAction(CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT),
                     CURRENT_USER_ACCOUNT_ID,
                     translateLocal,
+                    formatPhoneNumber,
                 ),
             ).toBe(true);
         });
@@ -279,6 +308,7 @@ describe('ReportAlternateTextUtils', () => {
                 PERSONAL_DETAILS,
                 false,
                 translateLocal,
+                formatPhoneNumber,
                 undefined,
                 makeAction(CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT),
             );
@@ -293,14 +323,68 @@ describe('ReportAlternateTextUtils', () => {
                 PERSONAL_DETAILS,
                 false,
                 translateLocal,
+                formatPhoneNumber,
                 undefined,
                 makeAction(CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT, {actorAccountID: 42, person: [{type: 'TEXT', style: 'strong', text: 'Mystery Person'}]}),
             );
             expect(result).toBe('Mystery Person');
         });
 
+        it('should fall back to the action person text when the actor personal details have no name', () => {
+            // Given an actor from another company, like the payer on an invoice, whose personal details have no name or login
+            const personalDetails = {...PERSONAL_DETAILS, 42: {accountID: 42}};
+
+            // When the LHN names the actor of the last action
+            const result = getLastActorDisplayNameFromLastVisibleActions(
+                makeReport(),
+                null,
+                CURRENT_USER_ACCOUNT_ID,
+                personalDetails,
+                false,
+                translateLocal,
+                formatPhoneNumber,
+                undefined,
+                makeAction(CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT, {
+                    actorAccountID: 42,
+                    person: [{type: 'TEXT', style: 'strong', text: 'payer@company.com'}],
+                }),
+            );
+
+            // Then it uses the name saved on the action instead of Hidden
+            expect(result).toBe('payer@company.com');
+        });
+
+        it('should keep the personal details name over the action person text', () => {
+            // Given an actor whose personal details have a name, and an action that saved an older name
+            // When the LHN names the actor of the last action
+            const result = getLastActorDisplayNameFromLastVisibleActions(
+                makeReport(),
+                null,
+                CURRENT_USER_ACCOUNT_ID,
+                PERSONAL_DETAILS,
+                false,
+                translateLocal,
+                formatPhoneNumber,
+                undefined,
+                makeAction(CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT, {
+                    person: [{type: 'TEXT', style: 'strong', text: 'Old Name'}],
+                }),
+            );
+
+            // Then it uses the current name from personal details
+            expect(result).toBe('Alice');
+        });
+
         it('should fall back to the passed lastActorDetails when there is no last action', () => {
-            const result = getLastActorDisplayNameFromLastVisibleActions(makeReport(), PERSONAL_DETAILS[2] ?? null, CURRENT_USER_ACCOUNT_ID, PERSONAL_DETAILS, false, translateLocal);
+            const result = getLastActorDisplayNameFromLastVisibleActions(
+                makeReport(),
+                PERSONAL_DETAILS[2] ?? null,
+                CURRENT_USER_ACCOUNT_ID,
+                PERSONAL_DETAILS,
+                false,
+                translateLocal,
+                formatPhoneNumber,
+            );
             expect(result).toBe('Bob');
         });
 
@@ -353,7 +437,15 @@ describe('ReportAlternateTextUtils', () => {
                     reportID: 'test-report-1',
                 };
 
-                const result = getLastActorDisplayNameFromLastVisibleActions(report, SPIDER_MAN_DETAILS, CURRENT_USER_ACCOUNT_ID, PERSONAL_DETAILS, undefined, translateLocal);
+                const result = getLastActorDisplayNameFromLastVisibleActions(
+                    report,
+                    SPIDER_MAN_DETAILS,
+                    CURRENT_USER_ACCOUNT_ID,
+                    PERSONAL_DETAILS,
+                    undefined,
+                    translateLocal,
+                    formatPhoneNumber,
+                );
 
                 expect(result).toBe('Spider-Man');
             });
@@ -370,7 +462,15 @@ describe('ReportAlternateTextUtils', () => {
 
                 await mergeReportWithAction(reportID, report, makeCommentAction(actorAccountID));
 
-                const result = getLastActorDisplayNameFromLastVisibleActions(report, lastActorDetails, CURRENT_USER_ACCOUNT_ID, PERSONAL_DETAILS_WITH_SPIDER_MAN, undefined, translateLocal);
+                const result = getLastActorDisplayNameFromLastVisibleActions(
+                    report,
+                    lastActorDetails,
+                    CURRENT_USER_ACCOUNT_ID,
+                    PERSONAL_DETAILS_WITH_SPIDER_MAN,
+                    undefined,
+                    translateLocal,
+                    formatPhoneNumber,
+                );
 
                 expect(result).toBe('Spider-Man');
             });
@@ -387,7 +487,15 @@ describe('ReportAlternateTextUtils', () => {
 
                 await mergeReportWithAction(reportID, report, makeCommentAction(actorAccountID, {reportActionID: 'action-2', person: [{text: 'Unknown User', type: 'TEXT'}]}));
 
-                const result = getLastActorDisplayNameFromLastVisibleActions(report, lastActorDetails, CURRENT_USER_ACCOUNT_ID, PERSONAL_DETAILS, undefined, translateLocal);
+                const result = getLastActorDisplayNameFromLastVisibleActions(
+                    report,
+                    lastActorDetails,
+                    CURRENT_USER_ACCOUNT_ID,
+                    PERSONAL_DETAILS,
+                    undefined,
+                    translateLocal,
+                    formatPhoneNumber,
+                );
 
                 expect(result).toBe('Unknown User');
             });
@@ -403,7 +511,15 @@ describe('ReportAlternateTextUtils', () => {
 
                 await mergeReportWithAction(reportID, report, makeCommentAction(CURRENT_USER_ACCOUNT_ID, {reportActionID: 'action-3'}));
 
-                const result = getLastActorDisplayNameFromLastVisibleActions(report, lastActorDetails, CURRENT_USER_ACCOUNT_ID, PERSONAL_DETAILS, undefined, translateLocal);
+                const result = getLastActorDisplayNameFromLastVisibleActions(
+                    report,
+                    lastActorDetails,
+                    CURRENT_USER_ACCOUNT_ID,
+                    PERSONAL_DETAILS,
+                    undefined,
+                    translateLocal,
+                    formatPhoneNumber,
+                );
 
                 expect(result).toBe('You');
             });
@@ -422,7 +538,15 @@ describe('ReportAlternateTextUtils', () => {
                 // Empty person array so no actorDetails can be built from the action itself
                 await mergeReportWithAction(reportID, report, makeCommentAction(undefined, {reportActionID: 'action-4', person: []}));
 
-                const result = getLastActorDisplayNameFromLastVisibleActions(report, lastActorDetails, CURRENT_USER_ACCOUNT_ID, PERSONAL_DETAILS, undefined, translateLocal);
+                const result = getLastActorDisplayNameFromLastVisibleActions(
+                    report,
+                    lastActorDetails,
+                    CURRENT_USER_ACCOUNT_ID,
+                    PERSONAL_DETAILS,
+                    undefined,
+                    translateLocal,
+                    formatPhoneNumber,
+                );
 
                 // getLastActorDisplayName prefers firstName when available
                 expect(result).toBe('Spider');
@@ -434,11 +558,78 @@ describe('ReportAlternateTextUtils', () => {
                     reportID: 'test-report-archived',
                 };
 
-                const result = getLastActorDisplayNameFromLastVisibleActions(report, SPIDER_MAN_DETAILS, CURRENT_USER_ACCOUNT_ID, PERSONAL_DETAILS, true, translateLocal);
+                const result = getLastActorDisplayNameFromLastVisibleActions(report, SPIDER_MAN_DETAILS, CURRENT_USER_ACCOUNT_ID, PERSONAL_DETAILS, true, translateLocal, formatPhoneNumber);
 
                 // Still resolves from lastActorDetails since there's no last visible action
                 expect(result).toBe('Spider-Man');
             });
+        });
+    });
+
+    describe('resolveLastActionContext', () => {
+        const parentReportID = '9001';
+        const transactionThreadReportID = '9002';
+        const chatReportID = '9003';
+        const makeCommentAction = (reportActionID: string, created: string): ReportAction => ({
+            reportActionID,
+            actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+            actorAccountID: 1,
+            created,
+            message: [{type: 'COMMENT', html: reportActionID, text: reportActionID}],
+            person: [{type: 'TEXT', style: 'strong', text: 'User'}],
+            shouldShow: true,
+        });
+        const parentComment = makeCommentAction('9100', '2024-01-01 10:00:00.000');
+        const iouAction: ReportAction = {
+            reportActionID: '9101',
+            actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+            actorAccountID: 1,
+            childReportID: transactionThreadReportID,
+            created: '2024-01-01 09:00:00.000',
+            message: [{type: 'COMMENT', html: '$1.00', text: '$1.00'}],
+            // eslint-disable-next-line @typescript-eslint/no-deprecated -- the fixture must carry an IOU originalMessage so the module cache maps the report to its transaction thread
+            originalMessage: {
+                IOUTransactionID: 'txn9101',
+                IOUReportID: parentReportID,
+                amount: 100,
+                currency: CONST.CURRENCY.USD,
+                type: CONST.IOU.REPORT_ACTION_TYPE.CREATE,
+            },
+            shouldShow: true,
+        };
+        const threadComment = makeCommentAction('9200', '2024-01-02 10:00:00.000');
+        const expenseReport: Report = {
+            ...createRandomReport(Number(parentReportID), undefined),
+            reportID: parentReportID,
+            type: CONST.REPORT.TYPE.EXPENSE,
+            chatReportID,
+        };
+
+        beforeEach(async () => {
+            // Seed a one-transaction expense report whose transaction thread has the newest comment
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${parentReportID}`, expenseReport);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${chatReportID}`, {...createRandomReport(Number(chatReportID), undefined), reportID: chatReportID, type: CONST.REPORT.TYPE.CHAT});
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${parentReportID}`, {[parentComment.reportActionID]: parentComment, [iouAction.reportActionID]: iouAction});
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${transactionThreadReportID}`, {[threadComment.reportActionID]: threadComment});
+            await waitForBatchedUpdates();
+        });
+
+        it('returns the transaction thread action when the one-transaction thread ID is passed', () => {
+            // Given the caller resolved the one-transaction thread ID from the sorted report actions derived value
+            // When the last action context is resolved
+            const {lastAction} = resolveLastActionContext(expenseReport, false, undefined, CURRENT_USER_ACCOUNT_ID, transactionThreadReportID);
+
+            // Then the newer action from the transaction thread wins
+            expect(lastAction?.reportActionID).toBe(threadComment.reportActionID);
+        });
+
+        it('only uses the parent report actions when the report has no one-transaction thread', () => {
+            // Given the caller has no one-transaction thread for the report (e.g. the derived value has no entry for it)
+            // When the last action context is resolved without a thread ID
+            const {lastAction} = resolveLastActionContext(expenseReport, false, undefined, CURRENT_USER_ACCOUNT_ID, undefined);
+
+            // Then only the parent's own actions are considered, because the thread ID is no longer read from a module-level cache
+            expect(lastAction?.reportActionID).toBe(parentComment.reportActionID);
         });
     });
 
@@ -478,9 +669,79 @@ describe('ReportAlternateTextUtils', () => {
             expect(alternateText).toBe('added an expense policy document in Workspace > Overview');
         });
 
+        it('names a room that the last comment mentions by reportID when the preview is computed from the action', () => {
+            // Given no precomputed last message and a last comment that mentions a room by reportID, whose name is only in the derived report names
+            const mentionedRoomID = '777';
+            const lastAction = makeAction(CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT, {
+                message: [{type: 'COMMENT', html: `see <mention-report reportID="${mentionedRoomID}"></mention-report>`, text: 'see', isDeletedParentAction: false, deleted: ''}],
+            });
+
+            // When the LHN builds its preview
+            const alternateText = getReportAlternateText({
+                report: makeReport(),
+                lastAction,
+                lastOriginalAction: lastAction,
+                lastActionReport: undefined,
+                card: undefined,
+                lastMessageTextFromReport: '',
+                personalDetails: PERSONAL_DETAILS,
+                policy: undefined,
+                invoiceReceiverPolicy: undefined,
+                isReportArchived: false,
+                privateIsArchived: false,
+                conciergeReportID: '999',
+                reportAttributesDerived: {[mentionedRoomID]: {reportName: '#mentioned-room', rawReportName: '#mentioned-room'}},
+                currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+                currentUserLogin: CURRENT_USER_LOGIN,
+                translate: translateLocal,
+                localeCompare,
+                formatPhoneNumber,
+                dateFnsLocale: undefined,
+                convertToDisplayString,
+                convertToDisplayStringWithoutCurrency,
+                rules: undefined,
+            });
+
+            // Then the preview shows the room name instead of #Hidden
+            expect(alternateText).toBe('Alice: see #mentioned-room');
+        });
+
         it('should return the plain last message for a report preview in a workspace chat', () => {
             const report = makeReport({chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT, reportName: 'Workspace chat'});
             expect(getAlternateText({report, lastAction: makeAction(CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW), lastMessageTextFromReport: 'owes $1.00'})).toBe('owes $1.00');
+        });
+    });
+
+    describe('resolveLastActionContext', () => {
+        it("resolves the last action from the current user's own whisper visibility", async () => {
+            const REPORT_ID = '77001';
+            const WHISPER_TARGET_ACCOUNT_ID = 959;
+            const report = makeReport({reportID: REPORT_ID});
+            const olderComment = makeAction(CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT, {reportActionID: '77002', reportID: REPORT_ID, created: '2024-01-01 10:00:00.000'});
+            /** Newer than `olderComment`, and only the whispered-to account can see it. */
+            const whisper = makeAction(CONST.REPORT.ACTIONS.TYPE.MODIFIED_EXPENSE, {
+                reportActionID: '77003',
+                reportID: REPORT_ID,
+                created: '2024-01-01 12:00:00.000',
+                message: [{type: 'COMMENT', html: 'changed the amount', text: 'changed the amount', whisperedTo: [WHISPER_TARGET_ACCOUNT_ID]}],
+            });
+
+            // Given a report whose newest action is a whisper aimed at one account, after an older visible comment
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {
+                [olderComment.reportActionID]: olderComment,
+                [whisper.reportActionID]: whisper,
+            });
+            await waitForBatchedUpdates();
+
+            // When the last action context is resolved for a given user
+            const getLastActionIDFor = (currentUserAccountID: number) => resolveLastActionContext(report, false, undefined, currentUserAccountID, undefined).lastAction?.reportActionID;
+
+            // Then the whisper's target gets the whisper as the last action
+            expect(getLastActionIDFor(WHISPER_TARGET_ACCOUNT_ID)).toBe(whisper.reportActionID);
+
+            // Then anyone else cannot see the whisper, so the older comment is the last action
+            expect(getLastActionIDFor(WHISPER_TARGET_ACCOUNT_ID + 1)).toBe(olderComment.reportActionID);
         });
     });
 
@@ -494,6 +755,7 @@ describe('ReportAlternateTextUtils', () => {
 
         // When report and sidebar previews resolve the action.
         const lastMessage = getLastMessageTextForReport({
+            lastOriginalAction: undefined,
             dateFnsLocale: undefined,
             conciergeReportID: undefined,
             currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
@@ -515,7 +777,393 @@ describe('ReportAlternateTextUtils', () => {
         expect(alternateText).toContain(expectedMessage);
     });
 
+    describe('getSplitAndTrackTransactionIDs', () => {
+        const groupChat: Report = {...createRandomReport(0, undefined), reportID: 'splitTrackGroupChat', type: CONST.REPORT.TYPE.CHAT, chatType: CONST.REPORT.CHAT_TYPE.GROUP};
+        const selfDM: Report = {...createRandomReport(1, undefined), reportID: 'splitTrackSelfDM', type: CONST.REPORT.TYPE.CHAT, chatType: CONST.REPORT.CHAT_TYPE.SELF_DM};
+
+        const buildIOUAction = (
+            report: Report,
+            type: typeof CONST.IOU.REPORT_ACTION_TYPE.SPLIT | typeof CONST.IOU.REPORT_ACTION_TYPE.TRACK | typeof CONST.IOU.REPORT_ACTION_TYPE.CREATE,
+            transactionID: string,
+        ): ReportAction => ({
+            ...createRandomReportAction(1),
+            reportID: report.reportID,
+            reportActionID: `iou_${transactionID}`,
+            created: '2026-11-01 10:00:00.000',
+            actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+            message: [{type: 'COMMENT', text: 'expense'}],
+            // eslint-disable-next-line @typescript-eslint/no-deprecated -- getSplitAndTrackTransactionIDs reads the transaction ID through getOriginalMessage, which needs this field
+            originalMessage: {IOUTransactionID: transactionID, type, amount: 1000, currency: CONST.CURRENCY.USD},
+            pendingAction: undefined,
+            errors: undefined,
+            shouldShow: true,
+        });
+
+        const buildComment = (report: Report, overrides: Partial<ReportAction> = {}): ReportAction => ({
+            ...createRandomReportAction(2),
+            reportID: report.reportID,
+            reportActionID: 'newerComment',
+            created: '2026-11-01 11:00:00.000',
+            actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+            message: [{type: 'COMMENT', html: 'hi', text: 'hi'}],
+            // eslint-disable-next-line @typescript-eslint/no-deprecated -- the random fixture's whisperedTo would hide this comment, so the visibility check needs it overridden
+            originalMessage: {html: 'hi', whisperedTo: []},
+            pendingAction: undefined,
+            errors: undefined,
+            shouldShow: true,
+            ...overrides,
+        });
+
+        const toOptions = (...reports: Report[]) => reports.map((report) => ({item: report, private_isArchived: false}));
+
+        it('returns the transaction of a split that is the newest action', () => {
+            // Given a group chat whose newest action is a split
+            const split = buildIOUAction(groupChat, CONST.IOU.REPORT_ACTION_TYPE.SPLIT, 'splitTransaction1');
+
+            // When the transaction IDs are collected
+            const result = getSplitAndTrackTransactionIDs(toOptions(groupChat), {[groupChat.reportID]: [split]});
+
+            // Then the split's transaction is returned
+            expect(result).toEqual(['splitTransaction1']);
+        });
+
+        it('returns the transaction of a split when a newer comment was deleted', () => {
+            // Given a split followed by a newer comment that was deleted, so the preview still renders the split
+            const split = buildIOUAction(groupChat, CONST.IOU.REPORT_ACTION_TYPE.SPLIT, 'splitTransaction2');
+            const deletedComment = buildComment(groupChat, {
+                message: [{type: 'COMMENT', html: '', text: '', deleted: '2026-11-01 11:05:00.000', isDeletedParentAction: false}],
+            });
+
+            // When the transaction IDs are collected, with the newest action first like the sorted actions
+            const result = getSplitAndTrackTransactionIDs(toOptions(groupChat), {[groupChat.reportID]: [deletedComment, split]});
+
+            // Then the split's transaction is still returned, because the deleted comment isn't the last visible action
+            expect(result).toEqual(['splitTransaction2']);
+        });
+
+        it('returns the transaction of a split when a newer comment is pending delete', () => {
+            // Given a split followed by a newer comment that was deleted offline and is still pending delete
+            const split = buildIOUAction(groupChat, CONST.IOU.REPORT_ACTION_TYPE.SPLIT, 'splitTransaction3');
+            const pendingDeleteComment = buildComment(groupChat, {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE});
+
+            // When the transaction IDs are collected
+            const result = getSplitAndTrackTransactionIDs(toOptions(groupChat), {[groupChat.reportID]: [pendingDeleteComment, split]});
+
+            // Then the split's transaction is still returned
+            expect(result).toEqual(['splitTransaction3']);
+        });
+
+        it('returns the transaction of a split when a newer comment failed to send', () => {
+            // Given a split followed by a newer comment that has an error
+            const split = buildIOUAction(groupChat, CONST.IOU.REPORT_ACTION_TYPE.SPLIT, 'splitTransaction4');
+            const failedComment = buildComment(groupChat, {errors: {error1: 'failed'}});
+
+            // When the transaction IDs are collected
+            const result = getSplitAndTrackTransactionIDs(toOptions(groupChat), {[groupChat.reportID]: [failedComment, split]});
+
+            // Then the split's transaction is still returned
+            expect(result).toEqual(['splitTransaction4']);
+        });
+
+        it('returns nothing when a newer comment is visible', () => {
+            // Given a split followed by a newer comment that is visible, so the preview renders the comment
+            const split = buildIOUAction(groupChat, CONST.IOU.REPORT_ACTION_TYPE.SPLIT, 'splitTransaction5');
+            const comment = buildComment(groupChat);
+
+            // When the transaction IDs are collected
+            const result = getSplitAndTrackTransactionIDs(toOptions(groupChat), {[groupChat.reportID]: [comment, split]});
+
+            // Then no transaction is needed
+            expect(result).toEqual([]);
+        });
+
+        it('returns the transaction of a track action in the self DM', () => {
+            // Given a self DM whose newest action is a tracked expense
+            const track = buildIOUAction(selfDM, CONST.IOU.REPORT_ACTION_TYPE.TRACK, 'trackTransaction1');
+
+            // When the transaction IDs are collected
+            const result = getSplitAndTrackTransactionIDs(toOptions(selfDM), {[selfDM.reportID]: [track]});
+
+            // Then the tracked transaction is returned
+            expect(result).toEqual(['trackTransaction1']);
+        });
+
+        it('ignores money request actions that are neither split nor track', () => {
+            // Given a group chat whose last action is a regular expense, whose transaction belongs to the report
+            const create = buildIOUAction(groupChat, CONST.IOU.REPORT_ACTION_TYPE.CREATE, 'createTransaction1');
+
+            // When the transaction IDs are collected
+            const result = getSplitAndTrackTransactionIDs(toOptions(groupChat), {[groupChat.reportID]: [create]});
+
+            // Then nothing is returned
+            expect(result).toEqual([]);
+        });
+
+        it('returns nothing for reports without actions', () => {
+            // Given reports that have no sorted actions, or no entry at all
+            // When the transaction IDs are collected
+            const result = getSplitAndTrackTransactionIDs(toOptions(groupChat, selfDM), {[groupChat.reportID]: []});
+
+            // Then nothing is returned
+            expect(result).toEqual([]);
+        });
+    });
+
     describe('getLastMessageTextForReport', () => {
+        it("resolves a closed report's fallback last message from the current user's own whisper visibility", async () => {
+            const REPORT_ID = '83001';
+            const WHISPER_TARGET_ACCOUNT_ID = 959;
+            const report = makeReport({reportID: REPORT_ID, lastActionType: CONST.REPORT.ACTIONS.TYPE.CLOSED});
+            /** The report's only action, and only the whispered-to account can see it. */
+            const whisper = makeAction(CONST.REPORT.ACTIONS.TYPE.MODIFIED_EXPENSE, {
+                reportActionID: '83002',
+                reportID: REPORT_ID,
+                created: '2024-01-01 12:00:00.000',
+                message: [{type: 'COMMENT', html: 'changed the amount', text: 'changed the amount', whisperedTo: [WHISPER_TARGET_ACCOUNT_ID]}],
+            });
+
+            // Given a non-archived report whose last action was closing it, and whose only action is a whisper aimed at one account
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {[whisper.reportActionID]: whisper});
+            await waitForBatchedUpdates();
+
+            // When the last message text is resolved with no last action, so the closed report falls back to its own last message
+            const getLastMessageFor = (currentUserAccountID: number) =>
+                getLastMessageTextForReport({
+                    dateFnsLocale: undefined,
+                    conciergeReportID: undefined,
+                    currentUserAccountID,
+                    personalDetails: PERSONAL_DETAILS,
+                    translate: translateLocal,
+                    convertToDisplayString,
+                    report,
+                    lastActorDetails: null,
+                    isReportArchived: false,
+                    currentUserLogin: CURRENT_USER_LOGIN,
+                    lastAction: undefined,
+                    lastOriginalAction: undefined,
+                    formatPhoneNumber,
+                    rules: undefined,
+                });
+
+            // Then the whisper's target sees the whisper as the fallback last message
+            expect(getLastMessageFor(WHISPER_TARGET_ACCOUNT_ID)).toBe('changed the amount');
+
+            // Then anyone else cannot see the whisper, so there is no last message
+            expect(getLastMessageFor(WHISPER_TARGET_ACCOUNT_ID + 1)).toBe('');
+        });
+
+        it("falls back to the parent's last action from the current user's own whisper visibility when the thread's newest action is the expense itself", async () => {
+            const REPORT_ID = '81001';
+            const THREAD_REPORT_ID = '81002';
+            const WHISPER_TARGET_ACCOUNT_ID = 979;
+            const report = makeReport({reportID: REPORT_ID});
+            const olderComment = makeAction(CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT, {
+                reportActionID: '81003',
+                reportID: REPORT_ID,
+                created: '2024-01-01 10:00:00.000',
+                message: [{type: 'COMMENT', html: 'Older comment', text: 'Older comment'}],
+            });
+            /** Newer than `olderComment` in the parent, and only the whispered-to account can see it. */
+            const parentWhisper = makeAction(CONST.REPORT.ACTIONS.TYPE.MODIFIED_EXPENSE, {
+                reportActionID: '81004',
+                reportID: REPORT_ID,
+                created: '2024-01-01 12:00:00.000',
+                message: [{type: 'COMMENT', html: 'changed the amount', text: 'changed the amount', whisperedTo: [WHISPER_TARGET_ACCOUNT_ID]}],
+            });
+            /** The thread's newest action is the expense's own IOU CREATE, which the preview skips in favor of the parent's last action. */
+            const threadExpense = buildOptimisticIOUReportAction({
+                type: CONST.IOU.REPORT_ACTION_TYPE.CREATE,
+                amount: 100,
+                currency: CONST.CURRENCY.USD,
+                comment: '',
+                participants: [],
+                transactionID: '81006',
+                iouReportID: THREAD_REPORT_ID,
+                created: '2024-01-01 13:00:00.000',
+                reportActionID: '81005',
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+            });
+
+            // Given a one-transaction report whose thread ends with the expense, and whose parent ends with a whisper aimed at one account
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {[olderComment.reportActionID]: olderComment, [parentWhisper.reportActionID]: parentWhisper});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${THREAD_REPORT_ID}`, {[threadExpense.reportActionID]: threadExpense});
+            await waitForBatchedUpdates();
+
+            // When the last message text is resolved with the last action each account can see, as callers resolve it
+            const getLastMessageFor = (currentUserAccountID: number) =>
+                getLastMessageTextForReport({
+                    formatPhoneNumber,
+                    dateFnsLocale: undefined,
+                    conciergeReportID: undefined,
+                    currentUserAccountID,
+                    personalDetails: PERSONAL_DETAILS,
+                    translate: translateLocal,
+                    convertToDisplayString,
+                    report,
+                    lastActorDetails: null,
+                    isReportArchived: false,
+                    currentUserLogin: CURRENT_USER_LOGIN,
+                    oneTransactionThreadReportID: THREAD_REPORT_ID,
+                    lastAction: resolveLastActionContext(report, false, undefined, currentUserAccountID, THREAD_REPORT_ID).lastAction,
+                    lastOriginalAction: undefined,
+                    rules: undefined,
+                });
+
+            // Then the whisper's target gets the parent's whisper, not the older comment, as the last message
+            expect(getLastMessageFor(WHISPER_TARGET_ACCOUNT_ID)).not.toBe('Older comment');
+
+            // Then anyone else cannot see the whisper, so the parent's older comment is the last message
+            expect(getLastMessageFor(WHISPER_TARGET_ACCOUNT_ID + 1)).toBe('Older comment');
+        });
+
+        it('has no last message for a one-transaction report when its only action is a whisper aimed at somebody else', async () => {
+            const REPORT_ID = '82001';
+            const THREAD_REPORT_ID = '82002';
+            const WHISPER_TARGET_ACCOUNT_ID = 989;
+            const report = makeReport({reportID: REPORT_ID});
+            /** The report's only action, and only the whispered-to account can see it. */
+            const whisper = makeAction(CONST.REPORT.ACTIONS.TYPE.MODIFIED_EXPENSE, {
+                reportActionID: '82003',
+                reportID: REPORT_ID,
+                created: '2024-01-01 12:00:00.000',
+                message: [{type: 'COMMENT', html: 'changed the amount', text: 'changed the amount', whisperedTo: [WHISPER_TARGET_ACCOUNT_ID]}],
+            });
+
+            // Given a one-transaction report with an empty thread, whose only action is a whisper aimed at the signed-in account
+            await Onyx.merge(ONYXKEYS.SESSION, {accountID: WHISPER_TARGET_ACCOUNT_ID});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {[whisper.reportActionID]: whisper});
+            await waitForBatchedUpdates();
+
+            // When the last message text is resolved for an account the whisper does not target
+            const lastMessage = getLastMessageTextForReport({
+                formatPhoneNumber,
+                dateFnsLocale: undefined,
+                conciergeReportID: undefined,
+                currentUserAccountID: WHISPER_TARGET_ACCOUNT_ID + 1,
+                personalDetails: PERSONAL_DETAILS,
+                translate: translateLocal,
+                convertToDisplayString,
+                report,
+                lastActorDetails: null,
+                isReportArchived: false,
+                currentUserLogin: CURRENT_USER_LOGIN,
+                oneTransactionThreadReportID: THREAD_REPORT_ID,
+                lastAction: resolveLastActionContext(report, false, undefined, WHISPER_TARGET_ACCOUNT_ID + 1, THREAD_REPORT_ID).lastAction,
+                lastOriginalAction: undefined,
+                rules: undefined,
+            });
+
+            // Then the passed account cannot see the whisper, so there is no last message, even though the signed-in account could see it
+            expect(lastMessage).toBe('');
+        });
+
+        it("resolves the last message across the transaction thread from the current user's own whisper visibility", async () => {
+            const REPORT_ID = '78001';
+            const THREAD_REPORT_ID = '78002';
+            const WHISPER_TARGET_ACCOUNT_ID = 969;
+            const report = makeReport({reportID: REPORT_ID});
+            const olderComment = makeAction(CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT, {
+                reportActionID: '78003',
+                reportID: REPORT_ID,
+                created: '2024-01-01 10:00:00.000',
+                message: [{type: 'COMMENT', html: 'Older comment', text: 'Older comment'}],
+            });
+            /** Lives in the one-transaction thread, is newer than `olderComment`, and only the whispered-to account can see it. */
+            const threadWhisper = makeAction(CONST.REPORT.ACTIONS.TYPE.MODIFIED_EXPENSE, {
+                reportActionID: '78004',
+                reportID: THREAD_REPORT_ID,
+                created: '2024-01-01 12:00:00.000',
+                message: [{type: 'COMMENT', html: 'changed the amount', text: 'changed the amount', whisperedTo: [WHISPER_TARGET_ACCOUNT_ID]}],
+            });
+
+            // Given a one-transaction report whose thread's newest action is a whisper aimed at one account, newer than the parent's comment
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {[olderComment.reportActionID]: olderComment});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${THREAD_REPORT_ID}`, {[threadWhisper.reportActionID]: threadWhisper});
+            await waitForBatchedUpdates();
+
+            // When the last message text is resolved with the last action each account can see, as callers resolve it
+            const getLastMessageFor = (currentUserAccountID: number) =>
+                getLastMessageTextForReport({
+                    formatPhoneNumber,
+                    dateFnsLocale: undefined,
+                    conciergeReportID: undefined,
+                    currentUserAccountID,
+                    personalDetails: PERSONAL_DETAILS,
+                    translate: translateLocal,
+                    convertToDisplayString,
+                    report,
+                    lastActorDetails: null,
+                    isReportArchived: false,
+                    currentUserLogin: CURRENT_USER_LOGIN,
+                    oneTransactionThreadReportID: THREAD_REPORT_ID,
+                    lastAction: resolveLastActionContext(report, false, undefined, currentUserAccountID, THREAD_REPORT_ID).lastAction,
+                    lastOriginalAction: undefined,
+                    rules: undefined,
+                });
+
+            // Then the whisper's target gets the thread's whisper, not the parent's comment, as the last message
+            expect(getLastMessageFor(WHISPER_TARGET_ACCOUNT_ID)).not.toBe('Older comment');
+
+            // Then anyone else cannot see the whisper, so the parent's comment is the last message
+            expect(getLastMessageFor(WHISPER_TARGET_ACCOUNT_ID + 1)).toBe('Older comment');
+        });
+
+        it("resolves the last message from the current user's own whisper visibility", async () => {
+            const REPORT_ID = '76001';
+            const WHISPER_TARGET_ACCOUNT_ID = 949;
+            const report = makeReport({reportID: REPORT_ID});
+            const olderComment = makeAction(CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT, {
+                reportActionID: '76002',
+                reportID: REPORT_ID,
+                created: '2024-01-01 10:00:00.000',
+                message: [{type: 'COMMENT', html: 'Older comment', text: 'Older comment'}],
+            });
+            /** Newer than `olderComment`, and only the whispered-to account can see it. */
+            const whisper = makeAction(CONST.REPORT.ACTIONS.TYPE.MODIFIED_EXPENSE, {
+                reportActionID: '76003',
+                reportID: REPORT_ID,
+                created: '2024-01-01 12:00:00.000',
+                message: [{type: 'COMMENT', html: 'changed the amount', text: 'changed the amount', whisperedTo: [WHISPER_TARGET_ACCOUNT_ID]}],
+            });
+
+            // Given a report whose newest action is a whisper aimed at one account, after an older visible comment
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {
+                [olderComment.reportActionID]: olderComment,
+                [whisper.reportActionID]: whisper,
+            });
+            await waitForBatchedUpdates();
+
+            // When the last message text is resolved with the last action each account can see, as callers resolve it
+            const getLastMessageFor = (currentUserAccountID: number) =>
+                getLastMessageTextForReport({
+                    formatPhoneNumber,
+                    dateFnsLocale: undefined,
+                    conciergeReportID: undefined,
+                    currentUserAccountID,
+                    personalDetails: PERSONAL_DETAILS,
+                    translate: translateLocal,
+                    convertToDisplayString,
+                    report,
+                    lastActorDetails: null,
+                    isReportArchived: false,
+                    currentUserLogin: CURRENT_USER_LOGIN,
+                    lastAction: resolveLastActionContext(report, false, undefined, currentUserAccountID, undefined).lastAction,
+                    lastOriginalAction: undefined,
+                    rules: undefined,
+                });
+
+            // Then the whisper's target gets the whisper, not the older comment, as the last message
+            expect(getLastMessageFor(WHISPER_TARGET_ACCOUNT_ID)).not.toBe('Older comment');
+
+            // Then anyone else cannot see the whisper, so the older comment is the last message
+            expect(getLastMessageFor(WHISPER_TARGET_ACCOUNT_ID + 1)).toBe('Older comment');
+        });
+
         it('formats an agent prompt update from its original message', () => {
             const report: Report = createRandomReport(0, undefined);
             const agentPromptUpdatedAction: ReportAction = {
@@ -530,6 +1178,7 @@ describe('ReportAlternateTextUtils', () => {
             };
 
             const lastMessage = getLastMessageTextForReport({
+                lastOriginalAction: undefined,
                 dateFnsLocale: undefined,
                 conciergeReportID: undefined,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
@@ -550,7 +1199,179 @@ describe('ReportAlternateTextUtils', () => {
             );
         });
 
+        it('names a room that the last comment mentions by reportID', () => {
+            // Given a last comment that mentions a room by reportID, as the server sends it, and the room's name only in the derived report names
+            const mentionedRoomID = '777';
+            const lastAction = makeAction(CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT, {
+                message: [{type: 'COMMENT', html: `see <mention-report reportID="${mentionedRoomID}"></mention-report>`, text: 'see', isDeletedParentAction: false, deleted: ''}],
+            });
+
+            // When the LHN builds the last message text
+            const lastMessage = getLastMessageTextForReport({
+                dateFnsLocale: undefined,
+                conciergeReportID: undefined,
+                currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+                personalDetails: undefined,
+                translate: translateLocal,
+                convertToDisplayString,
+                report: makeReport(),
+                lastActorDetails: null,
+                isReportArchived: false,
+                lastAction,
+                lastOriginalAction: lastAction,
+                reportAttributesDerived: {[mentionedRoomID]: {reportName: '#mentioned-room', rawReportName: '#mentioned-room'}},
+                currentUserLogin: CURRENT_USER_LOGIN,
+                formatPhoneNumber,
+                rules: undefined,
+            });
+
+            // Then the room keeps its name instead of showing as #Hidden
+            expect(lastMessage).toBe('see #mentioned-room');
+        });
+
+        it('names a room that the parent action mentions when a one-expense report swaps it in for the expense action', async () => {
+            // Given a one-expense report whose last action is the expense's IOU CREATE, and whose newest visible action is a comment
+            // that mentions a room by reportID. The IOU CREATE is filtered out, so the preview is built from that comment instead.
+            const report = makeReport({reportID: '200'});
+            const swappedInRoomID = '888';
+            const expenseAction = makeAction(CONST.REPORT.ACTIONS.TYPE.IOU, {
+                reportActionID: '2',
+                created: '2024-01-01 00:00:00.000',
+                // eslint-disable-next-line @typescript-eslint/no-deprecated -- the fixture must carry an IOU CREATE originalMessage so the one-expense filter swaps in the parent's action
+                originalMessage: {amount: 100, currency: CONST.CURRENCY.USD, type: CONST.IOU.REPORT_ACTION_TYPE.CREATE},
+            });
+            const parentComment = makeAction(CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT, {
+                reportActionID: '3',
+                created: '2024-01-02 00:00:00.000',
+                message: [{type: 'COMMENT', html: `see <mention-report reportID="${swappedInRoomID}"></mention-report>`, text: 'see', isDeletedParentAction: false, deleted: ''}],
+            });
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.reportID}`, {[parentComment.reportActionID]: parentComment});
+            await waitForBatchedUpdates();
+
+            // When the LHN builds the last message text, with the room's name only in the derived report names
+            const lastMessage = getLastMessageTextForReport({
+                dateFnsLocale: undefined,
+                conciergeReportID: undefined,
+                currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+                personalDetails: undefined,
+                translate: translateLocal,
+                convertToDisplayString,
+                report,
+                lastActorDetails: null,
+                isReportArchived: false,
+                lastAction: expenseAction,
+                lastOriginalAction: expenseAction,
+                oneTransactionThreadReportID: '201',
+                reportAttributesDerived: {[swappedInRoomID]: {reportName: '#swapped-in-room', rawReportName: '#swapped-in-room'}},
+                currentUserLogin: CURRENT_USER_LOGIN,
+                formatPhoneNumber,
+                rules: undefined,
+            });
+
+            // Then the room in the swapped-in comment keeps its name instead of showing as #Hidden
+            expect(lastMessage).toBe('see #swapped-in-room');
+        });
+
+        it('names a mentioned archived room the same way the message does', () => {
+            // Given a last comment that mentions an archived room, whose derived display name carries the archived suffix while its raw report name does not
+            const archivedRoomID = '555';
+            const lastAction = makeAction(CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT, {
+                message: [{type: 'COMMENT', html: `see <mention-report reportID="${archivedRoomID}"></mention-report>`, text: 'see', isDeletedParentAction: false, deleted: ''}],
+            });
+
+            // When the LHN builds the last message text
+            const lastMessage = getLastMessageTextForReport({
+                dateFnsLocale: undefined,
+                conciergeReportID: undefined,
+                currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+                personalDetails: undefined,
+                translate: translateLocal,
+                convertToDisplayString,
+                report: makeReport(),
+                lastActorDetails: null,
+                isReportArchived: false,
+                lastAction,
+                lastOriginalAction: lastAction,
+                reportAttributesDerived: {[archivedRoomID]: {reportName: '#archived-room (archived) ', rawReportName: '#archived-room'}},
+                currentUserLogin: CURRENT_USER_LOGIN,
+                formatPhoneNumber,
+                rules: undefined,
+            });
+
+            // Then the preview uses the raw report name, matching the rendered mention and the thread title, not the derived display name
+            expect(lastMessage).toBe('see #archived-room');
+        });
+
         describe('getReportPreviewMessage', () => {
+            it.each([
+                {chatType: CONST.REPORT.CHAT_TYPE.INVOICE, reportName: 'Invoice #R123', hasChildReport: true, isComment: false},
+                {chatType: CONST.REPORT.CHAT_TYPE.INVOICE, reportName: 'Invoice #R123', hasChildReport: true, isComment: false, hasDerivedName: false},
+                {chatType: CONST.REPORT.CHAT_TYPE.INVOICE, reportName: 'Custom invoice title', hasChildReport: true, isComment: false},
+                {chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT, reportName: 'Formula report title', hasChildReport: true, isComment: false},
+                {chatType: CONST.REPORT.CHAT_TYPE.INVOICE, reportName: 'Invoice #R123', hasChildReport: false, isComment: false},
+                {chatType: CONST.REPORT.CHAT_TYPE.INVOICE, reportName: 'Invoice #R123', hasChildReport: true, isComment: true},
+            ])('uses the report title only for loaded report previews: %j', async ({chatType, reportName, hasChildReport, isComment, hasDerivedName = true}) => {
+                // Given an invoice room or workspace chat with a report preview, or a newer comment
+                const report = makeReport({chatType});
+                const childReport = makeReport({
+                    reportID: '200',
+                    type: chatType === CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT ? CONST.REPORT.TYPE.EXPENSE : CONST.REPORT.TYPE.INVOICE,
+                    reportName,
+                });
+                const lastAction: ReportAction = {
+                    ...makeAction(isComment ? CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT : CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW),
+                    reportID: report.reportID,
+                    message: {type: 'COMMENT', text: 'Fixture message text', html: '<em>Fixture message html</em>', linkedReportID: childReport.reportID},
+                };
+                if (hasChildReport) {
+                    await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${childReport.reportID}`, childReport);
+                    await waitForBatchedUpdates();
+                }
+
+                // When the Inbox builds its secondary preview
+                const lastMessage = getLastMessageTextForReport({
+                    lastOriginalAction: undefined,
+                    rules: undefined,
+                    dateFnsLocale: undefined,
+                    convertToDisplayString,
+                    conciergeReportID: undefined,
+                    currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+                    personalDetails: PERSONAL_DETAILS,
+                    translate: translateLocal,
+                    report,
+                    lastActorDetails: null,
+                    isReportArchived: false,
+                    lastAction,
+                    currentUserLogin: CURRENT_USER_LOGIN,
+                    formatPhoneNumber,
+                    reportAttributesDerived: hasDerivedName ? {[childReport.reportID]: {reportName}} : undefined,
+                });
+
+                // Then loaded previews use the title, while missing reports and comments retain their existing preview
+                const expected = isComment
+                    ? 'Fixture message html'
+                    : formatReportLastMessageText(
+                          Parser.htmlToText(
+                              getReportPreviewMessage(
+                                  translateLocal,
+                                  convertToDisplayString,
+                                  {
+                                      personalDetails: PERSONAL_DETAILS,
+                                      policy: undefined,
+                                      reportOrID: null,
+                                      iouReportAction: lastAction,
+                                      isPreviewMessageForParentChatReport: true,
+                                      shouldConsiderScanningReceiptOrPendingRoute: true,
+                                      isForListPreview: true,
+                                      originalReportAction: lastAction,
+                                  },
+                                  formatPhoneNumber,
+                              ),
+                          ),
+                      );
+                expect(lastMessage).toBe(hasChildReport && !isComment ? reportName : expected);
+            });
+
             it('should format report preview message correctly for non-policy expense chat with IOU action', async () => {
                 const report: Report = {
                     ...createRandomReport(0, undefined),
@@ -577,7 +1398,7 @@ describe('ReportAlternateTextUtils', () => {
                 };
                 const transaction: Transaction = {
                     ...createRandomTransaction(0),
-                    // The IOU action's transaction belongs to the IOU report, which is where the preview looks it up
+                    // The preview reads the IOU action's transaction from the IOU report's own transactions
                     reportID: iouReport.reportID,
                     amount: 100,
                     currency: CONST.CURRENCY.USD,
@@ -661,6 +1482,7 @@ describe('ReportAlternateTextUtils', () => {
                 await waitForBatchedUpdates();
 
                 const lastMessage = getLastMessageTextForReport({
+                    lastOriginalAction: undefined,
                     rules: undefined,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -731,6 +1553,7 @@ describe('ReportAlternateTextUtils', () => {
                 await waitForBatchedUpdates();
 
                 const lastMessage = getLastMessageTextForReport({
+                    lastOriginalAction: undefined,
                     rules: undefined,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -786,6 +1609,7 @@ describe('ReportAlternateTextUtils', () => {
                 await waitForBatchedUpdates();
 
                 const lastMessage = getLastMessageTextForReport({
+                    lastOriginalAction: undefined,
                     rules: undefined,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -841,6 +1665,7 @@ describe('ReportAlternateTextUtils', () => {
                 await waitForBatchedUpdates();
 
                 const lastMessage = getLastMessageTextForReport({
+                    lastOriginalAction: undefined,
                     rules: undefined,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -896,6 +1721,7 @@ describe('ReportAlternateTextUtils', () => {
                 await waitForBatchedUpdates();
 
                 const lastMessage = getLastMessageTextForReport({
+                    lastOriginalAction: undefined,
                     rules: undefined,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -950,6 +1776,7 @@ describe('ReportAlternateTextUtils', () => {
                 await waitForBatchedUpdates();
 
                 const lastMessage = getLastMessageTextForReport({
+                    lastOriginalAction: undefined,
                     rules: undefined,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -992,6 +1819,7 @@ describe('ReportAlternateTextUtils', () => {
                 await waitForBatchedUpdates();
 
                 const lastMessage = getLastMessageTextForReport({
+                    lastOriginalAction: undefined,
                     rules: undefined,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -1060,6 +1888,7 @@ describe('ReportAlternateTextUtils', () => {
                 await waitForBatchedUpdates();
 
                 const lastMessage = getLastMessageTextForReport({
+                    lastOriginalAction: undefined,
                     rules: undefined,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -1114,6 +1943,7 @@ describe('ReportAlternateTextUtils', () => {
                 await waitForBatchedUpdates();
 
                 const lastMessage = getLastMessageTextForReport({
+                    lastOriginalAction: undefined,
                     rules: undefined,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -1197,6 +2027,7 @@ describe('ReportAlternateTextUtils', () => {
                     lastActorDetails: null,
                     isReportArchived: false,
                     lastAction: createdAction,
+                    lastOriginalAction: undefined,
                     currentUserLogin: CURRENT_USER_LOGIN,
                     formatPhoneNumber,
                 });
@@ -1227,6 +2058,7 @@ describe('ReportAlternateTextUtils', () => {
                 [movedTransactionAction.reportActionID]: movedTransactionAction,
             });
             const lastMessage = getLastMessageTextForReport({
+                lastOriginalAction: undefined,
                 rules: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
@@ -1261,6 +2093,7 @@ describe('ReportAlternateTextUtils', () => {
                     [submittedAction.reportActionID]: submittedAction,
                 });
                 const lastMessage = getLastMessageTextForReport({
+                    lastOriginalAction: undefined,
                     rules: undefined,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -1295,6 +2128,7 @@ describe('ReportAlternateTextUtils', () => {
                     [approvedAction.reportActionID]: approvedAction,
                 });
                 const lastMessage = getLastMessageTextForReport({
+                    lastOriginalAction: undefined,
                     rules: undefined,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -1331,6 +2165,7 @@ describe('ReportAlternateTextUtils', () => {
                     [forwardedAction.reportActionID]: forwardedAction,
                 });
                 const lastMessage = getLastMessageTextForReport({
+                    lastOriginalAction: undefined,
                     rules: undefined,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -1364,6 +2199,7 @@ describe('ReportAlternateTextUtils', () => {
                     [forwardedAction.reportActionID]: forwardedAction,
                 });
                 const lastMessage = getLastMessageTextForReport({
+                    lastOriginalAction: undefined,
                     rules: undefined,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -1395,6 +2231,7 @@ describe('ReportAlternateTextUtils', () => {
                     [corporateForceUpgradeAction.reportActionID]: corporateForceUpgradeAction,
                 });
                 const lastMessage = getLastMessageTextForReport({
+                    lastOriginalAction: undefined,
                     rules: undefined,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -1425,6 +2262,7 @@ describe('ReportAlternateTextUtils', () => {
                 [action.reportActionID]: action,
             });
             const lastMessage = getLastMessageTextForReport({
+                lastOriginalAction: undefined,
                 rules: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
@@ -1454,6 +2292,7 @@ describe('ReportAlternateTextUtils', () => {
                 [action.reportActionID]: action,
             });
             const lastMessage = getLastMessageTextForReport({
+                lastOriginalAction: undefined,
                 rules: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
@@ -1488,6 +2327,7 @@ describe('ReportAlternateTextUtils', () => {
 
             // When getting the last message text of the report
             const lastMessage = getLastMessageTextForReport({
+                lastOriginalAction: undefined,
                 rules: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
@@ -1519,6 +2359,7 @@ describe('ReportAlternateTextUtils', () => {
                 [action.reportActionID]: action,
             });
             const lastMessage = getLastMessageTextForReport({
+                lastOriginalAction: undefined,
                 rules: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
@@ -1548,6 +2389,7 @@ describe('ReportAlternateTextUtils', () => {
                 [action.reportActionID]: action,
             });
             const lastMessage = getLastMessageTextForReport({
+                lastOriginalAction: undefined,
                 rules: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
@@ -1577,6 +2419,7 @@ describe('ReportAlternateTextUtils', () => {
                 [action.reportActionID]: action,
             });
             const lastMessage = getLastMessageTextForReport({
+                lastOriginalAction: undefined,
                 rules: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
@@ -1609,6 +2452,7 @@ describe('ReportAlternateTextUtils', () => {
                 [action.reportActionID]: action,
             });
             const lastMessage = getLastMessageTextForReport({
+                lastOriginalAction: undefined,
                 rules: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
@@ -1638,6 +2482,7 @@ describe('ReportAlternateTextUtils', () => {
                 [action.reportActionID]: action,
             });
             const lastMessage = getLastMessageTextForReport({
+                lastOriginalAction: undefined,
                 rules: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
@@ -1667,6 +2512,7 @@ describe('ReportAlternateTextUtils', () => {
                 [action.reportActionID]: action,
             });
             const lastMessage = getLastMessageTextForReport({
+                lastOriginalAction: undefined,
                 rules: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
@@ -1699,6 +2545,7 @@ describe('ReportAlternateTextUtils', () => {
                 [action.reportActionID]: action,
             });
             const lastMessage = getLastMessageTextForReport({
+                lastOriginalAction: undefined,
                 rules: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
@@ -1731,6 +2578,7 @@ describe('ReportAlternateTextUtils', () => {
 
             // When the sidebar resolves the report's last message
             const lastMessage = getLastMessageTextForReport({
+                lastOriginalAction: undefined,
                 rules: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
@@ -1782,6 +2630,7 @@ describe('ReportAlternateTextUtils', () => {
 
             // When the sidebar resolves the report's last message
             const lastMessage = getLastMessageTextForReport({
+                lastOriginalAction: undefined,
                 rules: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
@@ -1813,6 +2662,7 @@ describe('ReportAlternateTextUtils', () => {
                 [action.reportActionID]: action,
             });
             const lastMessage = getLastMessageTextForReport({
+                lastOriginalAction: undefined,
                 rules: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
@@ -1852,6 +2702,7 @@ describe('ReportAlternateTextUtils', () => {
                 policy: undefined,
                 isReportArchived: false,
                 lastAction: action,
+                lastOriginalAction: undefined,
                 currentUserLogin: CURRENT_USER_LOGIN,
                 formatPhoneNumber,
             });
@@ -1882,6 +2733,7 @@ describe('ReportAlternateTextUtils', () => {
                 [action.reportActionID]: action,
             });
             const lastMessage = getLastMessageTextForReport({
+                lastOriginalAction: undefined,
                 rules: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
@@ -1911,6 +2763,7 @@ describe('ReportAlternateTextUtils', () => {
                 [action.reportActionID]: action,
             });
             const lastMessage = getLastMessageTextForReport({
+                lastOriginalAction: undefined,
                 rules: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
@@ -1940,6 +2793,7 @@ describe('ReportAlternateTextUtils', () => {
                 [action.reportActionID]: action,
             });
             const lastMessage = getLastMessageTextForReport({
+                lastOriginalAction: undefined,
                 rules: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
@@ -1969,6 +2823,7 @@ describe('ReportAlternateTextUtils', () => {
                 [action.reportActionID]: action,
             });
             const lastMessage = getLastMessageTextForReport({
+                lastOriginalAction: undefined,
                 rules: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
@@ -1998,6 +2853,7 @@ describe('ReportAlternateTextUtils', () => {
                 [action.reportActionID]: action,
             });
             const lastMessage = getLastMessageTextForReport({
+                lastOriginalAction: undefined,
                 rules: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
@@ -2031,6 +2887,7 @@ describe('ReportAlternateTextUtils', () => {
                 [action.reportActionID]: action,
             });
             const lastMessage = getLastMessageTextForReport({
+                lastOriginalAction: undefined,
                 rules: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
@@ -2064,6 +2921,7 @@ describe('ReportAlternateTextUtils', () => {
                 [action.reportActionID]: action,
             });
             const lastMessage = getLastMessageTextForReport({
+                lastOriginalAction: undefined,
                 rules: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
@@ -2096,6 +2954,7 @@ describe('ReportAlternateTextUtils', () => {
                 [action.reportActionID]: action,
             });
             const lastMessage = getLastMessageTextForReport({
+                lastOriginalAction: undefined,
                 rules: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
@@ -2129,6 +2988,7 @@ describe('ReportAlternateTextUtils', () => {
                 [action.reportActionID]: action,
             });
             const lastMessage = getLastMessageTextForReport({
+                lastOriginalAction: undefined,
                 rules: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
@@ -2158,6 +3018,7 @@ describe('ReportAlternateTextUtils', () => {
                 [takeControlAction.reportActionID]: takeControlAction,
             });
             const lastMessage = getLastMessageTextForReport({
+                lastOriginalAction: undefined,
                 rules: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
@@ -2187,6 +3048,7 @@ describe('ReportAlternateTextUtils', () => {
                 [rerouteAction.reportActionID]: rerouteAction,
             });
             const lastMessage = getLastMessageTextForReport({
+                lastOriginalAction: undefined,
                 rules: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
@@ -2216,6 +3078,7 @@ describe('ReportAlternateTextUtils', () => {
                 [movedAction.reportActionID]: movedAction,
             });
             const lastMessage = getLastMessageTextForReport({
+                lastOriginalAction: undefined,
                 rules: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
@@ -2249,6 +3112,7 @@ describe('ReportAlternateTextUtils', () => {
 
             // When getting the last message text for the report
             const lastMessage = getLastMessageTextForReport({
+                lastOriginalAction: undefined,
                 rules: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
@@ -2284,6 +3148,7 @@ describe('ReportAlternateTextUtils', () => {
 
             const expectedVisibleText = '';
             const result = getLastMessageTextForReport({
+                lastOriginalAction: whisperAction,
                 rules: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
@@ -2338,6 +3203,7 @@ describe('ReportAlternateTextUtils', () => {
 
             // When we get the last message text while the mentioned user is absent from personal details
             const lastMessage = getLastMessageTextForReport({
+                lastOriginalAction: undefined,
                 rules: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
@@ -2366,6 +3232,7 @@ describe('ReportAlternateTextUtils', () => {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`, report);
 
             const lastMessage = getLastMessageTextForReport({
+                lastOriginalAction: undefined,
                 rules: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
@@ -2404,6 +3271,7 @@ describe('ReportAlternateTextUtils', () => {
             await waitForBatchedUpdates();
 
             const result = getLastMessageTextForReport({
+                lastOriginalAction: undefined,
                 rules: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
@@ -2455,6 +3323,7 @@ describe('ReportAlternateTextUtils', () => {
             await waitForBatchedUpdates();
 
             const result = getLastMessageTextForReport({
+                lastOriginalAction: fraudAction,
                 rules: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
@@ -2507,6 +3376,7 @@ describe('ReportAlternateTextUtils', () => {
                     [submittedAction.reportActionID]: submittedAction,
                 });
                 const lastMessage = getLastMessageTextForReport({
+                    lastOriginalAction: undefined,
                     rules: undefined,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -2550,6 +3420,7 @@ describe('ReportAlternateTextUtils', () => {
                     [dewSubmitFailedAction.reportActionID]: dewSubmitFailedAction,
                 });
                 const lastMessage = getLastMessageTextForReport({
+                    lastOriginalAction: undefined,
                     rules: undefined,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -2588,6 +3459,7 @@ describe('ReportAlternateTextUtils', () => {
                     [dewSubmitFailedAction.reportActionID]: dewSubmitFailedAction,
                 });
                 const lastMessage = getLastMessageTextForReport({
+                    lastOriginalAction: undefined,
                     rules: undefined,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -2634,6 +3506,7 @@ describe('ReportAlternateTextUtils', () => {
                 });
 
                 const lastMessage = getLastMessageTextForReport({
+                    lastOriginalAction: closedAction,
                     rules: undefined,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -2679,6 +3552,7 @@ describe('ReportAlternateTextUtils', () => {
                 });
 
                 const lastMessage = getLastMessageTextForReport({
+                    lastOriginalAction: closedAction,
                     rules: undefined,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -2721,6 +3595,7 @@ describe('ReportAlternateTextUtils', () => {
                     path === 'workspace.common.unavailable' ? 'UnavailableMarker' : translateLocal(path, ...parameters);
 
                 const lastMessage = getLastMessageTextForReport({
+                    lastOriginalAction: closedAction,
                     rules: undefined,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -2760,6 +3635,7 @@ describe('ReportAlternateTextUtils', () => {
                 });
 
                 const lastMessage = getLastMessageTextForReport({
+                    lastOriginalAction: undefined,
                     rules: undefined,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -2798,6 +3674,7 @@ describe('ReportAlternateTextUtils', () => {
                 });
 
                 const lastMessage = getLastMessageTextForReport({
+                    lastOriginalAction: undefined,
                     rules: undefined,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -2836,6 +3713,7 @@ describe('ReportAlternateTextUtils', () => {
                     [action.reportActionID]: action,
                 });
                 const lastMessage = getLastMessageTextForReport({
+                    lastOriginalAction: undefined,
                     rules: undefined,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -2873,6 +3751,7 @@ describe('ReportAlternateTextUtils', () => {
                     [action.reportActionID]: action,
                 });
                 const lastMessage = getLastMessageTextForReport({
+                    lastOriginalAction: undefined,
                     rules: undefined,
                     dateFnsLocale: undefined,
                     convertToDisplayString,

@@ -12,12 +12,11 @@ import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useSafeAreaPaddings from '@hooks/useSafeAreaPaddings';
 import useUndeleteTransactions from '@hooks/useUndeleteTransactions';
 
-import type {TransactionPreviewData} from '@libs/actions/Search';
 import type {ModifiedMouseEvent} from '@libs/Navigation/helpers/openInternalRouteInNewTab';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Transaction} from '@src/types/onyx';
+import type {PersonalDetailsList, Transaction} from '@src/types/onyx';
 
 import type {FlashListRef} from '@shopify/flash-list';
 
@@ -31,7 +30,7 @@ type UseSearchListViewStateParams = {
     isMobileSelectionModeEnabled: boolean;
 
     /** The navigation/thread-creation handler for a row tap (owned by the router). */
-    onSelectRow: (item: SearchListItem, transactionPreviewData?: TransactionPreviewData, event?: ModifiedMouseEvent) => void;
+    onSelectRow: (item: SearchListItem, shouldSetOptimisticPreviewData?: boolean, event?: ModifiedMouseEvent, rowPersonalDetails?: PersonalDetailsList) => void;
 
     /** Whether long press is suppressed for this view (chat/task lists set this). */
     shouldPreventLongPressRow?: boolean;
@@ -75,7 +74,7 @@ function useSearchListViewState({data, isMobileSelectionModeEnabled, onSelectRow
     // In mobile selection mode a row tap toggles selection. This must live inside the providers (not in the
     // router) because the `toggle` it reads is the default no-op outside SearchWriteActionsProvider; here it
     // resolves to the real action.
-    const handleSelectRow = (item: SearchListItem, transactionPreviewData?: TransactionPreviewData, event?: ModifiedMouseEvent) => {
+    const handleSelectRow = (item: SearchListItem, shouldSetOptimisticPreviewData?: boolean, event?: ModifiedMouseEvent, rowPersonalDetails?: PersonalDetailsList) => {
         if (isMobileSelectionModeEnabled) {
             if (item.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE) {
                 return;
@@ -83,7 +82,7 @@ function useSearchListViewState({data, isMobileSelectionModeEnabled, onSelectRow
             toggle(item);
             return;
         }
-        onSelectRow(item, transactionPreviewData, event);
+        onSelectRow(item, shouldSetOptimisticPreviewData, event, rowPersonalDetails);
     };
 
     useScrollRestoration(listRef);

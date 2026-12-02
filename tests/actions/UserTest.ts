@@ -1,6 +1,8 @@
 import * as ActiveClientManager from '@libs/ActiveClientManager';
+import AgentZeroOptimisticStore from '@libs/AgentZeroOptimisticStore';
 import * as API from '@libs/API';
 import {READ_COMMANDS, SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
+import {openClassicSignOutAfter} from '@libs/ClassicSignIn';
 import DateUtils from '@libs/DateUtils';
 import {getLatestErrorField} from '@libs/ErrorUtils';
 import Log from '@libs/Log';
@@ -31,6 +33,7 @@ import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
 jest.mock('@libs/API');
 jest.mock('../../src/libs/actions/SignInRedirect');
+jest.mock('@libs/ClassicSignIn');
 
 const mockAPI = jest.mocked(API);
 
@@ -79,12 +82,15 @@ describe('actions/User', () => {
         });
     });
 
-    describe('joinExactOnlineWaitlist', () => {
+    describe('joinIntegrationWaitlist', () => {
         afterEach(() => {
             jest.restoreAllMocks();
         });
 
-        it('queues the signup timestamp with a rollback to the absent value', () => {
+        it.each([
+            {integration: CONST.POLICY.CONNECTIONS.NAME.EXACT_ONLINE, nvpKey: ONYXKEYS.NVP_EXACT_ONLINE_WAITLIST, field: 'exactOnlineWaitlist'},
+            {integration: CONST.POLICY.CONNECTIONS.NAME.ODOO, nvpKey: ONYXKEYS.NVP_ODOO_WAITLIST, field: 'odooWaitlist'},
+        ] as const)('queues the $integration signup timestamp with a rollback to the absent value', ({integration, nvpKey, field}) => {
             // Given the account has not joined the waitlist
             const signupTimestamp = '2026-10-14 10:00:00.000';
             const errorTimestamp = 1;
@@ -92,36 +98,96 @@ describe('actions/User', () => {
             jest.spyOn(DateUtils, 'getMicroseconds').mockReturnValue(errorTimestamp);
 
             // When the account joins the waitlist
-            UserActions.joinExactOnlineWaitlist();
+            UserActions.joinIntegrationWaitlist(integration);
 
             // Then the queued request and confirmed signup share one timestamp, with the previous value restored on failure
             expect(getDBTime).toHaveBeenCalledTimes(1);
             expect(mockAPI.write).toHaveBeenCalledTimes(1);
             expect(mockAPI.write).toHaveBeenCalledWith(
                 WRITE_COMMANDS.SET_NAME_VALUE_PAIR,
-                {name: ONYXKEYS.NVP_EXACT_ONLINE_WAITLIST, value: signupTimestamp},
+                {name: nvpKey, value: signupTimestamp},
                 {
                     optimisticData: [
                         {
                             onyxMethod: Onyx.METHOD.MERGE,
                             key: ONYXKEYS.ACCOUNT,
-                            value: {pendingFields: {exactOnlineWaitlist: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD}, errorFields: {exactOnlineWaitlist: null}},
+                            value: {pendingFields: {[field]: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD}, errorFields: {[field]: null}},
                         },
                     ],
                     successData: [
-                        {onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.NVP_EXACT_ONLINE_WAITLIST, value: signupTimestamp},
-                        {onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.ACCOUNT, value: {pendingFields: {exactOnlineWaitlist: null}}},
+                        {onyxMethod: Onyx.METHOD.MERGE, key: nvpKey, value: signupTimestamp},
+                        {onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.ACCOUNT, value: {pendingFields: {[field]: null}}},
                     ],
                     failureData: [
-                        {onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.NVP_EXACT_ONLINE_WAITLIST, value: ''},
+                        {onyxMethod: Onyx.METHOD.MERGE, key: nvpKey, value: ''},
                         {
                             onyxMethod: Onyx.METHOD.MERGE,
                             key: ONYXKEYS.ACCOUNT,
-                            value: {pendingFields: {exactOnlineWaitlist: null}, errorFields: {exactOnlineWaitlist: {[errorTimestamp]: anyString}}},
+                            value: {pendingFields: {[field]: null}, errorFields: {[field]: {[errorTimestamp]: anyString}}},
                         },
                     ],
                 },
             );
+        });
+    });
+
+    describe('joinAccountingIntegrationWaitlist', () => {
+        afterEach(() => {
+            jest.restoreAllMocks();
+        });
+
+        it('tracks the signup for the workspace without rewriting the waitlist', () => {
+            // Given the user joins the Sage Accounting waitlist for a workspace
+            const errorTimestamp = 1;
+            jest.spyOn(DateUtils, 'getMicroseconds').mockReturnValue(errorTimestamp);
+
+            // When the request is sent
+            UserActions.joinAccountingIntegrationWaitlist('policy', CONST.POLICY.CONNECTIONS.NAME.SAGE_ACCOUNTING);
+
+            // Then only this workspace's signup changes, since the server sends back the whole waitlist and a saved copy could overwrite newer ones
+            expect(mockAPI.write).toHaveBeenCalledWith(
+                WRITE_COMMANDS.JOIN_ACCOUNTING_INTEGRATION_WAITLIST,
+                {policyID: 'policy', connectionName: CONST.POLICY.CONNECTIONS.NAME.SAGE_ACCOUNTING},
+                {
+                    optimisticData: [
+                        {
+                            onyxMethod: Onyx.METHOD.MERGE,
+                            key: ONYXKEYS.ACCOUNTING_INTEGRATION_WAITLIST_REQUESTS,
+                            value: {policy: {[CONST.POLICY.CONNECTIONS.NAME.SAGE_ACCOUNTING]: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD, errors: null}}},
+                        },
+                    ],
+                    successData: [
+                        {
+                            onyxMethod: Onyx.METHOD.MERGE,
+                            key: ONYXKEYS.ACCOUNTING_INTEGRATION_WAITLIST_REQUESTS,
+                            value: {policy: {[CONST.POLICY.CONNECTIONS.NAME.SAGE_ACCOUNTING]: null}},
+                        },
+                    ],
+                    failureData: [
+                        {
+                            onyxMethod: Onyx.METHOD.MERGE,
+                            key: ONYXKEYS.ACCOUNTING_INTEGRATION_WAITLIST_REQUESTS,
+                            value: {policy: {[CONST.POLICY.CONNECTIONS.NAME.SAGE_ACCOUNTING]: {pendingAction: null, errors: {[errorTimestamp]: anyString}}}},
+                        },
+                    ],
+                },
+            );
+        });
+
+        it('removes only the failed signup when its error is dismissed', async () => {
+            // Given a failed Sage Accounting signup next to a pending one for the same workspace
+            const errorTimestamp = 1;
+            const pendingSignup = {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD};
+            await Onyx.set(ONYXKEYS.ACCOUNTING_INTEGRATION_WAITLIST_REQUESTS, {
+                policy: {[CONST.POLICY.CONNECTIONS.NAME.SAGE_ACCOUNTING]: {errors: {[errorTimestamp]: 'Signup failed'}}, [CONST.POLICY.CONNECTIONS.NAME.EXACT_ONLINE]: pendingSignup},
+            });
+
+            // When the user dismisses the error
+            UserActions.clearAccountingIntegrationWaitlistError('policy', CONST.POLICY.CONNECTIONS.NAME.SAGE_ACCOUNTING);
+            await waitForBatchedUpdates();
+
+            // Then the failed signup is gone so Join waitlist is offered again, and the other signup stays
+            expect(await getOnyxValue(ONYXKEYS.ACCOUNTING_INTEGRATION_WAITLIST_REQUESTS)).toEqual({policy: {[CONST.POLICY.CONNECTIONS.NAME.EXACT_ONLINE]: pendingSignup}});
         });
     });
 
@@ -1236,8 +1302,9 @@ describe('actions/User', () => {
             UserActions.revokeDevice(login, autoGeneratedLogin);
             await waitForBatchedUpdates();
 
-            // Then redirectToSignIn should be called
+            // Then redirectToSignIn should be called, and the Expensify Classic session ends with it
             expect(redirectToSignIn).toHaveBeenCalled();
+            expect(openClassicSignOutAfter).toHaveBeenCalledTimes(1);
         });
     });
 
@@ -1400,6 +1467,94 @@ describe('actions/User', () => {
             // Then the failure is logged without an unhandled rejection or a synchronization recovery
             expect(alertSpy).toHaveBeenCalledWith('[subscribeToUserEvents] Applying Agent Zero processing status failed', expect.objectContaining({error: 'apply failed'}));
             expect(OnyxUpdatesReliably.default).not.toHaveBeenCalled();
+        });
+
+        it.each([true, false])('completes only the matching local turn without a reply when leader is %s', async (isLeader) => {
+            // Given two messages were sent and this tab owns their local pending state.
+            jest.mocked(ActiveClientManager.isClientTheLeader).mockReturnValue(isLeader);
+            AgentZeroOptimisticStore.addTurn('1001', CONST.ACCOUNT_ID.CONCIERGE, null, {questionReportActionID: 'first', responseReportActionID: 'first-reply'});
+            AgentZeroOptimisticStore.addTurn('1001', CONST.ACCOUNT_ID.CONCIERGE, null, {questionReportActionID: 'second', responseReportActionID: 'second-reply'});
+
+            // When the server chooses another reply destination and a different tab receives the HTTP response.
+            Pusher.sendEvent(CHANNEL_NAME, Pusher.TYPE.AGENT_ZERO_PROCESSING_STATUS, {
+                updates: [],
+                conciergeProcessingStatus: {reportID: '3001', reportActionID: 'second', isProcessing: true},
+            });
+            await waitForBatchedUpdates();
+
+            // Then the sending tab follows the decision through its private event, and the first message stays where it was.
+            expect(AgentZeroOptimisticStore.getEntry('1001', CONST.ACCOUNT_ID.CONCIERGE)?.turns.map((turn) => turn.questionReportActionID)).toEqual(['first']);
+            expect(AgentZeroOptimisticStore.getEntry('3001', CONST.ACCOUNT_ID.CONCIERGE)?.turns.map((turn) => turn.questionReportActionID)).toEqual(['second']);
+
+            // When the first run completes silently.
+            Pusher.sendEvent(CHANNEL_NAME, Pusher.TYPE.AGENT_ZERO_PROCESSING_STATUS, {
+                updates: [],
+                conciergeProcessingStatus: {
+                    reportID: '3001',
+                    reportActionID: 'first',
+                    isProcessing: false,
+                },
+            });
+            await waitForBatchedUpdates();
+
+            // Then the second message still has a pending indicator.
+            expect(AgentZeroOptimisticStore.getEntry('1001', CONST.ACCOUNT_ID.CONCIERGE)).toBeUndefined();
+            expect(AgentZeroOptimisticStore.getEntry('3001', CONST.ACCOUNT_ID.CONCIERGE)?.turns.map((turn) => turn.questionReportActionID)).toEqual(['second']);
+
+            // When the second run also completes without posting a reply.
+            Pusher.sendEvent(CHANNEL_NAME, Pusher.TYPE.AGENT_ZERO_PROCESSING_STATUS, {
+                updates: [],
+                conciergeProcessingStatus: {
+                    reportID: '3001',
+                    reportActionID: 'second',
+                    isProcessing: false,
+                },
+            });
+            await waitForBatchedUpdates();
+
+            // Then every tab retires its local state without touching synchronization recovery.
+            expect(AgentZeroOptimisticStore.getEntry('3001', CONST.ACCOUNT_ID.CONCIERGE)).toBeUndefined();
+            expect(await getOnyxValue(ONYXKEYS.ONYX_UPDATES_LAST_UPDATE_ID_APPLIED_TO_CLIENT)).toBe(42);
+            expect(OnyxUpdatesReliably.default).not.toHaveBeenCalled();
+        });
+
+        it('finishes a pending message while this tab still waits on its own queued request', async () => {
+            // Given this tab is still waiting on an unrelated request, which can take as long as a Concierge reply.
+            let finishCurrentRequest = () => {};
+            jest.spyOn(SequentialQueue, 'getCurrentRequest').mockReturnValue(
+                new Promise<void>((resolve) => {
+                    finishCurrentRequest = resolve;
+                }),
+            );
+            AgentZeroOptimisticStore.addTurn('1001', CONST.ACCOUNT_ID.CONCIERGE, null, {questionReportActionID: 'question', responseReportActionID: 'question-reply'});
+
+            // When the server answers in a different report than the client predicted.
+            Pusher.sendEvent(CHANNEL_NAME, Pusher.TYPE.AGENT_ZERO_PROCESSING_STATUS, {
+                updates: [],
+                conciergeProcessingStatus: {reportID: '3001', reportActionID: 'question', isProcessing: true},
+            });
+            await waitForBatchedUpdates();
+
+            // Then the indicator moves there now, instead of after that request.
+            expect(AgentZeroOptimisticStore.getEntry('1001', CONST.ACCOUNT_ID.CONCIERGE)).toBeUndefined();
+            expect(AgentZeroOptimisticStore.getEntry('3001', CONST.ACCOUNT_ID.CONCIERGE)?.turns.map((turn) => turn.questionReportActionID)).toEqual(['question']);
+
+            // When the server reports that Concierge finished the message without replying.
+            Pusher.sendEvent(CHANNEL_NAME, Pusher.TYPE.AGENT_ZERO_PROCESSING_STATUS, {
+                updates: [],
+                conciergeProcessingStatus: {reportID: '3001', reportActionID: 'question', isProcessing: false},
+            });
+            await waitForBatchedUpdates();
+
+            // Then the indicator clears now as well, because only the Onyx label needs to wait for that request.
+            expect(AgentZeroOptimisticStore.getEntry('3001', CONST.ACCOUNT_ID.CONCIERGE)).toBeUndefined();
+            finishCurrentRequest();
+            await waitForBatchedUpdates();
+        });
+
+        afterEach(() => {
+            AgentZeroOptimisticStore.clear('1001', CONST.ACCOUNT_ID.CONCIERGE);
+            AgentZeroOptimisticStore.clear('3001', CONST.ACCOUNT_ID.CONCIERGE);
         });
     });
 

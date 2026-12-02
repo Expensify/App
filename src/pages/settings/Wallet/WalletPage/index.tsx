@@ -1,5 +1,5 @@
 import ActivityIndicator from '@components/ActivityIndicator';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderCentralPane from '@components/Header/composed/HeaderCentralPane';
 import Icon from '@components/Icon';
 import KYCWall from '@components/KYCWall';
 import {KYCWallContext} from '@components/KYCWall/KYCWallContext';
@@ -9,6 +9,7 @@ import MenuItem from '@components/MenuItem';
 import MenuItemSectionRoot from '@components/MenuItem/presets/MenuItemSectionRoot';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
+import type {PopoverMenuItem} from '@components/PopoverMenu';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
 import Section from '@components/Section';
@@ -33,6 +34,7 @@ import usePermissions from '@hooks/usePermissions';
 import {usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
 import useRefreshPendingDigitalWalletApproval from '@hooks/useRefreshPendingDigitalWalletApproval';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
+import useRunWhenOnline from '@hooks/useRunWhenOnline';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -44,7 +46,14 @@ import getWiseOnboardingStatusRoute from '@libs/Navigation/helpers/getWiseOnboar
 import Navigation from '@libs/Navigation/Navigation';
 import {formatPaymentMethods, getPaymentMethodDescription} from '@libs/PaymentUtils';
 import {getStreetLines} from '@libs/PersonalDetailsUtils';
-import {getActiveAdminWorkspaces, getDescriptionForPolicyDomainCard, hasActiveAdminWorkspaces, hasEligibleBankAccountShareRecipient, isPaidGroupPolicy} from '@libs/PolicyUtils';
+import {
+    getActiveAdminWorkspaces,
+    getDescriptionForPolicyDomainCard,
+    hasActiveAdminWorkspaces,
+    hasEligibleBankAccountShareRecipient,
+    isPaidGroupPolicy,
+    sortPoliciesByName,
+} from '@libs/PolicyUtils';
 import {buildCannedSearchQuery} from '@libs/SearchQueryUtils';
 
 import PaymentMethodList from '@pages/settings/Wallet/PaymentMethodList';
@@ -123,7 +132,7 @@ function WalletPage() {
     useDocumentTitle(translate('common.wallet'));
     const {cardFeedsByPolicy} = useCardFeedsForActivePolicies();
 
-    const activeAdminPolicies = getActiveAdminWorkspaces(allPolicies, currentUserLogin).sort((a, b) => localeCompare(a.name || '', b.name || ''));
+    const activeAdminPolicies = sortPoliciesByName(getActiveAdminWorkspaces(allPolicies, currentUserLogin), localeCompare);
     const hasSinglePolicy = activeAdminPolicies.length === 1;
 
     const icons = useMemoizedLazyExpensifyIcons([
@@ -148,6 +157,7 @@ function WalletPage() {
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
     const network = useNetwork();
+    const runWhenOnline = useRunWhenOnline();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const {cardPaddingHorizontal, cardEdgeToEdge} = useLayoutSpacing();
     const {paymentMethod, setPaymentMethod, resetSelectedPaymentMethodData} = usePaymentMethodState();
@@ -466,17 +476,8 @@ function WalletPage() {
     // Determines whether or not the modal popup is mounted from the bottom of the screen instead of the side mount on Web screen
     const alertTextStyle = [styles.inlineSystemMessage, styles.flexShrink1];
     const alertViewStyle = [styles.flexRow, styles.alignItemsCenter, styles.w100];
-    const headerWithBackButton = (
-        <HeaderWithBackButton
-            title={translate('common.wallet')}
-            shouldUseHeadlineHeader
-            shouldShowBackButton={shouldUseNarrowLayout}
-            shouldDisplaySearchRouter
-            shouldDisplayHelpButton
-        />
-    );
 
-    const bottomMountItem = {
+    const bottomMountItem: PopoverMenuItem = {
         text: paymentMethod.formattedSelectedPaymentMethod.title,
         icon: paymentMethod.formattedSelectedPaymentMethod.icon?.icon,
         iconHeight: paymentMethod.formattedSelectedPaymentMethod.icon?.iconHeight ?? paymentMethod.formattedSelectedPaymentMethod.icon?.iconSize,
@@ -510,6 +511,7 @@ function WalletPage() {
             ? [
                   {
                       text: translate('walletPage.setDefaultConfirmation'),
+                      sentryLabel: CONST.SENTRY_LABEL.SETTINGS_WALLET.BANK_ACCOUNT_MENU_MAKE_DEFAULT,
                       icon: icons.Star,
                       onSelected: () => {
                           if (isAccountLocked) {
@@ -526,6 +528,9 @@ function WalletPage() {
             ? [
                   {
                       text: translate('common.enableGlobalReimbursements'),
+                      sentryLabel: isWiseGlobalReimbursementsEnabled
+                          ? CONST.SENTRY_LABEL.SETTINGS_WALLET.BANK_ACCOUNT_MENU_ENABLE_WISE_GLOBAL_REIMBURSEMENTS
+                          : CONST.SENTRY_LABEL.SETTINGS_WALLET.BANK_ACCOUNT_MENU_ENABLE_GLOBAL_REIMBURSEMENTS,
                       icon: icons.Globe,
                       onSelected: () => {
                           if (isAccountLocked) {
@@ -540,7 +545,8 @@ function WalletPage() {
                                       Navigation.navigate(getWiseOnboardingStatusRoute(bankAccountID));
                                       return;
                                   }
-                                  Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WISE_GLOBAL_REIMBURSEMENTS_INTRO.getRoute(bankAccountID)));
+                                  // The intro leads into a form that saves each page to the server, so it opens only online
+                                  runWhenOnline(() => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WISE_GLOBAL_REIMBURSEMENTS_INTRO.getRoute(bankAccountID))));
                               });
                               return;
                           }
@@ -560,6 +566,7 @@ function WalletPage() {
             ? [
                   {
                       text: translate('walletPage.editNickname'),
+                      sentryLabel: CONST.SENTRY_LABEL.SETTINGS_WALLET.BANK_ACCOUNT_MENU_EDIT_NICKNAME,
                       icon: icons.Pencil,
                       onSelected: () => {
                           if (isAccountLocked) {
@@ -575,6 +582,7 @@ function WalletPage() {
             ? [
                   {
                       text: translate('common.share'),
+                      sentryLabel: CONST.SENTRY_LABEL.SETTINGS_WALLET.BANK_ACCOUNT_MENU_SHARE,
                       icon: icons.UserPlus,
                       onSelected: () => {
                           if (isAccountLocked) {
@@ -590,6 +598,7 @@ function WalletPage() {
             ? [
                   {
                       text: translate('common.unshare'),
+                      sentryLabel: CONST.SENTRY_LABEL.SETTINGS_WALLET.BANK_ACCOUNT_MENU_UNSHARE,
                       icon: icons.UserMinus,
                       onSelected: () => {
                           if (isAccountLocked) {
@@ -603,6 +612,7 @@ function WalletPage() {
             : []),
         {
             text: translate('common.delete'),
+            sentryLabel: CONST.SENTRY_LABEL.SETTINGS_WALLET.BANK_ACCOUNT_MENU_DELETE,
             icon: icons.Trashcan,
             onSelected: () => {
                 if (isAccountLocked) {
@@ -664,6 +674,7 @@ function WalletPage() {
         ...(shouldUseNarrowLayout ? [bottomMountItem] : []),
         {
             text: translate('workspace.common.viewTransactions'),
+            sentryLabel: CONST.SENTRY_LABEL.SETTINGS_WALLET.CARD_MENU_VIEW_TRANSACTIONS,
             icon: icons.MoneySearch,
             onSelected: () => {
                 closeModal(() => {
@@ -683,6 +694,7 @@ function WalletPage() {
             ? [
                   {
                       text: translate('spreadsheet.importSpreadsheet'),
+                      sentryLabel: CONST.SENTRY_LABEL.SETTINGS_WALLET.CARD_MENU_IMPORT_SPREADSHEET,
                       icon: icons.Table,
                       onSelected: () => {
                           closeModal(() => {
@@ -696,6 +708,7 @@ function WalletPage() {
             ? [
                   {
                       text: translate('common.delete'),
+                      sentryLabel: CONST.SENTRY_LABEL.SETTINGS_WALLET.CARD_MENU_DELETE,
                       icon: icons.Trashcan,
                       onSelected: () => {
                           closeModal(() => {
@@ -713,7 +726,10 @@ function WalletPage() {
                 testID="WalletPage"
                 shouldShowOfflineIndicatorInWideScreen
             >
-                {headerWithBackButton}
+                <HeaderCentralPane
+                    title={translate('common.wallet')}
+                    shouldDisplaySearchRouter
+                />
                 <View style={[styles.flex1, styles.fullScreenLoading]}>
                     <ActivityIndicator size={CONST.ACTIVITY_INDICATOR_SIZE.LARGE} />
                 </View>
@@ -726,7 +742,10 @@ function WalletPage() {
             testID="WalletPage"
             shouldShowOfflineIndicatorInWideScreen
         >
-            {headerWithBackButton}
+            <HeaderCentralPane
+                title={translate('common.wallet')}
+                shouldDisplaySearchRouter
+            />
             <ScrollView style={styles.pt3}>
                 <View style={[styles.flex1, shouldUseNarrowLayout ? styles.workspaceSectionMobile : styles.workspaceSection]}>
                     <OfflineWithFeedback
@@ -791,6 +810,7 @@ function WalletPage() {
                             </>
                             <MenuItemSectionRoot
                                 onPress={() => Navigation.navigate(ROUTES.SETTINGS_WALLET_IMPORT_TRANSACTIONS)}
+                                linkRoute={ROUTES.SETTINGS_WALLET_IMPORT_TRANSACTIONS}
                                 sentryLabel={CONST.SENTRY_LABEL.SETTINGS_WALLET.IMPORT_TRANSACTIONS}
                             >
                                 <MenuItem.Row>

@@ -20,11 +20,10 @@ import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {search} from '@libs/actions/Search';
-import type {TransactionPreviewData} from '@libs/actions/Search';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import type {ModifiedMouseEvent} from '@libs/Navigation/helpers/openInternalRouteInNewTab';
 import {getLoginByAccountID} from '@libs/PersonalDetailsUtils';
-import {isCashBackWithdrawalGroup, isTransactionApproverGroupListItemType, isTransactionDayGroupListItemType} from '@libs/SearchUIUtils';
+import {isCashBackWithdrawalGroup, isTransactionApproverGroupListItemType, isTransactionDayGroupListItemType, isTransactionViolationGroupListItemType} from '@libs/SearchUIUtils';
 import {COPYABLE_ROW_DATA_SET} from '@libs/SelectionScraper';
 import {getVisibleTransactionViolations, isTransactionPendingDelete} from '@libs/TransactionUtils';
 
@@ -32,16 +31,12 @@ import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {ReportAction, ReportActions, Transaction, TransactionViolation, TransactionViolations} from '@src/types/onyx';
+import type {Transaction, TransactionViolation, TransactionViolations} from '@src/types/onyx';
 
 import type {ComponentRef} from 'react';
-import type {OnyxEntry} from 'react-native-onyx';
 
 import React, {useRef, useState} from 'react';
 import {View} from 'react-native';
-// Use the original useOnyx hook to get the real-time data from Onyx and not from the snapshot
-// eslint-disable-next-line no-restricted-imports
-import {useOnyx as useOnyxWithoutSnapshots} from 'react-native-onyx';
 
 import type {
     TransactionCardGroupListItemType,
@@ -75,6 +70,7 @@ import useGroupChildren from './useGroupChildren';
 import useGroupOpenForShiftRange from './useGroupOpenForShiftRange';
 import useLiveRowCapabilities from './useLiveRowCapabilities';
 import {useRegisterSearchListFocusTarget} from './useSearchListFocusTarget';
+import ViolationListItemHeader from './ViolationListItemHeader';
 import WeekListItemHeader from './WeekListItemHeader';
 import WithdrawalIDListItemHeader from './WithdrawalIDListItemHeader';
 import YearListItemHeader from './YearListItemHeader';
@@ -118,20 +114,6 @@ function TransactionGroupListItemImpl({
     const currentUserDetails = useCurrentUserPersonalDetails();
     const {isOffline} = useNetwork();
 
-    const oneTransactionItem = groupItem.isOneTransactionReport ? groupItem.transactions.at(0) : undefined;
-    const [parentReport] = useOnyxWithoutSnapshots(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(oneTransactionItem?.reportID)}`);
-    const [oneTransactionThreadReport] = useOnyxWithoutSnapshots(`${ONYXKEYS.COLLECTION.REPORT}${oneTransactionItem?.reportAction?.childReportID}`);
-    const [oneTransaction] = useOnyxWithoutSnapshots(`${ONYXKEYS.COLLECTION.TRANSACTION}${getNonEmptyStringOnyxID(oneTransactionItem?.transactionID)}`);
-    const [parentReportAction] = useOnyxWithoutSnapshots(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(oneTransactionItem?.reportID)}`, {
-        selector: (reportActions: OnyxEntry<ReportActions>): OnyxEntry<ReportAction> => reportActions?.[`${oneTransactionItem?.reportAction?.reportActionID}`],
-    });
-    const transactionPreviewData: TransactionPreviewData = {
-        hasParentReport: !!parentReport,
-        hasTransaction: !!oneTransaction,
-        hasParentReportAction: !!parentReportAction,
-        hasTransactionThreadReport: !!oneTransactionThreadReport,
-    };
-
     const [transactionsSnapshot] = useOnyx(`${ONYXKEYS.COLLECTION.SNAPSHOT}${groupItem.transactionsQueryJSON?.hash}`);
 
     const isExpenseReportType = searchType === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT;
@@ -151,10 +133,11 @@ function TransactionGroupListItemImpl({
 
     // Reset "show more" when the group closes or the list reuses this row for another group, so a group always opens at
     // its first page.
-    const visibleLimitOwner = `${groupItem.keyForList}:${isExpanded}`;
-    const [prevVisibleLimitOwner, setPrevVisibleLimitOwner] = useState(visibleLimitOwner);
-    if (prevVisibleLimitOwner !== visibleLimitOwner) {
-        setPrevVisibleLimitOwner(visibleLimitOwner);
+    const [prevKeyForList, setPrevKeyForList] = useState(groupItem.keyForList);
+    const [prevIsExpanded, setPrevIsExpanded] = useState(isExpanded);
+    if (prevKeyForList !== groupItem.keyForList || prevIsExpanded !== isExpanded) {
+        setPrevKeyForList(groupItem.keyForList);
+        setPrevIsExpanded(isExpanded);
         setTransactionsVisibleLimit(CONST.TRANSACTION.RESULTS_PAGE_SIZE);
     }
 
@@ -227,7 +210,7 @@ function TransactionGroupListItemImpl({
 
         const {shouldSelect, shouldToggle} = getGroupRowActivation(groupItem, searchType);
         if (shouldSelect) {
-            onSelectRow(item, transactionPreviewData, event);
+            onSelectRow(item, true, event);
         }
         if (shouldToggle) {
             onToggle();
@@ -434,16 +417,29 @@ function TransactionGroupListItemImpl({
                     />
                 );
             })(),
+            [CONST.SEARCH.GROUP_BY.VIOLATION]: isTransactionViolationGroupListItemType(groupItem) ? (
+                <ViolationListItemHeader
+                    violation={groupItem}
+                    onCheckboxPress={handleSelectionButtonPress}
+                    isDisabled={isDisabledOrEmpty}
+                    columns={columns}
+                    canSelectMultiple={canSelectMultiple}
+                    isSelectAllChecked={isSelectAllChecked}
+                    isIndeterminate={isIndeterminate}
+                    onDownArrowClick={onExpandIconPress}
+                    isExpanded={isExpanded}
+                />
+            ) : null,
             // Only Insights charts group by these, so Search never lists their groups
-            [CONST.SEARCH.GROUP_BY.VIOLATION]: null,
             [CONST.SEARCH.GROUP_BY.PAID_BY]: null,
+            [CONST.SEARCH.GROUP_BY.WORKFLOW_STAGE]: null,
         };
 
         if (searchType === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT) {
             return (
                 <ReportListItemHeader
                     report={liveGroupItem as TransactionReportGroupListItemType}
-                    onSelectRow={(listItem, event) => onSelectRow(listItem, transactionPreviewData, event)}
+                    onSelectRow={(listItem, event) => onSelectRow(listItem, true, event)}
                     onCheckboxPress={handleSelectionButtonPress}
                     isDisabled={isDisabled}
                     isFocused={isFocused}
@@ -520,7 +516,7 @@ function TransactionGroupListItemImpl({
                 ref={pressableRef}
                 onLongPress={onLongPress}
                 onPress={onPress}
-                disabled={isDisabled && !isItemSelected}
+                disabled={!!isDisabled && !isItemSelected}
                 sentryLabel={CONST.SENTRY_LABEL.SEARCH.TRANSACTION_GROUP_LIST_ITEM}
                 accessibilityLabel={item.text ?? ''}
                 role={isCashBackWithdrawal ? undefined : CONST.ROLE.BUTTON}

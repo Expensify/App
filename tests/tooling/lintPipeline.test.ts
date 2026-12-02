@@ -1,4 +1,4 @@
-import {describe, expect, it} from 'bun:test';
+import {describe, expect, it, setDefaultTimeout} from 'bun:test';
 
 import fs from 'node:fs';
 import os from 'node:os';
@@ -7,7 +7,7 @@ import path from 'node:path';
 import type {OxlintConfig, OxlintDiagnostic} from '../../scripts/lint/oxlint/OxlintLinter';
 import type {LintMessage, LinterResult} from '../../scripts/lint/types';
 
-import {oxlintCodeToESLintRuleID} from '../../config/oxlint/ruleNames.mjs';
+import oxlintCodeToESLintRuleID from '../../config/oxlint/ruleNames.mjs';
 import JSONFormatter from '../../scripts/lint/formatters/JSONFormatter';
 import StylishFormatter from '../../scripts/lint/formatters/StylishFormatter';
 import Linter from '../../scripts/lint/Linter';
@@ -29,6 +29,9 @@ import {filterReactCompilerMessages, shouldPersistCompilerCache} from '../../scr
 import Seatbelt, {SEATBELT_TSV_RELATIVE, parseSeatbeltTSV, resolveSeatbeltOptions} from '../../scripts/lint/processors/Seatbelt';
 import {NO_DEPRECATED_RULE_ID, stratifyMessages, stratifyNoDeprecated} from '../../scripts/lint/processors/StratifyNoDeprecated';
 import {LINT_SEVERITY} from '../../scripts/lint/types';
+
+// The first import of oxlint.config.mts loads the full eslint config. On a busy CI machine that import can take longer than Bun's 5 second default.
+setDefaultTimeout(30000);
 
 function makeMessage(overrides: Partial<LintMessage> = {}): LintMessage {
     return {
@@ -325,7 +328,7 @@ describe('normalizeOxlintDiagnostics', () => {
             ['eslint(no-restricted-imports)', 'no-restricted-imports'],
             ['react(jsx-key)', 'react/jsx-key'],
             ['hosted(naming-convention)', '@typescript-eslint/naming-convention'],
-            ['eslint(no-object-constructor)', 'no-new-object'],
+            ['core(no-new-object)', 'no-new-object'],
             ['react-hooks(rules-of-hooks)', 'react-hooks/rules-of-hooks'],
         ];
         const diagnostics = expected.map(([code]) => oxlintDiagnostic({code}));
