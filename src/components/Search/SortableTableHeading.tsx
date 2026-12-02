@@ -87,7 +87,7 @@ function SortableTableHeading({column, columnStyleOptions, shouldShowSorting, so
                     alignment={StyleUtils.getReportTableColumnAlignment(columnName)}
                     hasResizeHandle={!!columnResize?.hasHandle(columnName)}
                     sorting={isSortable ? {activeSortOrder: isActive ? sortOrder : undefined, onSort: (order) => onSortPress(sortByColumnName, order)} : undefined}
-                    labelProps={{text: label, icon, isActive, sortOrder: resolvedSortOrder, innerContainerStyle, textStyle}}
+                    labelProps={{text: label, icon, iconLabel: columnLabel, isActive, sortOrder: resolvedSortOrder, innerContainerStyle, textStyle}}
                 >
                     {children}
                 </SortableColumnProvider>
@@ -100,6 +100,7 @@ function SortableTableHeading({column, columnStyleOptions, shouldShowSorting, so
         <SortableHeaderText
             text={label}
             icon={icon}
+            iconLabel={columnLabel}
             textStyle={textStyle}
             sortOrder={resolvedSortOrder}
             isActive={isActive}

@@ -20,7 +20,7 @@ function ColumnHeading() {
     return <Text testID={`heading-${columnName}`}>{label}</Text>;
 }
 
-function renderHeader() {
+function renderHeader({hasColumnMenu = true}: {hasColumnMenu?: boolean} = {}) {
     return render(
         <LocaleContextProvider>
             <SortableTableHeader
@@ -36,7 +36,7 @@ function renderHeader() {
                 amountColumnSize={CONST.SEARCH.TABLE_COLUMN_SIZES.NORMAL}
                 taxAmountColumnSize={CONST.SEARCH.TABLE_COLUMN_SIZES.NORMAL}
             >
-                <ColumnHeading />
+                {hasColumnMenu ? <ColumnHeading /> : undefined}
             </SortableTableHeader>
         </LocaleContextProvider>,
     );
@@ -67,5 +67,15 @@ describe('SortableTableHeader', () => {
 
         // Then the Comments heading isn't replaced, because a blank heading gives users nothing to open its menu from
         expect(screen.queryByTestId(`heading-${CONST.SEARCH.TABLE_COLUMNS.COMMENTS}`)).toBeNull();
+    });
+
+    it('names an icon-only heading for screen readers when the table has no column menu', async () => {
+        // Given a header whose Avatar column shows only an icon
+        // When it renders without a column menu, so each heading is the plain label
+        renderHeader({hasColumnMenu: false});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the icon carries the column's name, so screen readers announce it as they would the word "Avatar"
+        expect(screen.getByLabelText('Avatar')).toBeOnTheScreen();
     });
 });
