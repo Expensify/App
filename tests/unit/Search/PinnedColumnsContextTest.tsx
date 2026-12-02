@@ -99,8 +99,8 @@ describe('pinned columns', () => {
         // When a row asks for its error line style
         const {lineStyle, rowPadding} = renderWithLeftPins([DATE], () => ({lineStyle: usePinnedLineStyle(), rowPadding: useThemeStyles().ph3.paddingHorizontal}));
 
-        // Then the line sticks after the padding, capped at group width minus padding
-        expect(lineStyle).toMatchObject({position: 'sticky', left: rowPadding, maxWidth: `calc(var(${PINNED_LINE_WIDTH_VARIABLE}) - ${rowPadding}px)`});
+        // Then the line sticks after the padding and spans the group width minus padding, with the group's border on its right edge
+        expect(lineStyle).toMatchObject({position: 'sticky', left: rowPadding, width: `calc(var(${PINNED_LINE_WIDTH_VARIABLE}) - ${rowPadding}px)`, borderRightWidth: 1});
     });
 
     it('sizes the group from its columns, so a growing pinned column keeps the width it has without the group', () => {

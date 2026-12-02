@@ -186,19 +186,16 @@ describe('usePinnedScrollVariables', () => {
         expect(readVariable(container, PINNED_START_EDGE_OPACITY_VARIABLE)).toBe('');
     });
 
-    it('cuts the error lines to the pinned group only while columns can pass beneath it', () => {
-        // Given one table wider than its scroller and one that fits, both with pins
-        const overflowing = buildTable();
-        const fitting = buildTable();
-        setProperty(fitting.scroller, 'scrollWidth', 900);
+    it("cuts the error lines at the pinned group even when the table fits, so the group's edge runs down them too", () => {
+        // Given a table with pins that fits its scroller
+        const {container, scroller, containerRef} = buildTable();
+        setProperty(scroller, 'scrollWidth', 900);
 
-        // When the hook runs for both
-        renderVariables(overflowing.containerRef, true, {leftPinned: PINNED_COLUMNS});
-        renderVariables(fitting.containerRef, true, {leftPinned: PINNED_COLUMNS});
+        // When the hook runs for it
+        renderVariables(containerRef, true, {leftPinned: PINNED_COLUMNS});
 
-        // Then only the overflowing table cuts error lines at the group
-        expect(readVariable(overflowing.container, PINNED_LINE_WIDTH_VARIABLE)).toBe(`${GROUP_WIDTH}px`);
-        expect(readVariable(fitting.container, PINNED_LINE_WIDTH_VARIABLE)).toBe('');
+        // Then the error lines still end at the group, where its border is
+        expect(readVariable(container, PINNED_LINE_WIDTH_VARIABLE)).toBe(`${GROUP_WIDTH}px`);
     });
 
     it('follows the group when a pinned column is resized, which fires no scroll event', () => {
@@ -212,20 +209,6 @@ describe('usePinnedScrollVariables', () => {
 
         // Then the error lines end at the group's new edge
         expect(readVariable(container, PINNED_LINE_WIDTH_VARIABLE)).toBe(`${GROUP_WIDTH + 50}px`);
-    });
-
-    it('starts cutting the error lines once a resize makes the table overflow', () => {
-        // Given a fitting table with pins (full-width error lines)
-        const {container, scroller, group, containerRef} = buildTable();
-        setProperty(scroller, 'scrollWidth', 900);
-        renderVariables(containerRef, true, {leftPinned: PINNED_COLUMNS});
-
-        // When a column grows until the table no longer fits
-        setProperty(scroller, 'scrollWidth', 1100);
-        getGroupObserver(group)?.callback();
-
-        // Then the error lines are cut at the group
-        expect(readVariable(container, PINNED_LINE_WIDTH_VARIABLE)).toBe(`${GROUP_WIDTH}px`);
     });
 
     it('writes only when a scroll flips the shadow, and never the scroll offset itself', () => {

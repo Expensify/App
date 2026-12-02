@@ -64,12 +64,10 @@ function usePinnedScrollVariables(containerRef: RefObject<View | null>, isListSc
         };
 
         const writeLineWidth = () => {
-            const lineWidth = group && scroller.scrollWidth > scroller.clientWidth ? group.getBoundingClientRect().width : undefined;
-            if (lineWidth === undefined) {
-                container.style.removeProperty(PINNED_LINE_WIDTH_VARIABLE);
+            if (!group) {
                 return;
             }
-            container.style.setProperty(PINNED_LINE_WIDTH_VARIABLE, `${lineWidth}px`);
+            container.style.setProperty(PINNED_LINE_WIDTH_VARIABLE, `${group.getBoundingClientRect().width}px`);
         };
 
         // Browser won't scroll a focused element out from under the sticky group, so scroll it out by the width the group covers.
@@ -97,9 +95,9 @@ function usePinnedScrollVariables(containerRef: RefObject<View | null>, isListSc
         scroller.addEventListener('scroll', writeScrollState, {passive: true});
         scroller.addEventListener('focusin', revealFocusedElement);
 
-        // Column or window resize changes width or overflow without a scroll event.
+        // Column or window resize changes the group's width without a scroll event.
         const resizeObserver = new ResizeObserver(writeLineWidth);
-        for (const element of [scroller, headerRow, group]) {
+        for (const element of [headerRow, group]) {
             if (element) {
                 resizeObserver.observe(element);
             }

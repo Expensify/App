@@ -1,6 +1,6 @@
 /** CSS variables and data attributes shared by the scroller, sticky header and pinned group. */
 
-/** Group width in px, set only while the table overflows. Error lines are cut to it. */
+/** Group width in px. Error lines end at it while pins hold, so the group's edge runs down them too. */
 const PINNED_LINE_WIDTH_VARIABLE = '--table-pinned-line-width';
 
 /** `1` while columns are beneath the group (shows its shadow), else `0`. */

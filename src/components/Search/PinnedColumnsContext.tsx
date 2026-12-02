@@ -109,11 +109,11 @@ function usePinnedColumnSplit<Column>(
     return {pinnedColumns, otherColumns, pinnedGroupFlexStyle: getPinnedGroupFlexStyle(basisParts, flexGrow, canShrink)};
 }
 
-/** Error line style while pins hold, else `undefined`. */
+/** Error line style while pins hold, else `undefined`. Ends at the group's edge with its border. */
 function usePinnedLineStyle(): ViewStyle | undefined {
     const styles = useThemeStyles();
     const shouldHoldPins = useShouldHoldPins();
-    return shouldHoldPins ? getPinnedLineStyle(styles.ph3.paddingHorizontal) : undefined;
+    return shouldHoldPins ? {...getPinnedLineStyle(styles.ph3.paddingHorizontal), ...styles.borderRight} : undefined;
 }
 
 function usePinnedGroupBackground(): ColorValue | undefined {

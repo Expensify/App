@@ -11,7 +11,7 @@ import {PINNED_LINE_WIDTH_VARIABLE} from './pinnedScrollVariables';
  * @param rowPaddingHorizontal Row padding, included in the group width.
  */
 function getPinnedLineStyle(rowPaddingHorizontal: number): ViewStyle {
-    return toViewStyle({position: 'sticky', left: rowPaddingHorizontal, maxWidth: `calc(var(${PINNED_LINE_WIDTH_VARIABLE}) - ${rowPaddingHorizontal}px)`});
+    return toViewStyle({position: 'sticky', left: rowPaddingHorizontal, width: `calc(var(${PINNED_LINE_WIDTH_VARIABLE}) - ${rowPaddingHorizontal}px)`});
 }
 
 /**
