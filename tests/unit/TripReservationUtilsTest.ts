@@ -2522,9 +2522,11 @@ describe('TripReservationUtils', () => {
 
         it.each([
             {case: 'travel approval is on and the flight waits for approval', isTravelApprovalEnabled: true, status: CONST.TRAVEL.BOOKING_APPROVAL.STATUS.OUTSTANDING, flightCount: 1},
+            {case: 'travel approval is on and the flight was just approved', isTravelApprovalEnabled: true, status: CONST.TRAVEL.BOOKING_APPROVAL.STATUS.APPROVED, flightCount: 1},
+            {case: 'travel approval is on and the flight was rejected', isTravelApprovalEnabled: true, status: CONST.TRAVEL.BOOKING_APPROVAL.STATUS.REJECTED, flightCount: 1},
+            {case: 'travel approval is on and the flight never went through approval', isTravelApprovalEnabled: true, status: undefined, flightCount: 0},
             {case: 'travel approval is off', isTravelApprovalEnabled: false, status: CONST.TRAVEL.BOOKING_APPROVAL.STATUS.OUTSTANDING, flightCount: 0},
-            {case: 'the flight no longer waits for approval', isTravelApprovalEnabled: true, status: CONST.TRAVEL.BOOKING_APPROVAL.STATUS.REJECTED, flightCount: 0},
-        ])('should list a flight without tickets only when $case', ({isTravelApprovalEnabled, status, flightCount}) => {
+        ])('should list a flight without tickets when $case', ({isTravelApprovalEnabled, status, flightCount}) => {
             // Given a direct flight that has no tickets yet
             const flightPnr = cloneDeep(airPnrDirect);
             for (const traveler of asDefined(flightPnr.data.airPnr).travelerInfos) {
@@ -2536,14 +2538,17 @@ describe('TripReservationUtils', () => {
                 tripData: {
                     tripID: 'trip123',
                     payload: {...basicTripData, pnrs: [flightPnr]},
-                    bookingApprovalState: {[flightPnr.pnrId]: {status, approvalType: CONST.TRAVEL.BOOKING_APPROVAL.TYPE.SOFT, approvalID: 'approval', approverAccountIDs: [1]}},
+                    bookingApprovalState: status
+                        ? {[flightPnr.pnrId]: {status, approvalType: CONST.TRAVEL.BOOKING_APPROVAL.TYPE.SOFT, approvalID: 'approval', approverAccountIDs: [1]}}
+                        : undefined,
                 },
             };
 
             // When the trip's reservations are read
             const result = getReservationsFromTripReport(report, reportNameValuePairs, [], isTravelApprovalEnabled);
 
-            // Then the flight is built from its legs only while it waits for approval with the beta on
+            // Then with the beta on, a flight that went through approval is built from its legs, so its card stays while the decision is pending and until it's ticketed,
+            // while a flight with no approval, like one whose payment was declined, stays hidden
             expect(result).toHaveLength(flightCount);
         });
 

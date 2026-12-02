@@ -2,17 +2,16 @@ import {approveTravelBookings, rejectTravelBooking} from '@libs/actions/Travel';
 
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report} from '@src/types/onyx';
-import type ReportNameValuePairs from '@src/types/onyx/ReportNameValuePairs';
 
 import type {OnyxEntry} from 'react-native-onyx';
+
+import {tripBookingApprovalSelector} from '@selectors/ReportNameValuePairs';
 
 import useAlertModals from './useAlertModals';
 import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
 import useDelegateAccountID from './useDelegateAccountID';
 import useNetwork from './useNetwork';
 import useOnyx from './useOnyx';
-
-const tripDataSelector = (reportNameValuePairs: OnyxEntry<ReportNameValuePairs>) => reportNameValuePairs?.tripData;
 
 /**
  * Approve and Reject for a trip room's bookings. Offline they show the Spend offline message and send nothing,
@@ -23,7 +22,7 @@ function useTravelBookingDecision(tripRoomReport: OnyxEntry<Report>) {
     const {showOfflineModal} = useAlertModals();
     const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
     const delegateAccountID = useDelegateAccountID();
-    const [tripData] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${tripRoomReport?.reportID}`, {selector: tripDataSelector});
+    const [tripData] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${tripRoomReport?.reportID}`, {selector: tripBookingApprovalSelector});
 
     const approveBookings = (pnrIDs: string[]) => {
         if (isOffline) {

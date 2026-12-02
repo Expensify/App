@@ -464,7 +464,7 @@ function isPnrCancelled(pnr: Pnr): boolean {
     return false;
 }
 
-function getReservationsFromSpotnanaPayload(reportID: string, tripData?: TripData, outstandingPnrIDs: string[] = []): ReservationData[] {
+function getReservationsFromSpotnanaPayload(reportID: string, tripData?: TripData, approvalPnrIDs: string[] = []): ReservationData[] {
     if (!tripData?.pnrs) {
         return [];
     }
@@ -475,7 +475,7 @@ function getReservationsFromSpotnanaPayload(reportID: string, tripData?: TripDat
             const pnrCancelled = isPnrCancelled(pnr);
 
             const reservationList: ReservationItem[] = [
-                ...getAirReservations(pnr, travelers, outstandingPnrIDs.includes(pnr.pnrId)),
+                ...getAirReservations(pnr, travelers, approvalPnrIDs.includes(pnr.pnrId)),
                 ...getHotelReservations(pnr, travelers),
                 ...getCarReservations(pnr, travelers),
                 ...getRailReservations(pnr, travelers),
@@ -497,16 +497,13 @@ function getReservationsFromSpotnanaPayload(reportID: string, tripData?: TripDat
 }
 
 /**
- * With travel approval on, flights still waiting for approval are listed too, built from their legs since they have no tickets yet.
- * Other flights without tickets, like a declined payment, stay hidden.
+ * With travel approval on, flights that went through approval are listed even before they're ticketed, built from their legs,
+ * so a card stays while it waits for a decision and after one. Other flights without tickets, like a declined payment, stay hidden.
  */
 function getReservationsFromTripReport(tripReport?: Report, reportNameValuePairs?: ReportNameValuePairs, transactions?: Transaction[], isTravelApprovalEnabled = false): ReservationData[] {
     if (tripReport && reportNameValuePairs?.tripData?.payload) {
-        const bookingApprovalState = reportNameValuePairs.tripData.bookingApprovalState ?? {};
-        const outstandingPnrIDs = isTravelApprovalEnabled
-            ? Object.keys(bookingApprovalState).filter((pnrID) => bookingApprovalState[pnrID]?.status === CONST.TRAVEL.BOOKING_APPROVAL.STATUS.OUTSTANDING)
-            : [];
-        return getReservationsFromSpotnanaPayload(tripReport.reportID, reportNameValuePairs.tripData.payload, outstandingPnrIDs);
+        const approvalPnrIDs = isTravelApprovalEnabled ? Object.keys(reportNameValuePairs.tripData.bookingApprovalState ?? {}) : [];
+        return getReservationsFromSpotnanaPayload(tripReport.reportID, reportNameValuePairs.tripData.payload, approvalPnrIDs);
     }
     if (transactions) {
         return getReservationsFromTripTransactions(transactions);

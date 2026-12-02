@@ -1,4 +1,5 @@
 import useOnyx from '@hooks/useOnyx';
+import usePermissions from '@hooks/usePermissions';
 
 import type {ReservationData} from '@libs/TripReservationUtils';
 import {getReservationsFromTripReport} from '@libs/TripReservationUtils';
@@ -23,6 +24,8 @@ function useUpcomingTravelReservations(): UpcomingReservation[] {
     const tripRoomReports = useTripRoomReports();
     const [reportNameValuePairs] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS);
     const [currentUserEmail] = useOnyx(ONYXKEYS.SESSION, {selector: emailSelector});
+    const {isBetaEnabled} = usePermissions();
+    const isTravelApprovalEnabled = isBetaEnabled(CONST.BETAS.TRAVEL_APPROVAL);
 
     if (!currentUserEmail) {
         return [];
@@ -39,7 +42,8 @@ function useUpcomingTravelReservations(): UpcomingReservation[] {
         if (!isCurrentUserTraveler(tripReportNameValuePairs, currentUserEmail)) {
             continue;
         }
-        const reservations = getReservationsFromTripReport(report, tripReportNameValuePairs);
+        // Built like the trip details page builds them, so the sequence index each item links with opens the same reservation there
+        const reservations = getReservationsFromTripReport(report, tripReportNameValuePairs, undefined, isTravelApprovalEnabled);
         for (const resData of reservations) {
             if (resData.isCancelled) {
                 continue;
