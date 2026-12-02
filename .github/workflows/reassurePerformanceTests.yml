@@ -66,8 +66,6 @@ jobs:
   baseline-perf-tests:
     if: ${{ github.actor != 'OSBotify' && github.actor != 'os-botify[bot]' }}
     runs-on: blacksmith-4vcpu-ubuntu-2404
-    # Each shard measures a third of the perf files with Jest's --shard, so the wait is the slowest third, not the whole suite.
-    # Render counts, the only thing validate-perf-tests gates on, don't depend on which runner measured a scenario.
     strategy:
       matrix:
         shard: [1, 2, 3]
@@ -268,7 +266,6 @@ jobs:
       - name: Setup NodeJS
         uses: ./.github/actions/composite/setupNode
 
-      # Without merge-multiple each artifact lands in its own folder, since every shard's file has the same name.
       - name: Download performance results
         # v7
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
@@ -276,8 +273,6 @@ jobs:
           pattern: reassure-*
           path: ./shards
 
-      # A .perf file is one header line then one scenario per line, and compare rejects a second header or a repeated name.
-      # Keep the first header and one entry per scenario: shards that restored the cached baseline each hold every scenario.
       - name: Join the shard results
         shell: bash
         run: |
