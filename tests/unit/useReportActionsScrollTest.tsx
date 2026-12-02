@@ -280,6 +280,18 @@ describe('useReportActionsScroll', () => {
             expect(result.current.maintainVisibleContentPosition.autoscrollToBottomThreshold).toBeUndefined();
         });
 
+        it('keeps the visible content position at the bottom of a regular chat while newer actions are still to load', async () => {
+            // Given a regular chat at its loaded bottom while newer messages are still on the server, e.g. after opening a link to an older message
+            const params = {hasScrolledOverThreshold: false, hasNewerActions: true};
+
+            // When the list reads its scroll settings
+            const {result} = await renderScroll(params);
+
+            // Then the position is kept, because the bottom is not the live tail yet. Each newer page then loads below the message being read and
+            // moves the scroll offset out of the start zone, so the next scroll down can load the page after it.
+            expect(result.current.maintainVisibleContentPosition.disabled).toBe(false);
+        });
+
         it('is aligned to top and focuses to top on mount for a transaction thread report', async () => {
             mockIsTransactionThread = true;
 
@@ -306,13 +318,18 @@ describe('useReportActionsScroll', () => {
             expect(result.current.shouldBeAlignedToTop).toBe(true);
         });
 
-        it('uses the linked report action as the initial scroll key', async () => {
+        it('positions a linked newest answer at its beginning, including index zero', async () => {
+            // Given a preloaded reply is the newest action in its thread.
             mockRouteParams = {reportActionID: LINKED_ACTION_ID};
+            const reply = makeAction(LINKED_ACTION_ID);
 
-            const {result} = await renderScroll({sortedVisibleReportActions: [makeAction(LINKED_ACTION_ID)]});
+            // When Explain opens that action, then explicitly position its top rather than defaulting to the chat bottom.
+            const {result} = await renderScroll({sortedVisibleReportActions: [reply], renderedVisibleReportActions: [reply]});
 
             expect(result.current.initialScrollKey).toBe(LINKED_ACTION_ID);
             expect(result.current.shouldFocusToTopOnMount).toBe(false);
+            expect(result.current.initialScrollIndex).toBe(0);
+            expect(result.current.initialScrollIndexParams).toEqual({viewPosition: 1, viewOffset: CONST.REPORT.ACTIONS.LINKED_MESSAGE_OFFSET});
         });
 
         it('falls back to the unread marker action as the initial scroll key', async () => {
