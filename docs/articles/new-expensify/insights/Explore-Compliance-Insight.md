@@ -1,96 +1,73 @@
 ---
-title: Explore Compliance Insight
-description: Understand recorded expense violations with Compliance insights, and use AI insight cards and Explain to investigate compliance patterns.
-keywords: [Compliance insights, Violations over time, Violations by submitter, Violations by approver, Top violations, Control plan, flagged expenses, AI insight cards, Explain]
-internalScope: Audience is workspace admins and auditors. Covers interpreting Compliance visualizations on Control workspaces, selecting submission or approval data, investigating flagged expenses, and Compliance AI insight cards and Explain. Does not cover configuring expense rules.
+title: Explore Compliance Insights
+description: See how Compliance insights track expense violations at submission and approval, and how to review flagged expenses and explore patterns with Concierge.
+keywords: [Compliance insights, expense policy violations, Violations over time, Violations by submitter, Violations by approver, Top violations, Control plan, flagged expenses, AI insight cards, Explain]
+internalScope: Audience is workspace admins and auditors. Covers reading Compliance visualizations on Control workspaces, interpreting submission and approval violations, reviewing flagged expenses, and using AI insight cards and Explain. Does not cover configuring expense rules.
 contentType: topic
 platform: new-expensify
 order: 7
-redirect_from:
-  - /articles/new-expensify/insights/View-the-Compliance-Dashboard
-  - /articles/new-expensify/insights/View-the-Compliance-Dashboard/
-  - /articles/new-expensify/insights/View-the-Violations-by-submitter-report
-  - /articles/new-expensify/insights/View-the-Violations-by-submitter-report/
 ---
 
-# Explore Compliance Insight
+# Explore Compliance Insights
 
-Compliance insights show where expense policy violations occur. Use them to identify recurring violations and review patterns across submitters and approvers.
+Compliance insights show which expense policy violations were recorded when expenses were submitted or approved. Use them to spot recurring violations, see where they’re concentrated, and review the expenses behind a pattern. The date range uses the submission or approval date. Expenses can still appear if their violations have since been resolved.
 
 ## Who can see Compliance insights
 
-Workspace admins and auditors can view compliance data for Control workspaces they manage or audit. Being an approver alone doesn't provide access.
+Workspace admins and auditors can view compliance insights for Control workspaces they manage or audit.
 
-Collect workspaces show an upgrade prompt instead of compliance visualizations. If you manage workspaces on different plans, select an eligible Control workspace to review its data.
+## How to find Compliance insights 
 
-## How to open Compliance insights
+In the navigation tabs (on the left on web, on the bottom on mobile), select **Insights > Compliance**. 
 
-1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Insights > Compliance**.
-2. Adjust **Date**, **Workspace**, and **Compare** to choose the data and comparison to review.
-
-Compliance insights use violations recorded when expenses were submitted or approved. The date range follows those submission or approval dates, not the expenses' transaction dates. These insights aren't limited to violations that remain unresolved today.
-
-[Learn how to use Insights filters](/articles/new-expensify/insights/How-to-Use-Insights#how-to-filter-insights).
+You can filter Compliance insights by date range, comparison, workspace, and currency. [Learn how to filter Insights](/articles/new-expensify/insights/How-to-Use-Insights#how-to-filter-insights).
 
 ## What Violations over time shows
 
-**Violations over time** shows how the number of expenses with violations changes over time. Its headline separately shows the number of violations and the number of affected expenses. One expense can have multiple violation types, so these totals can differ.
+**Violations over time** shows how the number of expenses with violations changes over time.
 
-Use **Compare** to review changes against the **Previous period** or **Average**. Read the visualization's key to identify the comparison shown.
+Use **Compare** to see how the selected period compares with the **Previous period** or **Average**. The chart legend shows which comparison you’re viewing.
 
-## What Violations by submitter shows
+## What Violations by submitter and Violations by approver show
 
-**Violations by submitter** shows up to five individuals with the most expenses that had violations recorded at submission. It requires an eligible workspace with at least two members.
+- **Violations by submitter** shows the five members who submitted the most expenses with violations.
+- **Violations by approver** shows the five members who approved the most expenses that still had violations at the time of approval.
 
-## What Violations by approver shows
-
-**Violations by approver** shows up to five individuals with the most expenses that had violations recorded at approval. It requires an eligible workspace with at least two members and approvals enabled.
+Both visualizations require an eligible workspace with at least two members. **Violations by approver** also requires approvals to be enabled.
 
 ## What Top violations shows
 
-**Top violations** ranks violation types by how often they occur. The table includes their share, affected expense count, and amount.
+**Top violations** ranks violation types by frequency. Each row shows the type’s share of violations, the number of affected expenses, and the amount associated with those expenses. An expense with multiple violation types can appear in more than one row.
 
-An expense with multiple violation types can contribute to more than one row. Violation counts and affected expense counts therefore aren't interchangeable. Amounts provide additional context; the ranking is based on counts, not spending amounts.
+## How submission and approval data affect the visualizations
 
-## How to switch between submission and approval violations
+**Violations over time** and **Top violations** can each show violations recorded at submission or at approval. On either visualization, select **More (⋮) > Violations by**, choose **Submitters** or **Approvers**, then select **Apply**. The active selection appears below the title and applies to that visualization only. AI insight cards can draw from both submission and approval data.
 
-On **Violations over time** or **Top violations**:
+## How to review flagged expenses
 
-1. Select **More (⋮)** on the visualization.
-2. Select **Violations by**.
-3. Choose **Submitters** or **Approvers**, then select **Apply**.
-4. Review the selection beneath the visualization's title.
+Select a data point or table row to open **Details** and review **Flagged expenses**. Select an expense to review it, or select **View all** when available to see the matching expenses in **Spend**.
 
-Each visualization has its own selection. This doesn't change the fixed **Violations by submitter** and **Violations by approver** visualizations or the AI insight cards.
+To open all results for a visualization, select **More (⋮) > View on Spend**. Once the visualization loads, select **More (⋮) > Download CSV** to export its data.
 
-## How to investigate Compliance expenses
+## What Compliance AI insight cards show
 
-Select a data point or table row to open **Details**, then review **Flagged expenses**. Select an expense to investigate it, or **View all** when available to open the matching results in **Spend**.
+AI insight cards highlight changes in recorded violations and show where violations are concentrated by type, submitter, or approver. Rules identify patterns in your expense data, and AI summarizes them. Open the flagged expenses to investigate what might explain a pattern.
 
-To open a visualization's underlying results directly, select **More (⋮) > View on Spend**. To download a loaded visualization's data, select **More (⋮) > Download CSV**.
+Cards appear above the visualizations and may take longer to load. On mobile, swipe across the cards to see more. A card appears when there’s about a month of relevant expense history you can access and the data contains a qualifying pattern in recorded submission or approval violations.
 
-## How to use Compliance AI insight cards and Explain
+## How Explain uses Compliance data
 
-Compliance AI insight cards highlight changes in recorded violations and concentrations by violation type, submitter, or approver. Rules detect findings in your own data; AI writes their summaries. A pattern doesn't prove its cause.
+Select **Explain** on a card or select the **Explain** icon on a visualization to open Concierge. Expensify sends the first question automatically. You can review it and ask follow-up questions.
 
-1. In **Insights > Compliance**, review the cards above the visualizations. On mobile, swipe across the row to see more cards.
-2. Select **Explain** on a card, or the **Explain** icon on a visualization, to discuss it with Concierge.
-3. Review the automatically sent question and ask follow-up questions.
-
-Cards need about a month of relevant, accessible expense history with recorded submission or approval violations, plus a qualifying pattern. Enough history doesn't guarantee a card. Cards may load after the visualizations.
-
-Cards can use both submission and approval data, independently of a visualization's **Violations by** selection. Explain on an individual visualization includes its selected or fixed violation stage, as well as date, workspace, and group currency. **Compare** and **Group by** aren't passed as separate settings; mention them in your question when relevant.
-
-On wide web layouts, Explain opens a Concierge side panel. On mobile, it opens a full-screen conversation.
+When you open **Explain** from a visualization, Concierge receives its submission or approval stage, date range, workspace, and group currency. Include the **Compare** or **Group by** selection in your question if it matters to what you’re asking. Concierge opens in a side panel on wide web layouts and in a full-screen conversation on mobile.
 
 # FAQ
 
-## Why can't I see Compliance insights?
+## Why is a Compliance visualization empty?
 
-Check that you're a workspace admin or auditor. Compliance visualizations require an eligible Control workspace in the selected scope; Collect workspaces show an upgrade prompt. Member visualizations also depend on workspace membership and approval settings.
-
-If a visualization is empty, check your date range and workspace selection. There must be recorded submission or approval violations matching those filters.
+Check **Date** and **Workspace** for a Control workspace with recorded violations in the selected period. For **Violations over time** or **Top violations**, check whether **Violations by** is set to **Submitters** or **Approvers**. For **Violations by submitter** or **Violations by approver**, check that the workspace meets the membership and approval requirements above.
 
 ## Where did the Violations by submitter report on Spend go?
 
-Violation insights moved to **Insights > Compliance**. Use **Violations by submitter** there, or open its underlying results in **Spend**.
+Select **Insights > Compliance** to find **Violations by submitter**. To review the underlying expenses in **Spend**, select **More (⋮) > View on Spend** on the visualization.
+
