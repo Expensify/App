@@ -14,6 +14,7 @@ import type {SearchParams, SearchQueryJSON} from '@components/Search/types';
 
 import useEndSubmitNavigationSpans from '@hooks/useEndSubmitNavigationSpans';
 import usePrevious from '@hooks/usePrevious';
+import useRecordScrollForFrameDrops from '@hooks/useRecordScrollForFrameDrops';
 import useSearchLoadingState from '@hooks/useSearchLoadingState';
 import useSearchShouldCalculateTotals from '@hooks/useSearchShouldCalculateTotals';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -89,8 +90,10 @@ function SearchPageWide({
     const {saveScrollOffset} = useContext(ScrollOffsetContext);
 
     const endSubmitNavigationSpans = useEndSubmitNavigationSpans({requireLayout: false});
+    const recordScrollForFrameDrops = useRecordScrollForFrameDrops();
 
     const scrollHandler = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+        recordScrollForFrameDrops();
         if (!e.nativeEvent.contentOffset.y) {
             return;
         }

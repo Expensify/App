@@ -5,9 +5,9 @@ import CONST from '@src/CONST';
 import {useEffect, useRef} from 'react';
 
 /**
- * Records scrolling of a list that doesn't emit CONST.EVENTS.SCROLLING on native (the report chat), so frames dropped
- * while it scrolls are attributed to the scroll. It calls the frame drop timeline directly: emitting the global event
- * would also change how other components behave while scrolling (e.g. educational tooltips hide).
+ * Records scrolling of a list that doesn't emit CONST.EVENTS.SCROLLING, so frames dropped while it scrolls are
+ * attributed to the scroll. It writes to the frame drop timeline directly instead of emitting that event, because
+ * other components react to it (e.g. educational tooltips hide while scrolling).
  * Returns a function to call from the list's onScroll.
  */
 function useRecordScrollForFrameDrops() {

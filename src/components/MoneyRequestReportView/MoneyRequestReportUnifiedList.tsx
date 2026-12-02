@@ -2,6 +2,7 @@ import FlashList from '@components/FlashList';
 import type {ViewableItemsChangedHandler} from '@components/FlashList/types';
 
 import useIsMobileWebLandscape from '@hooks/useIsMobileWebLandscape';
+import useRecordScrollForFrameDrops from '@hooks/useRecordScrollForFrameDrops';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useWindowDimensions from '@hooks/useWindowDimensions';
 
@@ -230,6 +231,7 @@ function MoneyRequestReportUnifiedList({
     // A subscribe/notify store carries the scroll offset to the nested table FlashList with zero parent re-renders.
     // Lazy useState initializer (not useRef.current) so it is created exactly once without reading a ref during render.
     const [scrollOffsetStore] = useState(createScrollOffsetStore);
+    const recordScrollForFrameDrops = useRecordScrollForFrameDrops();
 
     // Reset the offset to the top whenever the report changes. A report view opens at the top, but the store only
     // updates from onScroll — so without this a stale offset
@@ -244,6 +246,7 @@ function MoneyRequestReportUnifiedList({
         // offset instead of a stale 0.
         scrollOffsetStore.setOffset(event.nativeEvent.contentOffset.y);
         onScroll(event);
+        recordScrollForFrameDrops();
     };
 
     const handleLayout = (event: LayoutChangeEvent) => {
