@@ -33,7 +33,7 @@ import variables from '@styles/variables';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
-import type {AIInsight, InsightsDashboard as InsightsDashboardRecord, InsightsDashboardID, InsightsFutureExpenses, InsightsGraphKey, InsightsScope} from '@src/types/onyx';
+import type {AIInsight, InsightsDashboard as InsightsDashboardRecord, InsightsDashboardID, InsightsFutureExpenses, InsightsGraphKey, InsightsScope, Policy} from '@src/types/onyx';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import viewRef from '@src/types/utils/viewRef';
 
@@ -57,6 +57,7 @@ import InsightsChartWidget from './charts/InsightsChartWidget';
 import InsightsFutureExpensesNote from './charts/InsightsFutureExpensesNote';
 import InsightsPageControls from './controls/InsightsPageControls';
 import InsightsTagLevelControl from './controls/InsightsTagLevelControl';
+import useShouldShowInsightsWorkspaceControl from './controls/useShouldShowInsightsWorkspaceControl';
 import INSIGHTS_DASHBOARD_SPECS, {
     applyViolationStage,
     getControlPlanCoverage,
@@ -112,6 +113,9 @@ type InsightsDashboardContentProps = {
     onGroupByChange: (update: Partial<InsightsFilters>) => void;
     tagLevelOptions: InsightsTagLevelOption[];
 
+    /** Whether the page controls above the dashboard show Workspace, so empty charts suggest picking another workspace */
+    isWorkspaceControlShown: boolean;
+
     /** Violation stage picked on each chart that offers one */
     violationStages: InsightsViolationStages;
 
@@ -161,6 +165,7 @@ function InsightsDashboardContent({
     violationStages,
     onViolationStageChange,
     tagLevelOptions,
+    isWorkspaceControlShown,
     captureRef,
     children,
 }: InsightsDashboardContentProps) {
@@ -321,7 +326,7 @@ function InsightsDashboardContent({
             violationStage={getViolationStage(chart, violationStages)}
             onViolationStageChange={(stage) => onViolationStageChange(chart.graphKey, stage)}
             asOfDate={asOfDate}
-            tagLevelName={chart.graphKey === CONST.INSIGHTS.GRAPH.TOP_TAGS ? tagLevelName : undefined}
+            isWorkspaceControlShown={isWorkspaceControlShown}
         >
             {chart.graphKey === CONST.INSIGHTS.GRAPH.TOP_TAGS && tagLevelOptions.length > 1 && (
                 <InsightsChartWidget.Controls>
@@ -440,6 +445,8 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
     // Kept on screen only, since GetInsights doesn't save it with the dashboard's filters. The dashboard's hash includes it, so each stage keeps its own entry.
     const [violationStages, setViolationStages] = useState<InsightsViolationStages>({});
     const {headlineChart: headlineSpec, supportingCharts: supportingSpecs, isPolicyEligible: isDashboardPolicyEligible, queryType} = INSIGHTS_DASHBOARD_SPECS[dashboardID];
+    const isPolicyAvailable = isDashboardPolicyEligible ? (policy: Policy) => isDashboardPolicyEligible(policy, login) : undefined;
+    const shouldShowWorkspaceControl = useShouldShowInsightsWorkspaceControl(isPolicyAvailable);
     const eligibleCharts = supportingSpecs.filter(({graphKey}) => scopeEligibility.visibleGraphKeys.includes(graphKey));
     // Settled from the policies already in Onyx, so the charts are never requested for a dashboard the upsell stands in for
     const shouldUpsell = arePoliciesLoaded && shouldUpsellControlPlan(policyIndex.controlPlanCoverage, filters.policyIDs);
@@ -582,7 +589,8 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
                 filters={filters}
                 defaultFilters={defaultFilters}
                 onChange={updateFilters}
-                isPolicyAvailable={isDashboardPolicyEligible ? (policy) => isDashboardPolicyEligible(policy, login) : undefined}
+                isPolicyAvailable={isPolicyAvailable}
+                shouldShowWorkspaceControl={shouldShowWorkspaceControl}
                 captureRef={controlsRef}
                 onExport={exportDashboard}
                 isExporting={isExporting}
@@ -657,6 +665,7 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
                             violationStages={violationStages}
                             onViolationStageChange={updateViolationStage}
                             tagLevelOptions={tagLevelOptions}
+                            isWorkspaceControlShown={shouldShowWorkspaceControl}
                             captureRef={contentRef}
                         >
                             {shouldUseNarrowLayout && dashboardControls}

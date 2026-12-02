@@ -129,8 +129,8 @@ type InsightsChartWidgetProps = {
     /** Last day GetInsights counted expenses through, as a yyyy-MM-dd string, which the chart and its Details panel treat as today so they stop where the data stops */
     asOfDate?: string;
 
-    /** Selected level's label, set only for Top tags so its empty state can name the level. */
-    tagLevelName?: string;
+    /** Whether the page controls above the dashboard show Workspace, so an empty chart suggests picking another workspace */
+    isWorkspaceControlShown: boolean;
 
     /** Controls children stay in the header; other children appear below the plot after loading, including empty charts. */
     children?: React.ReactNode;
@@ -167,7 +167,7 @@ function InsightsChartWidget({
     violationStage,
     onViolationStageChange,
     asOfDate,
-    tagLevelName,
+    isWorkspaceControlShown,
     children,
 }: InsightsChartWidgetProps) {
     const styles = useThemeStyles();
@@ -363,8 +363,11 @@ function InsightsChartWidget({
                 {state === INSIGHTS_CHART_STATE.EMPTY && (
                     <ChartEmptyState
                         testID={`insightsChartEmptyState-${chart.graphKey}`}
-                        title={tagLevelName === undefined ? undefined : translate('insightsPage.noTaggedExpenses')}
-                        description={tagLevelName === undefined ? undefined : translate('insightsPage.noExpensesForTagLevel', tagLevelName)}
+                        title={translate(chart.emptyTitleKey)}
+                        description={translate(
+                            chart.emptyDescriptionKey ??
+                                (isWorkspaceControlShown ? 'insightsPage.chartEmptyState.tryDifferentDateOrWorkspace' : 'insightsPage.chartEmptyState.tryDifferentDate'),
+                        )}
                     />
                 )}
                 {isSummaryLoading && <InsightsChartSummarySkeleton />}
