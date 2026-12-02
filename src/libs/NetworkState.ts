@@ -273,7 +273,9 @@ function getDBTimeWithSkew(timestamp: string | number = ''): string {
  */
 function getServerAnchoredDBTime(timestamp: string | number = '', notBeforeDBTime?: string): string {
     const datetime = timestamp ? new Date(timestamp) : new Date();
-    let anchoredMs = datetime.valueOf() + networkTimeSkew;
+    // The skew can be fractional (it includes half the request latency), so round down to the whole millisecond
+    // a DB time can hold. Otherwise a time less than 1ms past the floor skips the clamp and formats equal to it.
+    let anchoredMs = Math.floor(datetime.valueOf() + networkTimeSkew);
     if (notBeforeDBTime) {
         const floorMs = toDate(notBeforeDBTime, {timeZone: 'UTC'}).valueOf();
         if (Number.isFinite(floorMs) && anchoredMs <= floorMs) {
