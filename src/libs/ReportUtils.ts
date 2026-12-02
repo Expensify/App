@@ -12288,7 +12288,7 @@ function getRouteFromLink(url: string | null): string {
     let route = url;
     const localWebAndroidRegEx = /^(https:\/\/([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3}))/;
 
-    // The app on the host that serves both products also reads the route from links to its own origin
+    // The app on the shared product host also reads the route from links to its own origin
     const prefixes = isSharedProductHost() ? [window.location.origin, ...linkingPrefixes] : linkingPrefixes;
     for (const prefix of prefixes) {
         if (route.startsWith(prefix)) {

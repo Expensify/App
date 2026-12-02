@@ -6564,10 +6564,10 @@ describe('ReportUtils', () => {
             expect(getReportIDFromLink('https://new.expensify.com/r/75431276')).toBe('75431276');
         });
 
-        it('should get the reportID from a link to the host that serves both products only when the app runs on it', () => {
+        it('should get the reportID from a link to the shared product host only when the app runs on it', () => {
             const realLocation = window.location;
 
-            // Given a report link on the host that serves both products
+            // Given a report link on the shared product host
             const link = 'https://expensify.com.dev/r/75431276';
 
             // When the app runs on another host

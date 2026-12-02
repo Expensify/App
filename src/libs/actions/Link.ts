@@ -74,7 +74,7 @@ Onyx.connectWithoutView({
 });
 
 /**
- * Whether the shared product host serves New Expensify on a path of its own, given with its query.
+ * Whether the shared product host serves New Expensify on the given path and query.
  * App-only paths always open New Expensify, and the `experience` cookie picks the product on the paths both products have.
  */
 function isAppPathOnSharedProductHost(pathAndSearch: string): boolean {
