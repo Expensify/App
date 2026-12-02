@@ -15,6 +15,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type {Policy, Report, Session, Transaction} from '@src/types/onyx';
 import type TransactionViolations from '@src/types/onyx/TransactionViolation';
+import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
@@ -104,6 +105,9 @@ function pickOwnExpenseReports(allReports: OnyxCollection<Report>, currentUserAc
 
 function pickTransactionsOnReports(allTransactions: OnyxCollection<Transaction>, reports: OnyxCollection<Report>): OnyxCollection<Transaction> {
     const transactions: OnyxCollection<Transaction> = {};
+    if (isEmptyObject(reports)) {
+        return transactions;
+    }
     // Object.keys allocates one array, where Object.entries allocates one per transaction on every transaction write.
     for (const key of Object.keys(allTransactions ?? {})) {
         const transaction = allTransactions?.[key];
@@ -178,8 +182,8 @@ function getFlaggedExpenses(
  * and exposes a handler that opens the first one's transaction thread (single-expense RHP + review carousel).
  *
  * The selectors narrow the collections on every write, so writes to other reports and expenses don't re-render.
- * `useIsFocused()` gates only the flagged-expense scan: while the screen is blurred it is skipped and the row keeps
- * its last count.
+ * `useIsFocused()` gates the transaction scan and the flagged-expense scan: while the screen is blurred both are
+ * skipped and the row keeps its last count.
  */
 function useReviewFlaggedExpenses(): ReviewFlaggedExpenses {
     const isFocused = useIsFocused();
@@ -188,7 +192,7 @@ function useReviewFlaggedExpenses(): ReviewFlaggedExpenses {
     // Narrowed to what the scan can accept, so writes to other reports and expenses don't re-render Home.
     const [allReports] = useOnyx(ONYXKEYS.COLLECTION.REPORT, {selector: (reports: OnyxCollection<Report>) => pickOwnExpenseReports(reports, currentUserAccountID)});
     const [allTransactions] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION, {
-        selector: (transactions: OnyxCollection<Transaction>) => pickTransactionsOnReports(transactions, allReports),
+        selector: (transactions: OnyxCollection<Transaction>) => (isFocused ? pickTransactionsOnReports(transactions, allReports) : undefined),
     });
     const [allTransactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS, {
         selector: (violations: OnyxCollection<TransactionViolations>) => pickViolationsForTransactions(violations, allTransactions),
