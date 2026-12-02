@@ -27,6 +27,7 @@ import {
 } from '@libs/actions/Welcome';
 import getShouldSkipOnboardingAfterMerge from '@libs/getShouldSkipOnboardingAfterMerge';
 import {getEmailDomain} from '@libs/LoginUtils';
+import {exitOnboardingAfterAccountMerge} from '@libs/navigateAfterOnboarding';
 import Navigation from '@libs/Navigation/Navigation';
 import {getValidateEmailTaskDescription} from '@libs/ReportUtils';
 import {expensifyLoginsSelector, isCurrentUserValidated} from '@libs/UserUtils';
@@ -222,7 +223,7 @@ function BaseOnboardingWorkEmailValidation({shouldUseNativeStyles, route}: BaseO
                         ]);
                         if (getShouldSkipOnboardingAfterMerge(destinationOnboarding, destinationIntroSelected, hasNonPersonalPolicy)) {
                             await completeOnboardingAfterAccountMerge();
-                            Navigation.dismissModal();
+                            exitOnboardingAfterAccountMerge();
                         } else {
                             continueOnboarding({...destinationOnboarding, isMergeAccountStepSkipped: false});
                         }

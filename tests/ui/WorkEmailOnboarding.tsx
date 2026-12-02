@@ -16,6 +16,7 @@ import * as SessionActions from '@libs/actions/Session';
 import * as TaskActions from '@libs/actions/Task';
 import {SIDE_EFFECT_REQUEST_COMMANDS} from '@libs/API/types';
 import HttpUtils from '@libs/HttpUtils';
+import * as OnboardingNavigation from '@libs/navigateAfterOnboarding';
 import Navigation from '@libs/Navigation/Navigation';
 import createPlatformStackNavigator from '@libs/Navigation/PlatformStackNavigation/createPlatformStackNavigator';
 
@@ -1392,6 +1393,7 @@ describe('OnboardingWorkEmailValidation Page', () => {
         });
         const merge = jest.spyOn(SessionActions, 'MergeIntoAccountAndLogin').mockReturnValueOnce(pendingMerge);
         const dismissModal = jest.spyOn(Navigation, 'dismissModal').mockImplementation(() => {});
+        const exitOnboarding = jest.spyOn(OnboardingNavigation, 'exitOnboardingAfterAccountMerge').mockImplementation(() => {});
         await TestHelper.signInWithTestUser(1, 'test@gmail.com');
         await act(async () => {
             await Onyx.set(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: destination === 'incomplete', signupQualifier: CONST.ONBOARDING_SIGNUP_QUALIFIERS.SMB});
@@ -1414,6 +1416,7 @@ describe('OnboardingWorkEmailValidation Page', () => {
         });
         expect(navigate).not.toHaveBeenCalled();
         expect(dismissModal).not.toHaveBeenCalled();
+        expect(exitOnboarding).not.toHaveBeenCalled();
         expect(screen.UNSAFE_getByType(ValidateCodeForm).props.isLoading).toBe(true);
         fireEvent.press(screen.getByText(TestHelper.translateLocal('common.skip')));
         expect((await getOnyxValue(ONYXKEYS.NVP_ONBOARDING))?.isMergeAccountStepSkipped).toBeUndefined();
@@ -1439,11 +1442,12 @@ describe('OnboardingWorkEmailValidation Page', () => {
             await waitForBatchedUpdates();
         });
         if (destination !== 'incomplete') {
-            expect(dismissModal).toHaveBeenCalledTimes(1);
+            expect(exitOnboarding).toHaveBeenCalledTimes(1);
             expect(navigate).not.toHaveBeenCalled();
             expect((await getOnyxValue(ONYXKEYS.NVP_ONBOARDING))?.hasCompletedGuidedSetupFlow).toBe(true);
             expect((await getOnyxValue(ONYXKEYS.NVP_TRY_NEW_DOT))?.classicRedirect?.completedHybridAppOnboarding).toBe(true);
         } else {
+            expect(exitOnboarding).not.toHaveBeenCalled();
             expect(dismissModal).not.toHaveBeenCalled();
             expect(navigate).toHaveBeenCalledWith(ROUTES.ONBOARDING_WORKSPACES.getRoute(undefined, false, false), {forceReplace: true});
         }
@@ -1454,6 +1458,7 @@ describe('OnboardingWorkEmailValidation Page', () => {
         });
         merge.mockRestore();
         dismissModal.mockRestore();
+        exitOnboarding.mockRestore();
         unmount();
         await waitForBatchedUpdatesWithAct();
     });
