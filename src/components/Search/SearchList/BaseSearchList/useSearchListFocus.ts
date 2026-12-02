@@ -8,6 +8,7 @@ import type {ExtendedTargetedEvent} from '@components/SelectionList/ListItem/typ
 
 import useActiveElementRole from '@hooks/useActiveElementRole';
 import useArrowKeyFocusManager from '@hooks/useArrowKeyFocusManager';
+import {EXPAND_COLLAPSE_DURATION} from '@hooks/useExpandCollapseAnimation';
 import useKeyboardShortcut from '@hooks/useKeyboardShortcut';
 import useOnyx from '@hooks/useOnyx';
 import useStableIndexedHandler from '@hooks/useStableIndexedHandler';
@@ -81,6 +82,29 @@ function useSearchListFocus({
         isEditingCell: isEditingCell || wasRecentlyEditingCell,
     });
 
+    // Opening a group with Enter grows its row by the column labels, which can push them below the fold.
+    // The row is measured once they have animated in and the list has laid it out again, and only while it still has focus.
+    const revealAfterOpenTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+    const revealAfterOpenFrameRef = useRef<number | undefined>(undefined);
+    const cancelRevealAfterOpen = () => {
+        clearTimeout(revealAfterOpenTimeoutRef.current);
+        if (revealAfterOpenFrameRef.current !== undefined) {
+            cancelAnimationFrame(revealAfterOpenFrameRef.current);
+        }
+    };
+    useEffect(() => () => cancelRevealAfterOpen(), []);
+    const revealAfterOpen = (stop: SearchListFocusStop) => {
+        cancelRevealAfterOpen();
+        revealAfterOpenTimeoutRef.current = setTimeout(() => {
+            // The list measures the row's final height in the frame after the animation ends.
+            revealAfterOpenFrameRef.current = requestAnimationFrame(() => {
+                revealAfterOpenFrameRef.current = undefined;
+                // The stops change as the group opens, so the row is looked up again by its key.
+                revealFocusStop(focusStopsRef.current?.find((candidate) => candidate.keyForList === stop.keyForList) ?? stop);
+            });
+        }, EXPAND_COLLAPSE_DURATION);
+    };
+
     const setHasKeyBeenPressed = () => {
         if (hasKeyBeenPressed.current) {
             return;
@@ -95,6 +119,7 @@ function useSearchListFocus({
         maxIndex: (focusStops?.length ?? flattenedItemsLength) - 1,
         isActive: isFocused && !isModalVisible,
         onFocusedIndexChange: (index: number, shouldScrollHint: boolean) => {
+            cancelRevealAfterOpen();
             // Only the arrow keys scroll. A click or Tab focuses a stop that is already where the user is looking.
             if (!shouldScrollHint) {
                 return;
@@ -217,6 +242,7 @@ function useSearchListFocus({
                 const focusedRow = data.at(focusedStop.rowIndex);
                 if (focusedRow) {
                     onSelectRow(focusedRow);
+                    revealAfterOpen(focusedStop);
                 }
                 return;
             }

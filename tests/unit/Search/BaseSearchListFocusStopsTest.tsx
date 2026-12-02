@@ -8,6 +8,8 @@ import useSearchListFocusTarget from '@components/Search/SearchList/ListItem/use
 import type {ListItemFocusEventHandler} from '@components/SelectionList/ListItem/types';
 import Text from '@components/Text';
 
+import {EXPAND_COLLAPSE_DURATION} from '@hooks/useExpandCollapseAnimation';
+
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
@@ -225,6 +227,45 @@ describe('BaseSearchList with focus stops', () => {
         pressKey('Enter');
         expect(onSelectRow).toHaveBeenCalledWith(DATA.at(1));
         expect(mockRevealFocusStop).toHaveBeenCalledTimes(revealCallCount);
+    });
+});
+
+describe('BaseSearchList when Enter opens a group', () => {
+    beforeEach(() => jest.useFakeTimers());
+    afterEach(() => jest.useRealTimers());
+
+    it("brings the group's row into view once its column labels have animated in", () => {
+        // Given focus on the first group
+        renderList(STOPS_WITH_CLOSED_GROUP);
+        pressKey('ArrowDown');
+        mockRevealFocusStop.mockClear();
+
+        // When Enter opens it
+        pressKey('Enter');
+
+        // Then the list waits for the row to finish growing and be laid out again, and only then makes sure all of it is in view
+        act(() => jest.advanceTimersByTime(EXPAND_COLLAPSE_DURATION));
+        expect(mockRevealFocusStop).not.toHaveBeenCalled();
+        act(() => jest.runOnlyPendingTimers());
+        expect(mockRevealFocusStop).toHaveBeenCalledWith(STOPS_WITH_CLOSED_GROUP.at(0));
+    });
+
+    it('does not scroll back to the group once focus has moved on', () => {
+        // Given Enter was just pressed on the first group
+        renderList(STOPS_WITH_CLOSED_GROUP);
+        pressKey('ArrowDown');
+        pressKey('Enter');
+
+        // When focus moves to the next group before the group finishes opening
+        pressKey('ArrowDown');
+        mockRevealFocusStop.mockClear();
+        act(() => {
+            jest.advanceTimersByTime(EXPAND_COLLAPSE_DURATION);
+            jest.runOnlyPendingTimers();
+        });
+
+        // Then the list doesn't scroll back to the group the user left
+        expect(mockRevealFocusStop).not.toHaveBeenCalled();
     });
 });
 
