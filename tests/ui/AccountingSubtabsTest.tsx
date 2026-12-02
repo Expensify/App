@@ -48,11 +48,12 @@ jest.mock('@libs/SearchNavigationUtils', () => ({
     ...jest.requireActual<Record<string, unknown>>('@libs/SearchNavigationUtils'),
     navigateToFlatNavItem: jest.fn(),
 }));
+const mockNavigationDispatch = jest.fn();
 jest.mock('@react-navigation/native', () => {
     const actualNavigation: typeof ReactNavigation = jest.requireActual('@react-navigation/native');
     return {
         ...actualNavigation,
-        useNavigation: jest.fn(() => ({dispatch: jest.fn()})),
+        useNavigation: jest.fn(() => ({dispatch: mockNavigationDispatch})),
         useIsFocused: jest.fn(() => true),
     };
 });
@@ -227,8 +228,11 @@ describe('Accounting subtabs', () => {
             // When Month end close is picked
             fireEvent.press(screen.getByText(`${MONTH_END_CLOSE()} (checked)`));
 
-            // Then its first search opens, even though it is the current subtab
-            expect(jest.mocked(navigateToFlatNavItem).mock.calls.at(0)?.at(0)).toMatchObject({key: SEARCH_KEYS.EXPORT});
+            // Then its first search replaces the current one on the mounted Search page, even though it is the current subtab
+            expect(mockNavigationDispatch).toHaveBeenCalledWith(
+                expect.objectContaining({type: CONST.NAVIGATION.ACTION_TYPE.PUSH_PARAMS, payload: {params: expect.objectContaining({searchKey: SEARCH_KEYS.EXPORT})}}),
+            );
+            expect(navigateToFlatNavItem).not.toHaveBeenCalled();
         });
 
         it('should show the plain title for a search the user cannot see', async () => {

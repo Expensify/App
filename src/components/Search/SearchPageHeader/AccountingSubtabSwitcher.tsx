@@ -3,27 +3,32 @@ import Icon from '@components/Icon';
 import PopoverMenu from '@components/PopoverMenu';
 import type {PopoverMenuItem} from '@components/PopoverMenu';
 import {PressableWithFeedback} from '@components/Pressable';
-import {useSearchQueryContext} from '@components/Search/SearchContext';
+import {useSearchQueryContext, useSearchSelectionActions} from '@components/Search/SearchContext';
 import Text from '@components/Text';
 
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
+import useOnyx from '@hooks/useOnyx';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {setSearchContext} from '@libs/actions/Search';
 import getButtonState from '@libs/getButtonState';
 import {ACCOUNTING_SUBTAB_DEFINITIONS, getActiveAccountingSubtab} from '@libs/Navigation/FlatNav/FlatNavUtils';
 import useAccountingSubtabs from '@libs/Navigation/FlatNav/useAccountingSubtabs';
-import useFlatNavNavigation from '@libs/Navigation/FlatNav/useFlatNavNavigation';
+import {getValidLastQuery, normalizeDatePresetsInQuery} from '@libs/SearchQueryUtils';
+import {getLastSearchQuery} from '@libs/SearchUIUtils';
 
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
 import type {AnchorPosition} from '@src/styles';
 
 import type {ComponentRef} from 'react';
 
+import {useNavigation} from '@react-navigation/native';
 import React, {useRef, useState} from 'react';
 import {View} from 'react-native';
 
@@ -43,7 +48,9 @@ function AccountingSubtabSwitcher({fallbackTitle}: AccountingSubtabSwitcherProps
     const StyleUtils = useStyleUtils();
     const {translate} = useLocalize();
     const icons = useMemoizedLazyExpensifyIcons([...SUBTAB_ICON_NAMES, 'DownArrow', 'UpArrow', 'Checkmark']);
-    const {navigateToItem} = useFlatNavNavigation();
+    const navigation = useNavigation();
+    const [searchFilters] = useOnyx(ONYXKEYS.SEARCH_FILTERS);
+    const {clearSelectedTransactions} = useSearchSelectionActions();
     const {currentSearchKey} = useSearchQueryContext();
     const anchorRef = useRef<ComponentRef<typeof View>>(null);
     const [isMenuVisible, setIsMenuVisible] = useState(false);
@@ -90,7 +97,14 @@ function AccountingSubtabSwitcher({fallbackTitle}: AccountingSubtabSwitcherProps
                 if (!firstItem || firstItem.key === currentSearchKey) {
                     return;
                 }
-                navigateToItem(firstItem);
+                clearSelectedTransactions();
+                setSearchContext(false);
+                const query = normalizeDatePresetsInQuery(getValidLastQuery(getLastSearchQuery(searchFilters, firstItem.key), firstItem.searchQuery, firstItem.key));
+                // Like the pills under it, the switch keeps the mounted Search page instead of pushing a second one.
+                navigation.dispatch({
+                    type: CONST.NAVIGATION.ACTION_TYPE.PUSH_PARAMS,
+                    payload: {params: {q: query, name: undefined, rawQuery: undefined, searchKey: firstItem.key}},
+                });
             },
         };
     });
