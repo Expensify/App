@@ -17,7 +17,10 @@ import type {SelectedTimezone} from '@src/types/onyx/PersonalDetails';
  * Timezones the server can store but the platform can't convert. Built-in object member names, such as `constructor`, make date-fns-tz
  * throw, an unknown name gives an Invalid Date, and an empty one is silently read in the device's timezone.
  */
-const UNSUPPORTED_TIMEZONES = ['constructor', '__proto__', 'toString', 'valueOf', 'hasOwnProperty', 'Not/AZone', ''];
+const UNSUPPORTED_TIMEZONE_NAMES: string[] = ['constructor', '__proto__', 'toString', 'valueOf', 'hasOwnProperty', 'Not/AZone', ''];
+
+// eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- a member's stored timezone can be any text, so these values outside SelectedTimezone stand in for what the server returns
+const UNSUPPORTED_TIMEZONES = UNSUPPORTED_TIMEZONE_NAMES as SelectedTimezone[];
 
 describe('VacationDelegateUtils', () => {
     beforeEach(() => {
@@ -78,8 +81,7 @@ describe('VacationDelegateUtils', () => {
         it.each(UNSUPPORTED_TIMEZONES)('returns undefined instead of throwing for the timezone %p', (unknownTimezone) => {
             // Given a domain member's timezone that the platform doesn't know, such as a built-in object member name
             // When an admin's picked clear date is converted for the backend
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
-            const clearAfter = getVacationDelegateClearAfter('2026-10-01', '2026-09-28 17:30:00', unknownTimezone as SelectedTimezone);
+            const clearAfter = getVacationDelegateClearAfter('2026-10-01', '2026-09-28 17:30:00', unknownTimezone);
 
             // Then nothing is returned instead of a TypeError crashing the admin's form
             expect(clearAfter).toBeUndefined();
@@ -91,8 +93,7 @@ describe('VacationDelegateUtils', () => {
             // Given a domain member's timezone that the platform doesn't know
             // When the form checks whether it can read the clear date in it
             // Then it can't, so the form shows an error instead of saving the wrong clear date
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
-            expect(isVacationDelegateTimezoneSupported(unknownTimezone as SelectedTimezone)).toBe(false);
+            expect(isVacationDelegateTimezoneSupported(unknownTimezone)).toBe(false);
         });
 
         it('is true for a supported timezone and for no timezone', () => {
