@@ -16,7 +16,7 @@ import React from 'react';
 import {PixelRatio, View} from 'react-native';
 import Animated, {clamp, SensorType, useAnimatedReaction, useAnimatedSensor, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring} from 'react-native-reanimated';
 
-import gyroscopeSensorConfig from './gyroscopeSensorConfig';
+import gyroscopeSettings from './gyroscopeSettings';
 
 // Maximum horizontal and vertical shift in pixels on sensor value change
 const IMAGE_OFFSET_X = 30;
@@ -25,6 +25,13 @@ const IMAGE_OFFSET_Y = 20;
 // This is necessary so we don't send the entire CONST object to the worklet which could lead to performance issues
 // https://docs.swmansion.com/react-native-reanimated/docs/guides/worklets/#capturing-closure
 const ANIMATION_GYROSCOPE_VALUE = CONST.ANIMATION_GYROSCOPE_VALUE;
+
+// How long one frame of a 60 Hz screen lasts, in milliseconds
+const FRAME_DURATION = 1000 / 60;
+
+// A reading counts for at most as many frames as pass between readings at Chrome's default rate of 5 a second,
+// so a pause in the readings cannot throw the image to its limit
+const MAX_FRAMES_PER_READING = 12;
 
 type GyroscopeOffsetProps = {
     /** Horizontal shift of the background image in points, which the image springs to */
@@ -39,11 +46,14 @@ type GyroscopeOffsetProps = {
 
 /** Listens to the gyroscope for as long as it is mounted and moves the offsets with the phone. Renders nothing. */
 function GyroscopeOffset({xOffset, yOffset, minVisibleShift}: GyroscopeOffsetProps) {
-    const animatedSensor = useAnimatedSensor(SensorType.GYROSCOPE, gyroscopeSensorConfig);
+    const animatedSensor = useAnimatedSensor(SensorType.GYROSCOPE, gyroscopeSettings.sensorConfig);
 
     // Where the phone's movements have taken the image so far, in full precision. Empty until the first sensor reading.
     const preciseXOffset = useSharedValue<number | undefined>(undefined);
     const preciseYOffset = useSharedValue<number | undefined>(undefined);
+
+    // When the previous reading arrived, in milliseconds. Empty until the first reading.
+    const previousReadingTime = useSharedValue<number | undefined>(undefined);
 
     /*
      * We use x and y gyroscope velocity and add it to position offset to move background based on device movements.
@@ -51,10 +61,21 @@ function GyroscopeOffset({xOffset, yOffset, minVisibleShift}: GyroscopeOffsetPro
      */
     useAnimatedReaction(
         () => animatedSensor.sensor.get(),
-        ({x, y}) => {
+        ({x, y}, previousReading) => {
+            // The image used to add the latest reading on every frame. Where readings come less often, each one stands in for the frames since the previous one.
+            // Reanimated also runs this once on mount with the sensor's starting value, before any reading, so that run starts no count.
+            let frameCount = 1;
+            if (gyroscopeSettings.shouldCountElapsedFrames && previousReading !== null) {
+                const readingTime = performance.now();
+                const previousTime = previousReadingTime.get();
+                previousReadingTime.set(readingTime);
+                frameCount = previousTime === undefined ? 1 : Math.min((readingTime - previousTime) / FRAME_DURATION, MAX_FRAMES_PER_READING);
+            }
+            const shiftPerUnit = ANIMATION_GYROSCOPE_VALUE * frameCount;
+
             // The x vs y here seems wrong but is the way to make it feel right to the user
-            const nextXOffset = clamp((preciseXOffset.get() ?? xOffset.get()) + y * ANIMATION_GYROSCOPE_VALUE, -IMAGE_OFFSET_X, IMAGE_OFFSET_X);
-            const nextYOffset = clamp((preciseYOffset.get() ?? yOffset.get()) - x * ANIMATION_GYROSCOPE_VALUE, -IMAGE_OFFSET_Y, IMAGE_OFFSET_Y);
+            const nextXOffset = clamp((preciseXOffset.get() ?? xOffset.get()) + y * shiftPerUnit, -IMAGE_OFFSET_X, IMAGE_OFFSET_X);
+            const nextYOffset = clamp((preciseYOffset.get() ?? yOffset.get()) - x * shiftPerUnit, -IMAGE_OFFSET_Y, IMAGE_OFFSET_Y);
             preciseXOffset.set(nextXOffset);
             preciseYOffset.set(nextYOffset);
 
