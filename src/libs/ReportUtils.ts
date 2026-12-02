@@ -121,6 +121,7 @@ import {convertToDisplayStringEnLocale} from './CurrencyUtils';
 import DateUtils from './DateUtils';
 import {getEnvironmentURL} from './Environment/Environment';
 import {getMicroSecondOnyxErrorWithTranslationKey, isReceiptError} from './ErrorUtils';
+import {isSharedProductHost} from './ExperienceCookie';
 import getAttachmentDetails from './fileDownload/getAttachmentDetails';
 import getBankAccountLastFourDigits from './getBankAccountLastFourDigits';
 import getBase62ReportID from './getBase62ReportID';
@@ -12286,7 +12287,10 @@ function getRouteFromLink(url: string | null): string {
     // Get the reportID from URL
     let route = url;
     const localWebAndroidRegEx = /^(https:\/\/([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3}))/;
-    for (const prefix of linkingPrefixes) {
+
+    // The app on the host that serves both products also reads the route from links to its own origin
+    const prefixes = isSharedProductHost() ? [window.location.origin, ...linkingPrefixes] : linkingPrefixes;
+    for (const prefix of prefixes) {
         if (route.startsWith(prefix)) {
             route = route.replace(prefix, '');
         } else if (localWebAndroidRegEx.test(route)) {

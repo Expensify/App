@@ -16,6 +16,7 @@ import type {OnboardingTaskLinks} from '@libs/actions/Welcome/OnboardingFlow';
 import computeReportNameOriginal from '@libs/computeReportName';
 import DateUtils from '@libs/DateUtils';
 import {getEnvironmentURL} from '@libs/Environment/Environment';
+import * as ExperienceCookie from '@libs/ExperienceCookie';
 import {compute} from '@libs/Formula';
 import type {FormulaContext} from '@libs/Formula';
 import getBase62ReportID from '@libs/getBase62ReportID';
@@ -6561,9 +6562,27 @@ describe('ReportUtils', () => {
             expect(getReportIDFromLink('https://dev.new.expensify.com/r/75431276')).toBe('75431276');
             expect(getReportIDFromLink('https://staging.expensify.cash/r/75431276')).toBe('75431276');
             expect(getReportIDFromLink('https://new.expensify.com/r/75431276')).toBe('75431276');
-            expect(getReportIDFromLink('https://expensify.com/r/75431276')).toBe('75431276');
-            expect(getReportIDFromLink('https://expensify.com.dev/r/75431276')).toBe('75431276');
-            expect(getReportIDFromLink('https://staging.expensify.com/r/75431276')).toBe('75431276');
+        });
+
+        it('should get the reportID from a link to the host that serves both products only when the app runs on it', () => {
+            const realLocation = window.location;
+
+            // Given a report link on the host that serves both products
+            const link = 'https://expensify.com.dev/r/75431276';
+
+            // When the app runs on another host
+            // Then the link isn't a deep link of this app
+            expect(getReportIDFromLink(link)).toBe('');
+
+            // When the app runs on that host
+            Object.defineProperty(window, 'location', {value: {origin: 'https://expensify.com.dev'}, writable: true, configurable: true});
+            const isSharedProductHostSpy = jest.spyOn(ExperienceCookie, 'isSharedProductHost').mockReturnValue(true);
+            const reportID = getReportIDFromLink(link);
+            isSharedProductHostSpy.mockRestore();
+            Object.defineProperty(window, 'location', {value: realLocation, writable: true, configurable: true});
+
+            // Then the link is a deep link of this app
+            expect(reportID).toBe('75431276');
         });
 
         it("shouldn't get the correct reportID from a deep link", () => {
