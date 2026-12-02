@@ -230,7 +230,7 @@ diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponen
 index 0709fbe..0ba1800 100644
 --- a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponentView.mm
 +++ b/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponentView.mm
-@@ -784,6 +784,10 @@ - (void)updateProps:(const facebook::react::Props::Shared &)props
+@@ -827,6 +827,10 @@ - (void)updateProps:(const facebook::react::Props::Shared &)props
      }
    }
  

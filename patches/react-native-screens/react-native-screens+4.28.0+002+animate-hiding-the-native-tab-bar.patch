@@ -174,7 +174,7 @@ diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponen
    }
    return self;
  }
-@@ -121,6 +266,386 @@ - (void)invalidateImpl
+@@ -121,6 +266,429 @@ - (void)invalidateImpl
    });
  }
  
@@ -203,6 +203,40 @@ diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponen
 +  for (UIViewController *current = controller; current != nil; current = current.parentViewController) {
 +    if (current == ancestor) {
 +      return YES;
++    }
++  }
++  return NO;
++}
++
++// The stack of a tab is the first navigation controller among the controllers the tab holds.
++static UINavigationController *_Nullable RNSFirstNavigationController(UIViewController *_Nullable controller)
++{
++  if ([controller isKindOfClass:UINavigationController.class]) {
++    return (UINavigationController *)controller;
++  }
++  for (UIViewController *child in controller.childViewControllers) {
++    UINavigationController *found = RNSFirstNavigationController(child);
++    if (found != nil) {
++      return found;
++    }
++  }
++  return nil;
++}
++
++// Something is drawn over the controller when a stack holding it shows another screen on top or is moving between its
++// screens, or when a controller is presented over it, as a modal that slides out right before a push.
++static BOOL RNSControllerIsCovered(UIViewController *controller)
++{
++  UIViewController *child = nil;
++  for (UIViewController *current = controller; current != nil; child = current, current = current.parentViewController) {
++    if (current.presentedViewController != nil) {
++      return YES;
++    }
++    if (child != nil && [current isKindOfClass:UINavigationController.class]) {
++      UINavigationController *stack = (UINavigationController *)current;
++      if (stack.topViewController != child || stack.transitionCoordinator != nil) {
++        return YES;
++      }
 +    }
 +  }
 +  return NO;
@@ -317,10 +351,11 @@ diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponen
 +    [_tabBarStrips removeObjectForKey:stackController];
 +    return;
 +  }
-+  // A push that starts before UIKit finished showing the bar would picture it half drawn, so the bar leaves with the
-+  // screen it was on without a picture, and the pop back to the root brings it without one.
-+  BOOL isBarAppearing = hiding && CACurrentMediaTime() < _tabBarShowAnimationEnd;
-+  if (isBarAppearing) {
++  // A push that starts before UIKit finished showing the bar would picture it half drawn, and one that starts while
++  // something covers the bar would picture what covers it, so the bar leaves with the screen it was on without a
++  // picture, and the pop back to the root brings it without one.
++  BOOL cannotPictureBar = hiding && (CACurrentMediaTime() < _tabBarShowAnimationEnd || RNSControllerIsCovered(_controller));
++  if (cannotPictureBar) {
 +    [_tabBarStrips removeObjectForKey:stackController];
 +    strip = nil;
 +  }
@@ -334,7 +369,7 @@ diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponen
 +
 +  // The glass of the bar is only there in a capture of the window, not of the bar alone. Popping back brings the picture
 +  // taken when the bar left, as the bar is not on screen then.
-+  if (hiding && !isBarAppearing) {
++  if (hiding && !cannotPictureBar) {
 +    // Only the floating bar is pictured, so everything around it stays the live screen underneath. The margin leaves
 +    // room for the edge of the glass.
 +    UIView *platter = RNSTabBarPlatter(tabBar);
@@ -505,6 +540,14 @@ diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponen
 +    if (_tabBarTransitionCoordinator != nil) {
 +      return;
 +    }
++    // A stack that already shows a screen above its first one without moving got it with no transition, as when a
++    // notification switches the tab and opens a chat in one go, so no push is coming to take the bar along.
++    UINavigationController *selectedStack = RNSFirstNavigationController(_controller.selectedViewController);
++    if (_tabBarHidden && selectedStack.viewControllers.count > 1 && selectedStack.transitionCoordinator == nil) {
++      _tabBarShowAnimationEnd = 0;
++      [_controller setTabBarHidden:YES animated:NO];
++      return;
++    }
 +    // The stack starts its push some turns after the host receives the prop and takes over from there, so the bar is
 +    // only hidden by itself when no transition shows up. A push does not take a bar that stays out of the transitions,
 +    // so that bar hides without waiting.
@@ -561,7 +604,7 @@ diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponen
  #pragma mark - UIView methods
  
  - (void)didMoveToWindow
-@@ -242,9 +767,16 @@ - (void)updateProps:(const facebook::react::Props::Shared &)props
+@@ -242,9 +810,16 @@ - (void)updateProps:(const facebook::react::Props::Shared &)props
  
    if (newComponentProps.tabBarHidden != oldComponentProps.tabBarHidden) {
      _tabBarHidden = newComponentProps.tabBarHidden;
