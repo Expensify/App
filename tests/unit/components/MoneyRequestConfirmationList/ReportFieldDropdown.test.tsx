@@ -51,7 +51,6 @@ jest.mock('@hooks/usePolicyForMovingExpenses', () => (isPerDiemRequest?: boolean
         policyForMovingExpenses: mockPolicyForMovingExpenses,
         shouldSelectPolicy: mockShouldSelectPolicy,
         shouldNavigateToUpgradePath: false,
-        arePoliciesLoaded: true,
     };
 });
 let mockIsCreateReportRestricted = false;
