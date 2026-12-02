@@ -2,7 +2,7 @@
 title: Explore what's changed in New Expensify
 description: Discover useful features and improved workflows in New Expensify, from personal AI agents and workspace roles to flexible submissions and mileage claims.
 keywords: [New Expensify, Expensify Classic, new features, what's new, personal agents, company agents, workspace roles, Talk to a human, automatic submissions, category visibility, commute exclusions, customizable search, saved searches, Insights, bulk pay, Concierge, mobile parity, merchant rules, distance map, expense comments, Coming from Classic]
-internalScope: Audience is Expensify members transitioning from Expensify Classic to New Expensify who want to know what is new, what is better, and how to use it. Covers personal and company agents, workspace roles, human support, flexible submission schedules, category visibility, commute exclusions, search, reporting, approvals, expense collaboration, mileage, company cards, Workspace rules, Insights, cross-platform workflows, Concierge-driven editing, and custom exports. Does not cover how to switch between products or general onboarding.
+internalScope: Audience is Expensify members transitioning from Expensify Classic to New Expensify who want to know what is new, what is better, and how to use it. Covers personal and company agents, workspace roles, human support, flexible submission schedules, category visibility, commute exclusions, search, reporting, approvals, expense collaboration, mileage, company cards, workspace rules, Insights, cross-platform workflows, Concierge-driven editing, and custom exports. Does not cover how to switch between products or general onboarding.
 ---
 
 # Explore what's changed in New Expensify
@@ -11,7 +11,7 @@ New Expensify introduces new capabilities and expands several workflows that wer
 
 If you're still getting familiar with navigation or looking for a side-by-side mapping of familiar Classic workflows, see:
 - [Coming from Expensify Classic for Submitters and Approvers](/articles/new-expensify/getting-started/Transitioning-to-New-Expensify/Coming-from-Expensify-Classic-for-Submitters-and-Approvers)
-- [Coming from Expensify Classic for Workspace Admins](/articles/new-expensify/getting-started/Transitioning-to-New-Expensify/Coming-from-Expensify-Classic-for-Workspace-Admins).
+- [Coming from Expensify Classic for workspace admins](/articles/new-expensify/getting-started/Transitioning-to-New-Expensify/Coming-from-Expensify-Classic-for-Workspace-Admins).
 
 You can also [register](/articles/new-expensify/getting-started/How-to-Access-Expensify-Training) to attend a live training webinar or watch a recording on demand.
 
@@ -23,25 +23,25 @@ You can also [register](/articles/new-expensify/getting-started/How-to-Access-Ex
 
 All members can create a personal AI agent with plain-language instructions to help manage expenses and reports. You can chat with your agent, update its instructions, and use Copilot to review its activity.
 
-Personal agents are automatically added as **full-access Copilots** on your account. You can review or remove that access in **Account > Security > Copilot: Delegated access**. **Agents** is available under **Account** with a **Beta** badge. Review your agent's actions, as AI can make mistakes.
+Personal agents are automatically added as full-access Copilots on your account. You can review or remove that access in **Account > Security > Copilot: Delegated access**. **Agents** is available under **Account** with a **Beta** badge. Review your agent's actions, as AI can make mistakes.
 
 [Learn how to create and use personal agents](/articles/new-expensify/ai-agents/Create-and-Use-Agents).
 
 ### Keep shared workflows running with company agents
 
-On **Collect and Control**, Workspace Admins can create agents owned by a workspace or domain instead of an individual. The owner's admins can manage the agent together, so shared work, such as reviewing reports, can continue even if the creator leaves the company.
+Workspace admins can create agents owned by a workspace or domain instead of an individual. The owner's admins can manage the agent together, so shared work, such as reviewing reports, can continue even if the creator leaves the company.
 
-Company agents are in **Beta** and are billed as workspace members. Unlike personal agents, they are not added as Copilots on the creator's account.
+Company agents are billed as workspace members. Unlike personal agents, they are not added as copilots on the creator's account.
 
 [Learn how to create and manage company agents](/articles/new-expensify/ai-agents/Create-and-Manage-Company-Agents).
 
-## How to assign workspace roles that match each person's responsibilities
+### How to assign workspace roles that match each person's responsibilities
 
-On **Control**, Workspace Admins can assign roles that match each person's responsibilities:
+On the Control plan, workspace admins can assign roles that match each person's responsibilities:
 
 - **Guest:** Submit reports without access to the workspace member list or the ability to create rooms. This can be useful for candidates and contractors.
 - **Approve-only:** Approve reports without creating expenses on that workspace.
-- **Card admin, People admin, and Payments admin:** Manage cards, members and approvals, or payment settings without full Workspace Admin access.
+- **Card admin, People admin, and Payments admin:** Manage cards, members and approvals, or payment settings without full workspace admin access.
 
 [Compare workspace roles and permissions](/articles/new-expensify/workspaces/Understand-Workspace-Roles-and-Permissions).
 
@@ -72,9 +72,9 @@ You can comment directly on an expense to discuss questions, request receipts, o
 
 [Learn how to manage expenses in a report](/articles/new-expensify/reports-and-expenses/Managing-Expenses-in-a-Report).
 
-### Set merchant rules in the Workspace
+### Set merchant rules in the workspace
 
-Workspace Admins can define rules to automatically apply categories, tags, billable status, and reimbursable status whenever a specific merchant appears on an expense.
+Workspace admins can define rules to automatically apply categories, tags, billable status, and reimbursable status whenever a specific merchant appears on an expense.
 
 [Learn how to configure workspace expense defaults](/articles/new-expensify/workspaces/Workspace-Rules#how-to-apply-expense-defaults-on-the-expense-defaults-tab).
 
@@ -110,7 +110,7 @@ On mobile, you can create Distance expenses by plotting your start, stop, and wa
 
 ### Automatically exclude commuting from mileage claims
 
-On **Control**, Workspace Admins can deduct a fixed distance from mileage claims or calculate the usual commute using members' home addresses, offices, and work arrangements. This reduces manual calculations for submitters and reviewers.
+On the Control plan, workspace admins can deduct a fixed distance from mileage claims or calculate the usual commute using members' home addresses, offices, and work arrangements. This reduces manual calculations for submitters and reviewers.
 
 Commute exclusions require setup and use map or GPS routes. Changes apply to future expenses; existing expenses are not automatically recalculated.
 
@@ -120,13 +120,13 @@ Commute exclusions require setup and use map or GPS routes. Changes apply to fut
 
 ### Match automatic submissions to your team's calendar
 
-Workspace Admins can choose the weekday for weekly submissions, two dates for twice-monthly submissions, or a date for monthly submissions. Scheduled reports submit in the evening in the **workspace's timezone**, helping teams align submissions with local payroll and month-end deadlines.
+Workspace admins can choose the weekday for weekly submissions, two dates for twice-monthly submissions, or a date for monthly submissions. Scheduled reports submit in the evening in the workspace's timezone, helping teams align submissions with local payroll and month-end deadlines.
 
 [Learn how to set up automatic report submissions](/articles/new-expensify/reports-and-expenses/How-to-Set-Up-Automatic-Report-Submissions).
 
 ### Show members only relevant expense categories
 
-On **Control**, Workspace Admins can choose which enabled categories each member can use for their own expenses. This keeps category lists relevant without creating separate workspaces. Restrictions are configured per member, not by group, and do not restrict tags.
+On the Control plan, workspace admins can choose which enabled categories each member can use for their own expenses. This keeps category lists relevant without creating separate workspaces. Restrictions are configured per member, not by group, and do not restrict tags.
 
 Admins and approvers can still select any enabled category when editing another member's expense. Unlike New Expensify, Classic does not filter the category list.
 
@@ -159,11 +159,11 @@ This includes:
 - Filtering spend data
 - Viewing other members' expenses and reports
 - Issuing company cards
-- Updating Workspace settings
+- Updating workspace settings
 
 ### View unassigned company cards
 
-Workspace Admins can view all unassigned cards on a card feed at a glance, making it easier to find and assign cards to the right Workspace members. 
+Workspace admins can view all unassigned cards on a card feed at a glance, making it easier to find and assign cards to the right workspace members. 
 
 [Learn how to assign company cards](/articles/new-expensify/connect-credit-cards/configure-and-manage-company-cards/Assign-Company-Cards).
 
@@ -181,7 +181,7 @@ All export templates support exports from both expenses and reports. This means 
 
 ## Will my Expensify Classic data still work in New Expensify?
 
-Yes. Expenses, reports, Workspace settings, company card assignments, accounting connections, categories, and tags are shared across both experiences.
+Yes. Expenses, reports, workspace settings, company card assignments, accounting connections, categories, and tags are shared across both experiences.
 
 ## Where can I see what's launching next?
 
