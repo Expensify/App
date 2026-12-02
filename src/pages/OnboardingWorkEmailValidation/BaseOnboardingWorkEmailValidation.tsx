@@ -350,6 +350,8 @@ function BaseOnboardingWorkEmailValidation({shouldUseNativeStyles, route}: BaseO
                             if (isValidateCodeFormSubmitting) {
                                 return;
                             }
+                            // A prior merge succeeded but local completion failed. Skip retries only completion
+                            // using the cached result, without resubmitting the consumed validation code.
                             if (mergedAccountResult.current) {
                                 validateAccountAndMerge('');
                                 return;
