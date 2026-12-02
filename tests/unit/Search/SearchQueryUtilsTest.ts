@@ -2,6 +2,7 @@ import type {ASTNode, QueryFilter, SearchFilterKey, SearchQueryJSON} from '@comp
 
 import {generatePolicyID} from '@libs/actions/Policy/Policy';
 import {clearPreservedNavigatorStates, setPreservedNavigatorState} from '@libs/Navigation/AppNavigator/createSplitNavigator/usePreserveNavigatorState';
+import {getDisplayDefaultSort, getGroupCurrencyValue, isSearchQuerySavable, getChangedDisplayOptions, getChangedDisplayOptionsCount} from '@libs/SearchDisplayUtils';
 import {TODO_SEARCH_KEYS} from '@libs/SearchKeyUtils';
 
 import CONST from '@src/CONST';
@@ -23,9 +24,6 @@ import {
     getConnectedIntegrationNamesForPolicies,
     getCurrentSearchQueryJSON,
     getDateRangeDisplayValueFromFormValue,
-    getDisplayDefaultQueryJSON,
-    getDisplayDefaultSort,
-    getGroupCurrencyValue,
     getDisplayQueryFiltersForKey,
     getFilterDisplayValue,
     getFilterFormValues,
@@ -44,8 +42,6 @@ import {
     getKeywordQueryWithCurrentSearchContext,
     getLastRouteByName,
     getParamsState,
-    buildQueryStringWithResetFilters,
-    buildQueryStringWithResetDisplay,
     getQueryHashWithoutFilters,
     getQueryWithUpdatedValues,
     getQueryWithPreservedSort,
@@ -55,9 +51,6 @@ import {
     getUserFriendlyValue,
     getValidLastQuery,
     hasFiltersChangedFromDefault,
-    isSearchQuerySavable,
-    getChangedDisplayOptions,
-    getChangedDisplayOptionsCount,
     isFilterNegated,
     normalizeDatePresetsInQuery,
     isDefaultExpenseReportsQuery,
@@ -72,6 +65,9 @@ import {
     shouldResetSort,
     shouldResetSortForViewChange,
     sortOptionsWithEmptyValue,
+    buildQueryStringWithResetDisplay,
+    buildQueryStringWithResetFilters,
+    getDisplayDefaultQueryJSON,
 } from '@src/libs/SearchQueryUtils';
 import NAVIGATORS from '@src/NAVIGATORS';
 import ONYXKEYS from '@src/ONYXKEYS';

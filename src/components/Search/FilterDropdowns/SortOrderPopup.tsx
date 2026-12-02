@@ -5,7 +5,8 @@ import useLocalize from '@hooks/useLocalize';
 
 import {close} from '@libs/actions/Modal';
 import Navigation from '@libs/Navigation/Navigation';
-import {buildSearchQueryString, getDisplayDefaultQueryJSON, getDisplayDefaultSort} from '@libs/SearchQueryUtils';
+import {getDisplayDefaultSort} from '@libs/SearchDisplayUtils';
+import {buildSearchQueryString, getDisplayDefaultQueryJSON} from '@libs/SearchQueryUtils';
 import {getSortOrderOptions} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';

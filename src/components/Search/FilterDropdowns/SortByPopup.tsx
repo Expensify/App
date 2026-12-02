@@ -16,7 +16,8 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import {close} from '@libs/actions/Modal';
 import Navigation from '@libs/Navigation/Navigation';
-import {buildSearchQueryString, getDisplayDefaultQueryJSON, getDisplayDefaultSort, queryHasViolationFilter} from '@libs/SearchQueryUtils';
+import {getDisplayDefaultSort} from '@libs/SearchDisplayUtils';
+import {buildSearchQueryString, getDisplayDefaultQueryJSON, queryHasViolationFilter} from '@libs/SearchQueryUtils';
 import {getColumnsToShow, getSortByOptions} from '@libs/SearchUIUtils';
 
 import variables from '@styles/variables';
