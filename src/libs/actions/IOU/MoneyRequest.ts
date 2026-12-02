@@ -83,7 +83,7 @@ import type BasePolicyParams from './types/BasePolicyParams';
 import type {GPSPoint as GpsPoint} from './types/TrackExpenseTransactionParams';
 
 import {getAllTransactionDrafts} from './index';
-import {requestMoney, trackExpense} from './TrackExpense';
+import {commitRequestMoney, planRequestMoney, trackExpense} from './TrackExpense';
 
 type CreateTransactionParams = {
     transactions: Transaction[];
@@ -258,7 +258,7 @@ function createTransaction({
             const existingTransactionID = getExistingTransactionID(transaction?.linkedTrackedExpenseReportAction);
             const existingTransactionDraft = existingTransactionID ? allTransactionDrafts?.[existingTransactionID] : undefined;
 
-            const result = requestMoney({
+            const requestMoneyPlan = planRequestMoney({
                 isVendorMatchingBetaEnabled,
                 report,
                 existingIOUReport,
@@ -306,8 +306,11 @@ function createTransaction({
                 rules,
                 personalDetailsByLogins,
             });
-            existingIOUReport = result?.iouReport;
-            existingReportPreviewAction = result?.reportPreviewAction;
+            if (requestMoneyPlan) {
+                commitRequestMoney(requestMoneyPlan);
+            }
+            existingIOUReport = requestMoneyPlan?.iouReport;
+            existingReportPreviewAction = requestMoneyPlan?.reportPreviewAction;
         }
     }
 }
@@ -430,13 +433,14 @@ function initMoneyRequest({
     // in case we have to re-init money request, but the IOU request type is the same with the old draft transaction,
     // we should keep most of the existing data by using the ONYX MERGE operation
     if (currentIouRequestType === newIouRequestType) {
-        // so, we just need to update the reportID, isFromGlobalCreate, created, currency
+        // Reset the explicit choice marker with the currency so recipient defaults can apply again.
         Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${newTransactionID}`, {
             reportID,
             isFromGlobalCreate,
             isFromFloatingActionButton,
             created,
             currency,
+            isCurrencySet: false,
             transactionID: newTransactionID,
         });
         return;
@@ -1129,10 +1133,11 @@ function setMoneyRequestDateAttribute(transactionID: string, start: string, end:
     });
 }
 
-function setMoneyRequestCurrency(transactionID: string, currency: string, isEditing = false) {
+function setMoneyRequestCurrency(transactionID: string, currency: string, isEditing = false, isCurrencySet = false) {
     const fieldToUpdate = isEditing ? 'modifiedCurrency' : 'currency';
     Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${transactionID}`, {
         [fieldToUpdate]: currency,
+        ...(isCurrencySet && {isCurrencySet: true}),
     });
 }
 
