@@ -12,6 +12,7 @@ export type {default as VerifySetupIntentParams} from './VerifySetupIntentParams
 export type {default as VerifySetupIntentAndRequestPolicyOwnerChangeParams} from './VerifySetupIntentAndRequestPolicyOwnerChangeParams';
 export type {default as AddPersonalBankAccountParams} from './AddPersonalBankAccountParams';
 export type {default as CreateCollectOnlyDepositAccountParams} from './CreateCollectOnlyDepositAccountParams';
+export type {default as CreateWithdrawalABAAccountParams} from './CreateWithdrawalABAAccountParams';
 export type {default as RestartBankAccountSetupParams} from './RestartBankAccountSetupParams';
 export type {default as AddSchoolPrincipalParams} from './AddSchoolPrincipalParams';
 export type {default as AuthenticatePusherParams} from './AuthenticatePusherParams';
@@ -184,6 +185,7 @@ export type {default as UpdateQuickbooksDesktopAccountingMethodParams} from './U
 export type {default as ShareBankAccountParams} from './ShareBankAccountParams';
 export type {default as UpdateBankAccountParams} from './UpdateBankAccountParams';
 export type {default as RemovePolicyReceiptPartnersConnectionParams} from './RemovePolicyReceiptPartnersConnectionParams';
+export type {default as DisconnectGmailParams} from './DisconnectGmailParams';
 export type {default as SyncPolicyToQuickbooksDesktopParams} from './SyncPolicyToQuickbooksDesktopParams';
 export type {default as DeleteContactMethodParams} from './DeleteContactMethodParams';
 export type {default as DeletePaymentBankAccountParams} from './DeletePaymentBankAccountParams';
@@ -454,6 +456,8 @@ export type {default as DeletePolicyDistanceRatesParams} from './DeletePolicyDis
 export type {default as CreatePolicyTagsParams} from './CreatePolicyTagsParams';
 export type {default as RequestWorkspaceOwnerChangeParams} from './RequestWorkspaceOwnerChangeParams';
 export type {default as AddBillingCardAndRequestWorkspaceOwnerChangeParams} from './AddBillingCardAndRequestWorkspaceOwnerChangeParams';
+export type {default as CheckBulkTransferPolicyBillingOwnerParams} from './CheckBulkTransferPolicyBillingOwnerParams';
+export type {default as QueueBulkTransferPolicyBillingOwnerParams} from './QueueBulkTransferPolicyBillingOwnerParams';
 export type {default as SetPolicyTaxesEnabledParams} from './SetPolicyTaxesEnabledParams';
 export type {default as DeletePolicyTaxesParams} from './DeletePolicyTaxesParams';
 export type {default as UpdatePolicyTaxValueParams} from './UpdatePolicyTaxValueParams';
@@ -717,6 +721,8 @@ export type {default as QueueBulkHoldExpensesParams} from './QueueBulkHoldExpens
 export type {default as QueueBulkUnholdExpensesParams} from './QueueBulkUnholdExpensesParams';
 export type {default as QueueBulkRejectExpensesParams} from './QueueBulkRejectExpensesParams';
 export type {default as QueueBulkChangeReportPolicyParams} from './QueueBulkChangeReportPolicyParams';
+export type {default as QueueBulkDeleteReportsParams} from './QueueBulkDeleteReportsParams';
+export type {default as QueueBulkDeleteExpensesParams} from './QueueBulkDeleteExpensesParams';
 export type {default as QueueBulkMarkAsExportedParams} from './QueueBulkMarkAsExportedParams';
 export type {default as AssignReportToMeParams} from './AssignReportToMeParams';
 export type {default as AddReportApproverParams} from './AddReportApproverParams';

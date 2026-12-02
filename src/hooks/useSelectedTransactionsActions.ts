@@ -165,7 +165,8 @@ function useSelectedTransactionsActions({
             continue;
         }
 
-        const parentReport = getReportOrDraftReport({reportID, report: allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`]});
+        // reportID is the selected expense's own report, which is never a draft, so there is nothing to look up in REPORT_DRAFT.
+        const parentReport = getReportOrDraftReport({reportID, report: allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`], reportDraft: {}});
         const ownerAccountID = parentReport?.ownerAccountID;
 
         if (typeof ownerAccountID === 'number') {
@@ -642,40 +643,42 @@ function useSelectedTransactionsActions({
             });
         }
 
-        const canAllSelectedTransactionsBeRemoved = selectedTransactionsList.every((transaction) => {
-            const action = getTransactionIOUAction(transaction, transaction.transactionID);
+        const canAllSelectedTransactionsBeRemoved =
+            !isReportArchived &&
+            selectedTransactionsList.every((transaction) => {
+                const action = getTransactionIOUAction(transaction, transaction.transactionID);
 
-            // Some reported expenses have no IOU action, and the API still deletes them by transactionID, so the report-level delete rules decide.
-            // The paginated `reportActions` prop can miss the latest workflow actions, so the check gets the report's combined history instead:
-            // ownership fails closed on IOU reports, unreported expenses fall back to the card holder for managed cards, expense reports check
-            // the submitter, and a forward since the last submit is not missed.
-            if (!action) {
-                return (
-                    !!report &&
-                    typeof session?.accountID === 'number' &&
-                    canDeleteMoneyRequestReport(
-                        report,
-                        [transaction],
-                        getCombinedReportActions(report.reportID),
-                        session.accountID,
-                        rules,
-                        getLoginByAccountID(report?.ownerAccountID, personalDetails),
-                        policy,
-                        cardList,
-                    )
-                );
-            }
+                // Some reported expenses have no IOU action, and the API still deletes them by transactionID, so the report-level delete rules decide.
+                // The paginated `reportActions` prop can miss the latest workflow actions, so the check gets the report's combined history instead:
+                // ownership fails closed on IOU reports, unreported expenses fall back to the card holder for managed cards, expense reports check
+                // the submitter, and a forward since the last submit is not missed.
+                if (!action) {
+                    return (
+                        !!report &&
+                        typeof session?.accountID === 'number' &&
+                        canDeleteMoneyRequestReport(
+                            report,
+                            [transaction],
+                            getCombinedReportActions(report.reportID),
+                            session.accountID,
+                            rules,
+                            getLoginByAccountID(report?.ownerAccountID, personalDetails),
+                            policy,
+                            cardList,
+                        )
+                    );
+                }
 
-            if (isDeletedAction(action)) {
-                return false;
-            }
+                if (isDeletedAction(action)) {
+                    return false;
+                }
 
-            if (isManagedCardTransaction(transaction)) {
-                return canDeleteCardTransaction(transaction, policy, cardList);
-            }
+                if (isManagedCardTransaction(transaction)) {
+                    return canDeleteCardTransaction(transaction, policy, cardList);
+                }
 
-            return typeof action?.actorAccountID === 'number' && typeof session?.accountID === 'number' && action.actorAccountID === session?.accountID;
-        });
+                return typeof action?.actorAccountID === 'number' && typeof session?.accountID === 'number' && action.actorAccountID === session?.accountID;
+            });
 
         const canRemoveReportTransaction = canDeleteTransaction(report, rules, isReportArchived);
 

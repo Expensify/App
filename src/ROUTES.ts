@@ -2671,6 +2671,17 @@ const ROUTES = {
             return getUrlWithBackToParam(`${base}${pagePart}${subPagePart}${actionPart}${queryString}`, backTo);
         },
     },
+    BANK_ACCOUNT_ABA_WITHDRAWAL_SETUP: {
+        route: 'bank-account/new/aba/:subPage?',
+
+        getRoute: ({policyID, subPage, backTo}: {policyID: string | undefined; subPage?: string; backTo?: string}) => {
+            const subPagePart = subPage ? `/${subPage}` : '';
+            const queryString = policyID ? `?policyID=${policyID}` : '';
+
+            // eslint-disable-next-line @typescript-eslint/no-deprecated -- carries the bank account flow's backTo, so going back to the reimbursement intent page after a refresh still knows where the flow started
+            return getUrlWithBackToParam(`bank-account/new/aba${subPagePart}${queryString}`, backTo);
+        },
+    },
     BANK_ACCOUNT_USD_SETUP: {
         route: 'bank-account/new/us/:page?/:subPage?/:action?',
         getRoute: ({policyID, page, subPage, action, backTo}: {policyID?: string; page?: string; subPage?: string; action?: 'edit'; backTo?: string}) => {
@@ -2902,6 +2913,7 @@ const ROUTES = {
         route: 'settings/agents/r/:reportID',
         getRoute: (reportID: string) => `settings/agents/r/${reportID}` as const,
     },
+    SETTINGS_CONNECTIONS: 'settings/connections',
     SETTINGS_RULES: 'settings/rules',
     SETTINGS_RULES_ADD: {
         route: 'settings/rules/new/:field?/:index?',
@@ -3640,6 +3652,10 @@ const ROUTES = {
         route: 'workspaces/:policyID/workflows/approvals/approval-limit',
         getRoute: (policyID: string, approverIndex: number, isAddingApprover?: boolean) =>
             `workspaces/${policyID}/workflows/approvals/approval-limit?approverIndex=${approverIndex}${isAddingApprover ? '&isAddingApprover=true' : ''}` as const,
+    },
+    WORKSPACE_WORKFLOWS_APPROVALS_FORK: {
+        route: 'workspaces/:policyID/workflows/approvals/:firstApproverEmail/fork',
+        getRoute: (policyID: string, firstApproverEmail: string) => `workspaces/${policyID}/workflows/approvals/${encodeURIComponent(firstApproverEmail)}/fork` as const,
     },
     WORKSPACE_WORKFLOWS_PAYER: {
         route: 'workspaces/:policyID/workflows/payer',

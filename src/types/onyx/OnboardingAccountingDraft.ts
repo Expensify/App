@@ -15,7 +15,9 @@ type OnboardingAccountingConnector =
 type OnboardingAccountingDraft = {
     integration: OnboardingAccounting;
     name?: string;
+    /** Retains the released connector's client-side identity without changing its canonical API answer. */
     connectionName?: OnboardingAccountingConnector;
+    /** Explicit catalog waitlist consent; a matching software name alone must never opt the user in. */
     waitlistConnectionName?: OnboardingAccountingWaitlist;
 };
 
