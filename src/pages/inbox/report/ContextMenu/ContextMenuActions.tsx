@@ -212,7 +212,7 @@ import {
     getUnreportedTransactionMessage,
     getWorkspaceNameUpdatedMessage,
     isChatThread,
-    isExpenseReport,
+    isExpenseOrBillReport,
     isResolvedSupportTicket,
     isSelfDM,
     isSupportTicket,
@@ -257,6 +257,7 @@ import type {
     ReportActionReactions,
     ReportActions,
     ReportAttributesDerivedValue,
+    ReportNameValuePairs,
     Report as ReportType,
     Rule,
     Transaction,
@@ -334,6 +335,8 @@ type ShouldShow = (args: {
     /** Actions of the money request report that `moneyRequestAction` belongs to */
     moneyRequestReportActions: OnyxEntry<ReportActions>;
     isArchivedRoom: boolean;
+    isMoneyRequestReportArchived?: boolean;
+    moneyRequestReportNameValuePairs?: OnyxCollection<ReportNameValuePairs>;
     menuTarget: RefObject<ContextMenuAnchor> | undefined;
     isChronosReport: boolean;
     reportID?: string;
@@ -701,9 +704,22 @@ const ContextMenuActions: ContextMenuAction[] = [
         isAnonymousAction: false,
         textTranslateKey: 'reportActionContextMenu.editAction',
         icon: 'Pencil',
-        shouldShow: ({type, report, reportAction, originalReportActions, isArchivedRoom, isChronosReport, moneyRequestAction, moneyRequestReportActions, iouTransaction, rules}) =>
+        shouldShow: ({
+            type,
+            report,
+            reportAction,
+            originalReportActions,
+            isArchivedRoom,
+            isChronosReport,
+            moneyRequestAction,
+            moneyRequestReportActions,
+            moneyRequestReportNameValuePairs,
+            iouTransaction,
+            rules,
+        }) =>
             type === CONST.CONTEXT_MENU_TYPES.REPORT_ACTION &&
-            (canEditReportAction(reportAction, iouTransaction, rules, originalReportActions) || canEditReportAction(moneyRequestAction, iouTransaction, rules, moneyRequestReportActions)) &&
+            (canEditReportAction(reportAction, iouTransaction, rules, originalReportActions, moneyRequestReportNameValuePairs) ||
+                canEditReportAction(moneyRequestAction, iouTransaction, rules, moneyRequestReportActions, moneyRequestReportNameValuePairs)) &&
             !isArchivedRoom &&
             !isResolvedSupportTicket(report) &&
             !isChronosReport,
@@ -1407,7 +1423,7 @@ const ContextMenuActions: ContextMenuAction[] = [
                 } else if (isActionableTrackExpense(reportAction)) {
                     setClipboardMessage(CONST.ACTIONABLE_TRACK_EXPENSE_WHISPER_MESSAGE);
                 } else if (isRenamedAction(reportAction)) {
-                    setClipboardMessage(getRenamedAction(translate, reportAction, isExpenseReport(report)));
+                    setClipboardMessage(getRenamedAction(translate, reportAction, isExpenseOrBillReport(report)));
                 } else if (
                     isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.SUBMITTED) ||
                     isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.SUBMITTED_AND_CLOSED) ||
@@ -1874,6 +1890,7 @@ const ContextMenuActions: ContextMenuAction[] = [
             rules,
             personalDetails,
             cardList,
+            isMoneyRequestReportArchived,
         }) => {
             // A single-expense report preview also exposes its embedded money request action.
             // Preserve the expense-delete flow for its author. Otherwise, use the preview action so an admin
@@ -1902,7 +1919,18 @@ const ContextMenuActions: ContextMenuAction[] = [
             return (
                 !!reportIDParam &&
                 type === CONST.CONTEXT_MENU_TYPES.REPORT_ACTION &&
-                canDeleteReportAction(actionToDelete, reportID, iouTransaction, transactions, childReportActions, currentUserAccountID, rules, personalDetails, cardList) &&
+                canDeleteReportAction(
+                    actionToDelete,
+                    reportID,
+                    iouTransaction,
+                    transactions,
+                    childReportActions,
+                    currentUserAccountID,
+                    rules,
+                    personalDetails,
+                    cardList,
+                    isMoneyRequestReportArchived,
+                ) &&
                 !isArchivedRoom &&
                 !isChronosReport &&
                 !isMessageDeleted(reportAction)

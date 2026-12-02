@@ -2,19 +2,10 @@ import type * as ClipboardWebModule from '@libs/Clipboard/index';
 
 import CONST from '@src/CONST';
 
-const mockSetString = jest.fn();
 const mockGetBrowser = jest.fn(() => 'chrome');
 const mockWrite = jest.fn(() => Promise.resolve());
+const mockWriteText = jest.fn(() => Promise.resolve());
 const mockExecCommand = jest.fn(() => true);
-
-jest.mock('@react-native-clipboard/clipboard', () => ({
-    __esModule: true,
-    default: {
-        setString: (text: string) => {
-            mockSetString(text);
-        },
-    },
-}));
 
 jest.mock('@libs/Browser', () => ({
     getBrowser: () => mockGetBrowser(),
@@ -42,10 +33,11 @@ describe('Clipboard.setHtml', () => {
         jest.clearAllMocks();
         mockGetBrowser.mockReturnValue('chrome');
         mockWrite.mockImplementation(() => Promise.resolve());
+        mockWriteText.mockImplementation(() => Promise.resolve());
         mockExecCommand.mockReturnValue(true);
         Object.defineProperty(navigator, 'clipboard', {
             configurable: true,
-            value: {write: mockWrite},
+            value: {write: mockWrite, writeText: mockWriteText},
         });
         installClipboardItem(false);
         // eslint-disable-next-line @typescript-eslint/no-deprecated -- Safari still copies HTML through execCommand.
@@ -65,7 +57,7 @@ describe('Clipboard.setHtml', () => {
         WebClipboard.setHtml('', 'hello');
 
         // Then plain text is written, because an empty HTML flavor must not drop the copy
-        expect(mockSetString).toHaveBeenCalledWith('hello');
+        expect(mockWriteText).toHaveBeenCalledWith('hello');
         expect(mockWrite).not.toHaveBeenCalled();
     });
 
@@ -73,14 +65,14 @@ describe('Clipboard.setHtml', () => {
         // Given the browser has no clipboard.write API
         Object.defineProperty(navigator, 'clipboard', {
             configurable: true,
-            value: {},
+            value: {writeText: mockWriteText},
         });
 
         // When an HTML copy is requested
         WebClipboard.setHtml('<b>hello</b>', 'hello');
 
         // Then the plain text is still written instead of throwing
-        expect(mockSetString).toHaveBeenCalledWith('hello');
+        expect(mockWriteText).toHaveBeenCalledWith('hello');
     });
 
     it('writes plain text when ClipboardItem throws', () => {
@@ -91,7 +83,7 @@ describe('Clipboard.setHtml', () => {
         WebClipboard.setHtml('<b>hello</b>', 'hello');
 
         // Then the failure falls back to plain text instead of losing the copy
-        expect(mockSetString).toHaveBeenCalledWith('hello');
+        expect(mockWriteText).toHaveBeenCalledWith('hello');
     });
 
     it('writes plain text when the async clipboard write rejects', async () => {
@@ -103,7 +95,7 @@ describe('Clipboard.setHtml', () => {
         await Promise.resolve();
 
         // Then the rejection still leaves the plain-text flavor available
-        expect(mockSetString).toHaveBeenCalledWith('hello');
+        expect(mockWriteText).toHaveBeenCalledWith('hello');
     });
 
     it('writes plain text when Safari execCommand refuses the copy', () => {
@@ -116,7 +108,7 @@ describe('Clipboard.setHtml', () => {
 
         // Then plain text is written through the fallback, not the async clipboard API
         expect(mockExecCommand).toHaveBeenCalledWith('copy');
-        expect(mockSetString).toHaveBeenCalledWith('hello');
+        expect(mockWriteText).toHaveBeenCalledWith('hello');
         expect(mockWrite).not.toHaveBeenCalled();
     });
 
@@ -131,7 +123,7 @@ describe('Clipboard.setHtml', () => {
 
         // Then the temporary node is gone and the plain-text flavor is still written
         expect(document.body.querySelectorAll('span')).toHaveLength(spanCount);
-        expect(mockSetString).toHaveBeenCalledWith('hello');
+        expect(mockWriteText).toHaveBeenCalledWith('hello');
         expect(mockExecCommand).not.toHaveBeenCalled();
         getSelection.mockRestore();
     });

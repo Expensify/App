@@ -2,9 +2,7 @@ import * as Browser from '@libs/Browser';
 
 import CONST from '@src/CONST';
 
-import Clipboard from '@react-native-clipboard/clipboard';
-
-import type {SetHtml, SetString} from './types';
+import type {CanSetHtml, SetHtml, SetString} from './types';
 
 type ComposerSelection = {
     start: number;
@@ -23,7 +21,7 @@ type NullableObject<T> = {[K in keyof T]: T[K] | null};
 
 type OriginalSelection = ComposerSelection | NullableObject<AnchorSelection>;
 
-function canSetHtml(): boolean {
+const canSetHtml: CanSetHtml = () => {
     if (typeof document === 'undefined') {
         return false;
     }
@@ -33,37 +31,40 @@ function canSetHtml(): boolean {
         return true;
     }
 
-    return typeof navigator?.clipboard?.write === 'function';
-}
+    return typeof navigator?.clipboard?.write === 'function' && typeof ClipboardItem !== 'undefined';
+};
 
 /**
  * Deprecated method to write the content as HTML to clipboard.
  * Returns false when the browser refused the copy so the caller can keep the plain-text flavor.
  */
-function setHTMLSync(html: string, text: string): boolean {
+function setHTMLSync(html: string | undefined, text: string): boolean {
+    const selection = window?.getSelection();
+    if (!selection || !document.body) {
+        return false;
+    }
     const node = document.createElement('span');
-    node.textContent = html;
+    let didPopulateClipboard = false;
+    node.className = CONST.FULLSTORY.CLASS.MASK;
+    node.textContent = html ?? text;
     node.style.all = 'unset';
     node.style.opacity = '0';
     node.style.position = 'absolute';
     node.style.whiteSpace = 'pre-wrap';
     node.style.userSelect = 'text';
     node.addEventListener('copy', (e) => {
+        if (!e.clipboardData) {
+            return;
+        }
         e.stopPropagation();
         e.preventDefault();
-        e.clipboardData?.clearData();
-        e.clipboardData?.setData('text/html', html);
-        e.clipboardData?.setData('text/plain', text);
+        e.clipboardData.clearData();
+        if (html !== undefined) {
+            e.clipboardData.setData('text/html', html);
+        }
+        e.clipboardData.setData('text/plain', text);
+        didPopulateClipboard = true;
     });
-    document.body.appendChild(node);
-
-    const selection = window?.getSelection();
-
-    if (selection === null) {
-        document.body.removeChild(node);
-        return false;
-    }
-
     const firstAnchorChild = selection.anchorNode?.firstChild;
     const isComposer = firstAnchorChild instanceof HTMLTextAreaElement;
     let originalSelection: OriginalSelection | null = null;
@@ -82,41 +83,48 @@ function setHTMLSync(html: string, text: string): boolean {
         };
     }
 
-    selection.removeAllRanges();
-    const range = document.createRange();
-    range.selectNodeContents(node);
-    selection.addRange(range);
-
-    let didCopy = false;
     try {
-        didCopy = document.execCommand('copy');
-    } catch (e) {
-        // The 'copy' command can throw a SecurityError exception.
-        // See https://dvcs.w3.org/hg/editing/raw-file/tip/editing.html#the-copy-command for more details.
-        didCopy = false;
+        document.body.appendChild(node);
+        selection.removeAllRanges();
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        selection.addRange(range);
+        return document.execCommand('copy') && didPopulateClipboard;
+    } catch {
+        // Browsers can reject the legacy copy command too; callers must not report success.
+        return false;
+    } finally {
+        node.remove();
+        selection.removeAllRanges();
+        const anchorSelection = originalSelection as AnchorSelection;
+        if (isComposer && 'start' in originalSelection) {
+            firstAnchorChild.setSelectionRange(originalSelection.start, originalSelection.end, originalSelection.direction);
+        } else if (anchorSelection.anchorNode && anchorSelection.focusNode) {
+            // The original anchor can be null when nothing was selected. setBaseAndExtent rejects null nodes.
+            // See https://w3c.github.io/selection-api/#dom-selection-setbaseandextent
+            selection.setBaseAndExtent(anchorSelection.anchorNode, anchorSelection.anchorOffset, anchorSelection.focusNode, anchorSelection.focusOffset);
+        }
     }
-
-    selection.removeAllRanges();
-
-    const anchorSelection = originalSelection as AnchorSelection;
-
-    if (isComposer && 'start' in originalSelection) {
-        firstAnchorChild.setSelectionRange(originalSelection.start, originalSelection.end, originalSelection.direction);
-    } else if (anchorSelection.anchorNode && anchorSelection.focusNode) {
-        // When copying to the clipboard here, the original values of anchorNode and focusNode will be null since there will be no user selection.
-        // We are adding a check to prevent null values from being passed to setBaseAndExtent, in accordance with the standards of the Selection API as outlined here: https://w3c.github.io/selection-api/#dom-selection-setbaseandextent.
-        selection.setBaseAndExtent(anchorSelection.anchorNode, anchorSelection.anchorOffset, anchorSelection.focusNode, anchorSelection.focusOffset);
-    }
-
-    document.body.removeChild(node);
-    return didCopy;
 }
 
 /**
- * Sets a string on the Clipboard object via react-native-web
+ * Copies text without exposing rejected browser writes to fire-and-forget callers.
  */
-const setString: SetString = (text) => {
-    Clipboard.setString(text);
+const setString: SetString = async (text) => {
+    try {
+        if (navigator?.clipboard?.writeText) {
+            await navigator.clipboard.writeText(text);
+            return true;
+        }
+    } catch {
+        // A denied async write may still permit the legacy copy command.
+    }
+    try {
+        return setHTMLSync(undefined, text);
+    } catch {
+        // Selection APIs may fail too. Never log text, which can contain recovery codes.
+        return false;
+    }
 };
 
 /**
@@ -134,10 +142,8 @@ const setHtml: SetHtml = (html: string, text: string) => {
     }
 
     if (CONST.BROWSER.SAFARI === Browser.getBrowser()) {
-        // Safari sanitize "text/html" data before writing to the pasteboard when using Clipboard API,
-        // whitespaces in the start of line are stripped away. We use the deprecated method to copy
-        // contents as HTML and keep whitespaces in the start of line on Safari.
-        // See https://webkit.org/blog/10855/async-clipboard-api/ for more details.
+        // Safari strips leading whitespace from text/html written through the async clipboard API.
+        // The deprecated command keeps that whitespace. See https://webkit.org/blog/10855/async-clipboard-api/
         if (!setHTMLSync(html, text)) {
             setString(text);
         }

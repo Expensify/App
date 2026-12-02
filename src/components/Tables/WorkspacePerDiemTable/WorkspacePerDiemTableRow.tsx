@@ -51,6 +51,7 @@ function WorkspacePerDiemTableRow({item, rowIndex, shouldUseNarrowTableLayout}: 
             sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.PER_DIEM.ROW}
             offlineWithFeedback={{
                 errors: item.errors,
+                errorRowStyles: styles.mtn2,
                 pendingAction: item.pendingAction,
                 shouldHideOnDelete: false,
                 onClose: item.dismissError,
