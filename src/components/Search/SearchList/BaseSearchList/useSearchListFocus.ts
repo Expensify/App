@@ -12,6 +12,7 @@ import {EXPAND_COLLAPSE_DURATION} from '@hooks/useExpandCollapseAnimation';
 import useKeyboardShortcut from '@hooks/useKeyboardShortcut';
 import useOnyx from '@hooks/useOnyx';
 import useStableIndexedHandler from '@hooks/useStableIndexedHandler';
+import {isFocusSyncInProgress} from '@hooks/useSyncFocus/useSyncFocusImplementation';
 
 import setSearchRowFocused from '@libs/actions/SearchRowFocus';
 import {isMobileChrome} from '@libs/Browser';
@@ -139,6 +140,10 @@ function useSearchListFocus({
     const shouldIgnoreFocusEvent = (event: NativeSyntheticEvent<ExtendedTargetedEvent>) => {
         // The focus-return restore shouldn't move the keyboard cursor here, or the row gets highlighted and scrolled into view on back nav. The .focus() still restores DOM focus for screen readers.
         if (isFocusRestoreInProgress()) {
+            return true;
+        }
+        // The list already focused this element's item, so moving its focus again from the event could only undo that.
+        if (isFocusSyncInProgress()) {
             return true;
         }
         // Prevent unexpected scrolling on mobile Chrome after the context menu closes by ignoring programmatic focus not triggered by direct user interaction.

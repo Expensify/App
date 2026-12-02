@@ -39,6 +39,12 @@ jest.mock('@components/Search/SearchList/BaseSearchList/useRevealFocusStop', () 
 let mockTabBarCoveredHeight = 0;
 jest.mock('@components/Navigation/TabBarBottomContent/useTabBarCoveredHeight', () => () => mockTabBarCoveredHeight);
 
+let mockIsFocusSyncInProgress = false;
+jest.mock('@hooks/useSyncFocus/useSyncFocusImplementation', () => ({
+    ...jest.requireActual<Record<string, unknown>>('@hooks/useSyncFocus/useSyncFocusImplementation'),
+    isFocusSyncInProgress: () => mockIsFocusSyncInProgress,
+}));
+
 let mockEditingCellState = {focusedCellId: undefined, isEditingCell: false, wasRecentlyEditingCell: false};
 jest.mock('@components/EditableCell', () => ({
     ...jest.requireActual<Record<string, unknown>>('@components/EditableCell'),
@@ -159,6 +165,7 @@ beforeEach(() => {
     mockRevealFocusStop.mockClear();
     mockUseRevealFocusStop.mockClear();
     mockTabBarCoveredHeight = 0;
+    mockIsFocusSyncInProgress = false;
     mockEditingCellState = {focusedCellId: undefined, isEditingCell: false, wasRecentlyEditingCell: false};
     activateExpense.mockClear();
 });
@@ -231,6 +238,19 @@ describe('BaseSearchList with focus stops', () => {
         pressKey('Enter');
         expect(activateExpense).toHaveBeenCalledTimes(1);
         expect(mockRevealFocusStop).not.toHaveBeenCalled();
+    });
+
+    it("doesn't move focus for a focus event that only mirrors where focus already is", () => {
+        // Given a list whose first group is open
+        renderList(STOPS_WITH_OPEN_GROUP);
+
+        // When the expense takes browser focus because a cell is mirroring the list's focus, not because of the user
+        mockIsFocusSyncInProgress = true;
+        fireEvent(screen.getByTestId('expense'), 'focus', {nativeEvent: {}, stopPropagation: jest.fn()});
+        mockIsFocusSyncInProgress = false;
+
+        // Then the list's focus stays where it was, so mirrored cells can't move it back and forth
+        expect(screen.queryByText('expense focused')).not.toBeOnTheScreen();
     });
 
     it('keeps focus on the same group when the stops above it change, without scrolling', () => {
