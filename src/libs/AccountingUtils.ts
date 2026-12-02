@@ -58,6 +58,14 @@ const STANDARD_EXPORT_TEMPLATE_NAME_MAPPING = {
 
 const STANDARD_EXPORT_TEMPLATE_LABELS = new Set<string>(Object.values(STANDARD_EXPORT_TEMPLATE_NAME_MAPPING));
 
+const CONNECTION_NAME_BY_EXPORT_LABEL = new Map<string, ConnectionName>([
+    ...CONST.POLICY.CONNECTIONS.ACCOUNTING_CONNECTION_NAMES.map((name) => [getExportLabelForConnection(name).toLowerCase(), name] as const),
+    [CONST.EXPORT_LABELS.NETSUITE_QUICKSTART.toLowerCase(), CONST.POLICY.CONNECTIONS.NAME.NETSUITE],
+    [CONST.EXPORT_LABELS.INTACCT.toLowerCase(), CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT],
+    [CONST.EXPORT_LABELS.CERTINIA.toLowerCase(), CONST.POLICY.CONNECTIONS.NAME.CERTINIA],
+    [CONST.EXPORT_LABELS.INTUIT_ENTERPRISE_SUITE.toLowerCase(), CONST.POLICY.CONNECTIONS.NAME.QBO],
+]);
+
 const EXPORT_TEMPLATE_SEARCH_PREFIX = 'template:';
 const ACCOUNTING_EXPORT_SEARCH_VALUES = new Set(
     [...Object.values(CONST.EXPORT_LABELS), ...CONST.POLICY.CONNECTIONS.EXPORTED_TO_INTEGRATION_DISPLAY_NAMES, CONST.SEARCH.COUNT_EXPORT_LABEL].map((label) => label.toLowerCase()),
@@ -91,6 +99,10 @@ function getExportLabelForConnection(connectionName: ConnectionName, policy?: On
         return CONST.EXPORT_LABELS.INTUIT_ENTERPRISE_SUITE;
     }
     return CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY[connectionName];
+}
+
+function getConnectionNameFromExportLabel(label: string): ConnectionName | undefined {
+    return CONNECTION_NAME_BY_EXPORT_LABEL.get(label.toLowerCase());
 }
 
 function getExportLabelsForConnection(connectionName: ConnectionName, policies: Array<OnyxEntry<Policy>>): string[] {
@@ -167,6 +179,7 @@ export {
     getExportedToDisplayName,
     getExportedToPickerValue,
     getAccountingIntegrationDisplayName,
+    getConnectionNameFromExportLabel,
     getConnectionNameFromRouteParam,
     getExportLabelForConnection,
     getExportLabelsForConnection,

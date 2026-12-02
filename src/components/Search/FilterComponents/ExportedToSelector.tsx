@@ -11,6 +11,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import {
     EXPORT_TEMPLATE_SEARCH_PREFIX,
+    getConnectionNameFromExportLabel,
     getExportLabelsForConnection,
     getExportedToDisplayName,
     getExportTemplateSearchValue,
@@ -33,12 +34,6 @@ import {View} from 'react-native';
 import MultiSelect from './MultiSelect';
 
 const integrationConnectionNames = CONST.POLICY.CONNECTIONS.ACCOUNTING_CONNECTION_NAMES;
-const connectionByExportLabel = new Map<string, ConnectionName>([
-    ...integrationConnectionNames.map((name) => [CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY[name].toLowerCase(), name] as const),
-    [CONST.EXPORT_LABELS.NETSUITE_QUICKSTART.toLowerCase(), CONST.POLICY.CONNECTIONS.NAME.NETSUITE],
-    [CONST.EXPORT_LABELS.INTACCT.toLowerCase(), CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT],
-    [CONST.EXPORT_LABELS.CERTINIA.toLowerCase(), CONST.POLICY.CONNECTIONS.NAME.CERTINIA],
-]);
 
 type ExportedToSelectorProps = SearchFilterCommonProps<string[] | undefined> & {
     policyID: Filter | undefined;
@@ -87,9 +82,8 @@ function ExportedToSelector({value = [], policyID, selectionListTextInputStyle, 
         </View>
     );
     const getIntegrationIconForExportOption = (label: string, connectionName?: ConnectionName) => {
-        const normalizedLabel = label.toLowerCase();
-        const isIntuitEnterpriseSuite = normalizedLabel === CONST.EXPORT_LABELS.INTUIT_ENTERPRISE_SUITE.toLowerCase();
-        const icon = isIntuitEnterpriseSuite ? expensifyIcons.IntuitSquare : getIntegrationIcon(connectionName ?? connectionByExportLabel.get(normalizedLabel), expensifyIcons);
+        const isIntuitEnterpriseSuite = label.toLowerCase() === CONST.EXPORT_LABELS.INTUIT_ENTERPRISE_SUITE.toLowerCase();
+        const icon = isIntuitEnterpriseSuite ? expensifyIcons.IntuitSquare : getIntegrationIcon(connectionName ?? getConnectionNameFromExportLabel(label), expensifyIcons);
         return icon ? (
             <View style={[styles.mr3, styles.alignItemsCenter, styles.justifyContentCenter]}>
                 <Icon

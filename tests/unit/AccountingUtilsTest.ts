@@ -1,5 +1,6 @@
 import {
     getAccountingIntegrationDisplayName,
+    getConnectionNameFromExportLabel,
     getExportLabelForConnection,
     getExportTemplateSearchValue,
     getExportedToDisplayName,
@@ -183,6 +184,24 @@ describe('AccountingUtils', () => {
 
         it('returns the QBO label for a standard QBO connection', () => {
             expect(getExportLabelForConnection(CONST.POLICY.CONNECTIONS.NAME.QBO, buildQBOConnectionPolicy('com.intuit.quickbooks.accounting'))).toBe(CONST.EXPORT_LABELS.QBO);
+        });
+    });
+
+    describe('getConnectionNameFromExportLabel', () => {
+        it.each([
+            ['xero', CONST.POLICY.CONNECTIONS.NAME.XERO],
+            ['NetSuite QuickStart', CONST.POLICY.CONNECTIONS.NAME.NETSUITE],
+            ['Intacct', CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT],
+            ['FinancialForce', CONST.POLICY.CONNECTIONS.NAME.CERTINIA],
+            ['Intuit Enterprise Suite', CONST.POLICY.CONNECTIONS.NAME.QBO],
+            ['COUNT', undefined],
+        ])('resolves the App connection for export label %s', (label, connectionName) => {
+            // Given an export label from a saved search, including labels with no App connection
+            // When resolving the connection for the integration icon
+            const result = getConnectionNameFromExportLabel(label);
+
+            // Then use the known connection or let the picker show its default icon
+            expect(result).toBe(connectionName);
         });
     });
 
