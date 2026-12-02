@@ -11,27 +11,22 @@ import {toViewStyle} from '@libs/WebOnlyStyleUtils';
 import type {StyleProp, ViewStyle} from 'react-native';
 
 import React from 'react';
-import {View} from 'react-native';
+import {StyleSheet, View} from 'react-native';
 
 import type PinnedGroupProps from './types';
 
 /** Above the row's other cells. Every View has `z-index: 0` on web, so it stays below the sticky header. */
 const PINNED_GROUP_STYLE = toViewStyle({position: 'sticky', left: 0, zIndex: 1});
 
-const PINNED_EDGE_LAYER_STYLE: React.CSSProperties = {position: 'absolute', inset: 0, pointerEvents: 'none'};
-
-/** Right border, shown as soon as a column is pinned. */
-function getPinnedBorderStyle(borderColor: string): React.CSSProperties {
-    return {...PINNED_EDGE_LAYER_STYLE, borderRight: `1px solid ${borderColor}`};
-}
-
-/** Shadow that fades in once columns pass beneath. */
-function getPinnedShadowStyle(shadow: string): React.CSSProperties {
+/** Shadow that fades in once columns pass beneath. A `div`, since React Native's styles have no `clipPath` or `var()` opacity. */
+function getPinnedShadowStyle(shadow: string, transition: string | undefined): React.CSSProperties {
     return {
-        ...PINNED_EDGE_LAYER_STYLE,
+        position: 'absolute',
+        inset: 0,
+        pointerEvents: 'none',
         boxShadow: shadow,
         opacity: `var(${PINNED_START_EDGE_OPACITY_VARIABLE}, 0)`,
-        transition: 'opacity 0.2s ease-in',
+        transition,
         // Only on the right, over the scrolling columns.
         clipPath: 'inset(0 -100% 0 0)',
     };
@@ -68,11 +63,12 @@ function PinnedGroup({edgeInset, style, children}: PinnedGroupProps) {
             {children}
             <div
                 aria-hidden
-                style={getPinnedShadowStyle(theme.shadow)}
+                style={getPinnedShadowStyle(theme.shadow, styles.easeInOpacityTransition.transition)}
             />
-            <div
+            {/* Right border, shown as soon as a column is pinned. */}
+            <View
                 aria-hidden
-                style={getPinnedBorderStyle(theme.border)}
+                style={[StyleSheet.absoluteFill, styles.pointerEventsNone, styles.borderRight]}
             />
         </View>
     );
