@@ -5,6 +5,7 @@ import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
 import {isCategoryMissing} from '@libs/CategoryUtils';
 import containsHtmlTag from '@libs/containsHtmlTag';
 import {convertToBackendAmount} from '@libs/CurrencyUtils';
+import isValidMoneyRequestDescription from '@libs/isValidMoneyRequestDescription';
 import {isMerchantRequired, isValidMoneyRequestAmount} from '@libs/MoneyRequestUtils';
 import {hasEnabledOptions} from '@libs/OptionsListUtils';
 import {getLoginByAccountID} from '@libs/PersonalDetailsUtils';
@@ -330,8 +331,8 @@ function editTransactionDescriptionInline(translate: LocalizedTranslate, params:
     if (containsHtmlTag(description)) {
         return translate('common.error.invalidCharacter');
     }
-    if (description.length > CONST.DESCRIPTION_LIMIT) {
-        return translate('common.error.characterLimitExceedCounter', description.length, CONST.DESCRIPTION_LIMIT);
+    if (!isValidMoneyRequestDescription(description)) {
+        return translate('iou.error.descriptionTooLong');
     }
 
     const iouParams = getIouParamsForTransaction(params);
@@ -462,7 +463,8 @@ function resolveTransactionEditPermissions({
     // always editable by the owner.
     const canEdit =
         isUnreported ||
-        (isMoneyRequestAction(parentReportAction) && resolveCanEditMoneyRequest(parentReportAction, transaction, isChatReportArchived, parentReport, policy, parentReportActions));
+        (isMoneyRequestAction(parentReportAction) &&
+            resolveCanEditMoneyRequest(parentReportAction, transaction, isChatReportArchived, parentReport, policy, parentReportActions, false, reportNameValuePairs));
     // A function still depends on the rules, so only a settled false returns early.
     if (canEdit === false) {
         return NO_EDIT;

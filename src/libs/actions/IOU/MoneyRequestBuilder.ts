@@ -3,7 +3,6 @@ import type {PersonalDetailsByLogin} from '@components/PersonalDetailsByLoginPro
 
 import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
 
-import type {WriteReadyBarrier} from '@libs/API';
 import DateUtils from '@libs/DateUtils';
 import {getMicroSecondOnyxErrorObject, getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import {isLocalFile} from '@libs/fileDownload/FileUtils';
@@ -222,8 +221,6 @@ type RequestMoneyInformation = {
     isTrackIntentUser: boolean | undefined;
     formatPhoneNumber: LocaleContextProps['formatPhoneNumber'];
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
-    /** Readiness barrier the API write waits on, handed down by whoever triggered the navigation. */
-    writeBarrier?: WriteReadyBarrier;
     rules: OnyxCollection<OnyxTypes.Rule>;
     personalDetailsByLogins: PersonalDetailsByLogin | undefined;
     isVendorMatchingBetaEnabled: boolean | undefined;
@@ -1301,9 +1298,9 @@ function maybeUpdateReportNameForFormulaTitle(
     policy: OnyxEntry<OnyxTypes.Policy>,
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'],
     optimisticTransactions: Record<string, OnyxTypes.Transaction> = {},
+    iouReportNameValuePairs?: OnyxEntry<OnyxTypes.ReportNameValuePairs>,
 ): OnyxTypes.Report {
-    const allReportNameValuePairs = getAllReportNameValuePairs();
-    const reportNameValuePairs = allReportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${iouReport.reportID}`];
+    const reportNameValuePairs = iouReportNameValuePairs ?? getAllReportNameValuePairs()?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${iouReport.reportID}`];
     const titleField = reportNameValuePairs?.expensify_text_title;
 
     // Manual renames null out expensify_text_title in RNVP; if RNVP isn't loaded, skip rather than overwrite.
@@ -1927,6 +1924,7 @@ function getUpdatedMoneyRequestReportData(
     transactionChanges?: TransactionChanges,
     // Overlaid on Onyx in the formula context — search snapshots, prior bulk-edit iterations, etc.
     additionalTransactionsForFormula: Record<string, OnyxTypes.Transaction> = {},
+    iouReportNameValuePairs?: OnyxEntry<OnyxTypes.ReportNameValuePairs>,
 ) {
     const calculatedDiffAmount = calculateDiffAmount(iouReport, updatedTransaction, transaction);
     // Once a prior iteration made the total pending, later ones must not recompute against a stale base.
@@ -1987,7 +1985,7 @@ function getUpdatedMoneyRequestReportData(
             if (updatedTransaction?.transactionID) {
                 optimisticTransactions[updatedTransaction.transactionID] = updatedTransaction;
             }
-            updatedMoneyRequestReport = maybeUpdateReportNameForFormulaTitle(updatedMoneyRequestReport, policy, getCurrencyDecimals, optimisticTransactions);
+            updatedMoneyRequestReport = maybeUpdateReportNameForFormulaTitle(updatedMoneyRequestReport, policy, getCurrencyDecimals, optimisticTransactions, iouReportNameValuePairs);
         }
     } else {
         updatedMoneyRequestReport = updateIOUOwnerAndTotal(iouReport, actorAccountID ?? CONST.DEFAULT_NUMBER_ID, diff, getCurrency(transaction), false, true, isTransactionOnHold);

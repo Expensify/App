@@ -3,16 +3,15 @@ import useLiveRowLimit from '@components/Search/hooks/useLiveRowLimit';
 import {useSearchResultsContext} from '@components/Search/SearchContext';
 
 import useFilterPendingDeleteReports from '@hooks/useFilterPendingDeleteReports';
+import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import useSearchSections from '@hooks/useSearchSections';
 import useShouldReturnTripRooms from '@hooks/useShouldReturnTripRooms';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import openReportInPlace from '@libs/Navigation/helpers/openReportInPlace';
 import {isSearchPending} from '@libs/SearchUIUtils';
-import {startSpan} from '@libs/telemetry/activeSpans';
-
-import Navigation from '@navigation/Navigation';
 
 import {getSearchPageRequest, isSearchPageInFlight, search} from '@userActions/Search';
 
@@ -24,7 +23,7 @@ import type LastSearchParams from '@src/types/onyx/ReportNavigation';
 import type {OnyxEntry} from 'react-native-onyx';
 
 import {useIsFocused} from '@react-navigation/native';
-import React, {startTransition, useEffect, useRef, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
 
 import MoneyRequestReportNavigationCounter from './MoneyRequestReportNavigationCounter';
@@ -202,6 +201,7 @@ function MoneyRequestReportNavigationStandalone({onReportsChange}: MoneyRequestR
 
 function MoneyRequestReportNavigationContent({reportID, shouldDisplayNarrowVersion, contextReports}: MoneyRequestReportNavigationContentProps) {
     const styles = useThemeStyles();
+    const {translate} = useLocalize();
     const isFocused = useIsFocused();
     const {isOffline} = useNetwork();
     const {shouldUseLiveData} = useSearchResultsContext();
@@ -284,17 +284,7 @@ function MoneyRequestReportNavigationContent({reportID, shouldDisplayNarrowVersi
         if (queryHash !== undefined) {
             saveSession({queryHash, reports: effectiveAllReports, answeredLiveOffset, settledSnapshotOffset});
         }
-        startSpan(`${CONST.TELEMETRY.SPAN_OPEN_REPORT}_${reportId}`, {
-            name: 'ReportNavigation',
-            op: CONST.TELEMETRY.SPAN_OPEN_REPORT,
-        });
-        startTransition(() => {
-            Navigation.setParams({
-                reportID: reportId,
-                reportActionID: undefined,
-                referrer: undefined,
-            });
-        });
+        openReportInPlace(reportId);
     };
 
     const goToNextReport = () => {
@@ -373,6 +363,8 @@ function MoneyRequestReportNavigationContent({reportID, shouldDisplayNarrowVersi
                         isNextButtonDisabled={hideNextButton}
                         onNext={goToNextReport}
                         onPrevious={goToPrevReport}
+                        previousAccessibilityLabel={translate('common.previousReport')}
+                        nextAccessibilityLabel={translate('common.nextReport')}
                     />
                 </View>
             )}
