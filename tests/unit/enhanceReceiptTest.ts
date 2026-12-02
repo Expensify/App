@@ -5,7 +5,7 @@ import CONST from '@src/CONST';
 import type {DetectedDocument, DocumentCorner} from '@expensify/nitro-utils';
 import type {Image} from 'react-native-nitro-image';
 
-const mockDetectInImage = jest.fn<Promise<DetectedDocument | undefined>, [Image]>();
+const mockDetectInImage = jest.fn<Promise<DetectedDocument | undefined>, [Image, DocumentCorner[] | undefined]>();
 const mockWarpImage = jest.fn<Promise<Image>, [Image, DocumentCorner[], number]>();
 let mockIsDetectorAvailable = true;
 
@@ -39,6 +39,19 @@ describe('enhanceReceipt', () => {
 
     afterEach(() => {
         jest.useRealTimers();
+    });
+
+    it('passes the outline the user saw to the detector', async () => {
+        // Given a capture taken while the live outline showed a receipt
+        const capture = createImage(1000, 1000);
+        const outline = CENTRED_RECEIPT.corners;
+        mockDetectInImage.mockResolvedValue(undefined);
+
+        // When the capture is enhanced with that outline
+        await enhanceReceipt(capture, MIN_CONFIDENCE, ENHANCE_TIMEOUT_MS, outline);
+
+        // Then the detector gets the outline, so it looks where the user saw the receipt instead of picking another paper
+        expect(mockDetectInImage).toHaveBeenCalledWith(capture, outline);
     });
 
     it('returns the straightened receipt when a receipt is found', async () => {

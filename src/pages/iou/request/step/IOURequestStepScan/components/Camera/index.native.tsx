@@ -33,9 +33,11 @@ import DocumentDetection from '@pages/iou/request/step/IOURequestStepScan/docume
 import type {DocumentEdgeDetection} from '@pages/iou/request/step/IOURequestStepScan/documentDetection/DocumentDetection';
 import DocumentOutline from '@pages/iou/request/step/IOURequestStepScan/documentDetection/DocumentOutline';
 import enhanceCapture, {enhanceUpgradePhoto} from '@pages/iou/request/step/IOURequestStepScan/documentDetection/enhanceCapture';
+import getOutlineImageShares from '@pages/iou/request/step/IOURequestStepScan/documentDetection/getOutlineImageShares';
 import isDocumentDetectionSupported from '@pages/iou/request/step/IOURequestStepScan/documentDetection/isDocumentDetectionSupported';
 import ReceiptEnhancementToast from '@pages/iou/request/step/IOURequestStepScan/documentDetection/ReceiptEnhancementToast';
 import ReceiptProcessingToast from '@pages/iou/request/step/IOURequestStepScan/documentDetection/ReceiptProcessingToast';
+import type {DocumentEdge} from '@pages/iou/request/step/IOURequestStepScan/documentDetection/types';
 import useCameraInitTelemetry from '@pages/iou/request/step/IOURequestStepScan/hooks/useCameraInitTelemetry';
 import useCapturedReceiptPreview from '@pages/iou/request/step/IOURequestStepScan/hooks/useCapturedReceiptPreview';
 import usePhotoUpgrade from '@pages/iou/request/step/IOURequestStepScan/hooks/usePhotoUpgrade';
@@ -216,8 +218,9 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
         cancelSpan(CONST.TELEMETRY.SPAN_SHUTTER_TO_CONFIRMATION);
     };
 
-    const capturePhoto = () => {
+    const capturePhoto = (outlineEdge?: DocumentEdge | null) => {
         hideReceiptEnhancementToast();
+        const outline = getOutlineImageShares(outlineEdge, previewSize.get());
         const torchFallbackReason = isTorchRequested
             ? getTorchFallbackReason({torchMode: camera.current?.controller?.torchMode, msSinceTorchRequested: Date.now() - torchRequestedAt.current})
             : undefined;
@@ -306,7 +309,7 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
             isTorchOn,
             path: getReceiptsUploadFolderPath(),
             onWillCapturePhoto: showBlink,
-            transformImage: shouldDetectDocument ? enhanceCapture : undefined,
+            transformImage: shouldDetectDocument ? (image) => enhanceCapture(image, outline) : undefined,
         })
             .then((photo: CapturedPhoto) => {
                 endSpanWithAttributes(CONST.TELEMETRY.SPAN_RECEIPT_CAPTURE, {
@@ -388,7 +391,7 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
             });
 
         if (shouldUpgradeToPhoto) {
-            startPhotoCapture(photoOutput, shouldDetectDocument ? (image) => snapshotCropped.then((isSnapshotCropped) => enhanceUpgradePhoto(image, isSnapshotCropped)) : undefined);
+            startPhotoCapture(photoOutput, shouldDetectDocument ? (image) => snapshotCropped.then((isSnapshotCropped) => enhanceUpgradePhoto(image, isSnapshotCropped, outline)) : undefined);
         }
     };
 
@@ -409,7 +412,7 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
                         {cameraPermissionStatus !== RESULTS.GRANTED && (
                             <CameraPermissionPrompt
                                 isInLandscapeMode={isInLandscapeMode}
-                                onPress={capturePhoto}
+                                onPress={() => capturePhoto()}
                             />
                         )}
                         {cameraPermissionStatus === RESULTS.GRANTED && device == null && (
@@ -484,7 +487,7 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
                             setIsAttachmentPickerActive={setIsAttachmentPickerActiveAndHideToast}
                             onAttachmentPickerStatusChange={onAttachmentPickerStatusChange}
                             onPicked={onPicked}
-                            capturePhoto={capturePhoto}
+                            capturePhoto={() => capturePhoto(detection?.edge.get())}
                             toggleMultiScan={toggleMultiScanAndHideToast}
                             isReceiptEnhancementEnabled={isReceiptEnhancementEnabled}
                             toggleReceiptEnhancement={canUseReceiptEnhancement ? toggleReceiptEnhancement : undefined}

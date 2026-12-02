@@ -18,7 +18,7 @@ public protocol HybridDocumentDetectorModuleSpec_protocol: HybridObject {
   func detectYuv(frame: YuvFrame) throws -> DetectedDocument?
   func open() throws -> Double
   func release(owner: Double) throws -> Void
-  func detectInImage(image: (any HybridImageSpec)) throws -> Promise<DetectedDocument?>
+  func detectInImage(image: (any HybridImageSpec), outline: [DocumentCorner]?) throws -> Promise<DetectedDocument?>
   func warpImage(image: (any HybridImageSpec), quad: [DocumentCorner], maxLongSide: Double) throws -> Promise<(any HybridImageSpec)>
 }
 

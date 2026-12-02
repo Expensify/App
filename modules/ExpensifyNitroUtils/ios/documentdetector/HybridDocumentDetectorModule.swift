@@ -73,6 +73,7 @@ final class HybridDocumentDetectorModule: HybridDocumentDetectorModuleSpec {
     private static let maxStillSnapShift = 0.04
 
     private static let secondSheetShare = 0.2
+    private static let outlineMargin = 0.15
     private static let minSheetCellShare = 0.05
 
     // On a still, Vision can report a dark rectangle such as a keyboard as a document with full confidence. A receipt is
@@ -283,6 +284,37 @@ final class HybridDocumentDetectorModule: HybridDocumentDetectorModuleSpec {
     }
 
     // Vision's quad can span two sheets lying side by side, so the crop is cut to the biggest one.
+    // The outline is from a preview frame a moment before the photo, so the region leaves room for the phone moving a little.
+    private static func getOutlineRegion(_ outline: [DocumentCorner], frameWidth: Double, frameHeight: Double) -> CGRect? {
+        guard let minX = outline.map(\.x).min(), let maxX = outline.map(\.x).max(), let minY = outline.map(\.y).min(), let maxY = outline.map(\.y).max(), maxX > minX, maxY > minY else {
+            return nil
+        }
+        let marginX = (maxX - minX) * outlineMargin
+        let marginY = (maxY - minY) * outlineMargin
+        let left = max(0, minX - marginX) * frameWidth
+        let top = max(0, minY - marginY) * frameHeight
+        let right = min(1, maxX + marginX) * frameWidth
+        let bottom = min(1, maxY + marginY) * frameHeight
+        return CGRect(x: left.rounded(.down), y: top.rounded(.down), width: (right - left).rounded(.down), height: (bottom - top).rounded(.down))
+    }
+
+    private static func detectInRegion(_ region: CGRect, of buffer: CVPixelBuffer) throws -> DetectedDocument? {
+        guard let regionBuffer = ReceiptStill.copyRegion(of: buffer, region: region) else {
+            return nil
+        }
+        let request = VNDetectDocumentSegmentationRequest()
+        try VNImageRequestHandler(cvPixelBuffer: regionBuffer, orientation: .up).perform([request])
+        guard let document = readDocument(request.results?.first, in: regionBuffer, isStill: true) else {
+            return nil
+        }
+        let frameWidth = Double(CVPixelBufferGetWidth(buffer))
+        let frameHeight = Double(CVPixelBufferGetHeight(buffer))
+        let toFrame = { (corner: DocumentCorner) in
+            DocumentCorner(x: (Double(region.minX) + corner.x * Double(region.width)) / frameWidth, y: (Double(region.minY) + corner.y * Double(region.height)) / frameHeight)
+        }
+        return DetectedDocument(corners: document.corners.map(toFrame), confidence: document.confidence, outline: nil)
+    }
+
     private static func findLargestOfSeveralSheets(_ document: VNRectangleObservation, frameWidth: Double, frameHeight: Double) -> CGRect? {
         guard let maskBuffer = document.globalSegmentationMask?.pixelBuffer else {
             return nil
@@ -346,7 +378,7 @@ final class HybridDocumentDetectorModule: HybridDocumentDetectorModuleSpec {
 
     func release(owner: Double) throws {}
 
-    func detectInImage(image: (any HybridImageSpec)) throws -> Promise<DetectedDocument?> {
+    func detectInImage(image: (any HybridImageSpec), outline: [DocumentCorner]?) throws -> Promise<DetectedDocument?> {
         guard let uiImage = (image as? NativeImage)?.uiImage else {
             throw RuntimeError.error(withMessage: "detectInImage needs an Image from react-native-nitro-image")
         }
@@ -355,30 +387,30 @@ final class HybridDocumentDetectorModule: HybridDocumentDetectorModuleSpec {
             guard let buffer = ReceiptStill.makeUprightBuffer(uiImage, longSide: Self.stillLongSide) else {
                 return nil
             }
-            let stillRequest = VNDetectDocumentSegmentationRequest()
-            try VNImageRequestHandler(cvPixelBuffer: buffer, orientation: .up).perform([stillRequest])
-            var found = Self.readDocument(stillRequest.results?.first, in: buffer, isStill: true)
+            let frameWidth = Double(CVPixelBufferGetWidth(buffer))
+            let frameHeight = Double(CVPixelBufferGetHeight(buffer))
+            var found: DetectedDocument?
+            var isFromOutline = false
             var isLargestOfSeveral = false
-            if found != nil,
-               let observation = stillRequest.results?.first,
-               let region = Self.findLargestOfSeveralSheets(observation, frameWidth: Double(CVPixelBufferGetWidth(buffer)), frameHeight: Double(CVPixelBufferGetHeight(buffer))),
-               let sheetBuffer = ReceiptStill.copyRegion(of: buffer, region: region) {
-                let sheetRequest = VNDetectDocumentSegmentationRequest()
-                try VNImageRequestHandler(cvPixelBuffer: sheetBuffer, orientation: .up).perform([sheetRequest])
-                if let sheet = Self.readDocument(sheetRequest.results?.first, in: sheetBuffer, isStill: true) {
-                    let frameWidth = Double(CVPixelBufferGetWidth(buffer))
-                    let frameHeight = Double(CVPixelBufferGetHeight(buffer))
-                    let toFrame = { (corner: DocumentCorner) in
-                        DocumentCorner(x: (Double(region.minX) + corner.x * Double(region.width)) / frameWidth, y: (Double(region.minY) + corner.y * Double(region.height)) / frameHeight)
-                    }
-                    found = DetectedDocument(corners: sheet.corners.map(toFrame), confidence: sheet.confidence, outline: nil)
+            if let outline, let region = Self.getOutlineRegion(outline, frameWidth: frameWidth, frameHeight: frameHeight) {
+                // The user saw the outline on this receipt. Searching the rest of the photo could crop a different paper, so a
+                // miss here keeps the photo as taken.
+                found = try Self.detectInRegion(region, of: buffer)
+                isFromOutline = true
+            } else {
+                let stillRequest = VNDetectDocumentSegmentationRequest()
+                try VNImageRequestHandler(cvPixelBuffer: buffer, orientation: .up).perform([stillRequest])
+                found = Self.readDocument(stillRequest.results?.first, in: buffer, isStill: true)
+                if found != nil,
+                   let observation = stillRequest.results?.first,
+                   let region = Self.findLargestOfSeveralSheets(observation, frameWidth: frameWidth, frameHeight: frameHeight),
+                   let sheet = try Self.detectInRegion(region, of: buffer) {
+                    found = sheet
                     isLargestOfSeveral = true
                 }
             }
             var isPaperLook = true
             if let current = found {
-                let frameWidth = Double(CVPixelBufferGetWidth(buffer))
-                let frameHeight = Double(CVPixelBufferGetHeight(buffer))
                 isPaperLook = LumaReader.read(buffer) { luma in
                     Self.isPaperInside(corners: current.corners, luma: luma, frameWidth: frameWidth, frameHeight: frameHeight)
                 } ?? true
@@ -392,7 +424,7 @@ final class HybridDocumentDetectorModule: HybridDocumentDetectorModuleSpec {
                 DetectedDocument(corners: $0.corners, confidence: $0.confidence, outline: nil)
             }
             let durationMs = Int((CFAbsoluteTimeGetCurrent() - startedAt) * 1000)
-            NSLog("%@", "DocumentDetector still \(Int(uiImage.size.width))x\(Int(uiImage.size.height)): confidence \(document?.confidence ?? 0), largest of several \(isLargestOfSeveral), paper look \(isPaperLook) in \(durationMs)ms")
+            NSLog("%@", "DocumentDetector still \(Int(uiImage.size.width))x\(Int(uiImage.size.height)): confidence \(document?.confidence ?? 0), from outline \(isFromOutline), largest of several \(isLargestOfSeveral), paper look \(isPaperLook) in \(durationMs)ms")
             return document
         }
     }

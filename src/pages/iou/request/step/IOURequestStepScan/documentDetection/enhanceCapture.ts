@@ -7,6 +7,7 @@ import CONST from '@src/CONST';
 import type {Image} from 'react-native-nitro-image';
 
 import type {EnhancedReceipt} from './enhanceReceipt';
+import type {QuadPoint} from './types';
 
 import enhanceReceipt, {UPGRADE_ENHANCE_TIMEOUT_MS} from './enhanceReceipt';
 import documentReader from './readDocument';
@@ -15,7 +16,7 @@ function toTransformedImage(result: EnhancedReceipt): TransformedImage {
     return {image: result.outcome === CONST.TELEMETRY.ENHANCE_OUTCOME.CROPPED ? result.image : undefined, sourceReleased: result.sourceReleased};
 }
 
-function enhanceCapture(image: Image): Promise<TransformedImage> {
+function enhanceCapture(image: Image, outline?: QuadPoint[]): Promise<TransformedImage> {
     const parentSpan = getSpan(CONST.TELEMETRY.SPAN_SHUTTER_TO_CONFIRMATION);
     startSpan(CONST.TELEMETRY.SPAN_RECEIPT_ENHANCE, {
         name: CONST.TELEMETRY.SPAN_RECEIPT_ENHANCE,
@@ -23,7 +24,7 @@ function enhanceCapture(image: Image): Promise<TransformedImage> {
         parentSpan,
         attributes: {[CONST.TELEMETRY.ATTRIBUTE_PLATFORM]: CONST.TELEMETRY.SPAN_PLATFORM.NATIVE},
     });
-    return enhanceReceipt(image, documentReader.minConfidence).then((result) => {
+    return enhanceReceipt(image, documentReader.minConfidence, undefined, outline).then((result) => {
         endSpanWithAttributes(CONST.TELEMETRY.SPAN_RECEIPT_ENHANCE, {
             [CONST.TELEMETRY.ATTRIBUTE_ENHANCE_OUTCOME]: result.outcome,
             [CONST.TELEMETRY.ATTRIBUTE_DETECT_DURATION_MS]: result.detectDurationMs,
@@ -38,9 +39,9 @@ function enhanceCapture(image: Image): Promise<TransformedImage> {
 // low-resolution snapshot crop.
 const CROPPED_SNAPSHOT_CONFIDENCE_SHARE = 0.8;
 
-function enhanceUpgradePhoto(image: Image, isSnapshotCropped: boolean): Promise<TransformedImage> {
+function enhanceUpgradePhoto(image: Image, isSnapshotCropped: boolean, outline?: QuadPoint[]): Promise<TransformedImage> {
     const minConfidence = isSnapshotCropped ? documentReader.minConfidence * CROPPED_SNAPSHOT_CONFIDENCE_SHARE : documentReader.minConfidence;
-    return enhanceReceipt(image, minConfidence, UPGRADE_ENHANCE_TIMEOUT_MS).then(toTransformedImage);
+    return enhanceReceipt(image, minConfidence, UPGRADE_ENHANCE_TIMEOUT_MS, outline).then(toTransformedImage);
 }
 
 export default enhanceCapture;

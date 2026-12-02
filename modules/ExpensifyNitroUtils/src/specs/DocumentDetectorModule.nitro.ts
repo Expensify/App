@@ -48,9 +48,10 @@ interface DocumentDetectorModule extends HybridObject<{ios: 'swift'; android: 'k
     /**
      * Finds the receipt in an upright still, such as a captured snapshot or photo, with no frame-to-frame tracking.
      * Corners and outline are shares of the image's width and height. When several papers are in view it returns the
-     * largest.
+     * largest. With an outline, the live outline the user saw at the shutter in shares of the image, it looks only there,
+     * so the crop is the receipt the outline showed, and finding nothing there returns no receipt.
      */
-    detectInImage(image: Image): Promise<DetectedDocument | undefined>;
+    detectInImage(image: Image, outline: DocumentCorner[] | undefined): Promise<DetectedDocument | undefined>;
 
     /**
      * Maps the four-cornered area of an upright image onto a rectangle, which straightens a receipt seen at an angle.

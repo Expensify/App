@@ -185,12 +185,19 @@ open class HybridDocumentDetectorModuleSpec_cxx {
   }
   
   @inline(__always)
-  public final func detectInImage(image: bridge.std__shared_ptr_margelo__nitro__image__HybridImageSpec_) -> bridge.Result_std__shared_ptr_Promise_std__optional_DetectedDocument____ {
+  public final func detectInImage(image: bridge.std__shared_ptr_margelo__nitro__image__HybridImageSpec_, outline: bridge.std__optional_std__vector_DocumentCorner__) -> bridge.Result_std__shared_ptr_Promise_std__optional_DetectedDocument____ {
     do {
       let __result = try self.__implementation.detectInImage(image: { () -> any HybridImageSpec in
         let __unsafePointer = bridge.get_std__shared_ptr_margelo__nitro__image__HybridImageSpec_(image)
         let __instance = HybridImageSpec_cxx.fromUnsafe(__unsafePointer)
         return __instance.getHybridImageSpec()
+      }(), outline: { () -> [DocumentCorner]? in
+        if bridge.has_value_std__optional_std__vector_DocumentCorner__(outline) {
+          let __unwrapped = bridge.get_std__optional_std__vector_DocumentCorner__(outline)
+          return __unwrapped.map({ __item in __item })
+        } else {
+          return nil
+        }
       }())
       let __resultCpp = { () -> bridge.std__shared_ptr_Promise_std__optional_DetectedDocument___ in
         let __promise = bridge.create_std__shared_ptr_Promise_std__optional_DetectedDocument___()
