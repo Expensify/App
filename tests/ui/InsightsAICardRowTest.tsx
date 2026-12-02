@@ -11,6 +11,7 @@ import * as useResponsiveLayoutModule from '@hooks/useResponsiveLayout';
 
 import Accessibility from '@libs/Accessibility';
 import {isRecord} from '@libs/ObjectUtils';
+import Permissions from '@libs/Permissions';
 
 import InsightsAICardRow from '@pages/Insights/ai/InsightsAICardRow';
 
@@ -401,6 +402,7 @@ describe('InsightsAICardRow', () => {
 
     it.each([false, true])('passes card evidence to Explain when available: %s', async (hasContext) => {
         // Given either a legacy card or a card carrying its exact category and comparison evidence.
+        jest.spyOn(Permissions, 'canUseInsightsExplain').mockReturnValue(true);
         const askConcierge = jest.fn();
         jest.mocked(useAskConcierge).mockReturnValue({askConcierge, askConciergeWithAttachment: jest.fn(), shouldShowAskConcierge: true, conciergeTargetReportID: undefined});
         const explainContext: NonNullable<AIInsight['explainContext']> = {
@@ -493,6 +495,7 @@ describe('InsightsAICardRow', () => {
 
     it("explains matching child tags using each card's parent and level", async () => {
         // Given the same child tag under two parents and one card with comparison evidence
+        jest.spyOn(Permissions, 'canUseInsightsExplain').mockReturnValue(true);
         const scope = {...INSIGHTS_SCOPE, tagLevel: 1};
         const explainContext: NonNullable<AIInsight['explainContext']> = {
             graphKey: CONST.INSIGHTS.GRAPH.TOP_TAGS,
@@ -523,6 +526,7 @@ describe('InsightsAICardRow', () => {
 
     it.each(['', 'US\\:East:New York\\\\Office'])('preserves encoded parent %j without changing legacy card scope', async (parentTagPath) => {
         // Given tag metadata that is empty for independent tags or contains separator escapes
+        jest.spyOn(Permissions, 'canUseInsightsExplain').mockReturnValue(true);
         const scope = {...INSIGHTS_SCOPE, tagLevel: 1};
         await renderRow([{...SPIKE, id: 'tag', tagLevel: 3, parentTagPath}, TREND], false, scope);
 
