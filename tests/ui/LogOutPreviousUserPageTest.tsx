@@ -254,7 +254,7 @@ describe('LogOutPreviousUserPage', () => {
 
         // Then the previous account is signed out in a way that keeps a cookie written for the next account
         expect(signOutAndRedirectToSignIn).toHaveBeenCalledTimes(1);
-        expect(jest.mocked(signOutAndRedirectToSignIn).mock.calls.at(0)?.[1]?.shouldKeepExperienceCookie).toBe(true);
+        expect(jest.mocked(signOutAndRedirectToSignIn).mock.calls.at(0)?.[2]?.shouldKeepExperienceCookie).toBe(true);
     });
 
     it('shows the not-found page for a transition link that is not the launch URL', async () => {

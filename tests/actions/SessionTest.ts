@@ -2117,7 +2117,7 @@ describe('Session', () => {
             jest.spyOn(API, 'makeRequestWithSideEffects').mockResolvedValue(undefined);
 
             // When they sign out to switch to another account
-            signOutAndRedirectToSignIn(await Onyx.get(ONYXKEYS.SESSION), {signOutReason: CONST.SIGN_OUT_REASON.LOGIN_AS_NEW_USER, shouldKeepExperienceCookie: true});
+            signOutAndRedirectToSignIn(await Onyx.get(ONYXKEYS.SESSION), undefined, {signOutReason: CONST.SIGN_OUT_REASON.LOGIN_AS_NEW_USER, shouldKeepExperienceCookie: true});
             await waitForBatchedUpdates();
 
             // Then the session is cleared and a cookie written for the next account survives
@@ -2131,7 +2131,7 @@ describe('Session', () => {
             jest.spyOn(API, 'makeRequestWithSideEffects').mockResolvedValue(undefined);
 
             // When they sign out the same way without asking to keep the cookie
-            signOutAndRedirectToSignIn(await Onyx.get(ONYXKEYS.SESSION), {signOutReason: CONST.SIGN_OUT_REASON.LOGIN_AS_NEW_USER});
+            signOutAndRedirectToSignIn(await Onyx.get(ONYXKEYS.SESSION), undefined, {signOutReason: CONST.SIGN_OUT_REASON.LOGIN_AS_NEW_USER});
             await waitForBatchedUpdates();
 
             // Then the session and the cookie are both cleared
