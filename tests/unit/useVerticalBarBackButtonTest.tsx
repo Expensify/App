@@ -11,7 +11,7 @@ import type {NativeStackNavigationOptions} from '@react-navigation/native-stack'
 import {NavigationContext} from '@react-navigation/native';
 import React, {isValidElement} from 'react';
 
-jest.mock('@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/useIsTabBarVertical', () => () => true);
+jest.mock('@hooks/useHasVerticalBar', () => () => true);
 // The button is only pressed here, through the item it is in, so what it draws is left out.
 jest.mock('@components/VerticalBarBackButton', () => () => null);
 

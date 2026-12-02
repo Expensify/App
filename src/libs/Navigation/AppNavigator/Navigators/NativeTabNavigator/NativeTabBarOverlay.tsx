@@ -4,6 +4,7 @@ import DebugTabView from '@components/Navigation/DebugTabView';
 import NAVIGATION_TABS from '@components/Navigation/NavigationTabBar/NAVIGATION_TABS';
 import ROUTE_TO_NAVIGATION_TAB from '@components/Navigation/NavigationTabBar/ROUTE_TO_NAVIGATION_TAB';
 
+import useHasVerticalBar from '@hooks/useHasVerticalBar';
 import useOnyx from '@hooks/useOnyx';
 import useSafeAreaInsets from '@hooks/useSafeAreaInsets';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -24,7 +25,6 @@ import type {NativeTabLayoutProps} from './NativeTabLayout';
 
 import isTabHostFullWidth from './isTabHostFullWidth';
 import NativeTabBarShadow from './NativeTabBarShadow';
-import useIsTabBarVertical from './useIsTabBarVertical';
 import {getFloatingButtonsBottom} from './useNativeTabBarOptions';
 import VerticalBarActionItems from './VerticalBarActionItems';
 
@@ -33,7 +33,7 @@ function NativeTabBarOverlay({state, descriptors}: Pick<NativeTabLayoutProps, 's
     const [isDebugModeEnabled] = useOnyx(ONYXKEYS.IS_DEBUG_MODE_ENABLED);
     const styles = useThemeStyles();
     const {bottom: bottomInset, left: leftInset, right: rightInset} = useSafeAreaInsets();
-    const isTabBarVertical = useIsTabBarVertical();
+    const isTabBarVertical = useHasVerticalBar();
     // A full-width tab host doesn't keep the buttons out of the horizontal safe area, so they do it themselves.
     const floatingButtonsLeft = isTabHostFullWidth ? leftInset : 0;
     const floatingButtonsRight = isTabHostFullWidth ? rightInset : 0;

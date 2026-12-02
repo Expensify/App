@@ -2,6 +2,7 @@ import Button from '@components/Button';
 import Text from '@components/Text';
 
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
+import useHasVerticalBar from '@hooks/useHasVerticalBar';
 import useKeyboardShortcut from '@hooks/useKeyboardShortcut';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
@@ -11,7 +12,6 @@ import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import useIsTabBarVertical from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/useIsTabBarVertical';
 import {getFooterCountItems, getFooterTotalItems} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
@@ -94,7 +94,7 @@ function SearchPageFooter({
 
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     // The vertical bar takes the create and scan buttons along with the tab bar, so nothing sits over the footer's right end then.
-    const isTabBarVertical = useIsTabBarVertical();
+    const isTabBarVertical = useHasVerticalBar();
 
     const [isFooterButtonFocused, setIsFooterButtonFocused] = useState(false);
     // The size the real total last occupied, which is what the skeleton stands in at.

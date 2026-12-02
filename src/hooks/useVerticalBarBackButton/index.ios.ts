@@ -4,9 +4,9 @@
  */
 import ModalContext from '@components/Modal/ModalContext';
 
+import useHasVerticalBar from '@hooks/useHasVerticalBar';
 import useIsInSidePanel from '@hooks/useIsInSidePanel';
 
-import useIsTabBarVertical from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/useIsTabBarVertical';
 import {addVerticalBarBackButton} from '@libs/Navigation/verticalBarHost';
 
 import {NavigationContext} from '@react-navigation/native';
@@ -17,7 +17,7 @@ import type UseVerticalBarBackButton from './types';
 const useVerticalBarBackButton: UseVerticalBarBackButton = (goBack, shouldShowBackButton = true) => {
     // useNavigation() throws outside a navigator, and headers are rendered there too, so read the context, which is then empty.
     const screenNavigation = useContext(NavigationContext);
-    const hasVerticalBar = useIsTabBarVertical();
+    const hasVerticalBar = useHasVerticalBar();
     // A modal covers the screen and its bars, so a button there could not be reached.
     const isInModal = !useContext(ModalContext).default;
     // The side panel is not a screen with a bar of its own, so a header in it keeps its button.
