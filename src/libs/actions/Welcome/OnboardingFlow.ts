@@ -102,8 +102,10 @@ function getOnboardingInitialPath(getOnboardingInitialPathParams: GetOnboardingI
     const shouldResumeOnboardingAfterDirectAdd = currentOnboardingValues?.shouldValidate === false && state?.routes?.at(-1)?.name === NAVIGATORS.ONBOARDING_MODAL_NAVIGATOR;
 
     // A reopened app no longer restores the saved onboarding screen. The work email form waits for a new submit in Join a workspace,
-    // so a user who still has a code to enter goes back to the code step directly.
-    if (currentOnboardingValues?.shouldValidate && initialPath.includes(ROUTES.ONBOARDING_WORK_EMAIL_VALIDATION.route)) {
+    // so a user who still has a code to enter goes back to the code step directly. shouldValidate can be stale once the account
+    // is validated or merged, and then there is no code left to enter, so the checks below decide.
+    const isWorkEmailCodePending = !!currentOnboardingValues?.shouldValidate && !isAccountValidated && !currentOnboardingValues?.isMergeAccountStepCompleted;
+    if (isWorkEmailCodePending && initialPath.includes(ROUTES.ONBOARDING_WORK_EMAIL_VALIDATION.route)) {
         return initialPath;
     }
 
