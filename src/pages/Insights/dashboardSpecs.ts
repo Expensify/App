@@ -393,16 +393,11 @@ function getPoliciesInScope(policies: OnyxCollection<Policy>, policyIDs: string[
     return Object.values(policies ?? {}).filter((policy): policy is Policy => !!policy && isPolicyIDInScope(policy.id, policyIDs));
 }
 
-/** Whether the dashboard counts the workspace's data: it's active and passes the dashboard's own eligibility check. */
-function isPolicyCountedByDashboard(dashboardID: InsightsDashboardID, policy: Policy, login: string | undefined): boolean {
-    const {isPolicyEligible} = INSIGHTS_DASHBOARD_SPECS[dashboardID];
-    return !isArchivedOrPendingDeletePolicy(policy) && (!isPolicyEligible || isPolicyEligible(policy, login));
-}
-
-/** Returns the workspaces in scope the dashboard counts. */
+/** Returns the workspaces in scope the dashboard counts, archived ones included. */
 function getEligiblePolicyIDs(dashboardID: InsightsDashboardID, policiesInScope: Policy[], login: string | undefined): string[] {
+    const {isPolicyEligible} = INSIGHTS_DASHBOARD_SPECS[dashboardID];
     return policiesInScope
-        .filter((policy) => isPolicyCountedByDashboard(dashboardID, policy, login))
+        .filter((policy) => !isPolicyEligible || isPolicyEligible(policy, login))
         .map((policy) => policy.id)
         .sort();
 }
@@ -445,14 +440,16 @@ function getEnabledStages(
  * Undefined for a dashboard that doesn't need Control.
  */
 function getControlPlanCoverage(dashboardID: InsightsDashboardID, policies: OnyxCollection<Policy>, login: string | undefined): InsightsControlPlanCoverage | undefined {
-    const {requiresControlPlan} = INSIGHTS_DASHBOARD_SPECS[dashboardID];
+    const {requiresControlPlan, isPolicyEligible} = INSIGHTS_DASHBOARD_SPECS[dashboardID];
     if (!requiresControlPlan) {
         return undefined;
     }
     const loadedPolicies = getPoliciesInScope(policies, []);
     return {
         policyIDs: loadedPolicies.map((policy) => policy.id),
-        eligibleControlPolicyIDs: loadedPolicies.filter((policy) => isControlPolicy(policy) && isPolicyCountedByDashboard(dashboardID, policy, login)).map((policy) => policy.id),
+        eligibleControlPolicyIDs: loadedPolicies
+            .filter((policy) => isControlPolicy(policy) && !isArchivedOrPendingDeletePolicy(policy) && (!isPolicyEligible || isPolicyEligible(policy, login)))
+            .map((policy) => policy.id),
     };
 }
 

@@ -80,11 +80,11 @@ describe('Compliance Details workspace scope', () => {
     });
 
     it.each([
-        {selection: [], expected: [admin.id, auditor.id]},
+        {selection: [], expected: [admin.id, auditor.id, archived.id, pendingDelete.id].sort()},
         {selection: [member.id, auditor.id], expected: [auditor.id]},
-        {selection: [admin.id, archived.id, pendingDelete.id], expected: [admin.id]},
+        {selection: [admin.id, archived.id, pendingDelete.id], expected: [admin.id, archived.id, pendingDelete.id].sort()},
     ])('limits the flagged expenses and View all to eligible workspaces for selection $selection', async ({selection, expected}) => {
-        // Given flagged expenses visible to Search in member-only, archived and deleted workspaces, while the chart only counts active ones the user can see in full
+        // Given flagged expenses visible to Search in member-only workspaces, which the chart doesn't count, and in archived ones the user can see in full, which it does
         const policyFilter = selection.length ? ` policyID:${selection.join(',')}` : '';
         await Onyx.merge(ONYXKEYS.SEARCH_FILTERS, {
             [CONST.INSIGHTS.SEARCH_KEY.COMPLIANCE]: {query: `groupBy:month date:last-12-months${policyFilter}`},
