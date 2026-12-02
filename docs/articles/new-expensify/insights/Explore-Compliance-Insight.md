@@ -4,7 +4,7 @@ description: See how Compliance insights track expense violations at submission 
 keywords: [Compliance insights, expense policy violations, Violations over time, Violations by submitter, Violations by approver, Top violations, Control plan, flagged expenses, AI insight cards, Explain]
 internalScope: Audience is workspace admins and auditors. Covers reading Compliance visualizations on Control workspaces, interpreting submission and approval violations, reviewing flagged expenses, and using AI insight cards and Explain. Does not cover configuring expense rules.
 contentType: topic
-platform: new-expensify
+Workspace admins and auditors can view Compliance insights for Control workspaces they manage or audit.
 order: 7
 ---
 
@@ -45,7 +45,9 @@ Both visualizations require an eligible workspace with at least two members. **V
 
 ## How to review flagged expenses
 
-Select a data point or table row to open **Details** and review **Flagged expenses**. Select an expense to review it, or select **View all** when available to see the matching expenses in **Spend**.
+## How to ask Concierge about Compliance insights
+
+1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Insights > Compliance**.
 
 To open all results for a visualization, select **More (⋮) > View on Spend**. Once the visualization loads, select **More (⋮) > Download CSV** to export its data.
 
@@ -53,7 +55,7 @@ To open all results for a visualization, select **More (⋮) > View on Spend**. 
 
 AI insight cards highlight changes in recorded violations and show where violations are concentrated by type, submitter, or approver. Rules identify patterns in your expense data, and AI summarizes them. Open the flagged expenses to investigate what might explain a pattern.
 
-Cards appear above the visualizations and may take longer to load. A card appears when there’s about a month of relevant expense history you can access and the data contains a qualifying pattern in recorded submission or approval violations.
+## How to export Compliance visualization data
 
 ## How to ask Concierge about Compliance insights
 

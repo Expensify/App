@@ -36,9 +36,9 @@ You can filter Efficiency insights by date range, comparison, workspace, and cur
 The chart measures three stages:
 
 - **Submitted** measures the time from report creation to submission.
-- **Approved** measures the time from submission to approval.
 - **Paid** measures the time from approval until Expensify records a reimbursement or someone manually marks the report as paid.
-- 
+
+A report contributes to a stage’s average once that stage is complete and its duration can be measured.
 A report contributes to a stage’s average once that stage is complete and its duration can be measured.
 
 ## What Average processing time shows

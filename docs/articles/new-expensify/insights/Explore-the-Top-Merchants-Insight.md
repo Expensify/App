@@ -83,7 +83,7 @@ Select a merchant's bar or table row to open **Details** for that merchant. Revi
 
 Spend AI insight cards can highlight spikes, trends, and unusual changes over time. Rules identify patterns in your expense data, and AI summarizes them. 
 
-Cards appear above the visualizations and may take longer to load. On mobile, swipe across the cards to see more. A card appears when there’s about a month of relevant expense history you can access and the data contains a qualifying pattern in recorded submission or approval violations.
+Cards appear above the visualizations and may take longer to load. On mobile, swipe across the cards to see more. A card appears when there’s about a month of relevant expense history you can access and the data contains a qualifying spending pattern.
 
 ## How to ask Concierge about Top merchants
 

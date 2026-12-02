@@ -60,7 +60,7 @@ The table below highlights some of the most common feature differences between t
 
 The Compliance dashboard requires workspace admin or auditor access. Collect workspaces show an upgrade prompt. The Spend dashboard is available on all plans, and Efficiency is available to workspace admins and auditors on all workspace plans.
 
-[Learn how to view the Compliance dashboard](/articles/new-expensify/insights/View-the-Compliance-Dashboard).
+[Learn how to view Compliance insights](/articles/new-expensify/insights/Explore-Compliance-Insight).
 
 # FAQ
 

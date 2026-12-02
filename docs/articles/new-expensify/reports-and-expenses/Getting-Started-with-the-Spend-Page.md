@@ -251,7 +251,7 @@ Yes! Choose the **Current view** option within the **Export** menu to download a
 ## Where did the Insights on the Spend page go?
 The **Spend over time**, **Top categories**, **Top merchants**, and **Top spenders** charts moved from the **Insights** section of the Spend page to the **Insights** page. In the navigation tabs (on the left on web, on the bottom on mobile), select **Insights** to see them. For more details about insights, see [Learn About Insights](/articles/new-expensify/insights/Learn-About-Insights).
 
-Violation insights also moved from Spend to **Insights > Compliance**, available to workspace admins and auditors on Control workspaces. [Learn how to view the Compliance dashboard](/articles/new-expensify/insights/View-the-Compliance-Dashboard).
+Violation insights also moved from Spend to **Insights > Compliance**, available to workspace admins and auditors on Control workspaces. [Learn how to view Compliance insights](/articles/new-expensify/insights/Explore-Compliance-Insight).
 
 ## Do smart suggestions work on mobile?
 Yes, smart suggestions also appear in the mobile Inbox and draft reports.

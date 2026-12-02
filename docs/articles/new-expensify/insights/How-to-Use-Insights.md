@@ -97,7 +97,7 @@ To export the underlying expenses, open the related results in **Spend** and sel
 - [Explore the Top Spenders Insight](/articles/new-expensify/insights/explore-the-top-spenders-insight)
 - [Explore the Top Merchants Insight](/articles/new-expensify/insights/explore-the-top-merchants-insight)
 - [Explore the Top Categories and Tags Insights](/articles/new-expensify/insights/Explore-the-Top-Categories-Insight)
-- [Explore Compliance Insight](/articles/new-expensify/insights/Explore-Compliance-Insight)
+- [Explore Compliance Insights](/articles/new-expensify/insights/Explore-Compliance-Insight)
 - [Explore Efficiency Insights](/articles/new-expensify/insights/Explore-Efficiency-Insights)
 
 # FAQ

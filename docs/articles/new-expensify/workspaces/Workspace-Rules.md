@@ -208,7 +208,7 @@ When an expense breaks a workspace rule or a category rule, the expense is flagg
 
 Workspace admins and auditors on Control workspaces can review violations recorded at submission and approval in **Insights > Compliance**. The dashboard shows patterns over time, common violation types, and results by submitter and approver; it isn't limited to currently unresolved warnings.
 
-[Learn how to view the Compliance dashboard](/articles/new-expensify/insights/View-the-Compliance-Dashboard).
+[Learn how to view Compliance insights](/articles/new-expensify/insights/Explore-Compliance-Insight).
 
 ![Expense showing violations]({{site.url}}/assets/images/Expense_violation.png){:width="100%"}
 
