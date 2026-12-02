@@ -26,19 +26,19 @@ const IMAGE_OFFSET_Y = 20;
 // https://docs.swmansion.com/react-native-reanimated/docs/guides/worklets/#capturing-closure
 const ANIMATION_GYROSCOPE_VALUE = CONST.ANIMATION_GYROSCOPE_VALUE;
 
-// The smallest shift of the image that changes what is on screen: one screen pixel, in the units the style uses
-const MIN_VISIBLE_SHIFT = 1 / PixelRatio.get();
-
 type GyroscopeOffsetProps = {
     /** Horizontal shift of the background image in points, which the image springs to */
     xOffset: SharedValue<number>;
 
     /** Vertical shift of the background image in points, which the image springs to */
     yOffset: SharedValue<number>;
+
+    /** The smallest shift of the image that changes what is on screen: one screen pixel, in points */
+    minVisibleShift: number;
 };
 
 /** Listens to the gyroscope for as long as it is mounted and moves the offsets with the phone. Renders nothing. */
-function GyroscopeOffset({xOffset, yOffset}: GyroscopeOffsetProps) {
+function GyroscopeOffset({xOffset, yOffset, minVisibleShift}: GyroscopeOffsetProps) {
     const animatedSensor = useAnimatedSensor(SensorType.GYROSCOPE, gyroscopeSensorConfig);
 
     // Where the phone's movements have taken the image so far, in full precision. Empty until the first sensor reading.
@@ -60,10 +60,10 @@ function GyroscopeOffset({xOffset, yOffset}: GyroscopeOffsetProps) {
 
             // A phone that lies still keeps reporting tiny readings. The image follows only once it would move by a screen pixel,
             // otherwise the whole screen is redrawn on every frame for a shift nobody can see.
-            if (Math.abs(nextXOffset - xOffset.get()) >= MIN_VISIBLE_SHIFT) {
+            if (Math.abs(nextXOffset - xOffset.get()) >= minVisibleShift) {
                 xOffset.set(nextXOffset);
             }
-            if (Math.abs(nextYOffset - yOffset.get()) >= MIN_VISIBLE_SHIFT) {
+            if (Math.abs(nextYOffset - yOffset.get()) >= minVisibleShift) {
                 yOffset.set(nextYOffset);
             }
         },
@@ -87,6 +87,8 @@ function AnimatedEmptyStateBackground() {
     const isReducedMotionEnabled = useReducedMotion();
     const isScreenVisible = useIsScreenVisible();
     const shouldMoveWithPhone = shouldUseNarrowLayout && !isReducedMotionEnabled;
+    // One screen pixel in points. Read on every render, because a new display size changes the pixel ratio without restarting the app.
+    const minVisibleShift = 1 / PixelRatio.get();
 
     // Apply data to create style object
     const animatedStyles = useAnimatedStyle(() => {
@@ -105,6 +107,7 @@ function AnimatedEmptyStateBackground() {
                 <GyroscopeOffset
                     xOffset={xOffset}
                     yOffset={yOffset}
+                    minVisibleShift={minVisibleShift}
                 />
             )}
             <Animated.View style={[StyleUtils.getReportWelcomeBackgroundImageStyle(shouldUseNarrowLayout), animatedStyles]}>
