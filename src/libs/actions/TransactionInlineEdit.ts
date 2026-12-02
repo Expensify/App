@@ -4,6 +4,7 @@ import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
 
 import {isCategoryMissing} from '@libs/CategoryUtils';
 import {convertToBackendAmount} from '@libs/CurrencyUtils';
+import {getInlineDescriptionErrorMessage} from '@libs/isValidMoneyRequestDescription';
 import {isMerchantRequired, isValidMoneyRequestAmount} from '@libs/MoneyRequestUtils';
 import {hasEnabledOptions} from '@libs/OptionsListUtils';
 import {getLoginByAccountID} from '@libs/PersonalDetailsUtils';
@@ -33,7 +34,7 @@ import {
     isPerDiemRequest,
     isScanning,
 } from '@libs/TransactionUtils';
-import {getInlineDescriptionErrorMessage, getInlineMerchantErrorMessage} from '@libs/ValidationUtils';
+import {getInlineMerchantErrorMessage} from '@libs/ValidationUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -452,7 +453,8 @@ function resolveTransactionEditPermissions({
     // always editable by the owner.
     const canEdit =
         isUnreported ||
-        (isMoneyRequestAction(parentReportAction) && resolveCanEditMoneyRequest(parentReportAction, transaction, isChatReportArchived, parentReport, policy, parentReportActions));
+        (isMoneyRequestAction(parentReportAction) &&
+            resolveCanEditMoneyRequest(parentReportAction, transaction, isChatReportArchived, parentReport, policy, parentReportActions, false, reportNameValuePairs));
     // A function still depends on the rules, so only a settled false returns early.
     if (canEdit === false) {
         return NO_EDIT;

@@ -294,7 +294,7 @@ describe('saved expense inline fields', () => {
             fireEvent.changeText(input, 'a'.repeat(CONST.DESCRIPTION_LIMIT + 1));
             fireEvent(input, 'blur');
             await waitForBatchedUpdatesWithAct();
-            expect(screen.getByText(/Character limit exceeded/)).toBeOnTheScreen();
+            expect(screen.getByText(/This description is too long/)).toBeOnTheScreen();
 
             // When another device changes the expense's description
             rerender(descriptionField(undefined, 'Client dinner'));
@@ -302,7 +302,7 @@ describe('saved expense inline fields', () => {
 
             // Then the input shows the new description without the error, which was about the text it replaced
             expect(screen.getByLabelText('Description').props.value).toBe('Client dinner');
-            expect(screen.queryByText(/Character limit exceeded/)).not.toBeOnTheScreen();
+            expect(screen.queryByText(/This description is too long/)).not.toBeOnTheScreen();
         });
 
         it('renders the formatting of a category hint instead of showing its tags', async () => {
@@ -386,7 +386,7 @@ describe('saved expense inline fields', () => {
             await waitForBatchedUpdatesWithAct();
 
             // Then the field reports it under the input and the expense keeps its description
-            expect(screen.getByText(/Character limit exceeded/)).toBeOnTheScreen();
+            expect(screen.getByText(/This description is too long/)).toBeOnTheScreen();
             expect(updateMoneyRequestDescription).not.toHaveBeenCalled();
         });
     });

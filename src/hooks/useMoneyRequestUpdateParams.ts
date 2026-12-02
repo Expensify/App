@@ -40,14 +40,16 @@ function useMoneyRequestUpdateParams(transactionID: string | undefined, transact
     // field that saves through here whenever one changes, though none of them shows it. A field whose policy isn't the
     // report's, e.g. the tax of an unreported expense, passes its own.
     const readSaveOnlyParams = async (savePolicyID = policyID) => {
-        const [policyCategories, policyTagList, reportPolicyTags, rules, introSelected] = await Onyx.multiGet([
+        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces maybeUpdateReportNameForFormulaTitle's module-level Onyx.connect fallback, which never read a Search snapshot
+        const [policyCategories, policyTagList, reportPolicyTags, rules, introSelected, parentReportNameValuePairs] = await Onyx.multiGet([
             `${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${getNonEmptyStringOnyxID(savePolicyID)}`,
             `${ONYXKEYS.COLLECTION.POLICY_TAGS}${getNonEmptyStringOnyxID(savePolicyID)}`,
             `${ONYXKEYS.COLLECTION.POLICY_TAGS}${getNonEmptyStringOnyxID(parentReport?.policyID)}`,
             ONYXKEYS.COLLECTION.RULE,
             ONYXKEYS.NVP_INTRO_SELECTED,
+            `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${getNonEmptyStringOnyxID(transactionThreadReport?.parentReportID)}`,
         ]);
-        return {policyCategories, policyTagList, reportPolicyTags, rules, isTrackIntentUser: isTrackIntentUserSelector(introSelected)};
+        return {policyCategories, policyTagList, reportPolicyTags, rules, isTrackIntentUser: isTrackIntentUserSelector(introSelected), parentReportNameValuePairs};
     };
 
     return {

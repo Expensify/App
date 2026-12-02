@@ -898,20 +898,6 @@ function getInlineMerchantErrorMessage(translate: LocalizedTranslate, merchant: 
 }
 
 /**
- * The error for a description edited outside the description form, checked the way the form checks it, or `undefined`
- * when the description can be saved. HTML is checked first so a value that fails both shows the invalid character error.
- */
-function getInlineDescriptionErrorMessage(translate: LocalizedTranslate, description: string): string | undefined {
-    if (containsHtmlTag(description)) {
-        return translate('common.error.invalidCharacter');
-    }
-    if (description.length > CONST.DESCRIPTION_LIMIT) {
-        return translate('common.error.characterLimitExceedCounter', description.length, CONST.DESCRIPTION_LIMIT);
-    }
-    return undefined;
-}
-
-/**
  * Checks if a merchant is a placeholder the user never typed: the flow seeded the "Expense" / "(none)" value,
  * so it should be treated as empty rather than as an invalid entry the user is responsible for.
  */
@@ -1001,7 +987,6 @@ export {
     getMerchantError,
     getMerchantErrorMessage,
     getInlineMerchantErrorMessage,
-    getInlineDescriptionErrorMessage,
     isUntypedPlaceholderMerchant,
     isMerchantBlank,
     isValidPIN,

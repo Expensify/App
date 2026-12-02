@@ -22,6 +22,7 @@ import variables from '@styles/variables';
 import {setDraftSplitTransaction} from '@userActions/IOU/Split';
 
 import CONST from '@src/CONST';
+import type {TranslationPaths} from '@src/languages/types';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type * as OnyxTypes from '@src/types/onyx';
 
@@ -43,10 +44,26 @@ type DescriptionFieldProps = {
 
     /** The selected category's description hint, shown below the input */
     descriptionHint?: string;
+
+    /** The description entry of the errors a blocked confirm revealed, from `getConfirmationFieldErrors` */
+    fieldError?: TranslationPaths;
 };
 
-function DescriptionField({isDescriptionRequired, policy, descriptionHint = ''}: DescriptionFieldProps) {
-    const {isEditingSplitBill, scrollFocusedInputIntoView, onSubmitForm, isReadOnly, didConfirm, transactionID, action, iouType, reportID, reportActionID} = useConfirmationFields();
+function DescriptionField({isDescriptionRequired, policy, descriptionHint = '', fieldError}: DescriptionFieldProps) {
+    const {
+        isEditingSplitBill,
+        scrollFocusedInputIntoView,
+        onSubmitForm,
+        isReadOnly,
+        didConfirm,
+        isDiscardModalVisible,
+        transactionID,
+        action,
+        iouType,
+        reportID,
+        reportActionID,
+        fieldViewRefs,
+    } = useConfirmationFields();
     const {shouldUseDropdownRows} = useExpenseFormLayout();
     const styles = useThemeStyles();
     const {translate} = useLocalize();
@@ -142,7 +159,7 @@ function DescriptionField({isDescriptionRequired, policy, descriptionHint = ''}:
     );
 
     return (
-        <View>
+        <View ref={fieldViewRefs?.description}>
             <ShowContextMenuStateContext.Provider value={contextMenuStateValue}>
                 <ShowContextMenuActionsContext.Provider value={contextMenuActionsValue}>
                     <MentionReportContext.Provider value={mentionReportContextValue}>
@@ -153,13 +170,15 @@ function DescriptionField({isDescriptionRequired, policy, descriptionHint = ''}:
                             >
                                 <TextInput
                                     value={iouComment ?? ''}
-                                    readOnly={didConfirm}
+                                    readOnly={didConfirm || isDiscardModalVisible}
+                                    sentryLabel={CONST.SENTRY_LABEL.REQUEST_CONFIRMATION_LIST.DESCRIPTION_FIELD}
                                     onChangeText={handleDescriptionInputChange}
                                     onFocus={() => scrollFocusedInputIntoView?.(fieldContainerRef.current)}
                                     submitBehavior={canUseHardwareKeyboard ? 'blurAndSubmit' : 'newline'}
                                     onSubmitEditing={canUseHardwareKeyboard ? onSubmitForm : undefined}
                                     label={translate('common.description')}
                                     accessibilityLabel={translate('common.description')}
+                                    errorText={fieldError ? translate(fieldError) : undefined}
                                     autoGrowHeight
                                     maxAutoGrowHeight={variables.textInputAutoGrowMaxHeight}
                                     type="markdown"
