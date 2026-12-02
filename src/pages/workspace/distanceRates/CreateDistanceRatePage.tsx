@@ -218,6 +218,9 @@ function CreateDistanceRatePage({
     const toggleReclaimVAT = (isOn: boolean) => {
         setPickedIsReclaimVATOn(isOn);
         setHasTriedSavingWithoutTaxRate(false);
+        if (!isOn) {
+            formRef.current?.resetFormFieldError(INPUT_IDS.TAX_CLAIMABLE_VALUE);
+        }
     };
 
     const navigateToWorkspaceOverview = () => {
