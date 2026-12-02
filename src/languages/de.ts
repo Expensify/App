@@ -7603,6 +7603,11 @@ _Für ausführlichere Anweisungen [besuchen Sie unsere Hilfeseite](${CONST.NETSU
                     },
                 },
                 personalDetailsDescription: 'Um eine Reise zu buchen, gib bitte deinen amtlichen Namen genau so ein, wie er auf deinem amtlichen Ausweis steht.',
+                flagOffPlatformTravelBanner: {
+                    title: 'Reisen markieren, die außerhalb von Expensify Travel gebucht wurden',
+                    subtitle: (rulesLink: string) => `Verwenden Sie <a href="${rulesLink}">Regeln</a>, um Reisen zu kennzeichnen, die außerhalb der Plattform gebucht wurden.`,
+                    tryIt: 'Probieren Sie es aus',
+                },
             },
             expensifyCard: {
                 title: 'Expensify Karte',

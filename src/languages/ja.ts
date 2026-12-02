@@ -7445,6 +7445,11 @@ _詳しい手順については、[ヘルプサイトをご覧ください](${CO
                     },
                 },
                 personalDetailsDescription: '旅行を予約するために、政府発行の身分証明書に記載されているとおりの正式な氏名を入力してください。',
+                flagOffPlatformTravelBanner: {
+                    title: 'Expensify Travel 以外で予約された出張をフラグする',
+                    subtitle: (rulesLink: string) => `<a href="${rulesLink}">ルール</a>を使用して、プラットフォーム外で予約された出張をフラグ付けします。`,
+                    tryIt: '試してみる',
+                },
             },
             expensifyCard: {
                 title: 'Expensify カード',

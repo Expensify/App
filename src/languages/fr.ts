@@ -7623,6 +7623,11 @@ _Pour des instructions plus détaillées, [visitez notre site d’aide](${CONST.
                     },
                 },
                 personalDetailsDescription: 'Pour pouvoir réserver un voyage, veuillez saisir votre nom légal tel qu’il apparaît sur votre pièce d’identité délivrée par le gouvernement.',
+                flagOffPlatformTravelBanner: {
+                    title: 'Signaler les déplacements réservés en dehors d’Expensify Travel',
+                    subtitle: (rulesLink: string) => `Utilisez les <a href="${rulesLink}">Règles</a> pour signaler les déplacements réservés en dehors de la plateforme.`,
+                    tryIt: 'Essayer',
+                },
             },
             expensifyCard: {
                 title: 'Carte Expensify',

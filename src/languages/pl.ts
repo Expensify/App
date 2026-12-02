@@ -7595,6 +7595,11 @@ _Aby uzyskać bardziej szczegółowe instrukcje, [odwiedź naszą stronę pomocy
                     },
                 },
                 personalDetailsDescription: 'Aby zarezerwować podróż, wpisz swoje imię i nazwisko dokładnie tak, jak widnieje w Twoim dokumencie tożsamości wydanym przez organ państwowy.',
+                flagOffPlatformTravelBanner: {
+                    title: 'Oznaczaj podróże zarezerwowane poza Expensify Travel',
+                    subtitle: (rulesLink: string) => `Użyj <a href="${rulesLink}">Zasad</a>, aby oznaczyć podróże zarezerwowane poza platformą.`,
+                    tryIt: 'Wypróbuj',
+                },
             },
             expensifyCard: {
                 title: 'Karta Expensify',

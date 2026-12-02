@@ -7537,6 +7537,11 @@ ${amount} para ${merchant} - ${date}`,
                     enabledDescription: 'Todos los gastos de viaje de este espacio de trabajo ahora se centralizarán en una factura mensual.',
                 },
                 personalDetailsDescription: 'Para poder reservar el viaje, por favor ingrese su nombre legal tal como aparece en su identificación oficial emitida por el gobierno.',
+                flagOffPlatformTravelBanner: {
+                    title: 'Marcar viajes reservados fuera de Expensify Travel',
+                    subtitle: (rulesLink: string) => `Usa <a href="${rulesLink}">Reglas</a> para marcar los viajes reservados fuera de la plataforma.`,
+                    tryIt: 'Pruébalo',
+                },
             },
             expensifyCard: {
                 title: 'Tarjeta Expensify',

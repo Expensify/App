@@ -7545,6 +7545,11 @@ _Voor meer gedetailleerde instructies, [bezoek onze help-site](${CONST.NETSUITE_
                     },
                 },
                 personalDetailsDescription: 'Om een reis te boeken, voer je wettelijke naam in zoals deze op je door de overheid uitgegeven identiteitsbewijs staat.',
+                flagOffPlatformTravelBanner: {
+                    title: 'Reizen markeren die buiten Expensify Travel zijn geboekt',
+                    subtitle: (rulesLink: string) => `Gebruik <a href="${rulesLink}">Regels</a> om reizen te markeren die buiten het platform zijn geboekt.`,
+                    tryIt: 'Probeer het',
+                },
             },
             expensifyCard: {
                 title: 'Expensify Kaart',

@@ -7556,6 +7556,11 @@ _Per istruzioni più dettagliate, [visita il nostro sito di assistenza](${CONST.
                     },
                 },
                 personalDetailsDescription: 'Per prenotare il viaggio, inserisci il tuo nome legale così come appare sul tuo documento d’identità rilasciato dal governo.',
+                flagOffPlatformTravelBanner: {
+                    title: 'Contrassegna viaggi prenotati fuori da Expensify Travel',
+                    subtitle: (rulesLink: string) => `Usa le <a href="${rulesLink}">Regole</a> per segnalare i viaggi prenotati al di fuori della piattaforma.`,
+                    tryIt: 'Provalo',
+                },
             },
             expensifyCard: {
                 title: 'Carta Expensify',

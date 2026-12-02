@@ -7558,6 +7558,11 @@ _Para instruções mais detalhadas, [visite nossa central de ajuda](${CONST.NETS
                     },
                 },
                 personalDetailsDescription: 'Para reservar viagens, insira seu nome legal exatamente como consta no documento de identificação emitido pelo governo.',
+                flagOffPlatformTravelBanner: {
+                    title: 'Sinalizar viagem reservada fora do Expensify Travel',
+                    subtitle: (rulesLink: string) => `Use as <a href="${rulesLink}">Regras</a> para sinalizar viagens reservadas fora da plataforma.`,
+                    tryIt: 'Experimente',
+                },
             },
             expensifyCard: {
                 title: 'Cartão Expensify',

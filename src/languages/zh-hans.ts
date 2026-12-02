@@ -7254,6 +7254,11 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
                     sendInvoiceModal: {title: (amount: string) => `要发送金额为 ${amount} 的发票吗？`, body: '我们会为您当前的差旅支出创建一张发票。发票付清后，您的差旅额度将被释放。'},
                 },
                 personalDetailsDescription: '为预订行程，请输入您在政府签发的身份证件上显示的法定姓名。',
+                flagOffPlatformTravelBanner: {
+                    title: '标记在 Expensify Travel 之外预订的差旅',
+                    subtitle: (rulesLink: string) => `使用<a href="${rulesLink}">规则</a>来标记在平台外预订的差旅。`,
+                    tryIt: '试用',
+                },
             },
             expensifyCard: {
                 title: 'Expensify 卡',
