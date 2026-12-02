@@ -7,13 +7,6 @@
 /* eslint-disable import/extensions -- import/extensions forbids extensions, but Node ESM needs them on relative imports */
 import {buildOxlintConfig} from 'eslint-config-expensify/oxlint';
 
-import {RULE_BY_CATEGORY} from './config/oxlint/reactCompilerRust.mjs';
-
-// React Compiler rules run as `rc/<name>` (config/oxlint/plugins/rc-rules.mjs), from the Rust compiler, instead of oxlint's
-// own `react/<name>`. react-hooks/exhaustive-deps runs hosted because, in oxlint's version, an `eslint-disable` for it also
-// hides every compiler error in that component (https://github.com/oxc-project/oxc/issues/26277).
-const rcRuleNames = new Set(Object.values(RULE_BY_CATEGORY));
-
 // An oxlint override replaces a rule's options instead of merging them, so every block that sets
 // `no-restricted-imports` restates the full list, built from these.
 const restrictedImportPaths = [
@@ -144,6 +137,11 @@ const victoryChartRendererRestrictedImportPatterns = typescriptRestrictedImportP
 
 /** `no-restricted-syntax` entries for all code. */
 const restrictedSyntax = [
+    // Components use useActiveServer, which drops a stored server the build ignores, like 'qa' on production.
+    {
+        selector: 'CallExpression[callee.name="useOnyx"][arguments.0.object.name="ONYXKEYS"][arguments.0.property.name="ACTIVE_SERVER"]',
+        message: 'Do not read ONYXKEYS.ACTIVE_SERVER with useOnyx. Use useActiveServer() from @hooks/useActiveServer, which returns the server requests actually go to.',
+    },
     {selector: 'TSEnumDeclaration', message: "Please don't declare enums, use union types instead."},
     {
         selector: 'CallExpression[callee.object.name="React"][callee.property.name="forwardRef"]',
@@ -175,20 +173,13 @@ export default await buildOxlintConfig({
     // code instead. import/export and import/named use oxlint's version either way.
     withNursery: true,
     presets: ['browser', 'react', 'expensify', 'typescript', 'scripts', 'jest', 'prettier'],
-    transformRule: (ruleID, entry) => {
-        const [prefix, name] = ruleID.split('/');
-        return prefix === 'react-hooks' && rcRuleNames.has(name) ? [`rc/${name}`, entry] : undefined;
-    },
     plugins: {
         hosted: './config/oxlint/plugins/hosted-rules.mjs',
         rulesdir: './config/oxlint/plugins/expensify-rules.mjs',
     },
     env: {node: true, browser: true, audioworklet: true, jest: true},
     globals: {__DEV__: 'readonly'},
-    jsPlugins: [
-        {name: 'rc', specifier: './config/oxlint/plugins/rc-rules.mjs'},
-        {name: 'report-name-utils', specifier: './config/oxlint/plugins/report-name-utils.mjs'},
-    ],
+    jsPlugins: [{name: 'report-name-utils', specifier: './config/oxlint/plugins/report-name-utils.mjs'}],
     settings: {
         // Read by the hosted eslint-plugin-import rules; without them `no-useless-path-segments` and
         // `no-relative-packages` cannot resolve .ts/.tsx targets and stay silent. Same values as ESLint's.
@@ -725,12 +716,13 @@ export default await buildOxlintConfig({
             ],
             rules: {'rulesdir/no-direct-personal-details-list': 'off'},
         },
-        // LocaleContextProvider and HybridAppHandler mount before `Onyx.init` finishes, so they keep relying on the startup
-        // loading status. Tests and mocks follow the code they cover and get cleaned up together with it.
+        // LocaleContextProvider, HybridAppHandler and useSaveMarketingAttribution run before `Onyx.init` finishes, so they keep
+        // relying on the startup loading status. Tests and mocks follow the code they cover and get cleaned up together with it.
         {
             files: [
                 'src/components/LocaleContextProvider.tsx',
                 'src/HybridAppHandler.tsx',
+                'src/hooks/useSaveMarketingAttribution.ts',
                 'tests/**/*.{ts,tsx}',
                 'jest/**/*.{ts,tsx}',
                 '__mocks__/**/*.{ts,tsx}',

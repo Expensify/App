@@ -43,8 +43,6 @@ type SidePanelStateContextProps = {
     /** How far the panel can be dragged in this window, beside whatever RHP is open. */
     sidePanelWidthBounds: PaneWidthBounds;
 
-    /** Whether the user's beta lets them drag the panel's width. */
-    isSidePanelResizable: boolean;
     sidePanelNVP?: SidePanel;
     sessionStartTime: string | null;
 };
@@ -63,9 +61,8 @@ const SidePanelStateContext = createContext<SidePanelStateContextProps>({
     shouldHideToolTip: false,
     sidePanelOffset: {current: new Animated.Value(0)},
     sidePanelTranslateX: {current: new Animated.Value(0)},
-    sidePanelWidth: variables.sidePanelWidth,
-    sidePanelWidthBounds: {min: variables.sidePanelWidth, max: variables.sidePanelWidth},
-    isSidePanelResizable: false,
+    sidePanelWidth: variables.sidePanelDefaultWidth,
+    sidePanelWidthBounds: {min: variables.sidePanelMinWidth, max: variables.sidePanelDefaultWidth},
     sessionStartTime: null,
 });
 
@@ -82,7 +79,7 @@ const SidePanelActionsContext = createContext<SidePanelActionsContextProps>({
 function SidePanelContextProvider({children}: PropsWithChildren) {
     const {isExtraLargeScreenWidth, shouldUseNarrowLayout} = useResponsiveLayout();
     const {windowWidth} = useWindowDimensions();
-    const {width: dockedSidePanelWidth, bounds: sidePanelWidthBounds, isResizable: isSidePanelResizable} = useSidePanelWidth();
+    const {width: dockedSidePanelWidth, bounds: sidePanelWidthBounds} = useSidePanelWidth();
     const sidePanelWidth = shouldUseNarrowLayout ? windowWidth : dockedSidePanelWidth;
 
     const [isSidePanelTransitionEnded, setIsSidePanelTransitionEnded] = useState(true);
@@ -206,7 +203,6 @@ function SidePanelContextProvider({children}: PropsWithChildren) {
         sidePanelTranslateX,
         sidePanelWidth: dockedSidePanelWidth,
         sidePanelWidthBounds,
-        isSidePanelResizable,
         sidePanelNVP,
         sessionStartTime,
     };
