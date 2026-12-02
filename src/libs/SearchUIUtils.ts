@@ -5692,15 +5692,13 @@ function createTypeMenuSections(params: TypeMenuSectionsParams): SearchTypeMenuS
     }
 
     // Saved section
-    {
-        if (shouldShowSavedSearchesSection(savedSearchesPresenceSelector(savedSearches), isOffline)) {
-            const savedSection: SearchTypeMenuSection = {
-                translationPath: 'search.savedSearchesMenuItemTitle',
-                menuItems: [],
-            };
+    if (shouldShowSavedSearchesSection(savedSearchesPresenceSelector(savedSearches), isOffline)) {
+        const savedSection: SearchTypeMenuSection = {
+            translationPath: 'search.savedSearchesMenuItemTitle',
+            menuItems: [],
+        };
 
-            typeMenuSections.push(savedSection);
-        }
+        typeMenuSections.push(savedSection);
     }
 
     // Insights section

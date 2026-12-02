@@ -1,5 +1,4 @@
 import DateUtils from '@libs/DateUtils';
-import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import Log from '@libs/Log';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackRouteProp} from '@libs/Navigation/PlatformStackNavigation/types';
@@ -13,9 +12,7 @@ import type {ReportsSplitNavigatorParamList} from '@navigation/types';
 import {readNewestAction} from '@userActions/Report';
 
 import CONST from '@src/CONST';
-import ONYXKEYS from '@src/ONYXKEYS';
 import type SCREENS from '@src/SCREENS';
-import {isLoadingInitialReportActionsSelector} from '@src/selectors/ReportMetaData';
 import type * as OnyxTypes from '@src/types/onyx';
 
 import type {OnyxEntry} from 'react-native-onyx';
@@ -31,9 +28,6 @@ import useIsHiddenWideTabPreMount from './useIsHiddenWideTabPreMount';
 import useIsReportActionsLoaded from './useIsReportActionsLoaded';
 import useIsReportOutOfSight from './useIsReportOutOfSight';
 import useMarkReadAfterReveal from './useMarkReadAfterReveal';
-import useNetwork from './useNetwork';
-import useOnyx from './useOnyx';
-import usePrevious from './usePrevious';
 import {useDerivedIsEmptyReport} from './useReportAttributes';
 import useReportIsArchived from './useReportIsArchived';
 
@@ -97,9 +91,6 @@ type UseMarkAsReadParams = {
     isScrolledToEnd: boolean;
     hasNewerActions: boolean;
 
-    /** The oldest unread action the list opened at. */
-    oldestUnreadReportActionID?: string;
-
     /** Identifies the list surface consuming the hook, so unrelated surfaces don't share previous-report tracking. */
     scopeKey?: string;
 
@@ -126,7 +117,6 @@ function useMarkAsRead({
     sortedReportActions,
     isScrolledToEnd,
     hasNewerActions,
-    oldestUnreadReportActionID,
     scopeKey = 'default',
     shouldRequireScreenFocus = false,
     areMessagesHidden = false,
@@ -143,24 +133,6 @@ function useMarkAsRead({
     const isHiddenFromUser = useIsReportOutOfSight() || areMessagesHidden;
     const isHiddenPreMount = useIsHiddenWideTabPreMount();
     const {markRead, cancelPendingRead} = useMarkReadAfterReveal(reportID, report?.lastReadTime);
-    const {isOffline} = useNetwork();
-    // When a saved page reaches the newest end but no saved page holds the oldest unread action, that page was cached
-    // before those messages came in, so the read waits for OpenReport to bring the up-to-date page.
-    const [isOldestUnreadActionOutsidePages = false] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS_PAGES}${getNonEmptyStringOnyxID(reportID)}`, {
-        selector: (pages) =>
-            !!oldestUnreadReportActionID && !!pages?.some((page) => page.at(0) === CONST.PAGINATION_START_ID) && !pages.some((page) => page.includes(oldestUnreadReportActionID)),
-    });
-    const [isLoadingInitialReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${getNonEmptyStringOnyxID(reportID)}`, {
-        selector: isLoadingInitialReportActionsSelector,
-    });
-    const wasLoadingInitialReportActions = usePrevious(isLoadingInitialReportActions);
-    // OpenReport can fail and leave the pages as they are, so the wait also ends once it finishes
-    const hasOpenReportFinished = wasLoadingInitialReportActions === true && isLoadingInitialReportActions === false;
-    const [isWaitingForUnreadPage, setIsWaitingForUnreadPage] = useState(() => !isOffline && isOldestUnreadActionOutsidePages);
-    if (isWaitingForUnreadPage && (!isOldestUnreadActionOutsidePages || hasOpenReportFinished)) {
-        setIsWaitingForUnreadPage(false);
-    }
-    const hasUnloadedNewerActions = hasNewerActions || isWaitingForUnreadPage;
 
     const [isVisible, setIsVisible] = useState(Visibility.isVisible);
     useEffect(() => {
@@ -266,7 +238,7 @@ function useMarkAsRead({
 
         didMarkReportAsReadInitially.current = true;
 
-        if (hasUnloadedNewerActions || !isScrolledToEnd) {
+        if (hasNewerActions || !isScrolledToEnd) {
             return;
         }
 
@@ -303,10 +275,9 @@ function useMarkAsRead({
             return;
         }
         const isFromNotification = route?.params?.referrer === CONST.REFERRER.NOTIFICATION;
-        const shouldReadOnReportChange = ((isVisible && Visibility.hasFocus()) || isFromNotification) && !hasUnloadedNewerActions && isScrolledToEnd;
+        const shouldReadOnReportChange = ((isVisible && Visibility.hasFocus()) || isFromNotification) && !hasNewerActions && isScrolledToEnd;
 
         if (shouldReadOnReportChange) {
-            readActionSkippedRef.current = false;
             markRead(isReportActionsLoaded);
             if (isFromNotification) {
                 Navigation.setParams({referrer: undefined});
@@ -324,7 +295,7 @@ function useMarkAsRead({
     // skipped read.
     useEffect(() => {
         handleReportChangeMarkAsRead();
-    }, [report?.lastVisibleActionCreated, transactionThreadReport?.lastVisibleActionCreated, reportID, isVisible, isReportActionsLoaded, isHiddenFromUser, isWaitingForUnreadPage]);
+    }, [report?.lastVisibleActionCreated, transactionThreadReport?.lastVisibleActionCreated, reportID, isVisible, isReportActionsLoaded, isHiddenFromUser]);
 
     // isFocused is passed as an arg because the Effect Event closure can be stale (stuck true) on frozen screens,
     // re-marking a just-unread report as read on report switch
@@ -346,7 +317,7 @@ function useMarkAsRead({
 
         // readNewestAction marks everything up to now as read, so newer actions outside the loaded slice would be
         // consumed without ever being seen. Mirrors the !hasNewerActions guard on the report-change path.
-        if (hasUnloadedNewerActions) {
+        if (hasNewerActions) {
             return;
         }
 
@@ -383,29 +354,11 @@ function useMarkAsRead({
     };
 
     const completeSkippedMarkAsRead = () => {
-        // markNewestActionAsRead marks everything up to now as read, so complete the skipped read only once the
-        // newer pages are loaded; otherwise unloaded newer actions would be marked read without being seen.
-        if (!readActionSkippedRef.current || hasUnloadedNewerActions || !Visibility.hasFocus()) {
+        if (!readActionSkippedRef.current || !Visibility.hasFocus()) {
             return;
         }
         markNewestActionAsRead();
     };
-
-    // The last newer page can land without changing anything on screen, for example when it only has messages that are already
-    // shown, and then nothing else would finish a read skipped while newer pages were loading.
-    const completeSkippedReadOnceNewestLoaded = useEffectEvent(() => {
-        if (!isScrolledToEnd || !isVisible || !isFocused || isHiddenFromUser) {
-            return;
-        }
-        completeSkippedMarkAsRead();
-    });
-
-    useEffect(() => {
-        if (hasUnloadedNewerActions) {
-            return;
-        }
-        completeSkippedReadOnceNewestLoaded();
-    }, [hasUnloadedNewerActions]);
 
     return {markNewestActionAsRead, completeSkippedMarkAsRead};
 }

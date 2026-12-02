@@ -151,7 +151,6 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
         sortedVisibleReportActions,
         isScrolledToEnd: !hasScrolledOverThreshold,
         hasNewerActions,
-        oldestUnreadReportActionID: oldestUnreadReportAction?.reportActionID,
         // On the Concierge page each Concierge message stays unread until the user opens it
         areMessagesHidden: shouldShowConciergeWelcome && isInConciergePage,
     });
