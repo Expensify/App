@@ -431,6 +431,9 @@ type SignOutAndRedirectToSignInOptions = {
 
     /** Whether to also end the browser's Expensify Classic session on the host that serves both products */
     shouldEndClassicBrowserSession?: boolean;
+
+    /** Whether to keep the experience cookie, as when the sign-out is a step of switching to another account */
+    shouldKeepExperienceCookie?: boolean;
 };
 
 /**
@@ -447,6 +450,7 @@ function signOutAndRedirectToSignIn(session: OnyxEntry<Session>, credentials?: O
         shouldForceUseStashedSession,
         signOutReason = CONST.SIGN_OUT_REASON.USER_SIGN_OUT,
         shouldEndClassicBrowserSession = true,
+        shouldKeepExperienceCookie,
     } = options;
     Log.info('Redirecting to Sign In because signOut() was called');
     hideContextMenu(false);
@@ -591,7 +595,7 @@ function signOutAndRedirectToSignIn(session: OnyxEntry<Session>, credentials?: O
                     });
                 });
             } else {
-                const signInRedirect = redirectToSignIn(signOutReason, undefined, undefined, shouldStashSession).then(() => {
+                const signInRedirect = redirectToSignIn(signOutReason, undefined, undefined, shouldStashSession || shouldKeepExperienceCookie).then(() => {
                     Onyx.multiSet(onyxSetParams);
 
                     if (hasSwitchedAccountInHybridMode) {

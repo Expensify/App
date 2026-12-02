@@ -167,6 +167,7 @@ function LogOutPreviousUserPage({route}: LogOutPreviousUserPageProps) {
                     shouldStashSession: isSupportalLogin,
                     signOutReason: CONST.SIGN_OUT_REASON.LOGIN_AS_NEW_USER,
                     shouldEndClassicBrowserSession: false,
+                    shouldKeepExperienceCookie: true,
                 });
             });
 
