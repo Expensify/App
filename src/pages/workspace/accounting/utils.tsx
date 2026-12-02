@@ -4,6 +4,7 @@ import ConnectToCertiniaFlow from '@components/ConnectToCertiniaFlow';
 import ConnectToDigitsFlow from '@components/ConnectToDigitsFlow';
 import ConnectToDualEntryFlow from '@components/ConnectToDualEntry';
 import ConnectToNetSuiteFlow from '@components/ConnectToNetSuiteFlow';
+import ConnectToOdooFlow from '@components/ConnectToOdooFlow';
 import ConnectToQuickbooksDesktopFlow from '@components/ConnectToQuickbooksDesktopFlow';
 import ConnectToQuickbooksOnlineFlow from '@components/ConnectToQuickbooksOnlineFlow';
 import ConnectToRilletFlow from '@components/ConnectToRilletFlow';
@@ -81,7 +82,8 @@ type AccountingIntegrationIcons = Record<
     | 'CampfireSquare'
     | 'DigitsSquare'
     | 'BusinessCentralSquare'
-    | 'ZohoBooksSquare',
+    | 'ZohoBooksSquare'
+    | 'OdooSquare',
     IconAsset
 >;
 
@@ -856,6 +858,30 @@ function getAccountingIntegrationData(
                 errorFields: policy?.connections?.businessCentral?.config?.errorFields,
             };
         }
+        case CONST.POLICY.CONNECTIONS.NAME.ODOO:
+            return {
+                title: translate('workspace.accounting.odoo'),
+                icon: expensifyIcons?.OdooSquare,
+                setupConnectionFlow: (
+                    <ConnectToOdooFlow
+                        policyID={policyID}
+                        key={key}
+                    />
+                ),
+                onImportPagePress: () => Navigation.navigate(ROUTES.POLICY_ACCOUNTING_ODOO_IMPORT.getRoute(policyID)),
+                subscribedImportSettings: [
+                    CONST.ODOO_CONFIG.ENABLE_NEW_CATEGORIES,
+                    CONST.ODOO_CONFIG.SYNC_TAX_RATES,
+                    ...(policy?.connections?.odoo?.data?.analyticPlans?.map((analyticPlan) => `${CONST.ODOO_CONFIG.FIELD_MAPPING_PREFIX}${analyticPlan.id}`) ?? []),
+                ],
+                // The Export and Advanced pages are added in later releases.
+                onExportPagePress: () => null,
+                subscribedExportSettings: [],
+                onAdvancedPagePress: () => null,
+                subscribedAdvancedSettings: [],
+                pendingFields: policy?.connections?.odoo?.config?.pendingFields,
+                errorFields: policy?.connections?.odoo?.config?.errorFields,
+            };
         default:
             return undefined;
     }
@@ -929,9 +955,13 @@ function getQBDReimbursableAccounts(
 /** Accounting integrations still behind a beta are left out unless the workspace is already connected to them */
 function getAvailableAccountingIntegrations(policy: OnyxEntry<Policy>, isBetaEnabled: (beta: Beta) => boolean) {
     const canUseBusinessCentralIntegration = isBetaEnabled(CONST.BETAS.BUSINESS_CENTRAL) || !!policy?.connections?.businessCentral;
+    const canUseOdooIntegration = isBetaEnabled(CONST.BETAS.ODOO) || !!policy?.connections?.odoo;
     return CONST.POLICY.CONNECTIONS.ACCOUNTING_CONNECTION_NAMES.filter((name) => {
         if (name === CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL) {
             return canUseBusinessCentralIntegration;
+        }
+        if (name === CONST.POLICY.CONNECTIONS.NAME.ODOO) {
+            return canUseOdooIntegration;
         }
         return true;
     });
