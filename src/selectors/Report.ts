@@ -319,17 +319,17 @@ type StableReport = Omit<Report, TupleToUnion<ExcludedFields>>;
  * The cache is bounded: values are combinations of the few CONST.REPORT.PERMISSIONS members.
  */
 const stablePermissionsByContent = new Map<string, Report['permissions']>();
-function getStablePermissions(permissions: Report['permissions']): Report['permissions'] {
-    if (!permissions) {
-        return permissions;
+function getStableArrayByContent<TArray extends Array<string | number>>(array: TArray | undefined, stableArraysByContent: Map<string, TArray | undefined>): TArray | undefined {
+    if (!array) {
+        return array;
     }
-    const contentKey = permissions.join(',');
-    const cached = stablePermissionsByContent.get(contentKey);
+    const contentKey = array.join(',');
+    const cached = stableArraysByContent.get(contentKey);
     if (cached) {
         return cached;
     }
-    stablePermissionsByContent.set(contentKey, permissions);
-    return permissions;
+    stableArraysByContent.set(contentKey, array);
+    return array;
 }
 
 function getStableReportSelector(report: OnyxEntry<Report>) {
@@ -407,7 +407,7 @@ function getStableReportSelector(report: OnyxEntry<Report>) {
         nonReimbursableTotal: report.nonReimbursableTotal,
         privateNotes: report.privateNotes,
         fieldList: report.fieldList,
-        permissions: getStablePermissions(report.permissions),
+        permissions: getStableArrayByContent(report.permissions, stablePermissionsByContent),
         welcomeMessage: report.welcomeMessage,
         nextStep: report.nextStep,
         pendingAction: report.pendingAction,
