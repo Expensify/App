@@ -345,6 +345,53 @@ describe('useSearchAutoRefetch', () => {
         expect(search).toHaveBeenCalledWith({queryJSON: baseProps.queryJSON, searchKey: undefined, offset: 0, shouldCalculateTotals: false, isLoading: false});
     });
 
+    it('refreshes paginated Rejected from the first page after an expense write', async () => {
+        // Given Rejected has loaded another page and needs different totals settings for a full refresh
+        const queryJSON = buildSearchQueryJSON('type:expense declinedUnresolved:yes from:1');
+        if (!queryJSON) {
+            throw new Error('Expected the unresolved rejection search to parse');
+        }
+        renderWithResults(
+            {transactions_1: row('1')},
+            {transactions_1: createMock<Transaction>({transactionID: '1'})},
+            {
+                queryJSON,
+                offset: 100,
+                shouldCalculateTotals: false,
+                shouldCalculateFirstPageTotals: true,
+            },
+        );
+
+        // When an expense write can remove a match from any previously loaded page
+        await signalTransactionWrite(['1']);
+
+        // Then the refresh replaces the paginated snapshot and calculates first-page totals
+        expect(search).toHaveBeenCalledTimes(1);
+        expect(search).toHaveBeenCalledWith({queryJSON, searchKey: undefined, offset: 0, shouldCalculateTotals: true, isLoading: false});
+    });
+
+    it.each([undefined, CONST.SEARCH.GROUP_BY.APPROVER])('keeps the current Expenses page and totals after a write with grouping %s', async (groupBy) => {
+        // Given an ordinary or grouped Expenses search is on the same later page as Rejected
+        const queryJSON = {...baseProps.queryJSON, groupBy};
+        renderWithResults(
+            {transactions_1: row('1')},
+            {transactions_1: createMock<Transaction>({transactionID: '1'})},
+            {
+                queryJSON,
+                offset: 100,
+                shouldCalculateTotals: true,
+                shouldCalculateFirstPageTotals: false,
+            },
+        );
+
+        // When a write changes an expense in the current results
+        await signalTransactionWrite(['1']);
+
+        // Then non-server-matched searches retain their current pagination and totals behavior
+        expect(search).toHaveBeenCalledTimes(1);
+        expect(search).toHaveBeenCalledWith({queryJSON, searchKey: undefined, offset: 100, shouldCalculateTotals: true, isLoading: false});
+    });
+
     it('refreshes Rejected after Mark as resolved succeeds without a transaction update', async () => {
         // Given Rejected remains active beneath the expense panel with unchanged transaction and report-action collections
         const queryJSON = buildSearchQueryJSON('type:expense declinedUnresolved:yes from:1');

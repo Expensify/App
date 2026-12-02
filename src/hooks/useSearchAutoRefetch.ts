@@ -109,7 +109,8 @@ function useSearchAutoRefetch({
     const isChat = queryJSON.type === CONST.SEARCH.DATA_TYPES.CHAT;
     const shouldRefetchOnReportActionChange = shouldRefetchSearchOnReportActionChange(queryJSON);
     const isGroupedSearch = !!getValidGroupBy(queryJSON.groupBy);
-    const shouldCountAnyTransaction = isGroupedSearch || shouldRefetchSearchOnAnyTransactionWrite(queryJSON);
+    const shouldRefetchFromFirstPage = shouldRefetchSearchOnAnyTransactionWrite(queryJSON);
+    const shouldCountAnyTransaction = isGroupedSearch || shouldRefetchFromFirstPage;
     const shouldReturnTripRooms = useShouldReturnTripRooms(queryJSON.type);
 
     const searchResultsData = searchResults?.data;
@@ -284,7 +285,14 @@ function useSearchAutoRefetch({
             // Trigger the search
             TransitionTracker.runAfterTransitions({
                 callback: () => {
-                    search({queryJSON, searchKey, offset, shouldCalculateTotals, isLoading: !!searchResults?.search?.isLoading});
+                    // A matching expense can disappear from any loaded page, so replace server-matched results rather than merging only the current page.
+                    search({
+                        queryJSON,
+                        searchKey,
+                        offset: shouldRefetchFromFirstPage ? 0 : offset,
+                        shouldCalculateTotals: shouldRefetchFromFirstPage ? shouldCalculateFirstPageTotals : shouldCalculateTotals,
+                        isLoading: !!searchResults?.search?.isLoading,
+                    });
                 },
             });
 
@@ -299,6 +307,7 @@ function useSearchAutoRefetch({
         searchKey,
         offset,
         shouldCalculateTotals,
+        shouldCalculateFirstPageTotals,
         reportActions,
         previousReportActions,
         memberCustomFields,
@@ -306,6 +315,7 @@ function useSearchAutoRefetch({
         isChat,
         shouldRefetchOnReportActionChange,
         shouldCountAnyTransaction,
+        shouldRefetchFromFirstPage,
         searchResultsData,
         isOffline,
         searchResults?.search?.isLoading,
