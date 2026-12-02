@@ -3,6 +3,7 @@ import Icon from '@components/Icon';
 import PopoverMenu from '@components/PopoverMenu';
 import type {PopoverMenuItem} from '@components/PopoverMenu';
 import {PressableWithFeedback} from '@components/Pressable';
+import {useSearchQueryContext} from '@components/Search/SearchContext';
 import Text from '@components/Text';
 
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
@@ -40,6 +41,7 @@ function AccountingSubtabSwitcher({subtabDefinition}: AccountingSubtabSwitcherPr
     const {translate} = useLocalize();
     const icons = useMemoizedLazyExpensifyIcons([...SUBTAB_ICON_NAMES, 'DownArrow', 'UpArrow', 'Checkmark']);
     const {navigateToItem} = useFlatNavNavigation();
+    const {currentSearchKey} = useSearchQueryContext();
     const anchorRef = useRef<ComponentRef<typeof View>>(null);
     const [isMenuVisible, setIsMenuVisible] = useState(false);
 
@@ -67,7 +69,7 @@ function AccountingSubtabSwitcher({subtabDefinition}: AccountingSubtabSwitcherPr
             shouldCallAfterModalHide: true,
             onSelected: () => {
                 const firstItem = items.at(0);
-                if (isSelected || !firstItem) {
+                if (!firstItem || firstItem.key === currentSearchKey) {
                     return;
                 }
                 navigateToItem(firstItem);
