@@ -541,6 +541,97 @@ describe('buildOnyxDataForMoneyRequest', () => {
         expect((personalDetailsEntry?.value as Record<number, {displayName: string}>)?.[PAYER_ACCOUNT_ID]?.displayName).toBe('formatted:+15551234567');
     });
 
+    describe('search snapshot sender', () => {
+        const currentUserPersonalDetails = {accountID: CURRENT_USER_ACCOUNT_ID, login: CURRENT_USER_EMAIL, displayName: 'Current User', avatar: 'https://example.com/current-user.png'};
+
+        function getSnapshotSender(optimisticData: ReturnType<typeof buildOnyxDataForMoneyRequest>['optimisticData']) {
+            const snapshotUpdate = optimisticData?.find((update) => String(update.key).startsWith(ONYXKEYS.COLLECTION.SNAPSHOT));
+            const snapshotValue = snapshotUpdate?.value as {data?: Record<string, Record<string, unknown> | undefined>} | undefined;
+            return snapshotValue?.data?.[ONYXKEYS.PERSONAL_DETAILS_LIST]?.[CURRENT_USER_ACCOUNT_ID];
+        }
+
+        it('buildOnyxDataForMoneyRequest writes the given current user details as the sender in the search snapshot', () => {
+            // Given the current user details with a display name and avatar, and an expense to another user
+            const optimisticParams = buildBaseOptimisticParams(IOU_REPORT_ID);
+
+            // When the data for the expense is built
+            const {optimisticData} = buildOnyxDataForMoneyRequest({
+                personalDetailsByLogins: {},
+                isVendorMatchingBetaEnabled: false,
+                shouldFlagNewTransactionForReportTable: true,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                isNewChatReport: false,
+                shouldCreateNewMoneyRequestReport: false,
+                shouldGenerateTransactionThreadReport: false,
+                isASAPSubmitBetaEnabled: false,
+                currentUserAccountIDParam: CURRENT_USER_ACCOUNT_ID,
+                currentUserEmailParam: CURRENT_USER_EMAIL,
+                hasViolations: false,
+                quickAction: undefined,
+                isSelfDMSplit: false,
+                optimisticParams,
+                participant: {accountID: PAYER_ACCOUNT_ID, login: 'payer@example.com'},
+                delegateAccountID: undefined,
+                isTrackIntentUser: false,
+                rules: undefined,
+                currentUserPersonalDetails,
+            });
+
+            // Then the search snapshot lists the current user with the given display name, avatar and login
+            expect(getSnapshotSender(optimisticData)).toEqual({
+                accountID: CURRENT_USER_ACCOUNT_ID,
+                avatar: 'https://example.com/current-user.png',
+                displayName: 'Current User',
+                login: CURRENT_USER_EMAIL,
+            });
+        });
+
+        it('getMoneyRequestInformation writes the given current user details as the sender in the search snapshot', () => {
+            // Given the current user details with a display name and avatar, and an expense to another user
+            // When the money request information is built
+            const result = getMoneyRequestInformation({
+                personalDetailsByLogins: {},
+                isVendorMatchingBetaEnabled: false,
+                shouldFlagNewTransactionForReportTable: true,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                parentChatReport: undefined,
+                participantParams: {
+                    payeeAccountID: CURRENT_USER_ACCOUNT_ID,
+                    payeeEmail: CURRENT_USER_EMAIL,
+                    participant: {accountID: PAYER_ACCOUNT_ID, login: 'payer@example.com'},
+                },
+                transactionParams: {
+                    amount: 1000,
+                    currency: CONST.CURRENCY.USD,
+                    created: '2024-01-01',
+                    merchant: 'Test Merchant',
+                },
+                isASAPSubmitBetaEnabled: false,
+                currentUserAccountIDParam: CURRENT_USER_ACCOUNT_ID,
+                currentUserEmailParam: CURRENT_USER_EMAIL,
+                transactionViolations: {},
+                quickAction: undefined,
+                policyRecentlyUsedCurrencies: [],
+                personalDetails: {},
+                delegateAccountID: undefined,
+                isTrackIntentUser: false,
+                formatPhoneNumber: (phoneNumber: string) => phoneNumber,
+                rules: undefined,
+                parentChatReportActions: undefined,
+                participantChatReportActions: undefined,
+                currentUserPersonalDetails,
+            });
+
+            // Then the search snapshot lists the current user with the given display name, avatar and login
+            expect(getSnapshotSender(result.onyxData.optimisticData)).toEqual({
+                accountID: CURRENT_USER_ACCOUNT_ID,
+                avatar: 'https://example.com/current-user.png',
+                displayName: 'Current User',
+                login: CURRENT_USER_EMAIL,
+            });
+        });
+    });
+
     describe('next step', () => {
         const POLICY_ID = 'policy-next-step';
         const APPROVER_ACCOUNT_ID = 3;
