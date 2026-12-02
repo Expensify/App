@@ -17,6 +17,7 @@ import {
     buildOptimisticModifiedExpenseReportAction,
     getOutstandingChildRequest,
     getParsedComment,
+    getReportTransactions,
     getTransactionDetails,
     hasViolations as hasViolationsReportUtils,
     isExpenseReport,
@@ -2641,7 +2642,11 @@ function getUpdateMoneyRequestParams(params: GetUpdateMoneyRequestParamsType): U
                 (hasModifiedReimbursable && iouReport?.statusNum === CONST.REPORT.STATUS_NUM.SUBMITTED && policy.approvalMode === CONST.POLICY.APPROVAL_MODE.OPTIONAL))
         ) {
             const moneyRequestReport = updatedMoneyRequestReport ?? iouReport ?? undefined;
-            const reportTransactions = [...(iouReportTransactions ?? []).filter((reportTransaction) => reportTransaction.transactionID !== transactionID), updatedTransaction];
+            // Callers that don't pass iouReportTransactions yet fall back to the deprecated global until they are migrated.
+            const reportTransactions = [
+                ...(iouReportTransactions ?? getReportTransactions(moneyRequestReport?.reportID)).filter((reportTransaction) => reportTransaction.transactionID !== transactionID),
+                updatedTransaction,
+            ];
             const shouldFixViolations = hasSubmissionBlockingViolationInReport(
                 reportTransactions,
                 // TODO: https://github.com/Expensify/App/issues/66512
