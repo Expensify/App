@@ -257,7 +257,7 @@ const translations: TranslationDeepObject<typeof en> = {
             pleaseCompleteForm: 'Preencha o formulário acima para continuar',
             pleaseSelectOne: 'Selecione uma opção acima',
             invalidRateError: 'Insira uma taxa válida',
-            lowRateError: 'A taxa deve ser maior que 0',
+            lowRateError: 'A taxa não pode ser negativa',
             email: 'Insira um endereço de e-mail válido',
             login: 'Ocorreu um erro ao fazer login. Tente novamente.',
         },
@@ -11449,6 +11449,8 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
         },
         filtersHeader: 'Filtros',
         filters: {
+            requiredWithViolationFilter: 'Obrigatório com o filtro de violações',
+            notAvailableWithViolationFilter: 'Indisponível com o filtro de violações',
             date: {
                 before: (date?: string) => `Antes de ${date ?? ''}`,
                 after: (date?: string) => `Depois de ${date ?? ''}`,

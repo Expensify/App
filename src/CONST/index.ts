@@ -2686,6 +2686,7 @@ const CONST = {
         TYPE: {
             CHAT: 'chat',
             EXPENSE: 'expense',
+            BILL: 'bill',
             IOU: 'iou',
             TASK: 'task',
             SUPPORT_TICKET: 'supportTicket',
@@ -2693,7 +2694,6 @@ const CONST = {
         },
         UNSUPPORTED_TYPE: {
             PAYCHECK: 'paycheck',
-            BILL: 'bill',
         },
         CHAT_TYPE: chatTypes,
         WORKSPACE_CHAT_ROOMS: {
@@ -10265,6 +10265,11 @@ const CONST = {
             POLICY: 'policy',
             ACCOUNT: 'account',
         },
+        FETCH_STATUS: {
+            LOADING: 'loading',
+            LOADED: 'loaded',
+            FAILED: 'failed',
+        },
         TRIGGERS: RULE_TRIGGERS,
         /** Every action a rule can perform, across all rule kinds. */
         ACTIONS: {
@@ -11139,9 +11144,24 @@ const FRAUD_PROTECTION_EVENT = {
     MERGE_ACCOUNT: 'MergeAccount',
     TOGGLE_TWO_FACTOR_AUTH: 'ToggleTwoFactorAuth',
     DISABLE_TWO_FACTOR_AUTH: 'DisableTwoFactorAuth',
+    REPLACE_TWO_FACTOR_DEVICE: 'ReplaceTwoFactorDevice',
     ADD_SECONDARY_LOGIN: 'AddSecondaryLogin',
     REMOVE_SECONDARY_LOGIN: 'RemoveSecondaryLogin',
     REMOVE_DEVICE: 'RemoveDevice',
+    CHANGE_PRIMARY_LOGIN: 'ChangePrimaryLogin',
+    REQUEST_VALIDATE_CODE: 'RequestValidateCode',
+    USE_VALIDATE_CODE: 'UseValidateCode',
+    ADD_DELEGATE: 'AddDelegate',
+    REMOVE_DELEGATE: 'RemoveDelegate',
+    RESOLVE_FRAUD_ALERT: 'ResolveFraudAlert',
+    FREEZE_CARD: 'FreezeCard',
+    UNFREEZE_CARD: 'UnfreezeCard',
+    REVEAL_CARD_PIN: 'RevealCardPIN',
+    CHANGE_CARD_PIN: 'ChangeCardPIN',
+    ADD_POLICY_MEMBER: 'AddPolicyMember',
+    ADD_POLICY_ADMIN: 'AddPolicyAdmin',
+    ADD_DOMAIN_MEMBER: 'AddDomainMember',
+    ADD_DOMAIN_ADMIN: 'AddDomainAdmin',
     ADD_BILLING_CARD: 'AddBillingCard',
     VIEW_VIRTUAL_CARD_PAN: 'ViewVirtualCardPAN',
     BUSINESS_BANK_ACCOUNT_SETUP: 'BusinessBankAccountSetup',

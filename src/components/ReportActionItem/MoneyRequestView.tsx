@@ -92,7 +92,7 @@ import {
     canUserPerformWriteAction as canUserPerformWriteActionReportUtils,
     getTransactionDetails,
     isActionCreator,
-    isExpenseReport,
+    isExpenseOrBillReport,
     isInvoiceReport,
     isOpenReport,
     isReportApproved,
@@ -377,7 +377,7 @@ function MoneyRequestView({
             ? translate('common.reservationNightsWithNightlyRate', {count: reservationNights, nightlyRate: convertToDisplayString(actualAmount / reservationNights, actualCurrency)})
             : '';
 
-    const transactionOriginalAmount = transaction && getOriginalAmountForDisplay(transaction, isExpenseReport(moneyRequestReport));
+    const transactionOriginalAmount = transaction && getOriginalAmountForDisplay(transaction, isExpenseOrBillReport(moneyRequestReport));
     const formattedOriginalAmount = transactionOriginalAmount && transactionOriginalCurrency && convertToDisplayString(transactionOriginalAmount, transactionOriginalCurrency);
     const isFromCardImport = isCardTransactionTransactionUtils(transaction);
     const cardProgramName =
@@ -651,9 +651,9 @@ function MoneyRequestView({
     const hasRequiredCompanyCardViolation = transactionViolations.some((violation) => violation.name === CONST.VIOLATIONS.COMPANY_CARD_REQUIRED);
     const isCustomUnitOutOfPolicy =
         transactionViolations.some((violation) => violation.name === CONST.VIOLATIONS.CUSTOM_UNIT_OUT_OF_POLICY) ||
-        (isDistanceRequest && !rate && !isTrackExpense) ||
+        (isDistanceRequest && rate === undefined && !isTrackExpense) ||
         (isDistanceRequest && isSelectedRateEnabled === false && !isExpenseUnreported);
-    const calculateFromTransactionData = isTrackExpense && !rate;
+    const calculateFromTransactionData = isTrackExpense && rate === undefined;
     const distanceUnit = calculateFromTransactionData ? transaction?.comment?.customUnit?.distanceUnit : unit;
     const backCalculationQuantity = transaction?.comment?.customUnit?.quantity;
     const distanceRate = calculateFromTransactionData && !!backCalculationQuantity ? (transactionAmount ?? 0) / backCalculationQuantity : rate;
@@ -1908,7 +1908,7 @@ function MoneyRequestView({
                         />
                     </OfflineWithFeedback>
                 )}
-                {!!parentReport && isExpenseReport(parentReport) && !isFromReviewDuplicates && !isFromMergeTransaction && (
+                {!!parentReport && isExpenseOrBillReport(parentReport) && !isFromReviewDuplicates && !isFromMergeTransaction && (
                     <MoneyRequestViewAdditionalFields
                         transaction={transaction}
                         report={parentReport}

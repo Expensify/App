@@ -249,7 +249,7 @@ const translations: TranslationDeepObject<typeof en> = {
             pleaseCompleteForm: 'Por favor complete el formulario de arriba para continuar',
             pleaseSelectOne: 'Seleccione una de las opciones',
             invalidRateError: 'Por favor, introduce una tarifa válida',
-            lowRateError: 'La tarifa debe ser mayor que 0',
+            lowRateError: 'La tarifa no puede ser negativa',
             email: 'Por favor, introduzca una dirección de correo electrónico válida',
             login: 'Se produjo un error al iniciar sesión. Por favor intente nuevamente.',
         },
@@ -11458,6 +11458,8 @@ ${reportName}`,
         },
         filtersHeader: 'Filtros',
         filters: {
+            requiredWithViolationFilter: 'Obligatorio con el filtro de infracciones',
+            notAvailableWithViolationFilter: 'No disponible con el filtro de infracciones',
             date: {
                 before: (date) => `Antes de ${date ?? ''}`,
                 after: (date) => `Después de ${date ?? ''}`,

@@ -335,7 +335,7 @@ const translations = {
             pleaseCompleteForm: 'Please complete the form above to continue',
             pleaseSelectOne: 'Please select an option above',
             invalidRateError: 'Please enter a valid rate',
-            lowRateError: 'Rate must be greater than 0',
+            lowRateError: "Rate can't be negative",
             email: 'Please enter a valid email address',
             login: 'An error occurred while logging in. Please try again.',
         },
@@ -11925,6 +11925,8 @@ const translations = {
         },
         filtersHeader: 'Filters',
         filters: {
+            requiredWithViolationFilter: 'Required with violation filter',
+            notAvailableWithViolationFilter: 'Not available with violation filter',
             date: {
                 before: (date?: string) => `Before ${date ?? ''}`,
                 after: (date?: string) => `After ${date ?? ''}`,
