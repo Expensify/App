@@ -24,10 +24,10 @@ import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
 import useDelegateAccountID from './useDelegateAccountID';
 import useLocalize from './useLocalize';
 import useNetwork from './useNetwork';
-import useReportTransactions from './useReportTransactions';
 import useOnyx from './useOnyx';
 import usePermissions from './usePermissions';
 import {usePersonalDetail} from './usePersonalDetails';
+import useReportTransactions from './useReportTransactions';
 
 type UseUpdateTransactionTagParams = {
     /** ID of the expense being written to, and of the draft a not-yet-created expense lives in */
