@@ -5,7 +5,7 @@ import type {ViewStyle} from 'react-native';
 
 import {PINNED_LINE_WIDTH_VARIABLE, PINNED_START_EDGE_OPACITY_VARIABLE} from './pinnedScrollVariables';
 
-/** Above the scrolling columns (react-native-web gives them `z-index: 0`). */
+/** Above the row's other cells. Every View has `z-index: 0` on web, so it stays below the sticky header. */
 const PINNED_GROUP_STYLE = toViewStyle({position: 'sticky', left: 0, zIndex: 1});
 
 /**
