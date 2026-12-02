@@ -49,7 +49,6 @@ import type {LayoutChangeEvent} from 'react-native';
 import type {OnyxEntry} from 'react-native-onyx';
 
 import {useIsFocused} from '@react-navigation/core';
-import {hasCompletedGuidedSetupFlowSelector} from '@selectors/Onboarding';
 import React, {useEffect, useRef, useState} from 'react';
 import Onyx from 'react-native-onyx';
 
@@ -365,10 +364,12 @@ function MoneyRequestReportPreview({
         // Read once per press and carry it to the deferred continuation below, which runs in an effect and must not read Onyx itself
         const conciergeReportID = await Onyx.get(ONYXKEYS.CONCIERGE_REPORT_ID);
         const conciergeChat = await Onyx.get(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
-        // Only sent with the fetch below, so a one-time read avoids a subscription in every report preview of the chat
-        const hasCompletedGuidedSetupFlow = hasCompletedGuidedSetupFlowSelector(await Onyx.get(ONYXKEYS.NVP_ONBOARDING));
         const personalDetails = getAllPersonalDetails();
         const isIOUActionLoaded = !!getIOUActionForReportID(transaction.reportID, transaction.transactionID);
+        // Only sent with the report actions fetch below, so it's read once and only when the press fetches: taps with cached actions or offline don't wait for it,
+        // and no report preview in the chat subscribes to it. The stored flag is passed as-is so openReport keeps its own fallback when the NVP has no flag.
+        const shouldFetchIOUReportActions = !isIOUActionLoaded && !!iouReportID && !isOffline;
+        const hasCompletedGuidedSetupFlow = shouldFetchIOUReportActions ? (await Onyx.get(ONYXKEYS.NVP_ONBOARDING))?.hasCompletedGuidedSetupFlow : undefined;
         const childReportID = resolveChildReportID(transaction, conciergeChat, personalDetails);
         const fullPolicySnapshot = policyID && fullPolicySnapshotLastModified ? {policyID, lastModified: fullPolicySnapshotLastModified} : undefined;
         if (childReportID) {

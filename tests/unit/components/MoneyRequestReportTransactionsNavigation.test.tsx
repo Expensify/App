@@ -615,16 +615,16 @@ describe('MoneyRequestReportTransactionsNavigation', () => {
             expect(openReport).toHaveBeenCalledWith(expect.objectContaining({reportID: 'rPrev', hasCompletedGuidedSetupFlow: true}));
         });
 
-        it('treats an onboarding NVP without the completion flag as completed, like the thread it opens next', () => {
-            // Given an old or OldDot-migrated account, whose onboarding NVP is an empty object
+        it('passes no completion state when the onboarding NVP has no flag, so openReport keeps its own fallback', () => {
+            // Given an onboarding NVP without the completion flag
             mockState.onboarding = {};
             renderNavigation();
 
             // When they move to the next expense, whose parent report actions still need to be fetched
             press('next-button');
 
-            // Then openReport reads the setup as complete, the same value resolveContext uses when the thread is opened after this fetch
-            expect(openReport).toHaveBeenCalledWith(expect.objectContaining({reportID: 'rNext', hasCompletedGuidedSetupFlow: true}));
+            // Then openReport gets the stored flag as-is rather than a `true` that would skip the guided setup it used to send
+            expect(openReport).toHaveBeenCalledWith(expect.objectContaining({reportID: 'rNext', hasCompletedGuidedSetupFlow: undefined}));
         });
 
         it('does not fetch the parent report while offline', () => {

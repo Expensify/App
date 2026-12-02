@@ -838,8 +838,8 @@ describe('MoneyRequestReportPreview', () => {
                 expect(openReportSpy).toHaveBeenCalledWith(expect.objectContaining({reportID: mockIOUReport.reportID, hasCompletedGuidedSetupFlow: false}));
             });
 
-            it('treats an onboarding NVP without the completion flag as completed', async () => {
-                // Given an old or OldDot-migrated account, whose onboarding NVP is an empty object
+            it('passes no completion state when the onboarding NVP has no flag, so openReport keeps its own fallback', async () => {
+                // Given an onboarding NVP without the completion flag
                 const openReportSpy = jest.spyOn(ReportActions, 'openReport').mockImplementation(() => {});
                 jest.spyOn(ReportActionUtils, 'getIOUActionForReportID').mockReturnValue(undefined);
                 await setOnboarding({});
@@ -848,8 +848,22 @@ describe('MoneyRequestReportPreview', () => {
                 await renderAndPopulateCarousel();
                 await pressSecondTransaction();
 
-                // Then openReport reads the setup as complete, matching hasCompletedGuidedSetupFlowSelector used by the other openReport callers
-                expect(openReportSpy).toHaveBeenCalledWith(expect.objectContaining({reportID: mockIOUReport.reportID, hasCompletedGuidedSetupFlow: true}));
+                // Then openReport gets the stored flag as-is rather than a `true` that would skip the guided setup it used to send
+                expect(openReportSpy).toHaveBeenCalledWith(expect.objectContaining({reportID: mockIOUReport.reportID, hasCompletedGuidedSetupFlow: undefined}));
+            });
+
+            it('does not read the onboarding NVP when the report actions are already loaded', async () => {
+                // Given an expense whose report actions are already cached, so the press has nothing to fetch
+                jest.spyOn(ReportActionUtils, 'getIOUActionForReportID').mockImplementation(getIOUActionForReportID);
+                const onyxGetSpy = jest.spyOn(Onyx, 'get');
+                await setOnboarding({hasCompletedGuidedSetupFlow: false});
+
+                // When they press the expense
+                await renderAndPopulateCarousel();
+                await pressSecondTransaction();
+
+                // Then the press doesn't wait on an onboarding read whose value only the fetch would use
+                expect(onyxGetSpy).not.toHaveBeenCalledWith(ONYXKEYS.NVP_ONBOARDING);
             });
 
             it('does not fetch the report actions while offline', async () => {
