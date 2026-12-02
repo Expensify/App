@@ -43,8 +43,8 @@ import {restoreOriginalTransactionFromBackupWithImageCleanup} from '@libs/action
 import DistanceRequestUtils from '@libs/DistanceRequestUtils';
 import focusComposerWithDelay from '@libs/focusComposerWithDelay';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
-import getReportTransactionsFromDerivedValue from '@libs/getReportTransactionsFromDerivedValue';
 import getPlatform from '@libs/getPlatform';
+import getReportTransactionsFromDerivedValue from '@libs/getReportTransactionsFromDerivedValue';
 import {shouldUseTransactionDraft} from '@libs/IOUUtils';
 import Log from '@libs/Log';
 import Navigation from '@libs/Navigation/Navigation';

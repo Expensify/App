@@ -255,19 +255,29 @@ function useTransactionInlineEdit({transactionID, hash, linkedReportAction}: Use
     const getEditParams = async (): Promise<TransactionInlineEditParams> => {
         const {getRenderedEditParams: getLatestRenderedEditParams, policyID: editPolicyID, reportPolicyID: editReportPolicyID, snapshotPolicyID} = renderedEditDataRef.current;
         const renderedEditParams = getLatestRenderedEditParams();
-        const [reportPolicyTags, policyRecentlyUsedCategories, policyRecentlyUsedTags, fullPolicySnapshot, onboarding, introSelected, session, rules, conciergeReportID, reportTransactionsAndViolations] =
-            await Onyx.multiGet([
-                `${ONYXKEYS.COLLECTION.POLICY_TAGS}${getNonEmptyStringOnyxID(editReportPolicyID)}`,
-                `${ONYXKEYS.COLLECTION.POLICY_RECENTLY_USED_CATEGORIES}${getNonEmptyStringOnyxID(editPolicyID)}`,
-                `${ONYXKEYS.COLLECTION.POLICY_RECENTLY_USED_TAGS}${getNonEmptyStringOnyxID(editPolicyID)}`,
-                `${ONYXKEYS.COLLECTION.RAM_ONLY_FULL_POLICY_SNAPSHOT}${getNonEmptyStringOnyxID(snapshotPolicyID)}`,
-                ONYXKEYS.NVP_ONBOARDING,
-                ONYXKEYS.NVP_INTRO_SELECTED,
-                ONYXKEYS.SESSION,
-                ONYXKEYS.COLLECTION.RULE,
-                ONYXKEYS.CONCIERGE_REPORT_ID,
-                ONYXKEYS.DERIVED.REPORT_TRANSACTIONS_AND_VIOLATIONS,
-            ]);
+        const [
+            reportPolicyTags,
+            policyRecentlyUsedCategories,
+            policyRecentlyUsedTags,
+            fullPolicySnapshot,
+            onboarding,
+            introSelected,
+            session,
+            rules,
+            conciergeReportID,
+            reportTransactionsAndViolations,
+        ] = await Onyx.multiGet([
+            `${ONYXKEYS.COLLECTION.POLICY_TAGS}${getNonEmptyStringOnyxID(editReportPolicyID)}`,
+            `${ONYXKEYS.COLLECTION.POLICY_RECENTLY_USED_CATEGORIES}${getNonEmptyStringOnyxID(editPolicyID)}`,
+            `${ONYXKEYS.COLLECTION.POLICY_RECENTLY_USED_TAGS}${getNonEmptyStringOnyxID(editPolicyID)}`,
+            `${ONYXKEYS.COLLECTION.RAM_ONLY_FULL_POLICY_SNAPSHOT}${getNonEmptyStringOnyxID(snapshotPolicyID)}`,
+            ONYXKEYS.NVP_ONBOARDING,
+            ONYXKEYS.NVP_INTRO_SELECTED,
+            ONYXKEYS.SESSION,
+            ONYXKEYS.COLLECTION.RULE,
+            ONYXKEYS.CONCIERGE_REPORT_ID,
+            ONYXKEYS.DERIVED.REPORT_TRANSACTIONS_AND_VIOLATIONS,
+        ]);
         const conciergeChat = await Onyx.get(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
         const parentReportTransactions = getReportTransactionsFromDerivedValue(reportTransactionsAndViolations, renderedEditParams.parentReport?.reportID);
         const {isSelfTourViewed, hasCompletedGuidedSetupFlow} = guidedSetupAndTourStatusSelector(onboarding);

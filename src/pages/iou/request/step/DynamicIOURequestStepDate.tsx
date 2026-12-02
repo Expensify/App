@@ -130,16 +130,17 @@ function DynamicIOURequestStepDate({
         }
 
         // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces maybeUpdateReportNameForFormulaTitle's module-level Onyx.connect fallback, which never read a Search snapshot
-        const [rules, lastSelectedDistanceRates, policyCategories, policyTags, reportPolicyTags, introSelected, parentReportNameValuePairs, reportTransactionsAndViolations] = await Onyx.multiGet([
-            ONYXKEYS.COLLECTION.RULE,
-            ONYXKEYS.NVP_LAST_SELECTED_DISTANCE_RATES,
-            `${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${report?.policyID}`,
-            `${ONYXKEYS.COLLECTION.POLICY_TAGS}${report?.policyID}`,
-            `${ONYXKEYS.COLLECTION.POLICY_TAGS}${getNonEmptyStringOnyxID(parentReport?.policyID)}`,
-            ONYXKEYS.NVP_INTRO_SELECTED,
-            `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${getNonEmptyStringOnyxID(report?.parentReportID)}`,
-            ONYXKEYS.DERIVED.REPORT_TRANSACTIONS_AND_VIOLATIONS,
-        ]);
+        const [rules, lastSelectedDistanceRates, policyCategories, policyTags, reportPolicyTags, introSelected, parentReportNameValuePairs, reportTransactionsAndViolations] =
+            await Onyx.multiGet([
+                ONYXKEYS.COLLECTION.RULE,
+                ONYXKEYS.NVP_LAST_SELECTED_DISTANCE_RATES,
+                `${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${report?.policyID}`,
+                `${ONYXKEYS.COLLECTION.POLICY_TAGS}${report?.policyID}`,
+                `${ONYXKEYS.COLLECTION.POLICY_TAGS}${getNonEmptyStringOnyxID(parentReport?.policyID)}`,
+                ONYXKEYS.NVP_INTRO_SELECTED,
+                `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${getNonEmptyStringOnyxID(report?.parentReportID)}`,
+                ONYXKEYS.DERIVED.REPORT_TRANSACTIONS_AND_VIOLATIONS,
+            ]);
         const isTransactionDraft = shouldUseTransactionDraft(action);
 
         if (isEditing) {
