@@ -43,12 +43,13 @@ const wiseQuote = {
     expiresAt: '2026-11-06T17:00:00Z',
 };
 
-function renderSummary(isQuoteRequired: boolean, report: Report = searchReport) {
+// Pass null for a report that only Onyx holds, as on the report page
+function renderSummary(isQuoteRequired: boolean, report: Report | null = searchReport) {
     return render(
         <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, CurrencyListContextProvider]}>
             <WiseQuotePaymentSummary
-                reportID={report.reportID}
-                searchReport={report}
+                reportID={searchReport.reportID}
+                searchReport={report ?? undefined}
                 isPayingUnheldOnly={false}
                 isQuoteRequired={isQuoteRequired}
             />
@@ -100,6 +101,15 @@ describe('WiseQuotePaymentSummary', () => {
         expect(screen.queryByText('$159.62')).toBeNull();
     });
 
+    it('renders nothing for a report that is not loaded yet', async () => {
+        // Given a report that neither Search results nor Onyx hold yet
+        renderSummary(true, null);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then there is no card to show, not even the loader
+        expect(screen.toJSON()).toBeNull();
+    });
+
     describe('when Wise refuses the quote', () => {
         async function mergeQuoteFailure(wiseQuoteError?: Report['wiseQuoteError']) {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${searchReport.reportID}`, {
@@ -120,6 +130,19 @@ describe('WiseQuotePaymentSummary', () => {
             // Then the card names the maximum instead of the generic error
             expect(screen.getByText(translateLocal('iou.wisePaymentSummary.amountAboveWiseMaximum', {limit: '£1,000,000.00'}))).toBeTruthy();
             expect(screen.queryByText(translateLocal('common.genericErrorMessage'))).toBeNull();
+        });
+
+        it('shows why Wise refused the quote for a report paid from its own page', async () => {
+            // Given a report only Onyx holds, as on the report page, whose quote Wise refused as above its maximum
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${searchReport.reportID}`, searchReport);
+            await mergeQuoteFailure({code: CONST.WISE.QUOTE_ERROR_CODE.MAX_AMOUNT, limit: 100000000, limitCurrency: CONST.CURRENCY.GBP, paymentCurrency: CONST.CURRENCY.GBP});
+
+            // When the admin opens the payment summary without a copy of the report from Search
+            renderSummary(true, null);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the card names the maximum the same way
+            expect(screen.getByText(translateLocal('iou.wisePaymentSummary.amountAboveWiseMaximum', {limit: '£1,000,000.00'}))).toBeTruthy();
         });
 
         it('shows the least Wise can pay', async () => {
