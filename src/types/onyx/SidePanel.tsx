@@ -1,7 +1,8 @@
-import type {InsightsViolationStage} from '@pages/Insights/dashboardSpecs';
+import type {InsightsChartStage, InsightsViolationStage} from '@pages/Insights/dashboardSpecs';
 import type {InsightsFilters} from '@pages/Insights/insightsFilters';
+import type {InsightsTimeGroupBy} from '@pages/Insights/insightsGroupByUtils';
 
-import type {InsightsExplanationContext, InsightsSearchKey} from './InsightsDashboard';
+import type {InsightsExplanationContext, InsightsGraphKey, InsightsSearchKey} from './InsightsDashboard';
 
 type SidePanel = {
     /** Whether the Side Panel is open on large screens */
@@ -24,6 +25,16 @@ type SidePanel = {
 type InsightsScope = Pick<InsightsFilters, 'policyIDs' | 'date' | 'groupCurrency' | 'tagLevel'> & {
     searchKey: InsightsSearchKey;
     insight?: InsightsExplanationContext;
+    chart?: {
+        graphKey: InsightsGraphKey;
+        /** The dashboard's time bucket, including when the chart groups by merchant, person or stage. */
+        groupBy: InsightsTimeGroupBy;
+        /** The comparison shown on screen, or the selected comparison while the chart is loading. */
+        compare?: InsightsFilters['compare'];
+        isRunningTotal: boolean;
+        /** Workflow stages eligible for this chart in the selected workspaces. */
+        stages?: Array<InsightsChartStage['workflowStage']>;
+    };
 
     /** Violation stage the explained Compliance chart counts. AI cards leave it out, since they cover both stages. */
     violationStage?: InsightsViolationStage;

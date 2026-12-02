@@ -266,7 +266,17 @@ function InsightsChartWidget({
         state === INSIGHTS_CHART_STATE.READY || isLoading ? (
             <InsightsExplainButton
                 explainPrompt={translate('insightsPage.explainChartPrompt', translate(chart.titleKey))}
-                insightsScope={explainViolationStage ? {...insightsScope, violationStage: explainViolationStage} : insightsScope}
+                insightsScope={{
+                    ...insightsScope,
+                    violationStage: explainViolationStage,
+                    chart: {
+                        graphKey: chart.graphKey,
+                        groupBy: getQueryGroupBy(filters),
+                        compare: comparison || isLoading ? filters.compare : undefined,
+                        isRunningTotal: shouldShowRunningTotal,
+                        stages: stages?.map(({workflowStage}) => workflowStage),
+                    },
+                }}
             />
         ) : null;
 
