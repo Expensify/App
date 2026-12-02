@@ -55,11 +55,17 @@ AI insight cards highlight changes in recorded violations and show where violati
 
 Cards appear above the visualizations and may take longer to load. On mobile, swipe across the cards to see more. A card appears when there’s about a month of relevant expense history you can access and the data contains a qualifying pattern in recorded submission or approval violations.
 
-## How Explain uses Compliance data
+## How to ask Concierge about Compliance insights
 
-Select **Explain** on a card or select the **Explain** icon on a visualization to open Concierge. Expensify sends the first question automatically. You can review it and ask follow-up questions.
+1. In the navigation tabs (on the left on web, on the bottom on mobile), seelct **Insights > Efficiency**.
+2. Review the cards above the visualizations. On mobile, swipe across the row to see more cards.
+3. Select **Explain** on a card or the **Explain** icon on a visualization to discuss it with Concierge.
 
-When you open **Explain** from a visualization, Concierge receives its submission or approval stage, date range, workspace, and group currency. Include the **Compare** or **Group by** selection in your question if it matters to what you’re asking. Concierge opens in a side panel on wide web layouts and in a full-screen conversation on mobile.
+When you open **Explain** from a visualization, Concierge receives the selected insight, date range, workspace, and currency. Include the **Compare** or **Group by** selection in your question if it matters to what you’re asking. 
+
+## How to export Efficiency visualization data
+
+Once a visualization loads, select **More (⋮) > Download CSV** to export its data. 
 
 # FAQ
 
