@@ -5552,6 +5552,13 @@ ${amount} para ${merchant} - ${date}`,
             one: '1 reserva',
             other: `${count} reservas`,
         }),
+        flagOffPlatformTravel: {
+            headline: '¿Marcar viajes que no son de Expensify?',
+            subtitle: 'Elige si quieres o no marcar los viajes que se hayan reservado fuera de la plataforma Expensify Travel.',
+            flag: 'Marcar reserva fuera de Expensify',
+            selectBookings: 'Selecciona qué reservas marcar',
+            dontFlag: 'No marcar',
+        },
     },
     proactiveAppReview: {
         title: '¿Te gusta New Expensify?',
