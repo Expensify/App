@@ -4,7 +4,6 @@ import {SIDE_EFFECT_REQUEST_COMMANDS} from '@libs/API/types';
 import asyncOpenURL from '@libs/asyncOpenURL';
 import buildOldDotURL from '@libs/buildOldDotURL';
 import {isSharedProductHost, readExperienceCookie} from '@libs/ExperienceCookie';
-import type {ExperienceCookieValue} from '@libs/ExperienceCookie/types';
 import getIsNarrowLayout from '@libs/getIsNarrowLayout';
 import Growl from '@libs/Growl';
 import isPublicScreenRoute from '@libs/isPublicScreenRoute';
@@ -24,6 +23,7 @@ import isNativeOAuthCallbackURL from '@libs/Navigation/linkingConfig/isNativeOAu
 import Navigation from '@libs/Navigation/Navigation';
 import navigationRef from '@libs/Navigation/navigationRef';
 import REPORT_LINK_ROUTE_PARAMS from '@libs/Navigation/reportLinkRouteParams';
+import {APP_ONLY_NAVIGATION_PATHS, SHARED_NAVIGATION_PATHS} from '@libs/NavigationPaths';
 import {getIsOffline} from '@libs/NetworkState';
 import openExternalLink from '@libs/openExternalLink';
 import {findLastAccessedReport, getReportIDFromLink, getReportOrDraftReport, getRouteFromLink, isMoneyRequestReport} from '@libs/ReportUtils';
@@ -73,30 +73,26 @@ Onyx.connectWithoutView({
     },
 });
 
-// Top-level pages that both products have, so the shared product host picks the product for them by the `experience` cookie
-const COOKIE_DECIDED_PAGES = new Set(['inbox', 'home', 'settings', 'travel']);
-
 /**
- * Returns the product the shared product host serves on a page it picks by the `experience` cookie, where a missing cookie means Expensify Classic.
- * Returns undefined for any other path, because the host serves those the same way whatever the cookie says.
+ * Whether the shared product host serves New Expensify on a path of its own, given with its query.
+ * App-only paths always open New Expensify, and the `experience` cookie picks the product on the paths both products have.
  */
-function getCookieDecidedExperience(pathname: string): ExperienceCookieValue | undefined {
-    // The host ignores trailing slashes when it matches these pages
-    const page = pathname.replace(/\/+$/, '').slice(1);
-    if (!COOKIE_DECIDED_PAGES.has(page)) {
-        return undefined;
+function isAppPathOnSharedProductHost(pathAndSearch: string): boolean {
+    if (APP_ONLY_NAVIGATION_PATHS.some((pattern) => pattern.test(pathAndSearch))) {
+        return true;
     }
-    return readExperienceCookie() ?? CONST.EXPERIENCE_COOKIE.VALUES.CLASSIC;
+    return SHARED_NAVIGATION_PATHS.some((pattern) => pattern.test(pathAndSearch)) && readExperienceCookie() === CONST.EXPERIENCE_COOKIE.VALUES.NEW;
 }
 
 /**
- * Whether an Expensify Classic link still opens Classic without a token. On the shared product host it opens New Expensify again when the cookie gives its page to New Expensify.
+ * Whether an Expensify Classic link still opens Classic without a token. On the shared product host it opens New Expensify again when the host serves New Expensify on its path.
  */
 function canOpenOldDotLinkWithoutToken(url: string): boolean {
     if (!isSharedProductHost()) {
         return true;
     }
-    return getCookieDecidedExperience(new URL(url, window.location.origin).pathname) !== CONST.EXPERIENCE_COOKIE.VALUES.NEW;
+    const {pathname, search} = new URL(url, window.location.origin);
+    return !isAppPathOnSharedProductHost(`${pathname}${search}`);
 }
 
 function showOpenOldDotLinkError() {
@@ -192,7 +188,7 @@ function openTravelDotLink(policyID: OnyxEntry<string>, postLoginPath?: string) 
 const NEW_EXPENSIFY_ORIGINS = [CONST.NEW_EXPENSIFY_URL, CONST.STAGING_NEW_EXPENSIFY_URL, CONST.QA_NEW_EXPENSIFY_URL];
 
 /**
- * On the shared product host, a link to the page's own origin is a New Expensify link when its path is an App route the host serves New Expensify on.
+ * On the shared product host, a link to the page's own origin is a New Expensify link when the host serves New Expensify on its path.
  * Other paths on that origin are Expensify Classic pages, so they open like any other Expensify Classic link.
  */
 function isSharedProductHostAppLink(href: string): boolean {
@@ -201,16 +197,8 @@ function isSharedProductHostAppLink(href: string): boolean {
     }
 
     try {
-        const {origin, pathname} = new URL(href);
-        if (origin !== window.location.origin) {
-            return false;
-        }
-
-        const cookieDecidedExperience = getCookieDecidedExperience(pathname);
-        if (cookieDecidedExperience) {
-            return cookieDecidedExperience === CONST.EXPERIENCE_COOKIE.VALUES.NEW;
-        }
-        return findFocusedRoute(getStateFromPath(Url.getPathFromURL(href)))?.name !== SCREENS.NOT_FOUND;
+        const {origin, pathname, search} = new URL(href);
+        return origin === window.location.origin && isAppPathOnSharedProductHost(`${pathname}${search}`);
     } catch {
         return false;
     }

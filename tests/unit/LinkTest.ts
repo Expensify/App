@@ -491,18 +491,21 @@ describe('Link.openLink', () => {
         expect(mockedAsyncOpenURL).not.toHaveBeenCalled();
     });
 
-    it.each(['inbox', 'home', 'settings?param=%7B%7D', 'travel'])('opens %s on the shared product host in the app when the experience cookie is new', (path) => {
-        // Given the page served from the shared product host to a browser whose cookie makes the host serve New Expensify on pages both products have
-        arrangePageOrigin(SHARED_PRODUCT_HOST_ORIGIN, true);
-        mockedReadExperienceCookie.mockReturnValue(CONST.EXPERIENCE_COOKIE.VALUES.NEW);
+    it.each(['inbox', 'home', 'settings?param=%7B%7D', 'travel', 'statements/202501', 'v/1/abc'])(
+        'opens %s on the shared product host in the app when the experience cookie is new',
+        (path) => {
+            // Given the page served from the shared product host to a browser whose cookie makes the host serve New Expensify on pages both products have
+            arrangePageOrigin(SHARED_PRODUCT_HOST_ORIGIN, true);
+            mockedReadExperienceCookie.mockReturnValue(CONST.EXPERIENCE_COOKIE.VALUES.NEW);
 
-        // When opening a link to one of those pages
-        openLink(`${SHARED_PRODUCT_HOST_ORIGIN}/${path}`, environmentURL, false, TEST_SESSION);
+            // When opening a link to one of those pages
+            openLink(`${SHARED_PRODUCT_HOST_ORIGIN}/${path}`, environmentURL, false, TEST_SESSION);
 
-        // Then it opens in the app, as the host would serve it
-        expect(Navigation.navigate).toHaveBeenCalledWith(path);
-        expect(mockedAsyncOpenURL).not.toHaveBeenCalled();
-    });
+            // Then it opens in the app, as the host would serve it
+            expect(Navigation.navigate).toHaveBeenCalledWith(path);
+            expect(mockedAsyncOpenURL).not.toHaveBeenCalled();
+        },
+    );
 
     it.each([
         ['inbox', CONST.EXPERIENCE_COOKIE.VALUES.CLASSIC],
@@ -512,6 +515,8 @@ describe('Link.openLink', () => {
         ['settings/', CONST.EXPERIENCE_COOKIE.VALUES.CLASSIC],
         ['settings?param=%7B%7D', CONST.EXPERIENCE_COOKIE.VALUES.CLASSIC],
         ['travel', undefined],
+        ['statements/202501', CONST.EXPERIENCE_COOKIE.VALUES.CLASSIC],
+        ['v/1/abc', undefined],
     ])('opens %s in Expensify Classic with cookie %s', async (path, experience) => {
         // Given the page served from the shared product host to a browser whose cookie makes the host serve Classic on pages both products have
         arrangePageOrigin(SHARED_PRODUCT_HOST_ORIGIN, true);
@@ -536,6 +541,19 @@ describe('Link.openLink', () => {
         // Then it opens in the app
         expect(Navigation.navigate).toHaveBeenCalledWith('settings/profile');
         expect(mockedAsyncOpenURL).not.toHaveBeenCalled();
+    });
+
+    it('opens the sign-in page on the shared product host in Expensify Classic when the experience cookie is new', async () => {
+        // Given the page served from the shared product host, which serves Classic on this path whatever the cookie says
+        arrangePageOrigin(SHARED_PRODUCT_HOST_ORIGIN, true);
+        mockedReadExperienceCookie.mockReturnValue(CONST.EXPERIENCE_COOKIE.VALUES.NEW);
+
+        // When opening a link to that path
+        openLink(`${SHARED_PRODUCT_HOST_ORIGIN}/signin`, environmentURL, false, TEST_SESSION);
+
+        // Then it opens in Expensify Classic
+        expect(Navigation.navigate).not.toHaveBeenCalled();
+        await expect(getOpenedClassicURL()).resolves.toBe(`${SHARED_PRODUCT_HOST_ORIGIN}/signin?authToken=short-lived-token&email=`);
     });
 
     it('ignores the experience cookie for New Expensify links on other hosts', () => {
