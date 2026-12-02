@@ -251,6 +251,8 @@ Yes! Choose the **Current view** option within the **Export** menu to download a
 ## Where did the Insights on the Spend page go?
 The **Spend over time**, **Top categories**, **Top merchants**, and **Top spenders** charts moved from the **Insights** section of the Spend page to the **Insights** page. In the navigation tabs (on the left on web, on the bottom on mobile), select **Insights** to see them. For more details about insights, see [Learn About Insights](/articles/new-expensify/insights/Learn-About-Insights).
 
+Violation insights also moved from Spend to **Insights > Compliance**, available to workspace admins and auditors on Control workspaces. [Learn how to view the Compliance dashboard](/articles/new-expensify/insights/View-the-Compliance-Dashboard).
+
 ## Do smart suggestions work on mobile?
 Yes, smart suggestions also appear in the mobile Inbox and draft reports.
 
@@ -264,4 +266,3 @@ Yes. When someone comments, a Comments section appears in the preview, and the l
 The currency picker is only disabled in two cases: when you're offline, or while the totals are still loading. Both happen because converting the total requires a refresh from Expensify. Reconnect or wait for the totals to finish loading to enable it.
 
 Otherwise, it always works. You can convert with nothing selected (which converts the whole search), or with any selection. That includes individual expenses on later pages, reports, and grouped searches.
-
