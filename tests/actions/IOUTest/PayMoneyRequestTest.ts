@@ -2667,7 +2667,8 @@ describe('actions/IOU/PayMoneyRequest', () => {
             const submitterAccountID = 40;
             const parentReportActionID = 'submitPreviewAction';
 
-            // Given a submitter who confirmed Received payment on a Submit workspace report, which has payments turned off
+            // Given a submitter who confirmed Received payment on a Submit workspace report, which has payments turned off,
+            // after sending it to a recipient who isn't in the workspace's approval chain
             await Onyx.set(ONYXKEYS.SESSION, {email: submitterEmail, accountID: submitterAccountID});
             const policy = {
                 id: 'cancelSubmitPolicy',
@@ -2713,11 +2714,13 @@ describe('actions/IOU/PayMoneyRequest', () => {
             cancelPayment(expenseReport, chatReport, policy, true, submitterAccountID, submitterEmail, false, false, undefined);
             await waitForBatchedUpdates();
 
-            // Then the report and its preview go back to Outstanding, matching Auth, because Submit workspaces can't approve reports
+            // Then the report and its preview go back to Outstanding, matching Auth, because Submit workspaces can't approve reports,
+            // and the next step still waits on the recipient the submitter picked
             const optimisticReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`);
             expect(optimisticReport?.stateNum).toBe(CONST.REPORT.STATE_NUM.SUBMITTED);
             expect(optimisticReport?.statusNum).toBe(CONST.REPORT.STATUS_NUM.SUBMITTED);
             expect(optimisticReport?.nextStep?.messageKey).toBe(CONST.NEXT_STEP.MESSAGE_KEY.WAITING_TO_APPROVE);
+            expect(optimisticReport?.nextStep?.actorAccountID).toBe(expenseReport.managerID);
             const optimisticPreview = (await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${chatReport.reportID}`))?.[parentReportActionID];
             expect(optimisticPreview?.childStateNum).toBe(CONST.REPORT.STATE_NUM.SUBMITTED);
             expect(optimisticPreview?.childStatusNum).toBe(CONST.REPORT.STATUS_NUM.SUBMITTED);

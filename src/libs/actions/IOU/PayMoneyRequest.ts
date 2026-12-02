@@ -703,9 +703,14 @@ function cancelPayment(
     const hasConnectedBankAccount = !!policy?.achAccount?.accountNumber;
     const predictedNextStatus = approvalMode === CONST.POLICY.APPROVAL_MODE.OPTIONAL && hasConnectedBankAccount ? CONST.REPORT.STATUS_NUM.SUBMITTED : statusNum;
 
+    // A Submit report goes to the recipient the submitter picked, which can differ from the workspace's approval chain,
+    // so an Outstanding report keeps waiting on its current manager.
+    const nextApproverID = isSubmitPolicy(policy) && statusNum === CONST.REPORT.STATUS_NUM.SUBMITTED ? expenseReport.managerID : undefined;
+
     const optimisticNextStep = buildOptimisticNextStep({
         report: expenseReport,
         predictedNextStatus,
+        bypassNextApproverID: nextApproverID,
         policy,
         currentUserAccountIDParam,
         currentUserEmailParam,
