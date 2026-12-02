@@ -69,7 +69,7 @@ jest.mock('@hooks/usePermissions', () => ({__esModule: true, default: () => ({is
 jest.mock('@hooks/usePersonalPolicy', () => ({__esModule: true, default: () => undefined}));
 jest.mock('@hooks/usePolicyForMovingExpenses', () => ({
     __esModule: true,
-    default: () => ({policyForMovingExpensesID: undefined, shouldSelectPolicy: false, shouldNavigateToUpgradePath: false, arePoliciesLoaded: true}),
+    default: () => ({policyForMovingExpensesID: undefined, shouldSelectPolicy: false, shouldNavigateToUpgradePath: false}),
 }));
 jest.mock('@libs/actions/Transaction', () => ({
     autoReportTransactions: jest.fn(),
@@ -80,7 +80,7 @@ jest.mock('@libs/actions/Transaction', () => ({
 
 function makeUnreportedCardExpense(transactionID: string, cardID: number): SelectedTransactions[string] {
     const transaction: Transaction = {...createRandomTransaction(1), transactionID, reportID: CONST.REPORT.UNREPORTED_REPORT_ID, cardID, managedCard: true};
-    return createMock<SelectedTransactions[string]>({isSelected: true, canChangeReport: true, reportID: CONST.REPORT.UNREPORTED_REPORT_ID, policyID: undefined, transaction});
+    return createMock<SelectedTransactions[string]>({isSelected: true, reportID: CONST.REPORT.UNREPORTED_REPORT_ID, policyID: undefined, transaction});
 }
 
 function renderAndGetEditReportProps() {
