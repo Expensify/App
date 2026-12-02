@@ -3,6 +3,7 @@ import {
     isActionableWhisperRequiringWritePermission,
     isActionOfType,
     isConciergeCategoryOptions,
+    isPaymentRecordedByReimbursedAction,
     shouldReportActionBeVisible,
 } from '@libs/ReportActionsUtils';
 import {isSupportTicket} from '@libs/ReportUtils';
@@ -24,7 +25,8 @@ function shouldSkipCachingAction(action: ReportAction): boolean {
     if (isActionableReportMentionWhisper(action)) {
         return false;
     }
-    return isActionableWhisperRequiringWritePermission(action) || isConciergeCategoryOptions(action) || isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.MARKED_REIMBURSED);
+    // REIMBURSED and MARKED_REIMBURSED can be hidden by a sibling PAY action, which this per-action cache can't see.
+    return isActionableWhisperRequiringWritePermission(action) || isConciergeCategoryOptions(action) || isPaymentRecordedByReimbursedAction(action);
 }
 
 /**

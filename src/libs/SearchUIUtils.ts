@@ -92,6 +92,7 @@ import type {
     SearchCardGroup,
     SearchCategoryGroup,
     SearchDataTypes,
+    SearchGroupBase,
     SearchDayGroup,
     SearchGroup,
     SearchMemberGroup,
@@ -198,6 +199,7 @@ import {
     canIOUBePaid,
     canSubmitReport,
     canDeleteMoneyRequestReport,
+    canRejectReportAction,
     canUserPerformWriteAction,
     findSelfDMReportID,
     generateReportID,
@@ -235,7 +237,7 @@ import {
     shouldReportShowSubscript,
 } from './ReportUtils';
 import {getAmountFilterDisplayValue} from './SearchAmountFilterUtils';
-import {getCustomColumns, getSortByForColumn, groupByRequiredColumns} from './SearchColumnsUtils';
+import {getCustomColumns, getSortByForColumn, groupByRequiredColumns, isColumnAvailableForViolationFilter} from './SearchColumnsUtils';
 import {isReportEntry, TODO_SEARCH_KEYS} from './SearchKeyUtils';
 import {
     buildSearchQueryJSON,
@@ -252,7 +254,6 @@ import {
     hasValuesIncludeViolationFilter,
     isFilterSupported,
     isFilterNegated,
-    isGroupBySupportedBySearch,
     isSearchDatePreset,
     removeNegation,
     serializeQueryJSONForBackend,
@@ -349,7 +350,7 @@ type GetReportSectionsParams = {
     isActionLoadingSet: ReadonlySet<string> | undefined;
     isOffline: boolean | undefined;
     bankAccountList: OnyxEntry<OnyxTypes.BankAccountList>;
-    rules: OnyxCollection<OnyxTypes.Rule>;
+    approvalRulesByPolicyID: OnyxEntry<OnyxTypes.ApprovalRulesByPolicyIDDerivedValue>;
     conciergeReportID: string | undefined;
     reportActions?: Record<string, OnyxTypes.ReportAction[]>;
     queryJSON?: SearchQueryJSON;
@@ -365,7 +366,7 @@ type GetTransactionSectionsParams = {
     translate: LocalizedTranslate;
     isActionLoadingSet: ReadonlySet<string> | undefined;
     bankAccountList: OnyxEntry<OnyxTypes.BankAccountList>;
-    rules: OnyxCollection<OnyxTypes.Rule>;
+    approvalRulesByPolicyID: OnyxEntry<OnyxTypes.ApprovalRulesByPolicyIDDerivedValue>;
     reportActions?: Record<string, OnyxTypes.ReportAction[]>;
     queryJSON?: SearchQueryJSON;
     isAttendeesEnabledForMovingPolicy?: boolean;
@@ -755,7 +756,7 @@ type GetSectionsParams = {
     formatPhoneNumber: LocaleContextProps['formatPhoneNumber'];
     bankAccountList: OnyxEntry<OnyxTypes.BankAccountList>;
     convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'];
-    rules: OnyxCollection<OnyxTypes.Rule>;
+    approvalRulesByPolicyID: OnyxEntry<OnyxTypes.ApprovalRulesByPolicyIDDerivedValue>;
     groupBy?: SearchGroupBy;
     reportActions?: Record<string, OnyxTypes.ReportAction[]>;
     currentSearch?: SearchKey;
@@ -2022,7 +2023,7 @@ function getTransactionsSections({
     translate,
     isActionLoadingSet,
     bankAccountList,
-    rules,
+    approvalRulesByPolicyID,
     reportActions = {},
     queryJSON,
     isAttendeesEnabledForMovingPolicy,
@@ -2117,7 +2118,7 @@ function getTransactionsSections({
             const approved = report ? getApprovedDate(report, actions) : undefined;
             const paid = report ? getPaidDate(report, lastReimbursedActionByReportID.get(report.reportID), actions) : undefined;
             const reportMetadata = data[`${ONYXKEYS.COLLECTION.REPORT_METADATA}${transactionItem.reportID}`] ?? {};
-            const allActions = getActions(data, allViolations, key, currentSearch, currentUserEmail, currentAccountID, bankAccountList, reportMetadata, rules, actions);
+            const allActions = getActions(data, allViolations, key, currentSearch, currentUserEmail, currentAccountID, bankAccountList, reportMetadata, approvalRulesByPolicyID, actions);
             const transactionPendingAction = getTransactionPendingAction(transactionItem);
             const reportOwnerAccountIDAsAttendee = getReportOwnerAccountIDAsAttendee(transactionItem, currentAccountID, report?.ownerAccountID);
             const reportOwnerAsAttendee = reportOwnerAccountIDAsAttendee ? getReportOwnerAsAttendee(personalDetailsMap.get(reportOwnerAccountIDAsAttendee.toString())) : undefined;
@@ -2256,7 +2257,9 @@ function getReportFromKey(data: OnyxTypes.SearchResults['data'], key: string): O
  * but it is layered over the Search snapshot report so fields only Search returns (e.g. approved, submitted) are kept.
  */
 function getSearchRowReport(data: OnyxTypes.SearchResults['data'], reportID: string | undefined): OnyxTypes.Report | undefined {
-    const liveReport = getReportOrDraftReport({reportID});
+    // Every reportID here comes out of a search snapshot, so the server already knows the report and it cannot still
+    // be a REPORT_DRAFT entry. If one ever were, the snapshot below is still returned, so the row keeps its report.
+    const liveReport = getReportOrDraftReport({reportID, reportDraft: {}});
     const snapshotReport = data[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`];
     if (liveReport && snapshotReport) {
         return {...snapshotReport, ...liveReport};
@@ -2385,7 +2388,7 @@ function getActions(
     currentUserAccountID: number,
     bankAccountList: OnyxEntry<OnyxTypes.BankAccountList>,
     reportMetadata: OnyxEntry<OnyxTypes.ReportMetadata>,
-    rules: OnyxCollection<OnyxTypes.Rule>,
+    approvalRulesByPolicyID: OnyxEntry<OnyxTypes.ApprovalRulesByPolicyIDDerivedValue>,
     reportActions: OnyxTypes.ReportAction[] = [],
     precomputedTransactionsForReport?: OnyxTypes.Transaction[],
 ): SearchTransactionAction[] {
@@ -2502,7 +2505,7 @@ function getActions(
         canSubmitReport(report, ownerLogin, policy, allReportTransactions, allViolations, isArchivedOrPendingDeletePolicy(policy), currentUserLogin, currentUserAccountID);
 
     // Resolving the submit-to route scans the workspace approval rules, so skip it when neither action can apply.
-    const isSubmittedToOwner = canApprove || canSubmit ? isSubmittingToSelf(policy, report, ownerLogin, rules) : false;
+    const isSubmittedToOwner = canApprove || canSubmit ? isSubmittingToSelf(policy, report, ownerLogin, report.policyID ? approvalRulesByPolicyID?.[report.policyID] : undefined) : false;
     const isAllowedToApproveExpenseReport = isApproverAllowedToApprove(policy, isSubmittedToOwner);
 
     if (canApprove && isAllowedToApproveExpenseReport) {
@@ -2805,7 +2808,8 @@ function createAndOpenSearchTransactionThread({
 
     // The transaction thread can be created from the chat page and the snapshot data is stale
     if (hasActualTransactionThread) {
-        transactionThreadReport = getReportOrDraftReport({reportID: iouReportAction.childReportID});
+        // The child of an IOU action is that expense's transaction thread, which is never a draft.
+        transactionThreadReport = getReportOrDraftReport({reportID: iouReportAction.childReportID, reportDraft: {}});
     }
 
     // Only create a new thread when there's no existing childReportID.
@@ -2817,7 +2821,8 @@ function createAndOpenSearchTransactionThread({
         const transaction = shouldPassTransactionData ? getTransactionFromTransactionListItem(item) : undefined;
         const transactionViolations = shouldPassTransactionData ? item.violations : undefined;
         const reportActionToPass = iouReportAction ?? item.reportAction ?? ({reportActionID} as OnyxTypes.ReportAction);
-        const iouReport = getReportOrDraftReport({reportID: item.reportID}) ?? item.report;
+        // A transaction list item's reportID is the expense report holding it, so there is no draft to resolve.
+        const iouReport = getReportOrDraftReport({reportID: item.reportID, reportDraft: {}}) ?? item.report;
         transactionThreadReport = createTransactionThreadReport({
             introSelected,
             conciergeChat,
@@ -2886,14 +2891,15 @@ function getReportActionsSections(
                 const originalMessage = isMoneyRequestAction(reportAction) ? getOriginalMessage<typeof CONST.REPORT.ACTIONS.TYPE.IOU>(reportAction) : undefined;
                 const isSendingMoney = isMoneyRequestAction(reportAction) && originalMessage?.type === CONST.IOU.REPORT_ACTION_TYPE.PAY && originalMessage?.IOUDetails;
                 const isReportArchived = isArchivedReport(data[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${report.reportID}`]);
+                // The action type checks are cheap, so they run before the visibility check and the write access check it needs
                 if (
                     !reportID ||
-                    !isReportActionVisible(reportAction, reportID, canUserPerformWriteAction(report, isReportArchived), visibleReportActionsData, undefined, reportActionsCollection) ||
-                    isDeletedAction(reportAction) ||
-                    isResolvedActionableWhisper(reportAction) ||
                     reportAction.actionName === CONST.REPORT.ACTIONS.TYPE.CLOSED ||
                     isCreatedAction(reportAction) ||
+                    isDeletedAction(reportAction) ||
+                    isResolvedActionableWhisper(reportAction) ||
                     isWhisperActionTargetedToOthers(reportAction) ||
+                    !isReportActionVisible(reportAction, reportID, canUserPerformWriteAction(report, isReportArchived), visibleReportActionsData, undefined, reportActionsCollection) ||
                     (isMoneyRequestAction(reportAction) && !!report?.isWaitingOnBankAccount && originalMessage?.type === CONST.IOU.REPORT_ACTION_TYPE.PAY && !isSendingMoney)
                 ) {
                     continue;
@@ -3097,7 +3103,7 @@ function getReportSections({
     formatPhoneNumber,
     isActionLoadingSet,
     bankAccountList,
-    rules,
+    approvalRulesByPolicyID,
     conciergeReportID,
     reportActions = {},
     queryJSON,
@@ -3166,7 +3172,7 @@ function getReportSections({
                     currentAccountID,
                     bankAccountList,
                     reportMetadata,
-                    rules,
+                    approvalRulesByPolicyID,
                     actions,
                     allReportTransactions,
                 );
@@ -3227,6 +3233,7 @@ function getReportSections({
                     action: getAction(allActions, primaryActionExclusions),
                     allActions,
                     ...getRowCapabilities(allActions),
+                    canReject: canRejectReportAction(reportItem, currentAccountID, policy),
                     keyForList: String(reportItem.reportID),
                     groupedBy: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT,
                     from: (fromDetails ?? emptyPersonalDetails) as OnyxTypes.PersonalDetails,
@@ -3304,7 +3311,18 @@ function getReportSections({
             );
 
             const transactionReportMetadata = data[`${ONYXKEYS.COLLECTION.REPORT_METADATA}${transactionItem.reportID}`] ?? {};
-            const allActions = getActions(data, allViolations, key, currentSearch, currentUserEmail, currentAccountID, bankAccountList, transactionReportMetadata, rules, actions);
+            const allActions = getActions(
+                data,
+                allViolations,
+                key,
+                currentSearch,
+                currentUserEmail,
+                currentAccountID,
+                bankAccountList,
+                transactionReportMetadata,
+                approvalRulesByPolicyID,
+                actions,
+            );
             const transactionPendingAction = getTransactionPendingAction(transactionItem);
             const transaction = {
                 ...transactionItem,
@@ -4254,7 +4272,7 @@ function getSections({
     translate,
     formatPhoneNumber,
     bankAccountList,
-    rules,
+    approvalRulesByPolicyID,
     groupBy,
     reportActions,
     currentSearch = CONST.SEARCH.SEARCH_KEYS.EXPENSES,
@@ -4298,7 +4316,7 @@ function getSections({
             formatPhoneNumber,
             isActionLoadingSet,
             bankAccountList,
-            rules,
+            approvalRulesByPolicyID,
             conciergeReportID,
             reportActions,
             queryJSON,
@@ -4353,7 +4371,7 @@ function getSections({
         translate,
         isActionLoadingSet,
         bankAccountList,
-        rules,
+        approvalRulesByPolicyID,
         reportActions,
         queryJSON,
         isAttendeesEnabledForMovingPolicy,
@@ -5455,6 +5473,20 @@ function doesTransactionMatchFooterTotal(transaction: OnyxEntry<OnyxTypes.Transa
     }
 }
 
+/**
+ * The totals a group row carries, keyed by the breakdown that shows each one. A collapsed group stands for rows the
+ * client never loaded, so these are the only figures a selected group can contribute to the footer's total.
+ */
+function getGroupTotalsByBreakdown(group: Partial<SearchGroupBase>): Partial<Record<SearchFooterTotal, number>> {
+    return {
+        [CONST.SEARCH.FOOTER_TOTAL.TOTAL]: group.total,
+        [CONST.SEARCH.FOOTER_TOTAL.REIMBURSABLE]: group.reimbursableTotal,
+        [CONST.SEARCH.FOOTER_TOTAL.NON_REIMBURSABLE]: group.nonReimbursableTotal,
+        [CONST.SEARCH.FOOTER_TOTAL.BILLABLE]: group.billableTotal,
+        [CONST.SEARCH.FOOTER_TOTAL.NON_BILLABLE]: group.nonBillableTotal,
+    };
+}
+
 function isTodoSearch(recentSearchHash: number, suggestedSearches: Record<string, SearchTypeMenuItem>) {
     const matchedSearchKey = Object.values(suggestedSearches).find((search) => search.recentSearchHash === recentSearchHash)?.key;
     return !!matchedSearchKey && TODO_SEARCH_KEYS.has(matchedSearchKey);
@@ -5815,17 +5847,6 @@ function isSearchDataLoaded(searchResults: SearchResults | undefined, queryJSON:
     const hasMatchingHash = (canUseRequestedHash && hasMatchingRequestedHash) || searchResults?.search?.hash === responseAdjustedQueryHash;
 
     return hasResolved && searchResults?.search?.type === queryJSON?.type && hasMatchingHash;
-}
-
-const GROUP_BY_VALUES = new Set<string>(Object.values(CONST.SEARCH.GROUP_BY));
-
-function isSearchGroupBy(value: string): value is SearchGroupBy {
-    return GROUP_BY_VALUES.has(value);
-}
-
-function getValidGroupBy(groupBy: string | undefined): SearchGroupBy | undefined {
-    // Insights-only group-bys are treated like unknown values because Search can't group by them
-    return groupBy && isGroupBySupportedBySearch(groupBy) && isSearchGroupBy(groupBy) ? groupBy : undefined;
 }
 
 function getStatusOptions(translate: LocalizedTranslate, type: SearchDataTypes, shouldReturnTripRooms = false) {
@@ -8004,13 +8025,11 @@ function getColumnsToShow({
     }
 
     if (customResult) {
-        if (!shouldShowViolationsColumn) {
-            return customResult.filter((column) => column !== CONST.SEARCH.TABLE_COLUMNS.VIOLATIONS);
+        const availableColumns = customResult.filter((column) => isColumnAvailableForViolationFilter(column, shouldShowViolationsColumn));
+        if (shouldShowViolationsColumn && columns[CONST.SEARCH.TABLE_COLUMNS.VIOLATIONS]) {
+            insertColumnBeforeTotalAmount(availableColumns, CONST.SEARCH.TABLE_COLUMNS.VIOLATIONS);
         }
-        if (columns[CONST.SEARCH.TABLE_COLUMNS.VIOLATIONS]) {
-            insertColumnBeforeTotalAmount(customResult, CONST.SEARCH.TABLE_COLUMNS.VIOLATIONS);
-        }
-        return customResult;
+        return availableColumns;
     }
 
     return (Object.keys(columns) as SearchColumnType[]).filter((col) => columns[col]);
@@ -8483,80 +8502,114 @@ function canBulkMoveReportToPolicy(
     );
 }
 
+type DeleteOptionData = {
+    currentSearchResults: SearchResults['data'] | undefined;
+    currentUserAccountID: number;
+    rules: OnyxCollection<OnyxTypes.Rule>;
+    // The full list is needed because each report has its own owner.
+    personalDetails: OnyxEntry<OnyxTypes.PersonalDetailsList>;
+    cardList: OnyxEntry<OnyxTypes.CardList>;
+    allReportActions: OnyxCollection<OnyxTypes.ReportActions>;
+};
+
+function canDeleteSearchReport(
+    reportID: string | undefined,
+    reportTransactions: OnyxTypes.Transaction[],
+    {currentSearchResults, currentUserAccountID, rules, personalDetails, cardList, allReportActions}: DeleteOptionData,
+) {
+    const fullReport = currentSearchResults?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`];
+    if (!fullReport) {
+        return false;
+    }
+    // The delete check needs the report's whole history to see a forward since the last submit, which the snapshot alone may not carry
+    const reportActionsArray = Object.values(getReportActionsFromSearchSnapshot(reportID, currentSearchResults, allReportActions, true) ?? {});
+    const reportPolicy = currentSearchResults?.[`${ONYXKEYS.COLLECTION.POLICY}${fullReport.policyID}`];
+    return canDeleteMoneyRequestReport(
+        fullReport,
+        reportTransactions,
+        reportActionsArray,
+        currentUserAccountID,
+        rules,
+        getLoginByAccountID(fullReport.ownerAccountID, personalDetails),
+        getLoginByAccountID(fullReport.managerID, personalDetails),
+        reportPolicy,
+        cardList,
+        true,
+        isArchivedReport(currentSearchResults?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${fullReport.reportID}`]),
+    );
+}
+
+function canDeleteSearchTransaction(
+    transactionID: string,
+    selectedTransaction: SelectedTransactionInfo | undefined,
+    {currentSearchResults, currentUserAccountID, rules, personalDetails, cardList, allReportActions}: DeleteOptionData,
+) {
+    const transaction = currentSearchResults?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`] ?? selectedTransaction?.transaction;
+    if (!transaction) {
+        return false;
+    }
+    const parentReportID = transaction.reportID;
+    const parentReport = currentSearchResults?.[`${ONYXKEYS.COLLECTION.REPORT}${parentReportID}`] ?? selectedTransaction?.report;
+    const rowReportAction = selectedTransaction?.reportAction;
+    // Grouped searches carry no report actions in the snapshot, so the row's own IOU action is kept for the ownership check
+    const parentReportActions = Object.values({
+        ...getReportActionsFromSearchSnapshot(parentReportID, currentSearchResults, allReportActions, true),
+        ...(rowReportAction ? {[rowReportAction.reportActionID]: rowReportAction} : {}),
+    });
+
+    const parentReportPolicy = currentSearchResults?.[`${ONYXKEYS.COLLECTION.POLICY}${parentReport?.policyID}`];
+    return canDeleteMoneyRequestReport(
+        parentReport,
+        [transaction],
+        parentReportActions,
+        currentUserAccountID,
+        rules,
+        getLoginByAccountID(parentReport?.ownerAccountID, personalDetails),
+        getLoginByAccountID(parentReport?.managerID, personalDetails),
+        parentReportPolicy,
+        cardList,
+        false,
+        isArchivedReport(currentSearchResults?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${parentReportID}`]),
+    );
+}
+
 function shouldShowDeleteOption(
     selectedTransactions: Record<string, SelectedTransactionInfo>,
     currentSearchResults: SearchResults['data'] | undefined,
     currentUserAccountID: number,
     rules: OnyxCollection<OnyxTypes.Rule>,
-    // The full list is needed because each pass below resolves a different report owner.
     personalDetails: OnyxEntry<OnyxTypes.PersonalDetailsList>,
     cardList: OnyxEntry<OnyxTypes.CardList>,
     allReportActions: OnyxCollection<OnyxTypes.ReportActions>,
     selectedReports: SelectedReports[] = [],
     searchDataType?: SearchDataTypes,
 ) {
-    const selectedTransactionsKeys = Object.keys(selectedTransactions);
+    const deleteOptionData = {currentSearchResults, currentUserAccountID, rules, personalDetails, cardList, allReportActions};
+    if (selectedReports.length && searchDataType !== CONST.SEARCH.DATA_TYPES.EXPENSE) {
+        const transactionsByReportID = getTransactionsByReportID(currentSearchResults ?? {});
+        return selectedReports.every((selectedReport) =>
+            canDeleteSearchReport(selectedReport.reportID, (selectedReport.reportID && transactionsByReportID.get(selectedReport.reportID)) || [], deleteOptionData),
+        );
+    }
+    return Object.keys(selectedTransactions).every((id) => canDeleteSearchTransaction(id, selectedTransactions[id], deleteOptionData));
+}
 
-    return selectedReports.length && searchDataType !== CONST.SEARCH.DATA_TYPES.EXPENSE
-        ? selectedReports.every((selectedReport) => {
-              const fullReport = currentSearchResults?.[`${ONYXKEYS.COLLECTION.REPORT}${selectedReport.reportID}`];
-              if (!fullReport) {
-                  return false;
-              }
-              // The delete check needs the report's whole history to see a forward since the last submit, which the snapshot alone may not carry
-              const reportActionsArray = Object.values(getReportActionsFromSearchSnapshot(selectedReport.reportID, currentSearchResults, allReportActions, true) ?? {});
-              const reportTransactions: OnyxTypes.Transaction[] = [];
-              const searchData = currentSearchResults ?? {};
-              for (const key of Object.keys(searchData)) {
-                  if (!key.startsWith(ONYXKEYS.COLLECTION.TRANSACTION)) {
-                      continue;
-                  }
-                  const item = searchData[key as keyof typeof searchData] as OnyxTypes.Transaction | undefined;
-                  if (item && 'transactionID' in item && 'reportID' in item && item.reportID === selectedReport.reportID) {
-                      reportTransactions.push(item);
-                  }
-              }
-              const reportPolicy = currentSearchResults?.[`${ONYXKEYS.COLLECTION.POLICY}${fullReport.policyID}`];
-              return canDeleteMoneyRequestReport(
-                  fullReport,
-                  reportTransactions,
-                  reportActionsArray,
-                  currentUserAccountID,
-                  rules,
-                  getLoginByAccountID(fullReport.ownerAccountID, personalDetails),
-                  getLoginByAccountID(fullReport.managerID, personalDetails),
-                  reportPolicy,
-                  cardList,
-                  true,
-              );
-          })
-        : selectedTransactionsKeys.every((id) => {
-              const transaction = currentSearchResults?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${id}`] ?? selectedTransactions[id]?.transaction;
-              if (!transaction) {
-                  return false;
-              }
-              const parentReportID = transaction.reportID;
-              const parentReport = currentSearchResults?.[`${ONYXKEYS.COLLECTION.REPORT}${parentReportID}`] ?? selectedTransactions[id].report;
-              const rowReportAction = selectedTransactions[id].reportAction;
-              // Grouped searches carry no report actions in the snapshot, so the row's own IOU action is kept for the ownership check
-              const parentReportActions = Object.values({
-                  ...getReportActionsFromSearchSnapshot(parentReportID, currentSearchResults, allReportActions, true),
-                  ...(rowReportAction ? {[rowReportAction.reportActionID]: rowReportAction} : {}),
-              });
-
-              const parentReportPolicy = currentSearchResults?.[`${ONYXKEYS.COLLECTION.POLICY}${parentReport?.policyID}`];
-              return canDeleteMoneyRequestReport(
-                  parentReport,
-                  [transaction],
-                  parentReportActions,
-                  currentUserAccountID,
-                  rules,
-                  getLoginByAccountID(parentReport?.ownerAccountID, personalDetails),
-                  getLoginByAccountID(parentReport?.managerID, personalDetails),
-                  parentReportPolicy,
-                  cardList,
-              );
-          });
+/** Whether a Select all delete has a loaded report or expense it can delete. The backend skips the rest. */
+function canDeleteAnyLoadedItem(
+    selectedTransactions: Record<string, SelectedTransactionInfo>,
+    selectedReports: SelectedReports[],
+    searchDataType: SearchDataTypes | undefined,
+    transactionsByReportID: Map<string, OnyxTypes.Transaction[]>,
+    deleteOptionData: DeleteOptionData,
+) {
+    if (selectedReports.length && searchDataType === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT) {
+        return selectedReports.some((report) => canDeleteSearchReport(report.reportID, (report.reportID && transactionsByReportID.get(report.reportID)) || [], deleteOptionData));
+    }
+    return Object.keys(selectedTransactions).some((id) => {
+        const transaction = deleteOptionData.currentSearchResults?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${id}`] ?? selectedTransactions[id]?.transaction;
+        // The backend leaves split expenses out, deleting one has to update its split.
+        return !transaction?.comment?.originalTransactionID && canDeleteSearchTransaction(id, selectedTransactions[id], deleteOptionData);
+    });
 }
 
 const FLEX_COLUMNS = new Set<string>([
@@ -8665,6 +8718,7 @@ export {
     canBulkMoveReportToPolicy,
     canChangeWorkspaceOfSearchReport,
     doesTransactionMatchFooterTotal,
+    getGroupTotalsByBreakdown,
     getSnapshotFooterTotal,
     getSearchBulkEditPolicyID,
     isEverySearchBulkEditExpenseOwnedBy,
@@ -8722,7 +8776,6 @@ export {
     compareValues,
     isSearchDataLoaded,
     isSearchPending,
-    getValidGroupBy,
     getTypeOptions,
     getSortByOptions,
     getSortOrderOptions,
@@ -8765,6 +8818,7 @@ export {
     navigateToSearchRHP,
     navigateToSearchWithColumns,
     shouldShowDeleteOption,
+    canDeleteAnyLoadedItem,
     getToFieldValueForTransaction,
     getSearchReportAvatarProps,
     hasVisibleViolations,

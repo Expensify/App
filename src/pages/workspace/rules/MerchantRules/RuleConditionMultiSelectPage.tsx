@@ -25,6 +25,7 @@ import variables from '@styles/variables';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Route} from '@src/ROUTES';
+import type {Icon} from '@src/types/onyx/OnyxCommon';
 import type {SentryLabel} from '@src/types/utils/SentryLabel';
 
 import React from 'react';
@@ -45,6 +46,9 @@ type RuleConditionItem = {
 
     /** Further text the search matches on, such as a currency's full name */
     searchableText?: string;
+
+    /** The avatar the row leads with, which a condition listing people has and the others do not */
+    icons?: Icon[];
 };
 
 type RuleConditionListItem = ListItem & {
@@ -66,15 +70,27 @@ type RuleConditionMultiSelectPageProps = {
 
     items: RuleConditionItem[];
 
+    /**
+     * Maps a saved value onto the value it is listed under now, for a field whose values can be renamed, such as
+     * a tax rate. Defaults to listing a saved value under itself.
+     */
+    resolveValue?: (value: string) => string;
+
     onSave: (values: string[]) => void;
 
     /**
-     * Words a saved value the page has no row for, which defaults to the stored value itself.
+     * Asked before saving, so a page can warn that the picked values clear another field of the rule. Resolving
+     * false leaves the page open with the picks untouched.
+     */
+    confirmSave?: (values: string[]) => Promise<boolean>;
+
+    /**
+     * Builds the row for a saved value the page has no row for, which defaults to the stored value itself.
      *
      * A value can outlive the workspace that named it, such as a card of a feed the workspace no longer has, and
      * a merchant type is labelled from a list rather than named by the workspace at all.
      */
-    getFallbackText?: (value: string) => string;
+    getFallbackItem?: (value: string) => Pick<RuleConditionItem, 'text' | 'alternateText' | 'icons'>;
 
     /** Whether the items are still arriving, which an empty list would otherwise read as none existing */
     isLoading?: boolean;
@@ -86,7 +102,19 @@ type RuleConditionMultiSelectPageProps = {
  * A rule keeps matching on a value the workspace has since dropped. Listing it is the only way to see what the
  * rule matches on and the only way to take it off, so such a value is added back rather than left out.
  */
-function RuleConditionMultiSelectPage({field, title, testID, sentryLabel, backToRoute, items, onSave, getFallbackText, isLoading}: RuleConditionMultiSelectPageProps) {
+function RuleConditionMultiSelectPage({
+    field,
+    title,
+    testID,
+    sentryLabel,
+    backToRoute,
+    items,
+    resolveValue,
+    onSave,
+    confirmSave,
+    getFallbackItem,
+    isLoading,
+}: RuleConditionMultiSelectPageProps) {
     const styles = useThemeStyles();
     const theme = useTheme();
     const {translate, localeCompare} = useLocalize();
@@ -94,13 +122,14 @@ function RuleConditionMultiSelectPage({field, title, testID, sentryLabel, backTo
 
     const [form] = useOnyx(ONYXKEYS.FORMS.MERCHANT_RULE_FORM);
 
-    const {selectedValues, initialSelectedValues, toggleValue, toggleAll} = useRuleConditionSelection(form?.[field] ?? []);
+    const {selectedValues, initialSelectedValues, toggleValue, toggleAll} = useRuleConditionSelection(form?.[field] ?? [], resolveValue);
 
-    const listItems: RuleConditionListItem[] = items.map(({value, text, alternateText, searchableText}) => ({
+    const listItems: RuleConditionListItem[] = items.map(({value, text, alternateText, searchableText, icons}) => ({
         keyForList: value,
         text,
         alternateText,
         searchableText,
+        icons,
         value,
         isSelected: selectedValues.includes(value),
     }));
@@ -110,7 +139,7 @@ function RuleConditionMultiSelectPage({field, title, testID, sentryLabel, backTo
         if (listedValues.has(value)) {
             continue;
         }
-        listItems.push({keyForList: value, text: getFallbackText ? getFallbackText(value) : value, value, isSelected: true});
+        listItems.push({keyForList: value, text: value, ...getFallbackItem?.(value), value, isSelected: true});
     }
 
     const filterItem = (item: RuleConditionListItem, searchInput: string) =>
@@ -123,7 +152,9 @@ function RuleConditionMultiSelectPage({field, title, testID, sentryLabel, backTo
         initialSelectedValues,
     );
 
-    const [inputValue, setInputValue, filteredItems] = useSearchResults(sortedItems, filterItem);
+    // A value the workspace no longer has is listed only while it is ticked, so clearing one shrinks the list. The
+    // search box is shown whatever the list holds, so the default threshold would clear the query under the admin.
+    const [inputValue, setInputValue, filteredItems] = useSearchResults(sortedItems, filterItem, undefined, undefined, 0);
 
     const toggleItem = (item: RuleConditionListItem) => toggleValue(item.value);
     const toggleSelectAll = () => toggleAll(filteredItems.map((item) => item.value));
@@ -132,8 +163,21 @@ function RuleConditionMultiSelectPage({field, title, testID, sentryLabel, backTo
 
     // Clearing every value leaves the rule matching on whatever its other conditions are.
     const handleSave = () => {
-        onSave(selectedValues);
-        Navigation.goBack(backToRoute, {shouldSkipFocusRestore: true});
+        const save = () => {
+            onSave(selectedValues);
+            Navigation.goBack(backToRoute, {shouldSkipFocusRestore: true});
+        };
+        if (!confirmSave) {
+            save();
+            return;
+        }
+        // The press handler stays synchronous, because the Save button spins for as long as it is given a promise.
+        confirmSave(selectedValues).then((isConfirmed) => {
+            if (!isConfirmed) {
+                return;
+            }
+            save();
+        });
     };
 
     return (
@@ -157,15 +201,11 @@ function RuleConditionMultiSelectPage({field, title, testID, sentryLabel, backTo
                 onSelectRow={toggleItem}
                 onSelectionButtonPress={toggleItem}
                 onSelectAll={filteredItems.length > 0 ? toggleSelectAll : undefined}
-                textInputOptions={
-                    sortedItems.length >= CONST.STANDARD_LIST_ITEM_LIMIT
-                        ? {
-                              value: inputValue,
-                              label: translate('common.search'),
-                              onChangeText: setInputValue,
-                          }
-                        : undefined
-                }
+                textInputOptions={{
+                    value: inputValue,
+                    label: translate('common.search'),
+                    onChangeText: setInputValue,
+                }}
                 style={{
                     listHeaderWrapperStyle: [styles.pt5, styles.pb2],
                     listHeaderSelectAllTextStyle: [styles.textLabelSupporting],
