@@ -13,7 +13,7 @@ import colors from '@styles/theme/colors';
 import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
 import type {HasFilterValues} from '@src/types/form/SearchAdvancedFiltersForm';
-import type {Beta, InsightsDashboardID, InsightsGraphKey, InsightsSearchKey, Policy} from '@src/types/onyx';
+import type {InsightsDashboardID, InsightsGraphKey, InsightsSearchKey, Policy} from '@src/types/onyx';
 import type {SearchDataTypes, SearchWorkflowStageDurations} from '@src/types/onyx/SearchResults';
 
 import type {OnyxCollection} from 'react-native-onyx';
@@ -22,6 +22,8 @@ import type {ValueOf} from 'type-fest';
 import {canViewAllPolicyData, hasMultipleMembers} from './insightsAccess';
 
 type PolicyEligibilityCheck = (policy: Policy, login: string | undefined) => boolean;
+
+type InsightsDetailsSection = ValueOf<typeof CONST.INSIGHTS.DETAILS_SECTION>;
 
 /** One workflow stage a chart shows */
 type InsightsChartStage = {
@@ -111,7 +113,17 @@ type InsightsChartSpec = {
      * A time-grouped chart stacks them in each bucket's column, and a chart grouped by workflow stage draws them as its groups.
      */
     stages?: InsightsChartStage[];
+
+    /** Sections GetInsightsDetails returns for a point of the chart, left out by charts it doesn't support */
+    detailsSections?: InsightsDetailsSection[];
 };
+
+/** Sections of a ranking chart's points, which unlike a time chart's also get the item's recent history */
+const RANKING_DETAILS_SECTIONS: InsightsDetailsSection[] = [
+    CONST.INSIGHTS.DETAILS_SECTION.SUMMARY,
+    CONST.INSIGHTS.DETAILS_SECTION.RECENT_HISTORY,
+    CONST.INSIGHTS.DETAILS_SECTION.TOP_EXPENSES,
+];
 
 /** Violations kept at submission or approval */
 const VIOLATION_HAS_VALUES: HasFilterValues = [CONST.SEARCH.HAS_VALUES.SUBMITTED_VIOLATION, CONST.SEARCH.HAS_VALUES.APPROVED_VIOLATION];
@@ -129,9 +141,6 @@ type InsightsDashboardSpec = {
     /** Label of the dashboard's tab in the segmented control */
     labelKey: TranslationPaths;
 
-    /** The dashboard is hidden unless this beta is enabled */
-    beta?: Beta;
-
     /** The dashboard is shown when any workspace in scope passes this. A dashboard that declares none is always shown. */
     isPolicyEligible?: PolicyEligibilityCheck;
 
@@ -144,6 +153,9 @@ type InsightsDashboardSpec = {
     /** Whether the charts link to the Spend page, from their menus and from a pressed point that has no Details panel to open. Defaults to true. */
     supportsDrillIn?: boolean;
 
+    /** Whether a pressed point opens the Details panel */
+    hasDetailsPanel: boolean;
+
     /** The dashboard's charts are replaced by the Control upsell when no workspace in scope is on Control */
     requiresControlPlan?: boolean;
 
@@ -154,15 +166,38 @@ type InsightsDashboardSpec = {
     supportingCharts: InsightsChartSpec[];
 };
 
+/** The workspace IDs that decide whether a dashboard needing Control shows the upsell */
+type InsightsControlPlanCoverage = {
+    /** Every workspace in Onyx. A filter whose workspaces are all missing from it says nothing about the user's plans. */
+    policyIDs: string[];
+
+    /** Control workspaces the dashboard has charts for */
+    eligibleControlPolicyIDs: string[];
+};
+
+/** What the dashboard renders from the workspaces its filter leaves in scope */
+type InsightsScopeEligibility = {
+    /** Supporting charts at least one workspace in scope is eligible for */
+    visibleGraphKeys: InsightsGraphKey[];
+
+    /** Stages at least one workspace in scope is eligible for, for each chart that declares stages */
+    enabledStages: Partial<Record<InsightsGraphKey, Array<InsightsChartStage['workflowStage']>>>;
+
+    /** Workspaces in scope the user could upgrade to Control, empty for a dashboard that doesn't need Control */
+    upgradeablePolicyIDs: string[];
+};
+
 const INSIGHTS_DASHBOARD_SPECS: Record<InsightsDashboardID, InsightsDashboardSpec> = {
     [CONST.INSIGHTS.DASHBOARD.SPEND]: {
         searchKey: CONST.INSIGHTS.SEARCH_KEY.SPEND,
         labelKey: 'common.spend',
         queryType: CONST.SEARCH.DATA_TYPES.EXPENSE,
+        hasDetailsPanel: true,
         headlineChart: {
             graphKey: CONST.INSIGHTS.GRAPH.SPEND_OVER_TIME,
             titleKey: 'search.spendOverTime',
             view: CONST.SEARCH.VIEW.LINE,
+            detailsSections: [CONST.INSIGHTS.DETAILS_SECTION.SUMMARY, CONST.INSIGHTS.DETAILS_SECTION.TOP_EXPENSES],
         },
         supportingCharts: [
             {
@@ -174,6 +209,7 @@ const INSIGHTS_DASHBOARD_SPECS: Record<InsightsDashboardID, InsightsDashboardSpe
                 sortOrder: CONST.SEARCH.SORT_ORDER.DESC,
                 limit: CONST.SEARCH.TOP_SEARCH_LIMIT,
                 isPolicyEligible: isPolicyEligibleForTopSpenders,
+                detailsSections: RANKING_DETAILS_SECTIONS,
             },
             {
                 graphKey: CONST.INSIGHTS.GRAPH.TOP_MERCHANTS,
@@ -183,6 +219,7 @@ const INSIGHTS_DASHBOARD_SPECS: Record<InsightsDashboardID, InsightsDashboardSpe
                 sortBy: CONST.SEARCH.TABLE_COLUMNS.GROUP_TOTAL,
                 sortOrder: CONST.SEARCH.SORT_ORDER.DESC,
                 limit: CONST.SEARCH.TOP_SEARCH_LIMIT,
+                detailsSections: RANKING_DETAILS_SECTIONS,
             },
             {
                 graphKey: CONST.INSIGHTS.GRAPH.TOP_CATEGORIES,
@@ -193,6 +230,7 @@ const INSIGHTS_DASHBOARD_SPECS: Record<InsightsDashboardID, InsightsDashboardSpe
                 sortOrder: CONST.SEARCH.SORT_ORDER.DESC,
                 limit: CONST.SEARCH.TOP_SEARCH_LIMIT,
                 isPolicyEligible: isPolicyEligibleForTopCategories,
+                detailsSections: RANKING_DETAILS_SECTIONS,
             },
             {
                 graphKey: CONST.INSIGHTS.GRAPH.TOP_TAGS,
@@ -209,11 +247,11 @@ const INSIGHTS_DASHBOARD_SPECS: Record<InsightsDashboardID, InsightsDashboardSpe
     [CONST.INSIGHTS.DASHBOARD.EFFICIENCY]: {
         searchKey: CONST.INSIGHTS.SEARCH_KEY.EFFICIENCY,
         labelKey: 'insightsPage.efficiency',
-        beta: CONST.BETAS.INSIGHTS_EFFICIENCY,
         isPolicyEligible: canViewAllPolicyData,
         queryType: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT,
         countDimension: CONST.SEARCH.CHART_COUNT_DIMENSION.REPORT,
         supportsDrillIn: false,
+        hasDetailsPanel: false,
         headlineChart: {
             graphKey: CONST.INSIGHTS.GRAPH.WORKFLOW_EFFICIENCY,
             titleKey: 'insightsPage.workflowEfficiency',
@@ -272,10 +310,10 @@ const INSIGHTS_DASHBOARD_SPECS: Record<InsightsDashboardID, InsightsDashboardSpe
     [CONST.INSIGHTS.DASHBOARD.COMPLIANCE]: {
         searchKey: CONST.INSIGHTS.SEARCH_KEY.COMPLIANCE,
         labelKey: 'insightsPage.compliance',
-        beta: CONST.BETAS.INSIGHTS_COMPLIANCE,
         isPolicyEligible: canViewAllPolicyData,
         queryType: CONST.SEARCH.DATA_TYPES.EXPENSE,
         requiresControlPlan: true,
+        hasDetailsPanel: true,
         headlineChart: {
             graphKey: CONST.INSIGHTS.GRAPH.VIOLATIONS_OVER_TIME,
             titleKey: 'insightsPage.violationsOverTime',
@@ -342,9 +380,14 @@ function isStackedChart(chart: InsightsChartSpec): boolean {
     return !!chart.stages && chart.groupBy !== CONST.SEARCH.GROUP_BY.WORKFLOW_STAGE;
 }
 
-/** Returns the workspaces the filter leaves in scope. No selected workspaces means every workspace is in scope. */
+/** Whether the workspace filter covers the workspace. No selected workspaces means every workspace is in scope. */
+function isPolicyIDInScope(policyID: string, policyIDs: string[]): boolean {
+    return policyIDs.length === 0 || policyIDs.includes(policyID);
+}
+
+/** Returns the workspaces the filter leaves in scope */
 function getPoliciesInScope(policies: OnyxCollection<Policy>, policyIDs: string[]): Policy[] {
-    return Object.values(policies ?? {}).filter((policy): policy is Policy => !!policy && (policyIDs.length === 0 || policyIDs.includes(policy.id)));
+    return Object.values(policies ?? {}).filter((policy): policy is Policy => !!policy && isPolicyIDInScope(policy.id, policyIDs));
 }
 
 /**
@@ -380,16 +423,39 @@ function getEnabledStages(
 }
 
 /**
- * Whether the dashboard needs Control but no workspace in scope can feed it, so the upsell stands in for the charts.
+ * Returns the workspace IDs `shouldUpsellControlPlan` reads.
  * A Control workspace only counts when it would produce charts, so archived ones and ones the user can see no data for are ignored.
+ * Undefined for a dashboard that doesn't need Control.
+ */
+function getControlPlanCoverage(dashboardID: InsightsDashboardID, policies: OnyxCollection<Policy>, login: string | undefined): InsightsControlPlanCoverage | undefined {
+    const {requiresControlPlan, isPolicyEligible} = INSIGHTS_DASHBOARD_SPECS[dashboardID];
+    if (!requiresControlPlan) {
+        return undefined;
+    }
+    const loadedPolicies = getPoliciesInScope(policies, []);
+    return {
+        policyIDs: loadedPolicies.map((policy) => policy.id),
+        eligibleControlPolicyIDs: loadedPolicies
+            .filter((policy) => isControlPolicy(policy) && !isArchivedOrPendingDeletePolicy(policy) && (!isPolicyEligible || isPolicyEligible(policy, login)))
+            .map((policy) => policy.id),
+    };
+}
+
+/**
+ * Whether the dashboard needs Control but no workspace the filter leaves in scope can feed it, so the upsell stands in for the charts.
  * A stored filter can still hold workspaces that left Onyx. When none of its workspaces are left, it says nothing about the user's plans, so the dashboard keeps its usual states.
  */
-function shouldUpsellControlPlan(dashboardID: InsightsDashboardID, policiesInScope: Policy[], policyIDs: string[], login: string | undefined): boolean {
-    const {requiresControlPlan, isPolicyEligible} = INSIGHTS_DASHBOARD_SPECS[dashboardID];
-    if (!requiresControlPlan || (policyIDs.length > 0 && policiesInScope.length === 0)) {
+function shouldUpsellControlPlan(coverage: InsightsControlPlanCoverage | undefined, policyIDs: string[]): boolean {
+    if (!coverage) {
         return false;
     }
-    return !policiesInScope.some((policy) => isControlPolicy(policy) && !isArchivedOrPendingDeletePolicy(policy) && (!isPolicyEligible || isPolicyEligible(policy, login)));
+    if (policyIDs.length === 0) {
+        return coverage.eligibleControlPolicyIDs.length === 0;
+    }
+    if (!policyIDs.some((policyID) => coverage.policyIDs.includes(policyID))) {
+        return false;
+    }
+    return !policyIDs.some((policyID) => coverage.eligibleControlPolicyIDs.includes(policyID));
 }
 
 /**
@@ -403,14 +469,36 @@ function getUpgradeablePolicyIDsInScope(policiesInScope: Policy[], login: string
 }
 
 /**
+ * Returns the chart keys, stages and workspace IDs the dashboard renders from the workspaces in scope.
+ * It holds no policies, so a selector returning it only renders the dashboard when one of these changes.
+ */
+function getScopeEligibility(dashboardID: InsightsDashboardID, policies: OnyxCollection<Policy>, policyIDs: string[], login: string | undefined): InsightsScopeEligibility {
+    const {headlineChart, supportingCharts, isPolicyEligible, requiresControlPlan} = INSIGHTS_DASHBOARD_SPECS[dashboardID];
+    const policiesInScope = getPoliciesInScope(policies, policyIDs);
+    const enabledStages: InsightsScopeEligibility['enabledStages'] = {};
+    for (const chart of [headlineChart, ...supportingCharts]) {
+        const stages = getEnabledStages(chart, policiesInScope, login, isPolicyEligible);
+        if (stages) {
+            enabledStages[chart.graphKey] = stages.map(({workflowStage}) => workflowStage);
+        }
+    }
+    return {
+        visibleGraphKeys: getVisibleCharts(supportingCharts, policiesInScope, login, isPolicyEligible).map(({graphKey}) => graphKey),
+        enabledStages,
+        // Only a dashboard that needs Control shows the upsell, so the others leave the list empty and don't render when it changes
+        upgradeablePolicyIDs: requiresControlPlan ? getUpgradeablePolicyIDsInScope(policiesInScope, login) : [],
+    };
+}
+
+/**
  * Returns the dashboards the user can open, ignoring the workspace filter.
  * Workspaces deleted offline stay in Onyx until the server confirms, so they don't count, or a dashboard would vanish only on reconnect.
  */
-function getAccessibleDashboards(policies: OnyxCollection<Policy>, login: string | undefined, isBetaEnabled: (beta: Beta) => boolean): InsightsDashboardID[] {
+function getAccessibleDashboards(policies: OnyxCollection<Policy>, login: string | undefined): InsightsDashboardID[] {
     const activePolicies = Object.values(policies ?? {}).filter((policy): policy is Policy => !!policy && !isArchivedOrPendingDeletePolicy(policy));
     return Object.values(CONST.INSIGHTS.DASHBOARD).filter((dashboardID) => {
-        const {beta, isPolicyEligible} = INSIGHTS_DASHBOARD_SPECS[dashboardID];
-        return (!beta || isBetaEnabled(beta)) && (!isPolicyEligible || activePolicies.some((policy) => isPolicyEligible(policy, login)));
+        const {isPolicyEligible} = INSIGHTS_DASHBOARD_SPECS[dashboardID];
+        return !isPolicyEligible || activePolicies.some((policy) => isPolicyEligible(policy, login));
     });
 }
 
@@ -420,6 +508,16 @@ function applyViolationStage(chart: InsightsChartSpec, stage: InsightsViolationS
         return chart;
     }
     return {...chart, ...VIOLATION_STAGE_FILTERS[stage]};
+}
+
+/** Returns the dashboard's chart with the given graph key, pointed at the given violation stage. */
+function getChartSpec(dashboardID: InsightsDashboardID, graphKey: string, stage: InsightsViolationStage | undefined): InsightsChartSpec | undefined {
+    const {headlineChart, supportingCharts} = INSIGHTS_DASHBOARD_SPECS[dashboardID];
+    const chart = [headlineChart, ...supportingCharts].find((spec) => spec.graphKey === graphKey);
+    if (!chart) {
+        return undefined;
+    }
+    return applyViolationStage(chart, stage);
 }
 
 /** Returns the stage a chart with a violation stage control counts, the submitters' until the user picks one. Other charts have none. */
@@ -433,15 +531,19 @@ function getViolationStage(chart: InsightsChartSpec, violationStages: InsightsVi
 export {
     applyViolationStage,
     getAccessibleDashboards,
+    getChartSpec,
+    getControlPlanCoverage,
     getEnabledStages,
     getPoliciesInScope,
+    getScopeEligibility,
     getUpgradeablePolicyIDsInScope,
     getViolationStage,
     getVisibleCharts,
+    isPolicyIDInScope,
     isStackedChart,
     keepEnabledStageGroups,
     shouldUpsellControlPlan,
     VIOLATION_HAS_VALUES,
 };
-export type {InsightsChartSpec, InsightsChartStage, InsightsDateFilterKey, InsightsViolationStage, InsightsViolationStages};
+export type {InsightsChartSpec, InsightsChartStage, InsightsDateFilterKey, InsightsDetailsSection, InsightsViolationStage, InsightsViolationStages};
 export default INSIGHTS_DASHBOARD_SPECS;

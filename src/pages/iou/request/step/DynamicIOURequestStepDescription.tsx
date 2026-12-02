@@ -25,10 +25,12 @@ import {addErrorMessage} from '@libs/ErrorUtils';
 import focusComposerWithDelay from '@libs/focusComposerWithDelay';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {shouldUseTransactionDraft} from '@libs/IOUUtils';
+import isValidMoneyRequestDescription from '@libs/isValidMoneyRequestDescription';
 import Parser from '@libs/Parser';
 import {arePolicyRulesEnabled} from '@libs/PolicyUtils';
 import shouldForceKeyboardIfAlreadyFocused from '@libs/shouldForceKeyboardIfAlreadyFocused';
-import {hasReceipt} from '@libs/TransactionUtils';
+import StringUtils from '@libs/StringUtils';
+import {getDescription, hasReceipt} from '@libs/TransactionUtils';
 
 import variables from '@styles/variables';
 
@@ -92,11 +94,9 @@ function DynamicIOURequestStepDescription({
 
     let currentDescriptionInMarkdown;
     if (!isTransactionDraft || iouType === CONST.IOU.TYPE.SPLIT_EXPENSE) {
-        currentDescriptionInMarkdown = Parser.htmlToMarkdown(
-            isEditingSplit && !lodashIsEmpty(splitDraftTransaction) ? (splitDraftTransaction?.comment?.comment ?? '') : (transaction?.comment?.comment ?? ''),
-        );
+        currentDescriptionInMarkdown = Parser.htmlToMarkdown(getDescription(isEditingSplit && !lodashIsEmpty(splitDraftTransaction) ? splitDraftTransaction : transaction));
     } else {
-        currentDescriptionInMarkdown = isEditingSplit && !lodashIsEmpty(splitDraftTransaction) ? (splitDraftTransaction?.comment?.comment ?? '') : (transaction?.comment?.comment ?? '');
+        currentDescriptionInMarkdown = getDescription(isEditingSplit && !lodashIsEmpty(splitDraftTransaction) ? splitDraftTransaction : transaction);
     }
 
     const [currentDescription, setCurrentDescription] = useState(currentDescriptionInMarkdown);
@@ -117,8 +117,13 @@ function DynamicIOURequestStepDescription({
     const validate = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.MONEY_REQUEST_DESCRIPTION_FORM>): FormInputErrors<typeof ONYXKEYS.FORMS.MONEY_REQUEST_DESCRIPTION_FORM> => {
         const errors = {};
 
-        if (values.moneyRequestComment.length > CONST.DESCRIPTION_LIMIT) {
-            addErrorMessage(errors, 'moneyRequestComment', translate('common.error.characterLimitExceedCounter', values.moneyRequestComment.length, CONST.DESCRIPTION_LIMIT));
+        // Unchanged descriptions navigate back without submitting, including legacy values above the limit.
+        if (values.moneyRequestComment.trim() === currentDescriptionInMarkdown) {
+            return errors;
+        }
+
+        if (!isValidMoneyRequestDescription(StringUtils.removeInvisibleCharacters(values.moneyRequestComment))) {
+            addErrorMessage(errors, 'moneyRequestComment', translate('iou.error.descriptionTooLong'));
         }
 
         return errors;
@@ -144,21 +149,24 @@ function DynamicIOURequestStepDescription({
         }
 
         if (isEditingSplit) {
-            setDraftSplitTransaction(transaction?.transactionID, splitDraftTransaction ?? transaction, {comment: newComment}, getCurrencyDecimals, getCurrencySymbol);
+            setDraftSplitTransaction(translate, transaction?.transactionID, splitDraftTransaction ?? transaction, {comment: newComment}, getCurrencyDecimals, getCurrencySymbol);
             setIsSaved(true);
             armNavigateBack();
             return;
         }
 
         if (action === CONST.IOU.ACTION.EDIT) {
-            const [rules, policyTags, policyVendors, reportPolicyTags, introSelected] = await Onyx.multiGet([
+            // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces maybeUpdateReportNameForFormulaTitle's module-level Onyx.connect fallback, which never read a Search snapshot
+            const [rules, policyTags, policyVendors, reportPolicyTags, introSelected, parentReportNameValuePairs] = await Onyx.multiGet([
                 ONYXKEYS.COLLECTION.RULE,
                 `${ONYXKEYS.COLLECTION.POLICY_TAGS}${report?.policyID}`,
                 `${ONYXKEYS.COLLECTION.POLICY_VENDORS}${report?.policyID}`,
                 `${ONYXKEYS.COLLECTION.POLICY_TAGS}${getNonEmptyStringOnyxID(parentReport?.policyID)}`,
                 ONYXKEYS.NVP_INTRO_SELECTED,
+                `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${getNonEmptyStringOnyxID(report?.parentReportID)}`,
             ]);
             updateMoneyRequestDescription({
+                translate,
                 isVendorMatchingBetaEnabled,
                 transactionID: transaction?.transactionID,
                 transaction,
@@ -180,6 +188,7 @@ function DynamicIOURequestStepDescription({
                 getCurrencyDecimals,
                 getCurrencySymbol,
                 rules,
+                parentReportNameValuePairs,
             });
         } else {
             setMoneyRequestDescription(transaction?.transactionID, newComment, isTransactionDraft, hasReceipt(transaction));
