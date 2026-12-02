@@ -18,7 +18,7 @@ import {useSearchColumnStyles} from './SearchColumnWidthsContext';
 
 const PinnedColumnsContext = createContext<SearchColumnType[]>(NO_PINNED_COLUMNS.left);
 
-/** Group background. Context, so hover re-renders only the group. */
+/** Group background. Context, so rows don't pass it down. */
 const PinnedGroupBackgroundContext = createContext<ColorValue | undefined>(undefined);
 
 /** Header select-all checkbox, moved into the group while pins hold. */
