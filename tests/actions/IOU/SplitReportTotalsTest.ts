@@ -18,6 +18,7 @@ import type {PersonalDetailsList, Policy, PolicyTagLists, Report} from '@src/typ
 import type {Participant as IOUParticipant, SplitExpense} from '@src/types/onyx/IOU';
 import type {Participant} from '@src/types/onyx/Report';
 import type {SplitShares} from '@src/types/onyx/Transaction';
+import type Transaction from '@src/types/onyx/Transaction';
 
 import type {OnyxEntry, OnyxMergeCollectionInput} from 'react-native-onyx';
 
@@ -451,6 +452,7 @@ describe('actions/IOU', () => {
                 existingSplitChatReportID?: string;
                 transactionParamOverrides?: Partial<typeof baseTransactionParams>;
                 participantsPolicyTags?: Record<string, PolicyTagLists>;
+                existingTransactionDraft?: Transaction;
             } = {},
         ) => ({
             getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -476,6 +478,28 @@ describe('actions/IOU', () => {
             formatPhoneNumber,
             rules: undefined,
             isVendorMatchingBetaEnabled: false,
+            existingTransactionDraft: overrides.existingTransactionDraft,
+        });
+
+        it('merges the passed transaction draft into the optimistic split transaction', () => {
+            // Given a distance transaction draft passed directly, without being stored in Onyx
+            const existingTransactionDraft: Transaction = {
+                transactionID: CONST.IOU.OPTIMISTIC_TRANSACTION_ID,
+                amount: 100,
+                currency: CONST.CURRENCY.USD,
+                created: '',
+                merchant: 'test',
+                reportID: '',
+                comment: {},
+                iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE,
+            };
+
+            // When creating splits and Onyx data with that draft
+            const result = createSplitsAndOnyxData(buildParams({existingTransactionDraft}));
+
+            // Then the optimistic split transaction carries the draft's distance request type, proving the draft came from the parameter
+            const splitTransactionUpdate = result.onyxData.optimisticData?.find((update) => update.key === `${ONYXKEYS.COLLECTION.TRANSACTION}${result.splitData.transactionID}`);
+            expect(splitTransactionUpdate?.value).toEqual(expect.objectContaining({iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE}));
         });
 
         it('returns valid splitData with chatReportID, transactionID, and reportActionID', () => {
