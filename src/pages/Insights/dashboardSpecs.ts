@@ -191,6 +191,9 @@ type InsightsScopeEligibility = {
 
     /** Workspaces in scope the user could upgrade to Control, empty for a dashboard that doesn't need Control */
     upgradeablePolicyIDs: string[];
+
+    /** Workspaces in scope the Compliance charts count, which their Spend links are limited to. Undefined on other dashboards. */
+    compliancePolicyIDs: string[] | undefined;
 };
 
 const INSIGHTS_DASHBOARD_SPECS: Record<InsightsDashboardID, InsightsDashboardSpec> = {
@@ -405,6 +408,15 @@ function getPoliciesInScope(policies: OnyxCollection<Policy>, policyIDs: string[
     return Object.values(policies ?? {}).filter((policy): policy is Policy => !!policy && isPolicyIDInScope(policy.id, policyIDs));
 }
 
+/** Returns the workspaces in scope the dashboard counts, archived ones included. */
+function getEligiblePolicyIDs(dashboardID: InsightsDashboardID, policiesInScope: Policy[], login: string | undefined): string[] {
+    const {isPolicyEligible} = INSIGHTS_DASHBOARD_SPECS[dashboardID];
+    return policiesInScope
+        .filter((policy) => !isPolicyEligible || isPolicyEligible(policy, login))
+        .map((policy) => policy.id)
+        .sort();
+}
+
 /**
  * Returns the charts or stages that at least one workspace in scope is eligible for.
  * A dashboard's own eligibility narrows the scope too, so a chart or stage only counts the workspaces the dashboard reports on.
@@ -502,6 +514,7 @@ function getScopeEligibility(dashboardID: InsightsDashboardID, policies: OnyxCol
         enabledStages,
         // Only a dashboard that needs Control shows the upsell, so the others leave the list empty and don't render when it changes
         upgradeablePolicyIDs: requiresControlPlan ? getUpgradeablePolicyIDsInScope(policiesInScope, login) : [],
+        compliancePolicyIDs: dashboardID === CONST.INSIGHTS.DASHBOARD.COMPLIANCE ? getEligiblePolicyIDs(dashboardID, policiesInScope, login) : undefined,
     };
 }
 
@@ -548,6 +561,7 @@ export {
     getAccessibleDashboards,
     getChartSpec,
     getControlPlanCoverage,
+    getEligiblePolicyIDs,
     getEnabledStages,
     getPoliciesInScope,
     getScopeEligibility,

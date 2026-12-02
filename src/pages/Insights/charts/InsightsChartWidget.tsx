@@ -98,7 +98,7 @@ type InsightsChartWidgetProps = {
     /** Whether the GetInsights response the chart's average comes from has loaded, from the current GetInsights response or the last loaded one */
     isAverageLoaded: boolean | undefined;
 
-    /** Workspaces the Spend drill-down is limited to so it matches the Top spenders ranking */
+    /** Workspaces the chart counts, which its Spend link is limited to so it lists the same expenses */
     eligiblePolicyIDs?: string[];
 
     /** The chart's stages some workspace in scope is eligible for, set when the chart declares stages */
@@ -286,11 +286,9 @@ function InsightsChartWidget({
     // The Spend page leaves out the excluded items too, so it lists what the chart plots
     const exclusionsFilterQuery = buildExclusionsFilterQuery(groupBy, excludedItemKeys);
     const searchQuery = applyInsightsFilters(chart, filters, undefined, today, trackedFrom);
-    const queryJSONForSearch = scopeInsightsDrillDownQuery(
-        buildSearchQueryJSON(exclusionsFilterQuery ? `${searchQuery} ${exclusionsFilterQuery}` : searchQuery) ?? queryJSON,
-        chart.graphKey,
-        eligiblePolicyIDs,
-    );
+    const unscopedQueryJSONForSearch = buildSearchQueryJSON(exclusionsFilterQuery ? `${searchQuery} ${exclusionsFilterQuery}` : searchQuery) ?? queryJSON;
+    const isWorkspaceScoped = dashboardID === CONST.INSIGHTS.DASHBOARD.COMPLIANCE || chart.graphKey === CONST.INSIGHTS.GRAPH.TOP_SPENDERS;
+    const queryJSONForSearch = isWorkspaceScoped ? scopeInsightsDrillDownQuery(unscopedQueryJSONForSearch, eligiblePolicyIDs) : unscopedQueryJSONForSearch;
     const canOpenOnSpend = supportsDrillIn && !!queryJSONForSearch;
     const openOnSpend = () => {
         if (!queryJSONForSearch) {

@@ -539,7 +539,7 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
             isAverageLoaded: isCurrentDashboardLoaded || !!graph,
             headlineSummary: headlineSummary?.previous && previousPeriodSnapshot?.insightsResponseID !== insightsResponseID ? {current: headlineSummary.current} : headlineSummary,
             shouldWaitForSummary,
-            eligiblePolicyIDs: graph?.eligiblePolicyIDs,
+            eligiblePolicyIDs: graph?.eligiblePolicyIDs ?? scopeEligibility.compliancePolicyIDs,
             stages: chartQuery.chart.stages?.filter(({workflowStage}) => scopeEligibility.enabledStages[chartQuery.chart.graphKey]?.includes(workflowStage)),
             isAwaitingData: isTopTagsWaitingForLevel && chartQuery.chart.graphKey === CONST.INSIGHTS.GRAPH.TOP_TAGS,
         };

@@ -12,7 +12,7 @@ import WidgetHeaderMenu from '@components/WidgetHeaderMenu';
 import localFileDownload from '@libs/localFileDownload';
 import Navigation from '@libs/Navigation/Navigation';
 import {INSIGHTS_CHART_STATE} from '@libs/resolveInsightsChartData';
-import {buildSearchQueryJSON} from '@libs/SearchQueryUtils';
+import {buildSearchQueryJSON, getFilterFromQuery} from '@libs/SearchQueryUtils';
 
 import InsightsChartWidget from '@pages/Insights/charts/InsightsChartWidget';
 import INSIGHTS_DASHBOARD_SPECS from '@pages/Insights/dashboardSpecs';
@@ -100,13 +100,13 @@ function renderWidget({
                 average={undefined}
                 isAverageLoaded={undefined}
                 isAwaitingData={isAwaitingData}
+                eligiblePolicyIDs={eligiblePolicyIDs}
                 filters={FILTERS}
                 insightsScope={{searchKey: INSIGHTS_DASHBOARD_SPECS[CONST.INSIGHTS.DASHBOARD.SPEND].searchKey, policyIDs: [], date: FILTERS.date, groupCurrency: FILTERS.groupCurrency}}
                 supportsDrillIn={supportsDrillIn}
                 onRetry={jest.fn()}
                 asOfDate={asOfDate}
                 tagLevelName={tagLevelName}
-                eligiblePolicyIDs={eligiblePolicyIDs}
             >
                 {!!controls && <InsightsChartWidget.Controls>{controls}</InsightsChartWidget.Controls>}
                 {children}
@@ -172,6 +172,47 @@ describe('Insights chart CSV action', () => {
         // Then its menu can still download the data, but neither the menu nor a pressed point can open Spend
         expect(jest.mocked(WidgetHeaderMenu).mock.lastCall?.[0].menuItems.map((item) => item.text)).toEqual(['Download CSV']);
         expect(jest.mocked(SearchChartView).mock.lastCall?.[0]).toMatchObject({shouldDrillDownOnPress: false});
+    });
+});
+
+describe('Compliance chart Spend link', () => {
+    const dashboardID = CONST.INSIGHTS.DASHBOARD.COMPLIANCE;
+    const chart = INSIGHTS_DASHBOARD_SPECS[dashboardID].headlineChart;
+
+    beforeAll(() => Onyx.init({keys: ONYXKEYS}));
+
+    beforeEach(async () => {
+        jest.clearAllMocks();
+        await Onyx.set(ONYXKEYS.CURRENCY_LIST, currencyList);
+        await waitForBatchedUpdatesWithAct();
+        jest.mocked(useInsightsChartData).mockReturnValue({data: DATA, state: INSIGHTS_CHART_STATE.READY, comparison: undefined});
+    });
+
+    afterEach(() => Onyx.clear());
+
+    it('opens Spend with only the workspaces the chart counts', async () => {
+        // Given a Compliance chart counting two of the workspaces whose expenses Search can return
+        renderWidget({dashboardID, chart, eligiblePolicyIDs: ['A1', 'B2']});
+        await waitForBatchedUpdatesWithAct();
+
+        // When the user selects View on Spend
+        const viewOnSpend = jest.mocked(WidgetHeaderMenu).mock.lastCall?.[0].menuItems.find((item) => item.text === 'View on Spend');
+        viewOnSpend?.onSelected?.();
+
+        // Then Spend searches only those workspaces, so it lists the expenses the chart counted
+        const route = String(jest.mocked(Navigation.navigate).mock.lastCall?.[0]);
+        const query = new URLSearchParams(route.slice(route.indexOf('?') + 1)).get('q') ?? '';
+        expect(getFilterFromQuery(buildSearchQueryJSON(query), CONST.SEARCH.SYNTAX_FILTER_KEYS.POLICY_ID).value).toEqual(['A1', 'B2']);
+    });
+
+    it('hides View on Spend when the chart counts no workspace', async () => {
+        // Given a Compliance chart with no workspace in scope it counts
+        // When the chart renders its menu
+        renderWidget({dashboardID, chart, eligiblePolicyIDs: []});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then Spend can't be opened, since an empty workspace filter would search every workspace
+        expect(jest.mocked(WidgetHeaderMenu).mock.lastCall?.[0].menuItems.map((item) => item.text)).not.toContain('View on Spend');
     });
 });
 

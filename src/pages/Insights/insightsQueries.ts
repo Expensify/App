@@ -174,16 +174,9 @@ function withInsightsSnapshotHash(query: Readonly<SearchQueryJSON> | undefined, 
     return query && graphKey === CONST.INSIGHTS.GRAPH.TOP_SPENDERS ? {...query, hash: -1 - query.hash} : query;
 }
 
-/** Uses the workspace scope returned by Auth, without falling back to all workspaces when scope is missing. */
-function scopeInsightsDrillDownQuery(
-    query: Readonly<SearchQueryJSON> | undefined,
-    graphKey: InsightsGraphKey,
-    eligiblePolicyIDs: string[] | undefined,
-): Readonly<SearchQueryJSON> | undefined {
-    if (!query || graphKey !== CONST.INSIGHTS.GRAPH.TOP_SPENDERS) {
-        return query;
-    }
-    if (!eligiblePolicyIDs?.length) {
+/** Restricts Search to the workspaces counted by the chart. */
+function scopeInsightsDrillDownQuery(query: Readonly<SearchQueryJSON> | undefined, eligiblePolicyIDs: string[] | undefined): Readonly<SearchQueryJSON> | undefined {
+    if (!query || !eligiblePolicyIDs?.length) {
         return undefined;
     }
     const policyFilterKey = CONST.SEARCH.SYNTAX_FILTER_KEYS.POLICY_ID;
