@@ -5809,6 +5809,47 @@ describe('actions/IOU/ReportWorkflow', () => {
             expect(updatedReport?.statusNum).toBe(CONST.REPORT.STATUS_NUM.APPROVED);
             expect(updatedReport?.nextStep?.autoExport).toEqual(expectedAutoExport);
         });
+
+        it.each([
+            {approvedAccountIDs: [], expectedStateNum: CONST.REPORT.STATE_NUM.SUBMITTED, expectedManagerID: managerAccountID},
+            {approvedAccountIDs: [managerAccountID], expectedStateNum: CONST.REPORT.STATE_NUM.APPROVED, expectedManagerID: adminAccountID},
+        ])('should predict the approval from who Auth says is done with the report: $approvedAccountIDs', async ({approvedAccountIDs, expectedStateNum, expectedManagerID}) => {
+            // Given the admin, last in the chain, holds the report, while Auth says whether the manager ahead of them
+            // has approved it. A manager who hasn't approved yet can be ahead of the admin when a category rule adds
+            // them after the report reached the admin.
+            const reportHeldByAdmin: Report = {...expenseReport, managerID: adminAccountID, approvedAccountIDs};
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${reportHeldByAdmin.reportID}`, reportHeldByAdmin);
+            await Onyx.set(ONYXKEYS.SESSION, {email: adminEmail, accountID: adminAccountID});
+
+            // When the admin approves it
+            approveMoneyRequest({
+                personalDetailsByLogins,
+                rules: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                expenseReport: reportHeldByAdmin,
+                expenseReportTransactions: [],
+                expenseReportPolicy: policy,
+                currentUserAccountIDParam: adminAccountID,
+                currentUserEmailParam: adminEmail,
+                hasViolations: false,
+                isASAPSubmitBetaEnabled: false,
+                userBillingGracePeriodEnds: undefined,
+                amountOwed: 0,
+                ownerBillingGracePeriodEnd: undefined,
+                delegateEmail: undefined,
+                delegateAccountID: undefined,
+                isTrackIntentUser: false,
+                allTransactionViolations: undefined,
+                ownerLogin: undefined,
+            });
+            await waitForBatchedUpdates();
+
+            // Then the report goes on to the manager while they still have to approve it, so the admin isn't offered
+            // Pay on a report that isn't fully approved, and it's approved once the manager is done with it
+            const updatedReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportHeldByAdmin.reportID}`);
+            expect(updatedReport?.stateNum).toBe(expectedStateNum);
+            expect(updatedReport?.managerID).toBe(expectedManagerID);
+        });
     });
 
     describe('approveMoneyRequest partially', () => {
