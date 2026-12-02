@@ -1,6 +1,7 @@
 import DateUtils from '@libs/DateUtils';
 import Growl from '@libs/Growl';
 import {playHomeTodoReportExit, playHomeTodoReportTransition} from '@libs/HomeTodoReportTransition';
+import {getHomeTodoReviewAdvanceHold, subscribeToHomeTodoReviewAdvanceHold} from '@libs/HomeTodoReviewAdvanceHold';
 import {getHomeTodoReportRoute, getLatestHomeTodoReportAction, getNextHomeTodoReportID, isHomeTodoActionComplete} from '@libs/HomeTodoReviewUtils';
 import openReportInPlace from '@libs/Navigation/helpers/openReportInPlace';
 import Navigation from '@libs/Navigation/Navigation';
@@ -15,7 +16,7 @@ import ROUTES from '@src/ROUTES';
 import type {HomeTodoSearchKey} from '@src/types/onyx';
 
 import {useIsFocused, useNavigation, useRoute} from '@react-navigation/native';
-import {useEffect, useEffectEvent, useRef, useState} from 'react';
+import {useEffect, useEffectEvent, useRef, useState, useSyncExternalStore} from 'react';
 
 import useLocalize from './useLocalize';
 import useResponsiveLayout from './useResponsiveLayout';
@@ -96,11 +97,17 @@ function useHomeTodoAutoAdvance({reportID, searchKey, reportIDs}: UseHomeTodoAut
         setPendingReport({reportID, firstSeenPendingAt: clientDBTime < serverDBTime ? clientDBTime : serverDBTime});
     }
 
+    // An action the user can still cancel holds the review on the report. A cancelled one leaves a row action behind
+    // that is older than the cancellation, so it doesn't count even before the report shows it is open again.
+    const advanceHold = useSyncExternalStore(subscribeToHomeTodoReviewAdvanceHold, () => getHomeTodoReviewAdvanceHold(reportID));
+    const cancelledAt = advanceHold?.cancelledAt;
+    const actionBaseline = pendingReport && cancelledAt && cancelledAt > pendingReport.firstSeenPendingAt ? cancelledAt : pendingReport?.firstSeenPendingAt;
+
     // The report's state alone also changes when an admin changes the approver or another approver acts on it, so
     // the user must also have added a new row action while it was open.
     const hasCurrentUserTakenAction =
-        !!latestTodoReportAction && !!pendingReport && latestTodoReportAction.actorAccountID === currentUserAccountID && latestTodoReportAction.created > pendingReport.firstSeenPendingAt;
-    const shouldAdvance = isActionComplete && pendingReport?.reportID === reportID && hasCurrentUserTakenAction;
+        !!latestTodoReportAction && !!actionBaseline && latestTodoReportAction.actorAccountID === currentUserAccountID && latestTodoReportAction.created > actionBaseline;
+    const shouldAdvance = isActionComplete && pendingReport?.reportID === reportID && hasCurrentUserTakenAction && !advanceHold?.isHeld;
 
     const getNextReportID = () => getNextHomeTodoReportID(reportIDs, reportID, filterReportIDsNeedingTodoAction(searchKey, reportIDs, todoClassificationParams));
 

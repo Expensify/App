@@ -27,6 +27,7 @@ import useTransactionsAndViolationsForReport from '@hooks/useTransactionsAndViol
 
 import {search} from '@libs/actions/Search';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
+import {holdHomeTodoReviewAdvance, releaseHomeTodoReviewAdvance} from '@libs/HomeTodoReviewAdvanceHold';
 import {hasDynamicExternalWorkflow, isSubmitPolicy} from '@libs/PolicyUtils';
 import {isSubmitViaPDFAction} from '@libs/ReportPrimaryActionUtils';
 import {
@@ -203,10 +204,14 @@ function SubmitPrimaryActionContent({reportID, isDisabled}: SubmitPrimaryActionP
                     onSubmitted: () => {
                         startSubmittingAnimation();
                         if (shouldExportToPDF) {
+                            // A Home to-do review waits for the PDF, because the user can still cancel the submission until then.
+                            holdHomeTodoReviewAdvance(moneyRequestReport.reportID);
                             // If the user cancels while the PDF is still generating, discard the submission (retract it back
                             // to draft) so they can resubmit — matching the pre-submit-via-PDF behavior.
                             openPDFDownload().then((result) => {
-                                if (result?.action !== ModalActions.CLOSE) {
+                                const isCancelled = result?.action === ModalActions.CLOSE;
+                                releaseHomeTodoReviewAdvance(moneyRequestReport.reportID, isCancelled);
+                                if (!isCancelled) {
                                     return;
                                 }
 

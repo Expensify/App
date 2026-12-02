@@ -4,6 +4,7 @@ import useHomeTodoAutoAdvance from '@hooks/useHomeTodoAutoAdvance';
 
 import DateUtils from '@libs/DateUtils';
 import Growl from '@libs/Growl';
+import {holdHomeTodoReviewAdvance, releaseHomeTodoReviewAdvance} from '@libs/HomeTodoReviewAdvanceHold';
 import openReportInPlace from '@libs/Navigation/helpers/openReportInPlace';
 import Navigation from '@libs/Navigation/Navigation';
 import {filterReportIDsNeedingTodoAction} from '@libs/TodosUtils';
@@ -14,7 +15,7 @@ import {clearHomeTodoReview} from '@userActions/HomeTodoReview';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
-import type {Report, ReportAction} from '@src/types/onyx';
+import type {HomeTodoSearchKey, Report, ReportAction} from '@src/types/onyx';
 
 import Onyx from 'react-native-onyx';
 
@@ -63,14 +64,47 @@ const createApprovedAction = (reportActionID: string, created: string): ReportAc
 const ACTION_DELAY_MS = 1000;
 const getActionCreatedAfterOpen = () => DateUtils.getDBTime(Date.now() + ACTION_DELAY_MS);
 
-const renderAutoAdvance = (reportIDs = [REPORT_ID]) =>
+const renderAutoAdvance = (reportIDs = [REPORT_ID], searchKey: HomeTodoSearchKey = CONST.SEARCH.SEARCH_KEYS.APPROVE) =>
     renderHook(() =>
         useHomeTodoAutoAdvance({
             reportID: REPORT_ID,
-            searchKey: CONST.SEARCH.SEARCH_KEYS.APPROVE,
+            searchKey,
             reportIDs,
         }),
     );
+
+// Lets the clock move on, so an action stamped after it is strictly newer than one stamped before
+const waitForNextMillisecond = () =>
+    new Promise((resolve) => {
+        setTimeout(resolve, 5);
+    });
+
+/** Applies the optimistic data of a submission, which Submit via PDF makes before the PDF is generated */
+const submitReportOptimistically = async () => {
+    await waitForNextMillisecond();
+    await act(async () => {
+        await Onyx.update([
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`,
+                value: {stateNum: CONST.REPORT.STATE_NUM.SUBMITTED, statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED},
+            },
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`,
+                value: {
+                    submitted: {
+                        reportActionID: 'submitted',
+                        actionName: CONST.REPORT.ACTIONS.TYPE.SUBMITTED,
+                        actorAccountID: CURRENT_USER_ACCOUNT_ID,
+                        created: DateUtils.getDBTime(),
+                    },
+                },
+            },
+        ]);
+        await waitForBatchedUpdates();
+    });
+};
 
 const removeReport = async () => {
     await act(async () => {
@@ -225,5 +259,61 @@ describe('useHomeTodoAutoAdvance', () => {
         // Then the review doesn't navigate, because the report screen already closes a removed report
         expect(openReportInPlace).not.toHaveBeenCalled();
         expect(Navigation.goBack).not.toHaveBeenCalled();
+    });
+
+    describe('Submit via PDF', () => {
+        beforeEach(async () => {
+            await act(async () => {
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {
+                    ...submittedReport,
+                    stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                    statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+                });
+                await waitForBatchedUpdates();
+            });
+        });
+
+        it('waits for the PDF before moving on', async () => {
+            // Given a report in a submit review that the user submits via PDF
+            renderAutoAdvance([REPORT_ID], CONST.SEARCH.SEARCH_KEYS.SUBMIT);
+            await act(waitForBatchedUpdates);
+            act(() => holdHomeTodoReviewAdvance(REPORT_ID));
+            await submitReportOptimistically();
+
+            // Then the review stays on the report while the PDF generates, because the user can still cancel the submission
+            expect(Growl.celebrate).not.toHaveBeenCalled();
+            expect(Navigation.goBack).not.toHaveBeenCalled();
+
+            // When the PDF is ready and the user closes the modal
+            await act(async () => {
+                releaseHomeTodoReviewAdvance(REPORT_ID, false);
+                await waitForBatchedUpdates();
+            });
+
+            // Then the review celebrates the finished row and returns Home
+            expect(Growl.celebrate).toHaveBeenCalledTimes(1);
+            expect(Navigation.goBack).toHaveBeenCalledWith(ROUTES.HOME);
+        });
+
+        it('stays on the report when the user cancels the PDF', async () => {
+            // Given a report in a submit review that the user submits via PDF
+            renderAutoAdvance([REPORT_ID], CONST.SEARCH.SEARCH_KEYS.SUBMIT);
+            await act(waitForBatchedUpdates);
+            act(() => holdHomeTodoReviewAdvance(REPORT_ID));
+            await submitReportOptimistically();
+
+            // When the user cancels before the retraction reopens the report, as the hold is released before the
+            // retraction's optimistic data reaches the screen
+            await waitForNextMillisecond();
+            await act(async () => {
+                releaseHomeTodoReviewAdvance(REPORT_ID, true);
+                await waitForBatchedUpdates();
+            });
+
+            // Then the review stays on the report, because the submission was cancelled
+            expect(Growl.celebrate).not.toHaveBeenCalled();
+            expect(Growl.success).not.toHaveBeenCalled();
+            expect(Navigation.goBack).not.toHaveBeenCalled();
+        });
     });
 });
