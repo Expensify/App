@@ -7,7 +7,7 @@ import useLifecycleActions from '@hooks/useLifecycleActions';
 import useReportTransactions from '@hooks/useReportTransactions';
 import useTransactionsAndViolationsForReport from '@hooks/useTransactionsAndViolationsForReport';
 
-import {approveMoneyRequest} from '@userActions/IOU/ReportWorkflow';
+import {approveMoneyRequest, submitReport} from '@userActions/IOU/ReportWorkflow';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -18,7 +18,7 @@ import Onyx from 'react-native-onyx';
 import createRandomTransaction from '../../utils/collections/transaction';
 import waitForBatchedUpdates from '../../utils/waitForBatchedUpdates';
 
-jest.mock('@userActions/IOU/ReportWorkflow', () => ({approveMoneyRequest: jest.fn()}));
+jest.mock('@userActions/IOU/ReportWorkflow', () => ({approveMoneyRequest: jest.fn(), submitReport: jest.fn()}));
 jest.mock('@components/DelegateNoAccessModalProvider', () => ({
     useDelegateNoAccessState: () => ({isDelegateAccessRestricted: false}),
     useDelegateNoAccessActions: () => ({showDelegateNoAccessModal: jest.fn()}),
@@ -63,7 +63,8 @@ jest.mock('@libs/showConfirmModalAfterMoreMenuDismiss', () => ({
 
 const REPORT_ID = '1001';
 const report: Report = {reportID: REPORT_ID, type: CONST.REPORT.TYPE.EXPENSE, policyID: 'policy1'};
-const unheldTransaction: Transaction = {...createRandomTransaction(1), transactionID: 'A', reportID: REPORT_ID, amount: -100, comment: {}};
+// Posted, because a random pending status makes submission stop at the pending card block
+const unheldTransaction: Transaction = {...createRandomTransaction(1), transactionID: 'A', reportID: REPORT_ID, amount: -100, comment: {}, status: CONST.TRANSACTION.STATUS.POSTED};
 const heldTransaction: Transaction = {...createRandomTransaction(2), transactionID: 'B', reportID: REPORT_ID, amount: -200, comment: {hold: 'holdReportActionID'}};
 const violation = {name: CONST.VIOLATIONS.DUPLICATED_TRANSACTION, type: CONST.VIOLATION_TYPES.WARNING};
 const violations = {[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${unheldTransaction.transactionID}`]: [violation]};
@@ -150,8 +151,11 @@ describe('useLifecycleActions approval confirmation', () => {
             expect(onCleanup).toHaveBeenCalledTimes(skipAnimation ? 1 : 0);
         });
     });
-    it('passes the stored billing data to the approval', async () => {
-        // Given a report with no warnings, and stored billing data with non-default values, which the approval's billing check uses
+    it.each([
+        {handler: 'confirmApproval', action: approveMoneyRequest, actionName: 'approval'},
+        {handler: 'handleSubmitReport', action: submitReport, actionName: 'submission'},
+    ] as const)('passes the stored billing data to the $actionName', async ({handler, action}) => {
+        // Given an open report with no warnings, and stored billing data with non-default values, which the billing check in approval and submission uses
         await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${unheldTransaction.transactionID}`, []);
         await Onyx.multiSet({
             [ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END]: STORED_OWNER_BILLING_GRACE_PERIOD_END,
@@ -174,14 +178,14 @@ describe('useLifecycleActions approval confirmation', () => {
         );
         await act(waitForBatchedUpdates);
 
-        // When the user approves the report
+        // When the user approves or submits the report
         await act(async () => {
-            result.current.confirmApproval();
+            await result.current[handler]();
             await waitForBatchedUpdates();
         });
 
-        // Then the stored billing data still reaches the approval
-        expect(mockedApproveMoneyRequest).toHaveBeenCalledWith(
+        // Then the stored billing data still reaches the action
+        expect(action).toHaveBeenCalledWith(
             expect.objectContaining({
                 ownerBillingGracePeriodEnd: STORED_OWNER_BILLING_GRACE_PERIOD_END,
                 amountOwed: STORED_AMOUNT_OWED,
@@ -251,10 +255,15 @@ describe('useHoldMenuSubmit approval confirmation', () => {
         });
     });
 
-    it('passes the stored delegate email to the approval', async () => {
-        // Given a report with no warnings, approved by a copilot whose stored account holds the delegate email the approval records
+    it('passes the stored delegate email and billing data to the approval', async () => {
+        // Given a report with no warnings, approved by a copilot whose stored account holds the delegate email the approval records, and stored billing data with non-default values, which the approval's billing check uses
         await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${unheldTransaction.transactionID}`, []);
-        await Onyx.set(ONYXKEYS.ACCOUNT, {delegatedAccess: {delegate: STORED_DELEGATE_EMAIL}});
+        await Onyx.multiSet({
+            [ONYXKEYS.ACCOUNT]: {delegatedAccess: {delegate: STORED_DELEGATE_EMAIL}},
+            [ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END]: STORED_OWNER_BILLING_GRACE_PERIOD_END,
+            [ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED]: STORED_AMOUNT_OWED,
+            [STORED_USER_BILLING_GRACE_PERIOD_END_KEY]: STORED_USER_BILLING_GRACE_PERIOD_END,
+        });
         const {result} = renderHook(() => useHoldMenuSubmit({moneyRequestReport: report, chatReport: undefined, requestType: CONST.IOU.REPORT_ACTION_TYPE.APPROVE, onClose: jest.fn()}));
         await act(waitForBatchedUpdates);
 
@@ -263,7 +272,14 @@ describe('useHoldMenuSubmit approval confirmation', () => {
             await result.current.onSubmit(false);
         });
 
-        // Then the stored delegate email still reaches the approval
-        expect(mockedApproveMoneyRequest).toHaveBeenCalledWith(expect.objectContaining({delegateEmail: STORED_DELEGATE_EMAIL}));
+        // Then the stored delegate email and billing data still reach the approval
+        expect(mockedApproveMoneyRequest).toHaveBeenCalledWith(
+            expect.objectContaining({
+                delegateEmail: STORED_DELEGATE_EMAIL,
+                ownerBillingGracePeriodEnd: STORED_OWNER_BILLING_GRACE_PERIOD_END,
+                amountOwed: STORED_AMOUNT_OWED,
+                userBillingGracePeriodEnds: {[STORED_USER_BILLING_GRACE_PERIOD_END_KEY]: STORED_USER_BILLING_GRACE_PERIOD_END},
+            }),
+        );
     });
 });

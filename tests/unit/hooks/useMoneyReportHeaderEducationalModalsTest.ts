@@ -36,7 +36,13 @@ jest.mock('@libs/actions/IOU/Hold', () => ({
     changeMoneyRequestHoldStatus: jest.fn(),
 }));
 
-/** Renders the hook for a held expense whose parent IOU action exists, with a track-intent user stored in Onyx */
+jest.mock('@libs/actions/User', () => ({
+    setNameValuePair: jest.fn(),
+}));
+
+jest.mock('@userActions/IOU/RejectMoneyRequest', () => ({dismissRejectUseExplanation: jest.fn()}));
+
+/** Renders the hook for an expense that has a parent IOU action, with a track-intent user stored in Onyx */
 async function renderForTrackIntentUser() {
     jest.mocked(useMoneyReportTransactionThread).mockReturnValue({
         iouTransactionID: undefined,

@@ -92,18 +92,6 @@ function useHoldMenuSubmit({moneyRequestReport, chatReport, requestType, payment
             return;
         }
 
-        const [bankAccountList, userBillingGracePeriodEnds, amountOwed, ownerBillingGracePeriodEnd, rules, introSelected, account, onboarding, conciergeChat] = await Onyx.multiGet([
-            ONYXKEYS.BANK_ACCOUNT_LIST,
-            ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END,
-            ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED,
-            ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END,
-            ONYXKEYS.COLLECTION.RULE,
-            ONYXKEYS.NVP_INTRO_SELECTED,
-            ONYXKEYS.ACCOUNT,
-            ONYXKEYS.NVP_ONBOARDING,
-            `${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`,
-        ]);
-        const isTrackIntentUser = isTrackOnboardingChoice(introSelected?.choice);
         const animationCallback = () => onConfirm?.(full);
 
         // moneyRequestReport/chatReport can be lightweight versions of the report (the report list drops fields
@@ -115,6 +103,15 @@ function useHoldMenuSubmit({moneyRequestReport, chatReport, requestType, payment
         const currentChatReport = getReportOrDraftReport({reportID: chatReport?.reportID, reportDraft: {}}) ?? chatReport;
 
         if (isApprove) {
+            const [userBillingGracePeriodEnds, amountOwed, ownerBillingGracePeriodEnd, rules, introSelected, account] = await Onyx.multiGet([
+                ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END,
+                ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED,
+                ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END,
+                ONYXKEYS.COLLECTION.RULE,
+                ONYXKEYS.NVP_INTRO_SELECTED,
+                ONYXKEYS.ACCOUNT,
+            ]);
+            const isTrackIntentUser = isTrackOnboardingChoice(introSelected?.choice);
             confirmApproveReportViolations(() => {
                 approveMoneyRequest({
                     personalDetailsByLogins: getPersonalDetailsByLogin(),
@@ -145,6 +142,17 @@ function useHoldMenuSubmit({moneyRequestReport, chatReport, requestType, payment
                 payReportsViaABA([currentMoneyRequestReport], policy, {shouldReimburseHeldTransactions: full, onPaid: animationCallback});
             }
         } else if (currentChatReport && paymentType) {
+            const [bankAccountList, userBillingGracePeriodEnds, amountOwed, ownerBillingGracePeriodEnd, rules, introSelected, onboarding, conciergeChat] = await Onyx.multiGet([
+                ONYXKEYS.BANK_ACCOUNT_LIST,
+                ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END,
+                ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED,
+                ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END,
+                ONYXKEYS.COLLECTION.RULE,
+                ONYXKEYS.NVP_INTRO_SELECTED,
+                ONYXKEYS.NVP_ONBOARDING,
+                `${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`,
+            ]);
+            const isTrackIntentUser = isTrackOnboardingChoice(introSelected?.choice);
             payWithWiseQuote({
                 bankAccountList,
                 isASAPSubmitBetaEnabled,

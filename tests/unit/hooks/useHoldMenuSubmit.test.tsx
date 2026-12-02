@@ -207,7 +207,9 @@ describe('useHoldMenuSubmit', () => {
         await waitForBatchedUpdatesWithAct();
 
         // When the approver approves only the expenses that aren't on hold
-        result.current.onSubmit(false);
+        await act(async () => {
+            await result.current.onSubmit(false);
+        });
 
         // Then approveMoneyRequest gets the report's transactions from the caller instead of reading them from Onyx itself, and the menu closes
         expect(approveMoneyRequest).toHaveBeenCalledWith(expect.objectContaining({expenseReportTransactions: [reportTransaction], full: false}));
