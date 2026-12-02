@@ -22,6 +22,10 @@ import buildInsightsDetailsQuery from './buildInsightsDetailsQuery';
 type BuildInsightsDetailsQueriesParams = {
     chartSpec: InsightsChartSpec;
     filters: InsightsFilters;
+
+    /** Workspaces the chart counts, which the item's Spend query lists instead of the filtered ones */
+    eligiblePolicyIDs?: string[];
+
     item: InsightsDetailsItem;
     itemKey: string;
 
@@ -57,6 +61,7 @@ type InsightsDetailsQueries = {
 function buildInsightsDetailsQueries({
     chartSpec,
     filters,
+    eligiblePolicyIDs,
     item,
     itemKey,
     periodStart,
@@ -72,7 +77,7 @@ function buildInsightsDetailsQueries({
     const requestFilters: InsightsFilters = isNarrowedToPeriod ? {...filters, date: {from: periodStart, to: periodEnd}} : filters;
 
     // Search queries for the item's expenses, through the dashboard's last day
-    const queryJSONThroughToday = buildSearchQueryJSON(applyInsightsFilters(chartSpec, requestFilters, undefined, lastDay));
+    const queryJSONThroughToday = buildSearchQueryJSON(applyInsightsFilters(chartSpec, {...requestFilters, policyIDs: eligiblePolicyIDs ?? requestFilters.policyIDs}, undefined, lastDay));
     const drillDownQuery = queryJSONThroughToday ? buildChartDrillDownQuery(queryJSONThroughToday, item.filterQuery) : undefined;
     const topExpensesQueryJSON = drillDownQuery ? withInsightsSnapshotHash(buildTopExpensesQueryJSON(drillDownQuery), chartSpec.graphKey) : undefined;
     const topExpensesSnapshotHash = topExpensesQueryJSON?.hash;
