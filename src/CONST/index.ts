@@ -10944,6 +10944,15 @@ const CONST = {
                 CLOSE_ACCOUNT: 'closeAccount',
                 MOVE_TO_GROUP: 'moveToGroup',
             },
+            ROW_TYPE: {
+                GROUP_HEADER: 'groupHeader',
+                MERGE_REQUEST: 'mergeRequest',
+                MEMBER: 'member',
+            },
+            GROUP_ORDER: {
+                MERGE_REQUESTS: 0,
+                MEMBERS: 1,
+            },
         },
 
         ADMINS: {

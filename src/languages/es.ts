@@ -13589,6 +13589,7 @@ ${reportName}`,
     },
     domain: {
         notVerified: 'No verificado',
+        accountMergeRequests: 'Solicitudes de fusión de cuentas',
         retry: 'Reintentar',
         requestSent: 'Solicitud enviada',
         requestAccessError: 'No pudimos enviar tu solicitud. Por favor, inténtalo de nuevo.',

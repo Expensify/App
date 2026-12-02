@@ -19,6 +19,8 @@ import type {ListRenderItemInfo} from '@shopify/flash-list';
 
 import React, {useEffect, useRef} from 'react';
 
+import DomainMembersMergeRequestRow from './DomainMembersMergeRequestRow';
+import DomainMembersTableGroupHeaderRow from './DomainMembersTableGroupHeaderRow';
 import DomainMembersTableRow from './DomainMembersTableRow';
 
 type DomainMembersTableColumnKey = 'member' | 'group' | 'actions';
@@ -36,9 +38,39 @@ type DomainMemberRowData = TableData & {
     dismissError: () => void;
 };
 
+// The member rows are tagged with their row type and group order inside the table, so callers pass the plain member shape above.
+type DomainMembersMemberRowData = DomainMemberRowData & {
+    rowType: typeof CONST.DOMAIN.MEMBERS.ROW_TYPE.MEMBER;
+    groupOrder: number;
+};
+
+type DomainMembersGroupHeaderRowData = TableData & {
+    rowType: typeof CONST.DOMAIN.MEMBERS.ROW_TYPE.GROUP_HEADER;
+    groupOrder: number;
+    label: string;
+};
+
+type DomainMembersMergeRequestRowData = TableData & {
+    rowType: typeof CONST.DOMAIN.MEMBERS.ROW_TYPE.MERGE_REQUEST;
+    groupOrder: number;
+    accountID: number;
+    name: string;
+    email: string;
+    errors?: OnyxCommon.Errors;
+    pendingAction?: OnyxCommon.PendingAction;
+    approve: () => void;
+    deny: () => void;
+    dismissError: () => void;
+};
+
+type DomainMembersTableRowData = DomainMembersGroupHeaderRowData | DomainMembersMergeRequestRowData | DomainMembersMemberRowData;
+
 type DomainMembersTableProps = {
     domainAccountID: number;
     members: DomainMemberRowData[];
+
+    /** Pending account merge requests this admin may review, rendered above the member list. */
+    mergeRequests?: DomainMembersMergeRequestRowData[];
     selectionEnabled: boolean;
     selectedKeys: string[];
     onRowSelectionChange: (selectedRowKeys: string[]) => void;
@@ -81,6 +113,7 @@ function DomainMembersGroupFilterSync({shouldShowGroupFilter, groupOptionValuesK
 export default function DomainMembersTable({
     domainAccountID,
     members,
+    mergeRequests = [],
     selectionEnabled,
     selectedKeys,
     onRowSelectionChange,
@@ -92,26 +125,33 @@ export default function DomainMembersTable({
 }: DomainMembersTableProps) {
     const {translate, localeCompare} = useLocalize();
     const {shouldUseNarrowLayout, isMediumScreenWidth} = useResponsiveLayout();
-    const tableRef = useRef<TableHandle<DomainMemberRowData, DomainMembersTableColumnKey, DomainMembersTableFilterKey>>(null);
+    const tableRef = useRef<TableHandle<DomainMembersTableRowData, DomainMembersTableColumnKey, DomainMembersTableFilterKey>>(null);
     useDomainHighlightOnReturn(domainAccountID, 'members', tableRef);
 
     const shouldUseNarrowTableLayout = shouldUseNarrowLayout || isMediumScreenWidth;
     const shouldShowGroupFilter = !!filterConfig;
     const groupOptionValuesKey = filterConfig?.group.options.map((option) => option.value).join(',') ?? '';
-    const isEmpty = members.length === 0;
+    const hasMergeRequests = mergeRequests.length > 0;
+    const isEmpty = members.length === 0 && !hasMergeRequests;
 
-    const domainMembersTableColumns: Array<TableColumn<DomainMembersTableColumnKey, DomainMemberRowData>> = [
+    // The merge-request rows carry trailing Approve/Deny buttons, so the actions column must be wide enough to hold them.
+    const actionsColumnWidth = hasMergeRequests ? variables.domainAdminsTableActionColumnWidth : variables.tableCaretColumnWidth;
+
+    const domainMembersTableColumns: Array<TableColumn<DomainMembersTableColumnKey, DomainMembersTableRowData>> = [
         {
             key: 'member',
             label: translate('domain.members.title'),
             sortable: true,
             dynamicSizing: {
                 // The cell stacks the member's name above their email, so whichever of the two renders wider decides the
-                // column's width.
-                getContentToMeasure: (item) => [
-                    {text: item.name, fontSize: fontScale.text},
-                    {text: item.email, fontSize: fontScale.label},
-                ],
+                // column's width. Group headers span the row with their own label, so they don't size this column.
+                getContentToMeasure: (item) =>
+                    item.rowType === CONST.DOMAIN.MEMBERS.ROW_TYPE.GROUP_HEADER
+                        ? []
+                        : [
+                              {text: item.name, fontSize: fontScale.text},
+                              {text: item.email, fontSize: fontScale.label},
+                          ],
                 extraWidth: variables.tableMemberCellAvatarWidth,
                 minWidth: variables.tableMemberColumnMinWidth,
             },
@@ -123,7 +163,8 @@ export default function DomainMembersTable({
                       label: translate('common.group'),
                       sortable: true,
                       dynamicSizing: {
-                          getContentToMeasure: (item: DomainMemberRowData) => (item.groupName ? [{text: item.groupName, fontSize: fontScale.text}] : []),
+                          getContentToMeasure: (item: DomainMembersTableRowData) =>
+                              item.rowType === CONST.DOMAIN.MEMBERS.ROW_TYPE.MEMBER && item.groupName ? [{text: item.groupName, fontSize: fontScale.text}] : [],
                       },
                   },
               ]
@@ -132,33 +173,103 @@ export default function DomainMembersTable({
             key: 'actions',
             label: '',
             sortable: false,
-            width: variables.tableCaretColumnWidth,
+            width: actionsColumnWidth,
         },
     ];
 
-    const compareTableItems: CompareItemsCallback<DomainMemberRowData> = (item1, item2, activeSorting) => {
-        const orderMultiplier = activeSorting.order === 'asc' ? 1 : -1;
+    const memberRows: DomainMembersMemberRowData[] = members.map((member) => ({
+        ...member,
+        rowType: CONST.DOMAIN.MEMBERS.ROW_TYPE.MEMBER,
+        groupOrder: CONST.DOMAIN.MEMBERS.GROUP_ORDER.MEMBERS,
+    }));
 
+    const tableData: DomainMembersTableRowData[] = hasMergeRequests
+        ? [
+              {
+                  keyForList: 'group-merge-requests',
+                  rowType: CONST.DOMAIN.MEMBERS.ROW_TYPE.GROUP_HEADER,
+                  groupOrder: CONST.DOMAIN.MEMBERS.GROUP_ORDER.MERGE_REQUESTS,
+                  label: translate('domain.accountMergeRequests'),
+                  isSelectionDisabled: true,
+              },
+              ...mergeRequests.map((request) => ({...request, isSelectionDisabled: true})),
+              {
+                  keyForList: 'group-members',
+                  rowType: CONST.DOMAIN.MEMBERS.ROW_TYPE.GROUP_HEADER,
+                  groupOrder: CONST.DOMAIN.MEMBERS.GROUP_ORDER.MEMBERS,
+                  label: translate('domain.members.title'),
+                  isSelectionDisabled: true,
+              },
+              ...memberRows,
+          ]
+        : memberRows;
+
+    const compareTableItems: CompareItemsCallback<DomainMembersTableRowData> = (item1, item2, activeSorting) => {
+        if (item1.groupOrder !== item2.groupOrder) {
+            return item1.groupOrder - item2.groupOrder;
+        }
+        if (item1.rowType === CONST.DOMAIN.MEMBERS.ROW_TYPE.GROUP_HEADER || item2.rowType === CONST.DOMAIN.MEMBERS.ROW_TYPE.GROUP_HEADER) {
+            return 0;
+        }
+
+        const orderMultiplier = activeSorting.order === 'asc' ? 1 : -1;
         if (activeSorting.columnKey === 'group') {
-            return localeCompare(item1.groupName, item2.groupName) * orderMultiplier;
+            const groupName1 = item1.rowType === CONST.DOMAIN.MEMBERS.ROW_TYPE.MEMBER ? item1.groupName : '';
+            const groupName2 = item2.rowType === CONST.DOMAIN.MEMBERS.ROW_TYPE.MEMBER ? item2.groupName : '';
+            return localeCompare(groupName1, groupName2) * orderMultiplier;
         }
 
         return localeCompare(item1.name, item2.name) * orderMultiplier;
     };
 
-    const isTableItemInSearch: IsItemInSearchCallback<DomainMemberRowData> = (item, searchValue) => {
+    const isTableItemInSearch: IsItemInSearchCallback<DomainMembersTableRowData> = (item, searchValue) => {
+        if (item.rowType === CONST.DOMAIN.MEMBERS.ROW_TYPE.GROUP_HEADER) {
+            const groupRows = tableData.filter(
+                (row): row is DomainMembersMergeRequestRowData | DomainMembersMemberRowData =>
+                    row.rowType !== CONST.DOMAIN.MEMBERS.ROW_TYPE.GROUP_HEADER && row.groupOrder === item.groupOrder,
+            );
+            return tokenizedSearch(groupRows, searchValue, (option) => [option.name, option.email]).length > 0;
+        }
+
         const results = tokenizedSearch([item], searchValue, (option) => [option.name, option.email]);
         return results.length > 0;
     };
 
-    const renderTableItem = ({item, index}: ListRenderItemInfo<DomainMemberRowData>) => (
-        <DomainMembersTableRow
-            item={item}
-            rowIndex={index}
-            shouldUseNarrowTableLayout={shouldUseNarrowTableLayout}
-            shouldShowGroupColumn={shouldShowGroupColumn}
-        />
-    );
+    // The group filter targets members only, so headers and merge-request rows always pass.
+    const isTableItemInFilter: IsItemInFilterCallback<DomainMembersTableRowData> | undefined = isItemInFilter
+        ? (item, activeFilters) => (item.rowType === CONST.DOMAIN.MEMBERS.ROW_TYPE.MEMBER ? isItemInFilter(item, activeFilters) : true)
+        : undefined;
+
+    const renderTableItem = ({item, index}: ListRenderItemInfo<DomainMembersTableRowData>) => {
+        if (item.rowType === CONST.DOMAIN.MEMBERS.ROW_TYPE.GROUP_HEADER) {
+            return (
+                <DomainMembersTableGroupHeaderRow
+                    item={item}
+                    rowIndex={index}
+                />
+            );
+        }
+
+        if (item.rowType === CONST.DOMAIN.MEMBERS.ROW_TYPE.MERGE_REQUEST) {
+            return (
+                <DomainMembersMergeRequestRow
+                    item={item}
+                    rowIndex={index}
+                    shouldUseNarrowTableLayout={shouldUseNarrowTableLayout}
+                    shouldShowGroupColumn={shouldShowGroupColumn}
+                />
+            );
+        }
+
+        return (
+            <DomainMembersTableRow
+                item={item}
+                rowIndex={index}
+                shouldUseNarrowTableLayout={shouldUseNarrowTableLayout}
+                shouldShowGroupColumn={shouldShowGroupColumn}
+            />
+        );
+    };
 
     const shouldShowTableControls = !isEmpty;
     const tableHeaderComponent = composeTableListHeader(headerComponent, shouldShowTableControls ? <Table.FilterBar label={translate('domain.members.findMember')} /> : undefined);
@@ -168,11 +279,12 @@ export default function DomainMembersTable({
             shouldUseDynamicColumns
             columnResizingID={CONST.TABLES.COLUMN_RESIZING_IDS.DOMAIN_MEMBERS}
             ref={tableRef}
-            data={members}
+            data={tableData}
             columns={domainMembersTableColumns}
             renderItem={renderTableItem}
             compareItems={compareTableItems}
             isItemInSearch={isTableItemInSearch}
+            getItemType={(item) => item.rowType}
             initialSortColumn="member"
             title={translate('domain.members.title')}
             keyExtractor={(item) => item.keyForList}
@@ -180,7 +292,7 @@ export default function DomainMembersTable({
             selectedKeys={selectedKeys}
             onRowSelectionChange={onRowSelectionChange}
             filters={filterConfig}
-            isItemInFilter={isItemInFilter}
+            isItemInFilter={isTableItemInFilter}
         >
             <Table.ListHeader>{tableHeaderComponent}</Table.ListHeader>
             {!isEmpty && (
@@ -198,4 +310,4 @@ export default function DomainMembersTable({
     );
 }
 
-export type {DomainMemberRowData, DomainMembersTableColumnKey, DomainMembersTableFilterKey};
+export type {DomainMemberRowData, DomainMembersGroupHeaderRowData, DomainMembersMergeRequestRowData, DomainMembersTableColumnKey, DomainMembersTableFilterKey, DomainMembersTableRowData};

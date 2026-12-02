@@ -6,7 +6,7 @@ import HeaderCentralPane from '@components/Header/composed/HeaderCentralPane';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
 import SectionSubtitleHTML from '@components/SectionSubtitleHTML';
-import type {DomainMemberRowData} from '@components/Tables/DomainMembersTable';
+import type {DomainMemberRowData, DomainMembersMergeRequestRowData} from '@components/Tables/DomainMembersTable';
 
 import useCleanupSelectedOptions from '@hooks/useCleanupSelectedOptions';
 import useClearSelectedDomainMembersOnMoveComplete from '@hooks/useClearSelectedDomainMembersOnMoveComplete';
@@ -82,7 +82,29 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
         selector: memberAccountIDsSelector,
     });
 
+    const [mergeRequestsToReview] = useOnyx(`${ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW}${domainAccountID}`);
+
     const {filterConfig, isItemInFilter, shouldShowGroupFilter, shouldShowGroupColumn, groups} = useDomainGroupFilter(domainAccountID);
+
+    const mergeRequests: DomainMembersMergeRequestRowData[] = Object.values(mergeRequestsToReview ?? {})
+        .filter((request): request is NonNullable<typeof request> => !!request)
+        .map((request) => {
+            const sourceDetails = personalDetails?.[request.sourceAccountID];
+            const sourceEmail = formatPhoneNumber(sourceDetails?.login ?? '');
+            const targetEmail = formatPhoneNumber(personalDetails?.[request.targetAccountID]?.login ?? '');
+
+            return {
+                keyForList: request.requestID,
+                rowType: CONST.DOMAIN.MEMBERS.ROW_TYPE.MERGE_REQUEST,
+                groupOrder: CONST.DOMAIN.MEMBERS.GROUP_ORDER.MERGE_REQUESTS,
+                accountID: request.sourceAccountID,
+                name: temporaryGetDisplayNameOrDefault({passedPersonalDetails: sourceDetails, translate, formatPhoneNumber}),
+                email: `${sourceEmail} → ${targetEmail}`,
+                approve: () => {},
+                deny: () => {},
+                dismissError: () => {},
+            };
+        });
 
     const members: DomainMemberRowData[] = (memberIDs ?? [])
         .filter((accountID) => {
@@ -298,6 +320,7 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
         <BaseDomainMembersPage
             domainAccountID={domainAccountID}
             members={members}
+            mergeRequests={mergeRequests}
             headerTitle={translate('domain.members.title')}
             headerContent={getHeaderButtons()}
             selectedMembers={selectedMembers}
