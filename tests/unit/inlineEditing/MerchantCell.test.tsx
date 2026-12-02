@@ -87,6 +87,60 @@ function FocusPreservationFixture({
 }
 
 describe('MerchantOrDescriptionCell', () => {
+    it('preserves the next Description editor when the previous save finishes later', async () => {
+        // Given two Description cells sharing focus preservation and a changed first cell with a pending save
+        let finishSave: () => void = () => {};
+        const pendingSave = new Promise<void>((resolve) => {
+            finishSave = resolve;
+        });
+        const onSave = jest.fn(() => pendingSave);
+        const captureGetter = jest.fn((getter: () => boolean) => getter);
+        render(
+            <EditingCellProvider>
+                <FocusPreservationProbe onReady={captureGetter} />
+                <MerchantOrDescriptionCell
+                    merchantOrDescription="Row A"
+                    shouldShowTooltip={false}
+                    isDescription
+                    canEdit
+                    onSave={onSave}
+                />
+                <MerchantOrDescriptionCell
+                    merchantOrDescription="Row B"
+                    shouldShowTooltip={false}
+                    isDescription
+                    canEdit
+                />
+            </EditingCellProvider>,
+        );
+        const getShouldPreserveEditorFocus = captureGetter.mock.lastCall?.[0];
+        fireEvent.press(screen.getByText('Row A'));
+        const firstInput = screen.getByLabelText('common.description');
+        fireEvent.changeText(firstInput, 'Changed Row A');
+
+        // When the same press blurs A and opens B, then A's asynchronous save finishes in a later commit
+        // eslint-disable-next-line testing-library/no-unnecessary-act -- Batch both events like one pencil press, so A's cleanup and B's setup share a commit.
+        act(() => {
+            fireEvent(firstInput, 'blur');
+            fireEvent.press(screen.getByText('Row B'));
+        });
+        expect(onSave).toHaveBeenCalledWith('Changed Row A');
+        expect(screen.getAllByLabelText('common.description')).toHaveLength(2);
+        expect(getShouldPreserveEditorFocus?.()).toBe(true);
+        await act(async () => {
+            finishSave();
+            await pendingSave;
+        });
+
+        // Then A closes without clearing B's preservation, which ends only when B closes
+        expect(screen.getByText('Row A')).toBeTruthy();
+        const secondInput = screen.getByLabelText('common.description');
+        expect(secondInput.props.value).toBe('Row B');
+        expect(getShouldPreserveEditorFocus?.()).toBe(true);
+        fireEvent(secondInput, 'blur');
+        expect(getShouldPreserveEditorFocus?.()).toBe(false);
+    });
+
     it.each(['blur', 'submit', 'escape', 'permission revoked', 'unmount'])('clears Description focus preservation after %s', (exit) => {
         // Given a Description whose edit mode expands the row
         const captureGetter = jest.fn((getter: () => boolean) => getter);

@@ -42,7 +42,7 @@ function MerchantOrDescriptionCell({merchantOrDescription, shouldShowTooltip, sh
     // Match the save action's cleanup so whitespace-only edits do not send updates.
     const getNormalizedValue = (value: string) => (isDescription ? StringUtils.removeInvisibleCharacters(value) : value.trim());
 
-    const {isEditing, localValue, setLocalValue, startEditing, save, cancelEditing} = useInlineEditState(
+    const {isEditing, isAwaitingConfirm, localValue, setLocalValue, startEditing, save, cancelEditing} = useInlineEditState(
         canEdit,
         editableValue,
         onSave ? (value) => onSave(getNormalizedValue(value)) : undefined,
@@ -52,13 +52,14 @@ function MerchantOrDescriptionCell({merchantOrDescription, shouldShowTooltip, sh
     const isMultilineInput = isDescription;
 
     // Description replaces its single-line preview with a taller editor, so blurring it early can move a sibling pencil before mouse-up.
+    // Release preservation when a save starts, so its eventual completion cannot clear the next editor's flag.
     useEffect(() => {
-        if (!isDescription || !isEditing) {
+        if (!isDescription || !isEditing || isAwaitingConfirm) {
             return;
         }
         setShouldPreserveEditorFocus(true);
         return () => setShouldPreserveEditorFocus(false);
-    }, [isDescription, isEditing, setShouldPreserveEditorFocus]);
+    }, [isDescription, isEditing, isAwaitingConfirm, setShouldPreserveEditorFocus]);
 
     const handleChangeText = (value: string) => {
         // Sanitize line breaks on change for single line inputs.
