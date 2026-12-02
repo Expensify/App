@@ -33,8 +33,10 @@ import {translateLocal} from '../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 let mockPrompt = '';
-const mockScrollTo = jest.fn();
 const mockScrollToEnd = jest.fn();
+const mockScrollWithKeyboard = jest.fn();
+
+jest.mock('@hooks/useKeyboardDrivenScroll', () => () => mockScrollWithKeyboard);
 
 jest.mock('@react-navigation/native', () => {
     const actualNavigation = jest.requireActual<typeof ReactNavigationNative>('@react-navigation/native');
@@ -129,14 +131,21 @@ jest.mock('@components/Form/FormProvider', () => {
         children,
         onSubmit,
         submitButtonText,
+        footerContent,
         ref,
     }: {
         children: React.ReactNode;
         onSubmit: (values: {prompt: string}) => void;
         submitButtonText: string;
-        ref: React.Ref<{scrollTo: (y: number, shouldDelayScroll?: boolean) => void; scrollToEnd: () => void}>;
+        footerContent?: React.ReactNode;
+        ref: React.Ref<{scrollToEnd: () => void}>;
     }) {
-        ReactModule.useImperativeHandle(ref, () => ({scrollTo: mockScrollTo, scrollToEnd: mockScrollToEnd}));
+        ReactModule.useImperativeHandle(ref, () => ({
+            scrollToEnd: mockScrollToEnd,
+            resetForm: ({prompt}: {prompt: string}) => {
+                mockPrompt = prompt;
+            },
+        }));
         return ReactModule.createElement(
             ReactModule.Fragment,
             null,
@@ -146,6 +155,7 @@ jest.mock('@components/Form/FormProvider', () => {
                 {accessibilityLabel: submitButtonText, onPress: () => onSubmit({prompt: mockPrompt})},
                 ReactModule.createElement(Text, null, submitButtonText),
             ),
+            footerContent,
         );
     }
     return MockFormProvider;
@@ -269,22 +279,22 @@ describe('New rule describe section', () => {
         // When the admin taps the describe box, which opens the keyboard
         fireEvent(input, 'focus');
 
-        // Then the form scrolls to the top of the box, because iOS and Android do not scroll it above the keyboard
-        expect(mockScrollTo).toHaveBeenCalledWith(420, true);
+        // Then the box top goes to the keyboard-driven scroll, because iOS and Android do not scroll it above the keyboard
+        expect(mockScrollWithKeyboard).toHaveBeenCalledWith(420);
     });
 
-    it('skips the keyboard transition delay when the reopen hook requests an immediate scroll', async () => {
+    it('scrolls to the describe box after a drag when the keyboard reopens without a new focus', async () => {
         // Given a Describe input below the templates with the reopen callback registered
         await renderRulesNewPage();
         const input = screen.getByLabelText('workspace.rules.newRule.describeRuleInputLabel');
         fireEvent(input, 'layout', {nativeEvent: {layout: {x: 0, y: 420, width: 300, height: 96}}});
         const scrollToInput = jest.mocked(useScrollOnKeyboardReopen).mock.lastCall?.[1];
 
-        // When the hook reports that the keyboard has finished opening
+        // When the hook reports that Android reopened the keyboard, which sends no focus event
         act(() => scrollToInput?.(false));
 
-        // Then the form bypasses the extra transition wait
-        expect(mockScrollTo).toHaveBeenCalledWith(420, false);
+        // Then the box top goes to the keyboard-driven scroll, and a drag since the focus doesn't cancel it
+        expect(mockScrollWithKeyboard).toHaveBeenCalledWith(420, {shouldIgnoreEarlierDrag: true});
     });
 
     it('hides the describe section when New rule opens for a category', async () => {
@@ -527,6 +537,54 @@ describe('New rule describe section', () => {
             reason: CONST.GENERATED_RULE.IMPOSSIBLE_REASON.NO_CAPABILITY,
         });
         logSpy.mockRestore();
+    });
+
+    it('clears the refusal after Create anyway and accepts a new suggestion with one press', async () => {
+        // Given New rule stays mounted behind the agent rule editor, so its local state survives going back
+        const prompt = 'Text the approver when a report is submitted';
+        const suggestedPrompt = 'Comment on the report when it is submitted';
+        await renderRulesNewPage();
+        const {generationID} = describeRule(writeSpy, prompt);
+        const refusal = {
+            generationID,
+            state: CONST.GENERATED_RULE.STATE.IMPOSSIBLE,
+            reason: CONST.GENERATED_RULE.IMPOSSIBLE_REASON.NO_CAPABILITY,
+            explanation: 'Rules cannot send text messages.',
+            suggestedPrompt,
+        };
+        await answerGeneration(refusal);
+        expect(screen.getByText('workspace.rules.newRule.impossible.useSuggestion')).toBeOnTheScreen();
+
+        // When the admin opens the agent rule editor with their own description
+        fireEvent.press(screen.getByLabelText('workspace.rules.newRule.impossible.createAnyway'));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the form is ready for a new description when revealed, but the editor can still read the original answer
+        expect(screen.getByLabelText('common.next')).toBeOnTheScreen();
+        expect(screen.queryByText('workspace.rules.newRule.impossible.useSuggestion')).toBeNull();
+        expect(screen.queryByText('workspace.rules.newRule.impossible.explanationWithSuggestion Rules cannot send text messages.')).toBeNull();
+        expect(await getOnyxValue(ONYXKEYS.GENERATED_RULE)).toEqual(refusal);
+
+        // When the admin describes the rule again and accepts the new suggestion with one press
+        writeSpy.mockClear();
+        jest.mocked(Navigation.navigate).mockClear();
+        const {generationID: nextGenerationID} = describeRule(writeSpy, prompt);
+        await answerGeneration({...refusal, generationID: nextGenerationID});
+        fireEvent.press(screen.getByText('workspace.rules.newRule.impossible.useSuggestion'));
+        await waitForBatchedUpdatesWithAct();
+        const requests = writeSpy.mock.calls.filter(([command]) => command === WRITE_COMMANDS.GENERATE_RULE);
+        expect(requests).toHaveLength(2);
+        const suggestedParameters = requests.at(-1)?.at(1);
+        if (!isGenerateRuleParams(suggestedParameters)) {
+            throw new Error('The suggestion did not request GenerateRule');
+        }
+        expect(suggestedParameters.prompt).toBe(suggestedPrompt);
+        await answerGeneration({generationID: suggestedParameters.generationID, state: CONST.GENERATED_RULE.STATE.AGENT_RULE, agentRulePrompt: suggestedPrompt});
+
+        // Then the suggestion opens the agent rule editor once, without a second press
+        expect(await getOnyxValue(ONYXKEYS.FORMS.ADD_AGENT_RULE_FORM_DRAFT)).toEqual({prompt: suggestedPrompt});
+        expect(Navigation.navigate).toHaveBeenCalledTimes(1);
+        expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.RULES_AGENT_NEW.getRoute(POLICY_ID, suggestedParameters.generationID));
     });
 
     it('loads the policy categories when the workspace uses categories and none are loaded', async () => {

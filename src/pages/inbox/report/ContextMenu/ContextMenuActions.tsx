@@ -100,7 +100,6 @@ import {
     getRemovedConnectionMessage,
     getRenamedAction,
     getRenamedCardFeedMessage,
-    getReportAction,
     getReportActionMessageText,
     getRequireCompanyCardsEnabledMessage,
     getRequiresCategoryMessage,
@@ -213,7 +212,8 @@ import {
     getUnreportedTransactionMessage,
     getWorkspaceNameUpdatedMessage,
     isChatThread,
-    isExpenseReport,
+    isExpenseOrBillReport,
+    isResolvedSupportTicket,
     isSelfDM,
     isSupportTicket,
     shouldDisableThread,
@@ -257,6 +257,7 @@ import type {
     ReportActionReactions,
     ReportActions,
     ReportAttributesDerivedValue,
+    ReportNameValuePairs,
     Report as ReportType,
     Rule,
     Transaction,
@@ -319,6 +320,8 @@ type ShouldShow = (args: {
     /** Actions of the money request report that `moneyRequestAction` belongs to */
     moneyRequestReportActions: OnyxEntry<ReportActions>;
     isArchivedRoom: boolean;
+    isMoneyRequestReportArchived?: boolean;
+    moneyRequestReportNameValuePairs?: OnyxCollection<ReportNameValuePairs>;
     menuTarget: RefObject<ContextMenuAnchor> | undefined;
     isChronosReport: boolean;
     reportID?: string;
@@ -335,6 +338,8 @@ type ShouldShow = (args: {
     areHoldRequirementsMet: boolean;
     isDebugModeEnabled: OnyxEntry<boolean>;
     iouTransaction: OnyxEntry<Transaction>;
+    /** The action that put `iouTransaction` on hold, read from the thread of `moneyRequestAction` */
+    holdReportAction: OnyxEntry<ReportAction>;
     transactions?: OnyxCollection<Transaction>;
     moneyRequestReport?: OnyxEntry<ReportType>;
     moneyRequestPolicy?: OnyxEntry<Policy>;
@@ -357,6 +362,10 @@ type ContextMenuActionPayload = {
     originalReportID: string | undefined;
     currentUserAccountID: number;
     report: OnyxEntry<ReportType>;
+
+    /** The action in the parent report that `report` is a thread of */
+    reportParentAction: OnyxEntry<ReportAction>;
+
     policy?: OnyxEntry<Policy>;
 
     /** The lastModified of the full policy snapshot for the report's policy */
@@ -680,10 +689,24 @@ const ContextMenuActions: ContextMenuAction[] = [
         isAnonymousAction: false,
         textTranslateKey: 'reportActionContextMenu.editAction',
         icon: 'Pencil',
-        shouldShow: ({type, reportAction, originalReportActions, isArchivedRoom, isChronosReport, moneyRequestAction, moneyRequestReportActions, iouTransaction, rules}) =>
+        shouldShow: ({
+            type,
+            report,
+            reportAction,
+            originalReportActions,
+            isArchivedRoom,
+            isChronosReport,
+            moneyRequestAction,
+            moneyRequestReportActions,
+            moneyRequestReportNameValuePairs,
+            iouTransaction,
+            rules,
+        }) =>
             type === CONST.CONTEXT_MENU_TYPES.REPORT_ACTION &&
-            (canEditReportAction(reportAction, iouTransaction, rules, originalReportActions) || canEditReportAction(moneyRequestAction, iouTransaction, rules, moneyRequestReportActions)) &&
+            (canEditReportAction(reportAction, iouTransaction, rules, originalReportActions, moneyRequestReportNameValuePairs) ||
+                canEditReportAction(moneyRequestAction, iouTransaction, rules, moneyRequestReportActions, moneyRequestReportNameValuePairs)) &&
             !isArchivedRoom &&
+            !isResolvedSupportTicket(report) &&
             !isChronosReport,
         onPress: (
             closePopover,
@@ -754,6 +777,7 @@ const ContextMenuActions: ContextMenuAction[] = [
             moneyRequestPolicy,
             areHoldRequirementsMet,
             iouTransaction,
+            holdReportAction,
             currentUserAccountID,
             rules,
             moneyRequestReportOwnerLogin,
@@ -761,7 +785,6 @@ const ContextMenuActions: ContextMenuAction[] = [
             if (type !== CONST.CONTEXT_MENU_TYPES.REPORT_ACTION || !areHoldRequirementsMet) {
                 return false;
             }
-            const holdReportAction = getReportAction(moneyRequestAction?.childReportID, `${iouTransaction?.comment?.hold ?? ''}`);
             return canHoldUnholdReportAction(
                 moneyRequestReport,
                 moneyRequestAction,
@@ -846,6 +869,7 @@ const ContextMenuActions: ContextMenuAction[] = [
             moneyRequestPolicy,
             areHoldRequirementsMet,
             iouTransaction,
+            holdReportAction,
             currentUserAccountID,
             rules,
             moneyRequestReportOwnerLogin,
@@ -853,7 +877,6 @@ const ContextMenuActions: ContextMenuAction[] = [
             if (type !== CONST.CONTEXT_MENU_TYPES.REPORT_ACTION || !areHoldRequirementsMet) {
                 return false;
             }
-            const holdReportAction = getReportAction(moneyRequestAction?.childReportID, `${iouTransaction?.comment?.hold ?? ''}`);
             return canHoldUnholdReportAction(
                 moneyRequestReport,
                 moneyRequestAction,
@@ -1124,6 +1147,7 @@ const ContextMenuActions: ContextMenuAction[] = [
                 transaction,
                 selection,
                 report,
+                reportParentAction,
                 card,
                 originalReport,
                 isHarvestReport,
@@ -1384,7 +1408,7 @@ const ContextMenuActions: ContextMenuAction[] = [
                 } else if (isActionableTrackExpense(reportAction)) {
                     setClipboardMessage(CONST.ACTIONABLE_TRACK_EXPENSE_WHISPER_MESSAGE);
                 } else if (isRenamedAction(reportAction)) {
-                    setClipboardMessage(getRenamedAction(translate, reportAction, isExpenseReport(report)));
+                    setClipboardMessage(getRenamedAction(translate, reportAction, isExpenseOrBillReport(report)));
                 } else if (
                     isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.SUBMITTED) ||
                     isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.SUBMITTED_AND_CLOSED) ||
@@ -1654,9 +1678,8 @@ const ContextMenuActions: ContextMenuAction[] = [
                 } else if (isDynamicExternalWorkflowApproveFailedAction(reportAction)) {
                     setClipboardMessage(getDynamicExternalWorkflowApproveFailedActionMessage(translate, reportAction));
                 } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.RECEIPT_SCAN_FAILED)) {
-                    const iouAction = getReportAction(report?.parentReportID, report?.parentReportActionID);
                     const missingFields = getOriginalMessage(reportAction)?.missingFields;
-                    setClipboardMessage(translate('violations.smartscanFailed', {canEdit: wasActionTakenByCurrentUser(iouAction, currentUserAccountID), missingFields}));
+                    setClipboardMessage(translate('violations.smartscanFailed', {canEdit: wasActionTakenByCurrentUser(reportParentAction, currentUserAccountID), missingFields}));
                 } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.AUTO_PAY_FEE_DISCLOSURE)) {
                     setClipboardMessage(getAutoPayFeeDisclosureMessage(translate, reportAction, getPersonalDetailsByID(getOriginalMessage(reportAction)?.accountID, personalDetails)));
                 } else if (content) {
@@ -1854,6 +1877,7 @@ const ContextMenuActions: ContextMenuAction[] = [
             rules,
             personalDetails,
             cardList,
+            isMoneyRequestReportArchived,
         }) => {
             // A single-expense report preview also exposes its embedded money request action.
             // Preserve the expense-delete flow for its author. Otherwise, use the preview action so an admin
@@ -1882,7 +1906,18 @@ const ContextMenuActions: ContextMenuAction[] = [
             return (
                 !!reportIDParam &&
                 type === CONST.CONTEXT_MENU_TYPES.REPORT_ACTION &&
-                canDeleteReportAction(actionToDelete, reportID, iouTransaction, transactions, childReportActions, currentUserAccountID, rules, personalDetails, cardList) &&
+                canDeleteReportAction(
+                    actionToDelete,
+                    reportID,
+                    iouTransaction,
+                    transactions,
+                    childReportActions,
+                    currentUserAccountID,
+                    rules,
+                    personalDetails,
+                    cardList,
+                    isMoneyRequestReportArchived,
+                ) &&
                 !isArchivedRoom &&
                 !isChronosReport &&
                 !isMessageDeleted(reportAction)

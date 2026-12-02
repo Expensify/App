@@ -151,6 +151,7 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
         sortedVisibleReportActions,
         isScrolledToEnd: !hasScrolledOverThreshold,
         hasNewerActions,
+        oldestUnreadReportActionID: oldestUnreadReportAction?.reportActionID,
         // On the Concierge page each Concierge message stays unread until the user opens it
         areMessagesHidden: shouldShowConciergeWelcome && isInConciergePage,
     });
@@ -283,7 +284,7 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
                 <InvertedFlashList
                     {...listProps}
                     accessibilityLabel={translate('sidebarScreen.listOfChatMessages')}
-                    testID="report-actions-list"
+                    testID={CONST.TEST_ID.REPORT_ACTIONS_LIST}
                     style={styles.overscrollBehaviorContain}
                     data={listData}
                     renderItem={renderItem}

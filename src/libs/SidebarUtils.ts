@@ -68,7 +68,7 @@ import {
     isChatRoom,
     isChatThread,
     isConciergeChatReport,
-    isExpenseReport,
+    isExpenseOrBillReport,
     isExpenseRequest,
     isHiddenForCurrentUser,
     isInvoiceReport,
@@ -155,7 +155,7 @@ type ShouldDisplayReportInLHNParams = {
     /** Hides the Concierge DM and its threads, which the Concierge page lists instead */
     shouldHideConciergeConversations?: boolean;
     transactionViolations: OnyxCollection<TransactionViolation[]>;
-    draftComment: OnyxEntry<string>;
+    hasDraftComment: boolean;
     transactions: OnyxCollection<Transaction>;
     isOffline: boolean;
     isReportArchived?: boolean;
@@ -177,7 +177,7 @@ function shouldDisplayReportInLHN({
     isBillPayBetaEnabled = false,
     shouldHideConciergeConversations = false,
     transactionViolations,
-    draftComment,
+    hasDraftComment,
     transactions,
     isOffline,
     isReportArchived,
@@ -230,7 +230,7 @@ function shouldDisplayReportInLHN({
     const requiresAttention = reportAttributes?.[report?.reportID]?.requiresAttention;
     const isSystemChat = isSystemChatUtil(report);
     const shouldOverrideHidden =
-        !!draftComment ||
+        hasDraftComment ||
         hasErrorsOtherThanFailedReceipt ||
         isFocused ||
         // An anonymous user can only access public rooms, and such a room's notification preference
@@ -256,10 +256,13 @@ function shouldDisplayReportInLHN({
         isBillPayBetaEnabled,
         excludeEmptyChats: true,
         doesReportHaveViolations,
-        draftComment,
+        hasDraftComment,
         includeSelfDM: true,
         isReportArchived,
         requiresAttention,
+        // `requiresAttention` comes from reportAttributes, which already applies the pending-DEW-approve check with the
+        // real metadata. The metadata below is only read before reportAttributes has computed this report.
+        pendingExpenseActionMetadata: undefined,
         derivedIsEmptyReport: reportAttributes?.[report?.reportID]?.isEmpty,
         currentUserLogin,
         currentUserAccountID,
@@ -398,7 +401,7 @@ function getReportsToDisplayInLHN({
             isBillPayBetaEnabled,
             shouldHideConciergeConversations,
             transactionViolations,
-            draftComment: reportDraftComment,
+            hasDraftComment: !!reportDraftComment,
             transactions,
             isOffline,
             isReportArchived,
@@ -509,7 +512,7 @@ function updateReportsToDisplayInLHN({
             isBillPayBetaEnabled,
             shouldHideConciergeConversations,
             transactionViolations,
-            draftComment: reportDraftComment,
+            hasDraftComment: !!reportDraftComment,
             transactions,
             isOffline,
             isReportArchived,
@@ -987,7 +990,7 @@ function getOptionData({
     result.isConciergeThread = isChatThread(report) && !!conciergeReportID && report.parentReportID === conciergeReportID;
     result.participants = report.participants;
 
-    const isExpense = isExpenseReport(report);
+    const isExpense = isExpenseOrBillReport(report);
     const hasMultipleParticipants = participantPersonalDetailList.length > 1 || result.isChatRoom || result.isPolicyExpenseChat || isExpense;
     const subtitle = getChatRoomSubtitle(report, policy, conciergeReportID, translate, rules, false, isReportArchived);
 

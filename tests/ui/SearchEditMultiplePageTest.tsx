@@ -3,8 +3,8 @@ import {act, fireEvent, render, screen, within} from '@testing-library/react-nat
 import ComposeProviders from '@components/ComposeProviders';
 import {CurrencyListContextProvider} from '@components/CurrencyListContextProvider';
 import {CurrentUserPersonalDetailsProvider} from '@components/CurrentUserPersonalDetailsProvider';
+import type DropdownField from '@components/DropdownField';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
-import type ExpenseFieldDropdown from '@components/MoneyRequestConfirmationList/sections/ExpenseFieldDropdown';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import {SearchContextProvider} from '@components/Search/SearchContextProvider';
 import ThemeProvider from '@components/ThemeProvider';
@@ -78,8 +78,8 @@ jest.mock('@hooks/usePermissions', () => () => ({
 const mockShouldOpenInDropdownByRow: Record<string, boolean> = {};
 const mockValueByRow: Record<string, string | undefined> = {};
 const mockOnVisibilityChangeByRow: Record<string, ((isVisible: boolean) => void) | undefined> = {};
-type ExpenseFieldDropdownMockProps = Pick<ComponentProps<typeof ExpenseFieldDropdown>, 'name' | 'shouldOpenInDropdown' | 'value' | 'onVisibilityChange'>;
-jest.mock('@components/MoneyRequestConfirmationList/sections/ExpenseFieldDropdown', () => ({name, shouldOpenInDropdown, value, onVisibilityChange}: ExpenseFieldDropdownMockProps) => {
+type DropdownFieldMockProps = Pick<ComponentProps<typeof DropdownField>, 'name' | 'shouldOpenInDropdown' | 'value' | 'onVisibilityChange'>;
+jest.mock('@components/DropdownField', () => ({name, shouldOpenInDropdown, value, onVisibilityChange}: DropdownFieldMockProps) => {
     mockShouldOpenInDropdownByRow[name] = shouldOpenInDropdown;
     mockValueByRow[name] = value;
     mockOnVisibilityChangeByRow[name] = onVisibilityChange;
@@ -587,6 +587,38 @@ describe('SearchEditMultiplePage', () => {
         // Then the changes are saved, as they are from the expense form
         expect(updateMultipleMoneyRequests).toHaveBeenCalledWith(expect.objectContaining({changes: {comment: 'Team lunch'}}));
     });
+
+    it.each(['é'.repeat(501), `${'line\n'.repeat(119)}${'a'.repeat(384)}`, `${'a'.repeat(998)}\u200B`])(
+        'blocks oversized description HTML and permits correction: case %#',
+        async (description) => {
+            // Given a bulk description below the raw character limit but above the submitted HTML byte limit
+            jest.mocked(canUseTouchScreen).mockReturnValue(false);
+            await selectTransactions([OPEN_TRANSACTION_ID], {comment: {comment: description}});
+            renderPage();
+            await waitForBatchedUpdatesWithAct();
+
+            // When either Save or hardware-keyboard Enter attempts submission
+            fireEvent.press(screen.getByText('Save'));
+            fireEvent(screen.getByLabelText('Description'), 'submitEditing');
+            await waitForBatchedUpdatesWithAct();
+
+            // Then an actionable error is visible, the draft is retained, and no expenses are updated
+            expect(screen.getByText('This description is too long. Shorten it or remove some formatting.')).toBeOnTheScreen();
+            expect(screen.getByLabelText('Description').props.value).toBe(description);
+            expect(updateMultipleMoneyRequests).not.toHaveBeenCalled();
+
+            // When the description is corrected to exactly 1,000 UTF-8 bytes
+            const correctedDescription = 'é'.repeat(500);
+            fireEvent.changeText(screen.getByLabelText('Description'), correctedDescription);
+            await waitForBatchedUpdatesWithAct();
+            fireEvent(screen.getByLabelText('Description'), 'submitEditing');
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the corrected description is submitted intact
+            expect(screen.queryByText('This description is too long. Shorten it or remove some formatting.')).toBeNull();
+            expect(updateMultipleMoneyRequests).toHaveBeenCalledWith(expect.objectContaining({changes: {comment: correctedDescription}}));
+        },
+    );
 
     it('keeps Enter as a new line in the description on a touch device', async () => {
         // Given a touch device, where Enter is the only way to add a new line
