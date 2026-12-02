@@ -87,7 +87,7 @@ Cards appear above the visualizations and may take longer to load. On mobile, sw
 
 ## How to ask Concierge about Top merchants
 
-1. In the navigation tabs (on the left on web, on the bottom on mobile), seelct **Insights > Spend**.
+1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Insights > Spend**.
 2. Review the cards above the visualizations. On mobile, swipe across the row to see more cards.
 3. Select **Explain** on a card or the **Explain** icon on the **Top merchants** visualization to discuss it with Concierge.
 
