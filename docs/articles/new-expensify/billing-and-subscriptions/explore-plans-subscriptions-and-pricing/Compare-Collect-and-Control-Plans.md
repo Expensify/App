@@ -55,7 +55,7 @@ The table below highlights some of the most common feature differences between t
 | HR and payroll integrations | ❌ | ✅ |
 | Multiple corporate card connections | ❌ | ✅ |
 | Custom expense rules | ❌ | ✅ |
-| Compliance dashboard in Insights | ❌ | ✅ |
+| Compliance insights | ❌ | ✅ |
 | SAML/SSO | ❌ | ✅ |
 
 The Compliance dashboard requires workspace admin or auditor access. Collect workspaces show an upgrade prompt. The Spend dashboard is available on all plans, and Efficiency is available to workspace admins and auditors on all workspace plans.
