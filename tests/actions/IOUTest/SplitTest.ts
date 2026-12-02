@@ -22,7 +22,7 @@ import isSearchTopmostFullScreenRoute from '@libs/Navigation/helpers/isSearchTop
 import {rand64} from '@libs/NumberUtils';
 import {getIOUActionForReportID, getIOUActionForTransactionID, getOriginalMessage, isActionOfType, isAddCommentAction, isDeletedAction, isMoneyRequestAction} from '@libs/ReportActionsUtils';
 import {buildOptimisticIOUReportAction, getAncestors, getParsedComment, getReportOrDraftReport} from '@libs/ReportUtils';
-import {buildSearchQueryJSON} from '@libs/SearchQueryUtils';
+import {buildSearchQueryJSON, getCurrentSearchQueryJSON} from '@libs/SearchQueryUtils';
 
 import updateSplitTransactionsFromSplitExpensesFlow from '@pages/iou/updateSplitTransactionsFromSplitExpensesFlow';
 
@@ -12472,6 +12472,32 @@ describe('planDistanceRequest and commitDistanceRequest', () => {
 
         // Then the new expense is flagged for the message
         expect((await getOnyxValue(ONYXKEYS.RAM_ONLY_EXPENSE_ADDED_GROWL_TRANSACTION_IDS))?.[plan.transactionID]).toBe(CONST.SEARCH.DATA_TYPES.EXPENSE);
+    });
+
+    it('writes the given current user details as the sender in the expense search snapshot of the planned distance request', async () => {
+        // Given an open expense search and a distance request from Rory whose current user details have a display name and avatar
+        const expenseQueryJSON = buildSearchQueryJSON('type:expense');
+        if (!expenseQueryJSON) {
+            throw new Error('The expense search query could not be built');
+        }
+        jest.mocked(getCurrentSearchQueryJSON).mockReturnValueOnce(expenseQueryJSON);
+        const recentWaypoints = (await getOnyxValue(ONYXKEYS.NVP_RECENT_WAYPOINTS)) ?? [];
+        const roryPersonalDetails = {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL, displayName: 'Rory Planner', avatar: 'https://example.com/rory.png'};
+
+        // When the distance request is planned
+        const plan = planDistanceRequest({
+            ...getDefaultDistanceRequestParams({reportID: '123'}, {amount: 1}, recentWaypoints),
+            currentUserPersonalDetails: roryPersonalDetails,
+        });
+
+        // Then the expense search snapshot lists Rory with the given display name, avatar and login
+        const snapshotUpdate = plan.onyxData.optimisticData?.find((update) => update.key === `${ONYXKEYS.COLLECTION.SNAPSHOT}${expenseQueryJSON.hash}`);
+        expect(snapshotUpdate?.value).toHaveProperty(['data', ONYXKEYS.PERSONAL_DETAILS_LIST, String(RORY_ACCOUNT_ID)], {
+            accountID: RORY_ACCOUNT_ID,
+            avatar: 'https://example.com/rory.png',
+            displayName: 'Rory Planner',
+            login: RORY_EMAIL,
+        });
     });
 
     it('parses the comment into the plan without changing the information it was given', async () => {

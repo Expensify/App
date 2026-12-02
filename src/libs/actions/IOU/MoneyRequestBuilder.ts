@@ -70,6 +70,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type * as OnyxTypes from '@src/types/onyx';
 import type {Attendee, Participant} from '@src/types/onyx/IOU';
 import type {ErrorFields, Errors, PendingAction, PendingFields} from '@src/types/onyx/OnyxCommon';
+import type {CurrentUserPersonalDetails} from '@src/types/onyx/PersonalDetails';
 import type {Unit} from '@src/types/onyx/Policy';
 import type {ReportNextStep} from '@src/types/onyx/Report';
 import type ReportAction from '@src/types/onyx/ReportAction';
@@ -287,6 +288,9 @@ type MoneyRequestInformationParams = {
     participantChatReportActions?: OnyxEntry<OnyxTypes.ReportActions>;
     /** Keeps a newly created optimistic expense report open when auto-submit is deferred for a batch item. */
     shouldDeferAutoSubmit?: boolean;
+
+    /** The current user, shown as the sender of the new expense in search results. Optional because requestMoney, convertBulkTrackedExpensesToIOU and updateSplitTransactions do not pass it yet. */
+    currentUserPersonalDetails?: CurrentUserPersonalDetails;
 };
 
 type MoneyRequestOptimisticParams = {
@@ -347,6 +351,9 @@ type BuildOnyxDataForMoneyRequestParams = {
     personalDetailsByLogins: PersonalDetailsByLogin | undefined;
     /** Restores the report state in failureData when the final batch item transitions it out of OPEN and fails. */
     previousIOUReportState?: ReportStateAndStatus;
+
+    /** The current user, shown as the sender of the new expense in search results. Optional because completeSplitBill, createSplitsAndOnyxData and getPerDiemExpenseInformation do not pass it yet. */
+    currentUserPersonalDetails?: CurrentUserPersonalDetails;
 };
 
 type BuildOnyxDataForTestDriveIOUParams = {
@@ -529,6 +536,7 @@ function buildOnyxDataForMoneyRequest(moneyRequestParams: BuildOnyxDataForMoneyR
         isVendorMatchingBetaEnabled,
         personalDetailsByLogins,
         previousIOUReportState,
+        currentUserPersonalDetails,
     } = moneyRequestParams;
     const {policy, policyCategories, policyTagList} = policyParams;
     const {
@@ -1177,6 +1185,7 @@ function buildOnyxDataForMoneyRequest(moneyRequestParams: BuildOnyxDataForMoneyR
         policy,
         transactionThreadReportID: transactionThreadReport?.reportID,
         isFromOneTransactionReport: isOneTransactionReport(iou.report),
+        currentUserPersonalDetails,
     });
 
     if (searchUpdate) {
@@ -1370,6 +1379,7 @@ function getMoneyRequestInformation(moneyRequestInformation: MoneyRequestInforma
         parentChatReportActions,
         participantChatReportActions,
         shouldDeferAutoSubmit,
+        currentUserPersonalDetails,
     } = moneyRequestInformation;
     const {payeeAccountID = currentUserAccountIDParam, payeeEmail = currentUserEmailParam, participant} = participantParams;
     const {policy, policyCategories, policyTagList, policyRecentlyUsedCategories, policyRecentlyUsedTags} = policyParams;
@@ -1868,6 +1878,7 @@ function getMoneyRequestInformation(moneyRequestInformation: MoneyRequestInforma
         getCurrencyDecimals,
         isVendorMatchingBetaEnabled,
         previousIOUReportState,
+        currentUserPersonalDetails,
     });
 
     return {

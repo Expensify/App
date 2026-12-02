@@ -143,6 +143,7 @@ function useDistanceSubmission({
             optimisticChatReportID,
             currentUserLogin: currentUserPersonalDetails.login ?? '',
             currentUserAccountID: currentUserPersonalDetails.accountID,
+            currentUserPersonalDetails,
             iouType,
             existingTransaction: transaction,
             policyParams: {
