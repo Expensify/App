@@ -44,7 +44,7 @@ const FLAT_NAV_SECTION_DEFINITIONS: readonly FlatNavSectionDefinition[] = [
     {
         id: FLAT_NAV.SECTION.EXPENSES,
         translationPath: 'search.tabs.expenses',
-        iconName: 'Receipt',
+        iconName: 'ReceiptMultiple',
         searchKeys: [CONST.SEARCH.SEARCH_KEYS.EXPENSES],
     },
     {
