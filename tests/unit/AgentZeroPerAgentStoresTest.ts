@@ -2,6 +2,8 @@ import AgentZeroOptimisticStore from '@libs/AgentZeroOptimisticStore';
 import AgentZeroReasoningStore from '@libs/AgentZeroReasoningStore';
 
 const REPORT = '1001';
+const SECOND_REPORT = '1002';
+const SERVER_REPORT = '3001';
 const AGENT_A = 111;
 const AGENT_B = 222;
 
@@ -9,6 +11,8 @@ describe('AgentZeroOptimisticStore (per-agent keying)', () => {
     afterEach(() => {
         AgentZeroOptimisticStore.clear(REPORT, AGENT_A);
         AgentZeroOptimisticStore.clear(REPORT, AGENT_B);
+        AgentZeroOptimisticStore.clear(SECOND_REPORT, AGENT_A);
+        AgentZeroOptimisticStore.clear(SERVER_REPORT, AGENT_A);
     });
 
     it('tracks each agent in a report independently', () => {
@@ -31,6 +35,25 @@ describe('AgentZeroOptimisticStore (per-agent keying)', () => {
         AgentZeroOptimisticStore.clear(REPORT, AGENT_A);
         expect(AgentZeroOptimisticStore.getEntry(REPORT, AGENT_A)).toBeUndefined();
         expect(AgentZeroOptimisticStore.getEntry(REPORT, AGENT_B)?.count).toBe(1);
+    });
+
+    it('merges messages from two predicted threads when the server answers both in one report', () => {
+        // Given two messages were tracked under the different threads the client predicted for them.
+        AgentZeroOptimisticStore.addTurn(REPORT, AGENT_A, null, {questionReportActionID: 'first', responseReportActionID: 'first-reply'});
+        AgentZeroOptimisticStore.addTurn(SECOND_REPORT, AGENT_A, null, {questionReportActionID: 'second', responseReportActionID: 'second-reply'});
+        const latestStartedAt = AgentZeroOptimisticStore.getEntry(SECOND_REPORT, AGENT_A)?.startedAt;
+
+        // When the server reports both runs in the same report, and repeats one of those decisions.
+        AgentZeroOptimisticStore.reconcile({reportID: SERVER_REPORT, reportActionID: 'first', isProcessing: true});
+        AgentZeroOptimisticStore.reconcile({reportID: SERVER_REPORT, reportActionID: 'second', isProcessing: true});
+        AgentZeroOptimisticStore.reconcile({reportID: SERVER_REPORT, reportActionID: 'first', isProcessing: true});
+
+        // Then that report waits for both messages once each, and the safety window still counts from the latest send.
+        const entry = AgentZeroOptimisticStore.getEntry(SERVER_REPORT, AGENT_A);
+        expect(entry?.turns.map((turn) => turn.questionReportActionID)).toEqual(['first', 'second']);
+        expect(entry?.startedAt).toBe(latestStartedAt);
+        expect(AgentZeroOptimisticStore.getEntry(REPORT, AGENT_A)).toBeUndefined();
+        expect(AgentZeroOptimisticStore.getEntry(SECOND_REPORT, AGENT_A)).toBeUndefined();
     });
 
     it('notifies subscribers with the report and agent that changed', () => {
