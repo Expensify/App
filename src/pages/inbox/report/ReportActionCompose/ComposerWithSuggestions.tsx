@@ -28,6 +28,7 @@ import {containsOnlyEmojis, extractEmojis, getAddedEmojis, getTextVSCursorOffset
 import focusComposerWithDelay from '@libs/focusComposerWithDelay';
 import type {Selection} from '@libs/focusComposerWithDelay/types';
 import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
+import getPlatform from '@libs/getPlatform';
 import {addKeyDownPressListener, removeKeyDownPressListener} from '@libs/KeyboardShortcut/KeyDownPressListener';
 import {detectAndRewritePaste} from '@libs/MarkdownLinkHelpers';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
@@ -327,6 +328,11 @@ function ComposerWithSuggestions({
     const ignoreEditSelectionResetTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
     const handleEditFocus = () => {
+        // On iOS both drafts share this input. Refocusing it when the edit ends reopens a dismissed keyboard.
+        if (!isEditing && shouldEditInComposer && getPlatform() === CONST.PLATFORM.IOS) {
+            return;
+        }
+
         focus(true, undefined, editingState === CONST.REPORT_ACTION_EDIT_MESSAGE_STATE.EDITING);
         onFocus();
 
