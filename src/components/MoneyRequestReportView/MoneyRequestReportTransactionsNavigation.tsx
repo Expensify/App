@@ -5,6 +5,7 @@ import {useWideRHPActions} from '@components/WideRHPContextProvider';
 import useCarouselTransactionIDs from '@hooks/useCarouselTransactionIDs';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useKeyboardShortcut from '@hooks/useKeyboardShortcut';
+import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -155,6 +156,7 @@ function usePrevNextParentReportActions(
 
 function MoneyRequestReportTransactionsNavigation({currentTransactionID, shouldDisplayNarrowVersion}: MoneyRequestReportRHPNavigationButtonsProps) {
     const styles = useThemeStyles();
+    const {translate} = useLocalize();
     // Shared with the header, which uses the same filtered list to decide whether to render this carousel at all.
     const {transactionIDs: transactionIDsList, snapshot} = useCarouselTransactionIDs();
     // Snapshot-backed flows (e.g. Home "Recently added") seed a descriptor per sibling so the carousel can
@@ -485,6 +487,8 @@ function MoneyRequestReportTransactionsNavigation({currentTransactionID, shouldD
                 isNextButtonDisabled={!canNavigateToNext}
                 onNext={onNext}
                 onPrevious={onPrevious}
+                previousAccessibilityLabel={translate('common.previousExpense')}
+                nextAccessibilityLabel={translate('common.nextExpense')}
             />
         </View>
     );
