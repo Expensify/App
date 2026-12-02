@@ -311,7 +311,7 @@ const POLICY_ROLE_RANKING = [
  * Returns the highest-privilege role held across the given policies.
  * Defaults to user when no ranked role is found, so a member on any workspace is not reported as a guest.
  */
-function getHighestPolicyRole(policyList: Array<OnyxInputOrEntry<Pick<Policy, 'role'>>>): TupleToUnion<typeof POLICY_ROLE_RANKING> {
+function getHighestPolicyRole(policyList: ReadonlyArray<OnyxInputOrEntry<Pick<Policy, 'role'>>>): TupleToUnion<typeof POLICY_ROLE_RANKING> {
     const roles = new Set(policyList.map((policy) => policy?.role));
     for (const rankedRole of POLICY_ROLE_RANKING) {
         if (roles.has(rankedRole)) {

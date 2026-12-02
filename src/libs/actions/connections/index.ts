@@ -402,6 +402,9 @@ function copyExistingPolicyConnection(connectedPolicyID: string, targetPolicyID:
         case CONST.POLICY.CONNECTIONS.NAME.DIGITS:
             stageInProgress = CONST.POLICY.CONNECTIONS.SYNC_STAGE_NAME.DIGITS_SYNC_CONNECTION;
             break;
+        case CONST.POLICY.CONNECTIONS.NAME.ODOO:
+            stageInProgress = CONST.POLICY.CONNECTIONS.SYNC_STAGE_NAME.ODOO_SYNC_CONNECTION;
+            break;
         default:
             stageInProgress = null;
     }
