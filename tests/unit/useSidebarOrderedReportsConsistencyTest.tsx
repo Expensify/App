@@ -411,4 +411,49 @@ describe('useSidebarOrderedReports', () => {
         unmountFresh();
         unmount();
     });
+
+    it('shows the thread of an expense again when its report gets a second expense', async () => {
+        // Given an expense report with one expense, whose thread has a comment but is hidden because the report shows that expense
+        const data = getInitialData();
+        const firstThreadCommentID = '1500';
+        data.reportActions['500'] = {[firstThreadCommentID]: getCommentAction(firstThreadCommentID, getTime(40), 1)};
+        await setUpAccount(data);
+        currentReportIDForTestsValue = undefined;
+        const {result: liveResult, unmount} = renderHook(() => useSidebarOrderedReportsState(), {wrapper: TestWrapper});
+        await waitForBatchedUpdatesWithAct();
+        expect(liveResult.current.orderedReportIDs).not.toContain('500');
+
+        // When a second expense is added to that report
+        const secondIOUActionID = '710';
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}610`, {
+                transactionID: '610',
+                reportID: '400',
+                amount: -500,
+                currency: CONST.CURRENCY.USD,
+                created: '2024-01-01',
+                merchant: 'Merchant',
+                comment: {},
+            });
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}510`, {...data.reports['500'], reportID: '510', reportName: 'Expense 10', parentReportActionID: secondIOUActionID});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}400`, {
+                [secondIOUActionID]: {
+                    ...data.reportActions['400']['700'],
+                    reportActionID: secondIOUActionID,
+                    childReportID: '510',
+                    // eslint-disable-next-line @typescript-eslint/no-deprecated -- the backend still sends originalMessage on report actions
+                    originalMessage: {type: CONST.IOU.REPORT_ACTION_TYPE.CREATE, IOUTransactionID: '610', IOUReportID: '400', amount: 500, currency: CONST.CURRENCY.USD},
+                },
+            });
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the first expense's thread shows again, like in a list built from scratch, because the report no longer shows that expense
+        const {result: freshResult, unmount: unmountFresh} = renderHook(() => useSidebarOrderedReportsState(), {wrapper: TestWrapper});
+        await waitForBatchedUpdatesWithAct();
+        expect(freshResult.current.orderedReportIDs).toContain('500');
+        expect(liveResult.current.orderedReportIDs).toEqual(freshResult.current.orderedReportIDs);
+        unmountFresh();
+        unmount();
+    });
 });
