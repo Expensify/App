@@ -90,15 +90,19 @@ Select a slice or table row to open **Details** for that category or tag. Review
 
 ---
 
-## How to use category and tag AI insight cards and Explain
+## What Spend AI insight cards show
 
-Spend AI insight cards can highlight concentrations or changes in spending. Rules detect patterns in your own data, and AI writes the summaries. A finding describes a pattern, not its proven cause.
+Spend AI insight cards can highlight spikes, trends, and unusual changes over time. Rules identify patterns in your expense data, and AI summarizes them. 
 
-In **Insights > Spend**, review the cards above the visualizations. Select **Explain** on a relevant card, or the **Explain** icon on **Top categories** or **Top tags**, to discuss the data with Concierge.
+Cards appear above the visualizations and may take longer to load. On mobile, swipe across the cards to see more. A card appears when there’s about a month of relevant expense history you can access and the data contains a qualifying pattern in recorded submission or approval violations.
 
-Cards need about a month of accessible expense history and a qualifying pattern; they may load after the visualizations. Enough history doesn't guarantee a card about categories or tags.
+## How to ask Concierge about Top Categories or Tags
 
-Explain includes date, workspace, and group currency; for **Top tags**, it also includes the selected tag level. **Compare** and **Group by** aren't passed as separate settings, so mention them when relevant. On wide web layouts the conversation opens in a side panel; on mobile it opens full-screen.
+1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Insights > Spend**.
+2. Review the cards above the visualizations. On mobile, swipe across the row to see more cards.
+3. Select **Explain** on a card or the **Explain** icon on the **Top Categories** or **Top Tags** visualization to discuss it with Concierge.
+
+When you open **Explain** from a visualization, Concierge receives the selected insight, date range, workspace, and currency. Include the **Compare** or **Group by** selection in your question if it matters to what you’re asking. 
 
 ## Related articles
 
