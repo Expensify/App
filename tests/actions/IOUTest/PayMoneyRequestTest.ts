@@ -3199,26 +3199,23 @@ describe('actions/IOU/PayMoneyRequest', () => {
             return expenseReport;
         }
 
-        it('keeps the report unpaid with a loading state until the backend answers a payment with a Wise quote', async () => {
+        it('shows the report as paid right away, waiting for the Wise transfer, when the admin pays with a Wise quote', async () => {
             // Given an account the backend won't reject for global reimbursements, and a Wise quote the admin confirmed
             mockFetch?.pause?.();
 
             // When the admin pays the report with the quote
             const expenseReport = await payWithWiseQuote();
 
-            // Then the report isn't shown as paid yet, because the backend takes several seconds to create the Wise transfer, and it shows a loading state instead
-            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`))?.statusNum).not.toBe(CONST.REPORT.STATUS_NUM.REIMBURSED);
-            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${expenseReport.reportID}`))?.isActionLoading).toBe(true);
-
-            // When the backend accepts the payment
+            // Then the report is paid before the backend answers, with no loading state, because creating the Wise transfer takes several seconds,
+            // and the next step says the payment is still on its way instead of that nothing is left to do
+            const report = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`);
+            expect(report?.statusNum).toBe(CONST.REPORT.STATUS_NUM.REIMBURSED);
+            expect(report?.nextStep?.messageKey).toBe(CONST.NEXT_STEP.MESSAGE_KEY.WAITING_FOR_PAYMENT);
+            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${expenseReport.reportID}`))?.isActionLoading).toBeUndefined();
             await mockFetch?.resume?.();
-            await waitForBatchedUpdates();
-
-            // Then the loading state ends
-            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${expenseReport.reportID}`))?.isActionLoading).toBe(false);
         });
 
-        it('keeps the report unpaid with a loading state until the backend answers a payment through Wise without a quote to confirm', async () => {
+        it('shows the report as paid right away, waiting for the Wise transfer, when Wise pays without a quote to confirm', async () => {
             // Given a workspace account that pays through Wise, and a report the backend flags for global reimbursements in the account currency, so there is no quote to confirm
             mockFetch?.pause?.();
 
@@ -3226,23 +3223,25 @@ describe('actions/IOU/PayMoneyRequest', () => {
             const expenseReport = payWithBusinessBankAccount(buildBankAccountList(true, true), true, true);
             await waitForBatchedUpdates();
 
-            // Then the report isn't shown as paid yet, because the backend creates the Wise transfer before it answers here too, and it shows a loading state instead
-            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`))?.statusNum).not.toBe(CONST.REPORT.STATUS_NUM.REIMBURSED);
-            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${expenseReport.reportID}`))?.isActionLoading).toBe(true);
+            // Then the report is paid right away and waits for the Wise transfer, because the backend creates the transfer before it answers here too
+            const report = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`);
+            expect(report?.statusNum).toBe(CONST.REPORT.STATUS_NUM.REIMBURSED);
+            expect(report?.nextStep?.messageKey).toBe(CONST.NEXT_STEP.MESSAGE_KEY.WAITING_FOR_PAYMENT);
             await mockFetch?.resume?.();
         });
 
-        it('shows the report as paid right away when a Wise account pays a report the backend does not flag', async () => {
-            // Given a workspace account that pays through Wise, and a domestic report the backend does not flag, which needs no Wise quote
+        it('shows no further action right away when a Wise account pays a report the backend does not flag', async () => {
+            // Given a workspace account that pays through Wise, and a domestic report the backend does not flag, which doesn't go through Wise
             mockFetch?.pause?.();
 
             // When the admin pays the report from the workspace account
             const expenseReport = payWithBusinessBankAccount(buildBankAccountList(true, true), true, false);
             await waitForBatchedUpdates();
 
-            // Then the report is shown as paid before the backend answers, as for any other payment
-            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`))?.statusNum).toBe(CONST.REPORT.STATUS_NUM.REIMBURSED);
-            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${expenseReport.reportID}`))?.isActionLoading).toBeUndefined();
+            // Then the report is paid with nothing left to do, as for any other payment, because there is no Wise transfer to wait for
+            const report = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`);
+            expect(report?.statusNum).toBe(CONST.REPORT.STATUS_NUM.REIMBURSED);
+            expect(report?.nextStep?.messageKey).toBe(CONST.NEXT_STEP.MESSAGE_KEY.NO_FURTHER_ACTION);
             await mockFetch?.resume?.();
         });
 
@@ -3260,7 +3259,7 @@ describe('actions/IOU/PayMoneyRequest', () => {
             await mockFetch?.resume?.();
         });
 
-        it('ends the loading state with an error and keeps the used Wise quote cleared when the backend rejects the payment', async () => {
+        it('rolls the payment back with an error and keeps the used Wise quote cleared when the backend rejects the payment', async () => {
             // Given a payment with a Wise quote the backend hasn't answered yet
             mockFetch?.pause?.();
             const expenseReport = await payWithWiseQuote();
@@ -3270,27 +3269,29 @@ describe('actions/IOU/PayMoneyRequest', () => {
             await mockFetch?.resume?.();
             await waitForBatchedUpdates();
 
-            // Then the loading state ends and the pay action shows the error
-            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${expenseReport.reportID}`))?.isActionLoading).toBe(false);
+            // Then the report is unpaid again and the pay action shows the error, so the admin sees the payment didn't go through
+            const report = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`);
+            expect(report?.statusNum).not.toBe(CONST.REPORT.STATUS_NUM.REIMBURSED);
             const reportActions = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${expenseReport.reportID}`);
             const payAction = Object.values(reportActions ?? {}).find((action) => action?.actionName === CONST.REPORT.ACTIONS.TYPE.IOU);
             expect(payAction?.errors).toBeTruthy();
 
             // And the rollback, which restores the report as it was before paying, doesn't bring the used quote back, so a retry asks for a new one
-            const report = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`);
             expect(report?.wiseQuote).toBeUndefined();
             expect(report?.wiseQuoteRequest).toBeUndefined();
         });
 
-        it('shows the report as paid right away when the admin pays only the expenses that are not on hold with a Wise quote', async () => {
+        it('shows the report as paid right away, waiting for the Wise transfer, when the admin pays only the expenses that are not on hold with a Wise quote', async () => {
             // Given a payment the backend hasn't answered yet
             mockFetch?.pause?.();
 
             // When the admin pays only the expenses that are not on hold with a Wise quote
             const expenseReport = await payWithWiseQuote(false);
 
-            // Then there is no loading state, because a partial payment creates the report for the held expenses optimistically
-            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${expenseReport.reportID}`))?.isActionLoading).toBeUndefined();
+            // Then it behaves like paying the whole report: paid right away and waiting for the Wise transfer
+            const report = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`);
+            expect(report?.statusNum).toBe(CONST.REPORT.STATUS_NUM.REIMBURSED);
+            expect(report?.nextStep?.messageKey).toBe(CONST.NEXT_STEP.MESSAGE_KEY.WAITING_FOR_PAYMENT);
             await mockFetch?.resume?.();
         });
 

@@ -13,7 +13,7 @@ import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import enhanceParameters from '@libs/Network/enhanceParameters';
 import {getIsOffline} from '@libs/NetworkState';
-import {buildOptimisticNextStep} from '@libs/NextStepUtils';
+import {buildOptimisticNextStep, buildOptimisticWaitingForPaymentNextStep} from '@libs/NextStepUtils';
 import {getPersonalDetailsForAccountIDs} from '@libs/PersonalDetailsUtils';
 import {isPaidGroupPolicy, isPolicyAdmin} from '@libs/PolicyUtils';
 import {getAllReportActions, getElsewherePaymentReportActionMessageBG, getReportActionHtml, getReportActionText, isCreatedAction} from '@libs/ReportActionsUtils';
@@ -169,6 +169,7 @@ function getPayMoneyRequestParams({
     getCurrencyDecimals,
     isFallbackChatReport,
     rules,
+    isWisePayment = false,
 }: {
     initialChatReport: OnyxTypes.Report;
     iouReport: OnyxEntry<OnyxTypes.Report>;
@@ -198,6 +199,9 @@ function getPayMoneyRequestParams({
     isFallbackChatReport?: boolean;
     bankAccountList: OnyxEntry<OnyxTypes.BankAccountList>;
     rules: OnyxCollection<OnyxTypes.Rule>;
+
+    /** Whether the backend pays the report through Wise, which keeps the paid report waiting until the transfer completes */
+    isWisePayment?: boolean;
 }): PayMoneyRequestData {
     // TODO: https://github.com/Expensify/App/issues/66512
     // eslint-disable-next-line @typescript-eslint/no-deprecated
@@ -310,7 +314,9 @@ function getPayMoneyRequestParams({
         optimisticReportPreviewAction = updateReportPreview(iouReport, reportPreviewAction, getCurrencyDecimals, true);
     }
     let optimisticNextStep = null;
-    if (!isInvoiceReport) {
+    if (isWisePayment) {
+        optimisticNextStep = buildOptimisticWaitingForPaymentNextStep();
+    } else if (!isInvoiceReport) {
         // A paid report has no next approver, so personalDetailsByLogins isn't needed.
         optimisticNextStep = buildOptimisticNextStep({
             report: iouReport,
@@ -1021,6 +1027,7 @@ function payMoneyRequest(params: PayMoneyRequestFunctionParams) {
     const paymentSelected = paymentType === CONST.IOU.PAYMENT_TYPE.VBBA ? CONST.IOU.PAYMENT_SELECTED.BBA : CONST.IOU.PAYMENT_SELECTED.PBA;
     completePaymentOnboarding(paymentSelected, introSelected, isSelfTourViewed, currentUserAccountID, conciergeChat, delegateAccountID);
 
+    const paymentAccountParams = {paymentType, iouReport, policy, methodID, bankAccountList, isWiseReimbursementsBetaEnabled};
     const recipient = {accountID: iouReport?.ownerAccountID ?? CONST.DEFAULT_NUMBER_ID};
     const {params: payMoneyRequestParams, onyxData} = getPayMoneyRequestParams({
         initialChatReport: chatReport,
@@ -1047,18 +1054,15 @@ function payMoneyRequest(params: PayMoneyRequestFunctionParams) {
         getCurrencyDecimals,
         isFallbackChatReport,
         rules,
+        isWisePayment: !!wiseQuoteID || shouldGetWiseQuote(paymentAccountParams),
     });
 
     // For now, we need to call the PayMoneyRequestWithWallet API since PayMoneyRequest was not updated to work with
     // Expensify Wallets.
     const apiCommand = paymentType === CONST.IOU.PAYMENT_TYPE.EXPENSIFY ? WRITE_COMMANDS.PAY_MONEY_REQUEST_WITH_WALLET : WRITE_COMMANDS.PAY_MONEY_REQUEST;
 
-    // Offline the payment is queued and has to show as paid right away, and a partial payment creates the report for the held expenses optimistically.
-    // A payment through Wise also waits, with or without a quote the admin confirmed, because the backend creates the Wise transfer before it
-    // answers, which takes several seconds. Showing it as paid in the meantime reads as a stuck request.
-    const paymentAccountParams = {paymentType, iouReport, policy, methodID, bankAccountList, isWiseReimbursementsBetaEnabled};
-    const shouldHoldOptimisticPayment =
-        full && !getIsOffline() && !!iouReport?.reportID && (!!wiseQuoteID || shouldGetWiseQuote(paymentAccountParams) || canGlobalReimbursementsRejectPayment(paymentAccountParams));
+    // Offline the payment is queued and has to show as paid right away, and a partial payment creates the report for the held expenses optimistically
+    const shouldHoldOptimisticPayment = full && !getIsOffline() && !!iouReport?.reportID && canGlobalReimbursementsRejectPayment(paymentAccountParams);
     const paymentOnyxData = shouldHoldOptimisticPayment && iouReport?.reportID ? holdOptimisticPayOnyxDataUntilResponse(onyxData, iouReport.reportID) : onyxData;
 
     // Wise takes a quote for one transfer only, so the used quote is cleared as soon as the payment starts, even when the payment is held,
