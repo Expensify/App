@@ -2,6 +2,7 @@ import HorizontalSafeArea from '@components/HorizontalSafeArea';
 import SearchRowSkeleton from '@components/Skeletons/SearchRowSkeleton';
 
 import useContentHeaderHeight from '@hooks/useContentHeaderHeight';
+import useHasVerticalBar from '@hooks/useHasVerticalBar';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
 import useSafeAreaInsets from '@hooks/useSafeAreaInsets';
@@ -38,7 +39,6 @@ import isTabHostFullWidth from './NativeTabNavigator/isTabHostFullWidth';
 import {findSearchTabRoute, getFlatNavTabHiddenRouteName, getFlatNavTabHostRouteName, getSearchTabSearchKey} from './NativeTabNavigator/nativeTabItemUtils';
 import NativeTabLayout from './NativeTabNavigator/NativeTabLayout';
 import tabScreenListeners from './NativeTabNavigator/tabScreenListeners';
-import useIsTabBarVertical from './NativeTabNavigator/useIsTabBarVertical';
 import useNativeFlatNavSearchSection from './NativeTabNavigator/useNativeFlatNavSearchSection';
 import useNativeTabBarOptions from './NativeTabNavigator/useNativeTabBarOptions';
 import useNativeTabNavigator from './NativeTabNavigator/useNativeTabNavigator';
@@ -77,9 +77,9 @@ function NativeTabItemPlaceholder() {
 }
 
 /**
- * The Expenses and Reports items of the flat nav bar, which show Search rather than a screen of their own. Search is
- * not laid out under these items while it is on a search of the More menu, so a tap on one of them then shows this
- * skeleton until Search opens the search of the item.
+ * The Expenses and Reports items of the flat nav bar, which show Search rather than a screen of their own. While Search
+ * is on a search of the More menu, a tap on one of these items shows this skeleton until Search opens the search of the
+ * item, wherever the native tabs cannot show Search under the item at once, see patches/react-navigation/details.md.
  */
 function NativeTabSearchItemPlaceholder() {
     const styles = useThemeStyles();
@@ -112,7 +112,7 @@ function NativeTabNavigator({isFlatNavTabBarEnabled = false}: NativeTabNavigator
     const resolveSearchSectionID = useContext(FlatNavSearchSectionContext);
     const {shouldShowNativeTabBar, dotColors, tabLabels, tabRouterOverride, isTabSelectionEnabled} = useNativeTabNavigator({isFlatNavTabBarEnabled});
     const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
-    const isTabBarVertical = useIsTabBarVertical();
+    const isTabBarVertical = useHasVerticalBar();
     const {screenOptions, getTabOptions} = useNativeTabBarOptions({shouldShowNativeTabBar, isTabBarVertical, dotColors, tabLabels});
     // The More menu entry the More item shows is read from the navigator's current state, like the search key, so its
     // glyph changes in the same commit as the focused tab.
