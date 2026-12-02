@@ -35,7 +35,7 @@ function FlagOffPlatformTravelBanner({policyID}: FlagOffPlatformTravelBannerProp
     const {environmentURL} = useEnvironment();
     const {shouldUseNarrowLayout, isInLandscapeMode} = useResponsiveLayout();
     const illustrations = useMemoizedLazyIllustrations(['Flag']);
-    const {areRulesLoading} = useRulesPrefetch();
+    const {areRulesLoading} = useRulesPrefetch(policyID);
     const [hasTravelFlagRule] = useOnyx(ONYXKEYS.COLLECTION.RULE, {selector: (rules) => hasTravelConditionRule(rules, policyID)});
 
     // Wait for the rules so the banner doesn't flash for a workspace that already flags this travel
