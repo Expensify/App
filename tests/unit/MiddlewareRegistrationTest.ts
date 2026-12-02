@@ -16,9 +16,11 @@ import {
     ReceiptTelemetry,
     RecordFullReconnectTime,
     ReconcileBulkEditReportAction,
+    ReconcileConciergeProcessingStatus,
     ReplaceOptimisticAgentAccountID,
     SaveResponseInOnyx,
     SentryServerTiming,
+    StampInsightsResponse,
     SupportalPermission,
 } from '@libs/Middleware';
 import registerMiddlewares from '@libs/Middleware/register';
@@ -52,6 +54,8 @@ const EXPECTED_ORDER: RequestModule.Middleware[] = [
     DiscardStaleSearchSnapshot,
     ReconcileBulkEditReportAction,
     FlagSearchTransactionWrites,
+    ReconcileConciergeProcessingStatus,
+    StampInsightsResponse,
     SaveResponseInOnyx,
     FraudMonitoring,
 ];
@@ -68,9 +72,14 @@ describe('Middleware registration', () => {
         expect(registered).toEqual(EXPECTED_ORDER);
     });
 
-    it('registers all 21 middlewares with no duplicates', () => {
-        expect(registered).toHaveLength(21);
-        expect(new Set(registered).size).toBe(21);
+    it('registers all middlewares with no duplicates', () => {
+        // Given the expected middleware list
+        const expectedCount = EXPECTED_ORDER.length;
+
+        // When the middleware chain is registered
+        // Then the total and unique counts match so a duplicate cannot hide a missing middleware
+        expect(registered).toHaveLength(expectedCount);
+        expect(new Set(registered).size).toBe(expectedCount);
     });
 
     it('keeps SaveResponseInOnyx after every other Onyx-writing middleware and before FraudMonitoring', () => {
