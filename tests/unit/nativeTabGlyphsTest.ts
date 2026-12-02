@@ -30,7 +30,7 @@ describe('NATIVE_TAB_GLYPHS', () => {
         [FLAT_NAV_TAB_BAR_SLOT.EXPENSES, 'receipt.svg'],
         [FLAT_NAV_TAB_BAR_SLOT.REPORTS, 'document.svg'],
         [FLAT_NAV_TAB_BAR_SLOT.MORE, 'caret-up-down.svg'],
-        [MORE_MENU.ITEM.ACCOUNTING, 'connect.svg'],
+        [MORE_MENU.ITEM.ACCOUNTING, 'book.svg'],
         [MORE_MENU.ITEM.SAVED, 'bookmark.svg'],
     ] as const)('should match the source SVG of the %s glyph', (glyphName, fileName) => {
         // Given a glyph of a slot or a More menu entry with no route, which is a hand copy of an SVG in assets/images
