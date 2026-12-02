@@ -1,4 +1,4 @@
-/** Hooks that let an element nested in a Search list row act as one of the list's arrow-key focus stops, or just be measured for one. */
+/** Hooks for elements nested in a Search list row that the list's arrow keys move to or measure. */
 import useIsSearchRowFocused from '@components/Search/hooks/useIsSearchRowFocused';
 import {useSearchListFocusTargetContext} from '@components/Search/SearchList/BaseSearchList/SearchListFocusTargetContext';
 import type {ExtendedTargetedEvent} from '@components/SelectionList/ListItem/types';
@@ -14,7 +14,7 @@ type SearchListFocusTargetParams = {
     /** The key of the list's focus stop for this element */
     keyForList: string;
 
-    /** What Enter does while the element has focus, which should be what a click on it does */
+    /** What Enter does while it has focus */
     activate?: () => void;
 };
 
@@ -37,14 +37,13 @@ function useRegisterSearchListFocusTarget(keyForList: string | undefined, ref: R
 }
 
 /**
- * Makes an element nested inside a Search list row, such as an open group's expense, a stop the list's arrow keys move
- * focus to. It reads its own focus by key like a row does, and registers what Enter does on it and the element to
- * scroll into view.
+ * Makes a nested element a focus stop. It reads its own focus by key like a row does, so a focus change doesn't
+ * re-render every row.
  */
 function useSearchListFocusTarget({keyForList, activate}: SearchListFocusTargetParams): SearchListFocusTargetState {
     const ref = useRef<ComponentRef<typeof View>>(null);
     const isFocused = useIsSearchRowFocused(keyForList);
-    const {onFocusTarget} = useSearchListFocusTargetContext();
+    const {moveFocusToTarget} = useSearchListFocusTargetContext();
 
     useSyncFocus(ref, isFocused, true, true);
     useRegisterSearchListFocusTarget(keyForList, ref, activate);
@@ -52,7 +51,7 @@ function useSearchListFocusTarget({keyForList, activate}: SearchListFocusTargetP
     const moveListFocusToTarget = (event: NativeSyntheticEvent<ExtendedTargetedEvent>) => {
         // The row holding this element is focusable too, and would take the focus back if the event reached it. A list
         // without a stop for this element, such as the report list, leaves the focus to the row.
-        if (!onFocusTarget(keyForList, event)) {
+        if (!moveFocusToTarget(keyForList, event)) {
             return;
         }
         event.stopPropagation();

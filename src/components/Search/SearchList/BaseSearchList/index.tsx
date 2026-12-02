@@ -72,7 +72,7 @@ function BaseSearchList({
     overrideItemLayout,
     focusStops,
     resolveFocusStopIndex,
-    onSelectFocusStop,
+    onActivateNestedStop,
 }: BaseSearchListProps) {
     const styles = useThemeStyles();
     const tabRootScrollProps = useTabRootScrollProps(contentContainerStyle);
@@ -93,7 +93,7 @@ function BaseSearchList({
         flattenedItemsLength,
         focusStops,
         resolveFocusStopIndex,
-        onSelectFocusStop,
+        onActivateNestedStop,
     });
 
     const renderItemWithKeyboardFocus = ({item, index}: {item: SearchListItem; index: number}) => renderItem(item, index, getOnFocus(index));

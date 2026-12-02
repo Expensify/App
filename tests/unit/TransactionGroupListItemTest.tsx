@@ -1020,12 +1020,12 @@ describe('Withdrawal group rows', () => {
 describe('Focus stops inside an open group', () => {
     const mockOnSelectionButtonPress = jest.fn();
     // The grouped list has a focus stop for every expense it renders.
-    const mockOnFocusTarget = jest.fn(() => true);
+    const mockMoveFocusToTarget = jest.fn(() => true);
     const registeredTargets = new Map<string, SearchListFocusTarget>();
 
     // Stands in for the list, which keeps every target its rows register.
     const focusTargetContextValue: SearchListFocusTargetContextValue = {
-        onFocusTarget: mockOnFocusTarget,
+        moveFocusToTarget: mockMoveFocusToTarget,
         registerFocusTarget: (keyForList, target) => {
             registeredTargets.set(keyForList, target);
             return () => {
@@ -1110,8 +1110,7 @@ describe('Focus stops inside an open group', () => {
 
     it("keeps an expense's focus event from reaching the group row around it", async () => {
         // Given an open group
-        const onGroupFocus = jest.fn();
-        renderOpenGroup(createCategoryGroupWithExpenses(2), {onFocus: onGroupFocus});
+        renderOpenGroup(createCategoryGroupWithExpenses(2));
         await waitForBatchedUpdatesWithAct();
 
         // When its first expense takes focus
@@ -1119,14 +1118,13 @@ describe('Focus stops inside an open group', () => {
         fireEvent(screen.getAllByTestId('transaction-item-row')[0], 'focus', {nativeEvent: {}, stopPropagation});
 
         // Then the list moves focus to that expense, and the event stops there, so the group row can't take focus back
-        expect(mockOnFocusTarget).toHaveBeenCalledWith('focus-0', expect.anything());
+        expect(mockMoveFocusToTarget).toHaveBeenCalledWith('focus-0', expect.anything());
         expect(stopPropagation).toHaveBeenCalled();
-        expect(onGroupFocus).not.toHaveBeenCalled();
     });
 
     it("lets an expense's focus event reach the group row when the list has no stop for it", async () => {
         // Given an open group in a list without focus stops, such as the report list, where the row takes the focus
-        mockOnFocusTarget.mockReturnValueOnce(false);
+        mockMoveFocusToTarget.mockReturnValueOnce(false);
         renderOpenGroup(createCategoryGroupWithExpenses(2));
         await waitForBatchedUpdatesWithAct();
 
@@ -1135,11 +1133,11 @@ describe('Focus stops inside an open group', () => {
         fireEvent(screen.getAllByTestId('transaction-item-row')[0], 'focus', {nativeEvent: {}, stopPropagation});
 
         // Then the event goes on to the group row, so the list focuses the row that holds the expense
-        expect(mockOnFocusTarget).toHaveBeenCalledWith('focus-0', expect.anything());
+        expect(mockMoveFocusToTarget).toHaveBeenCalledWith('focus-0', expect.anything());
         expect(stopPropagation).not.toHaveBeenCalled();
     });
 
-    it('opens the focused expense on Enter, as a click does', async () => {
+    it('registers an Enter action that opens the expense, as a click does', async () => {
         // Given an open group
         const onSelectRow = jest.fn();
         renderOpenGroup(createCategoryGroupWithExpenses(2), {onSelectRow});
@@ -1152,7 +1150,7 @@ describe('Focus stops inside an open group', () => {
         expect(onSelectRow).toHaveBeenCalledWith(expect.objectContaining({transactionID: 'focus-1'}), true, undefined, expect.anything());
     });
 
-    it('toggles the selection of the focused expense on Enter in mobile selection mode, as a tap does', async () => {
+    it('registers an Enter action that toggles the selection of the expense in mobile selection mode, as a tap does', async () => {
         // Given an open group in mobile selection mode
         await act(() => Onyx.set(ONYXKEYS.RAM_ONLY_MOBILE_SELECTION_MODE, true));
         renderOpenGroup(createCategoryGroupWithExpenses(2));
@@ -1179,7 +1177,7 @@ describe('Focus stops inside an open group', () => {
         expect(registeredTargets.get('focus-1')?.activate).toBeDefined();
     });
 
-    it("fetches the group's next page when Enter is pressed on Show more", async () => {
+    it("registers an Enter action on Show more that fetches the group's next page", async () => {
         // Given an open group whose own search has more expenses than it returned
         await act(() => Onyx.merge(`${ONYXKEYS.COLLECTION.SNAPSHOT}${groupQueryJSON?.hash}`, {search: {hasMoreResults: true, offset: 0, isLoading: false}}));
         const item = createCategoryGroupWithExpenses(2);

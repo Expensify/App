@@ -14,7 +14,7 @@ type SearchListFocusTarget = {
     /** The element the list measures to scroll the target into view */
     ref: RefObject<ComponentRef<typeof View> | null>;
 
-    /** What Enter does while the target has focus. Without it, Enter does nothing there. */
+    /** What Enter does while the target has focus, matching a click on it. Without it, Enter does nothing there. */
     activate?: () => void;
 };
 
@@ -23,14 +23,14 @@ type SearchListFocusTargetContextValue = {
      * Moves the list's arrow-key focus to the target with this key
      * @returns whether the list has a focus stop for the key. Without one, the row around the target keeps the focus.
      */
-    onFocusTarget: (keyForList: string, event: NativeSyntheticEvent<ExtendedTargetedEvent>) => boolean;
+    moveFocusToTarget: (keyForList: string, event: NativeSyntheticEvent<ExtendedTargetedEvent>) => boolean;
 
     /** @returns the function that unregisters the target */
     registerFocusTarget: (keyForList: string, target: SearchListFocusTarget) => () => void;
 };
 
 const defaultValue: SearchListFocusTargetContextValue = {
-    onFocusTarget: () => false,
+    moveFocusToTarget: () => false,
     registerFocusTarget: () => () => {},
 };
 

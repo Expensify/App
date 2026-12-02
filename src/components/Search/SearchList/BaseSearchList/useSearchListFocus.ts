@@ -36,7 +36,7 @@ import useRevealFocusStop from './useRevealFocusStop';
 
 type UseSearchListFocusParams = Pick<
     BaseSearchListProps,
-    'data' | 'onSelectRow' | 'ref' | 'contentContainerStyle' | 'flattenedItemsLength' | 'focusStops' | 'resolveFocusStopIndex' | 'onSelectFocusStop'
+    'data' | 'onSelectRow' | 'ref' | 'contentContainerStyle' | 'flattenedItemsLength' | 'focusStops' | 'resolveFocusStopIndex' | 'onActivateNestedStop'
 >;
 
 type UseSearchListFocus = {
@@ -55,7 +55,7 @@ function useSearchListFocus({
     flattenedItemsLength,
     focusStops,
     resolveFocusStopIndex,
-    onSelectFocusStop,
+    onActivateNestedStop,
 }: UseSearchListFocusParams): UseSearchListFocus {
     const hasKeyBeenPressed = useRef(false);
     const isFocused = useIsFocused();
@@ -79,26 +79,26 @@ function useSearchListFocus({
         focusTargetsRef,
         topInset: typeof paddingTop === 'number' ? paddingTop : 0,
         bottomInset: tabBarCoveredHeight,
-        isEditingCell: isEditingCell || wasRecentlyEditingCell,
+        isCellEditInProgress: isEditingCell || wasRecentlyEditingCell,
     });
 
-    // Opening a group with Enter grows its row by the column labels, which can push them below the fold.
-    // The row is measured once they have animated in and the list has laid it out again, and only while it still has focus.
-    const revealAfterOpenTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-    const revealAfterOpenFrameRef = useRef<number | undefined>(undefined);
-    const cancelRevealAfterOpen = () => {
-        clearTimeout(revealAfterOpenTimeoutRef.current);
-        if (revealAfterOpenFrameRef.current !== undefined) {
-            cancelAnimationFrame(revealAfterOpenFrameRef.current);
+    // Enter on a row can resize it: opening a group adds its column labels, which can push them below the fold.
+    // The row is measured once the animation ends and the list has laid it out again, and only while it still has focus.
+    const revealAfterRowSelectTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+    const revealAfterRowSelectFrameRef = useRef<number | undefined>(undefined);
+    const cancelRevealAfterRowSelect = () => {
+        clearTimeout(revealAfterRowSelectTimeoutRef.current);
+        if (revealAfterRowSelectFrameRef.current !== undefined) {
+            cancelAnimationFrame(revealAfterRowSelectFrameRef.current);
         }
     };
-    useEffect(() => () => cancelRevealAfterOpen(), []);
-    const revealAfterOpen = (stop: SearchListFocusStop) => {
-        cancelRevealAfterOpen();
-        revealAfterOpenTimeoutRef.current = setTimeout(() => {
+    useEffect(() => () => cancelRevealAfterRowSelect(), []);
+    const revealAfterRowSelect = (stop: SearchListFocusStop) => {
+        cancelRevealAfterRowSelect();
+        revealAfterRowSelectTimeoutRef.current = setTimeout(() => {
             // The list measures the row's final height in the frame after the animation ends.
-            revealAfterOpenFrameRef.current = requestAnimationFrame(() => {
-                revealAfterOpenFrameRef.current = undefined;
+            revealAfterRowSelectFrameRef.current = requestAnimationFrame(() => {
+                revealAfterRowSelectFrameRef.current = undefined;
                 // The stops change as the group opens, so the row is looked up again by its key.
                 revealFocusStop(focusStopsRef.current?.find((candidate) => candidate.keyForList === stop.keyForList) ?? stop);
             });
@@ -119,7 +119,7 @@ function useSearchListFocus({
         maxIndex: (focusStops?.length ?? flattenedItemsLength) - 1,
         isActive: isFocused && !isModalVisible,
         onFocusedIndexChange: (index: number, shouldScrollHint: boolean) => {
-            cancelRevealAfterOpen();
+            cancelRevealAfterRowSelect();
             // Only the arrow keys scroll. A click or Tab focuses a stop that is already where the user is looking.
             if (!shouldScrollHint) {
                 return;
@@ -155,7 +155,7 @@ function useSearchListFocus({
         return false;
     };
 
-    const handleFocusByIndex = (index: number, event: NativeSyntheticEvent<ExtendedTargetedEvent>) => {
+    const focusRowStop = (index: number, event: NativeSyntheticEvent<ExtendedTargetedEvent>) => {
         if (shouldIgnoreFocusEvent(event)) {
             return;
         }
@@ -169,9 +169,9 @@ function useSearchListFocus({
             setFocusedIndex(stopIndex);
         }
     };
-    const getOnFocus = useStableIndexedHandler(handleFocusByIndex);
+    const getOnFocus = useStableIndexedHandler(focusRowStop);
 
-    const focusTarget = (keyForList: string, event: NativeSyntheticEvent<ExtendedTargetedEvent>) => {
+    const moveFocusToTarget = (keyForList: string, event: NativeSyntheticEvent<ExtendedTargetedEvent>) => {
         const stopIndex = focusStopsRef.current?.findIndex((stop) => stop.keyForList === keyForList) ?? -1;
         if (stopIndex < 0) {
             return false;
@@ -245,17 +245,17 @@ function useSearchListFocus({
                 const focusedRow = data.at(focusedStop.rowIndex);
                 if (focusedRow) {
                     onSelectRow(focusedRow);
-                    revealAfterOpen(focusedStop);
+                    revealAfterRowSelect(focusedStop);
                 }
                 return;
             }
-            // A nested target does what a click on it does, which only its row knows.
+            // Only the row knows what its nested target does, so the target registered it.
             const activate = focusTargetsRef.current.get(focusedStop.keyForList)?.activate;
             if (!activate) {
                 return;
             }
             activate();
-            onSelectFocusStop?.(focusedStop);
+            onActivateNestedStop?.(focusedStop);
             return;
         }
 
@@ -285,7 +285,7 @@ function useSearchListFocus({
         return () => removeKeyDownPressListener(setHasKeyBeenPressed);
     }, [setHasKeyBeenPressed]);
 
-    return {getOnFocus, focusTargetContextValue: {onFocusTarget: focusTarget, registerFocusTarget}};
+    return {getOnFocus, focusTargetContextValue: {moveFocusToTarget, registerFocusTarget}};
 }
 
 export default useSearchListFocus;

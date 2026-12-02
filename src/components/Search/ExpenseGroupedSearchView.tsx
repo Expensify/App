@@ -53,10 +53,13 @@ type PendingShowMore = {
     groupKey: string;
 
     /** The position in the group of the first expense the page will add */
-    ordinal: number;
+    indexInGroup: number;
 };
 
-/** Whether the page a pending "Show more" asked for has arrived, or will no longer arrive for the group to show */
+/**
+ * Whether the page a pending "Show more" asked for has arrived, or never will (offline, group closed, or nothing left
+ * to load)
+ */
 function isPendingShowMoreSettled(pendingShowMore: PendingShowMore, data: SearchListItem[], expandedGroups: ReadonlySet<string>, isOffline: boolean) {
     if (isOffline || !expandedGroups.has(pendingShowMore.groupKey)) {
         return true;
@@ -68,7 +71,7 @@ function isPendingShowMoreSettled(pendingShowMore: PendingShowMore, data: Search
     if (group.isLoadingTransactions) {
         return false;
     }
-    return getFocusableExpenses(group, isOffline).length > pendingShowMore.ordinal || !group.hasMoreTransactions;
+    return getFocusableExpenses(group, isOffline).length > pendingShowMore.indexInGroup || !group.hasMoreTransactions;
 }
 
 /**
@@ -176,7 +179,7 @@ function ExpenseGroupedSearchView({
         if (!isGroupedFocusStop(stop) || stop.kind !== 'showMore' || !stop.groupKey) {
             return;
         }
-        setPendingShowMore({groupKey: stop.groupKey, ordinal: stop.ordinal ?? 0});
+        setPendingShowMore({groupKey: stop.groupKey, indexInGroup: stop.indexInGroup ?? 0});
     };
 
     const [visibleColumns] = useOnyx(ONYXKEYS.FORMS.SEARCH_ADVANCED_FILTERS_FORM, {selector: columnsSelector});
@@ -388,7 +391,7 @@ function ExpenseGroupedSearchView({
                 flattenedItemsLength={listData.length}
                 focusStops={focusStops}
                 resolveFocusStopIndex={resolveGroupedFocusStopIndex}
-                onSelectFocusStop={waitForShowMorePage}
+                onActivateNestedStop={waitForShowMorePage}
                 onEndReached={onEndReached}
                 onEndReachedThreshold={0.75}
                 ListFooterComponent={ListFooterComponent}

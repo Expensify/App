@@ -21,13 +21,13 @@ type GroupShowMoreStateParams = {
 };
 
 type GroupShowMoreState = {
-    shouldShowMoreButton: boolean;
+    shouldDisplayShowMoreButton: boolean;
     shouldShowLoadingIndicator: boolean;
 };
 
 /**
- * Whether an open group shows its "Show more" link or its loading spinner. The link and the list's arrow-key focus
- * stops both read it from here, so a focus stop never points at a link that isn't on screen.
+ * Whether an open group shows its "Show more" link or its loading spinner, in one place so the focus stops and the
+ * link can't disagree.
  */
 function getGroupShowMoreState({
     isExpenseReportType,
@@ -45,7 +45,7 @@ function getGroupShowMoreState({
     const shouldShowLoadingIndicator = !isExpenseReportType && !!isLoading && isLoadingVisiblePage;
 
     return {
-        shouldShowMoreButton: hasMoreToShow && !shouldShowLoadingIndicator,
+        shouldDisplayShowMoreButton: hasMoreToShow && !shouldShowLoadingIndicator,
         shouldShowLoadingIndicator,
     };
 }

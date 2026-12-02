@@ -12,7 +12,7 @@ import type {SearchListItem, TransactionGroupListItemType, TransactionListItemTy
 import getGroupShowMoreState from './ListItem/getGroupShowMoreState';
 import {isGroupChildrenContainerItem, isGroupHeaderItem} from './ListItem/types';
 
-type GroupedFocusStopKind = 'group' | 'expense' | 'showMore' | 'row';
+type GroupedFocusStopKind = 'group' | 'expense' | 'showMore' | 'ungroupedRow';
 
 type GroupedFocusStop = SearchListFocusStop & {
     kind: GroupedFocusStopKind;
@@ -21,7 +21,7 @@ type GroupedFocusStop = SearchListFocusStop & {
     groupKey?: string;
 
     /** An expense's position among its group's expenses, or for "Show more", the position the next page starts at */
-    ordinal?: number;
+    indexInGroup?: number;
 };
 
 type BuildGroupedFocusStopsParams = {
@@ -61,11 +61,12 @@ function addOpenGroupStops(
     {isOffline, pendingShowMoreGroupKey}: Pick<BuildGroupedFocusStopsParams, 'isOffline' | 'pendingShowMoreGroupKey'>,
 ) {
     const expenses = getFocusableExpenses(group, isOffline);
-    for (const [ordinal, transaction] of expenses.entries()) {
-        stops.push({kind: 'expense', keyForList: transaction.keyForList, isRow: false, groupKey, ordinal, ...position});
+    for (const [indexInGroup, transaction] of expenses.entries()) {
+        stops.push({kind: 'expense', keyForList: transaction.keyForList, isRow: false, groupKey, indexInGroup, ...position});
     }
 
-    const {shouldShowMoreButton} = getGroupShowMoreState({
+    const {shouldDisplayShowMoreButton} = getGroupShowMoreState({
+        // Only the grouped expense list has focus stops, and its groups always load more through their own search.
         isExpenseReportType: false,
         transactionsCount: group.transactions.length,
         hasMoreResults: group.hasMoreTransactions,
@@ -75,8 +76,8 @@ function addOpenGroupStops(
     });
 
     // While the next page loads, the spinner replaces the link. Its stop stays, so focus waits there for the new expenses.
-    if (shouldShowMoreButton || pendingShowMoreGroupKey === groupKey) {
-        stops.push({kind: 'showMore', keyForList: getShowMoreFocusKey(groupKey), isRow: false, groupKey, ordinal: expenses.length, ...position});
+    if (shouldDisplayShowMoreButton || pendingShowMoreGroupKey === groupKey) {
+        stops.push({kind: 'showMore', keyForList: getShowMoreFocusKey(groupKey), isRow: false, groupKey, indexInGroup: expenses.length, ...position});
     }
 }
 
@@ -85,7 +86,8 @@ function buildGroupedFocusStops({listData, expandedGroups, isOffline, pendingSho
     const openGroupParams = {isOffline, pendingShowMoreGroupKey};
 
     for (const [rowIndex, item] of listData.entries()) {
-        // Focus is tracked by key, so a row without one can't be told apart from the others.
+        // Focus is tracked by key, so a row without one can't be told apart from the others. A children row isn't a
+        // stop itself, because its group's expenses get stops of their own after the group.
         if (!item.keyForList || isGroupChildrenContainerItem(item)) {
             continue;
         }
@@ -110,7 +112,7 @@ function buildGroupedFocusStops({listData, expandedGroups, isOffline, pendingSho
             continue;
         }
 
-        stops.push({kind: 'row', keyForList: item.keyForList, rowIndex, isRow: true});
+        stops.push({kind: 'ungroupedRow', keyForList: item.keyForList, rowIndex, isRow: true});
     }
 
     return stops;
@@ -124,14 +126,14 @@ function buildGroupedFocusStops({listData, expandedGroups, isOffline, pendingSho
  * - otherwise to the same position, clamped to the end of the list
  */
 function resolveGroupedFocusStopIndex(prevStop: SearchListFocusStop, prevIndex: number, stops: readonly SearchListFocusStop[]): number {
-    const prev = isGroupedFocusStop(prevStop) ? prevStop : undefined;
-    const prevGroupKey = prev?.groupKey;
-    const isPrevShowMore = prev?.kind === 'showMore';
-    const isPrevGroupStop = (stop: SearchListFocusStop, kind: GroupedFocusStopKind): stop is GroupedFocusStop =>
+    const prevGroupedStop = isGroupedFocusStop(prevStop) ? prevStop : undefined;
+    const prevGroupKey = prevGroupedStop?.groupKey;
+    const isPrevShowMore = prevGroupedStop?.kind === 'showMore';
+    const isStopInPrevGroup = (stop: SearchListFocusStop, kind: GroupedFocusStopKind): stop is GroupedFocusStop =>
         isGroupedFocusStop(stop) && stop.kind === kind && stop.groupKey === prevGroupKey;
 
     if (isPrevShowMore) {
-        const firstNewExpenseIndex = stops.findIndex((stop) => isPrevGroupStop(stop, 'expense') && stop.ordinal === prev?.ordinal);
+        const firstNewExpenseIndex = stops.findIndex((stop) => isStopInPrevGroup(stop, 'expense') && stop.indexInGroup === prevGroupedStop?.indexInGroup);
         if (firstNewExpenseIndex >= 0) {
             return firstNewExpenseIndex;
         }
@@ -143,11 +145,11 @@ function resolveGroupedFocusStopIndex(prevStop: SearchListFocusStop, prevIndex: 
     }
 
     if (prevGroupKey) {
-        const lastExpenseIndex = isPrevShowMore ? stops.findLastIndex((stop) => isPrevGroupStop(stop, 'expense')) : -1;
+        const lastExpenseIndex = isPrevShowMore ? stops.findLastIndex((stop) => isStopInPrevGroup(stop, 'expense')) : -1;
         if (lastExpenseIndex >= 0) {
             return lastExpenseIndex;
         }
-        const groupIndex = stops.findIndex((stop) => isPrevGroupStop(stop, 'group'));
+        const groupIndex = stops.findIndex((stop) => isStopInPrevGroup(stop, 'group'));
         if (groupIndex >= 0) {
             return groupIndex;
         }

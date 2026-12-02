@@ -52,6 +52,7 @@ describe('useSyncFocus', () => {
 
         // When it loses focus while opted in
         rerender({isFocused: true, shouldBlurOnFocusLoss: true});
+        expect(document.activeElement).toBe(element);
         rerender({isFocused: false, shouldBlurOnFocusLoss: true});
 
         // Then browser focus leaves it, so its focus ring doesn't show on the next item it renders

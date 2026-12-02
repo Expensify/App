@@ -132,7 +132,7 @@ function TransactionGroupListExpandedImpl({
     const getTransactionPolicyID = (transaction: TransactionListItemType) =>
         [transaction.report?.policyID, transaction.policy?.id].find(Boolean) ?? (transaction.reportID === CONST.REPORT.UNREPORTED_REPORT_ID ? policyForMovingExpensesID : undefined);
 
-    const {shouldShowMoreButton, shouldShowLoadingIndicator: shouldDisplayLoadingIndicator} = getGroupShowMoreState({
+    const {shouldDisplayShowMoreButton, shouldShowLoadingIndicator} = getGroupShowMoreState({
         isExpenseReportType,
         transactionsCount: transactions.length,
         transactionsVisibleLimit,
@@ -294,7 +294,7 @@ function TransactionGroupListExpandedImpl({
 
     const content = (
         <View style={[styles.flexColumn, styles.flex1]}>
-            {isLargeScreenWidth && !hideSearchTableHeader && !(isEmpty && shouldDisplayLoadingIndicator) && (
+            {isLargeScreenWidth && !hideSearchTableHeader && !(isEmpty && shouldShowLoadingIndicator) && (
                 <>
                     <View style={[styles.searchListHeaderContainerStyle, styles.groupSearchListTableContainerStyle, styles.bgTransparent, styles.pl8, styles.borderNone]}>
                         <SearchTableHeader
@@ -406,7 +406,7 @@ function TransactionGroupListExpandedImpl({
                     </OfflineWithFeedback>
                 );
             })}
-            {shouldShowMoreButton && (
+            {shouldDisplayShowMoreButton && (
                 <View style={[styles.w100, styles.flexRow, isLargeScreenWidth && styles.pl10]}>
                     <GroupShowMoreLink
                         groupKey={groupKey}
@@ -414,7 +414,7 @@ function TransactionGroupListExpandedImpl({
                     />
                 </View>
             )}
-            {shouldDisplayLoadingIndicator && (
+            {shouldShowLoadingIndicator && (
                 <View style={[isLargeScreenWidth && styles.pl10, styles.pt3, isEmpty && styles.pb3]}>
                     <ActivityIndicator
                         color={theme.spinner}

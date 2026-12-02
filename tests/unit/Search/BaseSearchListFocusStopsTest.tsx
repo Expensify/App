@@ -33,9 +33,17 @@ jest.mock('@hooks/useKeyboardShortcut', () => (key: {shortcutKey: string}, callb
 });
 
 const mockRevealFocusStop = jest.fn();
-jest.mock('@components/Search/SearchList/BaseSearchList/useRevealFocusStop', () => () => mockRevealFocusStop);
+const mockUseRevealFocusStop = jest.fn<typeof mockRevealFocusStop, [unknown]>(() => mockRevealFocusStop);
+jest.mock('@components/Search/SearchList/BaseSearchList/useRevealFocusStop', () => (params: unknown) => mockUseRevealFocusStop(params));
 
-jest.mock('@components/Navigation/TabBarBottomContent/useTabBarCoveredHeight', () => () => 0);
+let mockTabBarCoveredHeight = 0;
+jest.mock('@components/Navigation/TabBarBottomContent/useTabBarCoveredHeight', () => () => mockTabBarCoveredHeight);
+
+let mockEditingCellState = {focusedCellId: undefined, isEditingCell: false, wasRecentlyEditingCell: false};
+jest.mock('@components/EditableCell', () => ({
+    ...jest.requireActual<Record<string, unknown>>('@components/EditableCell'),
+    useEditingCellState: () => mockEditingCellState,
+}));
 jest.mock('@components/Navigation/TabBarBottomContent/useTabRootScrollProps', () => (contentContainerStyle: unknown) => ({contentContainerStyle}));
 
 jest.mock('@react-navigation/native', () => ({
@@ -56,27 +64,14 @@ const BaseSearchList = jest.requireActual<{default: React.ComponentType<BaseSear
 // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- test rows only need their keys
 const DATA = [{keyForList: 'group-0'}, {keyForList: 'group-1'}] as SearchListItem[];
 
-const EXPENSE_STOP: SearchListFocusStop = {keyForList: 'txn-0', rowIndex: 0, isRow: false};
+const GROUP_0_STOP: GroupedFocusStop = {kind: 'group', keyForList: 'group-0', rowIndex: 0, isRow: true, groupKey: 'group-0'};
+const GROUP_1_STOP: GroupedFocusStop = {kind: 'group', keyForList: 'group-1', rowIndex: 1, isRow: true, groupKey: 'group-1'};
+const EXPENSE_STOP: GroupedFocusStop = {kind: 'expense', keyForList: 'txn-0', rowIndex: 0, isRow: false, groupKey: 'group-0', indexInGroup: 0};
 
 /** The first group is open with one expense inside its row, and the second group is closed. */
-const STOPS_WITH_OPEN_GROUP: SearchListFocusStop[] = [{keyForList: 'group-0', rowIndex: 0, isRow: true}, EXPENSE_STOP, {keyForList: 'group-1', rowIndex: 1, isRow: true}];
+const STOPS_WITH_OPEN_GROUP: GroupedFocusStop[] = [GROUP_0_STOP, EXPENSE_STOP, GROUP_1_STOP];
 
-const STOPS_WITH_CLOSED_GROUP: SearchListFocusStop[] = [
-    {keyForList: 'group-0', rowIndex: 0, isRow: true},
-    {keyForList: 'group-1', rowIndex: 1, isRow: true},
-];
-
-/** The same stops as the grouped list builds them, which say which group each stop belongs to. */
-const GROUPED_STOPS_WITH_OPEN_GROUP: GroupedFocusStop[] = [
-    {kind: 'group', keyForList: 'group-0', rowIndex: 0, isRow: true, groupKey: 'group-0'},
-    {kind: 'expense', keyForList: EXPENSE_STOP.keyForList, rowIndex: 0, isRow: false, groupKey: 'group-0', ordinal: 0},
-    {kind: 'group', keyForList: 'group-1', rowIndex: 1, isRow: true, groupKey: 'group-1'},
-];
-
-const GROUPED_STOPS_WITH_CLOSED_GROUP: GroupedFocusStop[] = [
-    {kind: 'group', keyForList: 'group-0', rowIndex: 0, isRow: true, groupKey: 'group-0'},
-    {kind: 'group', keyForList: 'group-1', rowIndex: 1, isRow: true, groupKey: 'group-1'},
-];
+const STOPS_WITH_CLOSED_GROUP: GroupedFocusStop[] = [GROUP_0_STOP, GROUP_1_STOP];
 
 const activateExpense = jest.fn();
 
@@ -115,7 +110,12 @@ function GroupRow({item, onFocus}: {item: SearchListItem; onFocus?: ListItemFocu
 
 function renderList(
     focusStops: SearchListFocusStop[] | undefined,
-    {onSelectRow = jest.fn(), onSelectFocusStop = jest.fn(), resolveFocusStopIndex}: Partial<Pick<BaseSearchListProps, 'onSelectRow' | 'onSelectFocusStop' | 'resolveFocusStopIndex'>> = {},
+    {
+        onSelectRow = jest.fn(),
+        onActivateNestedStop = jest.fn(),
+        resolveFocusStopIndex,
+        contentContainerStyle,
+    }: Partial<Pick<BaseSearchListProps, 'onSelectRow' | 'onActivateNestedStop' | 'resolveFocusStopIndex' | 'contentContainerStyle'>> = {},
 ) {
     const ref = createRef<FlashListRef<SearchListItem>>();
     const renderItem: BaseSearchListProps['renderItem'] = (item, index, onFocus) => (
@@ -134,8 +134,9 @@ function renderList(
             ref={ref}
             flattenedItemsLength={DATA.length}
             focusStops={stops}
-            onSelectFocusStop={onSelectFocusStop}
+            onActivateNestedStop={onActivateNestedStop}
             resolveFocusStopIndex={resolveFocusStopIndex}
+            contentContainerStyle={contentContainerStyle}
         />
     );
     const result = render(listElement(focusStops));
@@ -156,6 +157,9 @@ beforeAll(() => Onyx.init({keys: ONYXKEYS}));
 
 beforeEach(() => {
     mockRevealFocusStop.mockClear();
+    mockUseRevealFocusStop.mockClear();
+    mockTabBarCoveredHeight = 0;
+    mockEditingCellState = {focusedCellId: undefined, isEditingCell: false, wasRecentlyEditingCell: false};
     activateExpense.mockClear();
 });
 
@@ -167,7 +171,7 @@ afterEach(async () => {
 });
 
 describe('BaseSearchList with focus stops', () => {
-    it("moves the arrow keys through an open group's expense instead of jumping to the next group", async () => {
+    it("moves the arrow keys through an open group's expense before the next group", async () => {
         // Given a list whose first group is open
         renderList(STOPS_WITH_OPEN_GROUP);
 
@@ -198,8 +202,8 @@ describe('BaseSearchList with focus stops', () => {
     it('does what a click does when Enter is pressed on an expense', () => {
         // Given focus on the expense inside the open group
         const onSelectRow = jest.fn();
-        const onSelectFocusStop = jest.fn();
-        renderList(STOPS_WITH_OPEN_GROUP, {onSelectRow, onSelectFocusStop});
+        const onActivateNestedStop = jest.fn();
+        renderList(STOPS_WITH_OPEN_GROUP, {onSelectRow, onActivateNestedStop});
         pressKey('ArrowDown');
         pressKey('ArrowDown');
 
@@ -208,7 +212,7 @@ describe('BaseSearchList with focus stops', () => {
 
         // Then the expense's own action runs, rather than selecting the group row that holds it
         expect(activateExpense).toHaveBeenCalledTimes(1);
-        expect(onSelectFocusStop).toHaveBeenCalledWith(EXPENSE_STOP);
+        expect(onActivateNestedStop).toHaveBeenCalledWith(EXPENSE_STOP);
         expect(onSelectRow).not.toHaveBeenCalled();
     });
 
@@ -248,21 +252,50 @@ describe('BaseSearchList with focus stops', () => {
     });
 
     it('brings the group into view when it closes under its focused expense', () => {
-        // Given focus on the expense inside the open group, with the grouped list's rule for where focus goes when stops change
-        const {rerenderWithStops} = renderList(GROUPED_STOPS_WITH_OPEN_GROUP, {resolveFocusStopIndex: resolveGroupedFocusStopIndex});
+        // Given focus on the open group's expense, with the grouped list's focus resolver
+        const {rerenderWithStops} = renderList(STOPS_WITH_OPEN_GROUP, {resolveFocusStopIndex: resolveGroupedFocusStopIndex});
         pressKey('ArrowDown');
         pressKey('ArrowDown');
         mockRevealFocusStop.mockClear();
 
         // When the group closes, as a click on its arrow does, so its expense is no longer a stop
-        rerenderWithStops(GROUPED_STOPS_WITH_CLOSED_GROUP);
+        rerenderWithStops(STOPS_WITH_CLOSED_GROUP);
 
-        // Then focus moves to the group, and the list scrolls to it, since the list may have been scrolled far down the group
-        expect(mockRevealFocusStop).toHaveBeenLastCalledWith(GROUPED_STOPS_WITH_CLOSED_GROUP.at(0));
+        // Then focus moves to the group, and the list scrolls to it
+        expect(mockRevealFocusStop).toHaveBeenLastCalledWith(GROUP_0_STOP);
+    });
+
+    it('does nothing on Enter on a nested stop that registered no action', () => {
+        // Given focus on a nested stop whose element never registered, as for an expense pending delete
+        const onActivateNestedStop = jest.fn();
+        const unregisteredStop: GroupedFocusStop = {...EXPENSE_STOP, keyForList: 'txn-unregistered', indexInGroup: 1};
+        renderList([GROUP_0_STOP, EXPENSE_STOP, unregisteredStop, GROUP_1_STOP], {onActivateNestedStop});
+        pressKey('ArrowDown');
+        pressKey('ArrowDown');
+        pressKey('ArrowDown');
+
+        // When Enter is pressed
+        pressKey('Enter');
+
+        // Then the list isn't told a stop was activated, unlike Enter on the registered expense above it
+        expect(onActivateNestedStop).not.toHaveBeenCalled();
+        expect(activateExpense).not.toHaveBeenCalled();
+    });
+
+    it('keeps the header padding, the tab bar and cell editing out of what it scrolls', () => {
+        // Given a list under a 100px floating header and above an 80px tab bar, right after a cell was edited
+        mockTabBarCoveredHeight = 80;
+        mockEditingCellState = {focusedCellId: undefined, isEditingCell: false, wasRecentlyEditingCell: true};
+
+        // When the list renders
+        renderList(STOPS_WITH_OPEN_GROUP, {contentContainerStyle: {paddingTop: 100}});
+
+        // Then the scroll keeps rows clear of both, and holds off while editing has only just ended
+        expect(mockUseRevealFocusStop).toHaveBeenLastCalledWith(expect.objectContaining({topInset: 100, bottomInset: 80, isCellEditInProgress: true}));
     });
 });
 
-describe('BaseSearchList when Enter opens a group', () => {
+describe('BaseSearchList when Enter selects a row', () => {
     beforeEach(() => jest.useFakeTimers());
     afterEach(() => jest.useRealTimers());
 
@@ -275,11 +308,30 @@ describe('BaseSearchList when Enter opens a group', () => {
         // When Enter opens it
         pressKey('Enter');
 
-        // Then the list waits for the row to finish growing and be laid out again, and only then makes sure all of it is in view
+        // Then the whole row is brought into view once the open animation ends and the list has laid it out again
         act(() => jest.advanceTimersByTime(EXPAND_COLLAPSE_DURATION));
         expect(mockRevealFocusStop).not.toHaveBeenCalled();
         act(() => jest.runOnlyPendingTimers());
-        expect(mockRevealFocusStop).toHaveBeenCalledWith(STOPS_WITH_CLOSED_GROUP.at(0));
+        expect(mockRevealFocusStop).toHaveBeenCalledWith(GROUP_0_STOP);
+    });
+
+    it("scrolls to where the group's row is once it has opened, not where it was on Enter", () => {
+        // Given Enter was just pressed on the first group
+        const {rerenderWithStops} = renderList(STOPS_WITH_CLOSED_GROUP);
+        pressKey('ArrowDown');
+        pressKey('Enter');
+        mockRevealFocusStop.mockClear();
+
+        // When the group's row moves while it opens, as when a row is added above it
+        const movedGroupStop = {...GROUP_0_STOP, rowIndex: 1};
+        rerenderWithStops([movedGroupStop, {...GROUP_1_STOP, rowIndex: 2}]);
+        act(() => {
+            jest.advanceTimersByTime(EXPAND_COLLAPSE_DURATION);
+            jest.runOnlyPendingTimers();
+        });
+
+        // Then the list scrolls to the row where it is now
+        expect(mockRevealFocusStop).toHaveBeenCalledWith(movedGroupStop);
     });
 
     it('does not scroll back to the group once focus has moved on', () => {

@@ -16,20 +16,23 @@ import React from 'react';
 
 import useSearchListFocusTarget from './useSearchListFocusTarget';
 
-// Omit would merge the pressable's two accessibility shapes, so the row takes the label an accessible pressable needs on its own.
+// Omit flattens the pressable's accessible/label union, so the required accessibilityLabel is added back here.
 type ExpandedTransactionPressableProps = Omit<PressableWithFeedbackProps, 'ref' | 'onFocus' | 'style' | 'accessible' | 'accessibilityLabel' | 'sentryLabel'> & {
     accessibilityLabel: string;
 
     /** The key of the list's focus stop for the expense */
     keyForList: string;
 
-    /** What Enter does while the expense has focus, which should be what a click on it does */
+    /** What Enter does while it has focus */
     activate?: () => void;
 
     /** Whether the expense is selected, which only picks the background color while it has focus */
     isSelected: boolean;
 
-    /** Whether the expense looks disabled, which only picks the background color while it has focus. Pressing is still controlled by `disabled`. */
+    /**
+     * Whether the expense looks disabled, which only picks the background color while it has focus.
+     * Pressing is still controlled by `disabled`.
+     */
     isDisabled: boolean;
 
     /** Set by OfflineWithFeedback around the row, to strike through a pending delete */

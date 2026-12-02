@@ -4,6 +4,8 @@
  */
 import type {SearchListItem} from '@components/Search/SearchList/ListItem/types';
 
+import getScrollDeltaToReveal from '@libs/getScrollDeltaToReveal';
+
 import type {FlashListRef} from '@shopify/flash-list';
 import type {RefObject} from 'react';
 
@@ -11,8 +13,6 @@ import {useEffect, useRef} from 'react';
 
 import type {SearchListFocusTarget} from './SearchListFocusTargetContext';
 import type {SearchListFocusStop} from './types';
-
-import getScrollDeltaToReveal from './getScrollDeltaToReveal';
 
 type UseRevealFocusStopParams = {
     listRef: RefObject<FlashListRef<SearchListItem> | null>;
@@ -27,7 +27,7 @@ type UseRevealFocusStopParams = {
     bottomInset: number;
 
     /** Scrolling while a cell is edited would blur it or move it out from under the cursor */
-    isEditingCell: boolean;
+    isCellEditInProgress: boolean;
 };
 
 function isElement(node: unknown): node is Element {
@@ -41,7 +41,7 @@ function cancelFrame(frameID: number | undefined) {
     cancelAnimationFrame(frameID);
 }
 
-function useRevealFocusStop({listRef, focusTargetsRef, topInset, bottomInset, isEditingCell}: UseRevealFocusStopParams) {
+function useRevealFocusStop({listRef, focusTargetsRef, topInset, bottomInset, isCellEditInProgress}: UseRevealFocusStopParams) {
     const retryFrameRef = useRef<number | undefined>(undefined);
 
     useEffect(() => () => cancelFrame(retryFrameRef.current), []);
@@ -50,7 +50,7 @@ function useRevealFocusStop({listRef, focusTargetsRef, topInset, bottomInset, is
         // A retry still queued for a stop the focus already left would scroll the list back to it.
         cancelFrame(retryFrameRef.current);
         const list = listRef.current;
-        if (!list || isEditingCell) {
+        if (!list || isCellEditInProgress) {
             return;
         }
 
@@ -79,7 +79,9 @@ function useRevealFocusStop({listRef, focusTargetsRef, topInset, bottomInset, is
         }
 
         const shouldMeasureAgain = !stop.isRow && !targetNode && canRetry;
-        const delta = getScrollDeltaToReveal({top, height, viewportHeight: list.getWindowSize().height, topInset: topInset + stickyRowHeight, bottomInset});
+        // What the header, a sticky group row and the tab bar cover isn't visible, so the row is revealed below and above them.
+        const visibleTop = topInset + stickyRowHeight;
+        const delta = getScrollDeltaToReveal({top, height}, {top: visibleTop, height: list.getWindowSize().height - visibleTop - bottomInset});
         if (delta !== 0) {
             // Only a scroll that really happens is announced, or the list would wait for it to end until the next one.
             list.announceProgrammaticScroll();

@@ -74,7 +74,7 @@ type BaseSearchListProps = Pick<
     resolveFocusStopIndex?: (prevStop: SearchListFocusStop, prevIndex: number, stops: readonly SearchListFocusStop[]) => number;
 
     /** Called after Enter activates a nested stop */
-    onSelectFocusStop?: (stop: SearchListFocusStop) => void;
+    onActivateNestedStop?: (stop: SearchListFocusStop) => void;
 };
 
 export default BaseSearchListProps;

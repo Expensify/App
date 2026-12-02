@@ -23,7 +23,7 @@ import Onyx from 'react-native-onyx';
 
 import type MockBaseSearchListModule from '../../utils/mockBaseSearchList';
 
-import {activateFocusStop, activateListRow, getFocusStopKeys, resetMockBaseSearchList} from '../../utils/mockBaseSearchList';
+import {callOnActivateNestedStop, activateListRow, getFocusStopKeys, resetMockBaseSearchList} from '../../utils/mockBaseSearchList';
 import * as TestHelper from '../../utils/TestHelper';
 import waitForBatchedUpdates from '../../utils/waitForBatchedUpdates';
 import wrapOnyxWithWaitForBatchedUpdates from '../../utils/wrapOnyxWithWaitForBatchedUpdates';
@@ -172,8 +172,8 @@ function countArmedExitAnimations(root: ReturnType<typeof render>['UNSAFE_root']
  * Builds group rows, each carrying child transactions. `deletedTransactions` marks transaction indices as
  * pending-delete; `isPendingDelete` flags the group row itself, which is what a whole-group delete does.
  * `hasTransactionsQuery` gives the group a query of its own to fetch its expenses with, its hash being 100 plus its index.
+ * `hasMoreTransactions`, `isLoadingTransactions` and `transactionsOffset` describe that search's paging.
  */
-/** Builds group rows. `hasTransactionsQuery` gives the group a query of its own to fetch its expenses with, its hash being 100 plus its index. */
 function createMockGroupData(
     groups: Array<{
         transactionCount: number;
@@ -588,11 +588,11 @@ describe('ExpenseGroupedSearchView arrow-key focus stops on narrow layouts', () 
         expect(getFocusStopKeys()).toContain(showMoreKey);
 
         // When Enter is pressed on Show more, and the spinner replaces the link while the next page loads
-        activateFocusStop(showMoreKey);
+        callOnActivateNestedStop(showMoreKey);
         act(() => setData(createMockGroupData([{transactionCount: 2, hasMoreTransactions: true, isLoadingTransactions: true, transactionsOffset: CONST.SEARCH.RESULTS_PAGE_SIZE}])));
         await waitForBatchedUpdates();
 
-        // Then the stop stays, so focus waits in place for the new expenses
+        // Then the Show more stop stays
         expect(getFocusStopKeys()).toEqual(['group-0', 'txn-0-0', 'txn-0-1', showMoreKey]);
 
         // When the page arrives with the group's last expense
@@ -601,5 +601,27 @@ describe('ExpenseGroupedSearchView arrow-key focus stops on narrow layouts', () 
 
         // Then the new expense is a stop and Show more is gone, since nothing is left to load
         expect(getFocusStopKeys()).toEqual(['group-0', 'txn-0-0', 'txn-0-1', 'txn-0-2']);
+    });
+
+    it('keeps the Show more stop until the loading page settles, and drops it when the page arrives empty', async () => {
+        // Given Enter was pressed on Show more of an open group
+        const {setData} = renderView({data: createMockGroupData([{transactionCount: 2, hasMoreTransactions: true}])});
+        await waitForBatchedUpdates();
+        activateRow('group-0');
+        callOnActivateNestedStop(showMoreKey);
+
+        // When the page is loading and the group doesn't know yet whether more is left
+        act(() => setData(createMockGroupData([{transactionCount: 2, isLoadingTransactions: true, transactionsOffset: CONST.SEARCH.RESULTS_PAGE_SIZE}])));
+        await waitForBatchedUpdates();
+
+        // Then the Show more stop stays
+        expect(getFocusStopKeys()).toEqual(['group-0', 'txn-0-0', 'txn-0-1', showMoreKey]);
+
+        // When the page arrives with no new expense and nothing more to load
+        act(() => setData(createMockGroupData([{transactionCount: 2, hasMoreTransactions: false, transactionsOffset: CONST.SEARCH.RESULTS_PAGE_SIZE}])));
+        await waitForBatchedUpdates();
+
+        // Then Show more is gone
+        expect(getFocusStopKeys()).toEqual(['group-0', 'txn-0-0', 'txn-0-1']);
     });
 });

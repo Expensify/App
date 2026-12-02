@@ -5,6 +5,8 @@ import type {SearchListFocusStop} from '@components/Search/SearchList/BaseSearch
 import useRevealFocusStop from '@components/Search/SearchList/BaseSearchList/useRevealFocusStop';
 import type {SearchListItem} from '@components/Search/SearchList/ListItem/types';
 
+import {EXTRA_SCROLL_PADDING} from '@libs/getScrollDeltaToReveal';
+
 import type {FlashListRef} from '@shopify/flash-list';
 import type {ComponentRef} from 'react';
 import type {View} from 'react-native';
@@ -13,7 +15,10 @@ const ROW_HEIGHT = 48;
 const VIEWPORT_HEIGHT = 480;
 const LIST_WIDTH = 800;
 
-/** A list scrolled to `scrollOffset`, whose rows are ROW_HEIGHT tall and start right at the top of its content. On web, `scrollableNode` is the element that scrolls. */
+/**
+ * A list scrolled to `scrollOffset`, whose rows are ROW_HEIGHT tall and start right at the top of its content.
+ * On web, `scrollableNode` is the element that scrolls.
+ */
 function createList(scrollOffset: number, scrollableNode: HTMLElement | null = null) {
     const list = {
         getAbsoluteLastScrollOffset: jest.fn(() => scrollOffset),
@@ -28,9 +33,12 @@ function createList(scrollOffset: number, scrollableNode: HTMLElement | null = n
     return {list, listRef: {current: list as unknown as FlashListRef<SearchListItem>}};
 }
 
-function renderReveal(listRef: {current: FlashListRef<SearchListItem>}, {isEditingCell = false, bottomInset = 0, focusTargets = new Map<string, SearchListFocusTarget>()} = {}) {
+function renderReveal(
+    listRef: {current: FlashListRef<SearchListItem>},
+    {isCellEditInProgress = false, topInset = 0, bottomInset = 0, focusTargets = new Map<string, SearchListFocusTarget>()} = {},
+) {
     const focusTargetsRef = {current: focusTargets};
-    const {result} = renderHook(() => useRevealFocusStop({listRef, focusTargetsRef, topInset: 0, bottomInset, isEditingCell}));
+    const {result} = renderHook(() => useRevealFocusStop({listRef, focusTargetsRef, topInset, bottomInset, isCellEditInProgress}));
     return result.current;
 }
 
@@ -55,6 +63,18 @@ describe('useRevealFocusStop', () => {
         jest.useRealTimers();
     });
 
+    it('scrolls a row up from under a header that covers the top of the list', () => {
+        // Given a list scrolled down five rows, with a header covering its top two rows
+        const {list, listRef} = createList(5 * ROW_HEIGHT);
+        const revealFocusStop = renderReveal(listRef, {topInset: 2 * ROW_HEIGHT});
+
+        // When focus moves to row 6, which sits in the list's second visible row, under the header
+        revealFocusStop(rowStop(6));
+
+        // Then the list scrolls up just enough for the row to start below the header, with the usual gap
+        expect(list.scrollToOffset).toHaveBeenCalledWith({offset: 4 * ROW_HEIGHT - EXTRA_SCROLL_PADDING, animated: true});
+    });
+
     it("doesn't scroll, or hold back FlashList's cell reordering, for a row that is already visible", () => {
         // Given a list at the top, where row 2 is fully visible
         const {list, listRef} = createList(0);
@@ -63,7 +83,7 @@ describe('useRevealFocusStop', () => {
         // When focus moves to row 2
         revealFocusStop(rowStop(2));
 
-        // Then nothing scrolls, and no scroll is announced that would never end
+        // Then nothing scrolls and no scroll is announced
         expect(list.scrollToOffset).not.toHaveBeenCalled();
         expect(list.announceProgrammaticScroll).not.toHaveBeenCalled();
     });
@@ -76,9 +96,9 @@ describe('useRevealFocusStop', () => {
         // When focus moves down to row 10
         revealFocusStop(rowStop(10));
 
-        // Then the list scrolls by one row, announcing the scroll first
+        // Then the list scrolls by one row plus the usual gap, announcing the scroll first
         expect(list.announceProgrammaticScroll).toHaveBeenCalledTimes(1);
-        expect(list.scrollToOffset).toHaveBeenCalledWith({offset: ROW_HEIGHT, animated: true});
+        expect(list.scrollToOffset).toHaveBeenCalledWith({offset: ROW_HEIGHT + EXTRA_SCROLL_PADDING, animated: true});
     });
 
     it('clears the sticky header of the group a row is in when scrolling up to it', () => {
@@ -89,8 +109,8 @@ describe('useRevealFocusStop', () => {
         // When focus moves to row 5, which sits under the sticky row 4
         revealFocusStop(rowStop(5, 4));
 
-        // Then the list scrolls up by the header's height, so the row shows below it
-        expect(list.scrollToOffset).toHaveBeenCalledWith({offset: 4 * ROW_HEIGHT, animated: true});
+        // Then the list scrolls up by the header's height and the usual gap, so the row shows below it
+        expect(list.scrollToOffset).toHaveBeenCalledWith({offset: 4 * ROW_HEIGHT - EXTRA_SCROLL_PADDING, animated: true});
     });
 
     it('clears the tab bar at the bottom', () => {
@@ -102,11 +122,11 @@ describe('useRevealFocusStop', () => {
         revealFocusStop(rowStop(9));
 
         // Then the list scrolls it out from under the tab bar
-        expect(list.scrollToOffset).toHaveBeenCalledWith({offset: ROW_HEIGHT, animated: true});
+        expect(list.scrollToOffset).toHaveBeenCalledWith({offset: ROW_HEIGHT + EXTRA_SCROLL_PADDING, animated: true});
     });
 
     it("drops the queued measure of a nested stop once focus moves on, so the list isn't scrolled back to it", () => {
-        // Given a list at the top, and focus on an expense of the group in row 20, which isn't rendered yet, so measuring it again is queued
+        // Given a list at the top, with focus on an expense in unrendered row 20, so measuring it again is queued
         jest.useFakeTimers();
         const {list, listRef} = createList(0);
         const revealFocusStop = renderReveal(listRef);
@@ -133,8 +153,8 @@ describe('useRevealFocusStop', () => {
         // When focus moves to the expense
         revealFocusStop({keyForList: 'expense-1', rowIndex: 0, isRow: false});
 
-        // Then the list scrolls from the scroller's own offset by just the part of the expense that was cut off
-        expect(list.scrollToOffset).toHaveBeenCalledWith({offset: 528, animated: true});
+        // Then the list scrolls from the scroller's own offset by the part of the expense that was cut off, plus the gap
+        expect(list.scrollToOffset).toHaveBeenCalledWith({offset: 528 + EXTRA_SCROLL_PADDING, animated: true});
     });
 
     it('scrolls to a nested stop once its row renders it, after bringing the row into view', () => {
@@ -152,14 +172,14 @@ describe('useRevealFocusStop', () => {
         jest.runOnlyPendingTimers();
 
         // Then the list first jumps to the row without animating, then scrolls the measured expense fully into view
-        expect(list.scrollToOffset).toHaveBeenNthCalledWith(1, {offset: 20 * ROW_HEIGHT - VIEWPORT_HEIGHT, animated: false});
-        expect(list.scrollToOffset).toHaveBeenNthCalledWith(2, {offset: 20 * ROW_HEIGHT - VIEWPORT_HEIGHT + 18, animated: true});
+        expect(list.scrollToOffset).toHaveBeenNthCalledWith(1, {offset: 20 * ROW_HEIGHT - VIEWPORT_HEIGHT + EXTRA_SCROLL_PADDING, animated: false});
+        expect(list.scrollToOffset).toHaveBeenNthCalledWith(2, {offset: 20 * ROW_HEIGHT - VIEWPORT_HEIGHT + EXTRA_SCROLL_PADDING + 18, animated: true});
     });
 
     it("doesn't scroll while a cell is edited", () => {
         // Given a cell being edited
         const {list, listRef} = createList(0);
-        const revealFocusStop = renderReveal(listRef, {isEditingCell: true});
+        const revealFocusStop = renderReveal(listRef, {isCellEditInProgress: true});
 
         // When focus moves to a row below the viewport
         revealFocusStop(rowStop(20));
