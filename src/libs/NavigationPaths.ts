@@ -98,6 +98,9 @@ const APP_ONLY_NAVIGATION_PATHS: RegExp[] = [
     // The shortcut to the Concierge chat. Classic serves the directory `/concierge/`.
     /^\/concierge(?:\?|$)/,
 
+    // The Concierge page and its conversations. Classic serves the files under the directory `/concierge/`, so only these exact shapes match.
+    new RegExp(String.raw`^\/concierge\/(?:chats|\d+(?:\/\d+)?)${OPTIONAL_TRAILING_SLASH}`),
+
     // The installed app shell, which upgrade navigations load
     /^\/index\.html(?:\?|$)/,
 

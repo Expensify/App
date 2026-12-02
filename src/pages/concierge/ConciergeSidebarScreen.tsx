@@ -114,9 +114,7 @@ function ConciergeSidebarScreen() {
                 <Header>
                     <Header.BackButton onPress={goBack} />
                     <Header.Title title={translate('common.concierge.title')} />
-                    <Header.Right>
-                        <Header.Actions>{newChatButton}</Header.Actions>
-                    </Header.Right>
+                    {newChatButton}
                 </Header>
             ) : (
                 <TopBarWithLoadingBar

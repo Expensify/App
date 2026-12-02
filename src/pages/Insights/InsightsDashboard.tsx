@@ -487,12 +487,10 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
     // Until the workspaces load, the charts have no query to read data for, so they show their loading state
     const visibleChartQueries = query
         ? [query.headlineChart, ...query.supportingCharts]
-        : [headlineSpec, ...eligibleCharts].map(
-              (chart): InsightsChartQuery => ({
-                  chart: applyViolationStage(chart, violationStages[chart.graphKey]),
-                  queryJSON: undefined,
-              }),
-          );
+        : [headlineSpec, ...eligibleCharts].map((chart): InsightsChartQuery => ({
+              chart: applyViolationStage(chart, violationStages[chart.graphKey]),
+              queryJSON: undefined,
+          }));
     const snapshots = useMultipleSnapshots(
         visibleChartQueries.flatMap(({queryJSON, previousPeriodQueryJSON, averageQueryJSON}) =>
             [queryJSON, previousPeriodQueryJSON, averageQueryJSON].flatMap((chartQueryJSON) => (chartQueryJSON ? [String(chartQueryJSON.hash)] : [])),
