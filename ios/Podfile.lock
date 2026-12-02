@@ -3018,7 +3018,7 @@ PODS:
     - ReactNativeDependencies
     - RNWorklets
     - Yoga
-  - RNLocalize (3.5.4):
+  - RNLocalize (3.8.0):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -4283,7 +4283,7 @@ SPEC CHECKSUMS:
   RNGestureHandler: ddbdf3f293a498368803f8181ff157271ac05c48
   RNGoogleSignin: 89877c73f0fbf6af2038fbdb7b73b5a25b8330cc
   RNLiveMarkdown: 218c980b722b59acd745e9112f1b35d8af034226
-  RNLocalize: cd0439b88f484ac3887e92e3009a6e4d76a5e1bf
+  RNLocalize: 680ec6ead065683e16f621b9b385f1418a862067
   rnmapbox-maps: caecd2d438e40bcc9959bf94861c441eac95c761
   RNNitroSQLite: f895613421b40edf66a3fd1409bcfd06537160b3
   RNPermissions: 06b631418890451fb5564ac813a4a4053dde6f8f
