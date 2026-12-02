@@ -159,10 +159,11 @@ function TransactionListItemWide<TItem extends ListItem>({
 
     const canShowHoverStyle = !item.isDisabled && !shouldDisableHoverStyle;
 
-    // Group matches the row's background in every state.
+    // Shared by the row and its pinned group, so both match in every state.
+    const getRowStateBackgroundStyle = (isActive: boolean) =>
+        StyleUtils.getItemBackgroundColorStyle(isSelected, isActive, !!item.isDisabled, theme.activeComponentBG, theme.hoverComponentBG);
     const getPinnedGroupBackground = (hovered: boolean) =>
-        StyleUtils.getItemBackgroundColorStyle(isSelected, !!isFocused || (hovered && canShowHoverStyle), !!item.isDisabled, theme.activeComponentBG, theme.hoverComponentBG)
-            .backgroundColor ?? StyleUtils.getSearchRowBackgroundStyle(isSelected).backgroundColor;
+        getRowStateBackgroundStyle(!!isFocused || (hovered && canShowHoverStyle)).backgroundColor ?? StyleUtils.getSearchRowBackgroundStyle(isSelected).backgroundColor;
 
     return (
         <OfflineWithFeedback pendingAction={item.pendingAction}>
@@ -189,11 +190,7 @@ function TransactionListItemWide<TItem extends ListItem>({
                 dataSet={{...COPYABLE_ROW_DATA_SET, [CONST.INNER_BOX_SHADOW_ELEMENT]: true}}
                 id={item.keyForList ?? ''}
                 sentryLabel={CONST.SENTRY_LABEL.SEARCH.TRANSACTION_LIST_ITEM}
-                style={[
-                    pressableStyle,
-                    isFocused && StyleUtils.getItemBackgroundColorStyle(isSelected, !!isFocused, !!item.isDisabled, theme.activeComponentBG, theme.hoverComponentBG),
-                    isDeletedTransaction && styles.cursorDefault,
-                ]}
+                style={[pressableStyle, isFocused && getRowStateBackgroundStyle(true), isDeletedTransaction && styles.cursorDefault]}
                 onFocus={(event) => {
                     if (shouldSuppressCopyableTextRowFocus()) {
                         return;
