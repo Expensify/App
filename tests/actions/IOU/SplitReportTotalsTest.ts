@@ -481,8 +481,8 @@ describe('actions/IOU', () => {
             existingTransactionDraft: overrides.existingTransactionDraft,
         });
 
-        it('merges the passed transaction draft into the optimistic split transaction', () => {
-            // Given a distance transaction draft passed directly, without being stored in Onyx
+        it('merges the transaction draft into the optimistic split transaction', () => {
+            // Given a distance transaction draft
             const existingTransactionDraft: Transaction = {
                 transactionID: CONST.IOU.OPTIMISTIC_TRANSACTION_ID,
                 amount: 100,
@@ -497,7 +497,7 @@ describe('actions/IOU', () => {
             // When creating splits and Onyx data with that draft
             const result = createSplitsAndOnyxData(buildParams({existingTransactionDraft}));
 
-            // Then the optimistic split transaction carries the draft's distance request type, proving the draft came from the parameter
+            // Then the optimistic split transaction carries the draft's distance request type
             const splitTransactionUpdate = result.onyxData.optimisticData?.find((update) => update.key === `${ONYXKEYS.COLLECTION.TRANSACTION}${result.splitData.transactionID}`);
             expect(splitTransactionUpdate?.value).toEqual(expect.objectContaining({iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE}));
         });

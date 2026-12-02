@@ -292,7 +292,7 @@ describe('actions/IOU', () => {
             expect(transaction?.comment?.customUnit?.quantity).toBe(16.093444978925636);
         });
 
-        it('converts draft distance quantity using the passed transaction draft when the distance unit changes', async () => {
+        it('converts the draft distance quantity if the distance unit changes', async () => {
             // Given a policy whose distance unit is kilometers
             const policy = createRandomPolicy(1);
             policy.customUnits = {
@@ -306,7 +306,7 @@ describe('actions/IOU', () => {
                 },
             };
 
-            // And a draft transaction measured in miles, passed directly instead of being read from a module-level Onyx subscription
+            // And a draft transaction measured in miles
             const transactionDraft: Transaction = {
                 transactionID: 'draftTransaction123',
                 amount: 1000,
@@ -324,7 +324,7 @@ describe('actions/IOU', () => {
             };
             await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${transactionDraft.transactionID}`, transactionDraft);
 
-            // When setting the distance rate on the draft, so the conversion must rely on the passed draft
+            // When setting the distance rate on the draft
             const customUnitRateID = 'customUnitRateID123';
             setMoneyRequestDistanceRate(transactionDraft, customUnitRateID, policy, true, transactionDraft);
             await waitForBatchedUpdates();
