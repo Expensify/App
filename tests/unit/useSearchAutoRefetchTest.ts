@@ -5,6 +5,7 @@ import useSearchAutoRefetch from '@hooks/useSearchAutoRefetch';
 import type {UseSearchAutoRefetch} from '@hooks/useSearchAutoRefetch';
 
 import {search} from '@libs/actions/Search';
+import {waitForSearchWriteRelease} from '@libs/pendingSearchWrite';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -55,10 +56,11 @@ function holdSearchWrite() {
     mockSearchWriteRelease = new Promise((resolve) => {
         releaseMockSearchWrite = resolve;
     });
-    return async () => {
+    return async (onRelease?: () => void) => {
         mockIsSearchWriteHeld = false;
         await act(async () => {
             releaseMockSearchWrite();
+            onRelease?.();
             await mockSearchWriteRelease;
         });
     };
@@ -372,7 +374,7 @@ describe('useSearchAutoRefetch', () => {
         // Given Search showing expense 1, opened by a submit whose own write is still held until Search shows it
         const transaction = createMock<Transaction>({transactionID: '1', amount: 100});
         const {rerender} = renderWithResults({transactions_1: row('1')}, {transactions_1: transaction});
-        holdSearchWrite();
+        const releaseSearchWrite = holdSearchWrite();
 
         // When an earlier write to expense 1 is noticed while the submit's write is still held
         await signalTransactionWrite(['1']);
@@ -380,9 +382,8 @@ describe('useSearchAutoRefetch', () => {
         // Then no search runs yet, so it does not compete with the transition that reveals Search
         expect(search).not.toHaveBeenCalled();
 
-        // When the held write lands and adds the submitted expense
-        mockIsSearchWriteHeld = false;
-        rerender({transactions: {transactions_1: transaction, transactions_2: createMock<Transaction>({transactionID: '2', amount: 300})}});
+        // When the held write is released and adds the submitted expense in the same update
+        await releaseSearchWrite(() => rerender({transactions: {transactions_1: transaction, transactions_2: createMock<Transaction>({transactionID: '2', amount: 300})}}));
 
         // Then a single search covers both the earlier write and the new expense
         expect(search).toHaveBeenCalledTimes(1);
@@ -400,6 +401,20 @@ describe('useSearchAutoRefetch', () => {
 
         // Then the deferred check runs again and the search goes out, so the results do not stay stale
         expect(search).toHaveBeenCalledTimes(1);
+    });
+
+    it('should not wait for a pending submit write while Search is not focused', async () => {
+        // Given Search in the background while a submit holds its write
+        mockUseIsFocused.mockReturnValue(false);
+        renderWithResults({transactions_1: row('1')}, {transactions_1: createMock<Transaction>({transactionID: '1', amount: 100})});
+        holdSearchWrite();
+
+        // When an earlier write is noticed
+        await signalTransactionWrite(['1']);
+
+        // Then it does not wait for the release, because coming back into focus runs the check again anyway
+        expect(waitForSearchWriteRelease).not.toHaveBeenCalled();
+        expect(search).not.toHaveBeenCalled();
     });
 
     it.each([

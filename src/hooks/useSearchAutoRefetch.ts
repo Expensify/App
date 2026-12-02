@@ -183,7 +183,8 @@ function useSearchAutoRefetch({
                 // Policies and members that first show up while inactive start their baseline here, so their later edits still refetch.
                 baseline.memberCustomFields = addMissingMembers(baseline.memberCustomFields, previousMemberCustomFields);
             }
-            if (!isSubmitWriteHeld) {
+            // Focus and connectivity changes re-run this effect, so only an active Search needs to wait for the release
+            if (!isSearchStillActive || isOffline || !isSubmitWriteHeld) {
                 return;
             }
 
