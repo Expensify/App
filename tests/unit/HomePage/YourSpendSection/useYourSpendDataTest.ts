@@ -417,6 +417,26 @@ describe('useYourSpendData — paymentRowState', () => {
     });
 });
 
+// Snapshots without search info
+
+describe('useYourSpendData — snapshot with data but no search info', () => {
+    it('keeps both rows LOADING instead of crashing', () => {
+        // Given both snapshots hold only `data`, the shape left behind after an account is closed:
+        // the CloseAccount response's Onyx.update batch merges the workspace back into the snapshots after its clear
+        mockedIsPaidGroupPolicy.mockReturnValue(true);
+        setupPolicies([makeCorporatePolicy({reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES})]);
+        setupApprovalSnapshot(createMock<SearchResults>({data: {}}));
+        setupPaymentSnapshot(createMock<SearchResults>({data: {}}));
+
+        // When Home renders the spend rows after the user signs back in
+        const {result} = renderHook(() => useYourSpendData());
+
+        // Then the rows wait for Home's own searches, as with no snapshot, instead of reading totals from a missing `search`
+        expect(result.current.approvalRowState).toBe(YOUR_SPEND_ROW_STATE.LOADING);
+        expect(result.current.paymentRowState).toBe(YOUR_SPEND_ROW_STATE.LOADING);
+    });
+});
+
 // cardRows
 
 describe('useYourSpendData — cardRows', () => {

@@ -417,8 +417,12 @@ function useYourSpendData(): UseYourSpendDataReturn {
     const approvalQueryJSON = buildSearchQueryJSON(awaitingApprovalQuery);
     const paymentQueryJSON = buildSearchQueryJSON(repaidLast30DaysQuery);
 
-    const [approvalSearchResults] = useOnyx(`${ONYXKEYS.COLLECTION.SNAPSHOT}${approvalQueryJSON?.hash}`);
-    const [paymentSearchResults] = useOnyx(`${ONYXKEYS.COLLECTION.SNAPSHOT}${paymentQueryJSON?.hash}`);
+    const [approvalSnapshot] = useOnyx(`${ONYXKEYS.COLLECTION.SNAPSHOT}${approvalQueryJSON?.hash}`);
+    const [paymentSnapshot] = useOnyx(`${ONYXKEYS.COLLECTION.SNAPSHOT}${paymentQueryJSON?.hash}`);
+    // A snapshot can hold `data` without its `search` info (an Onyx.update batch that clears Onyx, like the CloseAccount
+    // response, merges the snapshot's data back after the clear), so treat it as not loaded yet and let the row wait for Home's own search.
+    const approvalSearchResults = approvalSnapshot?.search ? approvalSnapshot : undefined;
+    const paymentSearchResults = paymentSnapshot?.search ? paymentSnapshot : undefined;
 
     // Which totals a queued or in-flight change would move. We can't trust the
     // snapshots until those changes are acknowledged, so we grey only the affected
