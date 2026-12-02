@@ -21,6 +21,8 @@ import type {SaveSearch} from '@src/types/onyx';
 import type {OnyxEntry} from 'react-native-onyx';
 
 import type {
+    AccountingSubtab,
+    AccountingSubtabDefinition,
     ActiveFlatNavItem,
     FlatNavCannedSearchItem,
     FlatNavCannedSearchKey,
@@ -36,6 +38,22 @@ import type {
 import FLAT_NAV from './FLAT_NAV';
 
 const SAVED_SEARCHES_TRANSLATION_PATH = 'search.savedSearchesMenuItemTitle' satisfies TranslationPaths;
+
+/** The Accounting subtabs in render order. The Accounting section lists their searches in the same order. */
+const ACCOUNTING_SUBTAB_DEFINITIONS: readonly AccountingSubtabDefinition[] = [
+    {
+        id: FLAT_NAV.ACCOUNTING_SUBTAB.MONTH_END_CLOSE,
+        translationPath: 'search.tabs.monthEndClose',
+        iconName: 'Calendar',
+        searchKeys: [
+            CONST.SEARCH.SEARCH_KEYS.EXPORT,
+            CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CASH,
+            CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CARD,
+            CONST.SEARCH.SEARCH_KEYS.STATEMENTS,
+            CONST.SEARCH.SEARCH_KEYS.RECONCILIATION,
+        ],
+    },
+];
 
 /**
  * The flat nav sections in render order. Insights has no section: only users without the Insights page reach those
@@ -58,13 +76,7 @@ const FLAT_NAV_SECTION_DEFINITIONS: readonly FlatNavSectionDefinition[] = [
         id: FLAT_NAV.SECTION.ACCOUNTING,
         translationPath: 'search.tabs.accounting',
         iconName: 'Book',
-        searchKeys: [
-            CONST.SEARCH.SEARCH_KEYS.EXPORT,
-            CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CASH,
-            CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CARD,
-            CONST.SEARCH.SEARCH_KEYS.STATEMENTS,
-            CONST.SEARCH.SEARCH_KEYS.RECONCILIATION,
-        ],
+        searchKeys: ACCOUNTING_SUBTAB_DEFINITIONS.flatMap((definition) => definition.searchKeys),
     },
     {
         id: FLAT_NAV.SECTION.TRAVEL,
@@ -242,10 +254,68 @@ function applyFlatNavTodoCounts(section: FlatNavSection, todoCounts: TodoCounts)
 
 /**
  * A single item list would only repeat what the row opens. The Saved section always lists its items, because each saved
- * search row has a menu to rename, share or delete it.
+ * search row has a menu to rename, share or delete it. With subtabs, Accounting lists them even when there is only one,
+ * because a subtab names a page rather than repeating the row.
  */
-function shouldShowFlatNavSectionSubnav(section: FlatNavSection): boolean {
-    return section.id === FLAT_NAV.SECTION.SAVED || section.items.length > 1;
+function shouldShowFlatNavSectionSubnav(section: FlatNavSection, isAccountingSubtabsEnabled = false): boolean {
+    return section.id === FLAT_NAV.SECTION.SAVED || (isAccountingSubtabsEnabled && section.id === FLAT_NAV.SECTION.ACCOUNTING) || section.items.length > 1;
+}
+
+/** The subtab a search key belongs to, whether or not the user can see it. */
+function getAccountingSubtabDefinition(searchKey: SearchKey | undefined): AccountingSubtabDefinition | undefined {
+    if (!searchKey) {
+        return undefined;
+    }
+    return ACCOUNTING_SUBTAB_DEFINITIONS.find((definition) => definition.searchKeys.some((key) => key === searchKey));
+}
+
+/** The Accounting subtabs the user can see. A subtab is left out when none of its searches is visible. */
+function buildAccountingSubtabs(accountingSection: FlatNavSection | undefined): AccountingSubtab[] {
+    if (!accountingSection) {
+        return [];
+    }
+    return ACCOUNTING_SUBTAB_DEFINITIONS.flatMap((definition) => {
+        const items = definition.searchKeys.flatMap((searchKey) => {
+            const item = accountingSection.items.find((sectionItem) => sectionItem.key === searchKey);
+            return item?.type === FLAT_NAV.ITEM_TYPE.CANNED_SEARCH ? [item] : [];
+        });
+        return items.length > 0 ? [{definition, items}] : [];
+    });
+}
+
+function getActiveAccountingSubtab(subtabs: AccountingSubtab[], searchKey: SearchKey | undefined): AccountingSubtab | undefined {
+    if (!searchKey) {
+        return undefined;
+    }
+    return subtabs.find((subtab) => subtab.items.some((item) => item.key === searchKey));
+}
+
+/**
+ * One subnav row per subtab. Each row opens the first search of its subtab, so it takes that search's key, which also
+ * gives it that search's todo badge.
+ */
+function getAccountingSubtabSubnavItems(subtabs: AccountingSubtab[]): FlatNavCannedSearchItem[] {
+    return subtabs.flatMap(({definition, items}) => {
+        const firstItem = items.at(0);
+        return firstItem ? [{...firstItem, translationPath: definition.translationPath}] : [];
+    });
+}
+
+type FlatNavSubnavContent = {
+    section: FlatNavSection;
+    activeItemKey: SearchKey | undefined;
+};
+
+/** With subtabs, the Accounting subnav lists its subtabs instead of its searches, and the subtab of the current search is the active row. */
+function getFlatNavSubnavContent(section: FlatNavSection, activeItemKey: SearchKey | undefined, isAccountingSubtabsEnabled: boolean): FlatNavSubnavContent {
+    if (!isAccountingSubtabsEnabled || section.id !== FLAT_NAV.SECTION.ACCOUNTING) {
+        return {section, activeItemKey};
+    }
+    const subtabs = buildAccountingSubtabs(section);
+    return {
+        section: {...section, items: getAccountingSubtabSubnavItems(subtabs)},
+        activeItemKey: getActiveAccountingSubtab(subtabs, activeItemKey)?.items.at(0)?.key,
+    };
 }
 
 /**
@@ -288,15 +358,21 @@ function doesRouteOpenPreloadedSearch(sectionRoute: string | undefined, preloade
 }
 
 export {
+    ACCOUNTING_SUBTAB_DEFINITIONS,
     applyFlatNavTodoCounts,
+    buildAccountingSubtabs,
     buildFlatNavSavedSearchItems,
     buildFlatNavSections,
     doesRouteOpenPreloadedSearch,
     FLAT_NAV_SECTION_DEFINITIONS,
+    getAccountingSubtabDefinition,
+    getAccountingSubtabSubnavItems,
+    getActiveAccountingSubtab,
     getActiveFlatNavItem,
     getFlatNavSectionBadgeText,
     getFlatNavSectionDefaultItem,
     getFlatNavSectionIDForSearchKey,
+    getFlatNavSubnavContent,
     getFlatNavSubnavItems,
     getFlatNavSubnavMarkerTop,
     shouldShowFlatNavSectionSubnav,

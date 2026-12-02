@@ -37,6 +37,7 @@ const {SEARCH_KEYS} = CONST.SEARCH;
 const suggestedSearches = getSuggestedSearches(1);
 
 let mockCurrentSearchKey: SearchKey | undefined;
+let mockShouldUseAccountingSubtabs = false;
 
 jest.mock('@components/Search/SearchContext', () => ({
     ...jest.requireActual<Record<string, unknown>>('@components/Search/SearchContext'),
@@ -48,6 +49,7 @@ jest.mock('@hooks/useSearchTypeMenuSections', () => ({
     default: jest.fn(),
     useSearchTypeMenuSectionsForNavigation: jest.fn(),
 }));
+jest.mock('@libs/Navigation/FlatNav/useShouldUseAccountingSubtabs', () => () => mockShouldUseAccountingSubtabs);
 jest.mock('@hooks/useTodoCounts', () => jest.fn());
 jest.mock('@libs/Navigation/FlatNav/useFlatNavSavedSearchItems', () => jest.fn());
 jest.mock('@libs/SearchNavigationUtils', () => ({
@@ -172,6 +174,7 @@ describe('FlatNavSpendSections', () => {
     beforeEach(async () => {
         jest.clearAllMocks();
         mockCurrentSearchKey = undefined;
+        mockShouldUseAccountingSubtabs = false;
         setIsSearchTabHovered(false);
         setIdlePreloadedSearchTabRoute('search-1', suggestedSearches[SEARCH_KEYS.EXPENSES].searchQuery);
         jest.mocked(useSearchTypeMenuSectionsForNavigation).mockReturnValue(TYPE_MENU_SECTIONS);
@@ -204,6 +207,40 @@ describe('FlatNavSpendSections', () => {
         cleanup();
         clearIdlePreloadedSearchTabRoute();
         await Onyx.clear();
+    });
+
+    describe('Accounting subtabs', () => {
+        const MONTH_END_CLOSE = () => translateLocal('search.tabs.monthEndClose');
+
+        beforeEach(() => {
+            mockShouldUseAccountingSubtabs = true;
+        });
+
+        it('should list Month end close instead of the accounting searches and select it for any of them', async () => {
+            // Given the subtabs beta and the user on Card statements, which is not the first accounting search
+            mockCurrentSearchKey = SEARCH_KEYS.STATEMENTS;
+
+            // When the rows render on the Search page
+            await renderSections();
+
+            // Then Accounting lists its one subtab, selected, and not the searches inside it
+            expect(getRow(ACCOUNTING())).toBeSelected();
+            expect(getRow(MONTH_END_CLOSE())).toBeSelected();
+            expect(screen.queryByRole(CONST.ROLE.TAB, {name: getItemLabel(SEARCH_KEYS.STATEMENTS)})).toBeNull();
+        });
+
+        it('should open the first tab of Month end close from its row', async () => {
+            // Given the user on Card statements
+            mockCurrentSearchKey = SEARCH_KEYS.STATEMENTS;
+            await renderSections();
+
+            // When the Month end close row is pressed
+            fireEvent.press(getRow(MONTH_END_CLOSE()));
+
+            // Then Awaiting export opens, since the page always opens on its first tab
+            expect(navigateToFlatNavItem).toHaveBeenCalledTimes(1);
+            expect(jest.mocked(navigateToFlatNavItem).mock.calls.at(0)?.at(0)).toMatchObject({key: SEARCH_KEYS.EXPORT});
+        });
     });
 
     describe('rows', () => {

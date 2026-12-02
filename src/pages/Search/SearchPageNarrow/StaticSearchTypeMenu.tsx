@@ -11,9 +11,10 @@ import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 
+import useActiveAccountingSubtabDefinition from '@libs/Navigation/FlatNav/useActiveAccountingSubtabDefinition';
 import type {SearchKey} from '@libs/SearchKeyUtils';
 import type {SearchTypeMenuItem} from '@libs/SearchUIUtils';
-import {getSavedSearchIconName, getSearchTypeMenuTabSentryLabel, getSuggestedSearches, SAVED_SEARCH_ICON_NAMES} from '@libs/SearchUIUtils';
+import {getSavedSearchIconName, getSearchTypeMenuTabSentryLabel, getSuggestedSearches, SAVED_SEARCH_ICON_NAMES, SEARCH_TYPE_MENU_ICON_NAMES} from '@libs/SearchUIUtils';
 
 import {SearchTypeMenuNarrowContent} from '@pages/Search/SearchTypeMenuNarrow';
 
@@ -34,8 +35,9 @@ function getActiveKey(similarSearchHash: number, hasGroupPolicy: boolean, search
 
 function StaticSearchTypeMenu({queryJSON}: {queryJSON: SearchQueryJSON}) {
     const {translate} = useLocalize();
-    const expensifyIcons = useMemoizedLazyExpensifyIcons(['Receipt', 'Document', 'Pencil', ...SAVED_SEARCH_ICON_NAMES]);
+    const expensifyIcons = useMemoizedLazyExpensifyIcons([...SEARCH_TYPE_MENU_ICON_NAMES, ...SAVED_SEARCH_ICON_NAMES]);
     const {currentSearchKey} = useSearchQueryContext();
+    const accountingSubtabDefinition = useActiveAccountingSubtabDefinition();
     const [policyInfo] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: staticPolicyInfoSelector});
     const activeSavedSearch = useActiveSavedSearch();
     const hasGroupPolicy = policyInfo?.hasGroupPolicy ?? false;
@@ -43,6 +45,24 @@ function StaticSearchTypeMenu({queryJSON}: {queryJSON: SearchQueryJSON}) {
     const accountID = session?.accountID ?? CONST.DEFAULT_NUMBER_ID;
 
     const suggestedSearches = getSuggestedSearches(accountID);
+
+    // Which other searches of the subtab the user can see is not known until the interactive menu reads the policies.
+    const accountingSubtabSearch = accountingSubtabDefinition && currentSearchKey ? suggestedSearches[currentSearchKey] : undefined;
+    if (accountingSubtabSearch) {
+        return (
+            <SearchTypeMenuNarrowContent
+                tabs={[
+                    {
+                        key: accountingSubtabSearch.key,
+                        icon: expensifyIcons[accountingSubtabSearch.icon],
+                        title: translate(accountingSubtabSearch.translationPath),
+                        sentryLabel: getSearchTypeMenuTabSentryLabel(accountingSubtabSearch.key),
+                    },
+                ]}
+                activeTabKey={accountingSubtabSearch.key}
+            />
+        );
+    }
     const reportsSearch = suggestedSearches[CONST.SEARCH.SEARCH_KEYS.REPORTS];
     const expensesSearch = suggestedSearches[CONST.SEARCH.SEARCH_KEYS.EXPENSES];
     const submitSearch = suggestedSearches[CONST.SEARCH.SEARCH_KEYS.SUBMIT];

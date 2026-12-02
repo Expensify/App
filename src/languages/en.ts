@@ -11763,6 +11763,7 @@ const translations = {
             approve: 'Needs approval',
             pay: 'Ready to pay',
             accounting: 'Accounting',
+            monthEndClose: 'Month end close',
             export: 'Awaiting export',
             unapprovedCash: 'Cash accruals',
             unapprovedCard: 'Card accruals',

@@ -527,6 +527,8 @@ const SENTRY_LABEL = {
             TRIPS: 'Search-TypeMenuTab-Trips',
         },
         SAVED_SEARCH_TAB: 'Search-SavedSearchTab',
+        ACCOUNTING_SUBTAB_SWITCHER: 'Search-AccountingSubtabSwitcher',
+        ACCOUNTING_SUBTAB_MENU_ITEM: 'Search-AccountingSubtabMenuItem',
         UNREPORTED_EXPENSE_LIST_ITEM_CHECKBOX: 'Search-UnreportedExpenseListItemCheckbox',
         TRANSACTION_GROUP_LIST_ITEM: 'Search-TransactionGroupListItem',
         TRANSACTION_LIST_ITEM: 'Search-TransactionListItem',
