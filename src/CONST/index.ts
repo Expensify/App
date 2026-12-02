@@ -2647,6 +2647,7 @@ const CONST = {
         CANCEL_PAYMENT_REASONS: {
             ADMIN: 'CANCEL_REASON_ADMIN',
             USER: 'CANCEL_REASON_USER',
+            PAYMENT_FAILED: 'CANCEL_REASON_PAYMENT_FAILED',
         },
         ACTIONABLE_MENTION_WHISPER_RESOLUTION: {
             INVITE: 'invited',

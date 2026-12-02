@@ -5138,6 +5138,10 @@ function getReimbursementDeQueuedOrCanceledActionMessage(
     if (originalMessage?.cancellationReason === CONST.REPORT.CANCEL_PAYMENT_REASONS.ADMIN || originalMessage?.cancellationReason === CONST.REPORT.CANCEL_PAYMENT_REASONS.USER) {
         return translate('iou.adminCanceledRequest');
     }
+    // The backend returns the report to Approved when the payment provider refuses the payment, so the submitter did nothing wrong
+    if (originalMessage?.cancellationReason === CONST.REPORT.CANCEL_PAYMENT_REASONS.PAYMENT_FAILED) {
+        return translate('iou.paymentFailedCanceledRequest', formattedAmount, originalMessage.returnReason);
+    }
     const submitterDisplayName =
         getDisplayNameForParticipant({
             accountID: reportOwnerAccountID,
