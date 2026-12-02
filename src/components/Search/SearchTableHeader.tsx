@@ -32,12 +32,15 @@ type SearchHeaderIcons = {
     Profile?: IconAsset;
     CreditCard?: IconAsset;
     Bank?: IconAsset;
+    Receipt?: IconAsset;
 };
 
-const getExpenseHeaders = (groupBy?: SearchGroupBy): SearchColumnConfig[] => [
+/** @param receiptIcon Replaces the Receipt heading's label, which is wider than its thumbnail column. */
+const getExpenseHeaders = (groupBy?: SearchGroupBy, receiptIcon?: IconAsset): SearchColumnConfig[] => [
     {
         columnName: CONST.SEARCH.TABLE_COLUMNS.RECEIPT,
-        translationKey: 'common.receipt',
+        translationKey: receiptIcon ? undefined : 'common.receipt',
+        icon: receiptIcon,
         isColumnSortable: false,
     },
     {
@@ -713,11 +716,11 @@ function getSearchColumns(
             if (!isExpenseReportView && groupBy) {
                 return getTransactionGroupHeaders(groupBy, icons);
             }
-            return getExpenseHeaders(groupBy);
+            return getExpenseHeaders(groupBy, icons.Receipt);
         case CONST.SEARCH.DATA_TYPES.INVOICE:
-            return getExpenseHeaders(groupBy);
+            return getExpenseHeaders(groupBy, icons.Receipt);
         case CONST.SEARCH.DATA_TYPES.TRIP:
-            return shouldReturnTripRooms ? tripHeaders : getExpenseHeaders(groupBy);
+            return shouldReturnTripRooms ? tripHeaders : getExpenseHeaders(groupBy, icons.Receipt);
         case CONST.SEARCH.DATA_TYPES.TASK:
             return taskHeaders;
         case CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT:
@@ -787,8 +790,10 @@ function SearchTableHeader({
     const displayNarrowVersion = isMediumScreenWidth || isSmallScreenWidth;
     const shouldReturnTripRooms = useShouldReturnTripRooms(type);
 
-    // Only load Profile icon when it's needed for EXPENSE_REPORT type or grouped transactions
-    const icons = useMemoizedLazyExpensifyIcons(type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT || !!groupBy ? ['Profile', 'Bank', 'CreditCard'] : []) satisfies SearchHeaderIcons;
+    // Receipt heads the expense columns; the avatar icons only load for EXPENSE_REPORT type or grouped transactions
+    const icons = useMemoizedLazyExpensifyIcons(
+        type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT || !!groupBy ? ['Profile', 'Bank', 'CreditCard', 'Receipt'] : ['Receipt'],
+    ) satisfies SearchHeaderIcons;
 
     const shouldShowColumn = (columnName: SearchColumnType) => {
         return columns.includes(columnName);
