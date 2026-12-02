@@ -107,7 +107,6 @@ function ConciergeSidebarScreen() {
             shouldEnableKeyboardAvoidingView={false}
             style={styles.sidebar}
             testID="ConciergeSidebarScreen"
-            // eslint-disable-next-line react/jsx-props-no-spreading -- The tab root wrapper props are shared by every tab root screen
             {...(shouldUseNarrowLayout ? {} : tabRootScreenWrapperProps)}
         >
             {shouldUseNarrowLayout ? (
