@@ -50,8 +50,12 @@ function isVacationDelegateTimezoneSupported(timezone: SelectedTimezone | undefi
  */
 function getVacationDelegateClearAfter(clearDate: string | undefined, clearTime: string | undefined, timezone: SelectedTimezone | undefined): string | undefined {
     const localClearDateTime = getVacationDelegateLocalClearDateTime(clearDate, clearTime);
+    if (!localClearDateTime) {
+        return undefined;
+    }
+
     const supportedTimezone = getVacationDelegateSupportedTimezone(timezone);
-    if (!localClearDateTime || !supportedTimezone) {
+    if (!supportedTimezone) {
         return undefined;
     }
 
