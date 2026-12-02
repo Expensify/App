@@ -48,8 +48,10 @@ import {getReportName} from '@libs/ReportNameUtils';
 import {
     chatIncludesChronosWithID,
     getHarvestOriginalReportID,
+    getReportNameValuePairsCollection,
     getSourceIDFromReportAction,
     isArchivedNonExpenseReport,
+    isArchivedReport,
     isHarvestCreatedExpenseReport,
     isUnread,
     isInvoiceReport as ReportUtilsIsInvoiceReport,
@@ -255,6 +257,9 @@ function BaseReportActionContextMenu({
     const iouReportID = (moneyRequestAction ?? reportAction)?.reportID;
     const [moneyRequestReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${iouReportID}`);
     const [moneyRequestReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${iouReportID}`);
+    const [moneyRequestReportNVP] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${getNonEmptyStringOnyxID(iouReportID)}`);
+    const isMoneyRequestReportArchived = isArchivedReport(moneyRequestReportNVP);
+    const moneyRequestReportNameValuePairs = getReportNameValuePairsCollection(iouReportID, moneyRequestReportNVP);
     const [moneyRequestPolicy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${moneyRequestReport?.policyID}`);
     const [moneyRequestChatReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(moneyRequestReport?.chatReportID)}`);
     const {transactions} = useTransactionsAndViolationsForReport(childReport?.reportID);
@@ -307,6 +312,8 @@ function BaseReportActionContextMenu({
                 originalReportActions,
                 moneyRequestReportActions,
                 isArchivedRoom,
+                isMoneyRequestReportArchived,
+                moneyRequestReportNameValuePairs,
                 menuTarget: anchor,
                 isChronosReport,
                 reportID,

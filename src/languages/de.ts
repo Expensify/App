@@ -2872,7 +2872,6 @@ const translations: TranslationDeepObject<typeof en> = {
             Wenn Sie den Zugriff auf Ihre Authentifizierungs-App verlieren und diese Codes nicht haben, wird Ihr Konto gesperrt.<br><br>
             <strong>Hinweis</strong>: Durch das Aktivieren der 2FA werden Sie aus allen anderen Sitzungen abgemeldet.
         `),
-        errorStepCodes: 'Bitte kopiere oder lade die Codes herunter, bevor du fortfährst',
         stepVerify: 'Bestätigen',
         scanCode: 'Scanne den QR-Code mit deinem',
         authenticatorApp: 'Authentifizierungs-App',
@@ -10325,6 +10324,15 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             odooURL: 'Odoo-URL',
             odooURLHint: 'Zum Beispiel https://acme.odoo.com',
             invalidURL: 'Bitte geben Sie eine gültige Odoo-URL ein, z. B. https://acme.odoo.com',
+            company: 'Unternehmen',
+            companySelectDescription: 'Wählen Sie in Odoo das Unternehmen aus, aus dem Sie Daten importieren möchten.',
+            noCompaniesFound: 'Keine Unternehmen gefunden',
+            noCompaniesFoundDescription: 'Bitte fügen Sie in Odoo ein Unternehmen hinzu und synchronisieren Sie die Verbindung erneut',
+            importDescription: 'Wählen Sie aus, welche Kodierungskonfigurationen aus Odoo importiert werden sollen.',
+            accountTypesDescription: 'Ihre Odoo-Konten vom Typ Aufwand, Umlaufvermögen und Anlagevermögen werden als Kategorien importiert.',
+            enableNewAccountsTitle: 'Neu importierte Konten aktivieren',
+            enableNewAccountsDescription: 'Neue Odoo-Konten werden als Kategorien verfügbar sein.',
+            analyticPlansImport: 'Odoo-Analysepläne, die Sie aktivieren, werden als Tags importiert',
         },
         zohoBooks: {
             organization: 'Zoho Books-Organisation',

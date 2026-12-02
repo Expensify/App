@@ -2761,7 +2761,6 @@ const translations: TranslationDeepObject<typeof en> = {
             如果你无法使用验证器应用且没有这些代码，你将无法登录你的账户。<br><br>
             <strong>注意</strong>：启用双重验证会将你登出所有其他会话。
         `),
-        errorStepCodes: '请在继续之前复制或下载这些代码',
         stepVerify: '验证',
         scanCode: '使用你的 扫描二维码',
         authenticatorApp: '身份验证器应用',
@@ -9838,6 +9837,15 @@ ${reportName}`,
             odooURL: 'Odoo URL',
             odooURLHint: '例如：https://acme.odoo.com',
             invalidURL: '请输入有效的 Odoo URL，例如：https://acme.odoo.com',
+            company: '公司',
+            companySelectDescription: '选择要从中导入数据的 Odoo 公司。',
+            noCompaniesFound: '未找到公司',
+            noCompaniesFoundDescription: '请在 Odoo 中添加公司，然后再次同步连接',
+            importDescription: '选择要从 Odoo 导入的编码配置。',
+            accountTypesDescription: '您的 Odoo 费用、流动资产和固定资产账户将会作为类别导入。',
+            enableNewAccountsTitle: '启用新导入的账户',
+            enableNewAccountsDescription: '新的 Odoo 账户将可用作类别。',
+            analyticPlansImport: '您开启的 Odoo 分析计划将作为标签导入',
         },
         zohoBooks: {
             organization: 'Zoho Books 组织',

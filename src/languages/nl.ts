@@ -2860,7 +2860,6 @@ const translations: TranslationDeepObject<typeof en> = {
             Als je de toegang tot je authenticator-app kwijtraakt en deze codes niet hebt, word je uit je account afgesloten.<br><br>
             <strong>Let op</strong>: Het inschakelen van 2FA logt je uit in alle andere sessies.
         `),
-        errorStepCodes: 'Kopieer of download de codes voordat je verdergaat',
         stepVerify: 'Verifiëren',
         scanCode: 'Scan de QR-code met je',
         authenticatorApp: 'authenticator-app',
@@ -10237,6 +10236,15 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
             odooURL: 'Odoo-URL',
             odooURLHint: 'Bijvoorbeeld https://acme.odoo.com',
             invalidURL: 'Voer een geldige Odoo-URL in, zoals https://acme.odoo.com',
+            company: 'Bedrijf',
+            companySelectDescription: 'Kies het bedrijf in Odoo waarvan je gegevens wilt importeren.',
+            noCompaniesFound: 'Geen bedrijven gevonden',
+            noCompaniesFoundDescription: 'Voeg een bedrijf toe in Odoo en synchroniseer de verbinding opnieuw',
+            importDescription: 'Kies welke boekhoudconfiguraties je wilt importeren uit Odoo.',
+            accountTypesDescription: 'Je Odoo-rekeningen van het type kosten, vlottende activa en vaste activa worden geïmporteerd als categorieën.',
+            enableNewAccountsTitle: 'Nieuw geïmporteerde rekeningen inschakelen',
+            enableNewAccountsDescription: 'Nieuwe Odoo-rekeningen zijn beschikbaar als categorieën.',
+            analyticPlansImport: 'Odoo-analyseplannen die je inschakelt, worden geïmporteerd als tags',
         },
         zohoBooks: {
             organization: 'Zoho Books-organisatie',

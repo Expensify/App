@@ -2927,7 +2927,6 @@ const translations: TranslationDeepObject<typeof en> = {
             Αν χάσετε την πρόσβαση στην εφαρμογή ελέγχου ταυτότητας και δεν έχετε αυτούς τους κωδικούς, θα αποκλειστείτε από τον λογαριασμό σας.<br><br>
             <strong>Σημείωση</strong>: Η ενεργοποίηση του 2FA σάς αποσυνδέει από όλες τις άλλες συνεδρίες.
         `),
-        errorStepCodes: 'Παρακαλούμε αντιγράψτε ή κατεβάστε τους κωδικούς πριν συνεχίσετε',
         stepVerify: 'Επιβεβαίωση',
         scanCode: 'Σαρώστε τον κωδικό QR χρησιμοποιώντας το',
         authenticatorApp: 'εφαρμογή ελέγχου ταυτότητας',
@@ -10480,6 +10479,15 @@ ${reportName}`,
             odooURL: 'URL Odoo',
             odooURLHint: 'Για παράδειγμα, https://acme.odoo.com',
             invalidURL: 'Παρακαλούμε εισαγάγετε ένα έγκυρο URL Odoo, όπως https://acme.odoo.com',
+            company: 'Εταιρεία',
+            companySelectDescription: 'Επιλέξτε την εταιρεία στο Odoo από την οποία θέλετε να εισαγάγετε δεδομένα.',
+            noCompaniesFound: 'Δεν βρέθηκαν εταιρείες',
+            noCompaniesFoundDescription: 'Παρακαλούμε προσθέστε μια εταιρεία στο Odoo και συγχρονίστε ξανά τη σύνδεση',
+            importDescription: 'Επιλέξτε ποιες ρυθμίσεις κωδικοποίησης θέλετε να εισαγάγετε από το Odoo.',
+            accountTypesDescription: 'Οι λογαριασμοί εξόδων, κυκλοφορούντος ενεργητικού και παγίου ενεργητικού του Odoo θα εισαχθούν ως κατηγορίες.',
+            enableNewAccountsTitle: 'Ενεργοποίηση νέων εισαγόμενων λογαριασμών',
+            enableNewAccountsDescription: 'Οι νέοι λογαριασμοί Odoo θα είναι διαθέσιμοι ως κατηγορίες.',
+            analyticPlansImport: 'Τα αναλυτικά πλάνα του Odoo που ενεργοποιείτε εισάγονται ως ετικέτες',
         },
         zohoBooks: {
             organization: 'Οργανισμός Zoho Books',

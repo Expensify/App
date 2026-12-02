@@ -2879,7 +2879,6 @@ const translations: TranslationDeepObject<typeof en> = {
             Si vous perdez l’accès à votre application d’authentification et que vous n’avez pas ces codes, vous serez bloqué hors de votre compte.<br><br>
             <strong>Remarque</strong> : L’activation de la 2FA vous déconnecte de toutes les autres sessions.
         `),
-        errorStepCodes: 'Veuillez copier ou télécharger les codes avant de continuer',
         stepVerify: 'Vérifier',
         scanCode: 'Scannez le code QR à l’aide de votre',
         authenticatorApp: 'application d’authentification',
@@ -10349,6 +10348,15 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
             odooURL: 'URL Odoo',
             odooURLHint: 'Par exemple, https://acme.odoo.com',
             invalidURL: 'Veuillez saisir une URL Odoo valide, par exemple https://acme.odoo.com',
+            company: 'Société',
+            companySelectDescription: 'Choisissez la société dans Odoo depuis laquelle vous souhaitez importer des données.',
+            noCompaniesFound: 'Aucune société trouvée',
+            noCompaniesFoundDescription: 'Veuillez ajouter une société dans Odoo et synchroniser à nouveau la connexion',
+            importDescription: 'Choisissez les configurations de codage à importer depuis Odoo.',
+            accountTypesDescription: 'Vos comptes Odoo de type charges, actifs circulants et immobilisations seront importés en tant que catégories.',
+            enableNewAccountsTitle: 'Activer les nouveaux comptes importés',
+            enableNewAccountsDescription: 'Les nouveaux comptes Odoo seront disponibles en tant que catégories.',
+            analyticPlansImport: 'Les plans analytiques Odoo que vous activez sont importés en tant que tags',
         },
         zohoBooks: {
             organization: 'Organisation Zoho Books',

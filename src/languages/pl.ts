@@ -2921,7 +2921,6 @@ const translations: TranslationDeepObject<typeof en> = {
             Jeśli stracisz dostęp do aplikacji uwierzytelniającej i nie będziesz mieć tych kodów, zostaniesz zablokowany(-a) na swoim koncie.<br><br>
             <strong>Uwaga</strong>: Włączenie 2FA wyloguje cię ze wszystkich innych sesji.
         `),
-        errorStepCodes: 'Skopiuj lub pobierz kody przed kontynuowaniem',
         stepVerify: 'Zweryfikuj',
         scanCode: 'Zeskanuj kod QR za pomocą swojego',
         authenticatorApp: 'aplikacja uwierzytelniająca',
@@ -10284,6 +10283,15 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
             odooURL: 'Adres URL Odoo',
             odooURLHint: 'Na przykład: https://acme.odoo.com',
             invalidURL: 'Wprowadź prawidłowy adres URL Odoo, na przykład https://acme.odoo.com',
+            company: 'Firma',
+            companySelectDescription: 'Wybierz firmę w Odoo, z której chcesz zaimportować dane.',
+            noCompaniesFound: 'Nie znaleziono firm',
+            noCompaniesFoundDescription: 'Dodaj firmę w Odoo i ponownie zsynchronizuj połączenie',
+            importDescription: 'Wybierz, które konfiguracje kodowania zaimportować z Odoo.',
+            accountTypesDescription: 'Twoje konta wydatków, aktywów obrotowych i środków trwałych z Odoo zostaną zaimportowane jako kategorie.',
+            enableNewAccountsTitle: 'Włącz nowo zaimportowane konta',
+            enableNewAccountsDescription: 'Nowe konta Odoo będą dostępne jako kategorie.',
+            analyticPlansImport: 'Plany analityczne Odoo, które włączysz, są importowane jako tagi',
         },
         zohoBooks: {
             organization: 'Organizacja Zoho Books',
