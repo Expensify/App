@@ -3735,6 +3735,128 @@ describe('ReportActionsUtils', () => {
             expect(actual).toBe(false);
         });
 
+        describe('REIMBURSED next to a Wise PAY action', () => {
+            const ENTRY_ID = 30631842;
+            const wiseDetails = {creditedAmount: 90711, creditedCurrency: 'EUR', debitBankAccountLast4: '1111', creditBankAccountLast4: '3000'};
+
+            // The update that adds the Wise details also sets shouldShow true on REIMBURSED, which is how the duplicate appears
+            const buildReimbursedAction = (reportID: string, entryID = ENTRY_ID) =>
+                ({
+                    actionName: CONST.REPORT.ACTIONS.TYPE.REIMBURSED,
+                    reportActionID: '1',
+                    reportID,
+                    created: '2025-01-01 00:00:00',
+                    shouldShow: true,
+                    message: [{type: 'TEXT', style: 'normal', text: 'reimbursed this report'}],
+                    originalMessage: {entryID, method: 'ACH', ...wiseDetails},
+                }) as ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.REIMBURSED>;
+
+            const buildPayAction = (reportID: string, originalMessage: Record<string, unknown> = {}) =>
+                ({
+                    actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                    reportActionID: '2',
+                    reportID,
+                    created: '2025-01-01 00:00:01',
+                    message: [{type: 'TEXT', style: 'normal', text: 'paid'}],
+                    originalMessage: {
+                        type: CONST.IOU.REPORT_ACTION_TYPE.PAY,
+                        IOUReportID: reportID,
+                        amount: 100000,
+                        currency: CONST.CURRENCY.USD,
+                        paymentType: CONST.IOU.PAYMENT_TYPE.VBBA,
+                        entryID: ENTRY_ID,
+                        ...wiseDetails,
+                        ...originalMessage,
+                    },
+                }) as ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU>;
+
+            const setReportActions = (reportID: string, actions: ReportAction[]) =>
+                Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`, Object.fromEntries(actions.map((action) => [action.reportActionID, action])));
+
+            it('hides REIMBURSED when the PAY action of the same payment shows the Wise amount and both accounts', async () => {
+                // Given a Wise payment whose REIMBURSED action was rewritten with shouldShow true
+                const reportID = 'wisePaymentReport';
+                const reimbursedAction = buildReimbursedAction(reportID);
+                await setReportActions(reportID, [reimbursedAction, buildPayAction(reportID)]);
+
+                // When the REIMBURSED action's visibility is checked
+                const isVisible = ReportActionsUtils.shouldReportActionBeVisible(reimbursedAction, reimbursedAction.reportActionID, true);
+
+                // Then it is hidden, because the PAY message already says the same thing
+                expect(isVisible).toBe(false);
+            });
+
+            it('keeps REIMBURSED visible when the PAY action is a domestic payment', async () => {
+                // Given a payment in one currency, whose PAY action has no credited amount
+                const reportID = 'domesticPaymentReport';
+                const reimbursedAction = buildReimbursedAction(reportID);
+                await setReportActions(reportID, [reimbursedAction, buildPayAction(reportID, {creditedAmount: undefined, creditedCurrency: undefined})]);
+
+                // When the REIMBURSED action's visibility is checked
+                const isVisible = ReportActionsUtils.shouldReportActionBeVisible(reimbursedAction, reimbursedAction.reportActionID, true);
+
+                // Then it stays visible, because only REIMBURSED names the bank accounts of a domestic payment
+                expect(isVisible).toBe(true);
+            });
+
+            it('keeps REIMBURSED visible when the Wise PAY action belongs to another payment', async () => {
+                // Given an earlier Wise PAY and the REIMBURSED action of a later payment, with no cancellation between them
+                const reportID = 'twoPaymentsReport';
+                const reimbursedAction = buildReimbursedAction(reportID, 30631999);
+                await setReportActions(reportID, [reimbursedAction, buildPayAction(reportID)]);
+
+                // When the REIMBURSED action's visibility is checked
+                const isVisible = ReportActionsUtils.shouldReportActionBeVisible(reimbursedAction, reimbursedAction.reportActionID, true);
+
+                // Then it stays visible, because the actions are matched by entry ID, not by their order on the report
+                expect(isVisible).toBe(true);
+            });
+
+            it('keeps REIMBURSED visible when the Wise PAY action has no employee account to show', async () => {
+                // Given a Wise PAY action without the last four digits of the employee's account
+                const reportID = 'wisePaymentWithoutCreditAccountReport';
+                const reimbursedAction = buildReimbursedAction(reportID);
+                await setReportActions(reportID, [reimbursedAction, buildPayAction(reportID, {creditBankAccountLast4: undefined})]);
+
+                // When the REIMBURSED action's visibility is checked
+                const isVisible = ReportActionsUtils.shouldReportActionBeVisible(reimbursedAction, reimbursedAction.reportActionID, true);
+
+                // Then it stays visible, because hiding it would lose the account the money went to
+                expect(isVisible).toBe(true);
+            });
+
+            it('keeps REIMBURSED visible when the Wise PAY action was deleted', async () => {
+                // Given a Wise PAY action that was deleted
+                const reportID = 'deletedWisePaymentReport';
+                const reimbursedAction = buildReimbursedAction(reportID);
+                const deletedPayAction = {...buildPayAction(reportID), message: [{type: 'TEXT', style: 'normal', text: '', html: '', deleted: '2025-01-02 00:00:00'}]} as ReportAction<
+                    typeof CONST.REPORT.ACTIONS.TYPE.IOU
+                >;
+                await setReportActions(reportID, [reimbursedAction, deletedPayAction]);
+
+                // When the REIMBURSED action's visibility is checked
+                const isVisible = ReportActionsUtils.shouldReportActionBeVisible(reimbursedAction, reimbursedAction.reportActionID, true);
+
+                // Then it stays visible, because no visible PAY message shows the payment
+                expect(isVisible).toBe(true);
+            });
+
+            it('hides REIMBURSED when only the passed collection has the PAY action with the Wise details', async () => {
+                // Given a loaded PAY action that hasn't received the Wise details yet, as for the admin who paid
+                const reportID = 'stalePayReport';
+                const reimbursedAction = buildReimbursedAction(reportID);
+                const stalePayAction = buildPayAction(reportID, {creditedAmount: undefined, creditedCurrency: undefined, creditBankAccountLast4: undefined});
+                await setReportActions(reportID, [reimbursedAction, stalePayAction]);
+
+                // When the visibility is checked against a collection, such as a Search snapshot, that has the Wise details
+                const snapshotActions = {[reimbursedAction.reportActionID]: reimbursedAction, [stalePayAction.reportActionID]: buildPayAction(reportID)};
+                const isVisible = ReportActionsUtils.shouldReportActionBeVisible(reimbursedAction, reimbursedAction.reportActionID, true, undefined, reportID, false, snapshotActions);
+
+                // Then it is hidden, because the snapshot's PAY message already shows the same payment
+                expect(isVisible).toBe(false);
+            });
+        });
+
         it('should return true for MARKED_REIMBURSED when the report has no sibling IOU PAY action', async () => {
             // Given a MARKED_REIMBURSED action (e.g. created by an ABA/paycheck/non-instant-submit path) with no IOU PAY twin
             const reportID = 'reportWithoutPaySibling';
