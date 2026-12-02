@@ -17697,7 +17697,7 @@ describe('SearchUIUtils', () => {
         ])('shows %s values by their names', (filterKey, form, expected) => {
             // Given a travel filter saved with stored values, including an "is not" filter
             // When the advanced filters list builds the row's value
-            const result = SearchUIUtils.getDisplayValue(filterKey, form, CONST.SEARCH.DATA_TYPES.EXPENSE, translateLocal, localeCompare);
+            const result = SearchUIUtils.getDisplayValue(filterKey, form, CONST.SEARCH.DATA_TYPES.EXPENSE, translateLocal, localeCompare, convertToDisplayStringWithoutCurrency);
 
             // Then the row shows the names people picked from the list, not the stored values
             expect(result).toBe(expected);
