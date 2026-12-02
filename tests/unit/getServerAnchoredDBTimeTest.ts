@@ -76,8 +76,11 @@ describe('getServerAnchoredDBTime', () => {
         await setSkew(-999.5);
         const previousAction = toDBTime(CLIENT_TS - 1000);
 
+        // When the next action's time is anchored with the previous action as its lower bound, as a bulk edit does for its attendees action
+        const anchored = getServerAnchoredDBTime(CLIENT_TS, previousAction);
+
         // Then the result is still a whole millisecond later, so the two actions never share a `created` time
-        expect(dbTimeToMs(getServerAnchoredDBTime(CLIENT_TS, previousAction))).toBe(CLIENT_TS - 1000 + 1);
+        expect(dbTimeToMs(anchored)).toBe(CLIENT_TS - 1000 + 1);
     });
 
     it('leaves the anchored time untouched when it is already after the last action', async () => {
