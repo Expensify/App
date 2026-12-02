@@ -22,7 +22,7 @@ type BulkDuplicateHandlerProps = {
 
 /**
  * Invisible component that builds the bulk duplicate handler. It is mounted only while the
- * duplicate option is visible, so its remaining Onyx subscriptions exist only while that option is shown.
+ * duplicate option is visible, so the Onyx subscriptions in useBulkDuplicateAction exist only while that option is shown.
  */
 function BulkDuplicateHandler({
     selectedTransactionsKeys,
