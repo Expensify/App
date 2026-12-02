@@ -15,6 +15,7 @@ import {
     domainSecurityGroupSettingErrorsSelector,
     domainSecurityGroupSettingPendingActionSelector,
     domainSettingsPrimaryContactSelector,
+    domainValidatedSelector,
     getPendingDomainAdminRequests,
     groupsSelector,
     hasPendingAdminshipRequestSelector,
@@ -282,6 +283,33 @@ describe('domainSelectors', () => {
             const domain = createDomainFixture({empty: true});
 
             expect(domainEmailSelector(domain)).toBeUndefined();
+        });
+    });
+
+    describe('domainValidatedSelector', () => {
+        it('should return true for a verified domain', () => {
+            // Given a domain the admin has verified
+            const domain: Domain = {...createDomainFixture(), validated: true};
+
+            // When the selector reads it
+            // Then it reports the domain as verified, so pages show its settings rather than the verify prompt
+            expect(domainValidatedSelector(domain)).toBe(true);
+        });
+
+        it('should return false for a domain that is not verified', () => {
+            // Given a domain that has not been verified yet
+            const domain: Domain = {...createDomainFixture(), validated: false};
+
+            // When the selector reads it
+            // Then it reports the domain as not verified
+            expect(domainValidatedSelector(domain)).toBe(false);
+        });
+
+        it('should return false when the domain is not loaded', () => {
+            // Given the domain is missing from Onyx
+            // When the selector reads it
+            // Then it returns a plain boolean, so subscribers get a stable value while the domain loads
+            expect(domainValidatedSelector(undefined)).toBe(false);
         });
     });
 
