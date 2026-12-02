@@ -255,6 +255,9 @@ describe('PolicyDistanceRatesUtils', () => {
             expect(getGovernmentRateCountryForCurrency('NOK')).toBe('NO');
             expect(getGovernmentRateCountryForCurrency('SEK')).toBe('SE');
             expect(getGovernmentRateCountryForCurrency('ZAR')).toBe('ZA');
+            expect(getGovernmentRateCountryForCurrency('CHF')).toBe('CH');
+            expect(getGovernmentRateCountryForCurrency('DKK')).toBe('DK');
+            expect(getGovernmentRateCountryForCurrency('PLN')).toBe('PL');
         });
 
         it('should return undefined for an unsupported or missing currency', () => {
@@ -273,7 +276,12 @@ describe('PolicyDistanceRatesUtils', () => {
             expect(isCurrencySupportedForAutoUpdate('NOK')).toBe(true);
             expect(isCurrencySupportedForAutoUpdate('SEK')).toBe(true);
             expect(isCurrencySupportedForAutoUpdate('ZAR')).toBe(true);
+            expect(isCurrencySupportedForAutoUpdate('CHF')).toBe(true);
+            expect(isCurrencySupportedForAutoUpdate('DKK')).toBe(true);
+            expect(isCurrencySupportedForAutoUpdate('PLN')).toBe(true);
             expect(isCurrencySupportedForAutoUpdate('NZD')).toBe(false);
+            expect(isCurrencySupportedForAutoUpdate('ILS')).toBe(false);
+            expect(isCurrencySupportedForAutoUpdate('MXN')).toBe(false);
             expect(isCurrencySupportedForAutoUpdate(undefined)).toBe(false);
         });
     });
@@ -306,6 +314,9 @@ describe('PolicyDistanceRatesUtils', () => {
             expect(getExpectedUnitForCurrency('NOK')).toBe('km');
             expect(getExpectedUnitForCurrency('SEK')).toBe('km');
             expect(getExpectedUnitForCurrency('ZAR')).toBe('km');
+            expect(getExpectedUnitForCurrency('CHF')).toBe('km');
+            expect(getExpectedUnitForCurrency('DKK')).toBe('km');
+            expect(getExpectedUnitForCurrency('PLN')).toBe('km');
         });
 
         it('should return undefined for an unsupported currency', () => {
