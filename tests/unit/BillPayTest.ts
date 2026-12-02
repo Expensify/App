@@ -123,6 +123,7 @@ function getSecondaryActions(report: Report) {
         reportActions: [createIOUAction(report)],
         policies: {[`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`]: policy},
         rules: undefined,
+        policyApprovalRules: undefined,
         cardList: undefined,
     });
 }
