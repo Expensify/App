@@ -481,7 +481,7 @@ function splitBillAndOpenReport({
 }: SplitBillActionsParams) {
     const parsedComment = getParsedComment(comment);
     const {splitData, splits, onyxData} = createSplitsAndOnyxData({
-        // TODO: https://github.com/Expensify/App/issues/108339 Pass the draft from the component/hook caller once this flow is refactored, so the deprecated Onyx.connect subscription can be removed.
+        // The draft still comes from the deprecated Onyx.connect subscription until this flow is refactored, tracked in https://github.com/Expensify/App/issues/108339
         existingTransactionDraft: getAllTransactionDrafts()[`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_TRANSACTION_ID}`],
         participants,
         currentUserLogin,
@@ -2214,7 +2214,7 @@ function planDistanceRequest(distanceRequestInformation: CreateDistanceRequestIn
             splits,
             onyxData: splitOnyxData,
         } = createSplitsAndOnyxData({
-            // TODO: https://github.com/Expensify/App/issues/108339 Pass the draft from the component/hook caller once this flow is refactored, so the deprecated Onyx.connect subscription can be removed.
+            // The draft still comes from the deprecated Onyx.connect subscription until this flow is refactored, tracked in https://github.com/Expensify/App/issues/108339
             existingTransactionDraft: getAllTransactionDrafts()[`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_TRANSACTION_ID}`],
             participants,
             currentUserLogin: currentUserLogin ?? '',
