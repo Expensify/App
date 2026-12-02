@@ -10,6 +10,9 @@ type ReportLoadingState = {
     /** Whether the user has successfully opened a report at least once in this session */
     hasOnceLoadedReportActions?: boolean;
 
+    /** Terminal results keyed by the split-details recovery attempt, including successful responses with no transaction. */
+    splitDetailsRecoveryResults?: Record<string, 'loaded' | 'error'>;
+
     isLoadingNewerReportActions?: boolean;
     hasLoadingNewerReportActionsError?: boolean;
     isLoadingOlderReportActions?: boolean;

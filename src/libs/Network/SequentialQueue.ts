@@ -502,12 +502,14 @@ function process(): Promise<void> {
             // Only commit queueFlushedData (e.g. HAS_LOADED_APP: true) on success — HttpUtils resolves (not rejects) app-level
             // failures, so committing on a failed-but-resolved OpenApp/ReconnectApp would wrongly mark the app as loaded and
             // break self-healing on the next boot.
-            if (requestToProcess.queueFlushedData && response?.jsonCode === CONST.JSON_CODE.SUCCESS) {
+            // A caller can separately opt into terminal failure updates, without committing its success data.
+            const queueFlushedData = response?.jsonCode === CONST.JSON_CODE.SUCCESS ? requestToProcess.queueFlushedData : requestToProcess.failureQueueFlushedData;
+            if (queueFlushedData) {
                 Log.info('[SequentialQueue] Will store queueFlushedData.', false, {
                     command: requestToProcess.command,
-                    queueFlushedDataLength: requestToProcess.queueFlushedData.length,
+                    queueFlushedDataLength: queueFlushedData.length,
                 });
-                saveQueueFlushedData(...requestToProcess.queueFlushedData);
+                saveQueueFlushedData(...queueFlushedData);
             } else if (shouldShowOpenAppFailureModal(requestToProcess.command, response)) {
                 Log.info('[SequentialQueue] OpenApp resolved with an app-level error, showing the failure modal', false, {jsonCode: response?.jsonCode});
                 setIsOpenAppFailureModalOpen(true);

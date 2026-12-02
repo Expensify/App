@@ -418,6 +418,9 @@ type OpenReportActionBaseParams = {
     /** Keeps a manual unread marker and the return-trip flag untouched, for a screen loaded before the user sees it. */
     shouldKeepManualUnreadMarker?: boolean;
 
+    /** Client-only attempt identity; completion is recorded after the response's deferred Onyx updates apply. */
+    splitDetailsRecoveryID?: string;
+
     /** The Concierge chat report used to build the guided setup onboarding data */
     conciergeChat: OnyxEntry<Report>;
 
@@ -1854,6 +1857,7 @@ function openReport(params: OpenReportActionParams) {
         hasOnceLoadedReportActions = true,
         shouldMarkAsRead = true,
         shouldKeepManualUnreadMarker = false,
+        splitDetailsRecoveryID,
         conciergeChat,
         fullPolicySnapshot,
         delegateAccountID,
@@ -2273,6 +2277,34 @@ function openReport(params: OpenReportActionParams) {
         cursorID: reportActionID,
     };
 
+    // A fast empty response can finish between renders, so recovery cannot depend on observing the request in the queue.
+    const queueFlushedData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE>> = [];
+    const failureQueueFlushedData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE>> = [];
+    if (splitDetailsRecoveryID) {
+        queueFlushedData.push({
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: `${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${reportID}`,
+            value: {splitDetailsRecoveryResults: {[splitDetailsRecoveryID]: 'loaded'}},
+        });
+        failureQueueFlushedData.push({
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: `${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${reportID}`,
+            value: {splitDetailsRecoveryResults: {[splitDetailsRecoveryID]: 'error'}, isLoadingInitialReportActions: false},
+        });
+        // Transport exhaustion applies failureData without a response; admin-required responses use the post-flush data instead.
+        failureData.push(...failureQueueFlushedData);
+    }
+
+    const onyxData = {
+        optimisticData,
+        successData,
+        failureData,
+        finallyData,
+        queueFlushedData: splitDetailsRecoveryID ? queueFlushedData : undefined,
+        failureQueueFlushedData: splitDetailsRecoveryID ? failureQueueFlushedData : undefined,
+        splitDetailsRecoveryID,
+    };
+
     if (isFromDeepLink) {
         finallyData.push({
             onyxMethod: Onyx.METHOD.SET,
@@ -2280,11 +2312,12 @@ function openReport(params: OpenReportActionParams) {
             value: false,
         });
 
-        API.paginate(CONST.API_REQUEST_TYPE.WRITE, WRITE_COMMANDS.OPEN_REPORT, parameters, {optimisticData, successData, failureData, finallyData}, paginationConfig);
+        API.paginate(CONST.API_REQUEST_TYPE.WRITE, WRITE_COMMANDS.OPEN_REPORT, parameters, onyxData, paginationConfig);
     } else {
         // eslint-disable-next-line rulesdir/no-multiple-api-calls
-        API.paginate(CONST.API_REQUEST_TYPE.WRITE, WRITE_COMMANDS.OPEN_REPORT, parameters, {optimisticData, successData, failureData, finallyData}, paginationConfig, {
-            checkAndFixConflictingRequest: (persistedRequests) => resolveOpenReportDuplicationConflictAction(persistedRequests, parameters),
+        API.paginate(CONST.API_REQUEST_TYPE.WRITE, WRITE_COMMANDS.OPEN_REPORT, parameters, onyxData, paginationConfig, {
+            checkAndFixConflictingRequest: (persistedRequests) =>
+                splitDetailsRecoveryID ? {conflictAction: {type: 'push'}} : resolveOpenReportDuplicationConflictAction(persistedRequests, parameters),
         });
     }
 }

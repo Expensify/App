@@ -8620,6 +8620,50 @@ describe('actions/Report', () => {
         });
     });
 
+    describe('openReport split details recovery', () => {
+        it.each([
+            [CONST.JSON_CODE.SUCCESS, 'loaded'],
+            [CONST.JSON_CODE.EXP_ERROR, 'error'],
+            [CONST.JSON_CODE.ADMIN_REQUIRED, 'error'],
+        ] as const)('records a terminal recovery result for an empty response with code %s', async (jsonCode, result) => {
+            // Given a split was opened from Search without a live container transaction
+            global.fetch = TestHelper.createGlobalFetchMock({json: () => Promise.resolve({jsonCode})});
+            const reportID = 'split-recovery';
+            const recoveryID = 'attempt-1';
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {
+                reportID,
+                lastReadTime: '2026-12-01 10:00:00.000',
+                manuallyMarkedUnreadReportActionID: 'unread-action',
+            });
+            Report.flagReportNavigatedAway(reportID);
+            await waitForBatchedUpdates();
+
+            // When the targeted non-reading fetch completes, even without a transaction in its response
+            Report.openReport({
+                reportID,
+                reportActionID: 'split-action',
+                splitDetailsRecoveryID: recoveryID,
+                shouldMarkAsRead: false,
+                shouldKeepManualUnreadMarker: true,
+                conciergeChat: undefined,
+                introSelected: undefined,
+                hasReportActions: true,
+                currentUserAccountID: 1,
+            });
+            await waitForBatchedUpdates();
+            await waitForNetworkPromises();
+            await waitForBatchedUpdates();
+
+            // Then the caller can stop waiting without having observed a pending render, and unread state stays intact
+            const loadingState = await getOnyxValue(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${reportID}`);
+            expect(loadingState?.splitDetailsRecoveryResults?.[recoveryID]).toBe(result);
+            expect(loadingState?.isLoadingInitialReportActions).toBe(false);
+            const report = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
+            expect(report?.lastReadTime).toBe('2026-12-01 10:00:00.000');
+            expect(report?.manuallyMarkedUnreadReportActionID).toBe('unread-action');
+        });
+    });
+
     describe('openReport personal details', () => {
         it.each([undefined, {}])('does not fall back to cached owner details when the supplied list is %p', async (personalDetails) => {
             // Given Onyx knows an owner that is absent from the caller's explicitly supplied data.

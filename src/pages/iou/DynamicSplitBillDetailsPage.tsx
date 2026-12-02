@@ -33,6 +33,7 @@ import {isPolicyExpenseChat} from '@libs/ReportUtils';
 import type {OptionData} from '@libs/ReportUtils';
 import {areRequiredFieldsEmpty, hasReceipt, isDistanceRequest as isDistanceRequestUtil, isMapDistanceRequest as isMapDistanceRequestUtil, isScanning} from '@libs/TransactionUtils';
 
+import SplitReportDataGuard from '@pages/inbox/report/SplitReportDataGuard';
 import withReportAndReportActionOrNotFound from '@pages/inbox/report/withReportAndReportActionOrNotFound';
 import type {WithReportAndReportActionOrNotFoundProps} from '@pages/inbox/report/withReportAndReportActionOrNotFound';
 
@@ -52,7 +53,7 @@ import Onyx from 'react-native-onyx';
 
 type SplitBillDetailsPageProps = WithReportAndReportActionOrNotFoundProps & PlatformStackScreenProps<SplitDetailsNavigatorParamList, typeof SCREENS.SPLIT_DETAILS.DYNAMIC_ROOT>;
 
-function DynamicSplitBillDetailsPage({report, reportAction}: SplitBillDetailsPageProps) {
+function SplitBillDetailsContent({report, reportAction}: SplitBillDetailsPageProps) {
     const styles = useThemeStyles();
     const {translate, formatPhoneNumber, dateFnsLocale} = useLocalize();
     const {getCurrencyDecimals, getCurrencySymbol, convertToDisplayString} = useCurrencyListActions();
@@ -228,4 +229,17 @@ function DynamicSplitBillDetailsPage({report, reportAction}: SplitBillDetailsPag
     );
 }
 
-export default withReportAndReportActionOrNotFound(DynamicSplitBillDetailsPage);
+const SplitBillDetailsWithReport = withReportAndReportActionOrNotFound(SplitBillDetailsContent);
+
+function DynamicSplitBillDetailsPage(props: SplitBillDetailsPageProps) {
+    return (
+        <SplitReportDataGuard
+            reportID={props.route.params.reportID}
+            reportActionID={props.route.params.reportActionID}
+        >
+            <SplitBillDetailsWithReport {...props} />
+        </SplitReportDataGuard>
+    );
+}
+
+export default DynamicSplitBillDetailsPage;

@@ -57,6 +57,12 @@ type OnyxDataBase<TOnyxUpdate> = {
     /** Onyx instructions that are executed when Onyx queue is flushed */
     queueFlushedData?: TOnyxUpdate[];
 
+    /** Post-flush updates for an unsuccessful response, including admin-required responses that skip rollback data. */
+    failureQueueFlushedData?: TOnyxUpdate[];
+
+    /** Client-only identity protecting a split-details recovery request and its completion updates from deduplication. */
+    splitDetailsRecoveryID?: string;
+
     /** Client-only details retained with a queued bulk-edit request for response reconciliation. */
     bulkEditActionContext?: BulkEditActionContext;
 
