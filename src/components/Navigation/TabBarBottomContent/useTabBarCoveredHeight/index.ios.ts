@@ -7,6 +7,7 @@ import {getTabBarTop} from '@libs/Navigation/AppNavigator/Navigators/NativeTabNa
 
 import {useContext} from 'react';
 
+// Computed outside the hook, as React Compiler does not cache a sum the hook returns inline.
 function getCoveredHeight(bottomInset: number, isTabBarVertical: boolean, debugBannerHeight: number): number {
     return getTabBarTop(bottomInset, isTabBarVertical) + debugBannerHeight;
 }

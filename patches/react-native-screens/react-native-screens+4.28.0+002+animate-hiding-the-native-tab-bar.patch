@@ -174,7 +174,7 @@ diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponen
    }
    return self;
  }
-@@ -121,6 +266,429 @@ - (void)invalidateImpl
+@@ -121,6 +266,458 @@ - (void)invalidateImpl
    });
  }
  
@@ -208,7 +208,7 @@ diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponen
 +  return NO;
 +}
 +
-+// The stack of a tab is the first navigation controller among the controllers the tab holds.
++// The first navigation controller among the controllers a screen holds.
 +static UINavigationController *_Nullable RNSFirstNavigationController(UIViewController *_Nullable controller)
 +{
 +  if ([controller isKindOfClass:UINavigationController.class]) {
@@ -221,6 +221,26 @@ diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponen
 +    }
 +  }
 +  return nil;
++}
++
++// The stack that shows the screen of a tab is the deepest one reached through the top screens of the stacks it holds,
++// as a tab can nest a stack inside a screen of its own stack. `isMoving` tells whether any of those stacks is moving
++// between its screens.
++static UINavigationController *_Nullable RNSVisibleNavigationController(UIViewController *_Nullable controller, BOOL *isMoving)
++{
++  *isMoving = NO;
++  UINavigationController *stack = RNSFirstNavigationController(controller);
++  while (stack != nil) {
++    if (stack.transitionCoordinator != nil) {
++      *isMoving = YES;
++    }
++    UINavigationController *inner = RNSFirstNavigationController(stack.topViewController);
++    if (inner == nil) {
++      break;
++    }
++    stack = inner;
++  }
++  return stack;
 +}
 +
 +// Something is drawn over the controller when a stack holding it shows another screen on top or is moving between its
@@ -541,12 +561,21 @@ diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponen
 +      return;
 +    }
 +    // A stack that already shows a screen above its first one without moving got it with no transition, as when a
-+    // notification switches the tab and opens a chat in one go, so no push is coming to take the bar along.
-+    UINavigationController *selectedStack = RNSFirstNavigationController(_controller.selectedViewController);
-+    if (_tabBarHidden && selectedStack.viewControllers.count > 1 && selectedStack.transitionCoordinator == nil) {
-+      _tabBarShowAnimationEnd = 0;
-+      [_controller setTabBarHidden:YES animated:NO];
-+      return;
++    // notification switches the tab and opens a chat in one go, so no push is coming to take the bar along. One that
++    // shows its first screen without moving has no pop coming either, as after a pop that ended before JS showed the bar.
++    BOOL isStackMoving = NO;
++    UINavigationController *visibleStack = RNSVisibleNavigationController(_controller.selectedViewController, &isStackMoving);
++    if (visibleStack != nil && !isStackMoving) {
++      BOOL isAtFirstScreen = visibleStack.viewControllers.count <= 1;
++      if (_tabBarHidden && !isAtFirstScreen) {
++        _tabBarShowAnimationEnd = 0;
++        [_controller setTabBarHidden:YES animated:NO];
++        return;
++      }
++      if (!_tabBarHidden && isAtFirstScreen) {
++        [self showTabBarAnimated];
++        return;
++      }
 +    }
 +    // The stack starts its push some turns after the host receives the prop and takes over from there, so the bar is
 +    // only hidden by itself when no transition shows up. A push does not take a bar that stays out of the transitions,
@@ -604,7 +633,7 @@ diff --git a/node_modules/react-native-screens/ios/tabs/host/RNSTabsHostComponen
  #pragma mark - UIView methods
  
  - (void)didMoveToWindow
-@@ -242,9 +810,16 @@ - (void)updateProps:(const facebook::react::Props::Shared &)props
+@@ -242,9 +839,16 @@ - (void)updateProps:(const facebook::react::Props::Shared &)props
  
    if (newComponentProps.tabBarHidden != oldComponentProps.tabBarHidden) {
      _tabBarHidden = newComponentProps.tabBarHidden;

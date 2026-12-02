@@ -54,8 +54,8 @@ function NativeTabBarOverlay({state, descriptors}: Pick<NativeTabLayoutProps, 's
     const shouldShowNativeTabBar = !!activeRoute && descriptors[activeRoute.key]?.options.tabBarStyle?.display !== 'none';
     // A bar that joins the stack transitions comes back under the screen leaving in a swipe back, while the buttons and
     // the debug banner laid over the screens sit above every screen, so they wait for the navigation state to reach the
-    // root. Otherwise they follow the bar. Material's banner takes a row of the layout that changes with the bar, so the
-    // bar never moves on its own.
+    // root. Otherwise they follow the bar. On Android, Material's banner takes a row of the layout that changes with the
+    // bar, so the bar never moves on its own.
     const shouldShowFloatingButtons = shouldShowNativeTabBar && (!doesTabBarJoinStackTransitions || isTabRouteAtRoot(activeRoute));
 
     return (
