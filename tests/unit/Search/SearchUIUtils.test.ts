@@ -34,7 +34,7 @@ const baseGetSectionsParams = {
     currentAccountID: 1,
     currentUserEmail: '',
     bankAccountList: undefined,
-    rules: undefined,
+    approvalRulesByPolicyID: undefined,
     conciergeReportID: undefined,
     convertToDisplayString,
     reportAttributesDerivedValue: undefined,
