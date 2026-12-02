@@ -6,35 +6,50 @@ import {Dimensions} from 'react-native';
 /** Fixed at load, so components gated on it are never remounted. Use isInLandscapeMode() for the current screen. */
 const isMobilePhoneWeb = isMobile() && !isTablet();
 
+type Size = {width: number; height: number};
+
 function getViewportWidth(): number {
     return Dimensions.get('window').width;
 }
 
-/**
- * Returns the sides of the browser window. Unlike the viewport, it doesn't shrink with the soft keyboard. Unlike
- * `window.screen`, it follows the active panel of a foldable phone and the app's own window in split screen.
- */
-function getWindowSides(): {shortSide: number; longSide: number} {
-    const width = window.outerWidth || window.screen.width;
-    const height = window.outerHeight || window.screen.height;
-
+function getSides({width, height}: Size): {shortSide: number; longSide: number} {
     return {shortSide: Math.min(width, height), longSide: Math.max(width, height)};
 }
 
+/** Returns the size of the browser window. Unlike the viewport, it doesn't shrink with the soft keyboard. */
+function getWindowSize(): Size {
+    return {width: window.outerWidth || window.screen.width, height: window.outerHeight || window.screen.height};
+}
+
 /**
- * After a foldable iPhone is unfolded, WebKit can keep reporting the cover panel as the window and correct it later without
- * an event. A window always contains its viewport, so a viewport that doesn't fit means the phone is on the bigger panel.
- * Dimensions gives the viewport without Safari's Page Zoom, which makes `innerWidth` bigger than the window.
+ * Returns whether this is a foldable iPhone that is unfolded. WebKit reports the cover panel as the screen, in portrait,
+ * whichever panel is in use, so the viewport is compared with it. Dimensions gives the viewport without Safari's Page Zoom.
+ * The window is the last resort, because right after folding or unfolding WebKit still reports the previous panel as it.
  */
-function isWindowSizeOutOfDate(shortSide: number, longSide: number): boolean {
-    // Only WebKit on iOS has been seen doing this
-    if (!isMobileWebKit()) {
-        return false;
+function isUnfoldedIPhone(): boolean {
+    const viewport = Dimensions.get('window');
+    const screen = getSides(window.screen);
+
+    // Only the inner panel has a viewport bigger than the screen
+    if (Math.min(viewport.width, viewport.height) > screen.shortSide || Math.max(viewport.width, viewport.height) > screen.longSide) {
+        return true;
     }
 
-    const viewport = Dimensions.get('window');
+    // A viewport that fits in the screen held the same way is on the cover panel, or on an iPhone that doesn't fold.
+    // Older WebKit has no Screen Orientation API.
+    const orientation = window.screen.orientation;
+    if (orientation) {
+        const isHeldInLandscape = orientation.type.startsWith('landscape');
+        const screenWidth = isHeldInLandscape ? screen.longSide : screen.shortSide;
+        const screenHeight = isHeldInLandscape ? screen.shortSide : screen.longSide;
+        if (viewport.width <= screenWidth && viewport.height <= screenHeight) {
+            return false;
+        }
+    }
 
-    return Math.min(viewport.width, viewport.height) > shortSide || Math.max(viewport.width, viewport.height) > longSide;
+    // Left over: a viewport too wide for the screen as held, yet not bigger than it. That is the inner panel with the soft
+    // keyboard open. The keyboard doesn't shrink the window, so a tablet-sized window confirms it.
+    return getSides(getWindowSize()).shortSide >= TABLET_MIN_SCREEN_DIMENSION;
 }
 
 /**
@@ -48,13 +63,16 @@ function isInLandscapeMode(windowWidth: number = getViewportWidth(), windowHeigh
         return false;
     }
 
-    // Read on every call, because folding or unfolding changes the window. An unfolded phone is a tablet.
-    const {shortSide, longSide} = getWindowSides();
-    if (shortSide >= TABLET_MIN_SCREEN_DIMENSION) {
+    // An unfolded phone is a tablet
+    const isIOS = isMobileWebKit();
+    if (isIOS && isUnfoldedIPhone()) {
         return false;
     }
 
-    if (isWindowSizeOutOfDate(shortSide, longSide)) {
+    // Read on every call, because folding or unfolding changes the window. On iOS the screen is used instead, because it
+    // is never out of date. On other platforms the window follows the panel in use and the app's own window in split screen.
+    const {shortSide, longSide} = getSides(isIOS ? window.screen : getWindowSize());
+    if (shortSide >= TABLET_MIN_SCREEN_DIMENSION) {
         return false;
     }
 

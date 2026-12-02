@@ -5,12 +5,34 @@ jest.mock('@libs/isTablet', () => ({__esModule: true, default: () => false, TABL
 
 type Size = {width: number; height: number};
 
+type WindowSizes = {
+    /** The window size the browser reports */
+    outer: Size;
+
+    /** The viewport size that Dimensions reports */
+    viewport: Size;
+
+    /** The screen size the browser reports. Safari gives it in portrait whichever way the phone is held. */
+    screen: Size;
+
+    /** The way the phone is held, as the Screen Orientation API reports it. Undefined for a browser without that API. */
+    orientation: OrientationType | undefined;
+};
+
 const isInLandscapeMode = jest.requireActual<{default: (windowWidth?: number, windowHeight?: number) => boolean}>('@libs/isInLandscapeMode/index.ts').default;
 
-/** Sets the window size the browser reports and the viewport size that Dimensions reports. */
-function setWindowSizes({outer, viewport}: {outer: Size; viewport: Size}) {
+/** A phone that doesn't fold */
+const PHONE_SCREEN: Size = {width: 393, height: 852};
+
+/** The cover panel of a foldable iPhone. Safari reports it as the screen whichever panel is in use. */
+const COVER_PANEL: Size = {width: 466, height: 678};
+
+function setWindowSizes({outer, viewport, screen, orientation}: WindowSizes) {
     Object.defineProperty(window, 'outerWidth', {configurable: true, value: outer.width});
     Object.defineProperty(window, 'outerHeight', {configurable: true, value: outer.height});
+    Object.defineProperty(window.screen, 'width', {configurable: true, value: screen.width});
+    Object.defineProperty(window.screen, 'height', {configurable: true, value: screen.height});
+    Object.defineProperty(window.screen, 'orientation', {configurable: true, value: orientation ? {type: orientation} : undefined});
     jest.spyOn(Dimensions, 'get').mockReturnValue({...viewport, scale: 1, fontScale: 1});
 }
 
@@ -21,7 +43,7 @@ describe('isInLandscapeMode on web', () => {
 
     it('returns true for a phone in landscape', () => {
         // Given a phone held in landscape, whose viewport fits in the window
-        setWindowSizes({outer: {width: 852, height: 393}, viewport: {width: 852, height: 337}});
+        setWindowSizes({outer: {width: 852, height: 393}, viewport: {width: 852, height: 337}, screen: PHONE_SCREEN, orientation: 'landscape-primary'});
 
         // When the landscape check runs with the viewport width
         const result = isInLandscapeMode(852);
@@ -32,7 +54,7 @@ describe('isInLandscapeMode on web', () => {
 
     it('returns false for a phone in portrait', () => {
         // Given the cover panel of a foldable iPhone in portrait
-        setWindowSizes({outer: {width: 466, height: 678}, viewport: {width: 382, height: 580}});
+        setWindowSizes({outer: COVER_PANEL, viewport: {width: 382, height: 580}, screen: COVER_PANEL, orientation: 'portrait-primary'});
 
         // When the landscape check runs with the viewport width
         const result = isInLandscapeMode(382);
@@ -41,41 +63,90 @@ describe('isInLandscapeMode on web', () => {
         expect(result).toBe(false);
     });
 
+    it('returns true for a phone in landscape in a browser without the Screen Orientation API', () => {
+        // Given a phone held in landscape in a browser that can't tell which way the screen is turned
+        setWindowSizes({outer: {width: 852, height: 393}, viewport: {width: 852, height: 337}, screen: PHONE_SCREEN, orientation: undefined});
+
+        // When the landscape check runs with the viewport width
+        const result = isInLandscapeMode(852);
+
+        // Then it is landscape, because the viewport fits in the screen and the window isn't a tablet's
+        expect(result).toBe(true);
+    });
+
     it('returns false for an unfolded foldable phone while Safari still reports the cover panel as the window', () => {
         // Given a foldable iPhone that was just unfolded in landscape: Safari still reports the cover panel as the window,
-        // and the toolbars leave the viewport shorter than a tablet's short side, but the viewport is wider than that window
-        setWindowSizes({outer: {width: 466, height: 678}, viewport: {width: 951, height: 537}});
+        // and the toolbars leave the viewport shorter than a tablet's short side, but the viewport is wider than the screen
+        setWindowSizes({outer: COVER_PANEL, viewport: {width: 951, height: 537}, screen: COVER_PANEL, orientation: 'landscape-primary'});
 
         // When the landscape check runs with the viewport width
         const result = isInLandscapeMode(951);
 
-        // Then it is not landscape, because a viewport that doesn't fit in the window means the phone is on the bigger panel.
+        // Then it is not landscape, because a viewport bigger than the screen means the phone is on the inner panel.
         // Safari may never fire another event once it corrects the window size, so a wrong answer here would stay on screen
         expect(result).toBe(false);
     });
 
     it('returns false for an unfolded foldable phone once Safari reports the inner panel as the window', () => {
         // Given an unfolded foldable iPhone in landscape after Safari has corrected the window size
-        setWindowSizes({outer: {width: 951, height: 669}, viewport: {width: 951, height: 537}});
+        setWindowSizes({outer: {width: 951, height: 669}, viewport: {width: 951, height: 537}, screen: COVER_PANEL, orientation: 'landscape-primary'});
 
         // When the landscape check runs with the viewport width
         const result = isInLandscapeMode(951);
 
-        // Then it is treated as a tablet, because the window's short side is a tablet's
+        // Then it is treated as a tablet, because the viewport is bigger than the screen
         expect(result).toBe(false);
+    });
+
+    it('returns true for a foldable phone folded in landscape while Safari still reports the inner panel as the window', () => {
+        // Given a foldable iPhone that was just folded while held in landscape: the viewport is already the cover panel's, but
+        // Safari still reports the inner panel as the window, and the viewport fits in it
+        setWindowSizes({outer: {width: 951, height: 669}, viewport: {width: 678, height: 286}, screen: COVER_PANEL, orientation: 'landscape-primary'});
+
+        // When the landscape check runs with the viewport width
+        const result = isInLandscapeMode(678);
+
+        // Then it is landscape, because a viewport that fits in the cover panel means the phone is folded, whatever the window
+        // says. Safari may never fire another event once it corrects the window size, so treating the phone as a tablet here
+        // would leave the portrait layout on screen
+        expect(result).toBe(true);
+    });
+
+    it('returns false for an unfolded foldable phone with the soft keyboard open', () => {
+        // Given an unfolded foldable iPhone turned so that the inner panel is in portrait, with the soft keyboard open: the
+        // viewport is no longer than the cover panel, but it is wider than the cover panel held the same way
+        setWindowSizes({outer: {width: 669, height: 951}, viewport: {width: 669, height: 450}, screen: COVER_PANEL, orientation: 'portrait-primary'});
+
+        // When the landscape check runs with the viewport width
+        const result = isInLandscapeMode(669);
+
+        // Then it is not landscape, because the viewport doesn't fit in the cover panel in portrait, and the window, which the
+        // keyboard doesn't shrink, has a tablet's short side
+        expect(result).toBe(false);
+    });
+
+    it('returns true for a phone rotated to landscape while the orientation is still portrait', () => {
+        // Given a phone that doesn't fold, just rotated to landscape, while the Screen Orientation API still reports portrait
+        setWindowSizes({outer: {width: 852, height: 393}, viewport: {width: 852, height: 337}, screen: PHONE_SCREEN, orientation: 'portrait-primary'});
+
+        // When the landscape check runs with the viewport width
+        const result = isInLandscapeMode(852);
+
+        // Then it is landscape, because the window isn't a tablet's, so the phone isn't taken for an unfolded one
+        expect(result).toBe(true);
     });
 
     it('returns true for a zoomed-out window in landscape', () => {
         // Given a phone-sized window in landscape with Safari's Page Zoom at 85%: the viewport is bigger than the window in CSS
         // pixels, but Dimensions reports it scaled back to the window's pixels
-        setWindowSizes({outer: {width: 852, height: 393}, viewport: {width: 852, height: 337}});
+        setWindowSizes({outer: {width: 852, height: 393}, viewport: {width: 852, height: 337}, screen: PHONE_SCREEN, orientation: 'landscape-primary'});
         Object.defineProperty(window, 'innerWidth', {configurable: true, value: 1002});
         Object.defineProperty(window, 'innerHeight', {configurable: true, value: 396});
 
         // When the landscape check runs with the viewport width
         const result = isInLandscapeMode(852);
 
-        // Then it is still landscape, because zooming out doesn't make the window size out of date
+        // Then it is still landscape, because zooming out doesn't make the viewport bigger than the screen
         expect(result).toBe(true);
     });
 });
