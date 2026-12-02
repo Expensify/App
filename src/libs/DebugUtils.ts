@@ -719,6 +719,7 @@ function validateReportDraftProperty(key: keyof Report | keyof ReportNameValuePa
                 isCancelledIOU: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 hasReportBeenRetracted: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 hasReportBeenReopened: CONST.RED_BRICK_ROAD_PENDING_ACTION,
+                approvedAccountIDs: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 submitted: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 approved: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 paid: CONST.RED_BRICK_ROAD_PENDING_ACTION,

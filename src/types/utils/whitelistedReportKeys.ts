@@ -75,6 +75,7 @@ type WhitelistedReport = OnyxCommon.OnyxValueWithOfflineFeedback<
         isCancelledIOU: unknown;
         hasReportBeenRetracted: unknown;
         hasReportBeenReopened: unknown;
+        approvedAccountIDs: unknown;
         isExportedToIntegration: unknown;
         hasExportError: unknown;
         iouReportID: unknown;
