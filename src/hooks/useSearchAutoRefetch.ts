@@ -171,7 +171,7 @@ function useSearchAutoRefetch({
 
         const isSubmitWriteHeld = isSearchWriteHeld();
 
-        // The refetch a submit's held write triggers once Search shows it also covers earlier writes, so wait for it
+        // Defer checks for earlier changes while the submission holds its write, so the refetch does not compete with revealing Search.
         if (!isSearchStillActive || isOffline || isSubmitWriteHeld) {
             // Skip the full diff while inactive and compare once on return. Empty (still loading) collections aren't saved,
             // or every later change would look like the initial load. Writes stay unhandled until then, so they are compared on return too.
@@ -183,7 +183,7 @@ function useSearchAutoRefetch({
                 // Policies and members that first show up while inactive start their baseline here, so their later edits still refetch.
                 baseline.memberCustomFields = addMissingMembers(baseline.memberCustomFields, previousMemberCustomFields);
             }
-            // Focus and connectivity changes re-run this effect, so only an active Search needs to wait for the release
+            // Wait for release only while Search is active and online. Focus and connectivity changes already trigger another check.
             if (!isSearchStillActive || isOffline || !isSubmitWriteHeld) {
                 return;
             }

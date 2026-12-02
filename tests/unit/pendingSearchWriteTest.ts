@@ -131,7 +131,7 @@ describe('pendingSearchWrite', () => {
     });
 
     it('stops reporting the write as held once a flush releases it, even while the signal stays up', async () => {
-        // Given a submission marked the signal and a reader waiting for its release
+        // Given a submission with a pending write and a caller waiting for Search to release it
         markPendingSearchWrite();
         let isReleased = false;
         waitForSearchWriteRelease().then(() => {
@@ -143,7 +143,7 @@ describe('pendingSearchWrite', () => {
         flushPendingSearchWrite();
         await Promise.resolve();
 
-        // Then the write counts as released for readers, while the signal stays up for the late write
+        // Then the barrier is released, but the pending entry remains available for the write that arrives later.
         expect(isReleased).toBe(true);
         expect(isSearchWriteHeld()).toBe(false);
         expect(hasPendingSearchWrite()).toBe(true);
@@ -152,7 +152,7 @@ describe('pendingSearchWrite', () => {
     it('releases a reader when the safety timeout drops a write that never came', async () => {
         jest.useFakeTimers();
         try {
-            // Given a submission marked the signal but never wrote, and a reader waiting for its release
+            // Given a caller waiting for Search to release a submission whose write never arrives
             markPendingSearchWrite();
             let isReleased = false;
             waitForSearchWriteRelease().then(() => {

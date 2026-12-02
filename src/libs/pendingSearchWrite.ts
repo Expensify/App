@@ -33,10 +33,10 @@ type PendingSearchWrite = {
     /** Set when a flush arrives before any write has received the barrier. */
     isFlushRequested: boolean;
 
-    /** Set once `release` runs, since a flush with no write yet keeps this object around after the barrier resolves. */
+    /** Set by `release`. A flush can resolve the barrier before a write claims it, leaving this entry pending until the write arrives or the timeout expires. */
     isReleased: boolean;
 
-    /** Settles when `release` runs, for readers that wait on the release without taking the barrier. */
+    /** Resolves when `release` runs. Waiting on this promise leaves `consumerCount` unchanged. */
     released: Promise<void>;
 
     /** Clears this object automatically if nothing releases it first. */

@@ -371,7 +371,7 @@ describe('useSearchAutoRefetch', () => {
     });
 
     it('should wait for a pending submit write before refetching for an earlier write', async () => {
-        // Given Search showing expense 1, opened by a submit whose own write is still held until Search shows it
+        // Given Search already shows expense 1 while the write for a new expense is held
         const transaction = createMock<Transaction>({transactionID: '1', amount: 100});
         const {rerender} = renderWithResults({transactions_1: row('1')}, {transactions_1: transaction});
         const releaseSearchWrite = holdSearchWrite();
@@ -379,10 +379,10 @@ describe('useSearchAutoRefetch', () => {
         // When an earlier write to expense 1 is noticed while the submit's write is still held
         await signalTransactionWrite(['1']);
 
-        // Then no search runs yet, so it does not compete with the transition that reveals Search
+        // Then Search leaves the earlier write for a later check instead of refetching during the hold.
         expect(search).not.toHaveBeenCalled();
 
-        // When the held write is released and adds the submitted expense in the same update
+        // When the test releases the hold and adds the new expense in the same `act()` call
         await releaseSearchWrite(() => rerender({transactions: {transactions_1: transaction, transactions_2: createMock<Transaction>({transactionID: '2', amount: 300})}}));
 
         // Then a single search covers both the earlier write and the new expense
@@ -394,12 +394,12 @@ describe('useSearchAutoRefetch', () => {
         renderWithResults({transactions_1: row('1')}, {transactions_1: createMock<Transaction>({transactionID: '1', amount: 100})});
         const releaseSearchWrite = holdSearchWrite();
 
-        // When an earlier write is noticed and the submit is released without a write, as when its checks reject it
+        // When Search receives the earlier write signal and the hold ends without a new expense being written
         await signalTransactionWrite(['1']);
         expect(search).not.toHaveBeenCalled();
         await releaseSearchWrite();
 
-        // Then the deferred check runs again and the search goes out, so the results do not stay stale
+        // Then Search runs a refetch for the earlier write even though no new expense changed the collection.
         expect(search).toHaveBeenCalledTimes(1);
     });
 
