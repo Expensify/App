@@ -14,6 +14,7 @@ import type {ViewStyle} from 'react-native';
 import React, {useEffect, useRef, useState} from 'react';
 
 import FeatureTraining from './FeatureTraining';
+import useHasFixedWidth from './FeatureTraining/hooks/useHasFixedWidth';
 import Modal from './Modal';
 
 const MODAL_PADDING = variables.spacing2;
@@ -59,6 +60,8 @@ function FeatureTrainingModal({
     // window. The training shows there as a bottom docked modal instead: a sheet across the window held upright, and a card
     // in its middle held sideways.
     const shouldUseCenteredModal = onboardingIsMediumOrLargerScreenWidth && !shouldUseNarrowLayout;
+    // The centered modal and the card wrap the content's fixed width. The sheet keeps the window's width and its own padding.
+    const hasFixedWidth = useHasFixedWidth();
     const shouldUseScrollView = shouldUseScrollViewProp || isInLandscapeMode;
     const [isModalVisible, setIsModalVisible] = useState(false);
     const pendingCloseRef = useRef(false);
@@ -108,8 +111,8 @@ function FeatureTrainingModal({
             innerContainerStyle={{
                 boxShadow: 'none',
                 ...(shouldUseScrollView ? styles.pb0 : styles.pb5),
-                paddingTop: onboardingIsMediumOrLargerScreenWidth ? undefined : MODAL_PADDING,
-                ...(onboardingIsMediumOrLargerScreenWidth
+                paddingTop: hasFixedWidth ? undefined : MODAL_PADDING,
+                ...(hasFixedWidth
                     ? {
                           flex: undefined,
                           width: 'auto',

@@ -3,6 +3,7 @@ import type ReanimatedModalProps from '@components/Modal/ReanimatedModal/types';
 import {isMobile} from '@libs/Browser';
 import RHP_FLOATING_CARD_INSET from '@libs/Navigation/helpers/rhpFloatingCardInset';
 import {getSingleRHPWidthStyleValue} from '@libs/Navigation/helpers/singleRHPWidth';
+import shouldShowBottomDockedModalAsCardUtil from '@libs/shouldShowBottomDockedModalAsCard';
 import {toViewStyle} from '@libs/WebOnlyStyleUtils';
 
 import type {ThemeStyles} from '@styles/index';
@@ -90,11 +91,7 @@ const createModalStyleUtils: StyleUtilGenerator<GetModalStylesStyleUtil> = ({the
     }): GetModalStyles => {
         const {windowWidth, windowHeight, isSmallScreenWidth, isInLandscapeMode = false} = windowDimensions;
 
-        // A tablet or an unfolded foldable phone is the only small screen width device whose window is wider than the mobile
-        // breakpoint outside landscape mode. Held sideways, a sheet across its whole window would be too wide to read, so it
-        // becomes a card in the middle of the window that still rises from the bottom edge, as iOS shows sheets on an iPad.
-        // Held upright, the window is narrow enough for the sheet to span it, as it does on a phone.
-        const shouldShowBottomDockedModalAsCard = isSmallScreenWidth && !isInLandscapeMode && windowWidth > variables.mobileResponsiveWidthBreakpoint && windowWidth > windowHeight;
+        const shouldShowBottomDockedModalAsCard = shouldShowBottomDockedModalAsCardUtil({windowWidth, windowHeight, isSmallScreenWidth, isInLandscapeMode});
 
         let modalStyle: GetModalStyles['modalStyle'] = {
             margin: 0,

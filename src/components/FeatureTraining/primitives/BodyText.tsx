@@ -1,6 +1,6 @@
 import {useFeatureTrainingState} from '@components/FeatureTraining/context';
+import useHasFixedWidth from '@components/FeatureTraining/hooks/useHasFixedWidth';
 
-import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import type {ReactNode} from 'react';
@@ -22,11 +22,11 @@ type BodyTextProps = {
 function BodyText({children, style, onLayout}: BodyTextProps) {
     const styles = useThemeStyles();
     const {contentMinHeight} = useFeatureTrainingState();
-    const {onboardingIsMediumOrLargerScreenWidth} = useResponsiveLayout();
+    const hasFixedWidth = useHasFixedWidth();
 
     return (
         <View
-            style={[onboardingIsMediumOrLargerScreenWidth ? [styles.gap1, styles.mb8] : [styles.mb10], style, contentMinHeight !== undefined && {minHeight: contentMinHeight}]}
+            style={[hasFixedWidth ? [styles.gap1, styles.mb8] : [styles.mb10], style, contentMinHeight !== undefined && {minHeight: contentMinHeight}]}
             onLayout={onLayout}
         >
             {children}
