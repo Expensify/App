@@ -178,13 +178,13 @@ function WorkspaceCompanyCardsTable({
 
     const isSelectedFeedLoading = !!selectedFeedStatus?.isLoading && !hasOnceLoadedSelectedFeed;
 
-    const isLoadingPage = !isOffline && !hasCards && (isLoadingOnyxPersonalDetails || areWorkspaceCardFeedsLoading);
+    const isLoadingPage = !isOffline && !hasCards && areWorkspaceCardFeedsLoading;
     // A workspace without its account ID keeps loading until a page request settles. Once one succeeds, the page renders
     // without the account ID instead of spinning, since the creation response that carries it may never arrive.
     const isWaitingForPolicy = !isPolicyLoaded && (!hasOnceLoadedPage || isPageRequestLoading);
-    const isLoadingFeed = !hasCards && ((!feedName && isInitiallyLoadingFeeds) || isWaitingForPolicy || isLoadingOnyxFeed || isSelectedFeedLoading);
-    // A settled page error must remain actionable even when account resolution or Onyx hydration is incomplete.
-    const isLoading = !shouldShowWorkspaceFeedsLoadError && (isLoadingPage || isLoadingFeed || isLoadingOnyxCardList);
+    const isLoadingFeed = !hasCards && (isWaitingForPolicy || isSelectedFeedLoading);
+    // A settled page error must remain actionable even when account resolution is incomplete.
+    const isLoading = !shouldShowWorkspaceFeedsLoadError && (isLoadingPage || isLoadingFeed);
 
     // Unassign requests hide their rows while online (pending-delete filter below), so bulk unassigning every
     // visible card would flash the empty feed state; treat that in-flight window as loading instead.

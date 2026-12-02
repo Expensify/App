@@ -329,18 +329,14 @@ describe('WorkspaceCompanyCardsTable unresolved workspace account ID', () => {
     });
 
     it('shows a terminal page error despite unresolved account and initial loading guards and keeps failed retries actionable', async () => {
-        // Given a failed page request without an account ID or hydrated feed/card metadata
+        // Given a failed page request without an account ID or a loaded policy
         const pageKey = `${ONYXKEYS.COLLECTION.RAM_ONLY_COMPANY_CARDS_PAGE_LOADING_STATE}${POLICY_ID}` as const;
         await Onyx.merge(pageKey, {isLoadingPage: false, hasLoadingError: true});
-        renderTable(
-            {
-                ...buildCompanyCards({workspaceCardFeedsStatus: {}}),
-                isInitiallyLoadingFeeds: true,
-                onyxMetadata: {cardListMetadata: {status: 'loading'}, allCardFeedsMetadata: {status: 'loading'}, lastSelectedFeedMetadata: {status: 'loading'}},
-            },
-            false,
-            {isPolicyLoaded: false, isPageFetchPending: true, domainOrWorkspaceAccountID: CONST.DEFAULT_NUMBER_ID},
-        );
+        renderTable(buildCompanyCards({workspaceCardFeedsStatus: {}}), false, {
+            isPolicyLoaded: false,
+            isPageFetchPending: true,
+            domainOrWorkspaceAccountID: CONST.DEFAULT_NUMBER_ID,
+        });
         await waitForBatchedUpdates();
 
         // When the failed request settles, its retry UI is not hidden by any initial loader
