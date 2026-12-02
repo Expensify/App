@@ -2870,6 +2870,7 @@ const SENTRY_LABEL = {
             SPEND_RULE_SAVE: 'WorkspaceRules-SpendRuleSave',
             SPEND_RULE_DESCRIBE: 'WorkspaceRules-SpendRuleDescribe',
             DESCRIBE_RULE_TRY_SUGGESTION: 'WorkspaceRules-DescribeRuleTrySuggestion',
+            AGENT_RULE_USE_STANDARD_RULE: 'WorkspaceRules-AgentRuleUseStandardRule',
             DESCRIBE_RULE_INPUT: 'WorkspaceRules-DescribeRuleInput',
             SPEND_RULE_DELETE: 'WorkspaceRules-SpendRuleDelete',
             SPEND_RULE_RESTRICTION_TYPE: 'WorkspaceRules-SpendRuleRestrictionType',

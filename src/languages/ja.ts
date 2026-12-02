@@ -9614,6 +9614,8 @@ ${reportName}`,
                 createRule: 'ルールを作成',
                 saveAnyway: 'このまま保存',
                 checkingRule: 'ルールを確認しています...',
+                standardRuleExplanation: '標準ルールならエージェントなしでこれを実行でき、保存する前に確認できます。',
+                useStandardRule: '標準ルールを使用',
                 fallbackBanner: 'これは標準ルールではないため、エージェントルールを作成しました。エージェントルールは、経費またはレポートが作成または更新されたときに実行されます。',
                 fallbackBannerWithExplanation: (explanation: string) =>
                     `これは標準ルールではないため、エージェントルールを作成しました。エージェントルールは、経費またはレポートが作成または更新されたときに実行されます。${explanation}`,

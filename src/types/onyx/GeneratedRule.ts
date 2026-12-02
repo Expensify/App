@@ -35,6 +35,9 @@ type GeneratedRule = {
     /** The form values to seed the rule draft with */
     rule?: GeneratedRuleValues;
 
+    /** One short sentence that says what the rule does. Only when state is rule. */
+    summary?: string;
+
     /** The instruction an agent rule follows, written as what the agent will do. Only when state is agentRule. */
     agentRulePrompt?: string;
 

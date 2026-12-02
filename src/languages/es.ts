@@ -9873,6 +9873,8 @@ ${reportName}`,
                 createRule: 'Crear regla',
                 saveAnyway: 'Guardar de todos modos',
                 checkingRule: 'Comprobando tu regla...',
+                standardRuleExplanation: 'Una regla estándar puede hacer esto sin un agente, y puedes revisarla antes de guardarla.',
+                useStandardRule: 'Usar regla estándar',
                 fallbackBanner: 'Esta no es una regla estándar, así que redactamos una regla de agente. Las reglas de agente se ejecutan cuando se crea o actualiza un gasto o un informe.',
                 fallbackBannerWithExplanation: (explanation: string) =>
                     `Esta no es una regla estándar, así que redactamos una regla de agente. Las reglas de agente se ejecutan cuando se crea o actualiza un gasto o un informe. ${explanation}`,

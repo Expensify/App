@@ -9744,6 +9744,8 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
                 createRule: 'Crea regola',
                 saveAnyway: 'Salva comunque',
                 checkingRule: 'Verifica della tua regola in corso...',
+                standardRuleExplanation: 'Una regola standard può farlo senza un agente e puoi controllarla prima di salvarla.',
+                useStandardRule: 'Usa regola standard',
                 fallbackBanner:
                     'Questa non è una regola standard, quindi abbiamo creato una regola agente. Le regole agente vengono eseguite quando una spesa o un report viene creato o aggiornato.',
                 fallbackBannerWithExplanation: (explanation: string) =>

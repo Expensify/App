@@ -8,10 +8,17 @@ import Text from '@components/Text';
 import TextInput from '@components/TextInput';
 
 import useLocalize from '@hooks/useLocalize';
+import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {getGeneratedRuleDraft, isCategoryEligibleForGeneratedRule} from '@libs/GeneratedRuleUtils';
+import Log from '@libs/Log';
+
 import ImpossibleRuleNotice from '@pages/workspace/rules/ImpossibleRuleNotice';
-import useSuggestionButtonRow from '@pages/workspace/rules/useSuggestionButtonRow';
+import RuleCheckNotice from '@pages/workspace/rules/RuleCheckNotice';
+import useFetchPolicyCategoriesOnFocus from '@pages/workspace/rules/useFetchPolicyCategoriesOnFocus';
+import useOpenGeneratedRule from '@pages/workspace/rules/useOpenGeneratedRule';
+import useSuggestionButtonRow, {useSuggestionButton} from '@pages/workspace/rules/useSuggestionButtonRow';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -44,14 +51,32 @@ function AddAgentRuleWriteTab({policyID, checkedPrompt, isTabActive, onSave}: Ad
     const {translate} = useLocalize();
     const styles = useThemeStyles();
     const formRef = useRef<FormRef>(null);
-    const {refusal, isChecking, checkThenSavePrompt, trySuggestedPrompt, resetCheck} = useAgentRulePromptCheck({
+    const [policyCategories] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`);
+    const openGeneratedRule = useOpenGeneratedRule(policyID);
+    useFetchPolicyCategoriesOnFocus(policyID);
+    const {refusal, standardRule, isChecking, checkThenSavePrompt, trySuggestedPrompt, resetCheck} = useAgentRulePromptCheck({
         policyID,
         formID: ONYXKEYS.FORMS.ADD_AGENT_RULE_FORM,
         formRef,
         checkedPrompt,
         savePrompt: (prompt) => onSave({[INPUT_IDS.PROMPT]: prompt}),
+        getStandardRuleDraft: (answer) => getGeneratedRuleDraft(answer.ruleType, answer.rule, {policyCategories, isCategoryEligible: isCategoryEligibleForGeneratedRule}).draft,
     });
     const suggestionButtonRow = useSuggestionButtonRow(refusal?.suggestedPrompt, trySuggestedPrompt);
+    const standardRuleButtonRow = useSuggestionButton(
+        standardRule
+            ? {
+                  text: translate('workspace.rules.agentRules.useStandardRule'),
+                  shouldDisableOffline: false,
+                  sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.RULES.AGENT_RULE_USE_STANDARD_RULE,
+                  onPress: () => {
+                      Log.info('[GenerateRule] Opened a standard rule in place of an agent rule', false, {policyID, ruleType: standardRule.draft.ruleType});
+                      openGeneratedRule(standardRule.draft);
+                  },
+              }
+            : undefined,
+    );
+    const buttonRow = standardRule ? standardRuleButtonRow : suggestionButtonRow;
     const describeRuleLabel = translate('workspace.rules.agentRules.describeRuleForConcierge');
 
     const submitFormOnModEnter = (event: TextInputKeyPressEvent | KeyboardEvent) => {
@@ -81,17 +106,17 @@ function AddAgentRuleWriteTab({policyID, checkedPrompt, isTabActive, onSave}: Ad
             formID={ONYXKEYS.FORMS.ADD_AGENT_RULE_FORM}
             validate={validate}
             onSubmit={(values) => checkThenSavePrompt(values[INPUT_IDS.PROMPT])}
-            submitButtonText={translate(refusal ? 'workspace.rules.newRule.impossible.createAnyway' : 'workspace.rules.agentRules.createRule')}
+            submitButtonText={translate(refusal || standardRule ? 'workspace.rules.newRule.impossible.createAnyway' : 'workspace.rules.agentRules.createRule')}
             style={[styles.flex1, styles.ph5]}
             submitFlexEnabled={false}
             shouldUseScrollView={false}
             enabledWhenOffline
             disablePressOnEnter={!isTabActive}
             shouldHideFixErrorsAlert
-            isSubmitButtonNeutral={suggestionButtonRow.isSubmitButtonNeutral}
-            submitButtonAndFooterContainerStyles={suggestionButtonRow.containerStyles}
-            submitButtonInnerStyles={suggestionButtonRow.submitButtonStyles}
-            footerContent={suggestionButtonRow.footerContent}
+            isSubmitButtonNeutral={buttonRow.isSubmitButtonNeutral}
+            submitButtonAndFooterContainerStyles={buttonRow.containerStyles}
+            submitButtonInnerStyles={buttonRow.submitButtonStyles}
+            footerContent={buttonRow.footerContent}
             shouldValidateOnChange
             shouldValidateOnBlur
             keyboardSubmitBehavior={CONST.KEYBOARD_SUBMIT_BEHAVIOR.SUBMIT_ONLY}
@@ -117,6 +142,12 @@ function AddAgentRuleWriteTab({policyID, checkedPrompt, isTabActive, onSave}: Ad
                     />
                 </View>
                 {!!refusal && <ImpossibleRuleNotice refusal={refusal} />}
+                {!!standardRule && (
+                    <RuleCheckNotice
+                        detail={translate('workspace.rules.agentRules.standardRuleExplanation')}
+                        quote={standardRule.summary ? translate('workspace.rules.newRule.impossible.quotedSuggestion', standardRule.summary) : undefined}
+                    />
+                )}
                 <Text style={[styles.textMicroSupporting, styles.textAlignCenter, styles.mt2]}>
                     {translate(isChecking ? 'workspace.rules.agentRules.checkingRule' : 'workspace.rules.agentRules.disclaimer')}
                 </Text>

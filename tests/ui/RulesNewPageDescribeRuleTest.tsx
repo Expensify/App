@@ -169,8 +169,12 @@ const mockedUsePolicy = jest.mocked(usePolicy);
 
 type WriteSpy = jest.SpiedFunction<typeof API.write>;
 
-function setAdminPolicy(areCategoriesEnabled = false) {
-    mockedUsePolicy.mockReturnValue({...createRandomPolicy(0, CONST.POLICY.TYPE.CORPORATE), id: POLICY_ID, role: CONST.POLICY.ROLE.ADMIN, areCategoriesEnabled});
+async function setAdminPolicy(areCategoriesEnabled = false) {
+    const policy = {...createRandomPolicy(0, CONST.POLICY.TYPE.CORPORATE), id: POLICY_ID, role: CONST.POLICY.ROLE.ADMIN, areCategoriesEnabled};
+    mockedUsePolicy.mockReturnValue(policy);
+    await act(async () => {
+        await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, policy);
+    });
 }
 
 async function renderRulesNewPage(categoryName?: string) {
@@ -217,11 +221,11 @@ function getAddPolicyAgentRuleCalls(writeSpy: WriteSpy) {
 describe('New rule describe section', () => {
     let writeSpy: WriteSpy;
 
-    beforeEach(() => {
+    beforeEach(async () => {
         jest.clearAllMocks();
         mockPrompt = '';
         writeSpy = jest.spyOn(API, 'write').mockImplementation(() => Promise.resolve());
-        setAdminPolicy();
+        await setAdminPolicy();
     });
 
     afterEach(async () => {
@@ -589,7 +593,7 @@ describe('New rule describe section', () => {
 
     it('loads the policy categories when the workspace uses categories and none are loaded', async () => {
         // Given a workspace that uses categories, with no categories loaded
-        setAdminPolicy(true);
+        await setAdminPolicy(true);
 
         // When New rule opens with the describe section
         await renderRulesNewPage();

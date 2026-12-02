@@ -18,8 +18,11 @@ import {updatePolicyAgentRule} from '@userActions/Policy/Rules';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import ROUTES from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 import type {GeneratedRule} from '@src/types/onyx';
+
+import type * as ReactNavigationNative from '@react-navigation/native';
 
 import React from 'react';
 import Onyx from 'react-native-onyx';
@@ -50,6 +53,15 @@ jest.mock('@hooks/useThemeStyles', () =>
 );
 jest.mock('@hooks/useNetwork', () => jest.fn(() => ({isOffline: mockIsOffline})));
 jest.mock('@hooks/usePolicy', () => jest.fn());
+jest.mock('@react-navigation/native', () => {
+    const actualNavigation = jest.requireActual<typeof ReactNavigationNative>('@react-navigation/native');
+    return {
+        ...actualNavigation,
+        useFocusEffect: (callback: () => void) => {
+            callback();
+        },
+    };
+});
 jest.mock('@hooks/useAccessibilityAnnouncement', () => jest.fn());
 jest.mock('@pages/workspace/rules/AgentRules/useAgentPromptInputStyles', () => jest.fn(() => ({})));
 jest.mock('@pages/workspace/rules/useRuleDeleteHeaderProps', () => jest.fn(() => ({deleteIconButtonProps: undefined})));
@@ -72,7 +84,7 @@ jest.mock(
             children,
 );
 jest.mock('@components/Header/composed/HeaderWithBackButtonAndTitle', () => () => null);
-jest.mock('@libs/Navigation/Navigation', () => ({goBack: jest.fn()}));
+jest.mock('@libs/Navigation/Navigation', () => ({goBack: jest.fn(), navigate: jest.fn()}));
 jest.mock('@userActions/Policy/Rules', () => ({
     ...jest.requireActual<Record<string, unknown>>('@userActions/Policy/Rules'),
     updatePolicyAgentRule: jest.fn(),
@@ -144,6 +156,10 @@ const SUGGESTED_PROMPT = 'When a report is submitted, send the approver a direct
 const CREATE_RULE = 'workspace.rules.agentRules.createRule';
 const CREATE_ANYWAY = 'workspace.rules.newRule.impossible.createAnyway';
 const USE_SUGGESTION = 'workspace.rules.newRule.impossible.useSuggestion';
+const STANDARD_PROMPT = 'For the merchant VI BUS DEBIT, set the category to Fees';
+const STANDARD_RULE_SUMMARY = 'Categorize VI BUS DEBIT expenses as Fees.';
+const STANDARD_RULE_EXPLANATION = 'workspace.rules.agentRules.standardRuleExplanation';
+const USE_STANDARD_RULE = 'workspace.rules.agentRules.useStandardRule';
 
 type WriteSpy = jest.SpiedFunction<typeof API.write>;
 type EditAgentRulePageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.RULES_AGENT_EDIT>;
@@ -201,6 +217,26 @@ function buildImpossibleAnswer(generationID: string): GeneratedRule {
         explanation: "Agents can't send text messages.",
         suggestedPrompt: SUGGESTED_PROMPT,
     };
+}
+
+function buildStandardRuleAnswer(generationID: string, ruleType: string = CONST.GENERATED_RULE.RULE_TYPE.EXPENSE_DEFAULTS): GeneratedRule {
+    return {
+        generationID,
+        state: CONST.GENERATED_RULE.STATE.RULE,
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- a test can send a rule type that this app version does not know
+        ruleType: ruleType as GeneratedRule['ruleType'],
+        rule: {merchantToMatch: 'VI BUS DEBIT', matchType: 'eq', category: 'Fees'},
+        summary: STANDARD_RULE_SUMMARY,
+    };
+}
+
+/** Renders the Write tab and sends a rule that Concierge answers with a standard rule */
+async function renderStandardRuleOffer(onSave: jest.Mock) {
+    await act(async () => {
+        await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${POLICY_ID}`, {Fees: {name: 'Fees', enabled: true}});
+    });
+    await renderWriteTab(onSave);
+    await submit(STANDARD_PROMPT);
 }
 
 describe('Agent rule prompt check', () => {
@@ -261,6 +297,57 @@ describe('Agent rule prompt check', () => {
         // Then the rule saves without another check, because the check only warns
         expect(onSave).toHaveBeenCalledWith({prompt: TYPED_PROMPT});
         expect(getGenerateRuleRequests(writeSpy)).toHaveLength(1);
+    });
+
+    it('offers the standard rule that can do an agent rule, and saves the agent rule when the admin taps Create anyway', async () => {
+        // Given an admin who typed an agent rule that a standard rule can do
+        const onSave = jest.fn();
+        await renderStandardRuleOffer(onSave);
+
+        // When Concierge answers with an expense defaults rule
+        await answerCheck(buildStandardRuleAnswer(getLastGenerationID(writeSpy)));
+
+        // Then the agent rule does not save, and the form offers the standard rule with what it does
+        expect(onSave).not.toHaveBeenCalled();
+        expect(screen.getByText(STANDARD_RULE_EXPLANATION)).toBeTruthy();
+        expect(screen.getByText(`workspace.rules.newRule.impossible.quotedSuggestion ${STANDARD_RULE_SUMMARY}`)).toBeTruthy();
+        expect(screen.getByText(USE_STANDARD_RULE)).toBeTruthy();
+
+        // When the admin taps Create anyway
+        await submit(STANDARD_PROMPT, CREATE_ANYWAY);
+
+        // Then the agent rule saves without another check, because the offer only suggests the standard rule
+        expect(onSave).toHaveBeenCalledWith({prompt: STANDARD_PROMPT});
+        expect(getGenerateRuleRequests(writeSpy)).toHaveLength(1);
+    });
+
+    it('opens the editor of the standard rule with the generated values when the admin taps Use standard rule', async () => {
+        // Given an admin who got a standard rule offer
+        const onSave = jest.fn();
+        await renderStandardRuleOffer(onSave);
+        await answerCheck(buildStandardRuleAnswer(getLastGenerationID(writeSpy)));
+
+        // When the admin taps Use standard rule
+        fireEvent.press(screen.getByText(USE_STANDARD_RULE));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the expense defaults editor opens with the generated rule as its draft, and the agent rule does not save
+        expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.RULES_MERCHANT_NEW.getRoute(POLICY_ID));
+        expect(await getOnyxValue(ONYXKEYS.FORMS.MERCHANT_RULE_FORM)).toMatchObject({merchantToMatch: 'VI BUS DEBIT', category: 'Fees'});
+        expect(onSave).not.toHaveBeenCalled();
+    });
+
+    it('saves the agent rule when the standard rule has a rule type that this app version cannot open', async () => {
+        // Given an admin who typed an agent rule
+        const onSave = jest.fn();
+        await renderStandardRuleOffer(onSave);
+
+        // When Concierge answers with a rule type that this app version does not know
+        await answerCheck(buildStandardRuleAnswer(getLastGenerationID(writeSpy), 'unknownRuleType'));
+
+        // Then the agent rule saves, because the app cannot open that standard rule
+        expect(onSave).toHaveBeenCalledWith({prompt: STANDARD_PROMPT});
+        expect(screen.queryByText(USE_STANDARD_RULE)).toBeNull();
     });
 
     it('announces the check and the warning to screen readers', async () => {
@@ -489,6 +576,18 @@ describe('Agent rule prompt check', () => {
             expect(updatePolicyAgentRule).not.toHaveBeenCalled();
             await submit(TYPED_PROMPT, 'workspace.rules.agentRules.saveAnyway');
             expect(updatePolicyAgentRule).toHaveBeenCalledWith(POLICY_ID, RULE_ID, TYPED_PROMPT, SAVED_PROMPT, 'Receipts');
+        });
+
+        it('saves an edit that a standard rule can do, because the page does not replace a saved agent rule', async () => {
+            // Given an admin who changed a saved agent rule to one that a standard rule can do
+            await renderEditPage();
+            await submit(STANDARD_PROMPT, 'common.save');
+
+            // When Concierge answers with an expense defaults rule
+            await answerCheck(buildStandardRuleAnswer(getLastGenerationID(writeSpy)));
+
+            // Then the agent rule updates with the text the admin typed
+            expect(updatePolicyAgentRule).toHaveBeenCalledWith(POLICY_ID, RULE_ID, STANDARD_PROMPT, SAVED_PROMPT, 'Receipts');
         });
 
         it('hides the delete button during the check', async () => {

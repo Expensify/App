@@ -1,6 +1,7 @@
 /**
  * Checks with Concierge whether RuleBot can carry out an agent rule that the admin wrote, before the rule saves. An
- * `impossible` answer stops the save and returns the refusal. A save after the refusal, or any other answer, saves the rule.
+ * `impossible` answer stops the save and returns the refusal. A `rule` answer stops the save when the caller can open
+ * that standard rule, and returns it. A save after either answer, or any other answer, saves the rule.
  */
 import type {FormRef} from '@components/Form/types';
 
@@ -9,6 +10,7 @@ import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 
+import type {GeneratedRuleDraft} from '@libs/GeneratedRuleUtils';
 import Log from '@libs/Log';
 
 import {checkAgentRulePrompt, stopAgentRuleCheckLoading} from '@userActions/Policy/Rules';
@@ -18,6 +20,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ADD_AGENT_RULE_INPUT_IDS from '@src/types/form/AddAgentRuleForm';
 import type EDIT_AGENT_RULE_INPUT_IDS from '@src/types/form/EditAgentRuleForm';
+import type {GeneratedRule} from '@src/types/onyx';
 
 import type {RefObject} from 'react';
 
@@ -39,6 +42,17 @@ type UseAgentRulePromptCheckParams = {
 
     /** Saves the rule with this text */
     savePrompt: (prompt: string) => void;
+
+    /** Returns the draft of the standard rule in a `rule` answer when the caller can open it. Without a draft, the agent rule saves. */
+    getStandardRuleDraft?: (answer: GeneratedRule) => GeneratedRuleDraft | undefined;
+};
+
+/** A standard rule that can do what the agent rule asks */
+type StandardRuleOffer = {
+    draft: GeneratedRuleDraft;
+
+    /** One short sentence that says what the standard rule does */
+    summary?: string;
 };
 
 type PendingCheck = {
@@ -46,7 +60,7 @@ type PendingCheck = {
     prompt: string;
 };
 
-function useAgentRulePromptCheck({policyID, formID, formRef, checkedPrompt, savePrompt}: UseAgentRulePromptCheckParams) {
+function useAgentRulePromptCheck({policyID, formID, formRef, checkedPrompt, savePrompt, getStandardRuleDraft}: UseAgentRulePromptCheckParams) {
     const {translate} = useLocalize();
     const {isOffline} = useNetwork();
     const [generatedRule] = useOnyx(ONYXKEYS.GENERATED_RULE);
@@ -58,7 +72,10 @@ function useAgentRulePromptCheck({policyID, formID, formRef, checkedPrompt, save
     const generatedRuleID = generatedRule?.generationID;
     const generatedRuleState = generatedRule?.state;
     const generatedRuleReason = generatedRule?.reason;
-    const refusal = generatedRuleState === CONST.GENERATED_RULE.STATE.IMPOSSIBLE && !!generatedRuleID && generatedRuleID === checkGenerationID ? generatedRule : undefined;
+    const checkedAnswer = !!generatedRuleID && generatedRuleID === checkGenerationID ? generatedRule : undefined;
+    const refusal = checkedAnswer?.state === CONST.GENERATED_RULE.STATE.IMPOSSIBLE ? checkedAnswer : undefined;
+    const standardRuleDraft = checkedAnswer?.state === CONST.GENERATED_RULE.STATE.RULE ? getStandardRuleDraft?.(checkedAnswer) : undefined;
+    const standardRule: StandardRuleOffer | undefined = standardRuleDraft ? {draft: standardRuleDraft, summary: checkedAnswer?.summary} : undefined;
 
     const finishCheck = () => {
         pendingCheckRef.current = undefined;
@@ -76,8 +93,12 @@ function useAgentRulePromptCheck({policyID, formID, formRef, checkedPrompt, save
             Log.info('[GenerateRule] Warned about an agent rule before it saved', false, {policyID, generationID: generatedRuleID, reason: generatedRuleReason});
             return;
         }
+        if (generatedRuleState === CONST.GENERATED_RULE.STATE.RULE && !!generatedRule && !!getStandardRuleDraft?.(generatedRule)) {
+            Log.info('[GenerateRule] Offered a standard rule in place of an agent rule', false, {policyID, generationID: generatedRuleID, ruleType: generatedRule.ruleType});
+            return;
+        }
         savePrompt(pendingCheck.prompt);
-    }, [finishCheck, generatedRuleID, generatedRuleReason, generatedRuleState, policyID, savePrompt]);
+    }, [finishCheck, generatedRule, generatedRuleID, generatedRuleReason, generatedRuleState, getStandardRuleDraft, policyID, savePrompt]);
 
     // The loading state stays in Onyx, and a reload during a check does not run the cleanup. No check runs when the form
     // mounts, therefore stop the loading state then too. Also stop it when the admin leaves during a check.
@@ -111,8 +132,8 @@ function useAgentRulePromptCheck({policyID, formID, formRef, checkedPrompt, save
 
     /** Saves the rule, after a check when the admin wrote or changed the text */
     const checkThenSavePrompt = (prompt: string) => {
-        if (refusal) {
-            Log.info('[GenerateRule] Saved an agent rule after a warning', false, {policyID, generationID: refusal.generationID, reason: refusal.reason});
+        if (refusal || standardRule) {
+            Log.info('[GenerateRule] Saved an agent rule after a warning', false, {policyID, generationID: checkGenerationID, state: checkedAnswer?.state, reason: refusal?.reason});
             setCheckGenerationID(undefined);
             savePrompt(prompt);
             return;
@@ -148,7 +169,7 @@ function useAgentRulePromptCheck({policyID, formID, formRef, checkedPrompt, save
         finishCheck();
     };
 
-    return {refusal, isChecking, checkThenSavePrompt, trySuggestedPrompt, resetCheck};
+    return {refusal, standardRule, isChecking, checkThenSavePrompt, trySuggestedPrompt, resetCheck};
 }
 
 export default useAgentRulePromptCheck;
