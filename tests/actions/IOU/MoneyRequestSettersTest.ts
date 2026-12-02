@@ -180,7 +180,7 @@ describe('actions/IOU', () => {
             const consoleWarnSpy = jest.spyOn(Log, 'warn').mockImplementation(() => {});
 
             // When calling setMoneyRequestDistanceRate with invalid transaction
-            setMoneyRequestDistanceRate(undefined, 'customUnitRateID123', createRandomPolicy(1), false);
+            setMoneyRequestDistanceRate(undefined, 'customUnitRateID123', createRandomPolicy(1), false, undefined);
             // Then a warning should be logged and distance rate should not be set
             expect(consoleWarnSpy).toHaveBeenCalledWith('setMoneyRequestDistanceRate is called without a valid transaction, skipping setting distance rate.');
             const distanceRates = await getOnyxValue(ONYXKEYS.NVP_LAST_SELECTED_DISTANCE_RATES);
@@ -207,7 +207,7 @@ describe('actions/IOU', () => {
 
             // When calling setMoneyRequestDistanceRate with valid transaction
             const customUnitRateID = 'customUnitRateID123';
-            setMoneyRequestDistanceRate(testTransaction, customUnitRateID, policy, false);
+            setMoneyRequestDistanceRate(testTransaction, customUnitRateID, policy, false, undefined);
             await waitForBatchedUpdates();
             // Then the distance rate should be set in Onyx
             const lastDistanceRates = (await getOnyxValue(ONYXKEYS.NVP_LAST_SELECTED_DISTANCE_RATES)) as LastSelectedDistanceRates | undefined;
@@ -242,7 +242,7 @@ describe('actions/IOU', () => {
             await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${testTransaction.transactionID}`, testTransaction);
 
             const customUnitRateID = 'customUnitRateID123';
-            setMoneyRequestDistanceRate(testTransaction, customUnitRateID, policy, true);
+            setMoneyRequestDistanceRate(testTransaction, customUnitRateID, policy, true, testTransaction);
             await waitForBatchedUpdates();
 
             const transactionDraft = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${testTransaction.transactionID}`);
@@ -282,7 +282,7 @@ describe('actions/IOU', () => {
             await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${testTransaction.transactionID}`, testTransaction);
 
             const customUnitRateID = 'customUnitRateID123';
-            setMoneyRequestDistanceRate(testTransaction, customUnitRateID, policy, false);
+            setMoneyRequestDistanceRate(testTransaction, customUnitRateID, policy, false, undefined);
             await waitForBatchedUpdates();
 
             const transaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${testTransaction.transactionID}`);
@@ -290,6 +290,50 @@ describe('actions/IOU', () => {
             expect(transaction?.comment?.customUnit?.distanceUnit).toBe(CONST.CUSTOM_UNITS.DISTANCE_UNIT_KILOMETERS);
             // 10 miles to kilometers = 10 / 0.000621371 * 0.001 = 16.093444978925636
             expect(transaction?.comment?.customUnit?.quantity).toBe(16.093444978925636);
+        });
+
+        it('converts draft distance quantity using the passed transaction draft when the distance unit changes', async () => {
+            // Given a policy whose distance unit is kilometers
+            const policy = createRandomPolicy(1);
+            policy.customUnits = {
+                distanceUnitID: {
+                    customUnitID: 'distanceUnitID',
+                    name: CONST.CUSTOM_UNITS.NAME_DISTANCE,
+                    attributes: {
+                        unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_KILOMETERS,
+                    },
+                    rates: {},
+                },
+            };
+
+            // And a draft transaction measured in miles, passed directly instead of being read from a module-level Onyx subscription
+            const transactionDraft: Transaction = {
+                transactionID: 'draftTransaction123',
+                amount: 1000,
+                currency: CONST.CURRENCY.USD,
+                comment: {
+                    comment: 'Test transaction',
+                    customUnit: {
+                        distanceUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES,
+                        quantity: 10,
+                    },
+                },
+                created: DateUtils.getDBTime(),
+                merchant: 'Test Merchant',
+                reportID: 'testReport123',
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${transactionDraft.transactionID}`, transactionDraft);
+
+            // When setting the distance rate on the draft, so the conversion must rely on the passed draft
+            const customUnitRateID = 'customUnitRateID123';
+            setMoneyRequestDistanceRate(transactionDraft, customUnitRateID, policy, true, transactionDraft);
+            await waitForBatchedUpdates();
+
+            // Then the draft quantity is converted from miles to kilometers
+            const updatedDraft = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${transactionDraft.transactionID}`);
+            expect(updatedDraft?.comment?.customUnit?.customUnitRateID).toBe(customUnitRateID);
+            expect(updatedDraft?.comment?.customUnit?.distanceUnit).toBe(CONST.CUSTOM_UNITS.DISTANCE_UNIT_KILOMETERS);
+            expect(updatedDraft?.comment?.customUnit?.quantity).toBe(16.093444978925636);
         });
 
         it('does not convert distance quantity if distance unit changes but it is an odometer request', async () => {
@@ -324,7 +368,7 @@ describe('actions/IOU', () => {
             await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${testTransaction.transactionID}`, testTransaction);
 
             const customUnitRateID = 'customUnitRateID123';
-            setMoneyRequestDistanceRate(testTransaction, customUnitRateID, policy, false);
+            setMoneyRequestDistanceRate(testTransaction, customUnitRateID, policy, false, undefined);
             await waitForBatchedUpdates();
 
             const transaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${testTransaction.transactionID}`);
@@ -352,7 +396,7 @@ describe('actions/IOU', () => {
             await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${testTransaction.transactionID}`, testTransaction);
 
             const customUnitRateID = 'customUnitRateID123';
-            setMoneyRequestDistanceRate(testTransaction, customUnitRateID, undefined, false);
+            setMoneyRequestDistanceRate(testTransaction, customUnitRateID, undefined, false, undefined);
             await waitForBatchedUpdates();
 
             const transaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${testTransaction.transactionID}`);

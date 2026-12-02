@@ -82,7 +82,6 @@ import Onyx from 'react-native-onyx';
 import type BasePolicyParams from './types/BasePolicyParams';
 import type {GPSPoint as GpsPoint} from './types/TrackExpenseTransactionParams';
 
-import {getAllTransactionDrafts} from './index';
 import {requestMoney, trackExpense} from './TrackExpense';
 
 type CreateTransactionParams = {
@@ -1042,7 +1041,13 @@ function setLastSelectedDistanceRate(policy: OnyxEntry<Policy>, customUnitRateID
  * Set the distance rate of a transaction.
  * Used when creating a new transaction or moving an existing one from Self DM
  */
-function setMoneyRequestDistanceRate(currentTransaction: OnyxEntry<Transaction>, customUnitRateID: string, policy: OnyxEntry<Policy>, isDraft: boolean) {
+function setMoneyRequestDistanceRate(
+    currentTransaction: OnyxEntry<Transaction>,
+    customUnitRateID: string,
+    policy: OnyxEntry<Policy>,
+    isDraft: boolean,
+    transactionDraft: OnyxEntry<Transaction>,
+) {
     if (!currentTransaction) {
         Log.warn('setMoneyRequestDistanceRate is called without a valid transaction, skipping setting distance rate.');
         return;
@@ -1051,7 +1056,7 @@ function setMoneyRequestDistanceRate(currentTransaction: OnyxEntry<Transaction>,
 
     const newDistanceUnit = getDistanceRateCustomUnit(policy)?.attributes?.unit;
     const transactionID = currentTransaction?.transactionID;
-    const transaction = isDraft ? getAllTransactionDrafts()[`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${transactionID}`] : currentTransaction;
+    const transaction = isDraft ? transactionDraft : currentTransaction;
 
     let newDistance;
     if (newDistanceUnit && newDistanceUnit !== transaction?.comment?.customUnit?.distanceUnit && !isOdometerDistanceRequestTransactionUtils(transaction)) {
