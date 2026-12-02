@@ -1,4 +1,4 @@
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderCentralPane from '@components/Header/composed/HeaderCentralPane';
 import MenuItem from '@components/MenuItem';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import MenuItemSectionRoot from '@components/MenuItem/presets/MenuItemSectionRoot';
@@ -68,13 +68,9 @@ function PreferencesPage() {
             shouldShowOfflineIndicatorInWideScreen
             testID="PreferencesPage"
         >
-            <HeaderWithBackButton
+            <HeaderCentralPane
                 title={translate('common.preferences')}
-                shouldUseHeadlineHeader
-                shouldShowBackButton={shouldUseNarrowLayout}
                 shouldDisplaySearchRouter
-                shouldDisplayHelpButton
-                onBackButtonPress={Navigation.goBack}
             />
             <ScrollView
                 contentContainerStyle={styles.pt3}
@@ -128,6 +124,7 @@ function PreferencesPage() {
                             </View>
                             <MenuItemSectionRoot
                                 onPress={() => Navigation.navigate(ROUTES.SETTINGS_PRIORITY_MODE)}
+                                linkRoute={ROUTES.SETTINGS_PRIORITY_MODE}
                                 sentryLabel={CONST.SENTRY_LABEL.SETTINGS_PREFERENCES.PRIORITY_MODE}
                             >
                                 <MenuItemField.Row
@@ -139,6 +136,7 @@ function PreferencesPage() {
                             </MenuItemSectionRoot>
                             <MenuItemSectionRoot
                                 onPress={() => Navigation.navigate(ROUTES.SETTINGS_LANGUAGE)}
+                                linkRoute={ROUTES.SETTINGS_LANGUAGE}
                                 sentryLabel={CONST.SENTRY_LABEL.SETTINGS_PREFERENCES.LANGUAGE}
                             >
                                 <MenuItemField.Row
@@ -151,6 +149,7 @@ function PreferencesPage() {
                             </MenuItemSectionRoot>
                             <MenuItemSectionRoot
                                 onPress={() => Navigation.navigate(ROUTES.SETTINGS_PAYMENT_CURRENCY)}
+                                linkRoute={ROUTES.SETTINGS_PAYMENT_CURRENCY}
                                 sentryLabel={CONST.SENTRY_LABEL.SETTINGS_PREFERENCES.PAYMENT_CURRENCY}
                             >
                                 <MenuItemField.Row
@@ -162,6 +161,7 @@ function PreferencesPage() {
                             </MenuItemSectionRoot>
                             <MenuItemSectionRoot
                                 onPress={() => Navigation.navigate(ROUTES.SETTINGS_THEME)}
+                                linkRoute={ROUTES.SETTINGS_THEME}
                                 sentryLabel={CONST.SENTRY_LABEL.SETTINGS_PREFERENCES.THEME}
                             >
                                 <MenuItemField.Row
@@ -182,6 +182,7 @@ function PreferencesPage() {
                         >
                             <MenuItemSectionRoot
                                 onPress={() => Navigation.navigate(ROUTES.SETTINGS_HOME_ADDRESS.getRoute())}
+                                linkRoute={ROUTES.SETTINGS_HOME_ADDRESS.getRoute()}
                                 sentryLabel={CONST.SENTRY_LABEL.SETTINGS_PREFERENCES.HOME_ADDRESS}
                             >
                                 <MenuItemField.Row
