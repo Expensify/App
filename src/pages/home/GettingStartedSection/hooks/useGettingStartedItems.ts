@@ -17,6 +17,7 @@ import {
     hasConfiguredRules,
     hasCustomApprovalWorkflow,
     hasCustomCategories,
+    isConnectPageConnectionName,
     isPaidGroupPolicy,
     isPendingDeletePolicy,
     isPolicyAdmin,
@@ -92,7 +93,11 @@ function useGettingStartedItems(): UseGettingStartedItemsResult {
     const [hasMerchantRules] = useOnyx(ONYXKEYS.COLLECTION.RULE, {selector: createHasExpenseDefaultRulesSelector(activePolicyID)});
     const [currentUserAccountID] = useOnyx(ONYXKEYS.SESSION, {selector: accountIDSelector});
     const [firstDayFreeTrial] = useOnyx(ONYXKEYS.NVP_FIRST_DAY_FREE_TRIAL);
-    const [reportedIntegration] = useOnyx(ONYXKEYS.ONBOARDING_USER_REPORTED_INTEGRATION);
+    // The onboarding key is local only and is cleared on sign out or "Clear cache and restart", so prefer the server copy.
+    // The local key covers the moment between finishing onboarding and the server response.
+    const [serverReportedIntegration] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: (introSelected) => introSelected?.userReportedIntegration});
+    const [localReportedIntegration] = useOnyx(ONYXKEYS.ONBOARDING_USER_REPORTED_INTEGRATION);
+    const reportedIntegration = serverReportedIntegration ?? localReportedIntegration;
     const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${activePolicyID}`);
     const [policyCategories] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${activePolicyID}`);
 
@@ -301,12 +306,29 @@ function useGettingStartedItems(): UseGettingStartedItemsResult {
         const integrationName = isDirectConnect
             ? (CONST.ONBOARDING_ACCOUNTING_MAPPING[reportedIntegration as keyof typeof CONST.ONBOARDING_ACCOUNTING_MAPPING] ?? String(reportedIntegration))
             : undefined;
+        const isConnectAccountingComplete = !!getValidConnectedIntegration(policy) || Object.values(policy?.connections ?? {}).some((conn) => !!conn?.lastSync?.successfulDate);
+        // Onboarding reports Intuit Enterprise Suite by its own name, while the workspace connects to it through QBO
+        const isIntuitEnterpriseSuite = reportedIntegration === CONST.POLICY.CONNECTIONS.ACCOUNTING_INTEGRATION_ALIASES.INTUIT_ENTERPRISE_SUITE;
+        const reportedConnectionName = isIntuitEnterpriseSuite ? CONST.POLICY.CONNECTIONS.NAME.QBO : reportedIntegration;
+        const connectPageRoute =
+            !isConnectAccountingComplete && isConnectPageConnectionName(reportedConnectionName)
+                ? ROUTES.POLICY_ACCOUNTING_CONNECT.getRoute(activePolicyID, reportedConnectionName, isIntuitEnterpriseSuite)
+                : undefined;
         items.push({
             key: 'connectAccounting',
             label: integrationName ? translate('homePage.gettingStartedSection.connectAccounting', {integrationName}) : translate('homePage.gettingStartedSection.connectAccountingDefault'),
             subText: translate('homePage.gettingStartedSection.connectAccountingSubText'),
-            isComplete: !!getValidConnectedIntegration(policy) || Object.values(policy?.connections ?? {}).some((conn) => !!conn?.lastSync?.successfulDate),
-            route: ROUTES.WORKSPACE_CONNECTIONS.getRoute(activePolicyID, undefined, undefined, undefined, undefined, CONST.TAB.CONNECTIONS.ACCOUNTING),
+            isComplete: isConnectAccountingComplete,
+            route: connectPageRoute ? undefined : ROUTES.WORKSPACE_CONNECTIONS.getRoute(activePolicyID, undefined, undefined, undefined, undefined, CONST.TAB.CONNECTIONS.ACCOUNTING),
+            // Opening the Connections page first keeps Home in the browser history, so Back returns to Home
+            onPress: connectPageRoute
+                ? () => {
+                      Navigation.navigate(ROUTES.POLICY_ACCOUNTING.getRoute(activePolicyID));
+                      Navigation.setNavigationActionToMicrotaskQueue(() => {
+                          Navigation.navigate(connectPageRoute);
+                      });
+                  }
+                : undefined,
         });
     } else if (policy.areCategoriesEnabled) {
         items.push({
