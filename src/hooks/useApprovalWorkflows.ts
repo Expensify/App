@@ -9,6 +9,7 @@ import {filterRulesForPolicy, getApprovalWorkflowRulesForPolicy} from '@libs/Rul
 import {
     convertApprovalWorkflowRulesToWorkflows,
     convertPolicyEmployeesToApprovalWorkflows,
+    getApprovalWorkflowLogins,
     getApprovalWorkflowRulesOfflineFeedback,
     getApproverPendingActionByMemberEmail,
     getEnforcedApprovalWorkflows,
@@ -42,19 +43,6 @@ type ApprovalWorkflowsParams = {
 function getApprovalWorkflows({policy, personalDetails, localeCompare, currentUserLogin, rulesCollection, shouldUseRules}: ApprovalWorkflowsParams) {
     const params = {policy, personalDetails, localeCompare, currentUserLogin, rules: getApprovalWorkflowRulesForPolicy(rulesCollection, policy?.id)};
     return shouldUseRules ? convertApprovalWorkflowRulesToWorkflows(params) : convertPolicyEmployeesToApprovalWorkflows(params);
-}
-
-function getApprovalWorkflowLogins({approvalWorkflows, availableMembers}: ReturnType<typeof getApprovalWorkflows>): string[] {
-    const logins = new Set(availableMembers.map((member) => member.email));
-    for (const workflow of approvalWorkflows) {
-        for (const member of workflow.members) {
-            logins.add(member.email);
-        }
-        for (const approver of workflow.approvers) {
-            logins.add(approver.email);
-        }
-    }
-    return [...logins];
 }
 
 type UseApprovalWorkflowsResult = {
@@ -106,19 +94,7 @@ function useApprovalWorkflows(policy: OnyxEntry<Policy>): UseApprovalWorkflowsRe
     const {login: currentUserLogin = ''} = useCurrentUserPersonalDetails();
     const [rulesCollection] = useOnyx(ONYXKEYS.COLLECTION.RULE, {selector: (rules: OnyxCollection<Rule>) => filterRulesForPolicy(rules, policyID)});
 
-    // Rules can route to approvers outside employeeList, so a first pass without names finds every login the workflows show
-    const personalDetails = usePersonalDetailsByLogins(
-        getApprovalWorkflowLogins(
-            getApprovalWorkflows({
-                policy,
-                personalDetails: {},
-                localeCompare,
-                currentUserLogin,
-                rulesCollection,
-                shouldUseRules,
-            }),
-        ),
-    );
+    const personalDetails = usePersonalDetailsByLogins(getApprovalWorkflowLogins(policy, getApprovalWorkflowRulesForPolicy(rulesCollection, policyID)));
     const {
         approvalWorkflows: convertedApprovalWorkflows,
         availableMembers,
