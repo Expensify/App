@@ -1136,6 +1136,7 @@ describe('useSidebarOrderedReports', () => {
         renderHook(() => useSidebarOrderedReports(), {wrapper: TestWrapper});
         await waitForBatchedUpdatesWithAct();
         mockSidebarUtils.updateReportsToDisplayInLHN.mockClear();
+        mockSidebarUtils.getReportsToDisplayInLHN.mockClear();
 
         // When that workspace changes, which no report in the LHN depends on
         await act(async () => {
@@ -1143,7 +1144,8 @@ describe('useSidebarOrderedReports', () => {
         });
         await waitForBatchedUpdatesWithAct();
 
-        // Then no report is rechecked, because none of them changed
+        // Then no report is rechecked and the list isn't built again, because none of them changed
         expect(mockSidebarUtils.updateReportsToDisplayInLHN).not.toHaveBeenCalled();
+        expect(mockSidebarUtils.getReportsToDisplayInLHN).not.toHaveBeenCalled();
     });
 });
