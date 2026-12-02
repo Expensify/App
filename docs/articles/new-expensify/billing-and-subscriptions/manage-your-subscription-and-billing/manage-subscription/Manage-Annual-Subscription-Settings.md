@@ -59,7 +59,7 @@ While it's enabled, any month your active members exceed your subscription size,
 
 ## How to disable Auto-renew
 
-1. On web, in the navigation tabs on the left, select **Account > Subscription**.
+1. On web, in the navigation tabs on the left, select **Account > Subscription**. On mobile, select your profile icon, then select **Subscription**.
 2. In **Your plan**, disable **Auto-renew** and confirm your choice.
 
 Your Annual subscription stays active until the renewal date shown on the page. After that, your workspace continues on Pay-per-use billing.
