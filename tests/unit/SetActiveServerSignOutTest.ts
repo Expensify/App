@@ -3,9 +3,11 @@ import Log from '@libs/Log';
 import {signOutForServerSwitch} from '@userActions/Session';
 import {setActiveServer} from '@userActions/User';
 
+import CONFIG from '@src/CONFIG';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
+import HybridAppModule from '@expensify/react-native-hybrid-app';
 import Onyx from 'react-native-onyx';
 
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
@@ -35,12 +37,11 @@ describe('setActiveServer', () => {
         [CONST.SERVER.QA, CONST.SERVER.STAGING],
     ])('signs out when moving into or out of QA (%s to %s)', async (from, to) => {
         // Given the app is on one server, passed in as the current server
-        // When the tester switches into or out of QA, which has its own database
+        // When the tester switches into or out of QA
         setActiveServer(to, from, SESSION);
         await waitForBatchedUpdates();
 
-        // Then the user is signed out, with LogOut pinned to the server being left, the only one that knows the token,
-        // and the new server is stored once the sign-out goes through
+        // Then the user is signed out of the server being left and the new server is stored
         expect(signOutForServerSwitch).toHaveBeenCalledWith(SESSION, from, expect.any(Function));
         expect(await Onyx.get(ONYXKEYS.ACTIVE_SERVER)).toBe(to);
     });
@@ -51,7 +52,7 @@ describe('setActiveServer', () => {
         [CONST.SERVER.QA, CONST.SERVER.QA],
     ])('keeps the session when not moving into or out of QA (%s to %s)', async (from, to) => {
         // Given the app is on one server, passed in as the current server
-        // When the tester switches to a server sharing its database
+        // When the tester switches between servers outside QA, or stays on QA
         setActiveServer(to, from, SESSION);
 
         // Then the user stays signed in and the new server is stored right away
@@ -59,8 +60,8 @@ describe('setActiveServer', () => {
         expect(await Onyx.get(ONYXKEYS.ACTIVE_SERVER)).toBe(to);
     });
 
-    it('keeps the server when the sign-out does not go through', async () => {
-        // Given the app is on production and the sign-out will fail, as when the SAML sign-out window is closed
+    it('keeps the server when the SAML sign-out is cancelled', async () => {
+        // Given the app is on production and the user will close the SAML sign-out window
         await Onyx.set(ONYXKEYS.ACTIVE_SERVER, CONST.SERVER.PRODUCTION);
         jest.mocked(signOutForServerSwitch).mockRejectedValue(new Error('Logout cancelled'));
         const warnSpy = jest.spyOn(Log, 'warn');
@@ -69,8 +70,44 @@ describe('setActiveServer', () => {
         setActiveServer(CONST.SERVER.QA, CONST.SERVER.PRODUCTION, SESSION);
         await waitForBatchedUpdates();
 
-        // Then production stays, because the user is still signed in to it, and the failure is logged
+        // Then production stays and the cancelled switch is logged
         expect(await Onyx.get(ONYXKEYS.ACTIVE_SERVER)).toBe(CONST.SERVER.PRODUCTION);
-        expect(warnSpy).toHaveBeenCalled();
+        expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('was not switched'), expect.anything());
+    });
+
+    describe('in HybridApp', () => {
+        beforeEach(() => {
+            jest.replaceProperty(CONFIG, 'IS_HYBRID_APP', true);
+        });
+
+        afterEach(() => {
+            jest.restoreAllMocks();
+        });
+
+        it('tells OldDot to leave staging once the sign-out goes through', async () => {
+            // Given HybridApp on staging
+            const shouldUseStagingSpy = jest.spyOn(HybridAppModule, 'shouldUseStaging').mockImplementation(() => {});
+
+            // When the tester switches to QA
+            setActiveServer(CONST.SERVER.QA, CONST.SERVER.STAGING, SESSION);
+            await waitForBatchedUpdates();
+
+            // Then OldDot stops using staging together with the stored server
+            expect(shouldUseStagingSpy).toHaveBeenCalledWith(false);
+            expect(await Onyx.get(ONYXKEYS.ACTIVE_SERVER)).toBe(CONST.SERVER.QA);
+        });
+
+        it('keeps OldDot on staging when the SAML sign-out is cancelled', async () => {
+            // Given HybridApp on staging and the user will close the SAML sign-out window
+            const shouldUseStagingSpy = jest.spyOn(HybridAppModule, 'shouldUseStaging').mockImplementation(() => {});
+            jest.mocked(signOutForServerSwitch).mockRejectedValue(new Error('Logout cancelled'));
+
+            // When the tester switches to QA
+            setActiveServer(CONST.SERVER.QA, CONST.SERVER.STAGING, SESSION);
+            await waitForBatchedUpdates();
+
+            // Then OldDot is left on staging, like the stored server
+            expect(shouldUseStagingSpy).not.toHaveBeenCalled();
+        });
     });
 });

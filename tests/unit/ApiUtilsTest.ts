@@ -219,7 +219,7 @@ describe('ApiUtils', () => {
             // When a request is pinned to QA, like a LogOut sent while switching away from QA
             const apiRoot = ApiUtils.getApiRoot({server: CONST.SERVER.QA});
 
-            // Then it goes to QA, whose database knows the token being signed out
+            // Then it goes to QA
             expect(apiRoot).toBe('https://qa.exops.io/');
         });
 
@@ -277,6 +277,30 @@ describe('ApiUtils', () => {
 
             // Then it points at QA
             expect(url).toBe('https://qa.exops.io/api/LogOut?');
+        });
+    });
+
+    describe('doServersShareDatabase', () => {
+        it('shares the database between production and staging', () => {
+            // Given production and staging
+            // When checking whether they share a database
+            // Then they do
+            expect(ApiUtils.doServersShareDatabase(CONST.SERVER.PRODUCTION, CONST.SERVER.STAGING)).toBe(true);
+        });
+
+        it('does not share the database between QA and another server', () => {
+            // Given QA and another server
+            // When checking whether they share a database, in either order
+            // Then they don't
+            expect(ApiUtils.doServersShareDatabase(CONST.SERVER.PRODUCTION, CONST.SERVER.QA)).toBe(false);
+            expect(ApiUtils.doServersShareDatabase(CONST.SERVER.QA, CONST.SERVER.STAGING)).toBe(false);
+        });
+
+        it('shares the database of a server with itself', () => {
+            // Given QA on both sides
+            // When checking whether they share a database
+            // Then they do
+            expect(ApiUtils.doServersShareDatabase(CONST.SERVER.QA, CONST.SERVER.QA)).toBe(true);
         });
     });
 });

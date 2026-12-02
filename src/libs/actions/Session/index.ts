@@ -351,6 +351,14 @@ async function revokeAllSessions(translate: LocaleContextProps['translate']): Pr
     }
 }
 
+/** Rejects a sign-out the user cancelled in the SAML identity provider's window, so callers can tell it from a failed LogOut */
+class SAMLSignOutCancelledError extends Error {
+    constructor() {
+        super('Logout cancelled');
+        this.name = 'SAMLSignOutCancelledError';
+    }
+}
+
 /**
  * Signs out of the SAML identity provider in a browser session, then calls the LOG_OUT API.
  * @param server the server LogOut is sent to instead of the active one
@@ -368,7 +376,7 @@ function callSAMLSignOut(params: LogOutParams, authToken: string, server?: Serve
                 if (CONFIG.IS_HYBRID_APP) {
                     HybridAppModule.cancelSignOut();
                 }
-                return Promise.reject(Error('Logout cancelled'));
+                return Promise.reject(new SAMLSignOutCancelledError());
             }
             // We always want to sign out the user from the app
             // eslint-disable-next-line rulesdir/no-api-side-effects-method
@@ -432,6 +440,25 @@ const KEYS_TO_PRESERVE_SUPPORTAL = [
 function openOldDotSignOut(clearPromise: Promise<void>) {
     Log.info('Redirecting to OldDot sign out');
     asyncOpenURL(clearPromise, `${CONFIG.EXPENSIFY.EXPENSIFY_URL}${CONST.OLDDOT_URLS.SIGN_OUT}`, true, true);
+}
+
+/** Runs once LogOut has its answer: HybridApp signs out of OldDot too, and Fraud Protection learns that a support session ended */
+function finishLogOut(session: OnyxEntry<Session>, shouldSignOutFromOldDot = true) {
+    if (CONFIG.IS_HYBRID_APP && shouldSignOutFromOldDot) {
+        HybridAppModule.signOutFromOldDot();
+    }
+    if (isSupportAuthToken(session)) {
+        // Send event to Fraud Protection backend, otherwise it might consider the user as being suspicious
+        FraudProtection.sendEvent(FRAUD_PROTECTION_EVENT.STOP_SUPPORT_SESSION);
+    }
+}
+
+/**
+ * Whether OldDot's sign-out page has to open after LogOut. Classic's session cookies belong to the host that set them,
+ * so the host that serves both products ends the Classic session on its own sign-out page instead.
+ */
+function shouldOpenOldDotSignOut(response: void | Response<never>): boolean {
+    return !!response?.hasOldDotAuthCookies && !isSharedProductHost();
 }
 
 type SignOutAndRedirectToSignInOptions = {
@@ -542,16 +569,8 @@ function signOutAndRedirectToSignIn(session: OnyxEntry<Session>, options: SignOu
     // Wait for signOut (if called), then redirect and update Onyx.
     return signOutPromise
         .then((response) => {
-            // When signing out from the HybridApp, we need to sign out from the oldDot app as well
-            if (CONFIG.IS_HYBRID_APP && shouldSignOutFromOldDot) {
-                HybridAppModule.signOutFromOldDot();
-            }
-            if (isSupportal) {
-                // Send event to Fraud Protection backend, otherwise it might consider the user as being suspicious
-                FraudProtection.sendEvent(FRAUD_PROTECTION_EVENT.STOP_SUPPORT_SESSION);
-            }
-            // Classic's session cookies belong to the host that set them, so the host that serves both products opens its own sign-out page in the last branch
-            if (response?.hasOldDotAuthCookies && !isSharedProductHost()) {
+            finishLogOut(session, shouldSignOutFromOldDot);
+            if (shouldOpenOldDotSignOut(response)) {
                 openOldDotSignOut(
                     redirectToSignIn(signOutReason).then(() => {
                         Onyx.multiSet(onyxSetParams);
@@ -627,40 +646,45 @@ function signOutAndRedirectToSignIn(session: OnyxEntry<Session>, options: SignOu
  * Signs out because the app is moving into or out of QA, whose database doesn't know the other servers' accounts.
  * Unlike `signOutAndRedirectToSignIn`, it never restores a stashed session or keeps an anonymous one, because those
  * belong to the server being left too.
- * @param server the server being left, which LogOut is sent to
- * @param switchServer stores the new server once LogOut has its answer, so the sign-in page that follows uses it
- * @returns a promise that rejects when the sign-out doesn't go through, such as a cancelled SAML sign-out, leaving the
- * user signed in and the server unchanged
  */
-function signOutForServerSwitch(session: OnyxEntry<Session>, server: Server, switchServer: () => void): Promise<void> {
+function signOutForServerSwitch(session: OnyxEntry<Session>, serverBeingLeft: Server, onLogOutDone: () => void): Promise<void> {
     hideContextMenu(false);
 
     if (CONFIG.IS_HYBRID_APP) {
         HybridAppModule.startSignOut();
     }
 
-    // A normal sign-out doesn't send LogOut for an anonymous or support session either, and without a token there's
-    // nothing to invalidate
-    const shouldSendLogOut = !!session?.authToken && !isAnonymousUser(session) && !isSupportAuthToken(session);
+    // A normal sign-out doesn't send LogOut for an anonymous or support session either. Without a token or
+    // autogenerated credentials there's nothing to invalidate, as when no one is signed in.
+    const shouldSendLogOut = (!!session?.authToken || !!credentials?.autoGeneratedLogin) && !isAnonymousUser(session) && !isSupportAuthToken(session);
+
+    // Pinned to the server being left, whose database knows the token, in case another tab switches servers first
     const signOutPromise: Promise<void | Response<never>> = shouldSendLogOut
-        ? signOut({autoGeneratedLogin: credentials?.autoGeneratedLogin, signedInWithSAML: !!session?.signedInWithSAML, authToken: session?.authToken}, server)
+        ? signOut({autoGeneratedLogin: credentials?.autoGeneratedLogin, signedInWithSAML: !!session?.signedInWithSAML, authToken: session?.authToken}, serverBeingLeft).catch(
+              (error: unknown) => {
+                  // A cancelled SAML sign-out is the user's choice to stay, so they keep their session and server
+                  if (error instanceof SAMLSignOutCancelledError) {
+                      throw error;
+                  }
+
+                  // Any other failure, like the server being down or no connection, would otherwise leave the user on a
+                  // server their session doesn't work on, with no way out for a tester who can't clear the app's data
+                  Log.hmmm('[signOutForServerSwitch] LogOut failed, switching the server anyway', {error});
+              },
+          )
         : Promise.resolve();
 
     return signOutPromise.then((response) => {
-        if (CONFIG.IS_HYBRID_APP) {
-            HybridAppModule.signOutFromOldDot();
-        }
-
-        switchServer();
+        finishLogOut(session);
+        onLogOutDone();
 
         // The clear drops the stashed session too, so nothing from the server being left is restored
         const redirectPromise = redirectToSignIn(CONST.SIGN_OUT_REASON.SERVER_SWITCH);
-
-        // The host that serves both products ends the Expensify Classic session on its own sign-out page instead
-        if (response?.hasOldDotAuthCookies && !isSharedProductHost()) {
+        if (shouldOpenOldDotSignOut(response)) {
             openOldDotSignOut(redirectPromise);
+        } else {
+            openClassicSignOutAfter(redirectPromise);
         }
-        openClassicSignOutAfter(redirectPromise);
         return redirectPromise;
     });
 }

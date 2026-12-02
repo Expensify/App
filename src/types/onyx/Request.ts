@@ -88,11 +88,7 @@ type RequestDataBase<TKey extends OnyxKey> = {
     /** Command name for logging purposes */
     commandName?: string;
 
-    /**
-     * Server to send the request to instead of the active one. A request picks its server when it is sent, not when
-     * it is created, so a LogOut pins the server its token belongs to: a server switch made before it is sent would
-     * otherwise send it to a database that doesn't know the token.
-     */
+    /** Server to send the request to. Without it, the request goes to the server that is active when it is sent, not when it is created */
     server?: Server;
 
     /** Additional parameters that can be sent with the request */

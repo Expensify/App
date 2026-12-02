@@ -97,8 +97,7 @@ function getCurrentActiveServerState(): ActiveServerState {
 /**
  * Get the currently used API endpoint, unless forceProduction is set to true
  * (Non-production environments allow for dynamically switching the API).
- * A request's `server` replaces the active server as is, skipping the checks in `resolveActiveServer`, so it must
- * be a server the app was actually using, such as one taken from `getActiveServer()`.
+ * A request's `server` skips the checks in `resolveActiveServer`, so only pass a server the app was really using.
  */
 function getApiRoot<TKey extends OnyxKey = never>(request?: Partial<Pick<Request<TKey>, 'shouldUseSecure' | 'shouldSkipWebProxy' | 'command' | 'server'>>, forceProduction = false): string {
     const shouldUseSecure = request?.shouldUseSecure ?? false;
@@ -142,5 +141,10 @@ function isQAServerActive(): boolean {
     return getCurrentActiveServerState().activeServer === CONST.SERVER.QA;
 }
 
+/** Whether a session from one server works on the other. QA is the only server with its own database. */
+function doServersShareDatabase(server1: Server, server2: Server): boolean {
+    return (server1 === CONST.SERVER.QA) === (server2 === CONST.SERVER.QA);
+}
+
 export type {ActiveServerState, Server};
-export {getApiRoot, getCommandURL, isQAServerActive, isUsingNonProductionAPI, resolveActiveServer};
+export {doServersShareDatabase, getApiRoot, getCommandURL, isQAServerActive, isUsingNonProductionAPI, resolveActiveServer};

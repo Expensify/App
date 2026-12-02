@@ -25,6 +25,7 @@ import type {
 } from '@libs/API/parameters';
 import type LockAccountParams from '@libs/API/parameters/LockAccountParams';
 import {READ_COMMANDS, SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
+import {doServersShareDatabase} from '@libs/ApiUtils';
 import type {Server} from '@libs/ApiUtils';
 import {openClassicSignOutAfter} from '@libs/ClassicSignIn';
 import DateUtils from '@libs/DateUtils';
@@ -1044,19 +1045,16 @@ function storeActiveServer(server: Server) {
 }
 
 /**
- * Switches the server the app sends requests to. Only moving into or out of QA signs the user out, because only QA
- * has its own database.
+ * Switches the server the app sends requests to, and signs the user out when the new server doesn't share the current
+ * one's database.
  */
 function setActiveServer(server: Server, currentServer: Server, session: OnyxEntry<Session>) {
-    const isCrossingQA = (currentServer === CONST.SERVER.QA) !== (server === CONST.SERVER.QA);
-    if (!isCrossingQA) {
+    if (doServersShareDatabase(currentServer, server)) {
         storeActiveServer(server);
         return;
     }
 
-    // The server changes only once the sign-out goes through. Until then the app is still signed in to the server
-    // being left, so requests have to keep going there, and a cancelled SAML sign-out leaves the user where they were.
-    // LogOut is still pinned, because another tab can switch the server while it waits.
+    // The server is stored after LogOut answers, so a cancelled SAML sign-out keeps the old one
     signOutForServerSwitch(session, currentServer, () => storeActiveServer(server)).catch((error: unknown) => {
         Log.warn('[setActiveServer] The server was not switched because the sign-out failed', {error});
     });
