@@ -332,7 +332,7 @@ function getPendingAccountMergeApprovals(reviewableMergeRequestsByDomain: OnyxCo
             continue;
         }
 
-        const domainCount = Object.values(domainRequests).filter((record) => !!record).length;
+        const domainCount = Object.values(domainRequests).filter((request) => !!request).length;
         if (domainCount === 0) {
             continue;
         }

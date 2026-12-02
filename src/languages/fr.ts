@@ -231,6 +231,7 @@ const translations: TranslationDeepObject<typeof en> = {
         conjunctionAt: 'à',
         conjunctionTo: 'à',
         genericErrorMessage: 'Oups... une erreur s’est produite et votre requête n’a pas pu être effectuée. Veuillez réessayer plus tard.',
+        genericErrorMessageWithoutRetry: 'Oups... une erreur s’est produite et votre requête n’a pas pu être effectuée.',
         percentage: 'Pourcentage',
         converted: 'Converti',
         error: {
@@ -595,6 +596,10 @@ const translations: TranslationDeepObject<typeof en> = {
         amount: 'Montant',
         submitter: 'Déclarant',
         clearField: (fieldName: string) => `Effacer ${fieldName}`,
+        previousExpense: 'Dépense précédente',
+        nextExpense: 'Dépense suivante',
+        previousReport: 'Note de frais précédente',
+        nextReport: 'Note de frais suivante',
     },
     socials: {
         podcast: 'Suivez-nous sur Podcast',
@@ -1177,6 +1182,15 @@ const translations: TranslationDeepObject<typeof en> = {
                 one: `Approuver ${count} demande de fusion de compte`,
                 other: `Approuver ${count} demandes de fusion de compte`,
             }),
+            reportSubmitted: 'Note de frais soumise',
+            reportApproved: 'Note de frais approuvée',
+            reportPaid: 'Note de frais payée',
+            reportExported: 'Note de frais exportée',
+            allDone: 'Tout est fait !',
+            allReportsSubmitted: 'Vous avez terminé toutes vos tâches de soumission. Bien joué.',
+            allReportsApproved: 'Vous avez terminé toutes vos tâches d’approbation. Bien joué.',
+            allReportsPaid: 'Vous avez terminé toutes vos tâches de paiement. Bien joué.',
+            allReportsExported: 'Vous avez terminé toutes vos tâches d’exportation. Bien joué.',
         },
         upcomingTravel: 'Voyages à venir',
         upcomingTravelSection: {
@@ -1266,6 +1280,15 @@ const translations: TranslationDeepObject<typeof en> = {
         },
     },
     insightsPage: {
+        headline: {
+            averageExpense: (amount) => `${amount} en moyenne`,
+            flaggedExpenses: ({formattedCount}) => ({one: `Sur ${formattedCount} dépense`, other: `Sur ${formattedCount} dépenses`}),
+            violationCount: ({formattedCount}) => ({one: `${formattedCount} infraction`, other: `${formattedCount} infractions`}),
+            timeToSubmit: (time) => `${time} pour soumettre`,
+            timeToApprove: (time) => `${time} pour approuver`,
+            timeToPay: (time) => `${time} pour payer`,
+            vsPreviousPeriod: (change) => `${change} par rapport à la période précédente`,
+        },
         tagLevel: (level: string) => `Niveau de tag ${level}`,
         noTaggedExpenses: 'Aucune dépense avec un tag',
         noExpensesForTagLevel: (tagLevelName: string) => `Aucune dépense pour ${tagLevelName} sur cette période.`,
@@ -1728,6 +1751,10 @@ const translations: TranslationDeepObject<typeof en> = {
             other: 'Êtes-vous sûr de vouloir supprimer ces rapports ?',
         }),
         deleteExpenseReportConfirmation: 'Êtes-vous sûr de vouloir supprimer ce rapport ? Toutes les dépenses de ce rapport seront considérées comme non déclarées.',
+        deleteAllSelectedExpensesConfirmation: 'Voulez-vous vraiment supprimer toutes les dépenses sélectionnées, y compris celles qui ne sont pas encore chargées ?',
+        deleteAllSelectedExpensesSomePendingConfirmation:
+            'Voulez-vous vraiment supprimer toutes les dépenses sélectionnées, y compris celles qui ne sont pas encore chargées ? Certaines sont en attente et nous pourrions les importer à nouveau si elles sont comptabilisées.',
+        deleteAllSelectedReportsConfirmation: 'Voulez-vous vraiment supprimer tous les rapports sélectionnés, y compris ceux qui ne sont pas encore chargés ?',
         settledExpensify: 'Payé',
         paidStatusMarkedAsPaid: 'Marqué comme payé',
         paidStatusWithdrawing: 'Retrait',
@@ -1892,6 +1919,7 @@ const translations: TranslationDeepObject<typeof en> = {
             saveReceipt: 'Enregistrer le reçu',
             genericDeleteFailureMessage: 'Erreur inattendue lors de la suppression de cette dépense. Veuillez réessayer plus tard.',
             genericEditFailureMessage: 'Erreur inattendue lors de la modification de cette dépense. Veuillez réessayer plus tard.',
+            descriptionTooLong: 'Cette description est trop longue. Raccourcissez-la ou supprimez une partie de la mise en forme.',
             genericSplitFailureMessage: 'Erreur inattendue lors du fractionnement de cette dépense. Veuillez réessayer plus tard.',
             genericSmartscanFailureMessage: 'Des champs manquent à la transaction',
             duplicateWaypointsErrorMessage: 'Veuillez supprimer les points de passage en double',
@@ -2857,7 +2885,6 @@ const translations: TranslationDeepObject<typeof en> = {
             Si vous perdez l’accès à votre application d’authentification et que vous n’avez pas ces codes, vous serez bloqué hors de votre compte.<br><br>
             <strong>Remarque</strong> : L’activation de la 2FA vous déconnecte de toutes les autres sessions.
         `),
-        errorStepCodes: 'Veuillez copier ou télécharger les codes avant de continuer',
         stepVerify: 'Vérifier',
         scanCode: 'Scannez le code QR à l’aide de votre',
         authenticatorApp: 'application d’authentification',
@@ -3644,6 +3671,7 @@ ${amount} pour ${merchant} - ${date}`,
         approverFromProvider: ({provider}: {provider: string}) => `de la part de ${provider}`,
         ifReportIsOver: ({amount}: {amount: string}) => `Si la note de frais dépasse ${amount}`,
         finalApprover: 'Approbateur final',
+        approvalForkTooltip: 'Il y a un problème avec ce flux de travail. Cliquez pour afficher.',
         manager: 'Manager',
         submitFrequency: 'Fréquence de soumission',
         submitOn: 'Soumettre le',
@@ -3718,9 +3746,6 @@ ${amount} pour ${merchant} - ${date}`,
         title: 'Modifier le workflow d’approbation',
         deleteTitle: 'Supprimer le workflow d’approbation',
         deletePrompt: 'Voulez-vous vraiment supprimer ce workflow d’approbation ? Tous les membres suivront ensuite le workflow par défaut.',
-        hiddenRoutesTitle: 'Certaines notes de frais seront acheminées différemment',
-        hiddenRoutesPrompt:
-            'Ce workflow a été configuré avec des approbateurs qui envoient certaines notes de frais à d’autres approbateurs selon leur total. L’enregistrer ne conserve que les approbateurs affichés ici, donc chaque note de frais passera par eux.',
     },
     workflowsExpensesFromPage: {
         title: 'Dépenses de',
@@ -3748,6 +3773,32 @@ ${amount} pour ${merchant} - ${date}`,
         removeApprover: 'Supprimer l’approbateur',
         next: 'Suivant',
         enterAmountError: 'Veuillez saisir un montant valide',
+    },
+    workflowsApprovalForkPage: {
+        title: 'Bifurcation d’approbation',
+        description: () => ({
+            one: 'Ce flux de travail a hérité d’une bifurcation dans le flux d’approbation provenant d’Expensify Classic, qui diffère du flux configuré.',
+            other: 'Ce flux de travail a hérité de bifurcations dans le flux d’approbation provenant d’Expensify Classic qui diffèrent du flux de travail configuré.',
+        }),
+        forkNumber: ({number}: {number: number}) => `Bifurcation ${number}`,
+        approvesReportsInWorkflow: ({approver}: {approver: string}) => `<strong>${approver}</strong> approuve les notes de frais dans ce workflow.`,
+        approvesReportsOverAmountInWorkflow: ({approver, amount}: {approver: string; amount: string}) =>
+            `<strong>${approver}</strong> approuve les notes de frais supérieures à ${amount} dans ce flux de travail.`,
+        approvesReportsFrom: ({approver, sender, range}: {approver: string; sender: string; range?: string}) =>
+            range
+                ? `<strong>${approver}</strong> approuve les notes de frais de <strong>${sender}</strong> ${range}.`
+                : `<strong>${approver}</strong> approuve les notes de frais de <strong>${sender}</strong>.`,
+        finalApprovesReports: ({approver, range}: {approver: string; range?: string}) =>
+            range ? `<strong>${approver}</strong> approuve définitivement les notes de frais ${range}.` : `<strong>${approver}</strong> approuve définitivement les notes de frais.`,
+        finalApprovesReportsFrom: ({approver, sender, range}: {approver: string; sender: string; range?: string}) =>
+            range
+                ? `<strong>${approver}</strong> approuve définitivement les notes de frais de <strong>${sender}</strong> ${range}.`
+                : `<strong>${approver}</strong> approuve définitivement les notes de frais de <strong>${sender}</strong>.`,
+        underAmount: ({amount}: {amount: string}) => `inférieures à ${amount}`,
+        overAmount: ({amount}: {amount: string}) => `supérieures à ${amount}`,
+        betweenAmounts: ({lowerAmount, upperAmount}: {lowerAmount: string; upperAmount: string}) => `entre ${lowerAmount} et ${upperAmount}`,
+        removeFork: 'Supprimer la bifurcation',
+        removeForks: 'Supprimer les bifurcations',
     },
     workflowsPayerPage: {
         title: 'Payeur autorisé',
@@ -5830,6 +5881,7 @@ ${amount} pour ${merchant} - ${date}`,
                 other: 'Supprimer les taux',
             }),
             deletePerDiemRate: 'Supprimer le taux de per diem',
+            deleteRatesError: 'Nous n’avons pas pu supprimer vos taux de per diem. Veuillez réessayer.',
             findPerDiemRate: 'Trouver le taux de per diem',
             areYouSureDelete: () => ({
                 one: 'Voulez-vous vraiment supprimer ce taux ?',
@@ -6882,7 +6934,7 @@ _Pour des instructions plus détaillées, [visitez notre site d’aide](${CONST.
                 },
             },
             syncReimbursedReports: 'Synchroniser les notes de frais remboursées',
-            syncReimbursedReportsDescription: 'Lorsqu’une note de frais est payée par virement ACH, un paiement est généré sur ce compte.',
+            syncReimbursedReportsDescription: 'Lorsqu’une note de frais est payée par ACH ou marquée comme payée, un paiement sera généré dans ce compte.',
             syncExpensifyCardSettlements: 'Synchroniser les règlements de Carte Expensify',
             settlementAccount: {label: 'Compte de règlement de la Carte Expensify', description: 'Choisissez votre compte de règlement et nous créerons le paiement dans Rillet.'},
             syncTravelBillingSettlements: 'Synchroniser les règlements de facturation de voyage consolidée',
@@ -7036,7 +7088,7 @@ _Pour des instructions plus détaillées, [visitez notre site d’aide](${CONST.
                 },
             },
             syncReimbursedReports: 'Synchroniser les notes de frais remboursées',
-            syncReimbursedReportsDescription: 'Lorsqu’une note de frais est payée par ACH, un paiement de facture sera généré dans ce compte.',
+            syncReimbursedReportsDescription: 'Lorsqu’une note de frais est payée par ACH ou marquée comme payée, un règlement de facture sera généré dans ce compte.',
             billPaymentAccount: {label: 'Compte de paiement des factures', description: 'Choisissez d’où payer les factures et nous créerons le paiement dans DualEntry.'},
             fxExpenseAccount: {
                 label: 'Compte de frais de conversion de devise DualEntry',
@@ -10280,7 +10332,7 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
                 },
             },
             syncReimbursedReports: 'Synchroniser les notes de frais remboursées',
-            syncReimbursedReportsDescription: 'Lorsqu’une note de frais est payée par ACH, un paiement de facture sera généré dans ce compte.',
+            syncReimbursedReportsDescription: 'Lorsqu’une note de frais est payée par ACH ou marquée comme payée, un règlement de facture sera généré dans ce compte.',
             billPaymentAccount: {label: 'Compte de paiement de factures', description: 'Choisissez d’où payer les factures et nous créerons le paiement dans Digits.'},
             syncExpensifyCardSettlements: 'Synchroniser les règlements de Carte Expensify',
             settlementAccount: {label: 'Compte de règlement de la Carte Expensify', description: 'Choisissez votre compte de règlement et nous créerons le paiement dans Digits.'},
@@ -11755,7 +11807,6 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
             updateExisting: 'Mettre à jour l’existant',
         },
         chartValueUnavailable: 'Indisponible',
-        seriesInPeriod: ({series, period}: {series: string; period: string}) => `${series} ${period}`,
     },
     genericErrorPage: {
         title: 'Oups, quelque chose s’est mal passé !',
@@ -12092,6 +12143,7 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
         selectAllMembers: 'Sélectionner tous les membres',
         selectAllValues: 'Sélectionner toutes les valeurs',
         selectAllRules: 'Sélectionner toutes les règles',
+        chatDetails: (chatName: string) => `Détails de ${chatName}`,
     },
     parentReportAction: {
         deletedReport: 'Note de frais supprimée',
@@ -12618,6 +12670,7 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
             nonDefaultReimbursable: 'Paramètre de remboursement non par défaut',
             nonDefaultTag: 'Tag non par défaut',
             nonDefaultTax: 'Taxe non par défaut',
+            nonDefaultVendor: 'Fournisseur non par défaut',
         },
         ruleViolation: {
             fallback: 'Viole la politique de dépenses',
@@ -12661,6 +12714,7 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
         nonDefaultReimbursable: 'Différente du paramètre par défaut de l’espace de travail pour les remboursements',
         nonDefaultTag: 'Le tag diffère du paramètre par défaut de l’espace de travail',
         nonDefaultTax: 'Taxe différente de celle de l’espace de travail par défaut',
+        nonDefaultVendor: 'Le fournisseur diffère de celui de l’espace de travail par défaut',
     },
     reportViolations: {
         [CONST.REPORT_VIOLATIONS.FIELD_REQUIRED]: (fieldName: string) => `${fieldName} est obligatoire`,
@@ -13623,6 +13677,7 @@ Voici un *reçu test* pour vous montrer comment ça fonctionne :`,
         noReportsTitle: 'Aucune note de frais correspondante',
         noReportsBody: 'Aucune des notes de frais que vous avez sélectionnées n’avait besoin de cette action.',
         viewFailedReports: 'Afficher les notes de frais',
+        viewUnreportedExpenses: 'Afficher les dépenses non déclarées',
         failedTitle: 'Un problème est survenu',
         failedBody: 'Cette action n’a pas pu être démarrée. Veuillez réessayer plus tard.',
         notApprovedBody: ({count}: {count: number}) => ({
@@ -13748,6 +13803,25 @@ Voici un *reçu test* pour vous montrer comment ça fonctionne :`,
                 [CONST.OAUTH_CONNECTIONS.ERROR.INVALID_GRANT]: "Connexion à Gmail impossible en raison d'identifiants incorrects.",
                 [CONST.OAUTH_CONNECTIONS.ERROR.ADMIN_RESTRICTED]: 'Votre administrateur Google Workspace doit approuver Expensify.',
             },
+        },
+    },
+    reimbursementIntentStep: {
+        title: 'Comment veux-tu généralement payer ?',
+        subtitle: 'Ne vous inquiétez pas, vous pourrez configurer les deux méthodes plus tard.',
+        payViaExpensify: 'Payer via Expensify',
+        payViaExpensifyDescription: 'Rapide, sécurisé et simple',
+        payViaABAFile: 'Payer ailleurs via fichier ABA',
+        payViaABAFileDescription: 'Pour les paiements manuels',
+    },
+    abaWithdrawalDetailsStep: {
+        title: 'Quelles sont les informations de votre compte ?',
+        bsbNumber: 'BSB',
+        bankUserIdentificationNumber: 'Numéro d’identification d’utilisateur bancaire',
+        companyName: 'Nom de l’entreprise',
+        includeSelfBalancingTransaction: 'Inclure une transaction auto-équilibrée dans le fichier ABA',
+        error: {
+            bsbNumber: 'Veuillez saisir un BSB valide, comme 123-456',
+            bankUserIdentificationNumber: 'Veuillez saisir un identifiant utilisateur bancaire valide comportant jusqu’à 6 chiffres',
         },
     },
 };

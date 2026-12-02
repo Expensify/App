@@ -1168,14 +1168,23 @@ describe('domainSelectors', () => {
         };
 
         it('returns an empty result when the summary is missing', () => {
+            // Given no review collection has been hydrated yet (Onyx returns undefined before the first fetch)
+            // When the selector runs against the missing collection
+            // Then it reports zero approvable requests so the Home task stays hidden
             expect(getPendingAccountMergeApprovals(undefined)).toEqual({count: 0, domainAccountIDs: []});
         });
 
         it('returns an empty result when the collection is empty', () => {
+            // Given the collection exists but holds no domain entries
+            // When the selector runs against the empty collection
+            // Then it reports zero approvable requests so the Home task stays hidden
             expect(getPendingAccountMergeApprovals({})).toEqual({count: 0, domainAccountIDs: []});
         });
 
         it('sums a single domain count', () => {
+            // Given one domain has two pending merge requests the admin can approve
+            // When the selector counts that domain's requests
+            // Then the total matches the request count and the domain appears once for its GBR indicator
             expect(
                 getPendingAccountMergeApprovals({
                     [`${ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW}1`]: {
@@ -1187,6 +1196,9 @@ describe('domainSelectors', () => {
         });
 
         it('sums counts across domains and lists each affected domain once', () => {
+            // Given two domains each have pending requests the admin can approve
+            // When the selector aggregates across domains
+            // Then the total sums every request and each contributing domain is listed once for navigation
             expect(
                 getPendingAccountMergeApprovals({
                     [`${ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW}1`]: {
@@ -1201,6 +1213,9 @@ describe('domainSelectors', () => {
         });
 
         it('skips empty or missing domain entries', () => {
+            // Given the collection mixes an empty domain, an undefined domain, and one domain with a real request
+            // When the selector filters out the empty and missing entries
+            // Then only the domain with a real request contributes to the count and the domain list
             expect(
                 getPendingAccountMergeApprovals({
                     [`${ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW}1`]: {},
