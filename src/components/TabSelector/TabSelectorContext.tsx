@@ -22,15 +22,29 @@ function TabSelectorContextProvider({children, activeTabKey}: TabSelectorContext
     const lastScrolledToTab = useRef('');
     const laidOutContainerRef = useRef<ComponentRef<typeof RNScrollView>>(null);
 
+    // Offset this provider last scrolled the row to, kept until a scroll event shows the row reached it or moved elsewhere.
+    // Scroll events can reach JS after the next tab change, so the last reported offset may predate that scroll.
+    const requestedContainerXRef = useRef<number | undefined>(undefined);
+
+    const scrollTabIntoView = (tabX: number, tabWidth: number, animated?: boolean) => {
+        const {containerX, containerWidth, safeAreaReach} = containerLayoutRef.current;
+        const scrolledToX = scrollToTabUtil({tabX, tabWidth, containerRef, containerX: requestedContainerXRef.current ?? containerX, containerWidth, safeAreaReach, animated});
+
+        if (scrolledToX !== undefined) {
+            requestedContainerXRef.current = Math.max(scrolledToX, 0);
+        }
+    };
+
     const onContainerLayout = (event: LayoutChangeEvent, safeAreaReach: HorizontalSafeAreaReach) => {
         containerLayoutRef.current.containerWidth = event.nativeEvent.layout.width;
         containerLayoutRef.current.safeAreaReach = safeAreaReach;
 
-        // A tab row that remounts under this provider (like one rendered per tab) starts scrolled to the beginning,
-        // so it is put back where the previous row was before the active tab is scrolled into view.
+        // A tab row that remounts under this provider (like one rendered per tab) mounts at the previous row's offset
+        // through its initial `contentOffset`. Web ignores that prop and starts the row at the beginning, so the row is
+        // put back where the previous one was before the active tab is scrolled into view.
         if (containerRef.current !== laidOutContainerRef.current) {
             laidOutContainerRef.current = containerRef.current;
-            containerRef.current?.scrollTo({x: containerLayoutRef.current.containerX, animated: false});
+            containerRef.current?.scrollTo({x: requestedContainerXRef.current ?? containerLayoutRef.current.containerX, animated: false});
         }
 
         const tabData = activeTabKey ? tabsRef.current[activeTabKey] : undefined;
@@ -42,12 +56,27 @@ function TabSelectorContextProvider({children, activeTabKey}: TabSelectorContext
         const {x: tabX, width: tabWidth} = tabData;
 
         if (tabWidth) {
-            scrollToTabUtil({tabX, tabWidth, containerRef, ...containerLayoutRef.current, animated: false});
+            scrollTabIntoView(tabX, tabWidth, false);
         }
     };
 
     const onContainerScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
-        const x = event.nativeEvent.contentOffset.x;
+        const {contentOffset, contentSize, layoutMeasurement} = event.nativeEvent;
+        const x = contentOffset.x;
+        const requestedX = requestedContainerXRef.current;
+
+        if (requestedX !== undefined) {
+            // The row stops at its end, so a scroll requested past it is met there
+            const reachableX = Math.min(requestedX, Math.max(contentSize.width - layoutMeasurement.width, 0));
+            const distance = Math.abs(x - reachableX);
+            const isMovingAway = distance > Math.abs(containerLayoutRef.current.containerX - reachableX);
+
+            // A row moving away from the target is being dragged or is finishing an earlier scroll, so its reported offset is used again
+            if (distance < 1 || isMovingAway) {
+                requestedContainerXRef.current = undefined;
+            }
+        }
+
         containerLayoutRef.current.containerX = x;
     };
 
@@ -56,7 +85,7 @@ function TabSelectorContextProvider({children, activeTabKey}: TabSelectorContext
         tabsRef.current[tabKey] = {...tabsRef.current[tabKey], x, width};
 
         if (tabKey === activeTabKey && containerLayoutRef.current.containerWidth !== 0) {
-            scrollToTabUtil({tabX: x, tabWidth: width, containerRef, ...containerLayoutRef.current, animated: false});
+            scrollTabIntoView(x, width, false);
         }
     };
 
@@ -71,7 +100,7 @@ function TabSelectorContextProvider({children, activeTabKey}: TabSelectorContext
 
         const {x: tabX, width: tabWidth} = tabData;
 
-        scrollToTabUtil({tabX, tabWidth, containerRef, ...containerLayoutRef.current});
+        scrollTabIntoView(tabX, tabWidth);
     };
 
     // Sync scroll position when the active tab changes externally (e.g. back/forward browser history buttons, not user tap).
@@ -91,7 +120,7 @@ function TabSelectorContextProvider({children, activeTabKey}: TabSelectorContext
 
         const {x: tabX, width: tabWidth} = tabData;
 
-        scrollToTabUtil({tabX, tabWidth, containerRef, ...containerLayoutRef.current});
+        scrollTabIntoView(tabX, tabWidth);
     }, [activeTabKey]);
 
     // Because of the React Compiler we don't need to memoize it manually
@@ -100,7 +129,7 @@ function TabSelectorContextProvider({children, activeTabKey}: TabSelectorContext
 
     // Because of the React Compiler we don't need to memoize it manually
     // eslint-disable-next-line react/jsx-no-constructed-context-values
-    const actionsValue: TabSelectorActionsContextType = {onContainerLayout, onContainerScroll, scrollToTab, onTabLayout};
+    const actionsValue: TabSelectorActionsContextType = {onContainerLayout, onContainerScroll, scrollToTab, onTabLayout, getContainerX: () => containerLayoutRef.current.containerX};
 
     return (
         <TabSelectorStateContext.Provider value={stateValue}>

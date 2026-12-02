@@ -23,7 +23,6 @@ import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import React from 'react';
 import {View} from 'react-native';
@@ -41,9 +40,9 @@ function CardSelector({value = [], selectionListTextInputStyle, selectionListSty
     const companyCardFeedIcons = useCompanyCardFeedIcons();
 
     const {isLoadingInitialCards} = useLoadSearchCardData();
-    const [userCardList, userCardListMetadata] = useOnyx(ONYXKEYS.CARD_LIST);
+    const [userCardList] = useOnyx(ONYXKEYS.CARD_LIST);
     const [customCardNames] = useOnyx(ONYXKEYS.NVP_EXPENSIFY_COMPANY_CARDS_CUSTOM_NAMES);
-    const [workspaceCardFeeds, workspaceCardFeedsMetadata] = useOnyx(ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST);
+    const [workspaceCardFeeds] = useOnyx(ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST);
     const [searchTerm, debouncedSearchTerm, setSearchTerm] = useDebouncedState('');
     const personalDetails = usePersonalDetails();
 
@@ -127,9 +126,6 @@ function CardSelector({value = [], selectionListTextInputStyle, selectionListSty
         disableAutoFocus: !autoFocus,
     };
 
-    const isLoadingOnyxData = isLoadingOnyxValue(userCardListMetadata, workspaceCardFeedsMetadata);
-    const shouldShowLoadingState = isLoadingOnyxData || isLoadingInitialCards;
-
     return (
         <ListFilterView
             itemCount={itemCount}
@@ -137,7 +133,7 @@ function CardSelector({value = [], selectionListTextInputStyle, selectionListSty
             isSearchable={shouldShowSearchInput}
             extraHeight={28 * sectionHeaderCount}
         >
-            {shouldShowLoadingState ? (
+            {isLoadingInitialCards ? (
                 <View style={[styles.flex1, styles.flexColumn, styles.justifyContentCenter, styles.alignItemsCenter]}>
                     <ActivityIndicator
                         color={theme.spinner}

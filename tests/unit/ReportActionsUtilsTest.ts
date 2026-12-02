@@ -3550,8 +3550,8 @@ describe('ReportActionsUtils', () => {
             expect(actual).toBe(true);
         });
 
-        it('should return false for REIMBURSED action from NewDot', () => {
-            // Given a REIMBURSED action created from NewDot (isNewDot=true)
+        it('should return false for REIMBURSED action that Auth hides', () => {
+            // Given a REIMBURSED action created from NewDot, which Auth sends with shouldShow false
             const reportAction: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.REIMBURSED> = {
                 actionName: CONST.REPORT.ACTIONS.TYPE.REIMBURSED,
                 reportActionID: '1',
@@ -3564,6 +3564,7 @@ describe('ReportActionsUtils', () => {
                     },
                 ],
                 originalMessage: {isNewDot: true},
+                shouldShow: false,
             };
 
             // Then the action should NOT be visible (IOU PAY action is shown instead)
@@ -3617,8 +3618,8 @@ describe('ReportActionsUtils', () => {
             expect(actual).toBe(true);
         });
 
-        it('should return false for MARKED_REIMBURSED action from NewDot', () => {
-            // Given a MARKED_REIMBURSED action created from NewDot (isNewDot=true)
+        it('should return false for MARKED_REIMBURSED action that Auth hides', () => {
+            // Given a MARKED_REIMBURSED action created from NewDot, which Auth sends with shouldShow false
             const reportAction: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.MARKED_REIMBURSED> = {
                 actionName: CONST.REPORT.ACTIONS.TYPE.MARKED_REIMBURSED,
                 reportActionID: '1',
@@ -3631,6 +3632,7 @@ describe('ReportActionsUtils', () => {
                     },
                 ],
                 originalMessage: {isNewDot: true},
+                shouldShow: false,
             };
 
             // Then the action should NOT be visible (IOU PAY action is shown instead)
@@ -3638,67 +3640,26 @@ describe('ReportActionsUtils', () => {
             expect(actual).toBe(false);
         });
 
-        it.each([
-            [CONST.REPORT.TYPE.INVOICE, true],
-            [CONST.REPORT.TYPE.EXPENSE, false],
-            [CONST.REPORT.TYPE.IOU, false],
-        ] as const)('shows a NewDot REIMBURSED action on a %s report: %s', async (reportType, isVisible) => {
-            // Given a NewDot payment action on a report. Paying a bill adds no IOU PAY action to its invoice.
-            const reportID = `newDotReimbursed-${reportType}`;
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {
-                reportID,
-                type: reportType,
-            });
-            const reportAction: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.REIMBURSED> = {
-                actionName: CONST.REPORT.ACTIONS.TYPE.REIMBURSED,
+        it.each([CONST.REPORT.ACTIONS.TYPE.REIMBURSED, CONST.REPORT.ACTIONS.TYPE.MARKED_REIMBURSED] as const)('shows a NewDot %s action that Auth shows', (actionName) => {
+            // Given a NewDot payment action on an invoice. Auth sends it with shouldShow true, because paying a bill adds no IOU PAY action to its invoice.
+            const reportAction = {
+                actionName,
                 reportActionID: '1',
                 created: '2025-01-01',
                 message: [{type: 'TEXT', style: 'normal', text: 'paid this report'}],
                 originalMessage: {isNewDot: true},
-            };
+                shouldShow: true,
+            } as ReportAction;
 
-            // When the action's visibility is checked for its report
-            const actual = ReportActionsUtils.shouldReportActionBeVisible(reportAction, reportAction.reportActionID, true, undefined, reportID);
+            // When the action's visibility is checked
+            const actual = ReportActionsUtils.shouldReportActionBeVisible(reportAction, reportAction.reportActionID, true);
 
-            // Then only invoices show it, because other reports show their IOU PAY action instead
-            expect(actual).toBe(isVisible);
-        });
-
-        it.each([
-            [CONST.REPORT.TYPE.INVOICE, true],
-            [CONST.REPORT.TYPE.EXPENSE, false],
-            [CONST.REPORT.TYPE.IOU, false],
-        ] as const)('shows a NewDot MARKED_REIMBURSED action that Auth hides on a %s report: %s', async (reportType, isVisible) => {
-            // Given a report marked as paid from NewDot. Auth sets shouldShow to false on it, because expense reports show an IOU PAY action instead.
-            const reportID = `newDotMarkedReimbursed-${reportType}`;
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {
-                reportID,
-                type: reportType,
-            });
-            const reportAction: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.MARKED_REIMBURSED> = {
-                actionName: CONST.REPORT.ACTIONS.TYPE.MARKED_REIMBURSED,
-                reportActionID: '2',
-                created: '2026-10-30 21:11:55.001',
-                message: [
-                    {
-                        type: 'TEXT',
-                        style: 'normal',
-                        text: 'marked this report as reimbursed',
-                    },
-                ],
-                originalMessage: {isNewDot: true, message: ''},
-                shouldShow: false,
-            };
-
-            // When the action's visibility is checked for its report
-            const actual = ReportActionsUtils.shouldReportActionBeVisible(reportAction, reportAction.reportActionID, true, undefined, reportID);
-
-            // Then only invoices show it, because marking a bill as paid adds no IOU PAY action to its invoice
-            expect(actual).toBe(isVisible);
+            // Then it shows, because App follows shouldShow instead of isNewDot
+            expect(actual).toBe(true);
         });
 
         it('hides a NewDot MARKED_REIMBURSED action on an invoice that has an IOU PAY action', async () => {
-            // Given an invoice paid in NewDot. PayInvoice adds a MARKED_REIMBURSED action and an IOU PAY action for the same payment.
+            // Given an invoice paid in NewDot. PayInvoice adds a MARKED_REIMBURSED action and an IOU PAY action for the same payment, and Auth shows payment actions on invoices.
             const reportID = 'paidInvoiceWithPaySibling';
             await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {
                 reportID,
@@ -3717,7 +3678,7 @@ describe('ReportActionsUtils', () => {
                     },
                 ],
                 originalMessage: {isNewDot: true, message: ''},
-                shouldShow: false,
+                shouldShow: true,
             };
             const payAction = {
                 actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
@@ -3742,26 +3703,6 @@ describe('ReportActionsUtils', () => {
 
             // Then it stays hidden, because the IOU PAY action already shows the payment
             expect(actual).toBe(false);
-        });
-
-        it("uses the action's reportID to find the invoice when no reportID is passed", async () => {
-            // Given a NewDot REIMBURSED action whose own reportID points to an invoice
-            const reportID = 'invoiceFromActionReportID';
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {reportID, type: CONST.REPORT.TYPE.INVOICE});
-            const reimbursedAction: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.REIMBURSED> = {
-                actionName: CONST.REPORT.ACTIONS.TYPE.REIMBURSED,
-                reportActionID: '1',
-                reportID,
-                created: '2025-01-01 00:00:00',
-                message: [{type: 'TEXT', style: 'normal', text: 'paid this report'}],
-                originalMessage: {isNewDot: true},
-            };
-
-            // When the action's visibility is checked without a reportID
-            const actual = ReportActionsUtils.shouldReportActionBeVisible(reimbursedAction, reimbursedAction.reportActionID, true);
-
-            // Then it shows, because the action's own reportID tells that it belongs to an invoice
-            expect(actual).toBe(true);
         });
 
         it('should return false for MARKED_REIMBURSED with stale flags when the report has a sibling IOU PAY action', async () => {
@@ -3792,6 +3733,128 @@ describe('ReportActionsUtils', () => {
             // Then the MARKED_REIMBURSED action should NOT be visible (the IOU PAY action represents the same event)
             const actual = ReportActionsUtils.shouldReportActionBeVisible(markedReimbursedAction, markedReimbursedAction.reportActionID, true);
             expect(actual).toBe(false);
+        });
+
+        describe('REIMBURSED next to a Wise PAY action', () => {
+            const ENTRY_ID = 30631842;
+            const wiseDetails = {creditedAmount: 90711, creditedCurrency: 'EUR', debitBankAccountLast4: '1111', creditBankAccountLast4: '3000'};
+
+            // The update that adds the Wise details also sets shouldShow true on REIMBURSED, which is how the duplicate appears
+            const buildReimbursedAction = (reportID: string, entryID = ENTRY_ID) =>
+                ({
+                    actionName: CONST.REPORT.ACTIONS.TYPE.REIMBURSED,
+                    reportActionID: '1',
+                    reportID,
+                    created: '2025-01-01 00:00:00',
+                    shouldShow: true,
+                    message: [{type: 'TEXT', style: 'normal', text: 'reimbursed this report'}],
+                    originalMessage: {entryID, method: 'ACH', ...wiseDetails},
+                }) as ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.REIMBURSED>;
+
+            const buildPayAction = (reportID: string, originalMessage: Record<string, unknown> = {}) =>
+                ({
+                    actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                    reportActionID: '2',
+                    reportID,
+                    created: '2025-01-01 00:00:01',
+                    message: [{type: 'TEXT', style: 'normal', text: 'paid'}],
+                    originalMessage: {
+                        type: CONST.IOU.REPORT_ACTION_TYPE.PAY,
+                        IOUReportID: reportID,
+                        amount: 100000,
+                        currency: CONST.CURRENCY.USD,
+                        paymentType: CONST.IOU.PAYMENT_TYPE.VBBA,
+                        entryID: ENTRY_ID,
+                        ...wiseDetails,
+                        ...originalMessage,
+                    },
+                }) as ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU>;
+
+            const setReportActions = (reportID: string, actions: ReportAction[]) =>
+                Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`, Object.fromEntries(actions.map((action) => [action.reportActionID, action])));
+
+            it('hides REIMBURSED when the PAY action of the same payment shows the Wise amount and both accounts', async () => {
+                // Given a Wise payment whose REIMBURSED action was rewritten with shouldShow true
+                const reportID = 'wisePaymentReport';
+                const reimbursedAction = buildReimbursedAction(reportID);
+                await setReportActions(reportID, [reimbursedAction, buildPayAction(reportID)]);
+
+                // When the REIMBURSED action's visibility is checked
+                const isVisible = ReportActionsUtils.shouldReportActionBeVisible(reimbursedAction, reimbursedAction.reportActionID, true);
+
+                // Then it is hidden, because the PAY message already says the same thing
+                expect(isVisible).toBe(false);
+            });
+
+            it('keeps REIMBURSED visible when the PAY action is a domestic payment', async () => {
+                // Given a payment in one currency, whose PAY action has no credited amount
+                const reportID = 'domesticPaymentReport';
+                const reimbursedAction = buildReimbursedAction(reportID);
+                await setReportActions(reportID, [reimbursedAction, buildPayAction(reportID, {creditedAmount: undefined, creditedCurrency: undefined})]);
+
+                // When the REIMBURSED action's visibility is checked
+                const isVisible = ReportActionsUtils.shouldReportActionBeVisible(reimbursedAction, reimbursedAction.reportActionID, true);
+
+                // Then it stays visible, because only REIMBURSED names the bank accounts of a domestic payment
+                expect(isVisible).toBe(true);
+            });
+
+            it('keeps REIMBURSED visible when the Wise PAY action belongs to another payment', async () => {
+                // Given an earlier Wise PAY and the REIMBURSED action of a later payment, with no cancellation between them
+                const reportID = 'twoPaymentsReport';
+                const reimbursedAction = buildReimbursedAction(reportID, 30631999);
+                await setReportActions(reportID, [reimbursedAction, buildPayAction(reportID)]);
+
+                // When the REIMBURSED action's visibility is checked
+                const isVisible = ReportActionsUtils.shouldReportActionBeVisible(reimbursedAction, reimbursedAction.reportActionID, true);
+
+                // Then it stays visible, because the actions are matched by entry ID, not by their order on the report
+                expect(isVisible).toBe(true);
+            });
+
+            it('keeps REIMBURSED visible when the Wise PAY action has no employee account to show', async () => {
+                // Given a Wise PAY action without the last four digits of the employee's account
+                const reportID = 'wisePaymentWithoutCreditAccountReport';
+                const reimbursedAction = buildReimbursedAction(reportID);
+                await setReportActions(reportID, [reimbursedAction, buildPayAction(reportID, {creditBankAccountLast4: undefined})]);
+
+                // When the REIMBURSED action's visibility is checked
+                const isVisible = ReportActionsUtils.shouldReportActionBeVisible(reimbursedAction, reimbursedAction.reportActionID, true);
+
+                // Then it stays visible, because hiding it would lose the account the money went to
+                expect(isVisible).toBe(true);
+            });
+
+            it('keeps REIMBURSED visible when the Wise PAY action was deleted', async () => {
+                // Given a Wise PAY action that was deleted
+                const reportID = 'deletedWisePaymentReport';
+                const reimbursedAction = buildReimbursedAction(reportID);
+                const deletedPayAction = {...buildPayAction(reportID), message: [{type: 'TEXT', style: 'normal', text: '', html: '', deleted: '2025-01-02 00:00:00'}]} as ReportAction<
+                    typeof CONST.REPORT.ACTIONS.TYPE.IOU
+                >;
+                await setReportActions(reportID, [reimbursedAction, deletedPayAction]);
+
+                // When the REIMBURSED action's visibility is checked
+                const isVisible = ReportActionsUtils.shouldReportActionBeVisible(reimbursedAction, reimbursedAction.reportActionID, true);
+
+                // Then it stays visible, because no visible PAY message shows the payment
+                expect(isVisible).toBe(true);
+            });
+
+            it('hides REIMBURSED when only the passed collection has the PAY action with the Wise details', async () => {
+                // Given a loaded PAY action that hasn't received the Wise details yet, as for the admin who paid
+                const reportID = 'stalePayReport';
+                const reimbursedAction = buildReimbursedAction(reportID);
+                const stalePayAction = buildPayAction(reportID, {creditedAmount: undefined, creditedCurrency: undefined, creditBankAccountLast4: undefined});
+                await setReportActions(reportID, [reimbursedAction, stalePayAction]);
+
+                // When the visibility is checked against a collection, such as a Search snapshot, that has the Wise details
+                const snapshotActions = {[reimbursedAction.reportActionID]: reimbursedAction, [stalePayAction.reportActionID]: buildPayAction(reportID)};
+                const isVisible = ReportActionsUtils.shouldReportActionBeVisible(reimbursedAction, reimbursedAction.reportActionID, true, undefined, reportID, false, snapshotActions);
+
+                // Then it is hidden, because the snapshot's PAY message already shows the same payment
+                expect(isVisible).toBe(false);
+            });
         });
 
         it('should return true for MARKED_REIMBURSED when the report has no sibling IOU PAY action', async () => {
@@ -4026,18 +4089,7 @@ describe('ReportActionsUtils', () => {
             } as ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_REPORT_MENTION_WHISPER>;
 
             // When checking visibility of the room creation whisper
-            const actual = ReportActionsUtils.shouldReportActionBeVisible(
-                reportAction,
-                reportAction.reportActionID,
-                true,
-                undefined,
-                reportID,
-                false,
-                undefined,
-                undefined,
-                policy,
-                'member@test.com',
-            );
+            const actual = ReportActionsUtils.shouldReportActionBeVisible(reportAction, reportAction.reportActionID, true, undefined, reportID, false, undefined, policy, 'member@test.com');
 
             // Then it is hidden because approve-only members cannot create policy rooms
             expect(actual).toBe(false);
@@ -4066,18 +4118,7 @@ describe('ReportActionsUtils', () => {
             } as ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_REPORT_MENTION_WHISPER>;
 
             // When checking visibility of the room creation whisper
-            const actual = ReportActionsUtils.shouldReportActionBeVisible(
-                reportAction,
-                reportAction.reportActionID,
-                true,
-                undefined,
-                reportID,
-                false,
-                undefined,
-                undefined,
-                policy,
-                'member@test.com',
-            );
+            const actual = ReportActionsUtils.shouldReportActionBeVisible(reportAction, reportAction.reportActionID, true, undefined, reportID, false, undefined, policy, 'member@test.com');
 
             // Then it is visible because regular members can create policy rooms
             expect(actual).toBe(true);
