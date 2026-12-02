@@ -1143,10 +1143,10 @@ Onyx.connect({
     },
 });
 
-let allPolicyDrafts: OnyxCollection<Policy>;
+let deprecatedAllPolicyDrafts: OnyxCollection<Policy>;
 Onyx.connect({
     key: ONYXKEYS.COLLECTION.POLICY_DRAFTS,
-    callback: (value) => (allPolicyDrafts = value),
+    callback: (value) => (deprecatedAllPolicyDrafts = value),
 });
 
 let deprecatedAllReports: OnyxCollection<Report>;
@@ -5991,19 +5991,11 @@ function getReportFieldKey(reportFieldId: string | undefined) {
  * Get the report fields attached to the policy given policyID
  */
 function getReportFieldsByPolicyID(policy: OnyxEntry<Policy>): Policy['fieldList'] {
-    const policyID = policy?.id;
-    if (!policyID) {
+    if (!policy?.id) {
         return {};
     }
 
-    const policyDraft = allPolicyDrafts?.[`${ONYXKEYS.COLLECTION.POLICY_DRAFTS}${policyID}`];
-    const fieldList = (policy ?? policyDraft)?.fieldList;
-
-    if ((!policy && !policyDraft) || !fieldList) {
-        return {};
-    }
-
-    return fieldList;
+    return policy.fieldList ?? {};
 }
 
 /**
@@ -8819,7 +8811,7 @@ function buildOptimisticExpenseReport({
     const formattedTotal = convertToDisplayStringEnLocale(storedTotal, currency, getCurrencyDecimals);
     // This will be fixed as part of https://github.com/Expensify/Expensify/issues/507850
     const policyReal = getPolicy(policyID);
-    const policyDraft = allPolicyDrafts?.[`${ONYXKEYS.COLLECTION.POLICY_DRAFTS}${policyID}`];
+    const policyDraft = deprecatedAllPolicyDrafts?.[`${ONYXKEYS.COLLECTION.POLICY_DRAFTS}${policyID}`];
     const policy = policyReal ?? policyDraft;
 
     const {stateNum, statusNum} = getExpenseReportStateAndStatus(policy, isASAPSubmitBetaEnabled, false, shouldDeferAutoSubmit);

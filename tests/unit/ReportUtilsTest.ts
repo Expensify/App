@@ -27898,6 +27898,49 @@ describe('ReportUtils', () => {
             expect(optimisticReport.reportName).toBe(CONST.REPORT.DEFAULT_EXPENSE_REPORT_NAME);
         });
 
+        it('sets reportName from the title field of the policy', () => {
+            // Given a group policy whose title field holds plain text
+            const policyWithTitleField: Policy = {
+                ...createRandomPolicy(202),
+                id: '202',
+                type: CONST.POLICY.TYPE.TEAM,
+                fieldList: {
+                    [CONST.POLICY.FIELDS.FIELD_LIST_TITLE]: {
+                        fieldID: CONST.REPORT_FIELD_TITLE_FIELD_ID,
+                        name: 'Title',
+                        type: CONST.REPORT_FIELD_TYPES.FORMULA,
+                        defaultValue: 'Team expenses',
+                        deletable: false,
+                        target: CONST.POLICY.DEFAULT_FIELD_LIST_TARGET,
+                        values: [],
+                        keys: [],
+                        externalIDs: [],
+                        disabledOptions: [],
+                        orderWeight: 1,
+                        isTax: false,
+                    },
+                },
+            };
+
+            // When an empty expense report is built for that policy
+            const optimisticReport = buildOptimisticEmptyReport({
+                reportID: 'test-report-id-202',
+                accountID: currentUserAccountID,
+                login: currentUserEmail,
+                parentReport: {...createPolicyExpenseChat(currentUserAccountID), policyID: policyWithTitleField.id},
+                parentReportActionID: 'parent-report-action-id-202',
+                policy: policyWithTitleField,
+                timeOfCreation: DateUtils.getDBTime(),
+                isASAPSubmitBetaEnabled: true,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                rules: undefined,
+                personalDetailsByLogins: participantsPersonalDetailsByLogins,
+            });
+
+            // Then the report is named by the policy's title field
+            expect(optimisticReport.reportName).toBe('Team expenses');
+        });
+
         describe('asapSubmit state and status', () => {
             // Instant submit would otherwise open the report as submitted, so it shows which branch ran.
             const instantSubmitPolicy: Policy = {
@@ -32219,32 +32262,6 @@ describe('ReportUtils', () => {
         it('returns empty object when policy has no fieldList', () => {
             const testPolicy = createMock<Policy>({id: 'policyA'});
             expect(getReportFieldsByPolicyID(testPolicy)).toEqual({});
-        });
-
-        it('prefers policy over policyDraft when both exist', async () => {
-            const testPolicyID = 'bothExist';
-            const draftFieldList = createMock<NonNullable<Policy['fieldList']>>({
-                expensify_draft_field: {
-                    fieldID: 'draft_field',
-                    name: 'draft field',
-                    type: 'text',
-                    defaultValue: 'draft',
-                },
-            });
-
-            await Onyx.merge(
-                `${ONYXKEYS.COLLECTION.POLICY_DRAFTS}${testPolicyID}`,
-                createMock<Policy>({
-                    id: testPolicyID,
-                    fieldList: draftFieldList,
-                }),
-            );
-            await waitForBatchedUpdates();
-
-            const testPolicy = createMock<Policy>({id: testPolicyID, fieldList: mockFieldList});
-            expect(getReportFieldsByPolicyID(testPolicy)).toEqual(mockFieldList);
-
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY_DRAFTS}${testPolicyID}`, null);
         });
     });
 
