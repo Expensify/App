@@ -13,6 +13,7 @@ import type {MachineDateFormat} from '@libs/DateUtils';
 import DateUtils from '@libs/DateUtils';
 import DistanceRequestUtils from '@libs/DistanceRequestUtils';
 import {roundToTwoDecimalPlaces} from '@libs/NumberUtils';
+import Parser from '@libs/Parser';
 import {
     canSubmitPerDiemExpenseFromWorkspace,
     getCommaSeparatedTagNameWithSanitizedColons,
@@ -178,7 +179,7 @@ function getDisplayTransactionWithoutInvalidCommuterExclusion({
     const mileageRate = DistanceRequestUtils.getRateByCustomUnitRateIDAcrossPolicies({customUnitRateID: customUnit?.customUnitRateID, policy, policies});
     const rate = mileageRate?.rate;
     const unit = customUnit?.distanceUnit ?? mileageRate?.unit;
-    if (!unit || !rate) {
+    if (!unit || rate === undefined) {
         return transaction;
     }
 
@@ -641,6 +642,15 @@ function getMerchantName(transaction: TransactionWithOptionalSearchFields, trans
 
     const merchantName = StringUtils.getFirstLine(merchant);
     return merchantName !== CONST.TRANSACTION.PARTIAL_TRANSACTION_MERCHANT && merchantName !== CONST.TRANSACTION.DEFAULT_MERCHANT ? (merchantName ?? '') : '';
+}
+
+/** Names a transaction for its selection control. The description is stored as HTML, so it is read as plain text. */
+function getTransactionSelectionAccessibilityLabel(transaction: TransactionWithOptionalSearchFields, translate: (key: TranslationPaths) => string): string {
+    const merchant = getMerchantName(transaction, translate);
+    if (merchant) {
+        return merchant;
+    }
+    return StringUtils.lineBreaksToSpaces(Parser.htmlToText(getDescription(transaction))) || translate('common.select');
 }
 
 function getReportOwnerAsAttendee(creatorDetails: OnyxEntry<PersonalDetails>): Attendee | undefined {
@@ -1256,7 +1266,7 @@ function getAllSortedTransactions(iouReportID?: string): Array<OnyxEntry<Transac
 function isExpenseSplit(transaction: OnyxEntry<Transaction>, originalTransaction?: OnyxEntry<Transaction>): boolean {
     const isAddedToReport = !!transaction?.reportID && transaction.reportID !== CONST.REPORT.SPLIT_REPORT_ID && transaction.reportID !== CONST.REPORT.UNREPORTED_REPORT_ID;
     if (isAddedToReport) {
-        const report = getReportOrDraftReport({reportID: transaction.reportID});
+        const report = getReportOrDraftReport({reportID: transaction.reportID, reportDraft: {}});
         if (report && report.type !== CONST.REPORT.TYPE.EXPENSE) {
             return false;
         }
@@ -1675,6 +1685,7 @@ export {
     getMerchantName,
     hasAnyTransactionWithoutRTERViolation,
     getMerchantOrDescription,
+    getTransactionSelectionAccessibilityLabel,
     getMCCGroup,
     getCreated,
     getFormattedCreated,

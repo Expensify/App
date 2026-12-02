@@ -1596,6 +1596,10 @@ const staticStyles = (theme: ThemeColors) =>
             fontSize: variables.fontSizeNormal,
         },
 
+        editableCellMultilineInputStyle: {
+            height: 'auto',
+        },
+
         editableCellSymbolStyle: {
             ...FontUtils.fontFamily.platform.EXP_NEUE,
             color: theme.textSupporting,
@@ -2175,6 +2179,19 @@ const staticStyles = (theme: ThemeColors) =>
             alignItems: 'center',
             justifyContent: 'center',
             boxShadow: theme.shadow,
+        },
+
+        // The view of a button in the vertical bar. UIKit pads it above and below, so it is shorter than the button by that
+        // padding: the button spills into it and two buttons keep the same gap they have when they float.
+        verticalBarItem: {
+            width: variables.iosVerticalBarItemSize,
+            height: variables.iosVerticalBarItemSize - 2 * variables.iosVerticalBarItemViewPadding,
+        },
+
+        // A floating button is larger than the items UIKit draws in the vertical bar, so there it takes their size. Its icon keeps its own.
+        verticalBarItemButton: {
+            width: variables.iosVerticalBarItemSize,
+            height: variables.iosVerticalBarItemSize,
         },
 
         floatingActionButtonSmall: {
@@ -3943,6 +3960,26 @@ const staticStyles = (theme: ThemeColors) =>
             ...spacing.p5,
         },
 
+        // Square growl for finishing a whole list of work, parked with CONST.GROWL.CELEBRATION_OFFSCREEN_OFFSET.
+        growlNotificationCelebrationBox: {
+            width: variables.growlNotificationCelebrationSize,
+            minHeight: variables.growlNotificationCelebrationSize,
+            flexDirection: 'column',
+            justifyContent: 'center',
+            ...spacing.p5,
+            ...spacing.gap1,
+        },
+
+        growlNotificationCelebrationAnimation: {
+            width: variables.growlNotificationCelebrationAnimationSize,
+            height: variables.growlNotificationCelebrationAnimationSize,
+            marginBottom: 0,
+        },
+
+        growlNotificationSupportingText: {
+            color: theme.tooltipSupportingText,
+        },
+
         growlNotificationText: {
             fontSize: variables.fontSizeNormal,
             ...FontUtils.fontFamily.platform.EXP_NEUE,
@@ -4374,6 +4411,13 @@ const staticStyles = (theme: ThemeColors) =>
             ...positioning.r0,
             bottom: 32,
             alignItems: 'center',
+        },
+
+        capturedReceiptCard: {
+            overflow: 'hidden',
+            borderRadius: variables.componentBorderRadiusNormal,
+            backgroundColor: theme.cardBG,
+            boxShadow: theme.shadow,
         },
 
         // Float above the receipt to avoid zooming with it.
@@ -6631,6 +6675,23 @@ const staticStyles = (theme: ThemeColors) =>
             borderRadius: variables.buttonBorderRadius,
         },
 
+        connectionOrbitRing: {
+            position: 'absolute',
+            top: variables.connectionOrbitBadgeSize / 2,
+            left: variables.connectionOrbitBadgeSize / 2,
+        },
+
+        // Badges start at the ring's center and are moved onto the ring by the animation
+        connectionOrbitBadge: {
+            position: 'absolute',
+            top: variables.connectionOrbitDiameter / 2,
+            left: variables.connectionOrbitDiameter / 2,
+            width: variables.connectionOrbitBadgeSize,
+            height: variables.connectionOrbitBadgeSize,
+            borderRadius: variables.connectionOrbitBadgeSize / 2,
+            overflow: 'hidden',
+        },
+
         importColumnCard: {
             backgroundColor: theme.cardBG,
             borderRadius: variables.componentBorderRadiusNormal,
@@ -7042,6 +7103,10 @@ const staticStyles = (theme: ThemeColors) =>
         helpStaticIllustration: {
             width: 174,
             height: 156,
+        },
+        connectionsStaticIllustration: {
+            width: 364,
+            height: 166,
         },
         copilotsIllustration: {
             width: 272,
