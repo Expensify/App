@@ -350,7 +350,7 @@ type GetReportSectionsParams = {
     isActionLoadingSet: ReadonlySet<string> | undefined;
     isOffline: boolean | undefined;
     bankAccountList: OnyxEntry<OnyxTypes.BankAccountList>;
-    rules: OnyxCollection<OnyxTypes.Rule>;
+    approvalRulesByPolicyID: OnyxEntry<OnyxTypes.ApprovalRulesByPolicyIDDerivedValue>;
     conciergeReportID: string | undefined;
     reportActions?: Record<string, OnyxTypes.ReportAction[]>;
     queryJSON?: SearchQueryJSON;
@@ -366,7 +366,7 @@ type GetTransactionSectionsParams = {
     translate: LocalizedTranslate;
     isActionLoadingSet: ReadonlySet<string> | undefined;
     bankAccountList: OnyxEntry<OnyxTypes.BankAccountList>;
-    rules: OnyxCollection<OnyxTypes.Rule>;
+    approvalRulesByPolicyID: OnyxEntry<OnyxTypes.ApprovalRulesByPolicyIDDerivedValue>;
     reportActions?: Record<string, OnyxTypes.ReportAction[]>;
     queryJSON?: SearchQueryJSON;
     isAttendeesEnabledForMovingPolicy?: boolean;
@@ -756,7 +756,7 @@ type GetSectionsParams = {
     formatPhoneNumber: LocaleContextProps['formatPhoneNumber'];
     bankAccountList: OnyxEntry<OnyxTypes.BankAccountList>;
     convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'];
-    rules: OnyxCollection<OnyxTypes.Rule>;
+    approvalRulesByPolicyID: OnyxEntry<OnyxTypes.ApprovalRulesByPolicyIDDerivedValue>;
     groupBy?: SearchGroupBy;
     reportActions?: Record<string, OnyxTypes.ReportAction[]>;
     currentSearch?: SearchKey;
@@ -2012,7 +2012,7 @@ function getTransactionsSections({
     translate,
     isActionLoadingSet,
     bankAccountList,
-    rules,
+    approvalRulesByPolicyID,
     reportActions = {},
     queryJSON,
     isAttendeesEnabledForMovingPolicy,
@@ -2106,7 +2106,7 @@ function getTransactionsSections({
             const approved = report ? getApprovedDate(report, actions) : undefined;
             const paid = report ? getPaidDate(report, lastReimbursedActionByReportID.get(report.reportID), actions) : undefined;
             const reportMetadata = data[`${ONYXKEYS.COLLECTION.REPORT_METADATA}${transactionItem.reportID}`] ?? {};
-            const allActions = getActions(data, allViolations, key, currentSearch, currentUserEmail, currentAccountID, bankAccountList, reportMetadata, rules, actions);
+            const allActions = getActions(data, allViolations, key, currentSearch, currentUserEmail, currentAccountID, bankAccountList, reportMetadata, approvalRulesByPolicyID, actions);
             const transactionPendingAction = getTransactionPendingAction(transactionItem);
             const reportOwnerAccountIDAsAttendee = getReportOwnerAccountIDAsAttendee(transactionItem, currentAccountID, report?.ownerAccountID);
             const reportOwnerAsAttendee = reportOwnerAccountIDAsAttendee ? getReportOwnerAsAttendee(personalDetailsMap.get(reportOwnerAccountIDAsAttendee.toString())) : undefined;
@@ -2375,7 +2375,7 @@ function getActions(
     currentUserAccountID: number,
     bankAccountList: OnyxEntry<OnyxTypes.BankAccountList>,
     reportMetadata: OnyxEntry<OnyxTypes.ReportMetadata>,
-    rules: OnyxCollection<OnyxTypes.Rule>,
+    approvalRulesByPolicyID: OnyxEntry<OnyxTypes.ApprovalRulesByPolicyIDDerivedValue>,
     reportActions: OnyxTypes.ReportAction[] = [],
     precomputedTransactionsForReport?: OnyxTypes.Transaction[],
 ): SearchTransactionAction[] {
@@ -2492,7 +2492,7 @@ function getActions(
         canSubmitReport(report, ownerLogin, policy, allReportTransactions, allViolations, isArchivedOrPendingDeletePolicy(policy), currentUserLogin, currentUserAccountID);
 
     // Resolving the submit-to route scans the workspace approval rules, so skip it when neither action can apply.
-    const isSubmittedToOwner = canApprove || canSubmit ? isSubmittingToSelf(policy, report, ownerLogin, rules) : false;
+    const isSubmittedToOwner = canApprove || canSubmit ? isSubmittingToSelf(policy, report, ownerLogin, report.policyID ? approvalRulesByPolicyID?.[report.policyID] : undefined) : false;
     const isAllowedToApproveExpenseReport = isApproverAllowedToApprove(policy, isSubmittedToOwner);
 
     if (canApprove && isAllowedToApproveExpenseReport) {
@@ -3101,7 +3101,7 @@ function getReportSections({
     formatPhoneNumber,
     isActionLoadingSet,
     bankAccountList,
-    rules,
+    approvalRulesByPolicyID,
     conciergeReportID,
     reportActions = {},
     queryJSON,
@@ -3170,7 +3170,7 @@ function getReportSections({
                     currentAccountID,
                     bankAccountList,
                     reportMetadata,
-                    rules,
+                    approvalRulesByPolicyID,
                     actions,
                     allReportTransactions,
                 );
@@ -3309,7 +3309,18 @@ function getReportSections({
             );
 
             const transactionReportMetadata = data[`${ONYXKEYS.COLLECTION.REPORT_METADATA}${transactionItem.reportID}`] ?? {};
-            const allActions = getActions(data, allViolations, key, currentSearch, currentUserEmail, currentAccountID, bankAccountList, transactionReportMetadata, rules, actions);
+            const allActions = getActions(
+                data,
+                allViolations,
+                key,
+                currentSearch,
+                currentUserEmail,
+                currentAccountID,
+                bankAccountList,
+                transactionReportMetadata,
+                approvalRulesByPolicyID,
+                actions,
+            );
             const transactionPendingAction = getTransactionPendingAction(transactionItem);
             const transaction = {
                 ...transactionItem,
@@ -4258,7 +4269,7 @@ function getSections({
     translate,
     formatPhoneNumber,
     bankAccountList,
-    rules,
+    approvalRulesByPolicyID,
     groupBy,
     reportActions,
     currentSearch = CONST.SEARCH.SEARCH_KEYS.EXPENSES,
@@ -4302,7 +4313,7 @@ function getSections({
             formatPhoneNumber,
             isActionLoadingSet,
             bankAccountList,
-            rules,
+            approvalRulesByPolicyID,
             conciergeReportID,
             reportActions,
             queryJSON,
@@ -4357,7 +4368,7 @@ function getSections({
         translate,
         isActionLoadingSet,
         bankAccountList,
-        rules,
+        approvalRulesByPolicyID,
         reportActions,
         queryJSON,
         isAttendeesEnabledForMovingPolicy,
@@ -8520,6 +8531,7 @@ function canDeleteSearchReport(
         reportPolicy,
         cardList,
         true,
+        isArchivedReport(currentSearchResults?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${fullReport.reportID}`]),
     );
 }
 
@@ -8551,6 +8563,8 @@ function canDeleteSearchTransaction(
         getLoginByAccountID(parentReport?.ownerAccountID, personalDetails),
         parentReportPolicy,
         cardList,
+        false,
+        isArchivedReport(currentSearchResults?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${parentReportID}`]),
     );
 }
 

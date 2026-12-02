@@ -593,6 +593,10 @@ const translations: TranslationDeepObject<typeof en> = {
         amount: 'Ποσό',
         submitter: 'Υποβάλλων',
         clearField: (fieldName: string) => `Εκκαθαρίστε το πεδίο ${fieldName}`,
+        previousExpense: 'Προηγούμενη δαπάνη',
+        nextExpense: 'Επόμενη δαπάνη',
+        previousReport: 'Προηγούμενη αναφορά',
+        nextReport: 'Επόμενη αναφορά',
     },
     socials: {
         podcast: 'Ακολουθήστε μας στο Podcast',
@@ -1314,6 +1318,15 @@ const translations: TranslationDeepObject<typeof en> = {
         },
     },
     insightsPage: {
+        headline: {
+            averageExpense: (amount) => `${amount} κατά μέσο όρο`,
+            flaggedExpenses: ({formattedCount}) => ({one: `Σε ${formattedCount} έξοδο`, other: `Σε ${formattedCount} έξοδα`}),
+            violationCount: ({formattedCount}) => ({one: `${formattedCount} παράβαση`, other: `${formattedCount} παραβάσεις`}),
+            timeToSubmit: (time) => `${time} μέχρι την υποβολή`,
+            timeToApprove: (time) => `${time} μέχρι την έγκριση`,
+            timeToPay: (time) => `${time} μέχρι την πληρωμή`,
+            vsPreviousPeriod: (change) => `${change} σε σχέση με την προηγούμενη περίοδο`,
+        },
         tagLevel: (level: string) => `Επίπεδο ετικέτας ${level}`,
         noTaggedExpenses: 'Δεν υπάρχουν δαπάνες με ετικέτες',
         noExpensesForTagLevel: (tagLevelName: string) => `Δεν υπάρχουν δαπάνες για ${tagLevelName} σε αυτό το εύρος ημερομηνιών.`,
@@ -1961,6 +1974,7 @@ const translations: TranslationDeepObject<typeof en> = {
             saveReceipt: 'Αποθήκευση απόδειξης',
             genericDeleteFailureMessage: 'Παρουσιάστηκε απρόσμενο σφάλμα κατά τη διαγραφή αυτής της δαπάνης. Παρακαλούμε δοκιμάστε ξανά αργότερα.',
             genericEditFailureMessage: 'Παρουσιάστηκε απροσδόκητο σφάλμα κατά την επεξεργασία αυτής της δαπάνης. Παρακαλούμε δοκιμάστε ξανά αργότερα.',
+            descriptionTooLong: 'Αυτή η περιγραφή είναι πολύ μεγάλη. Συντομεύστε την ή αφαιρέστε μέρος της μορφοποίησης.',
             genericSplitFailureMessage: 'Παρουσιάστηκε απροσδόκητο σφάλμα κατά τη διαίρεση αυτής της δαπάνης. Παρακαλούμε δοκιμάστε ξανά αργότερα.',
             genericSmartscanFailureMessage: 'Λείπουν πεδία από τη συναλλαγή',
             duplicateWaypointsErrorMessage: 'Παρακαλώ αφαιρέστε τα διπλά σημεία πορείας',
@@ -2915,7 +2929,6 @@ const translations: TranslationDeepObject<typeof en> = {
             Αν χάσετε την πρόσβαση στην εφαρμογή ελέγχου ταυτότητας και δεν έχετε αυτούς τους κωδικούς, θα αποκλειστείτε από τον λογαριασμό σας.<br><br>
             <strong>Σημείωση</strong>: Η ενεργοποίηση του 2FA σάς αποσυνδέει από όλες τις άλλες συνεδρίες.
         `),
-        errorStepCodes: 'Παρακαλούμε αντιγράψτε ή κατεβάστε τους κωδικούς πριν συνεχίσετε',
         stepVerify: 'Επιβεβαίωση',
         scanCode: 'Σαρώστε τον κωδικό QR χρησιμοποιώντας το',
         authenticatorApp: 'εφαρμογή ελέγχου ταυτότητας',
@@ -3646,6 +3659,7 @@ ${amount} για ${merchant} - ${date}`,
         approverFromProvider: ({provider}: {provider: string}) => `από ${provider}`,
         ifReportIsOver: ({amount}: {amount: string}) => `Αν η αναφορά υπερβαίνει τα ${amount}`,
         finalApprover: 'Τελικός εγκρίνων',
+        approvalForkTooltip: 'Υπάρχει πρόβλημα με αυτήν τη ροή εργασίας. Κάντε κλικ για προβολή.',
         manager: 'Διαχειριστής',
         makeOrTrackPaymentsTitle: 'Πληρωμές',
         makeOrTrackPaymentsDescription: 'Προσθέστε ένα εξουσιοδοτημένο πρόσωπο πληρωμής για πληρωμές που γίνονται στο Expensify ή παρακολουθήστε πληρωμές που έγιναν αλλού.',
@@ -3772,9 +3786,6 @@ ${amount} για ${merchant} - ${date}`,
         title: 'Επεξεργασία ροής έγκρισης',
         deleteTitle: 'Διαγραφή ροής έγκρισης',
         deletePrompt: 'Είστε βέβαιοι ότι θέλετε να διαγράψετε αυτή τη ροή έγκρισης; Όλα τα μέλη θα ακολουθούν στη συνέχεια την προεπιλεγμένη ροή.',
-        hiddenRoutesTitle: 'Ορισμένες αναφορές θα δρομολογηθούν διαφορετικά',
-        hiddenRoutesPrompt:
-            'Αυτή η ροή εργασίας ρυθμίστηκε με εγκρίνοντες που στέλνουν ορισμένες αναφορές σε άλλους εγκρίνοντες, ανάλογα με το σύνολο της αναφοράς. Η αποθήκευση διατηρεί μόνο τους εγκρίνοντες που εμφανίζονται εδώ, οπότε κάθε αναφορά θα περνά από αυτούς.',
     },
     workflowsExpensesFromPage: {
         title: 'Έξοδα από',
@@ -3802,6 +3813,32 @@ ${amount} για ${merchant} - ${date}`,
         removeApprover: 'Αφαίρεση εγκρίνοντα',
         next: 'Επόμενο',
         enterAmountError: 'Παρακαλούμε εισαγάγετε ένα έγκυρο ποσό',
+    },
+    workflowsApprovalForkPage: {
+        title: 'Διακλάδωση έγκρισης',
+        description: () => ({
+            one: 'Αυτή η ροή εργασίας έχει κληρονομήσει μια διακλάδωση στη ροή έγκρισης από το Expensify Classic, η οποία διαφέρει από τη ρυθμισμένη ροή εργασίας.',
+            other: 'Αυτή η ροή εργασίας έχει κληρονομήσει διακλαδώσεις στη ροή έγκρισης από το Expensify Classic, οι οποίες διαφέρουν από τη ρυθμισμένη ροή εργασίας.',
+        }),
+        forkNumber: ({number}: {number: number}) => `Διακλάδωση ${number}`,
+        approvesReportsInWorkflow: ({approver}: {approver: string}) => `Ο/Η <strong>${approver}</strong> εγκρίνει αναφορές σε αυτή τη ροή εργασίας.`,
+        approvesReportsOverAmountInWorkflow: ({approver, amount}: {approver: string; amount: string}) =>
+            `Ο/Η <strong>${approver}</strong> εγκρίνει αναφορές άνω των ${amount} σε αυτήν τη ροή εργασίας.`,
+        approvesReportsFrom: ({approver, sender, range}: {approver: string; sender: string; range?: string}) =>
+            range
+                ? `Ο/Η <strong>${approver}</strong> εγκρίνει αναφορές από τον/την <strong>${sender}</strong> ${range}.`
+                : `Ο/Η <strong>${approver}</strong> εγκρίνει αναφορές από τον/την <strong>${sender}</strong>.`,
+        finalApprovesReports: ({approver, range}: {approver: string; range?: string}) =>
+            range ? `Ο/Η <strong>${approver}</strong> εγκρίνει οριστικά τις αναφορές ${range}.` : `Ο/Η <strong>${approver}</strong> εγκρίνει οριστικά τις αναφορές.`,
+        finalApprovesReportsFrom: ({approver, sender, range}: {approver: string; sender: string; range?: string}) =>
+            range
+                ? `Ο/Η <strong>${approver}</strong> εγκρίνει οριστικά τις αναφορές από τον/την <strong>${sender}</strong> ${range}.`
+                : `Ο/Η <strong>${approver}</strong> εγκρίνει οριστικά τις αναφορές από τον/την <strong>${sender}</strong>.`,
+        underAmount: ({amount}: {amount: string}) => `κάτω από ${amount}`,
+        overAmount: ({amount}: {amount: string}) => `πάνω από ${amount}`,
+        betweenAmounts: ({lowerAmount, upperAmount}: {lowerAmount: string; upperAmount: string}) => `μεταξύ ${lowerAmount} και ${upperAmount}`,
+        removeFork: 'Κατάργηση διακλάδωσης',
+        removeForks: 'Κατάργηση διακλαδώσεων',
     },
     workflowsPayerPage: {
         title: 'Εξουσιοδοτημένος πληρωτής',
@@ -11926,7 +11963,6 @@ ${reportName}`,
             updateExisting: 'Ενημέρωση υπάρχοντος',
         },
         chartValueUnavailable: 'Μη διαθέσιμο',
-        seriesInPeriod: ({series, period}: {series: string; period: string}) => `${series} ${period}`,
     },
     genericErrorPage: {
         title: 'Ωχ, κάτι πήγε στραβά!',
@@ -12267,6 +12303,7 @@ ${reportName}`,
         selectAllMembers: 'Επιλέξτε όλα τα μέλη',
         selectAllValues: 'Επιλέξτε όλες τις τιμές',
         selectAllRules: 'Επιλέξτε όλους τους κανόνες',
+        chatDetails: (chatName: string) => `Λεπτομέρειες ${chatName}`,
     },
     parentReportAction: {
         deletedReport: 'Διαγραμμένη αναφορά',

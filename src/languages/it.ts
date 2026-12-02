@@ -596,6 +596,10 @@ const translations: TranslationDeepObject<typeof en> = {
         amount: 'Importo',
         submitter: 'Mittente',
         clearField: (fieldName: string) => `Cancella ${fieldName}`,
+        previousExpense: 'Spesa precedente',
+        nextExpense: 'Spesa successiva',
+        previousReport: 'Report precedente',
+        nextReport: 'Report successivo',
     },
     socials: {
         podcast: 'Seguici su Podcast',
@@ -1271,6 +1275,15 @@ const translations: TranslationDeepObject<typeof en> = {
         },
     },
     insightsPage: {
+        headline: {
+            averageExpense: (amount) => `${amount} in media`,
+            flaggedExpenses: ({formattedCount}) => ({one: `Su ${formattedCount} spesa`, other: `Su ${formattedCount} spese`}),
+            violationCount: ({formattedCount}) => ({one: `${formattedCount} violazione`, other: `${formattedCount} violazioni`}),
+            timeToSubmit: (time) => `${time} per inviare`,
+            timeToApprove: (time) => `${time} per approvare`,
+            timeToPay: (time) => `${time} per pagare`,
+            vsPreviousPeriod: (change) => `${change} rispetto al periodo precedente`,
+        },
         tagLevel: (level: string) => `Livello tag ${level}`,
         noTaggedExpenses: 'Nessuna spesa con tag',
         noExpensesForTagLevel: (tagLevelName: string) => `Non ci sono spese per ${tagLevelName} in questo intervallo di date.`,
@@ -1892,6 +1905,7 @@ const translations: TranslationDeepObject<typeof en> = {
             saveReceipt: 'Salva ricevuta',
             genericDeleteFailureMessage: 'Errore imprevisto durante l’eliminazione di questa spesa. Riprova più tardi.',
             genericEditFailureMessage: 'Errore imprevisto durante la modifica di questa spesa. Riprova più tardi.',
+            descriptionTooLong: 'Questa descrizione è troppo lunga. Accorciala o rimuovi parte della formattazione.',
             genericSplitFailureMessage: 'Errore imprevisto durante la divisione di questa spesa. Riprova più tardi.',
             genericSmartscanFailureMessage: 'Alla transazione mancano dei campi',
             duplicateWaypointsErrorMessage: 'Rimuovi i punti di passaggio duplicati',
@@ -2850,7 +2864,6 @@ const translations: TranslationDeepObject<typeof en> = {
             Se perdi l’accesso alla tua app di autenticazione e non hai questi codici, verrà bloccato l’accesso al tuo account.<br><br>
             <strong>Nota</strong>: l’abilitazione della 2FA ti disconnette da tutte le altre sessioni.
         `),
-        errorStepCodes: 'Copia o scarica i codici prima di continuare',
         stepVerify: 'Verifica',
         scanCode: 'Scansiona il codice QR usando il tuo',
         authenticatorApp: 'app di autenticazione',
@@ -3632,6 +3645,7 @@ ${amount} per ${merchant} - ${date}`,
         approverFromProvider: ({provider}: {provider: string}) => `da ${provider}`,
         ifReportIsOver: ({amount}: {amount: string}) => `Se il report supera ${amount}`,
         finalApprover: 'Approvazione finale',
+        approvalForkTooltip: 'C’è un problema con questo flusso di lavoro. Fai clic per visualizzarlo.',
         manager: 'Responsabile',
         submitFrequency: 'Frequenza di invio',
         submitOn: 'Invia il',
@@ -3706,9 +3720,6 @@ ${amount} per ${merchant} - ${date}`,
         title: 'Modifica il flusso di approvazione',
         deleteTitle: 'Elimina flusso di approvazione',
         deletePrompt: 'Sei sicuro di voler eliminare questo flusso di approvazione? Tutti i membri seguiranno successivamente il flusso predefinito.',
-        hiddenRoutesTitle: 'Alcuni report verranno instradati diversamente',
-        hiddenRoutesPrompt:
-            'Questo flusso di lavoro è stato configurato con approvatori che inviano alcuni report ad altri approvatori in base al totale del report. Salvandolo restano solo gli approvatori mostrati qui, quindi ogni report passerà da loro.',
     },
     workflowsExpensesFromPage: {
         title: 'Spese dal',
@@ -3736,6 +3747,30 @@ ${amount} per ${merchant} - ${date}`,
         removeApprover: 'Rimuovi approvatore',
         next: 'Avanti',
         enterAmountError: 'Inserisci un importo valido',
+    },
+    workflowsApprovalForkPage: {
+        title: 'Biforcazione di approvazione',
+        description: () => ({
+            one: 'Questo flusso di lavoro ha ereditato una biforcazione nel flusso di approvazione da Expensify Classic che è diversa dal flusso di lavoro configurato.',
+            other: 'Questo flusso di lavoro ha ereditato delle biforcazioni nel flusso di approvazione da Expensify Classic che differiscono dal flusso di lavoro configurato.',
+        }),
+        forkNumber: ({number}: {number: number}) => `Biforcazione ${number}`,
+        approvesReportsInWorkflow: ({approver}: {approver: string}) => `<strong>${approver}</strong> approva i report in questo flusso di lavoro.`,
+        approvesReportsOverAmountInWorkflow: ({approver, amount}: {approver: string; amount: string}) =>
+            `<strong>${approver}</strong> approva i report superiori a ${amount} in questo flusso di lavoro.`,
+        approvesReportsFrom: ({approver, sender, range}: {approver: string; sender: string; range?: string}) =>
+            range ? `<strong>${approver}</strong> approva i report di <strong>${sender}</strong> ${range}.` : `<strong>${approver}</strong> approva i report di <strong>${sender}</strong>.`,
+        finalApprovesReports: ({approver, range}: {approver: string; range?: string}) =>
+            range ? `<strong>${approver}</strong> approva definitivamente i report ${range}.` : `<strong>${approver}</strong> approva definitivamente i report.`,
+        finalApprovesReportsFrom: ({approver, sender, range}: {approver: string; sender: string; range?: string}) =>
+            range
+                ? `<strong>${approver}</strong> approva definitivamente i report di <strong>${sender}</strong> ${range}.`
+                : `<strong>${approver}</strong> approva definitivamente i report di <strong>${sender}</strong>.`,
+        underAmount: ({amount}: {amount: string}) => `inferiori a ${amount}`,
+        overAmount: ({amount}: {amount: string}) => `oltre ${amount}`,
+        betweenAmounts: ({lowerAmount, upperAmount}: {lowerAmount: string; upperAmount: string}) => `tra ${lowerAmount} e ${upperAmount}`,
+        removeFork: 'Rimuovi biforcazione',
+        removeForks: 'Rimuovi biforcazioni',
     },
     workflowsPayerPage: {
         title: 'Pagatore autorizzato',
@@ -11682,7 +11717,6 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
             updateExisting: 'Aggiorna esistente',
         },
         chartValueUnavailable: 'Non disponibile',
-        seriesInPeriod: ({series, period}: {series: string; period: string}) => `${series} ${period}`,
     },
     genericErrorPage: {
         title: 'Oops, qualcosa è andato storto!',
@@ -12019,6 +12053,7 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
         selectAllMembers: 'Seleziona tutti i membri',
         selectAllValues: 'Seleziona tutti i valori',
         selectAllRules: 'Seleziona tutte le regole',
+        chatDetails: (chatName: string) => `Dettagli ${chatName}`,
     },
     parentReportAction: {
         deletedReport: 'Report eliminato',

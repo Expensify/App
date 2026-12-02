@@ -141,7 +141,7 @@ Replaying a batch does not mean awaiting every payload one at a time. `applyUpda
 
 The deferred dictionary is in memory. The Onyx handoff key and applied update ID have different lifetimes; do not treat the dictionary as a persistent request queue.
 
-Two guards prevent repeated gap fetches from looping indefinitely. Deferred validation stops when it encounters the same client ID and missing-range endpoint again. The manager also detects successful fetches that fail to advance the persisted ID, escalates to an incremental reconnect, and backs off repeated fetches from that client state. Finalization clears recovery state and resumes the queue even when the gap fetch rejects.
+Two guards prevent repeated gap fetches from looping indefinitely. Deferred validation stops when it encounters the same client ID and missing-range endpoint again. The manager also detects successful fetches that fail to advance the persisted ID, escalates to an incremental reconnect, and backs off repeated fetches from that client state. A catch-up queued behind staged WRITE updates counts as progress even though the persisted ID only advances when the queue flushes; the manager does not escalate and holds the deferred updates back until the queue flushes, then replays them in a new cycle so they cannot land before the catch-up. Finalization clears recovery state and resumes the queue even when the gap fetch rejects.
 
 These safeguards do not guarantee that every gap closes. The sequential queue's pause watchdog provides another recovery attempt and bounds how long writes remain paused. See [pausing and data-gap sync](SEQUENTIAL_QUEUE.md#pausing--data-gap-sync) for the watchdog, backoff, and failed-apply behavior.
 
