@@ -789,7 +789,7 @@ function Search({
                     IOUTransactionID: item?.reportAction?.childReportID,
                     shouldNavigate: shouldOpenTransactionThread && !shouldOpenTransactionThreadInNewTab,
                     fullPolicySnapshotLastModifiedByPolicyID,
-                    snapshotHash: queryJSON.hash,
+                    snapshotHash: shownQueryJSON.hash,
                 });
                 if (shouldOpenTransactionThreadInNewTab && targetReportID) {
                     openInternalRouteInNewTab(
@@ -854,7 +854,7 @@ function Search({
                                 transactionPreviewData,
                                 shouldNavigate: false,
                                 fullPolicySnapshotLastModifiedByPolicyID,
-                                snapshotHash: queryJSON.hash,
+                                snapshotHash: shownQueryJSON.hash,
                             });
                         });
                     } else {
