@@ -39,6 +39,8 @@ jest.mock('@libs/ReportUtils', () => ({
 }));
 
 const mockSidebarUtils = jest.mocked(SidebarUtils);
+const CURRENT_USER_ACCOUNT_ID = 12345;
+const OTHER_ACCOUNT_ID = 54321;
 
 describe('useSidebarOrderedReports', () => {
     beforeAll(async () => {
@@ -1133,7 +1135,7 @@ describe('useSidebarOrderedReports', () => {
         const displayedReports = createMockReports({report9: {}});
         mockSidebarUtils.getReportsToDisplayInLHN.mockReturnValue(displayedReports);
         await act(async () => {
-            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {12345: {accountID: 12345, login: 'test@example.com'}});
+            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[CURRENT_USER_ACCOUNT_ID]: {accountID: CURRENT_USER_ACCOUNT_ID, login: 'test@example.com'}});
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}9`, displayedReports['9']);
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}10`, createMockReports({report10: {}})['10']);
         });
@@ -1143,7 +1145,7 @@ describe('useSidebarOrderedReports', () => {
 
         // When only the login changes, which no single report records
         await act(async () => {
-            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {12345: {login: 'new@example.com'}});
+            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[CURRENT_USER_ACCOUNT_ID]: {login: 'new@example.com'}});
         });
         await waitForBatchedUpdatesWithAct();
 
@@ -1159,8 +1161,8 @@ describe('useSidebarOrderedReports', () => {
         mockSidebarUtils.getReportsToDisplayInLHN.mockReturnValue(displayedReports);
         await act(async () => {
             await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {
-                12345: {accountID: 12345, login: 'test@example.com'},
-                54321: {accountID: 54321, login: 'test@example.com'},
+                [CURRENT_USER_ACCOUNT_ID]: {accountID: CURRENT_USER_ACCOUNT_ID, login: 'test@example.com'},
+                [OTHER_ACCOUNT_ID]: {accountID: OTHER_ACCOUNT_ID, login: 'test@example.com'},
             });
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}11`, displayedReports['11']);
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}12`, createMockReports({report12: {}})['12']);
@@ -1171,7 +1173,7 @@ describe('useSidebarOrderedReports', () => {
 
         // When only the accountID changes, so the login and the session's token type stay the same
         await act(async () => {
-            await Onyx.merge(ONYXKEYS.SESSION, {accountID: 54321});
+            await Onyx.merge(ONYXKEYS.SESSION, {accountID: OTHER_ACCOUNT_ID});
         });
         await waitForBatchedUpdatesWithAct();
 
