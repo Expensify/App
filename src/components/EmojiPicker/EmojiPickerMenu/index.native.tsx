@@ -16,6 +16,9 @@ import useWindowDimensions from '@hooks/useWindowDimensions';
 
 import type {EmojiPickerList, EmojiPickerListItem} from '@libs/EmojiUtils';
 import {getRemovedSkinToneEmoji} from '@libs/EmojiUtils';
+import shouldShowBottomDockedModalAsCard from '@libs/shouldShowBottomDockedModalAsCard';
+
+import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 
@@ -35,8 +38,10 @@ import useEmojiPickerMenu from './useEmojiPickerMenu';
 function EmojiPickerMenu({onEmojiSelected, activeEmoji, ref}: EmojiPickerMenuProps) {
     const styles = useThemeStyles();
     const theme = useTheme();
-    const {windowWidth} = useWindowDimensions();
-    const {shouldUseNarrowLayout} = useResponsiveLayout();
+    const {windowWidth, windowHeight} = useWindowDimensions();
+    // The modal sizes itself by isSmallScreenWidth (see BaseModal), so the list width follows the same value.
+    // eslint-disable-next-line rulesdir/prefer-shouldUseNarrowLayout-instead-of-isSmallScreenWidth
+    const {shouldUseNarrowLayout, isSmallScreenWidth, isInLandscapeMode} = useResponsiveLayout();
     const {translate} = useLocalize();
     const {singleExecution} = useSingleExecution();
     const {
@@ -58,10 +63,12 @@ function EmojiPickerMenu({onEmojiSelected, activeEmoji, ref}: EmojiPickerMenuPro
     const hasVerticalBar = useHasVerticalBar();
     const {paddingLeft: safeAreaPaddingLeft, paddingRight: safeAreaPaddingRight} = StyleUtils.getPlatformSafeAreaPadding(insets, {hasVerticalBar});
     const [searchText, setSearchText] = useState('');
-    // The list and its category headers take their width as a number. The picker can sit in a modal narrower than the
-    // window, such as the card a tablet-sized window shows, so that width is measured. The window's stands in until then.
-    const [pickerWidth, setPickerWidth] = useState<number | undefined>(undefined);
-    const listWidth = pickerWidth ?? Math.floor(windowWidth - safeAreaPaddingLeft - safeAreaPaddingRight);
+    // The list and its category headers take their width as a number, so it is worked out from the modal the picker sits
+    // in rather than measured: the modal shrinks to fit its content, so a measured width would hold it at that width, and
+    // a card shown in landscape would stay a card after rotating to portrait.
+    const listWidth = shouldShowBottomDockedModalAsCard({windowWidth, windowHeight, isSmallScreenWidth, isInLandscapeMode})
+        ? variables.wideMobileBottomDockedModalMaxWidth
+        : Math.floor(windowWidth - safeAreaPaddingLeft - safeAreaPaddingRight);
 
     const headerRefs = useRef<Record<number, React.RefObject<ComponentRef<typeof View> | null>>>({});
     const pendingHeaderFocusIndexRef = useRef<number | null>(null);
@@ -195,10 +202,7 @@ function EmojiPickerMenu({onEmojiSelected, activeEmoji, ref}: EmojiPickerMenuPro
     );
 
     return (
-        <View
-            style={[styles.emojiPickerContainer, StyleUtils.getEmojiPickerStyle(shouldUseNarrowLayout)]}
-            onLayout={(event) => setPickerWidth(Math.floor(event.nativeEvent.layout.width))}
-        >
+        <View style={[styles.emojiPickerContainer, StyleUtils.getEmojiPickerStyle(shouldUseNarrowLayout)]}>
             <View style={[styles.p4, styles.pb3]}>
                 <TextInput
                     placeholder={translate('common.search')}
