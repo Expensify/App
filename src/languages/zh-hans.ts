@@ -1142,7 +1142,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 other: `审核 ${count} 个域管理员请求`,
             }),
             approveAccountMergeRequests: ({count}: {count: number}) => ({
-                one: `批准 ${count} 个账户合并请求`,
+                one: '批准 1 个账户合并请求',
                 other: `批准 ${count} 个账户合并请求`,
             }),
             reportSubmitted: '报表已提交',

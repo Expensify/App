@@ -1204,10 +1204,8 @@ const translations: TranslationDeepObject<typeof en> = {
                 other: `Przejrzyj ${count} prośby administratora domeny`,
             }),
             approveAccountMergeRequests: ({count}: {count: number}) => ({
-                one: 'Zatwierdź 1 prośbę o scalenie konta',
-                few: `Zatwierdź ${count} prośby o scalenie konta`,
-                many: `Zatwierdź ${count} próśb o scalenie konta`,
-                other: `Zatwierdź ${count} prośby o scalenie konta`,
+                one: 'Zatwierdź 1 prośbę o scalenie kont',
+                other: `Zatwierdź ${count} prośby o połączenie konta`,
             }),
             reportSubmitted: 'Raport wysłany',
             reportApproved: 'Raport zatwierdzony',

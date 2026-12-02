@@ -1174,8 +1174,8 @@ const translations: TranslationDeepObject<typeof en> = {
                 other: `Beoordeel ${count} domeinbeheerdersverzoeken`,
             }),
             approveAccountMergeRequests: ({count}: {count: number}) => ({
-                one: 'Keur 1 accountsamenvoegingsverzoek goed',
-                other: `Keur ${count} accountsamenvoegingsverzoeken goed`,
+                one: '1 verzoek tot samenvoegen van accounts goedkeuren',
+                other: `Keur ${count} verzoeken tot samenvoegen van accounts goed`,
             }),
             reportSubmitted: 'Declaratie ingediend',
             reportApproved: 'Rapport goedgekeurd',

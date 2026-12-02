@@ -1179,8 +1179,8 @@ const translations: TranslationDeepObject<typeof en> = {
                 other: `Examiner ${count} demandes d'administrateur de domaine`,
             }),
             approveAccountMergeRequests: ({count}: {count: number}) => ({
-                one: `Approuver ${count} demande de fusion de compte`,
-                other: `Approuver ${count} demandes de fusion de compte`,
+                one: 'Approuver 1 demande de fusion de compte',
+                other: `Approuver ${count} demandes de fusion de comptes`,
             }),
             reportSubmitted: 'Note de frais soumise',
             reportApproved: 'Note de frais approuvée',

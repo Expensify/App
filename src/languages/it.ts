@@ -1179,7 +1179,7 @@ const translations: TranslationDeepObject<typeof en> = {
             }),
             approveAccountMergeRequests: ({count}: {count: number}) => ({
                 one: 'Approva 1 richiesta di unione account',
-                other: `Approva ${count} richieste di unione account`,
+                other: `Approva ${count} richieste di unione dell’account`,
             }),
             reportSubmitted: 'Report inviato',
             reportApproved: 'Report approvato',

@@ -1188,8 +1188,8 @@ const translations: TranslationDeepObject<typeof en> = {
                 other: `Ελέγξτε ${count} αιτήματα διαχειριστή τομέα`,
             }),
             approveAccountMergeRequests: ({count}: {count: number}) => ({
-                one: 'Εγκρίνετε 1 αίτημα συγχώνευσης λογαριασμού',
-                other: `Εγκρίνετε ${count} αιτήματα συγχώνευσης λογαριασμού`,
+                one: 'Έγκριση 1 αιτήματος συγχώνευσης λογαριασμού',
+                other: `Εγκρίνετε ${count} αιτήματα συγχώνευσης λογαριασμών`,
             }),
             submit: ({count}: {count: number}) => ({
                 one: 'Υποβολή 1 αναφοράς',

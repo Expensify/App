@@ -1187,8 +1187,8 @@ const translations: TranslationDeepObject<typeof en> = {
                 other: `Revisa ${count} solicitudes de administrador de dominio`,
             }),
             approveAccountMergeRequests: ({count}: {count: number}) => ({
-                one: 'Aprueba 1 solicitud de fusión de cuenta',
-                other: `Aprueba ${count} solicitudes de fusión de cuenta`,
+                one: 'Aprobar 1 solicitud de fusión de cuenta',
+                other: `Aprobar ${count} solicitudes de fusión de cuentas`,
             }),
             reportSubmitted: 'Informe enviado',
             reportApproved: 'Informe aprobado',
