@@ -4437,6 +4437,7 @@ describe('getSecondaryAction', () => {
             policy,
             reportActions: [iouAction],
             rules: undefined,
+            policyApprovalRules: undefined,
             cardList: undefined,
         });
         isPolicyAdminMock.mockReturnValue(true);
@@ -6339,7 +6340,7 @@ describe('getSecondaryTransactionThreadActions', () => {
 
         // Then the delete check receives the parent's full action list, so the check for a forward since the last submit inside
         // isAwaitingFirstLevelApproval reads the parent report's own history rather than the module-level Onyx cache
-        expect(canDeleteMoneyRequestReportSpy.mock.calls.at(0)?.[2]).toEqual([actionR14932]);
+        expect(canDeleteMoneyRequestReportSpy.mock.calls.at(0)?.[0].reportActions).toEqual([actionR14932]);
         expect(result).toContain(CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.DELETE);
         canDeleteMoneyRequestReportSpy.mockRestore();
     });

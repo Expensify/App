@@ -649,17 +649,17 @@ function useSelectedTransactionsActions({
                     return (
                         !!report &&
                         typeof session?.accountID === 'number' &&
-                        canDeleteMoneyRequestReport(
+                        canDeleteMoneyRequestReport({
                             report,
-                            [transaction],
-                            getCombinedReportActions(report.reportID),
-                            session.accountID,
+                            reportTransactions: [transaction],
+                            reportActions: getCombinedReportActions(report.reportID),
+                            currentUserAccountID: session.accountID,
                             rules,
                             reportOwnerLogin,
                             reportManagerLogin,
                             policy,
                             cardList,
-                        )
+                        })
                     );
                 }
 

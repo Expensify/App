@@ -83,8 +83,6 @@ describe('selectionBuilders', () => {
                 originalItemTransaction: undefined,
                 currentUserLogin: 'user@test.com',
                 currentUserAccountID: 1,
-                reportNameValuePairs: undefined,
-                outstandingReportsByPolicyID: undefined,
                 selfDMReport: undefined,
                 allowNegativeAmount: false,
                 parentReport: undefined,

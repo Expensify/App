@@ -8524,19 +8524,19 @@ function canDeleteSearchReport(
     // The delete check needs the report's whole history to see a forward since the last submit, which the snapshot alone may not carry
     const reportActionsArray = Object.values(getReportActionsFromSearchSnapshot(reportID, currentSearchResults, allReportActions, true) ?? {});
     const reportPolicy = currentSearchResults?.[`${ONYXKEYS.COLLECTION.POLICY}${fullReport.policyID}`];
-    return canDeleteMoneyRequestReport(
-        fullReport,
+    return canDeleteMoneyRequestReport({
+        report: fullReport,
         reportTransactions,
-        reportActionsArray,
+        reportActions: reportActionsArray,
         currentUserAccountID,
         rules,
-        getLoginByAccountID(fullReport.ownerAccountID, personalDetails),
-        getLoginByAccountID(fullReport.managerID, personalDetails),
-        reportPolicy,
+        reportOwnerLogin: getLoginByAccountID(fullReport.ownerAccountID, personalDetails),
+        reportManagerLogin: getLoginByAccountID(fullReport.managerID, personalDetails),
+        policy: reportPolicy,
         cardList,
-        true,
-        isArchivedReport(currentSearchResults?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${fullReport.reportID}`]),
-    );
+        isReportLevelDelete: true,
+        isReportArchived: isArchivedReport(currentSearchResults?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${fullReport.reportID}`]),
+    });
 }
 
 function canDeleteSearchTransaction(
@@ -8558,19 +8558,19 @@ function canDeleteSearchTransaction(
     });
 
     const parentReportPolicy = currentSearchResults?.[`${ONYXKEYS.COLLECTION.POLICY}${parentReport?.policyID}`];
-    return canDeleteMoneyRequestReport(
-        parentReport,
-        [transaction],
-        parentReportActions,
+    return canDeleteMoneyRequestReport({
+        report: parentReport,
+        reportTransactions: [transaction],
+        reportActions: parentReportActions,
         currentUserAccountID,
         rules,
-        getLoginByAccountID(parentReport?.ownerAccountID, personalDetails),
-        getLoginByAccountID(parentReport?.managerID, personalDetails),
-        parentReportPolicy,
+        reportOwnerLogin: getLoginByAccountID(parentReport?.ownerAccountID, personalDetails),
+        reportManagerLogin: getLoginByAccountID(parentReport?.managerID, personalDetails),
+        policy: parentReportPolicy,
         cardList,
-        false,
-        isArchivedReport(currentSearchResults?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${parentReportID}`]),
-    );
+        isReportLevelDelete: false,
+        isReportArchived: isArchivedReport(currentSearchResults?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${parentReportID}`]),
+    });
 }
 
 function shouldShowDeleteOption(

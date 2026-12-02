@@ -19,6 +19,8 @@ import type {
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
+import type {CanDeleteMoneyRequestReportParams} from './ReportUtils';
+
 import {areTransactionsEligibleForMerge} from './MergeTransactionUtils';
 import {getLoginByAccountID} from './PersonalDetailsUtils';
 import {
@@ -748,32 +750,13 @@ function isChangeWorkspaceAction(report: Report, policies: OnyxCollection<Policy
     return hasAvailablePolicies && canEditReportPolicy(report, reportPolicy) && !isExportedUtils(reportActions, report);
 }
 
-function isDeleteAction(
-    report: Report,
-    reportTransactions: Transaction[],
-    currentUserAccountID: number,
-    rules: OnyxCollection<Rule>,
-    reportOwnerLogin: string | undefined,
-    reportManagerLogin: string | undefined,
-    policy: OnyxEntry<Policy>,
-    cardList: OnyxEntry<CardList>,
-    reportActions?: ReportAction[],
-    isReportLevelDelete = false,
-    isReportArchived = false,
-): boolean {
-    return canDeleteMoneyRequestReport(
-        report,
-        reportTransactions,
-        reportActions ?? [],
-        currentUserAccountID,
-        rules,
-        reportOwnerLogin,
-        reportManagerLogin,
-        policy,
-        cardList,
-        isReportLevelDelete,
-        isReportArchived,
-    );
+type IsDeleteActionParams = Omit<CanDeleteMoneyRequestReportParams, 'report' | 'reportActions'> & {
+    report: Report;
+    reportActions: ReportAction[] | undefined;
+};
+
+function isDeleteAction({reportActions, ...params}: IsDeleteActionParams): boolean {
+    return canDeleteMoneyRequestReport({...params, reportActions: reportActions ?? []});
 }
 
 function shouldShowEditSplitInDeleteAction(
@@ -800,7 +783,7 @@ function shouldShowEditSplitInDeleteAction(
     const isSelfDMSplit = isSelfDMReportUtils(report);
     return (
         shouldRedirectDeleteToSplitExpenseEdit(reportTransaction, originalTransaction, isSelfDMSplit) &&
-        isDeleteAction(report, reportTransactions, currentUserAccountID, rules, reportOwnerLogin, reportManagerLogin, policy, cardList, reportActions)
+        isDeleteAction({report, reportTransactions, currentUserAccountID, rules, reportOwnerLogin, reportManagerLogin, policy, cardList, reportActions})
     );
 }
 
@@ -1289,19 +1272,19 @@ function getSecondaryReportActions({
     options.push(CONST.REPORT.SECONDARY_ACTIONS.VIEW_DETAILS);
 
     if (
-        isDeleteAction(
+        isDeleteAction({
             report,
             reportTransactions,
             currentUserAccountID,
-            policyApprovalRules,
-            submitterLogin,
-            managerLogin,
+            rules: policyApprovalRules,
+            reportOwnerLogin: submitterLogin,
+            reportManagerLogin: managerLogin,
             policy,
             cardList,
-            reportActions ?? [],
-            true,
-            isArchivedReport(reportNameValuePairs),
-        )
+            reportActions: reportActions ?? [],
+            isReportLevelDelete: true,
+            isReportArchived: isArchivedReport(reportNameValuePairs),
+        })
     ) {
         options.push(CONST.REPORT.SECONDARY_ACTIONS.DELETE);
     }
@@ -1468,19 +1451,19 @@ function getSecondaryTransactionThreadActions({
     options.push(CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.VIEW_DETAILS);
 
     if (
-        isDeleteAction(
-            parentReport,
-            [reportTransaction],
+        isDeleteAction({
+            report: parentReport,
+            reportTransactions: [reportTransaction],
             currentUserAccountID,
             rules,
-            parentReportOwnerLogin,
-            parentReportManagerLogin,
+            reportOwnerLogin: parentReportOwnerLogin,
+            reportManagerLogin: parentReportManagerLogin,
             policy,
             cardList,
-            parentReportActionsList,
-            false,
-            isArchivedReport(reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${parentReport?.reportID}`]),
-        )
+            reportActions: parentReportActionsList,
+            isReportLevelDelete: false,
+            isReportArchived: isArchivedReport(reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${parentReport?.reportID}`]),
+        })
     ) {
         options.push(CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.DELETE);
     }

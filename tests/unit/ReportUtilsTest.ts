@@ -7599,7 +7599,19 @@ describe('ReportUtils', () => {
                     },
                 });
             });
-            expect(canDeleteMoneyRequestReport(invoiceReport, [transaction], [iouAction], currentUserAccountID, undefined, undefined, undefined, undefined, undefined)).toBe(true);
+            expect(
+                canDeleteMoneyRequestReport({
+                    report: invoiceReport,
+                    reportTransactions: [transaction],
+                    reportActions: [iouAction],
+                    currentUserAccountID,
+                    rules: undefined,
+                    reportOwnerLogin: undefined,
+                    reportManagerLogin: undefined,
+                    policy: undefined,
+                    cardList: undefined,
+                }),
+            ).toBe(true);
         });
 
         describe('archived reports', () => {
@@ -7623,7 +7635,17 @@ describe('ReportUtils', () => {
                 const iouAction = buildIOUActionForTransaction(archivedReport.reportID, transaction.transactionID, currentUserAccountID);
 
                 // When the delete check runs without any archived state
-                const result = canDeleteMoneyRequestReport(archivedReport, [transaction], [iouAction], currentUserAccountID, undefined, undefined, memberPolicy, undefined);
+                const result = canDeleteMoneyRequestReport({
+                    report: archivedReport,
+                    reportTransactions: [transaction],
+                    reportActions: [iouAction],
+                    currentUserAccountID,
+                    rules: undefined,
+                    reportOwnerLogin: undefined,
+                    reportManagerLogin: undefined,
+                    policy: memberPolicy,
+                    cardList: undefined,
+                });
 
                 // Then deletion is allowed, which proves the next tests fail only because of the archived state
                 expect(result).toBe(true);
@@ -7635,7 +7657,19 @@ describe('ReportUtils', () => {
                 const iouAction = buildIOUActionForTransaction(archivedReport.reportID, transaction.transactionID, currentUserAccountID);
 
                 // When the caller passes the report as archived
-                const result = canDeleteMoneyRequestReport(archivedReport, [transaction], [iouAction], currentUserAccountID, undefined, undefined, memberPolicy, undefined, false, true);
+                const result = canDeleteMoneyRequestReport({
+                    report: archivedReport,
+                    reportTransactions: [transaction],
+                    reportActions: [iouAction],
+                    currentUserAccountID,
+                    rules: undefined,
+                    reportOwnerLogin: undefined,
+                    reportManagerLogin: undefined,
+                    policy: memberPolicy,
+                    cardList: undefined,
+                    isReportLevelDelete: false,
+                    isReportArchived: true,
+                });
 
                 // Then Auth would reject the delete with "Report is archived", so the app must not offer it
                 expect(result).toBe(false);
@@ -7647,7 +7681,19 @@ describe('ReportUtils', () => {
                 const iouAction = buildIOUActionForTransaction(archivedReport.reportID, transaction.transactionID, currentUserAccountID);
 
                 // When the report-level delete check runs
-                const result = canDeleteMoneyRequestReport(archivedReport, [transaction], [iouAction], currentUserAccountID, undefined, undefined, memberPolicy, undefined, true, true);
+                const result = canDeleteMoneyRequestReport({
+                    report: archivedReport,
+                    reportTransactions: [transaction],
+                    reportActions: [iouAction],
+                    currentUserAccountID,
+                    rules: undefined,
+                    reportOwnerLogin: undefined,
+                    reportManagerLogin: undefined,
+                    policy: memberPolicy,
+                    cardList: undefined,
+                    isReportLevelDelete: true,
+                    isReportArchived: true,
+                });
 
                 // Then the delete is blocked
                 expect(result).toBe(false);
@@ -7670,14 +7716,39 @@ describe('ReportUtils', () => {
                 const transaction = {...createRandomTransaction(901), reportID: draftReport.reportID, managedCard: false};
                 const iouAction = buildIOUActionForTransaction(draftReport.reportID, transaction.transactionID, 777);
 
-                expect(canDeleteMoneyRequestReport(draftReport, [transaction], [iouAction], currentUserAccountID, undefined, undefined, undefined, adminPolicy, undefined, true)).toBe(true);
+                expect(
+                    canDeleteMoneyRequestReport({
+                        report: draftReport,
+                        reportTransactions: [transaction],
+                        reportActions: [iouAction],
+                        currentUserAccountID,
+                        rules: undefined,
+                        reportOwnerLogin: undefined,
+                        reportManagerLogin: undefined,
+                        policy: adminPolicy,
+                        cardList: undefined,
+                        isReportLevelDelete: true,
+                    }),
+                ).toBe(true);
             });
 
             it('should not allow an admin to delete a single expense on a draft report they do not own', () => {
                 const transaction = {...createRandomTransaction(901), reportID: draftReport.reportID, managedCard: false};
                 const iouAction = buildIOUActionForTransaction(draftReport.reportID, transaction.transactionID, 777);
 
-                expect(canDeleteMoneyRequestReport(draftReport, [transaction], [iouAction], currentUserAccountID, undefined, undefined, undefined, adminPolicy, undefined)).toBe(false);
+                expect(
+                    canDeleteMoneyRequestReport({
+                        report: draftReport,
+                        reportTransactions: [transaction],
+                        reportActions: [iouAction],
+                        currentUserAccountID,
+                        rules: undefined,
+                        reportOwnerLogin: undefined,
+                        reportManagerLogin: undefined,
+                        policy: adminPolicy,
+                        cardList: undefined,
+                    }),
+                ).toBe(false);
             });
 
             it('should allow the submitter to delete their own draft report', () => {
@@ -7685,14 +7756,38 @@ describe('ReportUtils', () => {
                 const transaction = {...createRandomTransaction(902), reportID: ownDraftReport.reportID, managedCard: false};
                 const iouAction = buildIOUActionForTransaction(ownDraftReport.reportID, transaction.transactionID, currentUserAccountID);
 
-                expect(canDeleteMoneyRequestReport(ownDraftReport, [transaction], [iouAction], currentUserAccountID, undefined, undefined, undefined, memberPolicy, undefined)).toBe(true);
+                expect(
+                    canDeleteMoneyRequestReport({
+                        report: ownDraftReport,
+                        reportTransactions: [transaction],
+                        reportActions: [iouAction],
+                        currentUserAccountID,
+                        rules: undefined,
+                        reportOwnerLogin: undefined,
+                        reportManagerLogin: undefined,
+                        policy: memberPolicy,
+                        cardList: undefined,
+                    }),
+                ).toBe(true);
             });
 
             it('should not allow a non-admin who does not own the transaction to delete a draft report', () => {
                 const transaction = {...createRandomTransaction(903), reportID: draftReport.reportID, managedCard: false};
                 const iouAction = buildIOUActionForTransaction(draftReport.reportID, transaction.transactionID, 777);
 
-                expect(canDeleteMoneyRequestReport(draftReport, [transaction], [iouAction], currentUserAccountID, undefined, undefined, undefined, memberPolicy, undefined)).toBe(false);
+                expect(
+                    canDeleteMoneyRequestReport({
+                        report: draftReport,
+                        reportTransactions: [transaction],
+                        reportActions: [iouAction],
+                        currentUserAccountID,
+                        rules: undefined,
+                        reportOwnerLogin: undefined,
+                        reportManagerLogin: undefined,
+                        policy: memberPolicy,
+                        cardList: undefined,
+                    }),
+                ).toBe(false);
             });
 
             it('should allow an admin to delete a draft report holding cash and third-party card expenses regardless of liability', () => {
@@ -7708,18 +7803,18 @@ describe('ReportUtils', () => {
                 const cardIOUAction = buildIOUActionForTransaction(draftReport.reportID, cardTransaction.transactionID, 777);
 
                 expect(
-                    canDeleteMoneyRequestReport(
-                        draftReport,
-                        [cashTransaction, cardTransaction],
-                        [cashIOUAction, cardIOUAction],
+                    canDeleteMoneyRequestReport({
+                        report: draftReport,
+                        reportTransactions: [cashTransaction, cardTransaction],
+                        reportActions: [cashIOUAction, cardIOUAction],
                         currentUserAccountID,
-                        undefined,
-                        undefined,
-                        undefined,
-                        adminPolicy,
-                        undefined,
-                        true,
-                    ),
+                        rules: undefined,
+                        reportOwnerLogin: undefined,
+                        reportManagerLogin: undefined,
+                        policy: adminPolicy,
+                        cardList: undefined,
+                        isReportLevelDelete: true,
+                    }),
                 ).toBe(true);
             });
 
@@ -7736,18 +7831,18 @@ describe('ReportUtils', () => {
                 const cardIOUAction = buildIOUActionForTransaction(draftReport.reportID, expensifyCardTransaction.transactionID, 777);
 
                 expect(
-                    canDeleteMoneyRequestReport(
-                        draftReport,
-                        [cashTransaction, expensifyCardTransaction],
-                        [cashIOUAction, cardIOUAction],
+                    canDeleteMoneyRequestReport({
+                        report: draftReport,
+                        reportTransactions: [cashTransaction, expensifyCardTransaction],
+                        reportActions: [cashIOUAction, cardIOUAction],
                         currentUserAccountID,
-                        undefined,
-                        undefined,
-                        undefined,
-                        adminPolicy,
-                        undefined,
-                        true,
-                    ),
+                        rules: undefined,
+                        reportOwnerLogin: undefined,
+                        reportManagerLogin: undefined,
+                        policy: adminPolicy,
+                        cardList: undefined,
+                        isReportLevelDelete: true,
+                    }),
                 ).toBe(false);
             });
 
@@ -7763,18 +7858,18 @@ describe('ReportUtils', () => {
                 const iouAction = buildIOUActionForTransaction(ownDraftReport.reportID, expensifyCardTransaction.transactionID, currentUserAccountID);
 
                 expect(
-                    canDeleteMoneyRequestReport(
-                        ownDraftReport,
-                        [expensifyCardTransaction],
-                        [iouAction],
+                    canDeleteMoneyRequestReport({
+                        report: ownDraftReport,
+                        reportTransactions: [expensifyCardTransaction],
+                        reportActions: [iouAction],
                         currentUserAccountID,
-                        undefined,
-                        undefined,
-                        undefined,
-                        memberPolicy,
-                        undefined,
-                        true,
-                    ),
+                        rules: undefined,
+                        reportOwnerLogin: undefined,
+                        reportManagerLogin: undefined,
+                        policy: memberPolicy,
+                        cardList: undefined,
+                        isReportLevelDelete: true,
+                    }),
                 ).toBe(false);
             });
         });
@@ -7815,7 +7910,19 @@ describe('ReportUtils', () => {
                 });
             });
 
-            expect(canDeleteMoneyRequestReport(expenseReport, [], [], currentUserAccountID, undefined, undefined, undefined, undefined, undefined)).toBe(true);
+            expect(
+                canDeleteMoneyRequestReport({
+                    report: expenseReport,
+                    reportTransactions: [],
+                    reportActions: [],
+                    currentUserAccountID,
+                    rules: undefined,
+                    reportOwnerLogin: undefined,
+                    reportManagerLogin: undefined,
+                    policy: undefined,
+                    cardList: undefined,
+                }),
+            ).toBe(true);
         });
 
         it('should allow card expense deletion as the policy admin', async () => {
@@ -7862,7 +7969,20 @@ describe('ReportUtils', () => {
                 });
             });
 
-            expect(canDeleteMoneyRequestReport(expenseReport, [cardTransaction], [], currentUserAccountID, undefined, undefined, undefined, adminPolicy, undefined, false)).toBe(true);
+            expect(
+                canDeleteMoneyRequestReport({
+                    report: expenseReport,
+                    reportTransactions: [cardTransaction],
+                    reportActions: [],
+                    currentUserAccountID,
+                    rules: undefined,
+                    reportOwnerLogin: undefined,
+                    reportManagerLogin: undefined,
+                    policy: adminPolicy,
+                    cardList: undefined,
+                    isReportLevelDelete: false,
+                }),
+            ).toBe(true);
         });
 
         describe('reportOwnerLogin threading', () => {
@@ -7915,13 +8035,35 @@ describe('ReportUtils', () => {
                 const iouAction = buildIOUActionForTransaction(report.reportID, transaction.transactionID, currentUserAccountID);
 
                 // When the owner login reaches canDeleteMoneyRequestReport, the report is still awaiting its first level
-                expect(canDeleteMoneyRequestReport(report, [transaction], [iouAction], currentUserAccountID, undefined, THREADING_OWNER_EMAIL, undefined, undefined, undefined)).toBe(true);
+                expect(
+                    canDeleteMoneyRequestReport({
+                        report,
+                        reportTransactions: [transaction],
+                        reportActions: [iouAction],
+                        currentUserAccountID,
+                        rules: undefined,
+                        reportOwnerLogin: THREADING_OWNER_EMAIL,
+                        reportManagerLogin: undefined,
+                        policy: undefined,
+                        cardList: undefined,
+                    }),
+                ).toBe(true);
 
                 // Then passing a member who submits elsewhere flips the answer, which proves the login is carried
                 // through rather than resolved from the personal details store inside the call
-                expect(canDeleteMoneyRequestReport(report, [transaction], [iouAction], currentUserAccountID, undefined, THREADING_OTHER_MEMBER_EMAIL, undefined, undefined, undefined)).toBe(
-                    false,
-                );
+                expect(
+                    canDeleteMoneyRequestReport({
+                        report,
+                        reportTransactions: [transaction],
+                        reportActions: [iouAction],
+                        currentUserAccountID,
+                        rules: undefined,
+                        reportOwnerLogin: THREADING_OTHER_MEMBER_EMAIL,
+                        reportManagerLogin: undefined,
+                        policy: undefined,
+                        cardList: undefined,
+                    }),
+                ).toBe(false);
             });
 
             it('should decide from the passed report actions whether the report was forwarded since its last submit', async () => {
@@ -7935,22 +8077,32 @@ describe('ReportUtils', () => {
 
                 // When the passed actions hold only that submit, the submitter can still delete because the report awaits its first level
                 expect(
-                    canDeleteMoneyRequestReport(report, [transaction], [iouAction, submittedAction], currentUserAccountID, undefined, THREADING_OWNER_EMAIL, undefined, undefined, undefined),
+                    canDeleteMoneyRequestReport({
+                        report,
+                        reportTransactions: [transaction],
+                        reportActions: [iouAction, submittedAction],
+                        currentUserAccountID,
+                        rules: undefined,
+                        reportOwnerLogin: THREADING_OWNER_EMAIL,
+                        reportManagerLogin: undefined,
+                        policy: undefined,
+                        cardList: undefined,
+                    }),
                 ).toBe(true);
 
                 // Then a forward after that submit, read from the same passed actions, blocks the delete
                 expect(
-                    canDeleteMoneyRequestReport(
+                    canDeleteMoneyRequestReport({
                         report,
-                        [transaction],
-                        [iouAction, submittedAction, forwardedAction],
+                        reportTransactions: [transaction],
+                        reportActions: [iouAction, submittedAction, forwardedAction],
                         currentUserAccountID,
-                        undefined,
-                        THREADING_OWNER_EMAIL,
-                        undefined,
-                        undefined,
-                        undefined,
-                    ),
+                        rules: undefined,
+                        reportOwnerLogin: THREADING_OWNER_EMAIL,
+                        reportManagerLogin: undefined,
+                        policy: undefined,
+                        cardList: undefined,
+                    }),
                 ).toBe(false);
             });
 
@@ -8004,7 +8156,17 @@ describe('ReportUtils', () => {
                 const transaction = buildLegacyUnreportedTransaction(9302, false);
 
                 // When the delete option is checked with no IOU action for it
-                const canDelete = canDeleteMoneyRequestReport(undefined, [transaction], [], currentUserAccountID, undefined, undefined, undefined, undefined, {});
+                const canDelete = canDeleteMoneyRequestReport({
+                    report: undefined,
+                    reportTransactions: [transaction],
+                    reportActions: [],
+                    currentUserAccountID,
+                    rules: undefined,
+                    reportOwnerLogin: undefined,
+                    reportManagerLogin: undefined,
+                    policy: undefined,
+                    cardList: {},
+                });
 
                 // Then the current user can delete it, instead of the missing action hiding the option
                 expect(canDelete).toBe(true);
@@ -8016,7 +8178,17 @@ describe('ReportUtils', () => {
                 const cardList: CardList = {[LEGACY_CARD_ID]: createRandomCompanyCard(LEGACY_CARD_ID, {accountID: currentUserAccountID})};
 
                 // When the delete option is checked with no IOU action for it
-                const canDelete = canDeleteMoneyRequestReport(undefined, [transaction], [], currentUserAccountID, undefined, undefined, undefined, undefined, cardList);
+                const canDelete = canDeleteMoneyRequestReport({
+                    report: undefined,
+                    reportTransactions: [transaction],
+                    reportActions: [],
+                    currentUserAccountID,
+                    rules: undefined,
+                    reportOwnerLogin: undefined,
+                    reportManagerLogin: undefined,
+                    policy: undefined,
+                    cardList,
+                });
 
                 // Then the card holder can delete it
                 expect(canDelete).toBe(true);
@@ -8027,7 +8199,17 @@ describe('ReportUtils', () => {
                 const transaction = buildLegacyUnreportedTransaction(9304, true);
 
                 // When the delete option is checked with no IOU action for it
-                const canDelete = canDeleteMoneyRequestReport(undefined, [transaction], [], currentUserAccountID, undefined, undefined, undefined, undefined, {});
+                const canDelete = canDeleteMoneyRequestReport({
+                    report: undefined,
+                    reportTransactions: [transaction],
+                    reportActions: [],
+                    currentUserAccountID,
+                    rules: undefined,
+                    reportOwnerLogin: undefined,
+                    reportManagerLogin: undefined,
+                    policy: undefined,
+                    cardList: {},
+                });
 
                 // Then the current user can't delete it, because it belongs to the card holder
                 expect(canDelete).toBe(false);
@@ -8039,7 +8221,17 @@ describe('ReportUtils', () => {
                 const iouAction = buildIOUActionForTransaction(CONST.REPORT.UNREPORTED_REPORT_ID, transaction.transactionID, currentUserAccountID + 1);
 
                 // When the delete option is checked with that action
-                const canDelete = canDeleteMoneyRequestReport(undefined, [transaction], [iouAction], currentUserAccountID, undefined, undefined, undefined, undefined, {});
+                const canDelete = canDeleteMoneyRequestReport({
+                    report: undefined,
+                    reportTransactions: [transaction],
+                    reportActions: [iouAction],
+                    currentUserAccountID,
+                    rules: undefined,
+                    reportOwnerLogin: undefined,
+                    reportManagerLogin: undefined,
+                    policy: undefined,
+                    cardList: {},
+                });
 
                 // Then the action decides, so the fallback for expenses without an action doesn't let the current user delete it
                 expect(canDelete).toBe(false);
