@@ -1,7 +1,7 @@
 // Covers the editable Markdown buffer separately from the table's plain-text preview.
 import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
-import EditingCellProvider, {useEditingCellState} from '@components/EditableCell/EditingCellContext';
+import EditingCellProvider, {useEditingCellActions} from '@components/EditableCell/EditingCellContext';
 import type useInlineEditState from '@components/EditableCell/useInlineEditState';
 import MerchantOrDescriptionCell from '@components/TransactionItemRow/DataCells/MerchantCell';
 
@@ -11,7 +11,7 @@ import {moveSelectionToEnd, scrollToBottom} from '@libs/InputUtils';
 
 import type {TextInputProps} from 'react-native';
 
-import React from 'react';
+import React, {useEffect} from 'react';
 
 type MockNativeComponents = {
     TouchableOpacity: React.ComponentType<{accessibilityRole: string; onPress: () => void; children: React.ReactNode}>;
@@ -52,17 +52,28 @@ jest.mock('@components/TextWithTooltip', () => {
 const description = 'Client dinner with <strong>Acme Corp</strong><br />Attendees: John, Sarah';
 const markdown = 'Client dinner with *Acme Corp*\nAttendees: John, Sarah';
 const preview = 'Client dinner with Acme Corp Attendees: John, Sarah';
-const {Text: MockText} = jest.requireActual<MockNativeComponents>('react-native');
-
-function FocusPreservationState() {
-    const {shouldPreserveEditorFocus} = useEditingCellState();
-    return <MockText>{shouldPreserveEditorFocus ? 'preserved focus' : 'normal focus'}</MockText>;
+function FocusPreservationProbe({onReady}: {onReady: (getShouldPreserveEditorFocus: () => boolean) => void}) {
+    const {getShouldPreserveEditorFocus} = useEditingCellActions();
+    useEffect(() => {
+        onReady(getShouldPreserveEditorFocus);
+    }, [getShouldPreserveEditorFocus, onReady]);
+    return null;
 }
 
-function FocusPreservationFixture({canEdit = true, isDescription = true, shouldShowCell = true}: {canEdit?: boolean; isDescription?: boolean; shouldShowCell?: boolean}) {
+function FocusPreservationFixture({
+    canEdit = true,
+    isDescription = true,
+    shouldShowCell = true,
+    onReady,
+}: {
+    canEdit?: boolean;
+    isDescription?: boolean;
+    shouldShowCell?: boolean;
+    onReady: (getShouldPreserveEditorFocus: () => boolean) => void;
+}) {
     return (
         <EditingCellProvider>
-            <FocusPreservationState />
+            <FocusPreservationProbe onReady={onReady} />
             {shouldShowCell && (
                 <MerchantOrDescriptionCell
                     merchantOrDescription="Cafe"
@@ -78,10 +89,12 @@ function FocusPreservationFixture({canEdit = true, isDescription = true, shouldS
 describe('MerchantOrDescriptionCell', () => {
     it.each(['blur', 'submit', 'escape', 'permission revoked', 'unmount'])('clears Description focus preservation after %s', (exit) => {
         // Given a Description whose edit mode expands the row
-        const {rerender} = render(<FocusPreservationFixture />, {createNodeMock: () => ({blur: jest.fn()})});
-        expect(screen.getByText('normal focus')).toBeTruthy();
+        const captureGetter = jest.fn((getter: () => boolean) => getter);
+        const {rerender} = render(<FocusPreservationFixture onReady={captureGetter} />, {createNodeMock: () => ({blur: jest.fn()})});
+        const getShouldPreserveEditorFocus = captureGetter.mock.lastCall?.[0];
+        expect(getShouldPreserveEditorFocus?.()).toBe(false);
         fireEvent.press(screen.getByText('Cafe'));
-        expect(screen.getByText('preserved focus')).toBeTruthy();
+        expect(getShouldPreserveEditorFocus?.()).toBe(true);
 
         // When editing ends, including paths that do not blur the input
         if (exit === 'blur') {
@@ -92,25 +105,41 @@ describe('MerchantOrDescriptionCell', () => {
             const escapeHandler = jest.mocked(useKeyboardShortcut).mock.lastCall?.[1];
             act(() => escapeHandler?.());
         } else if (exit === 'permission revoked') {
-            rerender(<FocusPreservationFixture canEdit={false} />);
+            rerender(
+                <FocusPreservationFixture
+                    canEdit={false}
+                    onReady={captureGetter}
+                />,
+            );
         } else {
-            rerender(<FocusPreservationFixture shouldShowCell={false} />);
+            rerender(
+                <FocusPreservationFixture
+                    shouldShowCell={false}
+                    onReady={captureGetter}
+                />,
+            );
         }
 
         // Then other cells regain normal mouse-down blur behavior
-        expect(screen.getByText('normal focus')).toBeTruthy();
+        expect(getShouldPreserveEditorFocus?.()).toBe(false);
     });
 
     it('does not preserve focus for a single-line Merchant editor', () => {
         // Given a Merchant using the same cell implementation as Description
-        render(<FocusPreservationFixture isDescription={false} />);
+        const captureGetter = jest.fn((getter: () => boolean) => getter);
+        render(
+            <FocusPreservationFixture
+                isDescription={false}
+                onReady={captureGetter}
+            />,
+        );
 
         // When editing Merchant rather than Description
         fireEvent.press(screen.getByText('Cafe'));
 
         // Then sibling pencils do not defer the normal focus change
         expect(screen.getByLabelText('common.merchant')).toBeTruthy();
-        expect(screen.getByText('normal focus')).toBeTruthy();
+        expect(captureGetter.mock.lastCall?.[0]()).toBe(false);
     });
 
     it('positions the caret only on the first focus of each editing session', () => {

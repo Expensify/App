@@ -20,7 +20,7 @@ import type {StyleProp, ViewStyle} from 'react-native';
 import React, {useDeferredValue, useEffect, useId, useState} from 'react';
 import {View} from 'react-native';
 
-import {useEditingCellActions, useEditingCellState} from './EditingCellContext';
+import {useEditingCellActions} from './EditingCellContext';
 
 type EditIconPosition = 'left' | 'right';
 
@@ -96,8 +96,7 @@ function EditableCell({
     const [isEditIconFocused, setIsEditIconFocused] = useState(false);
     const isEditable = isLargeScreenWidth && (!shouldUseNarrowLayout || isDisplayedInWideRHP);
     const cellId = useId();
-    const {setIsEditingCell, setFocusedCellId} = useEditingCellActions();
-    const {shouldPreserveEditorFocus} = useEditingCellState();
+    const {setIsEditingCell, setFocusedCellId, getShouldPreserveEditorFocus} = useEditingCellActions();
     const isInteractive = useDeferredValue(true, false);
 
     useEffect(() => {
@@ -187,13 +186,13 @@ function EditableCell({
                                 sentryLabel={CONST.SENTRY_LABEL.TABLE.EDITABLE_CELL}
                                 // Only expanding editors can move this button on blur. Other inputs must blur on mouse-down so confirmation dialogs can intercept the press.
                                 onMouseDown={(event) => {
-                                    if (!shouldPreserveEditorFocus) {
+                                    if (!getShouldPreserveEditorFocus()) {
                                         return;
                                     }
                                     event.preventDefault();
                                 }}
                                 onPress={() => {
-                                    if (shouldPreserveEditorFocus) {
+                                    if (getShouldPreserveEditorFocus()) {
                                         blurActiveElement();
                                     }
                                     onStartEditing();

@@ -1,4 +1,4 @@
-import {fireEvent, render, screen} from '@testing-library/react-native';
+import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
 import {EditableCell} from '@components/EditableCell';
@@ -130,6 +130,14 @@ function ActiveEditor({shouldPreserveFocus, children}: {shouldPreserveFocus: boo
     return children;
 }
 
+function EditingActionsProbe({onReady}: {onReady: (actions: ReturnType<typeof useEditingCellActions>) => void}) {
+    const actions = useEditingCellActions();
+    useEffect(() => {
+        onReady(actions);
+    }, [actions, onReady]);
+    return null;
+}
+
 describe('EditableCell', () => {
     beforeAll(() => {
         Onyx.init({keys: ONYXKEYS});
@@ -170,6 +178,69 @@ describe('EditableCell', () => {
         expect(startEditing).not.toHaveBeenCalled();
         fireEvent.press(button);
         expect(startEditing).toHaveBeenCalledTimes(1);
+    });
+
+    it('reads the latest focus-preservation flag in press handlers without rerendering', async () => {
+        // Given a mounted pencil and access to its provider's event-only actions
+        mockedUseResponsiveLayout.mockReturnValue(MAIN_PANE_LAYOUT);
+        const captureActions = jest.fn((actions: ReturnType<typeof useEditingCellActions>) => actions);
+        const startEditing = jest.fn();
+        render(
+            <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, EditingCellProvider]}>
+                <EditingActionsProbe onReady={captureActions} />
+                <EditableCell
+                    canEdit
+                    isEditing={false}
+                    onStartEditing={startEditing}
+                >
+                    <Text>Category</Text>
+                </EditableCell>
+            </ComposeProviders>,
+        );
+        const button = await screen.findByTestId('mock-edit-button');
+        await waitForBatchedUpdates();
+        const actions = captureActions.mock.lastCall?.[0];
+        mockedUseResponsiveLayout.mockClear();
+
+        for (const shouldPreserveFocus of [true, false]) {
+            // When the flag changes without any render, use the already mounted button's handlers
+            act(() => actions?.setShouldPreserveEditorFocus(shouldPreserveFocus));
+            expect(mockedUseResponsiveLayout).not.toHaveBeenCalled();
+            jest.mocked(blurActiveElement).mockClear();
+            const preventDefault = jest.fn();
+            fireEvent(button, 'mouseDown', {preventDefault});
+            fireEvent.press(button);
+
+            // Then both handlers read the current flag rather than a render-time snapshot
+            expect(preventDefault).toHaveBeenCalledTimes(shouldPreserveFocus ? 1 : 0);
+            expect(blurActiveElement).toHaveBeenCalledTimes(shouldPreserveFocus ? 1 : 0);
+        }
+        expect(startEditing).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not rerender unrelated cells when another pencil gains or loses focus', async () => {
+        // Given two stable cells sharing the same editing provider
+        mockedUseResponsiveLayout.mockReturnValue(MAIN_PANE_LAYOUT);
+        render(
+            <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, EditingCellProvider]}>
+                {CELL}
+                {CELL}
+            </ComposeProviders>,
+        );
+        const [button] = await screen.findAllByTestId('mock-edit-button');
+        await waitForBatchedUpdates();
+
+        // When a pencil changes its local focus state and the provider's focused-cell ID
+        mockedUseResponsiveLayout.mockClear();
+        fireEvent(button, 'focus');
+        await waitForBatchedUpdates();
+
+        // Then only the focused cell rerenders, not its unrelated sibling
+        expect(mockedUseResponsiveLayout).toHaveBeenCalledTimes(1);
+        mockedUseResponsiveLayout.mockClear();
+        fireEvent(button, 'blur');
+        await waitForBatchedUpdates();
+        expect(mockedUseResponsiveLayout).toHaveBeenCalledTimes(1);
     });
 
     it('is editable in the main pane on a wide screen', async () => {
