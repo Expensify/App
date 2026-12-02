@@ -3,10 +3,16 @@ import {usePaymentAnimationsContext} from '@components/PaymentAnimationsContext'
 
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
+import useOnyx from '@hooks/useOnyx';
 import useStyleUtils from '@hooks/useStyleUtils';
 
-import CONST from '@src/CONST';
+import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
+import {shouldShowMarkAsDone} from '@libs/ReportUtils';
 
+import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
+
+import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import React, {useEffect, useEffectEvent, useRef} from 'react';
 import {View} from 'react-native';
 
@@ -27,15 +33,21 @@ function HomeTodoActionResultButton({reportID, minWidth}: HomeTodoActionResultBu
     const {translate} = useLocalize();
     const {isApprovedAnimationRunning, isPaidAnimationRunning, stopAnimation} = usePaymentAnimationsContext();
     const icons = useMemoizedLazyExpensifyIcons(['ThumbsUp', 'Checkmark', 'Send']);
+    const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(reportID)}`);
+    const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${getNonEmptyStringOnyxID(report?.policyID)}`);
+    const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
+    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
 
     let icon = icons.Send;
-    let text = translate('common.submitted');
+    let text;
     if (isApprovedAnimationRunning) {
         icon = icons.ThumbsUp;
         text = translate('iou.approved');
     } else if (isPaidAnimationRunning) {
         icon = icons.Checkmark;
         text = translate('iou.paymentComplete');
+    } else {
+        text = translate(shouldShowMarkAsDone({policy, report, isTrackIntentUser, rules}) ? 'common.markedAsDoneStatus' : 'common.submitted');
     }
 
     // The header stays mounted when the review swaps reports, so the result must not carry over to the next report.

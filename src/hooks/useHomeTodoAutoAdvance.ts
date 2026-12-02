@@ -5,6 +5,7 @@ import {getHomeTodoReportRoute, getLatestHomeTodoReportAction, getNextHomeTodoRe
 import openReportInPlace from '@libs/Navigation/helpers/openReportInPlace';
 import Navigation from '@libs/Navigation/Navigation';
 import {getServerAnchoredDBTime} from '@libs/NetworkState';
+import {shouldShowMarkAsDone} from '@libs/ReportUtils';
 import {filterReportIDsNeedingTodoAction} from '@libs/TodosUtils';
 
 import {clearHomeTodoReview} from '@userActions/HomeTodoReview';
@@ -15,9 +16,11 @@ import ROUTES from '@src/ROUTES';
 import type {HomeTodoSearchKey} from '@src/types/onyx';
 
 import {useIsFocused, useNavigation, useRoute} from '@react-navigation/native';
+import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import {useEffect, useEffectEvent, useRef, useState} from 'react';
 
 import useLocalize from './useLocalize';
+import useOnyx from './useOnyx';
 import useResponsiveLayout from './useResponsiveLayout';
 import useTodoClassificationParams from './useTodoClassificationParams';
 
@@ -79,6 +82,9 @@ function useHomeTodoAutoAdvance({reportID, searchKey, reportIDs}: UseHomeTodoAut
     const {currentUserAccountID} = todoClassificationParams;
     const report = todoClassificationParams.allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`];
     const reportActions = todoClassificationParams.allReportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`];
+    const policy = todoClassificationParams.allPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${report?.policyID}`];
+    const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
+    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
 
     const isActionComplete = isHomeTodoActionComplete(searchKey, report, reportActions, currentUserAccountID);
     const latestTodoReportAction = getLatestHomeTodoReportAction(searchKey, reportActions);
@@ -108,6 +114,7 @@ function useHomeTodoAutoAdvance({reportID, searchKey, reportIDs}: UseHomeTodoAut
     const advanceToNextReport = useEffectEvent(() => {
         const growlPosition = isSmallScreenWidth ? undefined : CONST.GROWL.POSITION.BOTTOM_RIGHT;
         const nextReportID = getNextReportID();
+        const isMarkedAsDone = searchKey === CONST.SEARCH.SEARCH_KEYS.SUBMIT && shouldShowMarkAsDone({policy, report, isTrackIntentUser, rules});
 
         if (!nextReportID) {
             // The last report shows its result like the others, then leaves the same way before the RHP closes.
@@ -116,7 +123,7 @@ function useHomeTodoAutoAdvance({reportID, searchKey, reportIDs}: UseHomeTodoAut
                 () => {
                     Growl.celebrate({
                         title: translate('homePage.forYouSection.allDone'),
-                        bodyText: translate(CELEBRATION_TRANSLATION_KEYS[searchKey]),
+                        bodyText: translate(isMarkedAsDone ? 'homePage.forYouSection.allReportsMarkedAsDone' : CELEBRATION_TRANSLATION_KEYS[searchKey]),
                         position: growlPosition,
                     });
                     clearHomeTodoReview();
@@ -128,7 +135,7 @@ function useHomeTodoAutoAdvance({reportID, searchKey, reportIDs}: UseHomeTodoAut
         }
 
         Growl.success({
-            bodyText: translate(TOAST_TRANSLATION_KEYS[searchKey]),
+            bodyText: translate(isMarkedAsDone ? 'homePage.forYouSection.reportMarkedAsDone' : TOAST_TRANSLATION_KEYS[searchKey]),
             position: growlPosition,
         });
 
