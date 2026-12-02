@@ -84,7 +84,7 @@ jest.mock('@components/PopoverMenu', () => {
                         key={item.text}
                         onPress={() => item.onSelected?.()}
                     >
-                        {`${item.text}${item.isSelected ? ' (selected)' : ''}`}
+                        {`${item.text}${item.shouldShowRightComponent ? ' (checked)' : ''}`}
                     </MockText>
                 ))}
             </>
@@ -203,7 +203,7 @@ describe('Accounting subtabs', () => {
     describe('narrow title switcher', () => {
         const MONTH_END_CLOSE = () => translateLocal('search.tabs.monthEndClose');
 
-        it('should list the subtabs in a sheet headed Accounting, with the current one selected', async () => {
+        it('should list the subtabs in a sheet headed Accounting, with a checkmark on the current one', async () => {
             // Given a user on Card statements
             mockVisibleSearches(ALL_ACCOUNTING_KEYS);
             mockCurrentSearch(SEARCH_KEYS.STATEMENTS);
@@ -212,9 +212,9 @@ describe('Accounting subtabs', () => {
             // When the title is pressed
             fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: MONTH_END_CLOSE()}));
 
-            // Then the sheet lists Month end close as the current subtab
+            // Then the sheet lists Month end close with the checkmark of the current subtab
             expect(screen.getByText(`sheet:${translateLocal('search.tabs.accounting')}`)).toBeOnTheScreen();
-            expect(screen.getByText(`${MONTH_END_CLOSE()} (selected)`)).toBeOnTheScreen();
+            expect(screen.getByText(`${MONTH_END_CLOSE()} (checked)`)).toBeOnTheScreen();
         });
 
         it('should open the first search of a subtab picked in the sheet', async () => {
@@ -225,7 +225,7 @@ describe('Accounting subtabs', () => {
             fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: MONTH_END_CLOSE()}));
 
             // When Month end close is picked
-            fireEvent.press(screen.getByText(`${MONTH_END_CLOSE()} (selected)`));
+            fireEvent.press(screen.getByText(`${MONTH_END_CLOSE()} (checked)`));
 
             // Then its first search opens, even though it is the current subtab
             expect(jest.mocked(navigateToFlatNavItem).mock.calls.at(0)?.at(0)).toMatchObject({key: SEARCH_KEYS.EXPORT});

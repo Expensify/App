@@ -71,7 +71,7 @@ function AccountingSubtabSwitcher({fallbackTitle}: AccountingSubtabSwitcherProps
             key: definition.id,
             text: translate(definition.translationPath),
             icon: icons[definition.iconName],
-            isSelected,
+            // The checkmark marks the current subtab, without the highlighted background a selected row gets.
             rightComponent: isSelected ? (
                 <Icon
                     src={icons.Checkmark}
