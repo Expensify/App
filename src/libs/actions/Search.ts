@@ -97,6 +97,7 @@ import {
 import {shouldRestrictUserBillableActions} from '@libs/SubscriptionUtils';
 import {cancelSpan, endSpan, startSpan} from '@libs/telemetry/activeSpans';
 import {hasOnlyPendingCardTransactions} from '@libs/TransactionUtils';
+import type {AvatarSource} from '@libs/UserAvatarUtils';
 
 import CONST from '@src/CONST';
 import NAVIGATORS from '@src/NAVIGATORS';
@@ -146,7 +147,7 @@ import type AdditionalPayOnyxData from './IOU/types/AdditionalPayOnyxData';
 import {buildBulkActionOnyxData} from './BulkAction';
 import {markExportInitiatedLocally} from './Export';
 import {payMoneyRequest} from './IOU/PayMoneyRequest';
-import {prepareRejectMoneyRequestData, rejectMoneyRequest} from './IOU/RejectMoneyRequest';
+import {prepareRejectMoneyRequestData, rejectExpenseReport, rejectMoneyRequest} from './IOU/RejectMoneyRequest';
 import {approveMoneyRequest} from './IOU/ReportWorkflow';
 import {isCurrencySupportedForGlobalReimbursement} from './Policy/Policy';
 import {setOptimisticTransactionThread} from './Report';
@@ -2399,6 +2400,70 @@ function rejectMoneyRequestsOnSearch({
     return urlToNavigateBack;
 }
 
+type RejectExpenseReportsOnSearchParams = {
+    hash: number;
+
+    /** Rejected reports leave the snapshot only on the Approve to-do, since they no longer wait on the current user there */
+    currentSearchKey: SearchKey | undefined;
+
+    reportIDs: string[];
+
+    /** The one reason the user entered, posted on every rejected report */
+    comment: string;
+
+    /** The search results, which hold the reports the user selected but hasn't opened */
+    searchData: SearchResultDataType | undefined;
+
+    allReports: OnyxCollection<Report>;
+    currentUserAccountID: number;
+    currentUserDisplayName: string | undefined;
+    currentUserAvatarSource: AvatarSource | undefined;
+    isTrackIntentUser: boolean | undefined;
+    delegateAccountID: number | undefined;
+    rules: OnyxCollection<Rule>;
+};
+
+/**
+ * Rejects each selected report back to its submitter, with one RejectExpenseReport call per report. Each call carries its own
+ * failure data, so a report the server can't reject rolls back and shows its error while the other reports stay rejected.
+ */
+function rejectExpenseReportsOnSearch({
+    hash,
+    currentSearchKey,
+    reportIDs,
+    comment,
+    searchData,
+    allReports,
+    currentUserAccountID,
+    currentUserDisplayName,
+    currentUserAvatarSource,
+    isTrackIntentUser,
+    delegateAccountID,
+    rules,
+}: RejectExpenseReportsOnSearchParams) {
+    for (const reportID of reportIDs) {
+        // The live report comes first because a failed reject restores the fields read from it, like the next step, which the snapshot may not have.
+        const report = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`] ?? searchData?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`];
+        if (!report?.ownerAccountID) {
+            Log.info('[BulkRejectReports] Skipping report: report or its submitter not found in Onyx or the search snapshot', false, {reportID});
+            continue;
+        }
+
+        rejectExpenseReport(
+            report,
+            report.ownerAccountID,
+            comment,
+            currentUserAccountID,
+            currentUserDisplayName,
+            currentUserAvatarSource,
+            isTrackIntentUser,
+            delegateAccountID,
+            rules,
+            getSearchActionOnyxData(hash, reportID, currentSearchKey, [CONST.SEARCH.SEARCH_KEYS.APPROVE]),
+        );
+    }
+}
+
 type Params = Record<string, ExportSearchItemsToCSVParams>;
 
 function exportSearchItemsToCSV(
@@ -3128,6 +3193,7 @@ export {
     getFooterConvertedAmounts,
     clearFooterConversion,
     rejectMoneyRequestsOnSearch,
+    rejectExpenseReportsOnSearch,
     exportSearchItemsToCSV,
     queueExportSearchItemsToCSV,
     queueExportSearchWithTemplate,

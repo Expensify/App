@@ -724,6 +724,45 @@ describe('actions/IOU/RejectMoneyRequest', () => {
             writeSpy.mockRestore();
         });
 
+        it('sends the additional Onyx data with the reject request', async () => {
+            // Given the extra updates a caller like Search adds, e.g. the row's loading state, so they succeed or roll back with this report's reject
+            // eslint-disable-next-line rulesdir/no-multiple-api-calls -- the spy only captures the one REJECT_EXPENSE_REPORT write so the test can inspect it, it never sends a request
+            const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
+            const loadingKey = `${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${expenseReport.reportID}` as const;
+            const additionalOnyxData = {
+                optimisticData: [{onyxMethod: Onyx.METHOD.MERGE, key: loadingKey, value: {isActionLoading: true}}],
+                successData: [{onyxMethod: Onyx.METHOD.MERGE, key: loadingKey, value: {isActionLoading: false}}],
+                failureData: [{onyxMethod: Onyx.METHOD.MERGE, key: loadingKey, value: {isActionLoading: false}}],
+            };
+
+            // When the report is rejected with that data
+            rejectExpenseReport(
+                expenseReport,
+                SUBMITTER_ACCOUNT_ID,
+                comment,
+                TEST_USER_ACCOUNT_ID,
+                CURRENT_USER_DISPLAY_NAME,
+                CURRENT_USER_AVATAR,
+                false,
+                undefined,
+                undefined,
+                additionalOnyxData,
+            );
+            await waitForBatchedUpdates();
+
+            // Then the request carries the extra updates next to its own, so the server's answer for this report settles them
+            expect(writeSpy).toHaveBeenCalledWith(
+                WRITE_COMMANDS.REJECT_EXPENSE_REPORT,
+                expect.anything(),
+                expect.objectContaining({
+                    optimisticData: expect.arrayContaining([...additionalOnyxData.optimisticData, expect.objectContaining({key: `${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`})]),
+                    successData: expect.arrayContaining(additionalOnyxData.successData),
+                    failureData: expect.arrayContaining(additionalOnyxData.failureData),
+                }),
+            );
+            writeSpy.mockRestore();
+        });
+
         it('should optimistically update the report when rejecting to submitter', async () => {
             rejectExpenseReport(expenseReport, SUBMITTER_ACCOUNT_ID, comment, TEST_USER_ACCOUNT_ID, CURRENT_USER_DISPLAY_NAME, CURRENT_USER_AVATAR, false, undefined, undefined);
             await waitForBatchedUpdates();
