@@ -33644,6 +33644,20 @@ describe('getLatestStandingApprovalAction', () => {
         // Then there is none, because the server never saved that approval
         expect(getLatestStandingApprovalAction([failedApprovalAction])).toBeUndefined();
     });
+
+    it('keeps a close when the reopen after it failed', () => {
+        // Given a closed report whose reopen failed to save
+        const closedAction = buildAction(CONST.REPORT.ACTIONS.TYPE.CLOSED, '2026-10-14 11:00:00.000');
+        const failedReopenAction = createMock<ReportAction>({
+            actionName: CONST.REPORT.ACTIONS.TYPE.REOPENED,
+            created: '2026-10-14 12:00:00.000',
+            errors: {reopenFailed: 'Reopen failed'},
+        });
+
+        // When looking for the approval that still stands
+        // Then it is the close, because the server never saved the reopen that would have undone it
+        expect(getLatestStandingApprovalAction([closedAction, failedReopenAction])).toBe(closedAction);
+    });
 });
 
 describe('isExportInProgress', () => {
