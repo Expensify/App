@@ -7,6 +7,9 @@ import {KeyboardStateProvider} from '@components/withKeyboardState';
 
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 
+import getPlatform from '@libs/getPlatform';
+import ReportActionComposeFocusManager from '@libs/ReportActionComposeFocusManager';
+
 import type {ReportActionComposeProps} from '@pages/inbox/report/ReportActionCompose/ReportActionCompose';
 import ReportActionCompose from '@pages/inbox/report/ReportActionCompose/ReportActionCompose';
 import {ReportActionEditMessageContextProvider} from '@pages/inbox/report/ReportActionEditMessageContext';
@@ -71,7 +74,7 @@ const wideRHPLayout = createMock<ReturnType<typeof useResponsiveLayout>>({
 
 jest.mock('@libs/getPlatform', () => ({
     __esModule: true,
-    default: () => 'web',
+    default: jest.fn(() => 'web'),
 }));
 
 jest.mock('@libs/ComponentUtils', () => ({
@@ -305,6 +308,7 @@ describe('ReportActionMessageEdit layout and draft (narrow vs wide)', () => {
     });
 
     beforeEach(() => {
+        jest.mocked(getPlatform).mockReturnValue(CONST.PLATFORM.WEB);
         mockUseResponsiveLayout.mockReturnValue(narrowLayout);
         mockRouteReportID.current = defaultReport.reportID;
         jest.useFakeTimers();
@@ -541,6 +545,48 @@ describe('ReportActionMessageEdit layout and draft (narrow vs wide)', () => {
         // to the parent's own report, not to that report's parentReportID.
         expect(await getReportActionDraftMessage(rootChatReport.reportID, rootChatMessageAction.reportActionID)).toBe('Parent body, edited');
         expect(await getReportActionDraftMessage(threadReport.reportID, rootChatMessageAction.reportActionID)).toBeUndefined();
+    });
+
+    it.each([
+        {dismissKeyboard: true, keyboardState: 'dismissed'},
+        {dismissKeyboard: false, keyboardState: 'open'},
+    ])('keeps the iOS keyboard $keyboardState when canceling a message edit', async ({dismissKeyboard}) => {
+        // Given a draft in the same iPhone composer where the user edits a message.
+        jest.mocked(getPlatform).mockReturnValue(CONST.PLATFORM.IOS);
+        await seedReportAndActions();
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_DRAFT_COMMENT}${defaultReport.reportID}`, 'Unsent reply');
+        renderNarrowMessageCompose();
+        await waitForBatchedUpdatesWithAct();
+        const input = ReportActionComposeFocusManager.composerRef.current;
+        if (!input) {
+            throw new Error('Expected the report composer to be mounted');
+        }
+        let isFocused = false;
+        input.isFocused = () => isFocused;
+        input.focus = () => {
+            isFocused = true;
+        };
+        input.blur = () => {
+            isFocused = false;
+        };
+        await setReportActionDraftWithMessage('Message to edit');
+        await waitForBatchedUpdatesWithAct();
+        await act(async () => jest.advanceTimersByTimeAsync(CONST.COMPOSER_FOCUS_DELAY));
+        expect(isFocused).toBe(true);
+
+        // When the user cancels, either directly or after tapping the list to dismiss the keyboard.
+        if (dismissKeyboard) {
+            input.blur();
+            fireEvent(screen.getByTestId(CONST.COMPOSER.NATIVE_ID), 'blur', {});
+        }
+        fireEvent.press(screen.getByTestId(testIds.MESSAGE_EDIT_CANCEL_MAIN_COMPOSER));
+        await screen.findByTestId(testIds.DRAFT_MESSAGE_ACTION_ROW);
+        await act(async () => jest.advanceTimersByTimeAsync(CONST.COMPOSER_FOCUS_DELAY));
+
+        // Then the normal draft returns with the focus the user chose.
+        expect(ReportActionComposeFocusManager.composerRef.current).toBe(input);
+        expect(screen.getByTestId(CONST.COMPOSER.NATIVE_ID).props.value).toBe('Unsent reply');
+        expect(isFocused).toBe(!dismissKeyboard);
     });
 
     it('cancel in narrow main composer returns to normal draft action row', async () => {
