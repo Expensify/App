@@ -280,7 +280,7 @@ describe('usePinnedScrollVariables', () => {
         expect(MockResizeObserver.instances).toHaveLength(0);
     });
 
-    it('stops listening once the table unmounts', () => {
+    it('stops listening and clears what it published once the table unmounts', () => {
         // Given a table with pins that then unmounts
         const {container, scroller, containerRef} = buildTable();
         const {unmount} = renderVariables(containerRef, true, {leftPinned: PINNED_COLUMNS});
@@ -289,8 +289,9 @@ describe('usePinnedScrollVariables', () => {
         // When its scroller still fires a scroll (e.g. animating out)
         scrollTo(scroller, 300);
 
-        // Then nothing is written and all observers are released
+        // Then nothing is written or left behind, header height included, and all observers are released
         expect(readVariable(container, PINNED_START_EDGE_OPACITY_VARIABLE)).toBe('');
+        expect(readVariable(container, STICKY_HEADER_HEIGHT_VARIABLE)).toBe('');
         for (const observer of MockResizeObserver.instances) {
             expect(observer.disconnect).toHaveBeenCalled();
         }

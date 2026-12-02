@@ -33,7 +33,10 @@ function usePinnedScrollVariables(containerRef: RefObject<View | null>, isListSc
 
         const resizeObserver = new ResizeObserver(writeHeaderHeight);
         resizeObserver.observe(headerRow);
-        return () => resizeObserver.disconnect();
+        return () => {
+            resizeObserver.disconnect();
+            container.style.removeProperty(STICKY_HEADER_HEIGHT_VARIABLE);
+        };
     }, [containerRef, isListScrollingBothAxes, remeasureKey]);
 
     useLayoutEffect(() => {
