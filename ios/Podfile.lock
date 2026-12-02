@@ -2881,7 +2881,7 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
-  - RNCPicker (2.11.3):
+  - RNCPicker (2.13.0):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -4271,7 +4271,7 @@ SPEC CHECKSUMS:
   ReactNativeHybridApp: 3f53484d576a04f776d11ac1d21c164e793960b2
   RNAppleAuthentication: 9027af8aa92b4719ef1b6030a8e954d37079473a
   RNCClipboard: 27d5e530990704ebda46ddd789fb816fbca618f6
-  RNCPicker: 01875a14ce7793f0c38e117310fb880ada4727b2
+  RNCPicker: c2f25cf2ca0de585475d0551fff12c158a7c12f3
   RNDeviceInfo: 481ea18bdb0d12b594f21fd59b7580b5fb7745e0
   RNEntrustIDV: 8d4c4d2345556eebcba5598c800e07ce053acb1b
   RNEntrustIDVDeviceSecurity: 0105531e9e56d85c23b6f37e161ef37f1b430348
