@@ -37,7 +37,7 @@ function getPinnedShadowStyle(shadow: string): React.CSSProperties {
     };
 }
 
-function PinnedGroup({edgeInset, shouldRoundTop = false, style, children}: PinnedGroupProps) {
+function PinnedGroup({edgeInset, style, children}: PinnedGroupProps) {
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
     const theme = useTheme();
@@ -61,7 +61,6 @@ function PinnedGroup({edgeInset, shouldRoundTop = false, style, children}: Pinne
                 edgeStyle,
                 // The header has no row background, so it gets the header's.
                 StyleUtils.getBackgroundColorStyle(rowBackgroundColor ?? theme.highlightBG),
-                shouldRoundTop && styles.tableTopLeftRadius,
                 style,
             ]}
             dataSet={PINNED_GROUP_DATA_SET}

@@ -119,8 +119,7 @@ function SortableTableHeader({
             <View style={[styles.flex1, styles.flexRow, styles.gap3, containerStyles]}>
                 <PinnedGroup
                     edgeInset={styles.listTableHeaderCompact.paddingHorizontal}
-                    shouldRoundTop
-                    style={pinnedGroupFlexStyle}
+                    style={[pinnedGroupFlexStyle, styles.tableTopLeftRadius]}
                 >
                     {pinnedHeaderLeading}
                     {pinnedColumns.map(renderHeading)}
