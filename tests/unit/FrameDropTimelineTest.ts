@@ -135,7 +135,7 @@ describe('frameDropTimeline', () => {
         ]);
     });
 
-    it('starts new typing after a press in the middle of typing, so the press does not take the next keystrokes', () => {
+    it('starts new typing after a press in the middle of typing, so frame drops from the next keystrokes are not attributed to the press', () => {
         // Given the user typing and then pressing something, e.g. a mention suggestion
         setRecording(true);
         recordTyping();
@@ -189,18 +189,29 @@ describe('frameDropTimeline', () => {
         expect(getTimeline().interactions).toMatchObject([{label: CONST.TELEMETRY.FRAME_DROPS.INTERACTION_TYPING, start: 100, end: 100 + CONST.TELEMETRY.FRAME_DROPS.TYPING_WINDOW_MS}]);
     });
 
-    it('keeps a modal that stays open longer than an unclosed interval may, but not a scroll whose end was lost', () => {
-        // Given a modal that is still open and a scroll whose end event never arrived
+    it('keeps a modal on the timeline for as long as it stays open', () => {
+        // Given a modal that is still open
         setRecording(true);
         const modalID = startModal('centered');
-        recordScroll(true);
 
-        // When the timeline is pruned long after both started
+        // When the timeline is pruned long after the modal opened
         now = 2 * CONST.TELEMETRY.FRAME_DROPS.MAX_OPEN_INTERVAL_MS;
         pruneBefore(now);
 
-        // Then the modal still owns its frames, and the scroll doesn't
+        // Then the modal is still there, so it keeps owning its frames
         expect(getTimeline().modals).toEqual([{id: modalID, name: 'centered', start: 0}]);
+    });
+
+    it('drops a scroll whose end event never arrived once it is too old', () => {
+        // Given a scroll whose end event never arrived
+        setRecording(true);
+        recordScroll(true);
+
+        // When the timeline is pruned long after the scroll started
+        now = 2 * CONST.TELEMETRY.FRAME_DROPS.MAX_OPEN_INTERVAL_MS;
+        pruneBefore(now);
+
+        // Then the scroll is gone, so it can't own frames forever
         expect(getTimeline().interactions).toEqual([]);
     });
 });
