@@ -82,7 +82,7 @@ Mask the whole form only when its other text can hold sensitive data too.
 Limits:
 
 - An input that is passed its own `forwardedFSClass` keeps it, whatever the container says.
-- A `ScreenWrapper`, `Modal` or `PopoverWithoutOverlay` inside a masked container starts a new context that defaults to `UNMASK`, so a picker modal opened from a masked form isn't masked unless it's given the class too.
+- A `ScreenWrapper`, `Modal` or `PopoverWithoutOverlay` inside a masked container starts a new context that defaults to `UNMASK`, so a picker modal opened from a masked form isn't masked unless it's given the class too. Pass it the way `CalendarPicker` does: read the class from `FSClassContext` and hand it to the picker's `Modal` and `ScreenWrapper` as `forwardedFSClass`.
 
 ### How a text input picks its class
 
@@ -90,7 +90,7 @@ Limits:
 
 1. The `forwardedFSClass` passed to the input
 2. `MASK` when the input is declared with `secureTextEntry` (passwords, API keys), even after the eye toggle shows the value. `BaseTextInput` sets this from the declared prop (`getSecretInputFSClass`)
-3. `MASK` when its autofill hints mark it as sensitive (`isSensitiveInput`: card, birthdate, address, postal code, phone and one-time-code values of `autoComplete` or `textContentType`)
+3. `MASK` when its autofill hints mark it as sensitive (`isSensitiveInput`: card, birthdate, address, postal code, phone and one-time-code values of `autoComplete` or `textContentType`). Names aren't in that list, because `given-name` / `family-name` also appear in forms that aren't sensitive, so mask legal name fields explicitly
 4. The class of the closest `FSClassView` (or `FormProvider`, `ScreenWrapper`, `Modal`, `PopoverWithoutOverlay`)
 5. `UNMASK`
 
