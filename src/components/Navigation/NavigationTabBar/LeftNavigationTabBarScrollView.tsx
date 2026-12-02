@@ -15,6 +15,7 @@ import React, {useRef, useState} from 'react';
 import {View} from 'react-native';
 
 type LeftNavigationTabBarScrollViewProps = {
+    /** Scrollable navigation tabs; keep the fixed logo and FAB footer outside this region. */
     children: ReactNode;
 };
 

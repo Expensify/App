@@ -51,7 +51,7 @@ function FloatingActionButton({onPress, onLongPress, isActive, accessibilityLabe
     const buttonDefaultBG = isCompactLHB ? theme.success : theme.buttonDefaultBG;
     const buttonHoveredBG = isCompactLHB ? theme.successHover : theme.buttonHoveredBG;
     const icon = isCompactLHB ? theme.textLight : theme.icon;
-    // Only the FAB over the floating tab bar is glass. In the LHB it sits next to the solid receipt button, so it keeps its solid fill and hover color.
+    // Only the FAB over the floating tab bar is glass. The LHB uses a solid fill, with primary colors when compact mode hides the receipt button.
     const shouldUseGlass = isFloatingButtonGlassAvailable && !isLHBVisible;
     const {translate} = useLocalize();
 
