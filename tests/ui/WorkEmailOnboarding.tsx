@@ -7,6 +7,7 @@ import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import ValidateCodeForm from '@components/ValidateCodeActionModal/ValidateCodeForm';
 
 import {CurrentReportIDContextProvider} from '@hooks/useCurrentReportID';
+import * as useOnyxModule from '@hooks/useOnyx';
 import * as useResponsiveLayoutModule from '@hooks/useResponsiveLayout';
 import type ResponsiveLayoutResult from '@hooks/useResponsiveLayout/types';
 
@@ -404,6 +405,9 @@ describe('OnboardingWorkEmail Page', () => {
     });
 
     afterEach(async () => {
+        if (jest.isMockFunction(useOnyxModule.default)) {
+            jest.mocked(useOnyxModule.default).mockRestore();
+        }
         await act(async () => {
             await Onyx.clear();
         });
@@ -863,6 +867,66 @@ describe('OnboardingWorkEmail Page', () => {
         });
 
         unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    it('should preserve merge guidance while onboarding loads and then resolves as blocked', async () => {
+        // Given a persisted explanation while the onboarding subscription is still loading
+        await TestHelper.signInWithTestUser(1, 'test@gmail.com');
+        await Onyx.set(ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY, 'onboarding.mergeBlockScreen.validatedPublicDomainSubtitle');
+        await Onyx.merge(ONYXKEYS.FORMS.ONBOARDING_WORK_EMAIL_FORM, {onboardingWorkEmail: workEmail});
+        const useActualOnyx = useOnyxModule.default;
+        let isOnboardingLoading = true;
+        const useOnyxSpy = jest.spyOn(useOnyxModule, 'default').mockImplementation((key, options) => {
+            const result = useActualOnyx(key, options);
+            return key === ONYXKEYS.NVP_ONBOARDING && isOnboardingLoading ? [undefined, {status: 'loading'}] : result;
+        });
+        const {unmount} = renderOnboardingWorkEmailPage(SCREENS.ONBOARDING.WORK_EMAIL);
+        await waitForBatchedUpdatesWithAct();
+
+        // When effects run before the blocked onboarding state is available
+        expect(await getOnyxValue(ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY)).toBe('onboarding.mergeBlockScreen.validatedPublicDomainSubtitle');
+        isOnboardingLoading = false;
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {isMergingAccountBlocked: true, shouldValidate: false, isMergeAccountStepCompleted: true});
+        });
+
+        // Then the specific guidance survives hydration and completed-step cleanup without navigating away
+        await waitFor(() => {
+            expect(screen.getByText(TestHelper.translateLocal('onboarding.mergeBlockScreen.validatedPublicDomainSubtitle', workEmail))).toBeOnTheScreen();
+        });
+        expect(navigate).not.toHaveBeenCalled();
+        unmount();
+        useOnyxSpy.mockRestore();
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    it('should clear stale merge guidance once onboarding loads without a merge block', async () => {
+        // Given stale guidance and a loading onboarding subscription
+        await TestHelper.signInWithTestUser(1, 'test@gmail.com');
+        await Onyx.set(ONYXKEYS.NVP_ONBOARDING, null);
+        await Onyx.set(ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY, 'onboarding.mergeBlockScreen.validatedPublicDomainSubtitle');
+        const useActualOnyx = useOnyxModule.default;
+        let isOnboardingLoading = true;
+        const useOnyxSpy = jest.spyOn(useOnyxModule, 'default').mockImplementation((key, options) => {
+            const result = useActualOnyx(key, options);
+            return key === ONYXKEYS.NVP_ONBOARDING && isOnboardingLoading ? [undefined, {status: 'loading'}] : result;
+        });
+        const {unmount} = renderOnboardingWorkEmailPage(SCREENS.ONBOARDING.WORK_EMAIL);
+        await waitForBatchedUpdatesWithAct();
+        expect(await getOnyxValue(ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY)).toBe('onboarding.mergeBlockScreen.validatedPublicDomainSubtitle');
+
+        // When onboarding finishes loading without a merge block
+        isOnboardingLoading = false;
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.NVP_ONBOARDING, {isMergingAccountBlocked: false});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then normal cleanup resumes rather than keeping a stale explanation forever
+        expect(await getOnyxValue(ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY)).toBeUndefined();
+        unmount();
+        useOnyxSpy.mockRestore();
         await waitForBatchedUpdatesWithAct();
     });
 
