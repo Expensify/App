@@ -1438,7 +1438,7 @@ const translations: TranslationDeepObject<typeof en> = {
                 [CONST.INSIGHTS.RANKED_ITEMS.CATEGORIES]: 'Wybierz kategorie do wykluczenia. Suma na innych wykresach się nie zmienia.',
                 [CONST.INSIGHTS.RANKED_ITEMS.TAGS]: 'Wybierz tagi do wykluczenia. Suma na innych wykresach się nie zmieni.',
                 [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: 'Wybierz zgłaszających do wykluczenia. Suma na innych wykresach się nie zmieni.',
-                [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: 'Wybierz aprobatorków do wykluczenia. Sumy na innych wykresach się nie zmienią.',
+                [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: 'Wybierz zatwierdzających do wykluczenia. Sumy na innych wykresach się nie zmienią.',
                 [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: 'Wybierz płatników do wykluczenia. Suma na innych wykresach się nie zmieni.',
             },
             excluding: {
