@@ -3951,6 +3951,26 @@ const staticStyles = (theme: ThemeColors) =>
             ...spacing.p5,
         },
 
+        // Square growl for finishing a whole list of work, parked with CONST.GROWL.CELEBRATION_OFFSCREEN_OFFSET.
+        growlNotificationCelebrationBox: {
+            width: variables.growlNotificationCelebrationSize,
+            minHeight: variables.growlNotificationCelebrationSize,
+            flexDirection: 'column',
+            justifyContent: 'center',
+            ...spacing.p5,
+            ...spacing.gap1,
+        },
+
+        growlNotificationCelebrationAnimation: {
+            width: variables.growlNotificationCelebrationAnimationSize,
+            height: variables.growlNotificationCelebrationAnimationSize,
+            marginBottom: 0,
+        },
+
+        growlNotificationSupportingText: {
+            color: theme.tooltipSupportingText,
+        },
+
         growlNotificationText: {
             fontSize: variables.fontSizeNormal,
             ...FontUtils.fontFamily.platform.EXP_NEUE,
@@ -7074,6 +7094,10 @@ const staticStyles = (theme: ThemeColors) =>
         helpStaticIllustration: {
             width: 174,
             height: 156,
+        },
+        connectionsStaticIllustration: {
+            width: 364,
+            height: 166,
         },
         copilotsIllustration: {
             width: 272,

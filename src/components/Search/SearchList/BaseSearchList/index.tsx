@@ -6,6 +6,7 @@ import SearchListScrollLockContext, {useSearchListScrollLockStyle} from '@compon
 import type {ExtendedTargetedEvent} from '@components/SelectionList/ListItem/types';
 import {TABLE_COLUMN_CONTENT_START_DATA_KEY} from '@components/Table/columnResize/columnWidthExpressions';
 
+import useActiveElementRole from '@hooks/useActiveElementRole';
 import useArrowKeyFocusManager from '@hooks/useArrowKeyFocusManager';
 import useKeyboardShortcut from '@hooks/useKeyboardShortcut';
 import useLayoutSpacing from '@hooks/useLayoutSpacing';
@@ -100,6 +101,7 @@ function BaseSearchList({
     const scrollLockStyle = useSearchListScrollLockStyle(listContentHeight - listHeight > 1);
     const hasKeyBeenPressed = useRef(false);
     const isFocused = useIsFocused();
+    const activeElementRole = useActiveElementRole();
     const {focusedCellId, isEditingCell} = useEditingCellState();
 
     const [isModalVisible] = useOnyx(ONYXKEYS.MODAL, {selector: isModalActiveSelector});
@@ -184,11 +186,13 @@ function BaseSearchList({
         onSelectRow(focusedItem);
     };
 
+    // A checkbox can have focus while focusedIndex still points to an expense row.
+    // Disable row activation so Enter on the checkbox cannot open that remembered expense.
     useKeyboardShortcut(CONST.KEYBOARD_SHORTCUTS.ENTER, selectFocusedOption, {
         captureOnInputs: true,
         shouldBubble: false,
         shouldPreventDefault: false,
-        isActive: isFocused && focusedIndex >= 0 && !isModalVisible,
+        isActive: isFocused && focusedIndex >= 0 && !isModalVisible && activeElementRole !== CONST.ROLE.CHECKBOX,
         // Propagation is controlled manually in selectFocusedOption based on editing state
         shouldStopPropagation: false,
     });

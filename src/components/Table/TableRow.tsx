@@ -437,6 +437,7 @@ export default function TableRow({
                             {!!offlineWithFeedback?.errors && (
                                 <ErrorMessageRow
                                     errors={offlineWithFeedback.errors}
+                                    errorRowStyles={offlineWithFeedback.errorRowStyles}
                                     dismissError={offlineWithFeedback.dismissError}
                                     onDismiss={offlineWithFeedback.onClose}
                                 />
