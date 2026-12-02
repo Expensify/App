@@ -5606,6 +5606,13 @@ ${amount} dla ${merchant} - ${date}`,
             many: `${count} rezerwacji`,
             other: `${count} rezerwacji`,
         }),
+        flagOffPlatformTravel: {
+            headline: 'Oznaczać podróże spoza Expensify?',
+            subtitle: 'Wybierz, czy chcesz oznaczać podróże, które zostały zarezerwowane poza platformą Expensify Travel.',
+            flag: 'Oznacz rezerwację spoza Expensify',
+            selectBookings: 'Wybierz rezerwacje do oznaczenia flagą',
+            dontFlag: 'Nie zgłaszaj',
+        },
     },
     workspace: {
         common: {

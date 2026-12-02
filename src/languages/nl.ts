@@ -5549,6 +5549,13 @@ ${amount} voor ${merchant} - ${date}`,
             one: '1 boeking',
             other: `${count} boekingen`,
         }),
+        flagOffPlatformTravel: {
+            headline: 'Niet-Expensify reizen markeren?',
+            subtitle: 'Kies of je reizen die buiten het Expensify Travel-platform zijn geboekt wilt markeren of niet.',
+            flag: 'Niet-Expensify-boeking markeren',
+            selectBookings: 'Selecteer welke boekingen je wilt markeren',
+            dontFlag: 'Niet markeren',
+        },
     },
     workspace: {
         common: {

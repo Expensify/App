@@ -5585,6 +5585,13 @@ ${amount} für ${merchant} – ${date}`,
             one: '1 Buchung',
             other: `${count} Buchungen`,
         }),
+        flagOffPlatformTravel: {
+            headline: 'Nicht-Expensify-Reisen markieren?',
+            subtitle: 'Wählen Sie aus, ob Sie Reisen kennzeichnen möchten, die außerhalb der Expensify Travel-Plattform gebucht wurden.',
+            flag: 'Nicht-Expensify-Buchung kennzeichnen',
+            selectBookings: 'Wählen Sie aus, welche Buchungen markiert werden sollen',
+            dontFlag: 'Nicht markieren',
+        },
     },
     workspace: {
         common: {

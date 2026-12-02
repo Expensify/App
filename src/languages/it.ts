@@ -5549,6 +5549,13 @@ ${amount} per ${merchant} - ${date}`,
             one: '1 prenotazione',
             other: `${count} prenotazioni`,
         }),
+        flagOffPlatformTravel: {
+            headline: 'Contrassegnare i viaggi non Expensify?',
+            subtitle: 'Scegli se vuoi contrassegnare i viaggi prenotati al di fuori della piattaforma Expensify Travel.',
+            flag: 'Contrassegna prenotazione non Expensify',
+            selectBookings: 'Seleziona quali prenotazioni contrassegnare',
+            dontFlag: 'Non segnalare',
+        },
     },
     workspace: {
         common: {

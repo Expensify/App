@@ -5366,6 +5366,13 @@ ${amount}，商户：${merchant} - 日期：${date}`,
             one: '1 个预订',
             other: `${count} 个预订`,
         }),
+        flagOffPlatformTravel: {
+            headline: '标记非 Expensify 差旅？',
+            subtitle: '选择是否要标记在 Expensify Travel 平台之外预订的差旅。',
+            flag: '标记非 Expensify 预订',
+            selectBookings: '选择要标记的预订',
+            dontFlag: '不要标记',
+        },
     },
     workspace: {
         common: {

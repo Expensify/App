@@ -5502,6 +5502,13 @@ ${integrationName === CONST.ONBOARDING_ACCOUNTING_MAPPING.other ? 'あなたの'
             one: '1件の予約',
             other: `${count}件の予約`,
         }),
+        flagOffPlatformTravel: {
+            headline: 'Expensify 以外の出張もフラグを付けますか？',
+            subtitle: 'Expensify Travel プラットフォーム以外で予約された出張をフラグ付けするかどうかを選択してください。',
+            flag: 'Expensify 以外の予約をフラグする',
+            selectBookings: 'フラグを付ける予約を選択してください',
+            dontFlag: 'フラグを付けない',
+        },
     },
     workspace: {
         common: {
