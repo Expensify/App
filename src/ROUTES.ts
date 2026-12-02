@@ -1503,6 +1503,8 @@ const DYNAMIC_ROUTES = {
             SCREENS.WORKSPACE.COMPANY_CARDS_ASSIGN_CARD_INVITE_NEW_MEMBER,
             SCREENS.WORKSPACE.DYNAMIC_WORKSPACE_EXPENSIFY_CARD_ISSUE_NEW,
         ],
+        getRoute: (shouldOnlyShowExpenseCreatorRoles?: boolean) => getUrlWithParams('role', {shouldOnlyShowExpenseCreatorRoles: shouldOnlyShowExpenseCreatorRoles ? 'true' : undefined}),
+        queryParams: ['shouldOnlyShowExpenseCreatorRoles'],
     },
     WORKSPACE_RECEIPT_PARTNERS_INVITE_EDIT: {
         path: ':integration/invite/edit',

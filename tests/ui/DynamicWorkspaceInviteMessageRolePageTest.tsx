@@ -8,7 +8,6 @@ import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import PersonalDetailsByLoginProvider from '@components/PersonalDetailsByLoginProvider';
 
 import {CurrentReportIDContextProvider} from '@hooks/useCurrentReportID';
-import * as useDynamicBackPathModule from '@hooks/useDynamicBackPath';
 import * as useResponsiveLayoutModule from '@hooks/useResponsiveLayout';
 import type ResponsiveLayoutResult from '@hooks/useResponsiveLayout/types';
 
@@ -20,7 +19,7 @@ import DynamicWorkspaceInviteMessageRolePage from '@pages/workspace/DynamicWorks
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import ROUTES from '@src/ROUTES';
+import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 
 import type {ValueOf} from 'type-fest';
@@ -41,49 +40,16 @@ TestHelper.setupGlobalFetchMock();
 
 const Stack = createPlatformStackNavigator<SettingsNavigatorParamList>();
 
-function EmptyScreen() {
-    return null;
-}
-
-type OpenerScreen =
-    | typeof SCREENS.WORKSPACE.DYNAMIC_WORKSPACE_INVITE_MESSAGE
-    | typeof SCREENS.WORKSPACE.COMPANY_CARDS_ASSIGN_CARD_INVITE_NEW_MEMBER
-    | typeof SCREENS.WORKSPACE.DYNAMIC_WORKSPACE_EXPENSIFY_CARD_ISSUE_NEW;
-
-const renderRolePage = (policyID: string, openerScreen?: OpenerScreen) => {
-    const initialRoutes = openerScreen
-        ? [
-              {name: openerScreen, params: {policyID}},
-              {name: SCREENS.WORKSPACE.DYNAMIC_WORKSPACE_INVITE_MESSAGE_ROLE, params: {policyID}},
-          ]
-        : [{name: SCREENS.WORKSPACE.DYNAMIC_WORKSPACE_INVITE_MESSAGE_ROLE, params: {policyID}}];
-
+const renderRolePage = (params: SettingsNavigatorParamList[typeof SCREENS.WORKSPACE.DYNAMIC_WORKSPACE_INVITE_MESSAGE_ROLE]) => {
     return render(
         <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, HTMLEngineProvider, CurrentReportIDContextProvider, ModalProvider, PersonalDetailsByLoginProvider]}>
             <PortalProvider>
-                <NavigationContainer
-                    initialState={{
-                        index: initialRoutes.length - 1,
-                        routes: initialRoutes,
-                    }}
-                >
-                    <Stack.Navigator>
-                        <Stack.Screen
-                            name={SCREENS.WORKSPACE.DYNAMIC_WORKSPACE_INVITE_MESSAGE}
-                            component={EmptyScreen}
-                        />
-                        <Stack.Screen
-                            name={SCREENS.WORKSPACE.COMPANY_CARDS_ASSIGN_CARD_INVITE_NEW_MEMBER}
-                            component={EmptyScreen}
-                        />
-                        <Stack.Screen
-                            name={SCREENS.WORKSPACE.DYNAMIC_WORKSPACE_EXPENSIFY_CARD_ISSUE_NEW}
-                            component={EmptyScreen}
-                        />
+                <NavigationContainer>
+                    <Stack.Navigator initialRouteName={SCREENS.WORKSPACE.DYNAMIC_WORKSPACE_INVITE_MESSAGE_ROLE}>
                         <Stack.Screen
                             name={SCREENS.WORKSPACE.DYNAMIC_WORKSPACE_INVITE_MESSAGE_ROLE}
                             component={DynamicWorkspaceInviteMessageRolePage}
-                            initialParams={{policyID}}
+                            initialParams={params}
                         />
                     </Stack.Navigator>
                 </NavigationContainer>
@@ -140,9 +106,12 @@ describe('DynamicWorkspaceInviteMessageRolePage', () => {
         jest.clearAllMocks();
     });
 
-    it('hides Approve-only when opened from company card assign invite step', async () => {
-        // Given a Control workspace admin opening the invite role picker from company card assignment
-        const {unmount} = renderRolePage(policy.id, SCREENS.WORKSPACE.COMPANY_CARDS_ASSIGN_CARD_INVITE_NEW_MEMBER);
+    it('hides Approve-only when shouldOnlyShowExpenseCreatorRoles is true', async () => {
+        // Given a Control workspace admin opening the invite role picker with the expense-creator restriction
+        const {unmount} = renderRolePage({
+            policyID: policy.id,
+            shouldOnlyShowExpenseCreatorRoles: 'true',
+        });
 
         // When the role list finishes rendering
         await waitForBatchedUpdatesWithAct();
@@ -158,26 +127,11 @@ describe('DynamicWorkspaceInviteMessageRolePage', () => {
         await waitForBatchedUpdatesWithAct();
     });
 
-    it('hides Approve-only when opened from Expensify Card issue new card invite step', async () => {
-        // Given a Control workspace admin opening the invite role picker from Expensify Card issuance
-        const {unmount} = renderRolePage(policy.id, SCREENS.WORKSPACE.DYNAMIC_WORKSPACE_EXPENSIFY_CARD_ISSUE_NEW);
-
-        // When the role list finishes rendering
-        await waitForBatchedUpdatesWithAct();
-
-        // Then Approve-only is hidden because cardholders must create expenses
-        await waitFor(() => {
-            expect(screen.getByText(TestHelper.translateLocal('common.member'))).toBeOnTheScreen();
+    it('shows Approve-only when shouldOnlyShowExpenseCreatorRoles is omitted', async () => {
+        // Given a Control workspace admin opening the invite role picker from a regular member invite
+        const {unmount} = renderRolePage({
+            policyID: policy.id,
         });
-        expect(screen.queryByText(roleName(CONST.POLICY.ROLE.APPROVE_ONLY))).not.toBeOnTheScreen();
-
-        unmount();
-        await waitForBatchedUpdatesWithAct();
-    });
-
-    it('shows Approve-only when opened from the regular workspace invite flow', async () => {
-        // Given a Control workspace admin opening the invite role picker from the regular member invite screen
-        const {unmount} = renderRolePage(policy.id, SCREENS.WORKSPACE.DYNAMIC_WORKSPACE_INVITE_MESSAGE);
 
         // When the role list finishes rendering
         await waitForBatchedUpdatesWithAct();
@@ -191,26 +145,14 @@ describe('DynamicWorkspaceInviteMessageRolePage', () => {
         await waitForBatchedUpdatesWithAct();
     });
 
-    it('hides Approve-only when deep-linked directly to the company card invite role route', async () => {
-        // Given a direct deep link where no opener screen exists in the navigation stack
-        const cardInviteBackPath = ROUTES.WORKSPACE_COMPANY_CARDS_ASSIGN_CARD_INVITE_NEW_MEMBER.getRoute({
-            policyID: policy.id,
-            feed: `${CONST.COMPANY_CARD.FEED_BANK_NAME.VISA}${CONST.COMPANY_CARD.FEED_KEY_SEPARATOR}123`,
-            cardID: '1234',
-        });
-        jest.spyOn(useDynamicBackPathModule, 'default').mockReturnValue(cardInviteBackPath);
+    it('includes shouldOnlyShowExpenseCreatorRoles query param only when enabled', () => {
+        // Given the dynamic invite role route builder
+        // When built for a card invite vs a regular invite
+        const restrictedRoute = DYNAMIC_ROUTES.WORKSPACE_INVITE_MESSAGE_ROLE.getRoute(true);
+        const defaultRoute = DYNAMIC_ROUTES.WORKSPACE_INVITE_MESSAGE_ROLE.getRoute(false);
 
-        // When the role picker renders from the deep-linked back path
-        const {unmount} = renderRolePage(policy.id);
-        await waitForBatchedUpdatesWithAct();
-
-        // Then the back path identifies the company card invite flow and hides Approve-only
-        await waitFor(() => {
-            expect(screen.getByText(TestHelper.translateLocal('common.member'))).toBeOnTheScreen();
-        });
-        expect(screen.queryByText(roleName(CONST.POLICY.ROLE.APPROVE_ONLY))).not.toBeOnTheScreen();
-
-        unmount();
-        await waitForBatchedUpdatesWithAct();
+        // Then the query param is appended only for the restricted flow
+        expect(restrictedRoute).toBe('role?shouldOnlyShowExpenseCreatorRoles=true');
+        expect(defaultRoute).toBe('role');
     });
 });
