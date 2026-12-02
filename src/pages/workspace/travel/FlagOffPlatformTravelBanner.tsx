@@ -6,6 +6,7 @@ import Button from '@components/Button';
 import RenderHTML from '@components/RenderHTML';
 
 import useEnvironment from '@hooks/useEnvironment';
+import useLayoutSpacing from '@hooks/useLayoutSpacing';
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
@@ -34,6 +35,7 @@ function FlagOffPlatformTravelBanner({policyID}: FlagOffPlatformTravelBannerProp
     const {translate} = useLocalize();
     const {environmentURL} = useEnvironment();
     const {shouldUseNarrowLayout, isInLandscapeMode} = useResponsiveLayout();
+    const {pageGutterMargin, cardGapBottom} = useLayoutSpacing();
     const illustrations = useMemoizedLazyIllustrations(['Flag']);
     const {areRulesLoading} = useRulesPrefetch(policyID);
     const [hasTravelFlagRule] = useOnyx(ONYXKEYS.COLLECTION.RULE, {selector: (rules) => hasTravelConditionRule(rules, policyID)});
@@ -55,7 +57,8 @@ function FlagOffPlatformTravelBanner({policyID}: FlagOffPlatformTravelBannerProp
                     <RenderHTML html={translate('workspace.moreFeatures.travel.flagOffPlatformTravelBanner.subtitle', rulesLink)} />
                 </View>
             }
-            style={[styles.borderRadiusComponentLarge, styles.mb5]}
+            // Width auto drops BillingBanner's full width so the gutter margins line the banner up with the cards below
+            style={[styles.borderRadiusComponentLarge, styles.wAuto, pageGutterMargin, cardGapBottom]}
             rightComponent={
                 <View style={shouldDisplayButtonInSeparateLine ? [styles.flex0, styles.flexBasis100, styles.maxWidth100Percentage, styles.justifyContentCenter] : undefined}>
                     <Button
