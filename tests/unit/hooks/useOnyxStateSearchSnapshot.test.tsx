@@ -92,6 +92,10 @@ function selectHasReportMissingFromSnapshot(state: OnyxStateView) {
     return REPORT_MISSING_FROM_SNAPSHOT_KEY in state;
 }
 
+function selectStateKeys(state: OnyxStateView) {
+    return Object.keys(state);
+}
+
 async function renderSelector<T>(selector: (state: OnyxStateView) => T, wrapper?: React.ComponentType<ChildrenProps>) {
     const rendered = renderHook(() => useOnyxState(selector), {wrapper});
     await waitForBatchedUpdatesWithAct();
@@ -208,6 +212,15 @@ describe('useOnyxState Search snapshot redirect', () => {
         // Then the check agrees with what a read returns in each place
         expect(searchResult.current).toBe(false);
         expect(liveResult.current).toBe(true);
+    });
+
+    it('should reject enumerating the state view inside Search as it does outside', () => {
+        // Given a selector that lists the keys of the state view, which Onyx rejects because a list of keys
+        // can't be recorded as a dependency and the selector would never update
+        // When it runs outside Search and on a Search screen
+        // Then both throw the same error, rather than the Search view quietly returning an empty list
+        expect(() => renderHook(() => useOnyxState(selectStateKeys))).toThrow('the state view cannot be enumerated');
+        expect(() => renderHook(() => useOnyxState(selectStateKeys), {wrapper: SearchScreen})).toThrow('the state view cannot be enumerated');
     });
 
     it('should return the same collection while the snapshot data is unchanged', async () => {

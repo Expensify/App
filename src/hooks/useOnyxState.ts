@@ -60,6 +60,11 @@ function createSnapshotStateView(state: OnyxStateView, snapshotKey: SnapshotKey)
             has: (_target, key) => read(key) !== undefined,
             set: () => false,
             deleteProperty: () => false,
+            // Onyx's view throws on enumeration because a list of keys can't be recorded as a dependency, so a
+            // selector that enumerated would never update. Pass enumeration through to it so `Object.keys(state)`
+            // or a spread fails the same way on Search instead of quietly returning no keys.
+            ownKeys: () => Reflect.ownKeys(state),
+            getOwnPropertyDescriptor: (_target, key) => Reflect.getOwnPropertyDescriptor(state, key),
         },
     ) as OnyxStateView;
 }
