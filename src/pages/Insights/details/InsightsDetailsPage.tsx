@@ -52,12 +52,17 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
     const isCompliance = dashboardID === CONST.INSIGHTS.DASHBOARD.COMPLIANCE;
     const isTopSpenders = graphKey === CONST.INSIGHTS.GRAPH.TOP_SPENDERS;
 
-    const {groupBy: biggestChangesGroupBy, options: biggestChangesGroupByOptions, setGroupBy: setBiggestChangesGroupBy} = useBiggestChangesGroupBy(filters.policyIDs);
+    const {
+        groupBy: biggestChangesGroupBy,
+        requestedGroupBy: requestedBiggestChangesGroupBy,
+        options: biggestChangesGroupByOptions,
+        setGroupBy: setBiggestChangesGroupBy,
+    } = useBiggestChangesGroupBy(filters.policyIDs);
 
     // The panel's requests, which can only be built once the item resolves
     const {drillDownQuery, topExpensesQueryJSON, recentHistoryQueryJSON, detailsQuery, biggestChangesQuery} =
         chartSpec && item
-            ? buildInsightsDetailsQueries({chartSpec, filters, item, itemKey, periodStart, periodEnd, periodGroupBy, asOf, biggestChangesGroupBy})
+            ? buildInsightsDetailsQueries({chartSpec, filters, item, itemKey, periodStart, periodEnd, periodGroupBy, asOf, biggestChangesGroupBy: requestedBiggestChangesGroupBy})
             : {drillDownQuery: undefined, topExpensesQueryJSON: undefined, recentHistoryQueryJSON: undefined, detailsQuery: undefined, biggestChangesQuery: undefined};
 
     // Fetches the panel's sections and reads which of them have loaded

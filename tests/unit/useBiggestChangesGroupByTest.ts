@@ -54,9 +54,11 @@ describe('useBiggestChangesGroupBy', () => {
         const {result} = renderHook(() => useBiggestChangesGroupBy([]));
         await waitForBatchedUpdatesWithAct();
 
-        // Then only Categories and Merchants are offered and Categories is picked, so no member data is shown
+        // Then only Categories and Merchants are offered and Categories is shown, so no member data is shown,
+        // while requests still ask for Spenders so the backend doesn't save Categories over it
         expect(result.current.options).toEqual([CONST.SEARCH.GROUP_BY.CATEGORY, CONST.SEARCH.GROUP_BY.MERCHANT]);
         expect(result.current.groupBy).toBe(CONST.SEARCH.GROUP_BY.CATEGORY);
+        expect(result.current.requestedGroupBy).toBe(CONST.SEARCH.GROUP_BY.FROM);
     });
 
     it('keeps the grouping it opened with when another session saves a different one', async () => {

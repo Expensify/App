@@ -15,6 +15,10 @@ import {useState} from 'react';
 
 type BiggestChangesGroupBy = {
     groupBy: InsightsBiggestChangesGroupBy;
+
+    /** The user's pick, sent even when it isn't offered, so the backend falls back on its own instead of saving the fallback */
+    requestedGroupBy: InsightsBiggestChangesGroupBy;
+
     options: InsightsBiggestChangesGroupBy[];
 
     /** Also writes the grouping to the NVP, which panels opened later start with */
@@ -38,13 +42,13 @@ function useBiggestChangesGroupBy(policyIDs: string[]): BiggestChangesGroupBy {
         ? [CONST.SEARCH.GROUP_BY.CATEGORY, CONST.SEARCH.GROUP_BY.MERCHANT, CONST.SEARCH.GROUP_BY.FROM]
         : [CONST.SEARCH.GROUP_BY.CATEGORY, CONST.SEARCH.GROUP_BY.MERCHANT];
 
-    const shownGroupBy = pickedGroupBy ?? savedGroupBy;
-    const groupBy = shownGroupBy && options.includes(shownGroupBy) ? shownGroupBy : CONST.SEARCH.GROUP_BY.CATEGORY;
+    const requestedGroupBy = pickedGroupBy ?? savedGroupBy ?? CONST.SEARCH.GROUP_BY.CATEGORY;
+    const groupBy = options.includes(requestedGroupBy) ? requestedGroupBy : CONST.SEARCH.GROUP_BY.CATEGORY;
     const setGroupBy = (newGroupBy: InsightsBiggestChangesGroupBy) => {
         setPickedGroupBy(newGroupBy);
         setInsightsBiggestChangesGroupBy(newGroupBy);
     };
-    return {groupBy, options, setGroupBy};
+    return {groupBy, requestedGroupBy, options, setGroupBy};
 }
 
 export default useBiggestChangesGroupBy;
