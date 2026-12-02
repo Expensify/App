@@ -75,7 +75,7 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
             ? buildInsightsDetailsQueries({
                   chartSpec,
                   filters,
-                  eligiblePolicyIDs: compliancePolicyIDs,
+                  compliancePolicyIDs,
                   item,
                   itemKey,
                   periodStart,
