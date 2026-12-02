@@ -4704,6 +4704,8 @@ ${amount} για ${merchant} - ${date}`,
             willClearOn: (date: string) => `Ο εκπρόσωπος διακοπών θα καταργηθεί στις ${date}`,
             until: (date: string) => `Έως ${date}`,
             removeDelegate: 'Κατάργηση εκπροσώπου διακοπών',
+            unsupportedTimezone:
+                'Δεν είναι δυνατός ο ορισμός ημερομηνίας εκκαθάρισης επειδή η ζώνη ώρας του προφίλ δεν αναγνωρίζεται. Ενημερώστε τη ζώνη ώρας στο Προφίλ και δοκιμάστε ξανά.',
         },
     },
     completedStep: (stepLabel: string) => `${stepLabel}, ολοκληρώθηκε`,

@@ -29,16 +29,33 @@ function getVacationDelegateLocalClearDateTime(clearDate: string | undefined, cl
 }
 
 /**
+ * The timezone the clear date and time are read in, or undefined when the platform doesn't know it under any name.
+ * Without a timezone, the default one is used.
+ */
+function getVacationDelegateSupportedTimezone(timezone: SelectedTimezone | undefined): string | undefined {
+    return DateUtils.getSupportedTimezone(timezone ?? CONST.DEFAULT_TIME_ZONE.selected);
+}
+
+/**
+ * Whether the clear date and time can be read in the given timezone. A domain member's timezone can be any text, such as `constructor`,
+ * which the platform can't convert, so the form asks for a valid timezone instead of saving a clear date in the wrong one.
+ */
+function isVacationDelegateTimezoneSupported(timezone: SelectedTimezone | undefined): boolean {
+    return !!getVacationDelegateSupportedTimezone(timezone);
+}
+
+/**
  * Converts the clear date (yyyy-MM-dd) and time picked for the vacation delegate into the UTC datetime the backend expects,
- * reading them in the given timezone.
+ * reading them in the given timezone. Returns undefined when the timezone isn't supported, instead of throwing.
  */
 function getVacationDelegateClearAfter(clearDate: string | undefined, clearTime: string | undefined, timezone: SelectedTimezone | undefined): string | undefined {
     const localClearDateTime = getVacationDelegateLocalClearDateTime(clearDate, clearTime);
-    if (!localClearDateTime) {
+    const supportedTimezone = getVacationDelegateSupportedTimezone(timezone);
+    if (!localClearDateTime || !supportedTimezone) {
         return undefined;
     }
 
-    return DateUtils.formatDBTimeWithoutMilliseconds(fromZonedTime(localClearDateTime, timezone ?? CONST.DEFAULT_TIME_ZONE.selected).valueOf());
+    return DateUtils.formatDBTimeWithoutMilliseconds(fromZonedTime(localClearDateTime, supportedTimezone).valueOf());
 }
 
 /**
@@ -119,4 +136,5 @@ export {
     getActiveVacationDelegate,
     isVacationDelegateClearDatePassed,
     isVacationDelegateClearAfterTooSoon,
+    isVacationDelegateTimezoneSupported,
 };

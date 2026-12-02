@@ -8,7 +8,16 @@ import {
     isVacationDelegateClearAfterTooSoon,
     isVacationDelegateClearDatePassed,
     isVacationDelegateExpired,
+    isVacationDelegateTimezoneSupported,
 } from '@libs/VacationDelegateUtils';
+
+import type {SelectedTimezone} from '@src/types/onyx/PersonalDetails';
+
+/**
+ * Timezones the server can store but the platform can't convert. Built-in object member names, such as `constructor`, make date-fns-tz
+ * throw, an unknown name gives an Invalid Date, and an empty one is silently read in the device's timezone.
+ */
+const UNSUPPORTED_TIMEZONES = ['constructor', '__proto__', 'toString', 'valueOf', 'hasOwnProperty', 'Not/AZone', ''];
 
 describe('VacationDelegateUtils', () => {
     beforeEach(() => {
@@ -57,6 +66,41 @@ describe('VacationDelegateUtils', () => {
             // When it is converted for the backend
             // Then nothing is sent, since the date is optional
             expect(getVacationDelegateClearAfter('', '2026-09-28 17:30:00', 'America/Los_Angeles')).toBeUndefined();
+        });
+
+        it('reads the picked day in the default timezone when there is none', () => {
+            // Given a member with no timezone, so the default America/Los_Angeles is used
+            // When a day without a time is converted for the backend
+            // Then it ends at the same UTC moment as in Los Angeles
+            expect(getVacationDelegateClearAfter('2026-10-01', undefined, undefined)).toBe('2026-10-02 06:59:59');
+        });
+
+        it.each(UNSUPPORTED_TIMEZONES)('returns undefined instead of throwing for the timezone %p', (unknownTimezone) => {
+            // Given a domain member's timezone that the platform doesn't know, such as a built-in object member name
+            // When an admin's picked clear date is converted for the backend
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
+            const clearAfter = getVacationDelegateClearAfter('2026-10-01', '2026-09-28 17:30:00', unknownTimezone as SelectedTimezone);
+
+            // Then nothing is returned instead of a TypeError crashing the admin's form
+            expect(clearAfter).toBeUndefined();
+        });
+    });
+
+    describe('isVacationDelegateTimezoneSupported', () => {
+        it.each(UNSUPPORTED_TIMEZONES)('is false for the timezone %p', (unknownTimezone) => {
+            // Given a domain member's timezone that the platform doesn't know
+            // When the form checks whether it can read the clear date in it
+            // Then it can't, so the form shows an error instead of saving the wrong clear date
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
+            expect(isVacationDelegateTimezoneSupported(unknownTimezone as SelectedTimezone)).toBe(false);
+        });
+
+        it('is true for a supported timezone and for no timezone', () => {
+            // Given a supported timezone, and no timezone, which falls back to the default one
+            // When the form checks whether it can read the clear date in them
+            // Then both can be used
+            expect(isVacationDelegateTimezoneSupported('Asia/Tokyo')).toBe(true);
+            expect(isVacationDelegateTimezoneSupported(undefined)).toBe(true);
         });
     });
 

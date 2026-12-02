@@ -15,6 +15,7 @@ import {
     getVacationDelegateLocalClearDateTime,
     isVacationDelegateClearAfterTooSoon,
     isVacationDelegateClearDatePassed,
+    isVacationDelegateTimezoneSupported,
 } from '@libs/VacationDelegateUtils';
 
 import CONST from '@src/CONST';
@@ -113,6 +114,12 @@ function VacationDelegateForm({
     const validate = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.VACATION_DELEGATE_FORM>): FormInputErrors<typeof ONYXKEYS.FORMS.VACATION_DELEGATE_FORM> => {
         const formErrors: FormInputErrors<typeof ONYXKEYS.FORMS.VACATION_DELEGATE_FORM> = {};
         if (!values[INPUT_IDS.CLEAR_AFTER_DATE]) {
+            return formErrors;
+        }
+
+        // A domain member's timezone can be any text. If it can't be converted, ask for a valid one instead of saving the wrong clear date
+        if (!isVacationDelegateTimezoneSupported(timezone)) {
+            formErrors[INPUT_IDS.CLEAR_AFTER_DATE] = translate('statusPage.vacationDelegate.unsupportedTimezone');
             return formErrors;
         }
 
