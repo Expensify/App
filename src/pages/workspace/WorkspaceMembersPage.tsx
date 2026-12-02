@@ -529,6 +529,7 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
             employeeUserID: policyEmployee.employeeUserID,
             employeePayrollID: policyEmployee.employeePayrollID,
             officeLocationName: shouldShowOfficeLocationColumn ? getMemberOfficeLocation(officeLocations, policyEmployee.officeID)?.name : undefined,
+            hasBankAccount: !!memberBankAccounts?.[accountID],
             bankAccountLastFour: memberBankAccounts?.[accountID]?.bankAccountLastFour,
             isInteractive: !details.isOptimisticPersonalDetail,
             isSelectionDisabled:

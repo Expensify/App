@@ -1,4 +1,4 @@
-import createTodosReportsAndTransactions, {sortTodoReportsBySearchOrder} from '@libs/TodosUtils';
+import {getTodosReportsAndTransactions, sortTodoReportsBySearchOrder} from '@libs/TodosUtils';
 
 import CONST from '@src/CONST';
 import type {Report} from '@src/types/onyx';
@@ -53,7 +53,7 @@ function useTodoCounts(enabled = true): TodoCountsResult {
         return frozen;
     }
 
-    const {reportsToSubmit, reportsToApprove, reportsToPay, reportsToExport} = createTodosReportsAndTransactions(todoClassificationParams);
+    const {reportsToSubmit, reportsToApprove, reportsToPay, reportsToExport} = getTodosReportsAndTransactions(todoClassificationParams);
 
     const counts: TodoCounts = {
         [CONST.SEARCH.SEARCH_KEYS.SUBMIT]: reportsToSubmit.length,
