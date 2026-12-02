@@ -103,6 +103,8 @@ describe('WiseQuotePaymentSummary', () => {
 
     it('renders nothing for a report that is not loaded yet', async () => {
         // Given a report that neither Search results nor Onyx hold yet
+
+        // When the payment summary opens for it
         renderSummary(true, null);
         await waitForBatchedUpdatesWithAct();
 
