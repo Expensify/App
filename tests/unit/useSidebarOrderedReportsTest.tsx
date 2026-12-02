@@ -1128,6 +1128,59 @@ describe('useSidebarOrderedReports', () => {
         );
     });
 
+    it('should recheck every report when the signed-in login changes', async () => {
+        // Given one displayed report and one that is not displayed, for a signed-in user with a login
+        const displayedReports = createMockReports({report9: {}});
+        mockSidebarUtils.getReportsToDisplayInLHN.mockReturnValue(displayedReports);
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {12345: {accountID: 12345, login: 'test@example.com'}});
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}9`, displayedReports['9']);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}10`, createMockReports({report10: {}})['10']);
+        });
+        renderHook(() => useSidebarOrderedReports(), {wrapper: TestWrapper});
+        await waitForBatchedUpdatesWithAct();
+        mockSidebarUtils.updateReportsToDisplayInLHN.mockClear();
+
+        // When only the login changes, which no single report records
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {12345: {login: 'new@example.com'}});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then every report is rechecked, including the hidden one, because the login decides which chats are the user's own
+        expect(mockSidebarUtils.updateReportsToDisplayInLHN).toHaveBeenCalledWith(
+            expect.objectContaining({updatedReportsKeys: expect.arrayContaining([`${ONYXKEYS.COLLECTION.REPORT}9`, `${ONYXKEYS.COLLECTION.REPORT}10`])}),
+        );
+    });
+
+    it('should recheck every report when the signed-in accountID changes', async () => {
+        // Given one displayed report and one that is not displayed, and two accounts with the same login
+        const displayedReports = createMockReports({report11: {}});
+        mockSidebarUtils.getReportsToDisplayInLHN.mockReturnValue(displayedReports);
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+                12345: {accountID: 12345, login: 'test@example.com'},
+                54321: {accountID: 54321, login: 'test@example.com'},
+            });
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}11`, displayedReports['11']);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}12`, createMockReports({report12: {}})['12']);
+        });
+        renderHook(() => useSidebarOrderedReports(), {wrapper: TestWrapper});
+        await waitForBatchedUpdatesWithAct();
+        mockSidebarUtils.updateReportsToDisplayInLHN.mockClear();
+
+        // When only the accountID changes, so the login and the session's token type stay the same
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.SESSION, {accountID: 54321});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then every report is rechecked, including the hidden one, because the accountID decides which reports are the user's own
+        expect(mockSidebarUtils.updateReportsToDisplayInLHN).toHaveBeenCalledWith(
+            expect.objectContaining({updatedReportsKeys: expect.arrayContaining([`${ONYXKEYS.COLLECTION.REPORT}11`, `${ONYXKEYS.COLLECTION.REPORT}12`])}),
+        );
+    });
+
     it('should keep the LHN list without rechecking when no report changed', async () => {
         // Given a displayed report and a workspace that no report belongs to
         const displayedReports = createMockReports({report7: {}});
