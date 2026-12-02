@@ -64,4 +64,3 @@ function reusableMergePoliciesSelector(policies: OnyxCollection<Policy>, current
 }
 
 export {getReusableMergeConnectionKey, reusableMergeConnectionKeysSelector, reusableMergePoliciesSelector};
-export type {ReusableMergePolicy};
