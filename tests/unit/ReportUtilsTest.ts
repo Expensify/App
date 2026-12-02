@@ -21555,6 +21555,17 @@ describe('ReportUtils', () => {
             // make the report look fully approved
             expect(nextApproverAccountID).toBe(firstApproverAccountID);
         });
+
+        it('should assume approvers ahead of the current user have approved when Auth sent no list', () => {
+            // Given a report without the list, as sent by an older server
+            const report: Report = {...processingReport, approvedAccountIDs: undefined};
+
+            // When predicting who approves after the current user
+            const nextApproverAccountID = getNextApproverAccountID(report, undefined, personalDetailsByLogins, false, currentUserEmail);
+
+            // Then the current user is treated as the final approver, since they are last in the chain
+            expect(nextApproverAccountID).toBeUndefined();
+        });
     });
 
     describe('canRejectReportAction', () => {
