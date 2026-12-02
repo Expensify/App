@@ -1,16 +1,16 @@
 ---
-title: Explore the Top Categories Insight
-description: Learn what the Top categories insight shows, who can see it, how categories are ranked, and how to explore expenses by category.
-keywords: [Top categories, top categories chart, category spending, spend by category, expense categories, highest spending categories, where money goes, Insights, donut chart, can't see Top categories]
-internalScope: Audience is members who can access Insights on workspaces with categories enabled. Covers what Top categories shows, who can see it, how categories are ranked, which expenses are included, and how to explore category expenses in Spend. Does not cover detailed filtering instructions, exporting expenses, setting up categories, or other insights.
+title: Explore the Top Categories and Tags Insights
+description: Understand spending by category or tag, select a tag level, and use AI insight cards and Explain to explore spending patterns.
+keywords: [Top categories, Top tags, category spending, spend by tag, projects, departments, tag level, Insights, donut chart, AI insight cards, Explain]
+internalScope: Audience is members who can access Insights on workspaces with categories or tags enabled. Covers category and tag rankings, visibility, tag-level selection, underlying expenses, and relevant AI insight cards and Explain. Does not cover setting up categories or tags, or detailed shared filtering instructions.
 contentType: topic
 platform: new-expensify
 order: 6
 ---
 
-# Explore the Top Categories Insight
+# Explore the Top Categories and Tags Insights
 
-**Top categories** shows which expense categories account for the highest total spending across expenses you have permission to view.
+**Top categories** and **Top tags** show which expense categories and tags account for the highest total spending across expenses you have permission to view. Tags can represent projects, departments, or other workspace tracking needs.
 
 You can use **Top categories** to:
 
@@ -37,9 +37,17 @@ This makes it easier to understand which expense types account for the largest p
 
 ---
 
-## Who can see Top categories
+## What Top tags shows
+
+**Top tags** groups expenses by tag and ranks the five tags with the highest total spend. Each slice of the donut visualization represents a tag. The table shows spending amounts and comparison changes when applicable.
+
+If multiple tag levels are available, the selector on the visualization lets you choose which level to analyze. It uses the configured level name when possible, or **Tag level** followed by a number when names differ across workspaces.
+
+## Who can see Top categories and Top tags
 
 **Top categories** only appears if a workspace you can access has categories enabled.
+
+**Top tags** only appears if a workspace you can access has tags enabled. Both insights respect your expense access; enabling tags doesn't give access to other members' expenses.
 
 The expenses included depend on your permissions:
 
@@ -53,29 +61,44 @@ If categories aren't enabled, a workspace admin can [learn how to create expense
 
 ---
 
-## How Top categories is calculated
+## How Top categories and Top tags are calculated
 
 **Top categories** groups expenses by category and ranks categories from highest to lowest total spend.
 
+**Top tags** groups expenses by the selected tag level and ranks tags from highest to lowest total spend. With **Compare > Average**, each tag is compared with its own average across the comparison periods, not with an average across all tags.
+
 Results include expenses within the selected date range that you have permission to view. Amounts are converted to the selected **Group currency**.
 
-The **Date**, **Workspace**, and **Group currency** filters are shared across all insights, allowing you to adjust which data appears.
+The **Date**, **Compare**, **Workspace**, and **Group currency** filters apply across the Spend insights.
 
 [Learn how to filter insights](/articles/new-expensify/insights/How-to-Use-Insights#how-to-filter-insights).
 
 ---
 
-## How to explore Top categories
+## How to explore Top categories and Top tags
 
-**Top categories** displays the five categories with the highest total spend for the selected date range.
+1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Insights > Spend**.
+2. Find **Top categories** or **Top tags**.
+3. On **Top tags**, select the tag-level selector if available, choose a level, then select **Apply**.
+4. Review the highest-spending categories or tags for your selected period.
 
-To see spending for every category, select **More (⋮)** on the visualization, then select **View on Spend**. This opens the related results in **Spend**, where you can explore spending beyond the top five categories.
+To see spending beyond the five displayed results, select **More (⋮) > View on Spend** on the relevant visualization.
 
-You can also select a slice of the donut chart to open **Spend** with the expenses in that category, listed from newest to oldest.
+Select a slice or table row to open **Details** for that category or tag. Review the matching expenses, or select **View all** when available to open the results in **Spend**.
 
 [Learn how to explore expenses from an insight](/articles/new-expensify/insights/How-to-Use-Insights#how-to-explore-expenses-from-an-insight).
 
 ---
+
+## How to use category and tag AI insight cards and Explain
+
+Spend AI insight cards can highlight concentrations or changes in spending. Rules detect patterns in your own data, and AI writes the summaries. A finding describes a pattern, not its proven cause.
+
+In **Insights > Spend**, review the cards above the visualizations. Select **Explain** on a relevant card, or the **Explain** icon on **Top categories** or **Top tags**, to discuss the data with Concierge.
+
+Cards need about a month of accessible expense history and a qualifying pattern; they may load after the visualizations. Enough history doesn't guarantee a card about categories or tags.
+
+Explain includes date, workspace, and group currency; for **Top tags**, it also includes the selected tag level. **Compare** and **Group by** aren't passed as separate settings, so mention them when relevant. On wide web layouts the conversation opens in a side panel; on mobile it opens full-screen.
 
 ## Related articles
 
@@ -84,9 +107,9 @@ You can also select a slice of the donut chart to open **Spend** with the expens
 
 # FAQ
 
-## Can you export Top categories?
+## Can you export Top categories and Top tags?
 
-Grouped totals and summary data can't be exported directly from **Top categories**, but you can export the underlying expenses from **Spend**.
+On a loaded visualization, select **More (⋮) > Download CSV** to download its data. You can also export the underlying expenses from **Spend**.
 
 [Learn how to export expenses](/articles/new-expensify/reports-and-expenses/How-to-Export-Expenses).
 
@@ -105,6 +128,10 @@ Additional insights help you analyze spending from different perspectives:
 **Top categories** only appears when at least one workspace you can access has categories enabled.
 
 If the insight isn't available, check whether categories are enabled for your workspace. A workspace admin can [create expense categories](/articles/new-expensify/workspaces/Create-expense-categories).
+
+## Why can't I see Top tags?
+
+Check that at least one workspace in scope has tags enabled and that you have matching expenses to view. The tag-level selector appears only when multiple levels are available.
 
 ## Why is an expense missing from Top categories?
 
