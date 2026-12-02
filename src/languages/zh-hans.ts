@@ -8484,6 +8484,8 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
                     AT: '每年最高 30,000 公里免税，超出部分的补贴需缴税',
                     NL: '一个费率涵盖所有交通方式，包括骑行和步行',
                     NO: '每公里最高 3.50 挪威克朗免税，其余部分计入应税薪资',
+                    DK: '每年 20,000 公里以内免税。超出部分适用较低的免税费率',
+                    PL: '发动机排量超过 900 cm³ 的汽车的上限。排量较小的发动机上限更低',
                 },
                 governmentRateIndexedQuarterly: (date: string) => `每季度调整一次。这是自 ${date} 起的利率`,
                 governmentRatePerSwedishMil: (amount: string) => `瑞典税务局按瑞典英里（10 公里）公布标准：每辆车每瑞典英里 ${amount}`,

@@ -659,6 +659,10 @@ describe('PolicyDistanceRatesUtils', () => {
             // Then the note is shown without waiting for the rate
             expect(hasGovernmentRateNote('NO')).toBe(true);
             expect(getGovernmentRateNote(translateLocal, 'NO', undefined, undefined)).toBe(translateLocal('workspace.distanceRates.addRatePage.governmentRateNotes.NO'));
+            expect(hasGovernmentRateNote('DK')).toBe(true);
+            expect(getGovernmentRateNote(translateLocal, 'DK', undefined, undefined)).toBe(translateLocal('workspace.distanceRates.addRatePage.governmentRateNotes.DK'));
+            expect(hasGovernmentRateNote('PL')).toBe(true);
+            expect(getGovernmentRateNote(translateLocal, 'PL', undefined, undefined)).toBe(translateLocal('workspace.distanceRates.addRatePage.governmentRateNotes.PL'));
         });
 
         it('builds the Belgium and Sweden notes from the rate once it loads', () => {

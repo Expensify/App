@@ -9762,6 +9762,8 @@ const translations = {
                     AT: 'Tax-free up to 30,000 km a year. Above that, the allowance is taxable',
                     NL: 'One rate covers every transport type, including bicycle and walking',
                     NO: 'Tax-free up to NOK 3.50 per km. The rest is taxable salary',
+                    DK: 'Tax-free up to 20,000 km a year. Above that, a lower tax-free rate applies',
+                    PL: 'The maximum for cars with engines over 900 cm³. Smaller engines have a lower maximum',
                 },
                 // @context Note about Belgium’s government mileage rate. date is the date the current rate started. “Rate” means a mileage reimbursement rate, not an interest rate.
                 governmentRateIndexedQuarterly: (date: string) => `Indexed every quarter. This is the rate from ${date}`,
