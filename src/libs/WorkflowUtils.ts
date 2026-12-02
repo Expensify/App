@@ -1539,14 +1539,21 @@ function mergeWorkflowMembersWithAvailableMembers(workflowMembers: Member[], all
     return [...workflowMembers, ...additionalMembers];
 }
 
+/** Returns live workflow candidates, excluding deleted members and optionally staff hidden from the workspace. */
+function getEligibleApprovalWorkflowEmployees(employeeList: PolicyEmployeeList | undefined, shouldFilterOutExpensifyTeam = false): PolicyEmployee[] {
+    // `employeeList` can hold a null entry at runtime, so read it optionally
+    return Object.values(employeeList ?? {}).filter(
+        (employee) => !!employee?.email && employee.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE && !(shouldFilterOutExpensifyTeam && isExpensifyTeam(employee.email)),
+    );
+}
+
 /**
- * True when `memberEmails` includes every workspace member. A workflow with these members leaves every other
+ * True when `memberEmails` includes every visible workspace member. A workflow with these members leaves every other
  * workflow empty, so it is the only workflow left and has to be the default one.
  */
-function includesEveryWorkspaceMember(memberEmails: Array<string | null | undefined>, employeeList: PolicyEmployeeList | undefined): boolean {
+function includesEveryWorkspaceMember(memberEmails: Array<string | null | undefined>, employeeList: PolicyEmployeeList | undefined, shouldFilterOutExpensifyTeam = false): boolean {
     const memberEmailSet = new Set(memberEmails);
-    // `employeeList` can hold a null entry at runtime, so read it optionally
-    const workspaceMembers = Object.values(employeeList ?? {}).filter((employee) => !!employee?.email && employee.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
+    const workspaceMembers = getEligibleApprovalWorkflowEmployees(employeeList, shouldFilterOutExpensifyTeam);
     return workspaceMembers.length > 0 && workspaceMembers.every((employee) => memberEmailSet.has(employee.email));
 }
 
@@ -2847,6 +2854,7 @@ export {
     getFirstApproverLabel,
     hasRuleBasedDefaultWorkflow,
     includesEveryWorkspaceMember,
+    getEligibleApprovalWorkflowEmployees,
     isApprovalWorkflowLockedByIntegration,
     getEligibleExistingBusinessBankAccounts,
     getOpenConnectedToPolicyBusinessBankAccounts,

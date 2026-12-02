@@ -26,10 +26,12 @@ import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavig
 import type {WorkspaceSplitNavigatorParamList} from '@libs/Navigation/types';
 import {addSMSDomainIfPhoneNumber} from '@libs/PhoneNumber';
 import {canMemberWrite, getDefaultApprover, getExcludedUsers, getMemberAccountIDsForWorkspace, isPendingDeletePolicy, shouldHideDynamicExternalWorkflowPeople} from '@libs/PolicyUtils';
+import {isExpensifyTeam, shouldFilterExpensifyTeam} from '@libs/PolicyUtils/expensifyTeam';
 import {getApprovalWorkflowRulesForPolicy} from '@libs/RuleUtils';
 import type {AvatarSource} from '@libs/UserAvatarUtils';
 import {
     getApproverChainKey,
+    getEligibleApprovalWorkflowEmployees,
     getRulesSubmitterToFirstApprover,
     getRulesSubmitterToWorkflowKey,
     includesEveryWorkspaceMember,
@@ -109,6 +111,7 @@ function DynamicWorkspaceWorkflowsApprovalsExpensesFromPage({policy, isLoadingRe
         searchInServer(debouncedSearchTerm);
     }, [debouncedSearchTerm]);
 
+    const shouldFilterOutExpensifyTeam = shouldFilterExpensifyTeam(policy?.owner, currentUserLogin);
     const shouldShowNotFoundView =
         (isEmptyObject(policy) && !isLoadingReportData) ||
         !canWriteApprovals ||
@@ -116,7 +119,8 @@ function DynamicWorkspaceWorkflowsApprovalsExpensesFromPage({policy, isLoadingRe
         isApprovalWorkflowLockedByIntegration(policy) ||
         shouldHideDynamicExternalWorkflowPeople(policy);
     const isInitialCreationFlow = approvalWorkflow?.action === CONST.APPROVAL_WORKFLOW.ACTION.CREATE && approvalWorkflow?.isInitialFlow;
-    const hasAnyEligibleMember = Object.values(policy?.employeeList ?? {}).some((employee) => !!employee?.email && employee.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
+    const eligibleEmployees = getEligibleApprovalWorkflowEmployees(policy?.employeeList, shouldFilterOutExpensifyTeam);
+    const hasAnyEligibleMember = eligibleEmployees.length > 0;
     const shouldShowListEmptyContent = !hasAnyEligibleMember;
     const isCreateAction = approvalWorkflow?.action === CONST.APPROVAL_WORKFLOW.ACTION.CREATE;
     const policyMemberEmailsToAccountIDs = getMemberAccountIDsForWorkspace(policy?.employeeList, employeeAndApprovalMembersPersonalDetails);
@@ -223,17 +227,14 @@ function DynamicWorkspaceWorkflowsApprovalsExpensesFromPage({policy, isLoadingRe
     // Derive available members live from policy.employeeList instead of approvalWorkflow.availableMembers,
     // which is a snapshot taken once when the EditPage first mounts and never refreshed. Without this,
     // a member invited mid-flow won't appear in the picker when the user returns to expenses-from.
-    const employees = policy?.employeeList ?? {};
-    const liveAvailableMembers: Member[] = Object.values(employees)
-        .filter((employee) => !!employee?.email && employee.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE)
-        .map((employee) => {
-            const personalDetail = employeeAndApprovalMembersPersonalDetails[employee.email ?? ''];
-            return {
-                email: employee.email ?? '',
-                displayName: personalDetail?.displayName ?? employee.email ?? '',
-                avatar: personalDetail?.avatar,
-            };
-        });
+    const liveAvailableMembers: Member[] = eligibleEmployees.map((employee) => {
+        const personalDetail = employeeAndApprovalMembersPersonalDetails[employee.email ?? ''];
+        return {
+            email: employee.email ?? '',
+            displayName: personalDetail?.displayName ?? employee.email ?? '',
+            avatar: personalDetail?.avatar,
+        };
+    });
 
     const allApprovers: SelectionListApprover[] = [...selectedMembers];
     const approversEmail = workflowApprovers?.map((member) => member?.email);
@@ -275,7 +276,7 @@ function DynamicWorkspaceWorkflowsApprovalsExpensesFromPage({policy, isLoadingRe
     // Add search results for non-workspace members
     if (debouncedSearchTerm && areOptionsInitialized) {
         // Add userToInvite if available
-        if (availableOptions.userToInvite) {
+        if (availableOptions.userToInvite && !(shouldFilterOutExpensifyTeam && isExpensifyTeam(availableOptions.userToInvite.login))) {
             const userToInvite = availableOptions.userToInvite;
             const isAlreadySelected = selectedMembers.some((selectedOption) => selectedOption.login === userToInvite.login);
             if (!isAlreadySelected) {
@@ -292,7 +293,9 @@ function DynamicWorkspaceWorkflowsApprovalsExpensesFromPage({policy, isLoadingRe
         }
 
         // Add search results that aren't already in the list (selected approvers or userToInvite)
-        const searchResults = availableOptions.personalDetails.filter((option) => !allApprovers.some((m) => normalizeLogin(m.login) === normalizeLogin(option.login)));
+        const searchResults = availableOptions.personalDetails.filter(
+            (option) => !(shouldFilterOutExpensifyTeam && isExpensifyTeam(option.login)) && !allApprovers.some((m) => normalizeLogin(m.login) === normalizeLogin(option.login)),
+        );
         for (const option of searchResults) {
             allApprovers.push({
                 text: option.text ?? option.login ?? '',
@@ -508,7 +511,9 @@ function DynamicWorkspaceWorkflowsApprovalsExpensesFromPage({policy, isLoadingRe
         // which deletes every other workflow.
         const selectedLogins = selectedMembers.map((member) => member.login);
         const nextSelectedLogins = members.map((member) => member.login);
-        const isSelectingLastMember = !includesEveryWorkspaceMember(selectedLogins, policy?.employeeList) && includesEveryWorkspaceMember(nextSelectedLogins, policy?.employeeList);
+        const isSelectingLastMember =
+            !includesEveryWorkspaceMember(selectedLogins, policy?.employeeList, shouldFilterOutExpensifyTeam) &&
+            includesEveryWorkspaceMember(nextSelectedLogins, policy?.employeeList, shouldFilterOutExpensifyTeam);
         if (isSelectingLastMember) {
             showConfirmModal({
                 title: translate('workflowsExpensesFromPage.moveEveryoneToThisWorkflowTitle'),

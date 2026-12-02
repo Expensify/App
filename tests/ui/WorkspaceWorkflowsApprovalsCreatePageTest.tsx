@@ -1,6 +1,7 @@
 import {act, fireEvent, render, screen, waitFor} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
+import {CurrentUserPersonalDetailsProvider} from '@components/CurrentUserPersonalDetailsProvider';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
@@ -85,7 +86,7 @@ async function renderCreatePageWithMembers(memberEmails: string[]) {
             <Stack.Navigator>
                 <Stack.Screen name={SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_NEW}>
                     {() => (
-                        <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
+                        <ComposeProviders components={[OnyxListItemProvider, CurrentUserPersonalDetailsProvider, LocaleContextProvider]}>
                             <WorkspaceWorkflowsApprovalsCreatePage
                                 // @ts-expect-error - route type from navigator
                                 route={mockRoute}
@@ -155,6 +156,23 @@ describe('WorkspaceWorkflowsApprovalsCreatePage', () => {
         expect(approvalWorkflows).toHaveLength(1);
         expect(approvalWorkflows.at(0)?.isDefault).toBe(true);
         expect(approvalWorkflows.at(0)?.approvers.map((approver) => approver.email)).toEqual([BOB_EMAIL]);
+    });
+
+    it('makes a workflow with every visible member the default despite hidden staff', async () => {
+        // Given a customer workspace with an additional hidden staff member
+        const staffEmail = 'guide@team.expensify.com';
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {
+                employeeList: {[staffEmail]: {email: staffEmail, submitsTo: ALICE_EMAIL}},
+            });
+        });
+        await renderCreatePageWithMembers(EVERYONE);
+
+        // When creating the workflow without the hidden staff member
+        fireEvent.press(screen.getByText(translateLocal('workflowsCreateApprovalsPage.submitButton')));
+
+        // Then the selected visible members are enough to replace the default workflow
+        await waitFor(async () => expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`))?.approver).toBe(BOB_EMAIL));
     });
 
     it('keeps the current default workflow when the new workflow leaves someone out', async () => {

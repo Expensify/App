@@ -3587,6 +3587,34 @@ describe('actions/Workflow', () => {
             await waitForBatchedUpdates();
         }
 
+        it.each([false, true])('promotes all visible members with rules enabled: %s, ignoring hidden staff', async (shouldUseApprovalWorkflowRules) => {
+            // Given a customer workspace with hidden staff and every visible member selected in a quick edit
+            mockFetch.pause();
+            const staffEmail = 'guide@team.expensify.com';
+            const policyWithStaff = {
+                ...policy,
+                employeeList: {...policy.employeeList, [staffEmail]: {email: staffEmail, submitsTo: ownerEmail}},
+            };
+            const everyMember = [employee1Member, employee2Member, {email: ownerEmail, displayName: ownerEmail}, {email: employee3Email, displayName: employee3Email}];
+            const approvalWorkflow = buildFastEditDraft(everyMember);
+            await seed(approvalWorkflow);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, policyWithStaff);
+
+            // When saving through the shared quick-edit action used by direct saves and invitation completion
+            saveFastEditApprovalWorkflow({approvalWorkflow, policy: policyWithStaff, rules: {}, shouldUseApprovalWorkflowRules, currentUserLogin: ownerEmail});
+            await waitForBatchedUpdates();
+
+            // Then hidden staff do not prevent default promotion in either storage mode
+            if (shouldUseApprovalWorkflowRules) {
+                const rules = await getActivePolicyRules(policyID);
+                expect(rules.some((rule) => rule.isDefaultApprovalWorkflow)).toBe(true);
+            } else {
+                expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`))?.approver).toBe(employee3Email);
+            }
+            await mockFetch.resume();
+            await waitForBatchedUpdates();
+        });
+
         it('moves a deselected member back to the default approver and clears the draft', async () => {
             mockFetch.pause();
 
