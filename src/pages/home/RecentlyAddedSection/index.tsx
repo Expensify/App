@@ -13,6 +13,7 @@ import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {CAROUSEL_SOURCE, setActiveTransactionIDs} from '@libs/actions/TransactionThreadNavigation';
+import Log from '@libs/Log';
 import Navigation from '@libs/Navigation/Navigation';
 import {buildQueryStringFromFilterFormValues} from '@libs/SearchQueryUtils';
 import type {TransactionThreadNavigationDescriptor} from '@libs/TransactionThreadNavigationUtils';
@@ -62,17 +63,22 @@ function RecentlyAddedSection() {
 
     const openExpense = async (item: RecentlyAddedItem) => {
         // Rows read their own live data, so the full siblings are read only now, on press.
-        const siblings = await Promise.all(
-            transactions.map(async (sibling) => {
+        let localTransactions;
+        let localReports;
+        try {
+            [localTransactions, localReports] = await Promise.all([
                 // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- Home is never inside a Search scope, so the rows read live data too
-                const [localTransaction, localReport] = await Onyx.multiGet([
-                    `${ONYXKEYS.COLLECTION.TRANSACTION}${sibling.transactionID}`,
-                    `${ONYXKEYS.COLLECTION.REPORT}${sibling.reportID}`,
-                ] as const);
-                return buildRecentlyAddedExpense(sibling, localTransaction, localReport, translate);
-            }),
-        );
-        const resolvedSiblings = siblings.filter((sibling) => !!sibling);
+                Onyx.multiGet(transactions.map((sibling) => `${ONYXKEYS.COLLECTION.TRANSACTION}${sibling.transactionID}` as const)),
+                // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- Home is never inside a Search scope, so the rows read live data too
+                Onyx.multiGet(transactions.map((sibling) => `${ONYXKEYS.COLLECTION.REPORT}${sibling.reportID}` as const)),
+            ]);
+        } catch (error) {
+            Log.warn('[RecentlyAddedSection] Failed to read the expenses to open', {error});
+            return;
+        }
+        const resolvedSiblings = transactions
+            .map((sibling, index) => buildRecentlyAddedExpense(sibling, localTransactions.at(index), localReports.at(index), translate))
+            .filter((sibling) => !!sibling);
         const expense = resolvedSiblings.find((sibling) => sibling.transactionID === item.transactionID);
         if (!expense) {
             return;
