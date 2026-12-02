@@ -21474,6 +21474,65 @@ describe('ReportUtils', () => {
         });
     });
 
+    describe('getNextApproverAccountID with approvedAccountIDs', () => {
+        const policyID = 'next-approver-approved-ids';
+        const submitterEmail = 'submitter@test.com';
+        const submitterAccountID = 41;
+        const firstApproverEmail = 'first-approver@test.com';
+        const firstApproverAccountID = 42;
+        const personalDetailsByLogins: PersonalDetailsByLogin = {
+            [submitterEmail]: {accountID: submitterAccountID, login: submitterEmail},
+            [firstApproverEmail]: {accountID: firstApproverAccountID, login: firstApproverEmail},
+            [currentUserEmail]: {accountID: currentUserAccountID, login: currentUserEmail},
+        };
+
+        // The report goes from the submitter to the first approver and then to the current user, so the current user
+        // is last in the chain and the first approver is ahead of them
+        const advancedApprovalPolicy: Policy = {
+            ...createRandomPolicy(102),
+            id: policyID,
+            type: CONST.POLICY.TYPE.CORPORATE,
+            approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED,
+            employeeList: {
+                [submitterEmail]: {email: submitterEmail, role: CONST.POLICY.ROLE.USER, submitsTo: firstApproverEmail},
+                [firstApproverEmail]: {email: firstApproverEmail, role: CONST.POLICY.ROLE.USER, forwardsTo: currentUserEmail},
+                [currentUserEmail]: {email: currentUserEmail, role: CONST.POLICY.ROLE.ADMIN, forwardsTo: ''},
+            },
+        };
+        const processingReport: Report = {
+            ...createExpenseReport(1),
+            reportID: 'next-approver-approved-ids-report',
+            ownerAccountID: submitterAccountID,
+            managerID: currentUserAccountID,
+            policyID,
+            type: CONST.REPORT.TYPE.EXPENSE,
+            stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+            statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+        };
+
+        beforeEach(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, advancedApprovalPolicy);
+            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+                [submitterAccountID]: {accountID: submitterAccountID, login: submitterEmail},
+                [firstApproverAccountID]: {accountID: firstApproverAccountID, login: firstApproverEmail},
+                [currentUserAccountID]: {accountID: currentUserAccountID, login: currentUserEmail},
+            });
+            await waitForBatchedUpdates();
+        });
+
+        it('should return the approver ahead of the current user when Auth says they have not approved', () => {
+            // Given a report the current user holds, where Auth says nobody is done with the current approval round,
+            // as happens when a category rule adds an approver ahead of the current user after the report was submitted
+            const report: Report = {...processingReport, approvedAccountIDs: []};
+
+            // When predicting who approves after the current user
+            const nextApproverAccountID = getNextApproverAccountID(report, undefined, personalDetailsByLogins, false, currentUserEmail);
+
+            // Then it's the first approver, because they still have to approve even though they come first in the chain
+            expect(nextApproverAccountID).toBe(firstApproverAccountID);
+        });
+    });
+
     describe('canRejectReportAction', () => {
         const managerAccountID = 1;
         const buildReportToReject = (): Report => ({
