@@ -12,8 +12,31 @@ import {getTransactionID} from '@libs/TransactionUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import type {Report, ReportActions, Transaction} from '@src/types/onyx';
+
+import type {OnyxEntry} from 'react-native-onyx';
 
 import {getParentReportActionSelector} from '@selectors/ReportAction';
+
+/** Keeps receipt-target derivation behind a cacheable call instead of merging the hook's compiler scopes. */
+function getReceiptReportData(
+    report: OnyxEntry<Report>,
+    rawReportActions: OnyxEntry<ReportActions>,
+    allReportTransactions: Record<string, Transaction>,
+    isOffline: boolean,
+    shouldUseSingleExpenseTableView: boolean,
+) {
+    const reportActionValues = rawReportActions ? Object.values(rawReportActions) : [];
+    const filteredReportActions = getFilteredReportActionsForReportView(reportActionValues);
+    const reportTransactions = getAllNonDeletedTransactions(allReportTransactions, filteredReportActions, isOffline, true);
+    const isSingleExpenseTableView = shouldUseSingleExpenseTableView && canUseSingleExpenseTableView(report, reportTransactions, filteredReportActions);
+    const isExpensesReport = (!!reportTransactions && reportTransactions.length > 1) || isSingleExpenseTableView;
+    const singleTransactionID = !isExpensesReport && reportTransactions.length === 1 ? reportTransactions.at(0)?.transactionID : undefined;
+    const matchingIOUAction = singleTransactionID ? getIOUActionForTransactionID(reportActionValues, singleTransactionID, true) : undefined;
+    const iouAction = isMoneyRequestAction(matchingIOUAction) ? matchingIOUAction : undefined;
+
+    return {iouAction, linkedTransactionID: getLinkedTransactionID(iouAction), hasSingleTransaction: reportTransactions.length === 1};
+}
 
 function useShouldAddOrReplaceReceipt(reportID: string) {
     const {isOffline} = useNetwork();
@@ -26,20 +49,11 @@ function useShouldAddOrReplaceReceipt(reportID: string) {
     const [parentReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(isTransactionThreadView ? report?.parentReportID : undefined)}`);
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
 
-    const filteredReportActions = getFilteredReportActionsForReportView(rawReportActions ? Object.values(rawReportActions) : []);
-    const reportTransactions = getAllNonDeletedTransactions(allReportTransactions, filteredReportActions, isOffline, true);
-    const isSingleExpenseTableView = shouldUseSingleExpenseTableView && canUseSingleExpenseTableView(report, reportTransactions, filteredReportActions);
-    const isExpensesReport = (!!reportTransactions && reportTransactions.length > 1) || isSingleExpenseTableView;
-
-    const reportActionValues = rawReportActions ? Object.values(rawReportActions) : [];
-    const singleTransactionID = !isExpensesReport && reportTransactions.length === 1 ? reportTransactions.at(0)?.transactionID : undefined;
-    const matchingIOUAction = singleTransactionID ? getIOUActionForTransactionID(reportActionValues, singleTransactionID, true) : undefined;
-    const iouAction = isMoneyRequestAction(matchingIOUAction) ? matchingIOUAction : undefined;
-    const linkedTransactionID = getLinkedTransactionID(iouAction);
+    const {iouAction, linkedTransactionID, hasSingleTransaction} = getReceiptReportData(report, rawReportActions, allReportTransactions, isOffline, shouldUseSingleExpenseTableView);
     const transactionID = getTransactionID(report) ?? linkedTransactionID;
 
     const [transaction] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION}${getNonEmptyStringOnyxID(transactionID)}`);
-    const isSingleTransactionView = !!transaction && !!reportTransactions && reportTransactions.length === 1;
+    const isSingleTransactionView = !!transaction && hasSingleTransaction;
     const parentReportAction = getParentReportActionSelector(parentReportActions, report?.parentReportActionID);
     const effectiveParentReportAction = isSingleTransactionView ? iouAction : parentReportAction;
     const canUserPerformWriteAction = !!canUserPerformWriteActionReportUtils(report, isReportArchived);
