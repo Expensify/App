@@ -45,7 +45,7 @@ function NetSuiteSubsidiarySelector({policy}: WithPolicyConnectionsProps) {
             value: subsidiary.name,
         })) ?? [];
 
-    const {filteredData, textInputOptions} = useSelectionListSearch(subsidiaryListSections, translate('common.noResultsFound'), false, true);
+    const {filteredData, textInputOptions} = useSelectionListSearch(subsidiaryListSections, translate('common.noResultsFound'));
 
     const updateSubsidiary = ({keyForList, value}: SelectorType) => {
         if (!keyForList || keyForList === currentSubsidiaryID) {
