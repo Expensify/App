@@ -56,7 +56,7 @@ const FLAT_NAV_SECTION_DEFINITIONS: readonly FlatNavSectionDefinition[] = [
     {
         id: FLAT_NAV.SECTION.ACCOUNTING,
         translationPath: 'search.tabs.accounting',
-        iconName: 'Connect',
+        iconName: 'Book',
         searchKeys: [
             CONST.SEARCH.SEARCH_KEYS.EXPORT,
             CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CASH,
