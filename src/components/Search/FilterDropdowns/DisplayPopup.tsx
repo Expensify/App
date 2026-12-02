@@ -17,8 +17,8 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import {close} from '@libs/actions/Modal';
 import clearSelectedText from '@libs/clearSelectedText/clearSelectedText';
 import Navigation from '@libs/Navigation/Navigation';
-import {buildQueryStringWithResetDisplay, getChangedDisplayOptions, getDisplayDefaultQueryJSON, getGroupCurrencyValue} from '@libs/SearchQueryUtils';
-import {canEditSearchColumns, getGroupBySections, getHasOptionAvailability, getSearchColumnTranslationKey, getValidGroupBy, getViewOptions} from '@libs/SearchUIUtils';
+import {buildQueryStringWithResetDisplay, getChangedDisplayOptions, getDisplayDefaultQueryJSON, getGroupCurrencyValue, getValidGroupBy} from '@libs/SearchQueryUtils';
+import {canEditSearchColumns, getGroupBySections, getHasOptionAvailability, getSearchColumnTranslationKey, getViewOptions} from '@libs/SearchUIUtils';
 
 import {callIfAuthenticated} from '@userActions/Session';
 
