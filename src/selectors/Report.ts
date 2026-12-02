@@ -166,11 +166,11 @@ function reportPolicyFieldsSelector(report: OnyxEntry<Report>): Pick<Report, 'po
     return {policyID: report.policyID, policyName: report.policyName, oldPolicyName: report.oldPolicyName, policyAvatar: report.policyAvatar};
 }
 
-function reportTypeAndParentIDsSelector(report: OnyxEntry<Report>): Pick<Report, 'type' | 'chatReportID' | 'parentReportID'> | undefined {
+function reportTypeAndParentIDsSelector(report: OnyxEntry<Report>): Pick<Report, 'type' | 'chatReportID' | 'parentReportID' | 'transactionCount'> | undefined {
     if (!report) {
         return undefined;
     }
-    return {type: report.type, chatReportID: report.chatReportID, parentReportID: report.parentReportID};
+    return {type: report.type, chatReportID: report.chatReportID, parentReportID: report.parentReportID, transactionCount: report.transactionCount};
 }
 
 function reportPolicyAndChatReportIDsSelector(report: OnyxEntry<Report>): Pick<Report, 'policyID' | 'chatReportID'> | undefined {
