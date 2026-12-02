@@ -329,7 +329,7 @@ function ComposerWithSuggestions({
 
     const handleEditFocus = () => {
         // On iOS both drafts share this input. Refocusing it when the edit ends reopens a dismissed keyboard.
-        if (!isEditing && shouldEditInComposer && getPlatform() === CONST.PLATFORM.IOS) {
+        if (editingState === CONST.REPORT_ACTION_EDIT_MESSAGE_STATE.OFF && shouldEditInComposer && getPlatform() === CONST.PLATFORM.IOS) {
             return;
         }
 
