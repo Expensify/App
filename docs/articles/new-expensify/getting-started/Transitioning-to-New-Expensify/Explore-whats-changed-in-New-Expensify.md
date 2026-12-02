@@ -35,7 +35,7 @@ Company agents are in **Beta** and are billed as workspace members. Unlike perso
 
 [Learn how to create and manage company agents](/articles/new-expensify/ai-agents/Create-and-Manage-Company-Agents).
 
-### Give people the access they need
+## How to assign workspace roles that match each person's responsibilities
 
 On **Control**, Workspace Admins can assign roles that match each person's responsibilities:
 
