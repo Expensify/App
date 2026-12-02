@@ -41,7 +41,7 @@ function getAmountsWithoutQuote(params: AmountBeingPaidParams): WisePaymentAmoun
     return {fee: 0, rate: 1, debitedAmount: amount, creditedAmount: amount, currency, paymentCurrency: currency};
 }
 
-function getFXRate({rate, currency, paymentCurrency}: WisePaymentAmounts, translate: LocaleContextProps['translate']): string {
+function getFXRate(rate: number, {currency, paymentCurrency}: WisePaymentAmounts, translate: LocaleContextProps['translate']): string {
     if (currency === paymentCurrency) {
         return translate('common.na');
     }
@@ -69,13 +69,11 @@ function getWisePaymentSummaryRows({report, amounts, isPayingUnheldOnly, isPaid 
             label: translate(isPaid ? 'iou.wisePaymentSummary.employeeReceived' : 'iou.wisePaymentSummary.employeeWillReceive'),
             value: convertToDisplayString(amounts.creditedAmount, amounts.paymentCurrency),
         },
-        {label: translate('iou.wisePaymentSummary.fxRate'), value: getFXRate(amounts, translate)},
+        {label: translate('iou.wisePaymentSummary.fxRate'), value: getFXRate(amounts.rate, amounts, translate)},
     );
 
-    // Wise's quote has no VET, so it's derived from what the employee receives per unit the company pays, which is net of every fee and tax.
-    // Both amounts are in hundredths, so their ratio is the rate in currency units
     if (amounts.currency === CONST.WISE.VET_CURRENCY || amounts.paymentCurrency === CONST.WISE.VET_CURRENCY) {
-        rows.push({label: translate('iou.wisePaymentSummary.vet'), value: getFXRate({...amounts, rate: amounts.creditedAmount / amounts.debitedAmount}, translate)});
+        rows.push({label: translate('iou.wisePaymentSummary.vet'), value: getFXRate(amounts.creditedAmount / amounts.debitedAmount, amounts, translate)});
     }
 
     return rows;
