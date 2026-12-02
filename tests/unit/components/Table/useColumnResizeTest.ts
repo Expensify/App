@@ -6,6 +6,7 @@ import {
     RESIZE_INDICATOR_HEIGHT_VARIABLE,
     RESIZE_INDICATOR_OPACITY_VARIABLE,
     SCROLL_EXTENT_FLOOR_VARIABLE,
+    TABLE_COLUMN_CONTENT_START_DATA_KEY,
     TABLE_COLUMN_SCROLLER_DATA_SET,
     getColumnWidthVariableName,
 } from '@components/Table/columnResize/columnWidthExpressions';
@@ -514,16 +515,14 @@ describe('useColumnResize', () => {
     });
 
     it('holds the scroll position when the content starts before its scroller', () => {
-        // Given a table scrolled fully right, content starting 20px early (like the Spend list's margin)
+        // Given a table scrolled fully right, whose scroller declares its content starts 20px early (like the Spend list's margin)
         const {scopeElement, handleElement, getHandleProps} = renderColumnResize();
         const scroller = document.createElement('div');
-        const content = document.createElement('div');
-        Object.assign(scroller.dataset, TABLE_COLUMN_SCROLLER_DATA_SET);
-        scroller.appendChild(content);
-        content.appendChild(scopeElement);
+        Object.assign(scroller.dataset, TABLE_COLUMN_SCROLLER_DATA_SET, {[TABLE_COLUMN_CONTENT_START_DATA_KEY]: '-20'});
+        scroller.appendChild(scopeElement);
+
         // jsdom has no layout.
         Object.defineProperties(scroller, {scrollLeft: {value: 910}, clientWidth: {value: 1073}});
-        Object.defineProperty(content, 'offsetLeft', {value: -20});
 
         // When a column's edge is dragged past the slop
         act(() => {

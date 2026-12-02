@@ -4,6 +4,7 @@ import {useIsListScrollingBothAxes, useListScroller} from '@components/Search/pr
 import type {SearchListItem} from '@components/Search/SearchList/ListItem/types';
 import SearchListScrollLockContext, {useSearchListScrollLockStyle} from '@components/Search/SearchListScrollLockContext';
 import type {ExtendedTargetedEvent} from '@components/SelectionList/ListItem/types';
+import {TABLE_COLUMN_CONTENT_START_DATA_KEY} from '@components/Table/columnResize/columnWidthExpressions';
 
 import useArrowKeyFocusManager from '@hooks/useArrowKeyFocusManager';
 import useKeyboardShortcut from '@hooks/useKeyboardShortcut';
@@ -215,7 +216,10 @@ function BaseSearchList({
     const getOverrideProps = () => {
         if (isListScrollingBothAxes) {
             // Reserve scrollbar width before columns size. Scroller starts after the page margin, so rows clip at the table edge.
-            return {style: [scrollLockStyle, styles.overflowXAuto, styles.scrollbarGutterStable, pageGutterMarginLeft], dataSet: listScroller?.scrollerDataSet};
+            return {
+                style: [scrollLockStyle, styles.overflowXAuto, styles.scrollbarGutterStable, pageGutterMarginLeft],
+                dataSet: {...listScroller?.scrollerDataSet, [TABLE_COLUMN_CONTENT_START_DATA_KEY]: pageGutterEdgeToEdgeLeft.marginLeft},
+            };
         }
         return scrollLockStyle ? {style: scrollLockStyle} : undefined;
     };
