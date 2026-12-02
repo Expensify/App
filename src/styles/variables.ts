@@ -170,9 +170,8 @@ export default {
     iosSafeAreaInsetsPercentage: 0.7,
     androidSafeAreaInsetsPercentage: 1,
     sideBarWidth: 375,
-    sidePanelWidth: 375,
-    // A resizable side panel opens wider than sidePanelWidth and can still be dragged down to it.
-    resizableSidePanelDefaultWidth: 400,
+    sidePanelMinWidth: 375,
+    sidePanelDefaultWidth: 400,
     // A docked side panel never grows past the point where it would squeeze the central pane beside it below this.
     centralPaneMinWidth: 400,
     rhpFloatingCardMargin: 12,
@@ -181,6 +180,8 @@ export default {
     // Screen inset shared by the top- and bottom-anchored growl containers so both stay in sync.
     growlNotificationInset: 20,
     growlNotificationMaxWidth: 400,
+    growlNotificationCelebrationSize: 240,
+    growlNotificationCelebrationAnimationSize: 132,
     receiptPaneRHPMaxWidth: 465,
     receiptPreviewMaxWidth: 440,
     receiptPreviewMaxHeight: 440,
@@ -545,7 +546,6 @@ export default {
     navigationTabBarInboxTooltipShiftHorizontal: 36,
     accountSwitcherTooltipShiftVertical: 7,
     accountSwitcherTooltipShiftHorizontal: 4,
-    accountAvatarTooltipShiftHorizontal: -4,
     expenseReportsTypeTooltipShiftHorizontal: 10,
     hasFilterNegationTooltipShiftHorizontal: -16,
     hasFilterNegationTooltipShiftVertical: 40,
@@ -696,7 +696,12 @@ export default {
     // What the edit button covers at the trailing edge of an editable cell, from its size and the inset it sits at.
     editableCellEditButtonSize: 28,
     editableCellEditButtonWidth: 28 + 4,
+    // Room an editable cell keeps after an icon that follows its value, so the edit button doesn't cover the icon: the gap
+    // before the button, plus the button.
+    editableCellEditButtonClearance: spacing2 + 28,
     // How short a value has to be before that edit button is worth reserving room for.
     narrowEditableContentWidth: 60,
     pieChartLegendMargin: 32,
+    connectionOrbitDiameter: 160,
+    connectionOrbitBadgeSize: 56,
 } as const;

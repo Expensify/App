@@ -89,30 +89,35 @@ describe('getWisePaymentSummaryRows', () => {
         expect(rowsWithoutTax.map(({label}) => label)).not.toContain('Tax');
     });
 
-    it('names the amounts in the past tense in the payment details', () => {
+    it('shows the same rows in the payment details, named in the past tense', () => {
         // Given a report that was already paid through Wise
         // When the rows are built for View details
         const rows = getRows({isPaid: true});
 
-        // Then the admin reads what was debited and what the employee received, in the payment details layout
-        expect(rows.map(({label}) => label)).toEqual(['Report total', 'Debited amount', 'Employee received', 'Total fees', 'FX rate']);
+        // Then the rows match the ones before Pay, so the admin can compare them, but say what the company paid and the employee received
+        expect(rows).toEqual([
+            {label: 'Reimbursable', value: '$10.00'},
+            {label: 'Total fees', value: '$0.10'},
+            {label: 'Company paid', value: '$10.10'},
+            {label: 'Employee received', value: '£7.41'},
+            {label: 'FX rate', value: '$1 = £0.7407'},
+        ]);
     });
 
-    it('adds the reimbursable part and the tax to the payment details when they apply', () => {
+    it('shows only the reimbursable part and the tax in the payment details when they apply', () => {
         // Given a paid report where only $1.00 of $6.60 was reimbursable, and Wise charged a tax
         const report = {...fullyReimbursableReport, total: -660, reimbursableTotal: -100, nonReimbursableTotal: -560};
 
         // When the rows are built for View details
         const rows = getRows({report, amounts: {...amounts, tax: 25}, isPaid: true});
 
-        // Then the reimbursable row follows the report total and the tax follows the fees, since the report total alone does not say what Wise sent
+        // Then the reimbursable row shows only what Wise sent, and the tax follows the fees, as before Pay
         expect(rows).toEqual([
-            {label: 'Report total', value: '$6.60'},
             {label: 'Reimbursable', value: '$1.00'},
-            {label: 'Debited amount', value: '$10.10'},
-            {label: 'Employee received', value: '£7.41'},
             {label: 'Total fees', value: '$0.10'},
             {label: 'Tax', value: '$0.25'},
+            {label: 'Company paid', value: '$10.10'},
+            {label: 'Employee received', value: '£7.41'},
             {label: 'FX rate', value: '$1 = £0.7407'},
         ]);
     });
