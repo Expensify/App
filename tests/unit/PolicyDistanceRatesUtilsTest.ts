@@ -22,6 +22,7 @@ import {
     isGovernmentRateUnmodified,
     isMapOrGPSRequired,
     validateCreateDistanceRateForm,
+    validateRateValue,
     validateTaxClaimableValue,
 } from '@libs/PolicyDistanceRatesUtils';
 
@@ -33,6 +34,41 @@ import createRandomPolicy from '../utils/collections/policies';
 import {translateLocal} from '../utils/TestHelper';
 
 describe('PolicyDistanceRatesUtils', () => {
+    describe('validateRateValue', () => {
+        const toLocaleDigit = (digit: string) => digit;
+        const validate = (rate: string) => validateRateValue({rate, startDate: '', endDate: ''}, toLocaleDigit, translateLocal).rate;
+
+        it('should allow a rate of 0', () => {
+            // Given a distance rate value of exactly 0
+            // When validateRateValue checks it
+            // Then no error is returned, since workspaces can now use a $0 distance rate
+            expect(validate('0')).toBeUndefined();
+            expect(validate('0.00')).toBeUndefined();
+        });
+
+        it('should allow a positive rate', () => {
+            // Given a positive distance rate value
+            // When validateRateValue checks it
+            // Then no error is returned
+            expect(validate('0.725')).toBeUndefined();
+        });
+
+        it('should reject a negative rate', () => {
+            // Given a negative distance rate value
+            // When validateRateValue checks it
+            // Then the "can't be negative" error is returned, since only negative rates are invalid now
+            expect(validate('-1')).toBe(translateLocal('common.error.lowRateError'));
+        });
+
+        it('should reject a value that is not a number', () => {
+            // Given a rate value that isn't a number
+            // When validateRateValue checks it
+            // Then the invalid-rate error is returned
+            expect(validate('.')).toBe(translateLocal('common.error.invalidRateError'));
+            expect(validate('abc')).toBe(translateLocal('common.error.invalidRateError'));
+        });
+    });
+
     describe('validateTaxClaimableValue', () => {
         it('should return an error only when taxClaimableValue is more than the rate', () => {
             // Given a tax claimable value inserted for a distance rate
@@ -51,6 +87,14 @@ describe('PolicyDistanceRatesUtils', () => {
             const validate3 = validateTaxClaimableValue({taxClaimableValue: '0.65'}, {rate: 70, customUnitRateID: ''}, translateLocal);
             // Then validateTaxClaimableValue will not return an error.
             expect(validate3.taxClaimableValue).toBeUndefined();
+        });
+
+        it('should return an error for any taxClaimableValue on a $0 rate', () => {
+            // Given a $0 distance rate, which has nothing to reclaim
+            // When a reclaimable amount of 0 is entered, which would be equal to the rate
+            const validate = validateTaxClaimableValue({taxClaimableValue: '0'}, {rate: 0, customUnitRateID: ''}, translateLocal);
+            // Then it is still rejected, since saving it would silently drop the value
+            expect(validate.taxClaimableValue).toBeDefined();
         });
     });
 
@@ -487,8 +531,18 @@ describe('PolicyDistanceRatesUtils', () => {
             expect(getDistanceRateValueError('abc', toLocaleDigit)).toBe(CONST.INPUT_VALIDATION_ERRORS.INVALID);
         });
 
-        it('should return tooLow when the rate is zero or negative', () => {
-            expect(getDistanceRateValueError('0', toLocaleDigit)).toBe(CONST.INPUT_VALIDATION_ERRORS.TOO_LOW);
+        it('should accept a rate of 0', () => {
+            // Given a distance rate value of exactly 0
+            // When getDistanceRateValueError checks it
+            // Then no error is returned, since workspaces can now use a $0 distance rate
+            expect(getDistanceRateValueError('0', toLocaleDigit)).toBeUndefined();
+            expect(getDistanceRateValueError('0.00', toLocaleDigit)).toBeUndefined();
+        });
+
+        it('should return tooLow when the rate is negative', () => {
+            // Given a negative distance rate value
+            // When getDistanceRateValueError checks it
+            // Then the tooLow validation error is returned, since only negative rates are invalid now
             expect(getDistanceRateValueError('-1', toLocaleDigit)).toBe(CONST.INPUT_VALIDATION_ERRORS.TOO_LOW);
         });
 
