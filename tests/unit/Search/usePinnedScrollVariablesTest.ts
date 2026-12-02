@@ -89,15 +89,10 @@ function addRow(scroller: HTMLElement) {
     return row;
 }
 
-/** Adds a focusable box, optionally holding a pinned group like a whole row does. */
-function addFocusable(parent: HTMLElement, box: {left: number; right: number; top?: number; bottom?: number}, {holdsGroup = false} = {}) {
+/** Adds a focusable box. */
+function addFocusable(parent: HTMLElement, box: {left: number; right: number; top?: number; bottom?: number}) {
     const element = document.createElement('div');
     element.tabIndex = 0;
-    if (holdsGroup) {
-        const rowGroup = document.createElement('div');
-        applyDataSet(rowGroup, PINNED_GROUP_DATA_SET);
-        element.append(rowGroup);
-    }
     setReportedBox(element, box);
     parent.append(element);
     return element;
@@ -312,11 +307,12 @@ describe('usePinnedScrollVariables', () => {
     });
 
     it('leaves the scroll alone when a whole row gets focus, since the row holds the group and is wider than the view', () => {
-        // Given a table scrolled sideways with pins
+        // Given a table scrolled sideways with pins, and a focusable row that wraps its data row and pinned group, as the Spend list renders it
         const {scroller, containerRef} = buildTable();
         renderVariables(containerRef, true, {leftPinned: PINNED_COLUMNS});
         scrollTo(scroller, 500);
-        const row = addFocusable(scroller, {left: -500, right: 900, bottom: ROW_LINE_HEIGHT}, {holdsGroup: true});
+        const row = addFocusable(scroller, {left: -500, right: 900, bottom: ROW_LINE_HEIGHT});
+        addRow(row);
 
         // When the row gets focus
         row.focus();
