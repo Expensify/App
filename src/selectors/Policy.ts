@@ -54,7 +54,8 @@ type ReusablePolicyConnectionName =
     | typeof CONST.POLICY.CONNECTIONS.NAME.DUALENTRY
     | typeof CONST.POLICY.CONNECTIONS.NAME.CAMPFIRE
     | typeof CONST.POLICY.CONNECTIONS.NAME.ZOHO_BOOKS
-    | typeof CONST.POLICY.CONNECTIONS.NAME.DIGITS;
+    | typeof CONST.POLICY.CONNECTIONS.NAME.DIGITS
+    | typeof CONST.POLICY.CONNECTIONS.NAME.ODOO;
 
 const ownerPoliciesSelector = (policies: OnyxCollection<Policy>, currentUserAccountID: number) => getOwnedPaidPolicies(policies, currentUserAccountID);
 
@@ -81,6 +82,14 @@ const createOwnedPaidPoliciesCountsSelector =
             active: ownedPaidPolicies.filter((policy) => !isPendingDeletePolicy(policy)).length,
         };
     };
+
+/** Creates a selector returning the IDs of the owner's paid workspaces that the current user is an admin on. */
+const createOwnedPaidAdminPolicyIDsSelector =
+    (ownerAccountID: number | undefined) =>
+    (policies: OnyxCollection<Policy>): string[] =>
+        getOwnedPaidPolicies(policies, ownerAccountID)
+            .filter((policy) => isPolicyAdmin(policy) && !isArchivedOrPendingDeletePolicy(policy))
+            .map((policy) => policy.id);
 
 /** Whether any workspace collects deposit account details, which is what makes the collect flow relevant. */
 const isCollectingDepositAccountsSelector = (policies: OnyxCollection<Policy>): boolean =>
@@ -568,6 +577,9 @@ const adminPoliciesConnectedToZohoBooksSelector = (policies: OnyxCollection<Poli
 const adminPoliciesConnectedToDigitsSelector = (policies: OnyxCollection<Policy>) =>
     Object.values(policies ?? {}).filter<Policy>((policy): policy is Policy => isAdminPolicyConnectedTo(policy, CONST.POLICY.CONNECTIONS.NAME.DIGITS));
 
+const adminPoliciesConnectedToOdooSelector = (policies: OnyxCollection<Policy>) =>
+    Object.values(policies ?? {}).filter<Policy>((policy): policy is Policy => isAdminPolicyConnectedTo(policy, CONST.POLICY.CONNECTIONS.NAME.ODOO));
+
 const reusableConnectionAdminSelectors: Record<ReusablePolicyConnectionName, (policies: OnyxCollection<Policy>) => Policy[]> = {
     [CONST.POLICY.CONNECTIONS.NAME.NETSUITE]: adminPoliciesConnectedToNetSuiteSelector,
     [CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT]: adminPoliciesConnectedToSageIntacctSelector,
@@ -578,6 +590,7 @@ const reusableConnectionAdminSelectors: Record<ReusablePolicyConnectionName, (po
     [CONST.POLICY.CONNECTIONS.NAME.CAMPFIRE]: adminPoliciesConnectedToCampfireSelector,
     [CONST.POLICY.CONNECTIONS.NAME.ZOHO_BOOKS]: adminPoliciesConnectedToZohoBooksSelector,
     [CONST.POLICY.CONNECTIONS.NAME.DIGITS]: adminPoliciesConnectedToDigitsSelector,
+    [CONST.POLICY.CONNECTIONS.NAME.ODOO]: adminPoliciesConnectedToOdooSelector,
 };
 
 function isReusablePolicyConnection(policy: Policy, connectionName: ReusablePolicyConnectionName, currentPolicyID?: string) {
@@ -725,6 +738,7 @@ export {
     createAllPolicyReportFieldsSelector,
     ownerPoliciesSelector,
     createOwnedPaidPoliciesCountsSelector,
+    createOwnedPaidAdminPolicyIDsSelector,
     createCopySettingsEligibleTargetsSelector,
     createFilteredPoliciesInfoSelector,
     billingRestrictionPolicySelector,
