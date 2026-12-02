@@ -5,18 +5,27 @@ import useHasRejectedExpense from '@hooks/useHasRejectedExpense';
 import {useAppLoadSkeletonVisibility} from '@hooks/useInFlightRequests';
 import useRejectedAndHeldSearchVisibility from '@hooks/useRejectedAndHeldSearchVisibility';
 
+import {setHasSeenHeldSuggestedSearch} from '@libs/actions/Search';
+import type * as SearchActions from '@libs/actions/Search';
 import * as API from '@libs/API';
 import {WRITE_COMMANDS} from '@libs/API/types';
 
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
 import Onyx from 'react-native-onyx';
 
+import {createRandomReport} from '../utils/collections/reports';
+import createRandomTransaction from '../utils/collections/transaction';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
 jest.mock('@hooks/useHasHeldExpense');
 jest.mock('@hooks/useHasRejectedExpense');
 jest.mock('@hooks/useInFlightRequests', () => ({useAppLoadSkeletonVisibility: jest.fn()}));
+jest.mock('@libs/actions/Search', () => {
+    const actual = jest.requireActual<typeof SearchActions>('@libs/actions/Search');
+    return {...actual, setHasSeenHeldSuggestedSearch: jest.fn(actual.setHasSeenHeldSuggestedSearch)};
+});
 
 const writeSpy = jest.spyOn(API, 'write').mockResolvedValue(undefined);
 
@@ -131,5 +140,35 @@ describe('useRejectedAndHeldSearchVisibility', () => {
         expect(useHasRejectedExpense).toHaveBeenLastCalledWith(false);
         expect(useHasHeldExpense).toHaveBeenLastCalledWith(false);
         expect(writeSpy).not.toHaveBeenCalled();
+    });
+
+    it('does not persist Held visibility for a pending hold that rolls back', async () => {
+        // Given the real detector sees the current user's first hold while its request is pending
+        jest.mocked(useHasHeldExpense).mockImplementation(jest.requireActual<{default: typeof useHasHeldExpense}>('@hooks/useHasHeldExpense').default);
+        await Onyx.set(ONYXKEYS.SESSION, {accountID: 1});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}123`, {...createRandomReport(1), reportID: '123', type: CONST.REPORT.TYPE.EXPENSE, ownerAccountID: 1});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}456`, {
+            ...createRandomTransaction(1),
+            transactionID: '456',
+            reportID: '123',
+            comment: {hold: '789'},
+            pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
+        });
+
+        // When the visibility hook mounts before server confirmation
+        const {result} = renderHook(() => useRejectedAndHeldSearchVisibility());
+        await act(async () => {
+            await waitForBatchedUpdates();
+        });
+        expect(result.current.shouldShowHeldSuggestion).toBe(false);
+        expect(setHasSeenHeldSuggestedSearch).not.toHaveBeenCalled();
+
+        // Then a failed hold rolling back cannot leave the sticky suggestion enabled
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}456`, {pendingAction: null, comment: {hold: null}});
+            await waitForBatchedUpdates();
+        });
+        expect(result.current.shouldShowHeldSuggestion).toBe(false);
+        expect(setHasSeenHeldSuggestedSearch).not.toHaveBeenCalled();
     });
 });

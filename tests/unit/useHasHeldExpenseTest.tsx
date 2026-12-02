@@ -50,6 +50,37 @@ describe('useHasHeldExpense', () => {
         expect(result.current).toBe(expected);
     });
 
+    it('waits for a pending hold to be confirmed before detecting it', async () => {
+        // Given the current user's first held expense is still an optimistic update
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {
+            ...createRandomReport(1),
+            reportID: REPORT_ID,
+            type: CONST.REPORT.TYPE.EXPENSE,
+            ownerAccountID: CURRENT_USER_ACCOUNT_ID,
+        });
+        await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${TRANSACTION_ID}`, {
+            ...createRandomTransaction(1),
+            transactionID: TRANSACTION_ID,
+            reportID: REPORT_ID,
+            comment: {hold: '789'},
+            pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
+        });
+
+        // When detection runs before the hold request succeeds
+        const {result} = renderHook(() => useHasHeldExpense());
+        await act(async () => {
+            await waitForBatchedUpdates();
+        });
+        expect(result.current).toBe(false);
+
+        // Then clearing the pending action after server confirmation makes the held expense count
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${TRANSACTION_ID}`, {pendingAction: null});
+            await waitForBatchedUpdates();
+        });
+        expect(result.current).toBe(true);
+    });
+
     it('updates when a hold is removed', async () => {
         // Given the current user's held expense
         await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {

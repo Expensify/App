@@ -15,7 +15,7 @@ import {useOnyx} from 'react-native-onyx';
 const noExpenseDataSelector = (): undefined => undefined;
 
 const getHeldReportIDs = (transactions: OnyxCollection<Transaction>): string[] =>
-    Object.values(transactions ?? {}).flatMap((transaction) => (transaction?.reportID && isOnHold(transaction) ? [transaction.reportID] : []));
+    Object.values(transactions ?? {}).flatMap((transaction) => (transaction?.reportID && !transaction.pendingAction && isOnHold(transaction) ? [transaction.reportID] : []));
 
 const hasOwnHeldExpenseSelector =
     (accountID: number | undefined, heldReportIDs: string[], shouldWatch: boolean) =>
