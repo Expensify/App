@@ -15,8 +15,8 @@ import MoneyRequestReportNavigationCounter from './MoneyRequestReportNavigationC
 /**
  * Previous and next arrows for the reports of a Home to-do row. They page through the list fixed when the user pressed
  * `Begin` instead of search results, with the same controls the Spend report navigation uses. Like the Spend arrows, they
- * swap the report in place while the RHP stays open, so the user never sees the panel leave. Only the report content
- * fades and shifts a little, so the user can tell the report changed. The panel exit and enter animation is only for the
+ * swap the report in place while the RHP stays open, so the user never sees the panel leave. Only what is inside the
+ * panel fades and shifts a little, so the user can tell the report changed. The panel exit and enter animation is only for the
  * automatic advance after the user acts on a report.
  */
 

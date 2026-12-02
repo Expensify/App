@@ -6,9 +6,9 @@ import {makeMutable, withTiming} from 'react-native-reanimated';
 import {scheduleOnRN} from 'react-native-worklets';
 
 /**
- * Plays the light swap when the prev/next arrows of a Home to-do review page to another report. The RHP and the report
- * header with the arrows stay in place, and only the report content below the header fades and shifts a little in the
- * direction of the arrow, so the user can tell the report changed even when it shows without a loading state.
+ * Plays the light swap when the prev/next arrows of a Home to-do review page to another report. The RHP panel stays in
+ * place, and everything inside it fades and shifts a little in the direction of the arrow, so the user can tell the
+ * report changed even when it shows without a loading state.
  */
 
 const {CONTENT_OFFSET, CONTENT_EXIT_DURATION, CONTENT_ENTER_DURATION, ENTER_FALLBACK_DELAY} = CONST.HOME_TODO_REVIEW_ANIMATION;

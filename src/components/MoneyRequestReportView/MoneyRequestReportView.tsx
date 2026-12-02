@@ -232,7 +232,7 @@ function MoneyRequestReportView({report, reportIDFromRoute, reportLoadingState, 
     }
 
     return (
-        <View style={styles.flex1}>
+        <Reanimated.View style={[styles.flex1, homeTodoContentSwapStyle]}>
             {/* Outermost, so its wrapper is a sibling of the list's and the sliding header can stack above the list. */}
             <CollapsibleReportHeader>
                 <OfflineWithFeedback
@@ -253,7 +253,7 @@ function MoneyRequestReportView({report, reportIDFromRoute, reportLoadingState, 
                 contentContainerStyle={styles.flex1}
                 errorRowStyles={[styles.ph5, styles.mv2]}
             >
-                <Reanimated.View style={[styles.flex1, styles.flexRow, homeTodoContentSwapStyle]}>
+                <View style={[styles.flex1, styles.flexRow]}>
                     {shouldShowWideRHPReceipt && (
                         <Animated.View style={styles.wideRHPMoneyRequestReceiptViewContainer}>
                             <ScrollView contentContainerStyle={styles.wideRHPMoneyRequestReceiptViewScrollViewContainer}>
@@ -289,9 +289,9 @@ function MoneyRequestReportView({report, reportIDFromRoute, reportLoadingState, 
                             ) : null}
                         </View>
                     </AgentZeroStatusProvider>
-                </Reanimated.View>
+                </View>
             </OfflineWithFeedback>
-        </View>
+        </Reanimated.View>
     );
 }
 
