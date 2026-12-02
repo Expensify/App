@@ -5,6 +5,7 @@ import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import Navigation from '@libs/Navigation/Navigation';
 import {isTrackOnboardingChoice} from '@libs/OnboardingUtils';
 import {canDuplicateExpenseIntoSourceReport} from '@libs/ReportUtils';
+import {shouldRestrictUserBillableActions} from '@libs/SubscriptionUtils';
 
 import {getMoneyRequestParticipantsFromReport} from '@userActions/IOU/MoneyRequest';
 
@@ -27,12 +28,11 @@ import useDelegateAccountID from './useDelegateAccountID';
 import useLocalize from './useLocalize';
 import useMoneyRequestPolicyTagsForReport from './useMoneyRequestPolicyTagsForReport';
 import useOnyx from './useOnyx';
-import useParticipantsPolicyTags from './useParticipantsPolicyTags';
+import {getPolicyTagsSelector} from './useParticipantsPolicyTags';
 import usePermissions from './usePermissions';
 import {useGetPersonalDetailsByLogin} from './usePersonalDetailByLogin';
 import {usePersonalDetailsByIDs} from './usePersonalDetails';
 import useReportIsArchived from './useReportIsArchived';
-import useRestrictedActionPolicyID from './useRestrictedActionPolicyID';
 
 type UseBulkDuplicateActionParams = {
     selectedTransactionsKeys: string[];
@@ -50,7 +50,7 @@ type UseBulkDuplicateActionParams = {
 /**
  * Returns the bulk expense duplication handler, which reads its Onyx data when it runs.
  * Designed to be called inside a component that only mounts when the duplicate option is visible,
- * so its remaining subscriptions don't exist for users who aren't actively duplicating.
+ * so its useOnyx subscriptions don't exist for users who aren't actively duplicating.
  */
 function useBulkDuplicateAction({
     selectedTransactionsKeys,
@@ -99,8 +99,6 @@ function useBulkDuplicateAction({
     const duplicateTargetPolicy = canDuplicateIntoSourceReport ? sourcePolicy : defaultExpensePolicy;
     const duplicateTargetReport = canDuplicateIntoSourceReport ? sourceReport : activePolicyExpenseChat;
 
-    const restrictedActionPolicyID = useRestrictedActionPolicyID(duplicateTargetPolicy);
-
     const sourcePolicyIDMap: Record<string, string | undefined> = {};
     for (const transactionID of selectedTransactionsKeys) {
         const transaction = allTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`];
@@ -114,28 +112,44 @@ function useBulkDuplicateAction({
 
     const policyTagList = useMoneyRequestPolicyTagsForReport({report: duplicateTargetReport, currentUserAccountID: accountID});
     const participants = getMoneyRequestParticipantsFromReport(duplicateTargetReport, accountID);
-    const participantsPolicyTags = useParticipantsPolicyTags(participants);
     const [personalDetails] = usePersonalDetailsByIDs([participants.at(0)?.accountID]);
 
     const duplicateSelectedExpenses = async () => {
-        if (restrictedActionPolicyID) {
-            Navigation.navigate(ROUTES.RESTRICTED_ACTION.getRoute(restrictedActionPolicyID));
+        const [
+            ownerBillingGracePeriodEnd,
+            userBillingGracePeriodEnds,
+            amountOwed,
+            introSelected,
+            conciergeChat,
+            quickAction,
+            policyRecentlyUsedCurrencies,
+            onboarding,
+            allTransactionDrafts,
+            recentWaypoints,
+            targetPolicyCategories,
+            allPolicyTags,
+        ] = await Onyx.multiGet([
+            ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END,
+            ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END,
+            ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED,
+            ONYXKEYS.NVP_INTRO_SELECTED,
+            `${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`,
+            ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE,
+            ONYXKEYS.RECENTLY_USED_CURRENCIES,
+            ONYXKEYS.NVP_ONBOARDING,
+            ONYXKEYS.COLLECTION.TRANSACTION_DRAFT,
+            ONYXKEYS.NVP_RECENT_WAYPOINTS,
+            `${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${getNonEmptyStringOnyxID(duplicateTargetPolicy?.id)}`,
+            ONYXKEYS.COLLECTION.POLICY_TAGS,
+        ]);
+        if (duplicateTargetPolicy && shouldRestrictUserBillableActions(duplicateTargetPolicy, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed, accountID)) {
+            Navigation.navigate(ROUTES.RESTRICTED_ACTION.getRoute(duplicateTargetPolicy.id));
             return;
         }
 
-        const [introSelected, conciergeChat, quickAction, policyRecentlyUsedCurrencies, onboarding, allTransactionDrafts, recentWaypoints, targetPolicyCategories, targetPolicyTags] =
-            await Onyx.multiGet([
-                ONYXKEYS.NVP_INTRO_SELECTED,
-                `${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`,
-                ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE,
-                ONYXKEYS.RECENTLY_USED_CURRENCIES,
-                ONYXKEYS.NVP_ONBOARDING,
-                ONYXKEYS.COLLECTION.TRANSACTION_DRAFT,
-                ONYXKEYS.NVP_RECENT_WAYPOINTS,
-                `${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${getNonEmptyStringOnyxID(duplicateTargetPolicy?.id)}`,
-                `${ONYXKEYS.COLLECTION.POLICY_TAGS}${getNonEmptyStringOnyxID(duplicateTargetPolicy?.id)}`,
-            ]);
         const isTrackIntentUser = isTrackOnboardingChoice(introSelected?.choice);
+        const targetPolicyTags = allPolicyTags?.[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${getNonEmptyStringOnyxID(duplicateTargetPolicy?.id)}`];
+        const participantsPolicyTags = getPolicyTagsSelector(participants)(allPolicyTags);
 
         bulkDuplicateExpenses({
             isVendorMatchingBetaEnabled,
