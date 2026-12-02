@@ -1,4 +1,4 @@
-import {SearchQueryContext, SearchResultsContext} from '@components/Search/SearchContext';
+import {SearchQueryContext, SearchShouldUseLiveDataContext} from '@components/Search/SearchContext';
 import {useIsOnSearch} from '@components/Search/SearchScopeProvider';
 
 import isSnapshotCompatibleKey from '@libs/SnapshotUtils';
@@ -76,7 +76,7 @@ function useSearchSnapshotKey(shouldUseLiveData: boolean): SnapshotKey | undefin
     }
 
     const {currentSearchHash} = use(SearchQueryContext);
-    const {shouldUseLiveData: shouldScreenUseLiveData} = use(SearchResultsContext);
+    const shouldScreenUseLiveData = use(SearchShouldUseLiveDataContext);
     if (!currentSearchHash || shouldScreenUseLiveData) {
         return undefined;
     }

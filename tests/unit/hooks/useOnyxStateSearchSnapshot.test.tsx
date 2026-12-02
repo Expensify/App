@@ -1,6 +1,6 @@
 import {act, render, renderHook} from '@testing-library/react-native';
 
-import {SearchQueryContext, SearchResultsContext} from '@components/Search/SearchContextDefinitions';
+import {SearchQueryContext, SearchShouldUseLiveDataContext} from '@components/Search/SearchContextDefinitions';
 import {SearchScopeProvider} from '@components/Search/SearchScopeProvider';
 
 import useOnyxState from '@hooks/useOnyxState';
@@ -39,14 +39,12 @@ type SearchScreenProps = ChildrenProps & {
 
 function SearchScreen({children, shouldUseLiveData = false, searchHash = SEARCH_HASH}: SearchScreenProps) {
     const queryContext = use(SearchQueryContext);
-    const resultsContext = use(SearchResultsContext);
     const queryContextWithHash = useMemo(() => ({...queryContext, currentSearchHash: searchHash}), [queryContext, searchHash]);
-    const resultsContextWithLiveData = useMemo(() => ({...resultsContext, shouldUseLiveData}), [resultsContext, shouldUseLiveData]);
 
     return (
         <SearchScopeProvider>
             <SearchQueryContext.Provider value={queryContextWithHash}>
-                <SearchResultsContext.Provider value={resultsContextWithLiveData}>{children}</SearchResultsContext.Provider>
+                <SearchShouldUseLiveDataContext value={shouldUseLiveData}>{children}</SearchShouldUseLiveDataContext>
             </SearchQueryContext.Provider>
         </SearchScopeProvider>
     );
