@@ -1104,7 +1104,7 @@ const CONST = {
         ELECTRONIC_COMMUNICATIONS_POLICY_URL: 'https://wise.com/electronic-communications-policy',
         PRIVACY_URL: 'https://wise.com/gb/legal/global-privacy-policy-en',
 
-        /** The Central Bank of Brazil requires every payment into or out of this currency to show the VET, the exchange rate after all fees and taxes */
+        /** Brazil's Central Bank requires payments to or from this currency to show the VET */
         VET_CURRENCY: 'BRL',
 
         /** The query param Wise adds to the redirect URL when its hosted KYC form ends, saying how it ended */

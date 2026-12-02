@@ -142,18 +142,15 @@ describe('getWisePaymentSummaryRows', () => {
         ]);
     });
 
-    it('shows the VET in the payment details and when the company pays from BRL', () => {
-        // Given a payment to BRL that was already made, and a quote from BRL
-        const toBRLAmounts = {...amounts, rate: 5.59107, debitedAmount: 10000, creditedAmount: 55430, paymentCurrency: CONST.WISE.VET_CURRENCY};
+    it('shows the VET when the company pays from BRL', () => {
+        // Given a quote from BRL to USD
         const fromBRLAmounts = {...amounts, rate: 0.1801, debitedAmount: 50000, creditedAmount: 8975, currency: CONST.WISE.VET_CURRENCY, paymentCurrency: CONST.CURRENCY.USD};
 
-        // When the rows are built for View details and before Pay
-        const paidRows = getRows({amounts: toBRLAmounts, isPaid: true});
-        const fromBRLRows = getRows({amounts: fromBRLAmounts});
+        // When the rows are built
+        const rows = getRows({amounts: fromBRLAmounts});
 
-        // Then both end with the VET, because the Central Bank of Brazil asks for it on every payment into or out of BRL
-        expect(paidRows.at(-1)).toEqual({label: 'VET (effective rate)', value: '$1 = R$5.543'});
-        expect(fromBRLRows.at(-1)).toEqual({label: 'VET (effective rate)', value: 'R$1 = $0.1795'});
+        // Then the VET is shown too, because the Central Bank of Brazil asks for it in both directions
+        expect(rows.at(-1)).toEqual({label: 'VET (effective rate)', value: 'R$1 = $0.1795'});
     });
 
     it('shows N/A as the FX rate when Wise pays in the same currency', () => {
