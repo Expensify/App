@@ -52,9 +52,7 @@ function InsightsBiggestChanges({changes, summary, groupBy, groupByOptions, onGr
     const rows = changes?.slice(0, CONST.INSIGHTS.BIGGEST_CHANGES_LIMIT) ?? [];
 
     const comparison = summary ? getInsightsAverageComparison(summary) : undefined;
-
-    // Without spend in the period or before it, every grouping is empty
-    const isEmptyWithoutSpend = state === INSIGHTS_DETAILS_SECTION_STATE.READY && rows.length === 0 && summary?.total === 0 && summary.average === 0;
+    const isEmptyWithoutSpend = state === INSIGHTS_DETAILS_SECTION_STATE.READY && rows.length === 0 && summary?.count === 0 && summary.average === 0;
 
     // Hidden whenever the Summary shows no average: for years, and without enough history
     if (periodGroupBy === CONST.SEARCH.GROUP_BY.YEAR || comparison?.type === INSIGHTS_AVERAGE_COMPARISON.NOT_ENOUGH_HISTORY || isEmptyWithoutSpend) {
