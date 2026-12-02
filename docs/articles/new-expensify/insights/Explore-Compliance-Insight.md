@@ -59,7 +59,7 @@ AI insight cards highlight changes in recorded violations and show where violati
 
 ## How to ask Concierge about Compliance insights
 
-1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Insights > Efficiency**.
+1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Insights > Compliance**.
 2. Review the cards above the visualizations. On mobile, swipe across the row to see more cards.
 3. Select **Explain** on a card or the **Explain** icon on a visualization to discuss it with Concierge.
 
