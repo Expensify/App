@@ -12003,6 +12003,8 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             reports: 'Berichte',
             myReports: 'Meine Berichte',
             expenses: 'Ausgaben',
+            myExpenses: 'Meine Ausgaben',
+            allExpenses: 'Alle Ausgaben',
             submit: 'Entwürfe',
             approve: 'Genehmigung erforderlich',
             pay: 'Zahlungsbereit',

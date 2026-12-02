@@ -55,6 +55,7 @@ import {guidedSetupAndTourStatusSelector} from '@selectors/Onboarding';
 import {accountIDSelector, displayNameSelector} from '@selectors/PersonalDetails';
 import React, {useEffect, useRef} from 'react';
 
+import DeleteSeededMyExpensesSearchHandler from './DeleteSeededMyExpensesSearchHandler';
 import ExperienceCookieRepairHandler from './ExperienceCookieRepairHandler';
 import SearchTabPreload from './SearchTabPreload';
 
@@ -307,6 +308,8 @@ function AuthScreensInitHandler() {
         <>
             {/* Only the host that serves both products uses the cookie, so the repair's Onyx reads exist nowhere else */}
             {isSharedProductHost() && <ExperienceCookieRepairHandler />}
+            {/* Its own component, so its Onyx reads re-render only the cleanup. Rendered here to reuse isLoadingApp. */}
+            <DeleteSeededMyExpensesSearchHandler isLoadingApp={isLoadingApp} />
             {/* Its own component, so its Onyx reads re-render only the preload. Rendered here to reuse isLoadingApp and tabNavigatorStateKey. */}
             <SearchTabPreload
                 isLoadingApp={isLoadingApp}

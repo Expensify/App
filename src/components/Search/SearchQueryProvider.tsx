@@ -2,16 +2,21 @@ import useCardFeedsForDisplay from '@hooks/useCardFeedsForDisplay';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useLoadSearchCategoryData from '@hooks/useLoadSearchCategoryData';
 import useOnyx from '@hooks/useOnyx';
+import usePermissions from '@hooks/usePermissions';
 import usePreviousDefined from '@hooks/usePreviousDefined';
 import useRootNavigationState from '@hooks/useRootNavigationState';
 import useShouldReturnTripRooms from '@hooks/useShouldReturnTripRooms';
 
+import type {SearchKey} from '@libs/SearchKeyUtils';
+import {FLAT_NAV_ONLY_SEARCH_KEYS} from '@libs/SearchKeyUtils';
 import {buildSearchQueryJSON, buildSearchQueryString, getQueryJSONWithoutTripGroupBy, getSearchRootParamsFromRootState} from '@libs/SearchQueryUtils';
-import {getSuggestedSearches, getSuggestedSearchesVisibility} from '@libs/SearchUIUtils';
+import type {SearchTypeMenuItem} from '@libs/SearchUIUtils';
+import {getSuggestedSearches, getSuggestedSearchesVisibility, omitFlatNavOnlySuggestedSearches} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {defaultExpensifyCardSelector} from '@src/selectors/Card';
+import {createIsSubmitterAndApproverSelector} from '@src/selectors/Policy';
 
 import type {NavigationState} from '@react-navigation/routers';
 
@@ -73,7 +78,18 @@ function SearchQueryProvider({children}: SearchQueryProviderProps) {
         selector: (policies) => getSuggestedSearchesVisibility(email, {}, policies, undefined).shouldShowExpensifyCard,
     });
     const defaultCardFeedID = defaultCardFeed?.id;
-    const suggestedSearches = getSuggestedSearches(accountID, defaultCardFeedID ?? defaultExpensifyCardID, shouldShowExpensifyCard, activeExpensifyCardFeedID);
+    const {isBetaEnabled} = usePermissions();
+    const [isSubmitterAndApproverUser] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: createIsSubmitterAndApproverSelector(email)});
+    const allSuggestedSearches = getSuggestedSearches(accountID, defaultCardFeedID ?? defaultExpensifyCardID, shouldShowExpensifyCard, activeExpensifyCardFeedID);
+    const isFlatNavEnabled = isBetaEnabled(CONST.BETAS.FLAT_NAV);
+    let suggestedSearches: Partial<Record<SearchKey, SearchTypeMenuItem>> = allSuggestedSearches;
+    if (!isFlatNavEnabled) {
+        suggestedSearches = omitFlatNavOnlySuggestedSearches(allSuggestedSearches, FLAT_NAV_ONLY_SEARCH_KEYS);
+    } else if (isSubmitterAndApproverUser === false) {
+        // Without the dual role the user keeps the saved search of this name, and a query that matches the search must resolve to that one.
+        // While the role is still loading My expenses stays, so a query of the user opened by then isn't given the Expenses key for good.
+        suggestedSearches = omitFlatNavOnlySuggestedSearches(allSuggestedSearches, new Set([CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES]));
+    }
 
     const currentSearchHash = currentSearchQueryJSON?.hash ?? -1;
     const currentSimilarSearchHash = currentSearchQueryJSON?.similarSearchHash ?? -1;
