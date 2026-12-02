@@ -34,6 +34,7 @@ function SageAccountingExistingConnectionsPage({route}: SageAccountingExistingCo
     const {reusablePoliciesConnectedTo: reusablePoliciesConnectedToSageAccounting} = useReusablePoliciesConnectedTo(CONST.POLICY.CONNECTIONS.NAME.SAGE_ACCOUNTING, policyID);
     const startSageAccountingOAuth = useStartSageAccountingOAuth();
 
+    const sageAccountingTitle = translate('workspace.accounting.sageAccounting');
     const menuItems = reusablePoliciesConnectedToSageAccounting.map((policy) => {
         const lastSuccessfulSyncDate = policy.connections?.sageAccounting?.lastSync?.successfulDate;
         const date = lastSuccessfulSyncDate ? datetimeToRelative(lastSuccessfulSyncDate) : undefined;
@@ -45,9 +46,7 @@ function SageAccountingExistingConnectionsPage({route}: SageAccountingExistingCo
             icon: policy.avatarURL ? policy.avatarURL : getDefaultWorkspaceAvatar(policy.name),
             iconType: CONST.ICON_TYPE_WORKSPACE,
             shouldShowRightIcon: true,
-            description: date
-                ? translate('workspace.common.lastSyncDate', CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.sageAccounting, date)
-                : translate('workspace.accounting.sageAccounting'),
+            description: date ? translate('workspace.common.lastSyncDate', CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.sageAccounting, date) : sageAccountingTitle,
             onPress: () => {
                 // Each workspace keeps its own Sage sign-in, so the copied connection asks the admin to reconnect
                 copyExistingPolicyConnection(policy.id, policyID, CONST.POLICY.CONNECTIONS.NAME.SAGE_ACCOUNTING);

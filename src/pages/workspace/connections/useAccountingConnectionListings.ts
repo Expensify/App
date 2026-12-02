@@ -83,6 +83,7 @@ function useAccountingConnectionListings(policy: OnyxEntry<Policy>): ConnectionL
     const canUseOdooIntegration = accountingIntegrations.includes(CONST.POLICY.CONNECTIONS.NAME.ODOO);
     const canUseSageAccountingIntegration = accountingIntegrations.includes(CONST.POLICY.CONNECTIONS.NAME.SAGE_ACCOUNTING);
     const odooWaitlistListings = canUseOdooIntegration ? [] : [getWaitlistListing(CONST.POLICY.CONNECTIONS.NAME.ODOO)];
+    const sageAccountingWaitlistListings = canUseSageAccountingIntegration ? [] : [getWaitlistListing(CONST.POLICY.CONNECTIONS.NAME.SAGE_ACCOUNTING, accountingIcons.SageAccountingSquare)];
     const {connectedIntegration, syncingIntegration} = getConnectedAndSyncingIntegrations(policy, connectionSyncProgress, accountingIntegrations);
     const accountingSyncProgress = syncingIntegration ? connectionSyncProgress : undefined;
     const isSyncInProgress = !!accountingSyncProgress && isConnectionInProgress(accountingSyncProgress, policy);
@@ -175,7 +176,7 @@ function useAccountingConnectionListings(policy: OnyxEntry<Policy>): ConnectionL
             if (canUseSageAccountingIntegration) {
                 return listing;
             }
-            return [listing, getWaitlistListing(CONST.POLICY.CONNECTIONS.NAME.SAGE_ACCOUNTING, accountingIcons.SageAccountingSquare), ...odooWaitlistListings];
+            return [listing, ...sageAccountingWaitlistListings, ...odooWaitlistListings];
         }
         if (name === CONST.POLICY.CONNECTIONS.NAME.SAGE_ACCOUNTING) {
             return [listing, ...odooWaitlistListings];

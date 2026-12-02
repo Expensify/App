@@ -3706,6 +3706,7 @@ type SageAccountingConnectionData = {
 type SageAccountingAutoSync = {
     enabled: boolean;
 
+    /** ID of the daily job that runs the automatic synchronization, null while it is disabled */
     jobID?: string | null;
 };
 
@@ -3780,7 +3781,6 @@ type Connections = {
 
     [CONST.POLICY.CONNECTIONS.NAME.ODOO]: Connection<OdooConnectionData, OdooConnectionsConfig>;
 
-    /** Sage Accounting integration connection */
     [CONST.POLICY.CONNECTIONS.NAME.SAGE_ACCOUNTING]: Connection<SageAccountingConnectionData, SageAccountingConnectionsConfig>;
 
     /** Gusto integration connection */

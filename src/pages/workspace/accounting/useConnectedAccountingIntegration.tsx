@@ -281,6 +281,7 @@ function useConnectedAccountingIntegration(policy: OnyxEntry<Policy>, {onDisconn
         const digitsCompanyName = policy?.connections?.digits?.data?.company?.name;
         const sageAccountingConfig = policy?.connections?.sageAccounting?.config;
         const sageAccountingBusinesses = getEligibleSageAccountingBusinesses(policy);
+        // A single business has nothing to pick, so its row is read-only
         const canChangeSageAccountingBusiness = canWriteAccounting && sageAccountingBusinesses.length > 1;
         const certiniaConfig = policy?.connections?.financialforce?.config;
         const certiniaCompanies = policy?.connections?.financialforce?.data?.companies ?? [];
@@ -493,7 +494,6 @@ function useConnectedAccountingIntegration(policy: OnyxEntry<Policy>, {onDisconn
                           interactive: false,
                       };
             case CONST.POLICY.CONNECTIONS.NAME.SAGE_ACCOUNTING:
-                // A single business has nothing to pick, so its row is read-only
                 return !sageAccountingBusinesses.length
                     ? {}
                     : {
