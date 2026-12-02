@@ -121,6 +121,7 @@ import type {
     SaveSearch,
     SearchResults,
     SearchTagFilterItem,
+    SearchUserFiltersState,
     Transaction,
     TransactionViolations,
 } from '@src/types/onyx';
@@ -468,7 +469,9 @@ function handleActionButtonPress({
                     allViolations,
                     rules,
                     getCurrencyDecimals,
+                    iouReportTransactions: allReportTransactions,
                     personalDetailsByLogins,
+                    isChatReportArchived: isArchivedReport(searchData?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${snapshotReport.chatReportID}`]),
                 }),
             );
             return;
@@ -771,6 +774,7 @@ function getPayActionCallback({
         bankAccountList,
         paymentType: lastPolicyPaymentMethod,
         chatReport: chatReportForPayment,
+        isChatIOUReportArchived: isArchivedReport(searchData?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${chatReportForPayment.reportID}`]),
         iouReport: snapshotReport,
         iouReportTransactions,
         introSelected,
@@ -816,7 +820,9 @@ type GetApproveActionCallbackParams = {
     allViolations: OnyxCollection<TransactionViolations>;
     rules: OnyxCollection<Rule>;
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
+    iouReportTransactions: Transaction[];
     personalDetailsByLogins: PersonalDetailsByLogin;
+    isChatReportArchived: boolean;
 };
 
 function getApproveActionCallback({
@@ -839,7 +845,9 @@ function getApproveActionCallback({
     allViolations,
     rules,
     getCurrencyDecimals,
+    iouReportTransactions,
     personalDetailsByLogins,
+    isChatReportArchived,
 }: GetApproveActionCallbackParams) {
     if (!item.reportID) {
         return;
@@ -850,6 +858,7 @@ function getApproveActionCallback({
 
     approveMoneyRequest({
         expenseReport: snapshotReport,
+        expenseReportTransactions: iouReportTransactions,
         expenseReportPolicy: reportPolicy,
         rules,
         currentUserAccountIDParam: currentUserAccountID,
@@ -868,6 +877,7 @@ function getApproveActionCallback({
         getCurrencyDecimals,
         allTransactionViolations: allViolations,
         personalDetailsByLogins,
+        isChatReportArchived,
     });
 }
 
@@ -1294,18 +1304,28 @@ function setSearchTagFiltersPagination(
     });
 }
 
+function setSearchUserFiltersState(policyIDs: string, state: SearchUserFiltersState) {
+    const policyIDsKey = policyIDs || ALL_POLICY_IDS_KEY;
+    Onyx.set(`${ONYXKEYS.COLLECTION.RAM_ONLY_SEARCH_USER_FILTERS_STATE}${policyIDsKey}`, state);
+}
+
 function openSearchUserFiltersPage(params: OpenSearchUserFiltersPageParams, shouldCancelPendingRequests = false): Promise<{hasMore: boolean; nextCursor: string; logins: string[]}> {
     if (shouldCancelPendingRequests) {
         HttpUtils.cancelPendingRequests(SIDE_EFFECT_REQUEST_COMMANDS.OPEN_SEARCH_USER_FILTERS_PAGE);
     }
 
     return makeRequestWithSideEffects(SIDE_EFFECT_REQUEST_COMMANDS.OPEN_SEARCH_USER_FILTERS_PAGE, {...params, canCancel: true}).then((response) => {
+        // Non-sequential network errors resolve with a non-success jsonCode instead of rejecting, so reject here to avoid treating failures as an empty page.
+        if (response?.jsonCode !== CONST.JSON_CODE.SUCCESS) {
+            throw new Error('Failed to load search user filters');
+        }
+
         // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- OpenSearchUserFiltersPage response fields are command-specific and not declared on the shared Response type
-        const userFiltersResponse = response as OpenSearchUserFiltersPageResponse | undefined;
+        const userFiltersResponse = response as OpenSearchUserFiltersPageResponse;
         return {
-            hasMore: !!userFiltersResponse?.hasMore,
-            nextCursor: userFiltersResponse?.nextCursor ?? '',
-            logins: getLoginsFromOnyxUpdates(response?.onyxData),
+            hasMore: !!userFiltersResponse.hasMore,
+            nextCursor: userFiltersResponse.nextCursor ?? '',
+            logins: getLoginsFromOnyxUpdates(response.onyxData),
         };
     });
 }
@@ -1396,6 +1416,35 @@ let pageRequestedSearch: {hash: number; shouldCalculateTotals: boolean} | undefi
 
 function markPageRequestedSearch(hash: number, shouldCalculateTotals: boolean) {
     pageRequestedSearch = {hash, shouldCalculateTotals};
+}
+
+/** The part of an in-flight request's dedupe key shared by every page of the query */
+function getSearchDedupeKeyPrefix(hash: number) {
+    return `${hash}_`;
+}
+
+/** Whether any page of this query is still waiting for its response */
+function hasInFlightSearch(hash: number) {
+    const keyPrefix = getSearchDedupeKeyPrefix(hash);
+    for (const dedupeKey of inFlightSearchRequests.keys()) {
+        if (dedupeKey.startsWith(keyPrefix)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/** Resolves once every page of this query that is waiting for its response has finished */
+function waitForInFlightSearch(hash: number): Promise<void> {
+    const keyPrefix = getSearchDedupeKeyPrefix(hash);
+    const pendingRequests: Array<Promise<unknown>> = [];
+    for (const [dedupeKey, request] of inFlightSearchRequests) {
+        if (dedupeKey.startsWith(keyPrefix) && request.promise) {
+            pendingRequests.push(request.promise);
+        }
+    }
+    // search() catches its own failures, so these promises never reject
+    return Promise.all(pendingRequests).then(() => undefined);
 }
 
 /** True once for the query the page just requested, and only if that request also asked for the totals wanted here. */
@@ -1541,7 +1590,7 @@ function search({
     // The backend saves a flagged search as the account's recent search and its last filters and columns. Support agents
     // search a customer's account to troubleshoot, which must not change what the customer sees when they log in.
     const shouldSaveSearchToAccount = shouldSaveRecentSearch && !isSupportAuthToken();
-    const dedupeKey = `${queryJSON.hash}_${offset ?? 0}`;
+    const dedupeKey = `${getSearchDedupeKeyPrefix(queryJSON.hash)}${offset ?? 0}`;
     const inFlightRequest = inFlightSearchRequests.get(dedupeKey);
     const isTripRoomsSearch = shouldReturnTripRooms && queryJSON.type === CONST.SEARCH.DATA_TYPES.TRIP;
     const {footerTotal} = getFooterSelectionFromQuery(queryJSON);
@@ -2605,6 +2654,18 @@ function queueBulkSubmitReports(jsonQuery: string) {
     write(WRITE_COMMANDS.QUEUE_BULK_SUBMIT_REPORTS, {jsonQuery, bulkActionID}, onyxData);
 }
 
+/** Queues a delete for every report matching the search query that the user can delete. */
+function queueBulkDeleteReports(jsonQuery: string) {
+    const {bulkActionID, onyxData} = buildBulkActionOnyxData(CONST.SEARCH.BULK_ACTION_TYPES.DELETE);
+    write(WRITE_COMMANDS.QUEUE_BULK_DELETE_REPORTS, {jsonQuery, bulkActionID}, onyxData);
+}
+
+/** Queues a delete for every expense matching the search query that the user can delete. */
+function queueBulkDeleteExpenses(jsonQuery: string, excludedTransactionIDList: string[]) {
+    const {bulkActionID, onyxData} = buildBulkActionOnyxData(CONST.BULK_ACTION.DELETE_EXPENSES);
+    write(WRITE_COMMANDS.QUEUE_BULK_DELETE_EXPENSES, {jsonQuery, bulkActionID, excludedTransactionIDList: excludedTransactionIDList.join(',')}, onyxData);
+}
+
 /**
  * Queues a manual bulk "Mark as exported" for every report matching the given search query on the given connection.
  * The backend pages through all matches itself, so this covers reports beyond the currently loaded page(s) when
@@ -3074,6 +3135,8 @@ export {
     queueBulkApproveReports,
     queueBulkSubmitReports,
     queueBulkChangeReportPolicy,
+    queueBulkDeleteReports,
+    queueBulkDeleteExpenses,
     queueBulkMarkAsExported,
     updateAdvancedFilters,
     setSearchContext,
@@ -3106,6 +3169,7 @@ export {
     openSearchUserFiltersPage,
     ALL_POLICY_IDS_KEY,
     setSearchTagFiltersPagination,
+    setSearchUserFiltersState,
     getPolicyFromSearchSnapshot,
     getReportFromSearchSnapshot,
     getReportActionsFromSearchSnapshot,
@@ -3113,6 +3177,8 @@ export {
     markPageRequestedSearch,
     isFirstPageSearchInFlight,
     consumePageRequestedSearch,
+    hasInFlightSearch,
+    waitForInFlightSearch,
     clearPageRequestedSearch,
 };
 export type {TransactionPreviewData};

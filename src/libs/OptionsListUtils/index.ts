@@ -19,7 +19,7 @@ import Navigation from '@libs/Navigation/Navigation';
 import {getIsOffline} from '@libs/NetworkState';
 import Parser from '@libs/Parser';
 import type {OptionData as PersonalDetailOptionData} from '@libs/PersonalDetailOptionsListUtils/types';
-import {getLoginByAccountID, getPersonalDetailByEmail, getPersonalDetailForAccountID, getPersonalDetailsForAccountIDs, temporaryGetDisplayNameOrDefault} from '@libs/PersonalDetailsUtils';
+import {getPersonalDetailByEmail, getPersonalDetailForAccountID, getPersonalDetailsForAccountIDs, temporaryGetDisplayNameOrDefault} from '@libs/PersonalDetailsUtils';
 import {addSMSDomainIfPhoneNumber, parsePhoneNumber} from '@libs/PhoneNumber';
 import {
     canCreateExpensesOnPolicy,
@@ -27,10 +27,9 @@ import {
     canSubmitPerDiemExpenseFromWorkspace,
     getCountOfEnabledTagsOfList,
     getCountOfRequiredTagLists,
-    getSubmitToAccountID,
     isTimeTrackingEnabled,
 } from '@libs/PolicyUtils';
-import {getIOUReportIDFromReportActionPreview, getOneTransactionThreadReportID, isActionOfType} from '@libs/ReportActionsUtils';
+import {getIOUReportIDFromReportActionPreview, getOneTransactionThreadReportID, getOriginalMessage, isActionOfType, isSplitBillAction, isTrackExpenseAction} from '@libs/ReportActionsUtils';
 import {getReportAlternateText, resolveLastActionContext} from '@libs/ReportAlternateTextUtils';
 import {getReportName} from '@libs/ReportNameUtils';
 import type {OptionData} from '@libs/ReportUtils';
@@ -91,6 +90,7 @@ import type {
     ReportAction,
     ReportAttributesDerivedValue,
     Rule,
+    Transaction,
     VisibleReportActionsDerivedValue,
 } from '@src/types/onyx';
 import type {Participant} from '@src/types/onyx/IOU';
@@ -216,6 +216,7 @@ function uniqFast(items: string[]): string[] {
 }
 
 type GetAlternateTextConfig = {
+    report: OnyxEntry<Report>;
     dateFnsLocale: DateFnsLocale | undefined;
     isReportArchived: boolean | undefined;
     personalDetails: OnyxEntry<PersonalDetailsList>;
@@ -238,6 +239,7 @@ type GetAlternateTextConfig = {
     formatPhoneNumber?: LocaleContextProps['formatPhoneNumber'];
     rules: OnyxCollection<Rule>;
     bankAccountList?: OnyxEntry<BankAccountList>;
+    splitAndTrackTransactions?: Transaction[];
 };
 
 /**
@@ -262,6 +264,7 @@ function getAlternateText(
     option: OptionData,
     {showChatPreviewLine = false, forcePolicyNamePreview = false}: PreviewConfig,
     {
+        report,
         isReportArchived,
         personalDetails,
         policy,
@@ -283,9 +286,9 @@ function getAlternateText(
         formatPhoneNumber,
         rules,
         bankAccountList,
+        splitAndTrackTransactions,
     }: GetAlternateTextConfig,
 ) {
-    const report = getReportOrDraftReport({reportID: option.reportID});
     const isAdminRoom = reportUtilsIsAdminRoom(report);
     const isAnnounceRoom = reportUtilsIsAnnounceRoom(report);
     const isGroupChat = reportUtilsIsGroupChat(report);
@@ -295,9 +298,15 @@ function getAlternateText(
     const forcePolicyName = forcePolicyNamePreview && ((option.isPolicyExpenseChat ?? false) || isAdminRoom || isAnnounceRoom);
     if (showChatPreviewLine && !forcePolicyName) {
         if (report) {
-            const resolvedCurrentUserAccountID = currentUserAccountID ?? CONST.DEFAULT_NUMBER_ID;
             const oneTransactionThreadReportID = transactionThreadIDs?.[report.reportID];
-            const {lastAction, lastActionReport, movedFromReport, movedToReport} = resolveLastActionContext(report, isReportArchived, visibleReportActionsData, oneTransactionThreadReportID);
+            const {lastAction, lastActionReport, movedFromReport, movedToReport} = resolveLastActionContext(
+                report,
+                isReportArchived,
+                visibleReportActionsData,
+                currentUserAccountID,
+                oneTransactionThreadReportID,
+            );
+            const splitOrTrackTransactionID = isSplitBillAction(lastAction) || isTrackExpenseAction(lastAction) ? getOriginalMessage(lastAction)?.IOUTransactionID : undefined;
             return getReportAlternateText({
                 report,
                 lastAction,
@@ -319,7 +328,7 @@ function getAlternateText(
                 // combines one-transaction reports with their thread and drops the IOU action the report preview needs.
                 oneTransactionThreadReportID,
                 lastOriginalAction: lastActions?.[report.reportID],
-                currentUserAccountID: resolvedCurrentUserAccountID,
+                currentUserAccountID,
                 currentUserLogin: currentUserLogin ?? '',
                 isTrackIntentUser,
                 translate: translateFn,
@@ -330,6 +339,7 @@ function getAlternateText(
                 convertToDisplayStringWithoutCurrency: convertToDisplayStringWithoutCurrency ?? fallbackConvertToDisplayStringWithoutCurrency,
                 rules,
                 bankAccountList,
+                lastActionTransaction: splitOrTrackTransactionID ? splitAndTrackTransactions?.find((transaction) => transaction.transactionID === splitOrTrackTransactionID) : undefined,
             });
         }
         if (option.lastMessageText) {
@@ -534,6 +544,7 @@ function createOption({
                       result,
                       {showChatPreviewLine, forcePolicyNamePreview},
                       {
+                          report,
                           dateFnsLocale,
                           isReportArchived: !!result.private_isArchived,
                           personalDetails,
@@ -670,32 +681,18 @@ function getReportOption({
         // `lastActions` is only read to build the chat preview line, which `showChatPreviewLine: false` disables, so we pass undefined.
         lastActions: undefined,
         // `transactionThreadIDs` is only read to resolve the chat preview's last action. With `showChatPreviewLine: false` the preview is never built
-        // (and `alternateText` is overwritten below), so we pass undefined instead of threading it from every caller.
+        // (and the row components set the subtitle themselves), so we pass undefined instead of threading it from every caller.
         transactionThreadIDs: undefined,
         currentUserAccountID,
         formatPhoneNumber,
         pendingDeleteMemberAccountIDs,
     });
 
-    // Update text & alternateText because createOption returns workspace name only if report is owned by the user
-    if (option.isSelfDM) {
-        option.alternateText = translate('reportActionsView.yourSpace');
-    } else if (option.isInvoiceRoom) {
+    // Update text because createOption returns workspace name only if report is owned by the user
+    if (option.isInvoiceRoom) {
         option.text = getReportName(report, report?.reportID ? reportAttributesDerived?.[report.reportID]?.reportName : undefined);
-        option.alternateText = translate('workspace.common.invoices');
-    } else {
+    } else if (!option.isSelfDM) {
         option.text = getPolicyName({report, policy, unavailableTranslation: translate('workspace.common.unavailable')});
-        option.alternateText = translate('workspace.common.workspace');
-
-        if (report?.policyID) {
-            const submitToAccountID = getSubmitToAccountID(policy, report, getLoginByAccountID(report?.ownerAccountID, personalDetails), rules);
-            const submitsToAccountDetails = personalDetails?.[submitToAccountID];
-            const subtitle = submitsToAccountDetails?.displayName ?? submitsToAccountDetails?.login;
-
-            if (subtitle) {
-                option.alternateText = translate('iou.submitsTo', subtitle ?? '');
-            }
-        }
     }
     option.isDisabled = !!reportDraft;
     option.isSelected = participant.selected;
@@ -2032,7 +2029,6 @@ function isValidReport(
     const isMoneyRequestReport = option.isMoneyRequestReport;
     const isSelfDM = option.isSelfDM;
     const isChatRoom = option.isChatRoom;
-    const accountIDs = getParticipantsAccountIDsForDisplay(option.item, undefined);
 
     if (excludeNonAdminWorkspaces && !isPolicyAdmin(policy)) {
         return false;
@@ -2076,6 +2072,8 @@ function isValidReport(
         return false;
     }
 
+    // Read the participants only after the flag checks above, because most lists leave out threads, tasks and expense reports by default
+    const accountIDs = getParticipantsAccountIDsForDisplay(option.item, undefined);
     if ((!accountIDs || accountIDs.length === 0) && !isChatRoom) {
         return false;
     }
@@ -2239,6 +2237,7 @@ function prepareReportOptionsForDisplay(
         transactionThreadIDs,
         lastActions,
         bankAccountList,
+        splitAndTrackTransactions,
     } = config;
 
     const validOptions: Array<SearchOption<Report>> = [];
@@ -2255,6 +2254,7 @@ function prepareReportOptionsForDisplay(
         sortedActions,
         transactionThreadIDs,
         lastActions,
+        splitAndTrackTransactions,
         rules,
         conciergeReportID,
         isTrackIntentUser,
@@ -2295,6 +2295,7 @@ function prepareReportOptionsForDisplay(
                 option,
                 {showChatPreviewLine, forcePolicyNamePreview},
                 {
+                    report,
                     dateFnsLocale: config.dateFnsLocale,
                     isReportArchived: !!option.private_isArchived,
                     personalDetails,
@@ -2316,6 +2317,7 @@ function prepareReportOptionsForDisplay(
                     formatPhoneNumber,
                     rules,
                     bankAccountList,
+                    splitAndTrackTransactions,
                 },
             ),
         );
@@ -2366,16 +2368,8 @@ function prepareReportOptionsForDisplay(
 
         if (shouldSeparateWorkspaceChat && newReportOption.isPolicyExpenseChat && !newReportOption.private_isArchived) {
             newReportOption.text = getPolicyName({report, policy, unavailableTranslation: translate('workspace.common.unavailable')});
-            newReportOption.alternateText = translate('workspace.common.workspace');
 
             if (report?.policyID) {
-                const submitToAccountID = getSubmitToAccountID(policy, report, getLoginByAccountID(report?.ownerAccountID, personalDetails), rules);
-                const submitsToAccountDetails = personalDetails?.[submitToAccountID];
-                const subtitle = submitsToAccountDetails?.displayName ?? submitsToAccountDetails?.login;
-
-                if (subtitle) {
-                    newReportOption.alternateText = translate('iou.submitsTo', subtitle ?? '');
-                }
                 const canSubmitPerDiemExpense = canSubmitPerDiemExpenseFromWorkspace(policy);
                 if (!canSubmitPerDiemExpense && isPerDiemRequest) {
                     continue;
@@ -2811,6 +2805,7 @@ type SearchOptionsConfig = {
     sortedActions: Record<string, ReportAction[]> | undefined;
     transactionThreadIDs?: Record<string, string | undefined>;
     lastActions: Record<string, ReportAction> | undefined;
+    splitAndTrackTransactions?: Transaction[];
     currentUserLogin?: string;
     localeCompare?: LocaleContextProps['localeCompare'];
     formatPhoneNumber: LocaleContextProps['formatPhoneNumber'];
@@ -2853,6 +2848,7 @@ function getSearchOptions({
     sortedActions,
     transactionThreadIDs,
     lastActions,
+    splitAndTrackTransactions,
     currentUserLogin,
     localeCompare,
     formatPhoneNumber,
@@ -2905,6 +2901,7 @@ function getSearchOptions({
             sortedActions,
             transactionThreadIDs,
             lastActions,
+            splitAndTrackTransactions,
             currentUserLogin: currentUserLogin ?? currentUserEmail,
             localeCompare,
             excludeFromSuggestionsOnly,
