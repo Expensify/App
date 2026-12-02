@@ -30,7 +30,7 @@ import InsightsExplainButton from '@pages/Insights/ai/InsightsExplainButton';
 import buildInsightsChartCSV from '@pages/Insights/buildInsightsChartCSV';
 import InsightsGroupByDropdown from '@pages/Insights/controls/InsightsGroupByDropdown';
 import type {InsightsChartSpec, InsightsChartStage, InsightsViolationStage} from '@pages/Insights/dashboardSpecs';
-import {isStackedChart} from '@pages/Insights/dashboardSpecs';
+import INSIGHTS_DASHBOARD_SPECS, {isStackedChart} from '@pages/Insights/dashboardSpecs';
 import {getInsightsDetailsItemParams} from '@pages/Insights/details/insightsDetailsItem';
 import getInsightsLastDay from '@pages/Insights/getInsightsLastDay';
 import type {InsightsFilters} from '@pages/Insights/insightsFilters';
@@ -43,6 +43,7 @@ import useInsightsChartData from '@pages/Insights/useInsightsChartData';
 import CONST from '@src/CONST';
 import ROUTES from '@src/ROUTES';
 import type {InsightsDashboardID, InsightsScope, SearchResults} from '@src/types/onyx';
+import type {InsightsHeadlineSummary} from '@src/types/onyx/InsightsDashboard';
 
 import type {OnyxEntry} from 'react-native-onyx';
 import type {NonEmptyTuple} from 'type-fest';
@@ -54,7 +55,9 @@ import Animated, {FadeIn} from 'react-native-reanimated';
 import type {InsightsChartMenuAction} from './InsightsChartMenu';
 
 import InsightsChartMenu from './InsightsChartMenu';
+import InsightsChartSummary, {InsightsChartSummarySkeleton} from './InsightsChartSummary';
 import InsightsDataTable from './InsightsDataTable';
+import {getEfficiencyHeadlineAverage, getEfficiencyHeadlineStages} from './insightsHeadlineValues';
 import InsightsRankingTable from './InsightsRankingTable';
 import InsightsTrackedFromNote from './InsightsTrackedFromNote';
 
@@ -80,14 +83,24 @@ type InsightsChartWidgetProps = {
     /** Average the backend returned for the chart's metric, drawn in the Average compare mode */
     average: ChartAverage | undefined;
 
-    /** Whether GetInsights answered the dashboard's query */
-    isDashboardLoaded: boolean | undefined;
+    headlineSummary?: InsightsHeadlineSummary;
 
-    /** Workspaces the Spend drill-down is limited to so it matches the Top spenders ranking */
+    isHeadline?: boolean;
+
+    /** Keeps the summary skeleton visible when cached chart data is ready but the dashboard response is pending. */
+    shouldWaitForSummary?: boolean;
+
+    /** Whether the GetInsights response the chart's average comes from has loaded, from the current GetInsights response or the last loaded one */
+    isAverageLoaded: boolean | undefined;
+
+    /** Workspaces the chart counts, which its Spend link is limited to so it lists the same expenses */
     eligiblePolicyIDs?: string[];
 
     /** The chart's stages some workspace in scope is eligible for, set when the chart declares stages */
     stages?: InsightsChartStage[];
+
+    /** Whether new data is on its way, so an empty chart shows its loading state instead */
+    isAwaitingData?: boolean;
 
     /** Page-level filters every chart on the dashboard is narrowed by */
     filters: InsightsFilters;
@@ -138,9 +151,13 @@ function InsightsChartWidget({
     averageQueryJSON,
     averageSnapshot,
     average,
-    isDashboardLoaded,
+    headlineSummary,
+    isHeadline = false,
+    shouldWaitForSummary = false,
+    isAverageLoaded,
     eligiblePolicyIDs,
     stages,
+    isAwaitingData,
     filters,
     insightsScope,
     countDimension,
@@ -169,13 +186,16 @@ function InsightsChartWidget({
         }
     }
 
+    const efficiencyAverage = getEfficiencyHeadlineAverage(getEfficiencyHeadlineStages(headlineSummary?.current, stages));
+    const chartAverage = efficiencyAverage === undefined ? average : {...average, [CONST.SEARCH.CHART_METRIC.DURATION]: efficiencyAverage};
     const {data, state, comparison} = useInsightsChartData(
-        {chart, queryJSON, snapshot, previousPeriodQueryJSON, previousPeriodSnapshot, averageQueryJSON, averageSnapshot, average, isDashboardLoaded, stages},
+        {chart, queryJSON, snapshot, previousPeriodQueryJSON, previousPeriodSnapshot, averageQueryJSON, averageSnapshot, average: chartAverage, isAverageLoaded, stages, isAwaitingData},
         filters,
     );
     const groupBy = chart.groupBy ?? getQueryGroupBy(filters);
     const isLoading = state === INSIGHTS_CHART_STATE.LOADING;
-    useReportChartCaptureLoading(isLoading);
+    const isSummaryLoading = isHeadline && (isLoading || (state === INSIGHTS_CHART_STATE.READY && shouldWaitForSummary));
+    useReportChartCaptureLoading(isLoading || isSummaryLoading);
     const view = comparison && chart.view === CONST.SEARCH.VIEW.PIE ? CONST.SEARCH.VIEW.BAR : chart.view;
     const isTimeGrouped = !!CHART_GROUP_BY_CONFIG[groupBy].getDateRange;
     const shouldShowTable = !isTimeGrouped && (view === CONST.SEARCH.VIEW.BAR || view === CONST.SEARCH.VIEW.PIE);
@@ -219,14 +239,14 @@ function InsightsChartWidget({
     };
 
     const openDetails =
-        dashboardID === CONST.INSIGHTS.DASHBOARD.SPEND && queryJSON
+        INSIGHTS_DASHBOARD_SPECS[dashboardID].hasDetailsPanel && queryJSON
             ? (item: GroupedItem) => {
-                  const itemParams = getInsightsDetailsItemParams(item, queryJSON);
+                  const itemParams = getInsightsDetailsItemParams(item, queryJSON, chart.dateFilterKey);
                   if (!itemParams) {
                       return;
                   }
                   const detailsAsOfDate = asOfDate !== getInsightsLastDay(undefined) ? asOfDate : undefined;
-                  Navigation.navigate(ROUTES.INSIGHTS_DETAILS.getRoute({dashboardID, graphKey: chart.graphKey, ...itemParams, asOfDate: detailsAsOfDate}));
+                  Navigation.navigate(ROUTES.INSIGHTS_DETAILS.getRoute({dashboardID, graphKey: chart.graphKey, ...itemParams, asOfDate: detailsAsOfDate, violationStage}));
               }
             : undefined;
 
@@ -250,11 +270,9 @@ function InsightsChartWidget({
             />
         ) : null;
 
-    const queryJSONForSearch = scopeInsightsDrillDownQuery(
-        buildSearchQueryJSON(applyInsightsFilters(chart, filters, undefined, today, trackedFrom)) ?? queryJSON,
-        chart.graphKey,
-        eligiblePolicyIDs,
-    );
+    const unscopedQueryJSONForSearch = buildSearchQueryJSON(applyInsightsFilters(chart, filters, undefined, today, trackedFrom)) ?? queryJSON;
+    const isWorkspaceScoped = dashboardID === CONST.INSIGHTS.DASHBOARD.COMPLIANCE || chart.graphKey === CONST.INSIGHTS.GRAPH.TOP_SPENDERS;
+    const queryJSONForSearch = isWorkspaceScoped ? scopeInsightsDrillDownQuery(unscopedQueryJSONForSearch, eligiblePolicyIDs) : unscopedQueryJSONForSearch;
     const canOpenOnSpend = supportsDrillIn && !!queryJSONForSearch;
     const openOnSpend = () => {
         if (!queryJSONForSearch) {
@@ -347,6 +365,15 @@ function InsightsChartWidget({
                         description={tagLevelName === undefined ? undefined : translate('insightsPage.noExpensesForTagLevel', tagLevelName)}
                     />
                 )}
+                {isSummaryLoading && <InsightsChartSummarySkeleton />}
+                {isHeadline && state === INSIGHTS_CHART_STATE.READY && headlineSummary && (
+                    <InsightsChartSummary
+                        summary={headlineSummary}
+                        stages={stages}
+                        currency={filters.groupCurrency}
+                        shouldShowChange={filters.compare === CONST.SEARCH.COMPARE.PREVIOUS_PERIOD && !!comparison}
+                    />
+                )}
                 {(state === INSIGHTS_CHART_STATE.LOADING || state === INSIGHTS_CHART_STATE.READY) &&
                     (view === CONST.SEARCH.VIEW.TABLE ? (
                         <InsightsRankingTable
@@ -359,6 +386,7 @@ function InsightsChartWidget({
                             isComparingPreviousPeriod={filters.compare === CONST.SEARCH.COMPARE.PREVIOUS_PERIOD}
                             queryJSON={queryJSONForSearch}
                             isLoading={isLoading}
+                            onRowPress={openDetails}
                         />
                     ) : (
                         <View style={cardPaddingBottom}>
