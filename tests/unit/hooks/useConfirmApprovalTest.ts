@@ -63,7 +63,7 @@ describe('useConfirmApproval', () => {
         await waitForBatchedUpdates();
 
         const startApprovedAnimation = jest.fn();
-        const {result} = renderHook(() => useConfirmApproval(REPORT_ID, startApprovedAnimation));
+        const {result} = renderHook(() => useConfirmApproval(REPORT_ID, startApprovedAnimation, false));
         await waitForBatchedUpdates();
 
         act(() => {
