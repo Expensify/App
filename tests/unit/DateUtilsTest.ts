@@ -174,6 +174,61 @@ describe('DateUtils', () => {
         expect(localDate.getTime()).not.toBeNaN();
     });
 
+    it.each(['constructor', '__proto__', 'toString', 'Not/AZone'])(
+        'getCurrentDateInTimezone should fall back to the current date for the timezone %p instead of throwing',
+        (unknownTimezone) => {
+            // Given a card assignee's timezone that the platform doesn't know
+            // When an admin opens a card page that reads the assignee's current date
+            const before = Date.now();
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
+            const currentDate = DateUtils.getCurrentDateInTimezone(unknownTimezone as SelectedTimezone);
+
+            // Then the device's current date is returned instead of a TypeError crashing the page
+            expect(currentDate.getTime()).toBeGreaterThanOrEqual(before);
+            expect(currentDate.getTime()).toBeLessThanOrEqual(Date.now());
+        },
+    );
+
+    it('getCurrentDateInTimezone should return the device date when no timezone is given', () => {
+        // Given a card assignee with no timezone
+        const before = Date.now();
+
+        // When their current date is read
+        const currentDate = DateUtils.getCurrentDateInTimezone(undefined);
+
+        // Then the device's current date is used
+        expect(currentDate.getTime()).toBeGreaterThanOrEqual(before);
+        expect(currentDate.getTime()).toBeLessThanOrEqual(Date.now());
+    });
+
+    it('getCurrentDateInTimezone should return the wall clock of a supported timezone', () => {
+        // Given a fixed instant on a device in UTC, which is already the next day in Tokyo
+        jest.useFakeTimers();
+        jest.setSystemTime(new Date('2024-01-15T20:00:00Z'));
+
+        try {
+            // When the current date is read for an assignee in Tokyo
+            const currentDate = DateUtils.getCurrentDateInTimezone('Asia/Tokyo');
+
+            // Then it is Tokyo's date and time, so the card's minimum date is the assignee's today
+            expect(format(currentDate, 'yyyy-MM-dd HH:mm')).toBe('2024-01-16 05:00');
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    it.each(['constructor', '__proto__', 'toString', 'Not/AZone'])('datetimeToCalendarTime should fall back to UTC for the timezone %p', (unknownTimezone) => {
+        // Given the current user's timezone is one the platform doesn't know
+        const today = setMinutes(setHours(new Date(), 14), 32).toString();
+
+        // When a message's time is shown
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
+        const calendarTime = DateUtils.datetimeToCalendarTime(LOCALE, today, unknownTimezone as SelectedTimezone);
+
+        // Then it is shown in UTC instead of throwing from the today/tomorrow/yesterday checks
+        expect(calendarTime).toBe('Today at 2:32 PM');
+    });
+
     it('should return the date in calendar time when calling datetimeToCalendarTime', () => {
         const today = setMinutes(setHours(new Date(), 14), 32).toString();
         // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
@@ -1077,6 +1132,16 @@ describe('DateUtils', () => {
             const result = DateUtils.normalizeDateToStartOfDay('2024-01-15', americaNewYork);
             expect(result).toBe('2024-01-15 05:00:00');
         });
+
+        it.each(['constructor', '__proto__', 'toString', 'Not/AZone'])('should fall back to UTC for the timezone %p instead of throwing', (unknownTimezone) => {
+            // Given a card assignee's timezone that the platform doesn't know
+            // When an admin saves the card's validity dates
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
+            const result = DateUtils.normalizeDateToStartOfDay('2024-01-15', unknownTimezone as SelectedTimezone);
+
+            // Then the date is read as UTC, as when the assignee has no timezone, instead of throwing
+            expect(result).toBe('2024-01-15 00:00:00');
+        });
     });
 
     describe('normalizeDateToEndOfDay', () => {
@@ -1109,6 +1174,16 @@ describe('DateUtils', () => {
             const americaNewYork = 'America/New_York' as SelectedTimezone;
             const result = DateUtils.normalizeDateToEndOfDay('2024-01-15', americaNewYork);
             expect(result).toBe('2024-01-16 04:59:59');
+        });
+
+        it.each(['constructor', '__proto__', 'toString', 'Not/AZone'])('should fall back to UTC for the timezone %p instead of throwing', (unknownTimezone) => {
+            // Given a card assignee's timezone that the platform doesn't know
+            // When an admin saves the card's validity dates
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
+            const result = DateUtils.normalizeDateToEndOfDay('2024-01-15', unknownTimezone as SelectedTimezone);
+
+            // Then the date is read as UTC, as when the assignee has no timezone, instead of throwing
+            expect(result).toBe('2024-01-15 23:59:59');
         });
     });
 

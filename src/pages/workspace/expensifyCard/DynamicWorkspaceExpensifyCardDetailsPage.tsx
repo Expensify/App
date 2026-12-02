@@ -118,6 +118,7 @@ function DynamicWorkspaceExpensifyCardDetailsPage({route}: DynamicWorkspaceExpen
         'DigitsSquare',
         'ZohoBooksSquare',
         'BusinessCentralSquare',
+        'OdooSquare',
         'GustoSquare',
     ]);
     const illustrations = useMemoizedLazyIllustrations(['ExpensifyCardImage']);

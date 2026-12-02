@@ -82,8 +82,20 @@ function AmountField({
 }: AmountFieldProps) {
     const isScreenFocused = useIsFocused();
     const navigation = useNavigation();
-    const {isEditingSplitBill, canEnterScanFieldsManually, isReadOnly, didConfirm, transactionID, action, iouType, reportID, reportActionID, fieldViewRefs, onUnsavedAmountInputChange} =
-        useConfirmationFields();
+    const {
+        isEditingSplitBill,
+        canEnterScanFieldsManually,
+        isReadOnly,
+        didConfirm,
+        isDiscardModalVisible,
+        transactionID,
+        action,
+        iouType,
+        reportID,
+        reportActionID,
+        fieldViewRefs,
+        onUnsavedAmountInputChange,
+    } = useConfirmationFields();
     // Filled by the forms that offer a receipt from beside the amount field rather than from a full-width empty
     // state, with their compact add-receipt button.
     const {amountTrailingAction, shouldUseDropdownRows} = useExpenseFormLayout();
@@ -282,14 +294,17 @@ function AmountField({
 
         buildAndSaveSplitShares(updatedAmount, value);
 
-        // Only save the currency while the amount is empty, since setMoneyRequestAmount sets isAmountSet and blocks Scan submission.
-        if (parsedAmount === null && shouldShowEmptyAmount && !isEditingSplitBill) {
-            setMoneyRequestCurrency(transactionID, value);
-        } else {
+        // Preserve the explicit currency choice even if the user later clears the amount.
+        if (!isEditingSplitBill) {
+            setMoneyRequestCurrency(transactionID, value, false, true);
+        }
+
+        // An empty amount must stay unset so currency selection does not block Scan submission.
+        if (parsedAmount !== null || !shouldShowEmptyAmount) {
             persistMainDraftTotal(updatedAmount, value);
         }
 
-        // The currency has no flag of its own, and the amount flag goes away if the user clears the amount later, so mark the draft here
+        // Currency-only edits must also prevent reinitializing the main draft.
         if (!isEditingSplitBill) {
             setDraftHasUserEdits(transactionID);
         }
@@ -391,6 +406,7 @@ function AmountField({
                             leadingRightHandSideComponent={shouldShowAutomaticHint ? <AutomaticFieldHint /> : undefined}
                             shouldUseBorderlessButtons
                             disabled={isAmountFieldDisabled}
+                            readOnly={isDiscardModalVisible}
                         />
                     </View>
                     {amountTrailingAction}
