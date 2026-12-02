@@ -432,6 +432,7 @@ describe('AmountFormField.Input', () => {
 
     it('keeps a disabled input locked when no readOnly is passed', async () => {
         // Given a disabled AmountFormField.Input whose caller does not pass readOnly, since BaseTextInput reads readOnly over disabled
+        // When it renders
         renderAmountFormFieldInput({testID: INPUT_TEST_ID, disabled: true}, {value: '10'});
         await waitForBatchedUpdatesWithAct();
 
@@ -441,6 +442,7 @@ describe('AmountFormField.Input', () => {
 
     it('makes an enabled input read-only when its caller passes readOnly', async () => {
         // Given an enabled AmountFormField.Input that a covering prompt makes read-only
+        // When it renders
         renderAmountFormFieldInput({testID: INPUT_TEST_ID, readOnly: true}, {value: '10'});
         await waitForBatchedUpdatesWithAct();
 
