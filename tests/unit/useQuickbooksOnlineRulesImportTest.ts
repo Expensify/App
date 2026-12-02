@@ -25,12 +25,13 @@ import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct'
  */
 
 const POLICY_ID = 'quickbooks-online-rules-import-hook-policy';
+const RULES_STATUS_KEY = `${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_RULES_FETCH_STATUS}${POLICY_ID}` as const;
 
 /** How long the review waits for its reads before offering a retry */
 const READ_TIMEOUT_MS = 30 * 1000;
 const ADMIN_EMAIL = 'admin@example.com';
 
-const mockGetRules = jest.fn<void, []>();
+const mockGetRules = jest.fn<void, [string | undefined]>();
 const mockOpenPolicyAccountingPage = jest.fn<void, [string]>();
 const mockGetPolicyCategories = jest.fn<void, [string]>();
 
@@ -50,7 +51,7 @@ jest.mock('@react-navigation/native', () => {
 
 jest.mock('@libs/actions/Policy/Rules', () => ({
     ...jest.requireActual<typeof PolicyRules>('@libs/actions/Policy/Rules'),
-    getRules: () => mockGetRules(),
+    getPolicyRules: (policyID: string | undefined) => mockGetRules(policyID),
 }));
 
 jest.mock('@libs/actions/PolicyConnections', () => ({
@@ -152,7 +153,7 @@ async function setUpLoadedWorkspace({hasQuickbooksOnlineData = true}: {hasQuickb
     await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, buildPolicy(hasQuickbooksOnlineData));
     await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${POLICY_ID}`, createMock<PolicyCategories>({Travel: {name: 'Travel', enabled: true}}));
     await Onyx.set(`${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_CATEGORIES_LOADING_STATE}${POLICY_ID}`, {isLoading: false, hasOnceLoaded: true});
-    await Onyx.set(ONYXKEYS.RAM_ONLY_HAS_RULES_DATA_BEEN_FETCHED, true);
+    await Onyx.set(RULES_STATUS_KEY, CONST.RULES.FETCH_STATUS.LOADED);
     await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_HAS_CONNECTIONS_DATA_BEEN_FETCHED}${POLICY_ID}`, true);
     await Onyx.set(ONYXKEYS.IMPORTED_SPREADSHEET, SPREADSHEET);
 }
@@ -235,7 +236,7 @@ describe('useQuickbooksOnlineRulesImport', () => {
     ])("shows the summary of a file with nothing to import without reading the workspace's rules, $network", async ({isOffline}) => {
         // Given a file whose rules are all skipped whatever the workspace holds, on a workspace whose rules weren't read in this session
         await setUpLoadedWorkspace();
-        await Onyx.set(ONYXKEYS.RAM_ONLY_HAS_RULES_DATA_BEEN_FETCHED, false);
+        await Onyx.set(RULES_STATUS_KEY, null);
         await Onyx.set(ONYXKEYS.IMPORTED_SPREADSHEET, ALWAYS_SKIPPED_SPREADSHEET);
         await Onyx.set(ONYXKEYS.NETWORK, {shouldForceOffline: isOffline});
 
@@ -673,8 +674,7 @@ describe('useQuickbooksOnlineRulesImport', () => {
         await waitForBatchedUpdatesWithAct();
         expect(result.current.result?.rules).toHaveLength(1);
         await act(async () => {
-            await Onyx.set(ONYXKEYS.RAM_ONLY_HAS_RULES_DATA_BEEN_FETCHED, false);
-            await Onyx.set(ONYXKEYS.RAM_ONLY_IS_LOADING_RULES, true);
+            await Onyx.set(RULES_STATUS_KEY, CONST.RULES.FETCH_STATUS.LOADING);
         });
         await waitForBatchedUpdatesWithAct();
 
@@ -699,8 +699,7 @@ describe('useQuickbooksOnlineRulesImport', () => {
     it("waits for the workspace's rules to be read again, so rules a lost import response saved count as already existing", async () => {
         // Given a workspace whose rules are being read again, as they are after an import whose response was lost
         await setUpLoadedWorkspace();
-        await Onyx.set(ONYXKEYS.RAM_ONLY_HAS_RULES_DATA_BEEN_FETCHED, false);
-        await Onyx.set(ONYXKEYS.RAM_ONLY_IS_LOADING_RULES, true);
+        await Onyx.set(RULES_STATUS_KEY, CONST.RULES.FETCH_STATUS.LOADING);
 
         // When the review screen reads the uploaded file
         const {result} = await renderImport();
@@ -715,8 +714,7 @@ describe('useQuickbooksOnlineRulesImport', () => {
                 `${ONYXKEYS.COLLECTION.RULE}1`,
                 createMock<Rule>({...savedRule, scope: CONST.RULES.SCOPE.POLICY, scopeID: POLICY_ID, priority: CONST.RULES.EXPENSE_DEFAULT.PRIORITY}),
             );
-            await Onyx.set(ONYXKEYS.RAM_ONLY_HAS_RULES_DATA_BEEN_FETCHED, true);
-            await Onyx.set(ONYXKEYS.RAM_ONLY_IS_LOADING_RULES, false);
+            await Onyx.set(RULES_STATUS_KEY, CONST.RULES.FETCH_STATUS.LOADED);
         });
         await waitForBatchedUpdatesWithAct();
 
@@ -728,8 +726,7 @@ describe('useQuickbooksOnlineRulesImport', () => {
     it("reports a failed rules fetch instead of treating the workspace's rules as missing, and retries it", async () => {
         // Given a workspace whose fetch of its existing rules failed
         await setUpLoadedWorkspace();
-        await Onyx.set(ONYXKEYS.RAM_ONLY_HAS_RULES_DATA_BEEN_FETCHED, false);
-        await Onyx.set(ONYXKEYS.RAM_ONLY_HAS_RULES_FETCH_FAILED, true);
+        await Onyx.set(RULES_STATUS_KEY, CONST.RULES.FETCH_STATUS.FAILED);
 
         // When the review screen reads the uploaded file
         const {result} = await renderImport();
@@ -744,6 +741,20 @@ describe('useQuickbooksOnlineRulesImport', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Then the rules are read again
-        expect(mockGetRules).toHaveBeenCalled();
+        expect(mockGetRules).toHaveBeenCalledWith(POLICY_ID);
+    });
+
+    it('does not convert against another workspace\'s loaded rules', async () => {
+        // Given a ready workspace except that only another workspace's rules have loaded
+        await setUpLoadedWorkspace();
+        await Onyx.set(RULES_STATUS_KEY, null);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_RULES_FETCH_STATUS}other-policy`, CONST.RULES.FETCH_STATUS.LOADED);
+
+        // When its uploaded rules are reviewed
+        const {result} = await renderImport();
+
+        // Then conversion waits for this workspace's snapshot instead of treating all its rules as new
+        expect(result.current.result).toBeUndefined();
+        expect(mockGetRules).toHaveBeenCalledWith(POLICY_ID);
     });
 });

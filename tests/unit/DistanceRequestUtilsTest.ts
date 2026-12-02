@@ -885,6 +885,42 @@ describe('DistanceRequestUtils', () => {
             expect(result).toBe('3.49 mi @ $0.67 / mi');
         });
 
+        it('formats a $0 rate instead of treating it as pending', () => {
+            // Given a 12 mile route on a $0 rate
+            // When the distance merchant is built
+            const result = DistanceRequestUtils.getDistanceMerchant(
+                true,
+                DistanceRequestUtils.convertToDistanceInMeters(12, CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES),
+                CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES,
+                0,
+                'USD',
+                translateLocal,
+                toLocaleDigitMock,
+                getCurrencySymbolMock,
+            );
+
+            // Then it shows the $0 rate, since $0 is a real rate rather than a missing one
+            expect(result).toBe('12.00 mi @ $0.00 / mi');
+        });
+
+        it('returns pending when there is no rate', () => {
+            // Given a 12 mile route whose rate hasn't been resolved
+            // When the distance merchant is built
+            const result = DistanceRequestUtils.getDistanceMerchant(
+                true,
+                DistanceRequestUtils.convertToDistanceInMeters(12, CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES),
+                CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES,
+                undefined,
+                'USD',
+                translateLocal,
+                toLocaleDigitMock,
+                getCurrencySymbolMock,
+            );
+
+            // Then it shows pending until a rate is known
+            expect(result).toBe(translateLocal('iou.fieldPending'));
+        });
+
         it('formats zero reimbursable commuter distance', () => {
             const result = DistanceRequestUtils.getDistanceMerchant(
                 true,
@@ -943,6 +979,24 @@ describe('DistanceRequestUtils', () => {
         it('should return out-of-policy message for workspace expenses with invalid rate', () => {
             const result = DistanceRequestUtils.getRateForExpenseDisplay('Default Rate', true, ...rateParams);
             expect(result).toBe(translateLocal('common.rateOutOfPolicy'));
+        });
+
+        it('should format a $0 rate for P2P expenses', () => {
+            // Given a P2P distance expense on a $0 rate
+            // When its rate is formatted for display
+            const result = DistanceRequestUtils.getRateForExpenseDisplay(undefined, false, 'mi', 0, 'USD', translateLocal, toLocaleDigitMock, getCurrencySymbolMock, false);
+
+            // Then it reads as $0 per mile
+            expect(result).toBe(`$0 / ${translateLocal('common.mile')}`);
+        });
+
+        it('should show the actual $0 rate rather than the default rate label while offline', () => {
+            // Given a P2P distance expense on a $0 rate while offline
+            // When its rate is formatted for display
+            const result = DistanceRequestUtils.getRateForExpenseDisplay(undefined, false, 'mi', 0, 'USD', translateLocal, toLocaleDigitMock, getCurrencySymbolMock, true);
+
+            // Then the $0 rate is shown, as the offline default rate label is only for a rate that isn't known
+            expect(result).toBe(`$0 / ${translateLocal('common.mile')}`);
         });
     });
 
@@ -1182,6 +1236,58 @@ describe('DistanceRequestUtils', () => {
 
             // Then the rate valid for the modified date is matched
             expect(result).toMatchObject({rate: {customUnitRateID: 'MATCHING_2025_RATE_ID'}, isMatchingRate: true});
+        });
+
+        it.each([
+            {endDate: '2026-03-14', isMatchingRate: false},
+            {endDate: '2026-03-15', isMatchingRate: true},
+        ])('distinguishes an equivalent fallback from an eligible match ending on $endDate', ({endDate, isMatchingRate}) => {
+            // Given a destination whose only enabled rate has the same value as the source rate
+            const policy = buildDestinationPolicy({ONLY_RATE_ID: buildRate('ONLY_RATE_ID', 70, {endDate})});
+
+            // When selecting a rate for the expense date
+            const result = DistanceRequestUtils.getRateForPolicyChange({transaction: buildTransaction(), policy, currentRate});
+
+            // Then the selected ID alone does not imply that it was an eligible equivalent match
+            expect(result).toMatchObject({rate: {customUnitRateID: 'ONLY_RATE_ID'}, isMatchingRate});
+        });
+
+        describe('selection reason', () => {
+            it('returns true for a selected rate equivalent to the current rate', () => {
+                // Given a selected rate with the same value, currency and unit as the current rate
+                const policy = buildDestinationPolicy({MATCHING_RATE_ID: buildRate('MATCHING_RATE_ID', 70)});
+                // When checking whether the expense keeps its price
+                const result = DistanceRequestUtils.getRateForPolicyChange({transaction: buildTransaction(), policy, currentRate});
+                // Then the eligible equivalent rate preserves its price
+                expect(result?.isMatchingRate).toBe(true);
+            });
+            it('returns false for a different default rate', () => {
+                // Given the destination default differs from the current rate
+                const policy = buildDestinationPolicy({DEFAULT_RATE_ID: defaultRate});
+                // When selecting the rate
+                const result = DistanceRequestUtils.getRateForPolicyChange({transaction: buildTransaction(), policy, currentRate});
+                // Then the expense must be recalculated
+                expect(result?.isMatchingRate).toBe(false);
+            });
+            it('matches the saved P2P rate and unit without a resolved current rate', () => {
+                // Given a P2P expense saved in kilometers
+                const transaction = buildTransaction({
+                    comment: {customUnit: {customUnitRateID: CONST.CUSTOM_UNITS.FAKE_P2P_ID, defaultP2PRate: 70, distanceUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_KILOMETERS}},
+                });
+                const policy = buildDestinationPolicy({MATCHING_RATE_ID: buildRate('MATCHING_RATE_ID', 70)}, CONST.CUSTOM_UNITS.DISTANCE_UNIT_KILOMETERS);
+                // When selecting its destination rate
+                const result = DistanceRequestUtils.getRateForPolicyChange({transaction, policy});
+                // Then the saved P2P value is an eligible match
+                expect(result?.isMatchingRate).toBe(true);
+            });
+            it('treats an unknown non-P2P source rate as a fallback', () => {
+                // Given a workspace rate that could not be resolved
+                const policy = buildDestinationPolicy({DEFAULT_RATE_ID: buildRate('DEFAULT_RATE_ID', 70)});
+                // When selecting without a source rate
+                const result = DistanceRequestUtils.getRateForPolicyChange({transaction: buildTransaction(), policy});
+                // Then no equivalent rate is known
+                expect(result?.isMatchingRate).toBe(false);
+            });
         });
     });
 

@@ -48,7 +48,7 @@ function useQuickbooksOnlineRulesImport(policyID: string) {
     // The workspace may hold only the tags and categories already on its expenses until a full read of them lands
     const isTagListNeeded = !!policy?.areTagsEnabled && setsTag;
     const isCategoryListNeeded = !!policy?.areCategoriesEnabled && setsCategory;
-    const {areRulesLoading, haveRulesLoaded, hasRulesFetchFailed, retryRulesFetch} = useRulesPrefetch(hasImportableRules);
+    const {areRulesLoading, haveRulesLoaded, hasRulesFetchFailed, retryRulesFetch} = useRulesPrefetch(policyID, hasImportableRules);
     const {hasLoadedPolicyTags, hasFailedToLoadPolicyTags, retryLoadPolicyTags} = useLoadPolicyTags(isTagListNeeded ? policyID : undefined);
     const {hasLoadedPolicyCategories, hasFailedToLoadPolicyCategories, retryLoadPolicyCategories} = useLoadPolicyCategories(isCategoryListNeeded ? policyID : undefined);
 
