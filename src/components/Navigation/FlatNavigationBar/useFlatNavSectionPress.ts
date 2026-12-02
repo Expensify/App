@@ -3,7 +3,7 @@ import useOnyx from '@hooks/useOnyx';
 
 import clearSelectedText from '@libs/clearSelectedText/clearSelectedText';
 import interceptAnonymousUser from '@libs/interceptAnonymousUser';
-import {doesRouteOpenPreloadedSearch, getFlatNavSectionDefaultItem} from '@libs/Navigation/FlatNav/FlatNavUtils';
+import {doesRouteOpenPreloadedSearch} from '@libs/Navigation/FlatNav/FlatNavUtils';
 import type {ActiveFlatNavItem, FlatNavSection} from '@libs/Navigation/FlatNav/types';
 import useFlatNavNavigation from '@libs/Navigation/FlatNav/useFlatNavNavigation';
 import {getIdlePreloadedSearchQuery} from '@libs/Navigation/helpers/searchTabPreloadStore';
@@ -18,13 +18,13 @@ type UseFlatNavSectionPressParams = {
     activeItem: ActiveFlatNavItem | undefined;
 };
 
-/** Returns the handler that opens a section's default item on the query the user last left it with. */
+/** Returns the handler that opens the item a section lands on, on the query the user last left it with. */
 function useFlatNavSectionPress({isSearchSelected, activeItem}: UseFlatNavSectionPressParams) {
     const [session] = useOnyx(ONYXKEYS.SESSION);
-    const {navigateToSection, getSectionRoute} = useFlatNavNavigation();
+    const {navigateToSection, getSectionRoute, getSectionDefaultItem} = useFlatNavNavigation();
 
     return (section: FlatNavSection) => {
-        const defaultItem = getFlatNavSectionDefaultItem(section);
+        const defaultItem = getSectionDefaultItem(section);
         if (!defaultItem) {
             return;
         }

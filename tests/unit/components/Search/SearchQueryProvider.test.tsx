@@ -3,6 +3,8 @@ import {act, renderHook} from '@testing-library/react-native';
 import {SearchQueryContext} from '@components/Search/SearchContextDefinitions';
 import SearchQueryProvider from '@components/Search/SearchQueryProvider';
 
+import FLAT_NAV from '@libs/Navigation/FlatNav/FLAT_NAV';
+import {useFlatNavLastItemKeys} from '@libs/Navigation/FlatNav/FlatNavLastItemKeysContext';
 import {buildSearchQueryJSON, buildSearchQueryString} from '@libs/SearchQueryUtils';
 import {getSuggestedSearches} from '@libs/SearchSuggestionUtils';
 
@@ -21,7 +23,7 @@ import createRandomPolicy from '../../../utils/collections/policies';
 let mockAccountID = 1;
 let mockPolicies: OnyxCollection<Policy>;
 let mockRootState: unknown;
-let mockFocusedScreen: {name: string; params: {q: string; rawQuery?: string}} | undefined;
+let mockFocusedScreen: {name: string; params: {q: string; rawQuery?: string; searchKey?: string}} | undefined;
 const mockNavigationListeners = new Set<() => void>();
 
 jest.mock('@libs/Navigation/navigationRef', () => ({
@@ -63,8 +65,8 @@ jest.mock('@hooks/useCardFeedsForDisplay', () => ({__esModule: true, default: ()
 jest.mock('@hooks/useLoadSearchCategoryData', () => ({__esModule: true, default: jest.fn()}));
 jest.mock('@hooks/useShouldReturnTripRooms', () => ({__esModule: true, default: () => false}));
 
-function setSearchRoute(q?: string, rawQuery?: string) {
-    mockFocusedScreen = q === undefined ? undefined : {name: SCREENS.SEARCH.ROOT, params: {q, rawQuery}};
+function setSearchRoute(q?: string, rawQuery?: string, searchKey?: string) {
+    mockFocusedScreen = q === undefined ? undefined : {name: SCREENS.SEARCH.ROOT, params: {q, rawQuery, searchKey}};
     mockRootState = {
         index: 0,
         routes: [
@@ -79,7 +81,7 @@ function setSearchRoute(q?: string, rawQuery?: string) {
                             : [
                                   {
                                       name: NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR,
-                                      state: {index: 0, routes: [{name: SCREENS.SEARCH.ROOT, params: {q, rawQuery}}]},
+                                      state: {index: 0, routes: [{name: SCREENS.SEARCH.ROOT, params: {q, rawQuery, searchKey}}]},
                                   },
                               ],
                 },
@@ -196,5 +198,31 @@ describe('SearchQueryProvider account-scoped retention', () => {
 
         // Then only that account's newly observed query is retained
         expect(result.current.currentSearchQueryJSON).toEqual(buildSearchQueryJSON(newQuery, newQuery));
+    });
+});
+
+describe('SearchQueryProvider flat nav sections', () => {
+    beforeEach(() => {
+        mockAccountID = 1;
+        mockPolicies = undefined;
+        mockNavigationListeners.clear();
+        mockRootState = undefined;
+    });
+
+    it('should give the flat nav the search each section was left on, after Search is left for another tab', () => {
+        // Given the user opened Needs approval, then Export
+        const suggestedSearches = getSuggestedSearches(mockAccountID);
+        const {APPROVE, EXPORT} = CONST.SEARCH.SEARCH_KEYS;
+        setSearchRoute(suggestedSearches[APPROVE].searchQuery, undefined, APPROVE);
+        const {result, rerender} = renderHook(() => useFlatNavLastItemKeys(), {wrapper: SearchQueryProvider});
+        setSearchRoute(suggestedSearches[EXPORT].searchQuery, undefined, EXPORT);
+        rerender({});
+
+        // When they leave Search for another tab
+        setSearchRoute();
+        rerender({});
+
+        // Then Reports and Accounting each keep their search, so their rows reopen it
+        expect(result.current).toEqual({[FLAT_NAV.SECTION.REPORTS]: APPROVE, [FLAT_NAV.SECTION.ACCOUNTING]: EXPORT});
     });
 });

@@ -97,8 +97,8 @@ function getFlatNavItemRoute(item: FlatNavItem, searchFilters: OnyxEntry<SearchF
 }
 
 /** Lets a section row be opened in a new browser tab. Undefined when the section has no item that can be opened. */
-function getFlatNavSectionRoute(section: FlatNavSection, searchFilters: OnyxEntry<SearchFilters>): Route | undefined {
-    const defaultItem = getFlatNavSectionDefaultItem(section);
+function getFlatNavSectionRoute(section: FlatNavSection, searchFilters: OnyxEntry<SearchFilters>, lastItemKey: SearchKey | undefined): Route | undefined {
+    const defaultItem = getFlatNavSectionDefaultItem(section, lastItemKey);
     return defaultItem ? getFlatNavItemRoute(defaultItem, searchFilters) : undefined;
 }
 
@@ -110,8 +110,8 @@ function navigateToFlatNavItem(item: FlatNavItem, searchFilters: OnyxEntry<Searc
 }
 
 /** Opens the item a section lands on. Does nothing when the section has no item that can be opened. */
-function navigateToFlatNavSection(section: FlatNavSection, searchFilters: OnyxEntry<SearchFilters>, clearSelectedTransactions: () => void) {
-    const defaultItem = getFlatNavSectionDefaultItem(section);
+function navigateToFlatNavSection(section: FlatNavSection, searchFilters: OnyxEntry<SearchFilters>, lastItemKey: SearchKey | undefined, clearSelectedTransactions: () => void) {
+    const defaultItem = getFlatNavSectionDefaultItem(section, lastItemKey);
     if (!defaultItem) {
         return;
     }

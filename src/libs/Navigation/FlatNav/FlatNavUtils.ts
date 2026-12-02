@@ -25,6 +25,7 @@ import type {
     FlatNavCannedSearchItem,
     FlatNavCannedSearchKey,
     FlatNavItem,
+    FlatNavLastItemKeys,
     FlatNavSavedSearchIconName,
     FlatNavSavedSearchItem,
     FlatNavSection,
@@ -195,9 +196,29 @@ function getActiveFlatNavItem(sections: FlatNavSection[], searchKey: SearchKey |
     return {sectionID: section.id, itemKey: section.items.some((item) => item.key === searchKey) ? searchKey : undefined};
 }
 
-/** The item a section opens when its row is pressed: the first one that can be opened. */
-function getFlatNavSectionDefaultItem(section: FlatNavSection): FlatNavItem | undefined {
-    return section.items.find((item) => item.type === FLAT_NAV.ITEM_TYPE.CANNED_SEARCH || !item.isDisabled);
+function canOpenFlatNavItem(item: FlatNavItem): boolean {
+    return item.type === FLAT_NAV.ITEM_TYPE.CANNED_SEARCH || !item.isDisabled;
+}
+
+/**
+ * The item a section opens when its row is pressed: the one the user last had open in it, or the first one that can be
+ * opened when that one is gone or pending delete.
+ */
+function getFlatNavSectionDefaultItem(section: FlatNavSection, lastItemKey?: SearchKey): FlatNavItem | undefined {
+    const lastItem = lastItemKey ? section.items.find((item) => item.key === lastItemKey) : undefined;
+    if (lastItem && canOpenFlatNavItem(lastItem)) {
+        return lastItem;
+    }
+    return section.items.find(canOpenFlatNavItem);
+}
+
+/** Records a search as the last one open in its section. Returns the same object when nothing changes, so it can be kept in state. */
+function getUpdatedFlatNavLastItemKeys(lastItemKeys: FlatNavLastItemKeys, searchKey: SearchKey | undefined): FlatNavLastItemKeys {
+    const sectionID = getFlatNavSectionIDForSearchKey(searchKey);
+    if (!sectionID || lastItemKeys[sectionID] === searchKey) {
+        return lastItemKeys;
+    }
+    return {...lastItemKeys, [sectionID]: searchKey};
 }
 
 /**
@@ -299,6 +320,7 @@ export {
     getFlatNavSectionIDForSearchKey,
     getFlatNavSubnavItems,
     getFlatNavSubnavMarkerTop,
+    getUpdatedFlatNavLastItemKeys,
     shouldShowFlatNavSectionSubnav,
 };
 export type {BuildFlatNavSectionsParams};

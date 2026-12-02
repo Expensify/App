@@ -6,6 +6,7 @@ import usePreviousDefined from '@hooks/usePreviousDefined';
 import useRootNavigationState from '@hooks/useRootNavigationState';
 import useShouldReturnTripRooms from '@hooks/useShouldReturnTripRooms';
 
+import {FlatNavLastItemKeysProvider} from '@libs/Navigation/FlatNav/FlatNavLastItemKeysContext';
 import {buildSearchQueryJSON, buildSearchQueryString, getQueryJSONWithoutTripGroupBy, getSearchRootParamsFromRootState} from '@libs/SearchQueryUtils';
 import {getSuggestedSearches, getSuggestedSearchesVisibility} from '@libs/SearchUIUtils';
 
@@ -101,7 +102,14 @@ function SearchQueryProvider({children}: SearchQueryProviderProps) {
 
     return (
         <SearchQueryContext value={queryValue}>
-            <SearchQueryActionsContext value={queryActionsValue}>{children}</SearchQueryActionsContext>
+            <SearchQueryActionsContext value={queryActionsValue}>
+                <FlatNavLastItemKeysProvider
+                    accountID={accountID}
+                    currentSearchKey={currentSearchKey}
+                >
+                    {children}
+                </FlatNavLastItemKeysProvider>
+            </SearchQueryActionsContext>
         </SearchQueryContext>
     );
 }

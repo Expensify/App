@@ -11,7 +11,7 @@ import useTodoCounts from '@hooks/useTodoCounts';
 
 import interceptAnonymousUser from '@libs/interceptAnonymousUser';
 import FLAT_NAV from '@libs/Navigation/FlatNav/FLAT_NAV';
-import type {FlatNavSavedSearchItem} from '@libs/Navigation/FlatNav/types';
+import type {FlatNavLastItemKeys, FlatNavSavedSearchItem} from '@libs/Navigation/FlatNav/types';
 import useFlatNavSavedSearchItems from '@libs/Navigation/FlatNav/useFlatNavSavedSearchItems';
 import {clearIdlePreloadedSearchTabRoute, getIsSearchTabHovered, setIdlePreloadedSearchTabRoute, setIsSearchTabHovered} from '@libs/Navigation/helpers/searchTabPreloadStore';
 import type {SearchKey} from '@libs/SearchKeyUtils';
@@ -37,11 +37,15 @@ const {SEARCH_KEYS} = CONST.SEARCH;
 const suggestedSearches = getSuggestedSearches(1);
 
 let mockCurrentSearchKey: SearchKey | undefined;
+let mockLastFlatNavItemKeys: FlatNavLastItemKeys = {};
 
 jest.mock('@components/Search/SearchContext', () => ({
     ...jest.requireActual<Record<string, unknown>>('@components/Search/SearchContext'),
     useSearchQueryContext: () => ({currentSearchKey: mockCurrentSearchKey}),
     useSearchSelectionActions: () => ({clearSelectedTransactions: jest.fn()}),
+}));
+jest.mock('@libs/Navigation/FlatNav/FlatNavLastItemKeysContext', () => ({
+    useFlatNavLastItemKeys: () => mockLastFlatNavItemKeys,
 }));
 jest.mock('@hooks/useSearchTypeMenuSections', () => ({
     __esModule: true,
@@ -172,6 +176,7 @@ describe('FlatNavSpendSections', () => {
     beforeEach(async () => {
         jest.clearAllMocks();
         mockCurrentSearchKey = undefined;
+        mockLastFlatNavItemKeys = {};
         setIsSearchTabHovered(false);
         setIdlePreloadedSearchTabRoute('search-1', suggestedSearches[SEARCH_KEYS.EXPENSES].searchQuery);
         jest.mocked(useSearchTypeMenuSectionsForNavigation).mockReturnValue(TYPE_MENU_SECTIONS);
@@ -371,7 +376,6 @@ describe('FlatNavSpendSections', () => {
         it.each([
             ['from another tab, timing the tab switch', false, undefined, FLAT_NAV.SECTION.REPORTS, REPORTS, true],
             ['inside Search, without timing a tab switch', true, SEARCH_KEYS.APPROVE, FLAT_NAV.SECTION.ACCOUNTING, ACCOUNTING, false],
-            ['from another item of the same section', true, SEARCH_KEYS.APPROVE, FLAT_NAV.SECTION.REPORTS, REPORTS, false],
         ] as const)('should open the section default %s', async (_, isSearchSelected, currentSearchKey, sectionID, getSectionLabel, shouldTimeTabSwitch) => {
             // Given the user is on another tab, or on a search inside Search
             mockCurrentSearchKey = currentSearchKey;
@@ -395,6 +399,35 @@ describe('FlatNavSpendSections', () => {
             fireEvent.press(getRow(REPORTS()));
 
             // Then nothing happens, as with the old Spend row on the current tab
+            expect(navigateToFlatNavSection).not.toHaveBeenCalled();
+        });
+
+        it('should reopen the search the user last had open in the section', async () => {
+            // Given the user left Accounting on Statements for another tab
+            mockCurrentSearchKey = SEARCH_KEYS.STATEMENTS;
+            mockLastFlatNavItemKeys = {[FLAT_NAV.SECTION.ACCOUNTING]: SEARCH_KEYS.STATEMENTS};
+            await renderSections({isSearchSelected: false});
+
+            // When the Accounting row is pressed
+            fireEvent.press(getRow(ACCOUNTING()));
+
+            // Then Accounting opens on Statements again instead of its first search, and the row links there too
+            expect(jest.mocked(navigateToFlatNavSection).mock.calls.at(0)?.at(2)).toBe(SEARCH_KEYS.STATEMENTS);
+            expect(getRow(ACCOUNTING()).props.href).toBe(
+                `/${ROUTES.SEARCH_ROOT.getRoute({query: suggestedSearches[SEARCH_KEYS.STATEMENTS].searchQuery, searchKey: SEARCH_KEYS.STATEMENTS})}`,
+            );
+        });
+
+        it('should do nothing when the search the section last had open is on screen', async () => {
+            // Given the user is on Needs approval, which Reports remembers
+            mockCurrentSearchKey = SEARCH_KEYS.APPROVE;
+            mockLastFlatNavItemKeys = {[FLAT_NAV.SECTION.REPORTS]: SEARCH_KEYS.APPROVE};
+            await renderSections();
+
+            // When the Reports row is pressed
+            fireEvent.press(getRow(REPORTS()));
+
+            // Then nothing happens, instead of jumping to My reports
             expect(navigateToFlatNavSection).not.toHaveBeenCalled();
         });
 

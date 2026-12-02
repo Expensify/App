@@ -94,6 +94,9 @@ type ActiveFlatNavItem = {
     itemKey: SearchKey | undefined;
 };
 
+/** The item the user last had open in each section, so a section row can open it again */
+type FlatNavLastItemKeys = Partial<Record<FlatNavSectionID, SearchKey>>;
+
 /** Heights of the subnav's rows, which are fixed so the marker's position can be worked out without measuring */
 type FlatNavSubnavRowHeights = {
     item: number;
@@ -105,6 +108,7 @@ export type {
     FlatNavCannedSearchItem,
     FlatNavCannedSearchKey,
     FlatNavItem,
+    FlatNavLastItemKeys,
     FlatNavSavedSearchIconName,
     FlatNavSavedSearchItem,
     FlatNavSection,

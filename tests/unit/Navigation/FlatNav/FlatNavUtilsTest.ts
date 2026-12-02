@@ -11,9 +11,10 @@ import {
     getFlatNavSectionDefaultItem,
     getFlatNavSectionIDForSearchKey,
     getFlatNavSubnavMarkerTop,
+    getUpdatedFlatNavLastItemKeys,
     shouldShowFlatNavSectionSubnav,
 } from '@libs/Navigation/FlatNav/FlatNavUtils';
-import type {FlatNavSavedSearchItem, FlatNavSection} from '@libs/Navigation/FlatNav/types';
+import type {FlatNavLastItemKeys, FlatNavSavedSearchItem, FlatNavSection} from '@libs/Navigation/FlatNav/types';
 import type {SearchKey} from '@libs/SearchKeyUtils';
 import {savedSearchIDToSearchKey} from '@libs/SearchKeyUtils';
 import {getSuggestedSearches} from '@libs/SearchSuggestionUtils';
@@ -639,6 +640,64 @@ describe('FlatNavUtils', () => {
             // When we resolve what the section opens
             // Then there is nothing to open because pending delete items cannot be opened
             expect(getFlatNavSectionDefaultItem(section)).toBeUndefined();
+        });
+
+        it('should return the item the user last had open in the section', () => {
+            // Given the Reports section of an approver who last had Needs approval open
+            const sections = buildFlatNavSections({
+                typeMenuSections: createTypeMenuSections([SEARCH_KEYS.EXPENSES, SEARCH_KEYS.REPORTS, SEARCH_KEYS.APPROVE]),
+                savedSearchItems: [],
+            });
+
+            // When we resolve what the section opens
+            const defaultItem = getFlatNavSectionDefaultItem(getRequiredSection(sections, FLAT_NAV.SECTION.REPORTS), SEARCH_KEYS.APPROVE);
+
+            // Then the user lands back on Needs approval instead of My reports
+            expect(defaultItem?.key).toBe(SEARCH_KEYS.APPROVE);
+        });
+
+        it.each([
+            ['no longer listed in the section', SEARCH_KEYS.PAY, [createSavedSearchItem('1')]],
+            ['a saved search pending delete', savedSearchIDToSearchKey('2'), [createSavedSearchItem('1'), createSavedSearchItem('2', {isDisabled: true})]],
+        ] as const)('should fall back to the first item when the last one is %s', (_, lastItemKey, savedSearchItems) => {
+            // Given a section whose remembered item cannot be opened anymore
+            const sections = buildFlatNavSections({
+                typeMenuSections: createTypeMenuSections([SEARCH_KEYS.EXPENSES, SEARCH_KEYS.REPORTS, SEARCH_KEYS.APPROVE], {hasSavedSearchesSection: true}),
+                savedSearchItems: [...savedSearchItems],
+            });
+            const sectionID = lastItemKey === SEARCH_KEYS.PAY ? FLAT_NAV.SECTION.REPORTS : FLAT_NAV.SECTION.SAVED;
+
+            // When we resolve what the section opens
+            const defaultItem = getFlatNavSectionDefaultItem(getRequiredSection(sections, sectionID), lastItemKey);
+
+            // Then it is the first item, as if nothing was remembered
+            expect(defaultItem?.key).toBe(getRequiredSection(sections, sectionID).items.at(0)?.key);
+        });
+    });
+
+    describe('getUpdatedFlatNavLastItemKeys', () => {
+        it('should remember a search under its own section and keep the other sections', () => {
+            // Given the user last had Card accruals open in Accounting
+            const lastItemKeys: FlatNavLastItemKeys = {[FLAT_NAV.SECTION.ACCOUNTING]: SEARCH_KEYS.UNAPPROVED_CARD};
+
+            // When they open Needs approval
+            const updated = getUpdatedFlatNavLastItemKeys(lastItemKeys, SEARCH_KEYS.APPROVE);
+
+            // Then Reports remembers it and Accounting still remembers Card accruals
+            expect(updated).toEqual({[FLAT_NAV.SECTION.ACCOUNTING]: SEARCH_KEYS.UNAPPROVED_CARD, [FLAT_NAV.SECTION.REPORTS]: SEARCH_KEYS.APPROVE});
+        });
+
+        it.each([
+            ['the search is already remembered', SEARCH_KEYS.APPROVE],
+            ['no section lists the search', SEARCH_KEYS.TOP_SPENDERS],
+            ['there is no search', undefined],
+        ] as const)('should return the same object when %s', (_, searchKey) => {
+            // Given the user last had Needs approval open in Reports
+            const lastItemKeys: FlatNavLastItemKeys = {[FLAT_NAV.SECTION.REPORTS]: SEARCH_KEYS.APPROVE};
+
+            // When the current search changes to something that changes nothing
+            // Then the same object comes back, so the state holding it does not update
+            expect(getUpdatedFlatNavLastItemKeys(lastItemKeys, searchKey)).toBe(lastItemKeys);
         });
     });
 
