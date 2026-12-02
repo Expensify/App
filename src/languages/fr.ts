@@ -7315,8 +7315,8 @@ _Pour des instructions plus détaillées, [visitez notre site d’aide](${CONST.
                 flipAmountSign: 'Inverser le signe du montant',
                 importButton: 'Importer des transactions',
             },
-            deletedCard: 'Carte supprimée',
             assignNewCards: {title: 'Assigner de nouvelles cartes', description: 'Obtenez les dernières cartes à assigner depuis votre banque'},
+            unavailableCard: 'Carte indisponible',
         },
         expensifyCard: {
             issueAndManageCards: 'Émettre et gérer vos Cartes Expensify',
@@ -9586,6 +9586,13 @@ Rendez obligatoires des informations de dépense comme les reçus et les descrip
                 amountMatchTypeEqualTo: 'Égal à',
                 amountMatchTypeGreaterThan: 'Supérieur à',
                 amountMatchTypeLessThan: 'Inférieur à',
+                cardClearsAmountTitle: 'Supprimer le montant par défaut ?',
+                cardClearsAmountPrompt: 'Les dépenses par carte ont déjà un montant. Choisir une carte supprimera le montant par défaut de cette règle.',
+                removeAmount: 'Supprimer le montant',
+                amountClearsCardTitle: 'Supprimer la condition de carte ?',
+                amountClearsCardPrompt: 'Les dépenses par carte ont déjà un montant. Définir un montant supprimera la condition liée à la carte pour cette règle.',
+                removeCard: 'Supprimer la carte',
+                savingClearsAmountPrompt: 'Les dépenses par carte ont déjà un montant. Enregistrer cette règle en supprimera le montant par défaut.',
             },
             categoryRules: {
                 title: 'Règles de catégorie',

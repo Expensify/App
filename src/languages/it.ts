@@ -7250,8 +7250,8 @@ _Per istruzioni più dettagliate, [visita il nostro sito di assistenza](${CONST.
                 flipAmountSign: 'Inverti segno importo',
                 importButton: 'Importa transazioni',
             },
-            deletedCard: 'Carta eliminata',
             assignNewCards: {title: 'Assegna nuove carte', description: 'Ottieni le ultime carte da assegnare dalla tua banca'},
+            unavailableCard: 'Carta non disponibile',
         },
         expensifyCard: {
             issueAndManageCards: 'Emetti e gestisci le tue Carte Expensify',
@@ -9505,6 +9505,13 @@ Richiedi dettagli sulle spese come ricevute e descrizioni, imposta limiti e valo
                 amountMatchTypeEqualTo: 'Uguale a',
                 amountMatchTypeGreaterThan: 'Maggiore di',
                 amountMatchTypeLessThan: 'Minore di',
+                cardClearsAmountTitle: 'Rimuovere l’importo predefinito?',
+                cardClearsAmountPrompt: "Le spese con carta hanno già un importo. Se scegli una carta, l'importo predefinito verrà rimosso da questa regola.",
+                removeAmount: 'Rimuovi importo',
+                amountClearsCardTitle: 'Rimuovere la condizione della carta?',
+                amountClearsCardPrompt: 'Le spese con carta hanno già un importo. Impostare un importo rimuoverà la condizione sulla carta da questa regola.',
+                removeCard: 'Rimuovi carta',
+                savingClearsAmountPrompt: 'Le spese con carta hanno già un importo. Salvando questa regola verrà rimosso il valore predefinito dell’importo.',
             },
             categoryRules: {
                 title: 'Regole di categoria',

@@ -7295,8 +7295,8 @@ _Aby uzyskać bardziej szczegółowe instrukcje, [odwiedź naszą stronę pomocy
                 flipAmountSign: 'Odwróć znak kwoty',
                 importButton: 'Importuj transakcje',
             },
-            deletedCard: 'Usunięta karta',
             assignNewCards: {title: 'Przydziel nowe karty', description: 'Pobierz z banku najnowsze karty do przypisania'},
+            unavailableCard: 'Niedostępna karta',
         },
         expensifyCard: {
             issueAndManageCards: 'Wydawaj i zarządzaj Kartami Expensify',
@@ -9534,6 +9534,13 @@ Wymagaj szczegółów wydatków, takich jak paragony i opisy, ustawiaj limity i 
                 amountMatchTypeEqualTo: 'Równe',
                 amountMatchTypeGreaterThan: 'Większe niż',
                 amountMatchTypeLessThan: 'Mniej niż',
+                cardClearsAmountTitle: 'Usunąć domyślną kwotę?',
+                cardClearsAmountPrompt: 'Wydatki z karty mają już kwotę. Wybranie karty usunie domyślną kwotę z tej reguły.',
+                removeAmount: 'Usuń kwotę',
+                amountClearsCardTitle: 'Usunąć warunek karty?',
+                amountClearsCardPrompt: 'Wydatki z karty mają już kwotę. Ustawienie kwoty spowoduje usunięcie warunku dotyczącego karty z tej reguły.',
+                removeCard: 'Usuń kartę',
+                savingClearsAmountPrompt: 'Wydatki z karty mają już kwotę. Zapisanie tej reguły usunie z nich domyślną kwotę.',
             },
             categoryRules: {
                 title: 'Reguły kategorii',

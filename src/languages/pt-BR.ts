@@ -7257,8 +7257,8 @@ _Para instruções mais detalhadas, [visite nossa central de ajuda](${CONST.NETS
                 flipAmountSign: 'Inverter sinal do valor',
                 importButton: 'Importar transações',
             },
-            deletedCard: 'Cartão excluído',
             assignNewCards: {title: 'Atribuir novos cartões', description: 'Obtenha do seu banco os cartões mais recentes para atribuir'},
+            unavailableCard: 'Cartão indisponível',
         },
         expensifyCard: {
             issueAndManageCards: 'Emita e gerencie seus Cartões Expensify',
@@ -9500,6 +9500,13 @@ Exija dados de despesas como recibos e descrições, defina limites e padrões e
                 amountMatchTypeEqualTo: 'Igual a',
                 amountMatchTypeGreaterThan: 'Maior que',
                 amountMatchTypeLessThan: 'Menor que',
+                cardClearsAmountTitle: 'Remover valor padrão?',
+                cardClearsAmountPrompt: 'As despesas do cartão já têm um valor. Escolher um cartão removerá o valor padrão desta regra.',
+                removeAmount: 'Remover valor',
+                amountClearsCardTitle: 'Remover condição do cartão?',
+                amountClearsCardPrompt: 'As despesas do cartão já têm um valor. Definir um valor vai remover a condição de cartão desta regra.',
+                removeCard: 'Remover cartão',
+                savingClearsAmountPrompt: 'As despesas do cartão já têm um valor. Salvar esta regra vai remover o valor padrão delas.',
             },
             categoryRules: {
                 title: 'Regras de categoria',
