@@ -1,6 +1,5 @@
 import type {ProviderProps} from '@components/MoneyRequestConfirmationFields/Provider';
 import ConfirmationFieldsProvider from '@components/MoneyRequestConfirmationFields/Provider';
-import BareUserListItem from '@components/SelectionList/ListItem/BareUserListItem';
 import type {BareUserListItemProps} from '@components/SelectionList/ListItem/types';
 import SelectionListWithSections from '@components/SelectionList/SelectionListWithSections';
 import type {Section, SelectionListWithSectionsHandle} from '@components/SelectionList/SelectionListWithSections/types';
@@ -18,13 +17,14 @@ import type {ConfirmationFooterContentProps} from './ConfirmationFooterContent';
 import type {MoneyRequestConfirmationListItem} from './types';
 
 import ConfirmationFooterContent from './ConfirmationFooterContent';
+import ConfirmationParticipantListItem from './ConfirmationParticipantListItem';
 import ConfirmationTelemetry from './ConfirmationTelemetry';
 import shouldUseOptionRoleForRows from './shouldUseOptionRoleForRows';
 
 // The rows open other pages instead of picking a value, so on native they keep the button role
 function ConfirmationListItem(props: BareUserListItemProps<MoneyRequestConfirmationListItem>) {
     return (
-        <BareUserListItem
+        <ConfirmationParticipantListItem
             {...props}
             shouldUseOptionRole={shouldUseOptionRoleForRows}
         />

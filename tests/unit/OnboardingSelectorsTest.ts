@@ -3,7 +3,14 @@ import type ONYXKEYS from '@src/ONYXKEYS';
 
 import type {OnyxValue} from 'react-native-onyx';
 
-import {guidedSetupAndTourStatusSelector, hasCompletedGuidedSetupFlowSelector, hasSeenTourSelector, isExemptFromOnboarding, isTrackIntentUserSelector} from '@selectors/Onboarding';
+import {
+    guidedSetupAndTourStatusSelector,
+    guidedSetupAndTourStatusWithStoredFlagSelector,
+    hasCompletedGuidedSetupFlowSelector,
+    hasSeenTourSelector,
+    isExemptFromOnboarding,
+    isTrackIntentUserSelector,
+} from '@selectors/Onboarding';
 
 import createMock from '../utils/createMock';
 
@@ -141,6 +148,31 @@ describe('onboardingSelectors', () => {
 
             // Then it is not exempt, so onboarding may still open once the data is confirmed
             expect(isExempt).toBe(false);
+        });
+    });
+
+    // openReport falls back on its own when it gets no flag, so callers that feed it need the stored value next to the derived one.
+    describe('guidedSetupAndTourStatusWithStoredFlagSelector', () => {
+        it('Should keep the stored flag next to the derived statuses', () => {
+            // Given an onboarding NVP with the guided setup still pending
+            const onboarding = createMock<NonNullable<OnyxValue<typeof ONYXKEYS.NVP_ONBOARDING>>>({selfTourViewed: true, hasCompletedGuidedSetupFlow: false});
+
+            // When the selector runs
+            const result = guidedSetupAndTourStatusWithStoredFlagSelector(onboarding);
+
+            // Then the stored flag matches the derived one
+            expect(result).toEqual({isSelfTourViewed: true, hasCompletedGuidedSetupFlow: false, storedHasCompletedGuidedSetupFlow: false});
+        });
+
+        it('Should leave the stored flag undefined when the NVP has none, while the derived flag answers true', () => {
+            // Given an onboarding NVP without the completion flag
+            const onboarding = createMock<NonNullable<OnyxValue<typeof ONYXKEYS.NVP_ONBOARDING>>>({});
+
+            // When the selector runs
+            const result = guidedSetupAndTourStatusWithStoredFlagSelector(onboarding);
+
+            // Then only the derived flag defaults to true, so openReport can still apply its own fallback to the stored one
+            expect(result).toEqual({isSelfTourViewed: false, hasCompletedGuidedSetupFlow: true, storedHasCompletedGuidedSetupFlow: undefined});
         });
     });
 });
