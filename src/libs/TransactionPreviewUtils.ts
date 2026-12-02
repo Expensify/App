@@ -17,7 +17,9 @@ import type {ActionErrorsByTransaction, TransactionDetails} from './ReportUtils'
 import {setReviewDuplicatesKey} from './actions/Transaction';
 import {isCategoryMissing} from './CategoryUtils';
 import DateUtils from './DateUtils';
+import {isReceiptError} from './ErrorUtils';
 import createDynamicRoute from './Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
+import Parser from './Parser';
 import {hasDynamicExternalWorkflow, isGroupPolicy as isGroupPolicyUtil} from './PolicyUtils';
 import {
     getMostRecentActiveDEWSubmitFailedAction,
@@ -247,7 +249,10 @@ function getTransactionPreviewTextAndTranslationPaths({
     }
 
     if (hasReceiptError(transaction) && RBRMessage === undefined) {
-        RBRMessage = {translationPath: 'iou.error.receiptFailureMessageShort'};
+        const transactionErrors = transaction?.errorFields?.route ?? transaction?.errorFields?.waypoints ?? transaction?.errors;
+        const receiptError = Object.values(transactionErrors ?? {}).find(isReceiptError);
+        const serverReason = receiptError?.message?.trim();
+        RBRMessage = serverReason ? {text: StringUtils.lineBreaksToSpaces(Parser.htmlToText(serverReason))} : {translationPath: 'iou.error.receiptFailureMessageShort'};
     }
 
     if (hasFieldErrors && RBRMessage === undefined) {
@@ -391,10 +396,11 @@ function createTransactionPreviewConditionals({
     const isApproved = isReportApproved({report: iouReport});
     const isSettlementOrApprovalPartial = !!iouReport?.pendingFields?.partial;
 
+    // Notice violations only show on group workspaces, so check the workspace before reading the violations
     const hasViolationsOfTypeNotice =
-        hasNoticeTypeViolation(transaction, violations, currentUserEmail ?? '', currentUserAccountID, iouReport ?? undefined, iouReportOwnerLogin, policy, true) &&
-        iouReport &&
-        isGroupPolicyUtil(policy);
+        !!iouReport &&
+        isGroupPolicyUtil(policy) &&
+        hasNoticeTypeViolation(transaction, violations, currentUserEmail ?? '', currentUserAccountID, iouReport ?? undefined, iouReportOwnerLogin, policy, true);
     const hasFieldErrors = hasMissingSmartscanFields(transaction, iouReport);
 
     const isFetchingWaypoints = isFetchingWaypointsFromServer(transaction);
@@ -480,8 +486,8 @@ function transactionHasRBR(
         return true;
     }
 
-    // Check for notice-type violations (only on group policies)
-    if (hasNoticeTypeViolation(transaction, violations, currentUserEmail, currentUserAccountID, iouReport, iouReportOwnerLogin, policy, true) && isGroupPolicyUtil(policy)) {
+    // Notice violations only show on group workspaces, so check the workspace before reading the violations
+    if (isGroupPolicyUtil(policy) && hasNoticeTypeViolation(transaction, violations, currentUserEmail, currentUserAccountID, iouReport, iouReportOwnerLogin, policy, true)) {
         return true;
     }
 
@@ -559,8 +565,16 @@ function compareByRBR(
     return aHasRBR ? -1 : 1;
 }
 
+function getTransactionPreviewParticipantIDs(report: OnyxEntry<OnyxTypes.Report>, reportPreviewAction: OnyxEntry<OnyxTypes.ReportAction>) {
+    return {
+        managerID: report?.managerID ?? reportPreviewAction?.childManagerAccountID ?? CONST.DEFAULT_NUMBER_ID,
+        ownerAccountID: report?.ownerAccountID ?? reportPreviewAction?.childOwnerAccountID ?? CONST.DEFAULT_NUMBER_ID,
+    };
+}
+
 export {
     getReviewNavigationRoute,
+    getTransactionPreviewParticipantIDs,
     getTransactionPreviewTextAndTranslationPaths,
     createTransactionPreviewConditionals,
     getViolationTranslatePath,

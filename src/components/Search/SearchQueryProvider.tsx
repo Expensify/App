@@ -6,7 +6,7 @@ import usePreviousDefined from '@hooks/usePreviousDefined';
 import useRootNavigationState from '@hooks/useRootNavigationState';
 import useShouldReturnTripRooms from '@hooks/useShouldReturnTripRooms';
 
-import {buildSearchQueryJSON, buildSearchQueryString, getQueryWithoutGroupBy, getSearchRootParamsFromRootState} from '@libs/SearchQueryUtils';
+import {buildSearchQueryJSON, buildSearchQueryString, getQueryJSONWithoutTripGroupBy, getSearchRootParamsFromRootState} from '@libs/SearchQueryUtils';
 import {getSuggestedSearches, getSuggestedSearchesVisibility} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
@@ -62,17 +62,17 @@ function SearchQueryProvider({children}: SearchQueryProviderProps) {
     const {query: queryParam, rawQuery: rawQueryParam} = splitSearchQueryParams(usePreviousDefined(queryParams, accountID));
     const definedQueryParam = queryParam ?? buildSearchQueryString();
     const parsedSearchQueryJSON = buildSearchQueryJSON(definedQueryParam, rawQueryParam);
-    // Trip rooms can't be grouped, so a group-by from a saved or typed trip query is dropped
-    const shouldDropGroupBy = useShouldReturnTripRooms(parsedSearchQueryJSON?.type) && !!parsedSearchQueryJSON?.groupBy;
-    const currentSearchQueryJSON = shouldDropGroupBy && parsedSearchQueryJSON ? buildSearchQueryJSON(getQueryWithoutGroupBy(parsedSearchQueryJSON), rawQueryParam) : parsedSearchQueryJSON;
+    const shouldReturnTripRooms = useShouldReturnTripRooms(parsedSearchQueryJSON?.type);
+    const currentSearchQueryJSON = getQueryJSONWithoutTripGroupBy(parsedSearchQueryJSON, shouldReturnTripRooms, rawQueryParam);
     const shouldLoadCategoryData = currentSearchQueryJSON?.flatFilters.some((filter) => filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.CATEGORY) ?? false;
     useLoadSearchCategoryData({shouldLoad: shouldLoadCategoryData});
 
     const {defaultCardFeed, activeExpensifyCardFeedID} = useCardFeedsForDisplay();
     const [defaultExpensifyCardID] = useOnyx(ONYXKEYS.DERIVED.NON_PERSONAL_AND_WORKSPACE_CARD_LIST, {selector: (card) => defaultExpensifyCardSelector(card)?.id});
-    const [policies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
+    const [shouldShowExpensifyCard = false] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {
+        selector: (policies) => getSuggestedSearchesVisibility(email, {}, policies, undefined).shouldShowExpensifyCard,
+    });
     const defaultCardFeedID = defaultCardFeed?.id;
-    const {shouldShowExpensifyCard} = getSuggestedSearchesVisibility(email, {}, policies, undefined);
     const suggestedSearches = getSuggestedSearches(accountID, defaultCardFeedID ?? defaultExpensifyCardID, shouldShowExpensifyCard, activeExpensifyCardFeedID);
 
     const currentSearchHash = currentSearchQueryJSON?.hash ?? -1;

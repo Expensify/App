@@ -2,6 +2,7 @@ import {
     DiscardStaleSearchSnapshot,
     MembersNeedCategoryError,
     FailureTracking,
+    FlagSearchTransactionWrites,
     FraudMonitoring,
     GlobalReimbursementPayError,
     handleDeletedAccount,
@@ -12,11 +13,14 @@ import {
     Logging,
     Pagination,
     Reauthentication,
+    ReceiptTelemetry,
     RecordFullReconnectTime,
     ReconcileBulkEditReportAction,
+    ReconcileConciergeProcessingStatus,
     ReplaceOptimisticAgentAccountID,
     SaveResponseInOnyx,
     SentryServerTiming,
+    StampInsightsResponse,
     SupportalPermission,
 } from '@libs/Middleware';
 import registerMiddlewares from '@libs/Middleware/register';
@@ -32,6 +36,7 @@ jest.mock('@libs/Request', () => ({
 
 const EXPECTED_ORDER: RequestModule.Middleware[] = [
     Logging,
+    ReceiptTelemetry,
     LoadTest,
     FailureTracking,
     Reauthentication,
@@ -48,6 +53,9 @@ const EXPECTED_ORDER: RequestModule.Middleware[] = [
     HandleMovedScanFailedExpenses,
     DiscardStaleSearchSnapshot,
     ReconcileBulkEditReportAction,
+    FlagSearchTransactionWrites,
+    ReconcileConciergeProcessingStatus,
+    StampInsightsResponse,
     SaveResponseInOnyx,
     FraudMonitoring,
 ];
@@ -64,9 +72,14 @@ describe('Middleware registration', () => {
         expect(registered).toEqual(EXPECTED_ORDER);
     });
 
-    it('registers all 19 middlewares with no duplicates', () => {
-        expect(registered).toHaveLength(19);
-        expect(new Set(registered).size).toBe(19);
+    it('registers all middlewares with no duplicates', () => {
+        // Given the expected middleware list
+        const expectedCount = EXPECTED_ORDER.length;
+
+        // When the middleware chain is registered
+        // Then the total and unique counts match so a duplicate cannot hide a missing middleware
+        expect(registered).toHaveLength(expectedCount);
+        expect(new Set(registered).size).toBe(expectedCount);
     });
 
     it('keeps SaveResponseInOnyx after every other Onyx-writing middleware and before FraudMonitoring', () => {
@@ -78,6 +91,7 @@ describe('Middleware registration', () => {
         expect(indexOf(HandleMovedScanFailedExpenses)).toBeLessThan(indexOf(SaveResponseInOnyx));
         expect(indexOf(DiscardStaleSearchSnapshot)).toBeLessThan(indexOf(SaveResponseInOnyx));
         expect(indexOf(ReconcileBulkEditReportAction)).toBeLessThan(indexOf(SaveResponseInOnyx));
+        expect(indexOf(FlagSearchTransactionWrites)).toBeLessThan(indexOf(SaveResponseInOnyx));
         expect(indexOf(FraudMonitoring)).toBeGreaterThan(indexOf(SaveResponseInOnyx));
     });
 });

@@ -144,6 +144,11 @@ const victoryChartRendererRestrictedImportPatterns = typescriptRestrictedImportP
 
 /** `no-restricted-syntax` entries for all code. */
 const restrictedSyntax = [
+    // Components use useActiveServer, which drops a stored server the build ignores, like 'qa' on production.
+    {
+        selector: 'CallExpression[callee.name="useOnyx"][arguments.0.object.name="ONYXKEYS"][arguments.0.property.name="ACTIVE_SERVER"]',
+        message: 'Do not read ONYXKEYS.ACTIVE_SERVER with useOnyx. Use useActiveServer() from @hooks/useActiveServer, which returns the server requests actually go to.',
+    },
     {selector: 'TSEnumDeclaration', message: "Please don't declare enums, use union types instead."},
     {
         selector: 'CallExpression[callee.object.name="React"][callee.property.name="forwardRef"]',
@@ -530,6 +535,13 @@ export default await buildOxlintConfig({
         {
             files: ['src/**/*.{ts,tsx}'],
             rules: {
+                'no-restricted-properties': [
+                    'error',
+                    {object: 'Image', property: 'getSize', message: 'Usage of Image.getSize is restricted. Please use the `react-native-image-size`.'},
+                    {object: 'HybridAppModule', property: 'isHybridApp', message: 'Use CONFIG.IS_HYBRID_APP instead.'},
+                    {object: 'HybridAppModule', property: 'closeReactNativeApp', message: 'Use `closeReactNativeApp` from `@userActions/HybridApp` instead.'},
+                    {property: 'toReversed', message: 'Array.prototype.toReversed is not supported in all app runtimes. Use [...array].reverse() instead.'},
+                ],
                 // The lint pipeline keeps this diagnostic only when React Compiler memoizes the file.
                 'rulesdir/no-manual-memoization': 'error',
                 'rulesdir/no-object-keys-includes': 'error',
@@ -552,7 +564,7 @@ export default await buildOxlintConfig({
             rules: {'no-restricted-imports': ['error', {paths: restrictedImportPaths, patterns: restrictedImportPatterns}]},
         },
         {
-            files: ['src/languages/**', 'src/CONST/index.ts', 'src/NAICS.ts'],
+            files: ['src/languages/**', 'src/CONST/index.ts', 'src/CONST/SENTRY_LABEL.ts', 'src/NAICS.ts'],
             rules: {
                 'max-lines': 'off',
             },
@@ -718,12 +730,13 @@ export default await buildOxlintConfig({
             ],
             rules: {'rulesdir/no-direct-personal-details-list': 'off'},
         },
-        // LocaleContextProvider and HybridAppHandler mount before `Onyx.init` finishes, so they keep relying on the startup
-        // loading status. Tests and mocks follow the code they cover and get cleaned up together with it.
+        // LocaleContextProvider, HybridAppHandler and useSaveMarketingAttribution run before `Onyx.init` finishes, so they keep
+        // relying on the startup loading status. Tests and mocks follow the code they cover and get cleaned up together with it.
         {
             files: [
                 'src/components/LocaleContextProvider.tsx',
                 'src/HybridAppHandler.tsx',
+                'src/hooks/useSaveMarketingAttribution.ts',
                 'tests/**/*.{ts,tsx}',
                 'jest/**/*.{ts,tsx}',
                 '__mocks__/**/*.{ts,tsx}',

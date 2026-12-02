@@ -13,6 +13,8 @@
   let nameOperator = false;
   let expectingNestedQuote = false;
   let isColumnsContext = false;
+  let isExpenseTypeContext = false;
+  let isStatusContext = false;
 }
 
 // rules to match re-defined search syntax keys.
@@ -20,7 +22,8 @@ date = "date"i { return "date"; }
 amount = "amount"i { return "amount"; }
 merchant = "merchant"i { return "merchant"; }
 description = "description"i { return "description"; }
-reportID = "reportid"i / "report-id"i { return "reportID"; }
+reportID = ("reportid"i / "report-id"i) { return "reportID"; }
+transactionID = ("transactionid"i / "transaction-id"i) { return "transactionID"; }
 keyword = "keyword"i { return "keyword"; }
 in = "in"i { return "in"; }
 currency = "currency"i { return "currency"; }
@@ -50,8 +53,10 @@ bankAccount
 from = "from"i { return "from"; }
 attendee = "attendee"i {return "attendee"}
 expenseType
-  = "expenseType"
-  / "expense-type"i { return "expenseType"; }
+  = ("expenseType" / "expense-type"i) {
+    isExpenseTypeContext = true;
+    return "expenseType";
+  }
 receiptType
   = "receiptType"
   / "receipt-type"i { return "receiptType"; }
@@ -78,7 +83,10 @@ declined = "declined"i { return "declined"; }
 held = "held"i { return "held"; }
 reimbursable = "reimbursable"i { return "reimbursable"; }
 type = "type"i { return "type"; }
-status = "status"i { return "status"; }
+status = "status"i {
+  isStatusContext = true;
+  return "status";
+}
 sortBy
   = "sortBy"
   / "sort-by"i { return "sortBy"; }
@@ -115,6 +123,7 @@ action = "action"i { return "action"; }
 total = "total"i {return "total"; }
 has = "has"i {return "has"; }
 is = "is"i {return "is"; }
+convertedAmount = ("convertedAmount"i / "converted-amount"i) {return "convertedAmount"}
 purchaseAmount = "purchaseAmount"i / "purchase-amount"i {return "purchaseAmount"}
 purchaseCurrency = "purchaseCurrency"i / "purchase-currency"i {return "purchaseCurrency"}
 amountDebited = "amountDebited"i / "amount-debited"i {return "amountDebited"}
@@ -129,18 +138,23 @@ compare = "compare"i {return "compare"}
 // Value transformation rules
 values
   = &{ return isColumnsContext; } columnsValues
-  / perDiem
-  / draft
+  / &{ return isExpenseTypeContext; } perDiem
+  / &{ return isStatusContext; } draft
 
 columnsValues
   = originalAmount
+  / convertedAmountColumn
   / taxRateValue
   / taxAmount
   / policyName
+  / taxCode
+  / categoryGLCode
+  / tagGLCode
   / withdrawalId
   / bankAccountColumn
   / reportId
   / base62ReportId
+  / transactionId
   / exportedToColumnValue
   / exchangeRate
   / reimbursableTotal
@@ -153,6 +167,7 @@ columnsValues
   / groupBankAccount
   / groupWithdrawn
   / groupWithdrawalId
+  / groupWithdrawalStatus
   / groupAmountDebited
   / groupAmountReimbursed
   / amountDebitedColumn
@@ -171,13 +186,18 @@ columnsValues
 perDiem                 = "per-diem"i &wordBoundary                 { return "perDiem"; }
 draft                  = ("drafts"i / "draft"i) &wordBoundary       { return "drafts"; }
 originalAmount          = "purchase-amount"i &wordBoundary          { return "originalamount"; }
+convertedAmountColumn   = "converted-amount"i &wordBoundary         { return "convertedAmount"; }
 taxAmount               = "tax"i &wordBoundary                      { return "taxAmount"; }
 taxRateValue            = "tax-rate"i &wordBoundary                 { return "taxrate"; }
 policyName              = "policy-name"i &wordBoundary              { return "policyname"; }
+taxCode                 = "tax-code"i &wordBoundary                 { return "taxCode"; }
+categoryGLCode          = "category-gl-code"i &wordBoundary         { return "categoryGLCode"; }
+tagGLCode               = "tag-gl-code"i &wordBoundary              { return "tagGLCode"; }
 withdrawalId            = "withdrawal-id"i &wordBoundary            { return "withdrawalID"; }
 bankAccountColumn       = "bank-account"i &wordBoundary             { return "bankAccount"; }
 reportId                = "long-report-id"i &wordBoundary           { return "reportID"; }
 base62ReportId          = "report-id"i &wordBoundary                { return "base62ReportID"; }
+transactionId           = "transaction-id"i &wordBoundary           { return "transactionID"; }
 exportedToColumnValue   = "exported-to"i &wordBoundary              { return "exportedto"; }
 exportedToKeyEnd = wordBoundary / _ (":" / "=")
 exportedTo
@@ -194,6 +214,7 @@ groupFeed               = "group-feed"i &wordBoundary               { return "gr
 groupBankAccount        = "group-bank-account"i &wordBoundary       { return "groupBankAccount"; }
 groupWithdrawn          = "group-withdrawn"i &wordBoundary          { return "groupWithdrawn"; }
 groupWithdrawalId       = "group-withdrawal-id"i &wordBoundary      { return "groupWithdrawalID"; }
+groupWithdrawalStatus   = "group-withdrawal-status"i &wordBoundary  { return "groupWithdrawalStatus"; }
 groupAmountDebited      = "group-amount-debited"i &wordBoundary     { return "groupAmountDebited"; }
 groupAmountReimbursed   = "group-amount-reimbursed"i &wordBoundary  { return "groupAmountReimbursed"; }
 amountDebitedColumn     = "amount-debited"i &wordBoundary           { return "amountDebited"; }
@@ -236,6 +257,8 @@ alphanumeric "word" = chars:(escapedChar / [^ ,\t\n\r\xA0])+ { return chars.join
 
 logicalAnd = _ {
   isColumnsContext = false;
+  isExpenseTypeContext = false;
+  isStatusContext = false;
   return "and";
 }
 
@@ -278,3 +301,12 @@ wordBoundary
 footerCount = ("footerCount"i / "footer-count"i) { return "footerCount"; }
 footerCurrency = ("footerCurrency"i / "footer-currency"i) { return "footerCurrency"; }
 footerTotal = ("footerTotal"i / "footer-total"i) { return "footerTotal"; }
+
+leftPinnedColumns = ("leftPinnedColumns"i / "left-pinned-columns"i) {
+  isColumnsContext = true;
+  return "leftPinnedColumns";
+}
+rightPinnedColumns = ("rightPinnedColumns"i / "right-pinned-columns"i) {
+  isColumnsContext = true;
+  return "rightPinnedColumns";
+}
