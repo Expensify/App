@@ -96,7 +96,7 @@ Spend AI insight cards can highlight spikes, trends, and unusual changes over ti
 
 Cards appear above the visualizations and may take longer to load. On mobile, swipe across the cards to see more. A card appears when there’s about a month of relevant expense history you can access and the data contains a qualifying pattern in recorded submission or approval violations.
 
-## How to ask Concierge about Top categories or Top tags
+Cards appear above the visualizations and may take longer to load. On mobile, swipe across the cards to see more. A card appears when there's about a month of relevant expense history you can access and the data contains a qualifying spending pattern.
 
 1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Insights > Spend**.
 2. Review the cards above the visualizations. On mobile, swipe across the row to see more cards.

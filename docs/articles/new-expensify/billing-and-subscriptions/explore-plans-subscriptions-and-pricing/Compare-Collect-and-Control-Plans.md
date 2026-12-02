@@ -58,7 +58,7 @@ The table below highlights some of the most common feature differences between t
 | Compliance insights | ❌ | ✅ |
 | SAML/SSO | ❌ | ✅ |
 
-The Compliance dashboard requires workspace admin or auditor access. Collect workspaces show an upgrade prompt. The Spend dashboard is available on all plans, and Efficiency is available to workspace admins and auditors on all workspace plans.
+Compliance insights require workspace admin or auditor access. Collect workspaces show an upgrade prompt. Spend insights are available on all plans, and Efficiency insights are available to workspace admins and auditors on all workspace plans.
 
 [Learn how to view Compliance insights](/articles/new-expensify/insights/Explore-Compliance-Insight).
 
