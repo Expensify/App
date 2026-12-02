@@ -239,6 +239,13 @@ function BaseOnboardingWorkEmailValidation({shouldUseNativeStyles, route}: BaseO
         resendValidateCode({reasonCode: null}, credentials.login);
     };
 
+    const closeOnboardingForClassic = () => {
+        // Native opens Classic without unmounting NewDot, so close the code screen before handing off.
+        setIsSubmittingAccountMerge(false);
+        setDisableDismissOnEscape(false);
+        Navigation.dismissModal({afterTransition: () => openOldDotLink(CONST.OLDDOT_URLS.INBOX, true)});
+    };
+
     const validateAccountAndMerge = (validateCode: string) => {
         if (isValidateCodeFormSubmitting || hasHandledAccountMerge.current) {
             return;
@@ -258,7 +265,7 @@ function BaseOnboardingWorkEmailValidation({shouldUseNativeStyles, route}: BaseO
 
             if (!isConciergeTaskFlow) {
                 if (shouldRedirectToClassicAfterMerge) {
-                    openOldDotLink(CONST.OLDDOT_URLS.INBOX, true);
+                    closeOnboardingForClassic();
                 } else if (shouldSkip) {
                     await completeOnboardingAfterAccountMerge();
                     if (!shouldContinueAfterAccountMerge.current) {
@@ -297,7 +304,7 @@ function BaseOnboardingWorkEmailValidation({shouldUseNativeStyles, route}: BaseO
                 CONST.ACCOUNT_ID.CONCIERGE,
             );
             if (shouldRedirectToClassicAfterMerge) {
-                openOldDotLink(CONST.OLDDOT_URLS.INBOX, true);
+                closeOnboardingForClassic();
                 return;
             }
             getAccessiblePolicies();

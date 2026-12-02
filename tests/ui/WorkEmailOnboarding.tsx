@@ -1740,6 +1740,72 @@ describe('OnboardingWorkEmailValidation Page', () => {
         await waitForBatchedUpdatesWithAct();
     });
 
+    it.each([false, true])('dismisses validation and releases controls before the Classic handoff (Concierge task: %s)', async (isConciergeTaskFlow) => {
+        // Given a successful merge that requires Classic, through either normal onboarding or a Concierge task.
+        const merge = jest.spyOn(SessionActions, 'MergeIntoAccountAndLogin').mockResolvedValueOnce({
+            didMerge: true,
+            shouldRedirectToClassicAfterMerge: true,
+            conciergeReportID: undefined,
+            destinationAccountID: 2,
+        });
+        const completeMergeTask = jest.spyOn(TaskActions, 'completeTaskAfterSuccessfulSideEffect').mockResolvedValue(undefined);
+        const completeTask = jest.spyOn(TaskActions, 'completeTask').mockReturnValue({});
+        let finishDismissal: (() => void) | undefined;
+        const dismissModal = jest.spyOn(Navigation, 'dismissModal').mockImplementation((options) => {
+            finishDismissal = options?.afterTransition;
+        });
+        await TestHelper.signInWithTestUser(1, 'test@gmail.com');
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: isConciergeTaskFlow, shouldValidate: true});
+            await Onyx.set(ONYXKEYS.NVP_INTRO_SELECTED, {
+                choice: isConciergeTaskFlow ? CONST.ONBOARDING_CHOICES.JOIN_WORKSPACE : CONST.ONBOARDING_CHOICES.LOOKING_AROUND,
+            });
+            await Onyx.merge(ONYXKEYS.ACCOUNT, {validated: false});
+            await Onyx.merge(ONYXKEYS.FORMS.ONBOARDING_WORK_EMAIL_FORM, {onboardingWorkEmail: workEmail});
+            await Onyx.merge(ONYXKEYS.MODAL, {disableDismissOnEscape: true});
+        });
+        const {unmount} = renderOnboardingWorkEmailValidationPage(SCREENS.ONBOARDING.WORK_EMAIL_VALIDATION, isConciergeTaskFlow ? {isJoinWorkspaceTask: 'true'} : undefined);
+        await waitForBatchedUpdatesWithAct();
+        navigate.mockClear();
+
+        // When the destination loads, keep the dismissal transition pending to observe handoff ordering.
+        await act(async () => {
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-call -- The rendered form exposes the submit callback through test renderer props.
+            screen.UNSAFE_getByType(ValidateCodeForm).props.handleSubmitForm('123456');
+            await Onyx.merge(ONYXKEYS.SESSION, {accountID: 2});
+            await Onyx.set(ONYXKEYS.IS_LOADING_APP, false);
+            await waitForBatchedUpdates();
+        });
+
+        // Then validation is dismissed once, controls and Escape are released, and Classic waits until dismissal finishes.
+        expect(dismissModal).toHaveBeenCalledTimes(1);
+        expect(openOldDotLink).not.toHaveBeenCalled();
+        expect(screen.UNSAFE_getByType(ValidateCodeForm).props.isLoading).toBe(false);
+        expect((await getOnyxValue(ONYXKEYS.MODAL))?.disableDismissOnEscape).toBe(false);
+        expect(completeMergeTask).toHaveBeenCalledTimes(isConciergeTaskFlow ? 1 : 0);
+        expect(completeTask).toHaveBeenCalledTimes(isConciergeTaskFlow ? 1 : 0);
+        if (isConciergeTaskFlow) {
+            expect(completeTask.mock.invocationCallOrder[0]).toBeLessThan(dismissModal.mock.invocationCallOrder[0]);
+        }
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {selfTourViewed: true});
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-call -- A repeated submit must not consume the merge code again after controls unlock.
+            screen.UNSAFE_getByType(ValidateCodeForm).props.handleSubmitForm('123456');
+        });
+        expect(merge).toHaveBeenCalledTimes(1);
+        expect(dismissModal).toHaveBeenCalledTimes(1);
+        expect(navigate).not.toHaveBeenCalled();
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+        finishDismissal?.();
+        expect(openOldDotLink).toHaveBeenCalledTimes(1);
+        expect(openOldDotLink).toHaveBeenCalledWith(CONST.OLDDOT_URLS.INBOX, true);
+        merge.mockRestore();
+        completeMergeTask.mockRestore();
+        completeTask.mockRestore();
+        dismissModal.mockRestore();
+    });
+
     it('should leave the validation task open when the account merge fails', async () => {
         const mergeIntoAccountAndLogin = jest
             .spyOn(SessionActions, 'MergeIntoAccountAndLogin')
