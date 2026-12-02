@@ -134,3 +134,15 @@
 - Upstream PR/issue: https://github.com/necolas/react-native-web/pull/2891
 - E/App issue: https://github.com/Expensify/App/issues/103760
 - PR introducing patch: https://github.com/Expensify/App/pull/103460
+
+### [react-native-web+0.21.4+014+measure-onlayout-from-offset-parent.patch](react-native-web+0.21.4+014+measure-onlayout-from-offset-parent.patch)
+
+- Reason:
+  
+    ```
+    Every onLayout measures its view with UIManager.measure, which walks every offsetParent above the view twice to get x/y. On a long Spend list that is ~380 views and ~40 levels each, every time the list lays out. When the parent is the view's offsetParent (most views), x/y come straight from it. left/top are only worked out if read. The values are the same as UIManager.measure.
+    ```
+  
+- Upstream PR/issue: 🛑, upstream PR to be opened.
+- E/App issue: 🛑
+- PR introducing patch: 🛑
