@@ -71,7 +71,7 @@ import type {PerDiemExpenseInformation} from './PerDiem';
 import type {CreateDistanceRequestInformation} from './Split';
 import type {CreateTrackExpenseParams} from './TrackExpense';
 
-import {getCurrentUserAccountIDFromSession, getIOUAndChatReportForIOUAction} from '.';
+import {getIOUAndChatReportForIOUAction} from '.';
 import {getCleanUpTransactionThreadReportOnyxData} from './DeleteMoneyRequest';
 import {getMoneyRequestParticipantsFromReport} from './MoneyRequest';
 import {submitPerDiemExpense} from './PerDiem';
@@ -1512,6 +1512,9 @@ type BulkDuplicateReportsParams = {
     recentWaypoints: OnyxEntry<OnyxTypes.RecentWaypoint[]>;
     currentUserLogin: string;
     currentUserAccountID: number;
+
+    /** Reads the account of the session that is active right now, so the loop can stop once the user signs out or switches accounts */
+    getActiveSessionAccountID: () => Promise<number | undefined>;
     isTrackIntentUser: boolean | undefined;
     delegateAccountID: number | undefined;
     formatPhoneNumber: LocaleContextProps['formatPhoneNumber'];
@@ -1543,6 +1546,7 @@ async function bulkDuplicateReports({
     recentWaypoints,
     currentUserLogin,
     currentUserAccountID,
+    getActiveSessionAccountID,
     isTrackIntentUser,
     delegateAccountID,
     formatPhoneNumber,
@@ -1576,7 +1580,6 @@ async function bulkDuplicateReports({
     }
 
     let hasDuplicatedReport = false;
-    const accountIDAtStart = getCurrentUserAccountIDFromSession();
 
     for (const selectedReport of selectedReportsParam) {
         const reportID = selectedReport.reportID;
@@ -1604,7 +1607,8 @@ async function bulkDuplicateReports({
 
             // Signing out clears Onyx, so the reports and policies captured above belong to an account that is no
             // longer active. Duplicating the rest of them would write the previous account's data under the new one.
-            if (getCurrentUserAccountIDFromSession() !== accountIDAtStart) {
+            // eslint-disable-next-line no-await-in-loop
+            if ((await getActiveSessionAccountID()) !== currentUserAccountID) {
                 return;
             }
         }

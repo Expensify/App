@@ -13,6 +13,7 @@ import type {OnyxCollection} from 'react-native-onyx';
 
 import {hasSeenTourSelector, isTrackIntentUserSelector} from '@selectors/Onboarding';
 import {policyExpenseChatSelector} from '@selectors/Report';
+import Onyx from 'react-native-onyx';
 
 import {useCurrencyListActions} from './useCurrencyList';
 import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
@@ -87,6 +88,7 @@ function useBulkDuplicateReportAction({selectedReports, allReports, allTransacti
             recentWaypoints,
             currentUserLogin: currentUserPersonalDetails.login ?? '',
             currentUserAccountID: currentUserPersonalDetails?.accountID,
+            getActiveSessionAccountID: () => Onyx.get(ONYXKEYS.SESSION).then((session) => session?.accountID),
             isTrackIntentUser,
             delegateAccountID,
             formatPhoneNumber,

@@ -4761,6 +4761,7 @@ describe('actions/Duplicate', () => {
             ownerPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL, displayName: 'Rory'},
             currentUserLogin: RORY_EMAIL,
             currentUserAccountID: RORY_ACCOUNT_ID,
+            getActiveSessionAccountID: () => Promise.resolve(RORY_ACCOUNT_ID),
             isASAPSubmitBetaEnabled: false,
             personalDetails: {[RORY_ACCOUNT_ID]: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL, displayName: 'Rory'}},
             quickAction: undefined,
@@ -4865,10 +4866,8 @@ describe('actions/Duplicate', () => {
             expect(countWriteCommandCalls(WRITE_COMMANDS.REQUEST_MONEY)).toBe(3);
         });
 
-        it('should stop duplicating the remaining reports when the account changes mid-flight', async () => {
-            await Onyx.merge(ONYXKEYS.SESSION, {accountID: RORY_ACCOUNT_ID});
-            await waitForBatchedUpdates();
-
+        it('should duplicate only the first report when the active session account differs from currentUserAccountID', async () => {
+            // Given three reports to duplicate and an active session that belongs to another account once the first report is done
             const reportIDs = ['rpt1', 'rpt2', 'rpt3'];
             const allReports: Record<string, Report> = {
                 [`${ONYXKEYS.COLLECTION.REPORT}${ACTIVE_PEC_REPORT_ID}`]: activePolicyExpenseChat,
@@ -4886,13 +4885,10 @@ describe('actions/Duplicate', () => {
                 allTransactions[`${ONYXKEYS.COLLECTION.TRANSACTION}tx-${reportID}`] = createCashTransaction(`1${reportID.slice(-1)}`, reportID);
             }
 
-            const duplicating = bulkDuplicateReports(getDefaultBulkParams(reportIDs, {allReports, allTransactions}));
-            expect(countWriteCommandCalls(WRITE_COMMANDS.CREATE_APP_REPORT)).toBe(1);
+            // When the reports are duplicated
+            await bulkDuplicateReports(getDefaultBulkParams(reportIDs, {allReports, allTransactions, getActiveSessionAccountID: () => Promise.resolve(RORY_ACCOUNT_ID + 1)}));
 
-            await Onyx.merge(ONYXKEYS.SESSION, {accountID: RORY_ACCOUNT_ID + 1});
-            await waitForBatchedUpdates();
-            await duplicating;
-
+            // Then only the first report is duplicated, so the other account gets none of the remaining reports
             expect(countWriteCommandCalls(WRITE_COMMANDS.CREATE_APP_REPORT)).toBe(1);
             expect(countWriteCommandCalls(WRITE_COMMANDS.REQUEST_MONEY)).toBe(1);
         });
