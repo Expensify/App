@@ -37,7 +37,7 @@ The Workspace owner can make changes to the **Auto-renew**, and **Auto-increase 
 
 ## How to increase your Annual subscription size
 
-1. On web, in the navigation tabs on the left, select **Account > Subscription**.
+1. On web, in the navigation tabs on the left, select **Account > Subscription**. On mobile, select your profile icon, then select **Subscription**.
 2. In **Your plan**, select **Subscription size**.
 3. In the **Subscription size** field, enter the number of seats you want to increase to.
 4. Confirm the new annual subscription details.
