@@ -597,6 +597,10 @@ const translations: TranslationDeepObject<typeof en> = {
         clearField: (fieldName: string) => `${fieldName}を消去`,
         merchants: '加盟店',
         spenders: '利用者',
+        previousExpense: '前回の経費',
+        nextExpense: '次の経費',
+        previousReport: '前のレポート',
+        nextReport: '次のレポート',
     },
     socials: {
         podcast: 'ポッドキャストでフォロー',
@@ -1258,6 +1262,15 @@ const translations: TranslationDeepObject<typeof en> = {
         },
     },
     insightsPage: {
+        headline: {
+            averageExpense: (amount) => `平均${amount}`,
+            flaggedExpenses: ({formattedCount}) => ({one: `${formattedCount}件の経費`, other: `${formattedCount}件の経費`}),
+            violationCount: ({formattedCount}) => ({one: `${formattedCount}件の違反事項`, other: `${formattedCount}件の違反事項`}),
+            timeToSubmit: (time) => `提出まで${time}`,
+            timeToApprove: (time) => `承認まで${time}`,
+            timeToPay: (time) => `支払いまで${time}`,
+            vsPreviousPeriod: (change) => `前期間比 ${change}`,
+        },
         tagLevel: (level: string) => `タグレベル ${level}`,
         noTaggedExpenses: 'タグが付いた経費がありません',
         noExpensesForTagLevel: (tagLevelName: string) => `この期間には${tagLevelName}の経費がありません。`,
@@ -1875,6 +1888,7 @@ const translations: TranslationDeepObject<typeof en> = {
             saveReceipt: '領収書を保存',
             genericDeleteFailureMessage: 'この経費の削除中に予期しないエラーが発生しました。しばらくしてからもう一度お試しください。',
             genericEditFailureMessage: 'この経費の編集中に予期しないエラーが発生しました。後でもう一度お試しください。',
+            descriptionTooLong: 'この説明は長すぎます。短くするか、書式設定の一部を削除してください。',
             genericSplitFailureMessage: 'この経費の分割中に予期しないエラーが発生しました。後でもう一度お試しください。',
             genericSmartscanFailureMessage: '取引に未入力の項目があります',
             duplicateWaypointsErrorMessage: '重複した経由地を削除してください',
@@ -2832,7 +2846,6 @@ const translations: TranslationDeepObject<typeof en> = {
             認証アプリへのアクセスを失い、これらのコードもお持ちでない場合は、アカウントにログインできなくなります。<br><br>
             <strong>注意</strong>：2FA を有効にすると、他のすべてのセッションからログアウトされます。
         `),
-        errorStepCodes: '続行する前にコードをコピーまたはダウンロードしてください',
         stepVerify: '確認',
         scanCode: '次の端末でQRコードをスキャンしてください:',
         authenticatorApp: '認証アプリ',
@@ -3602,6 +3615,7 @@ ${date} の ${merchant} への ${amount}`,
         approverFromProvider: ({provider}: {provider: string}) => `${provider}から`,
         ifReportIsOver: ({amount}: {amount: string}) => `レポートが${amount}を超える場合`,
         finalApprover: '最終承認者',
+        approvalForkTooltip: 'このワークフローに問題があります。クリックして表示します。',
         manager: 'マネージャー',
         submitFrequency: '送信頻度',
         submitOn: '提出日',
@@ -3667,9 +3681,6 @@ ${date} の ${merchant} への ${amount}`,
         title: '承認ワークフローを編集',
         deleteTitle: '承認ワークフローを削除',
         deletePrompt: 'この承認ワークフローを削除してもよろしいですか？すべてのメンバーは以後、デフォルトのワークフローに従うようになります。',
-        hiddenRoutesTitle: '一部のレポートの承認ルートが変わります',
-        hiddenRoutesPrompt:
-            'このワークフローは、レポート合計に応じて一部のレポートを別の承認者に送る承認者で設定されています。保存すると、ここに表示されている承認者のみが残り、すべてのレポートがその承認者を経由します。',
     },
     workflowsExpensesFromPage: {
         title: '経費（開始日）',
@@ -3697,6 +3708,32 @@ ${date} の ${merchant} への ${amount}`,
         removeApprover: '承認者を削除',
         next: '次へ',
         enterAmountError: '有効な金額を入力してください',
+    },
+    workflowsApprovalForkPage: {
+        title: '承認分岐',
+        description: () => ({
+            one: 'このワークフローは、設定されているワークフローと異なる、Expensify Classic から承認ワークフロー内の分岐を継承しています。',
+            other: 'このワークフローには、設定されているワークフローと異なる、Expensify Classic から引き継がれた承認ワークフロー内の分岐があります。',
+        }),
+        forkNumber: ({number}: {number: number}) => `分岐 ${number}`,
+        approvesReportsInWorkflow: ({approver}: {approver: string}) => `<strong>${approver}</strong> はこのワークフローでレポートを承認します。`,
+        approvesReportsOverAmountInWorkflow: ({approver, amount}: {approver: string; amount: string}) =>
+            `このワークフローでは、<strong>${approver}</strong> が ${amount} を超えるレポートを承認します。`,
+        approvesReportsFrom: ({approver, sender, range}: {approver: string; sender: string; range?: string}) =>
+            range
+                ? `<strong>${approver}</strong> は、<strong>${sender}</strong> からの ${range} のレポートを承認します。`
+                : `<strong>${approver}</strong> は、<strong>${sender}</strong> からのレポートを承認します。`,
+        finalApprovesReports: ({approver, range}: {approver: string; range?: string}) =>
+            range ? `<strong>${approver}</strong> が ${range} のレポートを最終承認します。` : `<strong>${approver}</strong> がレポートを最終承認します。`,
+        finalApprovesReportsFrom: ({approver, sender, range}: {approver: string; sender: string; range?: string}) =>
+            range
+                ? `<strong>${approver}</strong> は、<strong>${sender}</strong> からの ${range} のレポートを最終承認します。`
+                : `<strong>${approver}</strong> は、<strong>${sender}</strong> からのレポートを最終承認します。`,
+        underAmount: ({amount}: {amount: string}) => `${amount} 未満`,
+        overAmount: ({amount}: {amount: string}) => `${amount} を超過`,
+        betweenAmounts: ({lowerAmount, upperAmount}: {lowerAmount: string; upperAmount: string}) => `${lowerAmount} と ${upperAmount} の間`,
+        removeFork: '分岐を削除',
+        removeForks: '分岐を削除',
     },
     workflowsPayerPage: {
         title: '承認済み支払者',
@@ -5751,6 +5788,7 @@ ${integrationName === CONST.ONBOARDING_ACCOUNTING_MAPPING.other ? 'あなたの'
                 other: 'レートを削除',
             }),
             deletePerDiemRate: '日当レートを削除',
+            deleteRatesError: '日当レートを削除できませんでした。もう一度お試しください。',
             findPerDiemRate: '日当額を検索',
             areYouSureDelete: () => ({
                 one: 'このレートを削除してもよろしいですか？',
@@ -10074,6 +10112,15 @@ ${reportName}`,
             odooURL: 'Odoo URL',
             odooURLHint: '例：https://acme.odoo.com',
             invalidURL: 'https://acme.odoo.com のような有効な Odoo URL を入力してください',
+            company: '会社',
+            companySelectDescription: 'データをインポートしたい Odoo 内の会社を選択してください。',
+            noCompaniesFound: '会社が見つかりませんでした',
+            noCompaniesFoundDescription: 'Odoo に会社を追加してから、もう一度接続を同期してください',
+            importDescription: 'Odoo からインポートするコーディング設定を選択してください。',
+            accountTypesDescription: 'Odoo の費用、流動資産、固定資産の勘定科目はカテゴリとしてインポートされます。',
+            enableNewAccountsTitle: '新しくインポートされた口座を有効にする',
+            enableNewAccountsDescription: '新しい Odoo の勘定科目は、カテゴリーとして利用できるようになります。',
+            analyticPlansImport: 'オンにした Odoo の分析プランはタグとしてインポートされます',
         },
         zohoBooks: {
             organization: 'Zoho Books 組織',
@@ -11491,7 +11538,6 @@ ${reportName}`,
             updateExisting: '既存のものを更新',
         },
         chartValueUnavailable: '利用できません',
-        seriesInPeriod: ({series, period}: {series: string; period: string}) => `${series} ${period}`,
     },
     genericErrorPage: {
         title: 'おっと、問題が発生しました！',
@@ -11826,6 +11872,7 @@ ${reportName}`,
         selectAllMembers: 'すべてのメンバーを選択',
         selectAllValues: 'すべての値を選択',
         selectAllRules: 'すべてのルールを選択',
+        chatDetails: (chatName: string) => `${chatName}の詳細`,
     },
     parentReportAction: {
         deletedReport: '削除されたレポート',

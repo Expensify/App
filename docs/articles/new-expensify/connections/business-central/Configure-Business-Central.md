@@ -112,7 +112,7 @@ The **Advanced** tab controls settings like sync frequency, reimbursement, and s
 - **Posting mode** – Choose **Create and post** to post entries automatically on export, or **Create only** to review and post them manually in Business Central.
 - **Auto-create employees/vendors** – Creates missing employees and vendors in Business Central during export.
 - **Export to next open period** – Exports a report dated in a closed Business Central period to the next open period. This is off by default.
-- **Sync reimbursed reports** – When a report is reimbursed in Expensify, Expensify creates a general journal line in Business Central to close the employee payable. Choose the **Payment bank account** to pay from. 
+- **Sync reimbursed reports** – When a report is paid via ACH, Expensify creates a general journal line in Business Central to close the employee payable. Choose the **Payment bank account** to pay from. 
 - **Sync Expensify Card settlements** – Writes Expensify Card settlements back to Business Central. Choose the **Expensify Card settlement account**. This only appears when the Expensify Card is set up on the workspace.
 
 When **Posting mode** is **Create and post**, Expensify posts every open journal in the General Journal batch chosen during the Business Central extension setup, not just the journals Expensify created. Use a batch that's only for Expensify.

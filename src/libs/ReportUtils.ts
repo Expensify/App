@@ -1180,7 +1180,6 @@ Onyx.connect({
     },
 });
 
-let deprecatedAllTransactions: OnyxCollection<Transaction> = {};
 let deprecatedReportsTransactions: Record<string, Transaction[]> = {};
 Onyx.connect({
     key: ONYXKEYS.COLLECTION.TRANSACTION,
@@ -1188,8 +1187,6 @@ Onyx.connect({
         if (!value) {
             return;
         }
-        deprecatedAllTransactions = Object.fromEntries(Object.entries(value).filter(([, transaction]) => transaction));
-
         deprecatedReportsTransactions = Object.values(value).reduce<Record<string, Transaction[]>>((all, transaction) => {
             const reportsMap = all;
             if (!transaction?.reportID) {
@@ -1244,17 +1241,6 @@ Onyx.connectWithoutView({
     key: ONYXKEYS.REPORT_LAST_VISIT_TIMES,
     callback: (value) => {
         allReportLastVisitTimes = value ?? {};
-    },
-});
-
-let allReportNameValuePair: OnyxCollection<ReportNameValuePairs>;
-Onyx.connect({
-    key: ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS,
-    callback: (value) => {
-        if (!value) {
-            return;
-        }
-        allReportNameValuePair = value;
     },
 });
 
@@ -3873,16 +3859,11 @@ function hasOutstandingChildRequest(
     currentUserAccountIDParam: number,
     allTransactionViolations: OnyxCollection<TransactionViolations>,
     bankAccountList: OnyxEntry<BankAccountList>,
-    isChatReportArchivedParam?: boolean,
+    isChatReportArchived: boolean,
 ) {
     const reportActions = getAllReportActions(chatReport.reportID);
     // This will be fixed as part of https://github.com/Expensify/Expensify/issues/507850
     const policy = getPolicy(chatReport.policyID);
-
-    // Tech debt: reading from the module-level allReportNameValuePair cache is deprecated — the chat report's archived
-    // state should be threaded down from this function's callers (useReportIsArchived in components) instead.
-    // TODO: https://github.com/Expensify/App/issues/66422
-    const isChatReportArchived = isChatReportArchivedParam ?? isArchivedReport(allReportNameValuePair?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${chatReport.reportID}`]);
 
     const excludedReportIDSet = new Set<string>();
     if (typeof iouReportOrIDorArray === 'string') {
@@ -3989,7 +3970,12 @@ function canDeleteMoneyRequestReport(
     policy: OnyxEntry<Policy>,
     cardList: OnyxEntry<CardList>,
     isReportLevelDelete = false,
+    isReportArchived = false,
 ): boolean {
+    if (isReportArchived) {
+        return false;
+    }
+
     const isReportPolicyAdmin = isPolicyAdmin(policy);
     const transaction = reportTransactions.at(0);
     const transactionID = transaction?.transactionID;
@@ -4070,6 +4056,7 @@ function canDeleteReportAction(
     // The full list is needed because the report being checked is resolved below, from the narrowed reportID.
     personalDetails: OnyxEntry<PersonalDetailsList>,
     cardList: OnyxEntry<CardList>,
+    isReportArchived = false,
 ): boolean {
     const report = getReportOrDraftReport({reportID});
     const isActionOwner = reportAction?.actorAccountID === currentUserAccountID;
@@ -4092,7 +4079,7 @@ function canDeleteReportAction(
             if (!isEmptyObject(report) && (isMoneyRequestReport(report) || isInvoiceReport(report))) {
                 // TODO: Pass reportOwnerLogin in Part 12, once canDeleteTransaction takes it first.
                 // isAwaitingFirstLevelApproval falls back to the personal details store until then. See https://github.com/Expensify/App/issues/66413.
-                return canDeleteTransaction(report, rules) && canCardTransactionBeDeleted;
+                return canDeleteTransaction(report, rules, isReportArchived) && canCardTransactionBeDeleted;
             }
             if (isTrackExpenseAction(reportAction)) {
                 return canCardTransactionBeDeleted;
@@ -4112,6 +4099,7 @@ function canDeleteReportAction(
             policy,
             cardList,
             true,
+            isReportArchived,
         );
     }
 
@@ -6206,8 +6194,12 @@ function canEditMoneyRequest(
     policy?: OnyxEntry<Policy>,
     reportActions?: OnyxEntry<ReportActions> | ReportAction[],
     isActionlessReportedExpense = false,
+    reportNameValuePairs?: OnyxCollection<ReportNameValuePairs>,
 ): boolean {
-    return applyRules(resolveCanEditMoneyRequest(reportAction, linkedTransaction, isChatReportArchived, report, policy, reportActions, isActionlessReportedExpense), rules);
+    return applyRules(
+        resolveCanEditMoneyRequest(reportAction, linkedTransaction, isChatReportArchived, report, policy, reportActions, isActionlessReportedExpense, reportNameValuePairs),
+        rules,
+    );
 }
 
 /**
@@ -6250,6 +6242,7 @@ function resolveCanEditMoneyRequest(
     policy?: OnyxEntry<Policy>,
     reportActions?: OnyxEntry<ReportActions> | ReportAction[],
     isActionlessReportedExpense = false,
+    reportNameValuePairs?: OnyxCollection<ReportNameValuePairs>,
 ): RuleDependent<boolean> {
     // isDeletedAction treats a missing action as deleted, so it only applies when there is an action to check
     const isDeleted = !isActionlessReportedExpense && isDeletedAction(reportAction);
@@ -6283,10 +6276,7 @@ function resolveCanEditMoneyRequest(
         return true;
     }
 
-    // Prefer the action's own reportID; fall back to originalMessage.IOUReportID only when the backend omits reportID.
-    // Preferring reportID keeps moved expenses correct (the moved action carries a stale IOUReportID from the source report).
-    // Temporary until the backend reliably sends reportID on IOU actions. See https://github.com/Expensify/App/issues/93882.
-    const moneyRequestReportID = reportAction?.reportID ?? originalMessage?.IOUReportID ?? (isActionlessReportedExpense ? linkedTransaction.reportID : undefined);
+    const moneyRequestReportID = reportAction?.reportID ?? report?.reportID ?? (isActionlessReportedExpense ? linkedTransaction.reportID : undefined);
     const isActionRequestor = deprecatedCurrentUserAccountID === reportAction?.actorAccountID;
 
     if (!moneyRequestReportID) {
@@ -6294,6 +6284,10 @@ function resolveCanEditMoneyRequest(
     }
 
     const moneyRequestReport = report ?? getReportOrDraftReport({reportID: String(moneyRequestReportID), reportDraft: {}});
+    const moneyRequestReportNVPKey = `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${moneyRequestReport?.reportID}` as const;
+    if (isArchivedReport(reportNameValuePairs?.[moneyRequestReportNVPKey])) {
+        return false;
+    }
     // Without an IOU action, the submitter of an expense report stands in for the requester, because only they can add expenses to it.
     // This function has no current-user parameter, so it passes the same module-level account ID that isActionRequestor uses.
     const isRequestor = isActionlessReportedExpense ? isExpenseReport(moneyRequestReport) && isCurrentUserSubmitter(moneyRequestReport, deprecatedCurrentUserAccountID) : isActionRequestor;
@@ -6458,6 +6452,8 @@ function canEditMultipleTransactions(
         const reportKey = `${ONYXKEYS.COLLECTION.REPORT}${transaction.reportID}` as const;
         const report = reports?.[reportKey] ?? (searchSnapshotData?.[reportKey] as OnyxEntry<Report>);
         const policy = policies?.[`${ONYXKEYS.COLLECTION.POLICY}${report?.policyID}`];
+        const snapshotNVP = searchSnapshotData?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${transaction.reportID}`] as OnyxEntry<ReportNameValuePairs>;
+        const reportNameValuePairs = getReportNameValuePairsCollection(transaction.reportID, snapshotNVP);
 
         // Expenses on approved and paid reports are intentionally allowed here. Per-field permission is what decides
         // what can actually change: canEditFieldOfMoneyRequest blocks the restricted fields (amount, merchant, date,
@@ -6486,7 +6482,7 @@ function canEditMultipleTransactions(
                 policy,
                 reportActions: actionsForReport,
                 rules,
-                reportNameValuePairs: undefined,
+                reportNameValuePairs,
             }),
         );
 
@@ -6607,7 +6603,16 @@ function resolveCanEditFieldOfMoneyRequest({
     if (!moneyRequestAction && !isActionlessReportedExpense) {
         return false;
     }
-    const canEditRequest = resolveCanEditMoneyRequest(moneyRequestAction, transaction, isChatReportArchived, report, policy, reportActions, isActionlessReportedExpense);
+    const canEditRequest = resolveCanEditMoneyRequest(
+        moneyRequestAction,
+        transaction,
+        isChatReportArchived,
+        report,
+        policy,
+        reportActions,
+        isActionlessReportedExpense,
+        reportNameValuePairs,
+    );
     // A function still depends on the rules, so only a settled false returns early.
     if (canEditRequest === false) {
         return false;
@@ -6652,10 +6657,7 @@ function resolveCanEditRestrictedFieldOfMoneyRequest({
     isActionlessReportedExpense: boolean;
     isDeleteAction: boolean;
 }): RuleDependent<boolean> {
-    // Prefer the action's own reportID; fall back to originalMessage.IOUReportID only when the backend omits reportID.
-    // Preferring reportID keeps moved expenses correct (the moved action carries a stale IOUReportID from the source report).
-    // Temporary until the backend reliably sends reportID on IOU actions. See https://github.com/Expensify/App/issues/93882.
-    const iouReportID = moneyRequestAction?.reportID ?? getOriginalMessage(moneyRequestAction)?.IOUReportID ?? (isActionlessReportedExpense ? transaction?.reportID : undefined);
+    const iouReportID = moneyRequestAction?.reportID ?? (isActionlessReportedExpense ? transaction?.reportID : undefined);
     const moneyRequestReport = report ?? (iouReportID ? (getReport(iouReportID, deprecatedAllReports) ?? ({} as Report)) : ({} as Report));
 
     // This will be fixed as part of https://github.com/Expensify/Expensify/issues/507850
@@ -6798,6 +6800,17 @@ function resolveCanEditRestrictedFieldOfMoneyRequest({
 }
 
 /**
+ * Builds the one-member name-value pair collection that canEditMoneyRequest reads the archived state from.
+ * The key must use the reportID of the money request report, because resolveCanEditMoneyRequest looks the entry up by that ID.
+ */
+function getReportNameValuePairsCollection(reportID: string | undefined, reportNameValuePairs: OnyxEntry<ReportNameValuePairs>): OnyxCollection<ReportNameValuePairs> {
+    if (!reportID || !reportNameValuePairs) {
+        return undefined;
+    }
+    return {[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`]: reportNameValuePairs};
+}
+
+/**
  * Can only edit if:
  *
  * - It was written by the current user
@@ -6811,6 +6824,7 @@ function canEditReportAction(
     linkedTransaction: OnyxEntry<Transaction>,
     rules: OnyxCollection<Rule>,
     reportActions: OnyxEntry<ReportActions>,
+    reportNameValuePairs?: OnyxCollection<ReportNameValuePairs>,
 ): boolean {
     const isCommentOrIOU = reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT || reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.IOU;
 
@@ -6821,10 +6835,7 @@ function canEditReportAction(
     // canEditMoneyRequest has an admin/manager bypass for field-level edits (via canEditFieldOfMoneyRequest),
     // but that bypass should not allow the "Edit expense" action on finalized reports.
     if (isMoneyRequestAction(reportAction)) {
-        // Prefer the action's own reportID; fall back to originalMessage.IOUReportID only when the backend omits reportID.
-        // Preferring reportID keeps moved expenses correct (the moved action carries a stale IOUReportID from the source report).
-        // Temporary until the backend reliably sends reportID on IOU actions. See https://github.com/Expensify/App/issues/93882. See https://github.com/Expensify/App/issues/93882.
-        const moneyRequestReportID = reportAction?.reportID ?? getOriginalMessage(reportAction)?.IOUReportID;
+        const moneyRequestReportID = reportAction?.reportID;
         if (moneyRequestReportID) {
             const moneyRequestReport = getReportOrDraftReport({reportID: String(moneyRequestReportID), reportDraft: {}});
             if (isSettled(moneyRequestReport?.reportID) || isReportApproved({report: moneyRequestReport}) || isClosedReport(moneyRequestReport)) {
@@ -6836,7 +6847,7 @@ function canEditReportAction(
     return !!(
         reportAction?.actorAccountID === deprecatedCurrentUserAccountID &&
         isCommentOrIOU &&
-        (!isMoneyRequestAction(reportAction) || canEditMoneyRequest(reportAction, linkedTransaction, rules, false, undefined, undefined, reportActions)) &&
+        (!isMoneyRequestAction(reportAction) || canEditMoneyRequest(reportAction, linkedTransaction, rules, false, undefined, undefined, reportActions, false, reportNameValuePairs)) &&
         !isOptimisticAttachment &&
         !isDeletedAction(reportAction) &&
         !isCreatedTaskReportAction(reportAction) &&
@@ -6962,22 +6973,6 @@ function areAllRequestsBeingSmartScanned(reportPreviewAction: OnyxEntry<ReportAc
         return false;
     }
     return transactionsWithReceipts.every((transaction) => isScanning(transaction));
-}
-
-/**
- * Get the transactions related to a report preview with receipts
- * Get the details linked to the IOU reportAction
- *
- * NOTE: This method is only meant to be used inside this action file. Do not export and use it elsewhere. Use useOnyx instead.
- */
-function getLinkedTransaction(reportAction: OnyxEntry<ReportAction | OptimisticIOUReportAction>, transactions?: Transaction[]): OnyxEntry<Transaction> {
-    let transactionID: string | undefined;
-
-    if (isMoneyRequestAction(reportAction)) {
-        transactionID = getOriginalMessage(reportAction)?.IOUTransactionID;
-    }
-
-    return transactions ? transactions.find((transaction) => transaction.transactionID === transactionID) : deprecatedAllTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`];
 }
 
 /**
@@ -7167,7 +7162,7 @@ function getReportPreviewMessage(
     if (!isEmptyObject(iouReportAction) && !isIOUReport(report) && iouReportAction && isSplitBillReportAction(iouReportAction)) {
         // This covers group chats where the last action is a split expense action
         // The split transaction belongs to SPLIT_REPORT_ID, not to `report`, so it isn't in `allReportTransactions` and the caller has to pass it.
-        const linkedTransaction = linkedTransactionParam ?? getLinkedTransaction(iouReportAction);
+        const linkedTransaction = getLinkedIOUTransaction(iouReportAction, linkedTransactionParam ? [linkedTransactionParam] : []);
         if (isEmptyObject(linkedTransaction)) {
             return reportActionMessage;
         }
@@ -7190,7 +7185,7 @@ function getReportPreviewMessage(
     if (!isEmptyObject(iouReportAction) && !isIOUReport(report) && !isExpenseReport(report) && iouReportAction && isTrackExpenseAction(iouReportAction)) {
         // This covers group chats where the last action is a track expense action
         // The tracked transaction is unreported, not part of `report`, so it isn't in `allReportTransactions` and the caller has to pass it.
-        const linkedTransaction = linkedTransactionParam ?? getLinkedTransaction(iouReportAction);
+        const linkedTransaction = getLinkedIOUTransaction(iouReportAction, linkedTransactionParam ? [linkedTransactionParam] : []);
         if (isEmptyObject(linkedTransaction)) {
             const originalMessage = getOriginalMessage(iouReportAction);
             const amount = originalMessage?.amount;
@@ -7248,7 +7243,7 @@ function getReportPreviewMessage(
         linkedTransaction =
             linkedTransactionParam && linkedTransactionParam.transactionID === getOriginalMessage(iouReportAction)?.IOUTransactionID
                 ? linkedTransactionParam
-                : getLinkedTransaction(iouReportAction, allReportTransactions);
+                : getLinkedIOUTransaction(iouReportAction, allReportTransactions);
     }
 
     if (!isEmptyObject(linkedTransaction) && isScanning(linkedTransaction)) {
@@ -7352,7 +7347,7 @@ function getReportPreviewMessage(
     }
 
     if (isEmptyObject(linkedTransaction) && !isEmptyObject(iouReportAction)) {
-        linkedTransaction = getLinkedTransaction(iouReportAction, allReportTransactions);
+        linkedTransaction = getLinkedIOUTransaction(iouReportAction, allReportTransactions);
     }
 
     let comment = !isEmptyObject(linkedTransaction) ? getMerchantOrDescription(linkedTransaction) : undefined;
@@ -9577,6 +9572,23 @@ function buildOptimisticChangePolicyReportAction(
                 type: 'TEXT',
             },
         ],
+        reportActionID: rand64(),
+        shouldShow: true,
+        pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
+    };
+}
+
+/** Builds the report explanation when Auth selects fallback distance rates for a new workspace. */
+function buildOptimisticConciergeAutoSelectDistanceRateReportAction(policyName: string, created: string): ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.CONCIERGE_AUTO_SELECT_DISTANCE_RATE> {
+    return {
+        actionName: CONST.REPORT.ACTIONS.TYPE.CONCIERGE_AUTO_SELECT_DISTANCE_RATE,
+        actorAccountID: CONST.ACCOUNT_ID.CONCIERGE,
+        avatar: getDefaultAvatarURL({accountID: CONST.ACCOUNT_ID.CONCIERGE, accountEmail: CONST.EMAIL.CONCIERGE}),
+        created,
+        // eslint-disable-next-line @typescript-eslint/no-deprecated -- Auth uses this legacy payload shape for the Concierge action.
+        originalMessage: {policyName},
+        message: [],
+        person: [{style: 'strong', text: CONST.DISPLAY_NAME.EXPENSIFY_CONCIERGE, type: 'TEXT'}],
         reportActionID: rand64(),
         shouldShow: true,
         pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
@@ -15091,30 +15103,28 @@ function getSourceIDFromReportAction(reportAction: OnyxEntry<ReportAction>): str
     return sourceID;
 }
 
+/** Every icon getIntegrationIcon can return, so a caller that shows any integration loads them all */
+const INTEGRATION_ICON_NAMES = [
+    'XeroSquare',
+    'QBOSquare',
+    'NetSuiteSquare',
+    'IntacctSquare',
+    'QBDSquare',
+    'CertiniaSquare',
+    'RilletSquare',
+    'DualEntrySquare',
+    'CampfireSquare',
+    'DigitsSquare',
+    'ZohoBooksSquare',
+    'BusinessCentralSquare',
+    'OdooSquare',
+    'GustoSquare',
+    'IntuitSquare',
+] as const;
+
 function getIntegrationIcon(
     connectionName?: ConnectionName,
-    expensifyIcons?:
-        | Partial<
-              Record<
-                  | 'XeroSquare'
-                  | 'QBOSquare'
-                  | 'NetSuiteSquare'
-                  | 'IntacctSquare'
-                  | 'QBDSquare'
-                  | 'CertiniaSquare'
-                  | 'RilletSquare'
-                  | 'DualEntrySquare'
-                  | 'CampfireSquare'
-                  | 'DigitsSquare'
-                  | 'ZohoBooksSquare'
-                  | 'BusinessCentralSquare'
-                  | 'OdooSquare'
-                  | 'GustoSquare'
-                  | 'IntuitSquare',
-                  IconAsset
-              >
-          >
-        | undefined,
+    expensifyIcons?: Partial<Record<TupleToUnion<typeof INTEGRATION_ICON_NAMES>, IconAsset>> | undefined,
     policy?: OnyxEntry<Policy>,
 ) {
     if (connectionName === CONST.POLICY.CONNECTIONS.NAME.XERO) {
@@ -16441,6 +16451,7 @@ export {
     buildOptimisticIOUReport,
     buildOptimisticIOUReportAction,
     buildOptimisticModifiedExpenseReportAction,
+    buildOptimisticConciergeAutoSelectDistanceRateReportAction,
     buildOptimisticMoneyRequestEntities,
     buildOptimisticMovedReportAction,
     buildOptimisticChangePolicyReportAction,
@@ -16494,6 +16505,7 @@ export {
     applyRules,
     doesNeedRules,
     canEditReportAction,
+    getReportNameValuePairsCollection,
     canEditReportDescription,
     canEditRoomVisibility,
     canEditWriteCapability,
@@ -16756,6 +16768,7 @@ export {
     getFieldViolation,
     findPolicyExpenseChatByPolicyID,
     getIntegrationIcon,
+    INTEGRATION_ICON_NAMES,
     canBeExported,
     canShareReport,
     isExported,

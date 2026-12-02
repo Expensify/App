@@ -34,7 +34,7 @@ function useInsightsTopExpenses(queryJSON: Readonly<SearchQueryJSON>): TopExpens
     const {isOffline} = useNetwork();
     const session = useSession();
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
-    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
+    const [approvalRulesByPolicyID] = useOnyx(ONYXKEYS.DERIVED.RAM_ONLY_APPROVAL_RULES_BY_POLICY_ID);
     const [snapshot] = useOnyx(`${ONYXKEYS.COLLECTION.SNAPSHOT}${queryJSON.hash}`);
 
     // Whether the snapshot is ready, still loading, failed, or can't load offline
@@ -57,7 +57,7 @@ function useInsightsTopExpenses(queryJSON: Readonly<SearchQueryJSON>): TopExpens
         translate,
         formatPhoneNumber,
         bankAccountList: undefined,
-        rules,
+        approvalRulesByPolicyID,
         conciergeReportID,
         convertToDisplayString,
         reportAttributesDerivedValue: undefined,
