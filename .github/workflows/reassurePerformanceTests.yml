@@ -182,12 +182,10 @@ jobs:
           fi
 
       - name: Upload baseline performance results
-        # Shards restore the cache independently, so they can disagree (a re-run after the seed saved the entry).
-        # A restored baseline is named apart: it holds every scenario, and validate-perf-tests prefers it over the shards.
         # v6
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
-          name: reassure-baseline-${{ steps.restoreBaseline.outputs.cache-hit == 'true' && 'cached' || 'results' }}-${{ matrix.shard }}
+          name: reassure-baseline-results-${{ matrix.shard }}
           path: ./.reassure/baseline.perf
           include-hidden-files: true
 
@@ -271,34 +269,21 @@ jobs:
         uses: ./.github/actions/composite/setupNode
 
       # Without merge-multiple each artifact lands in its own folder, since every shard's file has the same name.
-      - name: Download baseline performance results
+      - name: Download performance results
         # v7
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
         with:
-          pattern: reassure-baseline-*
-          path: ./shards/baseline
+          pattern: reassure-*
+          path: ./shards
 
-      - name: Download branch performance results
-        # v7
-        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131
-        with:
-          pattern: reassure-branch-results-*
-          path: ./shards/branch
-
-      # A .perf file is one header line then one scenario per line, and compare rejects a header anywhere else:
-      # keep the first file's header and every other line. Any restored baseline is complete, so it wins over the shards.
+      # A .perf file is one header line then one scenario per line, and compare rejects a second header or a repeated name.
+      # Keep the first header and one entry per scenario: shards that restored the cached baseline each hold every scenario.
       - name: Join the shard results
         shell: bash
         run: |
-          set -e
           mkdir -p .reassure
-          CACHED=$(find shards/baseline -path '*reassure-baseline-cached-*/baseline.perf' | head -n1)
-          if [[ -n "$CACHED" ]]; then
-            cp "$CACHED" .reassure/baseline.perf
-          else
-            awk 'NR==1 || FNR>1' shards/baseline/reassure-baseline-results-*/baseline.perf > .reassure/baseline.perf
-          fi
-          awk 'NR==1 || FNR>1' shards/branch/*/current.perf > .reassure/current.perf
+          jq -c --slurp '.[0], (map(select(.name)) | unique_by(.name)[])' shards/reassure-baseline-*/baseline.perf > .reassure/baseline.perf
+          jq -c --slurp '.[0], (map(select(.name)) | unique_by(.name)[])' shards/reassure-branch-*/current.perf > .reassure/current.perf
 
       - name: Compare performance results
         run: node -e "require('@callstack/reassure-compare').compare().catch((error) => { console.error(error); process.exit(1); })"
