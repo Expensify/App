@@ -591,6 +591,8 @@ function validateReportDraftProperty(key: keyof Report | keyof ReportNameValuePa
             );
         case 'permissions':
             return validateArray<'constantEnum'>(value, CONST.REPORT.PERMISSIONS);
+        case 'approvedAccountIDs':
+            return validateArray(value, 'number');
         case 'wiseQuote':
             return validateObject<ObjectElement<Report, 'wiseQuote'>>(value, {
                 wiseQuoteID: 'string',
