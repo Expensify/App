@@ -1,5 +1,6 @@
 import {act, renderHook} from '@testing-library/react-native';
 
+import {CurrentUserPersonalDetailsProvider} from '@components/CurrentUserPersonalDetailsProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
 import {CurrentReportIDContextProvider} from '@hooks/useCurrentReportID';
@@ -115,9 +116,11 @@ describe('useSidebarOrderedReports', () => {
     function TestWrapper({children}: {children: React.ReactNode}) {
         return (
             <OnyxListItemProvider>
-                <CurrentReportIDContextProvider>
-                    <SidebarOrderedReportsContextProvider currentReportIDForTests={currentReportIDForTestsValue}>{children}</SidebarOrderedReportsContextProvider>
-                </CurrentReportIDContextProvider>
+                <CurrentUserPersonalDetailsProvider>
+                    <CurrentReportIDContextProvider>
+                        <SidebarOrderedReportsContextProvider currentReportIDForTests={currentReportIDForTestsValue}>{children}</SidebarOrderedReportsContextProvider>
+                    </CurrentReportIDContextProvider>
+                </CurrentUserPersonalDetailsProvider>
             </OnyxListItemProvider>
         );
     }
