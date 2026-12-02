@@ -122,6 +122,7 @@ describe('useHomeTodoAutoAdvance', () => {
 
     beforeEach(async () => {
         jest.clearAllMocks();
+        jest.mocked(shouldShowMarkAsDone).mockImplementation(jest.requireActual<{shouldShowMarkAsDone: typeof shouldShowMarkAsDone}>('@libs/ReportUtils').shouldShowMarkAsDone);
         mockIsFocused = true;
         await Onyx.clear();
         await act(async () => {
@@ -250,6 +251,24 @@ describe('useHomeTodoAutoAdvance', () => {
 
         // Then the celebration says the reports were marked as done instead of submitted
         expect(Growl.celebrate).toHaveBeenCalledWith(expect.objectContaining({bodyText: "You've marked all your reports as done, nice work."}));
+    });
+
+    it('keeps the submit celebration when earlier reports in the review were submitted to an approver', async () => {
+        // Given a review whose earlier report went to an approver on another workspace, and whose last report the user marks as done
+        jest.mocked(shouldShowMarkAsDone).mockImplementation(({report}) => report?.reportID === REPORT_ID);
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${NEXT_REPORT_ID}`, {...submittedReport, reportID: NEXT_REPORT_ID});
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {...submittedReport, stateNum: CONST.REPORT.STATE_NUM.OPEN, statusNum: CONST.REPORT.STATUS_NUM.OPEN});
+            await waitForBatchedUpdates();
+        });
+        renderAutoAdvance([NEXT_REPORT_ID, REPORT_ID], CONST.SEARCH.SEARCH_KEYS.SUBMIT);
+        await act(waitForBatchedUpdates);
+
+        // When the user marks the last report as done
+        await markReportAsDone();
+
+        // Then the celebration keeps the submit copy, because not every report in the review was marked as done
+        expect(Growl.celebrate).toHaveBeenCalledWith(expect.objectContaining({bodyText: "You've completed all your submit to-dos, nice work."}));
     });
 
     it('opens the next report when the open report is removed from another screen', async () => {
