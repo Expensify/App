@@ -87,7 +87,7 @@ function recordScreen(screen: string | undefined) {
 
 /**
  * Records a modal, popover or action sheet that became visible, so frames drawn while it is shown count as a separate
- * screen on top of the current one. Only the static modal type is recorded. Returns an id to pass to endModal.
+ * screen on top of the current one. Only the static modal type is recorded.
  */
 function startModal(type: string | undefined): number | undefined {
     if (!isRecording || !hasRoom()) {
@@ -166,7 +166,6 @@ function isInteractionActive(time: number): boolean {
     return !!activeScroll || interactions.some((interaction) => interaction.end !== undefined && interaction.end > time);
 }
 
-/** Returns an id to pass to endOperation, or undefined when not recording. */
 function startOperation(name: string): number | undefined {
     if (!isRecording || !hasRoom()) {
         return undefined;
@@ -186,7 +185,7 @@ function endOperation(id: number | undefined) {
     }
 }
 
-/** Starts an interval for a telemetry span from a fixed list (see isUserFlowName). Returns an id to pass to endFlow, or undefined when not recording or the span isn't on the list. */
+/** Starts an interval for a telemetry span from a fixed list (see isUserFlowName). */
 function startFlow(name: string): number | undefined {
     if (!isRecording || !hasRoom() || !isUserFlowName(name)) {
         return undefined;

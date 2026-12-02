@@ -2941,7 +2941,7 @@ const CONST = {
             MAX_QUERIES_PER_FLUSH: 20,
             // A native query that doesn't answer within this time counts as unmeasured, so a stuck query can't stall the monitor.
             QUERY_TIMEOUT_MS: 2_000,
-            // Flushes wait while the user scrolls or presses, but not longer than this, to stay within the native retention.
+            // Flushes wait while the user scrolls or presses, but not longer than this.
             MAX_FLUSH_DEFER_MS: 90_000,
             // After this many flushes in a row without native frame data, frame tracking isn't running and the monitor stops.
             MAX_UNMEASURED_FLUSHES: 3,

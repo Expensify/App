@@ -24,7 +24,7 @@ import getDeviceTier from './getDeviceTier';
  * - Nothing per frame on the JS thread: the timeline only records transitions (see frameDropTimeline).
  * - Few native queries, never while the user scrolls or presses: one per flush when nothing dropped (the common case),
  *   and a binary search over the segments when something did, so a single drop among N segments costs about log2(N).
- * - JS thread blocking comes from React Native's `longtask` entries, which the runtime scheduler reports anyway.
+ * - JS thread blocking is read from React Native's `longtask` entries, which the runtime scheduler reports anyway.
  * - Metrics are aggregated on the device and sent in one batch every few minutes, not one event per frame.
  */
 
@@ -505,7 +505,6 @@ function scheduleFlush() {
             return;
         }
         enqueueFlush(now - CONST.TELEMETRY.FRAME_DROPS.SETTLE_MS, false);
-        // A slow flush can outlast the flush interval, so a report that is already on its way isn't scheduled twice.
         if (isReportScheduled || now - lastReportTime < CONST.TELEMETRY.FRAME_DROPS.REPORT_INTERVAL_MS) {
             return;
         }
