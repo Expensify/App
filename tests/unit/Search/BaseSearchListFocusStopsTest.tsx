@@ -3,6 +3,8 @@ import {act, fireEvent, render, screen} from '@testing-library/react-native';
 import {PressableWithFeedback} from '@components/Pressable';
 import type BaseSearchListProps from '@components/Search/SearchList/BaseSearchList/types';
 import type {SearchListFocusStop} from '@components/Search/SearchList/BaseSearchList/types';
+import {resolveGroupedFocusStopIndex} from '@components/Search/SearchList/groupedFocusStops';
+import type {GroupedFocusStop} from '@components/Search/SearchList/groupedFocusStops';
 import type {SearchListItem} from '@components/Search/SearchList/ListItem/types';
 import useSearchListFocusTarget from '@components/Search/SearchList/ListItem/useSearchListFocusTarget';
 import type {ListItemFocusEventHandler} from '@components/SelectionList/ListItem/types';
@@ -64,6 +66,18 @@ const STOPS_WITH_CLOSED_GROUP: SearchListFocusStop[] = [
     {keyForList: 'group-1', rowIndex: 1, isRow: true},
 ];
 
+/** The same stops as the grouped list builds them, which say which group each stop belongs to. */
+const GROUPED_STOPS_WITH_OPEN_GROUP: GroupedFocusStop[] = [
+    {kind: 'group', keyForList: 'group-0', rowIndex: 0, isRow: true, groupKey: 'group-0'},
+    {kind: 'expense', keyForList: EXPENSE_STOP.keyForList, rowIndex: 0, isRow: false, groupKey: 'group-0', ordinal: 0},
+    {kind: 'group', keyForList: 'group-1', rowIndex: 1, isRow: true, groupKey: 'group-1'},
+];
+
+const GROUPED_STOPS_WITH_CLOSED_GROUP: GroupedFocusStop[] = [
+    {kind: 'group', keyForList: 'group-0', rowIndex: 0, isRow: true, groupKey: 'group-0'},
+    {kind: 'group', keyForList: 'group-1', rowIndex: 1, isRow: true, groupKey: 'group-1'},
+];
+
 const activateExpense = jest.fn();
 
 function ExpenseRow() {
@@ -99,7 +113,10 @@ function GroupRow({item, onFocus}: {item: SearchListItem; onFocus?: ListItemFocu
     );
 }
 
-function renderList(focusStops: SearchListFocusStop[] | undefined, {onSelectRow = jest.fn(), onSelectFocusStop = jest.fn()} = {}) {
+function renderList(
+    focusStops: SearchListFocusStop[] | undefined,
+    {onSelectRow = jest.fn(), onSelectFocusStop = jest.fn(), resolveFocusStopIndex}: Partial<Pick<BaseSearchListProps, 'onSelectRow' | 'onSelectFocusStop' | 'resolveFocusStopIndex'>> = {},
+) {
     const ref = createRef<FlashListRef<SearchListItem>>();
     const renderItem: BaseSearchListProps['renderItem'] = (item, index, onFocus) => (
         <GroupRow
@@ -118,6 +135,7 @@ function renderList(focusStops: SearchListFocusStop[] | undefined, {onSelectRow 
             flattenedItemsLength={DATA.length}
             focusStops={stops}
             onSelectFocusStop={onSelectFocusStop}
+            resolveFocusStopIndex={resolveFocusStopIndex}
         />
     );
     const result = render(listElement(focusStops));
@@ -227,6 +245,20 @@ describe('BaseSearchList with focus stops', () => {
         pressKey('Enter');
         expect(onSelectRow).toHaveBeenCalledWith(DATA.at(1));
         expect(mockRevealFocusStop).toHaveBeenCalledTimes(revealCallCount);
+    });
+
+    it('brings the group into view when it closes under its focused expense', () => {
+        // Given focus on the expense inside the open group, with the grouped list's rule for where focus goes when stops change
+        const {rerenderWithStops} = renderList(GROUPED_STOPS_WITH_OPEN_GROUP, {resolveFocusStopIndex: resolveGroupedFocusStopIndex});
+        pressKey('ArrowDown');
+        pressKey('ArrowDown');
+        mockRevealFocusStop.mockClear();
+
+        // When the group closes, as a click on its arrow does, so its expense is no longer a stop
+        rerenderWithStops(GROUPED_STOPS_WITH_CLOSED_GROUP);
+
+        // Then focus moves to the group, and the list scrolls to it, since the list may have been scrolled far down the group
+        expect(mockRevealFocusStop).toHaveBeenLastCalledWith(GROUPED_STOPS_WITH_CLOSED_GROUP.at(0));
     });
 });
 

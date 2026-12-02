@@ -204,8 +204,11 @@ function useSearchListFocus({
         } else if (trackedFocus.stop && focusedStop?.keyForList !== trackedFocus.stop.keyForList) {
             const prevStop = trackedFocus.stop;
             const nextIndex = resolveFocusStopIndex ? resolveFocusStopIndex(prevStop, focusedIndex, focusStops) : focusStops.findIndex((stop) => stop.keyForList === prevStop.keyForList);
-            setFocusedIndex(nextIndex);
-            setTrackedFocus({index: nextIndex, stop: nextIndex >= 0 ? focusStops.at(nextIndex) : undefined});
+            const nextStop = nextIndex >= 0 ? focusStops.at(nextIndex) : undefined;
+            // Focus that had to move to another stop, like a closed group's row from one of its expenses, can land far from
+            // where the list is scrolled, so it is brought into view. A stop that only moved stays where the user left it.
+            setFocusedIndex(nextIndex, !!nextStop && nextStop.keyForList !== prevStop.keyForList);
+            setTrackedFocus({index: nextIndex, stop: nextStop});
         }
     }
 
