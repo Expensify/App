@@ -158,8 +158,13 @@
     defaultValues[field] = value;
   }
 
+  // Keeps an empty tag parent, since it narrows the search to tags without a parent
+  function hasRawFilterValue(filter) {
+    return !!filter.right || (filter.left === "tagParent" && filter.right === "");
+  }
+
   function createRawFilter(filter) {
-    if (!filter || !filter.right) {
+    if (!filter || !hasRawFilterValue(filter)) {
       return null;
     }
 
@@ -185,7 +190,7 @@ filterList
   = head:filter tail:(logicalAnd filter)* {
       const allFilters = [head, ...tail.map(([_, filter]) => filter)]
         .filter(Boolean)
-        .filter((filter) => filter.right);
+        .filter(hasRawFilterValue);
       rawFilterList = allFilters.map(createRawFilter).filter(Boolean);
 
       const filtersWithoutDefaults = allFilters.filter((filter) => !filter.isDefault);
@@ -344,6 +349,7 @@ key "key"
       / has
       / is
       / purchaseCurrency
+      / convertedAmount
       / purchaseAmount
       / policyID
       / status
