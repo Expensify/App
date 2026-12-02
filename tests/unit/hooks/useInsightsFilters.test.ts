@@ -318,6 +318,48 @@ describe('useInsightsFilters', () => {
         expect(result.current.filters.groupBy).toBe(CONST.SEARCH.GROUP_BY.QUARTER);
     });
 
+    it.each<[string, Partial<Policy>]>([
+        ['its name', {name: 'Renamed workspace'}],
+        ['a pending field', {pendingFields: {name: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}}],
+    ])('does not render again when the default workspace changes %s', async (_field, update) => {
+        // Given filters built from the default workspace
+        await setUpActivePolicy('PLN');
+        let renderCount = 0;
+        const {result} = renderHook(() => {
+            renderCount++;
+            return useInsightsFilters(CONST.INSIGHTS.DASHBOARD.SPEND);
+        });
+        await waitForBatchedUpdates();
+        expect(result.current.filters.groupCurrency).toBe('PLN');
+        const settledRenderCount = renderCount;
+
+        // When that workspace changes a field the filters don't read
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, update);
+            await waitForBatchedUpdates();
+        });
+
+        // Then the hook doesn't render, because it runs inside the whole Insights dashboard and users edit this workspace most
+        expect(renderCount).toBe(settledRenderCount);
+    });
+
+    it('follows a currency change on the default workspace', async () => {
+        // Given filters that took their group currency from the default workspace
+        await setUpActivePolicy('PLN');
+        const {result} = renderHook(() => useInsightsFilters(CONST.INSIGHTS.DASHBOARD.SPEND));
+        await waitForBatchedUpdates();
+        expect(result.current.filters.groupCurrency).toBe('PLN');
+
+        // When the workspace switches its output currency
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {outputCurrency: 'EUR'});
+            await waitForBatchedUpdates();
+        });
+
+        // Then the default group currency follows it
+        expect(result.current.filters.groupCurrency).toBe('EUR');
+    });
+
     describe('saving to the server', () => {
         let writeSpy: jest.SpyInstance;
 

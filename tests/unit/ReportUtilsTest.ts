@@ -224,6 +224,7 @@ import {
     isReportExportedOrPending,
     isReportFieldDisabled,
     isReportFieldDisabledForUser,
+    isReportFieldTargetMatchingReport,
     isReportManager,
     isReportOutstanding,
     isReportParticipant,
@@ -4162,7 +4163,7 @@ describe('ReportUtils', () => {
             // Given a bill can receive its policy name without the policy record.
             const billReport: Report = {
                 reportID: 'bill-subtitle',
-                type: CONST.REPORT.UNSUPPORTED_TYPE.BILL,
+                type: CONST.REPORT.TYPE.BILL,
                 policyID: 'bill-policy',
                 policyName: 'Bill Policy',
                 ownerAccountID: currentUserAccountID,
@@ -5851,7 +5852,7 @@ describe('ReportUtils', () => {
                 const vendorAccountID = 20;
                 const bill: Report = {
                     ...LHNTestUtils.getFakeReport(),
-                    type: CONST.REPORT.UNSUPPORTED_TYPE.BILL,
+                    type: CONST.REPORT.TYPE.BILL,
                     stateNum: CONST.REPORT.STATE_NUM.OPEN,
                     statusNum: CONST.REPORT.STATUS_NUM.OPEN,
                     policyID: paidPolicy.id,
@@ -7549,6 +7550,58 @@ describe('ReportUtils', () => {
             expect(canDeleteMoneyRequestReport(invoiceReport, [transaction], [iouAction], currentUserAccountID, undefined, undefined, undefined, undefined)).toBe(true);
         });
 
+        describe('archived reports', () => {
+            const archivedReport: Report = {
+                reportID: '9101',
+                type: CONST.REPORT.TYPE.EXPENSE,
+                ownerAccountID: currentUserAccountID,
+                stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+                policyID: '9101-policy',
+            };
+            const memberPolicy: Policy = {...createRandomPolicy(9101), id: '9101-policy', role: CONST.POLICY.ROLE.USER};
+
+            afterEach(async () => {
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${archivedReport.reportID}`, null);
+            });
+
+            it('should allow the submitter to delete an expense on a report that is not archived', () => {
+                // Given an open expense report that the current user owns and a single expense created by that user
+                const transaction = {...createRandomTransaction(9101), reportID: archivedReport.reportID, managedCard: false};
+                const iouAction = buildIOUActionForTransaction(archivedReport.reportID, transaction.transactionID, currentUserAccountID);
+
+                // When the delete check runs without any archived state
+                const result = canDeleteMoneyRequestReport(archivedReport, [transaction], [iouAction], currentUserAccountID, undefined, undefined, memberPolicy, undefined);
+
+                // Then deletion is allowed, which proves the next tests fail only because of the archived state
+                expect(result).toBe(true);
+            });
+
+            it('should not allow deleting an expense when the caller says the report is archived', () => {
+                // Given the same open expense report and expense as the control case
+                const transaction = {...createRandomTransaction(9102), reportID: archivedReport.reportID, managedCard: false};
+                const iouAction = buildIOUActionForTransaction(archivedReport.reportID, transaction.transactionID, currentUserAccountID);
+
+                // When the caller passes the report as archived
+                const result = canDeleteMoneyRequestReport(archivedReport, [transaction], [iouAction], currentUserAccountID, undefined, undefined, memberPolicy, undefined, false, true);
+
+                // Then Auth would reject the delete with "Report is archived", so the app must not offer it
+                expect(result).toBe(false);
+            });
+
+            it('should not allow deleting an archived report at report level', () => {
+                // Given an archived report the user owns
+                const transaction = {...createRandomTransaction(9104), reportID: archivedReport.reportID, managedCard: false};
+                const iouAction = buildIOUActionForTransaction(archivedReport.reportID, transaction.transactionID, currentUserAccountID);
+
+                // When the report-level delete check runs
+                const result = canDeleteMoneyRequestReport(archivedReport, [transaction], [iouAction], currentUserAccountID, undefined, undefined, memberPolicy, undefined, true, true);
+
+                // Then the delete is blocked
+                expect(result).toBe(false);
+            });
+        });
+
         describe('draft reports', () => {
             const draftReport: Report = {
                 reportID: '9001',
@@ -7953,6 +8006,69 @@ describe('ReportUtils', () => {
     });
 
     describe('canEditMoneyRequest', () => {
+        describe('archived reports', () => {
+            const iouReport: Report = {
+                reportID: '9201',
+                type: CONST.REPORT.TYPE.IOU,
+                ownerAccountID: currentUserAccountID,
+                stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+            };
+            const buildAction = (transactionID: string): ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU> => ({
+                reportActionID: `${transactionID}-action`,
+                reportID: iouReport.reportID,
+                actorAccountID: currentUserAccountID,
+                actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                originalMessage: {
+                    IOUTransactionID: transactionID,
+                    amount: 530,
+                    currency: CONST.CURRENCY.USD,
+                    type: CONST.IOU.REPORT_ACTION_TYPE.CREATE,
+                },
+                message: [
+                    {
+                        type: 'COMMENT',
+                        html: 'USD 5.30 expense',
+                        text: 'USD 5.30 expense',
+                        isEdited: false,
+                        whisperedTo: [],
+                        isDeletedParentAction: false,
+                        deleted: '',
+                    },
+                ],
+                created: '2025-03-05 16:34:27',
+            });
+
+            afterEach(async () => {
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${iouReport.reportID}`, null);
+            });
+
+            it('should allow the requestor to edit an expense on a report that is not archived', async () => {
+                // Given a processing IOU report and an expense the current user created
+                const transaction = createRandomTransaction(9201);
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${iouReport.reportID}`, iouReport);
+
+                // When the edit check runs without archived state
+                const result = canEditMoneyRequest(buildAction(transaction.transactionID), transaction, undefined, false, iouReport);
+
+                // Then editing is allowed, which proves the next test fails only because of the archived state
+                expect(result).toBe(true);
+            });
+
+            it('should not allow editing an expense when the report is archived', async () => {
+                // Given the same report and expense, now archived in the name-value pairs the caller passes
+                const transaction = createRandomTransaction(9202);
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${iouReport.reportID}`, iouReport);
+                const reportNameValuePairs = {[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${iouReport.reportID}`]: {private_isArchived: DateUtils.getDBTime()}};
+
+                // When the edit check runs
+                const result = canEditMoneyRequest(buildAction(transaction.transactionID), transaction, undefined, false, iouReport, undefined, undefined, false, reportNameValuePairs);
+
+                // Then Auth would reject the edit with "Report is archived", so the app must not offer it
+                expect(result).toBe(false);
+            });
+        });
+
         it('it should return false for archived invoice', async () => {
             const invoiceReport: Report = {
                 reportID: '1',
@@ -8588,6 +8704,46 @@ describe('ReportUtils', () => {
                     [forwardedAction.reportActionID]: forwardedAction,
                 }),
             ).toBe(false);
+        });
+
+        it('should not allow editing a money request action when the expense report name-value pairs mark it archived', async () => {
+            // Given a submitter's expense on an open expense report that is otherwise editable
+            const reportID = '89030';
+            const transactionID = '89030-transaction';
+            const expenseReport: Report = {
+                ...createExpenseReport(Number(reportID)),
+                reportID,
+                type: CONST.REPORT.TYPE.EXPENSE,
+                ownerAccountID: currentUserAccountID,
+                stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+            };
+            const transaction = {...createRandomTransaction(89030), transactionID, reportID};
+            const moneyRequestAction: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU> = {
+                ...createRandomReportAction(89030),
+                reportID,
+                actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                actorAccountID: currentUserAccountID,
+                message: [{type: CONST.REPORT.MESSAGE.TYPE.TEXT, text: ''}],
+                previousMessage: undefined,
+                originalMessage: {
+                    IOUTransactionID: transactionID,
+                    amount: 5000,
+                    currency: CONST.CURRENCY.USD,
+                    type: CONST.IOU.REPORT_ACTION_TYPE.CREATE,
+                },
+            };
+            await Onyx.merge(ONYXKEYS.SESSION, {email: currentUserEmail, accountID: currentUserAccountID});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, expenseReport);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, transaction);
+            await waitForBatchedUpdates();
+            const archivedNameValuePairs = {[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`]: {private_isArchived: DateUtils.getDBTime()}};
+
+            // When the caller passes no name-value pairs, the expense is editable, which proves the next check fails only because of the archived state
+            expect(canEditReportAction(moneyRequestAction, transaction, undefined, undefined)).toBe(true);
+
+            // Then the caller passing the archived expense report name-value pairs blocks the edit, because Auth rejects edits on an archived report
+            expect(canEditReportAction(moneyRequestAction, transaction, undefined, undefined, archivedNameValuePairs)).toBe(false);
         });
 
         it('it should return true for a non-money-request comment by current user', () => {
@@ -9670,6 +9826,7 @@ describe('ReportUtils', () => {
 
             const moneyRequestAction: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU> = {
                 reportActionID: 'action12348',
+                reportID: openExpenseReport.reportID,
                 actorAccountID: submitterAccountID,
                 actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
                 originalMessage: {
@@ -9743,6 +9900,7 @@ describe('ReportUtils', () => {
 
             const moneyRequestAction: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU> = {
                 reportActionID: 'action12352',
+                reportID: openExpenseReport.reportID,
                 actorAccountID: submitterAccountID,
                 actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
                 originalMessage: {
@@ -9812,6 +9970,7 @@ describe('ReportUtils', () => {
 
             const moneyRequestAction: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU> = {
                 reportActionID: 'action12360',
+                reportID: openExpenseReport.reportID,
                 actorAccountID: submitterAccountID,
                 actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
                 originalMessage: {
@@ -9915,6 +10074,7 @@ describe('ReportUtils', () => {
 
             const moneyRequestAction: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU> = {
                 reportActionID: 'action12350',
+                reportID: openExpenseReport.reportID,
                 actorAccountID: submitterAccountID,
                 actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
                 originalMessage: {
@@ -10569,7 +10729,7 @@ describe('ReportUtils', () => {
             {isBillPayBetaEnabled: true, expected: true},
         ])('should include a bill only for users with the newDotBillPay beta (isBillPayBetaEnabled: $isBillPayBetaEnabled)', ({isBillPayBetaEnabled, expected}) => {
             // Given a bill with a draft, so the draft alone would include it in the list
-            const report: Report = {...LHNTestUtils.getFakeReport(), type: CONST.REPORT.UNSUPPORTED_TYPE.BILL};
+            const report: Report = {...LHNTestUtils.getFakeReport(), type: CONST.REPORT.TYPE.BILL};
 
             // When the list checks the bill for a user with or without the newDotBillPay beta
             const result = shouldReportBeInOptionList({
@@ -10626,7 +10786,7 @@ describe('ReportUtils', () => {
 
         it('should exclude a bill when the caller does not pass isBillPayBetaEnabled', () => {
             // Given a bill with a draft and a caller that only the LHN beta flag would cover
-            const report: Report = {...LHNTestUtils.getFakeReport(), type: CONST.REPORT.UNSUPPORTED_TYPE.BILL};
+            const report: Report = {...LHNTestUtils.getFakeReport(), type: CONST.REPORT.TYPE.BILL};
 
             // When another option list checks the bill without the flag
             const result = shouldReportBeInOptionList({
@@ -10646,6 +10806,32 @@ describe('ReportUtils', () => {
             });
 
             // Then the bill stays out, so other lists keep hiding bills
+            expect(result).toBe(false);
+        });
+
+        it('should exclude an invoice that is hidden for the bill receiver', () => {
+            // Given an invoice that the receiver pays through its linked bill, even when it is the report the user is viewing
+            const report: Report = {...LHNTestUtils.getFakeReport(), type: CONST.REPORT.TYPE.INVOICE, isHiddenForBillReceiver: true};
+
+            // When the LHN checks the invoice for a user with the newDotBillPay beta
+            const result = shouldReportBeInOptionList({
+                report,
+                chatReport: mockedChatReport,
+                currentReportId: report.reportID,
+                isInFocusMode: false,
+                isDefaultRoomsBetaEnabled: true,
+                isBillPayBetaEnabled: true,
+                doesReportHaveViolations: false,
+                excludeEmptyChats: false,
+                hasDraftComment: true,
+                isReportArchived: undefined,
+                hasGuidesEmails: false,
+                conciergeReportID: undefined,
+                derivedIsEmptyReport: undefined,
+                pendingExpenseActionMetadata: undefined,
+            });
+
+            // Then the invoice stays out, so the receiver sees only the bill
             expect(result).toBe(false);
         });
 
@@ -12666,6 +12852,67 @@ describe('ReportUtils', () => {
             expect(canDeleteReportAction(moneyRequestAction, expenseReport.reportID, transaction, undefined, undefined, currentUserAccountID, undefined, undefined, undefined)).toBe(false);
         });
 
+        it('should only let the owner delete an expense from an open expense report when the report is not archived', async () => {
+            // Given an unrestricted expense on an open expense report owned by the current user
+            const expenseReport = {
+                ...LHNTestUtils.getFakeReport(),
+                type: CONST.REPORT.TYPE.EXPENSE,
+                stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+                ownerAccountID: currentUserAccountID,
+            };
+            const moneyRequestAction = {
+                ...LHNTestUtils.getFakeReportAction(),
+                actorAccountID: currentUserAccountID,
+                actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                reportID: expenseReport.reportID,
+                originalMessage: {
+                    IOUTransactionID: '1',
+                    amount: 100,
+                    participantAccountID: 1,
+                    currency: CONST.CURRENCY.USD,
+                    type: CONST.IOU.REPORT_ACTION_TYPE.CREATE,
+                },
+            };
+            const transaction: Transaction = {
+                ...createRandomTransaction(1),
+                reportID: expenseReport.reportID,
+                managedCard: false,
+                comment: {},
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`, expenseReport);
+
+            // When checking delete permission without and with the archived flag
+            const canDeleteWhenOpen = canDeleteReportAction(
+                moneyRequestAction,
+                expenseReport.reportID,
+                transaction,
+                undefined,
+                undefined,
+                currentUserAccountID,
+                undefined,
+                undefined,
+                undefined,
+                false,
+            );
+            const canDeleteWhenArchived = canDeleteReportAction(
+                moneyRequestAction,
+                expenseReport.reportID,
+                transaction,
+                undefined,
+                undefined,
+                currentUserAccountID,
+                undefined,
+                undefined,
+                undefined,
+                true,
+            );
+
+            // Then deletion is allowed on the open report and blocked once the report is archived
+            expect(canDeleteWhenOpen).toBe(true);
+            expect(canDeleteWhenArchived).toBe(false);
+        });
+
         it('should let an admin delete a draft report they did not submit from its report preview', async () => {
             // Given an open (draft) expense report submitted by someone else, on a policy the current user administers
             const draftReport = {
@@ -12810,8 +13057,8 @@ describe('ReportUtils', () => {
 
     describe('isUnsupportedReportType', () => {
         it.each([
-            {reportType: CONST.REPORT.UNSUPPORTED_TYPE.BILL, isBillPayBetaEnabled: false, expected: true},
-            {reportType: CONST.REPORT.UNSUPPORTED_TYPE.BILL, isBillPayBetaEnabled: true, expected: false},
+            {reportType: CONST.REPORT.TYPE.BILL, isBillPayBetaEnabled: false, expected: true},
+            {reportType: CONST.REPORT.TYPE.BILL, isBillPayBetaEnabled: true, expected: false},
             {reportType: CONST.REPORT.UNSUPPORTED_TYPE.PAYCHECK, isBillPayBetaEnabled: true, expected: true},
             {reportType: CONST.REPORT.TYPE.EXPENSE, isBillPayBetaEnabled: false, expected: false},
             {reportType: undefined, isBillPayBetaEnabled: false, expected: false},
@@ -14487,7 +14734,7 @@ describe('ReportUtils', () => {
                 stateNum: CONST.REPORT.STATE_NUM.OPEN,
                 statusNum: CONST.REPORT.STATUS_NUM.OPEN,
             };
-            const bill: Report = {...expenseReport, type: CONST.REPORT.UNSUPPORTED_TYPE.BILL};
+            const bill: Report = {...expenseReport, type: CONST.REPORT.TYPE.BILL};
 
             // When it's checked if each report is outstanding
             // Then only the expense report is offered as a report to add expenses to, because a bill's expenses come only from the vendor's invoice
@@ -14655,7 +14902,7 @@ describe('ReportUtils', () => {
                 statusNum: CONST.REPORT.STATUS_NUM.OPEN,
                 ownerAccountID: currentUserAccountID,
             };
-            const bill: Report = {...expenseReport, reportID: '10006', type: CONST.REPORT.UNSUPPORTED_TYPE.BILL};
+            const bill: Report = {...expenseReport, reportID: '10006', type: CONST.REPORT.TYPE.BILL};
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`, expenseReport);
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${bill.reportID}`, bill);
 
@@ -26245,6 +26492,40 @@ describe('ReportUtils', () => {
                 expect(canEditTitleFor([submittedAction, forwardedAction])).toBe(false);
                 expect(hasFieldViolationsFor([submittedAction, forwardedAction])).toBe(false);
             });
+        });
+    });
+
+    describe('isReportFieldTargetMatchingReport', () => {
+        const getField = (fieldID: string): PolicyReportField => ({
+            fieldID,
+            name: 'Field',
+            type: CONST.REPORT_FIELD_TYPES.TEXT,
+            defaultValue: '',
+            deletable: true,
+            target: CONST.POLICY.DEFAULT_FIELD_LIST_TARGET,
+            values: [],
+            keys: [],
+            externalIDs: [],
+            disabledOptions: [],
+            orderWeight: 1,
+            isTax: false,
+        });
+        const bill: Report = {reportID: '1', type: CONST.REPORT.TYPE.BILL};
+
+        it('matches the title field on a bill, so the approver can rename the bill', () => {
+            // Given the policy title field, which targets expense reports
+
+            // When we check it against a bill
+            // Then it matches, because a bill is renamed like an expense report
+            expect(isReportFieldTargetMatchingReport(bill, getField(CONST.REPORT_FIELD_TITLE_FIELD_ID))).toBe(true);
+        });
+
+        it('does not match other expense report fields on a bill', () => {
+            // Given a custom policy report field for expense reports
+
+            // When we check it against a bill
+            // Then it doesn't match, because bills don't show policy report fields
+            expect(isReportFieldTargetMatchingReport(bill, getField('text_customField'))).toBe(false);
         });
     });
 

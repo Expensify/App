@@ -19,7 +19,7 @@ import Navigation from '@libs/Navigation/Navigation';
 import {getIsOffline} from '@libs/NetworkState';
 import Parser from '@libs/Parser';
 import type {OptionData as PersonalDetailOptionData} from '@libs/PersonalDetailOptionsListUtils/types';
-import {getLoginByAccountID, getPersonalDetailByEmail, getPersonalDetailForAccountID, getPersonalDetailsForAccountIDs, temporaryGetDisplayNameOrDefault} from '@libs/PersonalDetailsUtils';
+import {getPersonalDetailByEmail, getPersonalDetailForAccountID, getPersonalDetailsForAccountIDs, temporaryGetDisplayNameOrDefault} from '@libs/PersonalDetailsUtils';
 import {addSMSDomainIfPhoneNumber, parsePhoneNumber} from '@libs/PhoneNumber';
 import {
     canCreateExpensesOnPolicy,
@@ -27,7 +27,6 @@ import {
     canSubmitPerDiemExpenseFromWorkspace,
     getCountOfEnabledTagsOfList,
     getCountOfRequiredTagLists,
-    getSubmitToAccountID,
     isTimeTrackingEnabled,
 } from '@libs/PolicyUtils';
 import {getIOUReportIDFromReportActionPreview, getOneTransactionThreadReportID, getOriginalMessage, isActionOfType, isSplitBillAction, isTrackExpenseAction} from '@libs/ReportActionsUtils';
@@ -678,32 +677,18 @@ function getReportOption({
         // `lastActions` is only read to build the chat preview line, which `showChatPreviewLine: false` disables, so we pass undefined.
         lastActions: undefined,
         // `transactionThreadIDs` is only read to resolve the chat preview's last action. With `showChatPreviewLine: false` the preview is never built
-        // (and `alternateText` is overwritten below), so we pass undefined instead of threading it from every caller.
+        // (and the row components set the subtitle themselves), so we pass undefined instead of threading it from every caller.
         transactionThreadIDs: undefined,
         currentUserAccountID,
         formatPhoneNumber,
         pendingDeleteMemberAccountIDs,
     });
 
-    // Update text & alternateText because createOption returns workspace name only if report is owned by the user
-    if (option.isSelfDM) {
-        option.alternateText = translate('reportActionsView.yourSpace');
-    } else if (option.isInvoiceRoom) {
+    // Update text because createOption returns workspace name only if report is owned by the user
+    if (option.isInvoiceRoom) {
         option.text = getReportName(report, report?.reportID ? reportAttributesDerived?.[report.reportID]?.reportName : undefined);
-        option.alternateText = translate('workspace.common.invoices');
-    } else {
+    } else if (!option.isSelfDM) {
         option.text = getPolicyName({report, policy, unavailableTranslation: translate('workspace.common.unavailable')});
-        option.alternateText = translate('workspace.common.workspace');
-
-        if (report?.policyID) {
-            const submitToAccountID = getSubmitToAccountID(policy, report, getLoginByAccountID(report?.ownerAccountID, personalDetails), rules);
-            const submitsToAccountDetails = personalDetails?.[submitToAccountID];
-            const subtitle = submitsToAccountDetails?.displayName ?? submitsToAccountDetails?.login;
-
-            if (subtitle) {
-                option.alternateText = translate('iou.submitsTo', subtitle ?? '');
-            }
-        }
     }
     option.isDisabled = !!reportDraft;
     option.isSelected = participant.selected;
@@ -2375,16 +2360,8 @@ function prepareReportOptionsForDisplay(
 
         if (shouldSeparateWorkspaceChat && newReportOption.isPolicyExpenseChat && !newReportOption.private_isArchived) {
             newReportOption.text = getPolicyName({report, policy, unavailableTranslation: translate('workspace.common.unavailable')});
-            newReportOption.alternateText = translate('workspace.common.workspace');
 
             if (report?.policyID) {
-                const submitToAccountID = getSubmitToAccountID(policy, report, getLoginByAccountID(report?.ownerAccountID, personalDetails), rules);
-                const submitsToAccountDetails = personalDetails?.[submitToAccountID];
-                const subtitle = submitsToAccountDetails?.displayName ?? submitsToAccountDetails?.login;
-
-                if (subtitle) {
-                    newReportOption.alternateText = translate('iou.submitsTo', subtitle ?? '');
-                }
                 const canSubmitPerDiemExpense = canSubmitPerDiemExpenseFromWorkspace(policy);
                 if (!canSubmitPerDiemExpense && isPerDiemRequest) {
                     continue;

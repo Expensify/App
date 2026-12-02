@@ -9477,7 +9477,6 @@ describe('OptionsListUtils', () => {
             });
 
             expect(option.text).toBe('Test Workspace');
-            expect(option.alternateText).toBe(translateLocal('workspace.common.workspace'));
             expect(option.isSelected).toBe(undefined);
         });
 
@@ -9520,75 +9519,6 @@ describe('OptionsListUtils', () => {
             });
 
             expect(option.text).toBe(`Test (${translateLocal('common.you').toLowerCase()})`);
-            expect(option.alternateText).toBe(translateLocal('reportActionsView.yourSpace'));
-        });
-
-        it('should show submits to info when policy has approval workflow', async () => {
-            const reportID = '102';
-            const testPolicyID = 'policy124';
-            const ownerAccountID = 8888;
-            const approverAccountID = 9999;
-            const policy: Policy = {
-                id: testPolicyID,
-                name: 'Test Workspace with Submit',
-                role: 'user',
-                type: CONST.POLICY.TYPE.TEAM,
-                owner: 'owner@test.com',
-                outputCurrency: 'USD',
-                approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
-            };
-            const report: Report = {
-                reportID,
-                reportName: 'Test Report',
-                type: CONST.REPORT.TYPE.EXPENSE,
-                policyID: testPolicyID,
-                chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT,
-                ownerAccountID,
-            };
-
-            const personalDetails = {
-                [ownerAccountID]: {
-                    accountID: ownerAccountID,
-                    displayName: 'Report Owner',
-                    login: 'owner@test.com',
-                },
-                [approverAccountID]: {
-                    accountID: approverAccountID,
-                    displayName: 'John Manager',
-                    login: 'manager@test.com',
-                },
-            };
-
-            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, personalDetails);
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, report);
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${testPolicyID}`, policy);
-            await waitForBatchedUpdates();
-
-            const participant = {
-                reportID,
-                policyID: testPolicyID,
-                isPolicyExpenseChat: true,
-            };
-
-            // Pass the real personalDetails so the submits-to subtitle resolves to a name
-            const option = getReportOption({
-                participant,
-                privateIsArchived: undefined,
-                policy,
-                personalDetails,
-                conciergeReportID: undefined,
-                reportAttributesDerived: undefined,
-                reportDraft: undefined,
-                currentUserAccountID: CONST.DEFAULT_NUMBER_ID,
-                localize: {translate: translateLocal, dateFnsLocale: undefined, convertToDisplayString, formatPhoneNumber},
-                rules: undefined,
-                pendingDeleteMemberAccountIDs: undefined,
-            });
-
-            expect(option.text).toBe('Test Workspace with Submit');
-            // For a BASIC-approval policy the report submits to the default approver (the owner),
-            // so the subtitle is produced by the injected translate via the `iou.submitsTo` copy
-            expect(option.alternateText).toBe(translateLocal('iou.submitsTo', 'Report Owner'));
         });
 
         it('should mark draft reports as disabled', async () => {
@@ -9673,14 +9603,8 @@ describe('OptionsListUtils', () => {
                 pendingDeleteMemberAccountIDs: undefined,
             });
 
-            // The option.isSelfDM is set by createOption based on the report type
-            // Just verify the alternateText is correct for self DM
-            if (option.isSelfDM) {
-                expect(option.alternateText).toBe(translateLocal('reportActionsView.yourSpace'));
-            } else {
-                // If not detected as selfDM, just ensure option was created
-                expect(option).toBeDefined();
-            }
+            // Then the option is flagged as the self DM, which ConfirmationParticipantListItem reads to label the row
+            expect(option.isSelfDM).toBe(true);
         });
 
         it('should handle invoice rooms correctly', async () => {
@@ -9721,7 +9645,6 @@ describe('OptionsListUtils', () => {
             });
 
             expect(option.isInvoiceRoom).toBe(true);
-            expect(option.alternateText).toBe(translateLocal('workspace.common.invoices'));
         });
 
         it('should return option with correct text for workspace chat', async () => {
@@ -9775,8 +9698,6 @@ describe('OptionsListUtils', () => {
             });
 
             expect(option.text).toBe(POLICY.name);
-            expect(option.alternateText).toBeTruthy();
-            expect(option.alternateText === translateLocal('workspace.common.workspace') || option.alternateText?.includes('Submits to')).toBe(true);
         });
 
         it('should handle draft reports', async () => {

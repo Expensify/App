@@ -762,6 +762,8 @@ function IOURequestStepConfirmationContent({report: reportReal, reportDraft, rou
                                     isNextButtonDisabled={currentTransactionIndex === transactions.length - 1}
                                     onNext={() => startTransition(showNextTransaction)}
                                     onPrevious={() => startTransition(showPreviousTransaction)}
+                                    previousAccessibilityLabel={translate('common.previousExpense')}
+                                    nextAccessibilityLabel={translate('common.nextExpense')}
                                 />
                             ) : null}
                         </HeaderWithBackButton>
