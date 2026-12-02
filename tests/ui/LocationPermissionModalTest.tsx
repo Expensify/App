@@ -192,7 +192,7 @@ describe('LocationPermissionModal', () => {
         it('Prompt -> Continue -> Allow -> grants', async () => {
             const props = createDefaultProps();
             // Given the prompt is shown and the OS will grant the permission
-            mockGetLocationPermission.mockResolvedValue(RESULTS.DENIED);
+            mockGetLocationPermission.mockResolvedValueOnce(RESULTS.DENIED).mockResolvedValue(RESULTS.GRANTED);
             mockRequestLocationPermission.mockResolvedValue(RESULTS.GRANTED);
 
             renderLocationPermissionModal(props);
@@ -206,6 +206,43 @@ describe('LocationPermissionModal', () => {
 
             // Then the grant is the only outcome
             await waitFor(() => expect(props.onGrant).toHaveBeenCalledTimes(1));
+            expect(props.onDeny).not.toHaveBeenCalled();
+            expect(props.resetPermissionFlow).not.toHaveBeenCalled();
+            expect(mockUpdateLastLocationPermissionPrompt).not.toHaveBeenCalled();
+        });
+
+        it('Prompt -> Continue -> read succeeds but permission stays prompt -> grants and starts the prompt window', async () => {
+            const props = createDefaultProps();
+            let resolveRequestPermission: (value: PermissionStatus) => void = () => {};
+
+            // Given the browser can return a location without saving permission for future scans
+            mockGetLocationPermission.mockResolvedValue(RESULTS.DENIED);
+            mockRequestLocationPermission.mockImplementationOnce(
+                () =>
+                    new Promise((resolve) => {
+                        resolveRequestPermission = resolve;
+                    }),
+            );
+            renderLocationPermissionModal(props);
+            await waitFor(() => expect(mockShowConfirmModal).toHaveBeenCalledTimes(1));
+
+            // When Continue starts a location read, saving the prompt timestamp must not interrupt the pending request
+            await act(async () => {
+                resolveShowConfirmModal({action: 'CONFIRM'});
+            });
+            expect(mockRequestLocationPermission).toHaveBeenCalledTimes(1);
+            expect(mockUpdateLastLocationPermissionPrompt).not.toHaveBeenCalled();
+            expect(props.onGrant).not.toHaveBeenCalled();
+
+            await act(async () => {
+                resolveRequestPermission(RESULTS.GRANTED);
+            });
+
+            // Then the completed scan keeps its grant while future scans skip the prompt during the window
+            expect(mockGetLocationPermission).toHaveBeenCalledTimes(2);
+            expect(mockUpdateLastLocationPermissionPrompt).toHaveBeenCalledTimes(1);
+            expect(props.onGrant).toHaveBeenCalledTimes(1);
+            expect(mockUpdateLastLocationPermissionPrompt.mock.invocationCallOrder[0]).toBeLessThan(props.onGrant.mock.invocationCallOrder[0]);
             expect(props.onDeny).not.toHaveBeenCalled();
             expect(props.resetPermissionFlow).not.toHaveBeenCalled();
         });
@@ -225,13 +262,88 @@ describe('LocationPermissionModal', () => {
                 resolveShowConfirmModal({action: 'CONFIRM'});
             });
 
-            // Then the denial is the only outcome
+            // Then the denial is preserved and the prompt window prevents another prompt on the next scan
             await waitFor(() => expect(props.onDeny).toHaveBeenCalledWith(false));
             expect(props.onDeny).toHaveBeenCalledTimes(1);
             expect(props.onGrant).not.toHaveBeenCalled();
             expect(props.resetPermissionFlow).not.toHaveBeenCalled();
-            expect(mockUpdateLastLocationPermissionPrompt).not.toHaveBeenCalled();
+            expect(mockGetLocationPermission).toHaveBeenCalledTimes(2);
+            expect(mockUpdateLastLocationPermissionPrompt).toHaveBeenCalledTimes(1);
+            expect(mockUpdateLastLocationPermissionPrompt.mock.invocationCallOrder[0]).toBeLessThan(props.onDeny.mock.invocationCallOrder[0]);
             expect(mockRequestLocationPermission).toHaveBeenCalledTimes(1);
+        });
+
+        it.each([RESULTS.BLOCKED, RESULTS.UNAVAILABLE])('Prompt -> Continue -> permission becomes %s -> does not start the prompt window', async (status) => {
+            const props = createDefaultProps();
+
+            // Given the request fails and the browser no longer reports prompt
+            mockGetLocationPermission.mockResolvedValueOnce(RESULTS.DENIED).mockResolvedValue(status);
+            mockRequestLocationPermission.mockResolvedValue(RESULTS.BLOCKED);
+            renderLocationPermissionModal(props);
+            await waitFor(() => expect(mockShowConfirmModal).toHaveBeenCalledTimes(1));
+
+            // When Continue completes, the request result alone must not decide the prompt window
+            await act(async () => {
+                resolveShowConfirmModal({action: 'CONFIRM'});
+            });
+
+            // Then the existing denial callback runs without saving a timestamp for prompt permission
+            expect(props.onDeny).toHaveBeenCalledWith(false);
+            expect(props.onGrant).not.toHaveBeenCalled();
+            expect(mockUpdateLastLocationPermissionPrompt).not.toHaveBeenCalled();
+        });
+
+        it('iOS Continue does not re-check permission or start the web prompt window', async () => {
+            const props = createDefaultProps();
+
+            // Given iOS still reports denied after a location request
+            mockGetPlatform.mockReturnValue(CONST.PLATFORM.IOS);
+            mockGetLocationPermission.mockResolvedValue(RESULTS.DENIED);
+            mockRequestLocationPermission.mockResolvedValue(RESULTS.DENIED);
+            renderLocationPermissionModal(props);
+            await waitFor(() => expect(mockShowConfirmModal).toHaveBeenCalledTimes(1));
+
+            // When the user continues, native permission behavior must remain unchanged
+            await act(async () => {
+                resolveShowConfirmModal({action: 'CONFIRM'});
+            });
+
+            // Then only the initial permission check runs and no web prompt timestamp is saved
+            expect(mockGetLocationPermission).toHaveBeenCalledTimes(1);
+            expect(mockUpdateLastLocationPermissionPrompt).not.toHaveBeenCalled();
+            expect(props.onDeny).toHaveBeenCalledWith(false);
+            expect(props.onGrant).not.toHaveBeenCalled();
+        });
+
+        it('Unmount during the web permission re-check does not save a prompt timestamp or report an outcome', async () => {
+            const props = createDefaultProps();
+            let resolvePermissionCheck: (value: PermissionStatus) => void = () => {};
+
+            // Given Continue completes but the browser permission query is still pending
+            mockGetLocationPermission.mockResolvedValueOnce(RESULTS.DENIED).mockImplementationOnce(
+                () =>
+                    new Promise((resolve) => {
+                        resolvePermissionCheck = resolve;
+                    }),
+            );
+            const {unmount} = renderLocationPermissionModal(props);
+            await waitFor(() => expect(mockShowConfirmModal).toHaveBeenCalledTimes(1));
+            await act(async () => {
+                resolveShowConfirmModal({action: 'CONFIRM'});
+            });
+            expect(mockGetLocationPermission).toHaveBeenCalledTimes(2);
+
+            // When the caller unmounts before the permission query settles
+            unmount();
+            await act(async () => {
+                resolvePermissionCheck(RESULTS.DENIED);
+            });
+
+            // Then the stale query cannot change the prompt timestamp or reach the old caller
+            expect(mockUpdateLastLocationPermissionPrompt).not.toHaveBeenCalled();
+            expect(props.onGrant).not.toHaveBeenCalled();
+            expect(props.onDeny).not.toHaveBeenCalled();
+            expect(props.resetPermissionFlow).not.toHaveBeenCalled();
         });
 
         it('Prompt -> Confirm -> still Blocked -> denies and starts the prompt window', async () => {
