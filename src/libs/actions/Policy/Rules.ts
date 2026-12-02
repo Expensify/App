@@ -35,7 +35,7 @@ import type {OnyxData} from '@src/types/onyx/Request';
 import type Rule from '@src/types/onyx/Rule';
 import type {RuleBody} from '@src/types/onyx/Rule';
 
-import type {OnyxMultiSetInput, OnyxUpdate} from 'react-native-onyx';
+import type {OnyxCollection, OnyxMultiSetInput, OnyxUpdate} from 'react-native-onyx';
 
 import Onyx from 'react-native-onyx';
 
@@ -52,85 +52,31 @@ type PendingRulesFetch = {
     finish: () => Promise<void>;
     isFinishing?: boolean;
     canRetry?: boolean;
-    changedRuleKeys?: Set<RuleKey>;
 };
 
 const pendingRulesFetches = new Map<string, PendingRulesFetch>();
-const cachedRules = new Map<RuleKey, Rule>();
-const ruleKeysByPolicy = new Map<string, Set<RuleKey>>();
-let rulesIndexReady: Promise<void> | undefined;
 
 function isRuleKey(key: string): key is RuleKey {
     return key.startsWith(ONYXKEYS.COLLECTION.RULE) && key !== ONYXKEYS.COLLECTION.RULE;
 }
 
-function initializeRulesIndex(): Promise<void> {
-    if (rulesIndexReady) {
-        return rulesIndexReady;
-    }
-
-    const {promise, resolve} = Promise.withResolvers<void>();
-    rulesIndexReady = promise;
-    const {POLICY} = CONST.RULES.SCOPE;
-
-    // Fetches can outlive their screens, so the action tracks rule changes directly.
-    Onyx.connectWithoutView({
-        key: ONYXKEYS.COLLECTION.RULE,
-        collectionChangesOnly: true,
-        callback: (changes) => {
-            for (const [key, rule] of Object.entries(changes ?? {})) {
-                if (!isRuleKey(key)) {
-                    continue;
-                }
-                const previous = cachedRules.get(key);
-                if (previous === rule) {
-                    continue;
-                }
-                const previousPolicyID = previous?.scope === POLICY ? previous.scopeID : undefined;
-                const policyID = rule?.scope === POLICY ? rule.scopeID : undefined;
-                if (previousPolicyID && previousPolicyID !== policyID) {
-                    const keys = ruleKeysByPolicy.get(previousPolicyID);
-                    keys?.delete(key);
-                    if (keys?.size === 0) {
-                        ruleKeysByPolicy.delete(previousPolicyID);
-                    }
-                    pendingRulesFetches.get(previousPolicyID)?.changedRuleKeys?.add(key);
-                }
-                if (policyID) {
-                    const keys = ruleKeysByPolicy.get(policyID) ?? new Set<RuleKey>();
-                    keys.add(key);
-                    ruleKeysByPolicy.set(policyID, keys);
-                    pendingRulesFetches.get(policyID)?.changedRuleKeys?.add(key);
-                }
-                if (rule) {
-                    cachedRules.set(key, rule);
-                } else {
-                    cachedRules.delete(key);
-                }
-            }
-            resolve();
-        },
-    });
-    return promise;
-}
-
-function getPolicyRulesSnapshotUpdates(policyID: string, snapshot: Record<string, Rule>, changedRuleKeys: ReadonlySet<RuleKey>): OnyxMultiSetInput {
+function getPolicyRulesSnapshotUpdates(policyID: string, snapshot: Record<string, Rule>, cachedRules: OnyxCollection<Rule>): OnyxMultiSetInput {
     const updates: OnyxMultiSetInput = {};
     const {POLICY} = CONST.RULES.SCOPE;
+    const isRuleForPolicy = (rule: Rule | undefined) => rule?.scope === POLICY && rule.scopeID === policyID;
+    const canReplaceCachedRule = (rule: Rule | undefined) => !rule || (isRuleForPolicy(rule) && !rule.pendingAction && !rule.errors);
 
-    // A rule added and deleted during the fetch still counts as changed.
-    const canReplaceCachedRule = (key: RuleKey) => {
-        const current = cachedRules.get(key);
-        return !changedRuleKeys.has(key) && !current?.pendingAction && !current?.errors && (!current || (current.scope === POLICY && current.scopeID === policyID));
-    };
-
-    for (const key of ruleKeysByPolicy.get(policyID) ?? []) {
-        if (!Object.hasOwn(snapshot, key) && canReplaceCachedRule(key)) {
+    for (const key in cachedRules) {
+        if (!Object.hasOwn(cachedRules, key)) {
+            continue;
+        }
+        const rule = cachedRules[key];
+        if (rule && canReplaceCachedRule(rule) && isRuleKey(key) && !Object.hasOwn(snapshot, key)) {
             updates[key] = null;
         }
     }
     for (const [key, rule] of Object.entries(snapshot)) {
-        if (rule?.scope === POLICY && rule.scopeID === policyID && isRuleKey(key) && canReplaceCachedRule(key)) {
+        if (isRuleForPolicy(rule) && isRuleKey(key) && canReplaceCachedRule(cachedRules?.[key])) {
             updates[key] = rule;
         }
     }
@@ -157,6 +103,7 @@ async function getPolicyRules(policyID: string | undefined) {
     let timeout: ReturnType<typeof setTimeout> | undefined;
     let unsubscribeFromNetwork: (() => void) | undefined;
     let unsubscribeFromStatus: (() => void) | undefined;
+    let unsubscribeFromRules: (() => void) | undefined;
     const finishFetch = async (status?: RulesFetchStatus, didTimeout = false) => {
         const fetch = pendingRulesFetches.get(policyID);
         if (fetch?.finish !== finishFetch || (status && fetch.isFinishing)) {
@@ -179,6 +126,7 @@ async function getPolicyRules(policyID: string | undefined) {
             pendingRulesFetches.delete(policyID);
             unsubscribeFromNetwork?.();
             unsubscribeFromStatus?.();
+            unsubscribeFromRules?.();
         }
         if (status && hasSameCache && currentStatus !== LOADED) {
             await Onyx.set(key, status);
@@ -230,44 +178,71 @@ async function getPolicyRules(policyID: string | undefined) {
             return;
         }
 
-        await initializeRulesIndex();
-        if (!isCurrentFetch()) {
-            return;
-        }
+        let cachedRules: OnyxCollection<Rule>;
+        let didRulesChange = false;
+        const {promise: rulesReady, resolve: resolveRulesReady} = Promise.withResolvers<void>();
+        // Fetches can outlive their screens, and a before-and-after comparison misses rules added and deleted in between.
+        const rulesConnection = Onyx.connectWithoutView({
+            key: ONYXKEYS.COLLECTION.RULE,
+            callback: (rules) => {
+                cachedRules = rules;
+                didRulesChange = true;
+                resolveRulesReady();
+            },
+        });
+        unsubscribeFromRules = () => {
+            rulesConnection.unsubscribe();
+            resolveRulesReady();
+        };
+        await rulesReady;
 
-        const changedRuleKeys = new Set<RuleKey>();
-        fetchState.changedRuleKeys = changedRuleKeys;
-        // eslint-disable-next-line rulesdir/no-api-side-effects-method -- Scoped GetRules returns a snapshot outside onyxData.
-        const response = await API.makeRequestWithSideEffects(command, {scope: CONST.RULES.SCOPE.POLICY, scopeID: policyID});
-        if (!isCurrentFetch()) {
-            return;
-        }
-        if (response?.jsonCode !== CONST.JSON_CODE.SUCCESS || !response.rules || typeof response.rules !== 'object' || Array.isArray(response.rules)) {
-            Log.hmmm('[Rules] GetRules returned no usable snapshot', {policyID, jsonCode: response?.jsonCode});
-            return;
-        }
+        const fetchAndApplyRules = async (shouldRetry: boolean): Promise<void> => {
+            if (!isCurrentFetch()) {
+                return;
+            }
+            didRulesChange = false;
+            // eslint-disable-next-line rulesdir/no-api-side-effects-method -- Scoped GetRules returns a snapshot outside onyxData.
+            const response = await API.makeRequestWithSideEffects(command, {scope: CONST.RULES.SCOPE.POLICY, scopeID: policyID});
+            if (!isCurrentFetch()) {
+                return;
+            }
+            if (response?.jsonCode !== CONST.JSON_CODE.SUCCESS || !response.rules || typeof response.rules !== 'object' || Array.isArray(response.rules)) {
+                Log.hmmm('[Rules] GetRules returned no usable snapshot', {policyID, jsonCode: response?.jsonCode});
+                return;
+            }
 
-        // Writes queued during the fetch can make the snapshot stale before it lands.
-        await waitForWrites(command);
-        if (!isCurrentFetch()) {
-            return;
-        }
-        // Cache clear drops the status before notifying subscribers, so confirm it before applying the snapshot.
-        const currentStatus = await readOnceOnyxValue(key);
-        if (!currentStatus) {
-            finishFetch();
-            return;
-        }
-        if (!isCurrentFetch()) {
-            return;
-        }
+            // Writes queued during the fetch can make the snapshot stale before it lands.
+            await waitForWrites(command);
+            if (!isCurrentFetch()) {
+                return;
+            }
+            // Cache clear drops the status before notifying subscribers, so confirm it before applying the snapshot.
+            const currentStatus = await readOnceOnyxValue(key);
+            if (!currentStatus) {
+                finishFetch();
+                return;
+            }
+            if (!isCurrentFetch()) {
+                return;
+            }
+            // Stock Onyx can't tell which workspace changed without scanning each snapshot.
+            if (didRulesChange) {
+                if (shouldRetry) {
+                    await waitForWrites(command);
+                    await fetchAndApplyRules(false);
+                }
+                return;
+            }
 
-        // Onyx publishes the snapshot before persisting it.
-        clearTimeout(timeout);
-        fetchState.canRetry = false;
-        const updates = getPolicyRulesSnapshotUpdates(policyID, response.rules, changedRuleKeys);
-        await Onyx.multiSet(updates);
-        status = LOADED;
+            // Onyx publishes the snapshot before persisting it.
+            clearTimeout(timeout);
+            fetchState.canRetry = false;
+            rulesConnection.unsubscribe();
+            const updates = getPolicyRulesSnapshotUpdates(policyID, response.rules, cachedRules);
+            await Onyx.multiSet(updates);
+            status = LOADED;
+        };
+        await fetchAndApplyRules(true);
     } catch (error) {
         Log.hmmm('[Rules] Failed to fetch workspace rules', {policyID, error: String(error)});
     } finally {

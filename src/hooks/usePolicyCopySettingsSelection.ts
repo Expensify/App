@@ -150,8 +150,8 @@ function usePolicyCopySettingsSelection(
     };
 
     const availableFeatureRows = FEATURE_ROWS.filter((row) => isCopyPolicySettingsPartEnabledOnSource(row.part, sourceFeatureContext));
-    const availablePartSet = new Set(availableFeatureRows.map((row) => row.part));
     const defaultFeatures = availableFeatureRows.map((row) => row.part);
+    const availablePartSet = new Set(defaultFeatures);
     // A timed-out request can still return Merchant rules after the user edits the selection.
     if (isNewPolicy && !isCollect && !haveRulesLoaded && !availablePartSet.has('codingRules')) {
         defaultFeatures.push('codingRules');

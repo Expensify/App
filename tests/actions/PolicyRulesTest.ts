@@ -779,28 +779,32 @@ describe('actions/PolicyRules', () => {
             expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_RULES_FETCH_STATUS}${otherPolicyID}`)).toBeUndefined();
         });
 
-        it('keeps a newer rule update when an empty snapshot arrives', async () => {
-            // Given a workspace with a cached rule and a read waiting on an empty server response
+        it('retries when a rule changes during the fetch', async () => {
+            // Given a cached rule and a request waiting on an older, empty snapshot
             await Onyx.set(ruleKey, rule);
-            mockFetch.mockAPICommand(command, () => ({jsonCode: CONST.JSON_CODE.SUCCESS, rules: {}}));
+            const updatedRule = {...rule, priority: 42};
+            const freshRules: Record<string, Rule> = {[ruleKey]: updatedRule};
+            const respond = jest.fn(() => ({jsonCode: CONST.JSON_CODE.SUCCESS, rules: freshRules})).mockReturnValueOnce({jsonCode: CONST.JSON_CODE.SUCCESS, rules: {}});
+            mockFetch.mockAPICommand(command, respond);
             mockFetch.pause();
             const request = getPolicyRules(policyID);
             await waitForBatchedUpdates();
 
             // When a newer update lands before the older snapshot
-            const updatedRule = {...rule, priority: 42};
             await Onyx.set(ruleKey, updatedRule);
             await mockFetch.resume();
             await request;
 
-            // Then the cached update survives and an empty snapshot still counts as loaded
+            // Then the fetch retries and loads the latest version
+            expect(respond).toHaveBeenCalledTimes(2);
             expect(await getOnyxValue(ruleKey)).toEqual(updatedRule);
             expect(await getOnyxValue(statusKey)).toBe(CONST.RULES.FETCH_STATUS.LOADED);
         });
 
         it('does not restore a rule added and deleted during the fetch', async () => {
             // Given a delayed snapshot that captured a rule absent from the cache when the request started
-            mockFetch.mockAPICommand(command, () => ({jsonCode: CONST.JSON_CODE.SUCCESS, rules: {[ruleKey]: rule}}));
+            const respond = jest.fn(() => ({jsonCode: CONST.JSON_CODE.SUCCESS, rules: {}})).mockReturnValueOnce({jsonCode: CONST.JSON_CODE.SUCCESS, rules: {[ruleKey]: rule}});
+            mockFetch.mockAPICommand(command, respond);
             mockFetch.pause();
             const request = getPolicyRules(policyID);
             await waitForBatchedUpdates();
@@ -811,8 +815,36 @@ describe('actions/PolicyRules', () => {
             await mockFetch.resume();
             await request;
 
-            // Then the stale snapshot does not bring the rule back
+            // Then only the fresh, empty snapshot is accepted
+            expect(respond).toHaveBeenCalledTimes(2);
             expect(await getOnyxValue(ruleKey)).toBeUndefined();
+            expect(await getOnyxValue(statusKey)).toBe(CONST.RULES.FETCH_STATUS.LOADED);
+        });
+
+        it('preserves the cache when rules change during both attempts', async () => {
+            // Given two snapshots that each omit a rule that just changed
+            const updatedRule = {...rule, priority: 42};
+            const latestRule = {...rule, priority: 43};
+            const staleResponse = {jsonCode: CONST.JSON_CODE.SUCCESS, rules: {[newRuleKey]: rule}};
+            const respond = jest
+                .fn(() => {
+                    Onyx.set(ruleKey, latestRule);
+                    return staleResponse;
+                })
+                .mockImplementationOnce(() => {
+                    Onyx.set(ruleKey, updatedRule);
+                    return staleResponse;
+                });
+            mockFetch.mockAPICommand(command, respond);
+
+            // When neither response can be safely applied
+            await getPolicyRules(policyID);
+
+            // Then the fetch stops after one retry and leaves the latest rule in place
+            expect(respond).toHaveBeenCalledTimes(2);
+            expect(await getOnyxValue(ruleKey)).toEqual(latestRule);
+            expect(await getOnyxValue(newRuleKey)).toBeUndefined();
+            expect(await getOnyxValue(statusKey)).toBe(CONST.RULES.FETCH_STATUS.FAILED);
         });
 
         it('discards a snapshot arriving during cache clear and allows a fresh request', async () => {
