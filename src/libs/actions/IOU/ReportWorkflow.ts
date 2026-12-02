@@ -1252,6 +1252,7 @@ function submitReport({
                 ...(isDEWPolicy
                     ? {}
                     : {
+                          approvedAccountIDs: expenseReport.approvedAccountIDs ?? null,
                           nextStep: expenseReport.nextStep ?? null,
                           pendingFields: {
                               nextStep: null,
