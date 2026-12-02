@@ -24,7 +24,6 @@ import FlatNavSavedSectionSubnav from './FlatNavSavedSectionSubnav';
 import useFlatNavSectionPress from './useFlatNavSectionPress';
 
 type FlatNavSpendSectionsProps = {
-    /** Whether the Search page is the one on screen */
     isSearchSelected: boolean;
 
     /** Whether the bar is drawn as an icon rail, which has no room for the subnav */
