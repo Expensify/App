@@ -590,6 +590,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
                             <MenuItem.Root
                                 sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.DETAILS_ROLE}
                                 testID="member-role-menu-item"
+                                style={isReimburserRoleLocked && styles.pb1}
                                 onPress={
                                     canEditSelectedMemberRole
                                         ? callIfAuthenticated(() => {
