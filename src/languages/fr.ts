@@ -1432,14 +1432,19 @@ const translations: TranslationDeepObject<typeof en> = {
         singleFieldMultipleColumns: (fieldName: string) => `Oups ! Vous avez associé un seul champ (« ${fieldName} ») à plusieurs colonnes. Veuillez vérifier et réessayer.`,
         emptyMappedField: (fieldName: string) => `Oups ! Le champ (« ${fieldName} ») contient une ou plusieurs valeurs vides. Veuillez vérifier et réessayer.`,
         invalidApprovalLimit: 'Les limites d’approbation doivent être des montants valides dans la devise de l’espace de travail.',
+        invalidOverAmount: 'Les montants dépassant la limite doivent être des montants valides dans la devise de l’espace de travail.',
         approverColumn: (position: number) => `Approbateur ${position}`,
-        approverLimitColumn: (position: number) => `Limite de l'approbateur ${position}`,
-        approverOverLimitApproverColumn: (position: number) => `Approbateur ${position} au-delà de la limite d’approbation`,
+        approverApprovalTypeColumn: (position: number) => `Type d’approbation de l’approbateur ${position}`,
+        approverLimitColumn: (position: number) => `Approbateur ${position} au-dessus du montant`,
         approversOutOfOrder: (rowNumber: number) =>
             `Oups ! Il manque un approbateur à la ligne ${rowNumber}. Veuillez lister les approbateurs dans l’ordre, en commençant par l’Approbateur 1, puis réessayez.`,
         approverRepeated: (rowNumber: number) => `Oups ! La ligne ${rowNumber} indique le même approbateur plus d’une fois. Veuillez examiner et réessayer.`,
-        approvalLimitIncomplete: (rowNumber: number) =>
-            `Oups ! La ligne ${rowNumber} a une limite d’approbation sans approbateur au-delà de cette limite, ou un approbateur au-delà de la limite sans limite d’approbation. Veuillez examiner et réessayer.`,
+        invalidApprovalType: (rowNumber: number) => `Oups ! La ligne ${rowNumber} a un type d’approbation qui n’est ni « Always » ni « Over limit ». Veuillez examiner et réessayer.`,
+        firstApproverOverLimit: (rowNumber: number) =>
+            `Oups ! La ligne ${rowNumber} définit l’Approbateur 1 sur « Over limit », mais toutes les notes de frais vont à l’Approbateur 1. Veuillez examiner et réessayer.`,
+        approvalLimitMismatch: `Il existe une incompatibilité entre le type d’approbation et le montant de dépassement pour ces approbateurs. Les approbateurs « Over limit » doivent avoir un montant de dépassement, et les approbateurs « Always » ne peuvent pas en avoir. Veuillez corriger cela et réessayer. <a href="${CONST.IMPORT_SPREADSHEET.APPROVAL_WORKFLOWS_ARTICLE_LINK}">En savoir plus</a>.`,
+        decreasingApprovalLimits: (rowNumber: number) =>
+            `Oups ! La ligne ${rowNumber} contient un approbateur « Over limit » avec un montant limite inférieur à celui de l’approbateur « Over limit » juste avant lui. Veuillez examiner et réessayer.`,
         fieldValueTooLong: (fieldName: string, limit: number) =>
             `Oups ! Le champ (« ${fieldName} ») contient une ou plusieurs valeurs de plus de ${limit} caractères. Veuillez vérifier et réessayer.`,
         importSuccessfulTitle: 'Importation réussie',
@@ -2007,13 +2012,11 @@ const translations: TranslationDeepObject<typeof en> = {
         confirmPay: 'Confirmer le montant du paiement',
         wisePaymentSummary: {
             confirmPayment: 'Confirmer le paiement',
-            reportTotal: 'Total de la note de frais',
             employeeWillReceive: 'L’employé recevra',
             companyWillPay: 'L’entreprise paiera',
             totalFees: 'Frais totaux',
             fxRate: 'Taux de change',
             paymentDetails: 'Détails du paiement',
-            debitedAmount: 'Montant débité',
             employeeReceived: "L'employé a reçu",
             paymentDisclosure: ({buttonText}: {buttonText: string}) =>
                 `<muted-text-micro>Le destinataire peut recevoir moins en raison des frais facturés par sa banque et des taxes étrangères. En cliquant sur ${buttonText}, j’accepte les <a href="${CONST.WISE.TERMS_URL}">Conditions d’utilisation</a> et la <a href="${CONST.WISE.PRIVACY_URL}">Politique de confidentialité</a> de Wise.</muted-text-micro>`,
@@ -2028,6 +2031,9 @@ const translations: TranslationDeepObject<typeof en> = {
                 one: '1 note de frais',
                 other: `${count} notes de frais`,
             }),
+            downloadReceipt: 'Télécharger le reçu',
+            paymentServicesProvidedByWise: 'Services de paiement fournis par Wise',
+            companyPaid: 'Payé par l’entreprise',
         },
         confirmPayAmount: 'Payez ce qui n’est pas en attente, ou payez l’intégralité de la note de frais.',
         confirmPayAllHoldAmount: () => ({
@@ -7319,8 +7325,8 @@ _Pour des instructions plus détaillées, [visitez notre site d’aide](${CONST.
                 flipAmountSign: 'Inverser le signe du montant',
                 importButton: 'Importer des transactions',
             },
-            deletedCard: 'Carte supprimée',
             assignNewCards: {title: 'Assigner de nouvelles cartes', description: 'Obtenez les dernières cartes à assigner depuis votre banque'},
+            unavailableCard: 'Carte indisponible',
         },
         expensifyCard: {
             issueAndManageCards: 'Émettre et gérer vos Cartes Expensify',
@@ -9590,6 +9596,13 @@ Rendez obligatoires des informations de dépense comme les reçus et les descrip
                 amountMatchTypeEqualTo: 'Égal à',
                 amountMatchTypeGreaterThan: 'Supérieur à',
                 amountMatchTypeLessThan: 'Inférieur à',
+                cardClearsAmountTitle: 'Supprimer le montant par défaut ?',
+                cardClearsAmountPrompt: 'Les dépenses par carte ont déjà un montant. Choisir une carte supprimera le montant par défaut de cette règle.',
+                removeAmount: 'Supprimer le montant',
+                amountClearsCardTitle: 'Supprimer la condition de carte ?',
+                amountClearsCardPrompt: 'Les dépenses par carte ont déjà un montant. Définir un montant supprimera la condition liée à la carte pour cette règle.',
+                removeCard: 'Supprimer la carte',
+                savingClearsAmountPrompt: 'Les dépenses par carte ont déjà un montant. Enregistrer cette règle en supprimera le montant par défaut.',
             },
             categoryRules: {
                 title: 'Règles de catégorie',

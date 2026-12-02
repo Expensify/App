@@ -5,6 +5,7 @@ import ScrollView from '@components/ScrollView';
 import {buildViewOnSpendQuery} from '@components/Search/chartDrillDown';
 import Text from '@components/Text';
 
+import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
@@ -14,6 +15,7 @@ import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavig
 import type {InsightsDetailsParamList} from '@libs/Navigation/types';
 import {buildSearchQueryString} from '@libs/SearchQueryUtils';
 
+import {getEligiblePolicyIDs, getPoliciesInScope} from '@pages/Insights/dashboardSpecs';
 import getInsightsLastDay from '@pages/Insights/getInsightsLastDay';
 import {INSIGHTS_GROUP_BY_OPTIONS} from '@pages/Insights/insightsFilters';
 import {scopeInsightsDrillDownQuery} from '@pages/Insights/insightsQueries';
@@ -51,6 +53,14 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
     const {dashboardID, chartSpec, chartTitle, filters, item, itemColor} = useInsightsDetailsItem(route.params);
     const isCompliance = dashboardID === CONST.INSIGHTS.DASHBOARD.COMPLIANCE;
     const isTopSpenders = graphKey === CONST.INSIGHTS.GRAPH.TOP_SPENDERS;
+    const {login} = useCurrentUserPersonalDetails();
+    // Search also returns members' own expenses, so it needs the workspaces the chart counts listed
+    const [compliancePolicyIDsKey] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {
+        selector: (policies) => (dashboardID && isCompliance && policies ? getEligiblePolicyIDs(dashboardID, getPoliciesInScope(policies, filters.policyIDs), login).join(',') : undefined),
+    });
+    const compliancePolicyIDs = compliancePolicyIDsKey === undefined ? undefined : compliancePolicyIDsKey.split(',').filter(Boolean);
+    // Shown as not found instead of searching with no workspace filter, which would list flagged expenses from every workspace
+    const isComplianceScopeEmpty = compliancePolicyIDs?.length === 0;
 
     const {
         groupBy: biggestChangesGroupBy,
@@ -61,8 +71,19 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
 
     // The panel's requests, which can only be built once the item resolves
     const {drillDownQuery, topExpensesQueryJSON, recentHistoryQueryJSON, detailsQuery, biggestChangesQuery} =
-        chartSpec && item
-            ? buildInsightsDetailsQueries({chartSpec, filters, item, itemKey, periodStart, periodEnd, periodGroupBy, asOf, biggestChangesGroupBy: requestedBiggestChangesGroupBy})
+        chartSpec && item && !isComplianceScopeEmpty
+            ? buildInsightsDetailsQueries({
+                  chartSpec,
+                  filters,
+                  eligiblePolicyIDs: compliancePolicyIDs,
+                  item,
+                  itemKey,
+                  periodStart,
+                  periodEnd,
+                  periodGroupBy,
+                  asOf,
+                  biggestChangesGroupBy: requestedBiggestChangesGroupBy,
+              })
             : {drillDownQuery: undefined, topExpensesQueryJSON: undefined, recentHistoryQueryJSON: undefined, detailsQuery: undefined, biggestChangesQuery: undefined};
 
     // Fetches the panel's sections and reads which of them have loaded
@@ -78,10 +99,10 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
     const hasDetailsFailed = !!detailsQuery && !isOffline && sectionStates.hasErrors;
 
     // View all opens the section's expenses in Spend. On Top spenders, they're kept to the workspaces the response covered
-    const topExpensesViewAllQueryJSON = chartSpec ? scopeInsightsDrillDownQuery(topExpensesQueryJSON, chartSpec.graphKey, details?.eligiblePolicyIDs) : undefined;
-    const recentHistoryViewAllQueryJSON = chartSpec ? scopeInsightsDrillDownQuery(recentHistoryQueryJSON, chartSpec.graphKey, details?.eligiblePolicyIDs) : undefined;
+    const topExpensesViewAllQueryJSON = isTopSpenders ? scopeInsightsDrillDownQuery(topExpensesQueryJSON, details?.eligiblePolicyIDs) : topExpensesQueryJSON;
+    const recentHistoryViewAllQueryJSON = isTopSpenders ? scopeInsightsDrillDownQuery(recentHistoryQueryJSON, details?.eligiblePolicyIDs) : recentHistoryQueryJSON;
 
-    if (!chartSpec || !item) {
+    if (!chartSpec || !item || isComplianceScopeEmpty) {
         return (
             <ScreenWrapper testID="InsightsDetailsPage">
                 <FullPageNotFoundView shouldShow />
