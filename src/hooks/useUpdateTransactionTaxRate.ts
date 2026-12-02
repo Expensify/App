@@ -21,7 +21,6 @@ import {useCurrencyListActions} from './useCurrencyList';
 import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
 import useDelegateAccountID from './useDelegateAccountID';
 import useLocalize from './useLocalize';
-import useReportTransactions from './useReportTransactions';
 import useOnyx from './useOnyx';
 import usePermissions from './usePermissions';
 import {usePersonalDetail} from './usePersonalDetails';
@@ -71,7 +70,6 @@ function useUpdateTransactionTaxRate({transactionID, transaction, report, policy
     const [policyCategories] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${getNonEmptyStringOnyxID(policyID)}`);
     const [policyTags] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${getNonEmptyStringOnyxID(policyID)}`);
     const [parentReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(report?.parentReportID)}`);
-    const parentReportTransactions = useReportTransactions(parentReport?.reportID);
     const [reportPolicyTags] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${getNonEmptyStringOnyxID(parentReport?.policyID)}`);
     const [iouReportOwnerLogin] = usePersonalDetail(parentReport?.ownerAccountID, loginSelector);
     const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
@@ -87,7 +85,6 @@ function useUpdateTransactionTaxRate({transactionID, transaction, report, policy
             transactionID,
             transactionThreadReport: report,
             parentReport,
-            iouReportTransactions: parentReportTransactions,
             iouReportOwnerLogin,
             taxCode: '',
             taxValue: '',
