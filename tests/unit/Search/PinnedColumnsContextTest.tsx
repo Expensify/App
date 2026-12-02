@@ -8,8 +8,6 @@ import {SearchColumnWidthsProvider} from '@components/Search/SearchColumnWidthsC
 import type {SearchColumnType} from '@components/Search/types';
 import {getColumnWidthValue} from '@components/Table/columnResize/columnWidthExpressions';
 
-import useThemeStyles from '@hooks/useThemeStyles';
-
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
@@ -58,7 +56,8 @@ describe('pinned columns', () => {
         // Given a table outside the pinned columns provider (every non-Spend table)
 
         // When a row asks for its group and error line style
-        const {split, lineStyle} = renderHook(() => ({split: usePinnedColumnSplit([MERCHANT, DATE], getColumnName, ROW_PADDING, true, {}), lineStyle: usePinnedLineStyle()})).result.current;
+        const {split, lineStyle} = renderHook(() => ({split: usePinnedColumnSplit([MERCHANT, DATE], getColumnName, ROW_PADDING, true, {}), lineStyle: usePinnedLineStyle(ROW_PADDING)}))
+            .result.current;
 
         // Then nothing is grouped, so it renders as before
         expect(split.pinnedColumns).toEqual([]);
@@ -85,9 +84,13 @@ describe('pinned columns', () => {
     it('does not hold pins where the list only scrolls vertically inside an outer horizontal ScrollView', () => {
         // Given Merchant pinned in a list that doesn't scroll sideways itself
         // When a row asks for its group and error line style
-        const result = renderWithLeftPins([MERCHANT], () => ({split: usePinnedColumnSplit([MERCHANT, DATE], getColumnName, ROW_PADDING, true, {}), lineStyle: usePinnedLineStyle()}), {
-            isScrollingBothAxes: false,
-        });
+        const result = renderWithLeftPins(
+            [MERCHANT],
+            () => ({split: usePinnedColumnSplit([MERCHANT, DATE], getColumnName, ROW_PADDING, true, {}), lineStyle: usePinnedLineStyle(ROW_PADDING)}),
+            {
+                isScrollingBothAxes: false,
+            },
+        );
 
         // Then nothing is grouped, as on native
         expect(result.split.pinnedColumns).toEqual([]);
@@ -97,10 +100,10 @@ describe('pinned columns', () => {
     it("keeps a row's error line where it rests and ends it where the pinned group does", () => {
         // Given a pinned column (design cuts error lines at the group)
         // When a row asks for its error line style
-        const {lineStyle, rowPadding} = renderWithLeftPins([DATE], () => ({lineStyle: usePinnedLineStyle(), rowPadding: useThemeStyles().ph3.paddingHorizontal}));
+        const lineStyle = renderWithLeftPins([DATE], () => usePinnedLineStyle(ROW_PADDING));
 
         // Then the line sticks after the padding and spans the group width minus padding, with the group's border on its right edge
-        expect(lineStyle).toMatchObject({position: 'sticky', left: rowPadding, width: `calc(var(${PINNED_LINE_WIDTH_VARIABLE}) - ${rowPadding}px)`, borderRightWidth: 1});
+        expect(lineStyle).toMatchObject({position: 'sticky', left: ROW_PADDING, width: `calc(var(${PINNED_LINE_WIDTH_VARIABLE}) - ${ROW_PADDING}px)`, borderRightWidth: 1});
     });
 
     it('sizes the group from its columns, so a growing pinned column keeps the width it has without the group', () => {

@@ -111,11 +111,15 @@ function usePinnedColumnSplit<Column>(
     return {pinnedColumns, otherColumns, pinnedGroupFlexStyle: getPinnedGroupFlexStyle(basisParts, flexGrow, canShrink)};
 }
 
-/** Error line style while pins hold, else `undefined`. Ends at the group's edge with its border. */
-function usePinnedLineStyle(): ViewStyle | undefined {
+/**
+ * Error line style while pins hold, else `undefined`. Ends at the group's edge with its border.
+ *
+ * @param rowPaddingHorizontal Row padding, the same `edgeInset` the row's group covers.
+ */
+function usePinnedLineStyle(rowPaddingHorizontal: number): ViewStyle | undefined {
     const styles = useThemeStyles();
     const shouldHoldPins = useShouldHoldPins();
-    return shouldHoldPins ? {...getPinnedLineStyle(styles.ph3.paddingHorizontal), ...styles.borderRight} : undefined;
+    return shouldHoldPins ? {...getPinnedLineStyle(rowPaddingHorizontal), ...styles.borderRight} : undefined;
 }
 
 function usePinnedGroupBackground(): ColorValue | undefined {

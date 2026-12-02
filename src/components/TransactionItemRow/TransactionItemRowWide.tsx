@@ -165,7 +165,9 @@ function TransactionItemRowWide({
     const {translate} = useLocalize();
     const StyleUtils = useStyleUtils();
     const getSearchColumnStyles = useSearchColumnStyles();
-    const pinnedLineStyle = usePinnedLineStyle();
+    // The row's `ph3` padding, which the pinned group covers and the error line starts after.
+    const rowPaddingHorizontal = styles.ph3.paddingHorizontal;
+    const pinnedLineStyle = usePinnedLineStyle(rowPaddingHorizontal);
     const theme = useTheme();
     const [hasFilterValues] = useOnyx(ONYXKEYS.FORMS.SEARCH_ADVANCED_FILTERS_FORM, {selector: searchHasFilterSelector});
     const expensicons = useMemoizedLazyExpensifyIcons(['ArrowRight']);
@@ -183,7 +185,7 @@ function TransactionItemRowWide({
     const isExportedColumnWide = exportedColumnSize === CONST.SEARCH.TABLE_COLUMN_SIZES.WIDE;
     const isAmountColumnWide = amountColumnSize === CONST.SEARCH.TABLE_COLUMN_SIZES.WIDE;
     const isTaxAmountColumnWide = taxAmountColumnSize === CONST.SEARCH.TABLE_COLUMN_SIZES.WIDE;
-    const {pinnedColumns, otherColumns, pinnedGroupFlexStyle} = usePinnedColumnSplit(columns ?? [], (column) => column, styles.ph3.paddingHorizontal, !shouldShowRadioButton, {
+    const {pinnedColumns, otherColumns, pinnedGroupFlexStyle} = usePinnedColumnSplit(columns ?? [], (column) => column, rowPaddingHorizontal, !shouldShowRadioButton, {
         isDateColumnWide,
         isDateColumnCreated,
         isSubmittedColumnWide,
@@ -813,7 +815,7 @@ function TransactionItemRowWide({
             >
                 <View style={[styles.flex1, styles.flexRow, styles.alignItemsCenter, styles.gap3, fullHeightMainRowStyle]}>
                     <PinnedGroup
-                        edgeInset={styles.ph3.paddingHorizontal}
+                        edgeInset={rowPaddingHorizontal}
                         style={[styles.alignItemsCenter, pinnedGroupFlexStyle]}
                     >
                         {!shouldShowRadioButton && (
