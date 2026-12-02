@@ -402,6 +402,8 @@ function SearchPageNarrow({
                         )}
                         {!shouldScrollMainHeader && isMobileSelectionModeEnabled && selectionModeHeader}
                         <ChartTooltipPortalHost
+                            // Scope tooltips to the clipping host only when the header is fixed. While the header scrolls
+                            // away (mobile web landscape), keep the root portal fallback so tooltips aren't clipped by it.
                             enabled={!shouldScrollMainHeader}
                             style={styles.flex1}
                         >
