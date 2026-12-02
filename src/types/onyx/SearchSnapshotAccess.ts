@@ -3,7 +3,7 @@ type SearchSnapshotAccessEntry = {
     /** Timestamp of the last time the snapshot's query was opened or searched */
     lastAccessed: number;
 
-    /** Whether the snapshot belongs to a saved or suggested search, which is never evicted */
+    /** Whether the snapshot belongs to a saved or suggested search, which is capped separately from ordinary ones */
     isPinned: boolean;
 };
 

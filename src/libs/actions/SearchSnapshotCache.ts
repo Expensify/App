@@ -61,12 +61,16 @@ function trackSearchSnapshotAccess(hashes: number[], isPinned = false) {
 
 /** A view can show a query with nothing cached yet, e.g. offline, and an access record without a snapshot would take a cache slot from a real one */
 async function updateCachedSnapshotAccess(hashes: number[], isPinned: boolean) {
-    const snapshots = await Promise.all(hashes.map((hash) => readOnceOnyxValue(`${ONYXKEYS.COLLECTION.SNAPSHOT}${hash}`)));
-    const cachedHashes = hashes.filter((hash, index) => !!snapshots.at(index));
-    if (cachedHashes.length === 0) {
-        return;
+    try {
+        const snapshots = await Promise.all(hashes.map((hash) => readOnceOnyxValue(`${ONYXKEYS.COLLECTION.SNAPSHOT}${hash}`)));
+        const cachedHashes = hashes.filter((hash, index) => !!snapshots.at(index));
+        if (cachedHashes.length === 0) {
+            return;
+        }
+        await updateSnapshotAccess(cachedHashes, isPinned);
+    } catch (error) {
+        Log.hmmm('[Search] failed to read shown snapshots', {error: String(error)});
     }
-    await updateSnapshotAccess(cachedHashes, isPinned);
 }
 
 /** Marks cached snapshots as used and keeps them from eviction until the returned function hides them */

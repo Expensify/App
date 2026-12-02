@@ -79,7 +79,7 @@ describe('trackSearchSnapshotAccess', () => {
         expect(hashes).not.toContain(2);
     });
 
-    it('never evicts saved or suggested searches and keeps them outside the cap', async () => {
+    it('keeps saved or suggested searches outside the cap of ordinary ones', async () => {
         // Given A pinned search opened before a full cache of ordinary ones
         await cacheSearches([1000], true);
 
