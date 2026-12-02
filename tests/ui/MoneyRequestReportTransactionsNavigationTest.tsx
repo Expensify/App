@@ -171,10 +171,10 @@ describe('MoneyRequestReportTransactionsNavigation', () => {
         await waitForBatchedUpdates();
 
         // Given both arrows are named, so the next one is found by its name rather than its position
-        expect(screen.getByLabelText(translateLocal('common.previous'))).toBeOnTheScreen();
+        expect(screen.getByLabelText(translateLocal('common.previousExpense'))).toBeOnTheScreen();
 
         // When the user presses the next arrow before the report actions load
-        fireEvent.press(screen.getByLabelText(translateLocal('common.next')));
+        fireEvent.press(screen.getByLabelText(translateLocal('common.nextExpense')));
 
         await waitFor(() => {
             expect(createThreadSpy).not.toHaveBeenCalled();
@@ -193,7 +193,7 @@ describe('MoneyRequestReportTransactionsNavigation', () => {
         );
         await waitForBatchedUpdates();
 
-        fireEvent.press(screen.getByLabelText(translateLocal('common.next')));
+        fireEvent.press(screen.getByLabelText(translateLocal('common.nextExpense')));
 
         // The press is staged rather than dropped: the sibling's parent report is fetched.
         await waitFor(() => {
@@ -218,7 +218,7 @@ describe('MoneyRequestReportTransactionsNavigation', () => {
         await waitForBatchedUpdates();
 
         // When next is pressed before that report's actions are loaded
-        fireEvent.press(screen.getByLabelText(translateLocal('common.next')));
+        fireEvent.press(screen.getByLabelText(translateLocal('common.nextExpense')));
 
         // Then the fetch sends the marker so the server can leave out the policy collections the client already has
         await waitFor(() => {
@@ -240,7 +240,7 @@ describe('MoneyRequestReportTransactionsNavigation', () => {
         );
         await waitForBatchedUpdates();
 
-        fireEvent.press(screen.getByLabelText(translateLocal('common.next')));
+        fireEvent.press(screen.getByLabelText(translateLocal('common.nextExpense')));
         await waitForBatchedUpdates();
 
         // The user moved on before the fetch settled, so the staged press must not navigate.
@@ -264,7 +264,7 @@ describe('MoneyRequestReportTransactionsNavigation', () => {
         );
         await waitForBatchedUpdates();
 
-        fireEvent.press(screen.getByLabelText(translateLocal('common.next')));
+        fireEvent.press(screen.getByLabelText(translateLocal('common.nextExpense')));
 
         // Offline there is nothing to fetch, so the press must fall through instead of being staged. Without a
         // cached IOU action there is no thread to resolve either, so the sibling's own report is the target: a
@@ -295,7 +295,7 @@ describe('MoneyRequestReportTransactionsNavigation', () => {
         await waitForBatchedUpdates();
 
         // When the user steps to the next expense
-        fireEvent.press(screen.getByLabelText(translateLocal('common.next')));
+        fireEvent.press(screen.getByLabelText(translateLocal('common.nextExpense')));
 
         // Then the sibling replaces the screen in place with the original backTo, not the expense being left -
         // otherwise Back would step to the previous expense instead of closing the RHP
