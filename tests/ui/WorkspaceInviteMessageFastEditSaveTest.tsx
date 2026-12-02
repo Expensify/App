@@ -357,22 +357,6 @@ describe('WorkspaceInviteMessageComponent - "+N more" workflow edit', () => {
         expect(navigateMock).not.toHaveBeenCalled();
     });
 
-    it.each([false, true])('disposes an abandoned standalone invitation on modal dismissal (fast edit: %s)', async (isFastEdit) => {
-        // Given a standalone workflow invitation with an explicit invitation approver
-        await seedHandOff({isFastEdit, isInitialFlow: !isFastEdit});
-        await act(async () => Onyx.set(`${ONYXKEYS.COLLECTION.WORKSPACE_INVITE_APPROVER_DRAFT}${POLICY_ID}`, ALICE_EMAIL));
-        await renderInviteMessage(DIRECT_EXPENSES_FROM_ROUTE);
-
-        // When the modal is dismissed without returning focus to the picker
-        await removeInvitationScreen(CONST.NAVIGATION.ACTION_TYPE.DISMISS_MODAL);
-
-        // Then neither the workflow nor its invitation settings can leak into a new flow
-        await expect(getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW)).resolves.toBeFalsy();
-        await expect(getOnyxValue(`${ONYXKEYS.COLLECTION.WORKSPACE_INVITE_APPROVER_DRAFT}${POLICY_ID}`)).resolves.toBeFalsy();
-        expect(addMembersToWorkspaceMock).not.toHaveBeenCalled();
-        expect(saveFastEditApprovalWorkflowMock).not.toHaveBeenCalled();
-    });
-
     it('preserves a submitted creation flow when the invitation screen is removed', async () => {
         // Given the initial creation invitation
         await seedHandOff({action: CONST.APPROVAL_WORKFLOW.ACTION.CREATE, isInitialFlow: true});

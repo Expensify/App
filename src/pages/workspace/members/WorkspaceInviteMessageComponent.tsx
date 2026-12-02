@@ -14,7 +14,6 @@ import TextInput from '@components/TextInput';
 
 import useApprovalWorkflows from '@hooks/useApprovalWorkflows';
 import useAutoFocusInput from '@hooks/useAutoFocusInput';
-import useBeforeRemove from '@hooks/useBeforeRemove';
 import useConfirmModal from '@hooks/useConfirmModal';
 import useLoadPolicyCategories from '@hooks/useLoadPolicyCategories';
 import useLocalize from '@hooks/useLocalize';
@@ -23,21 +22,20 @@ import usePermissions from '@hooks/usePermissions';
 import usePersonalDetailByLogin, {usePersonalDetailsByLogins} from '@hooks/usePersonalDetailByLogin';
 import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
 import useThemeStyles from '@hooks/useThemeStyles';
+import useWorkflowInvitationCleanup from '@hooks/useWorkflowInvitationCleanup';
 
 import {clearDraftValues} from '@libs/actions/FormActions';
 import {openExternalLink} from '@libs/actions/Link';
 import {
     addMembersToWorkspace,
-    clearInviteDraft,
     clearWorkspaceInviteApproverDraft,
     clearWorkspaceInviteCategoryVisibilityDraft,
     clearWorkspaceInviteRoleDraft,
     clearWorkspaceInviteWorkArrangementDraft,
-    setWorkspaceInviteMembersDraft,
 } from '@libs/actions/Policy/Member';
 import {setWorkspaceInviteMessageDraft} from '@libs/actions/Policy/Policy';
 import {callIfAuthenticated} from '@libs/actions/Session';
-import {clearApprovalWorkflow, saveFastEditApprovalWorkflow, setApprovalWorkflowMembers, setApprovalWorkflowPendingInviteMembers} from '@libs/actions/Workflow';
+import {saveFastEditApprovalWorkflow, setApprovalWorkflowMembers} from '@libs/actions/Workflow';
 import {getEnabledCategoriesCount} from '@libs/CategoryUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
@@ -79,7 +77,7 @@ import type {OnyxEntry} from 'react-native-onyx';
 import policyCategoriesVisibilitySelector from '@selectors/PolicyCategories';
 import {authTokenTypeSelector} from '@selectors/Session';
 import {Str} from 'expensify-common';
-import React, {useEffect, useRef, useState} from 'react';
+import React, {useEffect, useState} from 'react';
 import {Keyboard, View} from 'react-native';
 import Onyx from 'react-native-onyx';
 
@@ -123,23 +121,7 @@ function WorkspaceInviteMessageComponent({
     const [allReportActions] = useOnyx(ONYXKEYS.COLLECTION.REPORT_ACTIONS);
     const [shouldClearWorkflowOnDismiss] = useOnyx(ONYXKEYS.APPROVAL_WORKFLOW, {selector: (workflow) => !!(workflow?.isInitialFlow || workflow?.isFastEdit)});
 
-    const hasSubmittedWorkflowInvitationRef = useRef(false);
-
-    useBeforeRemove((event) => {
-        if (!isWorkflowApprovalExpensesFromRoute) {
-            return;
-        }
-        // Removal also covers dismissing the entire modal, without returning to the member picker.
-        setApprovalWorkflowPendingInviteMembers(null);
-        setWorkspaceInviteMembersDraft(policyID, {});
-        // Dismissing an abandoned flow never focuses the picker again, so it cannot resume cleanup ownership.
-        if (!hasSubmittedWorkflowInvitationRef.current && event.data.action.type === CONST.NAVIGATION.ACTION_TYPE.DISMISS_MODAL) {
-            clearInviteDraft(policyID);
-            if (shouldClearWorkflowOnDismiss) {
-                clearApprovalWorkflow();
-            }
-        }
-    });
+    const markWorkflowInvitationSubmitted = useWorkflowInvitationCleanup(policyID, backTo, shouldClearWorkflowOnDismiss);
 
     const [welcomeNote, setWelcomeNote] = useState<string>();
     const {inputCallbackRef, inputRef} = useAutoFocusInput();
@@ -316,7 +298,7 @@ function WorkspaceInviteMessageComponent({
         }
 
         if (isWorkflowApprovalExpensesFromRoute) {
-            hasSubmittedWorkflowInvitationRef.current = true;
+            markWorkflowInvitationSubmitted();
             const approvalWorkflowDraft = await Onyx.get(ONYXKEYS.APPROVAL_WORKFLOW);
             const approvalWorkflow = approvalWorkflowDraft?.pendingInviteMembers ? {...approvalWorkflowDraft, members: approvalWorkflowDraft.pendingInviteMembers} : approvalWorkflowDraft;
             const nestedBackTo = getSearchParamFromPath(backTo?.toString() ?? '', 'backTo');
