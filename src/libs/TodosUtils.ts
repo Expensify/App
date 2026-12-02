@@ -1,6 +1,17 @@
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {BankAccountList, PersonalDetailsList, Policy, Report, ReportActions, ReportMetadata, ReportNameValuePairs, Rule, Transaction} from '@src/types/onyx';
+import type {
+    BankAccountList,
+    PersonalDetailsList,
+    Policy,
+    Report,
+    ReportActions,
+    ReportMetadata,
+    ReportNameValuePairs,
+    Rule,
+    ApprovalRulesByPolicyIDDerivedValue,
+    Transaction,
+} from '@src/types/onyx';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
@@ -45,8 +56,8 @@ type CreateTodosReportsAndTransactionsParams = {
     /** Whether the transaction collection has hydrated - an empty `reportTransactions` doesn't mean zero expenses until this is true */
     areTransactionsLoaded: boolean;
 
-    /** Every approval workflow rule, keyed by rule Onyx key - the submit predicate uses them to resolve rule-based approvers */
-    rules: OnyxCollection<Rule>;
+    /** The workspace approval workflow rules grouped by policy ID - the submit predicate uses them to resolve rule-based approvers */
+    approvalRulesByPolicyID: OnyxEntry<ApprovalRulesByPolicyIDDerivedValue>;
 };
 
 /**
@@ -106,8 +117,8 @@ type TodoBucketContext = {
     /** Whether the transaction collection has hydrated - an empty `reportTransactions` doesn't mean zero expenses until this is true */
     areTransactionsLoaded: boolean;
 
-    /** Every approval workflow rule, keyed by rule Onyx key - the submit predicate uses them to resolve rule-based approvers */
-    rules: OnyxCollection<Rule>;
+    /** The approval workflow rules of the report's workspace, keyed by rule Onyx key - the submit predicate uses them to resolve rule-based approvers */
+    approvalRules: OnyxCollection<Rule>;
 };
 
 /**
@@ -126,7 +137,7 @@ function buildTodoBucketContext(
         currentUserAccountID,
         login,
         areTransactionsLoaded,
-        rules,
+        approvalRulesByPolicyID,
     }: CreateTodosReportsAndTransactionsParams,
 ): TodoBucketContext {
     const reportTransactions = transactionsByReportID[report.reportID] ?? [];
@@ -147,7 +158,7 @@ function buildTodoBucketContext(
         currentUserAccountID,
         login,
         areTransactionsLoaded,
-        rules,
+        approvalRules: report.policyID ? approvalRulesByPolicyID?.[report.policyID] : undefined,
     };
 }
 
@@ -173,7 +184,7 @@ function reportMatchesTodoBucket(
         currentUserAccountID,
         login,
         areTransactionsLoaded,
-        rules,
+        approvalRules,
     }: TodoBucketContext,
 ): boolean {
     switch (searchKey) {
@@ -189,7 +200,7 @@ function reportMatchesTodoBucket(
             }
 
             // isSubmitAction also allows workflow approvers to submit on the owner's behalf; the to-do only nudges the owner.
-            return isSubmitAction(report, reportTransactions, reportMetadata, ownerLogin, rules, policy, undefined, login, currentUserAccountID) && !allExpensesHeld;
+            return isSubmitAction(report, reportTransactions, reportMetadata, ownerLogin, approvalRules, policy, undefined, login, currentUserAccountID) && !allExpensesHeld;
         case CONST.SEARCH.SEARCH_KEYS.APPROVE:
             return isApproveAction(report, reportTransactions, currentUserAccountID, reportMetadata, policy) && (!allExpensesHeld || currentUserPlacedHold);
         case CONST.SEARCH.SEARCH_KEYS.PAY:
@@ -259,9 +270,40 @@ function createTodosReportsAndTransactions(params: CreateTodosReportsAndTransact
     return {reportsToSubmit, reportsToApprove, reportsToPay, reportsToExport, transactionsByReportID};
 }
 
+type TodosReportsAndTransactions = ReturnType<typeof createTodosReportsAndTransactions>;
+
+let lastTodosParams: CreateTodosReportsAndTransactionsParams | undefined;
+let lastTodos: TodosReportsAndTransactions | undefined;
+
+/**
+ * Returns the last result of `getTodosReportsAndTransactions` if every param is the same reference, without computing anything.
+ */
+function peekTodosReportsAndTransactions(params: CreateTodosReportsAndTransactionsParams): TodosReportsAndTransactions | undefined {
+    const previousParams: Record<string, unknown> | undefined = lastTodosParams;
+    const paramEntries = Object.entries(params);
+    if (lastTodos && previousParams && paramEntries.length === Object.keys(previousParams).length && paramEntries.every(([key, value]) => previousParams[key] === value)) {
+        return lastTodos;
+    }
+    return undefined;
+}
+
+/**
+ * Same as `createTodosReportsAndTransactions`, but returns the previous result while every param is the same reference,
+ * so the to-do counts and the live to-do search share one classification pass per Onyx update.
+ */
+function getTodosReportsAndTransactions(params: CreateTodosReportsAndTransactionsParams): TodosReportsAndTransactions {
+    const cachedTodos = peekTodosReportsAndTransactions(params);
+    if (cachedTodos) {
+        return cachedTodos;
+    }
+    lastTodos = createTodosReportsAndTransactions(params);
+    lastTodosParams = params;
+    return lastTodos;
+}
+
 /**
  * Classifies expense reports for a single to-do bucket only, running just that bucket's predicate.
- * Used by the live search results path so viewing one to-do search doesn't compute the other buckets.
+ * Used where only one bucket is needed, so the other buckets aren't computed.
  */
 function getTodoReportsForSearchKey(searchKey: SearchKey, params: CreateTodosReportsAndTransactionsParams) {
     const reports: Report[] = [];
@@ -310,5 +352,12 @@ function sortTodoReportsBySearchOrder(reports: Report[]): Report[] {
 }
 
 export default createTodosReportsAndTransactions;
-export {buildTransactionsByReportID, filterReportIDsNeedingTodoAction, getTodoReportsForSearchKey, sortTodoReportsBySearchOrder};
+export {
+    buildTransactionsByReportID,
+    filterReportIDsNeedingTodoAction,
+    getTodoReportsForSearchKey,
+    getTodosReportsAndTransactions,
+    peekTodosReportsAndTransactions,
+    sortTodoReportsBySearchOrder,
+};
 export type {CreateTodosReportsAndTransactionsParams};
