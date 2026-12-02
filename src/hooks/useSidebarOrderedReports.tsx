@@ -148,6 +148,22 @@ function SidebarOrderedReportsContextProvider({
     const reportAttributes = useReportAttributes();
     const prevReportAttributes = usePrevious(reportAttributes);
     const reportAttributesUpdates = useMemo(() => getReportAttributesUpdates(reportAttributes, prevReportAttributes), [reportAttributes, prevReportAttributes]);
+    const oneTransactionThreadUpdates = useMemo(() => {
+        const threadReportIDs = new Set<string>();
+        for (const reportID of reportAttributesUpdates ?? []) {
+            const previousThreadReportID = prevReportAttributes?.[reportID]?.oneTransactionThreadReportID;
+            const threadReportID = reportAttributes?.[reportID]?.oneTransactionThreadReportID;
+            if (previousThreadReportID === threadReportID) {
+                continue;
+            }
+            for (const changedThreadReportID of [previousThreadReportID, threadReportID]) {
+                if (changedThreadReportID) {
+                    threadReportIDs.add(changedThreadReportID);
+                }
+            }
+        }
+        return threadReportIDs.size > 0 ? Array.from(threadReportIDs) : undefined;
+    }, [reportAttributesUpdates, reportAttributes, prevReportAttributes]);
     // REPORT_ATTRIBUTES is rewritten with a new object whenever a recompute processes a report, even if nothing changed, so
     // the LHN reads a reference that only advances when the value diff above reports a change (kept in state during render)
     const [rememberedReportAttributes, setRememberedReportAttributes] = useState(reportAttributes);
@@ -276,17 +292,8 @@ function SidebarOrderedReportsContextProvider({
         }
 
         // The thread of a report's only expense is hidden, so recheck the thread a report gained or lost as its only one
-        for (const reportID of reportAttributesUpdates ?? []) {
-            const previousThreadReportID = prevReportAttributes?.[reportID]?.oneTransactionThreadReportID;
-            const threadReportID = reportAttributes?.[reportID]?.oneTransactionThreadReportID;
-            if (previousThreadReportID === threadReportID) {
-                continue;
-            }
-            for (const changedThreadReportID of [previousThreadReportID, threadReportID]) {
-                if (changedThreadReportID) {
-                    reportsToUpdate.add(`${ONYXKEYS.COLLECTION.REPORT}${changedThreadReportID}`);
-                }
-            }
+        for (const threadReportID of oneTransactionThreadUpdates ?? []) {
+            reportsToUpdate.add(`${ONYXKEYS.COLLECTION.REPORT}${threadReportID}`);
         }
 
         // An expense report's violations and to-dos also show on its workspace chat, so recheck the chat too
@@ -302,8 +309,7 @@ function SidebarOrderedReportsContextProvider({
     }, [
         reportUpdates,
         reportNameValuePairsUpdates,
-        reportAttributes,
-        prevReportAttributes,
+        oneTransactionThreadUpdates,
         reportAttributesUpdates,
         transactionsUpdates,
         transactionViolationsUpdates,
