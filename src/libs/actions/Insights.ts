@@ -147,7 +147,7 @@ function getInsightsDetails(hash: number, jsonQuery: string, topExpensesSnapshot
         {
             onyxMethod: Onyx.METHOD.MERGE,
             key,
-            value: {errors: null, responseJsonCode: null},
+            value: {errors: null, biggestChangesErrors: null, responseJsonCode: null},
         },
         {
             onyxMethod: Onyx.METHOD.MERGE,
@@ -185,7 +185,7 @@ function getInsightsBiggestChanges(hash: number, jsonQuery: string) {
         {
             onyxMethod: Onyx.METHOD.MERGE,
             key,
-            value: {errors: null, responseJsonCode: null},
+            value: {biggestChangesErrors: null, responseJsonCode: null},
         },
     ];
     const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.INSIGHTS_DETAILS>> = [
@@ -194,7 +194,7 @@ function getInsightsBiggestChanges(hash: number, jsonQuery: string) {
             key,
             value: {
                 responseJsonCode: CONST.JSON_CODE.NO_RESPONSE,
-                errors: getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage'),
+                biggestChangesErrors: getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage'),
             },
         },
     ];

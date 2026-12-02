@@ -40,4 +40,25 @@ describe('getInsightsDetailsSectionStates', () => {
             biggestChanges: INSIGHTS_DETAILS_SECTION_STATE.OFFLINE,
         });
     });
+
+    it('shows an error only in Biggest changes when its own request failed', () => {
+        // Given a loaded panel whose request for another grouping got no response
+        const details: InsightsDetails = {
+            summary: SUMMARY,
+            biggestChanges: {[CONST.SEARCH.GROUP_BY.CATEGORY]: []},
+            biggestChangesErrors: {error: 'No response'},
+            responseJsonCode: CONST.JSON_CODE.NO_RESPONSE,
+        };
+
+        // When the states are resolved
+        const states = getInsightsDetailsSectionStates(details, false, CONST.SEARCH.GROUP_BY.MERCHANT);
+
+        // Then only Biggest changes offers a refresh, and the rest of the panel stays on screen
+        expect(states).toEqual({
+            hasErrors: false,
+            summary: INSIGHTS_DETAILS_SECTION_STATE.READY,
+            recentHistory: INSIGHTS_DETAILS_SECTION_STATE.LOADING,
+            biggestChanges: INSIGHTS_DETAILS_SECTION_STATE.STALE,
+        });
+    });
 });

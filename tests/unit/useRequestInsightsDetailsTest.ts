@@ -189,7 +189,7 @@ describe('useRequestInsightsDetails', () => {
         await waitForBatchedUpdatesWithAct();
 
         // When the user retries
-        result.current();
+        result.current.requestDetails();
 
         // Then nothing is sent, since there's no query to send
         expect(getInsightsDetails).not.toHaveBeenCalled();

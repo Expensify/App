@@ -58,6 +58,9 @@ type InsightsDetails = {
 
     errors?: Errors;
 
+    /** Errors of a request for Biggest changes alone, which leave the other sections on screen */
+    biggestChangesErrors?: Errors;
+
     /** Workspaces in the Top spenders panel that View all must keep in scope */
     eligiblePolicyIDs?: string[];
 

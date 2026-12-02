@@ -21,7 +21,7 @@ type BiggestChangesRequest = {
 };
 
 /**
- * Fetches the Details panel's sections and returns a function to fetch them again. Without a Details request, only the Top expenses are fetched, using Search.
+ * Fetches the Details panel's sections and returns functions to fetch them, or only Biggest changes, again. Without a Details request, only the Top expenses are fetched, using Search.
  * With `shouldRequestOnEveryReturn`, they're also fetched every time the user returns to the panel.
  * When only the Biggest changes grouping changes, only that section is fetched again.
  */
@@ -30,7 +30,7 @@ function useRequestInsightsDetails(
     topExpensesQueryJSON: Readonly<SearchQueryJSON> | undefined,
     shouldRequestOnEveryReturn: boolean,
     biggestChangesRequest?: BiggestChangesRequest,
-): () => void {
+): {requestDetails: () => void; requestBiggestChanges: () => void} {
     const {isOffline} = useNetwork();
     const isFocused = useIsFocused();
     const [spendDataSignature] = useOnyx(ONYXKEYS.DERIVED.SPEND_DATA_SIGNATURE);
@@ -82,7 +82,7 @@ function useRequestInsightsDetails(
         onRequestInputsChange();
     }, [refreshKey, biggestChangesGroupBy, isFocused, shouldRequestOnEveryReturn]);
 
-    return request;
+    return {requestDetails: request, requestBiggestChanges};
 }
 
 export default useRequestInsightsDetails;

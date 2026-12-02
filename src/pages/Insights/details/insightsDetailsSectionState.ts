@@ -46,7 +46,7 @@ type InsightsDetailsSectionStates = {
     biggestChanges: InsightsDetailsSectionState;
 };
 
-/** Returns the state of each section GetInsightsDetails fills. They share the request's errors, and Biggest changes is loaded only once it has rows for the grouping it shows. */
+/** Returns the state of each section GetInsightsDetails fills. They share the request's errors, and Biggest changes also shows its own request's errors and is loaded only once it has rows for the grouping it shows. */
 function getInsightsDetailsSectionStates(details: OnyxEntry<InsightsDetails>, isOffline: boolean, biggestChangesGroupBy: InsightsBiggestChangesGroupBy): InsightsDetailsSectionStates {
     const hasErrors = !isEmptyObject(details?.errors);
     const getState = (isLoaded: boolean) => getInsightsDetailsSectionState({isOffline, isLoaded, hasErrors, responseJsonCode: details?.responseJsonCode});
@@ -54,7 +54,12 @@ function getInsightsDetailsSectionStates(details: OnyxEntry<InsightsDetails>, is
         hasErrors,
         summary: getState(details?.summary !== undefined),
         recentHistory: getState(details?.recentHistory !== undefined),
-        biggestChanges: getState(details?.biggestChanges?.[biggestChangesGroupBy] !== undefined),
+        biggestChanges: getInsightsDetailsSectionState({
+            isOffline,
+            isLoaded: details?.biggestChanges?.[biggestChangesGroupBy] !== undefined,
+            hasErrors: hasErrors || !isEmptyObject(details?.biggestChangesErrors),
+            responseJsonCode: details?.responseJsonCode,
+        }),
     };
 }
 

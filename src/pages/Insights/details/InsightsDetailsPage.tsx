@@ -66,7 +66,7 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
             : {drillDownQuery: undefined, topExpensesQueryJSON: undefined, recentHistoryQueryJSON: undefined, detailsQuery: undefined, biggestChangesQuery: undefined};
 
     // Fetches the panel's sections and reads which of them have loaded
-    const requestDetails = useRequestInsightsDetails(
+    const {requestDetails, requestBiggestChanges} = useRequestInsightsDetails(
         detailsQuery,
         // Top spenders gets its Top expenses only from the Details response, which covers just the workspaces the user can see spenders in
         isTopSpenders ? undefined : topExpensesQueryJSON,
@@ -150,6 +150,7 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
                                     groupByOptions={biggestChangesGroupByOptions}
                                     onGroupByChange={setBiggestChangesGroupBy}
                                     state={sectionStates.biggestChanges}
+                                    onRetry={requestBiggestChanges}
                                     asOfDate={asOf}
                                     period={detailsQuery.period}
                                     periodGroupBy={detailsQuery.periodGroupBy}
