@@ -266,13 +266,13 @@ function AddWorkEmailShouldValidate() {
     return waitForBatchedUpdates().then(() => (HttpUtils.xhr = originalXhr));
 }
 
-function AddWorkEmailWith2FAError() {
+function AddWorkEmailWith2FAError(message: string, title: string) {
     const originalXhr = HttpUtils.xhr;
     HttpUtils.xhr = jest.fn().mockImplementation(() => {
         const mockedResponse: OnyxResponse<typeof ONYXKEYS.NVP_ONBOARDING> = {
             jsonCode: CONST.JSON_CODE.EXP_ERROR,
-            message: `${workEmail} ${CONST.MERGE_ACCOUNT_2FA_ERROR}`,
-            title: '401 work account uses 2FA',
+            message,
+            title,
         };
 
         return Promise.resolve(mockedResponse);
@@ -1005,7 +1005,15 @@ describe('OnboardingWorkEmail Page', () => {
         await waitForBatchedUpdatesWithAct();
     });
 
-    it('should display correct error message when an existing work email is submitted with 2FA enabled', async () => {
+    it.each([
+        {message: `${workEmail} ${CONST.MERGE_ACCOUNT_2FA_ERROR}`, title: '401 work account uses 2FA', expectedKey: 'onboarding.workEmail2FAError'},
+        {
+            message: `${workEmail} is from a domain that requires Two-Factor Authentication (2FA).`,
+            title: '401 work domain requires 2FA',
+            expectedKey: 'twoFactorAuth.twoFactorAuthIsRequiredCompany',
+        },
+    ] as const)('should display a single specific 2FA error for $title', async ({message, title, expectedKey}) => {
+        // Given an unvalidated signup account on the work-email form
         await TestHelper.signInWithTestUser();
 
         await act(async () => {
@@ -1019,13 +1027,18 @@ describe('OnboardingWorkEmail Page', () => {
 
         await waitForBatchedUpdatesWithAct();
 
-        AddWorkEmailWith2FAError();
+        // When either the work account or its domain requires 2FA
+        await AddWorkEmailWith2FAError(message, title);
 
         await waitForBatchedUpdatesWithAct();
 
+        // Then the specific error appears once and the form remains available instead of a generic merge block
         await waitFor(() => {
-            expect(screen.getByText(TestHelper.translateLocal('onboarding.workEmail2FAError'))).toBeOnTheScreen();
+            expect(screen.getAllByText(TestHelper.translateLocal(expectedKey))).toHaveLength(1);
         });
+        expect(screen.getByText(TestHelper.translateLocal('onboarding.workEmail.title'))).toBeOnTheScreen();
+        expect(screen.queryByText(TestHelper.translateLocal('onboarding.mergeBlockScreen.subtitle', workEmail))).not.toBeOnTheScreen();
+        expect(screen.queryByText(TestHelper.translateLocal('onboarding.mergeBlockScreen.validatedPublicDomainSubtitle', workEmail))).not.toBeOnTheScreen();
 
         unmount();
         await waitForBatchedUpdatesWithAct();

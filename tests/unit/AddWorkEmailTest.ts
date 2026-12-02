@@ -74,14 +74,40 @@ describe('AddWorkEmail', () => {
             expect((await getOnyxValue(ONYXKEYS.NVP_ONBOARDING))?.isMergingAccountBlocked).toBe(true);
         });
 
-        it('surfaces the specific reason on the onboarding error key', async () => {
+        it.each([
+            {message: `${workEmail} ${CONST.MERGE_ACCOUNT_2FA_ERROR}`, title: '401 work account uses 2FA', expectedKey: 'onboarding.workEmail2FAError'},
+            {
+                message: `${workEmail} is from a domain that requires Two-Factor Authentication (2FA).`,
+                title: '401 work domain requires 2FA',
+                expectedKey: 'twoFactorAuth.twoFactorAuthIsRequiredCompany',
+            },
+            {message: undefined, title: '401 work domain requires 2FA', expectedKey: 'twoFactorAuth.twoFactorAuthIsRequiredCompany'},
+            {message: '401 work domain requires 2FA', title: undefined, expectedKey: 'twoFactorAuth.twoFactorAuthIsRequiredCompany'},
+        ])('surfaces the specific 2FA reason for $title / $message', async ({message, title, expectedKey}) => {
+            // Given a new, unvalidated signup account
+            await Onyx.merge(ONYXKEYS.ACCOUNT, {validated: false});
+
+            // When adding the work email is rejected by account-level or domain-required 2FA
             await mockAddWorkEmailResponse({
                 jsonCode: CONST.JSON_CODE.EXP_ERROR,
-                message: `${workEmail} ${CONST.MERGE_ACCOUNT_2FA_ERROR}`,
-                title: '401 work account uses 2FA',
+                message,
+                title,
             });
 
-            expect(await getOnyxValue(ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY)).toBe('onboarding.workEmail2FAError');
+            // Then the form shows a specific security error instead of the generic blocked screen
+            expect(await getOnyxValue(ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY)).toBe(expectedKey);
+            expect((await getOnyxValue(ONYXKEYS.NVP_ONBOARDING))?.isMergingAccountBlocked).toBeFalsy();
+            expect((await getOnyxValue(ONYXKEYS.FORMS.ONBOARDING_WORK_EMAIL_FORM))?.isLoading).toBe(false);
+        });
+
+        it('does not classify an unrelated 2FA message as a domain requirement', async () => {
+            // Given an unknown error that happens to mention 2FA
+            // When the response has no recognized account or domain error identifier
+            await mockAddWorkEmailResponse({jsonCode: CONST.JSON_CODE.EXP_ERROR, message: 'Unknown 2FA error'});
+
+            // Then the existing generic fallback is preserved
+            expect(await getOnyxValue(ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY)).toBeFalsy();
+            expect((await getOnyxValue(ONYXKEYS.NVP_ONBOARDING))?.isMergingAccountBlocked).toBe(true);
         });
 
         it('does not complete an onboarding task before an existing work account is merged', async () => {
