@@ -1150,6 +1150,8 @@ const translations: TranslationDeepObject<typeof en> = {
             allReportsApproved: '你已完成所有审批待办事项。干得漂亮。',
             allReportsPaid: '你已完成所有支付待办事项。干得漂亮。',
             allReportsExported: '你已完成所有导出待办事项。干得漂亮。',
+            reportMarkedAsDone: '报表已标记为完成',
+            allReportsMarkedAsDone: '你已将所有报销报告标记为完成，干得不错。',
         },
         upcomingTravel: '即将出行',
         upcomingTravelSection: {

@@ -1212,6 +1212,8 @@ const translations: TranslationDeepObject<typeof en> = {
             allReportsApproved: 'Wszystkie zadania do zatwierdzenia są ukończone. Świetna robota.',
             allReportsPaid: 'Wszystkie zadania do opłacenia są ukończone. Świetna robota.',
             allReportsExported: 'Wszystkie zadania do eksportu są ukończone. Świetna robota.',
+            reportMarkedAsDone: 'Raport oznaczony jako ukończony',
+            allReportsMarkedAsDone: 'Oznaczyłeś wszystkie swoje raporty jako ukończone, dobra robota.',
         },
         upcomingTravel: 'Nadchodząca podróż',
         upcomingTravelSection: {

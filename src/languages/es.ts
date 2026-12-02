@@ -1195,6 +1195,8 @@ const translations: TranslationDeepObject<typeof en> = {
             allReportsApproved: 'Completaste todas tus tareas pendientes de aprobación. Bien hecho.',
             allReportsPaid: 'Completaste todas tus tareas pendientes de pago. Bien hecho.',
             allReportsExported: 'Completaste todas tus tareas pendientes de exportación. Bien hecho.',
+            reportMarkedAsDone: 'Informe marcado como hecho',
+            allReportsMarkedAsDone: 'Has marcado todos tus informes como listos, buen trabajo.',
         },
         gettingStartedSection: {
             title: 'Primeros pasos',

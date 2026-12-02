@@ -1182,6 +1182,8 @@ const translations: TranslationDeepObject<typeof en> = {
             allReportsApproved: "Je hebt al je goedkeurings-to-do's afgerond. Goed gedaan.",
             allReportsPaid: "Je hebt al je betalings-to-do's afgerond. Goed gedaan.",
             allReportsExported: "Je hebt al je export-to-do's afgerond. Goed gedaan.",
+            reportMarkedAsDone: 'Rapport als voltooid gemarkeerd',
+            allReportsMarkedAsDone: 'Je hebt al je rapporten als voltooid gemarkeerd, goed bezig.',
         },
         upcomingTravel: 'Aankomende reizen',
         upcomingTravelSection: {

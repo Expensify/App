@@ -1185,6 +1185,8 @@ const translations: TranslationDeepObject<typeof en> = {
             allReportsApproved: 'Você concluiu todas as suas pendências de aprovação. Muito bem.',
             allReportsPaid: 'Você concluiu todas as suas pendências de pagamento. Muito bem.',
             allReportsExported: 'Você concluiu todas as suas pendências de exportação. Muito bem.',
+            reportMarkedAsDone: 'Relatório marcado como concluído',
+            allReportsMarkedAsDone: 'Você marcou todos os seus relatórios como concluídos, bom trabalho.',
         },
         upcomingTravel: 'Próximas viagens',
         upcomingTravelSection: {

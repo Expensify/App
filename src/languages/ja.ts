@@ -1171,6 +1171,8 @@ const translations: TranslationDeepObject<typeof en> = {
             allReportsApproved: '承認の To-do をすべて完了しました。お見事です。',
             allReportsPaid: '支払いの To-do をすべて完了しました。お見事です。',
             allReportsExported: 'エクスポートの To-do をすべて完了しました。お見事です。',
+            reportMarkedAsDone: 'レポートを完了済みにしました',
+            allReportsMarkedAsDone: 'すべてのレポートを完了済みにしました。お疲れさまでした。',
         },
         upcomingTravel: '今後の出張',
         upcomingTravelSection: {

@@ -1186,6 +1186,8 @@ const translations: TranslationDeepObject<typeof en> = {
             allReportsApproved: 'Hai completato tutte le tue attività di approvazione. Ottimo lavoro.',
             allReportsPaid: 'Hai completato tutte le tue attività di pagamento. Ottimo lavoro.',
             allReportsExported: 'Hai completato tutte le tue attività di esportazione. Ottimo lavoro.',
+            reportMarkedAsDone: 'Report contrassegnato come completato',
+            allReportsMarkedAsDone: 'Hai contrassegnato tutti i tuoi report come completati, bel lavoro.',
         },
         upcomingTravel: 'Prossimi viaggi',
         upcomingTravelSection: {
