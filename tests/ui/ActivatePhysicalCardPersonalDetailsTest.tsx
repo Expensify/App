@@ -11,6 +11,7 @@ import {WRITE_COMMANDS} from '@libs/API/types';
 import {navigationRef} from '@libs/Navigation/Navigation';
 import createPlatformStackNavigator from '@libs/Navigation/PlatformStackNavigation/createPlatformStackNavigator';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
+import {getCountryZipRegexDetails} from '@libs/ValidationUtils';
 
 import ActivatePhysicalCardPersonalDetails from '@pages/settings/Wallet/ActivatePhysicalCardPersonalDetails';
 
@@ -21,6 +22,7 @@ import type {Card} from '@src/types/onyx';
 
 import {PortalProvider} from '@gorhom/portal';
 import {NavigationContainer} from '@react-navigation/native';
+import {format, subYears} from 'date-fns';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
@@ -193,5 +195,91 @@ describe('ActivatePhysicalCardPersonalDetails', () => {
             }),
         );
         expect(sentParams).not.toHaveProperty('validateCode');
+    });
+
+    it('prefills the home address on file instead of the address the admin shipped the card to', async () => {
+        // Given a cardholder with a home address and phone number on file but no legal name
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.PRIVATE_PERSONAL_DETAILS, {
+                phoneNumber: '+13466666666',
+                addresses: [{street: '500 Oak Avenue', city: 'Portland', state: 'OR', zip: '97201', country: CONST.COUNTRY.US, current: true}],
+            });
+        });
+        renderPage();
+        await waitForBatchedUpdatesWithAct();
+
+        // When they submit the prefilled details
+        fireEvent.press(screen.getByText(TestHelper.translateLocal('activateCardPage.activatePhysicalCard')));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then their own address is sent, and the legal name still comes from the shipping address since they have none
+        const body = TestHelper.getFetchMockCalls(WRITE_COMMANDS.SET_PERSONAL_DETAILS_AND_ACTIVATE_EXPENSIFY_CARD).at(-1)?.[1]?.body;
+        expect(body instanceof FormData ? Object.fromEntries(body) : {}).toEqual(
+            expect.objectContaining({
+                legalFirstName: 'Anne-Marie',
+                legalLastName: "O'Connor",
+                addressStreet: '500 Oak Avenue',
+                addressCity: 'Portland',
+                addressState: 'OR',
+                addressZip: '97201',
+            }),
+        );
+    });
+
+    it.each([
+        ['in the future', '2999-01-01', 'bankAccount.error.dob'],
+        ['over the maximum age', '1800-01-01', 'bankAccount.error.dob'],
+        ['under the minimum age', format(subYears(new Date(), 10), CONST.DATE.FNS_FORMAT_STRING), 'bankAccount.error.age'],
+    ] as const)('shows an error for a date of birth %s', async (_, dob, errorPath) => {
+        // Given a cardholder whose date of birth on file isn't allowed for a card
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.PRIVATE_PERSONAL_DETAILS, {dob, phoneNumber: '+13466666666'});
+        });
+        renderPage();
+        await waitForBatchedUpdatesWithAct();
+
+        const sentCount = TestHelper.getFetchMockCalls(WRITE_COMMANDS.SET_PERSONAL_DETAILS_AND_ACTIVATE_EXPENSIFY_CARD).length;
+
+        // When they submit the details
+        fireEvent.press(screen.getByText(TestHelper.translateLocal('activateCardPage.activatePhysicalCard')));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the date of birth error shows and nothing is sent
+        expect(screen.getByText(TestHelper.translateLocal(errorPath))).toBeOnTheScreen();
+        expect(TestHelper.getFetchMockCalls(WRITE_COMMANDS.SET_PERSONAL_DETAILS_AND_ACTIVATE_EXPENSIFY_CARD)).toHaveLength(sentCount);
+    });
+
+    it('shows an error for a phone number that is not possible', async () => {
+        // Given a cardholder on the details step
+        renderPage();
+        await waitForBatchedUpdatesWithAct();
+
+        // When they enter a phone number that is too short and submit
+        fireEvent.changeText(screen.getByLabelText(TestHelper.translateLocal('common.phoneNumber')), '123');
+        fireEvent.press(screen.getByText(TestHelper.translateLocal('activateCardPage.activatePhysicalCard')));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the phone error shows and no validateCode is asked for
+        expect(screen.getByText(TestHelper.translateLocal('common.error.phoneNumber'))).toBeOnTheScreen();
+        expect(ValidateCodeActionContent).not.toHaveBeenCalled();
+    });
+
+    it('shows an error for a zip code that does not fit the address country', async () => {
+        // Given a cardholder with a phone number on file, so nothing else blocks the submit
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.PRIVATE_PERSONAL_DETAILS, {phoneNumber: '+13466666666'});
+        });
+        renderPage();
+        await waitForBatchedUpdatesWithAct();
+        const sentCount = TestHelper.getFetchMockCalls(WRITE_COMMANDS.SET_PERSONAL_DETAILS_AND_ACTIVATE_EXPENSIFY_CARD).length;
+
+        // When they change the US zip code to letters and submit
+        fireEvent.changeText(screen.getByLabelText(TestHelper.translateLocal('common.zipPostCode')), 'ABCDE');
+        fireEvent.press(screen.getByText(TestHelper.translateLocal('activateCardPage.activatePhysicalCard')));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the zip error shows and nothing is sent
+        expect(screen.getByText(TestHelper.translateLocal('privatePersonalDetails.error.incorrectZipFormat', getCountryZipRegexDetails(CONST.COUNTRY.US)?.samples))).toBeOnTheScreen();
+        expect(TestHelper.getFetchMockCalls(WRITE_COMMANDS.SET_PERSONAL_DETAILS_AND_ACTIVATE_EXPENSIFY_CARD)).toHaveLength(sentCount);
     });
 });
