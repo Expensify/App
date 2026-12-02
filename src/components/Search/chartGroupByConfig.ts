@@ -1,6 +1,6 @@
 import {isCategoryMissing} from '@libs/CategoryUtils';
 import DateUtils from '@libs/DateUtils';
-import {sanitizeFilterValue} from '@libs/SearchQueryUtils';
+import {sanitizeFilterValue, sanitizeTagParentValue} from '@libs/SearchQueryUtils';
 
 import CONST from '@src/CONST';
 import type {SearchTagGroup} from '@src/types/onyx/SearchResults';
@@ -15,7 +15,7 @@ function getTagFilterValue(tag: string): string {
 /** Builds the query fragment narrowing a query to a tag group's expenses. */
 function buildTagFilterQuery({tag, tagLevel, parentTagPath}: Pick<SearchTagGroup, 'tag' | 'tagLevel' | 'parentTagPath'>): string {
     if (tagLevel !== undefined) {
-        return `tag:${sanitizeFilterValue(tag)} tagLevel:${tagLevel} tagParent:${sanitizeFilterValue(parentTagPath ?? '') || '""'}`;
+        return `tag:${sanitizeFilterValue(tag)} tagLevel:${tagLevel} tagParent:${sanitizeTagParentValue(parentTagPath ?? '')}`;
     }
     return `tag:${sanitizeFilterValue(getTagFilterValue(tag))}`;
 }

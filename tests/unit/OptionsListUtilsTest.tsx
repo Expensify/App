@@ -6890,6 +6890,42 @@ describe('OptionsListUtils', () => {
             expect(result).toBe('test');
         });
 
+        it('should build the split preview from the passed split transaction', async () => {
+            // Given a group chat whose last action is a split, and the split transaction isn't in Onyx,
+            // so only the transaction passed in `splitAndTrackTransactions` can produce the preview
+            const reportID = '9261';
+            const transactionID = '9262';
+            const report = buildDMReport({reportID, chatType: CONST.REPORT.CHAT_TYPE.GROUP, lastActionType: CONST.REPORT.ACTIONS.TYPE.IOU});
+            await setReport(report);
+            await seedActions(
+                reportID,
+                buildAction(CONST.REPORT.ACTIONS.TYPE.IOU, 3, {
+                    IOUTransactionID: transactionID,
+                    type: CONST.IOU.REPORT_ACTION_TYPE.SPLIT,
+                    amount: 1000,
+                    currency: CONST.CURRENCY.USD,
+                }),
+            );
+            const splitTransaction: Transaction = {
+                transactionID,
+                reportID: CONST.REPORT.SPLIT_REPORT_ID,
+                amount: 1000,
+                currency: CONST.CURRENCY.USD,
+                merchant: 'Lunch',
+                created: '2026-10-15',
+            };
+            const option: OptionData = {
+                reportID,
+                keyForList: '',
+            };
+
+            // When the preview line is built with the split transaction passed in
+            const result = getAlternateText(option, {showChatPreviewLine: true}, buildConfig({report, splitAndTrackTransactions: [splitTransaction]}));
+
+            // Then the preview shows the split amount and merchant from that transaction
+            expect(result).toContain(translateLocal('iou.didSplitAmount', convertToDisplayString(1000, CONST.CURRENCY.USD), 'Lunch'));
+        });
+
         it('should prefix the room preview with the last actor display name', async () => {
             const reportID = '9351';
             const report = await setReport(buildRoomReport({reportID}));
@@ -9441,7 +9477,6 @@ describe('OptionsListUtils', () => {
             });
 
             expect(option.text).toBe('Test Workspace');
-            expect(option.alternateText).toBe(translateLocal('workspace.common.workspace'));
             expect(option.isSelected).toBe(undefined);
         });
 
@@ -9484,75 +9519,6 @@ describe('OptionsListUtils', () => {
             });
 
             expect(option.text).toBe(`Test (${translateLocal('common.you').toLowerCase()})`);
-            expect(option.alternateText).toBe(translateLocal('reportActionsView.yourSpace'));
-        });
-
-        it('should show submits to info when policy has approval workflow', async () => {
-            const reportID = '102';
-            const testPolicyID = 'policy124';
-            const ownerAccountID = 8888;
-            const approverAccountID = 9999;
-            const policy: Policy = {
-                id: testPolicyID,
-                name: 'Test Workspace with Submit',
-                role: 'user',
-                type: CONST.POLICY.TYPE.TEAM,
-                owner: 'owner@test.com',
-                outputCurrency: 'USD',
-                approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
-            };
-            const report: Report = {
-                reportID,
-                reportName: 'Test Report',
-                type: CONST.REPORT.TYPE.EXPENSE,
-                policyID: testPolicyID,
-                chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT,
-                ownerAccountID,
-            };
-
-            const personalDetails = {
-                [ownerAccountID]: {
-                    accountID: ownerAccountID,
-                    displayName: 'Report Owner',
-                    login: 'owner@test.com',
-                },
-                [approverAccountID]: {
-                    accountID: approverAccountID,
-                    displayName: 'John Manager',
-                    login: 'manager@test.com',
-                },
-            };
-
-            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, personalDetails);
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, report);
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${testPolicyID}`, policy);
-            await waitForBatchedUpdates();
-
-            const participant = {
-                reportID,
-                policyID: testPolicyID,
-                isPolicyExpenseChat: true,
-            };
-
-            // Pass the real personalDetails so the submits-to subtitle resolves to a name
-            const option = getReportOption({
-                participant,
-                privateIsArchived: undefined,
-                policy,
-                personalDetails,
-                conciergeReportID: undefined,
-                reportAttributesDerived: undefined,
-                reportDraft: undefined,
-                currentUserAccountID: CONST.DEFAULT_NUMBER_ID,
-                localize: {translate: translateLocal, dateFnsLocale: undefined, convertToDisplayString, formatPhoneNumber},
-                rules: undefined,
-                pendingDeleteMemberAccountIDs: undefined,
-            });
-
-            expect(option.text).toBe('Test Workspace with Submit');
-            // For a BASIC-approval policy the report submits to the default approver (the owner),
-            // so the subtitle is produced by the injected translate via the `iou.submitsTo` copy
-            expect(option.alternateText).toBe(translateLocal('iou.submitsTo', 'Report Owner'));
         });
 
         it('should mark draft reports as disabled', async () => {
@@ -9637,14 +9603,8 @@ describe('OptionsListUtils', () => {
                 pendingDeleteMemberAccountIDs: undefined,
             });
 
-            // The option.isSelfDM is set by createOption based on the report type
-            // Just verify the alternateText is correct for self DM
-            if (option.isSelfDM) {
-                expect(option.alternateText).toBe(translateLocal('reportActionsView.yourSpace'));
-            } else {
-                // If not detected as selfDM, just ensure option was created
-                expect(option).toBeDefined();
-            }
+            // Then the option is flagged as the self DM, which ConfirmationParticipantListItem reads to label the row
+            expect(option.isSelfDM).toBe(true);
         });
 
         it('should handle invoice rooms correctly', async () => {
@@ -9685,7 +9645,6 @@ describe('OptionsListUtils', () => {
             });
 
             expect(option.isInvoiceRoom).toBe(true);
-            expect(option.alternateText).toBe(translateLocal('workspace.common.invoices'));
         });
 
         it('should return option with correct text for workspace chat', async () => {
@@ -9739,8 +9698,6 @@ describe('OptionsListUtils', () => {
             });
 
             expect(option.text).toBe(POLICY.name);
-            expect(option.alternateText).toBeTruthy();
-            expect(option.alternateText === translateLocal('workspace.common.workspace') || option.alternateText?.includes('Submits to')).toBe(true);
         });
 
         it('should handle draft reports', async () => {

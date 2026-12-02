@@ -45,6 +45,7 @@ import useInsightsExclusions from '@pages/Insights/useInsightsExclusions';
 import CONST from '@src/CONST';
 import ROUTES from '@src/ROUTES';
 import type {InsightsDashboardID, InsightsScope, SearchResults} from '@src/types/onyx';
+import type {InsightsHeadlineSummary} from '@src/types/onyx/InsightsDashboard';
 import getEmptyArray from '@src/types/utils/getEmptyArray';
 
 import type {OnyxEntry} from 'react-native-onyx';
@@ -58,8 +59,10 @@ import type {InsightsChartMenuAction} from './InsightsChartMenu';
 
 import InsightsAllExcludedState from './InsightsAllExcludedState';
 import InsightsChartMenu from './InsightsChartMenu';
+import InsightsChartSummary, {InsightsChartSummarySkeleton} from './InsightsChartSummary';
 import InsightsDataTable from './InsightsDataTable';
 import InsightsExclusionsNote from './InsightsExclusionsNote';
+import {getEfficiencyHeadlineAverage, getEfficiencyHeadlineStages} from './insightsHeadlineValues';
 import InsightsRankingTable from './InsightsRankingTable';
 import InsightsTrackedFromNote from './InsightsTrackedFromNote';
 
@@ -84,6 +87,13 @@ type InsightsChartWidgetProps = {
 
     /** Average the backend returned for the chart's metric, drawn in the Average compare mode */
     average: ChartAverage | undefined;
+
+    headlineSummary?: InsightsHeadlineSummary;
+
+    isHeadline?: boolean;
+
+    /** Keeps the summary skeleton visible when cached chart data is ready but the dashboard response is pending. */
+    shouldWaitForSummary?: boolean;
 
     /** Whether the GetInsights response the chart's average comes from has loaded, from the current GetInsights response or the last loaded one */
     isAverageLoaded: boolean | undefined;
@@ -146,6 +156,9 @@ function InsightsChartWidget({
     averageQueryJSON,
     averageSnapshot,
     average,
+    headlineSummary,
+    isHeadline = false,
+    shouldWaitForSummary = false,
     isAverageLoaded,
     eligiblePolicyIDs,
     stages,
@@ -181,14 +194,17 @@ function InsightsChartWidget({
     const savedExcludedItemKeys = useInsightsExclusions(chart.graphKey);
     const rankedItems = chart.rankedItems;
     const excludedItemKeys = rankedItems ? savedExcludedItemKeys : getEmptyArray<string>();
+    const efficiencyAverage = getEfficiencyHeadlineAverage(getEfficiencyHeadlineStages(headlineSummary?.current, stages));
+    const chartAverage = efficiencyAverage === undefined ? average : {...average, [CONST.SEARCH.CHART_METRIC.DURATION]: efficiencyAverage};
     const {data, state, comparison, isEveryItemExcluded} = useInsightsChartData(
-        {chart, queryJSON, snapshot, previousPeriodQueryJSON, previousPeriodSnapshot, averageQueryJSON, averageSnapshot, average, isAverageLoaded, stages, isAwaitingData},
+        {chart, queryJSON, snapshot, previousPeriodQueryJSON, previousPeriodSnapshot, averageQueryJSON, averageSnapshot, average: chartAverage, isAverageLoaded, stages, isAwaitingData},
         filters,
     );
     const openExcludePanel = () => Navigation.navigate(ROUTES.INSIGHTS_EXCLUDE.getRoute({dashboardID, graphKey: chart.graphKey}));
     const groupBy = chart.groupBy ?? getQueryGroupBy(filters);
     const isLoading = state === INSIGHTS_CHART_STATE.LOADING;
-    useReportChartCaptureLoading(isLoading);
+    const isSummaryLoading = isHeadline && (isLoading || (state === INSIGHTS_CHART_STATE.READY && shouldWaitForSummary));
+    useReportChartCaptureLoading(isLoading || isSummaryLoading);
     const view = comparison && chart.view === CONST.SEARCH.VIEW.PIE ? CONST.SEARCH.VIEW.BAR : chart.view;
     const isTimeGrouped = !!CHART_GROUP_BY_CONFIG[groupBy].getDateRange;
     const shouldShowTable = !isTimeGrouped && (view === CONST.SEARCH.VIEW.BAR || view === CONST.SEARCH.VIEW.PIE);
@@ -392,6 +408,15 @@ function InsightsChartWidget({
                         testID={`insightsChartEmptyState-${chart.graphKey}`}
                         title={tagLevelName === undefined ? undefined : translate('insightsPage.noTaggedExpenses')}
                         description={tagLevelName === undefined ? undefined : translate('insightsPage.noExpensesForTagLevel', tagLevelName)}
+                    />
+                )}
+                {isSummaryLoading && <InsightsChartSummarySkeleton />}
+                {isHeadline && state === INSIGHTS_CHART_STATE.READY && headlineSummary && (
+                    <InsightsChartSummary
+                        summary={headlineSummary}
+                        stages={stages}
+                        currency={filters.groupCurrency}
+                        shouldShowChange={filters.compare === CONST.SEARCH.COMPARE.PREVIOUS_PERIOD && !!comparison}
                     />
                 )}
                 {(state === INSIGHTS_CHART_STATE.LOADING || state === INSIGHTS_CHART_STATE.READY) &&
