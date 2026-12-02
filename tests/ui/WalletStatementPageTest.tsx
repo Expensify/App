@@ -27,8 +27,8 @@ jest.mock('@hooks/useThemePreference', () => () => 'light');
 jest.mock('@components/OnyxListItemProvider', () => ({useSession: () => ({encryptedAuthToken: '', accountID: 1})}));
 
 function renderPage(yearMonth: string | undefined) {
-    // The page only reads route.params, so a route-only stub is enough; the double cast keeps TS happy without a full navigation prop.
-    const props = {route: {params: {yearMonth}}} as unknown as React.ComponentProps<typeof WalletStatementPage>;
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
+    const props = {route: {params: {yearMonth}}} as React.ComponentProps<typeof WalletStatementPage>;
     render(<WalletStatementPage {...props} />);
 }
 
