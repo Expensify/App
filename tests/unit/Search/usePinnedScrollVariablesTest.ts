@@ -211,7 +211,7 @@ describe('usePinnedScrollVariables', () => {
         expect(readVariable(container, PINNED_LINE_WIDTH_VARIABLE)).toBe(`${GROUP_WIDTH}px`);
     });
 
-    it('writes only when a scroll flips the divider, and never the scroll offset itself', () => {
+    it('writes only when a scroll flips the shadow, and never the scroll offset itself', () => {
         // Given a table with pins at rest
         const {container, scroller, containerRef} = buildTable();
         renderVariables(containerRef, true, {leftPinned: PINNED_COLUMNS});
@@ -225,14 +225,14 @@ describe('usePinnedScrollVariables', () => {
         const writesWhileScrolled = setPropertySpy.mock.calls.length - writesOnFirstScroll;
         scrollTo(scroller, 0);
 
-        // Then the first scroll shows the divider, the rest write nothing, the return hides it
+        // Then the first scroll shows the shadow, the rest write nothing, the return hides it
         expect(writesOnFirstScroll).toBe(1);
         expect(writesWhileScrolled).toBe(0);
         expect(readVariable(container, PINNED_START_EDGE_OPACITY_VARIABLE)).toBe('0');
     });
 
     it('clears what it published for the group once the last pin goes, and stops following the scroll', () => {
-        // Given a scrolled pinned table with divider and cut error lines
+        // Given a scrolled pinned table with a shadow and cut error lines
         const {container, scroller, containerRef} = buildTable();
         const {rerenderWith} = renderVariables(containerRef, true, {leftPinned: PINNED_COLUMNS});
         scrollTo(scroller, 40);
@@ -241,7 +241,7 @@ describe('usePinnedScrollVariables', () => {
         rerenderWith({leftPinned: NO_PINNED_COLUMNS});
         scrollTo(scroller, 80);
 
-        // Then no stale divider or cut remains; the header height stays
+        // Then no stale shadow or cut remains; the header height stays
         expect(readVariable(container, PINNED_START_EDGE_OPACITY_VARIABLE)).toBe('');
         expect(readVariable(container, PINNED_LINE_WIDTH_VARIABLE)).toBe('');
         expect(readVariable(container, STICKY_HEADER_HEIGHT_VARIABLE)).toBe(`${HEADER_HEIGHT}px`);

@@ -18,16 +18,21 @@ import type PinnedGroupProps from './types';
 /** Above the row's other cells. Every View has `z-index: 0` on web, so it stays below the sticky header. */
 const PINNED_GROUP_STYLE = toViewStyle({position: 'sticky', left: 0, zIndex: 1});
 
-/** Right divider, shown once columns pass beneath. */
-function getPinnedDividerStyle(borderColor: string, shadow: string): React.CSSProperties {
+const PINNED_EDGE_LAYER_STYLE: React.CSSProperties = {position: 'absolute', inset: 0, pointerEvents: 'none'};
+
+/** Right border, shown as soon as a column is pinned. */
+function getPinnedBorderStyle(borderColor: string): React.CSSProperties {
+    return {...PINNED_EDGE_LAYER_STYLE, borderRight: `1px solid ${borderColor}`};
+}
+
+/** Shadow that fades in once columns pass beneath. */
+function getPinnedShadowStyle(shadow: string): React.CSSProperties {
     return {
-        position: 'absolute',
-        inset: 0,
-        pointerEvents: 'none',
-        borderRight: `1px solid ${borderColor}`,
+        ...PINNED_EDGE_LAYER_STYLE,
         boxShadow: shadow,
         opacity: `var(${PINNED_START_EDGE_OPACITY_VARIABLE}, 0)`,
-        // Shadow shows only on the right, over the scrolling columns.
+        transition: 'opacity 0.2s ease-in',
+        // Only on the right, over the scrolling columns.
         clipPath: 'inset(0 -100% 0 0)',
     };
 }
@@ -64,7 +69,11 @@ function PinnedGroup({edgeInset, shouldRoundTop = false, style, children}: Pinne
             {children}
             <div
                 aria-hidden
-                style={getPinnedDividerStyle(theme.border, theme.shadow)}
+                style={getPinnedShadowStyle(theme.shadow)}
+            />
+            <div
+                aria-hidden
+                style={getPinnedBorderStyle(theme.border)}
             />
         </View>
     );

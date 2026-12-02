@@ -1,4 +1,4 @@
-/** Writes CSS variables for the sticky header and pinned group. Scroll only toggles the divider. */
+/** Writes CSS variables for the sticky header and pinned group. Scroll only toggles the group's shadow. */
 import {
     PINNED_GROUP_SELECTOR,
     PINNED_HEADER_ROW_SELECTOR,

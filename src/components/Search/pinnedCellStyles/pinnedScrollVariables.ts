@@ -3,7 +3,7 @@
 /** Group width in px, set only while the table overflows. Error lines are cut to it. */
 const PINNED_LINE_WIDTH_VARIABLE = '--table-pinned-line-width';
 
-/** `1` while columns are beneath the group (shows divider), else `0`. */
+/** `1` while columns are beneath the group (shows its shadow), else `0`. */
 const PINNED_START_EDGE_OPACITY_VARIABLE = '--table-pinned-start-edge-opacity';
 
 /** Height of the sticky column header, in px, which focus scrolling has to clear. */
