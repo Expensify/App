@@ -4534,6 +4534,9 @@ type Policy = OnyxCommon.OnyxValueWithOfflineFeedback<
         /** Whether receipts are publicly viewable via URL without report access */
         isReceiptVisibilityPublic?: boolean;
 
+        /** Whether validated users at the owner's email domain join the workspace without admin approval. Undefined until the server sends it. */
+        automaticJoiningEnabled?: boolean;
+
         /** Whether the policy requires purchases to be on a company card */
         requireCompanyCardsEnabled?: boolean;
 

@@ -19,8 +19,11 @@ import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {clearPolicyErrorField, setPolicyAutomaticJoiningEnabled} from '@libs/actions/Policy/Policy';
 import Clipboard from '@libs/Clipboard';
+import {getEmailDomain, isDomainPublic} from '@libs/LoginUtils';
 import Navigation from '@libs/Navigation/Navigation';
+import Parser from '@libs/Parser';
 import {getDefaultWorkspaceAvatar, getRoom} from '@libs/ReportUtils';
 import shouldAllowDownloadQRCode from '@libs/shouldAllowDownloadQRCode';
 import addTrailingForwardSlash from '@libs/UrlUtils';
@@ -37,6 +40,7 @@ import type {WithPolicyProps} from './withPolicy';
 
 import AccessOrNotFoundWrapper from './AccessOrNotFoundWrapper';
 import withPolicy from './withPolicy';
+import ToggleSettingOptionRow from './workflows/ToggleSettingsOptionRow';
 
 function WorkspaceOverviewSharePage({policy}: WithPolicyProps) {
     const icons = useMemoizedLazyExpensifyIcons(['Checkmark', 'Copy', 'Download', 'FallbackAvatar']);
@@ -68,6 +72,11 @@ function WorkspaceOverviewSharePage({policy}: WithPolicyProps) {
     const adminRoomReportID = !policy?.id ? undefined : (getRoom(CONST.REPORT.CHAT_TYPE.POLICY_ADMINS, policy?.id)?.reportID ?? String(policy?.chatReportIDAdmins));
 
     const adminsRoomLink = adminRoomReportID ? `${urlWithTrailingSlash}${ROUTES.REPORT_WITH_ID.getRoute(adminRoomReportID)}` : '';
+
+    // Classic only offers pre-approval for private company domains, and the toggle stays hidden until the server sends the saved value.
+    const ownerDomain = getEmailDomain(policy?.owner ?? '');
+    const shouldShowPreApproveJoinRequests = !!ownerDomain && !isDomainPublic(ownerDomain) && policy?.automaticJoiningEnabled !== undefined;
+    const preApproveJoinRequestsTitle = translate('workspace.common.shareNote.preApproveJoinRequests', ownerDomain);
 
     return (
         <AccessOrNotFoundWrapper
@@ -137,6 +146,24 @@ function WorkspaceOverviewSharePage({policy}: WithPolicyProps) {
                                         </MenuItem.Content>
                                     </MenuItem.Row>
                                 </MenuItemSectionRoot>
+                            )}
+                            {!!policyID && shouldShowPreApproveJoinRequests && (
+                                <ToggleSettingOptionRow
+                                    customTitle={
+                                        <View style={[styles.flex1, styles.mr6, styles.renderHTML]}>
+                                            <RenderHTML html={`<comment>${preApproveJoinRequestsTitle}</comment>`} />
+                                        </View>
+                                    }
+                                    title={Parser.htmlToText(preApproveJoinRequestsTitle)}
+                                    switchAccessibilityLabel={Parser.htmlToText(preApproveJoinRequestsTitle)}
+                                    switchSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.OVERVIEW.SHARE_PRE_APPROVE_JOIN_REQUESTS}
+                                    wrapperStyle={[styles.pv3]}
+                                    isActive={!!policy?.automaticJoiningEnabled}
+                                    onToggle={(isEnabled) => setPolicyAutomaticJoiningEnabled(policyID, isEnabled, policy?.automaticJoiningEnabled)}
+                                    pendingAction={policy?.pendingFields?.automaticJoiningEnabled}
+                                    errors={policy?.errorFields?.automaticJoiningEnabled}
+                                    onCloseError={() => clearPolicyErrorField(policyID, 'automaticJoiningEnabled')}
+                                />
                             )}
                         </View>
                     </View>

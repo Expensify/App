@@ -8834,6 +8834,60 @@ describe('actions/Policy', () => {
         });
     });
 
+    describe('setPolicyAutomaticJoiningEnabled', () => {
+        it('should enable automatic joining optimistically and succeed', async () => {
+            // Given a policy where join requests still need admin approval
+            const policyID = '1';
+            const initialAutomaticJoiningEnabled = false;
+            const fakePolicy = {
+                id: policyID,
+                automaticJoiningEnabled: initialAutomaticJoiningEnabled,
+            };
+            Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, fakePolicy);
+            await waitForBatchedUpdates();
+
+            // When the admin turns pre-approval on while the request is in flight
+            mockFetch.pause();
+            Policy.setPolicyAutomaticJoiningEnabled(policyID, true, initialAutomaticJoiningEnabled);
+            await waitForBatchedUpdates();
+
+            // Then the toggle shows the new value right away and is marked as pending
+            let updatedPolicy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
+            expect(updatedPolicy?.automaticJoiningEnabled).toBe(true);
+            expect(updatedPolicy?.pendingFields?.automaticJoiningEnabled).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
+
+            // When the request succeeds
+            await mockFetch.resume();
+            await waitForBatchedUpdates();
+
+            // Then the pending state is cleared so the toggle is no longer greyed out
+            updatedPolicy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
+            expect(updatedPolicy?.pendingFields?.automaticJoiningEnabled).toBeFalsy();
+        });
+
+        it('should revert automatic joining when the request fails', async () => {
+            // Given a policy where join requests are pre-approved
+            const policyID = '1';
+            const initialAutomaticJoiningEnabled = true;
+            const fakePolicy = {
+                id: policyID,
+                automaticJoiningEnabled: initialAutomaticJoiningEnabled,
+            };
+            Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, fakePolicy);
+            await waitForBatchedUpdates();
+
+            // When the admin turns pre-approval off and the server rejects it
+            mockFetch.fail();
+            Policy.setPolicyAutomaticJoiningEnabled(policyID, false, initialAutomaticJoiningEnabled);
+            await waitForBatchedUpdates();
+
+            // Then the saved value comes back and an error is shown under the toggle
+            const updatedPolicy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
+            expect(updatedPolicy?.automaticJoiningEnabled).toBe(initialAutomaticJoiningEnabled);
+            expect(updatedPolicy?.errorFields?.automaticJoiningEnabled).toBeDefined();
+        });
+    });
+
     describe('toggleCollectDepositAccounts', () => {
         it('should enable collecting deposit accounts optimistically without changing the reimbursement countries', async () => {
             // Given a policy that isn't collecting deposit accounts but already has a reimbursement country
