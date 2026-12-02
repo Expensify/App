@@ -16,7 +16,7 @@ import {setUserLocation} from '@libs/actions/UserLocation';
 import {getCommandURL} from '@libs/ApiUtils';
 import getCurrentPosition from '@libs/getCurrentPosition';
 import type {GeolocationErrorCodeType} from '@libs/getCurrentPosition/getCurrentPosition.types';
-import {getAddressComponents, getPlaceAutocompleteTerms} from '@libs/GooglePlacesUtils';
+import {getAddressComponents, getAdrAddressValue, getPlaceAutocompleteTerms} from '@libs/GooglePlacesUtils';
 
 import variables from '@styles/variables';
 
@@ -235,8 +235,9 @@ function AddressSearch({
             // When locality is not returned, many countries return the city as postalTown (e.g. 5 New Street
             // Square, London), otherwise as sublocality (e.g. 384 Court Street Brooklyn). If postalTown is
             // returned, the sublocality will be a city subdivision so shouldn't take precedence (e.g.
-            // Salagatan, Uppsala, Sweden).
-            city: locality || postalTown || sublocality || cityAutocompleteFallback,
+            // Salagatan, Uppsala, Sweden). Some addresses return none of them and only mark the city in
+            // adr_address (e.g. 18 Salisbury Road, Tsim Sha Tsui, Hong Kong).
+            city: locality || postalTown || sublocality || getAdrAddressValue(details.adr_address, 'locality') || cityAutocompleteFallback,
             zipCode,
 
             lat: details.geometry.location.lat ?? 0,
@@ -263,13 +264,8 @@ function AddressSearch({
 
         // Some edge-case addresses may lack both street_number and route in the API response, resulting in an empty "values.street"
         // We are setting up a fallback to ensure "values.street" is populated with a relevant value
-        if (!values.street && details.adr_address) {
-            const streetAddressRegex = /<span class="street-address">([^<]*)<\/span>/;
-            const adrAddress = details.adr_address.match(streetAddressRegex);
-            const streetAddressFallback = adrAddress ? adrAddress?.[1] : null;
-            if (streetAddressFallback) {
-                values.street = streetAddressFallback;
-            }
+        if (!values.street) {
+            values.street = getAdrAddressValue(details.adr_address, 'street-address');
         }
 
         // Not all pages define the Address Line 2 field, so in that case we append any additional address details
