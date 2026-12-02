@@ -6,6 +6,7 @@ import {WRITE_COMMANDS} from '@libs/API/types';
 import fileDownload from '@libs/fileDownload';
 import {translate} from '@libs/Localize';
 import * as NetworkState from '@libs/NetworkState';
+import {buildOptimisticExportIntegrationAction} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
@@ -47,7 +48,13 @@ describe('reExportFailedReports', () => {
         jest.spyOn(NetworkState, 'getServerAnchoredDBTime').mockReturnValue(serverTime);
 
         // When the admin retries the batch
-        reExportFailedReports(reportIDs, connectionName, 'admins-room', 'export-failure', exportLabel);
+        reExportFailedReports(
+            reportIDs.map((reportID) => ({reportID})),
+            connectionName,
+            'admins-room',
+            'export-failure',
+            exportLabel,
+        );
 
         // Then each start shows the workspace’s integration label and can be ordered against the server outcome
         const [, params, updates] = writeSpy.mock.calls.at(0) ?? [];
@@ -69,7 +76,13 @@ describe('reExportFailedReports', () => {
         const connectionName = CONST.POLICY.CONNECTIONS.NAME.NETSUITE;
 
         // When the admin retries the export from the workspace alert
-        reExportFailedReports(reportIDs, connectionName, adminsRoomReportID, reportActionID, CONST.EXPORT_LABELS.NETSUITE);
+        reExportFailedReports(
+            reportIDs.map((reportID) => ({reportID})),
+            connectionName,
+            adminsRoomReportID,
+            reportActionID,
+            CONST.EXPORT_LABELS.NETSUITE,
+        );
 
         // Then the whole batch is sent, retrying clears an earlier error, and only the workspace alert gets a new error on rejection
         const [command, params, updates] = writeSpy.mock.calls.at(0) ?? [];
@@ -90,6 +103,36 @@ describe('reExportFailedReports', () => {
             expect(updates?.failureData?.filter((update) => update.key === key)).toEqual([{onyxMethod: 'merge', key, value: {pendingFields: {export: null}}}]);
         }
         expect(updates?.successData).toEqual([{onyxMethod: 'merge', key: retryStateKey, value: {exportRetryByActionID: {[reportActionID]: null}}}]);
+    });
+
+    it('skips reports with pending exports and retries reports without cached actions', () => {
+        // Given a manual export is pending for one report and another report has no cached actions
+        const connection = CONST.POLICY.CONNECTIONS.NAME.NETSUITE;
+        const pendingExport = buildOptimisticExportIntegrationAction(connection);
+        const reports = [{reportID: REPORT_ID, reportActions: {[pendingExport.reportActionID]: pendingExport}}, {reportID: 'report2'}];
+
+        // When the admin retries both reports from the workspace alert
+        reExportFailedReports(reports, connection, 'admins-room', 'export-failure', CONST.EXPORT_LABELS.NETSUITE);
+
+        // Then only the uncached report receives a new request and optimistic updates
+        expect(writeSpy).toHaveBeenCalledTimes(1);
+        const [command, params, updates] = writeSpy.mock.calls.at(0) ?? [];
+        expect(command).toBe(WRITE_COMMANDS.REPORT_EXPORT);
+        expect(params).toMatchObject({reportIDList: ['report2']});
+        expect(updates?.optimisticData?.map(({key}) => key)).not.toContain(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`);
+    });
+
+    it('does not queue a retry when every failed report already has an export in progress', () => {
+        // Given the only failed report has a pending export
+        const connection = CONST.POLICY.CONNECTIONS.NAME.NETSUITE;
+        const pendingExport = buildOptimisticExportIntegrationAction(connection);
+        const reports = [{reportID: REPORT_ID, reportActions: {[pendingExport.reportActionID]: pendingExport}}];
+
+        // When the admin presses retry again from the workspace alert
+        reExportFailedReports(reports, connection, 'admins-room', 'export-failure', CONST.EXPORT_LABELS.NETSUITE);
+
+        // Then the current export is left in progress
+        expect(writeSpy).not.toHaveBeenCalled();
     });
 });
 

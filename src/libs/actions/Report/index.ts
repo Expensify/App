@@ -170,6 +170,7 @@ import {
     isConciergeChatReport,
     isCurrentUserSubmitter,
     isExpenseReport,
+    isExportInProgress,
     isGroupChat as isGroupChatReportUtils,
     isHiddenForCurrentUser,
     isInvoiceReport,
@@ -7318,13 +7319,18 @@ function exportToIntegration(reportID: string, connectionName: ConnectionName, p
     API.write(WRITE_COMMANDS.REPORT_EXPORT, params, {optimisticData, failureData});
 }
 
+type FailedExportReport = {
+    reportID: string;
+    reportActions?: OnyxEntry<ReportActions>;
+};
+
 /**
- * Retry the batch of failed reports listed in the workspace alert. The alert supplies the report IDs so the batch
- * includes reports the client has yet to load.
+ * Retry failed reports listed in the workspace alert, including those the client has yet to load.
  *
  * Keep the retry status with the workspace alert so feedback stays in the room where the admin started the retry.
  */
-function reExportFailedReports(reportIDs: string[], connectionName: ConnectionName, adminsRoomReportID: string, reportActionID: string, exportLabel: string) {
+function reExportFailedReports(reports: FailedExportReport[], connectionName: ConnectionName, adminsRoomReportID: string, reportActionID: string, exportLabel: string) {
+    const reportIDs = reports.filter(({reportActions}) => !isExportInProgress(reportActions)).map(({reportID}) => reportID);
     if (!reportIDs.length) {
         return;
     }
