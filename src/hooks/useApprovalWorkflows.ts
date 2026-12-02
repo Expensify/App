@@ -2,6 +2,8 @@
  * Hook that derives a workspace's approval workflows from the source of truth and reports whether the workspace
  * actually has a custom (advanced) approval workflow, so callers don't trust the stale `policy.approvalMode` flag.
  */
+import type {LocaleContextProps} from '@components/LocaleContextProvider';
+
 import {isControlPolicy} from '@libs/PolicyUtils';
 import {filterRulesForPolicy, getApprovalWorkflowRulesForPolicy} from '@libs/RuleUtils';
 import {
@@ -25,8 +27,35 @@ import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
 import useLocalize from './useLocalize';
 import useOnyx from './useOnyx';
-import {useAllPersonalDetails} from './usePersonalDetails';
+import {usePersonalDetailsByLogins} from './usePersonalDetailByLogin';
 import useShouldUseApprovalWorkflowRules from './useShouldUseApprovalWorkflowRules';
+
+type ApprovalWorkflowsParams = {
+    policy: OnyxEntry<Policy>;
+    personalDetails: PersonalDetailsList;
+    localeCompare: LocaleContextProps['localeCompare'];
+    currentUserLogin: string;
+    rulesCollection: OnyxCollection<Rule>;
+    shouldUseRules: boolean;
+};
+
+function getApprovalWorkflows({policy, personalDetails, localeCompare, currentUserLogin, rulesCollection, shouldUseRules}: ApprovalWorkflowsParams) {
+    const params = {policy, personalDetails, localeCompare, currentUserLogin, rules: getApprovalWorkflowRulesForPolicy(rulesCollection, policy?.id)};
+    return shouldUseRules ? convertApprovalWorkflowRulesToWorkflows(params) : convertPolicyEmployeesToApprovalWorkflows(params);
+}
+
+function getApprovalWorkflowLogins({approvalWorkflows, availableMembers}: ReturnType<typeof getApprovalWorkflows>): string[] {
+    const logins = new Set(availableMembers.map((member) => member.email));
+    for (const workflow of approvalWorkflows) {
+        for (const member of workflow.members) {
+            logins.add(member.email);
+        }
+        for (const approver of workflow.approvers) {
+            logins.add(approver.email);
+        }
+    }
+    return [...logins];
+}
 
 type UseApprovalWorkflowsResult = {
     /** Every approval workflow the workspace's data describes, derived from the policy employees or the approval-workflow rules */
@@ -63,9 +92,6 @@ type UseApprovalWorkflowsResult = {
 
     /** The workspace's approval-workflow rules, exposed so consumers don't need a second `RULE` subscription */
     rulesCollection: OnyxCollection<Rule>;
-
-    /** Personal details, exposed so consumers don't need a second `PERSONAL_DETAILS_LIST` subscription */
-    personalDetails: OnyxEntry<PersonalDetailsList>;
 };
 
 /**
@@ -78,21 +104,33 @@ function useApprovalWorkflows(policy: OnyxEntry<Policy>): UseApprovalWorkflowsRe
     const {localeCompare} = useLocalize();
     const shouldUseRules = useShouldUseApprovalWorkflowRules();
     const {login: currentUserLogin = ''} = useCurrentUserPersonalDetails();
-    const [personalDetails] = useAllPersonalDetails();
     const [rulesCollection] = useOnyx(ONYXKEYS.COLLECTION.RULE, {selector: (rules: OnyxCollection<Rule>) => filterRulesForPolicy(rules, policyID)});
 
-    const params = {
-        policy,
-        personalDetails: personalDetails ?? {},
-        localeCompare,
-        currentUserLogin,
-        rules: getApprovalWorkflowRulesForPolicy(rulesCollection, policyID),
-    };
+    // Rules can route to approvers outside employeeList, so a first pass without names finds every login the workflows show
+    const personalDetails = usePersonalDetailsByLogins(
+        getApprovalWorkflowLogins(
+            getApprovalWorkflows({
+                policy,
+                personalDetails: {},
+                localeCompare,
+                currentUserLogin,
+                rulesCollection,
+                shouldUseRules,
+            }),
+        ),
+    );
     const {
         approvalWorkflows: convertedApprovalWorkflows,
         availableMembers,
         usedApproverEmails,
-    } = shouldUseRules ? convertApprovalWorkflowRulesToWorkflows(params) : convertPolicyEmployeesToApprovalWorkflows(params);
+    } = getApprovalWorkflows({
+        policy,
+        personalDetails,
+        localeCompare,
+        currentUserLogin,
+        rulesCollection,
+        shouldUseRules,
+    });
 
     // Rules saves mark the rules, not the employees, so the workflows show the rules' pending state and errors
     const approvalWorkflows = shouldUseRules
@@ -117,7 +155,6 @@ function useApprovalWorkflows(policy: OnyxEntry<Policy>): UseApprovalWorkflowsRe
         approverPendingActionByMemberEmail: getApproverPendingActionByMemberEmail(policy, enforcedApprovalWorkflows, shouldUseRules ? rulesCollection : undefined),
         shouldUseApprovalWorkflowRules: shouldUseRules,
         rulesCollection,
-        personalDetails,
     };
 }
 

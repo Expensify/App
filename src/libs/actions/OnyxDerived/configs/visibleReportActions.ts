@@ -4,6 +4,7 @@ import {
     isActionableWhisperRequiringWritePermission,
     isActionOfType,
     isConciergeCategoryOptions,
+    isPaymentRecordedByReimbursedAction,
     shouldReportActionBeVisible,
 } from '@libs/ReportActionsUtils';
 import {isSupportTicket} from '@libs/ReportUtils';
@@ -25,10 +26,11 @@ function shouldSkipCachingAction(action: ReportAction, allReports: OnyxCollectio
     if (isActionableReportMentionWhisper(action)) {
         return false;
     }
+    // REIMBURSED and MARKED_REIMBURSED can be hidden by a sibling PAY action, which this per-action cache can't see.
     return (
         isActionableWhisperRequiringWritePermission(action) ||
         isConciergeCategoryOptions(action) ||
-        isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.MARKED_REIMBURSED) ||
+        isPaymentRecordedByReimbursedAction(action) ||
         isPreviewOfInvoiceOrUnloadedReport(action, allReports)
     );
 }

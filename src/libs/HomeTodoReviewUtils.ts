@@ -90,4 +90,30 @@ function getHomeTodoReportRoute(reportID: string, isNarrowLayout: boolean): Rout
     return isNarrowLayout ? ROUTES.REPORT_WITH_ID.getRoute(reportID, undefined, undefined, ROUTES.HOME) : ROUTES.EXPENSE_REPORT_RHP.getRoute({reportID, backTo: ROUTES.HOME});
 }
 
-export {isHomeTodoActionComplete, getLatestHomeTodoReportAction, getNextHomeTodoReportID, getHomeTodoReportRoute};
+/**
+ * Whether the running button animation is for an action that finishes the row's to-do on the report, so the review
+ * can show the action's result before moving on. Other actions, such as submitting a retracted report during an
+ * approve review, keep their own animation because the report stays on the row.
+ */
+function isHomeTodoResultAnimation(
+    searchKey: HomeTodoSearchKey | undefined,
+    {
+        isApprovedAnimationRunning,
+        isPaidAnimationRunning,
+        isSubmittingAnimationRunning,
+    }: {isApprovedAnimationRunning: boolean; isPaidAnimationRunning: boolean; isSubmittingAnimationRunning: boolean},
+): boolean {
+    switch (searchKey) {
+        case CONST.SEARCH.SEARCH_KEYS.SUBMIT:
+            return isSubmittingAnimationRunning;
+        case CONST.SEARCH.SEARCH_KEYS.APPROVE:
+            // Paying elsewhere approves the report too, which also takes it off the row.
+            return isApprovedAnimationRunning || isPaidAnimationRunning;
+        case CONST.SEARCH.SEARCH_KEYS.PAY:
+            return isPaidAnimationRunning;
+        default:
+            return false;
+    }
+}
+
+export {isHomeTodoActionComplete, isHomeTodoResultAnimation, getLatestHomeTodoReportAction, getNextHomeTodoReportID, getHomeTodoReportRoute};
