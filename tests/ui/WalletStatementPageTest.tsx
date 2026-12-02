@@ -27,7 +27,8 @@ jest.mock('@hooks/useThemePreference', () => () => 'light');
 jest.mock('@components/OnyxListItemProvider', () => ({useSession: () => ({encryptedAuthToken: '', accountID: 1})}));
 
 function renderPage(yearMonth: string | undefined) {
-    render(<WalletStatementPage route={{params: {yearMonth}}} />);
+    const props = {route: {params: {yearMonth}}} as React.ComponentProps<typeof WalletStatementPage>;
+    render(<WalletStatementPage {...props} />);
 }
 
 describe('WalletStatementPage dismiss guard', () => {
