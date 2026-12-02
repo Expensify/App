@@ -218,9 +218,9 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
         cancelSpan(CONST.TELEMETRY.SPAN_SHUTTER_TO_CONFIRMATION);
     };
 
-    const capturePhoto = (outlineEdge?: DocumentEdge | null) => {
+    const capturePhoto = (outlineEdge?: DocumentEdge | null, isOutlineHidden = false) => {
         hideReceiptEnhancementToast();
-        const outline = getOutlineImageShares(outlineEdge, previewSize.get());
+        const outline = getOutlineImageShares(outlineEdge, previewSize.get(), isOutlineHidden);
         const torchFallbackReason = isTorchRequested
             ? getTorchFallbackReason({torchMode: camera.current?.controller?.torchMode, msSinceTorchRequested: Date.now() - torchRequestedAt.current})
             : undefined;
@@ -487,7 +487,7 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
                             setIsAttachmentPickerActive={setIsAttachmentPickerActiveAndHideToast}
                             onAttachmentPickerStatusChange={onAttachmentPickerStatusChange}
                             onPicked={onPicked}
-                            capturePhoto={() => capturePhoto(detection?.edge.get())}
+                            capturePhoto={() => capturePhoto(detection?.edge.get(), detection?.isMoving.get())}
                             toggleMultiScan={toggleMultiScanAndHideToast}
                             isReceiptEnhancementEnabled={isReceiptEnhancementEnabled}
                             toggleReceiptEnhancement={canUseReceiptEnhancement ? toggleReceiptEnhancement : undefined}

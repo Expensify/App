@@ -31,6 +31,20 @@ describe('getOutlineImageShares', () => {
         expect(shares).toBeUndefined();
     });
 
+    it('gives no outline while it is hidden because the phone is moving', () => {
+        // Given an outline the camera hid because the phone or receipt was moving
+        const edge = [
+            {x: 100, y: 200},
+            {x: 300, y: 600},
+        ];
+
+        // When it is turned into shares of the image
+        const shares = getOutlineImageShares(edge, {width: 400, height: 800}, true);
+
+        // Then there is none, because the user didn't see it, so the still detector searches the whole image as before
+        expect(shares).toBeUndefined();
+    });
+
     it('gives no outline before the preview has a size', () => {
         // Given an outline that arrives before the preview's first layout
         const edge = [{x: 100, y: 200}];
