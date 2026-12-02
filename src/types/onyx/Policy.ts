@@ -3634,12 +3634,51 @@ type OdooSubsidiary = {
 };
 
 /**
+ * Analytic plan retrieved from Odoo. Each plan can import into Expensify as a tag list.
+ */
+type OdooAnalyticPlan = {
+    id: string;
+
+    /** Name of the plan in Odoo, such as Department or Project */
+    name: string;
+};
+
+/**
+ * Purchase tax retrieved from Odoo, which can import into Expensify as a tax rate.
+ */
+type OdooTaxRate = {
+    id: string;
+
+    name: string;
+};
+
+/**
  * Connection data retrieved from Odoo.
  */
 type OdooConnectionData = {
     /** Companies in the connected Odoo database. */
     subsidiaries?: OdooSubsidiary[];
+
+    /** Analytic plans of the selected company */
+    analyticPlans?: OdooAnalyticPlan[];
+
+    /** Purchase taxes of the selected company. Odoo can return none, in which case the Import page hides the Taxes row. */
+    taxRates?: OdooTaxRate[];
 };
+
+/**
+ * Coding settings for what Odoo imports beyond the chart of accounts.
+ */
+type OdooCoding = {
+    /** Whether each analytic plan, keyed by plan ID, imports as tags. A plan without an entry isn't imported. */
+    fieldMappings?: Record<string, ValueOf<typeof CONST.ODOO_MAPPING_VALUE>>;
+
+    /** Whether Odoo taxes import as tax rates. Off by default. */
+    syncTaxRates: boolean;
+};
+
+/** Offline feedback key for an analytic plan's mapping */
+type OdooCodingFieldMappingsOfflineFeedbackKey = `${typeof CONST.ODOO_CONFIG.FIELD_MAPPING_PREFIX}${string}`;
 
 /**
  * Automatic synchronization settings for Odoo.
@@ -3663,6 +3702,11 @@ type OdooConnectionsConfig = OnyxCommon.OnyxValueWithOfflineFeedback<
 
         isConfigured: boolean;
 
+        /** Whether accounts that Odoo adds after the first sync import as enabled categories. Missing until the admin first changes it, which means off. */
+        enableNewCategories?: boolean;
+
+        coding?: OdooCoding;
+
         /** Auto-sync settings, which the Advanced page adds in a later release */
         autoSync?: OdooAutoSync;
 
@@ -3671,7 +3715,7 @@ type OdooConnectionsConfig = OnyxCommon.OnyxValueWithOfflineFeedback<
 
         errorFields?: OnyxCommon.ErrorFields;
     },
-    typeof CONST.ODOO_CONFIG.SUBSIDIARY_ID
+    typeof CONST.ODOO_CONFIG.SUBSIDIARY_ID | typeof CONST.ODOO_CONFIG.ENABLE_NEW_CATEGORIES | typeof CONST.ODOO_CONFIG.SYNC_TAX_RATES | OdooCodingFieldMappingsOfflineFeedbackKey
 >;
 
 /**
@@ -4800,9 +4844,4 @@ export type {ZohoBooksAutoSync, ZohoBooksCoding, ZohoBooksConnectionsConfig, Zoh
  */
 export type {DigitsAutoSync, DigitsCoding, DigitsConnectionsConfig, DigitsExport, DigitsSync};
 
-/**
- * The Odoo action module and the company selector are the only importers of these types, and the selector arrives in a later release.
- *
- * @public
- */
-export type {OdooConnectionsConfig, OdooSubsidiary};
+export type {OdooCoding, OdooConnectionData, OdooConnectionsConfig, OdooSubsidiary};

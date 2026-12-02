@@ -153,6 +153,9 @@ export type {default as UpdateZohoBooksTravelBillingPayableAccountParams} from '
 export type {default as SyncPolicyToBusinessCentralParams} from './SyncPolicyToBusinessCentralParams';
 export type {default as SyncPolicyToOdooParams} from './SyncPolicyToOdooParams';
 export type {default as UpdateOdooSubsidiaryParams} from './UpdateOdooSubsidiaryParams';
+export type {default as UpdateOdooEnableNewCategoriesParams} from './UpdateOdooEnableNewCategoriesParams';
+export type {default as UpdateOdooFieldMappingParams} from './UpdateOdooFieldMappingParams';
+export type {default as UpdateOdooSyncTaxRatesParams} from './UpdateOdooSyncTaxRatesParams';
 export type {default as SyncPolicyToCountParams} from './SyncPolicyToCountParams';
 export type {default as UpdateCountEnableNewCategoriesParams} from './UpdateCountEnableNewCategoriesParams';
 export type {default as UpdateCountFieldMappingParams} from './UpdateCountFieldMappingParams';
