@@ -1,5 +1,3 @@
-import {emojiNameTable} from '@assets/emojis';
-
 import {buildAccountIDToNameMap} from '@hooks/useAccountIDToNameMap';
 import useOnyx from '@hooks/useOnyx';
 import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
@@ -68,14 +66,14 @@ function isEmojiImage(image: HTMLImageElement): boolean {
     // Check the image's src against known emoji URL patterns instead.
     const source = image.getAttribute('src') ?? '';
     const patterns = CONST.REGEX.EMOJI_IMAGE_SOURCE;
-    return patterns.TEAMS.test(source) || patterns.DISCOURSE.test(source) || patterns.META.test(source) || patterns.YOUTUBE.test(source);
+    return patterns.TEAMS.test(source) || patterns.META.test(source) || patterns.YOUTUBE.test(source);
 }
 
 /**
- * Returns source emoji text, resolving supported Discourse image tones and keeping unsupported shortcodes intact.
+ * Returns the emoji text supplied by recognized image metadata or alt text.
  *
  * @param image Image element being pasted.
- * @returns Source text or the resolved Discourse skin-tone variant, or an empty string when the image should remain unchanged.
+ * @returns Source emoji text, or an empty string when the image should remain unchanged.
  */
 function getEmojiReplacementText(image: HTMLImageElement): string {
     if (!isEmojiImage(image)) {
@@ -91,15 +89,6 @@ function getEmojiReplacementText(image: HTMLImageElement): string {
     // Prefer Discord's alt text, which already contains the skin tone, over a shortcode the Composer may not recognize.
     if (dataset.type === 'emoji') {
         return image.alt || dataset.name || '';
-    }
-
-    const discourseMatch = CONST.REGEX.EMOJI_IMAGE_SOURCE.DISCOURSE.exec(image.getAttribute('src') ?? '');
-    const discourseName = discourseMatch?.[1];
-    const discourseTone = discourseMatch?.[2];
-    if (discourseName && discourseTone) {
-        // Discourse numbers tones from 2 (light) to 6 (dark); our variants run from dark to light.
-        // Keep the complete source shortcode when we do not support its name or tone variant.
-        return emojiNameTable[discourseName]?.types?.[6 - Number(discourseTone)] ?? image.alt;
     }
 
     return image.alt;
