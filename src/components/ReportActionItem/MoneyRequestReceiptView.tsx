@@ -462,24 +462,25 @@ function MoneyRequestReceiptView({
 
     const canRetryUpload = !!receiptRetryContext && canRetryReceiptUpload(receiptRetryContext);
 
-    const retryReceiptUploadAndClearError = () => {
+    const retryReceiptUploadAndClearError = async () => {
         if (!receiptRetryContext) {
             return;
         }
 
         const personalDetailsByLogins = getPersonalDetailsByLogin();
-        Onyx.get(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(conciergeReportID)}`)
-            .then((conciergeChat) =>
-                retryReceiptUpload({...receiptRetryContext, personalDetailsByLogins, conciergeChat}, () =>
-                    clearReceiptUploadError({
-                        transactionID: transaction?.transactionID,
-                        reportID: parentReportAction?.reportID ?? report?.reportID,
-                        reportActionID: parentReportAction?.reportActionID,
-                        reportIDWithCreationError: report?.reportID,
-                    }),
-                ),
-            )
-            .catch((error: unknown) => Log.alert('[ReceiptRetry] Retry failed unexpectedly', {error}));
+        try {
+            const conciergeChat = await Onyx.get(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
+            await retryReceiptUpload({...receiptRetryContext, personalDetailsByLogins, conciergeChat}, () =>
+                clearReceiptUploadError({
+                    transactionID: transaction?.transactionID,
+                    reportID: parentReportAction?.reportID ?? report?.reportID,
+                    reportActionID: parentReportAction?.reportActionID,
+                    reportIDWithCreationError: report?.reportID,
+                }),
+            );
+        } catch (error: unknown) {
+            Log.alert('[ReceiptRetry] Retry failed unexpectedly', {error});
+        }
     };
 
     const transactionAndReportActionErrors = {
