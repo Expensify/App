@@ -1,13 +1,15 @@
-/** Verify the URL passed to the app at web startup, and that the service worker is registered only where it belongs. */
+/** Verify the URL passed to the app at web startup, where dotlottie loads its WASM binary from, and that the service worker is registered only where it belongs. */
 import {APP_UPDATE_QUERY_PARAM} from '@libs/AppUpdateURL';
 import {isSharedProductHost, readExperienceCookie} from '@libs/ExperienceCookie';
 
 import CONST from '@src/CONST';
 
+import {setWasmUrl} from '@lottiefiles/dotlottie-react';
 import {AppRegistry} from 'react-native';
 
 import type platformSetupImpl from '../../src/setup/platformSetup/index';
 
+jest.mock('@lottiefiles/dotlottie-react', () => ({setWasmUrl: jest.fn()}));
 jest.mock('@libs/CacheAPI', () => ({__esModule: true, default: {init: jest.fn()}}));
 jest.mock('@libs/checkForUpdates', () => ({__esModule: true, default: jest.fn()}));
 jest.mock('@libs/DateUtils', () => ({__esModule: true, default: {startCurrentDateUpdater: jest.fn()}}));
@@ -91,6 +93,30 @@ describe('web startup URL', () => {
 
         // Then no unnecessary history update is made
         expect(replaceState).not.toHaveBeenCalled();
+    });
+});
+
+describe('dotlottie WASM binary', () => {
+    beforeEach(() => {
+        jest.spyOn(AppRegistry, 'runApplication').mockImplementation(() => {});
+        jest.mocked(setWasmUrl).mockClear();
+    });
+
+    afterEach(() => {
+        jest.restoreAllMocks();
+    });
+
+    it('loads from the Expensify CDN proxy before the app renders', () => {
+        // Given web startup, where dotlottie would otherwise fetch its WASM binary from a third-party CDN that the Content Security Policy blocks
+        const runApplication = jest.mocked(AppRegistry.runApplication);
+
+        // When web setup starts the app
+        platformSetup();
+
+        // Then the WASM URL points at the Expensify CDN proxy before any Lottie animation can render
+        expect(setWasmUrl).toHaveBeenCalledTimes(1);
+        expect(setWasmUrl).toHaveBeenCalledWith(CONST.DOTLOTTIE_WASM_URL);
+        expect(jest.mocked(setWasmUrl).mock.invocationCallOrder.at(0)).toBeLessThan(runApplication.mock.invocationCallOrder.at(0) ?? 0);
     });
 });
 
