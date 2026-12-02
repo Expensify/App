@@ -140,7 +140,9 @@ type UnofferedOnboardingAccountingConnection =
     | typeof CONST.POLICY.CONNECTIONS.NAME.ZOHO_BOOKS
     | typeof CONST.POLICY.CONNECTIONS.NAME.DIGITS
     // Still behind the ODOO beta.
-    | typeof CONST.POLICY.CONNECTIONS.NAME.ODOO;
+    | typeof CONST.POLICY.CONNECTIONS.NAME.ODOO
+    // Still behind the COUNT beta.
+    | typeof CONST.POLICY.CONNECTIONS.NAME.COUNT;
 
 type UnhandledAccountingConnection = Exclude<TupleToUnion<typeof CONST.POLICY.CONNECTIONS.ACCOUNTING_CONNECTION_NAMES>, OnboardingAccountingOption | UnofferedOnboardingAccountingConnection>;
 
@@ -1644,6 +1646,7 @@ const CONST = {
         BUSINESS_CENTRAL: 'businessCentral',
         EXACT_ONLINE: 'exactOnline2026',
         ODOO: 'odoo2026',
+        COUNT: 'count',
         SAGE_ACCOUNTING: 'sageAccounting',
         COMMUTER_EXCLUSIONS: 'commuterExclusions',
         COMMUTER_EXCLUSIONS_ARRANGEMENTS: 'commuterExclusionsArrangements',
@@ -4831,6 +4834,16 @@ const CONST = {
         SUBSIDIARY_ID: 'subsidiaryID',
     },
 
+    COUNT_CONFIG: {
+        ENABLE_NEW_CATEGORIES: 'enableNewCategories',
+        FIELD_MAPPING_PREFIX: 'fieldMapping_',
+    },
+
+    COUNT_MAPPING_VALUE: {
+        NONE: 'NONE',
+        TAG: 'TAG',
+    },
+
     ZOHO_BOOKS_CONFIG: {
         SUBSIDIARY_ID: 'subsidiaryID',
         ENABLE_NEW_CATEGORIES: 'enableNewCategories',
@@ -5848,6 +5861,7 @@ const CONST = {
                 BUSINESS_CENTRAL: 'businessCentral',
                 EXACT_ONLINE: 'exactOnline',
                 ODOO: 'odoo',
+                COUNT: 'count',
                 SAGE_ACCOUNTING: 'sageAccounting',
                 ACUMATICA: 'acumatica',
                 GUSTO: 'gusto',
@@ -5873,6 +5887,7 @@ const CONST = {
                 ZOHO_BOOKS: 'zoho-books',
                 BUSINESS_CENTRAL: 'business-central',
                 ODOO: 'odoo',
+                COUNT: 'count',
                 GUSTO: 'gusto',
                 ZENEFITS: 'zenefits',
                 MERGE_HR: 'merge-hr',
@@ -5893,6 +5908,7 @@ const CONST = {
                 businessCentral: 'Dynamics 365 Business Central',
                 exactOnline: 'Exact Online',
                 odoo: 'Odoo',
+                count: 'COUNT',
                 sageAccounting: 'Sage Accounting',
                 acumatica: 'Acumatica',
                 gusto: 'Gusto',
@@ -5924,6 +5940,7 @@ const CONST = {
                     this.NAME.CAMPFIRE,
                     this.NAME.ZOHO_BOOKS,
                     this.NAME.BUSINESS_CENTRAL,
+                    this.NAME.COUNT,
                 ] as const;
             },
             // Integrations that aren't available yet, so the Connections page offers their waitlist instead of connecting
@@ -5952,6 +5969,8 @@ const CONST = {
                     [this.NAME.BUSINESS_CENTRAL]: 'businessCentral',
                     // Odoo doesn't import report fields, so nothing is stamped with this origin yet
                     [this.NAME.ODOO]: 'odoo',
+                    // COUNT doesn't import report fields either
+                    [this.NAME.COUNT]: 'count',
                 } as const;
             },
             get HR_CONNECTION_NAMES() {
@@ -6090,6 +6109,9 @@ const CONST = {
                 ODOO_SYNC_TAX_RATES: 'odooSyncTaxRates',
                 ODOO_SYNC_VENDORS: 'odooSyncVendors',
                 ODOO_SYNC_CONNECTION: 'odooSyncConnection',
+                COUNT_SYNC_TITLE: 'countSyncTitle',
+                COUNT_SYNC_CONNECTION: 'countSyncConnection',
+                COUNT_SYNC_IMPORT_DATA: 'countSyncImportData',
             },
             SYNC_STAGE_TIMEOUT_MINUTES: 20,
             /** How many days before a QuickBooks Online refresh token expires the workspace starts warning admins to reconnect */

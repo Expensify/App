@@ -3674,6 +3674,123 @@ type OdooConnectionsConfig = OnyxCommon.OnyxValueWithOfflineFeedback<
     typeof CONST.ODOO_CONFIG.SUBSIDIARY_ID
 >;
 
+/**
+ * The COUNT workspace the connection is authorized for. A COUNT sign-in covers exactly one COUNT workspace.
+ */
+type CountWorkspace = {
+    /** Unique identifier of the COUNT workspace. */
+    id: string;
+
+    /** Name of the COUNT workspace. */
+    name: string;
+
+    /** ISO 4217 code of the currency the COUNT workspace operates in. */
+    currency: string;
+
+    /** Country the COUNT workspace operates in. */
+    country: string;
+};
+
+/**
+ * Chart of accounts entry retrieved from COUNT.
+ */
+type CountAccount = {
+    /** Unique identifier of the account. */
+    id: string;
+
+    /** Name of the account. */
+    name: string;
+};
+
+/**
+ * Vendor retrieved from COUNT.
+ */
+type CountVendor = {
+    /** Unique identifier of the vendor. */
+    id: string;
+
+    /** Name of the vendor. */
+    name: string;
+};
+
+/**
+ * A COUNT tag group, which admins can import as an Expensify tag list.
+ */
+type CountTagGroup = {
+    /** Unique identifier of the tag group. */
+    id: string;
+
+    /** Name of the tag group. */
+    name: string;
+};
+
+/**
+ * Connection data retrieved from COUNT.
+ */
+type CountConnectionData = {
+    /** The COUNT workspace the connection is authorized for. */
+    workspace?: CountWorkspace;
+
+    /** Accounts available in COUNT. */
+    accounts?: CountAccount[];
+
+    /** Vendors available in COUNT. */
+    vendors?: CountVendor[];
+
+    /** Tag groups available in COUNT. */
+    tagGroups?: CountTagGroup[];
+};
+
+/**
+ * How a COUNT tag group imports into Expensify.
+ */
+type CountMappingValue = ValueOf<typeof CONST.COUNT_MAPPING_VALUE>;
+
+/**
+ * Coding configuration used when importing data from COUNT.
+ */
+type CountCoding = {
+    /** How each COUNT tag group imports into Expensify, keyed by tag group ID. */
+    fieldMappings?: Record<string, CountMappingValue>;
+};
+
+/** Offline feedback key for a tag group's field mapping */
+type CountCodingFieldMappingsOfflineFeedbackKey = `${typeof CONST.COUNT_CONFIG.FIELD_MAPPING_PREFIX}${string}`;
+
+/**
+ * Automatic synchronization settings for COUNT.
+ */
+type CountAutoSync = {
+    /** Whether automatic synchronization is enabled. */
+    enabled: boolean;
+};
+
+/**
+ * Connection config for COUNT. Credentials stay on the server.
+ */
+type CountConnectionsConfig = OnyxCommon.OnyxValueWithOfflineFeedback<
+    {
+        /** Whether the connection has been configured */
+        isConfigured: boolean;
+
+        /** Whether accounts newly created in COUNT are enabled as categories when they're imported */
+        enableNewCategories: boolean;
+
+        /** Coding settings */
+        coding?: CountCoding;
+
+        /** Auto-sync settings, which the Advanced page adds in a later release */
+        autoSync?: CountAutoSync;
+
+        /** Collection of errors coming from BE */
+        errors?: OnyxCommon.Errors;
+
+        /** Collection of form field errors  */
+        errorFields?: OnyxCommon.ErrorFields;
+    },
+    CountCodingFieldMappingsOfflineFeedbackKey
+>;
+
 /** State of integration connection */
 type Connection<ConnectionData, ConnectionConfig, TLastSync extends ConnectionLastSync = ConnectionLastSync> = {
     lastSync?: TLastSync;
@@ -3723,6 +3840,9 @@ type Connections = {
     [CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL]: Connection<BusinessCentralConnectionData, BusinessCentralConnectionsConfig>;
 
     [CONST.POLICY.CONNECTIONS.NAME.ODOO]: Connection<OdooConnectionData, OdooConnectionsConfig>;
+
+    /** COUNT integration connection */
+    [CONST.POLICY.CONNECTIONS.NAME.COUNT]: Connection<CountConnectionData, CountConnectionsConfig>;
 
     /** Gusto integration connection */
     [CONST.POLICY.CONNECTIONS.NAME.GUSTO]: Connection<GustoConnectionData, GustoConnectionConfig>;
@@ -4662,6 +4782,8 @@ export type {
     BusinessCentralSync,
     BusinessCentralBankAccountSettingName,
     BusinessCentralCodingOfflineFeedbackKeys,
+    CountConnectionsConfig,
+    CountMappingValue,
 };
 
 /**

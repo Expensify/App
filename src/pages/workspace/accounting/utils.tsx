@@ -952,12 +952,16 @@ function getQBDReimbursableAccounts(
 function getAvailableAccountingIntegrations(policy: OnyxEntry<Policy>, isBetaEnabled: (beta: Beta) => boolean) {
     const canUseBusinessCentralIntegration = isBetaEnabled(CONST.BETAS.BUSINESS_CENTRAL) || !!policy?.connections?.businessCentral;
     const canUseOdooIntegration = isBetaEnabled(CONST.BETAS.ODOO) || !!policy?.connections?.odoo;
+    const canUseCountIntegration = isBetaEnabled(CONST.BETAS.COUNT) || !!policy?.connections?.count;
     return CONST.POLICY.CONNECTIONS.ACCOUNTING_CONNECTION_NAMES.filter((name) => {
         if (name === CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL) {
             return canUseBusinessCentralIntegration;
         }
         if (name === CONST.POLICY.CONNECTIONS.NAME.ODOO) {
             return canUseOdooIntegration;
+        }
+        if (name === CONST.POLICY.CONNECTIONS.NAME.COUNT) {
+            return canUseCountIntegration;
         }
         return true;
     });
