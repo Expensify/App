@@ -103,7 +103,9 @@ function usePinnedColumnSplit<Column>(
         if (index > 0 || hasCheckbox) {
             basisParts.push(variables.searchTableColumnGap);
         }
-        const basis = flexBasis !== undefined && flexBasis !== 'auto' ? flexBasis : width;
+        // On web a numeric `flex` expands to a zero basis, which discards a `width` declared beside it, so the cell starts from 0.
+        const zeroFlexBasis = flexValue > 0 ? 0 : width;
+        const basis = flexBasis !== undefined && flexBasis !== 'auto' ? flexBasis : zeroFlexBasis;
         basisParts.push(typeof basis === 'number' || typeof basis === 'string' ? basis : 0);
     }
     return {pinnedColumns, otherColumns, pinnedGroupFlexStyle: getPinnedGroupFlexStyle(basisParts, flexGrow, canShrink)};

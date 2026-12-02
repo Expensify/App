@@ -16,7 +16,7 @@ import CONST from '@src/CONST';
 
 import React from 'react';
 
-const {MERCHANT, DESCRIPTION, DATE} = CONST.SEARCH.TABLE_COLUMNS;
+const {MERCHANT, DESCRIPTION, DATE, TOTAL_AMOUNT} = CONST.SEARCH.TABLE_COLUMNS;
 
 const ROW_PADDING = 12;
 const GAP = variables.searchTableColumnGap;
@@ -116,6 +116,21 @@ describe('pinned columns', () => {
             flexShrink: 1,
             flexBasis: `calc(${ROW_PADDING}px + ${CHECKBOX}px + ${GAP}px + ${merchantBasis}px + ${GAP}px + ${descriptionBasis}px)`,
         });
+    });
+
+    it("counts a flex column's basis as zero before the table is sized, so pinning it doesn't change its width", () => {
+        // Given Total, a column with both `flex: 1` and a width, pinned in a table whose columns aren't sized yet
+        const wrapper = ({children}: React.PropsWithChildren) => (
+            <ListScrollAxesContext.Provider value>
+                <PinnedColumnsProvider leftPinned={[TOTAL_AMOUNT]}>{children}</PinnedColumnsProvider>
+            </ListScrollAxesContext.Provider>
+        );
+
+        // When a row with a checkbox sizes its group
+        const flexStyle = renderHook(() => usePinnedColumnSplit([TOTAL_AMOUNT], getColumnName, ROW_PADDING, true, {}).pinnedGroupFlexStyle, {wrapper}).result.current;
+
+        // Then Total adds no basis, matching its cell, where `flex: 1` sets a zero basis and the browser ignores the width
+        expect(flexStyle).toMatchObject({flexGrow: 1, flexBasis: `calc(${ROW_PADDING}px + ${CHECKBOX}px + ${GAP}px + 0px)`});
     });
 
     it('leaves the checkbox out of the basis of a row that has none', () => {
