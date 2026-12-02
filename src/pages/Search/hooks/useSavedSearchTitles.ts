@@ -19,8 +19,7 @@ function useSavedSearchTitles({savedSearches, translate, formatPhoneNumber, enab
     // `savedSearches`, `translate` and `formatPhoneNumber` are intentionally excluded from the deferred object.
     // `savedSearches` drives which items appear in the list — deferring it would cause a flash
     // `translate` and `formatPhoneNumber` are stable function references that never trigger heavy re-computation on their own.
-    // Defer only while a title has to be resolved. Otherwise there is no work to defer, and deferring would render the caller twice on every write.
-    // The first render after that starts resolves from the current value, as on mount, because there is no deferred value yet.
+    // Defer only while resolving titles, since otherwise it just renders the caller twice per write. With no deferred value yet, `?? rest` reads current data, so no flash.
     const shouldResolveTitles = enabled && hasUnnamedSavedSearchSelector(savedSearches);
     const deferredRest = useDeferredValue(shouldResolveTitles ? rest : undefined);
     const titleData = deferredRest ?? rest;

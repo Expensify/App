@@ -10,20 +10,17 @@ import {getAllTaxRates} from '@libs/PolicyUtils';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {hasUnnamedSavedSearchSelector} from '@src/selectors/SavedSearches';
-import type {CardList, SaveSearch, WorkspaceCardsList} from '@src/types/onyx';
+import type {SaveSearch} from '@src/types/onyx';
 
-import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
+import type {OnyxEntry} from 'react-native-onyx';
 
+import {selectNoCardList, selectNoWorkspaceCardsLists} from '@selectors/Card';
 import {selectNoReportAttributes} from '@selectors/ReportAttributes';
 import {accountIDSelector} from '@selectors/Session';
 
 import useSavedSearchTitles from './useSavedSearchTitles';
 
-// Selectors for subscriptions no title needs while titles are off or every saved search has a name, so their writes never rerender the caller.
-const selectNoCardList = (): CardList | undefined => undefined;
-const selectNoWorkspaceCardsLists = (): OnyxCollection<WorkspaceCardsList> => undefined;
-
-/** Resolves readable titles for saved searches with no custom name. Call it only where titles are shown, because it subscribes to wide Onyx data. The card and report attribute reads stop while `enabled` is false or every saved search has a name. */
+/** Resolves readable titles for saved searches with no custom name. Call it only where titles are shown, because it subscribes to wide Onyx data. */
 function useResolvedSavedSearchTitles(savedSearches: OnyxEntry<SaveSearch>, enabled = true): Map<string, string> {
     const {translate, formatPhoneNumber} = useLocalize();
 
