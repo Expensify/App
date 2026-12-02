@@ -2139,6 +2139,7 @@ const SENTRY_LABEL = {
             EDIT_NAME: 'WorkspaceTaxes-EditName',
             EDIT_TAX_CODE: 'WorkspaceTaxes-EditTaxCode',
             EDIT_VALUE: 'WorkspaceTaxes-EditValue',
+            EDIT_VALUE_SAVE: 'WorkspaceTaxes-EditValueSave',
             SETTINGS_ROW: {
                 CUSTOM_TAX_NAME: 'WorkspaceTaxes-SettingsRow-CustomTaxName',
                 FOREIGN_DEFAULT: 'WorkspaceTaxes-SettingsRow-ForeignDefault',
