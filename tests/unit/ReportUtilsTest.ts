@@ -21542,6 +21542,19 @@ describe('ReportUtils', () => {
             // Then there is nobody left, so the current user's approval is the final one
             expect(nextApproverAccountID).toBeUndefined();
         });
+
+        it('should keep the approver pending when their account has no personal details', () => {
+            // Given Auth lists an approver whose login the client doesn't know
+            const unknownAccountID = 999;
+            const report: Report = {...processingReport, approvedAccountIDs: [unknownAccountID]};
+
+            // When predicting who approves after the current user
+            const nextApproverAccountID = getNextApproverAccountID(report, undefined, personalDetailsByLogins, false, currentUserEmail);
+
+            // Then the first approver is still next, because an account that can't be matched to the chain must not
+            // make the report look fully approved
+            expect(nextApproverAccountID).toBe(firstApproverAccountID);
+        });
     });
 
     describe('canRejectReportAction', () => {
