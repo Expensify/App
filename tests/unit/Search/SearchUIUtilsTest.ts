@@ -64,6 +64,7 @@ import type {WorkspaceTravelSettings} from '@src/types/onyx/TravelSettings';
 
 /* eslint-disable @typescript-eslint/naming-convention */
 import type {OnyxCollection} from 'react-native-onyx';
+import type {ValueOf} from 'type-fest';
 
 import {setDefaultOptions} from 'date-fns';
 import Onyx from 'react-native-onyx';
@@ -12353,6 +12354,128 @@ describe('SearchUIUtils', () => {
                 expect(menuSections).toHaveLength(sections.length - 1);
                 expect(menuKeys).toContain(CONST.SEARCH.SEARCH_KEYS.EXPENSES);
             });
+        });
+
+        describe('Invoices section', () => {
+            const createSections = ({role, areInvoicesEnabled, hasAnyInvoiceReport}: {role: ValueOf<typeof CONST.POLICY.ROLE>; areInvoicesEnabled: boolean; hasAnyInvoiceReport: boolean}) =>
+                SearchUIUtils.createTypeMenuSections({
+                    currentUserEmail: adminEmail,
+                    currentUserAccountID: adminAccountID,
+                    cardFeedsByPolicy: {},
+                    defaultCardFeed: undefined,
+                    policies: {
+                        [`${ONYXKEYS.COLLECTION.POLICY}1`]: {
+                            ...createRandomPolicy(1, CONST.POLICY.TYPE.CORPORATE),
+                            role,
+                            areInvoicesEnabled,
+                            pendingAction: null,
+                            archivedDate: undefined,
+                        },
+                    },
+                    savedSearches: {},
+                    isOffline: false,
+                    defaultExpensifyCard: undefined,
+                    draftTransactionIDs: [],
+                    isTrackIntentUser: false,
+                    session: undefined,
+                    hasAnyInvoiceReport,
+                });
+            const getInvoicesSection = (sections: SearchUIUtils.SearchTypeMenuSection[]) => sections.find((section) => section.translationPath === 'search.tabs.invoices');
+
+            it('should show the Invoices section to an admin of a workspace with invoices enabled', () => {
+                // Given an admin of a workspace that sends invoices, without any invoice yet
+                const sections = createSections({role: CONST.POLICY.ROLE.ADMIN, areInvoicesEnabled: true, hasAnyInvoiceReport: false});
+
+                // When looking for the Invoices section in the Spend menu
+                const invoicesSection = getInvoicesSection(sections);
+
+                // Then it holds only the Invoices search, which opens the invoice type, so they can find the invoices they send
+                expect(invoicesSection?.menuItems.map((item) => item.key)).toEqual([CONST.SEARCH.SEARCH_KEYS.INVOICES]);
+                expect(invoicesSection?.menuItems.at(0)?.searchQueryJSON?.type).toBe(CONST.SEARCH.DATA_TYPES.INVOICE);
+            });
+
+            it('should show the Invoices section to a user who has received an invoice', () => {
+                // Given a member of a workspace without invoices, who has an invoice report from someone else
+                const sections = createSections({role: CONST.POLICY.ROLE.USER, areInvoicesEnabled: false, hasAnyInvoiceReport: true});
+
+                // When looking for the Invoices section in the Spend menu
+                // Then it shows, like the invoice option of the type filter, so the user can find the invoices they received
+                expect(getInvoicesSection(sections)).toBeDefined();
+            });
+
+            it('should not show the Invoices section to a user who cannot send invoices and has none', () => {
+                // Given a member of a workspace with invoices enabled, who cannot send invoices since only admins can, and has no invoice report
+                const sections = createSections({role: CONST.POLICY.ROLE.USER, areInvoicesEnabled: true, hasAnyInvoiceReport: false});
+
+                // When looking for the Invoices search in the Spend menu
+                const menuKeys = sections.flatMap((section) => section.menuItems.map((item) => item.key));
+
+                // Then there is no Invoices section and no Invoices search, matching the type filter, which hides the invoice option for them too
+                expect(getInvoicesSection(sections)).toBeUndefined();
+                expect(menuKeys).not.toContain(CONST.SEARCH.SEARCH_KEYS.INVOICES);
+            });
+
+            it('should remove the Invoices section for users without the FlatNav beta', () => {
+                // Given an admin of a workspace that sends invoices
+                const sections = createSections({role: CONST.POLICY.ROLE.ADMIN, areInvoicesEnabled: true, hasAnyInvoiceReport: false});
+                expect(getInvoicesSection(sections)).toBeDefined();
+
+                // When the menu drops the items added for the flat nav, as it does when the FlatNav beta is off
+                const menuSections = SearchUIUtils.omitFlatNavOnlyMenuItems(sections);
+                const menuKeys = menuSections.flatMap((section) => section.menuItems.map((item) => item.key));
+
+                // Then the empty Invoices section is removed and the other sections stay as they are, so the classic Spend menu is unchanged
+                expect(getInvoicesSection(menuSections)).toBeUndefined();
+                expect(menuKeys).not.toContain(CONST.SEARCH.SEARCH_KEYS.INVOICES);
+                expect(menuSections).toHaveLength(sections.length - 1);
+                expect(menuKeys).toContain(CONST.SEARCH.SEARCH_KEYS.EXPENSES);
+            });
+        });
+    });
+
+    describe('getTypeOptions', () => {
+        const getTypeValues = ({role, areInvoicesEnabled, hasAnyInvoiceReport}: {role: ValueOf<typeof CONST.POLICY.ROLE>; areInvoicesEnabled: boolean; hasAnyInvoiceReport: boolean}) =>
+            SearchUIUtils.getTypeOptions(
+                translateLocal,
+                {
+                    [`${ONYXKEYS.COLLECTION.POLICY}1`]: {
+                        ...createRandomPolicy(1, CONST.POLICY.TYPE.CORPORATE),
+                        role,
+                        areInvoicesEnabled,
+                        pendingAction: null,
+                        archivedDate: undefined,
+                    },
+                },
+                adminEmail,
+                hasAnyInvoiceReport,
+            ).map((option) => option.value);
+
+        it('should offer the invoice type to an admin of a workspace with invoices enabled', () => {
+            // Given an admin who can send invoices, without any invoice yet
+            // When the type filter lists its options
+            const values = getTypeValues({role: CONST.POLICY.ROLE.ADMIN, areInvoicesEnabled: true, hasAnyInvoiceReport: false});
+
+            // Then the invoice type is offered, so they can find the invoices they are about to send
+            expect(values).toContain(CONST.SEARCH.DATA_TYPES.INVOICE);
+        });
+
+        it('should offer the invoice type to a user who only receives invoices', () => {
+            // Given a member who cannot send invoices but has an invoice report
+            // When the type filter lists its options
+            const values = getTypeValues({role: CONST.POLICY.ROLE.USER, areInvoicesEnabled: true, hasAnyInvoiceReport: true});
+
+            // Then the invoice type is offered, matching the Invoices search in the Spend menu
+            expect(values).toContain(CONST.SEARCH.DATA_TYPES.INVOICE);
+        });
+
+        it('should hide the invoice type from a user who cannot send invoices and has none', () => {
+            // Given a member who cannot send invoices and has no invoice report
+            // When the type filter lists its options
+            const values = getTypeValues({role: CONST.POLICY.ROLE.USER, areInvoicesEnabled: true, hasAnyInvoiceReport: false});
+
+            // Then the invoice type is hidden while the other types stay, since there is nothing for them to filter
+            expect(values).not.toContain(CONST.SEARCH.DATA_TYPES.INVOICE);
+            expect(values).toContain(CONST.SEARCH.DATA_TYPES.EXPENSE);
         });
     });
 

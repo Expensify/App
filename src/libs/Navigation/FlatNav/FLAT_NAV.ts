@@ -2,6 +2,7 @@ const FLAT_NAV = {
     SECTION: {
         EXPENSES: 'expenses',
         REPORTS: 'reports',
+        INVOICES: 'invoices',
         ACCOUNTING: 'accounting',
         TRAVEL: 'travel',
         SAVED: 'saved',

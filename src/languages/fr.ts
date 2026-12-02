@@ -11812,6 +11812,7 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
             violationsBySubmitter: 'Infractions par déclarant',
             travel: 'Voyage',
             trips: 'Voyages',
+            invoices: 'Factures',
         },
         mergeReports: {
             title: 'Fusionner des notes de frais',

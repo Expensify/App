@@ -11698,6 +11698,7 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
             violationsBySubmitter: 'Overtredingen door indiener',
             travel: 'Reizen',
             trips: 'Reizen',
+            invoices: 'Facturen',
         },
         mergeReports: {
             title: 'Rapporten samenvoegen',

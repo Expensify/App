@@ -1,6 +1,6 @@
 /**
- * The entries of the More menu of the flat nav tab bar, in render order, with the one the user is on marked. Accounting
- * and Saved are listed only when their flat nav section is visible and has a search to open.
+ * The entries of the More menu of the flat nav tab bar, in render order, with the one the user is on marked. Invoices,
+ * Accounting and Saved are listed only when their flat nav section is visible and has a search to open.
  */
 import type {ExpensifyIconName} from '@components/Icon/ExpensifyIconLoader';
 

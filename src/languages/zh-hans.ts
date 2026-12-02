@@ -11238,6 +11238,7 @@ ${reportName}`,
             violationsBySubmitter: '提交人违规',
             travel: '差旅',
             trips: '行程',
+            invoices: '发票',
         },
         mergeReports: {
             title: '合并报表',

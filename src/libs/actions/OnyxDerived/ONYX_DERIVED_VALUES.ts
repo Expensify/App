@@ -7,6 +7,7 @@ import type {OnyxDerivedValueConfig} from './types';
 import approvalRulesByPolicyIDConfig from './configs/approvalRulesByPolicyID';
 import cardFeedErrorsConfig from './configs/cardFeedErrors';
 import guideAccountIDsConfig from './configs/guideAccountIDs';
+import hasInvoiceReportConfig from './configs/hasInvoiceReport';
 import loginToAccountIDMapConfig from './configs/loginToAccountIDMap';
 import nonPersonalAndWorkspaceCardListConfig from './configs/nonPersonalAndWorkspaceCardList';
 import oneOnOneChatReportIDsConfig from './configs/oneOnOneChatReportIDs';
@@ -35,6 +36,7 @@ const ONYX_DERIVED_VALUES = {
     [ONYXKEYS.DERIVED.GUIDE_ACCOUNT_IDS]: guideAccountIDsConfig,
     [ONYXKEYS.DERIVED.SPEND_DATA_SIGNATURE]: spendDataSignatureConfig,
     [ONYXKEYS.DERIVED.ONE_ON_ONE_CHAT_REPORT_IDS]: oneOnOneChatReportIDsConfig,
+    [ONYXKEYS.DERIVED.HAS_INVOICE_REPORT]: hasInvoiceReportConfig,
     [ONYXKEYS.DERIVED.RAM_ONLY_APPROVAL_RULES_BY_POLICY_ID]: approvalRulesByPolicyIDConfig,
 } as const satisfies {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any

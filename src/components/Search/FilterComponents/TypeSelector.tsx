@@ -52,8 +52,9 @@ function TypeSelector({value = CONST.SEARCH.DATA_TYPES.EXPENSE, selectionListSty
     const {translate} = useLocalize();
     const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: typeOptionsPoliciesSelector});
     const [sessionEmail] = useOnyx(ONYXKEYS.SESSION, {selector: emailSelector});
+    const [hasAnyInvoiceReport] = useOnyx(ONYXKEYS.DERIVED.HAS_INVOICE_REPORT);
 
-    const types = getTypeOptions(translate, allPolicies, sessionEmail);
+    const types = getTypeOptions(translate, allPolicies, sessionEmail, hasAnyInvoiceReport);
 
     return (
         <SingleSelect

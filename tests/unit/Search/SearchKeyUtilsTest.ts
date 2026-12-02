@@ -72,7 +72,14 @@ describe('SearchKeyUtils', () => {
             expect(getSearchKeyForDataType(CONST.SEARCH.DATA_TYPES.TRIP)).toBe(CONST.SEARCH.SEARCH_KEYS.TRIPS);
         });
 
-        it.each([CONST.SEARCH.DATA_TYPES.INVOICE, CONST.SEARCH.DATA_TYPES.TASK, CONST.SEARCH.DATA_TYPES.CHAT])('returns undefined for the "%s" type', (type) => {
+        it('maps the invoice type to the Invoices search', () => {
+            // Given any invoice search, including one whose filters no longer match the canned Invoices query
+            // When we resolve its search key from the type alone
+            // Then it is the Invoices search, so the flat nav highlights the Invoices row
+            expect(getSearchKeyForDataType(CONST.SEARCH.DATA_TYPES.INVOICE)).toBe(CONST.SEARCH.SEARCH_KEYS.INVOICES);
+        });
+
+        it.each([CONST.SEARCH.DATA_TYPES.TASK, CONST.SEARCH.DATA_TYPES.CHAT])('returns undefined for the "%s" type', (type) => {
             expect(getSearchKeyForDataType(type)).toBeUndefined();
         });
 
