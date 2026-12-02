@@ -23,6 +23,7 @@ import useSaveSortedReportIDs from '@hooks/useSaveSortedReportIDs';
 import useSearchAutoRefetch, {getPolicyIDsFromSearchResults} from '@hooks/useSearchAutoRefetch';
 import useSearchListContentContainerStyle from '@hooks/useSearchListContentContainerStyle';
 import useSearchShouldCalculateTotals, {getSearchRequestOffsetForMissingAllMatchingCount} from '@hooks/useSearchShouldCalculateTotals';
+import useSearchTransactions from '@hooks/useSearchTransactions';
 import useShouldReturnTripRooms from '@hooks/useShouldReturnTripRooms';
 import useStableArrayReference from '@hooks/useStableArrayReference';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -133,6 +134,7 @@ import SearchChartWrapper from './SearchChartWrapper';
 import SearchColumnPinItems from './SearchColumnPinItems';
 import {useSearchQueryActions, useSearchQueryContext, useSearchResultsActions, useSearchResultsContext, useSearchSelectionActions, useSearchSelectionContext} from './SearchContext';
 import {useRegisterSearchScrollView, useSearchListScrollLockStyle} from './SearchListScrollLockContext';
+import {useMarkSearchResultsReady} from './SearchResultsSwap';
 import {SearchScopeProvider} from './SearchScopeProvider';
 import SearchTableHeader from './SearchTableHeader';
 import SearchWriteActionsProvider from './SearchWriteActionsProvider';
@@ -208,7 +210,7 @@ function Search({
     const [livePageOffset, setLivePageOffset] = useState(() => (isLivePageRunningAtMount() ? searchResults?.search?.offset : undefined));
     const [isLivePageAdopted, setIsLivePageAdopted] = useState(isLivePageRunningAtMount);
 
-    const [transactions] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION);
+    const {transactions, previousTransactions} = useSearchTransactions();
     const [isLoadingApp] = useOnyx(ONYXKEYS.IS_LOADING_APP);
     const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
     const [isSelfTourViewed] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {
@@ -220,7 +222,6 @@ function Search({
     const [fullPolicySnapshotLastModifiedByPolicyID] = useOnyx(ONYXKEYS.COLLECTION.RAM_ONLY_FULL_POLICY_SNAPSHOT, {
         selector: fullPolicySnapshotLastModifiedByPolicyIDSelector,
     });
-    const previousTransactions = usePrevious(transactions);
     const [reportActions] = useOnyx(ONYXKEYS.COLLECTION.REPORT_ACTIONS);
     const {accountID, email} = useCurrentUserPersonalDetails();
     const isActionLoadingSet = useActionLoadingReportIDs();
@@ -1246,10 +1247,23 @@ function Search({
     // Deferred layout only needs the base work (no scroll handling, no content-ready signal).
     const onDeferredLayout = onLayoutBase;
 
+    const markSearchResultsReady = useMarkSearchResultsReady();
+
     const onLayout = useCallback(() => {
         onLayoutBase();
         onContentReady?.();
-    }, [onLayoutBase, onContentReady]);
+        markSearchResultsReady(hash);
+    }, [onLayoutBase, onContentReady, markSearchResultsReady, hash]);
+
+    // Results that still wait for their first data have nothing in common with the previous search, so the skeleton
+    // replaces the previous results instead of leaving them on screen for the whole request.
+    const isShowingLoadingSkeleton = (isWaitingForInitialData && shouldShowRowSkeleton) || hasUnresolvedErrors;
+    useEffect(() => {
+        if (!isShowingLoadingSkeleton) {
+            return;
+        }
+        markSearchResultsReady(hash);
+    }, [isShowingLoadingSkeleton, markSearchResultsReady, hash]);
 
     // Must be a ref, not state: cancelNavigationSpans is called during render
     // (inside conditional returns), so using setState would trigger infinite re-renders.
@@ -1280,6 +1294,7 @@ function Search({
         // different component" warning. setIsSearchReady is idempotent, so
         // firing this on every bail-out render is safe.
         onContentReady?.();
+        markSearchResultsReady(hash);
         if (!hasPendingSearchWrite()) {
             return;
         }
@@ -1291,6 +1306,7 @@ function Search({
         hasHadFirstLayout.current = true;
         // The chart has no onContentReady (that would also dismiss the submit overlay), so it tells a preloaded tab directly.
         markPreloadedTabContentReady();
+        markSearchResultsReady(hash);
         if (isInPreloadedTab) {
             return;
         }
@@ -1299,7 +1315,7 @@ function Search({
         });
         endNavigateToReportsFirstPaint(CONST.TELEMETRY.NAVIGATE_TO_REPORTS_START_TYPE.WARM_FIRST);
         endNavigateToReportsContentLoad();
-    }, [isInPreloadedTab, markPreloadedTabContentReady]);
+    }, [isInPreloadedTab, markPreloadedTabContentReady, markSearchResultsReady, hash]);
 
     // Tracks whether the pending-expense tracking was re-armed on re-focus
     // (subsequent expense creation while Search stays mounted). Used by the

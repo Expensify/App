@@ -2852,7 +2852,6 @@ const translations: TranslationDeepObject<typeof en> = {
             Si pierdes el acceso a tu aplicación de autenticación y no tienes estos códigos, quedarás bloqueado fuera de tu cuenta.<br><br>
             <strong>Nota</strong>: Al habilitar la autenticación de dos factores, se cerrará tu sesión en todas las demás sesiones.
         `),
-        errorStepCodes: 'Copia o descarga los códigos antes de continuar',
         stepVerify: 'Verificar',
         scanCode: 'Escanea el código QR usando tu',
         authenticatorApp: 'aplicación de autenticación',
@@ -10217,6 +10216,15 @@ ${reportName}`,
             odooURL: 'URL de Odoo',
             odooURLHint: 'Por ejemplo, https://acme.odoo.com',
             invalidURL: 'Introduce una URL de Odoo válida, como https://acme.odoo.com',
+            company: 'Empresa',
+            companySelectDescription: 'Elige la empresa en Odoo de la que te gustaría importar datos.',
+            noCompaniesFound: 'No se encontraron empresas',
+            noCompaniesFoundDescription: 'Añade una empresa en Odoo y vuelve a sincronizar la conexión',
+            importDescription: 'Elige qué configuraciones de codificación quieres importar desde Odoo.',
+            accountTypesDescription: 'Tus cuentas de gastos, activos corrientes y activos fijos de Odoo se importarán como categorías.',
+            enableNewAccountsTitle: 'Habilitar cuentas recién importadas',
+            enableNewAccountsDescription: 'Las nuevas cuentas de Odoo estarán disponibles como categorías.',
+            analyticPlansImport: 'Los planes analíticos de Odoo que actives se importan como etiquetas',
         },
         zohoBooks: {
             organization: 'Organización Zoho Books',

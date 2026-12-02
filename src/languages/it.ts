@@ -2864,7 +2864,6 @@ const translations: TranslationDeepObject<typeof en> = {
             Se perdi l’accesso alla tua app di autenticazione e non hai questi codici, verrà bloccato l’accesso al tuo account.<br><br>
             <strong>Nota</strong>: l’abilitazione della 2FA ti disconnette da tutte le altre sessioni.
         `),
-        errorStepCodes: 'Copia o scarica i codici prima di continuare',
         stepVerify: 'Verifica',
         scanCode: 'Scansiona il codice QR usando il tuo',
         authenticatorApp: 'app di autenticazione',
@@ -10265,6 +10264,15 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
             odooURL: 'URL Odoo',
             odooURLHint: 'Ad esempio, https://acme.odoo.com',
             invalidURL: 'Inserisci un URL Odoo valido, ad esempio https://acme.odoo.com',
+            company: 'Azienda',
+            companySelectDescription: 'Scegli l’azienda in Odoo da cui vuoi importare i dati.',
+            noCompaniesFound: 'Nessuna azienda trovata',
+            noCompaniesFoundDescription: 'Aggiungi un’azienda in Odoo e sincronizza di nuovo la connessione',
+            importDescription: 'Scegli quali configurazioni di codifica importare da Odoo.',
+            accountTypesDescription: 'I conti delle spese, delle attività correnti e delle immobilizzazioni di Odoo verranno importati come categorie.',
+            enableNewAccountsTitle: 'Abilita i conti appena importati',
+            enableNewAccountsDescription: 'I nuovi conti Odoo saranno disponibili come categorie.',
+            analyticPlansImport: 'I piani analitici di Odoo che attivi vengono importati come tag',
         },
         zohoBooks: {
             organization: 'Organizzazione Zoho Books',

@@ -7,6 +7,8 @@ import useTransactionInlineEdit from '@hooks/useTransactionInlineEdit';
 import {editTransactionCategoryInline} from '@libs/actions/TransactionInlineEdit';
 import type * as TransactionInlineEditActions from '@libs/actions/TransactionInlineEdit';
 
+import initOnyxDerivedValues from '@userActions/OnyxDerived';
+
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Policy, PolicyCategories, Transaction} from '@src/types/onyx';
@@ -62,6 +64,7 @@ function renderInlineEditHook() {
 describe('useTransactionInlineEdit', () => {
     beforeAll(() => {
         Onyx.init({keys: ONYXKEYS});
+        initOnyxDerivedValues();
     });
 
     beforeEach(async () => {
@@ -138,7 +141,8 @@ describe('useTransactionInlineEdit', () => {
     });
 
     it('should not re-run when data only the edit actions read changes', async () => {
-        // Given a mounted row
+        // Given a mounted row on a workspace that already has a rule, as workspaces using approval rules do
+        await Onyx.set(`${ONYXKEYS.COLLECTION.RULE}ownRule`, {scope: CONST.RULES.SCOPE.POLICY, scopeID: POLICY_ID});
         const {getRenderCount} = renderInlineEditHook();
         await waitForBatchedUpdates();
         const rendersBeforeWrites = getRenderCount();
