@@ -138,10 +138,6 @@ function MerchantTypeRulePageBase({policyID, groupID, testID}: MerchantTypeRuleP
         return <NotFoundPage />;
     }
 
-    if (!!policy && !canWriteRules) {
-        return <NotFoundPage />;
-    }
-
     const footer = canWriteRules ? (
         <FormAlertWithSubmitButton
             buttonText={translate('workspace.rules.merchantTypeRule.saveRule')}
