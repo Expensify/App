@@ -3,10 +3,8 @@ import PrevNextButtons from '@components/PrevNextButtons';
 import useAvailableHomeTodoReportIDs from '@hooks/useAvailableHomeTodoReportIDs';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {playHomeTodoReportTransition} from '@libs/HomeTodoReportTransition';
 import openReportInPlace from '@libs/Navigation/helpers/openReportInPlace';
 
-import {useRoute} from '@react-navigation/native';
 import React from 'react';
 import {View} from 'react-native';
 
@@ -14,7 +12,9 @@ import MoneyRequestReportNavigationCounter from './MoneyRequestReportNavigationC
 
 /**
  * Previous and next arrows for the reports of a Home to-do row. They page through the list fixed when the user pressed
- * `Begin` instead of search results, with the same controls the Spend report navigation uses.
+ * `Begin` instead of search results, with the same controls the Spend report navigation uses. Like the Spend arrows, they
+ * swap the report in place while the RHP stays open, so the user never sees the panel leave. The panel exit and enter
+ * animation is only for the automatic advance after the user acts on a report.
  */
 
 type HomeTodoReportNavigationProps = {
@@ -30,7 +30,6 @@ type HomeTodoReportNavigationProps = {
 
 function HomeTodoReportNavigation({reportID, reportIDs, shouldShowCounter}: HomeTodoReportNavigationProps) {
     const styles = useThemeStyles();
-    const route = useRoute();
     const availableReportIDs = useAvailableHomeTodoReportIDs(reportID, reportIDs);
     const currentIndex = availableReportIDs.indexOf(reportID);
 
@@ -38,7 +37,7 @@ function HomeTodoReportNavigation({reportID, reportIDs, shouldShowCounter}: Home
         if (!nextReportID) {
             return;
         }
-        playHomeTodoReportTransition(route.key, () => openReportInPlace(nextReportID));
+        openReportInPlace(nextReportID);
     };
 
     if (currentIndex === -1 || availableReportIDs.length < 2) {
