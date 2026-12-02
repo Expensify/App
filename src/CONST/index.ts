@@ -11045,6 +11045,7 @@ const CONST = {
             TOP_EXPENSES: 'topExpenses',
         },
         BIGGEST_CHANGES_LIMIT: 5,
+        BIGGEST_CHANGE_MAX_SHOWN_PERCENT: 1000,
     },
 
     SECTION_LIST_ITEM_TYPE: {

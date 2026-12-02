@@ -64,10 +64,12 @@ function InsightsBiggestChangeRow({change, groupBy, asOfDate, period, periodGrou
     const isIncrease = difference > 0;
     const amount = convertToDisplayString(change.total, change.currency);
     const differenceAmount = convertToDisplayString(Math.abs(difference), change.currency);
+    const ratio = change.average === 0 ? Infinity : difference / Math.abs(change.average);
+    // A change from a tiny average shows only the amount, since its percentage is too large to be useful
     const percentage =
-        change.average === 0
-            ? CONST.INSIGHTS.NO_CHANGE_PLACEHOLDER
-            : format(preferredLocale, difference / Math.abs(change.average), {style: 'percent', maximumFractionDigits: 1, signDisplay: 'exceptZero'});
+        Math.abs(ratio) * 100 < CONST.INSIGHTS.BIGGEST_CHANGE_MAX_SHOWN_PERCENT
+            ? format(preferredLocale, ratio, {style: 'percent', maximumFractionDigits: 1, signDisplay: 'exceptZero'})
+            : undefined;
 
     // Opens the item's own panel for the same period
     const openItem = () => {
@@ -140,12 +142,14 @@ function InsightsBiggestChangeRow({change, groupBy, asOfDate, period, periodGrou
                     )}
                     <Text style={difference === 0 ? styles.textSupporting : StyleUtils.getColorStyle(StyleUtils.getSpendChangeTextColor(isIncrease))}>{differenceAmount}</Text>
                 </View>
-                <Text
-                    variant="label"
-                    style={styles.textSupporting}
-                >
-                    {percentage}
-                </Text>
+                {!!percentage && (
+                    <Text
+                        variant="label"
+                        style={styles.textSupporting}
+                    >
+                        {percentage}
+                    </Text>
+                )}
             </View>
         </PressableWithFeedback>
     );
