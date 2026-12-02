@@ -3987,6 +3987,8 @@ export {
     VIOLATION_HAS_VALUES,
     shouldRefetchSearchOnReportActionChange,
     getViolationDisplayName,
+    getTravelTypeDisplayName,
+    getTravelPlatformDisplayName,
     VIOLATION_FILTER_VALUES,
 };
 
