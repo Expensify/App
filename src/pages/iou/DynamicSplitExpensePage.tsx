@@ -390,7 +390,17 @@ function DynamicSplitExpensePage({route}: DynamicSplitExpensePageProps) {
             return;
         }
 
-        const [reportDrafts, allSnapshots, policyRecentlyUsedCurrencies, quickAction, allPolicyTags, policyCategories, policyRecentlyUsedCategories, introSelected, reportTransactionsAndViolations] = await Onyx.multiGet([
+        const [
+            reportDrafts,
+            allSnapshots,
+            policyRecentlyUsedCurrencies,
+            quickAction,
+            allPolicyTags,
+            policyCategories,
+            policyRecentlyUsedCategories,
+            introSelected,
+            reportTransactionsAndViolations,
+        ] = await Onyx.multiGet([
             ONYXKEYS.COLLECTION.REPORT_DRAFT,
             ONYXKEYS.COLLECTION.SNAPSHOT,
             ONYXKEYS.RECENTLY_USED_CURRENCIES,

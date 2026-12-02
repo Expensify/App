@@ -1,6 +1,7 @@
-import type {OnyxEntry} from 'react-native-onyx';
 import type {Transaction} from '@src/types/onyx';
 import type {ReportTransactionsAndViolationsDerivedValue} from '@src/types/onyx/DerivedValues';
+
+import type {OnyxEntry} from 'react-native-onyx';
 
 /**
  * Picks the transactions of one report out of the REPORT_TRANSACTIONS_AND_VIOLATIONS derived value, which is already grouped by reportID.
