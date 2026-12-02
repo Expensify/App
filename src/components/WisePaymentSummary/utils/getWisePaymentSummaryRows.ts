@@ -23,7 +23,7 @@ type GetWisePaymentSummaryRowsParams = {
     convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'];
 };
 
-/** Rows every card shows: reimbursable amount, fees, company amount, employee amount and FX rate. Wise adds a tax row in some corridors */
+/** Rows every card shows: reimbursable amount, fees, company amount, employee amount and FX rate. Wise adds a tax row in some corridors, and BRL payments add a VET row */
 const WISE_PAYMENT_SUMMARY_ROW_COUNT = 5;
 
 type AmountBeingPaidParams = Pick<GetWisePaymentSummaryRowsParams, 'report' | 'isPayingUnheldOnly'>;
@@ -71,6 +71,12 @@ function getWisePaymentSummaryRows({report, amounts, isPayingUnheldOnly, isPaid 
         },
         {label: translate('iou.wisePaymentSummary.fxRate'), value: getFXRate(amounts, translate)},
     );
+
+    // Wise's quote has no VET, so it's derived from what the employee receives per unit the company pays, which is net of every fee and tax.
+    // Both amounts are in hundredths, so their ratio is the rate in currency units
+    if (amounts.currency === CONST.WISE.VET_CURRENCY || amounts.paymentCurrency === CONST.WISE.VET_CURRENCY) {
+        rows.push({label: translate('iou.wisePaymentSummary.vet'), value: getFXRate({...amounts, rate: amounts.creditedAmount / amounts.debitedAmount}, translate)});
+    }
 
     return rows;
 }
