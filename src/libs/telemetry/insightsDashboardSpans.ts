@@ -42,4 +42,4 @@ function cancelInsightsDashboardContentLoadSpan() {
 }
 
 export {startInsightsDashboardContentLoadSpan, endNavigateToInsightsTabSpan, endInsightsDashboardContentLoadSpan, cancelNavigateToInsightsTabSpan, cancelInsightsDashboardContentLoadSpan};
-export type {InsightsTabStartType, InsightsCacheState};
+export type {InsightsTabStartType};
