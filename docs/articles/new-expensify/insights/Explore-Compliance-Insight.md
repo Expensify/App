@@ -53,7 +53,7 @@ To open all results for a visualization, select **More (⋮) > View on Spend**. 
 
 AI insight cards highlight changes in recorded violations and show where violations are concentrated by type, submitter, or approver. Rules identify patterns in your expense data, and AI summarizes them. Open the flagged expenses to investigate what might explain a pattern.
 
-Cards appear above the visualizations and may take longer to load. On mobile, swipe across the cards to see more. A card appears when there’s about a month of relevant expense history you can access and the data contains a qualifying pattern in recorded submission or approval violations.
+Cards appear above the visualizations and may take longer to load. A card appears when there’s about a month of relevant expense history you can access and the data contains a qualifying pattern in recorded submission or approval violations.
 
 ## How to ask Concierge about Compliance insights
 
