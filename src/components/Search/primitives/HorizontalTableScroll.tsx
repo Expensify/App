@@ -139,7 +139,7 @@ function HorizontalTableScroll({
         horizontalScrollViewRef.current?.scrollTo({x: savedHorizontalScrollOffset, animated: false});
     }, [dataKey, shouldScrollHorizontally, isListScrollingBothAxes]);
 
-    // Restore the offset first so pinned variables are written for it.
+    // Runs after `useTableScrollOffset`, so the variables are written for the restored offset.
     useTableScrollOffset(containerRef, isListScrollingBothAxes, savedHorizontalScrollOffsetStore, dataKey);
     usePinnedScrollVariables(containerRef, isListScrollingBothAxes, dataKey);
 

@@ -75,7 +75,7 @@
         }
         :focus-visible:not([data-programmatic-focus="true"])[data-inner-box-shadow-element="true"]{
             overflow: hidden;
-            /* Clip, not hidden: hidden makes a scroller pinned cells stick to */
+            /* See `overflowClip` */
             overflow: clip;
         }
         :focus-visible:not([data-programmatic-focus="true"])[data-inner-box-shadow-element="true"]::before {

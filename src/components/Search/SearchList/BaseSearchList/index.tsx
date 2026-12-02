@@ -215,7 +215,7 @@ function BaseSearchList({
 
     const getOverrideProps = () => {
         if (isListScrollingBothAxes) {
-            // Reserve scrollbar width before columns size. Scroller starts after the page margin, so rows clip at the table edge.
+            // Reserves the scrollbar's width up front, before the columns are sized. Starts after the page margin, so rows are cut off at the table's edge.
             return {
                 style: [scrollLockStyle, styles.overflowXAuto, styles.scrollbarGutterStable, pageGutterMarginLeft],
                 dataSet: {...listScroller?.scrollerDataSet, [TABLE_COLUMN_CONTENT_START_DATA_KEY]: pageGutterEdgeToEdgeLeft.marginLeft},
@@ -248,7 +248,7 @@ function BaseSearchList({
                 removeClippedSubviews
                 drawDistance={250}
                 {...tabRootScrollProps}
-                // Absolute rows don't widen the content, so hold it at table width. Starts one page margin early to skip the rows' margin.
+                // Absolutely positioned rows don't widen the scroller's content, so it's held at the table's width. Negative margin cancels the scroller's page margin.
                 contentContainerStyle={
                     isListScrollingBothAxes ? [tabRootScrollProps.contentContainerStyle, listScroller?.contentWidthStyle, pageGutterEdgeToEdgeLeft] : tabRootScrollProps.contentContainerStyle
                 }

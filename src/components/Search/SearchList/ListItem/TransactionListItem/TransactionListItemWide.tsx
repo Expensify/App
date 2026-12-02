@@ -202,7 +202,6 @@ function TransactionListItemWide<TItem extends ListItem>({
                     styles.flex1,
                     StyleUtils.getSearchRowBackgroundStyle(isSelected),
                     styles.userSelectNone,
-                    // `clip`: `hidden` makes a scroller that pinned cells would stick to.
                     isLastItem && [styles.tableBottomRadius, styles.overflowClip],
                 ]}
             >

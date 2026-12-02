@@ -59,7 +59,6 @@ function usePinnedScrollVariables(containerRef: RefObject<View | null>, isListSc
             container.style.setProperty(PINNED_START_EDGE_OPACITY_VARIABLE, String(Number(isScrolled)));
         };
 
-        // A table that fits keeps full-width error lines.
         const writeLineWidth = () => {
             const lineWidth = group && scroller.scrollWidth > scroller.clientWidth ? group.getBoundingClientRect().width : undefined;
             if (lineWidth === undefined) {
