@@ -15,7 +15,6 @@ import type {
     Transaction,
     TransactionViolation,
 } from '@src/types/onyx';
-import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
@@ -90,6 +89,7 @@ import {
     isOpenReport as isOpenReportUtils,
     isPayer as isPayerUtils,
     isProcessingReport as isProcessingReportUtils,
+    isReportActionSaved,
     isReportApproved as isReportApprovedUtils,
     isReportManager as isReportManagerUtils,
     isReportManuallyReimbursed,
@@ -503,9 +503,7 @@ function canSubmitterUndoPaymentReceived(report: Report, policy: Policy | undefi
     }
 
     // Auth never saved an action that failed or is being deleted, so a failed undo doesn't hide Cancel for a retry.
-    const reportActions = Object.values(getAllReportActions(report.reportID)).filter(
-        (action): action is ReportAction => !!action && isEmptyObject(action.errors) && action.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
-    );
+    const reportActions = Object.values(getAllReportActions(report.reportID)).filter(isReportActionSaved);
     const lastCancellationTime = reportActions.reduce(
         (latest, action) => (PAYMENT_CANCELLATION_ACTION_TYPES.has(action.actionName) && action.created > latest ? action.created : latest),
         '',
