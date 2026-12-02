@@ -24,4 +24,3 @@ function getModalKeyboardPadding({keyboardHeight, frameHeight, windowHeight, saf
 }
 
 export default getModalKeyboardPadding;
-export type {ModalKeyboardPaddingParams};
