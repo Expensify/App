@@ -486,7 +486,7 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
         selector: hasStoredDashboardResponse,
     });
     const isCurrentDashboardLoaded = hasDashboardResponse(dashboard);
-    const {getReusableAverageGraph, reusableAsOfDate} = useReusableAverageGraph({dashboardID, hash, isCurrentDashboardLoaded, filters, violationStages});
+    const {getReusableAverageGraph, reusableAsOfDate} = useReusableAverageGraph({dashboardID, hash, isCurrentDashboardLoaded, filters, violationStages, exclusions});
     const shownAIInsights = useShownAIInsights(dashboardID, filters, dashboard);
     // Until the workspaces load, the charts have no query to read data for, so they show their loading state
     const visibleChartQueries = query
