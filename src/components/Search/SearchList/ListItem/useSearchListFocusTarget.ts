@@ -1,3 +1,4 @@
+/** Hooks that let an element nested in a Search list row act as one of the list's arrow-key focus stops, or just be measured for one. */
 import useIsSearchRowFocused from '@components/Search/hooks/useIsSearchRowFocused';
 import {useSearchListFocusTargetContext} from '@components/Search/SearchList/BaseSearchList/SearchListFocusTargetContext';
 import type {ExtendedTargetedEvent} from '@components/SelectionList/ListItem/types';

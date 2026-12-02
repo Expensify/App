@@ -26,8 +26,10 @@ type ExpandedTransactionPressableProps = Omit<PressableWithFeedbackProps, 'ref' 
     /** What Enter does while the expense has focus, which should be what a click on it does */
     activate?: () => void;
 
+    /** Whether the expense is selected, which only picks the background color while it has focus */
     isSelected: boolean;
 
+    /** Whether the expense looks disabled, which only picks the background color while it has focus. Pressing is still controlled by `disabled`. */
     isDisabled: boolean;
 
     /** Set by OfflineWithFeedback around the row, to strike through a pending delete */
