@@ -5,6 +5,7 @@ import Log from '@libs/Log';
 import {isOnboardingFlowName} from '@libs/Navigation/helpers/isNavigatorName';
 import {keepNativeShareForOnboardingExit} from '@libs/Navigation/helpers/pendingNativeShare';
 import {getDeepestFocusedScreen, isTwoFactorSetupScreen} from '@libs/Navigation/Navigation';
+import {isOnboardingSkippedForSession} from '@libs/OnboardingUtils';
 
 import {getOnboardingInitialPath} from '@userActions/Welcome/OnboardingFlow';
 
@@ -265,8 +266,6 @@ const OnboardingGuard: NavigationGuard = {
 
         const isTransitioning = context.currentUrl?.includes(ROUTES.TRANSITION_BETWEEN_APPS);
         const isOnboardingCompleted = hasCompletedGuidedSetupFlowSelector(onboarding) ?? false;
-        const isSingleEntry = hybridApp?.isSingleNewDotEntry ?? false;
-        const isFirstTimeHybridAppTransition = (CONFIG.IS_HYBRID_APP && tryNewDot?.isHybridAppOnboardingCompleted !== true) ?? false;
         const isExemptAccount = isExemptFromOnboarding(hasNonPersonalPolicy, wasInvitedToNewDot, tryNewDot?.hasBeenAddedToNudgeMigration);
 
         const isNavigatingToJoinWorkspaceTaskRoute = isNavigatingToJoinWorkspaceTask(action);
@@ -294,28 +293,24 @@ const OnboardingGuard: NavigationGuard = {
         }
 
         // The onboarding navigator is registered for these sessions too, so keep them out of it here
-        const isPromotionalUISuppressed = context.isSupportalSession || isActingAsDelegateSelector(account);
+        const isActingAsDelegate = isActingAsDelegateSelector(account);
+        const isPromotionalUISuppressed = context.isSupportalSession || isActingAsDelegate;
         const isNavigatingWithReplace = isNavigatingToOnboardingFlowWithReplaceAction(action);
         if (isPromotionalUISuppressed && (isNavigatingToOnboardingFlow(action) || isNavigatingWithReplace)) {
             Log.info('[OnboardingGuard] Redirecting copilot or supportal session away from onboarding route to home');
             return {type: 'REDIRECT', route: ROUTES.HOME};
         }
 
-        const skipOnboardingConfig = CONFIG.SKIP_ONBOARDING;
+        const isSkippedForSession = isOnboardingSkippedForSession({
+            isSupportalSession: context.isSupportalSession,
+            isActingAsDelegate,
+            isSingleNewDotEntry: hybridApp?.isSingleNewDotEntry ?? false,
+            isHybridAppOnboardingCompleted: tryNewDot?.isHybridAppOnboardingCompleted,
+        });
         // IS_LOADING_APP is persisted as false, so a reopened app also has to wait until onboarding can be decided
         const isLoading = context.isLoading || !canDecideOnboarding();
 
-        const shouldSkipOnboarding =
-            skipOnboardingConfig ||
-            isLoading ||
-            isTransitioning ||
-            isOnboardingCompleted ||
-            isExemptAccount ||
-            isSingleEntry ||
-            isFirstTimeHybridAppTransition ||
-            isNavigatingWithReplace ||
-            // Copilots should not be pushed through onboarding on behalf of the account they are accessing
-            isPromotionalUISuppressed;
+        const shouldSkipOnboarding = isSkippedForSession || isLoading || isTransitioning || isOnboardingCompleted || isExemptAccount || isNavigatingWithReplace;
 
         if (shouldSkipOnboarding) {
             return {type: 'ALLOW'};
@@ -347,12 +342,10 @@ const OnboardingGuard: NavigationGuard = {
 
         Log.info('[OnboardingGuard] Redirecting to onboarding route', false, {
             onboardingRoute,
-            skipOnboardingConfig,
+            isSkippedForSession,
             isLoading,
             isTransitioning,
             isOnboardingCompleted,
-            isSingleEntry,
-            isFirstTimeHybridAppTransition,
             isExemptAccount,
             isNavigatingWithReplace,
         });

@@ -1,3 +1,4 @@
+import CONFIG from '@src/CONFIG';
 import CONST from '@src/CONST';
 import type {OnboardingInvite} from '@src/CONST';
 import type {IntroSelected, OnboardingPurpose, Policy} from '@src/types/onyx';
@@ -16,6 +17,13 @@ type GetJoinWorkspaceMessageParams = {
     onboardingPolicy: OnyxEntry<Policy>;
     workEmail: string;
     isValidated: boolean;
+};
+
+type OnboardingSessionState = {
+    isSupportalSession: boolean;
+    isActingAsDelegate: boolean;
+    isSingleNewDotEntry: boolean;
+    isHybridAppOnboardingCompleted: boolean | undefined;
 };
 
 type SupportedInviteOnboardingChoice = typeof CONST.ONBOARDING_CHOICES.ADMIN | typeof CONST.ONBOARDING_CHOICES.SUBMIT | typeof CONST.ONBOARDING_CHOICES.CHAT_SPLIT;
@@ -68,4 +76,14 @@ function getJoinWorkspaceMessage({joinWorkspaceMessages, onboardingPolicyID, onb
     return joinWorkspaceMessages.empty;
 }
 
-export {getJoinWorkspaceMessage, isSupportedInviteOnboardingChoice, isSupportedPendingInviteOnboarding, isTrackOnboardingChoice};
+/**
+ * Sessions that never open onboarding, whatever the account: test builds, supportal and copilot sessions, a single NewDot entry from OldDot,
+ * and the first HybridApp transition. The onboarding guard and AuthScreens share it, so AuthScreens never sends OpenApp to decide
+ * onboarding for a session the guard would keep out of it.
+ */
+function isOnboardingSkippedForSession({isSupportalSession, isActingAsDelegate, isSingleNewDotEntry, isHybridAppOnboardingCompleted}: OnboardingSessionState): boolean {
+    const isFirstTimeHybridAppTransition = CONFIG.IS_HYBRID_APP && isHybridAppOnboardingCompleted !== true;
+    return CONFIG.SKIP_ONBOARDING || isSupportalSession || isActingAsDelegate || isSingleNewDotEntry || isFirstTimeHybridAppTransition;
+}
+
+export {getJoinWorkspaceMessage, isOnboardingSkippedForSession, isSupportedInviteOnboardingChoice, isSupportedPendingInviteOnboarding, isTrackOnboardingChoice};
