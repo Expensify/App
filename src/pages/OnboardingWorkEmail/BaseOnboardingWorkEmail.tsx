@@ -355,7 +355,6 @@ function BaseOnboardingWorkEmail({shouldUseNativeStyles, route}: BaseOnboardingW
     const shouldRenderOfflineFeedback = (errorTranslation: string) => {
         if (
             errorTranslation !== 'onboarding.workEmail2FAError' &&
-            errorTranslation !== 'twoFactorAuth.twoFactorAuthIsRequiredCompany' &&
             errorTranslation !== 'onboarding.mergeBlockScreen.workAccountClosedSubtitle' &&
             errorTranslation !== 'onboarding.singleSignOnError'
         ) {

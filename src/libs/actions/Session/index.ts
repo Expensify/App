@@ -1878,10 +1878,12 @@ function addWorkEmail(workEmail: string, addWorkEmailTaskReport?: OnyxEntry<Repo
         }
 
         let errorTranslationKey: TranslationPaths | undefined;
-        if (response?.message?.includes(CONST.MERGE_ACCOUNT_2FA_ERROR)) {
+        if (
+            response?.message?.includes(CONST.MERGE_ACCOUNT_2FA_ERROR) ||
+            response?.title === CONST.WORK_DOMAIN_REQUIRES_2FA_ERROR ||
+            response?.message === CONST.WORK_DOMAIN_REQUIRES_2FA_ERROR
+        ) {
             errorTranslationKey = 'onboarding.workEmail2FAError';
-        } else if (response?.title === CONST.WORK_DOMAIN_REQUIRES_2FA_ERROR || response?.message === CONST.WORK_DOMAIN_REQUIRES_2FA_ERROR) {
-            errorTranslationKey = 'twoFactorAuth.twoFactorAuthIsRequiredCompany';
         } else if (response?.message?.includes(CONST.MERGE_ACCOUNT_SINGLE_SIGN_ON_ERROR)) {
             errorTranslationKey = 'onboarding.singleSignOnError';
         } else if (response?.message === CONST.WORK_ACCOUNT_CLOSED_ERROR || response?.title === CONST.WORK_ACCOUNT_CLOSED_ERROR) {

@@ -79,10 +79,10 @@ describe('AddWorkEmail', () => {
             {
                 message: `${workEmail} is from a domain that requires Two-Factor Authentication (2FA).`,
                 title: '401 work domain requires 2FA',
-                expectedKey: 'twoFactorAuth.twoFactorAuthIsRequiredCompany',
+                expectedKey: 'onboarding.workEmail2FAError',
             },
-            {message: undefined, title: '401 work domain requires 2FA', expectedKey: 'twoFactorAuth.twoFactorAuthIsRequiredCompany'},
-            {message: '401 work domain requires 2FA', title: undefined, expectedKey: 'twoFactorAuth.twoFactorAuthIsRequiredCompany'},
+            {message: undefined, title: '401 work domain requires 2FA', expectedKey: 'onboarding.workEmail2FAError'},
+            {message: '401 work domain requires 2FA', title: undefined, expectedKey: 'onboarding.workEmail2FAError'},
         ])('surfaces the specific 2FA reason for $title / $message', async ({message, title, expectedKey}) => {
             // Given a new, unvalidated signup account
             await Onyx.merge(ONYXKEYS.ACCOUNT, {validated: false});

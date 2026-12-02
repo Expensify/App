@@ -1010,7 +1010,7 @@ describe('OnboardingWorkEmail Page', () => {
         {
             message: `${workEmail} is from a domain that requires Two-Factor Authentication (2FA).`,
             title: '401 work domain requires 2FA',
-            expectedKey: 'twoFactorAuth.twoFactorAuthIsRequiredCompany',
+            expectedKey: 'onboarding.workEmail2FAError',
         },
     ] as const)('should display a single specific 2FA error for $title', async ({message, title, expectedKey}) => {
         // Given an unvalidated signup account on the work-email form
@@ -1037,6 +1037,7 @@ describe('OnboardingWorkEmail Page', () => {
             expect(screen.getAllByText(TestHelper.translateLocal(expectedKey))).toHaveLength(1);
         });
         expect(screen.getByText(TestHelper.translateLocal('onboarding.workEmail.title'))).toBeOnTheScreen();
+        expect(screen.queryByText(TestHelper.translateLocal('twoFactorAuth.twoFactorAuthIsRequiredCompany'))).not.toBeOnTheScreen();
         expect(screen.queryByText(TestHelper.translateLocal('onboarding.mergeBlockScreen.subtitle', workEmail))).not.toBeOnTheScreen();
         expect(screen.queryByText(TestHelper.translateLocal('onboarding.mergeBlockScreen.validatedPublicDomainSubtitle', workEmail))).not.toBeOnTheScreen();
 
