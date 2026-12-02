@@ -16,9 +16,6 @@ import CONST from '@src/CONST';
 
 import React from 'react';
 
-// Jest resolves native styles, so load the web ones by file name.
-jest.mock('@components/Search/pinnedCellStyles', () => jest.requireActual<Record<string, unknown>>('@components/Search/pinnedCellStyles/index.ts'));
-
 const {MERCHANT, DESCRIPTION, DATE} = CONST.SEARCH.TABLE_COLUMNS;
 
 const ROW_PADDING = 12;
