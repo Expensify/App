@@ -1,5 +1,6 @@
 import {act, fireEvent, render, renderHook, screen, waitFor, within} from '@testing-library/react-native';
 
+import Badge from '@components/Badge';
 import type {ButtonProps} from '@components/Button';
 import ButtonDisabledWhenOffline from '@components/Button/composed/ButtonDisabledWhenOffline';
 import ComposeProviders from '@components/ComposeProviders';
@@ -654,7 +655,7 @@ describe('Onboarding interested features and accounting pages', () => {
         expect(await Onyx.get(ONYXKEYS.ONBOARDING_USER_REPORTED_INTEGRATION)).toBe('other');
     });
 
-    it.each(['Sage Accounting', 'Acumatica', 'Exact Online'])('shows and updates the Soon radio when %s is picked', async (name) => {
+    it.each(['Sage Accounting', 'Acumatica', 'Exact Online'])('keeps a 12px badge gap and updates the Soon radio when %s is picked', async (name) => {
         // Given an unselected waitlist option with a badge and a visible radio
         const result = renderAccountingPage();
         await waitForBatchedUpdatesWithAct();
@@ -663,6 +664,9 @@ describe('Onboarding interested features and accounting pages', () => {
             throw new Error(`Missing Soon row for ${name}`);
         }
         expect(within(row).getByText(TestHelper.translateLocal('onboarding.accounting.soon'))).toBeOnTheScreen();
+        const badge = within(row).UNSAFE_getByType(Badge);
+        const {style: badgeWrapperStyle}: Pick<ViewProps, 'style'> = within(badge).UNSAFE_getAllByType(View).at(0)?.props ?? {};
+        expect(StyleSheet.flatten(badgeWrapperStyle)).toMatchObject({marginRight: 12});
         expect(screen.getAllByRole(CONST.ROLE.RADIO, {name})).toHaveLength(1);
         expect(within(row).UNSAFE_getByType(RadioButton).props.isChecked).toBe(false);
 
