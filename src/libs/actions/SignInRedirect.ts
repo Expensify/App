@@ -193,7 +193,7 @@ function redirectToSignIn(signOutReason: SignOutReason, errorMessage?: string, i
     // Onyx.clear empties SESSION before its promise resolves, so the session type is read first.
     // A Supportal or Copilot session runs in the agent's own browser, and starting Supportal stashes the agent's session,
     // so neither clears the agent's experience cookie.
-    // Signing out clears the cookie for every account, matching the backend, so a cookie left from the beta can't route the next user.
+    // Signing out clears the cookie for every account, so a cookie left by one account can't route the next user.
     // Switching to another account keeps it, so a cookie written for that account survives the sign-out.
     const shouldClearExperienceCookie = !currentIsAgentSession && !shouldKeepExperienceCookie;
     return clearStorageAndRedirect(signOutReason, errorMessage, isSAMLReauthentication).then(() => {
