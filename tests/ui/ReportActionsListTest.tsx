@@ -156,7 +156,6 @@ const defaultSidePanelState: ReturnType<typeof useSidePanelState> = {
     sidePanelTranslateX: {current: null} as React.RefObject<never>,
     sidePanelWidth: 375,
     sidePanelWidthBounds: {min: 375, max: 375},
-    isSidePanelResizable: false,
 };
 
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => jest.fn());
