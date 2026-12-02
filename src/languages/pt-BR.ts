@@ -595,8 +595,8 @@ const translations: TranslationDeepObject<typeof en> = {
         amount: 'Valor',
         submitter: 'Remetente',
         clearField: (fieldName: string) => `Limpar ${fieldName}`,
-        merchants: 'Estabelecimentos',
-        spenders: 'Quem gasta',
+        merchants: 'Comerciantes',
+        spenders: 'Gastadores',
         previousExpense: 'Despesa anterior',
         nextExpense: 'Próxima despesa',
         previousReport: 'Relatório anterior',
@@ -1393,6 +1393,7 @@ const translations: TranslationDeepObject<typeof en> = {
         flaggedExpenses: 'Despesas sinalizadas',
         noFlaggedExpensesInRange: 'Nenhuma despesa sinalizada neste intervalo',
         biggestChanges: 'Maiores mudanças',
+        noSpenderData: 'Nenhum dado de gastadores para este período.',
     },
     allSettingsScreen: {
         subscription: 'Assinatura',

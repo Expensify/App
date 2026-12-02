@@ -1370,7 +1370,7 @@ const translations: TranslationDeepObject<typeof en> = {
             monthAverage: (count: number) => `media di ${count} mesi`,
             quarterAverage: (count: number) => `Media di ${count} trimestri`,
             shareOfTotal: 'Quota del totale',
-            versusSpenderAverage: (amount: string) => `${amount} rispetto alla media di chi ha speso`,
+            versusSpenderAverage: (amount: string) => `${amount} rispetto alla media di questo utente`,
         },
         generatingAIInsights: 'Generazione di approfondimenti IA in corso...',
         generatingAIInsightsSubtitle: 'Non dovrebbe volerci più di un minuto',
@@ -1394,6 +1394,7 @@ const translations: TranslationDeepObject<typeof en> = {
         flaggedExpenses: 'Spese contrassegnate',
         noFlaggedExpensesInRange: 'Nessuna spesa contrassegnata in questo intervallo',
         biggestChanges: 'Cambiamenti principali',
+        noSpenderData: 'Nessun dato sugli utenti che spendono per questo periodo.',
     },
     allSettingsScreen: {
         subscription: 'Abbonamento',

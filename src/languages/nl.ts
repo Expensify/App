@@ -1366,7 +1366,7 @@ const translations: TranslationDeepObject<typeof en> = {
             monthAverage: (count: number) => `Gemiddelde over ${count} maanden`,
             quarterAverage: (count: number) => `gemiddelde over ${count} kwartalen`,
             shareOfTotal: 'Aandeel van totaal',
-            versusSpenderAverage: (amount: string) => `${amount} vs het gemiddelde van deze gebruiker`,
+            versusSpenderAverage: (amount: string) => `${amount} vs het gemiddelde van deze betaler`,
         },
         generatingAIInsights: 'AI-inzichten genereren...',
         generatingAIInsightsSubtitle: 'Dit duurt niet langer dan een minuut',
@@ -1389,7 +1389,8 @@ const translations: TranslationDeepObject<typeof en> = {
         },
         flaggedExpenses: 'Gemarkeerde uitgaven',
         noFlaggedExpensesInRange: 'Geen gemarkeerde uitgaven in dit bereik',
-        biggestChanges: 'Belangrijkste wijzigingen',
+        biggestChanges: 'Grootste veranderingen',
+        noSpenderData: 'Geen gegevens over betalers voor deze periode.',
     },
     allSettingsScreen: {
         subscription: 'Abonnement',

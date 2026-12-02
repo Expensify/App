@@ -1432,6 +1432,7 @@ const translations: TranslationDeepObject<typeof en> = {
         flaggedExpenses: 'Oznaczone wydatki',
         noFlaggedExpensesInRange: 'Brak oznaczonych wydatków w tym zakresie',
         biggestChanges: 'Największe zmiany',
+        noSpenderData: 'Brak danych o wydających w tym okresie.',
     },
     allSettingsScreen: {
         subscription: 'Subskrypcja',
