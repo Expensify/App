@@ -121,7 +121,6 @@ type FlatNavSubnavRowHeights = {
 export type {
     AccountingSubtab,
     AccountingSubtabDefinition,
-    AccountingSubtabID,
     ActiveFlatNavItem,
     FlatNavCannedSearchItem,
     FlatNavCannedSearchKey,
