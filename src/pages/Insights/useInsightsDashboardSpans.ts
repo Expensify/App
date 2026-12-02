@@ -1,0 +1,132 @@
+/** Ends or cancels the Insights spans from what the dashboard has on screen. They start at a tap on the Insights tab or at a dashboard or filter selection. */
+import {getSpan} from '@libs/telemetry/activeSpans';
+import type {InsightsTabStartType} from '@libs/telemetry/insightsDashboardSpans';
+import {
+    cancelInsightsDashboardContentLoadSpan,
+    cancelNavigateToInsightsTabSpan,
+    endInsightsDashboardContentLoadSpan,
+    endNavigateToInsightsTabSpan,
+} from '@libs/telemetry/insightsDashboardSpans';
+
+import CONST from '@src/CONST';
+import type {InsightsDashboardID} from '@src/types/onyx';
+
+import type {Span} from '@sentry/core';
+
+import {useEffect, useRef} from 'react';
+
+import type {InsightsViolationStages} from './dashboardSpecs';
+import type {InsightsFilters} from './insightsFilters';
+import type {InsightsDashboardChart, InsightsDashboardState} from './resolveDashboardState';
+
+import {INSIGHTS_DASHBOARD_STATE, isDashboardContentVisible} from './resolveDashboardState';
+
+const STATES_WITHOUT_CONTENT = new Set<InsightsDashboardState>([
+    INSIGHTS_DASHBOARD_STATE.ERROR,
+    INSIGHTS_DASHBOARD_STATE.STALE,
+    INSIGHTS_DASHBOARD_STATE.OFFLINE,
+    INSIGHTS_DASHBOARD_STATE.UPSELL,
+]);
+
+type UseInsightsDashboardSpansParams = {
+    dashboardID: InsightsDashboardID;
+
+    /** Result of `getInsightsLoadKey` for what the dashboard currently renders */
+    loadKey: string;
+    state: InsightsDashboardState;
+    charts: InsightsDashboardChart[];
+
+    /** Whether the dashboard is on screen, since a load cannot finish in front of the user while it is hidden */
+    isDashboardVisible: boolean;
+    isOffline: boolean;
+};
+
+type TrackedLoad = {
+    loadKey: string;
+
+    /** Content load span running when this load first rendered */
+    span: Span | undefined;
+
+    /** Whether the content was on screen in that first render */
+    isCached: boolean;
+};
+
+type TrackedTabVisit = {
+    span: Span;
+
+    /** Settled right after the tap, before a response makes a cold start look warm */
+    startType: InsightsTabStartType;
+};
+
+/** Builds a key that changes with every dashboard, filter and stage selection, so a span can be matched to its load. */
+function getInsightsLoadKey(dashboardID: InsightsDashboardID, filters: InsightsFilters, violationStages: InsightsViolationStages): string {
+    return JSON.stringify([dashboardID, filters, violationStages]);
+}
+
+function getTabStartType(isContentVisible: boolean, hasShownContent: boolean): InsightsTabStartType {
+    if (!isContentVisible) {
+        return CONST.TELEMETRY.NAVIGATE_TO_REPORTS_START_TYPE.COLD;
+    }
+    return hasShownContent ? CONST.TELEMETRY.NAVIGATE_TO_REPORTS_START_TYPE.WARM_SUBSEQUENT : CONST.TELEMETRY.NAVIGATE_TO_REPORTS_START_TYPE.WARM_FIRST;
+}
+
+function useInsightsDashboardSpans({dashboardID, loadKey, state, charts, isDashboardVisible, isOffline}: UseInsightsDashboardSpansParams) {
+    const isContentVisible = isDashboardContentVisible(state, charts);
+    const isContentUnavailable = STATES_WITHOUT_CONTENT.has(state) || (isOffline && !isContentVisible);
+    const hasShownContentRef = useRef(false);
+    const loadRef = useRef<TrackedLoad | undefined>(undefined);
+    const tabVisitRef = useRef<TrackedTabVisit | undefined>(undefined);
+
+    useEffect(() => {
+        if (!isDashboardVisible) {
+            return;
+        }
+        const tabSpan = getSpan(CONST.TELEMETRY.SPAN_NAVIGATE_TO_INSIGHTS_TAB);
+        const contentLoadSpan = getSpan(CONST.TELEMETRY.SPAN_INSIGHTS_DASHBOARD_CONTENT_LOAD);
+
+        // The span is tied to its load when the new key first renders
+        const previousLoad = loadRef.current;
+        const load = previousLoad?.loadKey === loadKey ? previousLoad : {loadKey, span: contentLoadSpan, isCached: isContentVisible};
+        loadRef.current = load;
+        const isContentLoadSpanForThisLoad = !!contentLoadSpan && contentLoadSpan === load.span;
+
+        const previousTabVisit = tabVisitRef.current;
+        const tabVisit = tabSpan && tabSpan !== previousTabVisit?.span ? {span: tabSpan, startType: getTabStartType(isContentVisible, hasShownContentRef.current)} : previousTabVisit;
+        tabVisitRef.current = tabVisit;
+
+        if (isContentVisible) {
+            hasShownContentRef.current = true;
+            if (tabSpan && tabVisit) {
+                endNavigateToInsightsTabSpan(dashboardID, tabVisit.startType);
+            }
+            if (isContentLoadSpanForThisLoad) {
+                endInsightsDashboardContentLoadSpan(dashboardID, load.isCached ? CONST.TELEMETRY.INSIGHTS_CACHE_STATE.WARM : CONST.TELEMETRY.INSIGHTS_CACHE_STATE.COLD);
+            }
+            return;
+        }
+        if (!isContentUnavailable) {
+            return;
+        }
+        cancelNavigateToInsightsTabSpan();
+        if (isContentLoadSpanForThisLoad) {
+            cancelInsightsDashboardContentLoadSpan();
+        }
+    }, [dashboardID, loadKey, isContentVisible, isContentUnavailable, isDashboardVisible]);
+
+    // Hiding or unmounting the dashboard cancels its spans. A tab span from a new tap is kept.
+    useEffect(() => {
+        if (!isDashboardVisible) {
+            return;
+        }
+        return () => {
+            const tabSpan = getSpan(CONST.TELEMETRY.SPAN_NAVIGATE_TO_INSIGHTS_TAB);
+            if (tabSpan && tabSpan === tabVisitRef.current?.span) {
+                cancelNavigateToInsightsTabSpan();
+            }
+            cancelInsightsDashboardContentLoadSpan();
+        };
+    }, [isDashboardVisible]);
+}
+
+export default useInsightsDashboardSpans;
+export {getInsightsLoadKey};

@@ -3,6 +3,7 @@ import useOnyx from '@hooks/useOnyx';
 import clearSelectedText from '@libs/clearSelectedText/clearSelectedText';
 import interceptAnonymousUser from '@libs/interceptAnonymousUser';
 import Navigation from '@libs/Navigation/Navigation';
+import {startNavigateToInsightsTabSpan} from '@libs/telemetry/startTabNavigationSpans';
 
 import navigationRef from '@navigation/navigationRef';
 
@@ -25,6 +26,7 @@ function useInsightsTabNavigation(isInsightsSelected: boolean) {
         }
         clearSelectedText();
         interceptAnonymousUser(() => {
+            startNavigateToInsightsTabSpan();
             const rootState = navigationRef.isReady() ? navigationRef.getRootState() : undefined;
             Navigation.navigate(getInsightsTabRoute(rootState, accessibleDashboards));
         }, session);

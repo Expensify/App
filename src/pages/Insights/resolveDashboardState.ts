@@ -47,6 +47,19 @@ function hasDashboardResponse(dashboard: OnyxEntry<InsightsDashboard>): boolean 
     return !!dashboard?.inputQuery;
 }
 
+/** Checks whether the chart's rows arrived without errors. */
+function isChartLoaded({snapshot, queryJSON}: InsightsDashboardChart): boolean {
+    return isSearchDataLoaded(snapshot, queryJSON) && isEmptyObject(snapshot?.errors);
+}
+
+/** Checks whether every chart has its rows or the response confirmed an empty state, which READY alone does not tell because its charts can still be loading. */
+function isDashboardContentVisible(state: InsightsDashboardState, charts: InsightsDashboardChart[]): boolean {
+    if (state === INSIGHTS_DASHBOARD_STATE.EMPTY || state === INSIGHTS_DASHBOARD_STATE.NO_EXPENSES) {
+        return true;
+    }
+    return state === INSIGHTS_DASHBOARD_STATE.READY && charts.every((chart) => isChartLoaded(chart) && !chart.isAwaitingData);
+}
+
 /** Resolves the page's state from the dashboard record and the snapshot of every chart on screen. */
 function getDashboardState(
     dashboard: OnyxEntry<InsightsDashboard>,
@@ -60,9 +73,9 @@ function getDashboardState(
         return INSIGHTS_DASHBOARD_STATE.UPSELL;
     }
 
-    const chartStates = charts.map(({snapshot, queryJSON}) => {
-        const isLoaded = isSearchDataLoaded(snapshot, queryJSON) && isEmptyObject(snapshot?.errors);
-        const data = snapshot?.data;
+    const chartStates = charts.map((chart) => {
+        const isLoaded = isChartLoaded(chart);
+        const data = chart.snapshot?.data;
         const groups = data
             ? Object.keys(data)
                   .filter(isGroupEntry)
@@ -97,5 +110,5 @@ function getDashboardState(
     return INSIGHTS_DASHBOARD_STATE.READY;
 }
 
-export {INSIGHTS_DASHBOARD_STATE, getDashboardState, hasDashboardResponse};
+export {INSIGHTS_DASHBOARD_STATE, getDashboardState, hasDashboardResponse, isDashboardContentVisible};
 export type {InsightsDashboardState, InsightsDashboardChart};

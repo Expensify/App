@@ -3047,6 +3047,10 @@ const CONST = {
         SPAN_NAVIGATE_TO_REPORTS_FIRST_PAINT: 'ManualNavigateToReportsFirstPaint',
         SPAN_NAVIGATE_TO_REPORTS_CONTENT_LOAD: 'ManualNavigateToReportsContentLoad',
         SPAN_NAVIGATE_TO_INBOX_TAB: 'ManualNavigateToInboxTab',
+        /** From a tap on the Insights tab until the dashboard shows its charts or a confirmed empty state. */
+        SPAN_NAVIGATE_TO_INSIGHTS_TAB: 'ManualNavigateToInsightsTab',
+        /** From a dashboard or filter selection until the dashboard shows its charts or a confirmed empty state. */
+        SPAN_INSIGHTS_DASHBOARD_CONTENT_LOAD: 'Insights.DashboardContentLoad',
         /** From the idle Spend tab preload until its first content is on screen, the background cost the preload adds. */
         SPAN_PRELOAD_SEARCH_TAB: 'ManualPreloadSearchTab',
         SPAN_OD_ND_TRANSITION: 'ManualOdNdTransition',
@@ -3189,8 +3193,12 @@ const CONST = {
         ATTRIBUTE_WAITED_ON_OPEN_REPORT: 'waited_on_open_report',
         ATTRIBUTE_WAS_LIST_EMPTY: 'was_list_empty',
         ATTRIBUTE_SCENARIO: 'scenario',
-        // Start type stamped on the navigate-to-reports spans: cold, warm_first, or warm_subsequent.
+        // Start type stamped on the navigate-to-reports and navigate-to-insights-tab spans: cold, warm_first, or warm_subsequent.
         ATTRIBUTE_START_TYPE: 'start_type',
+        // Insights dashboard a span measured, so each dashboard keeps its own percentiles.
+        ATTRIBUTE_DASHBOARD: 'dashboard',
+        // Whether an Insights dashboard load rendered from data already in Onyx, since those loads are much faster than the ones that wait for the response.
+        ATTRIBUTE_CACHE_STATE: 'cache_state',
         // Search query fields parsed from the route, stamped on the navigate-to-reports spans.
         ATTRIBUTE_SEARCH_TYPE: 'search_type',
         ATTRIBUTE_SEARCH_VIEW: 'search_view',
@@ -3362,6 +3370,10 @@ const CONST = {
             WARM_FIRST: 'warm_first',
             WARM_SUBSEQUENT: 'warm_subsequent',
             UNKNOWN: 'unknown',
+        },
+        INSIGHTS_CACHE_STATE: {
+            COLD: 'cold',
+            WARM: 'warm',
         },
         CONFIG: {
             MEMORY_TRACKING_INTERVAL: 2 * 60 * 1000,

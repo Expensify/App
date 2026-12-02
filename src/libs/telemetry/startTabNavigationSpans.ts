@@ -61,4 +61,13 @@ function startNavigateToReportsTabSpans() {
     startNavigateToReportsSpans(attributes);
 }
 
-export {startNavigateToInboxTabSpan, startNavigateToReportsTabSpans};
+/** Starts ManualNavigateToInsightsTab at the tap. The dashboard ends it, because only the dashboard knows when its charts are on screen. */
+function startNavigateToInsightsTabSpan() {
+    startSpan(CONST.TELEMETRY.SPAN_NAVIGATE_TO_INSIGHTS_TAB, {
+        name: CONST.TELEMETRY.SPAN_NAVIGATE_TO_INSIGHTS_TAB,
+        op: CONST.TELEMETRY.SPAN_NAVIGATE_TO_INSIGHTS_TAB,
+        forceTransaction: true,
+    });
+}
+
+export {startNavigateToInboxTabSpan, startNavigateToInsightsTabSpan, startNavigateToReportsTabSpans};

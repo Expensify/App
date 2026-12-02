@@ -105,6 +105,30 @@ This document lists all implemented telemetry metrics in the Expensify App.
 - User sees: Chat list displayed
 - Technical: Sidebar layout complete via `onLayout` or screen focus via `useFocusEffect` ([`src/pages/inbox/sidebar/SidebarLinksData.tsx`](https://github.com/Expensify/App/blob/main/src/pages/inbox/sidebar/SidebarLinksData.tsx))
 
+### Navigate to Insights Tab
+
+**Constant**: `CONST.TELEMETRY.SPAN_NAVIGATE_TO_INSIGHTS_TAB`
+**Sentry Name**: `ManualNavigateToInsightsTab`
+**What's Measured**: Time from clicking the Insights tab to the dashboard it opens showing its charts or a confirmed empty state. AI insight cards do not delay the end
+**Start**: User clicks the Insights tab, started via `startNavigateToInsightsTabSpan()` ([`src/libs/telemetry/startTabNavigationSpans.ts`](https://github.com/Expensify/App/blob/main/src/libs/telemetry/startTabNavigationSpans.ts))
+**End**:
+- User sees: Every chart of the dashboard with its data, or the empty or no-expenses state
+- Technical: First commit in which the dashboard has the data of every chart, or a response confirmed there is nothing to show ([`src/pages/Insights/useInsightsDashboardSpans.ts`](https://github.com/Expensify/App/blob/main/src/pages/Insights/useInsightsDashboardSpans.ts))
+- Canceled when the user leaves the tab, selects another dashboard or filter, or the dashboard shows the error, offline or upsell state
+**Attributes**: `dashboard` (`spend`, `compliance` or `efficiency`), `start_type` (`cold` when the dashboard had to load first, `warm_first` when a newly mounted dashboard had its data at once, `warm_subsequent` on a re-visit of a dashboard that still has its data), `lazy_tab_fallback_shown` (`true` when the tab's lazy-loaded code was not loaded yet and the loading fallback was shown, unset otherwise. It tells a navigation slowed by the chunk fetch from one slowed by the screen render)
+
+### Insights Dashboard Content Load
+
+**Constant**: `CONST.TELEMETRY.SPAN_INSIGHTS_DASHBOARD_CONTENT_LOAD`
+**Sentry Name**: `Insights.DashboardContentLoad`
+**What's Measured**: Time from selecting a dashboard or changing a filter to the dashboard showing its charts or a confirmed empty state. AI insight cards do not delay the end
+**Start**: User selects a dashboard, or changes a filter or a chart's violation stage, started via `startInsightsDashboardContentLoadSpan()` ([`src/libs/telemetry/insightsDashboardSpans.ts`](https://github.com/Expensify/App/blob/main/src/libs/telemetry/insightsDashboardSpans.ts)). A selection that leaves the dashboard unchanged starts nothing
+**End**:
+- User sees: Every chart of the dashboard with its data, or the empty or no-expenses state
+- Technical: First commit of the selected load in which the dashboard has the data of every chart ([`src/pages/Insights/useInsightsDashboardSpans.ts`](https://github.com/Expensify/App/blob/main/src/pages/Insights/useInsightsDashboardSpans.ts)). When Onyx already has the data, that is the cached render, even while the request is still running
+- Canceled when the user makes another selection, leaves the tab, or the dashboard shows the error, offline or upsell state
+**Attributes**: `dashboard` (`spend`, `compliance` or `efficiency`), `cache_state` (`warm` when the data was in Onyx at the first render of the load, `cold` when the dashboard waited for it)
+
 ### Open Search Modal
 
 **Constant**: `CONST.TELEMETRY.SPAN_OPEN_SEARCH_ROUTER`
