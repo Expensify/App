@@ -1852,7 +1852,12 @@ function addWorkEmail(workEmail: string, addWorkEmailTaskReport?: OnyxEntry<Repo
     });
 }
 
-function MergeIntoAccountAndLogin(workEmail: string | undefined, validateCode: string, accountID: number | undefined, completedTaskReportActionID?: string) {
+function MergeIntoAccountAndLogin(
+    workEmail: string | undefined,
+    validateCode: string,
+    accountID: number | undefined,
+    completedTaskReportActionID?: string,
+): Promise<{didMerge: boolean; shouldRedirectToClassicAfterMerge: boolean; conciergeReportID: string | undefined; destinationAccountID?: number}> {
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY | typeof ONYXKEYS.ACCOUNT>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
@@ -1928,6 +1933,9 @@ function MergeIntoAccountAndLogin(workEmail: string | undefined, validateCode: s
                 : false;
         const conciergeReportUpdate = responseOnyxData?.find((update) => update.key === ONYXKEYS.CONCIERGE_REPORT_ID);
         const conciergeReportID = typeof conciergeReportUpdate?.value === 'string' ? conciergeReportUpdate.value : undefined;
+        const destinationSession = responseOnyxData?.findLast((update) => update.key === ONYXKEYS.SESSION)?.value;
+        const responseAccountID = destinationSession && typeof destinationSession === 'object' && 'accountID' in destinationSession ? destinationSession.accountID : undefined;
+        const destinationAccountID = typeof responseAccountID === 'number' && Number.isSafeInteger(responseAccountID) && responseAccountID > 0 ? responseAccountID : undefined;
 
         // When the action is successful, we need to update the new authToken and encryptedAuthToken
         // This action needs to be synchronous as the user will be logged out due to middleware if old authToken is used
@@ -1940,7 +1948,7 @@ function MergeIntoAccountAndLogin(workEmail: string | undefined, validateCode: s
             return updateAuthTokenAndOpenApp(response.authToken, response.encryptedAuthToken).then(async () => {
                 // Do not let the source account advance onboarding while destination initialization is in flight.
                 await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {isMergeAccountStepCompleted: true});
-                return {didMerge: true, shouldRedirectToClassicAfterMerge, conciergeReportID};
+                return {didMerge: true, shouldRedirectToClassicAfterMerge, conciergeReportID, destinationAccountID};
             });
         });
     });

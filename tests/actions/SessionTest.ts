@@ -119,7 +119,10 @@ describe('Session', () => {
             jsonCode: CONST.JSON_CODE.SUCCESS,
             authToken: 'destination-token',
             encryptedAuthToken: 'destination-encrypted-token',
-            onyxData: [{onyxMethod: Onyx.METHOD.SET, key: ONYXKEYS.NVP_ONBOARDING, value: {hasCompletedGuidedSetupFlow: true}}],
+            onyxData: [
+                {onyxMethod: Onyx.METHOD.SET, key: ONYXKEYS.NVP_ONBOARDING, value: {hasCompletedGuidedSetupFlow: true}},
+                {onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.SESSION, value: {accountID: 2}},
+            ],
         });
         let resolveOpenApp: () => void = () => {};
         const destinationOpenApp = new Promise<void>((resolve) => {
@@ -136,10 +139,45 @@ describe('Session', () => {
         const result = await merge;
 
         // Then the caller can evaluate final destination eligibility only after initialization.
-        expect(result).toEqual(expect.objectContaining({didMerge: true}));
+        expect(result).toEqual(expect.objectContaining({didMerge: true, destinationAccountID: 2}));
         expect((await getOnyxValue(ONYXKEYS.NVP_ONBOARDING))?.isMergeAccountStepCompleted).toBe(true);
         mergeRequest.mockRestore();
         openDestination.mockRestore();
+    });
+
+    it('keeps destination initialization pending when connectivity drops after a successful merge', async () => {
+        // Given the code succeeds just as connectivity drops, before destination OpenApp can reach the server.
+        await TestHelper.signInWithTestUser(1, 'source@example.com');
+        await Onyx.set(ONYXKEYS.IS_LOADING_APP, false);
+        const mergeRequest = jest.spyOn(API, 'makeRequestWithSideEffects').mockImplementationOnce(async () => {
+            setHasRadio(false);
+            await waitForBatchedUpdates();
+            return {jsonCode: CONST.JSON_CODE.SUCCESS, authToken: 'destination-token', encryptedAuthToken: 'destination-encrypted-token'};
+        });
+        try {
+            // When the merge promise resolves despite OpenApp being persisted offline.
+            const result = await SessionUtil.MergeIntoAccountAndLogin('work@example.com', '123456', 1);
+            await waitForBatchedUpdates();
+
+            // Then the response is not a readiness barrier: source identity and loading remain until reconnect applies destination data.
+            expect(result.didMerge).toBe(true);
+            expect(getAllPersistedRequests().some((request) => request.command === WRITE_COMMANDS.OPEN_APP)).toBe(true);
+            expect((await getOnyxValue(ONYXKEYS.SESSION))?.accountID).toBe(1);
+            expect(await getOnyxValue(ONYXKEYS.IS_LOADING_APP)).toBe(true);
+            jest.mocked(HttpUtils.xhr).mockResolvedValueOnce({
+                jsonCode: CONST.JSON_CODE.SUCCESS,
+                onyxData: [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.SESSION, value: {accountID: 2}}],
+            });
+            setHasRadio(true);
+            await waitForBatchedUpdates();
+            await waitForBatchedUpdates();
+            expect((await getOnyxValue(ONYXKEYS.SESSION))?.accountID).toBe(2);
+            expect(await getOnyxValue(ONYXKEYS.IS_LOADING_APP)).toBe(false);
+        } finally {
+            mergeRequest.mockRestore();
+            setHasRadio(true);
+            await waitForBatchedUpdates();
+        }
     });
 
     describe('canAnonymousUserAccessRoute', () => {

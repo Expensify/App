@@ -47,15 +47,19 @@ import {useIsFocused} from '@react-navigation/native';
 import {hasCompletedGuidedSetupFlowSelector} from '@selectors/Onboarding';
 import React, {useEffect, useEffectEvent, useRef, useState} from 'react';
 import {View} from 'react-native';
-import Onyx from 'react-native-onyx';
 
 import type {BaseOnboardingWorkEmailValidationProps} from './types';
+
+type AccountMergeResult = Awaited<ReturnType<typeof MergeIntoAccountAndLogin>>;
+type PendingAccountMerge = AccountMergeResult & {sourceAccountID: number | undefined};
 
 function BaseOnboardingWorkEmailValidation({shouldUseNativeStyles, route}: BaseOnboardingWorkEmailValidationProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const [account] = useOnyx(ONYXKEYS.ACCOUNT);
     const [session] = useOnyx(ONYXKEYS.SESSION);
+    const [isLoadingApp] = useOnyx(ONYXKEYS.IS_LOADING_APP);
+    const [hasNonPersonalPolicy] = useOnyx(ONYXKEYS.HAS_NON_PERSONAL_POLICY);
     const [loginList] = useOnyx(ONYXKEYS.LOGINS, {selector: expensifyLoginsSelector});
     const [credentials] = useOnyx(ONYXKEYS.CREDENTIALS);
     const [onboardingEmail] = useOnyx(ONYXKEYS.FORMS.ONBOARDING_WORK_EMAIL_FORM);
@@ -83,7 +87,11 @@ function BaseOnboardingWorkEmailValidation({shouldUseNativeStyles, route}: BaseO
     const createdValidateEmailTaskReportID = useRef<string | undefined>(undefined);
     const [isSubmittingAccountMerge, setIsSubmittingAccountMerge] = useState(false);
     const hasHandledAccountMerge = useRef(false);
-    const mergedAccountResult = useRef<Awaited<ReturnType<typeof MergeIntoAccountAndLogin>> | undefined>(undefined);
+    const [mergedAccountResult, setMergedAccountResult] = useState<PendingAccountMerge>();
+    // Preserve the source Concierge task context while subscriptions switch to the destination account.
+    const completeMergeNavigation = useRef<((result: AccountMergeResult, destinationOnboarding: Partial<Onboarding> | undefined, shouldSkip: boolean) => Promise<void>) | undefined>(
+        undefined,
+    );
     const shouldContinueAfterAccountMerge = useRef(false);
     const delegateAccountID = useDelegateAccountID();
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
@@ -109,12 +117,18 @@ function BaseOnboardingWorkEmailValidation({shouldUseNativeStyles, route}: BaseO
     const isFocused = useIsFocused();
 
     useEffect(() => {
-        if (!isConciergeTaskFlow || !isCurrentPrimaryValidated || isSubmittingAccountMerge || hasHandledAccountMerge.current || mergedAccountResult.current) {
+        return () => {
+            shouldContinueAfterAccountMerge.current = false;
+        };
+    }, []);
+
+    useEffect(() => {
+        if (!isConciergeTaskFlow || !isCurrentPrimaryValidated || isSubmittingAccountMerge || hasHandledAccountMerge.current || mergedAccountResult) {
             return;
         }
 
         Navigation.navigate(ROUTES.ONBOARDING_WORKSPACES.getRoute(undefined, true, true), {forceReplace: true});
-    }, [isConciergeTaskFlow, isCurrentPrimaryValidated, isSubmittingAccountMerge]);
+    }, [isConciergeTaskFlow, isCurrentPrimaryValidated, isSubmittingAccountMerge, mergedAccountResult]);
 
     const continueOnboarding = (values: Partial<Onboarding> | undefined = onboardingValues) => {
         // Once we verify that shouldValidate is false, we need to force replace the screen
@@ -146,8 +160,8 @@ function BaseOnboardingWorkEmailValidation({shouldUseNativeStyles, route}: BaseO
 
     useEffect(() => {
         // Server updates can publish the completion marker before destination initialization finishes.
-        // Submitted merges navigate in their response handler; this effect still handles skipping the step.
-        if (onboardingValues?.isMergeAccountStepCompleted === undefined || isSubmittingAccountMerge || hasHandledAccountMerge.current || mergedAccountResult.current) {
+        // Submitted merges wait for subscribed destination data; this effect still handles skipping the step.
+        if (onboardingValues?.isMergeAccountStepCompleted === undefined || isSubmittingAccountMerge || hasHandledAccountMerge.current || mergedAccountResult) {
             return;
         }
         setOnboardingErrorMessage(null);
@@ -166,7 +180,43 @@ function BaseOnboardingWorkEmailValidation({shouldUseNativeStyles, route}: BaseO
         isConciergeTaskFlow,
         onboardingIntent,
         isSubmittingAccountMerge,
+        mergedAccountResult,
     ]);
+
+    useEffect(() => {
+        if (!mergedAccountResult?.didMerge || !isSubmittingAccountMerge || hasHandledAccountMerge.current || isLoadingApp !== false || !completeMergeNavigation.current) {
+            return;
+        }
+        const activeAccountID = session?.accountID;
+        if (!activeAccountID || !Number.isSafeInteger(activeAccountID) || activeAccountID <= 0) {
+            return;
+        }
+        // If a merge response omits SESSION, this onboarding merge still signs into the existing work account,
+        // so never accept the source account as ready merely because an offline OpenApp promise resolved.
+        const isDestinationAccount = mergedAccountResult.destinationAccountID
+            ? activeAccountID === mergedAccountResult.destinationAccountID
+            : !!mergedAccountResult.sourceAccountID && activeAccountID !== mergedAccountResult.sourceAccountID;
+        if (!isDestinationAccount) {
+            return;
+        }
+
+        hasHandledAccountMerge.current = true;
+        const shouldSkip = getShouldSkipOnboardingAfterMerge(onboardingValues, introSelected, hasNonPersonalPolicy);
+        completeMergeNavigation
+            .current(mergedAccountResult, onboardingValues, shouldSkip)
+            .then(() => {
+                shouldContinueAfterAccountMerge.current = false;
+            })
+            .catch(() => {
+                if (!shouldContinueAfterAccountMerge.current) {
+                    return;
+                }
+                shouldContinueAfterAccountMerge.current = false;
+                hasHandledAccountMerge.current = false;
+                setIsSubmittingAccountMerge(false);
+                setOnboardingErrorMessage('common.genericErrorMessage');
+            });
+    }, [mergedAccountResult, isSubmittingAccountMerge, isLoadingApp, session?.accountID, onboardingValues, introSelected, hasNonPersonalPolicy]);
 
     const handleBackPress = () => {
         // The merge request cannot be cancelled. Leaving mid-flight lets the work email screen consume the success
@@ -197,80 +247,81 @@ function BaseOnboardingWorkEmailValidation({shouldUseNativeStyles, route}: BaseO
         setIsSubmittingAccountMerge(true);
         shouldContinueAfterAccountMerge.current = true;
         // After a successful merge, retry only navigation preparation, never the already-consumed validation code.
-        const merge = mergedAccountResult.current
-            ? Promise.resolve(mergedAccountResult.current)
-            : MergeIntoAccountAndLogin(workEmail, validateCode, session?.accountID, onboardingEmail?.completedTaskReportActionID);
-        merge
-            .then(async (result) => {
-                const {didMerge, shouldRedirectToClassicAfterMerge, conciergeReportID: mergedConciergeReportID} = result;
-                const shouldContinue = shouldContinueAfterAccountMerge.current;
-                shouldContinueAfterAccountMerge.current = false;
-                if (!didMerge || !shouldContinue) {
-                    return;
-                }
-                mergedAccountResult.current = result;
-                hasHandledAccountMerge.current = true;
+        if (mergedAccountResult) {
+            return;
+        }
+        completeMergeNavigation.current = async (result, destinationOnboarding, shouldSkip) => {
+            const {didMerge, shouldRedirectToClassicAfterMerge, conciergeReportID: mergedConciergeReportID} = result;
+            if (!didMerge) {
+                return;
+            }
 
-                if (!isConciergeTaskFlow) {
-                    if (shouldRedirectToClassicAfterMerge) {
-                        openOldDotLink(CONST.OLDDOT_URLS.INBOX, true);
-                    } else {
-                        // OpenApp has finished applying destination data; the submit closure still contains source values.
-                        const [destinationOnboarding, destinationIntroSelected, hasNonPersonalPolicy] = await Onyx.multiGet([
-                            ONYXKEYS.NVP_ONBOARDING,
-                            ONYXKEYS.NVP_INTRO_SELECTED,
-                            ONYXKEYS.HAS_NON_PERSONAL_POLICY,
-                        ]);
-                        if (getShouldSkipOnboardingAfterMerge(destinationOnboarding, destinationIntroSelected, hasNonPersonalPolicy)) {
-                            await completeOnboardingAfterAccountMerge();
-                            exitOnboardingAfterAccountMerge();
-                        } else {
-                            continueOnboarding({...destinationOnboarding, isMergeAccountStepSkipped: false});
-                        }
-                    }
-                    return;
-                }
-
-                await completeTaskAfterSuccessfulSideEffect(
-                    addWorkEmailTaskReport,
-                    addWorkEmailTaskParentReport?.hasOutstandingChildTask ?? false,
-                    addWorkEmailTaskHasOutstandingChildTask,
-                    addWorkEmailTaskParentReportAction,
-                    onboardingEmail?.completedTaskReportActionID,
-                    mergedConciergeReportID,
-                );
-
-                // MergeIntoAccountAndLogin completes the original Add Work Email task. This request completes the
-                // separate Validate Email task that reopened the merge-code screen.
-                completeTask(
-                    validateEmailTaskReport,
-                    validateEmailTaskParentReport?.hasOutstandingChildTask ?? false,
-                    validateEmailTaskHasOutstandingChildTask,
-                    validateEmailTaskParentReportAction,
-                    undefined,
-                    undefined,
-                    true,
-                    true,
-                    CONST.ACCOUNT_ID.CONCIERGE,
-                );
+            if (!isConciergeTaskFlow) {
                 if (shouldRedirectToClassicAfterMerge) {
                     openOldDotLink(CONST.OLDDOT_URLS.INBOX, true);
+                } else if (shouldSkip) {
+                    await completeOnboardingAfterAccountMerge();
+                    if (!shouldContinueAfterAccountMerge.current) {
+                        return;
+                    }
+                    exitOnboardingAfterAccountMerge();
+                } else {
+                    continueOnboarding({...destinationOnboarding, isMergeAccountStepSkipped: false});
+                }
+                return;
+            }
+
+            await completeTaskAfterSuccessfulSideEffect(
+                addWorkEmailTaskReport,
+                addWorkEmailTaskParentReport?.hasOutstandingChildTask ?? false,
+                addWorkEmailTaskHasOutstandingChildTask,
+                addWorkEmailTaskParentReportAction,
+                onboardingEmail?.completedTaskReportActionID,
+                mergedConciergeReportID,
+            );
+            if (!shouldContinueAfterAccountMerge.current) {
+                return;
+            }
+
+            // MergeIntoAccountAndLogin completes the original Add Work Email task. This request completes the
+            // separate Validate Email task that reopened the merge-code screen.
+            completeTask(
+                validateEmailTaskReport,
+                validateEmailTaskParentReport?.hasOutstandingChildTask ?? false,
+                validateEmailTaskHasOutstandingChildTask,
+                validateEmailTaskParentReportAction,
+                undefined,
+                undefined,
+                true,
+                true,
+                CONST.ACCOUNT_ID.CONCIERGE,
+            );
+            if (shouldRedirectToClassicAfterMerge) {
+                openOldDotLink(CONST.OLDDOT_URLS.INBOX, true);
+                return;
+            }
+            getAccessiblePolicies();
+            Navigation.navigate(ROUTES.ONBOARDING_WORKSPACES.getRoute(undefined, true, true), {forceReplace: true});
+        };
+        MergeIntoAccountAndLogin(workEmail, validateCode, session?.accountID, onboardingEmail?.completedTaskReportActionID)
+            .then((result) => {
+                if (!shouldContinueAfterAccountMerge.current) {
                     return;
                 }
-                getAccessiblePolicies();
-                Navigation.navigate(ROUTES.ONBOARDING_WORKSPACES.getRoute(undefined, true, true), {forceReplace: true});
+                if (!result.didMerge) {
+                    shouldContinueAfterAccountMerge.current = false;
+                    setIsSubmittingAccountMerge(false);
+                    return;
+                }
+                setMergedAccountResult({...result, sourceAccountID: session?.accountID});
             })
             .catch(() => {
-                hasHandledAccountMerge.current = false;
-                setOnboardingErrorMessage('common.genericErrorMessage');
-            })
-            .finally(() => {
-                shouldContinueAfterAccountMerge.current = false;
-                // A handled merge is leaving this screen; keep its controls locked through the navigation transition.
-                if (hasHandledAccountMerge.current) {
+                if (!shouldContinueAfterAccountMerge.current) {
                     return;
                 }
+                shouldContinueAfterAccountMerge.current = false;
                 setIsSubmittingAccountMerge(false);
+                setOnboardingErrorMessage('common.genericErrorMessage');
             });
     };
 
@@ -353,7 +404,7 @@ function BaseOnboardingWorkEmailValidation({shouldUseNativeStyles, route}: BaseO
                             }
                             // A prior merge succeeded but local completion failed. Skip retries only completion
                             // using the cached result, without resubmitting the consumed validation code.
-                            if (mergedAccountResult.current) {
+                            if (mergedAccountResult) {
                                 validateAccountAndMerge('');
                                 return;
                             }
