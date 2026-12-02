@@ -209,11 +209,10 @@ function useReportPickerActions({
     const isUnreportedManagedCardTransaction = isUnreportedManagedCardTransactionUtil(transaction);
 
     const transactionPolicyID = transaction?.participants?.at(0)?.isPolicyExpenseChat ? transaction?.participants.at(0)?.policyID : undefined;
-    // When moving an expense that belongs to another user, when the selection includes per diem transactions, or when
-    // the expense is not saved yet and is headed to a workspace, use the policy of its report (or the transaction's
-    // policy as fallback) so the selected workspace is preserved and a new report is made on it.
-    // For the current user's own non-per-diem expenses, fall back to undefined to let the default workspace apply.
-    const shouldKeepExpenseWorkspace = ownerAccountID !== session?.accountID || isPerDiemTransaction || (!isEditing && !!transactionPolicyID);
+    // Keep the workspace of the expense when it belongs to another user, when it is a per diem expense, or when it is
+    // being created from a workspace chat, so "Create report" opens the report in the same workspace as the listed reports.
+    // Otherwise (editing the current user's own expense, or creating it from global create) let the default workspace apply.
+    const shouldKeepExpenseWorkspace = ownerAccountID !== session?.accountID || isPerDiemTransaction || (!isEditing && !isFromGlobalCreate);
     const targetExpensePolicyID = shouldKeepExpenseWorkspace ? (selectedReport?.policyID ?? transactionPolicyID) : undefined;
 
     // None left the expense with no workspace of its own, so a new report would go on the default workspace while

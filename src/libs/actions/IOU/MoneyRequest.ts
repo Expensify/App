@@ -83,7 +83,7 @@ import type BasePolicyParams from './types/BasePolicyParams';
 import type {GPSPoint as GpsPoint} from './types/TrackExpenseTransactionParams';
 
 import {getAllTransactionDrafts} from './index';
-import {requestMoney, trackExpense} from './TrackExpense';
+import {commitRequestMoney, planRequestMoney, trackExpense} from './TrackExpense';
 
 type CreateTransactionParams = {
     transactions: Transaction[];
@@ -258,7 +258,7 @@ function createTransaction({
             const existingTransactionID = getExistingTransactionID(transaction?.linkedTrackedExpenseReportAction);
             const existingTransactionDraft = existingTransactionID ? allTransactionDrafts?.[existingTransactionID] : undefined;
 
-            const result = requestMoney({
+            const requestMoneyPlan = planRequestMoney({
                 isVendorMatchingBetaEnabled,
                 report,
                 existingIOUReport,
@@ -306,8 +306,11 @@ function createTransaction({
                 rules,
                 personalDetailsByLogins,
             });
-            existingIOUReport = result?.iouReport;
-            existingReportPreviewAction = result?.reportPreviewAction;
+            if (requestMoneyPlan) {
+                commitRequestMoney(requestMoneyPlan);
+            }
+            existingIOUReport = requestMoneyPlan?.iouReport;
+            existingReportPreviewAction = requestMoneyPlan?.reportPreviewAction;
         }
     }
 }
