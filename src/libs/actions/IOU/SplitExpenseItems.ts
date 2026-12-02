@@ -1028,9 +1028,10 @@ function updateSplitExpenseField(
                 const mileageRate = resolveSplitMileageRate({transaction: splitExpenseDraftTransaction, policy, isSelfDMSplit, personalPolicyOutputCurrency});
                 const {unit, rate} = resolveSplitItemRate({customUnit: splitExpenseDraftTransaction?.comment?.customUnit, fallbackMileageRate: mileageRate, policy, policies});
 
+                // A $0 rate's split keeps whatever amount it has, so saving only its other fields must not reset it to $0
                 const hasDistanceOrRateChanged =
                     quantity !== item.customUnit?.quantity || splitExpenseDraftTransaction?.comment?.customUnit?.customUnitRateID !== item.customUnit?.customUnitRateID;
-                if (hasDistanceOrRateChanged && rate !== undefined) {
+                if ((rate && rate > 0) || (hasDistanceOrRateChanged && rate === 0)) {
                     // Calculate amount from the same distance `quantity` resolved to, so the amount and merchant can't
                     // drift from the stored distance: amount = distance * rate.
                     // Both amount and rate are in cents, distance is in units
