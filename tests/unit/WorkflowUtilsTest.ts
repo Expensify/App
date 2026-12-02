@@ -1207,6 +1207,30 @@ describe('WorkflowUtils', () => {
     });
 
     describe('includesEveryWorkspaceMember', () => {
+        it.each(['guide@team.expensify.com', 'staff@expensify.com'])('only ignores %s when staff filtering is enabled', (email) => {
+            // Given one customer and one hidden staff member
+            const employees = {'1@example.com': buildPolicyEmployee(1), [email]: {email}};
+
+            // When checking a workflow containing every visible customer
+            // Then the visibility flag controls whether staff must also be selected, with unchanged behavior by default
+            expect(includesEveryWorkspaceMember(['1@example.com'], employees, true)).toBe(true);
+            expect(includesEveryWorkspaceMember(['1@example.com'], employees, false)).toBe(false);
+            expect(includesEveryWorkspaceMember(['1@example.com'], employees)).toBe(false);
+        });
+
+        it('does not promote an empty workflow when every employee is hidden or being deleted', () => {
+            // Given no eligible visible employees
+            const employees = {
+                'guide@team.expensify.com': {email: 'guide@team.expensify.com'},
+                '1@example.com': buildPolicyEmployee(1, {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}),
+            };
+
+            // When checking an empty selection
+            // Then the nonempty guard still prevents default promotion
+            expect(includesEveryWorkspaceMember([], employees, true)).toBe(false);
+            expect(includesEveryWorkspaceMember([], undefined, true)).toBe(false);
+        });
+
         const employeeList: PolicyEmployeeList = {
             '1@example.com': buildPolicyEmployee(1),
             '2@example.com': buildPolicyEmployee(2),
