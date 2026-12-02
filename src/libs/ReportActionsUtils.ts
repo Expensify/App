@@ -134,6 +134,7 @@ function isHarvestCreatedExpenseReport(origin?: string, originalID?: string): bo
 }
 
 const paySiblingCache = new WeakMap<ReportActions, Set<string>>();
+const crossBorderPayEntryIDsCache = new WeakMap<ReportActions, Set<number>>();
 
 let allReportActions: OnyxCollection<ReportActions>;
 Onyx.connect({
@@ -1829,8 +1830,14 @@ function shouldReportActionBeVisible(
         }
 
         // The isNewDot/shouldShow are baked at write time and can be stale for actions created outside NewDot (e.g OldDot or a background job).
-        // Not applied to REIMBURSED, which carries bank account details PAY doesn't replace.
+        // Not applied to REIMBURSED in general, which carries bank account details a domestic PAY doesn't replace.
         if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.MARKED_REIMBURSED) && hasSiblingPayReportAction(reportAction, reportAction.reportID ?? reportID, reportActions)) {
+            return false;
+        }
+
+        // The update that adds the Wise transfer details rewrites REIMBURSED with shouldShow true. The PAY action of a Wise payment
+        // already names the amount and both accounts, so REIMBURSED would repeat it.
+        if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.REIMBURSED) && hasCrossBorderPayForReimbursement(reportAction, reportAction.reportID ?? reportID, reportActions)) {
             return false;
         }
     }
@@ -2519,6 +2526,61 @@ function hasSiblingPayReportAction(reportAction: OnyxEntry<ReportAction>, report
     }
 
     return !!callerReportActions?.[reportActionID] && getPaySiblingActionIDs(callerReportActions).has(reportActionID);
+}
+
+/**
+ * Whether the PAY action shows a cross-border (Wise) payment: the amount the employee was credited and both accounts,
+ * which is everything the REIMBURSED action of the same payment says.
+ */
+function isCrossBorderPayAction(reportAction: OnyxEntry<ReportAction>): reportAction is ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU> {
+    if (!isPayAction(reportAction) || isDeletedAction(reportAction)) {
+        return false;
+    }
+    const originalMessage = getOriginalMessage(reportAction);
+    return originalMessage?.paymentType === CONST.IOU.PAYMENT_TYPE.VBBA && !!originalMessage.creditedAmount && !!originalMessage.creditedCurrency && !!originalMessage.creditBankAccountLast4;
+}
+
+/** Collected once per report snapshot, so checking each REIMBURSED action is a set lookup instead of a scan of the whole history */
+function getCrossBorderPayEntryIDs(reportActions: ReportActions): Set<number> {
+    const cachedEntryIDs = crossBorderPayEntryIDsCache.get(reportActions);
+    if (cachedEntryIDs) {
+        return cachedEntryIDs;
+    }
+
+    const entryIDs = new Set<number>();
+    for (const action of Object.values(reportActions)) {
+        const entryID = isCrossBorderPayAction(action) ? getOriginalMessage(action)?.entryID : undefined;
+        if (entryID) {
+            entryIDs.add(entryID);
+        }
+    }
+
+    // Onyx hands out a new object on every change, so the weak key drops the cached set as soon as any action changes.
+    crossBorderPayEntryIDsCache.set(reportActions, entryIDs);
+    return entryIDs;
+}
+
+/**
+ * Whether a cross-border PAY action records the same payment as this REIMBURSED action. The two are matched by their
+ * shared entryID rather than by order, so a REIMBURSED of a later domestic payment is never matched with an earlier Wise PAY.
+ * Both the loaded history and `callerReportActions` (e.g. a Search snapshot) are checked, since either can be the one
+ * that already has the Wise details.
+ */
+function hasCrossBorderPayForReimbursement(
+    reportAction: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.REIMBURSED>,
+    reportID: string | undefined,
+    callerReportActions?: OnyxEntry<ReportActions>,
+): boolean {
+    const entryID = getOriginalMessage(reportAction)?.entryID;
+    if (!entryID) {
+        return false;
+    }
+    // An unloaded report falls back to a new empty object on every call, so it is skipped rather than cached.
+    const loadedReportActions = getAllReportActions(reportID);
+    if (!isEmptyObject(loadedReportActions) && getCrossBorderPayEntryIDs(loadedReportActions).has(entryID)) {
+        return true;
+    }
+    return !!callerReportActions && getCrossBorderPayEntryIDs(callerReportActions).has(entryID);
 }
 
 function isTaskAction(reportAction: OnyxEntry<ReportAction>): boolean {
@@ -6487,6 +6549,7 @@ export {
     isMoneyRequestAction,
     isOldDotReportAction,
     isPayAction,
+    isPaymentRecordedByReimbursedAction,
     shouldHidePayAction,
     isPendingRemove,
     getModerationFlagState,
@@ -6534,6 +6597,7 @@ export {
     canReportActionTriggerUnreadMarker,
     shouldReportActionBeVisible,
     isReportActionVisible,
+    isReportActionVisibleAsLastAction,
     wasActionTakenByCurrentUser,
     isReportActionFromCurrentUser,
     isInviteOrRemovedAction,
