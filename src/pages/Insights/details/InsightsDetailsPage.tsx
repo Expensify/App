@@ -203,7 +203,7 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
                                     currency={filters.groupCurrency}
                                     color={itemColor}
                                     itemTitle={item.title}
-                                    viewAllQuery={recentHistoryQueryJSON && buildSearchQueryString(recentHistoryQueryJSON)}
+                                    viewAllQuery={!item.shouldHideViewAll && recentHistoryQueryJSON ? buildSearchQueryString(recentHistoryQueryJSON) : undefined}
                                     currentYear={getYear(parseISO(getInsightsLastDay(asOf)))}
                                 />
                             )}
@@ -212,7 +212,7 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
                                     queryJSON={topExpensesQueryJSON}
                                     title={translate(isCompliance ? 'insightsPage.flaggedExpenses' : 'insightsPage.topExpenses')}
                                     emptyText={isCompliance ? translate('insightsPage.noFlaggedExpensesInRange') : undefined}
-                                    viewAllQuery={viewAllQueryJSON && buildViewOnSpendQuery(viewAllQueryJSON)}
+                                    viewAllQuery={!item.shouldHideViewAll && viewAllQueryJSON ? buildViewOnSpendQuery(viewAllQueryJSON) : undefined}
                                     onRetry={requestDetails}
                                 />
                             )}
