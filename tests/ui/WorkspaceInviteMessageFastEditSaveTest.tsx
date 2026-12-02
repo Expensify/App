@@ -46,6 +46,9 @@ const DANA_ACCOUNT_ID = 4;
 const DIRECT_EXPENSES_FROM_ROUTE = `workspaces/${POLICY_ID}/workflows/approvals/expenses-from` as Route;
 const EDIT_PAGE_ROUTE = `workspaces/${POLICY_ID}/workflows/approvals/edit`;
 const EDIT_PAGE_EXPENSES_FROM_ROUTE = createDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_EXPENSES_FROM.path, EDIT_PAGE_ROUTE);
+const RETURN_TO_PICKER_ACTIONS = [CONST.NAVIGATION.ACTION_TYPE.GO_BACK, CONST.NAVIGATION.ACTION_TYPE.POP];
+const LEAVE_FLOW_ACTIONS = [CONST.NAVIGATION.ACTION_TYPE.DISMISS_MODAL, CONST.NAVIGATION.ACTION_TYPE.RESET, CONST.NAVIGATION.ACTION_TYPE.NAVIGATE];
+const REMOVAL_ACTIONS = [...RETURN_TO_PICKER_ACTIONS, ...LEAVE_FLOW_ACTIONS];
 
 jest.mock('@hooks/useBeforeRemove', () => jest.fn());
 
@@ -247,7 +250,7 @@ describe('WorkspaceInviteMessageComponent - "+N more" workflow edit', () => {
         expect(navigateMock).not.toHaveBeenCalled();
     });
 
-    it('keeps the invited member out of the fast-edit save when a different approver was explicitly selected', async () => {
+    it.each(LEAVE_FLOW_ACTIONS)('preserves the deferred fast-edit save with a different invitation approver on %s', async (actionType) => {
         // Given a "+N more" edit where the admin explicitly assigns Dana to Alice instead of the edited workflow's approver, Carol
         await seedHandOff({isFastEdit: true, pendingInviteMembers: [ALICE_MEMBER, DANA_MEMBER]});
         await act(async () => {
@@ -263,7 +266,8 @@ describe('WorkspaceInviteMessageComponent - "+N more" workflow edit', () => {
         expect(jest.mocked(setApprovalWorkflowMembers)).not.toHaveBeenCalled();
         expect((await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW))?.members.map((member) => member.email)).toEqual([ALICE_EMAIL, BOB_EMAIL]);
         expect(saveFastEditApprovalWorkflowMock).not.toHaveBeenCalled();
-        await removeInvitationScreen('GO_BACK');
+        await removeInvitationScreen(actionType);
+        expect((await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW))?.members.map((member) => member.email)).toEqual([ALICE_EMAIL, BOB_EMAIL]);
         await act(async () => {
             goBackMock.mock.lastCall?.[1]?.afterTransition?.();
         });
@@ -309,7 +313,7 @@ describe('WorkspaceInviteMessageComponent - "+N more" workflow edit', () => {
         expect((await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW))?.members.map((member) => member.email)).toEqual([ALICE_EMAIL, BOB_EMAIL]);
     });
 
-    it.each(['GO_BACK', 'DISMISS_MODAL'])('discards the provisional selection on %s without requiring picker focus', async (actionType) => {
+    it.each(REMOVAL_ACTIONS)('discards the provisional selection on %s without changing accepted nested-editor members', async (actionType) => {
         // Given a candidate selection that also removes Bob from the accepted workflow
         await seedHandOff({isFastEdit: false, pendingInviteMembers: [ALICE_MEMBER, DANA_MEMBER]});
         await renderInviteMessage(EDIT_PAGE_EXPENSES_FROM_ROUTE);
@@ -357,17 +361,97 @@ describe('WorkspaceInviteMessageComponent - "+N more" workflow edit', () => {
         expect(navigateMock).not.toHaveBeenCalled();
     });
 
-    it('preserves a submitted creation flow when the invitation screen is removed', async () => {
+    describe.each([false, true])('unsubmitted standalone invitation (fast edit: %s)', (isFastEdit) => {
+        beforeEach(async () => {
+            await seedHandOff({
+                action: isFastEdit ? CONST.APPROVAL_WORKFLOW.ACTION.EDIT : CONST.APPROVAL_WORKFLOW.ACTION.CREATE,
+                isFastEdit,
+                isInitialFlow: !isFastEdit,
+            });
+            await act(async () => {
+                await Onyx.set(`${ONYXKEYS.COLLECTION.WORKSPACE_INVITE_APPROVER_DRAFT}${POLICY_ID}`, ALICE_EMAIL);
+                await Onyx.set(`${ONYXKEYS.COLLECTION.WORKSPACE_INVITE_ROLE_DRAFT}${POLICY_ID}`, CONST.POLICY.ROLE.USER);
+                await Onyx.set(`${ONYXKEYS.COLLECTION.WORKSPACE_INVITE_CATEGORY_VISIBILITY_DRAFT}${POLICY_ID}`, ['Meals']);
+                await Onyx.set(ONYXKEYS.FORMS.WORKSPACE_INVITE_MESSAGE_FORM_DRAFT, {welcomeMessage: 'Draft invitation'});
+            });
+            await renderInviteMessage(DIRECT_EXPENSES_FROM_ROUTE);
+        });
+
+        it.each(RETURN_TO_PICKER_ACTIONS)('preserves the workflow and invitation settings when %s returns to the picker', async (actionType) => {
+            // Given an unsubmitted standalone invitation with saved invitation settings
+            // When Back removes the invitation but leaves its picker open
+            await removeInvitationScreen(actionType);
+
+            // Then candidates are discarded while accepted members and settings remain available to the picker
+            const draft = await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW);
+            expect(draft?.members.map((member) => member.email)).toEqual([ALICE_EMAIL, BOB_EMAIL]);
+            expect(draft?.pendingInviteMembers).toBeFalsy();
+            await expect(getOnyxValue(`${ONYXKEYS.COLLECTION.WORKSPACE_INVITE_MEMBERS_DRAFT}${POLICY_ID}`)).resolves.toEqual({});
+            await expect(getOnyxValue(`${ONYXKEYS.COLLECTION.WORKSPACE_INVITE_APPROVER_DRAFT}${POLICY_ID}`)).resolves.toBe(ALICE_EMAIL);
+            await expect(getOnyxValue(`${ONYXKEYS.COLLECTION.WORKSPACE_INVITE_ROLE_DRAFT}${POLICY_ID}`)).resolves.toBe(CONST.POLICY.ROLE.USER);
+            await expect(getOnyxValue(`${ONYXKEYS.COLLECTION.WORKSPACE_INVITE_CATEGORY_VISIBILITY_DRAFT}${POLICY_ID}`)).resolves.toEqual(['Meals']);
+            await expect(getOnyxValue(ONYXKEYS.FORMS.WORKSPACE_INVITE_MESSAGE_FORM_DRAFT)).resolves.toEqual({welcomeMessage: 'Draft invitation'});
+            expect(addMembersToWorkspaceMock).not.toHaveBeenCalled();
+            expect(saveFastEditApprovalWorkflowMock).not.toHaveBeenCalled();
+        });
+
+        it.each(LEAVE_FLOW_ACTIONS)('disposes the workflow and invitation settings when abandoned through %s', async (actionType) => {
+            // Given an unsubmitted standalone invitation with saved invitation settings
+            // When navigation removes the flow instead of returning to the picker
+            await removeInvitationScreen(actionType);
+
+            // Then neither the workflow nor the abandoned invitation settings can leak into a new flow
+            await expect(getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW)).resolves.toBeFalsy();
+            await expect(getOnyxValue(`${ONYXKEYS.COLLECTION.WORKSPACE_INVITE_MEMBERS_DRAFT}${POLICY_ID}`)).resolves.toEqual({});
+            await expect(getOnyxValue(`${ONYXKEYS.COLLECTION.WORKSPACE_INVITE_APPROVER_DRAFT}${POLICY_ID}`)).resolves.toBeFalsy();
+            await expect(getOnyxValue(`${ONYXKEYS.COLLECTION.WORKSPACE_INVITE_ROLE_DRAFT}${POLICY_ID}`)).resolves.toBeFalsy();
+            await expect(getOnyxValue(`${ONYXKEYS.COLLECTION.WORKSPACE_INVITE_CATEGORY_VISIBILITY_DRAFT}${POLICY_ID}`)).resolves.toBeFalsy();
+            await expect(getOnyxValue(ONYXKEYS.FORMS.WORKSPACE_INVITE_MESSAGE_FORM_DRAFT)).resolves.toBeFalsy();
+            expect(addMembersToWorkspaceMock).not.toHaveBeenCalled();
+            expect(saveFastEditApprovalWorkflowMock).not.toHaveBeenCalled();
+        });
+    });
+
+    it.each(REMOVAL_ACTIONS)('preserves a submitted creation flow when the invitation screen is removed through %s', async (actionType) => {
         // Given the initial creation invitation
         await seedHandOff({action: CONST.APPROVAL_WORKFLOW.ACTION.CREATE, isInitialFlow: true});
 
         // When Invite accepts the candidates and the screen is removed
         await renderAndPressInvite(DIRECT_EXPENSES_FROM_ROUTE);
-        await removeInvitationScreen(CONST.NAVIGATION.ACTION_TYPE.DISMISS_MODAL);
+        await removeInvitationScreen(actionType);
 
         // Then the approver step still owns the accepted workflow draft
         expect((await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW))?.members.map((member) => member.email)).toEqual([ALICE_EMAIL, BOB_EMAIL, DANA_EMAIL]);
         expect(saveFastEditApprovalWorkflowMock).not.toHaveBeenCalled();
+    });
+
+    it('protects a submitted workflow before the asynchronous draft read completes', async () => {
+        // Given a fast-edit invitation whose draft read will remain pending during navigation
+        await seedHandOff({isFastEdit: true});
+        const draft = await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW);
+        await renderInviteMessage(DIRECT_EXPENSES_FROM_ROUTE);
+        let resolveDraft: ((value: typeof draft) => void) | undefined;
+        const pendingDraft = new Promise<typeof draft>((resolve) => {
+            resolveDraft = resolve;
+        });
+        const getSpy = jest.spyOn(Onyx, 'get').mockReturnValueOnce(pendingDraft);
+
+        // When Invite begins submission and the screen is removed before Onyx.get resolves
+        try {
+            fireEvent.press(screen.getByText('Invite'));
+            await waitForBatchedUpdatesWithAct();
+            await removeInvitationScreen(CONST.NAVIGATION.ACTION_TYPE.RESET);
+
+            // Then the submission guard already protects the draft, and the captured selection still saves afterward
+            expect((await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW))?.members.map((member) => member.email)).toEqual([ALICE_EMAIL, BOB_EMAIL]);
+            expect(saveFastEditApprovalWorkflowMock).not.toHaveBeenCalled();
+            resolveDraft?.(draft);
+            await waitForBatchedUpdatesWithAct();
+            expect(saveFastEditApprovalWorkflowMock.mock.lastCall?.[0].approvalWorkflow.members.map((member) => member.email)).toEqual([ALICE_EMAIL, BOB_EMAIL, DANA_EMAIL]);
+        } finally {
+            resolveDraft?.(draft);
+            getSpy.mockRestore();
+        }
     });
 
     it('replaces the invite page with the Approver step without saving when the invite came from the Edit page', async () => {
