@@ -10,6 +10,7 @@ import type {MoneyRequestUpdateParams} from '@hooks/useMoneyRequestUpdateParams'
 import useThemeStyles from '@hooks/useThemeStyles';
 import useUpdateTransactionDescription from '@hooks/useUpdateTransactionDescription';
 
+import {canUseTouchScreen} from '@libs/DeviceCapabilities';
 import Parser from '@libs/Parser';
 import StringUtils from '@libs/StringUtils';
 import {getDescription} from '@libs/TransactionUtils';
@@ -87,6 +88,7 @@ function DescriptionInputField({transaction, updateParams, isReportInGroupPolicy
                 autoGrowHeight
                 maxAutoGrowHeight={variables.textInputAutoGrowMaxHeight}
                 type="markdown"
+                submitBehavior={canUseTouchScreen() ? 'newline' : 'blurAndSubmit'}
                 excludedMarkdownStyles={!isReportInGroupPolicy ? ['mentionReport'] : []}
                 hint={hint}
                 shouldRenderHintAsHTML={!!hint}
