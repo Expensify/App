@@ -116,6 +116,15 @@ describe('ReportActionCompose Integration Tests', () => {
         });
     });
 
+    beforeEach(async () => {
+        // The inline editor only accepts input while its provider has an active draft.
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS_DRAFTS}${defaultReport.reportID}`, {
+                [defaultReportAction.reportActionID]: {message: 'Original message'},
+            });
+        });
+    });
+
     afterEach(async () => {
         await act(async () => {
             await Onyx.clear();
