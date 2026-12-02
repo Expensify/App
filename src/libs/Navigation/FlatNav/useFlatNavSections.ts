@@ -1,5 +1,5 @@
 /**
- * The flat nav sections the user can see, with their items and todo badges. The More menu reads it; the web bar reads the
+ * The flat nav sections the user can see, with their items and todo badges. The More menu reads it. The web bar reads the
  * cheaper `useFlatNavSectionRows` instead.
  * It does not check the flat nav beta: consumers only mount when the beta is on.
  */
