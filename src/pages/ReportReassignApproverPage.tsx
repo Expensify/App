@@ -129,8 +129,8 @@ function ReportReassignApproverPage({report, policy, isLoadingReportData}: Repor
         return memberOptions;
     })();
 
+    const newApproverAccountID = allApprovers.find((member) => member.login === selectedMemberEmail)?.value;
     const save = () => {
-        const newApproverAccountID = allApprovers.find((member) => member.login === selectedMemberEmail)?.value;
         if (shouldShowNotFoundView || !selectedMemberEmail || !newApproverAccountID) {
             return;
         }
@@ -156,7 +156,7 @@ function ReportReassignApproverPage({report, policy, isLoadingReportData}: Repor
     const footerContent = (
         <FormAlertWithSubmitButton
             sentryLabel={CONST.SENTRY_LABEL.REPORT.REASSIGN_APPROVER_SAVE_BUTTON}
-            isDisabled={!selectedMemberEmail}
+            isDisabled={!newApproverAccountID}
             buttonText={translate('common.save')}
             onSubmit={save}
             isLoading={isLoading}

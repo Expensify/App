@@ -563,6 +563,7 @@ function MoneyRequestReceiptView({
                     isSingleTransactionView: true,
                     policy,
                     parentHierarchicalReports: reportsParentHierarchy,
+                    relatedReportActions,
                     chatReportActions: chatIOUReportActions,
                 });
                 return;

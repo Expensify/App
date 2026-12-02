@@ -185,6 +185,7 @@ describe('PaymentUtils', () => {
             hasViolations: false,
             isASAPSubmitBetaEnabled: false,
             iouReport: {reportID: '1'} as Report,
+            iouReportTransactions: [],
             rules: undefined,
             userBillingGracePeriodEnds: undefined,
             amountOwed: 0,
@@ -195,6 +196,7 @@ describe('PaymentUtils', () => {
             ownerLogin: undefined,
             allTransactionViolations: undefined,
             personalDetailsByLogins: {},
+            isChatReportArchived: false,
         };
 
         beforeEach(() => {
@@ -286,6 +288,7 @@ describe('PaymentUtils', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 personalDetailsByLogins: {},
                 expenseReport: params.iouReport,
+                expenseReportTransactions: params.iouReportTransactions,
                 expenseReportPolicy: params.expenseReportPolicy,
                 currentUserAccountIDParam: params.currentAccountID,
                 currentUserEmailParam: params.currentEmail,
@@ -299,6 +302,7 @@ describe('PaymentUtils', () => {
                 delegateAccountID: undefined,
                 isTrackIntentUser: false,
                 ownerLogin: undefined,
+                isChatReportArchived: false,
             });
         });
 
@@ -316,6 +320,7 @@ describe('PaymentUtils', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 personalDetailsByLogins: {},
                 expenseReport: params.iouReport,
+                expenseReportTransactions: params.iouReportTransactions,
                 expenseReportPolicy: params.expenseReportPolicy,
                 currentUserAccountIDParam: params.currentAccountID,
                 currentUserEmailParam: params.currentEmail,
@@ -329,6 +334,7 @@ describe('PaymentUtils', () => {
                 delegateAccountID: undefined,
                 isTrackIntentUser: false,
                 ownerLogin: undefined,
+                isChatReportArchived: false,
             });
         });
 
