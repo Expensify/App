@@ -135,4 +135,3 @@ export {
     usePinnedLineStyle,
     useShouldHoldPins,
 };
-export type {PinnedColumnSplit};

@@ -791,6 +791,9 @@ function TransactionItemRowWide({
         }
     };
 
+    const pinnedCells = pinnedColumns.map(renderColumn);
+    const otherCells = otherColumns.map(renderColumn);
+
     return (
         <>
             <View
@@ -825,9 +828,9 @@ function TransactionItemRowWide({
                                 sentryLabel={checkboxSentryLabel}
                             />
                         )}
-                        {pinnedColumns.map(renderColumn)}
+                        {pinnedCells}
                     </PinnedGroup>
-                    {otherColumns.map(renderColumn)}
+                    {otherCells}
                     {shouldShowRadioButton && (
                         <View style={[styles.ml1, styles.justifyContentCenter, radioButtonContainerStyle]}>
                             <RadioButton
