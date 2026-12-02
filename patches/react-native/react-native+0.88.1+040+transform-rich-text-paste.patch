@@ -1,0 +1,608 @@
+diff --git a/node_modules/react-native/Libraries/Components/TextInput/TextInputNativeCommands.js b/node_modules/react-native/Libraries/Components/TextInput/TextInputNativeCommands.js
+index 0000000..0000001 100644
+--- a/node_modules/react-native/Libraries/Components/TextInput/TextInputNativeCommands.js
++++ b/node_modules/react-native/Libraries/Components/TextInput/TextInputNativeCommands.js
+@@ -23,8 +23,19 @@
+     end: Int32,
+   ) => void;
+   +preventFocusOnFirstResponderOnce: (viewRef: React.ElementRef<T>) => void;
++  +completePasteHTML: (
++    viewRef: React.ElementRef<T>,
++    requestId: Int32,
++    text: string,
++  ) => void;
+ }
+ 
+-const supportedCommands = ['focus', 'blur', 'setTextAndSelection', 'preventFocusOnFirstResponderOnce'] as string[];
++const supportedCommands = [
++  'focus',
++  'blur',
++  'setTextAndSelection',
++  'preventFocusOnFirstResponderOnce',
++  'completePasteHTML',
++] as string[];
+ 
+ export default supportedCommands;
+
+diff --git a/node_modules/react-native/Libraries/Components/TextInput/RCTMultilineTextInputNativeComponent.js b/node_modules/react-native/Libraries/Components/TextInput/RCTMultilineTextInputNativeComponent.js
+index 0000000..0000001 100644
+--- a/node_modules/react-native/Libraries/Components/TextInput/RCTMultilineTextInputNativeComponent.js
++++ b/node_modules/react-native/Libraries/Components/TextInput/RCTMultilineTextInputNativeComponent.js
+@@ -21,7 +21,7 @@
+ type NativeCommands = TextInputNativeCommands<NativeType>;
+ 
+ export const Commands: NativeCommands = codegenNativeCommands<NativeCommands>({
+-  supportedCommands: ['focus', 'blur', 'setTextAndSelection', 'preventFocusOnFirstResponderOnce'],
++  supportedCommands: ['focus', 'blur', 'setTextAndSelection', 'preventFocusOnFirstResponderOnce', 'completePasteHTML'],
+ });
+ 
+ export const __INTERNAL_VIEW_CONFIG: PartialViewConfig = {
+
+diff --git a/node_modules/react-native/Libraries/Components/TextInput/RCTSingelineTextInputNativeComponent.js b/node_modules/react-native/Libraries/Components/TextInput/RCTSingelineTextInputNativeComponent.js
+index 0000000..0000001 100644
+--- a/node_modules/react-native/Libraries/Components/TextInput/RCTSingelineTextInputNativeComponent.js
++++ b/node_modules/react-native/Libraries/Components/TextInput/RCTSingelineTextInputNativeComponent.js
+@@ -21,7 +21,7 @@
+ type NativeCommands = TextInputNativeCommands<NativeType>;
+ 
+ export const Commands: NativeCommands = codegenNativeCommands<NativeCommands>({
+-  supportedCommands: ['focus', 'blur', 'setTextAndSelection', 'preventFocusOnFirstResponderOnce'],
++  supportedCommands: ['focus', 'blur', 'setTextAndSelection', 'preventFocusOnFirstResponderOnce', 'completePasteHTML'],
+ });
+ 
+ export const __INTERNAL_VIEW_CONFIG: PartialViewConfig = {
+
+diff --git a/node_modules/react-native/Libraries/Components/TextInput/RCTTextInputViewConfig.js b/node_modules/react-native/Libraries/Components/TextInput/RCTTextInputViewConfig.js
+index 0000000..0000001 100644
+--- a/node_modules/react-native/Libraries/Components/TextInput/RCTTextInputViewConfig.js
++++ b/node_modules/react-native/Libraries/Components/TextInput/RCTTextInputViewConfig.js
+@@ -92,6 +92,9 @@
+     topPaste: {
+       registrationName: 'onPaste',
+     },
++    topPasteHTML: {
++      registrationName: 'onPasteHTML',
++    },
+     topChangeSync: {
+       registrationName: 'onChangeSync',
+     },
+@@ -168,6 +171,8 @@
+       onContentSizeChange: true,
+       onScroll: true,
+       onPaste: true,
++      onPasteHTML: true,
++      acceptsPasteHTML: true,
+       onChangeSync: true,
+       onKeyPressSync: true,
+     }),
+
+diff --git a/node_modules/react-native/Libraries/Components/TextInput/TextInput.flow.js b/node_modules/react-native/Libraries/Components/TextInput/TextInput.flow.js
+index 0000000..0000001 100644
+--- a/node_modules/react-native/Libraries/Components/TextInput/TextInput.flow.js
++++ b/node_modules/react-native/Libraries/Components/TextInput/TextInput.flow.js
+@@ -907,6 +907,11 @@
+   onPaste?: ?(e: PasteEvent) => unknown,
+ 
+   /**
++   * Converts pasted HTML before the native input commits it. Absent means the platform paste stays unchanged.
++   */
++  transformPastedHTML?: ?(html: string, plainText: string) => string | Promise<string>,
++
++  /**
+    * The string that will be rendered before text input has been entered.
+    */
+   placeholder?: ?Stringish,
+
+diff --git a/node_modules/react-native/Libraries/Components/TextInput/TextInput.js b/node_modules/react-native/Libraries/Components/TextInput/TextInput.js
+index 0000000..0000001 100644
+--- a/node_modules/react-native/Libraries/Components/TextInput/TextInput.js
++++ b/node_modules/react-native/Libraries/Components/TextInput/TextInput.js
+@@ -284,6 +284,25 @@
+       ? RCTMultilineTextInputNativeCommands
+       : RCTSinglelineTextInputNativeCommands);
+ 
++  const transformPastedHTML = props.transformPastedHTML;
++
++  const onPasteHTML = event => {
++    const {requestId, html, plainText} = event.nativeEvent;
++    const finish = text => {
++      if (inputRef.current == null) {
++        return;
++      }
++      viewCommands.completePasteHTML(inputRef.current, requestId, text ?? '');
++    };
++    if (typeof transformPastedHTML !== 'function') {
++      finish(plainText);
++      return;
++    }
++    Promise.resolve(transformPastedHTML(html ?? '', plainText ?? '')).then(
++      finish,
++      () => finish(plainText ?? ''),
++    );
++  };
+   const [mostRecentEventCount, setMostRecentEventCount] = useState<number>(0);
+   const {setLastNativeText, setLastNativeSelection} =
+     useTextInputStateSynchronization({
+@@ -614,6 +633,8 @@
+         onContentSizeChange={props.onContentSizeChange}
+         onFocus={_onFocus}
+         onScroll={_onScroll}
++        onPasteHTML={onPasteHTML}
++        acceptsPasteHTML={typeof transformPastedHTML === 'function'}
+         onSelectionChange={_onSelectionChange}
+         onSelectionChangeShouldSetResponder={emptyFunctionThatReturnsTrue}
+         selection={selection}
+@@ -686,6 +707,8 @@
+           onBlur={_onBlur}
+           onClear={_onClear}
+           onChange={_onChange}
++          onPasteHTML={onPasteHTML}
++          acceptsPasteHTML={typeof transformPastedHTML === 'function'}
+           onFocus={_onFocus}
+           /* $FlowFixMe[prop-missing] the types for AndroidTextInput don't match
+            * up exactly with the props for TextInput. This will need to get fixed
+
+diff --git a/node_modules/react-native/Libraries/Components/TextInput/AndroidTextInputNativeComponent.js b/node_modules/react-native/Libraries/Components/TextInput/AndroidTextInputNativeComponent.js
+index 0000000..0000001 100644
+--- a/node_modules/react-native/Libraries/Components/TextInput/AndroidTextInputNativeComponent.js
++++ b/node_modules/react-native/Libraries/Components/TextInput/AndroidTextInputNativeComponent.js
+@@ -653,6 +653,14 @@
+    */
+   mostRecentEventCount: Int32,
+   text?: ?string,
++  acceptsPasteHTML?: ?boolean,
++  onPasteHTML?: ?DirectEventHandler<
++    $ReadOnly<{
++      requestId: Int32,
++      html: string,
++      plainText: string,
++    }>,
++  >,
+ }>;
+ 
+ type NativeType = HostComponent<AndroidTextInputNativeProps>;
+@@ -660,7 +668,7 @@
+ type NativeCommands = TextInputNativeCommands<NativeType>;
+ 
+ export const Commands: NativeCommands = codegenNativeCommands<NativeCommands>({
+-  supportedCommands: ['focus', 'blur', 'setTextAndSelection'],
++  supportedCommands: ['focus', 'blur', 'setTextAndSelection', 'completePasteHTML'],
+ });
+ 
+ export const __INTERNAL_VIEW_CONFIG: PartialViewConfig = {
+@@ -695,6 +703,9 @@
+     topPaste: {
+       registrationName: 'onPaste',
+     },
++    topPasteHTML: {
++      registrationName: 'onPasteHTML',
++    },
+   },
+   validAttributes: {
+     acceptDragAndDropTypes: true,
+@@ -743,6 +754,8 @@
+     textBreakStrategy: true,
+     onScroll: true,
+     onPaste: true,
++    onPasteHTML: true,
++    acceptsPasteHTML: true,
+     onContentSizeChange: true,
+     disableFullscreenUI: true,
+     includeFontPadding: true,
+
+diff --git a/node_modules/react-native/ReactCommon/react/renderer/components/textinput/TextInputEventEmitter.h b/node_modules/react-native/ReactCommon/react/renderer/components/textinput/TextInputEventEmitter.h
+index 0000000..0000001 100644
+--- a/node_modules/react-native/ReactCommon/react/renderer/components/textinput/TextInputEventEmitter.h
++++ b/node_modules/react-native/ReactCommon/react/renderer/components/textinput/TextInputEventEmitter.h
+@@ -49,6 +49,7 @@
+   void onKeyPress(const KeyPressMetrics &keyPressMetrics) const;
+   void onScroll(const Metrics &textInputMetrics) const;
+   void onPaste(const std::string &type, const std::string &data) const;
++  void onPasteHTML(int requestId, const std::string &html, const std::string &plainText) const;
+ 
+  private:
+   void dispatchTextInputEvent(
+
+diff --git a/node_modules/react-native/ReactCommon/react/renderer/components/textinput/TextInputEventEmitter.cpp b/node_modules/react-native/ReactCommon/react/renderer/components/textinput/TextInputEventEmitter.cpp
+index 0000000..0000001 100644
+--- a/node_modules/react-native/ReactCommon/react/renderer/components/textinput/TextInputEventEmitter.cpp
++++ b/node_modules/react-native/ReactCommon/react/renderer/components/textinput/TextInputEventEmitter.cpp
+@@ -198,6 +198,20 @@
+   });
+ }
+ 
++void TextInputEventEmitter::onPasteHTML(
++    int requestId,
++    const std::string& html,
++    const std::string& plainText) const {
++  dispatchEvent(
++      "onPasteHTML", [requestId, html, plainText](jsi::Runtime& runtime) {
++        auto payload = jsi::Object(runtime);
++        payload.setProperty(runtime, "requestId", requestId);
++        payload.setProperty(runtime, "html", html);
++        payload.setProperty(runtime, "plainText", plainText);
++        return payload;
++      });
++}
++
+ void TextInputEventEmitter::dispatchTextInputEvent(
+     const std::string& name,
+     const Metrics& textInputMetrics,
+
+diff --git a/node_modules/react-native/ReactCommon/react/renderer/components/textinput/platform/ios/react/renderer/components/iostextinput/TextInputProps.h b/node_modules/react-native/ReactCommon/react/renderer/components/textinput/platform/ios/react/renderer/components/iostextinput/TextInputProps.h
+index 0000000..0000001 100644
+--- a/node_modules/react-native/ReactCommon/react/renderer/components/textinput/platform/ios/react/renderer/components/iostextinput/TextInputProps.h
++++ b/node_modules/react-native/ReactCommon/react/renderer/components/textinput/platform/ios/react/renderer/components/iostextinput/TextInputProps.h
+@@ -40,6 +40,7 @@
+ 
+   bool onKeyPressSync{false};
+   bool onChangeSync{false};
++  bool acceptsPasteHTML{false};
+ };
+ 
+ } // namespace facebook::react
+
+diff --git a/node_modules/react-native/ReactCommon/react/renderer/components/textinput/platform/ios/react/renderer/components/iostextinput/TextInputProps.cpp b/node_modules/react-native/ReactCommon/react/renderer/components/textinput/platform/ios/react/renderer/components/iostextinput/TextInputProps.cpp
+index 0000000..0000001 100644
+--- a/node_modules/react-native/ReactCommon/react/renderer/components/textinput/platform/ios/react/renderer/components/iostextinput/TextInputProps.cpp
++++ b/node_modules/react-native/ReactCommon/react/renderer/components/textinput/platform/ios/react/renderer/components/iostextinput/TextInputProps.cpp
+@@ -50,6 +50,12 @@
+           rawProps,
+           "onChangeSync",
+           sourceProps.onChangeSync,
+-          {})) {};
++          {})),
++      acceptsPasteHTML(convertRawProp(
++          context,
++          rawProps,
++          "acceptsPasteHTML",
++          sourceProps.acceptsPasteHTML,
++          false)) {};
+ 
+ } // namespace facebook::react
+
+diff --git a/node_modules/react-native/React/Fabric/Mounting/ComponentViews/TextInput/RCTTextInputNativeCommands.h b/node_modules/react-native/React/Fabric/Mounting/ComponentViews/TextInput/RCTTextInputNativeCommands.h
+index 0000000..0000001 100644
+--- a/node_modules/react-native/React/Fabric/Mounting/ComponentViews/TextInput/RCTTextInputNativeCommands.h
++++ b/node_modules/react-native/React/Fabric/Mounting/ComponentViews/TextInput/RCTTextInputNativeCommands.h
+@@ -20,6 +20,7 @@
+                       start:(NSInteger)start
+                         end:(NSInteger)end;
+ - (void)preventFocusOnFirstResponderOnce;
++- (void)completePasteHTML:(NSInteger)requestId text:(NSString *)text;
+ @end
+ 
+ RCT_EXTERN inline void
+@@ -123,6 +124,13 @@
+     return;
+   }
+ 
++  if ([commandName isEqualToString:@"completePasteHTML"]) {
++    NSInteger requestId = [args[0] integerValue];
++    NSString *text = [args[1] isKindOfClass:[NSString class]] ? args[1] : @"";
++    [componentView completePasteHTML:requestId text:text];
++    return;
++  }
++
+ #if RCT_DEBUG
+   RCTLogError(@"%@ received command %@, which is not a supported command.", @"TextInput", commandName);
+ #endif
+
+diff --git a/node_modules/react-native/React/Fabric/Mounting/ComponentViews/TextInput/RCTTextInputComponentView.mm b/node_modules/react-native/React/Fabric/Mounting/ComponentViews/TextInput/RCTTextInputComponentView.mm
+index 0000000..0000001 100644
+--- a/node_modules/react-native/React/Fabric/Mounting/ComponentViews/TextInput/RCTTextInputComponentView.mm
++++ b/node_modules/react-native/React/Fabric/Mounting/ComponentViews/TextInput/RCTTextInputComponentView.mm
+@@ -36,7 +36,8 @@
+     RCTTextInputViewProtocol
+ #if !TARGET_OS_TV
+     ,
+-    UIDropInteractionDelegate
++    UIDropInteractionDelegate,
++    UITextPasteDelegate
+ #endif
+     >
+ @end
+@@ -80,6 +81,8 @@
+   NSDictionary<NSAttributedStringKey, id> *_originalTypingAttributes;
+ 
+   BOOL _hasInputAccessoryView;
++  NSMutableDictionary<NSNumber *, id<UITextPasteItem>> *_pendingPasteItems;
++  int32_t _nextPasteRequestId;
+   CGSize _previousContentSize;
+ 
+   /**
+@@ -212,6 +215,12 @@
+   if (newTextInputProps.multiline != oldTextInputProps.multiline) {
+     [self _setMultiline:newTextInputProps.multiline];
+   }
++  if ([_backedTextInputView isKindOfClass:[UITextView class]]) {
++    ((UITextView *)_backedTextInputView).pasteDelegate = newTextInputProps.acceptsPasteHTML ? self : nil;
++  }
++  if (!newTextInputProps.acceptsPasteHTML) {
++    [self cancelPendingHTMLPastes];
++  }
+ 
+   if (newTextInputProps.traits.autocapitalizationType != oldTextInputProps.traits.autocapitalizationType) {
+     _backedTextInputView.autocapitalizationType =
+@@ -415,6 +424,10 @@
+   _backedTextInputView.inputAccessoryViewID = nil;
+   _backedTextInputView.inputAccessoryView = nil;
+   _hasInputAccessoryView = false;
++  [self cancelPendingHTMLPastes];
++  if ([_backedTextInputView isKindOfClass:[UITextView class]]) {
++    ((UITextView *)_backedTextInputView).pasteDelegate = nil;
++  }
+   [_backedTextInputView resignFirstResponder];
+ }
+ 
+@@ -969,6 +982,71 @@
+   return props.getNonDefaultSubmitBehavior();
+ }
+ 
++- (void)cancelPendingHTMLPastes
++{
++  for (id<UITextPasteItem> item in _pendingPasteItems.allValues) {
++    [item setNoResult];
++  }
++  [_pendingPasteItems removeAllObjects];
++}
++
++- (void)completePasteHTML:(NSInteger)requestId text:(NSString *)text
++{
++  id<UITextPasteItem> item = _pendingPasteItems[@(requestId)];
++  [_pendingPasteItems removeObjectForKey:@(requestId)];
++  if (item == nil) {
++    return;
++  }
++  if (text.length > 0) {
++    [item setStringResult:text];
++  } else {
++    [item setNoResult];
++  }
++}
++
++- (void)textPasteConfigurationSupporting:(id<UITextPasteConfigurationSupporting>)supporting
++                     transformPasteItem:(id<UITextPasteItem>)item
++{
++  NSItemProvider *provider = item.itemProvider;
++  if (![provider hasItemConformingToTypeIdentifier:@"public.html"]) {
++    [item setDefaultResult];
++    return;
++  }
++  if (_pendingPasteItems == nil) {
++    _pendingPasteItems = [NSMutableDictionary new];
++  }
++  int32_t requestId = ++_nextPasteRequestId;
++  _pendingPasteItems[@(requestId)] = item;
++  [provider loadDataRepresentationForTypeIdentifier:@"public.html"
++                                  completionHandler:^(NSData *data, __unused NSError *error) {
++                                    NSString *html = data == nil ? nil : [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
++                                    [provider loadDataRepresentationForTypeIdentifier:@"public.utf8-plain-text"
++                                                                    completionHandler:^(NSData *plainData, __unused NSError *plainError) {
++                                                                      NSString *plain = plainData == nil ? @"" : [[NSString alloc] initWithData:plainData encoding:NSUTF8StringEncoding];
++                                                                      dispatch_async(dispatch_get_main_queue(), ^{
++                                                                        if (self->_pendingPasteItems[@(requestId)] == nil) {
++                                                                          return;
++                                                                        }
++                                                                        if (html.length == 0) {
++                                                                          if (plain.length > 0) {
++                                                                            [self completePasteHTML:requestId text:plain];
++                                                                          } else {
++                                                                            [self->_pendingPasteItems removeObjectForKey:@(requestId)];
++                                                                            [item setDefaultResult];
++                                                                          }
++                                                                          return;
++                                                                        }
++                                                                        if (self->_eventEmitter) {
++                                                                          static_cast<const TextInputEventEmitter &>(*self->_eventEmitter)
++                                                                              .onPasteHTML(requestId, std::string([html UTF8String]), std::string([plain UTF8String] ?: ""));
++                                                                        } else {
++                                                                          [self completePasteHTML:requestId text:plain];
++                                                                        }
++                                                                      });
++                                                                    }];
++                                  }];
++}
++
+ @end
+ 
+ Class<RCTComponentViewProtocol> RCTTextInputCls(void)
+
+diff --git a/node_modules/react-native/Libraries/Text/TextInput/Multiline/RCTUITextView.mm b/node_modules/react-native/Libraries/Text/TextInput/Multiline/RCTUITextView.mm
+index 0000000..0000001 100644
+--- a/node_modules/react-native/Libraries/Text/TextInput/Multiline/RCTUITextView.mm
++++ b/node_modules/react-native/Libraries/Text/TextInput/Multiline/RCTUITextView.mm
+@@ -223,6 +223,9 @@
+     if (fileURL != nil) {
+       [_textInputDelegateAdapter didPaste:MIMEType withData:fileURL];
+     }
++  } else if (self.pasteDelegate != nil) {
++    // The paste delegate converts HTML before UIKit inserts. A plain notification here would also be ignored.
++    [super paste:sender];
+   } else {
+     if (clipboard.hasStrings && clipboard.string != nil) {
+       [_textInputDelegateAdapter didPaste:@"text/plain" withData:clipboard.string];
+
+diff --git a/node_modules/react-native/ReactAndroid/src/main/java/com/facebook/react/views/textinput/ReactEditText.kt b/node_modules/react-native/ReactAndroid/src/main/java/com/facebook/react/views/textinput/ReactEditText.kt
+index 0000000..0000001 100644
+--- a/node_modules/react-native/ReactAndroid/src/main/java/com/facebook/react/views/textinput/ReactEditText.kt
++++ b/node_modules/react-native/ReactAndroid/src/main/java/com/facebook/react/views/textinput/ReactEditText.kt
+@@ -137,7 +137,10 @@
+   private var contentSizeWatcher: ContentSizeWatcher? = null
+   private var scrollWatcher: ScrollWatcher?
+   private var pasteWatcher: PasteWatcher?
+-  private var keyListener: InternalKeyListener? = null
++  internal var acceptsPasteHTML: Boolean = false
++  private var htmlPasteListener: ((Int, String, String) -> Unit)? = null
++  private var nextPasteRequestId = 0
++  private val pendingHTMLPastes = HashMap<Int, PendingHTMLPaste>()
+   private var detectScrollMovement = false
+   private var onKeyPress = false
+   private val textAttributes: TextAttributes
+@@ -393,6 +396,9 @@
+    * React Native replaces copy (as rich text) with copy as plain text.
+    */
+   override fun onTextContextMenuItem(id: Int): Boolean {
++    if (id == android.R.id.paste && acceptsPasteHTML && consumeHTMLPaste()) {
++      return true
++    }
+     val modifiedId = if (id == android.R.id.paste || id == android.R.id.pasteAsPlainText) {
+         android.R.id.pasteAsPlainText
+     } else {
+@@ -437,6 +443,68 @@
+     return super.onTextContextMenuItem(modifiedId)
+  }
+ 
++  fun setHTMLPasteListener(listener: ((Int, String, String) -> Unit)?) {
++    htmlPasteListener = listener
++  }
++
++  private class PasteMark : android.text.style.MetricAffectingSpan() {
++    override fun updateDrawState(tp: android.text.TextPaint?) {}
++    override fun updateMeasureState(textPaint: android.text.TextPaint) {}
++  }
++
++  private class PendingHTMLPaste(val start: PasteMark, val end: PasteMark)
++
++  private fun consumeHTMLPaste(): Boolean {
++    val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return false
++    val clip = clipboard.primaryClip ?: return false
++    if (clip.itemCount == 0) {
++      return false
++    }
++    val item = clip.getItemAt(0)
++    if (item.uri != null) {
++      return false
++    }
++    val html = item.htmlText ?: return false
++    val plain = item.text?.toString() ?: ""
++    val editable = text ?: return false
++    val start = selectionStart.coerceAtLeast(0)
++    val end = selectionEnd.coerceAtLeast(start)
++    val startMark = PasteMark()
++    val endMark = PasteMark()
++    editable.setSpan(startMark, start, start, android.text.Spanned.SPAN_POINT_MARK)
++    editable.setSpan(endMark, end, end, android.text.Spanned.SPAN_POINT_MARK)
++    val requestId = ++nextPasteRequestId
++    pendingHTMLPastes[requestId] = PendingHTMLPaste(startMark, endMark)
++    htmlPasteListener?.invoke(requestId, html, plain)
++    return true
++  }
++
++  fun completePasteHTML(requestId: Int, replacement: String) {
++    val pending = pendingHTMLPastes.remove(requestId) ?: return
++    val editable = text ?: return
++    val start = editable.getSpanStart(pending.start)
++    val end = editable.getSpanEnd(pending.end)
++    editable.removeSpan(pending.start)
++    editable.removeSpan(pending.end)
++    if (start < 0 || end < 0 || start > end) {
++      return
++    }
++    val selectionWasHere = selectionStart == end && selectionEnd == end
++    editable.replace(start, end, replacement)
++    if (selectionWasHere) {
++      setSelection((start + replacement.length).coerceAtMost(editable.length))
++    }
++  }
++
++  fun cancelPendingHTMLPastes() {
++    val editable = text
++    for (pending in pendingHTMLPastes.values) {
++      editable?.removeSpan(pending.start)
++      editable?.removeSpan(pending.end)
++    }
++    pendingHTMLPastes.clear()
++  }
++
+   internal fun clearFocusAndMaybeRefocus() {
+     if (Build.VERSION.SDK_INT > Build.VERSION_CODES.P || !isInTouchMode) {
+       super.clearFocus()
+
+diff --git a/node_modules/react-native/ReactAndroid/src/main/java/com/facebook/react/views/textinput/ReactTextInputManager.kt b/node_modules/react-native/ReactAndroid/src/main/java/com/facebook/react/views/textinput/ReactTextInputManager.kt
+index 0000000..0000001 100644
+--- a/node_modules/react-native/ReactAndroid/src/main/java/com/facebook/react/views/textinput/ReactTextInputManager.kt
++++ b/node_modules/react-native/ReactAndroid/src/main/java/com/facebook/react/views/textinput/ReactTextInputManager.kt
+@@ -151,6 +151,8 @@
+         mapOf(ReactTextClearEvent.EVENT_NAME to mapOf("registrationName" to "onClear")))
+     eventTypeConstants.putAll(
+         mapOf("topPaste" to mapOf("registrationName" to "onPaste")))
++    eventTypeConstants.putAll(
++        mapOf(ReactTextInputPasteHTMLEvent.EVENT_NAME to mapOf("registrationName" to "onPasteHTML")))
+     return eventTypeConstants
+   }
+ 
+@@ -193,8 +195,12 @@
+         }
+         reactEditText.maybeSetSelection(mostRecentEventCount, start, end)
+       }
++      "completePasteHTML" -> {
++        val requestId = checkNotNull(args).getInt(0)
++        val text = if (args.isNull(1)) "" else args.getString(1) ?: ""
++        reactEditText.completePasteHTML(requestId, text)
++      }
+       "clear" -> {
+-        // Capture the current text
+         val text: Editable? = reactEditText.text
+ 
+         // Reset the edit text
+@@ -353,6 +359,23 @@
+     }
+   }
+ 
++
++  @ReactProp(name = "acceptsPasteHTML", defaultBoolean = false)
++  public fun setAcceptsPasteHTML(view: ReactEditText, acceptsPasteHTML: Boolean) {
++    view.acceptsPasteHTML = acceptsPasteHTML
++    if (!acceptsPasteHTML) {
++      view.setHTMLPasteListener(null)
++      view.cancelPendingHTMLPastes()
++      return
++    }
++    val reactContext = getReactContext(view)
++    val dispatcher = getEventDispatcher(reactContext, view)
++    val surfaceId = UIManagerHelper.getSurfaceId(reactContext)
++    view.setHTMLPasteListener { requestId, html, plainText ->
++      dispatcher?.dispatchEvent(ReactTextInputPasteHTMLEvent(surfaceId, view.id, requestId, html, plainText))
++    }
++  }
++
+   @ReactProp(name = "onPaste", defaultBoolean = false)
+   public fun setOnPaste(view: ReactEditText, onPaste: Boolean) {
+     if (onPaste) {
+
+diff --git a/node_modules/react-native/ReactAndroid/src/main/java/com/facebook/react/views/textinput/ReactTextInputPasteHTMLEvent.kt b/node_modules/react-native/ReactAndroid/src/main/java/com/facebook/react/views/textinput/ReactTextInputPasteHTMLEvent.kt
+new file mode 100644
+index 0000000..0000001 100644
+--- /dev/null
++++ b/node_modules/react-native/ReactAndroid/src/main/java/com/facebook/react/views/textinput/ReactTextInputPasteHTMLEvent.kt
+@@ -0,0 +1,29 @@
++package com.facebook.react.views.textinput
++
++import com.facebook.react.bridge.Arguments
++import com.facebook.react.bridge.WritableMap
++import com.facebook.react.uimanager.events.Event
++
++/** A paste that must be converted before the native input replaces the selection. */
++class ReactTextInputPasteHTMLEvent(
++    surfaceId: Int,
++    viewId: Int,
++    private val requestId: Int,
++    private val html: String,
++    private val plainText: String,
++) : Event<ReactTextInputPasteHTMLEvent>(surfaceId, viewId) {
++  override fun getEventName(): String = EVENT_NAME
++
++  override fun canCoalesce(): Boolean = false
++
++  override fun getEventData(): WritableMap =
++      Arguments.createMap().apply {
++        putInt("requestId", requestId)
++        putString("html", html)
++        putString("plainText", plainText)
++      }
++
++  companion object {
++    const val EVENT_NAME = "topPasteHTML"
++  }
++}

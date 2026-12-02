@@ -14,7 +14,7 @@ type ClipboardSource = {html: string} | {plainText: string};
 
 /**
  * Turns one copied chat string into the two clipboard flavors.
- * An HTML source keeps its markup and derives plain text through getClipboardText (readable text on web, Markdown on native).
+ * An HTML source keeps its markup and derives readable plain text. It does not add Markdown syntax.
  * A plain-text source is copied unchanged, so a name like `<Team>` is not parsed as HTML.
  */
 function formatClipboardContent(source: ClipboardSource, extras?: ClipboardContentExtras): ClipboardContent {

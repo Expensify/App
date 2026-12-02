@@ -245,7 +245,12 @@ const useHtmlPaste: UseHtmlPaste = (textInputRef, preHtmlPasteCallback, isActive
                 preparedHTML = replaceEmojiImagesInHTML(pastedHTML, embeddedImages, emojiImageReplacements);
             }
 
-            // Empty HTML, native `<p dir="ltr">` wrappers, and HTML that converts to nothing fall back to text/plain.
+            // Empty HTML, a direction wrapper, and HTML that converts to nothing fall back to text/plain.
+            // The direction check stays on web. Another app can put a real link in the same wrapper, and native handles that separately.
+            if (!preparedHTML.trim() || preparedHTML.startsWith('<p dir="ltr">')) {
+                handlePastePlainText(event);
+                return;
+            }
             const composerPaste = resolveComposerPaste(preparedHTML, (html) =>
                 Parser.htmlToMarkdown(html, {reportIDToName: buildReportIDToNameMap(reports), accountIDToName: buildAccountIDToNameMap(personalDetailsList)}),
             );

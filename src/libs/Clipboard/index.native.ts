@@ -15,9 +15,16 @@ const setString: SetString = async (text) => {
     }
 };
 
-// We don't want to set HTML on native platforms so noop them.
-const canSetHtml: CanSetHtml = () => false;
-const setHtml: SetHtml = () => {};
+// Capability follows the native method. A JS wrapper existing without that method must not advertise HTML.
+const canSetHtml: CanSetHtml = () => typeof Clipboard.setHtmlAndText === 'function';
+
+const setHtml: SetHtml = (html, text) => {
+    if (typeof Clipboard.setHtmlAndText !== 'function') {
+        return;
+    }
+    // A failed rich write falls back inside the native method. A later JavaScript write could replace a newer copy.
+    Clipboard.setHtmlAndText(html, text);
+};
 
 export default {
     setString,

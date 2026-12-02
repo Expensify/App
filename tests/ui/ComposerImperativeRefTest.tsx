@@ -524,6 +524,7 @@ describe('Composer imperative refs', () => {
         await act(async () => {
             clear(createMock<Parameters<typeof clear>[0]>({nativeEvent: {text: 'draft'}}));
             paste(createMock<Parameters<typeof paste>[0]>({nativeEvent: {items: [{type: 'text/plain', data: 'hello'}]}}));
+            paste(createMock<Parameters<typeof paste>[0]>({nativeEvent: {items: [{type: 'text/html', data: '<strong>hello</strong>'}]}}));
             paste(createMock<Parameters<typeof paste>[0]>({nativeEvent: {items: [{type: 'image/png', data: 'file:///photo'}]}}));
         });
 

@@ -71,4 +71,9 @@ declare module 'react-native' {
             __getValue: () => OutputT;
         }
     }
+
+    interface TextInputProps {
+        /** Converts pasted HTML before the native input commits it. Absent means the platform paste stays unchanged. */
+        transformPastedHTML?: (html: string, plainText: string) => string | Promise<string>;
+    }
 }

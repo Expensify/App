@@ -9,15 +9,19 @@ import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import transformPastedHTML from '@libs/Clipboard/transformPastedHTML';
 import getDeviceOrientationAwareImageSize from '@libs/cropOrRotateImage/getDeviceOrientationAwareImageSize';
 import {containsOnlyEmojisInDraft} from '@libs/EmojiUtils';
 import {getExtensionFromMimeType, splitExtensionFromFileName} from '@libs/fileDownload/FileUtils';
 import getLandscapeTextInputRefProxy from '@libs/getLandscapeTextInputRefProxy';
+import {buildReportIDToNameMap, getMentionedReportIDs} from '@libs/ReportIDToNameMapUtils';
 import {recordTyping} from '@libs/telemetry/frameDrops/frameDropTimeline';
 
 import getFileSize from '@pages/Share/getFileSize';
 
 import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
+import type {Report} from '@src/types/onyx';
 import type {FileObject} from '@src/types/utils/Attachment';
 
 import type {MarkdownStyle} from '@expensify/react-native-live-markdown';
@@ -27,6 +31,7 @@ import type {NativeSyntheticEvent, TextInput, TextInputChangeEvent} from 'react-
 import React, {useEffect, useRef} from 'react';
 import {StyleSheet} from 'react-native';
 import ImageSize from 'react-native-image-size';
+import Onyx from 'react-native-onyx';
 
 type TextInputPasteEvent = NativeSyntheticEvent<{
     items: Array<{
@@ -125,7 +130,8 @@ function Composer({
 
     const pasteFile = (e: TextInputPasteEvent) => {
         const clipboardContent = e.nativeEvent.items.at(0);
-        if (clipboardContent?.type === 'text/plain') {
+        // HTML is converted by transformPastedHTML. Treating it as a file would open an upload for a message.
+        if (clipboardContent?.type === 'text/plain' || clipboardContent?.type === 'text/html') {
             return;
         }
         const mimeType = clipboardContent?.type ?? '';
@@ -168,6 +174,18 @@ function Composer({
             readOnly={isDisabled}
             onChangeText={onChangeText}
             onPaste={pasteFile}
+            transformPastedHTML={async (html, plainText) => {
+                const reportIDs = getMentionedReportIDs(html);
+                if (reportIDs.length === 0) {
+                    return transformPastedHTML(html, plainText);
+                }
+                const keys = reportIDs.map((reportID) => `${ONYXKEYS.COLLECTION.REPORT}${reportID}` as const);
+                // Mentioned room ids are known only from the pasted HTML, so they cannot be a fixed Onyx key.
+                // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- Mentioned room ids exist only in the pasted HTML
+                const reports = await Onyx.multiGet(keys);
+                const collection = Object.fromEntries(reportIDs.map((reportID, index) => [`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, reports[index]])) as Record<string, Report | undefined>;
+                return transformPastedHTML(html, plainText, buildReportIDToNameMap(collection, reportIDs));
+            }}
             onClear={onClear}
             disableFullscreenUI
         />

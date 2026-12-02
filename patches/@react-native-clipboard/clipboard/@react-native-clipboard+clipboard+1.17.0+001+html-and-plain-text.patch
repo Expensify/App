@@ -1,0 +1,169 @@
+diff --git a/node_modules/@react-native-clipboard/clipboard/src/NativeClipboardModule.ts b/node_modules/@react-native-clipboard/clipboard/src/NativeClipboardModule.ts
+index 0000000..0000001 100644
+--- a/node_modules/@react-native-clipboard/clipboard/src/NativeClipboardModule.ts
++++ b/node_modules/@react-native-clipboard/clipboard/src/NativeClipboardModule.ts
+@@ -79,6 +79,10 @@
+ 	 */
+ 	setString(content: string): void;
+ 	/**
++	 * Writes HTML and plain text as one clipboard item. Resolves false when neither representation was accepted.
++	 */
++	setHtmlAndText(html: string, plainText: string): Promise<boolean>;
++	/**
+ 	 * Set content of string array type. You can use following code to set clipboard content
+ 	 * ```javascript
+ 	 * _setContent() {
+
+diff --git a/node_modules/@react-native-clipboard/clipboard/src/Clipboard.ts b/node_modules/@react-native-clipboard/clipboard/src/Clipboard.ts
+index 0000000..0000001 100644
+--- a/node_modules/@react-native-clipboard/clipboard/src/Clipboard.ts
++++ b/node_modules/@react-native-clipboard/clipboard/src/Clipboard.ts
+@@ -94,6 +94,9 @@
+ 	setString(content: string) {
+ 		NativeClipboard.setString(content);
+ 	},
++	setHtmlAndText(html: string, plainText: string): Promise<boolean> {
++		return NativeClipboard.setHtmlAndText(html, plainText);
++	},
+ 	/**
+ 	 * Set content of string array type. You can use following code to set clipboard content
+ 	 * ```javascript
+
+diff --git a/node_modules/@react-native-clipboard/clipboard/dist/Clipboard.d.ts b/node_modules/@react-native-clipboard/clipboard/dist/Clipboard.d.ts
+index 0000000..0000001 100644
+--- a/node_modules/@react-native-clipboard/clipboard/dist/Clipboard.d.ts
++++ b/node_modules/@react-native-clipboard/clipboard/dist/Clipboard.d.ts
+@@ -71,6 +71,7 @@
+      * @param the content to be stored in the clipboard.
+      */
+     setString(content: string): void;
++    setHtmlAndText(html: string, plainText: string): Promise<boolean>;
+     /**
+      * Set content of string array type. You can use following code to set clipboard content
+      * ```javascript
+
+diff --git a/node_modules/@react-native-clipboard/clipboard/dist/NativeClipboardModule.d.ts b/node_modules/@react-native-clipboard/clipboard/dist/NativeClipboardModule.d.ts
+index 0000000..0000001 100644
+--- a/node_modules/@react-native-clipboard/clipboard/dist/NativeClipboardModule.d.ts
++++ b/node_modules/@react-native-clipboard/clipboard/dist/NativeClipboardModule.d.ts
+@@ -69,6 +69,7 @@
+      * @param the content to be stored in the clipboard.
+      */
+     setString(content: string): void;
++    setHtmlAndText(html: string, plainText: string): Promise<boolean>;
+     /**
+      * Set content of string array type. You can use following code to set clipboard content
+      * ```javascript
+
+diff --git a/node_modules/@react-native-clipboard/clipboard/dist/Clipboard.js b/node_modules/@react-native-clipboard/clipboard/dist/Clipboard.js
+index 0000000..0000001 100644
+--- a/node_modules/@react-native-clipboard/clipboard/dist/Clipboard.js
++++ b/node_modules/@react-native-clipboard/clipboard/dist/Clipboard.js
+@@ -115,6 +115,9 @@
+     setString(content) {
+         NativeClipboardModule_1.default.setString(content);
+     },
++    setHtmlAndText(html, plainText) {
++        return NativeClipboardModule_1.default.setHtmlAndText(html, plainText);
++    },
+     /**
+      * Set content of string array type. You can use following code to set clipboard content
+      * ```javascript
+
+diff --git a/node_modules/@react-native-clipboard/clipboard/android/src/main/java/com/reactnativecommunity/clipboard/ClipboardModule.java b/node_modules/@react-native-clipboard/clipboard/android/src/main/java/com/reactnativecommunity/clipboard/ClipboardModule.java
+index 0000000..0000001 100644
+--- a/node_modules/@react-native-clipboard/clipboard/android/src/main/java/com/reactnativecommunity/clipboard/ClipboardModule.java
++++ b/node_modules/@react-native-clipboard/clipboard/android/src/main/java/com/reactnativecommunity/clipboard/ClipboardModule.java
+@@ -111,6 +111,38 @@
+     }
+   }
+ 
++
++  @ReactMethod
++  public void setHtmlAndText(String html, String plainText, Promise promise) {
++    ClipboardManager clipboard = getClipboardService();
++    try {
++      // newHtmlText advertises only text/html, so a plain-text client would miss the readable words.
++      ClipData clip = new ClipData(
++          new ClipDescription(null, new String[] {
++              ClipDescription.MIMETYPE_TEXT_HTML,
++              ClipDescription.MIMETYPE_TEXT_PLAIN
++          }),
++          new ClipData.Item(plainText == null ? "" : plainText, html)
++      );
++      clipboard.setPrimaryClip(clip);
++      promise.resolve(true);
++    } catch (Exception richFailure) {
++      if (plainText != null && plainText.length() > 0) {
++        try {
++          clipboard.setPrimaryClip(ClipData.newPlainText(null, plainText));
++          promise.resolve(true);
++          return;
++        } catch (Exception plainFailure) {
++          // The class name is enough. The message can contain the copied text.
++          android.util.Log.w("RNCClipboard", "Clipboard write failed: " + plainFailure.getClass().getSimpleName());
++        }
++      } else {
++        android.util.Log.w("RNCClipboard", "Clipboard write failed: " + richFailure.getClass().getSimpleName());
++      }
++      promise.resolve(false);
++    }
++  }
++
+   @Override
+   public void setStrings(ReadableArray content) {
+ 
+
+diff --git a/node_modules/@react-native-clipboard/clipboard/ios/RNCClipboard.mm b/node_modules/@react-native-clipboard/clipboard/ios/RNCClipboard.mm
+index 0000000..0000001 100644
+--- a/node_modules/@react-native-clipboard/clipboard/ios/RNCClipboard.mm
++++ b/node_modules/@react-native-clipboard/clipboard/ios/RNCClipboard.mm
+@@ -5,6 +5,7 @@
+ #import <UIKit/UIKit.h>
+ #import <React/RCTBridge.h>
+ #import <React/RCTEventDispatcher.h>
++#import <React/RCTLog.h>
+ 
+ 
+ @implementation RNCClipboard {
+@@ -67,6 +68,39 @@
+   clipboard.string = (content ? : @"");
+ }
+ 
++RCT_EXPORT_METHOD(setHtmlAndText:(NSString *)html
++                  plainText:(NSString *)plainText
++                  resolve:(RCTPromiseResolveBlock)resolve
++                  reject:(__unused RCTPromiseRejectBlock)reject)
++{
++  @try {
++    NSData *htmlData = [html dataUsingEncoding:NSUTF8StringEncoding];
++    if (htmlData == nil) {
++      @throw [NSException exceptionWithName:@"RNCClipboard" reason:@"encoding" userInfo:nil];
++    }
++    UIPasteboard *clipboard = [UIPasteboard generalPasteboard];
++    // One dictionary is one item. Assigning .string afterwards would drop the HTML representation.
++    clipboard.items = @[@{
++      @"public.html": htmlData,
++      @"public.utf8-plain-text": plainText ?: @""
++    }];
++    resolve(@YES);
++  } @catch (NSException *exception) {
++    if (plainText.length > 0) {
++      @try {
++        [UIPasteboard generalPasteboard].string = plainText;
++        resolve(@YES);
++        return;
++      } @catch (NSException *plainException) {
++        RCTLogWarn(@"Clipboard write failed");
++      }
++    } else {
++      RCTLogWarn(@"Clipboard write failed");
++    }
++    resolve(@NO);
++  }
++}
++
+ RCT_EXPORT_METHOD(getString:(RCTPromiseResolveBlock)resolve
+                   reject:(__unused RCTPromiseRejectBlock)reject)
+ {
+
