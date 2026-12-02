@@ -18,6 +18,7 @@ import type * as PlaybackContextModule from '@components/VideoPlayerContexts/Pla
 import type * as WideRHPContextProviderModule from '@components/WideRHPContextProvider';
 
 import {IsInPreloadedTabContext} from '@hooks/useIsInPreloadedTab';
+import {PreloadedTabContentReadyContext} from '@hooks/useMarkPreloadedTabContentReady';
 import useNetwork from '@hooks/useNetwork';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 
@@ -59,6 +60,7 @@ import Onyx from 'react-native-onyx';
 
 import createMock from '../utils/createMock';
 import getOnyxValue from '../utils/getOnyxValue';
+import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 registerMiddlewares();
 
@@ -119,7 +121,7 @@ jest.mock('@react-navigation/core', () => ({
 type ListProps = {
     onEndReached?: () => void;
     onViewableItemsChanged?: () => void;
-    onSelectRow?: (item: SearchListItem, transactionPreviewData?: SearchActions.TransactionPreviewData, event?: ModifiedMouseEvent) => void;
+    onSelectRow?: (item: SearchListItem, shouldSetOptimisticPreviewData?: boolean, event?: ModifiedMouseEvent) => void;
     ListFooterComponent?: unknown;
 };
 
@@ -220,11 +222,17 @@ function renderedRowKeys() {
 }
 
 const mockIsFocused = jest.fn(() => true);
-jest.mock('@react-navigation/native', () => ({
-    ...jest.requireActual<typeof reactNavigationNativeImport>('@react-navigation/native'),
-    useNavigationState: () => {},
-    useIsFocused: () => mockIsFocused(),
-}));
+// The test navigator always focuses its screen, so tests of a hidden page turn focus effects off here.
+const mockShouldRunFocusEffects = jest.fn(() => true);
+jest.mock('@react-navigation/native', () => {
+    const actualNavigation = jest.requireActual<typeof reactNavigationNativeImport>('@react-navigation/native');
+    return {
+        ...actualNavigation,
+        useNavigationState: () => {},
+        useIsFocused: () => mockIsFocused(),
+        useFocusEffect: (effect: Parameters<typeof actualNavigation.useFocusEffect>[0]) => actualNavigation.useFocusEffect(mockShouldRunFocusEffects() ? effect : () => {}),
+    };
+});
 
 type TestNavigationContainerProps = {initialState: reactNavigationNativeImport.InitialState};
 
@@ -335,31 +343,33 @@ function TestNavigationContainer({initialState}: TestNavigationContainerProps) {
     );
 }
 
-function getSearchPage(query = SearchQueryUtils.buildSearchQueryString(failedQueryJSON), isInPreloadedTab = false) {
+function getSearchPage(query = SearchQueryUtils.buildSearchQueryString(failedQueryJSON), isInPreloadedTab = false, markPreloadedContentReady = () => {}) {
     return (
         <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, PlaybackContextProvider, FullScreenBlockingViewContextProvider]}>
             <PortalProvider>
                 <SearchContextProvider>
                     <IsInPreloadedTabContext.Provider value={isInPreloadedTab}>
-                        <TestNavigationContainer
-                            initialState={{
-                                index: 0,
-                                routes: [
-                                    {
-                                        name: NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR,
-                                        state: {
-                                            index: 0,
-                                            routes: [
-                                                {
-                                                    name: SCREENS.SEARCH.ROOT,
-                                                    params: {q: query},
-                                                },
-                                            ],
+                        <PreloadedTabContentReadyContext.Provider value={markPreloadedContentReady}>
+                            <TestNavigationContainer
+                                initialState={{
+                                    index: 0,
+                                    routes: [
+                                        {
+                                            name: NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR,
+                                            state: {
+                                                index: 0,
+                                                routes: [
+                                                    {
+                                                        name: SCREENS.SEARCH.ROOT,
+                                                        params: {q: query},
+                                                    },
+                                                ],
+                                            },
                                         },
-                                    },
-                                ],
-                            }}
-                        />
+                                    ],
+                                }}
+                            />
+                        </PreloadedTabContentReadyContext.Provider>
                     </IsInPreloadedTabContext.Provider>
                 </SearchContextProvider>
             </PortalProvider>
@@ -367,7 +377,8 @@ function getSearchPage(query = SearchQueryUtils.buildSearchQueryString(failedQue
     );
 }
 
-const renderPage = (query = SearchQueryUtils.buildSearchQueryString(failedQueryJSON), isInPreloadedTab = false) => render(getSearchPage(query, isInPreloadedTab));
+const renderPage = (query = SearchQueryUtils.buildSearchQueryString(failedQueryJSON), isInPreloadedTab = false, markPreloadedContentReady = () => {}) =>
+    render(getSearchPage(query, isInPreloadedTab, markPreloadedContentReady));
 
 const PINNED_EXPENSE_QUERY = `${EXPENSE_QUERY} ${CONST.SEARCH.SYNTAX_ROOT_KEYS.LEFT_PINNED_COLUMNS}:${CONST.SEARCH.TABLE_COLUMNS.MERCHANT}`;
 
@@ -479,6 +490,7 @@ describe('SearchPageNarrow', () => {
         mockSearchQueryParam.mockReturnValue(FAILED_QUERY);
         mockIsFocused.mockReturnValue(true);
         mockIsNavigationFocused.mockReturnValue(true);
+        mockShouldRunFocusEffects.mockReturnValue(true);
         listProps.onEndReached = undefined;
         listProps.onViewableItemsChanged = undefined;
         listProps.onSelectRow = undefined;
@@ -887,6 +899,93 @@ describe('SearchPageNarrow', () => {
 
         // Then the page keeps its loading skeleton instead of mounting Search with no results to show
         expect(renderedPage.UNSAFE_getByType(SearchLoadingSkeleton)).toBeTruthy();
+    });
+
+    it.each([
+        ['builds the list while hidden when the idle preload marked its tab', true, true, true],
+        ['keeps the placeholder list while hidden when its tab was not preloaded', false, true, false],
+        ['keeps the still placeholder while hidden when a preloaded tab has no cached results', true, false, false],
+    ])('%s', async (_description, isInPreloadedTab, hasCachedResults, shouldMountList) => {
+        // Given a page mounted unfocused, as the native tab bar mounts Spend at startup, with or without cached Spend results
+        mockSearchQueryParam.mockReturnValue(EXPENSE_QUERY);
+        mockIsFocused.mockReturnValue(false);
+        mockIsNavigationFocused.mockReturnValue(false);
+        mockShouldRunFocusEffects.mockReturnValue(false);
+        if (hasCachedResults) {
+            await act(async () => {
+                await Onyx.set(`${ONYXKEYS.COLLECTION.SNAPSHOT}${expenseQueryJSON?.hash}`, getExpenseSnapshot(false));
+            });
+        }
+
+        // When the page renders while its tab stays hidden
+        const renderedPage = renderPage(EXPENSE_QUERY, isInPreloadedTab);
+        const renderedPageHasLoadingSkeleton = () => renderedPage.UNSAFE_queryAllByType(SearchLoadingSkeleton).length > 0;
+        await act(async () => {
+            jest.runAllTimers();
+        });
+
+        // Then only a preloaded tab with cached rows mounts the full list, so its first tap reveals rows instead of building them
+        expect(!!listProps.onEndReached).toBe(shouldMountList);
+
+        // And a hidden page never swaps its still placeholder for the animated loading skeleton
+        expect(renderedPageHasLoadingSkeleton()).toBe(false);
+
+        // And the hidden page sends no request, as the preloaded tab requests fresh results when it is first opened
+        expect(mockSearch).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ['an expense query', EXPENSE_QUERY, false],
+        // The search contexts drop the group-by from a trip query when trip rooms are on, so it never equals the route's query
+        ['a trip query with a group-by', 'type:trip groupBy:from', true],
+    ])('counts the still placeholder as the first content of a preloaded tab with no cached results for %s', async (_description, query, isTravelApprovalEnabled) => {
+        // Given a page mounted unfocused in a tab the idle preload marked, with no cached Spend results to build a list from
+        mockSearchQueryParam.mockReturnValue(query);
+        mockIsFocused.mockReturnValue(false);
+        mockIsNavigationFocused.mockReturnValue(false);
+        mockShouldRunFocusEffects.mockReturnValue(false);
+        if (isTravelApprovalEnabled) {
+            await act(async () => {
+                await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.TRAVEL_APPROVAL]);
+            });
+        }
+        const markPreloadedContentReady = jest.fn();
+
+        // When the page renders while its tab stays hidden
+        renderPage(query, true, markPreloadedContentReady);
+        await act(async () => {
+            jest.runAllTimers();
+        });
+
+        // Then the tab is told its first content is on screen, so it can start holding the hidden page
+        expect(markPreloadedContentReady).toHaveBeenCalled();
+    });
+
+    it.each([
+        ['does not build the list of the previous query while the saved query is on its way', true],
+        ['does not count the placeholder of the previous query as first content while the saved query is on its way', false],
+    ])('%s', async (_description, hasCachedPreviousResults) => {
+        // Given the saved Spend query on the hidden page's route, while the search contexts still have the previous one
+        mockSearchQueryParam.mockReturnValue(EXPENSE_QUERY);
+        mockIsFocused.mockReturnValue(false);
+        mockIsNavigationFocused.mockReturnValue(false);
+        mockShouldRunFocusEffects.mockReturnValue(false);
+        if (hasCachedPreviousResults) {
+            await act(async () => {
+                await Onyx.set(`${ONYXKEYS.COLLECTION.SNAPSHOT}${expenseQueryJSON?.hash}`, getExpenseSnapshot(false));
+            });
+        }
+        const markPreloadedContentReady = jest.fn();
+
+        // When the page renders before the search contexts catch up
+        renderPage('type:expense status:drafts', true, markPreloadedContentReady);
+        await act(async () => {
+            jest.runAllTimers();
+        });
+
+        // Then it waits for the saved query instead of building or reporting content for the previous one
+        expect(!!listProps.onEndReached).toBe(false);
+        expect(markPreloadedContentReady).not.toHaveBeenCalled();
     });
 
     it('does not repeat the first page the page-level setup already requested', async () => {
@@ -1786,6 +1885,110 @@ describe('SearchPageNarrow', () => {
                 expect(mockOpenInternalRouteInNewTab).toHaveBeenCalledWith(expect.any(String), ctrlClick);
                 expect(mockMarkReportRHPWidth).not.toHaveBeenCalled();
                 expect(navigateSpy).not.toHaveBeenCalled();
+            });
+        });
+
+        describe('the placeholder data an expense row press saves before the expense opens', () => {
+            const expenseRow = createMock<TransactionListItemType>({
+                keyForList: 'expense_1',
+                transactionID: 'expense_1',
+                reportID: 'todo_1',
+                merchant: 'From Search',
+                reportAction: {childReportID: 'thread_1'},
+            });
+            let navigateSpy: jest.SpyInstance;
+
+            beforeEach(() => {
+                navigateSpy = jest.spyOn(Navigation, 'navigate').mockImplementation(() => {});
+            });
+
+            afterEach(() => {
+                navigateSpy.mockRestore();
+            });
+
+            async function pressExpenseRow() {
+                await seedTodoReports(1);
+                await seedTodoSnapshot(false);
+                renderPage(TODO_QUERY);
+                await act(async () => {
+                    jest.advanceTimersByTime(0);
+                });
+                await act(async () => {
+                    listProps.onSelectRow?.(expenseRow, true);
+                });
+                await waitForBatchedUpdatesWithAct();
+            }
+
+            it('should save the expense from the row when live Onyx does not have it', async () => {
+                // Given an expense that only the Search results know about
+                // When its row is pressed
+                await pressExpenseRow();
+
+                // Then the row's expense is saved, so the expense can show before the server answers
+                expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}expense_1`)).toEqual(expect.objectContaining({merchant: 'From Search'}));
+            });
+
+            it('should keep an expense already stored in live Onyx', async () => {
+                // Given the expense is already stored, with data newer than the Search results
+                await act(async () => {
+                    await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}expense_1`, createMock<Transaction>({transactionID: 'expense_1', reportID: 'todo_1', merchant: 'Stored'}));
+                });
+
+                // When its row is pressed
+                await pressExpenseRow();
+
+                // Then the stored expense is not overwritten with the row's older data
+                expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}expense_1`)).toEqual(expect.objectContaining({merchant: 'Stored'}));
+            });
+
+            describe('a report with one expense', () => {
+                const EXPENSE_ACTION_ID = '4815162342';
+                const oneExpenseReportRow = createMock<TransactionReportGroupListItemType>({
+                    keyForList: 'todo_1',
+                    reportID: 'todo_1',
+                    groupedBy: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT,
+                    isOneTransactionReport: true,
+                    transactions: [
+                        createMock<TransactionListItemType>({
+                            transactionID: 'expense_1',
+                            reportID: 'todo_1',
+                            amount: 100,
+                            currency: 'USD',
+                            reportAction: {reportActionID: EXPENSE_ACTION_ID, childReportID: 'thread_1'},
+                        }),
+                    ],
+                });
+
+                async function pressOneExpenseReportRow(shouldSetOptimisticPreviewData?: boolean) {
+                    await seedTodoReports(1);
+                    await seedTodoSnapshot(false);
+                    renderPage(TODO_QUERY);
+                    await act(async () => {
+                        jest.advanceTimersByTime(0);
+                    });
+                    await act(async () => {
+                        listProps.onSelectRow?.(oneExpenseReportRow, shouldSetOptimisticPreviewData);
+                    });
+                    await waitForBatchedUpdatesWithAct();
+                }
+
+                it('should save the expense action from a group row before the report opens', async () => {
+                    // Given a report with one expense whose action live Onyx does not have
+                    // When a group row that asks for placeholder data is pressed
+                    await pressOneExpenseReportRow(true);
+
+                    // Then the expense action is saved, so the report can show the expense before the server answers
+                    expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}todo_1`))?.[EXPENSE_ACTION_ID]).toBeDefined();
+                });
+
+                it('should only open the report when the row does not ask for placeholder data', async () => {
+                    // Given the same report, pressed from a row that never saved placeholder data, like the Reports list or the Enter key
+                    // When the row is pressed
+                    await pressOneExpenseReportRow();
+
+                    // Then nothing is saved for the expense, as before
+                    expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}todo_1`))?.[EXPENSE_ACTION_ID]).toBeUndefined();
+                });
             });
         });
 
