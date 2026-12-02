@@ -146,7 +146,10 @@ function InsightsDetailsPage({route}: InsightsDetailsPageProps) {
           )
         : chartSpec && translate(chartSpec.titleKey);
 
-    if (!chartSpec || !item || compliancePolicyIDs?.length === 0) {
+    // Shown as not found instead of searching with no workspace filter, which would list flagged expenses from every workspace
+    const isComplianceScopeEmpty = compliancePolicyIDs?.length === 0;
+
+    if (!chartSpec || !item || isComplianceScopeEmpty) {
         return (
             <ScreenWrapper testID="InsightsDetailsPage">
                 <FullPageNotFoundView shouldShow />
