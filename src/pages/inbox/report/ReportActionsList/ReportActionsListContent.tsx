@@ -149,6 +149,7 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
         sortedVisibleReportActions,
         isScrolledToEnd: !hasScrolledOverThreshold,
         hasNewerActions,
+        oldestUnreadReportActionID: oldestUnreadReportAction?.reportActionID,
     });
 
     const reportActionsListData = useReportActionsListData({
@@ -279,7 +280,7 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
                 <InvertedFlashList
                     {...listProps}
                     accessibilityLabel={translate('sidebarScreen.listOfChatMessages')}
-                    testID="report-actions-list"
+                    testID={CONST.TEST_ID.REPORT_ACTIONS_LIST}
                     style={styles.overscrollBehaviorContain}
                     data={listData}
                     renderItem={renderItem}

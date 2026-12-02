@@ -4,6 +4,7 @@ import {
     DiscardStaleSearchSnapshot,
     MembersNeedCategoryError,
     FailureTracking,
+    FlagSearchTransactionWrites,
     FraudMonitoring,
     GlobalReimbursementPayError,
     handleDeletedAccount,
@@ -14,11 +15,14 @@ import {
     Logging,
     Pagination,
     Reauthentication,
+    ReceiptTelemetry,
     RecordFullReconnectTime,
     ReconcileBulkEditReportAction,
+    ReconcileConciergeProcessingStatus,
     ReplaceOptimisticAgentAccountID,
     SaveResponseInOnyx,
     SentryServerTiming,
+    StampInsightsResponse,
     SupportalPermission,
 } from './index';
 
@@ -40,6 +44,9 @@ function registerMiddlewares() {
 
     // Logging - Logs request details and errors.
     addMiddleware(Logging);
+
+    // ReceiptTelemetry - Logs the sent and server result steps of the receipt trail. Right after Logging so each replayed attempt is logged too.
+    addMiddleware(ReceiptTelemetry);
 
     // Duplicates API calls (tagged with mockRequest=true) when the server sends load-test parameters via the X-Load-Test response header.
     addMiddleware(LoadTest);
@@ -88,6 +95,15 @@ function registerMiddlewares() {
 
     // Reconcile bulk-edit actions before successData can reinsert an action Auth skipped.
     addMiddleware(ReconcileBulkEditReportAction);
+
+    // FlagSearchTransactionWrites - Tells Search which transactions a successful user write changed, so it can fetch server-computed values again.
+    addMiddleware(FlagSearchTransactionWrites);
+
+    // Applies the server's Concierge decision for a sent message, so the optimistic indicator follows the real reply destination or clears.
+    addMiddleware(ReconcileConciergeProcessingStatus);
+
+    // StampInsightsResponse - Pairs headline summaries with their snapshots before SaveResponseInOnyx.
+    addMiddleware(StampInsightsResponse);
 
     // SaveResponseInOnyx - Merges either the successData or failureData (or finallyData, if included in place of the former two values) into Onyx depending on if the call was successful or not. This must be the last middleware that applies Onyx data
     // (middlewares after it, like FraudMonitoring, must not write Onyx), because the SequentialQueue depends on the result of this middleware to pause the queue (if needed) to bring the app to an up-to-date state.

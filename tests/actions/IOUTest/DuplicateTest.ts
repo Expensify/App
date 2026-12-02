@@ -1847,10 +1847,12 @@ describe('actions/Duplicate', () => {
             }
         });
 
-        it('threads the conciergeChat report through to requestMoney', () => {
-            const requestMoneySpy = jest.spyOn(require('@libs/actions/IOU/TrackExpense'), 'requestMoney');
+        it('threads the conciergeChat report through to planRequestMoney', () => {
+            // Given a cash expense to duplicate and the user's Concierge chat
+            const planRequestMoneySpy = jest.spyOn(require('@libs/actions/IOU/TrackExpense'), 'planRequestMoney');
             const conciergeChat = {reportID: 'concierge-duplicate-1'};
 
+            // When it is duplicated
             duplicateExpenseTransaction({
                 isVendorMatchingBetaEnabled: false,
                 personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
@@ -1875,6 +1877,7 @@ describe('actions/Duplicate', () => {
                 targetPolicyTags,
                 policyTagList: targetPolicyTags ?? {},
                 currentUser: {accountID: RORY_ACCOUNT_ID, email: RORY_EMAIL},
+                currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
                 currentUserLocalCurrency: undefined,
                 delegateAccountID: undefined,
                 isTrackIntentUser: false,
@@ -1882,8 +1885,9 @@ describe('actions/Duplicate', () => {
                 rules: undefined,
             });
 
-            expect(requestMoneySpy).toHaveBeenCalledWith(expect.objectContaining({conciergeChat}));
-            requestMoneySpy.mockRestore();
+            // Then the planner gets that chat, which it needs to build the onboarding data for a test-drive expense
+            expect(planRequestMoneySpy).toHaveBeenCalledWith(expect.objectContaining({conciergeChat}));
+            planRequestMoneySpy.mockRestore();
         });
 
         it('should create a duplicate expense successfully', async () => {
@@ -1920,6 +1924,7 @@ describe('actions/Duplicate', () => {
                 targetPolicyTags,
                 policyTagList: targetPolicyTags ?? {},
                 currentUser: {accountID: RORY_ACCOUNT_ID, email: RORY_EMAIL},
+                currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
                 currentUserLocalCurrency: undefined,
                 delegateAccountID: undefined,
                 isTrackIntentUser: false,
@@ -2009,6 +2014,7 @@ describe('actions/Duplicate', () => {
                 targetPolicyTags: {},
                 policyTagList: {},
                 currentUser: {accountID: RORY_ACCOUNT_ID, email: RORY_EMAIL},
+                currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
                 currentUserLocalCurrency: undefined,
                 delegateAccountID: undefined,
                 isTrackIntentUser: false,
@@ -2077,6 +2083,7 @@ describe('actions/Duplicate', () => {
                 targetPolicyTags,
                 policyTagList: targetPolicyTags ?? {},
                 currentUser: {accountID: RORY_ACCOUNT_ID, email: RORY_EMAIL},
+                currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
                 currentUserLocalCurrency: undefined,
                 delegateAccountID: undefined,
                 isTrackIntentUser: false,
@@ -2141,6 +2148,7 @@ describe('actions/Duplicate', () => {
                 targetPolicyTags,
                 policyTagList: targetPolicyTags ?? {},
                 currentUser: {accountID: RORY_ACCOUNT_ID, email: RORY_EMAIL},
+                currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
                 currentUserLocalCurrency: undefined,
                 delegateAccountID: undefined,
                 isTrackIntentUser: false,
@@ -2198,6 +2206,7 @@ describe('actions/Duplicate', () => {
                 targetPolicyTags,
                 policyTagList: targetPolicyTags ?? {},
                 currentUser: {accountID: RORY_ACCOUNT_ID, email: RORY_EMAIL},
+                currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
                 currentUserLocalCurrency: undefined,
                 delegateAccountID: undefined,
                 isTrackIntentUser: false,
@@ -2270,6 +2279,7 @@ describe('actions/Duplicate', () => {
                 targetPolicyTags,
                 policyTagList: targetPolicyTags ?? {},
                 currentUser: {accountID: RORY_ACCOUNT_ID, email: RORY_EMAIL},
+                currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
                 currentUserLocalCurrency: undefined,
                 delegateAccountID: undefined,
                 isTrackIntentUser: false,
@@ -2351,6 +2361,7 @@ describe('actions/Duplicate', () => {
                 targetPolicyTags,
                 policyTagList: targetPolicyTags ?? {},
                 currentUser: {accountID: RORY_ACCOUNT_ID, email: RORY_EMAIL},
+                currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
                 currentUserLocalCurrency: undefined,
                 delegateAccountID: undefined,
                 isTrackIntentUser: false,
@@ -2419,6 +2430,7 @@ describe('actions/Duplicate', () => {
                 targetPolicyTags,
                 policyTagList: targetPolicyTags ?? {},
                 currentUser: {accountID: RORY_ACCOUNT_ID, email: RORY_EMAIL},
+                currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
                 currentUserLocalCurrency: undefined,
                 delegateAccountID: undefined,
                 isTrackIntentUser: false,
@@ -2479,6 +2491,7 @@ describe('actions/Duplicate', () => {
                 targetPolicyTags,
                 policyTagList: targetPolicyTags ?? {},
                 currentUser: {accountID: RORY_ACCOUNT_ID, email: RORY_EMAIL},
+                currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
                 currentUserLocalCurrency: undefined,
                 delegateAccountID: undefined,
                 isTrackIntentUser: false,
@@ -2549,6 +2562,7 @@ describe('actions/Duplicate', () => {
                 targetPolicyTags,
                 policyTagList: targetPolicyTags ?? {},
                 currentUser: {accountID: RORY_ACCOUNT_ID, email: RORY_EMAIL},
+                currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
                 currentUserLocalCurrency: undefined,
                 delegateAccountID: undefined,
                 isTrackIntentUser: false,
@@ -2604,6 +2618,7 @@ describe('actions/Duplicate', () => {
                 targetPolicyTags,
                 policyTagList: targetPolicyTags ?? {},
                 currentUser: {accountID: RORY_ACCOUNT_ID, email: RORY_EMAIL},
+                currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
                 currentUserLocalCurrency: undefined,
                 delegateAccountID: undefined,
                 isTrackIntentUser: false,
@@ -2653,6 +2668,7 @@ describe('actions/Duplicate', () => {
                 targetPolicyTags,
                 policyTagList: targetPolicyTags ?? {},
                 currentUser: {accountID: RORY_ACCOUNT_ID, email: RORY_EMAIL},
+                currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
                 currentUserLocalCurrency: undefined,
                 delegateAccountID: undefined,
                 isTrackIntentUser: false,
@@ -2703,6 +2719,7 @@ describe('actions/Duplicate', () => {
                 targetPolicyTags,
                 policyTagList: targetPolicyTags ?? {},
                 currentUser: {accountID: RORY_ACCOUNT_ID, email: RORY_EMAIL},
+                currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
                 currentUserLocalCurrency: undefined,
                 delegateAccountID: undefined,
                 isTrackIntentUser: false,
@@ -2757,6 +2774,7 @@ describe('actions/Duplicate', () => {
                 targetPolicyTags,
                 policyTagList: targetPolicyTags ?? {},
                 currentUser: {accountID: RORY_ACCOUNT_ID, email: RORY_EMAIL},
+                currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
                 currentUserLocalCurrency: undefined,
                 delegateAccountID: undefined,
                 isTrackIntentUser: false,
@@ -2815,6 +2833,7 @@ describe('actions/Duplicate', () => {
                 targetPolicyTags,
                 policyTagList: targetPolicyTags ?? {},
                 currentUser: {accountID: RORY_ACCOUNT_ID, email: RORY_EMAIL},
+                currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
                 currentUserLocalCurrency: undefined,
                 delegateAccountID: undefined,
                 isTrackIntentUser: false,
@@ -2894,6 +2913,7 @@ describe('actions/Duplicate', () => {
                 targetPolicyTags,
                 policyTagList: targetPolicyTags ?? {},
                 currentUser: {accountID: RORY_ACCOUNT_ID, email: RORY_EMAIL},
+                currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
                 currentUserLocalCurrency: undefined,
                 delegateAccountID: undefined,
                 isTrackIntentUser: false,
@@ -2956,6 +2976,7 @@ describe('actions/Duplicate', () => {
                 targetPolicyTags,
                 policyTagList: targetPolicyTags ?? {},
                 currentUser: {accountID: RORY_ACCOUNT_ID, email: RORY_EMAIL},
+                currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
                 currentUserLocalCurrency: undefined,
                 delegateAccountID: undefined,
                 isTrackIntentUser: false,
@@ -3030,6 +3051,7 @@ describe('actions/Duplicate', () => {
                 targetPolicyTags,
                 policyTagList: targetPolicyTags ?? {},
                 currentUser: {accountID: RORY_ACCOUNT_ID, email: RORY_EMAIL},
+                currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
                 currentUserLocalCurrency: undefined,
                 delegateAccountID: undefined,
                 isTrackIntentUser: false,
@@ -3087,6 +3109,7 @@ describe('actions/Duplicate', () => {
                 targetPolicyTags,
                 policyTagList: targetPolicyTags ?? {},
                 currentUser: {accountID: RORY_ACCOUNT_ID, email: RORY_EMAIL},
+                currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
                 currentUserLocalCurrency: undefined,
                 delegateAccountID: undefined,
                 isTrackIntentUser: false,
@@ -3155,6 +3178,7 @@ describe('actions/Duplicate', () => {
                 targetPolicyTags,
                 policyTagList: targetPolicyTags ?? {},
                 currentUser: {accountID: RORY_ACCOUNT_ID, email: RORY_EMAIL},
+                currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
                 currentUserLocalCurrency: undefined,
                 delegateAccountID: undefined,
                 isTrackIntentUser: false,
@@ -4103,6 +4127,7 @@ describe('actions/Duplicate', () => {
                 transactionDrafts: undefined,
                 recentWaypoints: [],
                 currentUser: {accountID: RORY_ACCOUNT_ID, email: RORY_EMAIL},
+                currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
                 currentUserLocalCurrency: undefined,
                 delegateAccountID: undefined,
                 isTrackIntentUser: false,
@@ -4174,6 +4199,7 @@ describe('actions/Duplicate', () => {
                 transactionDrafts: undefined,
                 recentWaypoints: [],
                 currentUser: {accountID: RORY_ACCOUNT_ID, email: RORY_EMAIL},
+                currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
                 currentUserLocalCurrency: undefined,
                 delegateAccountID: undefined,
                 isTrackIntentUser: false,
@@ -4238,6 +4264,7 @@ describe('actions/Duplicate', () => {
                 transactionDrafts: undefined,
                 recentWaypoints: [],
                 currentUser: {accountID: RORY_ACCOUNT_ID, email: RORY_EMAIL},
+                currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
                 currentUserLocalCurrency: undefined,
                 delegateAccountID: undefined,
                 isTrackIntentUser: false,
@@ -4314,6 +4341,7 @@ describe('actions/Duplicate', () => {
                 transactionDrafts: undefined,
                 recentWaypoints: [],
                 currentUser: {accountID: RORY_ACCOUNT_ID, email: RORY_EMAIL},
+                currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
                 currentUserLocalCurrency: undefined,
                 delegateAccountID: undefined,
                 isTrackIntentUser: false,
@@ -4414,6 +4442,7 @@ describe('actions/Duplicate', () => {
                 transactionDrafts: undefined,
                 recentWaypoints: [],
                 currentUser: {accountID: RORY_ACCOUNT_ID, email: RORY_EMAIL},
+                currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
                 currentUserLocalCurrency: undefined,
                 delegateAccountID: undefined,
                 isTrackIntentUser: false,
@@ -4433,6 +4462,100 @@ describe('actions/Duplicate', () => {
             // And the optimistic total counts both copies instead of being rebuilt from the report as it was before the first copy
             const updatedSourceReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${sourceExpenseReport.reportID}`);
             expect(updatedSourceReport?.total).toBe(-1600);
+        });
+
+        it('should finalize the shared optimistic report state when a bulk duplicate batch ends with a distance expense', async () => {
+            // Given an Instant Submit workspace (ASAP Submit beta off) with a regular expense followed by a manual distance expense
+            const instantSubmitPolicy: Policy = {
+                ...mockPolicy,
+                autoReporting: true,
+                autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.INSTANT,
+                approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
+            };
+            const chatReport: Report = {
+                ...createRandomReport(55, CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT),
+                policyID: instantSubmitPolicy.id,
+                ownerAccountID: RORY_ACCOUNT_ID,
+                iouReportID: undefined,
+                hasOutstandingChildRequest: false,
+            };
+            const regularTransaction: Transaction = {
+                ...createRandomTransaction(1),
+                transactionID: 'mixed_regular_1',
+                reportID: 'source-report-1',
+                amount: -500,
+                currency: 'USD',
+                reimbursable: true,
+            };
+            const distanceTransaction: Transaction = {
+                ...createRandomTransaction(2),
+                transactionID: 'mixed_distance_2',
+                reportID: 'source-report-1',
+                iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE_MANUAL,
+                amount: -700,
+                currency: 'USD',
+                reimbursable: true,
+                comment: {
+                    type: CONST.TRANSACTION.TYPE.CUSTOM_UNIT,
+                    customUnit: {
+                        name: CONST.CUSTOM_UNITS.NAME_DISTANCE,
+                        customUnitRateID: 'rate-1',
+                        quantity: 10,
+                        distanceUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES,
+                    },
+                },
+            };
+
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${instantSubmitPolicy.id}`, instantSubmitPolicy);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${chatReport.reportID}`, chatReport);
+
+            // When both expenses are bulk-duplicated onto the workspace chat
+            bulkDuplicateExpenses({
+                isVendorMatchingBetaEnabled: false,
+                personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
+                transactionIDs: [regularTransaction.transactionID, distanceTransaction.transactionID],
+                allTransactions: {
+                    [`${ONYXKEYS.COLLECTION.TRANSACTION}${regularTransaction.transactionID}`]: regularTransaction,
+                    [`${ONYXKEYS.COLLECTION.TRANSACTION}${distanceTransaction.transactionID}`]: distanceTransaction,
+                },
+                sourcePolicyIDMap: {},
+                targetPolicy: instantSubmitPolicy,
+                targetPolicyCategories: {},
+                targetPolicyTags: {},
+                targetReport: chatReport,
+                policyTagList: {},
+                personalDetails: {[RORY_ACCOUNT_ID]: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL}},
+                isASAPSubmitBetaEnabled: false,
+                introSelected: undefined,
+                quickAction: undefined,
+                policyRecentlyUsedCurrencies: [],
+                isSelfTourViewed: false,
+                transactionDrafts: undefined,
+                recentWaypoints: [],
+                currentUser: {accountID: RORY_ACCOUNT_ID, email: RORY_EMAIL},
+                currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
+                conciergeChat: undefined,
+                currentUserLocalCurrency: undefined,
+                delegateAccountID: undefined,
+                isTrackIntentUser: false,
+                formatPhoneNumber,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                participantsPolicyTags: {},
+                rules: undefined,
+            });
+            await waitForBatchedUpdates();
+
+            // Then the final distance item finalizes the shared optimistic report from OPEN to SUBMITTED
+            const requestMoneyCall = writeSpy.mock.calls.find(isWriteMockCallForCommand(WRITE_COMMANDS.REQUEST_MONEY));
+            const distanceCall = writeSpy.mock.calls.find(isWriteMockCallForCommand(WRITE_COMMANDS.CREATE_DISTANCE_REQUEST));
+            expect(requestMoneyCall?.[1].shouldDeferAutoSubmit).toBe(true);
+            expect(distanceCall?.[1].shouldDeferAutoSubmit).toBe(false);
+            const sharedReportID = requestMoneyCall?.[1].iouReportID;
+            expect(sharedReportID).toBeTruthy();
+            expect(distanceCall?.[1].iouReportID).toBe(sharedReportID);
+            const updatedReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${String(sharedReportID)}`);
+            expect(updatedReport?.stateNum).toBe(CONST.REPORT.STATE_NUM.SUBMITTED);
+            expect(updatedReport?.statusNum).toBe(CONST.REPORT.STATUS_NUM.SUBMITTED);
         });
 
         it('should move the remaining copies to a new report when a copy makes the expense report target stop accepting expenses', async () => {
@@ -4522,6 +4645,7 @@ describe('actions/Duplicate', () => {
                 transactionDrafts: undefined,
                 recentWaypoints: [],
                 currentUser: {accountID: RORY_ACCOUNT_ID, email: RORY_EMAIL},
+                currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
                 currentUserLocalCurrency: undefined,
                 delegateAccountID: undefined,
                 isTrackIntentUser: false,
@@ -4621,6 +4745,7 @@ describe('actions/Duplicate', () => {
                 canApprove: false,
                 canSubmit: false,
                 canChangeApprover: false,
+                canReject: false,
                 total: 0,
                 chatReportID: undefined,
             })),

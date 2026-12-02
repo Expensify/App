@@ -52,6 +52,7 @@ const MERGE_FIELDS = ['amount', 'merchant', 'created', 'category', 'tag', 'descr
 // Some fields are dependant on others. We need to automatically derive the correct field values depending on user selection.
 const DERIVED_MERGE_FIELDS = [...MERGE_FIELDS, 'taxCode', 'taxAmount'] as const;
 type MergeFieldKey = TupleToUnion<typeof MERGE_FIELDS>;
+type DerivedMergeFieldKey = TupleToUnion<typeof DERIVED_MERGE_FIELDS>;
 type MergeFieldOption = {
     transaction: Transaction;
     transactionDetails: TransactionDetails;
@@ -66,7 +67,7 @@ type MergeFieldData = {
 };
 
 /** Type for merge transaction values that can be null to clear existing values in Onyx */
-type MergeTransactionUpdateValues = Partial<Record<keyof MergeTransaction, NullishDeep<MergeTransaction[keyof MergeTransaction]> | null>>;
+type MergeTransactionUpdateValues = NullishDeep<MergeTransaction>;
 
 const MERGE_FIELD_TRANSLATION_KEYS = {
     amount: 'iou.amount',
@@ -142,7 +143,7 @@ function isEmptyMergeValue(value: unknown) {
  * @param field - The merge field key to get the value for
  * @returns The value of the specified field from the transaction
  */
-function getMergeFieldValue(transactionDetails: TransactionDetails | undefined, transaction: OnyxEntry<Transaction>, field: MergeFieldKey) {
+function getMergeFieldValue(transactionDetails: TransactionDetails | undefined, transaction: OnyxEntry<Transaction>, field: DerivedMergeFieldKey) {
     if (!transactionDetails || !transaction) {
         return '';
     }
@@ -605,7 +606,8 @@ function getDisplayValue(
             return translate('common.none');
         }
 
-        return transaction?.reportName ?? getReportName(getReportOrDraftReport({reportID: SafeString(fieldValue), searchReports: reports}));
+        // Only chats of a workspace being created are ever drafts, so an expense report has none to resolve
+        return transaction?.reportName ?? getReportName(getReportOrDraftReport({reportID: SafeString(fieldValue), searchReports: reports, reportDraft: {}}));
     }
     if (field === 'attendees') {
         return Array.isArray(fieldValue) ? getAttendeesListDisplayString(fieldValue, formatPhoneNumber, localeCompare) : '';
@@ -786,7 +788,9 @@ function getMergeFieldUpdatedValues<K extends MergeFieldKey>({
     }
 
     if (field === 'reportID') {
-        const reportName = transaction?.reportName?.length ? transaction?.reportName : getReportName(getReportOrDraftReport({reportID: getReportIDForExpense(transaction), searchReports}));
+        const reportName = transaction?.reportName?.length
+            ? transaction?.reportName
+            : getReportName(getReportOrDraftReport({reportID: getReportIDForExpense(transaction), searchReports, reportDraft: {}}));
         updatedValues.reportName = reportName.length ? reportName : null;
 
         // Moving the expense to another workspace changes whether that workspace excludes commuter distance from it,

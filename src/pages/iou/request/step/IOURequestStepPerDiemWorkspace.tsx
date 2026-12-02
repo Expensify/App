@@ -22,12 +22,13 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
-import type {Policy} from '@src/types/onyx';
+import type {Policy, Report} from '@src/types/onyx';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 import type {WithFullTransactionOrNotFoundProps} from './withFullTransactionOrNotFound';
 
@@ -45,13 +46,22 @@ function IOURequestStepPerDiemWorkspace({route, navigation, transaction}: IOUReq
     const [selfDMReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${findSelfDMReportID()}`);
     const defaultExpensePolicy = useDefaultExpensePolicy();
     const personalPolicy = usePersonalPolicy();
-    const {isOffline} = useNetwork();
     const [pendingPolicyID, setPendingPolicyID] = useState<string>();
     const [pendingPolicy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${pendingPolicyID}`);
+    const {isOffline} = useNetwork({
+        onReconnect: () => {
+            if (!pendingPolicyID || getPerDiemCustomUnit(pendingPolicy)) {
+                return;
+            }
+            fetchPerDiemRates(pendingPolicyID);
+        },
+    });
+    // Workspace chat read on selection, reused when the pending policy's per diem rates arrive
+    const pendingPolicyExpenseChat = useRef<OnyxEntry<Report>>(undefined);
 
-    const selectWorkspace = (policy: OnyxEntry<Policy>) => {
+    const applyWorkspace = (policy: OnyxEntry<Policy>, policyExpenseChat: OnyxEntry<Report>) => {
         const {targetReport, targetIouType, transactionReportID} = getInitialPerDiemTargetReport(
-            getPolicyExpenseChat(accountID, policy?.id),
+            policyExpenseChat,
             selfDMReport,
             iouType,
             defaultExpensePolicy,
@@ -64,6 +74,7 @@ function IOURequestStepPerDiemWorkspace({route, navigation, transaction}: IOUReq
         }
 
         const perDiemUnit = getPerDiemCustomUnit(policy);
+        setCustomUnitID(transactionID, perDiemUnit?.customUnitID ?? CONST.CUSTOM_UNITS.FAKE_P2P_ID, policy?.id);
         if (!perDiemUnit && policy?.id) {
             fetchPerDiemRates(policy.id);
         }
@@ -89,7 +100,6 @@ function IOURequestStepPerDiemWorkspace({route, navigation, transaction}: IOUReq
                 },
             ]);
         }
-        setCustomUnitID(transactionID, perDiemUnit?.customUnitID ?? CONST.CUSTOM_UNITS.FAKE_P2P_ID);
         setMoneyRequestCategory(transactionID, perDiemUnit?.defaultCategory ?? '', undefined);
 
         Navigation.navigate(
@@ -97,11 +107,20 @@ function IOURequestStepPerDiemWorkspace({route, navigation, transaction}: IOUReq
         );
     };
 
+    const selectWorkspace = async (policy: OnyxEntry<Policy>) => {
+        // The workspace chat is only needed on selection, so read it once here instead of subscribing to every report
+        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces getPolicyExpenseChat's module-level Onyx.connect fallback, which never read a Search snapshot
+        const reports = await Onyx.get(ONYXKEYS.COLLECTION.REPORT);
+        const policyExpenseChat = getPolicyExpenseChat(accountID, policy?.id, reports);
+        pendingPolicyExpenseChat.current = policyExpenseChat;
+        applyWorkspace(policy, policyExpenseChat);
+    };
+
     useEffect(() => {
         if (!pendingPolicyID || !getPerDiemCustomUnit(pendingPolicy)) {
             return;
         }
-        const frame = requestAnimationFrame(() => selectWorkspace(pendingPolicy));
+        const frame = requestAnimationFrame(() => applyWorkspace(pendingPolicy, pendingPolicyExpenseChat.current));
         return () => cancelAnimationFrame(frame);
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [pendingPolicy, pendingPolicyID]);
@@ -122,7 +141,9 @@ function IOURequestStepPerDiemWorkspace({route, navigation, transaction}: IOUReq
             route={route}
             navigation={navigation}
             getPolicies={getActivePoliciesWithExpenseChatAndPerDiemEnabled}
-            onSelectWorkspace={selectWorkspace}
+            onSelectWorkspace={(policy) => {
+                selectWorkspace(policy);
+            }}
         />
     );
 }
