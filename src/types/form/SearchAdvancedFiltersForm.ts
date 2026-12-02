@@ -1166,9 +1166,7 @@ export type {
     ReceiptTypeValue,
     TransactionStatusValue,
     TravelTypeValue,
-    TravelTypeValues,
     TravelPlatformValue,
-    TravelPlatformValues,
     SearchNegatableFilterKeys,
 };
 export default FILTER_KEYS;
