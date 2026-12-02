@@ -2,9 +2,10 @@ import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 import useReportTransactionsCollection from '@hooks/useReportTransactionsCollection';
+import useSingleExpenseReportView from '@hooks/useSingleExpenseReportView';
 
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
-import {getAllNonDeletedTransactions} from '@libs/MoneyRequestReportUtils';
+import {canUseSingleExpenseTableView, getAllNonDeletedTransactions} from '@libs/MoneyRequestReportUtils';
 import {getFilteredReportActionsForReportView, getLinkedTransactionID, isMoneyRequestAction} from '@libs/ReportActionsUtils';
 import {canEditFieldOfMoneyRequest, canUserPerformWriteAction as canUserPerformWriteActionReportUtils, isReportTransactionThread} from '@libs/ReportUtils';
 import {getTransactionID} from '@libs/TransactionUtils';
@@ -16,6 +17,7 @@ import {getParentReportActionSelector} from '@selectors/ReportAction';
 
 function useShouldAddOrReplaceReceipt(reportID: string) {
     const {isOffline} = useNetwork();
+    const {shouldUseSingleExpenseTableView} = useSingleExpenseReportView();
     const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
     const isReportArchived = useReportIsArchived(report?.reportID);
     const allReportTransactions = useReportTransactionsCollection(reportID);
@@ -26,7 +28,8 @@ function useShouldAddOrReplaceReceipt(reportID: string) {
 
     const filteredReportActions = getFilteredReportActionsForReportView(rawReportActions ? Object.values(rawReportActions) : []);
     const reportTransactions = getAllNonDeletedTransactions(allReportTransactions, filteredReportActions, isOffline, true);
-    const isExpensesReport = reportTransactions && reportTransactions.length > 1;
+    const isSingleExpenseTableView = shouldUseSingleExpenseTableView && canUseSingleExpenseTableView(report, reportTransactions, filteredReportActions);
+    const isExpensesReport = (!!reportTransactions && reportTransactions.length > 1) || isSingleExpenseTableView;
 
     const reportActionValues = rawReportActions ? Object.values(rawReportActions) : [];
     const iouAction = reportActionValues.find((action) => isMoneyRequestAction(action));
