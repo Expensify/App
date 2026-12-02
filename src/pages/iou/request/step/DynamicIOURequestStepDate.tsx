@@ -123,23 +123,26 @@ function DynamicIOURequestStepDate({
 
         // In the split flow, when editing we use SPLIT_TRANSACTION_DRAFT to save draft value
         if (isEditingSplit) {
-            setDraftSplitTransaction(transactionID, splitDraftTransaction ?? transaction, {created: newCreated}, getCurrencyDecimals, getCurrencySymbol);
+            setDraftSplitTransaction(translate, transactionID, splitDraftTransaction ?? transaction, {created: newCreated}, getCurrencyDecimals, getCurrencySymbol);
             saveAndNavigateBack();
             return;
         }
 
-        const [rules, lastSelectedDistanceRates, policyCategories, policyTags, reportPolicyTags, introSelected] = await Onyx.multiGet([
+        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces maybeUpdateReportNameForFormulaTitle's module-level Onyx.connect fallback, which never read a Search snapshot
+        const [rules, lastSelectedDistanceRates, policyCategories, policyTags, reportPolicyTags, introSelected, parentReportNameValuePairs] = await Onyx.multiGet([
             ONYXKEYS.COLLECTION.RULE,
             ONYXKEYS.NVP_LAST_SELECTED_DISTANCE_RATES,
             `${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${report?.policyID}`,
             `${ONYXKEYS.COLLECTION.POLICY_TAGS}${report?.policyID}`,
             `${ONYXKEYS.COLLECTION.POLICY_TAGS}${getNonEmptyStringOnyxID(parentReport?.policyID)}`,
             ONYXKEYS.NVP_INTRO_SELECTED,
+            `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${getNonEmptyStringOnyxID(report?.parentReportID)}`,
         ]);
         const isTransactionDraft = shouldUseTransactionDraft(action);
 
         if (isEditing) {
             updateMoneyRequestDate({
+                translate,
                 isVendorMatchingBetaEnabled,
                 transactionID,
                 transaction,
@@ -165,6 +168,7 @@ function DynamicIOURequestStepDate({
                 getCurrencyDecimals,
                 getCurrencySymbol,
                 rules,
+                parentReportNameValuePairs,
             });
         } else {
             setMoneyRequestCreated(transactionID, newCreated, isTransactionDraft, hasReceipt(transaction));
