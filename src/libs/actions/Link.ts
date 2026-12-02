@@ -99,6 +99,13 @@ function showOpenOldDotLinkError() {
     Growl.error({bodyText: translate(IntlStore.getCurrentLocale(), 'common.genericErrorMessage')});
 }
 
+/**
+ * Builds the URL of an Expensify Classic link. Classic's session belongs to the host it was opened on, so Classic opened from the shared product host stays on it.
+ */
+function buildOldDotLinkURL(url: string, shortLivedAuthToken?: string): Promise<string> {
+    return buildOldDotURL(url, shortLivedAuthToken, isSharedProductHost() ? window.location.origin : undefined);
+}
+
 function openOldDotLink(url: string, shouldOpenInSameTab = false) {
     const canOpenWithoutToken = canOpenOldDotLinkWithoutToken(url);
 
@@ -107,7 +114,7 @@ function openOldDotLink(url: string, shouldOpenInSameTab = false) {
             showOpenOldDotLinkError();
             return;
         }
-        buildOldDotURL(url).then((oldDotURL) => openExternalLink(oldDotURL, undefined, shouldOpenInSameTab));
+        buildOldDotLinkURL(url).then((oldDotURL) => openExternalLink(oldDotURL, undefined, shouldOpenInSameTab));
         return;
     }
 
@@ -119,11 +126,11 @@ function openOldDotLink(url: string, shouldOpenInSameTab = false) {
                 if (!canOpenWithoutToken && !response?.shortLivedAuthToken) {
                     throw new Error('No short-lived auth token to open Expensify Classic');
                 }
-                return response ? buildOldDotURL(url, response.shortLivedAuthToken) : buildOldDotURL(url);
+                return response ? buildOldDotLinkURL(url, response.shortLivedAuthToken) : buildOldDotLinkURL(url);
             })
             .catch((error: unknown) => {
                 if (canOpenWithoutToken) {
-                    return buildOldDotURL(url);
+                    return buildOldDotLinkURL(url);
                 }
                 Log.warn('[Link] Could not open Expensify Classic on the shared product host without a short-lived auth token', {error});
                 showOpenOldDotLinkError();
