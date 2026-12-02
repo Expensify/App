@@ -1,5 +1,6 @@
-import {act, render} from '@testing-library/react-native';
+import {act, render, screen} from '@testing-library/react-native';
 
+import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import type {ShowContextMenuActionsContextType, ShowContextMenuStateContextType} from '@components/ShowContextMenuContext';
 import {ShowContextMenuActionsContext, ShowContextMenuStateContext} from '@components/ShowContextMenuContext';
@@ -94,6 +95,29 @@ describe('MoneyReportContentCreated', () => {
         await act(async () => {
             await Onyx.clear();
         });
+    });
+
+    it('marks a moved single expense pending in the combined view', async () => {
+        // Given an existing expense moved offline into a single-expense report
+        const report = buildExpenseReport();
+        const transaction: OnyxTypes.Transaction = {
+            ...LHNTestUtils.getFakeTransaction(report.reportID, 1500),
+            created: '2026-11-24',
+            merchant: 'Merchant',
+            pendingFields: {reportID: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+        };
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.NETWORK, {shouldForceOffline: true});
+        });
+
+        // When the combined expense view renders
+        const view = renderWithProps({report, transaction, transactionThreadReport: buildExpenseReport({reportID: 'thread_1'})});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then its outer feedback owns the pending state, rather than leaving the expense at full opacity
+        expect(view.UNSAFE_getByType(OfflineWithFeedback).props.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
+        const expense = screen.getByTestId('money-request-view');
+        expect(expense).toBeTruthy();
     });
 
     it('forwards isTotalPending=true when the report has exactly one transaction and the thread report is missing', async () => {

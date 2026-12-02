@@ -1,6 +1,7 @@
 import {act, render, screen, waitFor} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
+import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import MoneyRequestView from '@components/ReportActionItem/MoneyRequestView';
 import ScreenWrapperStatusContext from '@components/ScreenWrapper/ScreenWrapperStatusContext';
@@ -153,7 +154,7 @@ function ThemeStylesObserver() {
     return null;
 }
 
-const renderMoneyRequestView = (threadReport: ReturnType<typeof LHNTestUtils.getFakeReport>, policy?: PartialDeep<Policy>, readonly = false) =>
+const renderMoneyRequestView = (threadReport: ReturnType<typeof LHNTestUtils.getFakeReport>, policy?: PartialDeep<Policy>, readonly = false, hasParentPendingAction = false) =>
     render(
         <ComposeProviders components={[OnyxListItemProvider]}>
             <ScreenWrapperStatusContext.Provider value={SCREEN_WRAPPER_STATUS}>
@@ -172,6 +173,7 @@ const renderMoneyRequestView = (threadReport: ReturnType<typeof LHNTestUtils.get
                     })}
                     shouldShowAnimatedBackground={false}
                     readonly={readonly}
+                    hasParentPendingAction={hasParentPendingAction}
                 />
             </ScreenWrapperStatusContext.Provider>
         </ComposeProviders>,
@@ -249,6 +251,26 @@ describe('MoneyRequestView edit fields', () => {
 
         return transaction;
     };
+
+    it.each([false, true])('avoids nested move feedback when an ancestor is pending=%s', async (hasParentPendingAction) => {
+        // Given an expense moved offline after its merchant was edited offline
+        const threadReport = {...LHNTestUtils.getFakeReport(), parentReportID: expenseReportID, parentReportActionID};
+        await setupTestData();
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.NETWORK, {shouldForceOffline: true});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {
+                pendingFields: {reportID: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE, merchant: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+            });
+        });
+
+        // When the details render inside or outside an ancestor handling pending opacity
+        const view = renderMoneyRequestView(threadReport, undefined, false, hasParentPendingAction);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the Report and Merchant fields only apply their own feedback when no ancestor does
+        const pendingFeedback = view.UNSAFE_getAllByType(OfflineWithFeedback).filter((feedback) => !!feedback.props.pendingAction);
+        expect(pendingFeedback).toHaveLength(hasParentPendingAction ? 0 : 2);
+    });
 
     it('shows additional fields from the default report table', async () => {
         // Given an expense whose MCC appears in the default report table.
