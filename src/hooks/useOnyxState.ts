@@ -13,7 +13,7 @@ import {use} from 'react';
 // eslint-disable-next-line no-restricted-imports -- this wrapper is the one place that may import the Onyx hook
 import {useOnyxState as useOnyxStateWithoutSnapshots} from 'react-native-onyx';
 
-import {getKeyData} from './useOnyx';
+import {getSnapshotKeyData as getKeyData} from './useOnyx';
 
 type SnapshotKey = `${typeof ONYXKEYS.COLLECTION.SNAPSHOT}${string}`;
 
