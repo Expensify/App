@@ -70,13 +70,19 @@ jobs:
           submodules: true
           ref: ${{ inputs.ref }}
           token: ${{ secrets.OS_BOTIFY_TOKEN }}
+          # Later steps run code from the checked-out ref, so the token must not stay in the git config
+          persist-credentials: false
 
       - name: Checkout Mobile-Expensify to specified branch or commit
         if: ${{ inputs.mobile-expensify-ref != '' }}
+        env:
+          MOBILE_EXPENSIFY_REF: ${{ inputs.mobile-expensify-ref }}
+          OS_BOTIFY_TOKEN: ${{ secrets.OS_BOTIFY_TOKEN }}
         run: |
           cd Mobile-Expensify
-          git fetch origin ${{ inputs.mobile-expensify-ref }}
-          git checkout ${{ inputs.mobile-expensify-ref }}
+          AUTH_HEADER="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$OS_BOTIFY_TOKEN" | base64 | tr -d '\n')"
+          git -c "http.https://github.com/.extraheader=$AUTH_HEADER" fetch https://github.com/Expensify/Mobile-Expensify.git "$MOBILE_EXPENSIFY_REF"
+          git checkout FETCH_HEAD
 
       - name: Set up Xcode version
         id: xcodeVersion
