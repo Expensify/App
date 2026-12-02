@@ -11,10 +11,7 @@ import useNetwork from './useNetwork';
 import useOnyx from './useOnyx';
 
 /** Wait for the workspace's first fetch before treating a missing rule as absent. */
-function useRulesPrefetch(
-    policyID: string | undefined,
-    enabled = true,
-): {areRulesLoading: boolean; haveRulesLoaded: boolean; hasRulesFetchFailed: boolean; retryRulesFetch: () => void} {
+function useRulesPrefetch(policyID: string | undefined, enabled = true): {areRulesLoading: boolean; haveRulesLoaded: boolean; hasRulesFetchFailed: boolean; retryRulesFetch: () => void} {
     const [requestedPolicyID, setRequestedPolicyID] = useState<string>();
     const isEnabled = enabled && !!policyID;
     const {isOffline} = useNetwork({

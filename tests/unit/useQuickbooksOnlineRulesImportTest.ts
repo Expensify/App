@@ -744,7 +744,7 @@ describe('useQuickbooksOnlineRulesImport', () => {
         expect(mockGetRules).toHaveBeenCalledWith(POLICY_ID);
     });
 
-    it('does not convert against another workspace\'s loaded rules', async () => {
+    it("does not convert against another workspace's loaded rules", async () => {
         // Given a ready workspace except that only another workspace's rules have loaded
         await setUpLoadedWorkspace();
         await Onyx.set(RULES_STATUS_KEY, null);

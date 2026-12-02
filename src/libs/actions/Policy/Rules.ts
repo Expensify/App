@@ -392,10 +392,7 @@ async function importMerchantRules(policyID: string, rules: Record<string, Impor
 
     // The server may have saved the import, so invalidate this workspace's snapshot before readers can check for duplicates again.
     await pendingRulesFetches.get(policyID)?.finish();
-    await Onyx.set(
-        `${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_RULES_FETCH_STATUS}${policyID}`,
-        getIsOffline() ? CONST.RULES.FETCH_STATUS.FAILED : CONST.RULES.FETCH_STATUS.LOADING,
-    );
+    await Onyx.set(`${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_RULES_FETCH_STATUS}${policyID}`, getIsOffline() ? CONST.RULES.FETCH_STATUS.FAILED : CONST.RULES.FETCH_STATUS.LOADING);
     getPolicyRules(policyID);
     return false;
 }
