@@ -3,6 +3,8 @@ import PrevNextButtons from '@components/PrevNextButtons';
 import useAvailableHomeTodoReportIDs from '@hooks/useAvailableHomeTodoReportIDs';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import Accessibility from '@libs/Accessibility';
+import {playHomeTodoContentSwap} from '@libs/HomeTodoReportContentSwap';
 import openReportInPlace from '@libs/Navigation/helpers/openReportInPlace';
 
 import React from 'react';
@@ -13,8 +15,9 @@ import MoneyRequestReportNavigationCounter from './MoneyRequestReportNavigationC
 /**
  * Previous and next arrows for the reports of a Home to-do row. They page through the list fixed when the user pressed
  * `Begin` instead of search results, with the same controls the Spend report navigation uses. Like the Spend arrows, they
- * swap the report in place while the RHP stays open, so the user never sees the panel leave. The panel exit and enter
- * animation is only for the automatic advance after the user acts on a report.
+ * swap the report in place while the RHP stays open, so the user never sees the panel leave. Only the report content
+ * fades and shifts a little, so the user can tell the report changed. The panel exit and enter animation is only for the
+ * automatic advance after the user acts on a report.
  */
 
 type HomeTodoReportNavigationProps = {
@@ -30,14 +33,15 @@ type HomeTodoReportNavigationProps = {
 
 function HomeTodoReportNavigation({reportID, reportIDs, shouldShowCounter}: HomeTodoReportNavigationProps) {
     const styles = useThemeStyles();
+    const isReduceMotionEnabled = Accessibility.useReducedMotion();
     const availableReportIDs = useAvailableHomeTodoReportIDs(reportID, reportIDs);
     const currentIndex = availableReportIDs.indexOf(reportID);
 
-    const goToReport = (nextReportID: string | undefined) => {
+    const goToReport = (nextReportID: string | undefined, direction: 1 | -1) => {
         if (!nextReportID) {
             return;
         }
-        openReportInPlace(nextReportID);
+        playHomeTodoContentSwap(direction, () => openReportInPlace(nextReportID), isReduceMotionEnabled);
     };
 
     if (currentIndex === -1 || availableReportIDs.length < 2) {
@@ -55,8 +59,8 @@ function HomeTodoReportNavigation({reportID, reportIDs, shouldShowCounter}: Home
             <PrevNextButtons
                 isPrevButtonDisabled={currentIndex === 0}
                 isNextButtonDisabled={currentIndex === availableReportIDs.length - 1}
-                onNext={() => goToReport(availableReportIDs.at(currentIndex + 1))}
-                onPrevious={() => goToReport(availableReportIDs.at(currentIndex - 1))}
+                onNext={() => goToReport(availableReportIDs.at(currentIndex + 1), 1)}
+                onPrevious={() => goToReport(availableReportIDs.at(currentIndex - 1), -1)}
             />
         </View>
     );

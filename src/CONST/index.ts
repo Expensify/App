@@ -5412,6 +5412,11 @@ const CONST = {
         /** Shows the panel again even if the screen never renders a new report ID, so it cannot stay out of view */
         ENTER_FALLBACK_DELAY: 1000,
 
+        /** How far the report content shifts when the prev/next arrows swap reports. The RHP itself stays in place. */
+        CONTENT_OFFSET: 24,
+        CONTENT_EXIT_DURATION: 100,
+        CONTENT_ENTER_DURATION: 200,
+
         /** How far the panel moves while it fades, a short slide so it reads as the same panel leaving and coming back */
         PANEL_OFFSET: 24,
     },
