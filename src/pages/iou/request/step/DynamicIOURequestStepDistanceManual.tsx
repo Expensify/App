@@ -25,7 +25,6 @@ import usePolicyForMovingExpenses from '@hooks/usePolicyForMovingExpenses';
 import usePolicyForTransaction from '@hooks/usePolicyForTransaction';
 import useReportAttributes from '@hooks/useReportAttributes';
 import useReportIsArchived from '@hooks/useReportIsArchived';
-import useReportTransactions from '@hooks/useReportTransactions';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useSelfDMReport from '@hooks/useSelfDMReport';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -36,6 +35,7 @@ import {updateMoneyRequestDistance} from '@libs/actions/IOU/UpdateMoneyRequest';
 import {canUseTouchScreen} from '@libs/DeviceCapabilities';
 import DistanceRequestUtils from '@libs/DistanceRequestUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
+import getReportTransactionsFromDerivedValue from '@libs/getReportTransactionsFromDerivedValue';
 import {shouldUseTransactionDraft} from '@libs/IOUUtils';
 import {getStringFieldHasUnsavedChanges} from '@libs/MoneyRequestUtils';
 import Navigation from '@libs/Navigation/Navigation';
@@ -116,7 +116,6 @@ function DynamicIOURequestStepDistanceManual({
     const [skipConfirmation] = useOnyx(`${ONYXKEYS.COLLECTION.SKIP_CONFIRMATION}${transactionID}`);
     const [transactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
     const [parentReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(report?.parentReportID)}`);
-    const parentReportTransactions = useReportTransactions(parentReport?.reportID);
     const [iouReportOwnerLogin] = useAllPersonalDetails(personalDetailsLoginSelector(parentReport?.ownerAccountID));
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
@@ -260,21 +259,23 @@ function DynamicIOURequestStepDistanceManual({
             const shouldUpdateTransaction = isDistanceChanged || isDistanceUnitChanged;
 
             if (shouldUpdateTransaction) {
-                const [rules, policyCategories, policyTags, reportPolicyTags, introSelected, recentWaypoints] = await Onyx.multiGet([
+                const [rules, policyCategories, policyTags, reportPolicyTags, introSelected, recentWaypoints, reportTransactionsAndViolations] = await Onyx.multiGet([
                     ONYXKEYS.COLLECTION.RULE,
                     `${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policy?.id}`,
                     `${ONYXKEYS.COLLECTION.POLICY_TAGS}${policy?.id}`,
                     `${ONYXKEYS.COLLECTION.POLICY_TAGS}${getNonEmptyStringOnyxID(parentReport?.policyID)}`,
                     ONYXKEYS.NVP_INTRO_SELECTED,
                     ONYXKEYS.NVP_RECENT_WAYPOINTS,
+                    ONYXKEYS.DERIVED.REPORT_TRANSACTIONS_AND_VIOLATIONS,
                 ]);
+                const iouReportTransactions = getReportTransactionsFromDerivedValue(reportTransactionsAndViolations, parentReport?.reportID);
                 updateMoneyRequestDistance({
                     translate,
                     isVendorMatchingBetaEnabled,
                     transaction,
                     transactionThreadReport: report,
                     parentReport,
-                    iouReportTransactions: parentReportTransactions,
+                    iouReportTransactions,
                     iouReportOwnerLogin,
                     distance: distanceAsFloat,
                     // Not required for manual distance request

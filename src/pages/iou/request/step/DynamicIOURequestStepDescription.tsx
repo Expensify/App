@@ -16,7 +16,6 @@ import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
 import {usePersonalDetail} from '@hooks/usePersonalDetails';
 import usePolicy from '@hooks/usePolicy';
-import useReportTransactions from '@hooks/useReportTransactions';
 import useRestartOnReceiptFailure from '@hooks/useRestartOnReceiptFailure';
 import useShowNotFoundPageInIOUStep from '@hooks/useShowNotFoundPageInIOUStep';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -25,6 +24,7 @@ import {getCategoryDescriptionHint} from '@libs/CategoryUtils';
 import {addErrorMessage} from '@libs/ErrorUtils';
 import focusComposerWithDelay from '@libs/focusComposerWithDelay';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
+import getReportTransactionsFromDerivedValue from '@libs/getReportTransactionsFromDerivedValue';
 import {shouldUseTransactionDraft} from '@libs/IOUUtils';
 import isValidMoneyRequestDescription from '@libs/isValidMoneyRequestDescription';
 import Parser from '@libs/Parser';
@@ -80,7 +80,6 @@ function DynamicIOURequestStepDescription({
     const allTransactionViolations = useAllTransactionViolations(transaction?.transactionID);
     const [policyCategories] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${report?.policyID}`);
     const [parentReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(report?.parentReportID)}`);
-    const parentReportTransactions = useReportTransactions(parentReport?.reportID);
     const [iouReportOwnerLogin] = usePersonalDetail(parentReport?.ownerAccountID, loginSelector);
 
     const [personalPolicyID] = useOnyx(ONYXKEYS.PERSONAL_POLICY_ID);
@@ -159,14 +158,16 @@ function DynamicIOURequestStepDescription({
 
         if (action === CONST.IOU.ACTION.EDIT) {
             // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces maybeUpdateReportNameForFormulaTitle's module-level Onyx.connect fallback, which never read a Search snapshot
-            const [rules, policyTags, policyVendors, reportPolicyTags, introSelected, parentReportNameValuePairs] = await Onyx.multiGet([
+            const [rules, policyTags, policyVendors, reportPolicyTags, introSelected, parentReportNameValuePairs, reportTransactionsAndViolations] = await Onyx.multiGet([
                 ONYXKEYS.COLLECTION.RULE,
                 `${ONYXKEYS.COLLECTION.POLICY_TAGS}${report?.policyID}`,
                 `${ONYXKEYS.COLLECTION.POLICY_VENDORS}${report?.policyID}`,
                 `${ONYXKEYS.COLLECTION.POLICY_TAGS}${getNonEmptyStringOnyxID(parentReport?.policyID)}`,
                 ONYXKEYS.NVP_INTRO_SELECTED,
                 `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${getNonEmptyStringOnyxID(report?.parentReportID)}`,
+                ONYXKEYS.DERIVED.REPORT_TRANSACTIONS_AND_VIOLATIONS,
             ]);
+            const iouReportTransactions = getReportTransactionsFromDerivedValue(reportTransactionsAndViolations, parentReport?.reportID);
             updateMoneyRequestDescription({
                 translate,
                 isVendorMatchingBetaEnabled,
@@ -174,7 +175,7 @@ function DynamicIOURequestStepDescription({
                 transaction,
                 transactionThreadReport: report,
                 parentReport,
-                iouReportTransactions: parentReportTransactions,
+                iouReportTransactions,
                 iouReportOwnerLogin,
                 comment: newComment,
                 policy,

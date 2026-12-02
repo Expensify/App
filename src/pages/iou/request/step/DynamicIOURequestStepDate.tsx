@@ -17,12 +17,12 @@ import {usePersonalDetail} from '@hooks/usePersonalDetails';
 import usePersonalPolicy from '@hooks/usePersonalPolicy';
 import usePolicy from '@hooks/usePolicy';
 import usePolicyForMovingExpenses from '@hooks/usePolicyForMovingExpenses';
-import useReportTransactions from '@hooks/useReportTransactions';
 import useRestartOnReceiptFailure from '@hooks/useRestartOnReceiptFailure';
 import useShowNotFoundPageInIOUStep from '@hooks/useShowNotFoundPageInIOUStep';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
+import getReportTransactionsFromDerivedValue from '@libs/getReportTransactionsFromDerivedValue';
 import {shouldUseTransactionDraft} from '@libs/IOUUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import {getDistanceRateCustomUnitRate} from '@libs/PolicyUtils';
@@ -84,7 +84,6 @@ function DynamicIOURequestStepDate({
     const distanceOriginalPolicy = useDistanceRateOriginalPolicy(customUnitRateID, shouldLookupDistancePolicy);
     const {duplicateTransactions, duplicateTransactionViolations} = useDuplicateTransactionsAndViolations(transactionID ? [transactionID] : []);
     const [parentReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(report?.parentReportID)}`);
-    const parentReportTransactions = useReportTransactions(parentReport?.reportID);
     const [iouReportOwnerLogin] = usePersonalDetail(parentReport?.ownerAccountID, loginSelector);
 
     const [splitDraftTransaction] = useOnyx(`${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}${transactionID}`);
@@ -131,7 +130,7 @@ function DynamicIOURequestStepDate({
         }
 
         // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces maybeUpdateReportNameForFormulaTitle's module-level Onyx.connect fallback, which never read a Search snapshot
-        const [rules, lastSelectedDistanceRates, policyCategories, policyTags, reportPolicyTags, introSelected, parentReportNameValuePairs] = await Onyx.multiGet([
+        const [rules, lastSelectedDistanceRates, policyCategories, policyTags, reportPolicyTags, introSelected, parentReportNameValuePairs, reportTransactionsAndViolations] = await Onyx.multiGet([
             ONYXKEYS.COLLECTION.RULE,
             ONYXKEYS.NVP_LAST_SELECTED_DISTANCE_RATES,
             `${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${report?.policyID}`,
@@ -139,10 +138,12 @@ function DynamicIOURequestStepDate({
             `${ONYXKEYS.COLLECTION.POLICY_TAGS}${getNonEmptyStringOnyxID(parentReport?.policyID)}`,
             ONYXKEYS.NVP_INTRO_SELECTED,
             `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${getNonEmptyStringOnyxID(report?.parentReportID)}`,
+            ONYXKEYS.DERIVED.REPORT_TRANSACTIONS_AND_VIOLATIONS,
         ]);
         const isTransactionDraft = shouldUseTransactionDraft(action);
 
         if (isEditing) {
+            const iouReportTransactions = getReportTransactionsFromDerivedValue(reportTransactionsAndViolations, parentReport?.reportID);
             updateMoneyRequestDate({
                 translate,
                 isVendorMatchingBetaEnabled,
@@ -150,7 +151,7 @@ function DynamicIOURequestStepDate({
                 transaction,
                 transactionThreadReport: report,
                 parentReport,
-                iouReportTransactions: parentReportTransactions,
+                iouReportTransactions,
                 iouReportOwnerLogin,
                 transactions: duplicateTransactions,
                 transactionViolations: duplicateTransactionViolations,

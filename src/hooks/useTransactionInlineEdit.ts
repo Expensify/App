@@ -12,6 +12,7 @@ import {
     resolveTransactionEditPermissions,
 } from '@libs/actions/TransactionInlineEdit';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
+import getReportTransactionsFromDerivedValue from '@libs/getReportTransactionsFromDerivedValue';
 import {getDistanceRateCustomUnitRate} from '@libs/PolicyUtils';
 import {getIOUActionForTransactionID} from '@libs/ReportActionsUtils';
 import {applyRules, doesNeedRules, getReportNameValuePairsCollection, isTrackExpenseReportNew} from '@libs/ReportUtils';
@@ -49,7 +50,6 @@ import usePersonalPolicy from './usePersonalPolicy';
 import usePolicyApprovalRules from './usePolicyApprovalRules';
 import usePolicyForMovingExpenses from './usePolicyForMovingExpenses';
 import usePolicyForTransaction from './usePolicyForTransaction';
-import useReportTransactions from './useReportTransactions';
 import useSelfDMReport from './useSelfDMReport';
 
 type UseTransactionInlineEditParams = {
@@ -103,7 +103,8 @@ type EditParamsReadOnSave =
     | 'introSelected'
     | 'currentUserAccountID'
     | 'currentUserEmail'
-    | 'rules';
+    | 'rules'
+    | 'parentReportTransactions';
 
 function useTransactionInlineEdit({transactionID, hash, linkedReportAction}: UseTransactionInlineEditParams): UseTransactionInlineEditReturn {
     const {translate} = useLocalize();
@@ -123,7 +124,6 @@ function useTransactionInlineEdit({transactionID, hash, linkedReportAction}: Use
     const [selfDMReportID] = useOnyx(ONYXKEYS.SELF_DM_REPORT_ID);
     const [liveSelfDMReport] = useOnyxWithoutSnapshots(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(selfDMReportID)}`);
     const parentReportForAction = isUnreported ? (liveSelfDMReport ?? selfDMReport) : (effectiveParentReport ?? liveParentReport);
-    const parentReportTransactions = useReportTransactions(parentReportForAction?.reportID);
 
     const linkedReportActionID = linkedReportAction?.reportActionID;
 
@@ -221,7 +221,6 @@ function useTransactionInlineEdit({transactionID, hash, linkedReportAction}: Use
             transactionID,
             transaction,
             parentReport: parentReportForAction,
-            parentReportTransactions,
             parentReportAction,
             transactionThreadReport: transactionThreadReport ?? liveTransactionThreadReport,
             policy: completePolicy ?? policy,
@@ -256,7 +255,7 @@ function useTransactionInlineEdit({transactionID, hash, linkedReportAction}: Use
     const getEditParams = async (): Promise<TransactionInlineEditParams> => {
         const {getRenderedEditParams: getLatestRenderedEditParams, policyID: editPolicyID, reportPolicyID: editReportPolicyID, snapshotPolicyID} = renderedEditDataRef.current;
         const renderedEditParams = getLatestRenderedEditParams();
-        const [reportPolicyTags, policyRecentlyUsedCategories, policyRecentlyUsedTags, fullPolicySnapshot, onboarding, introSelected, session, rules, conciergeReportID] =
+        const [reportPolicyTags, policyRecentlyUsedCategories, policyRecentlyUsedTags, fullPolicySnapshot, onboarding, introSelected, session, rules, conciergeReportID, reportTransactionsAndViolations] =
             await Onyx.multiGet([
                 `${ONYXKEYS.COLLECTION.POLICY_TAGS}${getNonEmptyStringOnyxID(editReportPolicyID)}`,
                 `${ONYXKEYS.COLLECTION.POLICY_RECENTLY_USED_CATEGORIES}${getNonEmptyStringOnyxID(editPolicyID)}`,
@@ -267,8 +266,10 @@ function useTransactionInlineEdit({transactionID, hash, linkedReportAction}: Use
                 ONYXKEYS.SESSION,
                 ONYXKEYS.COLLECTION.RULE,
                 ONYXKEYS.CONCIERGE_REPORT_ID,
+                ONYXKEYS.DERIVED.REPORT_TRANSACTIONS_AND_VIOLATIONS,
             ]);
         const conciergeChat = await Onyx.get(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
+        const parentReportTransactions = getReportTransactionsFromDerivedValue(reportTransactionsAndViolations, renderedEditParams.parentReport?.reportID);
         const {isSelfTourViewed, hasCompletedGuidedSetupFlow} = guidedSetupAndTourStatusSelector(onboarding);
         return {
             ...renderedEditParams,
@@ -284,6 +285,7 @@ function useTransactionInlineEdit({transactionID, hash, linkedReportAction}: Use
             currentUserAccountID: session?.accountID ?? CONST.DEFAULT_NUMBER_ID,
             currentUserEmail: session?.email ?? '',
             rules,
+            parentReportTransactions,
         };
     };
 
