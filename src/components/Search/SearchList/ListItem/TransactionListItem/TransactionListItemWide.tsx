@@ -44,7 +44,6 @@ function TransactionListItemWide<TItem extends ListItem>({
     transactionViolations,
     handleActionButtonPress,
     shouldDisableActionPointerEvents,
-    transactionPreviewData,
     reportActions,
     policyCategories,
     policyTagLists,
@@ -121,7 +120,7 @@ function TransactionListItemWide<TItem extends ListItem>({
             }
             return;
         }
-        onSelectRow(item, transactionPreviewData, event);
+        onSelectRow(item, true, event);
     };
 
     const handleOnMouseDown = (e?: React.MouseEvent) => {
@@ -141,6 +140,7 @@ function TransactionListItemWide<TItem extends ListItem>({
     const dateColumnSize = transactionItem.shouldShowYear ? CONST.SEARCH.TABLE_COLUMN_SIZES.WIDE : CONST.SEARCH.TABLE_COLUMN_SIZES.NORMAL;
     const submittedColumnSize = transactionItem.shouldShowYearSubmitted ? CONST.SEARCH.TABLE_COLUMN_SIZES.WIDE : CONST.SEARCH.TABLE_COLUMN_SIZES.NORMAL;
     const approvedColumnSize = transactionItem.shouldShowYearApproved ? CONST.SEARCH.TABLE_COLUMN_SIZES.WIDE : CONST.SEARCH.TABLE_COLUMN_SIZES.NORMAL;
+    const paidColumnSize = transactionItem.shouldShowYearPaid ? CONST.SEARCH.TABLE_COLUMN_SIZES.WIDE : CONST.SEARCH.TABLE_COLUMN_SIZES.NORMAL;
     const postedColumnSize = transactionItem.shouldShowYearPosted ? CONST.SEARCH.TABLE_COLUMN_SIZES.WIDE : CONST.SEARCH.TABLE_COLUMN_SIZES.NORMAL;
     const exportedColumnSize = transactionItem.shouldShowYearExported ? CONST.SEARCH.TABLE_COLUMN_SIZES.WIDE : CONST.SEARCH.TABLE_COLUMN_SIZES.NORMAL;
 
@@ -166,7 +166,7 @@ function TransactionListItemWide<TItem extends ListItem>({
                     onLongPressRow?.(item);
                 }}
                 onPress={handleOnPress}
-                disabled={isDisabled && !isSelected}
+                disabled={!!isDisabled && !isSelected}
                 accessibilityLabel={item.text ?? ''}
                 role={!isDeletedTransaction ? CONST.ROLE.BUTTON : 'none'}
                 isNested
@@ -222,6 +222,7 @@ function TransactionListItemWide<TItem extends ListItem>({
                         dateColumnSize={dateColumnSize}
                         submittedColumnSize={submittedColumnSize}
                         approvedColumnSize={approvedColumnSize}
+                        paidColumnSize={paidColumnSize}
                         postedColumnSize={postedColumnSize}
                         exportedColumnSize={exportedColumnSize}
                         amountColumnSize={amountColumnSize}
@@ -231,7 +232,7 @@ function TransactionListItemWide<TItem extends ListItem>({
                         checkboxSentryLabel={CONST.SENTRY_LABEL.SEARCH.TRANSACTION_LIST_ITEM_CHECKBOX}
                         style={[styles.ph3, isLastItem ? styles.tableBottomRadius : styles.noBorderRadius]}
                         violations={transactionViolations}
-                        onArrowRightPress={isDeletedTransaction ? undefined : (event) => onSelectRow(item, transactionPreviewData, event)}
+                        onArrowRightPress={isDeletedTransaction ? undefined : (event) => onSelectRow(item, true, event)}
                         isHover={hovered}
                         nonPersonalAndWorkspaceCards={nonPersonalAndWorkspaceCards}
                         reportActions={reportActions}

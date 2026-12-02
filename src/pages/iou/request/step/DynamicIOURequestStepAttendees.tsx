@@ -13,7 +13,7 @@ import useReportOwnerAsAttendee from '@hooks/useReportOwnerAsAttendee';
 import useReportTransactions from '@hooks/useReportTransactions';
 import useRestartOnReceiptFailure from '@hooks/useRestartOnReceiptFailure';
 
-import {setMoneyRequestAttendees} from '@libs/actions/IOU/MoneyRequest';
+import {setMoneyRequestAttendees, setDraftHasUserEdits} from '@libs/actions/IOU/MoneyRequest';
 import {updateMoneyRequestAttendees} from '@libs/actions/IOU/UpdateMoneyRequest';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import Navigation from '@libs/Navigation/Navigation';
@@ -30,7 +30,8 @@ import type {Attendee} from '@src/types/onyx/IOU';
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import {loginSelector} from '@selectors/PersonalDetails';
 import {deepEqual} from 'fast-equals';
-import React, {useCallback, useEffect, useRef, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
+import Onyx from 'react-native-onyx';
 
 import type {WithWritableReportOrNotFoundProps} from './withWritableReportOrNotFound';
 
@@ -52,16 +53,11 @@ function DynamicIOURequestStepAttendees({
     const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
     const policyID = report?.policyID;
     const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
-    const [policyCategories] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`);
-    const [policyTags] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${policyID}`);
     const reportOwnerAsAttendee = useReportOwnerAsAttendee(transaction);
     const [attendees, setAttendees] = useState<Attendee[]>(() => getOriginalAttendees(transaction, reportOwnerAsAttendee));
     const [parentReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(report?.parentReportID)}`);
     const parentReportTransactions = useReportTransactions(parentReport?.reportID);
     const [iouReportOwnerLogin] = usePersonalDetail(parentReport?.ownerAccountID, loginSelector);
-    const [reportPolicyTags] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${getNonEmptyStringOnyxID(parentReport?.policyID)}`);
-    const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
-    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     const previousAttendees = usePrevious(attendees);
     const {translate} = useLocalize();
     const {getCurrencyDecimals, getCurrencySymbol} = useCurrencyListActions();
@@ -82,15 +78,24 @@ function DynamicIOURequestStepAttendees({
         backPathRef.current = backPath;
     }, [backPath]);
 
-    const saveAttendees = useCallback(() => {
+    const saveAttendees = async () => {
         if (attendees.length <= 0) {
             return;
         }
         if (!deepEqual(previousAttendees, attendees)) {
             if (isEditing) {
+                const [rules, policyCategories, policyTags, reportPolicyTags, introSelected] = await Onyx.multiGet([
+                    ONYXKEYS.COLLECTION.RULE,
+                    `${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`,
+                    `${ONYXKEYS.COLLECTION.POLICY_TAGS}${policyID}`,
+                    `${ONYXKEYS.COLLECTION.POLICY_TAGS}${getNonEmptyStringOnyxID(parentReport?.policyID)}`,
+                    ONYXKEYS.NVP_INTRO_SELECTED,
+                ]);
                 updateMoneyRequestAttendees({
+                    translate,
                     isVendorMatchingBetaEnabled,
                     transactionID,
+                    transaction,
                     transactionThreadReport: report,
                     parentReport,
                     iouReportTransactions: parentReportTransactions,
@@ -106,42 +111,19 @@ function DynamicIOURequestStepAttendees({
                     isOffline,
                     delegateAccountID,
                     reportPolicyTags,
-                    isTrackIntentUser,
+                    isTrackIntentUser: isTrackIntentUserSelector(introSelected),
                     getCurrencyDecimals,
                     getCurrencySymbol,
                     rules,
                 });
             } else {
                 setMoneyRequestAttendees(transactionID, attendees, !isEditing);
+                setDraftHasUserEdits(transactionID);
             }
         }
 
         Navigation.goBack(backPathRef.current, {shouldSkipFocusRestore: true});
-    }, [
-        isVendorMatchingBetaEnabled,
-        attendees,
-        previousAttendees,
-        isEditing,
-        transactionID,
-        report,
-        parentReport,
-        parentReportTransactions,
-        iouReportOwnerLogin,
-        policy,
-        policyTags,
-        policyCategories,
-        allTransactionViolations,
-        currentUserAccountIDParam,
-        currentUserEmailParam,
-        isASAPSubmitBetaEnabled,
-        isOffline,
-        delegateAccountID,
-        reportPolicyTags,
-        isTrackIntentUser,
-        getCurrencyDecimals,
-        getCurrencySymbol,
-        rules,
-    ]);
+    };
 
     const navigateBack = () => {
         Navigation.goBack(backPathRef.current);

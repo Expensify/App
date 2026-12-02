@@ -1,6 +1,8 @@
+import type {PersonalDetailsByLogin} from '@components/PersonalDetailsByLoginProvider';
 import type {SearchQueryJSON} from '@components/Search/types';
 
 import {clearAllRelatedReportActionErrors} from '@libs/actions/ClearReportActionErrors';
+import type {ReportHierarchyInfo} from '@libs/actions/ClearReportActionErrors';
 import {createTransaction} from '@libs/actions/IOU/MoneyRequest';
 import {requestMoney, trackExpense} from '@libs/actions/IOU/TrackExpense';
 import initOnyxDerivedValues from '@libs/actions/OnyxDerived';
@@ -36,6 +38,7 @@ import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
 /* eslint-disable @typescript-eslint/no-unsafe-assignment */
+import {reportParentChainSelector} from '@selectors/Report';
 import {format} from 'date-fns';
 import Onyx from 'react-native-onyx';
 
@@ -136,6 +139,9 @@ const JULES_ACCOUNT_ID = 2;
 const JULES_PARTICIPANT: Participant = {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS, role: 'member'};
 const RORY_EMAIL = 'rory@expensifail.com';
 const RORY_ACCOUNT_ID = 3;
+const RORY_PERSONAL_DETAILS_BY_LOGINS: PersonalDetailsByLogin = {
+    [RORY_EMAIL]: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
+};
 const RORY_PARTICIPANT: Participant = {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS, role: 'admin'};
 const VIT_EMAIL = 'vit@expensifail.com';
 const VIT_ACCOUNT_ID = 4;
@@ -167,7 +173,6 @@ describe('actions/IOU', () => {
             keys: ONYXKEYS,
             initialKeyStates: {
                 [ONYXKEYS.SESSION]: {accountID: RORY_ACCOUNT_ID, email: RORY_EMAIL},
-                [ONYXKEYS.PERSONAL_DETAILS_LIST]: {[RORY_ACCOUNT_ID]: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL}},
                 [ONYXKEYS.CURRENCY_LIST]: currencyList,
             },
         });
@@ -201,6 +206,7 @@ describe('actions/IOU', () => {
             let transactionThreadCreatedAction: OnyxEntry<ReportAction>;
             mockFetch?.pause?.();
             requestMoney({
+                personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
                 isVendorMatchingBetaEnabled: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 conciergeChat: undefined,
@@ -241,7 +247,7 @@ describe('actions/IOU', () => {
                             const connection = Onyx.connect({
                                 key: ONYXKEYS.COLLECTION.REPORT,
                                 callback: (allReports) => {
-                                    Onyx.disconnect(connection);
+                                    connection.unsubscribe();
 
                                     // A chat report, a transaction thread, and an iou report should be created
                                     const chatReports = Object.values(allReports ?? {}).filter((report) => report?.type === CONST.REPORT.TYPE.CHAT);
@@ -274,13 +280,13 @@ describe('actions/IOU', () => {
                             const connection = Onyx.connect({
                                 key: `${ONYXKEYS.COLLECTION.REPORT_METADATA}${iouReportID}`,
                                 callback: (iouReportMetadata) => {
-                                    Onyx.disconnect(connection);
+                                    connection.unsubscribe();
                                     expect(iouReportMetadata?.isOptimisticReport).toBe(true);
 
                                     const loadingStateConnection = Onyx.connect({
                                         key: `${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${iouReportID}`,
                                         callback: (iouReportLoadingState) => {
-                                            Onyx.disconnect(loadingStateConnection);
+                                            loadingStateConnection.unsubscribe();
                                             expect(iouReportLoadingState?.hasOnceLoadedReportActions).toBe(true);
                                             resolve();
                                         },
@@ -295,7 +301,7 @@ describe('actions/IOU', () => {
                             const connection = Onyx.connect({
                                 key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${iouReportID}`,
                                 callback: (reportActionsForIOUReport) => {
-                                    Onyx.disconnect(connection);
+                                    connection.unsubscribe();
 
                                     // The IOU report should have a CREATED action and IOU action
                                     expect(Object.values(reportActionsForIOUReport ?? {}).length).toBe(2);
@@ -341,7 +347,7 @@ describe('actions/IOU', () => {
                             const connection = Onyx.connect({
                                 key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${transactionThread?.reportID}`,
                                 callback: (reportActionsForTransactionThread) => {
-                                    Onyx.disconnect(connection);
+                                    connection.unsubscribe();
 
                                     // The transaction thread should have a CREATED action
                                     expect(Object.values(reportActionsForTransactionThread ?? {}).length).toBe(1);
@@ -363,7 +369,7 @@ describe('actions/IOU', () => {
                             const connection = Onyx.connect({
                                 key: ONYXKEYS.COLLECTION.TRANSACTION,
                                 callback: (allTransactions) => {
-                                    Onyx.disconnect(connection);
+                                    connection.unsubscribe();
 
                                     // There should be one transaction
                                     expect(Object.values(allTransactions ?? {}).length).toBe(1);
@@ -398,7 +404,7 @@ describe('actions/IOU', () => {
                             const connection = Onyx.connect({
                                 key: ONYXKEYS.COLLECTION.SNAPSHOT,
                                 callback: (snapshotData) => {
-                                    Onyx.disconnect(connection);
+                                    connection.unsubscribe();
 
                                     // Snapshot data shouldn't be updated optimistically for requestMoney when the current search query type is invoice.
                                     // Onyx resolves a registered collection with no members to the frozen `{}` once init has run.
@@ -415,7 +421,7 @@ describe('actions/IOU', () => {
                             const connection = Onyx.connect({
                                 key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${iouReportID}`,
                                 callback: (reportActionsForIOUReport) => {
-                                    Onyx.disconnect(connection);
+                                    connection.unsubscribe();
                                     expect(Object.values(reportActionsForIOUReport ?? {}).length).toBe(2);
                                     for (const reportAction of Object.values(reportActionsForIOUReport ?? {})) {
                                         expect(reportAction?.pendingAction).toBeFalsy();
@@ -431,7 +437,7 @@ describe('actions/IOU', () => {
                             const connection = Onyx.connect({
                                 key: `${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`,
                                 callback: (transaction) => {
-                                    Onyx.disconnect(connection);
+                                    connection.unsubscribe();
                                     expect(transaction?.pendingAction).toBeFalsy();
                                     resolve();
                                 },
@@ -466,6 +472,7 @@ describe('actions/IOU', () => {
                 )
                 .then(() => {
                     requestMoney({
+                        personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
                         isVendorMatchingBetaEnabled: false,
                         getCurrencyDecimals: getCurrencyDecimalsLocal,
                         conciergeChat: undefined,
@@ -507,7 +514,7 @@ describe('actions/IOU', () => {
                             const connection = Onyx.connect({
                                 key: ONYXKEYS.COLLECTION.REPORT,
                                 callback: (allReports) => {
-                                    Onyx.disconnect(connection);
+                                    connection.unsubscribe();
 
                                     // The same chat report should be reused, a transaction thread and an IOU report should be created
                                     expect(Object.values(allReports ?? {}).length).toBe(3);
@@ -535,7 +542,7 @@ describe('actions/IOU', () => {
                             const connection = Onyx.connect({
                                 key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${iouReportID}`,
                                 callback: (allIOUReportActions) => {
-                                    Onyx.disconnect(connection);
+                                    connection.unsubscribe();
 
                                     iouCreatedAction = Object.values(allIOUReportActions ?? {}).find((reportAction) => reportAction.actionName === CONST.REPORT.ACTIONS.TYPE.CREATED);
                                     iouAction = Object.values(allIOUReportActions ?? {}).find((reportAction): reportAction is ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU> =>
@@ -572,7 +579,7 @@ describe('actions/IOU', () => {
                             const connection = Onyx.connect({
                                 key: ONYXKEYS.COLLECTION.TRANSACTION,
                                 callback: (allTransactions) => {
-                                    Onyx.disconnect(connection);
+                                    connection.unsubscribe();
 
                                     // There should be one transaction
                                     expect(Object.values(allTransactions ?? {}).length).toBe(1);
@@ -610,7 +617,7 @@ describe('actions/IOU', () => {
                             const connection = Onyx.connect({
                                 key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${iouReportID}`,
                                 callback: (reportActionsForIOUReport) => {
-                                    Onyx.disconnect(connection);
+                                    connection.unsubscribe();
                                     expect(Object.values(reportActionsForIOUReport ?? {}).length).toBe(2);
                                     for (const reportAction of Object.values(reportActionsForIOUReport ?? {})) {
                                         expect(reportAction?.pendingAction).toBeFalsy();
@@ -626,7 +633,7 @@ describe('actions/IOU', () => {
                             const connection = Onyx.connect({
                                 key: `${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`,
                                 callback: (transaction) => {
-                                    Onyx.disconnect(connection);
+                                    connection.unsubscribe();
                                     expect(transaction?.pendingAction).toBeFalsy();
                                     resolve();
                                 },
@@ -701,6 +708,7 @@ describe('actions/IOU', () => {
                 .then(() => {
                     if (chatReport) {
                         requestMoney({
+                            personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
                             isVendorMatchingBetaEnabled: false,
                             getCurrencyDecimals: getCurrencyDecimalsLocal,
                             conciergeChat: undefined,
@@ -743,7 +751,7 @@ describe('actions/IOU', () => {
                             const connection = Onyx.connect({
                                 key: ONYXKEYS.COLLECTION.REPORT,
                                 callback: (allReports) => {
-                                    Onyx.disconnect(connection);
+                                    connection.unsubscribe();
 
                                     // No new reports should be created
                                     expect(Object.values(allReports ?? {}).length).toBe(3);
@@ -767,7 +775,7 @@ describe('actions/IOU', () => {
                             const connection = Onyx.connect({
                                 key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${iouReportID}`,
                                 callback: (reportActionsForIOUReport) => {
-                                    Onyx.disconnect(connection);
+                                    connection.unsubscribe();
 
                                     expect(Object.values(reportActionsForIOUReport ?? {}).length).toBe(3);
                                     newIOUAction = Object.values(reportActionsForIOUReport ?? {}).find(
@@ -803,7 +811,7 @@ describe('actions/IOU', () => {
                             const connection = Onyx.connect({
                                 key: ONYXKEYS.COLLECTION.TRANSACTION,
                                 callback: (allTransactions) => {
-                                    Onyx.disconnect(connection);
+                                    connection.unsubscribe();
 
                                     // There should be two transactions
                                     expect(Object.values(allTransactions ?? {}).length).toBe(2);
@@ -832,7 +840,7 @@ describe('actions/IOU', () => {
                             const connection = Onyx.connect({
                                 key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${iouReportID}`,
                                 callback: (reportActionsForIOUReport) => {
-                                    Onyx.disconnect(connection);
+                                    connection.unsubscribe();
                                     expect(Object.values(reportActionsForIOUReport ?? {}).length).toBe(3);
                                     for (const reportAction of Object.values(reportActionsForIOUReport ?? {})) {
                                         expect(reportAction?.pendingAction).toBeFalsy();
@@ -848,7 +856,7 @@ describe('actions/IOU', () => {
                             const connection = Onyx.connect({
                                 key: ONYXKEYS.COLLECTION.TRANSACTION,
                                 callback: (allTransactions) => {
-                                    Onyx.disconnect(connection);
+                                    connection.unsubscribe();
                                     for (const transaction of Object.values(allTransactions ?? {})) {
                                         expect(transaction?.pendingAction).toBeFalsy();
                                     }
@@ -864,6 +872,7 @@ describe('actions/IOU', () => {
             const comment = 'Giv money plz';
             let chatReportID: string | undefined;
             let iouReportID: string | undefined;
+            let iouReportParentHierarchy: OnyxCollection<ReportHierarchyInfo>;
             let createdAction: OnyxEntry<ReportAction>;
             let iouAction: OnyxEntry<ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU>>;
             let transactionID: string | undefined;
@@ -871,6 +880,7 @@ describe('actions/IOU', () => {
             let transactionThreadAction: OnyxEntry<ReportAction>;
             mockFetch?.pause?.();
             requestMoney({
+                personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
                 isVendorMatchingBetaEnabled: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 conciergeChat: undefined,
@@ -912,7 +922,7 @@ describe('actions/IOU', () => {
                                 const connection = Onyx.connect({
                                     key: ONYXKEYS.COLLECTION.REPORT,
                                     callback: (allReports) => {
-                                        Onyx.disconnect(connection);
+                                        connection.unsubscribe();
 
                                         // A chat report, transaction thread and an iou report should be created
                                         const chatReports = Object.values(allReports ?? {}).filter((report) => report?.type === CONST.REPORT.TYPE.CHAT);
@@ -925,6 +935,9 @@ describe('actions/IOU', () => {
 
                                         const iouReport = iouReports.at(0);
                                         iouReportID = iouReport?.reportID;
+
+                                        // Scope the reports to the IOU report's ancestor chain, the same data ReportActionItem passes when an error is dismissed
+                                        iouReportParentHierarchy = reportParentChainSelector(iouReportID)(allReports);
 
                                         expect(chatReport?.participants).toStrictEqual({[RORY_ACCOUNT_ID]: RORY_PARTICIPANT, [CARLOS_ACCOUNT_ID]: CARLOS_PARTICIPANT});
 
@@ -943,7 +956,7 @@ describe('actions/IOU', () => {
                                 const connection = Onyx.connect({
                                     key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${iouReportID}`,
                                     callback: (reportActionsForIOUReport) => {
-                                        Onyx.disconnect(connection);
+                                        connection.unsubscribe();
 
                                         // The chat report should have a CREATED action and IOU action
                                         expect(Object.values(reportActionsForIOUReport ?? {}).length).toBe(2);
@@ -989,7 +1002,7 @@ describe('actions/IOU', () => {
                                 const connection = Onyx.connect({
                                     key: ONYXKEYS.COLLECTION.TRANSACTION,
                                     callback: (allTransactions) => {
-                                        Onyx.disconnect(connection);
+                                        connection.unsubscribe();
 
                                         // There should be one transaction
                                         expect(Object.values(allTransactions ?? {}).length).toBe(1);
@@ -1020,7 +1033,7 @@ describe('actions/IOU', () => {
                                 const connection = Onyx.connect({
                                     key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${iouReportID}`,
                                     callback: (reportActionsForIOUReport) => {
-                                        Onyx.disconnect(connection);
+                                        connection.unsubscribe();
                                         expect(Object.values(reportActionsForIOUReport ?? {}).length).toBe(2);
                                         iouAction = Object.values(reportActionsForIOUReport ?? {}).find((reportAction): reportAction is ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU> =>
                                             isMoneyRequestAction(reportAction),
@@ -1037,7 +1050,7 @@ describe('actions/IOU', () => {
                                 const connection = Onyx.connect({
                                     key: ONYXKEYS.COLLECTION.REPORT_ACTIONS,
                                     callback: (reportActionsForTransactionThread) => {
-                                        Onyx.disconnect(connection);
+                                        connection.unsubscribe();
                                         expect(Object.values(reportActionsForTransactionThread ?? {}).length).toBe(3);
                                         transactionThreadAction = Object.values(
                                             reportActionsForTransactionThread?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${transactionThreadReport?.reportID}`] ?? {},
@@ -1054,7 +1067,7 @@ describe('actions/IOU', () => {
                                 const connection = Onyx.connect({
                                     key: `${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`,
                                     callback: (transaction) => {
-                                        Onyx.disconnect(connection);
+                                        connection.unsubscribe();
                                         expect(transaction?.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD);
                                         expect(transaction?.errors).toBeTruthy();
                                         expect(Object.values(transaction?.errors ?? {}).at(0)).toEqual(translateLocal('iou.error.genericCreateFailureMessage'));
@@ -1069,7 +1082,13 @@ describe('actions/IOU', () => {
                         () =>
                             new Promise<void>((resolve) => {
                                 if (iouReportID) {
-                                    clearAllRelatedReportActionErrors({reportID: iouReportID, reportAction: iouAction ?? null, originalReportID: iouReportID, isOffline: false});
+                                    clearAllRelatedReportActionErrors({
+                                        reportID: iouReportID,
+                                        reportAction: iouAction ?? null,
+                                        originalReportID: iouReportID,
+                                        isOffline: false,
+                                        reports: iouReportParentHierarchy,
+                                    });
                                 }
                                 resolve();
                             }),
@@ -1082,7 +1101,7 @@ describe('actions/IOU', () => {
                                 const connection = Onyx.connect({
                                     key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${chatReportID}`,
                                     callback: (reportActionsForReport) => {
-                                        Onyx.disconnect(connection);
+                                        connection.unsubscribe();
                                         iouAction = Object.values(reportActionsForReport ?? {}).find((reportAction): reportAction is ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU> =>
                                             isMoneyRequestAction(reportAction),
                                         );
@@ -1100,7 +1119,7 @@ describe('actions/IOU', () => {
                                 const connection = Onyx.connect({
                                     key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${iouReportID}`,
                                     callback: (reportActionsForReport) => {
-                                        Onyx.disconnect(connection);
+                                        connection.unsubscribe();
                                         iouAction = Object.values(reportActionsForReport ?? {}).find((reportAction): reportAction is ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU> =>
                                             isMoneyRequestAction(reportAction),
                                         );
@@ -1118,7 +1137,7 @@ describe('actions/IOU', () => {
                                 const connection = Onyx.connect({
                                     key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${transactionThreadReport?.reportID}`,
                                     callback: (reportActionsForReport) => {
-                                        Onyx.disconnect(connection);
+                                        connection.unsubscribe();
                                         expect(reportActionsForReport).toMatchObject({});
                                         resolve();
                                     },
@@ -1133,7 +1152,7 @@ describe('actions/IOU', () => {
                                 const connection = Onyx.connect({
                                     key: `${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`,
                                     callback: (transaction) => {
-                                        Onyx.disconnect(connection);
+                                        connection.unsubscribe();
                                         expect(transaction).toBeFalsy();
                                         resolve();
                                     },
@@ -1162,7 +1181,7 @@ describe('actions/IOU', () => {
                                 const connection = Onyx.connect({
                                     key: ONYXKEYS.COLLECTION.REPORT,
                                     callback: (allReports) => {
-                                        Onyx.disconnect(connection);
+                                        connection.unsubscribe();
                                         for (const report of Object.values(allReports ?? {})) {
                                             expect(report).toBeFalsy();
                                         }
@@ -1179,7 +1198,7 @@ describe('actions/IOU', () => {
                                 const connection = Onyx.connect({
                                     key: ONYXKEYS.COLLECTION.REPORT_ACTIONS,
                                     callback: (allReportActions) => {
-                                        Onyx.disconnect(connection);
+                                        connection.unsubscribe();
                                         for (const reportAction of Object.values(allReportActions ?? {})) {
                                             expect(reportAction).toBeFalsy();
                                         }
@@ -1196,7 +1215,7 @@ describe('actions/IOU', () => {
                                 const connection = Onyx.connect({
                                     key: ONYXKEYS.COLLECTION.TRANSACTION,
                                     callback: (allTransactions) => {
-                                        Onyx.disconnect(connection);
+                                        connection.unsubscribe();
                                         for (const transaction of Object.values(allTransactions ?? {})) {
                                             expect(transaction).toBeFalsy();
                                         }
@@ -1262,7 +1281,6 @@ describe('actions/IOU', () => {
                 Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${selfDMReport.reportID}`, selfDMReport),
                 Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${policyExpenseChat.reportID}`, policyExpenseChat),
                 Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy),
-                Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[accountant.accountID]: accountant}),
             ]);
             await waitForBatchedUpdates();
 
@@ -1291,6 +1309,7 @@ describe('actions/IOU', () => {
                 },
                 isASAPSubmitBetaEnabled: true,
                 currentUser: {accountID: RORY_ACCOUNT_ID, email: RORY_EMAIL},
+                currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
                 introSelected: undefined,
                 quickAction: undefined,
                 recentWaypoints,
@@ -1365,6 +1384,7 @@ describe('actions/IOU', () => {
                 },
                 isASAPSubmitBetaEnabled: true,
                 currentUser: {accountID: RORY_ACCOUNT_ID, email: RORY_EMAIL},
+                currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
                 introSelected: undefined,
                 quickAction: undefined,
                 recentWaypoints,
@@ -1396,6 +1416,7 @@ describe('actions/IOU', () => {
 
         it('does not trigger notifyNewAction when doing the money request in a money request report', () => {
             requestMoney({
+                personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
                 isVendorMatchingBetaEnabled: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 conciergeChat: undefined,
@@ -1436,6 +1457,7 @@ describe('actions/IOU', () => {
             // Given a chat report (not an expense report) as the destination
             // When a money request is made in it
             requestMoney({
+                personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
                 isVendorMatchingBetaEnabled: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 conciergeChat: undefined,
@@ -1478,6 +1500,7 @@ describe('actions/IOU', () => {
 
         it('should pass isSelfTourViewed true to the request when user has viewed the tour', () => {
             const {iouReport} = requestMoney({
+                personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
                 isVendorMatchingBetaEnabled: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 conciergeChat: undefined,
@@ -1534,6 +1557,7 @@ describe('actions/IOU', () => {
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${workspaceChat.reportID}`, workspaceChat);
 
             requestMoney({
+                personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
                 isVendorMatchingBetaEnabled: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 conciergeChat: undefined,
@@ -1575,7 +1599,7 @@ describe('actions/IOU', () => {
                 const connection = Onyx.connect({
                     key: `${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`,
                     callback: (report) => {
-                        Onyx.disconnect(connection);
+                        connection.unsubscribe();
                         resolve(report?.nonReimbursableTotal ?? 0);
                     },
                 });
@@ -1584,6 +1608,7 @@ describe('actions/IOU', () => {
             expect(nonReimbursableTotal).toBe(0);
 
             requestMoney({
+                personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
                 isVendorMatchingBetaEnabled: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 conciergeChat: undefined,
@@ -1625,7 +1650,7 @@ describe('actions/IOU', () => {
                 const connection = Onyx.connect({
                     key: `${ONYXKEYS.COLLECTION.REPORT}${expenseReport?.reportID}`,
                     callback: (report) => {
-                        Onyx.disconnect(connection);
+                        connection.unsubscribe();
                         resolve(report?.nonReimbursableTotal ?? 0);
                     },
                 });
@@ -1654,6 +1679,7 @@ describe('actions/IOU', () => {
 
             // When the expense is created
             requestMoney({
+                personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
                 isVendorMatchingBetaEnabled: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 conciergeChat: undefined,
@@ -1722,6 +1748,7 @@ describe('actions/IOU', () => {
 
             // When requesting money
             requestMoney({
+                personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
                 isVendorMatchingBetaEnabled: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 conciergeChat: undefined,
@@ -1766,7 +1793,7 @@ describe('actions/IOU', () => {
                     key: `${ONYXKEYS.COLLECTION.POLICY_RECENTLY_USED_TAGS}${policyID}`,
                     callback: (recentlyUsedTags) => {
                         resolve(recentlyUsedTags ?? {});
-                        Onyx.disconnect(connection);
+                        connection.unsubscribe();
                     },
                 });
             });
@@ -1799,6 +1826,7 @@ describe('actions/IOU', () => {
             const merchant = 'Test Store';
 
             const {iouReport} = requestMoney({
+                personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
                 isVendorMatchingBetaEnabled: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 conciergeChat: undefined,
@@ -1878,6 +1906,7 @@ describe('actions/IOU', () => {
 
             const amount = 10000;
             const {iouReport} = requestMoney({
+                personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
                 isVendorMatchingBetaEnabled: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 conciergeChat: undefined,
@@ -1928,6 +1957,7 @@ describe('actions/IOU', () => {
             const amount = 2500;
 
             const {iouReport} = requestMoney({
+                personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
                 isVendorMatchingBetaEnabled: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 conciergeChat: undefined,
@@ -2018,6 +2048,7 @@ describe('actions/IOU', () => {
                 },
                 isASAPSubmitBetaEnabled: true,
                 currentUser: {accountID: RORY_ACCOUNT_ID, email: RORY_EMAIL},
+                currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
                 introSelected: undefined,
                 quickAction: undefined,
                 recentWaypoints,
@@ -2035,7 +2066,7 @@ describe('actions/IOU', () => {
                 const connection = Onyx.connect({
                     key: ONYXKEYS.COLLECTION.REPORT,
                     callback: (reports) => {
-                        Onyx.disconnect(connection);
+                        connection.unsubscribe();
                         resolve(reports);
                     },
                 });
@@ -2057,7 +2088,7 @@ describe('actions/IOU', () => {
                 const connection = Onyx.connect({
                     key: ONYXKEYS.COLLECTION.REPORT_ACTIONS,
                     callback: (actions) => {
-                        Onyx.disconnect(connection);
+                        connection.unsubscribe();
                         resolve(actions);
                     },
                 });
@@ -2076,7 +2107,7 @@ describe('actions/IOU', () => {
                 const connection = Onyx.connect({
                     key: ONYXKEYS.COLLECTION.TRANSACTION,
                     callback: (transactions) => {
-                        Onyx.disconnect(connection);
+                        connection.unsubscribe();
                         resolve(transactions);
                     },
                 });
@@ -2091,6 +2122,7 @@ describe('actions/IOU', () => {
 
             // When: submitting the tracked expense to another user
             const {iouReport} = requestMoney({
+                personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
                 isVendorMatchingBetaEnabled: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 conciergeChat: undefined,
@@ -2136,7 +2168,7 @@ describe('actions/IOU', () => {
                 const connection = Onyx.connect({
                     key: ONYXKEYS.COLLECTION.REPORT,
                     callback: (reports) => {
-                        Onyx.disconnect(connection);
+                        connection.unsubscribe();
                         resolve(reports?.[`${ONYXKEYS.COLLECTION.REPORT}${transactionThreadReport?.reportID}`]);
                     },
                 });
@@ -2173,6 +2205,7 @@ describe('actions/IOU', () => {
                     // Request money from CARLOS, but pass the existing chat report with JULES
                     // This simulates the scenario where submit frequency is disabled and user selects a different participant
                     requestMoney({
+                        personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
                         isVendorMatchingBetaEnabled: false,
                         getCurrencyDecimals: getCurrencyDecimalsLocal,
                         conciergeChat: undefined,
@@ -2214,7 +2247,7 @@ describe('actions/IOU', () => {
                             const connection = Onyx.connect({
                                 key: ONYXKEYS.COLLECTION.REPORT,
                                 callback: (allReports) => {
-                                    Onyx.disconnect(connection);
+                                    connection.unsubscribe();
 
                                     // A NEW chat report should be created for RORY and CARLOS
                                     // The existing chat report between RORY and JULES should still exist
@@ -2265,6 +2298,7 @@ describe('actions/IOU', () => {
                 .then(() => {
                     // Request money from CARLOS with matching chat report
                     requestMoney({
+                        personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
                         isVendorMatchingBetaEnabled: false,
                         getCurrencyDecimals: getCurrencyDecimalsLocal,
                         conciergeChat: undefined,
@@ -2306,7 +2340,7 @@ describe('actions/IOU', () => {
                             const connection = Onyx.connect({
                                 key: ONYXKEYS.COLLECTION.REPORT,
                                 callback: (allReports) => {
-                                    Onyx.disconnect(connection);
+                                    connection.unsubscribe();
 
                                     // The existing chat report should be reused
                                     const chatReports = Object.values(allReports ?? {}).filter((report) => report?.type === CONST.REPORT.TYPE.CHAT);
@@ -2348,6 +2382,7 @@ describe('actions/IOU', () => {
                 .then(() => {
                     // Request money with isPolicyExpenseChat: true - should skip participant validation
                     requestMoney({
+                        personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
                         isVendorMatchingBetaEnabled: false,
                         getCurrencyDecimals: getCurrencyDecimalsLocal,
                         conciergeChat: undefined,
@@ -2389,7 +2424,7 @@ describe('actions/IOU', () => {
                             const connection = Onyx.connect({
                                 key: ONYXKEYS.COLLECTION.REPORT,
                                 callback: (allReports) => {
-                                    Onyx.disconnect(connection);
+                                    connection.unsubscribe();
 
                                     // The policy expense chat report should be reused (participant validation skipped)
                                     const policyExpenseChats = Object.values(allReports ?? {}).filter((report) => report?.chatType === CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT);
@@ -2426,6 +2461,7 @@ describe('actions/IOU', () => {
                     // Request money from CARLOS but passing a policy expense chat report with different participants (JULES)
                     // Since the chatReport is a policy expense chat, participant validation should be skipped
                     requestMoney({
+                        personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
                         isVendorMatchingBetaEnabled: false,
                         getCurrencyDecimals: getCurrencyDecimalsLocal,
                         conciergeChat: undefined,
@@ -2467,7 +2503,7 @@ describe('actions/IOU', () => {
                             const connection = Onyx.connect({
                                 key: ONYXKEYS.COLLECTION.REPORT,
                                 callback: (allReports) => {
-                                    Onyx.disconnect(connection);
+                                    connection.unsubscribe();
 
                                     // Even though participants don't match (JULES vs CARLOS),
                                     // since the chatReport is a policy expense chat, it should be reused
@@ -2504,6 +2540,7 @@ describe('actions/IOU', () => {
                     // Track expense in self-DM with accountID: 0 (as getMoneyRequestParticipantsFromReport does)
                     // This simulates the scenario where user starts an expense from "Your Space"
                     requestMoney({
+                        personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
                         isVendorMatchingBetaEnabled: false,
                         getCurrencyDecimals: getCurrencyDecimalsLocal,
                         conciergeChat: undefined,
@@ -2546,7 +2583,7 @@ describe('actions/IOU', () => {
                             const connection = Onyx.connect({
                                 key: ONYXKEYS.COLLECTION.REPORT,
                                 callback: (allReports) => {
-                                    Onyx.disconnect(connection);
+                                    connection.unsubscribe();
 
                                     // The self-DM report should be reused (participant validation should be skipped)
                                     // No new 1:1 DM chat with accountID 0 should be created
@@ -2581,6 +2618,7 @@ describe('actions/IOU', () => {
                 mockFetch?.pause?.();
 
                 requestMoney({
+                    personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
                     isVendorMatchingBetaEnabled: false,
                     getCurrencyDecimals: getCurrencyDecimalsLocal,
                     conciergeChat: undefined,
@@ -2640,12 +2678,13 @@ describe('actions/IOU', () => {
         });
 
         describe('conciergeChat forwarding', () => {
-            it('threads the conciergeChat report into prepareOnboardingOnyxData for test drive expenses', async () => {
+            it('threads the conciergeChat report and currentUserAccountID into prepareOnboardingOnyxData for test drive expenses', async () => {
                 const prepareOnboardingOnyxDataSpy = jest.spyOn(require('@libs/ReportUtils'), 'prepareOnboardingOnyxData');
                 const conciergeChat = {reportID: 'concierge-test-drive-1'};
                 mockFetch?.pause?.();
 
                 requestMoney({
+                    personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
                     isVendorMatchingBetaEnabled: false,
                     getCurrencyDecimals: getCurrencyDecimalsLocal,
                     conciergeChat,
@@ -2686,6 +2725,7 @@ describe('actions/IOU', () => {
                     expect.objectContaining({
                         conciergeChat,
                         engagementChoice: CONST.ONBOARDING_CHOICES.TEST_DRIVE_RECEIVER,
+                        currentUserAccountID: RORY_ACCOUNT_ID,
                     }),
                 );
 
@@ -2716,11 +2756,69 @@ describe('actions/IOU', () => {
         });
 
         test.each([
+            {amount: -1000, taxAmount: -48, expectedTaxAmount: -48},
+            {amount: 1000, taxAmount: 48, expectedTaxAmount: 48},
+            {amount: -1000, taxAmount: 0, expectedTaxAmount: 0},
+            {amount: 1000, taxAmount: undefined, expectedTaxAmount: 0},
+        ])('sends signedTaxAmount=$expectedTaxAmount for amount=$amount and taxAmount=$taxAmount', async ({amount, taxAmount, expectedTaxAmount}) => {
+            // Given a tax value in display units, including refunds and expenses without tax
+            const taxCode = 'tax-rate-5';
+
+            // When the expense is created, the API must preserve that value without changing its sign
+            requestMoney({
+                personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
+                isVendorMatchingBetaEnabled: false,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                conciergeChat: undefined,
+                report: {reportID: ''},
+                participantParams: {
+                    payeeEmail: RORY_EMAIL,
+                    payeeAccountID: RORY_ACCOUNT_ID,
+                    participant: {login: CARLOS_EMAIL, accountID: CARLOS_ACCOUNT_ID},
+                },
+                transactionParams: {
+                    amount,
+                    taxAmount,
+                    taxCode,
+                    attendees: [],
+                    currency: CONST.CURRENCY.USD,
+                    created: '',
+                    merchant: 'KFC',
+                    comment: '',
+                },
+                shouldGenerateTransactionThreadReport: true,
+                isASAPSubmitBetaEnabled: false,
+                transactionViolations: {},
+                currentUserAccountIDParam: RORY_ACCOUNT_ID,
+                currentUserEmailParam: RORY_EMAIL,
+                policyRecentlyUsedCurrencies: [],
+                existingTransactionDraft: undefined,
+                draftTransactionIDs: [],
+                isSelfTourViewed: false,
+                quickAction: undefined,
+                personalDetails: {},
+                delegateAccountID: undefined,
+                isTrackIntentUser: false,
+                formatPhoneNumber,
+                rules: undefined,
+            });
+            await waitForBatchedUpdates();
+
+            // Then only the signed parameter is sent, so the backend does not discard negative tax
+            expect(writeSpy).toHaveBeenCalledTimes(1);
+            const [command, params] = getRequiredWriteCall(writeSpy.mock.calls);
+            expect(command).toBe(WRITE_COMMANDS.REQUEST_MONEY);
+            expect(params).toEqual(expect.objectContaining({amount, signedTaxAmount: expectedTaxAmount, taxCode}));
+            expect(params).not.toHaveProperty('taxAmount');
+        });
+
+        test.each([
             [WRITE_COMMANDS.REQUEST_MONEY, CONST.IOU.ACTION.CREATE],
             [WRITE_COMMANDS.CONVERT_TRACKED_EXPENSE_TO_REQUEST, CONST.IOU.ACTION.SUBMIT],
         ])('%s', async (expectedCommand: ApiCommand, action: IOUAction) => {
             // When an expense is created
             requestMoney({
+                personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
                 isVendorMatchingBetaEnabled: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 conciergeChat: undefined,
@@ -2792,6 +2890,7 @@ describe('actions/IOU', () => {
 
             // When the expense is submitted
             requestMoney({
+                personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
                 isVendorMatchingBetaEnabled: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 conciergeChat: undefined,
@@ -2888,6 +2987,7 @@ describe('actions/IOU', () => {
                         action === CONST.IOU.ACTION.SHARE ? {accountant: {accountID: VIT_ACCOUNT_ID, login: VIT_EMAIL}, newAccountIDs: [], newLogins: [], formatPhoneNumber} : undefined,
                     isASAPSubmitBetaEnabled: true,
                     currentUser: {accountID: RORY_ACCOUNT_ID, email: RORY_EMAIL},
+                    currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
                     introSelected: undefined,
                     quickAction: undefined,
                     recentWaypoints: [],
@@ -2959,6 +3059,7 @@ describe('actions/IOU', () => {
                         action === CONST.IOU.ACTION.SHARE ? {accountant: {accountID: VIT_ACCOUNT_ID, login: VIT_EMAIL}, newAccountIDs: [], newLogins: [], formatPhoneNumber} : undefined,
                     isASAPSubmitBetaEnabled: true,
                     currentUser: {accountID: RORY_ACCOUNT_ID, email: RORY_EMAIL},
+                    currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
                     introSelected: undefined,
                     quickAction: undefined,
                     recentWaypoints: [],
@@ -3017,6 +3118,7 @@ describe('actions/IOU', () => {
 
                 // When it is submitted to a workspace with a stale local receipt file
                 requestMoney({
+                    personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
                     isVendorMatchingBetaEnabled: false,
                     getCurrencyDecimals: getCurrencyDecimalsLocal,
                     conciergeChat: undefined,
@@ -3077,6 +3179,8 @@ describe('actions/IOU', () => {
         });
 
         it('adds grouped from snapshot optimistic data for grouped search queries', async () => {
+            await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {[RORY_ACCOUNT_ID]: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL}});
+
             const currentSearchQueryJSON = {
                 type: CONST.SEARCH.DATA_TYPES.EXPENSE,
                 sortBy: CONST.SEARCH.TABLE_COLUMNS.DATE,
@@ -3098,6 +3202,7 @@ describe('actions/IOU', () => {
             const getCurrentSearchQueryJSONSpy = jest.spyOn(SearchQueryUtils, 'getCurrentSearchQueryJSON').mockReturnValue(currentSearchQueryJSON);
 
             requestMoney({
+                personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
                 isVendorMatchingBetaEnabled: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 conciergeChat: undefined,
@@ -3210,6 +3315,7 @@ describe('actions/IOU', () => {
                     action === CONST.IOU.ACTION.SHARE ? {accountant: {accountID: VIT_ACCOUNT_ID, login: VIT_EMAIL}, newAccountIDs: [], newLogins: [], formatPhoneNumber} : undefined,
                 isASAPSubmitBetaEnabled: true,
                 currentUser: {accountID: RORY_ACCOUNT_ID, email: RORY_EMAIL},
+                currentUserPersonalDetails: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
                 introSelected: undefined,
                 quickAction: undefined,
                 recentWaypoints,
@@ -3250,6 +3356,7 @@ describe('actions/IOU', () => {
                 transactionID: 'create-transaction-tx',
             };
             return {
+                personalDetailsByLogins: RORY_PERSONAL_DETAILS_BY_LOGINS,
                 isVendorMatchingBetaEnabled: false,
                 isDraftChatReport: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -3259,6 +3366,7 @@ describe('actions/IOU', () => {
                 report,
                 currentUserAccountID: CREATE_TRANSACTION_USER_ACCOUNT_ID,
                 currentUserEmail: CREATE_TRANSACTION_USER_LOGIN,
+                currentUserPersonalDetails: {accountID: CREATE_TRANSACTION_USER_ACCOUNT_ID, login: CREATE_TRANSACTION_USER_LOGIN},
                 shouldGenerateTransactionThreadReport: false,
                 isASAPSubmitBetaEnabled: true,
                 quickAction: undefined,
@@ -3305,6 +3413,90 @@ describe('actions/IOU', () => {
 
             expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.REQUEST_MONEY, 1);
             expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.TRACK_EXPENSE, 0);
+        });
+
+        it.each([
+            {iouType: CONST.IOU.TYPE.TRACK, expectedCommand: WRITE_COMMANDS.TRACK_EXPENSE, seed: 92},
+            {iouType: CONST.IOU.TYPE.SUBMIT, expectedCommand: WRITE_COMMANDS.REQUEST_MONEY, seed: 95},
+        ])('defers auto-submit, reuses one preview card, and finalizes Submit and Close state for $expectedCommand batches', async ({iouType, expectedCommand, seed}) => {
+            // Given a workspace with Instant Submit, Submit and Close, and reimbursements disabled, plus two receipts dropped at once
+            await signInWithTestUser(CREATE_TRANSACTION_USER_ACCOUNT_ID, CREATE_TRANSACTION_USER_LOGIN);
+            const policyID = `submit-and-close-policy-${seed}`;
+            const chatReportID = `submit-and-close-chat-${seed}`;
+            const policy: Policy = {
+                ...createRandomPolicy(seed, CONST.POLICY.TYPE.TEAM),
+                id: policyID,
+                autoReporting: true,
+                autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.INSTANT,
+                approvalMode: CONST.POLICY.APPROVAL_MODE.OPTIONAL,
+                reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_NO,
+            };
+            const chatReport: Report = {
+                ...createRandomReport(seed, CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT),
+                reportID: chatReportID,
+                policyID,
+                ownerAccountID: CREATE_TRANSACTION_USER_ACCOUNT_ID,
+                iouReportID: undefined,
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, policy);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${chatReportID}`, chatReport);
+            const tx1 = {...createRandomTransaction(seed + 1), transactionID: `batch-tx-${seed}-1`, amount: 0, currency: 'USD', created: '2026-11-26'};
+            const tx2 = {...createRandomTransaction(seed + 2), transactionID: `batch-tx-${seed}-2`, amount: 0, currency: 'USD', created: '2026-11-26'};
+
+            // When both receipts are submitted in one batch via createTransaction
+            const writeSpy = jest.spyOn(API, 'writeWhenReady');
+            createTransaction({
+                ...buildCreateTransactionParams(iouType, chatReport),
+                isASAPSubmitBetaEnabled: false,
+                policyParams: {policy},
+                participant: {reportID: chatReportID, isPolicyExpenseChat: true, policyID},
+                transactions: [tx1, tx2],
+                files: [
+                    {transactionID: tx1.transactionID, source: `receipt-${seed}-1`},
+                    {transactionID: tx2.transactionID, source: `receipt-${seed}-2`},
+                ],
+                optimisticTransactionIDs: [`opt-tx-${seed}-1`, `opt-tx-${seed}-2`],
+            });
+            await waitForBatchedUpdates();
+
+            // Then both calls target the same report and preview action, and only the first defers auto-submit
+            const commandCalls = writeSpy.mock.calls.filter(([command]) => command === expectedCommand);
+            expect(commandCalls).toHaveLength(2);
+            const firstParams = commandCalls.at(0)?.at(1);
+            const secondParams = commandCalls.at(1)?.at(1);
+            const firstReportID = typeof firstParams === 'object' && firstParams !== null && 'iouReportID' in firstParams ? firstParams.iouReportID : undefined;
+            const firstPreviewActionID =
+                typeof firstParams === 'object' && firstParams !== null && 'reportPreviewReportActionID' in firstParams ? firstParams.reportPreviewReportActionID : undefined;
+            expect(firstReportID).toBeTruthy();
+            expect(firstPreviewActionID).toBeTruthy();
+            expect(firstParams).toEqual(expect.objectContaining({iouReportID: firstReportID, reportPreviewReportActionID: firstPreviewActionID, shouldDeferAutoSubmit: true}));
+            expect(secondParams).toEqual(expect.objectContaining({iouReportID: firstReportID, reportPreviewReportActionID: firstPreviewActionID, shouldDeferAutoSubmit: false}));
+
+            // And the final item restores the optimistic Submit and Close report status, rolls it back on failure, and keeps preview count accurate
+            const createdReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${String(firstReportID)}`);
+            expect(createdReport?.stateNum).toBe(CONST.REPORT.STATE_NUM.APPROVED);
+            expect(createdReport?.statusNum).toBe(CONST.REPORT.STATUS_NUM.CLOSED);
+            const secondOnyxData = commandCalls.at(1)?.at(2);
+            const failureDataUpdates =
+                typeof secondOnyxData === 'object' && secondOnyxData !== null && 'failureData' in secondOnyxData && Array.isArray(secondOnyxData.failureData)
+                    ? secondOnyxData.failureData
+                    : [];
+            expect(failureDataUpdates).toEqual(
+                expect.arrayContaining([
+                    expect.objectContaining({
+                        key: `${ONYXKEYS.COLLECTION.REPORT}${String(firstReportID)}`,
+                        value: expect.objectContaining({
+                            stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                            statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+                        }),
+                    }),
+                ]),
+            );
+            const chatActions = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${chatReportID}`);
+            const previewActions = Object.values(chatActions ?? {}).filter((action) => action?.actionName === CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW);
+            expect(previewActions).toHaveLength(1);
+            expect(previewActions.at(0)?.childMoneyRequestCount).toBe(2);
+            writeSpy.mockRestore();
         });
     });
 });

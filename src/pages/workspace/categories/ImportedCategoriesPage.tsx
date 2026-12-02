@@ -11,7 +11,7 @@ import usePolicy from '@hooks/usePolicy';
 
 import {importPolicyCategories} from '@libs/actions/Policy/Category';
 import {buildCategoriesFromSpreadsheet} from '@libs/ImportCategoriesUtils';
-import {findDuplicate, generateColumnNames} from '@libs/importSpreadsheetUtils';
+import {findDuplicateColumnLabel, generateColumnNames} from '@libs/importSpreadsheetUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
@@ -24,18 +24,17 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 import type {Errors} from '@src/types/onyx/OnyxCommon';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import type {RouteProp} from '@react-navigation/native';
 
-import React, {useCallback, useState} from 'react';
+import React, {useState} from 'react';
 
 type ImportedCategoriesPageProps = {
     route: RouteProp<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.DYNAMIC_CATEGORIES_IMPORTED | typeof SCREENS.SETTINGS_CATEGORIES.SETTINGS_CATEGORIES_IMPORTED>;
 };
 function ImportedCategoriesPage({route}: ImportedCategoriesPageProps) {
     const {translate} = useLocalize();
-    const [spreadsheet, spreadsheetMetadata] = useOnyx(ONYXKEYS.IMPORTED_SPREADSHEET);
+    const [spreadsheet] = useOnyx(ONYXKEYS.IMPORTED_SPREADSHEET);
     const [isImportingCategories, setIsImportingCategories] = useState(false);
     const {containsHeader = true} = spreadsheet ?? {};
     const [isValidationEnabled, setIsValidationEnabled] = useState(false);
@@ -84,7 +83,7 @@ function ImportedCategoriesPage({route}: ImportedCategoriesPageProps) {
 
     const requiredColumns = columnRoles.filter((role) => role.isRequired).map((role) => role);
 
-    const validate = useCallback(() => {
+    const validate = () => {
         const columns = Object.values(spreadsheet?.columns ?? {});
         let errors: Errors = {};
 
@@ -92,15 +91,14 @@ function ImportedCategoriesPage({route}: ImportedCategoriesPageProps) {
         if (missingRequiredColumns) {
             errors.required = translate('spreadsheet.fieldNotMapped', missingRequiredColumns.text);
         } else {
-            const duplicate = findDuplicate(columns);
-            const duplicateColumn = columnRoles.find((role) => role.value === duplicate);
+            const duplicate = findDuplicateColumnLabel(columns, columnRoles);
 
             const categoriesNamesColumn = columns.findIndex((column) => column === CONST.CSV_IMPORT_COLUMNS.NAME);
             const categoriesNames = categoriesNamesColumn !== -1 ? spreadsheet?.data[categoriesNamesColumn] : [];
             const containsEmptyName = categoriesNames?.some((name, index) => (!containsHeader || index > 0) && !name?.toString().trim());
 
-            if (duplicateColumn) {
-                errors.duplicates = translate('spreadsheet.singleFieldMultipleColumns', duplicateColumn.text);
+            if (duplicate) {
+                errors.duplicates = translate('spreadsheet.singleFieldMultipleColumns', duplicate);
             } else if (containsEmptyName) {
                 errors.emptyNames = translate('spreadsheet.emptyMappedField', translate('common.name'));
             } else {
@@ -108,7 +106,7 @@ function ImportedCategoriesPage({route}: ImportedCategoriesPageProps) {
             }
         }
         return errors;
-    }, [spreadsheet?.columns, spreadsheet?.data, requiredColumns, translate, columnRoles, containsHeader]);
+    };
 
     const closeImportPageAndModal = () => {
         setIsClosing(true);
@@ -138,9 +136,6 @@ function ImportedCategoriesPage({route}: ImportedCategoriesPageProps) {
     };
 
     const hasAccountingConnections = hasAccountingConnectionsPolicyUtils(policy);
-    if (!spreadsheet && isLoadingOnyxValue(spreadsheetMetadata)) {
-        return;
-    }
 
     const spreadsheetColumns = spreadsheet?.data;
 

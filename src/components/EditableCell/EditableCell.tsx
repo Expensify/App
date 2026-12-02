@@ -5,13 +5,15 @@ import Icon from '@components/Icon';
 import PressableWithFeedback from '@components/Pressable/PressableWithFeedback';
 
 import useLocalize from '@hooks/useLocalize';
-import useResponsiveLayoutOnWideRHP from '@hooks/useResponsiveLayoutOnWideRHP';
+import useResponsiveLayout from '@hooks/useResponsiveLayout';
+import {useIsDisplayedInWideRHP} from '@hooks/useResponsiveLayoutOnWideRHP';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import CONST from '@src/CONST';
 
 import type {ComponentRef, ReactNode, RefObject} from 'react';
+import type {StyleProp, ViewStyle} from 'react-native';
 
 import React, {useDeferredValue, useEffect, useId, useState} from 'react';
 import {View} from 'react-native';
@@ -26,6 +28,9 @@ type EditableCellProps = {
 
     /** Content to display when editing (inline replacement like TextInput). If omitted while isEditing, children are shown with an active border (popover mode). */
     editContent?: ReactNode;
+
+    /** Applies only to the inline edit box, not display or popover containers. */
+    editContentContainerStyle?: StyleProp<ViewStyle>;
 
     /** Popover or modal rendered as a sibling to the cell (e.g. date picker, category picker). Rendered for all edit-capable branches. */
     popoverContent?: ReactNode;
@@ -48,6 +53,13 @@ type EditableCellProps = {
 
     /** Which side should show the edit icon in display mode */
     editIconPosition?: EditIconPosition;
+
+    /**
+     * Whether display mode wraps children in the padded, bordered `editableCell` box.
+     * A composite cell whose display content is taller than one line owns its own layout,
+     * and the box would add height to it. Edit mode still draws the box around its input.
+     */
+    shouldRenderDisplayChrome?: boolean;
 };
 
 /**
@@ -61,13 +73,26 @@ type EditableCellProps = {
  *   4. canEdit=false              → styled container View, no pressable (transient: loading / no permission)
  *   5. default                    → passive cell body with hover/focus edit icon button
  */
-function EditableCell({children, editContent, popoverContent, isEditing, canEdit, onStartEditing, anchorRef, editIconPosition = 'right'}: EditableCellProps) {
+function EditableCell({
+    children,
+    editContent,
+    editContentContainerStyle,
+    popoverContent,
+    isEditing,
+    canEdit,
+    onStartEditing,
+    anchorRef,
+    editIconPosition = 'right',
+    shouldRenderDisplayChrome = true,
+}: EditableCellProps) {
     const styles = useThemeStyles();
     const theme = useTheme();
     const {translate} = useLocalize();
-    const {isLargeScreenWidth, shouldUseNarrowLayout} = useResponsiveLayoutOnWideRHP();
+    const responsiveLayout = useResponsiveLayout();
+    const {isLargeScreenWidth, shouldUseNarrowLayout} = responsiveLayout;
+    const isDisplayedInWideRHP = useIsDisplayedInWideRHP(responsiveLayout);
     const [isEditIconFocused, setIsEditIconFocused] = useState(false);
-    const isEditable = isLargeScreenWidth && !shouldUseNarrowLayout;
+    const isEditable = isLargeScreenWidth && (!shouldUseNarrowLayout || isDisplayedInWideRHP);
     const cellId = useId();
     const {setIsEditingCell, setFocusedCellId} = useEditingCellActions();
     const isInteractive = useDeferredValue(true, false);
@@ -110,7 +135,7 @@ function EditableCell({children, editContent, popoverContent, isEditing, canEdit
 
     // Inline edit mode: replace display content with the edit input
     if (isEditing && editContent) {
-        return <View style={[styles.editableCell, styles.editableCellFocus]}>{editContent}</View>;
+        return <View style={[styles.editableCell, styles.editableCellFocus, editContentContainerStyle]}>{editContent}</View>;
     }
 
     // Popover edit mode: keep showing display content with active border
@@ -133,7 +158,7 @@ function EditableCell({children, editContent, popoverContent, isEditing, canEdit
     // Tooltip / Hoverable / BoundsObserver subtree during the initial skeleton render,
     // unblocking the main thread so the network response can be processed sooner.
     if (!canEdit || !isInteractive) {
-        return <View style={[styles.editableCell]}>{children}</View>;
+        return shouldRenderDisplayChrome ? <View style={[styles.editableCell]}>{children}</View> : children;
     }
 
     return (
@@ -143,7 +168,7 @@ function EditableCell({children, editContent, popoverContent, isEditing, canEdit
 
                 return (
                     <View style={[styles.flex1, styles.w100, styles.justifyContentCenter]}>
-                        <View style={styles.editableCell}>{children}</View>
+                        {shouldRenderDisplayChrome ? <View style={styles.editableCell}>{children}</View> : children}
                         <View
                             pointerEvents={shouldShowEditIcon ? 'box-none' : 'none'}
                             style={[

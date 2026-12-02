@@ -6,12 +6,12 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import CONST from '@src/CONST';
 
-import React, {memo} from 'react';
+import React from 'react';
 
 import type {AttachmentViewProps} from '..';
 
 type AttachmentViewImageProps = Pick<AttachmentViewProps, 'attachmentID' | 'isAuthTokenRequired' | 'file' | 'onPress'> & {
-    url: string;
+    url: string | number;
 
     loadComplete: boolean;
 
@@ -23,7 +23,9 @@ function AttachmentViewImage({attachmentID, url, file, isAuthTokenRequired, load
     const {translate} = useLocalize();
     const styles = useThemeStyles();
     const children = (
+        // Remount on a new source so a rotated receipt gets its own spinner and stall timer
         <ImageView
+            key={url}
             attachmentID={attachmentID}
             onError={onError}
             url={url}
@@ -48,4 +50,4 @@ function AttachmentViewImage({attachmentID, url, file, isAuthTokenRequired, load
     );
 }
 
-export default memo(AttachmentViewImage);
+export default AttachmentViewImage;

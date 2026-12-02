@@ -9,9 +9,16 @@ import PersonalDetailsByLoginProvider from '@components/PersonalDetailsByLoginPr
 
 import * as useConfirmModalModule from '@hooks/useConfirmModal';
 import {CurrentReportIDContextProvider} from '@hooks/useCurrentReportID';
+import * as useCurrentUserPersonalDetailsModule from '@hooks/useCurrentUserPersonalDetails';
+import useNetwork from '@hooks/useNetwork';
+import * as usePreferredPolicyModule from '@hooks/usePreferredPolicy';
 import * as useResponsiveLayoutModule from '@hooks/useResponsiveLayout';
 import type ResponsiveLayoutResult from '@hooks/useResponsiveLayout/types';
 
+import * as Modal from '@libs/actions/Modal';
+import * as Member from '@libs/actions/Policy/Member';
+import * as Policy from '@libs/actions/Policy/Policy';
+import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import createPlatformStackNavigator from '@libs/Navigation/PlatformStackNavigation/createPlatformStackNavigator';
 
@@ -22,7 +29,7 @@ import WorkspaceMembersPage from '@pages/workspace/WorkspaceMembersPage';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import ROUTES from '@src/ROUTES';
+import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 import type {OfficeLocation} from '@src/types/onyx/Policy';
 
@@ -40,6 +47,18 @@ import * as TestHelper from '../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 jest.mock('@src/components/ConfirmedRoute.tsx');
+jest.mock('@hooks/useNetwork', () => jest.fn(() => ({isOffline: false})));
+
+const hasPendingOpacity = (style: unknown): boolean => {
+    const entries: unknown[] = Array.isArray(style) ? style : [style];
+    return entries.some((entry) => {
+        if (!entry || typeof entry !== 'object' || !('opacity' in entry)) {
+            return false;
+        }
+        const {opacity} = entry;
+        return opacity === 0.5;
+    });
+};
 
 TestHelper.setupGlobalFetchMock();
 
@@ -174,6 +193,270 @@ describe('WorkspaceMembers', () => {
         jest.clearAllMocks();
     });
 
+    describe('Leaving the workspace', () => {
+        const showConfirmModal = jest.fn();
+
+        beforeEach(async () => {
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {
+                    type: CONST.POLICY.TYPE.SUBMIT,
+                    role: CONST.POLICY.ROLE.EDITOR,
+                    employeeList: {[selfEmail]: {role: CONST.POLICY.ROLE.EDITOR}},
+                });
+            });
+            showConfirmModal.mockResolvedValue({action: ModalActions.CONFIRM});
+            jest.spyOn(useConfirmModalModule, 'default').mockReturnValue(createMock<ReturnType<typeof useConfirmModalModule.default>>({showConfirmModal}));
+            jest.spyOn(useCurrentUserPersonalDetailsModule, 'default').mockReturnValue(
+                createMock<ReturnType<typeof useCurrentUserPersonalDetailsModule.default>>({accountID: selfAccountID, login: selfEmail}),
+            );
+            jest.spyOn(Modal, 'close').mockImplementation((callback) => {
+                callback?.();
+            });
+            jest.spyOn(usePreferredPolicyModule, 'default').mockReturnValue(createMock<ReturnType<typeof usePreferredPolicyModule.default>>({isRestrictedToPreferredPolicy: false}));
+            jest.spyOn(Policy, 'leaveWorkspace').mockImplementation(() => {});
+            jest.spyOn(Member, 'removeMembers').mockImplementation(() => {});
+            jest.spyOn(Navigation, 'goBack').mockImplementation(() => {});
+        });
+
+        afterEach(() => {
+            jest.restoreAllMocks();
+        });
+
+        const openLeaveAction = async () => {
+            const moreButton = await screen.findByText(TestHelper.translateLocal('common.more'));
+            fireEvent.press(moreButton);
+            await waitForBatchedUpdatesWithAct();
+            const leaveOption = await screen.findByText(TestHelper.translateLocal('common.leaveWorkspace'));
+            fireEvent.press(leaveOption, {nativeEvent: {}, type: 'press', target: leaveOption, currentTarget: leaveOption});
+            await waitForBatchedUpdatesWithAct();
+        };
+
+        it('lets a nonowner Submit Editor leave using the dedicated leave action', async () => {
+            // Given a Submit Editor with no plan upgrade or payment
+            const {unmount} = renderPage(SCREENS.WORKSPACE.MEMBERS, {policyID: policy.id});
+            await waitForBatchedUpdatesWithAct();
+
+            // When the Editor selects Leave workspace and confirms
+            await openLeaveAction();
+
+            // Then the dedicated leave flow runs and exits the workspace without bulk self-removal
+            expect(showConfirmModal).toHaveBeenCalledWith(expect.objectContaining({buttonVariant: CONST.BUTTON_VARIANT.DANGER}));
+            expect(Policy.leaveWorkspace).toHaveBeenCalledWith(selfAccountID, selfEmail, expect.objectContaining({id: policy.id, type: CONST.POLICY.TYPE.SUBMIT}));
+            expect(Member.removeMembers).not.toHaveBeenCalled();
+            expect(Navigation.goBack).toHaveBeenCalledWith(ROUTES.WORKSPACES_LIST.route);
+            unmount();
+        });
+
+        it('does not offer Leave workspace to the Submit owner', async () => {
+            // Given a Submit owner, whose Editor role must not grant permission to leave
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {owner: selfEmail, ownerAccountID: selfAccountID});
+            });
+            const {unmount} = renderPage(SCREENS.WORKSPACE.MEMBERS, {policyID: policy.id});
+            await waitForBatchedUpdatesWithAct();
+
+            // When the owner opens Members' More menu
+            fireEvent.press(await screen.findByText(TestHelper.translateLocal('common.more')));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then only member-management actions are available
+            expect(screen.getByText(TestHelper.translateLocal('spreadsheet.importSpreadsheet'))).toBeOnTheScreen();
+            expect(screen.queryByText(TestHelper.translateLocal('common.leaveWorkspace'))).not.toBeOnTheScreen();
+            unmount();
+        });
+
+        it.each([false, true])('withholds Leave until preferred-policy settings load, then applies restriction %s', async (isRestrictedToPreferredPolicy) => {
+            // Given unresolved settings that cannot yet determine whether this workspace is mandatory
+            const preferredPolicySettings = {
+                isLoadingPreferredPolicy: true,
+                isRestrictedToPreferredPolicy: false,
+                preferredPolicyID: policy.id,
+            };
+            jest.spyOn(usePreferredPolicyModule, 'default').mockImplementation(() => createMock<ReturnType<typeof usePreferredPolicyModule.default>>(preferredPolicySettings));
+            const {unmount} = renderPage(SCREENS.WORKSPACE.MEMBERS, {policyID: policy.id});
+            await waitForBatchedUpdatesWithAct();
+            fireEvent.press(await screen.findByText(TestHelper.translateLocal('common.more')));
+            await waitForBatchedUpdatesWithAct();
+            expect(screen.queryByText(TestHelper.translateLocal('common.leaveWorkspace'))).not.toBeOnTheScreen();
+
+            // When the settings finish loading and the page rerenders with the resolved restriction
+            preferredPolicySettings.isLoadingPreferredPolicy = false;
+            preferredPolicySettings.isRestrictedToPreferredPolicy = isRestrictedToPreferredPolicy;
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {name: 'Loaded workspace'});
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // Then only an unrestricted member gains the departure action
+            if (isRestrictedToPreferredPolicy) {
+                expect(screen.queryByText(TestHelper.translateLocal('common.leaveWorkspace'))).not.toBeOnTheScreen();
+            } else {
+                expect(await screen.findByText(TestHelper.translateLocal('common.leaveWorkspace'))).toBeOnTheScreen();
+            }
+            unmount();
+        });
+
+        it('does not offer Leave on an archived workspace', async () => {
+            // Given an archived workspace whose roster remains readable
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {archivedDate: '2026-11-09 00:00:00'});
+            });
+            const {unmount} = renderPage(SCREENS.WORKSPACE.MEMBERS, {policyID: policy.id});
+            await waitForBatchedUpdatesWithAct();
+
+            // When the read-only Members page is displayed
+            await screen.findByText(ADMIN_OPTION);
+
+            // Then no departure action is exposed
+            expect(screen.queryByText(TestHelper.translateLocal('common.more'))).not.toBeOnTheScreen();
+            expect(screen.queryByText(TestHelper.translateLocal('common.leaveWorkspace'))).not.toBeOnTheScreen();
+            unmount();
+        });
+
+        it('offers Leave without exposing member-management actions to a read-only member', async () => {
+            // Given a Control auditor who can read Members but cannot manage the roster
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {
+                    type: CONST.POLICY.TYPE.CORPORATE,
+                    role: CONST.POLICY.ROLE.AUDITOR,
+                    employeeList: {[selfEmail]: {role: CONST.POLICY.ROLE.AUDITOR}},
+                });
+            });
+            const {unmount} = renderPage(SCREENS.WORKSPACE.MEMBERS, {policyID: policy.id});
+            await waitForBatchedUpdatesWithAct();
+
+            // When the auditor opens the More menu
+            fireEvent.press(await screen.findByText(TestHelper.translateLocal('common.more')));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then leaving is independent of permission to invite or import members
+            expect(screen.getByText(TestHelper.translateLocal('common.leaveWorkspace'))).toBeOnTheScreen();
+            expect(screen.queryByText(TestHelper.translateLocal('workspace.invite.member'))).not.toBeOnTheScreen();
+            expect(screen.queryByText(TestHelper.translateLocal('spreadsheet.importSpreadsheet'))).not.toBeOnTheScreen();
+            expect(screen.queryByText(TestHelper.translateLocal('spreadsheet.downloadCSV'))).not.toBeOnTheScreen();
+            unmount();
+        });
+
+        it('opens workspace details only for a read-only member’s own row', async () => {
+            // Given a member who can read the roster but cannot manage other members
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {
+                    role: CONST.POLICY.ROLE.USER,
+                    employeeList: {[selfEmail]: {role: CONST.POLICY.ROLE.USER}},
+                });
+            });
+            jest.spyOn(Navigation, 'setNavigationActionToMicrotaskQueue').mockImplementation((callback) => callback());
+            const navigate = jest.spyOn(Navigation, 'navigate').mockImplementation(() => {});
+            const {unmount} = renderPage(SCREENS.WORKSPACE.MEMBERS, {policyID: policy.id});
+            await waitForBatchedUpdatesWithAct();
+
+            // When the member opens their own row
+            fireEvent.press(screen.getByLabelText(new RegExp(`^Self User, ${selfEmail}`)));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then self details are reachable, while another member still opens the generic profile
+            expect(navigate).toHaveBeenLastCalledWith(ROUTES.WORKSPACE_MEMBER_DETAILS.getRoute(policy.id, selfAccountID));
+            fireEvent.press(screen.getByLabelText(new RegExp(`^${USER_OPTION}, ${userEmail}`)));
+            await waitForBatchedUpdatesWithAct();
+            expect(navigate).toHaveBeenLastCalledWith(createDynamicRoute(DYNAMIC_ROUTES.PROFILE.getRoute(userAccountID, userEmail)));
+            unmount();
+        });
+    });
+
+    describe('Edit category visibility option', () => {
+        const EDIT_CATEGORY_VISIBILITY = 'workspace.people.editCategoryVisibility';
+
+        const openActionsForMember = async () => {
+            const {unmount} = renderPage(SCREENS.WORKSPACE.MEMBERS, {policyID: policy.id});
+            await waitForBatchedUpdatesWithAct();
+            await waitFor(() => {
+                expect(screen.getByText(USER_OPTION)).toBeOnTheScreen();
+            });
+            selectCheckboxByMemberName('Member');
+            await openBulkActions();
+            return unmount;
+        };
+
+        it('is offered to an admin of a Control workspace with categories', async () => {
+            // Given a Control workspace with categories, where the current user is an admin
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {areCategoriesEnabled: true});
+            });
+
+            // When a member is selected and the bulk actions are opened
+            const unmount = await openActionsForMember();
+
+            // Then the admin can set the selected members' category visibility in one go
+            expect(screen.getByText(TestHelper.translateLocal(EDIT_CATEGORY_VISIBILITY))).toBeOnTheScreen();
+
+            unmount();
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        it('is not offered when the workspace has categories turned off', async () => {
+            // Given a Control workspace without categories
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {areCategoriesEnabled: false});
+            });
+
+            // When a member is selected and the bulk actions are opened
+            const unmount = await openActionsForMember();
+
+            // Then there's no category visibility to edit
+            expect(screen.queryByText(TestHelper.translateLocal(EDIT_CATEGORY_VISIBILITY))).not.toBeOnTheScreen();
+
+            unmount();
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        it('shows a failed category visibility change on the member’s row, and dismissing it keeps the member', async () => {
+            // Given a bulk category visibility change the server rejected for a member, since this list is where the admin returns to
+            const errorMessage = 'Category visibility could not be saved';
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {
+                    employeeList: {[userEmail]: {errorFields: {categoryVisibility: {categoryVisibilityError: errorMessage}}}},
+                });
+            });
+
+            // When the members list renders
+            const {unmount} = renderPage(SCREENS.WORKSPACE.MEMBERS, {policyID: policy.id});
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the error shows on the member's row
+            expect(await screen.findByText(errorMessage)).toBeOnTheScreen();
+
+            // When the admin dismisses it
+            const memberRow = screen.getByLabelText(new RegExp(`^Member User, ${userEmail}`));
+            const dismissButton = within(memberRow).getByLabelText(TestHelper.translateLocal('common.dismiss'));
+            fireEvent.press(dismissButton);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then only the error is cleared, and the member stays on the workspace
+            const updatedPolicy = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`);
+            expect(updatedPolicy?.employeeList?.[userEmail]?.errorFields?.categoryVisibility).toBeUndefined();
+            expect(updatedPolicy?.employeeList?.[userEmail]?.email).toBe(userEmail);
+
+            unmount();
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        it('is not offered to a People Admin', async () => {
+            // Given a Control workspace with categories, where the current user is a People Admin rather than a workspace admin
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {areCategoriesEnabled: true, role: CONST.POLICY.ROLE.PEOPLE_ADMIN});
+            });
+
+            // When a member is selected and the bulk actions are opened
+            const unmount = await openActionsForMember();
+
+            // Then the option isn't offered, since a People Admin can't change categories
+            expect(screen.queryByText(TestHelper.translateLocal(EDIT_CATEGORY_VISIBILITY))).not.toBeOnTheScreen();
+
+            unmount();
+            await waitForBatchedUpdatesWithAct();
+        });
+    });
+
     describe('Changing roles options', () => {
         it('should offer one Change role action instead of one action per role', async () => {
             // Given the members page with an admin selected
@@ -251,6 +534,53 @@ describe('WorkspaceMembers', () => {
             expect(screen.getByText(roleName(CONST.POLICY.ROLE.PEOPLE_ADMIN))).toBeOnTheScreen();
             expect(screen.getByText(roleName(CONST.POLICY.ROLE.PAYMENTS_ADMIN))).toBeOnTheScreen();
             expect(screen.getByText(memberRoleName())).toBeOnTheScreen();
+
+            unmount();
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        it('should group the roles into admin and other roles and badge the new ones', async () => {
+            // Given an admin selected for a role change on a Control workspace
+            await selectForRoleChange([adminEmail]);
+
+            // When the role screen opens
+            const {unmount} = renderRolePage(policy.id);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then both group labels are shown, so admin roles read apart from the rest
+            await waitFor(() => {
+                expect(screen.getByText(TestHelper.translateLocal('workspace.common.adminRoles'))).toBeOnTheScreen();
+            });
+            expect(screen.getByText(TestHelper.translateLocal('workspace.common.otherRoles'))).toBeOnTheScreen();
+
+            // And both newly promoted roles are badged while admins learn about them
+            expect(screen.getByText(roleName(CONST.POLICY.ROLE.APPROVE_ONLY))).toBeOnTheScreen();
+            expect(screen.getByText(roleName(CONST.POLICY.ROLE.GUEST))).toBeOnTheScreen();
+            expect(screen.getAllByText(TestHelper.translateLocal('common.new'))).toHaveLength(2);
+
+            unmount();
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        it('should hide the admin roles label when no admin role can be assigned', async () => {
+            // Given a People Admin, who may assign no admin role
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {
+                    role: CONST.POLICY.ROLE.PEOPLE_ADMIN,
+                    employeeList: {[selfEmail]: {email: selfEmail, role: CONST.POLICY.ROLE.PEOPLE_ADMIN}},
+                });
+            });
+            await selectForRoleChange([userEmail]);
+
+            // When the role screen opens
+            const {unmount} = renderRolePage(policy.id);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then only the other roles group is labelled, so an empty admin group leaves no stray heading
+            await waitFor(() => {
+                expect(screen.getByText(TestHelper.translateLocal('workspace.common.otherRoles'))).toBeOnTheScreen();
+            });
+            expect(screen.queryByText(TestHelper.translateLocal('workspace.common.adminRoles'))).not.toBeOnTheScreen();
 
             unmount();
             await waitForBatchedUpdatesWithAct();
@@ -375,7 +705,7 @@ describe('WorkspaceMembers', () => {
                 const connection = Onyx.connect({
                     key: ONYXKEYS.RAM_ONLY_WORKSPACE_MEMBERS_SELECTED_FOR_ROLE_CHANGE,
                     callback: (value) => {
-                        Onyx.disconnect(connection);
+                        connection.unsubscribe();
                         resolve(value);
                     },
                 });
@@ -600,8 +930,26 @@ describe('WorkspaceMembers', () => {
         });
     });
 
-    describe('Role display on Submit workspaces', () => {
-        it('should show the workspace owner as Editor instead of Owner', async () => {
+    describe('Owner role display', () => {
+        const getOwnerRowLabel = () => new RegExp(`^Owner User, ${TestHelper.translateLocal('common.owner')}, ${ownerEmail}`);
+
+        it('should show the owner as Workspace admin with an Owner badge on Control workspaces', async () => {
+            // Given a Control workspace, whose owner is a workspace admin in employeeList
+            const {unmount} = renderPage(SCREENS.WORKSPACE.MEMBERS, {policyID: policy.id});
+            await waitForBatchedUpdatesWithAct();
+
+            // When the members list renders the owner row
+            const ownerRow = await screen.findByLabelText(getOwnerRowLabel());
+
+            // Then the Role column matches the member details page, and ownership is a badge next to the name
+            const adminLabel = TestHelper.translateLocal('workspace.common.roleName', CONST.POLICY.ROLE.ADMIN);
+            expect(within(ownerRow).getByText(adminLabel)).toBeOnTheScreen();
+            expect(within(ownerRow).getByText(TestHelper.translateLocal('common.owner'))).toBeOnTheScreen();
+
+            unmount();
+        });
+
+        it('should show the workspace owner as Editor with an Owner badge on Submit workspaces', async () => {
             // Given a Submit workspace, where every member (including the owner) uses the flat Editor role
             await act(async () => {
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {type: CONST.POLICY.TYPE.SUBMIT});
@@ -611,13 +959,259 @@ describe('WorkspaceMembers', () => {
             await waitForBatchedUpdatesWithAct();
 
             // When the members list renders the owner row
-            const ownerRow = await screen.findByLabelText(new RegExp(`^Owner User, ${ownerEmail}`));
+            const ownerRow = await screen.findByLabelText(getOwnerRowLabel());
 
-            // Then the owner's role is displayed as Editor, not Owner
+            // Then the owner's role stays Editor, and ownership is still a badge next to the name
             const editorLabel = TestHelper.translateLocal('workspace.common.roleName', CONST.POLICY.ROLE.EDITOR);
-            const ownerLabel = TestHelper.translateLocal('workspace.common.roleName', CONST.POLICY.ROLE.OWNER);
             expect(within(ownerRow).getByText(editorLabel)).toBeOnTheScreen();
-            expect(within(ownerRow).queryByText(ownerLabel)).not.toBeOnTheScreen();
+            expect(within(ownerRow).getByText(TestHelper.translateLocal('common.owner'))).toBeOnTheScreen();
+
+            unmount();
+        });
+
+        it('should put the real role in the narrow subtitle and keep the Owner badge next to the name', async () => {
+            // Given a Control workspace on a narrow layout, where the Role column is hidden and the subtitle carries it
+            jest.spyOn(useResponsiveLayoutModule, 'default').mockReturnValue(
+                createMock<ResponsiveLayoutResult>({
+                    isSmallScreenWidth: true,
+                    shouldUseNarrowLayout: true,
+                    isMediumScreenWidth: false,
+                }),
+            );
+
+            const {unmount} = renderPage(SCREENS.WORKSPACE.MEMBERS, {policyID: policy.id});
+            await waitForBatchedUpdatesWithAct();
+
+            // When the members list renders the owner row
+            const ownerRow = await screen.findByLabelText(getOwnerRowLabel());
+            const adminLabel = TestHelper.translateLocal('workspace.common.roleName', CONST.POLICY.ROLE.ADMIN);
+
+            // Then the subtitle shows the real role with the email, and the badge still sits next to the name
+            expect(within(ownerRow).getByText(`${adminLabel} • ${ownerEmail}`)).toBeOnTheScreen();
+            expect(within(ownerRow).getByText(TestHelper.translateLocal('common.owner'))).toBeOnTheScreen();
+
+            unmount();
+        });
+    });
+
+    describe('Bank account column', () => {
+        it('shows Yes for a member whose bank account is sent without its details, and No for a member without one', async () => {
+            // Given a workspace with payments on, where the member's bank account is sent without its bank name and last
+            // four, and the auditor has no entry since they have no bank account
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_MANUAL});
+                await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_MEMBER_BANK_ACCOUNTS}${policy.id}`, {
+                    [userAccountID]: {hasBankAccount: true, bankName: null, bankAccountLastFour: null},
+                });
+            });
+
+            // When the admin opens the Members page
+            const {unmount} = renderPage(SCREENS.WORKSPACE.MEMBERS, {policyID: policy.id});
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the member shows Yes and the auditor shows No
+            const bankAccountLabel = TestHelper.translateLocal('common.bankAccount');
+            const userRow = await screen.findByLabelText(new RegExp(`^Member User, ${userEmail}, .*${bankAccountLabel}: ${TestHelper.translateLocal('common.yes')}`));
+            expect(within(userRow).getByText(TestHelper.translateLocal('common.yes'))).toBeOnTheScreen();
+            const auditorRow = screen.getByLabelText(new RegExp(`^Auditor User, ${auditorEmail}, .*${bankAccountLabel}: ${TestHelper.translateLocal('common.no')}`));
+            expect(within(auditorRow).getByText(TestHelper.translateLocal('common.no'))).toBeOnTheScreen();
+
+            unmount();
+        });
+    });
+
+    describe('Approver column', () => {
+        // The heading opens the column menu, which is named after the column.
+        const approverHeaderLabel = () => TestHelper.translateLocal('search.columnMenu.openMenu', {columnName: TestHelper.translateLocal('workflowsPage.approver')});
+
+        it("shows each member's first approver, including the admin who approves themselves", async () => {
+            // Given a policy with approvals on and every member (including the admin) submitting to the admin:
+            // the admin's own first approver resolves to themselves, which is what the Workflows tab shows too.
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {
+                    approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
+                    employeeList: {
+                        [ownerEmail]: {email: ownerEmail, role: CONST.POLICY.ROLE.ADMIN, submitsTo: adminEmail},
+                        [adminEmail]: {email: adminEmail, role: CONST.POLICY.ROLE.ADMIN, submitsTo: adminEmail},
+                        [auditorEmail]: {email: auditorEmail, role: CONST.POLICY.ROLE.AUDITOR, submitsTo: adminEmail},
+                        [userEmail]: {email: userEmail, role: CONST.POLICY.ROLE.USER, submitsTo: adminEmail},
+                        [selfEmail]: {email: selfEmail, role: CONST.POLICY.ROLE.ADMIN, submitsTo: adminEmail},
+                    },
+                });
+            });
+
+            const {unmount} = renderPage(SCREENS.WORKSPACE.MEMBERS, {policyID: policy.id});
+            await waitForBatchedUpdatesWithAct();
+
+            expect(screen.getByLabelText(approverHeaderLabel())).toBeOnTheScreen();
+
+            const ownerRow = await screen.findByLabelText(
+                new RegExp(`^Owner User, ${TestHelper.translateLocal('common.owner')}, ${ownerEmail}, ${TestHelper.translateLocal('common.approver')}: Admin User`),
+            );
+            expect(ownerRow).toBeOnTheScreen();
+
+            const adminRow = screen.getByLabelText(new RegExp(`^Admin User, ${adminEmail}, ${TestHelper.translateLocal('common.approver')}: Admin User`));
+            expect(adminRow).toBeOnTheScreen();
+
+            unmount();
+        });
+
+        it('dims only the approver cell while approvals are being turned back on offline', async () => {
+            // Given approvals being re-enabled offline. That rewrites who everyone submits to, but it marks the
+            // policy rather than the employees, so the row has no field of its own to read the change from.
+            const mockedUseNetwork = jest.mocked(useNetwork);
+            mockedUseNetwork.mockReturnValue({isOffline: true});
+
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {
+                    approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
+                    pendingFields: {approvalMode: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+                    employeeList: {
+                        [ownerEmail]: {email: ownerEmail, role: CONST.POLICY.ROLE.ADMIN, submitsTo: adminEmail},
+                        [adminEmail]: {email: adminEmail, role: CONST.POLICY.ROLE.ADMIN, submitsTo: adminEmail},
+                    },
+                });
+            });
+
+            const {unmount} = renderPage(SCREENS.WORKSPACE.MEMBERS, {policyID: policy.id});
+            await waitForBatchedUpdatesWithAct();
+
+            const ownerRow = await screen.findByLabelText(
+                new RegExp(`^Owner User, ${TestHelper.translateLocal('common.owner')}, ${ownerEmail}, ${TestHelper.translateLocal('common.approver')}: Admin User`),
+            );
+
+            // Only the approver is mid-change, so the dim belongs to that cell. Dimming the row instead would read
+            // as the whole member being mid-change, and it would come and go with the column's own layout rules.
+            let node: typeof ownerRow | null = ownerRow;
+            let isRowDimmed = false;
+            while (node && !isRowDimmed) {
+                isRowDimmed = hasPendingOpacity(node.props?.style);
+                node = node.parent;
+            }
+            expect(isRowDimmed).toBe(false);
+            expect(ownerRow.findAll((descendant) => hasPendingOpacity(descendant.props?.style))).not.toHaveLength(0);
+
+            mockedUseNetwork.mockReturnValue({isOffline: false});
+            unmount();
+        });
+
+        it('hides the column when approvals are turned off', async () => {
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {approvalMode: CONST.POLICY.APPROVAL_MODE.OPTIONAL});
+            });
+
+            const {unmount} = renderPage(SCREENS.WORKSPACE.MEMBERS, {policyID: policy.id});
+            await waitForBatchedUpdatesWithAct();
+
+            await waitFor(() => {
+                expect(screen.getByText(ADMIN_OPTION)).toBeOnTheScreen();
+            });
+            expect(screen.queryByLabelText(approverHeaderLabel())).not.toBeOnTheScreen();
+
+            unmount();
+        });
+
+        it('hides the column on narrow layout', async () => {
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC});
+            });
+            jest.spyOn(useResponsiveLayoutModule, 'default').mockReturnValue(
+                createMock<ResponsiveLayoutResult>({
+                    isSmallScreenWidth: true,
+                    shouldUseNarrowLayout: true,
+                }),
+            );
+
+            const {unmount} = renderPage(SCREENS.WORKSPACE.MEMBERS, {policyID: policy.id});
+            await waitForBatchedUpdatesWithAct();
+
+            await waitFor(() => {
+                expect(screen.getByText(ADMIN_OPTION)).toBeOnTheScreen();
+            });
+            expect(screen.queryByLabelText(approverHeaderLabel())).not.toBeOnTheScreen();
+
+            unmount();
+        });
+
+        it('hides the column when approvals are on but no member has an approver', async () => {
+            // Given approvals are on while no member submits to anyone, so the derived approver map is empty and the
+            // column would render blank for every row.
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC});
+            });
+
+            const {unmount} = renderPage(SCREENS.WORKSPACE.MEMBERS, {policyID: policy.id});
+            await waitForBatchedUpdatesWithAct();
+
+            await waitFor(() => {
+                expect(screen.getByText(ADMIN_OPTION)).toBeOnTheScreen();
+            });
+            expect(screen.queryByLabelText(approverHeaderLabel())).not.toBeOnTheScreen();
+
+            unmount();
+        });
+
+        it('shows the default approver for a member whose workflow a downgrade stopped enforcing', async () => {
+            // Given a workspace downgraded out of advanced approvals, where the owner still submits to the auditor:
+            // the workflow is gone from the Workflows tab, since a non-advanced mode enforces only its default
+            // workflow, but the owner's `submitsTo` survives the downgrade, so the approver it names is still
+            // derivable here. The owner submits to the default approver like everyone else now, so the admin is the
+            // approver to show. `signInWithTestUser` puts this suite on every beta, and the Workflows tab keeps all
+            // workflows under the multiple-approvers beta, so the beta is cleared to match the tab's own behavior.
+            await act(async () => {
+                await Onyx.set(ONYXKEYS.BETAS, []);
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {
+                    type: CONST.POLICY.TYPE.TEAM,
+                    approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
+                    approver: adminEmail,
+                    employeeList: {
+                        [ownerEmail]: {email: ownerEmail, role: CONST.POLICY.ROLE.ADMIN, submitsTo: auditorEmail},
+                        [adminEmail]: {email: adminEmail, role: CONST.POLICY.ROLE.ADMIN, submitsTo: adminEmail},
+                        [auditorEmail]: {email: auditorEmail, role: CONST.POLICY.ROLE.AUDITOR, submitsTo: adminEmail},
+                    },
+                });
+            });
+
+            const {unmount} = renderPage(SCREENS.WORKSPACE.MEMBERS, {policyID: policy.id});
+            await waitForBatchedUpdatesWithAct();
+
+            // The auditor submits to the default approver, so their approver shows unchanged.
+            const approverLabel = TestHelper.translateLocal('common.approver');
+            expect(await screen.findByLabelText(new RegExp(`^Auditor User, ${auditorEmail}, ${approverLabel}: Admin User`))).toBeOnTheScreen();
+
+            // The owner falls back to the default approver rather than keeping the auditor the downgrade dropped.
+            expect(screen.getByLabelText(new RegExp(`^Owner User, ${TestHelper.translateLocal('common.owner')}, ${ownerEmail}, ${approverLabel}: Admin User`))).toBeOnTheScreen();
+
+            unmount();
+        });
+
+        it('falls every member back to the default approver when no workflow is the default one', async () => {
+            // Given a downgraded workspace where the admin approves everyone and the auditor approves the admin,
+            // while the default approver is still the owner: neither workflow is the enforced one, so every member
+            // submits to the owner. Betas are cleared for the same reason as the test above.
+            await act(async () => {
+                await Onyx.set(ONYXKEYS.BETAS, []);
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {
+                    type: CONST.POLICY.TYPE.TEAM,
+                    approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
+                    approver: ownerEmail,
+                    employeeList: {
+                        [ownerEmail]: {email: ownerEmail, role: CONST.POLICY.ROLE.ADMIN, submitsTo: adminEmail},
+                        [adminEmail]: {email: adminEmail, role: CONST.POLICY.ROLE.ADMIN, submitsTo: auditorEmail},
+                        [auditorEmail]: {email: auditorEmail, role: CONST.POLICY.ROLE.AUDITOR, submitsTo: adminEmail},
+                    },
+                });
+            });
+
+            const {unmount} = renderPage(SCREENS.WORKSPACE.MEMBERS, {policyID: policy.id});
+            await waitForBatchedUpdatesWithAct();
+
+            const approverLabel = TestHelper.translateLocal('common.approver');
+            expect(await screen.findByLabelText(new RegExp(`^Auditor User, ${auditorEmail}, ${approverLabel}: Owner User`))).toBeOnTheScreen();
+            expect(screen.getByLabelText(new RegExp(`^Admin User, ${adminEmail}, ${approverLabel}: Owner User`))).toBeOnTheScreen();
+
+            // The owner is the default approver, so they approve their own expenses and show as their own approver.
+            expect(screen.getByLabelText(new RegExp(`^Owner User, ${TestHelper.translateLocal('common.owner')}, ${ownerEmail}, ${approverLabel}: Owner User`))).toBeOnTheScreen();
 
             unmount();
         });
@@ -874,6 +1468,38 @@ describe('WorkspaceMembers', () => {
             });
 
             unmount();
+        });
+    });
+
+    describe('Spreadsheet download', () => {
+        it('should download the approvers of each member with multiple approvers', async () => {
+            // Given multiple approvers, where the members spreadsheet lists every approver of each member's workflow
+            await act(async () => {
+                await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.MULTIPLE_APPROVERS]);
+            });
+            const downloadMembersCSVSpy = jest.spyOn(Member, 'downloadMembersCSV').mockImplementation(() => {});
+
+            const {unmount} = renderPage(SCREENS.WORKSPACE.MEMBERS, {policyID: policy.id});
+            await waitForBatchedUpdatesWithAct();
+            await waitFor(() => {
+                expect(screen.getByText(USER_OPTION)).toBeOnTheScreen();
+            });
+
+            // When the admin downloads the CSV from the page's More menu
+            fireEvent.press(screen.getByText(TestHelper.translateLocal('common.more')));
+            await waitForBatchedUpdatesWithAct();
+            const downloadMenuItem = screen.getByText(TestHelper.translateLocal('spreadsheet.downloadCSV'));
+            fireEvent.press(downloadMenuItem, {nativeEvent: {}, type: 'press', target: downloadMenuItem, currentTarget: downloadMenuItem});
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the download asks for the approvers too
+            await waitFor(() => {
+                expect(downloadMembersCSVSpy).toHaveBeenCalledWith(policy.id, true, expect.any(Function), expect.any(Function));
+            });
+
+            downloadMembersCSVSpy.mockRestore();
+            unmount();
+            await waitForBatchedUpdatesWithAct();
         });
     });
 });

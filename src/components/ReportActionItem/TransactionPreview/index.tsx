@@ -1,4 +1,4 @@
-import {usePersonalDetails, useSession} from '@components/OnyxListItemProvider';
+import {useSession} from '@components/OnyxListItemProvider';
 import PressableWithoutFeedback from '@components/Pressable/PressableWithoutFeedback';
 import {showContextMenuForReport, useShowContextMenuActions, useShowContextMenuState} from '@components/ShowContextMenuContext';
 
@@ -13,8 +13,9 @@ import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import Navigation from '@libs/Navigation/Navigation';
 import {getOriginalMessage, isMoneyRequestAction as isMoneyRequestActionReportActionsUtils} from '@libs/ReportActionsUtils';
 import {getTransactionDetails} from '@libs/ReportUtils';
-import {getReviewNavigationRoute} from '@libs/TransactionPreviewUtils';
-import {getExpenseTypeTranslationKey, getOriginalTransactionWithSplitInfo, getTransactionType, removeSettledAndApprovedTransactions} from '@libs/TransactionUtils';
+import {getReviewNavigationRoute, getTransactionPreviewParticipantIDs} from '@libs/TransactionPreviewUtils';
+import {getExpenseTypeTranslationKey, getOriginalTransactionWithSplitInfo, getTransactionType} from '@libs/TransactionUtils';
+import {removeSettledAndApprovedTransactions} from '@libs/TransactionUtils/duplicates';
 
 import type {PlatformStackRouteProp} from '@navigation/PlatformStackNavigation/types';
 import type {TransactionDuplicateNavigatorParamList} from '@navigation/types';
@@ -32,7 +33,7 @@ import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import type {GestureResponderEvent} from 'react-native';
 
 import {useRoute} from '@react-navigation/native';
-import React, {memo, useCallback, useMemo} from 'react';
+import React from 'react';
 
 import type {TransactionPreviewProps} from './types';
 
@@ -58,12 +59,12 @@ function TransactionPreview(props: TransactionPreviewProps) {
     const violations = useTransactionViolations(transaction?.transactionID);
     const [walletTerms] = useOnyx(ONYXKEYS.WALLET_TERMS);
     const session = useSession();
-    const personalDetails = usePersonalDetails();
+    const {managerID, ownerAccountID} = getTransactionPreviewParticipantIDs(report, reportPreviewAction);
 
     // Get transaction violations for given transaction id from onyx, find duplicated transactions violations and get duplicates
-    const allDuplicateIDs = useMemo(() => violations?.find((violation) => violation.name === CONST.VIOLATIONS.DUPLICATED_TRANSACTION)?.data?.duplicates ?? [], [violations]);
+    const allDuplicateIDs = violations?.find((violation) => violation.name === CONST.VIOLATIONS.DUPLICATED_TRANSACTION)?.data?.duplicates ?? [];
     const [allDuplicates] = useTransactionsByID(allDuplicateIDs);
-    const duplicates = useMemo(() => removeSettledAndApprovedTransactions(allDuplicates ?? []), [allDuplicates]);
+    const duplicates = removeSettledAndApprovedTransactions(allDuplicates ?? []);
     const sessionAccountID = session?.accountID;
     const areThereDuplicates = allDuplicateIDs.length > 0 && duplicates.length > 0 && allDuplicateIDs.length === duplicates.length;
 
@@ -80,10 +81,10 @@ function TransactionPreview(props: TransactionPreviewProps) {
         showContextMenuForReport(event, contextMenuAnchorRef, contextMenuReportID, contextMenuAction, checkIfContextMenuActive, originalReportID);
     };
 
-    const offlineWithFeedbackOnClose = useCallback(() => {
+    const offlineWithFeedbackOnClose = () => {
         clearWalletTermsError();
         clearIOUError(chatReportID);
-    }, [chatReportID]);
+    };
 
     const navigateToReviewFields = () =>
         Navigation.navigate(getReviewNavigationRoute(Navigation.getActiveRoute(), route.params?.reportID, transaction, duplicates, policy, policyCategories, policyTags ?? {}, report));
@@ -116,7 +117,8 @@ function TransactionPreview(props: TransactionPreviewProps) {
                     action={action}
                     isBillSplit={isBillSplit && !transaction?.comment?.originalTransactionID}
                     chatReport={chatReport}
-                    personalDetails={personalDetails}
+                    managerID={managerID}
+                    ownerAccountID={ownerAccountID}
                     transaction={transactionPreview}
                     transactionRawAmount={transactionRawAmount}
                     report={report}
@@ -141,7 +143,8 @@ function TransactionPreview(props: TransactionPreviewProps) {
             action={action}
             isBillSplit={isBillSplit}
             chatReport={chatReport}
-            personalDetails={personalDetails}
+            managerID={managerID}
+            ownerAccountID={ownerAccountID}
             transaction={originalTransaction ?? transaction}
             transactionRawAmount={transactionRawAmount}
             report={report}
@@ -153,11 +156,10 @@ function TransactionPreview(props: TransactionPreviewProps) {
             sessionAccountID={sessionAccountID}
             walletTermsErrors={walletTerms?.errors}
             routeName={route.name}
-            reportPreviewAction={reportPreviewAction}
             shouldHighlight={shouldHighlight}
             isReviewDuplicateTransactionPage={isReviewDuplicateTransactionPage}
         />
     );
 }
 
-export default memo(TransactionPreview);
+export default TransactionPreview;

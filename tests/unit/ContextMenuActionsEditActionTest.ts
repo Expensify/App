@@ -1,9 +1,11 @@
+import Navigation from '@libs/Navigation/Navigation';
 import {canEditReportAction} from '@libs/ReportUtils';
 
 import type * as ContextMenuActionsModule from '@pages/inbox/report/ContextMenu/ContextMenuActions';
 
 import CONST from '@src/CONST';
-import type {ReportAction, ReportActions} from '@src/types/onyx';
+import ONYXKEYS from '@src/ONYXKEYS';
+import type {Report, ReportAction, ReportActions} from '@src/types/onyx';
 
 import createMock from '../utils/createMock';
 
@@ -19,6 +21,10 @@ if (!editAction?.shouldShow) {
 }
 const shouldShowEditAction = editAction.shouldShow;
 type ShouldShowArgs = Parameters<typeof shouldShowEditAction>[0];
+if (!('onPress' in editAction)) {
+    throw new Error('Edit comment context menu action has no onPress');
+}
+const pressEditAction = editAction.onPress;
 describe('ContextMenuActions editAction', () => {
     afterEach(() => {
         jest.restoreAllMocks();
@@ -32,6 +38,7 @@ describe('ContextMenuActions editAction', () => {
         const moneyRequestReportActions: ReportActions = {[moneyRequestAction.reportActionID]: moneyRequestAction};
         jest.spyOn(require('@libs/ReportUtils'), 'canEditReportAction').mockReturnValue(false);
         const mockCanEditReportAction = jest.mocked(canEditReportAction);
+        const moneyRequestReportNameValuePairs = {[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}iou1`]: {private_isArchived: '2024-01-01 00:00:00.000'}};
         // When evaluating whether the edit action should show
         const args = createMock<ShouldShowArgs>({
             type: CONST.CONTEXT_MENU_TYPES.REPORT_ACTION,
@@ -39,14 +46,15 @@ describe('ContextMenuActions editAction', () => {
             moneyRequestAction,
             originalReportActions,
             moneyRequestReportActions,
+            moneyRequestReportNameValuePairs,
             isArchivedRoom: false,
             isChronosReport: false,
         });
         shouldShowEditAction(args);
-        // Then canEditReportAction receives each action together with its own report's history, so the
-        // forwarded-since-last-submit check inside canEditMoneyRequest reads the right report's actions
-        expect(mockCanEditReportAction).toHaveBeenNthCalledWith(1, reportAction, args.iouTransaction, args.rules, originalReportActions);
-        expect(mockCanEditReportAction).toHaveBeenNthCalledWith(2, moneyRequestAction, args.iouTransaction, args.rules, moneyRequestReportActions);
+        // Then canEditReportAction receives each action together with its own report's history and the expense report name-value pairs, so the
+        // forwarded-since-last-submit and archived checks inside canEditMoneyRequest read the right report's data
+        expect(mockCanEditReportAction).toHaveBeenNthCalledWith(1, reportAction, args.iouTransaction, args.rules, originalReportActions, moneyRequestReportNameValuePairs);
+        expect(mockCanEditReportAction).toHaveBeenNthCalledWith(2, moneyRequestAction, args.iouTransaction, args.rules, moneyRequestReportActions, moneyRequestReportNameValuePairs);
     });
     it('shows the edit option when only the money request action is editable', () => {
         // Given the comment action is not editable but the money request action is
@@ -75,6 +83,46 @@ describe('ContextMenuActions editAction', () => {
         );
         // Then the edit option is hidden because both edit-permission checks rejected it
         expect(result).toBe(false);
+    });
+    it('hides the edit option when a support ticket resolves and restores it after reopening', () => {
+        // Given an editable message in an open support ticket
+        jest.spyOn(require('@libs/ReportUtils'), 'canEditReportAction').mockReturnValue(true);
+        const report = createMock<Report>({
+            type: CONST.REPORT.TYPE.SUPPORT_TICKET,
+            stateNum: CONST.REPORT.STATE_NUM.OPEN,
+            statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+        });
+        const args = createMock<ShouldShowArgs>({type: CONST.CONTEXT_MENU_TYPES.REPORT_ACTION, report});
+        expect(shouldShowEditAction(args)).toBe(true);
+
+        // When the ticket resolves, editing must not leave a mobile draft without a composer
+        report.stateNum = CONST.REPORT.STATE_NUM.APPROVED;
+        report.statusNum = CONST.REPORT.STATUS_NUM.CLOSED;
+        expect(shouldShowEditAction(args)).toBe(false);
+
+        // Then reopening the ticket makes the message editable again
+        report.stateNum = CONST.REPORT.STATE_NUM.OPEN;
+        report.statusNum = CONST.REPORT.STATUS_NUM.OPEN;
+        expect(shouldShowEditAction(args)).toBe(true);
+    });
+    it("sends the report policy's full policy snapshot marker when opening the expense to edit it", () => {
+        // Given a money request action in a workspace expense report whose full policy snapshot is already cached
+        const openReportSpy = jest.spyOn(require('@userActions/Report'), 'openReport').mockImplementation(() => {});
+        jest.spyOn(Navigation, 'navigate').mockImplementation(() => {});
+        const reportAction = createMock<ReportAction>({reportActionID: 'iouAction1', actionName: CONST.REPORT.ACTIONS.TYPE.IOU, reportID: 'iou1', childReportID: 'thread1'});
+
+        // When Edit expense is pressed from the context menu
+        pressEditAction(
+            false,
+            createMock<ContextMenuActionsModule.ContextMenuActionPayload>({
+                reportAction,
+                report: createMock<Report>({reportID: 'iou1', policyID: 'policy1'}),
+                fullPolicySnapshotLastModified: 123,
+            }),
+        );
+
+        // Then the transaction thread is fetched with the marker, since the thread shares the expense report's policy
+        expect(openReportSpy).toHaveBeenCalledWith(expect.objectContaining({reportID: 'thread1', fullPolicySnapshot: {policyID: 'policy1', lastModified: 123}}));
     });
     it('hides the edit option in archived rooms and Chronos reports even when the action is editable', () => {
         // Given an action that is editable on its own

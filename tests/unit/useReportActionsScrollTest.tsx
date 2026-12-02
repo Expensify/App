@@ -14,6 +14,7 @@ import type {ReactNode} from 'react';
 
 import React from 'react';
 import Onyx from 'react-native-onyx';
+import {makeMutable} from 'react-native-reanimated';
 
 import {createMockReport, getFakeReportAction} from '../utils/ReportTestUtils';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
@@ -22,6 +23,7 @@ import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct'
 const REPORT_ID = '1';
 const LINKED_ACTION_ID = '777';
 const UNREAD_ACTION_ID = '888';
+const UNREAD_SUMMARY_ACTION_ID = '999';
 const NEWEST_CREATED = '2023-09-12 16:27:35.124';
 
 // Run animation frames synchronously so the autoscroll callbacks settle within the test.
@@ -46,10 +48,12 @@ jest.mock('@hooks/useReportScrollManager', () => ({
 // --- useReportUnreadMessageScrollTracking ---
 const mockSetIsFloatingMessageCounterVisible = jest.fn();
 const mockSetIsActionBadgeAboveViewport = jest.fn();
+const mockSetIsActionBadgeBelowViewport = jest.fn();
 const mockTrackVerticalScrolling = jest.fn();
 const mockOnViewableItemsChanged = jest.fn();
 let mockIsFloatingMessageCounterVisible = false;
 let mockIsActionBadgeAboveViewport = false;
+let mockIsActionBadgeBelowViewport = false;
 let mockShouldDisablePillTracking: boolean | undefined;
 jest.mock('@pages/inbox/report/useReportUnreadMessageScrollTracking', () => ({
     __esModule: true,
@@ -60,6 +64,8 @@ jest.mock('@pages/inbox/report/useReportUnreadMessageScrollTracking', () => ({
             setIsFloatingMessageCounterVisible: mockSetIsFloatingMessageCounterVisible,
             isActionBadgeAboveViewport: mockIsActionBadgeAboveViewport,
             setIsActionBadgeAboveViewport: mockSetIsActionBadgeAboveViewport,
+            isActionBadgeBelowViewport: mockIsActionBadgeBelowViewport,
+            setIsActionBadgeBelowViewport: mockSetIsActionBadgeBelowViewport,
             trackVerticalScrolling: mockTrackVerticalScrolling,
             onViewableItemsChanged: mockOnViewableItemsChanged,
         };
@@ -69,6 +75,7 @@ jest.mock('@pages/inbox/report/useReportUnreadMessageScrollTracking', () => ({
 // --- useReportActionsNewActionLiveTail ---
 const mockSetIsScrollToBottomEnabled = jest.fn();
 const mockCompleteLiveTailPrune = jest.fn();
+const mockOpenReportAtLiveTail = jest.fn();
 let mockIsScrollToBottomEnabled = false;
 jest.mock('@pages/inbox/report/useReportActionsNewActionLiveTail', () => ({
     __esModule: true,
@@ -76,6 +83,7 @@ jest.mock('@pages/inbox/report/useReportActionsNewActionLiveTail', () => ({
         isScrollToBottomEnabled: mockIsScrollToBottomEnabled,
         setIsScrollToBottomEnabled: mockSetIsScrollToBottomEnabled,
         completeLiveTailPruneAfterScrollToBottom: mockCompleteLiveTailPrune,
+        openReportAtLiveTail: mockOpenReportAtLiveTail,
     }),
 }));
 
@@ -114,15 +122,6 @@ jest.mock('@libs/Navigation/Navigation', () => ({
     },
 }));
 
-// --- openReport ---
-const mockOpenReport = jest.fn();
-jest.mock('@userActions/Report', () => ({
-    __esModule: true,
-    openReport: (...args: unknown[]) => {
-        mockOpenReport(...args);
-    },
-}));
-
 // --- react-navigation route ---
 let mockRouteParams: {reportActionID?: string; backTo?: string; shouldScrollToLatest?: string} = {};
 jest.mock('@react-navigation/native', () => {
@@ -142,6 +141,8 @@ jest.mock('@libs/ReportActionsUtils', () => ({
     isTransactionThread: () => mockIsTransactionThread,
     isSentMoneyReportAction: () => mockIsSentMoneyReportAction,
     isReportPreviewAction: () => mockIsReportPreviewAction,
+    // This suite never builds a deleted report preview, so the real function reduces to the action's own errors.
+    getVisibleReportActionErrors: (reportAction?: ReportAction) => reportAction?.errors ?? {},
 }));
 
 // --- ReportUtils ---
@@ -182,7 +183,6 @@ function makeAction(reportActionID: string, overrides: Partial<ReportAction> = {
 function buildParams(overrides: Partial<ScrollParams> = {}): ScrollParams {
     return {
         reportID: REPORT_ID,
-        conciergeChat: undefined,
         report: createMockReport({reportID: REPORT_ID}),
         transactionThreadReport: undefined,
         parentReportAction: undefined,
@@ -206,7 +206,15 @@ function buildParams(overrides: Partial<ScrollParams> = {}): ScrollParams {
 
 // Built via a function so the value isn't an inline literal the context-split lint rule would flag; these are all refs/accessors with no re-render concern.
 function buildActionListContextValue() {
-    return {scrollOffsetRef: mockScrollOffsetRef, getScrollOffset: () => mockScrollOffsetRef.current, registerListRef: () => {}, getListRef: () => null};
+    return {
+        scrollOffsetRef: mockScrollOffsetRef,
+        scrollMetricsSV: makeMutable({offset: 0, distanceToOldestEnd: 0, distanceToNewestEnd: 0, viewportHeight: 0}),
+        syncScrollSharedValues: () => {},
+        collapsedHeaderHeightSV: makeMutable(0),
+        getScrollOffset: () => mockScrollOffsetRef.current,
+        registerListRef: () => {},
+        getListRef: () => null,
+    };
 }
 
 function wrapper({children}: {children: ReactNode}) {
@@ -245,6 +253,7 @@ describe('useReportActionsScroll', () => {
         mockReportRHPActiveRoute = undefined;
         mockIsFloatingMessageCounterVisible = false;
         mockIsActionBadgeAboveViewport = false;
+        mockIsActionBadgeBelowViewport = false;
         mockShouldDisablePillTracking = undefined;
         mockIsScrollToBottomEnabled = false;
         mockIsTransactionThread = false;
@@ -269,6 +278,18 @@ describe('useReportActionsScroll', () => {
             expect(result.current.shouldFocusToTopOnMount).toBe(false);
             expect(result.current.maintainVisibleContentPosition.disabled).toBe(true);
             expect(result.current.maintainVisibleContentPosition.autoscrollToBottomThreshold).toBeUndefined();
+        });
+
+        it('keeps the visible content position at the bottom of a regular chat while newer actions are still to load', async () => {
+            // Given a regular chat at its loaded bottom while newer messages are still on the server, e.g. after opening a link to an older message
+            const params = {hasScrolledOverThreshold: false, hasNewerActions: true};
+
+            // When the list reads its scroll settings
+            const {result} = await renderScroll(params);
+
+            // Then the position is kept, because the bottom is not the live tail yet. Each newer page then loads below the message being read and
+            // moves the scroll offset out of the start zone, so the next scroll down can load the page after it.
+            expect(result.current.maintainVisibleContentPosition.disabled).toBe(false);
         });
 
         it('is aligned to top and focuses to top on mount for a transaction thread report', async () => {
@@ -297,13 +318,18 @@ describe('useReportActionsScroll', () => {
             expect(result.current.shouldBeAlignedToTop).toBe(true);
         });
 
-        it('uses the linked report action as the initial scroll key', async () => {
+        it('positions a linked newest answer at its beginning, including index zero', async () => {
+            // Given a preloaded reply is the newest action in its thread.
             mockRouteParams = {reportActionID: LINKED_ACTION_ID};
+            const reply = makeAction(LINKED_ACTION_ID);
 
-            const {result} = await renderScroll({sortedVisibleReportActions: [makeAction(LINKED_ACTION_ID)]});
+            // When Explain opens that action, then explicitly position its top rather than defaulting to the chat bottom.
+            const {result} = await renderScroll({sortedVisibleReportActions: [reply], renderedVisibleReportActions: [reply]});
 
             expect(result.current.initialScrollKey).toBe(LINKED_ACTION_ID);
             expect(result.current.shouldFocusToTopOnMount).toBe(false);
+            expect(result.current.initialScrollIndex).toBe(0);
+            expect(result.current.initialScrollIndexParams).toEqual({viewPosition: 1, viewOffset: CONST.REPORT.ACTIONS.LINKED_MESSAGE_OFFSET});
         });
 
         it('falls back to the unread marker action as the initial scroll key', async () => {
@@ -313,6 +339,18 @@ describe('useReportActionsScroll', () => {
             });
 
             expect(result.current.initialScrollKey).toBe(UNREAD_ACTION_ID);
+        });
+
+        it('uses the rendered summary as the initial scroll target when the unread action is collapsed', async () => {
+            const {result} = await renderScroll({
+                unreadMarkerReportActionID: UNREAD_ACTION_ID,
+                reportActionIDToDisplayIndex: new Map([[UNREAD_ACTION_ID, 1]]),
+                sortedVisibleReportActions: [makeAction('1'), makeAction(UNREAD_ACTION_ID)],
+                renderedVisibleReportActions: [makeAction('1'), makeAction(UNREAD_SUMMARY_ACTION_ID)],
+            });
+
+            expect(result.current.initialScrollKey).toBe(UNREAD_ACTION_ID);
+            expect(result.current.initialScrollIndex).toBe(1);
         });
 
         it('suppresses the initial scroll key for an aligned-to-top CREATED anchor action', async () => {
@@ -363,7 +401,7 @@ describe('useReportActionsScroll', () => {
             expect(mockScrollToBottom).toHaveBeenCalledTimes(1);
             expect(mockMarkNewestActionAsRead).toHaveBeenCalledTimes(1);
             expect(mockNavigate).not.toHaveBeenCalled();
-            expect(mockOpenReport).not.toHaveBeenCalled();
+            expect(mockOpenReportAtLiveTail).not.toHaveBeenCalled();
         });
 
         it('navigates and opens the report when the newest action is not present', async () => {
@@ -375,7 +413,7 @@ describe('useReportActionsScroll', () => {
             });
 
             expect(mockNavigate).toHaveBeenCalledTimes(1);
-            expect(mockOpenReport).toHaveBeenCalledTimes(1);
+            expect(mockOpenReportAtLiveTail).toHaveBeenCalledTimes(1);
             expect(mockScrollToBottom).toHaveBeenCalledTimes(1);
             expect(mockMarkNewestActionAsRead).not.toHaveBeenCalled();
         });
@@ -390,7 +428,7 @@ describe('useReportActionsScroll', () => {
             });
 
             expect(mockNavigate).not.toHaveBeenCalled();
-            expect(mockOpenReport).toHaveBeenCalledTimes(1);
+            expect(mockOpenReportAtLiveTail).toHaveBeenCalledTimes(1);
         });
     });
 
@@ -424,6 +462,7 @@ describe('useReportActionsScroll', () => {
 
             // Then the pills are not hidden directly because the target scrolls into view and viewability tracking hides the pill
             expect(mockSetIsActionBadgeAboveViewport).not.toHaveBeenCalled();
+            expect(mockSetIsActionBadgeBelowViewport).not.toHaveBeenCalled();
             expect(mockSetIsFloatingMessageCounterVisible).not.toHaveBeenCalled();
         });
 
@@ -439,6 +478,7 @@ describe('useReportActionsScroll', () => {
 
             // Then both pills are hidden directly because the target can never become viewable to hide them, and the list still scrolls
             expect(mockSetIsActionBadgeAboveViewport).toHaveBeenCalledWith(false);
+            expect(mockSetIsActionBadgeBelowViewport).toHaveBeenCalledWith(false);
             expect(mockSetIsFloatingMessageCounterVisible).toHaveBeenCalledWith(false);
             expect(mockScrollToIndex).toHaveBeenCalledWith(5, {animated: true, viewPosition: 1, viewOffset: CONST.REPORT.ACTIONS.LINKED_MESSAGE_OFFSET});
         });
@@ -489,6 +529,26 @@ describe('useReportActionsScroll', () => {
                 result.current.flushPendingScrollToBottom();
             });
 
+            expect(mockScrollToBottom).toHaveBeenCalledTimes(1);
+            expect(mockSetIsScrollToBottomEnabled).toHaveBeenCalledWith(false);
+            expect(mockCompleteLiveTailPrune).toHaveBeenCalledTimes(1);
+        });
+
+        it('clears the stale linked-message offset and hides the pill when flushing', async () => {
+            // Given a live-tail jump with the offset and pill left over from a linked message
+            mockIsScrollToBottomEnabled = true;
+            mockScrollOffsetRef.current = CONST.REPORT.ACTIONS.ACTION_VISIBLE_THRESHOLD + 1;
+            mockIsFloatingMessageCounterVisible = true;
+            const {result} = await renderScroll();
+
+            // When the list flushes the jump without emitting another scroll event
+            act(() => {
+                result.current.flushPendingScrollToBottom();
+            });
+
+            // Then later content size changes cannot restore the pill from the historical offset
+            expect(mockScrollOffsetRef.current).toBe(0);
+            expect(mockSetIsFloatingMessageCounterVisible).toHaveBeenCalledWith(false);
             expect(mockScrollToBottom).toHaveBeenCalledTimes(1);
             expect(mockSetIsScrollToBottomEnabled).toHaveBeenCalledWith(false);
             expect(mockCompleteLiveTailPrune).toHaveBeenCalledTimes(1);
@@ -722,6 +782,18 @@ describe('useReportActionsScroll', () => {
 
             result.current.onViewableItemsChanged({viewableItems: [], changed: []});
             expect(mockOnViewableItemsChanged).toHaveBeenCalled();
+        });
+
+        it('forwards isActionBadgeBelowViewport from the tracking hook', async () => {
+            // Given the tracking hook reports the action badge target below the viewport
+            mockIsActionBadgeBelowViewport = true;
+
+            // When the scroll hook renders
+            const {result} = await renderScroll();
+
+            // Then the below flag reaches the list so the pill can point down
+            expect(result.current.isActionBadgeBelowViewport).toBe(true);
+            expect(result.current.isActionBadgeAboveViewport).toBe(false);
         });
     });
 });

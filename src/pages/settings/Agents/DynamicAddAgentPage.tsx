@@ -5,7 +5,6 @@ import CollapsibleHeaderOnKeyboard from '@components/CollapsibleHeaderOnKeyboard
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormOnyxValues, FormRef} from '@components/Form/types';
-import FullScreenLoadingIndicator from '@components/FullscreenLoadingIndicator';
 import HeaderWithBackButton from '@components/HeaderWithBackButton';
 import ScreenWrapper from '@components/ScreenWrapper';
 import Text from '@components/Text';
@@ -16,6 +15,8 @@ import {getAssignableWorkspaceMemberRoleItems} from '@components/WorkspaceMember
 import useBeforeRemove from '@hooks/useBeforeRemove';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
+import useKeyboardDrivenScroll from '@hooks/useKeyboardDrivenScroll';
+import type {KeyboardScrollable} from '@hooks/useKeyboardDrivenScroll/types';
 import useKeyboardState from '@hooks/useKeyboardState';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
@@ -34,7 +35,7 @@ import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/crea
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
-import {canMemberWrite} from '@libs/PolicyUtils';
+import {canMemberWrite, POLICY_ROLE_RANKING} from '@libs/PolicyUtils';
 import type {AvatarSource} from '@libs/UserAvatarUtils';
 
 import {clearNewAgentAvatarDraft, clearNewAgentTemplate, createAgent, createCompanyAgent, setNewAgentAvatarPreset} from '@userActions/Agent';
@@ -44,30 +45,22 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 import INPUT_IDS from '@src/types/form/AddAgentForm';
-import type NewAgentTemplate from '@src/types/onyx/NewAgentTemplate';
 import type {Errors} from '@src/types/onyx/OnyxCommon';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import type {TextInputKeyPressEvent} from 'react-native';
 
-import React, {useCallback, useEffect, useRef} from 'react';
+import React, {useEffect, useRef} from 'react';
 import {Platform, View} from 'react-native';
+import {useAnimatedRef} from 'react-native-reanimated';
 
 import {PROMPT_MAX_AUTO_GROW_HEIGHT, PROMPT_MAX_HEIGHT_ON_KEYBOARD_OPEN_LANDSCAPE_MODE} from './const';
 import scrollToMultilineInput from './scrollToMultilineInput';
 
 type DynamicAddAgentPageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.SETTINGS.AGENTS.DYNAMIC_ADD>;
 
-type DynamicAddAgentPageContentProps = {
-    /** Route params (policyID) forwarded from the screen */
-    route: DynamicAddAgentPageProps['route'];
-
-    /** Template picked in the "New agent" screen used to pre-fill the fields, or undefined for a blank agent */
-    template: NewAgentTemplate | undefined;
-};
-
-function DynamicAddAgentPageContent({route, template}: DynamicAddAgentPageContentProps) {
+function DynamicAddAgentPage({route}: DynamicAddAgentPageProps) {
     const StyleUtils = useStyleUtils();
+    const [template] = useOnyx(ONYXKEYS.NEW_AGENT_TEMPLATE);
     const policyID = route.params?.policyID;
     const policy = usePolicy(policyID);
     const {translate} = useLocalize();
@@ -75,22 +68,25 @@ function DynamicAddAgentPageContent({route, template}: DynamicAddAgentPageConten
     const {windowWidth, windowHeight} = useWindowDimensions();
     const {isKeyboardActive} = useKeyboardState();
     const isInLandscapeMode = isInLandscapeModeUtil(windowWidth, windowHeight);
-    // On native portrait the prompt grows with its content up to a max height instead of filling the screen, so the open
+    // On native the prompt grows with its content up to a max height instead of filling the screen, so the open
     // keyboard can't squeeze it or hide the line being edited, and the form scrolls to fit it above the keyboard.
-    const shouldAutoGrowPromptInput = Platform.OS !== 'web' && !isInLandscapeMode;
+    const shouldAutoGrowPromptInput = Platform.OS !== 'web';
     const shouldUseScrollableLayout = shouldAutoGrowPromptInput || isInLandscapeMode;
     const shouldShrinkPromptInput = isInLandscapeMode && isKeyboardActive;
+    const landscapePromptHeight = shouldShrinkPromptInput ? PROMPT_MAX_HEIGHT_ON_KEYBOARD_OPEN_LANDSCAPE_MODE : styles.h42.height;
     const {accountID: currentUserAccountID, login: currentUserLogin, displayName} = useCurrentUserPersonalDetails();
     const defaultAgentName = template?.name ?? (displayName ? translate('addAgentPage.defaultAgentName', displayName) : undefined);
     const defaultPrompt = template?.prompt ?? translate('addAgentPage.defaultPrompt');
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['Pencil']);
-    const [avatarDraft, avatarDraftMetadata] = useOnyx(ONYXKEYS.AGENT_NEW_AVATAR_DRAFT);
-    const isDraftLoading = isLoadingOnyxValue(avatarDraftMetadata);
+    const [avatarDraft] = useOnyx(ONYXKEYS.AGENT_NEW_AVATAR_DRAFT);
     const hasSubmittedRef = useRef(false);
     const hasLeftPageRef = useRef(false);
     const formRef = useRef<FormRef>(null);
+    const scrollViewRef = useAnimatedRef<KeyboardScrollable>();
+    const scrollWithKeyboard = useKeyboardDrivenScroll(scrollViewRef);
     const availableRoleItems = getAssignableWorkspaceMemberRoleItems(translate, undefined, policy, currentUserLogin ?? '');
-    const defaultRole = availableRoleItems.at(0)?.value;
+    // The role list is ordered for display, so the default comes from the role hierarchy instead.
+    const defaultRole = POLICY_ROLE_RANKING.find((role) => availableRoleItems.some((item) => item.value === role));
     const roleOptions = availableRoleItems.map((roleItem) => ({
         label: roleItem.text,
         value: roleItem.value,
@@ -119,7 +115,7 @@ function DynamicAddAgentPageContent({route, template}: DynamicAddAgentPageConten
     // opened from a template, seed the template's avatar; otherwise fall back to a random preset.
     const hasSeededRef = useRef(false);
     useEffect(() => {
-        if (hasSeededRef.current || isDraftLoading || avatarDraft) {
+        if (hasSeededRef.current || avatarDraft) {
             return;
         }
         hasSeededRef.current = true;
@@ -127,7 +123,7 @@ function DynamicAddAgentPageContent({route, template}: DynamicAddAgentPageConten
         if (seedID) {
             setNewAgentAvatarPreset(seedID);
         }
-    }, [isDraftLoading, avatarDraft, template]);
+    }, [avatarDraft, template]);
 
     let avatarSource: AvatarSource = '';
     if (uploadedAvatar?.uri) {
@@ -137,15 +133,13 @@ function DynamicAddAgentPageContent({route, template}: DynamicAddAgentPageConten
     }
 
     // Reset the draft when the add flow is dismissed without creating the agent, so the next session starts fresh.
-    useBeforeRemove(
-        useCallback(() => {
-            hasLeftPageRef.current = true;
-            if (hasSubmittedRef.current || !avatarDraft) {
-                return;
-            }
-            clearNewAgentAvatarDraft();
-        }, [avatarDraft]),
-    );
+    useBeforeRemove(() => {
+        hasLeftPageRef.current = true;
+        if (hasSubmittedRef.current || !avatarDraft) {
+            return;
+        }
+        clearNewAgentAvatarDraft();
+    });
 
     const validate = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.ADD_AGENT_FORM>): Errors => {
         const errors: Errors = {};
@@ -237,7 +231,11 @@ function DynamicAddAgentPageContent({route, template}: DynamicAddAgentPageConten
     };
 
     const promptTopOffsetRef = useRef(0);
-    const handleInputFocus = () => scrollToMultilineInput(formRef, shouldUseScrollableLayout, promptTopOffsetRef.current);
+    const isPromptFocusedRef = useRef(false);
+    const handleInputFocus = () => {
+        isPromptFocusedRef.current = true;
+        scrollToMultilineInput(scrollWithKeyboard, shouldUseScrollableLayout, promptTopOffsetRef.current);
+    };
 
     const agentAvatar = avatarSource ? (
         <UserAvatar
@@ -263,6 +261,7 @@ function DynamicAddAgentPageContent({route, template}: DynamicAddAgentPageConten
                 </CollapsibleHeaderOnKeyboard>
                 <FormProvider
                     ref={formRef}
+                    scrollViewRef={scrollViewRef}
                     formID={ONYXKEYS.FORMS.ADD_AGENT_FORM}
                     onSubmit={handleSubmit}
                     validate={validate}
@@ -272,8 +271,6 @@ function DynamicAddAgentPageContent({route, template}: DynamicAddAgentPageConten
                     submitFlexEnabled={false}
                     shouldHideFixErrorsAlert
                     enabledWhenOffline
-                    // Block submit until the draft has loaded, so we never create the agent without the preset/photo it will restore.
-                    isSubmitDisabled={isDraftLoading}
                 >
                     <View style={[styles.flex1, styles.flexColumn, styles.gap5]}>
                         <View style={[styles.alignItemsCenter]}>
@@ -309,13 +306,18 @@ function DynamicAddAgentPageContent({route, template}: DynamicAddAgentPageConten
                             </View>
                         )}
                         <View
-                            style={
-                                shouldShrinkPromptInput
-                                    ? StyleUtils.getHeight(PROMPT_MAX_HEIGHT_ON_KEYBOARD_OPEN_LANDSCAPE_MODE)
-                                    : [isInLandscapeMode && styles.h42, !isInLandscapeMode && !shouldAutoGrowPromptInput && styles.flex1]
-                            }
+                            style={[
+                                !shouldAutoGrowPromptInput &&
+                                    (shouldShrinkPromptInput
+                                        ? StyleUtils.getHeight(PROMPT_MAX_HEIGHT_ON_KEYBOARD_OPEN_LANDSCAPE_MODE)
+                                        : [isInLandscapeMode && styles.h42, !isInLandscapeMode && styles.flex1]),
+                            ]}
                             onLayout={(event) => {
                                 promptTopOffsetRef.current = event.nativeEvent.layout.y;
+                                // Rotation preserves focus, so reveal the prompt again after its new layout is measured.
+                                if (isPromptFocusedRef.current) {
+                                    scrollToMultilineInput(scrollWithKeyboard, shouldUseScrollableLayout, promptTopOffsetRef.current);
+                                }
                             }}
                         >
                             <InputWrapper
@@ -328,13 +330,19 @@ function DynamicAddAgentPageContent({route, template}: DynamicAddAgentPageConten
                                 excludedMarkdownStyles={['mentionReport']}
                                 onKeyPress={submitFormOnModEnter}
                                 defaultValue={defaultPrompt}
+                                maxLength={CONST.AGENT_PROMPT_MAX_LENGTH}
+                                sentryLabel={CONST.SENTRY_LABEL.ADD_AGENT_PAGE.INSTRUCTIONS}
                                 multiline
+                                // Keep native markdown sizing enabled across rotation so the input retains focus while its height limit changes.
                                 autoGrowHeight={shouldAutoGrowPromptInput}
-                                maxAutoGrowHeight={shouldAutoGrowPromptInput ? PROMPT_MAX_AUTO_GROW_HEIGHT : undefined}
+                                maxAutoGrowHeight={isInLandscapeMode ? landscapePromptHeight : PROMPT_MAX_AUTO_GROW_HEIGHT}
                                 containerStyles={shouldAutoGrowPromptInput ? undefined : [styles.h100]}
                                 touchableInputWrapperStyle={shouldAutoGrowPromptInput ? undefined : [styles.flex1]}
                                 inputStyle={[!shouldAutoGrowPromptInput && styles.flex1, styles.textAlignVerticalTop]}
                                 onFocus={handleInputFocus}
+                                onBlur={() => {
+                                    isPromptFocusedRef.current = false;
+                                }}
                             />
                         </View>
                         <Text style={[styles.textLabelSupporting]}>{`${translate('addAgentPage.copilotNote')} ${translate('workspace.rules.agentRules.disclaimer')}`}</Text>
@@ -342,21 +350,6 @@ function DynamicAddAgentPageContent({route, template}: DynamicAddAgentPageConten
                 </FormProvider>
             </FullPageNotFoundView>
         </ScreenWrapper>
-    );
-}
-
-function DynamicAddAgentPage({route}: DynamicAddAgentPageProps) {
-    const [template, templateMetadata] = useOnyx(ONYXKEYS.NEW_AGENT_TEMPLATE);
-
-    if (isLoadingOnyxValue(templateMetadata)) {
-        return <FullScreenLoadingIndicator />;
-    }
-
-    return (
-        <DynamicAddAgentPageContent
-            route={route}
-            template={template}
-        />
     );
 }
 

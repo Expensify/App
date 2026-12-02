@@ -16,14 +16,14 @@ import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
+import type IconAsset from '@src/types/utils/IconAsset';
 
 import type {ImageContentFit} from 'expo-image';
-import type {ImageSourcePropType, StyleProp, TextStyle, ViewStyle} from 'react-native';
-import type {SvgProps} from 'react-native-svg';
+import type {StyleProp, TextStyle, ViewStyle} from 'react-native';
 import type {WebStyle} from 'react-native-web';
 import type {MergeExclusive} from 'type-fest';
 
-import React, {useMemo} from 'react';
+import React from 'react';
 import {View} from 'react-native';
 
 import BlockingViewSubtitle from './BlockingViewSubtitle';
@@ -74,7 +74,7 @@ type BaseBlockingViewProps = {
 
 type BlockingViewIconProps = {
     /** Expensicon for the page */
-    icon: React.FC<SvgProps> | ImageSourcePropType;
+    icon: IconAsset;
 
     iconWidth?: number;
     iconHeight?: number;
@@ -123,10 +123,7 @@ function BlockingView({
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const SubtitleWrapper = shouldEmbedLinkWithSubtitle ? Text : View;
-    const subtitleWrapperStyle = useMemo(
-        () => (shouldEmbedLinkWithSubtitle ? [styles.textAlignCenter] : [styles.alignItemsCenter, styles.justifyContentCenter]),
-        [shouldEmbedLinkWithSubtitle, styles],
-    );
+    const subtitleWrapperStyle = shouldEmbedLinkWithSubtitle ? [styles.textAlignCenter] : [styles.alignItemsCenter, styles.justifyContentCenter];
     const containerStyle = useBottomSafeSafeAreaPaddingStyle({addBottomSafeAreaPadding, addOfflineIndicatorBottomSafeAreaPadding, style: containerStyleProp});
 
     useAbsentPageSpan();
@@ -193,5 +190,5 @@ function BlockingView({
     );
 }
 
-export type {BlockingViewProps};
+export type {BlockingViewIconProps};
 export default BlockingView;

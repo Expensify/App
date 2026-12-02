@@ -23,6 +23,9 @@ import * as LHNTestUtils from '../utils/LHNTestUtils';
 import * as TestHelper from '../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
+// The component renders outside a NavigationContainer here, so the screen-bound hook cannot read focus.
+jest.mock('@hooks/useScreenBoundDynamicRoute', () => () => (suffix: string) => suffix);
+
 jest.mock('@hooks/useLocalize', () =>
     jest.fn(() => ({
         translate: jest.fn((key: string) => key),
@@ -243,7 +246,7 @@ describe('MoneyRequestView receipt visibility with a wide RHP open', () => {
 
         await waitFor(() => {
             // Anchor on an always-rendered field so the absence below reflects the hidden receipt, not an unrendered view.
-            expect(screen.getByTestId('menu-item-common.merchant')).toBeOnTheScreen();
+            expect(screen.getByRole('button', {name: 'common.merchant, Coffee Shop'})).toBeOnTheScreen();
             expect(screen.queryByTestId('money-request-receipt-view')).not.toBeOnTheScreen();
         });
     });

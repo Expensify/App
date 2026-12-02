@@ -1,8 +1,11 @@
 import {clearAllRelatedReportActionErrors} from '@libs/actions/ClearReportActionErrors';
 
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {ReportActions} from '@src/types/onyx';
 
+import {reportParentChainSelector} from '@selectors/Report';
+import {relatedReportActionsSelector} from '@selectors/ReportAction';
 import Onyx from 'react-native-onyx';
 
 import {createMockReport, getFakeReportAction} from '../utils/ReportTestUtils';
@@ -14,6 +17,7 @@ const PARENT_REPORT_ID = '2';
 const CHILD_REPORT_ID = '3';
 const GRANDPARENT_REPORT_ID = '4';
 const REPORT_ACTION_ID = '100';
+const SIBLING_REPORT_ACTION_ID = '101';
 const PARENT_REPORT_ACTION_ID = '200';
 const CHILD_REPORT_ACTION_ID = '300';
 const GRANDPARENT_REPORT_ACTION_ID = '400';
@@ -23,7 +27,7 @@ function getReportActionsFromOnyx(reportID: string): Promise<ReportActions | und
         const connection = Onyx.connect({
             key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`,
             callback: (value) => {
-                Onyx.disconnect(connection);
+                connection.unsubscribe();
                 resolve(value ?? undefined);
             },
         });
@@ -55,7 +59,7 @@ describe('ClearReportActionErrors', () => {
             await waitForBatchedUpdates();
 
             // When clearAllRelatedReportActionErrors is called with null reportAction
-            clearAllRelatedReportActionErrors({reportID: REPORT_ID, reportAction: null, originalReportID: REPORT_ID, isOffline: false});
+            clearAllRelatedReportActionErrors({reportID: REPORT_ID, reportAction: null, originalReportID: REPORT_ID, isOffline: false, reports: undefined});
             await waitForBatchedUpdates();
 
             // Then no report actions should be created or modified
@@ -67,7 +71,7 @@ describe('ClearReportActionErrors', () => {
             // Given no initial state
 
             // When clearAllRelatedReportActionErrors is called with undefined reportAction
-            clearAllRelatedReportActionErrors({reportID: REPORT_ID, reportAction: undefined, originalReportID: REPORT_ID, isOffline: false});
+            clearAllRelatedReportActionErrors({reportID: REPORT_ID, reportAction: undefined, originalReportID: REPORT_ID, isOffline: false, reports: undefined});
             await waitForBatchedUpdates();
 
             // Then no report actions should be created or modified
@@ -80,7 +84,7 @@ describe('ClearReportActionErrors', () => {
             const reportAction = getFakeReportAction(Number(REPORT_ACTION_ID), {errors: undefined});
 
             // When clearAllRelatedReportActionErrors is called
-            clearAllRelatedReportActionErrors({reportID: REPORT_ID, reportAction, originalReportID: REPORT_ID, isOffline: false});
+            clearAllRelatedReportActionErrors({reportID: REPORT_ID, reportAction, originalReportID: REPORT_ID, isOffline: false, reports: undefined});
             await waitForBatchedUpdates();
 
             // Then no report actions should be created or modified
@@ -93,7 +97,7 @@ describe('ClearReportActionErrors', () => {
             const reportAction = getFakeReportAction(Number(REPORT_ACTION_ID), {errors: {error1: 'Error message'}});
 
             // When clearAllRelatedReportActionErrors is called with undefined reportID
-            clearAllRelatedReportActionErrors({reportID: undefined, reportAction, originalReportID: REPORT_ID, isOffline: false});
+            clearAllRelatedReportActionErrors({reportID: undefined, reportAction, originalReportID: REPORT_ID, isOffline: false, reports: undefined});
             await waitForBatchedUpdates();
 
             // Then no report actions should be created or modified
@@ -112,7 +116,7 @@ describe('ClearReportActionErrors', () => {
             await waitForBatchedUpdates();
 
             // When clearAllRelatedReportActionErrors is called with specific keys to clear
-            clearAllRelatedReportActionErrors({reportID: REPORT_ID, reportAction, originalReportID: REPORT_ID, isOffline: false, keys: ['error1', 'error2']});
+            clearAllRelatedReportActionErrors({reportID: REPORT_ID, reportAction, originalReportID: REPORT_ID, isOffline: false, keys: ['error1', 'error2'], reports: undefined});
             await waitForBatchedUpdates();
 
             // Then only the specified errors should be cleared, leaving error3
@@ -134,7 +138,7 @@ describe('ClearReportActionErrors', () => {
             await waitForBatchedUpdates();
 
             // When clearAllRelatedReportActionErrors is called
-            clearAllRelatedReportActionErrors({reportID: REPORT_ID, reportAction, originalReportID: REPORT_ID, isOffline: false});
+            clearAllRelatedReportActionErrors({reportID: REPORT_ID, reportAction, originalReportID: REPORT_ID, isOffline: false, reports: undefined});
             await waitForBatchedUpdates();
 
             // Then the entire report action should be deleted (not just errors cleared)
@@ -142,43 +146,55 @@ describe('ClearReportActionErrors', () => {
             expect(reportActions?.[REPORT_ACTION_ID]).toBeUndefined();
         });
 
-        it('should clear errors on parent report action when matching error keys exist', async () => {
-            // Given a child report with parent reference and both have errors with matching keys
-            const report = createMockReport({
-                parentReportID: PARENT_REPORT_ID,
-                parentReportActionID: PARENT_REPORT_ACTION_ID,
-            });
+        it('should clear errors across the ancestor chain when the reports data comes from reportParentChainSelector', async () => {
+            // Given a three-level chain (a report, its parent and its grandparent) with matching error keys at every level,
+            // and the reports parameter built by the selector useReportsParentHierarchy uses to scope the REPORT collection
+            // to the ancestor chain. This fails if the selector ever drops an ancestor the walk looks up.
+            const report = createMockReport({reportID: REPORT_ID, parentReportID: PARENT_REPORT_ID, parentReportActionID: PARENT_REPORT_ACTION_ID});
+            const parentReport = createMockReport({reportID: PARENT_REPORT_ID, parentReportID: GRANDPARENT_REPORT_ID, parentReportActionID: GRANDPARENT_REPORT_ACTION_ID});
             const reportAction = getFakeReportAction(Number(REPORT_ACTION_ID), {
                 errors: {sharedError: 'Error message'},
             });
             const parentReportAction = getFakeReportAction(Number(PARENT_REPORT_ACTION_ID), {
                 errors: {sharedError: 'Parent error message'},
             });
+            const grandparentReportAction = getFakeReportAction(Number(GRANDPARENT_REPORT_ACTION_ID), {
+                errors: {sharedError: 'Grandparent error message'},
+            });
 
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
             await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {
                 [REPORT_ACTION_ID]: reportAction,
             });
             await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${PARENT_REPORT_ID}`, {
                 [PARENT_REPORT_ACTION_ID]: parentReportAction,
             });
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${GRANDPARENT_REPORT_ID}`, {
+                [GRANDPARENT_REPORT_ACTION_ID]: grandparentReportAction,
+            });
             await waitForBatchedUpdates();
 
-            // When clearAllRelatedReportActionErrors is called on the child action
-            clearAllRelatedReportActionErrors({reportID: REPORT_ID, reportAction, originalReportID: REPORT_ID, isOffline: false});
+            // When clearAllRelatedReportActionErrors is called with selector-scoped reports data
+            clearAllRelatedReportActionErrors({
+                reportID: REPORT_ID,
+                reportAction,
+                originalReportID: REPORT_ID,
+                isOffline: false,
+                reports: reportParentChainSelector(REPORT_ID)({
+                    [`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`]: report,
+                    [`${ONYXKEYS.COLLECTION.REPORT}${PARENT_REPORT_ID}`]: parentReport,
+                }),
+            });
             await waitForBatchedUpdates();
 
-            // Then the parent action's matching error should also be cleared
+            // Then the matching errors should be cleared on both the parent and the grandparent actions
             const parentReportActions = await getReportActionsFromOnyx(PARENT_REPORT_ID);
             expect(parentReportActions?.[PARENT_REPORT_ACTION_ID]?.errors).toEqual({});
+            const grandparentReportActions = await getReportActionsFromOnyx(GRANDPARENT_REPORT_ID);
+            expect(grandparentReportActions?.[GRANDPARENT_REPORT_ACTION_ID]?.errors).toEqual({});
         });
 
         it('should not clear parent errors when ignore is set to parent', async () => {
-            // Given a child report with parent reference and both have errors with matching keys
-            const report = createMockReport({
-                parentReportID: PARENT_REPORT_ID,
-                parentReportActionID: PARENT_REPORT_ACTION_ID,
-            });
+            // Given a child report whose parent link is supplied via the reports parameter, and both actions have errors with matching keys
             const reportAction = getFakeReportAction(Number(REPORT_ACTION_ID), {
                 errors: {sharedError: 'Error message'},
             });
@@ -186,7 +202,6 @@ describe('ClearReportActionErrors', () => {
                 errors: {sharedError: 'Parent error message'},
             });
 
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
             await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {
                 [REPORT_ACTION_ID]: reportAction,
             });
@@ -196,7 +211,16 @@ describe('ClearReportActionErrors', () => {
             await waitForBatchedUpdates();
 
             // When clearAllRelatedReportActionErrors is called with ignore='parent'
-            clearAllRelatedReportActionErrors({reportID: REPORT_ID, reportAction, originalReportID: REPORT_ID, isOffline: false, ignore: 'parent'});
+            clearAllRelatedReportActionErrors({
+                reportID: REPORT_ID,
+                reportAction,
+                originalReportID: REPORT_ID,
+                isOffline: false,
+                ignore: 'parent',
+                reports: {
+                    [`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`]: {parentReportID: PARENT_REPORT_ID, parentReportActionID: PARENT_REPORT_ACTION_ID},
+                },
+            });
             await waitForBatchedUpdates();
 
             // Then the parent action's error should remain unchanged
@@ -224,7 +248,7 @@ describe('ClearReportActionErrors', () => {
             await waitForBatchedUpdates();
 
             // When clearAllRelatedReportActionErrors is called with ignore='child'
-            clearAllRelatedReportActionErrors({reportID: REPORT_ID, reportAction, originalReportID: REPORT_ID, isOffline: false, ignore: 'child'});
+            clearAllRelatedReportActionErrors({reportID: REPORT_ID, reportAction, originalReportID: REPORT_ID, isOffline: false, ignore: 'child', reports: undefined});
             await waitForBatchedUpdates();
 
             // Then the child action's error should remain unchanged
@@ -233,11 +257,7 @@ describe('ClearReportActionErrors', () => {
         });
 
         it('should not clear parent errors when error keys do not match', async () => {
-            // Given a child report with parent reference where error keys are different
-            const report = createMockReport({
-                parentReportID: PARENT_REPORT_ID,
-                parentReportActionID: PARENT_REPORT_ACTION_ID,
-            });
+            // Given a child report whose parent link is supplied via the reports parameter, where error keys are different
             const reportAction = getFakeReportAction(Number(REPORT_ACTION_ID), {
                 errors: {error1: 'Error message'},
             });
@@ -245,7 +265,6 @@ describe('ClearReportActionErrors', () => {
                 errors: {differentError: 'Parent error message'},
             });
 
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
             await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {
                 [REPORT_ACTION_ID]: reportAction,
             });
@@ -255,7 +274,15 @@ describe('ClearReportActionErrors', () => {
             await waitForBatchedUpdates();
 
             // When clearAllRelatedReportActionErrors is called
-            clearAllRelatedReportActionErrors({reportID: REPORT_ID, reportAction, originalReportID: REPORT_ID, isOffline: false});
+            clearAllRelatedReportActionErrors({
+                reportID: REPORT_ID,
+                reportAction,
+                originalReportID: REPORT_ID,
+                isOffline: false,
+                reports: {
+                    [`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`]: {parentReportID: PARENT_REPORT_ID, parentReportActionID: PARENT_REPORT_ACTION_ID},
+                },
+            });
             await waitForBatchedUpdates();
 
             // Then the parent action's error should remain because the keys don't match
@@ -274,7 +301,7 @@ describe('ClearReportActionErrors', () => {
             await waitForBatchedUpdates();
 
             // When clearAllRelatedReportActionErrors is called with different reportID and originalReportID
-            clearAllRelatedReportActionErrors({reportID: REPORT_ID, reportAction, originalReportID, isOffline: false});
+            clearAllRelatedReportActionErrors({reportID: REPORT_ID, reportAction, originalReportID, isOffline: false, reports: undefined});
             await waitForBatchedUpdates();
 
             // Then the errors should be cleared from the originalReportID location
@@ -287,7 +314,7 @@ describe('ClearReportActionErrors', () => {
             const reportAction = getFakeReportAction(Number(REPORT_ACTION_ID), {errors: {}});
 
             // When clearAllRelatedReportActionErrors is called
-            clearAllRelatedReportActionErrors({reportID: REPORT_ID, reportAction, originalReportID: REPORT_ID, isOffline: false});
+            clearAllRelatedReportActionErrors({reportID: REPORT_ID, reportAction, originalReportID: REPORT_ID, isOffline: false, reports: undefined});
             await waitForBatchedUpdates();
 
             // Then no report actions should be created or modified (early return)
@@ -305,7 +332,7 @@ describe('ClearReportActionErrors', () => {
             await waitForBatchedUpdates();
 
             // When clearAllRelatedReportActionErrors is called
-            clearAllRelatedReportActionErrors({reportID: REPORT_ID, reportAction, originalReportID: REPORT_ID, isOffline: false});
+            clearAllRelatedReportActionErrors({reportID: REPORT_ID, reportAction, originalReportID: REPORT_ID, isOffline: false, reports: undefined});
             await waitForBatchedUpdates();
 
             // Then the report action should remain unchanged (early return due to missing reportActionID)
@@ -341,7 +368,7 @@ describe('ClearReportActionErrors', () => {
             await waitForBatchedUpdates();
 
             // When clearAllRelatedReportActionErrors is called
-            clearAllRelatedReportActionErrors({reportID: REPORT_ID, reportAction, originalReportID: REPORT_ID, isOffline: false});
+            clearAllRelatedReportActionErrors({reportID: REPORT_ID, reportAction, originalReportID: REPORT_ID, isOffline: false, reports: undefined});
             await waitForBatchedUpdates();
 
             // Then all child actions with matching error keys should have their errors cleared
@@ -370,7 +397,7 @@ describe('ClearReportActionErrors', () => {
             await waitForBatchedUpdates();
 
             // When clearAllRelatedReportActionErrors is called
-            clearAllRelatedReportActionErrors({reportID: REPORT_ID, reportAction, originalReportID: REPORT_ID, isOffline: false});
+            clearAllRelatedReportActionErrors({reportID: REPORT_ID, reportAction, originalReportID: REPORT_ID, isOffline: false, reports: undefined});
             await waitForBatchedUpdates();
 
             // Then only matching errors should be cleared, leaving non-matching errors intact
@@ -536,10 +563,10 @@ describe('ClearReportActionErrors', () => {
             expect(parentReportActions?.[PARENT_REPORT_ACTION_ID]?.errors).toEqual({sharedError: 'Parent error message'});
         });
 
-        it('should not walk to the parent when the report exists only as a draft', async () => {
-            // Given a report that exists only in the REPORT_DRAFT collection with a parent reference
-            // (the lookup must resolve from the REPORT collection only — draft reports must never
-            // trigger the parent walk, so a draft-reading helper must not be swapped in as the fallback)
+        it('should not walk to the parent when reports is undefined even though the report is in Onyx', async () => {
+            // Given a report with a parent reference stored in Onyx (both in the REPORT and the REPORT_DRAFT collection),
+            // while the caller has no hierarchy data yet (e.g. the subscription has not loaded). The parent walk must
+            // only read the caller-supplied data, so there must be no hidden REPORT cache or draft-reading fallback.
             const report = createMockReport({
                 parentReportID: PARENT_REPORT_ID,
                 parentReportActionID: PARENT_REPORT_ACTION_ID,
@@ -551,6 +578,7 @@ describe('ClearReportActionErrors', () => {
                 errors: {sharedError: 'Parent error message'},
             });
 
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
             await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_DRAFT}${REPORT_ID}`, report);
             await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {
                 [REPORT_ACTION_ID]: reportAction,
@@ -560,11 +588,274 @@ describe('ClearReportActionErrors', () => {
             });
             await waitForBatchedUpdates();
 
-            // When clearAllRelatedReportActionErrors is called without a reports parameter
-            clearAllRelatedReportActionErrors({reportID: REPORT_ID, reportAction, originalReportID: REPORT_ID, isOffline: false});
+            // When clearAllRelatedReportActionErrors is called with undefined reports
+            clearAllRelatedReportActionErrors({reportID: REPORT_ID, reportAction, originalReportID: REPORT_ID, isOffline: false, reports: undefined});
             await waitForBatchedUpdates();
 
-            // Then the parent action's error should remain because draft reports do not trigger the parent walk
+            // Then the action's own error is cleared, but the parent action's error remains because no parent link was supplied
+            const reportActions = await getReportActionsFromOnyx(REPORT_ID);
+            expect(reportActions?.[REPORT_ACTION_ID]?.errors).toBeUndefined();
+            const parentReportActions = await getReportActionsFromOnyx(PARENT_REPORT_ID);
+            expect(parentReportActions?.[PARENT_REPORT_ACTION_ID]?.errors).toEqual({sharedError: 'Parent error message'});
+        });
+
+        it('should clean up orphaned reject actions based on the reportActions parameter', async () => {
+            // Given an optimistic action in Onyx next to a sibling that Onyx knows as a plain submitted action,
+            // while the reportActions parameter presents that same sibling as an orphaned optimistic reject
+            // action (proving the sibling cleanup reads the caller-supplied data, not a hidden cache)
+            const reportAction = getFakeReportAction(Number(REPORT_ACTION_ID), {
+                errors: {error1: 'Error message'},
+                isOptimisticAction: true,
+            });
+            const seededSiblingAction = getFakeReportAction(Number(SIBLING_REPORT_ACTION_ID), {
+                pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
+                errors: undefined,
+            });
+            const rejectSiblingAction = getFakeReportAction(Number(SIBLING_REPORT_ACTION_ID), {
+                actionName: CONST.REPORT.ACTIONS.TYPE.REJECTED,
+                pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
+                errors: undefined,
+            });
+
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {
+                [REPORT_ACTION_ID]: reportAction,
+                [SIBLING_REPORT_ACTION_ID]: seededSiblingAction,
+            });
+            await waitForBatchedUpdates();
+
+            // When clearAllRelatedReportActionErrors is called with the sibling presented as a reject action in the parameter
+            clearAllRelatedReportActionErrors({
+                reportID: REPORT_ID,
+                reportAction,
+                originalReportID: REPORT_ID,
+                isOffline: false,
+                reports: undefined,
+                reportActions: {
+                    [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`]: {
+                        [REPORT_ACTION_ID]: reportAction,
+                        [SIBLING_REPORT_ACTION_ID]: rejectSiblingAction,
+                    },
+                },
+            });
+            await waitForBatchedUpdates();
+
+            // Then the sibling should be deleted because the parameter identified it as an orphaned reject action
+            const reportActions = await getReportActionsFromOnyx(REPORT_ID);
+            expect(reportActions?.[SIBLING_REPORT_ACTION_ID]).toBeUndefined();
+        });
+
+        it('should thread the reportActions parameter into the parent walk recursion', async () => {
+            // Given a parent action that Onyx knows as a plain action next to a non-reject sibling, while the
+            // reportActions parameter presents the parent action as optimistic and its sibling as an orphaned
+            // reject action. The sibling can only be deleted if the recursive parent call forwards the parameter.
+            const reportAction = getFakeReportAction(Number(REPORT_ACTION_ID), {
+                errors: {sharedError: 'Error message'},
+            });
+            const seededParentReportAction = getFakeReportAction(Number(PARENT_REPORT_ACTION_ID), {
+                errors: {sharedError: 'Parent error message'},
+            });
+            const optimisticParentReportAction = getFakeReportAction(Number(PARENT_REPORT_ACTION_ID), {
+                errors: {sharedError: 'Parent error message'},
+                isOptimisticAction: true,
+            });
+            const seededSiblingAction = getFakeReportAction(Number(SIBLING_REPORT_ACTION_ID), {
+                pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
+                errors: undefined,
+            });
+            const rejectSiblingAction = getFakeReportAction(Number(SIBLING_REPORT_ACTION_ID), {
+                actionName: CONST.REPORT.ACTIONS.TYPE.REJECTED,
+                pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
+                errors: undefined,
+            });
+
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {
+                [REPORT_ACTION_ID]: reportAction,
+            });
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${PARENT_REPORT_ID}`, {
+                [PARENT_REPORT_ACTION_ID]: seededParentReportAction,
+                [SIBLING_REPORT_ACTION_ID]: seededSiblingAction,
+            });
+            await waitForBatchedUpdates();
+
+            // When clearAllRelatedReportActionErrors is called with the full hierarchy and actions supplied via parameters
+            clearAllRelatedReportActionErrors({
+                reportID: REPORT_ID,
+                reportAction,
+                originalReportID: REPORT_ID,
+                isOffline: false,
+                reports: {
+                    [`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`]: {parentReportID: PARENT_REPORT_ID, parentReportActionID: PARENT_REPORT_ACTION_ID},
+                },
+                reportActions: {
+                    [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`]: {
+                        [REPORT_ACTION_ID]: reportAction,
+                    },
+                    [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${PARENT_REPORT_ID}`]: {
+                        [PARENT_REPORT_ACTION_ID]: optimisticParentReportAction,
+                        [SIBLING_REPORT_ACTION_ID]: rejectSiblingAction,
+                    },
+                },
+            });
+            await waitForBatchedUpdates();
+
+            // Then the parent frame should have deleted the reject sibling, proving it read the forwarded parameter
+            const parentReportActions = await getReportActionsFromOnyx(PARENT_REPORT_ID);
+            expect(parentReportActions?.[SIBLING_REPORT_ACTION_ID]).toBeUndefined();
+        });
+
+        it('should clear errors when the reportActions data comes from relatedReportActionsSelector', async () => {
+            // Given the same hierarchy as the recursion test, but with the reportActions parameter passed
+            // through the selector components use to scope the data to the dismissal hierarchy. This fails if
+            // the selector ever drops a report the walk looks up.
+            const reportAction = getFakeReportAction(Number(REPORT_ACTION_ID), {
+                errors: {sharedError: 'Error message'},
+            });
+            const seededParentReportAction = getFakeReportAction(Number(PARENT_REPORT_ACTION_ID), {
+                errors: {sharedError: 'Parent error message'},
+            });
+            const optimisticParentReportAction = getFakeReportAction(Number(PARENT_REPORT_ACTION_ID), {
+                errors: {sharedError: 'Parent error message'},
+                isOptimisticAction: true,
+            });
+            const seededSiblingAction = getFakeReportAction(Number(SIBLING_REPORT_ACTION_ID), {
+                pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
+                errors: undefined,
+            });
+            const rejectSiblingAction = getFakeReportAction(Number(SIBLING_REPORT_ACTION_ID), {
+                actionName: CONST.REPORT.ACTIONS.TYPE.REJECTED,
+                pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
+                errors: undefined,
+            });
+
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {
+                [REPORT_ACTION_ID]: reportAction,
+            });
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${PARENT_REPORT_ID}`, {
+                [PARENT_REPORT_ACTION_ID]: seededParentReportAction,
+                [SIBLING_REPORT_ACTION_ID]: seededSiblingAction,
+            });
+            await waitForBatchedUpdates();
+
+            // When clearAllRelatedReportActionErrors is called with selector-scoped reportActions data
+            clearAllRelatedReportActionErrors({
+                reportID: REPORT_ID,
+                reportAction,
+                originalReportID: REPORT_ID,
+                isOffline: false,
+                reports: {
+                    [`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`]: {parentReportID: PARENT_REPORT_ID, parentReportActionID: PARENT_REPORT_ACTION_ID},
+                },
+                reportActions: relatedReportActionsSelector(
+                    [REPORT_ID, PARENT_REPORT_ID],
+                    reportAction.childReportID,
+                )({
+                    [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`]: {
+                        [REPORT_ACTION_ID]: reportAction,
+                    },
+                    [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${PARENT_REPORT_ID}`]: {
+                        [PARENT_REPORT_ACTION_ID]: optimisticParentReportAction,
+                        [SIBLING_REPORT_ACTION_ID]: rejectSiblingAction,
+                    },
+                }),
+            });
+            await waitForBatchedUpdates();
+
+            // Then the scoped data should still drive the full walk and delete the reject sibling
+            const parentReportActions = await getReportActionsFromOnyx(PARENT_REPORT_ID);
+            expect(parentReportActions?.[SIBLING_REPORT_ACTION_ID]).toBeUndefined();
+        });
+
+        it('should not clean up reject actions when the supplied reportActions collection is missing the data', async () => {
+            // Given an optimistic action and an orphaned optimistic reject sibling both seeded in Onyx, but a
+            // caller-supplied reportActions collection that is empty (the function must trust the caller's data
+            // and not fall back to the module-level cache per key)
+            const reportAction = getFakeReportAction(Number(REPORT_ACTION_ID), {
+                errors: {error1: 'Error message'},
+                isOptimisticAction: true,
+            });
+            const rejectSiblingAction = getFakeReportAction(Number(SIBLING_REPORT_ACTION_ID), {
+                actionName: CONST.REPORT.ACTIONS.TYPE.REJECTED,
+                pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
+                errors: undefined,
+            });
+
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {
+                [REPORT_ACTION_ID]: reportAction,
+                [SIBLING_REPORT_ACTION_ID]: rejectSiblingAction,
+            });
+            await waitForBatchedUpdates();
+
+            // When clearAllRelatedReportActionErrors is called with an empty reportActions collection
+            clearAllRelatedReportActionErrors({reportID: REPORT_ID, reportAction, originalReportID: REPORT_ID, isOffline: false, reports: undefined, reportActions: {}});
+            await waitForBatchedUpdates();
+
+            // Then the reject sibling should remain because the supplied collection has no data for the report
+            const reportActions = await getReportActionsFromOnyx(REPORT_ID);
+            expect(reportActions?.[SIBLING_REPORT_ACTION_ID]).toBeDefined();
+        });
+
+        it('should not clear child errors when the supplied reportActions collection is missing the data', async () => {
+            // Given a parent action with matching child errors seeded in Onyx, but a caller-supplied
+            // reportActions collection that is empty, so the child walk has nothing to iterate
+            const reportAction = getFakeReportAction(Number(REPORT_ACTION_ID), {
+                childReportID: CHILD_REPORT_ID,
+                errors: {sharedError: 'Error message'},
+            });
+            const childReportAction = getFakeReportAction(Number(CHILD_REPORT_ACTION_ID), {
+                errors: {sharedError: 'Child error message'},
+            });
+
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, createMockReport());
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {
+                [REPORT_ACTION_ID]: reportAction,
+            });
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${CHILD_REPORT_ID}`, {
+                [CHILD_REPORT_ACTION_ID]: childReportAction,
+            });
+            await waitForBatchedUpdates();
+
+            // When clearAllRelatedReportActionErrors is called with an empty reportActions collection
+            clearAllRelatedReportActionErrors({reportID: REPORT_ID, reportAction, originalReportID: REPORT_ID, isOffline: false, reports: undefined, reportActions: {}});
+            await waitForBatchedUpdates();
+
+            // Then the child action's error should remain because the supplied collection has no child actions
+            const childReportActions = await getReportActionsFromOnyx(CHILD_REPORT_ID);
+            expect(childReportActions?.[CHILD_REPORT_ACTION_ID]?.errors).toEqual({sharedError: 'Child error message'});
+        });
+
+        it('should not clear parent errors when the supplied reportActions collection is missing the data', async () => {
+            // Given a report whose parent link is supplied via the reports parameter and whose parent action with matching
+            // errors exists in Onyx, but a caller-supplied reportActions collection that is empty, so the parent action
+            // cannot be resolved from the input
+            const reportAction = getFakeReportAction(Number(REPORT_ACTION_ID), {
+                errors: {sharedError: 'Error message'},
+            });
+            const parentReportAction = getFakeReportAction(Number(PARENT_REPORT_ACTION_ID), {
+                errors: {sharedError: 'Parent error message'},
+            });
+
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {
+                [REPORT_ACTION_ID]: reportAction,
+            });
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${PARENT_REPORT_ID}`, {
+                [PARENT_REPORT_ACTION_ID]: parentReportAction,
+            });
+            await waitForBatchedUpdates();
+
+            // When clearAllRelatedReportActionErrors is called with an empty reportActions collection
+            clearAllRelatedReportActionErrors({
+                reportID: REPORT_ID,
+                reportAction,
+                originalReportID: REPORT_ID,
+                isOffline: false,
+                reports: {
+                    [`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`]: {parentReportID: PARENT_REPORT_ID, parentReportActionID: PARENT_REPORT_ACTION_ID},
+                },
+                reportActions: {},
+            });
+            await waitForBatchedUpdates();
+
+            // Then the parent action's error should remain because the parent action was not in the supplied collection
             const parentReportActions = await getReportActionsFromOnyx(PARENT_REPORT_ID);
             expect(parentReportActions?.[PARENT_REPORT_ACTION_ID]?.errors).toEqual({sharedError: 'Parent error message'});
         });

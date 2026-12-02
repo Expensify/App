@@ -9,6 +9,7 @@ import {isPublicRoom, isValidReport} from '@libs/ReportUtils';
 import {sanitizeUrlForLogging} from '@libs/sanitizeLogParams';
 import {clearSoundAssetsCache} from '@libs/Sound';
 import {cancelAllSpans, endSpan, getSpan, startSpan} from '@libs/telemetry/activeSpans';
+import flushTelemetry from '@libs/telemetry/flushTelemetry';
 import {logReceiptQueueSnapshot} from '@libs/telemetry/ReceiptObservability';
 
 import CONST from '@src/CONST';
@@ -158,6 +159,8 @@ const KEYS_TO_PRESERVE: OnyxKey[] = [
     // the next sign-in would re-show the prompt the user already answered - every time, forever.
     // The record carries the accountID it belongs to, so a different user signing in here ignores it.
     ONYXKEYS.APP_REVIEW_LAST_PROMPT,
+    // Clear cache and restart doesn't end the session, so a new user must not see the trial reminder after it
+    ONYXKEYS.RAM_ONLY_TRIAL_REMINDER_FIRST_SESSION_ACCOUNT_IDS,
     // Preserve IS_USING_IMPORTED_STATE so that when the app restarts (especially in HybridApp mode),
     // we know if we're in imported state mode and should skip API calls that would cause infinite loading
     ONYXKEYS.IS_USING_IMPORTED_STATE,
@@ -284,6 +287,11 @@ AppState.addEventListener('change', (nextAppState) => {
         logReceiptQueueSnapshot('foreground');
         cancelAllSpans();
     }
+
+    // Runs last so the spans canceled and the logs written above are part of the flush.
+    if (nextAppState.match(/inactive|background/)) {
+        flushTelemetry();
+    }
     appState = nextAppState;
 });
 
@@ -294,7 +302,12 @@ function getPolicyParamsForOpenOrReconnect(): PolicyParamsForOpenOrReconnect {
     return {policyIDList: getNonOptimisticPolicyIDs(allPolicies)};
 }
 
-type OnyxDataForOpenOrReconnectKeys = typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.IS_LOADING_REPORT_DATA | typeof ONYXKEYS.HAS_LOADED_APP | typeof ONYXKEYS.IS_LOADING_APP;
+type OnyxDataForOpenOrReconnectKeys =
+    | typeof ONYXKEYS.COLLECTION.REPORT
+    | typeof ONYXKEYS.IS_LOADING_REPORT_DATA
+    | typeof ONYXKEYS.HAS_LOADED_APP
+    | typeof ONYXKEYS.IS_LOADING_APP
+    | typeof ONYXKEYS.RAM_ONLY_HAS_FRESH_APP_DATA;
 
 /**
  * Returns the Onyx data that is used for both the OpenApp and ReconnectApp API commands.
@@ -361,6 +374,15 @@ function getOnyxDataForOpenOrReconnect(
             onyxMethod: Onyx.METHOD.MERGE,
             key: ONYXKEYS.IS_LOADING_APP,
             value: false,
+        });
+
+        // successData is applied only after a successful response, in the same Onyx update as its data, so the flag tells
+        // consumers that the server's changes have landed. An incremental ReconnectApp brings only changed data, without betas.
+        // It's merged because Onyx applies the merges of one update in order, while a set would land before the response data.
+        result.successData?.push({
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: ONYXKEYS.RAM_ONLY_HAS_FRESH_APP_DATA,
+            value: true,
         });
     }
 
@@ -693,10 +715,17 @@ function showSupportalPermissionDenied(payload: OnyxTypes.SupportalPermissionDen
 }
 
 /**
- * Clears the Corpay pay modal signal for the current session.
+ * Opens the global reimbursements onboarding for the given bank account, the same way a rejected pay attempt does.
  */
-function clearCorpayPayModal() {
-    Onyx.set(ONYXKEYS.RAM_ONLY_CORPAY_PAY_MODAL, null);
+function showEnableGlobalReimbursementsModal(modalData: OnyxTypes.EnableGlobalReimbursementsModal) {
+    Onyx.set(ONYXKEYS.RAM_ONLY_ENABLE_GLOBAL_REIMBURSEMENTS_MODAL, modalData);
+}
+
+/**
+ * Clears the enable global reimbursements modal signal for the current session.
+ */
+function clearEnableGlobalReimbursementsModal() {
+    Onyx.set(ONYXKEYS.RAM_ONLY_ENABLE_GLOBAL_REIMBURSEMENTS_MODAL, null);
 }
 
 export {
@@ -717,7 +746,8 @@ export {
     clearOnyxAndResetApp,
     clearSupportalPermissionDenied,
     showSupportalPermissionDenied,
-    clearCorpayPayModal,
+    showEnableGlobalReimbursementsModal,
+    clearEnableGlobalReimbursementsModal,
     setPreservedUserSession,
     getNonOptimisticPolicyIDs,
     setPreservedAccount,

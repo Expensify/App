@@ -10,19 +10,27 @@ type GrowlAction = {
 };
 
 /** The set of growl variants the notification UI knows how to render. */
-type GrowlType = typeof CONST.GROWL.SUCCESS | typeof CONST.GROWL.ERROR | typeof CONST.GROWL.WARNING;
-
-/** Wide-screen anchor. Narrow layouts keep the top anchor. */
+type GrowlType = typeof CONST.GROWL.SUCCESS | typeof CONST.GROWL.ERROR | typeof CONST.GROWL.WARNING | typeof CONST.GROWL.CELEBRATION;
 type GrowlPosition = ValueOf<typeof CONST.GROWL.POSITION>;
 
 type GrowlOptions = {
+    bodyText: string;
     duration?: number;
     action?: GrowlAction;
+
+    /** Position where the growl is anchored */
     position?: GrowlPosition;
+
+    /** Heading shown above the body text, used by the celebration growl */
+    title?: string;
+};
+
+type GrowlShowOptions = GrowlOptions & {
+    type: GrowlType;
 };
 
 type GrowlRef = {
-    show?: (bodyText: string, type: GrowlType, duration: number, action?: GrowlAction, position?: GrowlPosition) => void;
+    show?: (options: GrowlShowOptions & {duration: number}) => void;
 };
 
 const growlRef = React.createRef<GrowlRef>();
@@ -41,37 +49,45 @@ function setIsReady() {
 /**
  * Show the growl notification
  */
-function show(bodyText: string, type: GrowlType, duration?: number, action?: GrowlAction, position?: GrowlPosition) {
+function show({bodyText, type, duration, action, position, title}: GrowlShowOptions) {
     // Default to a longer duration when there's an action button so users have time to tap it.
     const resolvedDuration = duration ?? (action ? CONST.GROWL.DURATION_WITH_ACTION : CONST.GROWL.DURATION);
     isReadyPromise.then(() => {
         if (!growlRef?.current?.show) {
             return;
         }
-        growlRef.current.show(bodyText, type, resolvedDuration, action, position);
+        growlRef.current.show({bodyText, type, duration: resolvedDuration, action, position, title});
     });
 }
 
 /**
  * Show error growl.
  */
-function error(bodyText: string, options?: GrowlOptions) {
-    show(bodyText, CONST.GROWL.ERROR, options?.duration, options?.action, options?.position);
+function error(options: GrowlOptions) {
+    show({...options, type: CONST.GROWL.ERROR});
 }
 
 /**
  * Show success growl
  */
-function success(bodyText: string, duration?: number, action?: GrowlAction) {
-    show(bodyText, CONST.GROWL.SUCCESS, duration, action);
+function success(options: GrowlOptions) {
+    show({...options, type: CONST.GROWL.SUCCESS});
+}
+
+/**
+ * Show a square growl with fireworks, used when the user finishes a whole list of work
+ */
+function celebrate(options: GrowlOptions & {title: string}) {
+    show({duration: CONST.GROWL.DURATION_LONG, ...options, type: CONST.GROWL.CELEBRATION});
 }
 
 export default {
     show,
     error,
     success,
+    celebrate,
 };
 
-export type {GrowlRef, GrowlAction, GrowlType, GrowlPosition};
+export type {GrowlRef, GrowlAction, GrowlPosition, GrowlType};
 
 export {growlRef, setIsReady};

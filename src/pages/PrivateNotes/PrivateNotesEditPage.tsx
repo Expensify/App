@@ -33,6 +33,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
+import {shortMentionLoginsSelector} from '@src/selectors/PersonalDetails';
 import INPUT_IDS from '@src/types/form/PrivateNotesForm';
 import type {Report} from '@src/types/onyx';
 import type {Errors} from '@src/types/onyx/OnyxCommon';
@@ -42,7 +43,7 @@ import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 import {useFocusEffect} from '@react-navigation/native';
 import {Str} from 'expensify-common';
 import lodashDebounce from 'lodash/debounce';
-import React, {useCallback, useMemo, useRef, useState} from 'react';
+import React, {useCallback, useRef, useState} from 'react';
 import {Keyboard} from 'react-native';
 
 type PrivateNotesEditPageProps = WithReportAndPrivateNotesOrNotFoundProps &
@@ -70,13 +71,9 @@ function PrivateNotesEditPageInternal({route, report, accountID, privateNoteDraf
      * Save the draft of the private note. This debounced so that we're not ceaselessly saving your edit. Saving the draft
      * allows one to navigate somewhere else and come back to the private note and still have it in edit mode.
      */
-    const debouncedSavePrivateNote = useMemo(
-        () =>
-            lodashDebounce((text: string) => {
-                savePrivateNotesDraft(report.reportID, text);
-            }, 1000),
-        [report.reportID],
-    );
+    const debouncedSavePrivateNote = lodashDebounce((text: string) => {
+        savePrivateNotesDraft(report.reportID, text);
+    }, 1000);
 
     // To focus on the input field when the page loads
     const privateNotesInput = useRef<AnimatedTextInputRef | null>(null);
@@ -101,7 +98,12 @@ function PrivateNotesEditPageInternal({route, report, accountID, privateNoteDraf
     const savePrivateNote = () => {
         let editedNote = '';
         if (privateNote.trim() !== originalNote.trim()) {
-            editedNote = handleUserDeletedLinksInHtml(privateNote.trim(), Parser.htmlToMarkdown(originalNote, {accountIDToName}).trim(), login ?? '', personalDetailsList);
+            editedNote = handleUserDeletedLinksInHtml(
+                privateNote.trim(),
+                Parser.htmlToMarkdown(originalNote, {accountIDToName}).trim(),
+                login ?? '',
+                shortMentionLoginsSelector(login ?? '')(personalDetailsList),
+            );
             updatePrivateNotes(report.reportID, Number(route.params.accountID), editedNote);
         }
 
@@ -119,7 +121,7 @@ function PrivateNotesEditPageInternal({route, report, accountID, privateNoteDraf
         }
     };
 
-    const validate = useCallback((): Errors => {
+    const validate = (): Errors => {
         const errors: Errors = {};
         const privateNoteLength = privateNote.trim().length;
         if (privateNoteLength > CONST.MAX_COMMENT_LENGTH) {
@@ -127,7 +129,7 @@ function PrivateNotesEditPageInternal({route, report, accountID, privateNoteDraf
         }
 
         return errors;
-    }, [privateNote, translate]);
+    };
 
     return (
         <ScreenWrapper

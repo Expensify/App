@@ -1,4 +1,5 @@
 import type {LocaleContextProps, LocalizedTranslate} from '@components/LocaleContextProvider';
+import type {PersonalDetailsByLogin} from '@components/PersonalDetailsByLoginProvider';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -6,7 +7,7 @@ import type {PersonalDetailsForm} from '@src/types/form';
 import INPUT_IDS from '@src/types/form/PersonalDetailsForm';
 import type {InvitedEmailsToAccountIDs, OnyxInputOrEntry, PersonalDetails, PersonalDetailsList, PrivatePersonalDetails} from '@src/types/onyx';
 import type {Address} from '@src/types/onyx/PrivatePersonalDetails';
-import type {OnyxData} from '@src/types/onyx/Request';
+import type {AnyOnyxUpdate, OnyxData} from '@src/types/onyx/Request';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {OnyxEntry, OnyxMergeInput, OnyxUpdate} from 'react-native-onyx';
@@ -17,6 +18,7 @@ import Onyx from 'react-native-onyx';
 
 import {getCountryCode} from './CountryUtils';
 import {areEmailsFromSamePrivateDomain} from './LoginUtils';
+import {isRecord} from './ObjectUtils';
 import {getPersonalDetailByLogin} from './PersonalDetailsStore';
 import {addSMSDomainIfPhoneNumber, parsePhoneNumber} from './PhoneNumber';
 import {getDefaultAvatarURL} from './UserAvatarUtils';
@@ -195,9 +197,9 @@ function getPersonalDetailByEmail(email: string | undefined): PersonalDetails | 
  * @param logins Array of user logins
  * @returns Array of accountIDs according to passed logins
  */
-function getAccountIDsByLogins(logins: string[]): number[] {
+function getAccountIDsByLogins(logins: string[], personalDetailsByLogins?: PersonalDetailsByLogin): number[] {
     return logins.reduce<number[]>((foundAccountIDs, login) => {
-        const currentDetail = getPersonalDetailByEmail(login);
+        const currentDetail = personalDetailsByLogins ? personalDetailsByLogins[login] : getPersonalDetailByEmail(login);
         if (!currentDetail) {
             // generate an account ID because in this case the detail is probably new, so we don't have a real accountID yet
             foundAccountIDs.push(generateAccountID(login));
@@ -256,6 +258,21 @@ function buildPersonalDetailsUpdate(personalDetails: PersonalDetailsUpdate): Ony
         key: ONYXKEYS.PERSONAL_DETAILS_LIST,
         value: personalDetails,
     };
+}
+
+/**
+ * Extracts logins from personal details updates in Onyx data.
+ */
+function getLoginsFromOnyxUpdates(onyxData?: AnyOnyxUpdate[]): string[] {
+    const update = onyxData?.find((item) => item.key === ONYXKEYS.PERSONAL_DETAILS_LIST);
+    if (!isRecord(update?.value)) {
+        return [];
+    }
+
+    return Object.values(update.value)
+        .filter(isRecord)
+        .map((detail) => detail.login)
+        .filter((login): login is string => typeof login === 'string');
 }
 
 // The Onyx update produced by buildPersonalDetailsUpdate. Use it instead of naming the key in an OnyxUpdate generic.
@@ -550,4 +567,5 @@ export {
     areTravelPersonalDetailsMissing,
     temporaryGetDisplayNameOrDefault,
     buildPersonalDetailsUpdate,
+    getLoginsFromOnyxUpdates,
 };

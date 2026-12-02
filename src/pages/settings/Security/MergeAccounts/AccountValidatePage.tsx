@@ -8,6 +8,7 @@ import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails'
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePrivateSubscription from '@hooks/usePrivateSubscription';
+import useRedirectToPendingDomainAccountMergeRequest from '@hooks/useRedirectToPendingDomainAccountMergeRequest';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {getLatestErrorMessage} from '@libs/ErrorUtils';
@@ -105,6 +106,8 @@ function AccountValidatePage() {
     const mergeWithValidateCode = account?.mergeWithValidateCode;
     const getValidateCodeForAccountMerge = account?.getValidateCodeForAccountMerge;
 
+    const pendingDomainAccountMergeRequest = useRedirectToPendingDomainAccountMergeRequest();
+
     const isAccountMerged = mergeWithValidateCode?.isAccountMerged;
 
     const latestError = getLatestErrorMessage(mergeWithValidateCode);
@@ -114,7 +117,8 @@ function AccountValidatePage() {
     const {translate} = useLocalize();
 
     useFocusEffect(() => {
-        if (!isAccountMerged || !email) {
+        // A domain-controlled merge returns 200 with a pending request, so skip the success redirect and let the pending screen win.
+        if (pendingDomainAccountMergeRequest || !isAccountMerged || !email) {
             return;
         }
         return Navigation.navigate(ROUTES.SETTINGS_MERGE_ACCOUNTS_RESULT.getRoute(email, 'success'), {forceReplace: true});
@@ -135,7 +139,7 @@ function AccountValidatePage() {
                 }
 
                 Navigation.navigate(
-                    ROUTES.SETTINGS_MERGE_ACCOUNTS_RESULT.getRoute(currentUserPersonalDetails.login ?? '', CONST.MERGE_ACCOUNT_RESULTS.ERR_INVOICING, ROUTES.SETTINGS_SECURITY),
+                    ROUTES.SETTINGS_MERGE_ACCOUNTS_RESULT.getRoute(currentUserPersonalDetails.login ?? '', CONST.MERGE_ACCOUNT_RESULTS.ERR_INVOICING, ROUTES.SETTINGS_SECURITY.getRoute()),
                 );
             },
         });
@@ -178,7 +182,7 @@ function AccountValidatePage() {
                     descriptionSecondary={
                         <View style={[styles.w100]}>
                             <View style={[styles.mb8, styles.renderHTML, styles.flexRow]}>
-                                <RenderHTML html={translate('mergeAccountsPage.accountValidate.lossOfUnsubmittedData', email)} />
+                                <RenderHTML html={translate('mergeAccountsPage.accountValidate.mergeIsIrreversible', email)} />
                             </View>
                             <View style={[styles.renderHTML, styles.flexRow]}>
                                 <RenderHTML html={translate('mergeAccountsPage.accountValidate.enterSecurityCode', email)} />
@@ -187,7 +191,7 @@ function AccountValidatePage() {
                     }
                     descriptionSecondaryStyles={styles.mb8}
                     handleSubmitForm={(code) => {
-                        mergeWithValidateCodeAction(email, code);
+                        mergeWithValidateCodeAction(email, code, countryCode);
                     }}
                     sendValidateCode={() => {
                         requestValidationCodeForAccountMerge(email, true, countryCode);

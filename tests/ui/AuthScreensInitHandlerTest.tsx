@@ -2,8 +2,11 @@ import {render} from '@testing-library/react-native';
 
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 
+import useRepairExperienceCookie from '@hooks/useRepairExperienceCookie';
+
 import {init as activeClientManagerInit, isClientTheLeader, isReady} from '@libs/ActiveClientManager';
 import {isQAServerActive} from '@libs/ApiUtils';
+import {isSharedProductHost} from '@libs/ExperienceCookie';
 import AuthScreensInitHandler from '@libs/Navigation/AppNavigator/AuthScreensInitHandler';
 import getCurrentUrl from '@libs/Navigation/currentUrl';
 import Navigation from '@libs/Navigation/Navigation';
@@ -78,6 +81,7 @@ jest.mock('@libs/SessionUtils', () => ({
 jest.mock('@libs/ActiveClientManager', () => ({
     isClientTheLeader: jest.fn(() => true),
     init: jest.fn(),
+    getLogTab: jest.fn(),
     isReady: jest.fn(() => Promise.resolve()),
 }));
 
@@ -124,6 +128,12 @@ jest.mock('@selectors/Onboarding', () => ({
     hasSeenTourSelector: () => false,
 }));
 
+jest.mock('@libs/ExperienceCookie', () => ({
+    isSharedProductHost: jest.fn(),
+}));
+
+jest.mock('@hooks/useRepairExperienceCookie', () => jest.fn());
+
 jest.mock('@src/components/ConfirmedRoute.tsx');
 
 const mockedPusherInit = jest.mocked(Pusher.init);
@@ -135,6 +145,8 @@ const mockedIsClientTheLeader = jest.mocked(isClientTheLeader);
 const mockedIsReady = jest.mocked(isReady);
 const mockedSubscribeToUserEvents = jest.mocked(subscribeToUserEvents);
 const mockedIsQAServerActive = jest.mocked(isQAServerActive);
+const mockedIsSharedProductHost = jest.mocked(isSharedProductHost);
+const mockedUseRepairExperienceCookie = jest.mocked(useRepairExperienceCookie);
 function renderAuthScreensInitHandler() {
     return render(
         <LocaleContextProvider>
@@ -168,6 +180,18 @@ describe('AuthScreensInitHandler', () => {
 
     afterEach(() => {
         jest.restoreAllMocks();
+    });
+
+    it.each([true, false])('runs the experience cookie repair only on the shared product host (isSharedProductHost: %s)', async (isSharedHost) => {
+        // Given the app runs on a host that does or does not use the experience cookie
+        mockedIsSharedProductHost.mockReturnValue(isSharedHost);
+
+        // When the handler mounts
+        renderAuthScreensInitHandler();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the repair hook runs only on the host that uses the cookie
+        expect(mockedUseRepairExperienceCookie.mock.calls.length > 0).toBe(isSharedHost);
     });
 
     it('calls subscribeToUserEvents with a getter function on mount', async () => {
@@ -266,17 +290,40 @@ describe('AuthScreensInitHandler', () => {
         expect(mockedSubscribeToUserEvents).not.toHaveBeenCalled();
     });
 
-    it('signs out when logging in as new user during transition', async () => {
+    it('signs out when logging in as a new user via a supportal transition', async () => {
+        // Given a signed-in account and a supportal transition link for another account
+        mockedGetCurrentUrl.mockReturnValue(`https://new.expensify.com/${ROUTES.TRANSITION_BETWEEN_APPS}?authTokenType=${CONST.AUTH_TOKEN_TYPES.SUPPORT}`);
+        mockedIsLoggingInAsNewUser.mockReturnValue(true);
+
+        await Onyx.merge(ONYXKEYS.SESSION, {accountID: TEST_ACCOUNT_ID, email: 'test@test.com'});
+        await waitForBatchedUpdates();
+
+        // When the signed-in screens initialize
+        renderAuthScreensInitHandler();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the current account is signed out right away, because a supportal link does not ask to switch accounts
+        expect(signOutAndRedirectToSignIn).toHaveBeenCalledWith(expect.objectContaining({accountID: TEST_ACCOUNT_ID, email: 'test@test.com'}), {
+            shouldStashSession: true,
+            signOutReason: CONST.SIGN_OUT_REASON.LOGIN_AS_NEW_USER,
+            shouldEndClassicBrowserSession: false,
+        });
+    });
+
+    it('does not sign out for a non-supportal transition', async () => {
+        // Given a signed-in account and a transition link for another account
         mockedGetCurrentUrl.mockReturnValue(`https://new.expensify.com/${ROUTES.TRANSITION_BETWEEN_APPS}`);
         mockedIsLoggingInAsNewUser.mockReturnValue(true);
 
         await Onyx.merge(ONYXKEYS.SESSION, {accountID: TEST_ACCOUNT_ID, email: 'test@test.com'});
         await waitForBatchedUpdates();
 
+        // When the signed-in screens initialize
         renderAuthScreensInitHandler();
         await waitForBatchedUpdatesWithAct();
 
-        expect(signOutAndRedirectToSignIn).toHaveBeenCalledWith(false, false, true, undefined, CONST.SIGN_OUT_REASON.LOGIN_AS_NEW_USER);
+        // Then the current account stays signed in, because LogOutPreviousUserPage asks before it switches accounts
+        expect(signOutAndRedirectToSignIn).not.toHaveBeenCalled();
     });
 
     it('calls openApp when didUserLogInDuringSession returns true', async () => {

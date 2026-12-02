@@ -3,6 +3,7 @@ import {SUPER_WIDE_RIGHT_MODALS} from '@components/WideRHPContextProvider/WIDE_R
 
 import useConfirmModal from '@hooks/useConfirmModal';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
+import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useLocalize from '@hooks/useLocalize';
 
 import Navigation, {navigationRef} from '@libs/Navigation/Navigation';
@@ -33,6 +34,7 @@ function useReportDetailsDeleteModal(reportID: string, caseID: CaseID, parentRep
     const {translate} = useLocalize();
     const {getCurrencyDecimals} = useCurrencyListActions();
     const {showConfirmModal} = useConfirmModal();
+    const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
     const taskDeleteBackTo = Navigation.getTopmostSearchReportRouteParams()?.backTo;
 
     // Where to navigate back to after deleting the transaction and its report.
@@ -47,10 +49,12 @@ function useReportDetailsDeleteModal(reportID: string, caseID: CaseID, parentRep
             moneyRequestReport,
             iouTransactionID,
             iouReport,
+            iouReportTransactions = [],
             chatIOUReport,
             isChatIOUReportArchived,
             isSingleTransactionView,
             requestParentReportActionChildReport,
+            chatIOUReportActions,
         }: Partial<ReportDetailsRequestData> = requestData ?? {};
 
         let urlToNavigateBack: Route | undefined;
@@ -84,28 +88,33 @@ function useReportDetailsDeleteModal(reportID: string, caseID: CaseID, parentRep
 
             const isTrackExpense = isTrackExpenseAction(requestParentReportAction);
             if (isTrackExpense) {
-                urlToNavigateBack = getNavigationUrlAfterTrackExpenseDelete(
-                    moneyRequestReport?.reportID,
-                    moneyRequestReport,
-                    iouTransactionID,
-                    requestParentReportAction,
+                urlToNavigateBack = getNavigationUrlAfterTrackExpenseDelete({
+                    chatReportID: moneyRequestReport?.reportID,
+                    chatReport: moneyRequestReport,
+                    transactionID: iouTransactionID,
+                    reportAction: requestParentReportAction,
                     iouReport,
+                    iouReportTransactions,
                     chatIOUReport,
-                    isChatIOUReportArchived,
+                    isChatReportArchived: isChatIOUReportArchived,
                     getCurrencyDecimals,
                     isSingleTransactionView,
-                );
+                    currentUserAccountID,
+                });
             } else {
-                urlToNavigateBack = getNavigationUrlOnMoneyRequestDelete(
-                    iouTransactionID,
-                    requestParentReportAction,
-                    requestParentReportActionChildReport,
+                urlToNavigateBack = getNavigationUrlOnMoneyRequestDelete({
+                    transactionID: iouTransactionID,
+                    reportAction: requestParentReportAction,
+                    transactionThreadReport: requestParentReportActionChildReport,
                     iouReport,
-                    chatIOUReport,
-                    isChatIOUReportArchived,
+                    iouReportTransactions,
+                    chatReport: chatIOUReport,
+                    isChatReportArchived: isChatIOUReportArchived,
                     getCurrencyDecimals,
+                    currentUserAccountID,
                     isSingleTransactionView,
-                );
+                    chatReportActions: chatIOUReportActions,
+                });
             }
         }
 

@@ -6,7 +6,7 @@ import useOnyx from '@hooks/useOnyx';
 import useTabFocusedRefresh from '@hooks/useTabFocusedRefresh';
 
 import {search} from '@libs/actions/Search';
-import {INSIGHTS_CHART_STATE, resolveInsightsChartData} from '@libs/resolveInsightsChartData';
+import {resolveInsightsChartData} from '@libs/resolveInsightsChartData';
 import type {SearchTypeMenuItem} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
@@ -29,7 +29,7 @@ function policyIDsSelector(policies: OnyxCollection<Policy>): string {
         .join(',');
 }
 
-function useInsightData(config: SearchTypeMenuItem | undefined, isConfigResolved = true) {
+function useInsightData(config: SearchTypeMenuItem | undefined) {
     const queryJSON = config?.searchQueryJSON;
     const searchKey = config?.key;
     const {groupBy} = queryJSON ?? {};
@@ -38,13 +38,11 @@ function useInsightData(config: SearchTypeMenuItem | undefined, isConfigResolved
     const [searchResults] = useOnyx(`${ONYXKEYS.COLLECTION.SNAPSHOT}${queryJSON?.hash}`);
 
     const {isOffline} = useNetwork();
-    // The chart is built from a snapshot that no update patches, so an expense change has to move the key.
-    const [spendDataSignature] = useOnyx(ONYXKEYS.DERIVED.SPEND_DATA_SIGNATURE);
     const [policyIDs] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: policyIDsSelector});
 
     const retry = () => {
         // `search.isLoading` is persisted and may be stale after a reload. Call `search()` again and let it ignore a request that is still running.
-        if (!queryJSON || isOffline || !isConfigResolved) {
+        if (!queryJSON || isOffline) {
             return;
         }
 
@@ -61,11 +59,11 @@ function useInsightData(config: SearchTypeMenuItem | undefined, isConfigResolved
         });
     };
 
-    useTabFocusedRefresh(SCREENS.HOME, [queryJSON?.hash, isOffline, isConfigResolved, spendDataSignature?.expenses ?? 0, policyIDs ?? ''].join('|'), retry);
+    useTabFocusedRefresh(SCREENS.HOME, [queryJSON?.hash, isOffline, policyIDs ?? ''].join('|'), retry);
 
     const sortedData = useGroupedItems(searchResults, queryJSON);
 
-    const {data, state} = isConfigResolved ? resolveInsightsChartData({snapshot: searchResults, queryJSON, sortedData, isOffline}) : {data: [], state: INSIGHTS_CHART_STATE.LOADING};
+    const {data, state} = resolveInsightsChartData({snapshot: searchResults, queryJSON, sortedData, isOffline});
 
     return {
         queryJSON,

@@ -75,15 +75,14 @@ function revertPreMountBufferIfRHPClosed() {
     if (mode === 'tab') {
         const originalTabRoute = getPreInsertedOriginalTabRoute();
         clearPreInsertedOriginalTabRoute();
-        const tabNavIndex = rootState.routes.findLastIndex((r) => r.name === NAVIGATORS.TAB_NAVIGATOR);
+        const tabNavIndex = originalTabRoute ? rootState.routes.findIndex((r) => r.key === originalTabRoute.key) : -1;
         if (!originalTabRoute || tabNavIndex < 0) {
             const fallbackRoutes = rootState.routes.filter((r) => r.key !== bufferRouteKey);
             navigationRef.current?.dispatch(CommonActions.reset({...rootState, routes: fallbackRoutes, index: fallbackRoutes.length - 1}));
             return;
         }
         const withoutBuffer = rootState.routes.filter((r) => r.key !== bufferRouteKey);
-        const lastTabIndex = withoutBuffer.findLastIndex((r) => r.name === NAVIGATORS.TAB_NAVIGATOR);
-        const newRoutes = withoutBuffer.map((r, i) => (i === lastTabIndex ? originalTabRoute : r));
+        const newRoutes = withoutBuffer.map((r) => (r.key === originalTabRoute.key ? originalTabRoute : r));
         navigationRef.current?.dispatch(CommonActions.reset({...rootState, routes: newRoutes, index: newRoutes.length - 1}));
         return;
     }
@@ -117,7 +116,7 @@ function recoverFromPreMountBuffer() {
     // switched tabs, otherwise remove both Buffer and the speculative pushed destination.
     const originalTabRoute = getPreInsertedOriginalTabRoute();
     const routesWithoutBuffer = rootState.routes.slice(0, -1);
-    const tabNavIndex = originalTabRoute ? routesWithoutBuffer.findLastIndex((route) => route.name === NAVIGATORS.TAB_NAVIGATOR) : -1;
+    const tabNavIndex = originalTabRoute ? routesWithoutBuffer.findIndex((route) => route.key === originalTabRoute.key) : -1;
     const routes = originalTabRoute && tabNavIndex >= 0 ? routesWithoutBuffer.map((route, index) => (index === tabNavIndex ? originalTabRoute : route)) : rootState.routes.slice(0, -2);
     if (!routes.length) {
         return;
@@ -341,6 +340,17 @@ function removePreInsertedFullscreenIfNeeded() {
         if (originalTabName) {
             requestAnimationFrame(() => {
                 const currentState = navigationRef.getRootState();
+
+                // Jumping to the tab the user started on is a no-op that leaves the pre-inserted screen on top, so restore it instead
+                const tabNavIndex = currentState?.routes.findIndex((r) => r.key === originalTabRoute.key) ?? -1;
+                const tabNavState = tabNavIndex >= 0 ? currentState?.routes.at(tabNavIndex)?.state : undefined;
+                const currentTabName = tabNavState?.routes.at(tabNavState.index ?? 0)?.name;
+                if (currentState && currentTabName === originalTabName) {
+                    const newRoutes = currentState.routes.map((r, index) => (index === tabNavIndex ? originalTabRoute : r));
+                    navigationRef.current?.dispatch(CommonActions.reset({...currentState, routes: newRoutes, index: newRoutes.length - 1}));
+                    return;
+                }
+
                 const tabNavRoute = currentState?.routes.findLast((r) => r.name === NAVIGATORS.TAB_NAVIGATOR);
                 if (!tabNavRoute?.state?.key) {
                     return;

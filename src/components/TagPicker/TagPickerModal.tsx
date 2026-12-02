@@ -1,33 +1,18 @@
-import PopoverWithMeasuredContent from '@components/PopoverWithMeasuredContent';
-import type PopoverWithMeasuredContentProps from '@components/PopoverWithMeasuredContent/types';
+import AnchoredSelectionListPopover from '@components/AnchoredSelectionListPopover';
+import type {AnchoredSelectionListPopoverProps} from '@components/AnchoredSelectionListPopover';
 
-import useKeyboardState from '@hooks/useKeyboardState';
-import useOnyx from '@hooks/useOnyx';
-import useResponsiveLayout from '@hooks/useResponsiveLayout';
-import useStyleUtils from '@hooks/useStyleUtils';
-import useThemeStyles from '@hooks/useThemeStyles';
+import usePickerPopoverRowCount from '@hooks/usePickerPopoverRowCount';
+import usePickerPopoverSession from '@hooks/usePickerPopoverSession';
 
-import {getTagList} from '@libs/PolicyUtils';
 import type {OptionData} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
-import ONYXKEYS from '@src/ONYXKEYS';
 
-import type {ComponentRef} from 'react';
+import React, {useState} from 'react';
 
-import React, {useRef} from 'react';
-import {View} from 'react-native';
-
-import TagPicker from '.';
-
-const DEFAULT_ANCHOR_ALIGNMENT = {
-    horizontal: CONST.MODAL.ANCHOR_ORIGIN_HORIZONTAL.LEFT,
-    vertical: CONST.MODAL.ANCHOR_ORIGIN_VERTICAL.TOP,
-};
+import {getTagPickerOptions, TagPickerList, useTagPickerData} from '.';
 
 type TagPickerModalProps = {
-    onClose: () => void;
-
     /** The policy whose tags should be shown */
     policyID: string | undefined;
 
@@ -45,39 +30,38 @@ type TagPickerModalProps = {
     /** Called when the user confirms a tag selection */
     onSelected?: (tag: string) => void;
 
-    /** Height of the picker. Defaults to the full dropdown height. */
-    popoverHeight?: number;
-} & Omit<PopoverWithMeasuredContentProps, 'anchorRef' | 'children' | 'onClose'>;
+    /** Index of the tag list to show. Defaults to the first list */
+    tagListIndex?: number;
+
+    /** Number of enabled tags at which the search input appears. The content height estimate uses the same value. */
+    searchInputThreshold?: number;
+} & Omit<AnchoredSelectionListPopoverProps, 'optionCount' | 'isSearchable' | 'title' | 'backButtonSentryLabel' | 'headerActions' | 'children'>;
 
 function TagPickerModal({
-    isVisible,
-    onClose,
-    anchorPosition,
     policyID,
     selectedTag = '',
     transactionTag,
     hasDependentTags,
     shouldShowGLCode,
     onSelected,
-    anchorAlignment = DEFAULT_ANCHOR_ALIGNMENT,
-    shouldMeasureAnchorPositionFromTop = false,
-    shouldSwitchPositionIfOverflow = true,
-    popoverHeight = CONST.POPOVER_DROPDOWN_MAX_HEIGHT,
+    tagListIndex = 0,
+    searchInputThreshold = CONST.STANDARD_LIST_ITEM_LIMIT,
+    isVisible,
+    onClose,
+    onModalHide,
+    ...popoverProps
 }: TagPickerModalProps) {
-    const styles = useThemeStyles();
-    const StyleUtils = useStyleUtils();
-    // eslint-disable-next-line rulesdir/prefer-shouldUseNarrowLayout-instead-of-isSmallScreenWidth -- must match PopoverWithMeasuredContent's dock decision (bottom-docked only when isSmallScreenWidth)
-    const {isSmallScreenWidth} = useResponsiveLayout();
-    const {isKeyboardActive} = useKeyboardState();
-
-    const anchorRef = useRef<ComponentRef<typeof View>>(null);
-    const popoverDimensions = {
-        width: CONST.POPOVER_DROPDOWN_WIDTH,
-        height: popoverHeight,
+    const {searchKey, shouldPrepareOptions, finishClosing} = usePickerPopoverSession(isVisible, onModalHide);
+    const data = useTagPickerData({policyID, tagListIndex});
+    const options = shouldPrepareOptions ? getTagPickerOptions(data, {selectedTag, transactionTag, hasDependentTags, shouldShowGLCode, tagListIndex, searchInputThreshold}) : undefined;
+    const {rowCount, setRowCountFrozen, unfilteredSections} = usePickerPopoverRowCount(options ? () => options.getSections('') : undefined, searchKey);
+    const [search, setSearch] = useState({searchKey, value: ''});
+    const searchValue = search.searchKey === searchKey ? search.value : '';
+    const sections = searchValue ? options?.getSections(searchValue) : unfilteredSections;
+    const setSearchValue = (value: string) => {
+        setSearch({searchKey, value});
+        setRowCountFrozen(!!value);
     };
-
-    const [policyTags] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${policyID}`);
-    const tagListName = getTagList(policyTags, 0).name;
 
     const handleTagSelected = (item: Partial<OptionData>) => {
         // If clicking the same tag that's already selected, treat it as deselection
@@ -90,38 +74,29 @@ function TagPickerModal({
     };
 
     return (
-        <PopoverWithMeasuredContent
-            anchorRef={anchorRef}
+        <AnchoredSelectionListPopover
+            {...popoverProps}
             isVisible={isVisible}
             onClose={onClose}
-            anchorPosition={anchorPosition}
-            popoverDimensions={popoverDimensions}
-            anchorAlignment={anchorAlignment}
-            innerContainerStyle={StyleUtils.getWidthStyle(popoverDimensions.width)}
-            restoreFocusType={CONST.MODAL.RESTORE_FOCUS_TYPE.DELETE}
-            shouldSwitchPositionIfOverflow={shouldSwitchPositionIfOverflow}
-            shouldEnableNewFocusManagement
-            shouldMeasureAnchorPositionFromTop={shouldMeasureAnchorPositionFromTop}
-            shouldSkipRemeasurement
-            shouldDisplayBelowModals
-            enableEdgeToEdgeBottomSafeAreaPadding
+            onModalHide={finishClosing}
+            optionCount={rowCount}
+            isSearchable={options?.hasSearchablePolicyTags ?? false}
+            title={data.policyTagList.name}
+            backButtonSentryLabel={CONST.SENTRY_LABEL.TAG_PICKER_MODAL.BACK_BUTTON}
         >
-            <View style={[StyleUtils.getHeight(popoverDimensions.height), styles.flexColumn, styles.pt4]}>
-                <TagPicker
+            {options && sections && (
+                <TagPickerList
+                    options={options}
+                    sections={sections}
+                    searchValue={searchValue}
+                    setSearchValue={setSearchValue}
                     policyID={policyID}
-                    tagListName={tagListName}
-                    tagListIndex={0}
                     selectedTag={selectedTag}
-                    transactionTag={transactionTag}
-                    hasDependentTags={hasDependentTags}
-                    shouldShowGLCode={shouldShowGLCode}
                     onSubmit={handleTagSelected}
-                    addBottomSafeAreaPadding={isSmallScreenWidth && !isKeyboardActive}
                     shouldAutoFocusSearchInput
-                    searchInputThreshold={CONST.INLINE_EDIT_PICKER_SEARCH_INPUT_THRESHOLD}
                 />
-            </View>
-        </PopoverWithMeasuredContent>
+            )}
+        </AnchoredSelectionListPopover>
     );
 }
 

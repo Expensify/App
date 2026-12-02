@@ -1,12 +1,16 @@
 import {
-    formatRequireItemizedReceiptsOverText,
     getAvailableNonPersonalPolicyCategories,
-    getCategoryDefaultTaxRate,
     getCategoryDescriptionHint,
     getCategoryGLCode,
     getCategoryNameError,
     getDecodedFullCategoryName,
     getDecodedLeafCategoryName,
+    getMemberCategoryVisibilityPatches,
+    getMemberDefaultCategory,
+    getMemberVisibleCategoryNames,
+    getMembersWithoutVisibleCategories,
+    getUnavailableCategories,
+    getVisibleCategories,
     hasAnyCategoryGLCode,
     hasAnyCategoryRules,
     isCategoryDescriptionRequired,
@@ -16,13 +20,12 @@ import {
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Policy, PolicyCategories} from '@src/types/onyx';
-import type {ExpenseRule} from '@src/types/onyx/Policy';
+import type {PolicyCategories} from '@src/types/onyx';
 
 import type {OnyxCollection} from 'react-native-onyx';
 
-import createMock from '../utils/createMock';
-import {convertToDisplayString, translateLocal} from '../utils/TestHelper';
+/** Builds a visibleTo map, keyed by accountID like the server sends it */
+const buildVisibleTo = (...accountIDs: number[]): Record<string, boolean> => Object.fromEntries(accountIDs.map((accountID) => [accountID, true]));
 
 describe(`isMissingCategory`, () => {
     it('returns true if category is undefined', () => {
@@ -41,50 +44,6 @@ describe(`isMissingCategory`, () => {
     it('returns false if category is a valid string', () => {
         expect(isCategoryMissing('Travel')).toBe(false);
         expect(isCategoryMissing('Meals')).toBe(false);
-    });
-});
-
-describe('formatRequireItemizedReceiptsOverText', () => {
-    const mockPolicy = createMock<Policy>({
-        id: '1',
-        name: 'Test Policy',
-        type: CONST.POLICY.TYPE.CORPORATE,
-        outputCurrency: CONST.CURRENCY.USD,
-        maxExpenseAmountNoItemizedReceipt: 7500,
-    });
-
-    it('returns "Always" text when category amount is 0', () => {
-        const result = formatRequireItemizedReceiptsOverText(translateLocal, mockPolicy, 0, convertToDisplayString);
-        expect(result).toBe(translateLocal('workspace.rules.categoryRules.requireItemizedReceiptsOverList.always'));
-    });
-
-    it('returns "Never" text when category amount is DISABLED_MAX_EXPENSE_VALUE', () => {
-        const result = formatRequireItemizedReceiptsOverText(translateLocal, mockPolicy, CONST.DISABLED_MAX_EXPENSE_VALUE, convertToDisplayString);
-        expect(result).toBe(translateLocal('workspace.rules.categoryRules.requireItemizedReceiptsOverList.never'));
-    });
-
-    it('returns default text when category has no override', () => {
-        const result = formatRequireItemizedReceiptsOverText(translateLocal, mockPolicy, undefined, convertToDisplayString);
-        expect(typeof result).toBe('string');
-        expect(result.length).toBeGreaterThan(0);
-    });
-
-    it('returns "Never" text when policy has no itemized receipt requirement (DISABLED_MAX_EXPENSE_VALUE)', () => {
-        const policyWithDisabledItemizedReceipt: Policy = {
-            ...mockPolicy,
-            maxExpenseAmountNoItemizedReceipt: CONST.DISABLED_MAX_EXPENSE_VALUE,
-        } as Policy;
-        const result = formatRequireItemizedReceiptsOverText(translateLocal, policyWithDisabledItemizedReceipt, undefined, convertToDisplayString);
-        expect(result).toBe(translateLocal('workspace.rules.categoryRules.requireItemizedReceiptsOverList.never'));
-    });
-
-    it('returns "Never" text when policy has undefined itemized receipt requirement', () => {
-        const policyWithUndefinedItemizedReceipt: Policy = {
-            ...mockPolicy,
-            maxExpenseAmountNoItemizedReceipt: undefined,
-        } as Policy;
-        const result = formatRequireItemizedReceiptsOverText(translateLocal, policyWithUndefinedItemizedReceipt, undefined, convertToDisplayString);
-        expect(result).toBe(translateLocal('workspace.rules.categoryRules.requireItemizedReceiptsOverList.never'));
     });
 });
 
@@ -622,29 +581,211 @@ describe('getCategoryNameError', () => {
     });
 });
 
-describe('getCategoryDefaultTaxRate', () => {
-    const buildCategoryTaxRule = (categoryName: string, taxID: string): ExpenseRule => ({
-        applyWhen: [{condition: CONST.POLICY.RULE_CONDITIONS.MATCHES, field: CONST.POLICY.FIELDS.CATEGORY, value: categoryName}],
-        // eslint-disable-next-line @typescript-eslint/naming-convention
-        tax: {field_id_TAX: {externalID: taxID}},
+describe('getMemberVisibleCategoryNames', () => {
+    const policyCategories: PolicyCategories = {
+        Travel: {name: 'Travel', enabled: true, visibleTo: null},
+        Meals: {name: 'Meals', enabled: true, visibleTo: buildVisibleTo(1, 2)},
+        Software: {name: 'Software', enabled: true, visibleTo: buildVisibleTo(2)},
+        Office: {name: 'Office', enabled: false},
+    };
+
+    it('returns the enabled categories open to everyone or to the member', () => {
+        // Given a member who is listed on one restricted category but not another
+        // When we get the categories they can use
+        const visibleCategoryNames = getMemberVisibleCategoryNames(policyCategories, 1);
+
+        // Then the unrestricted category and the one listing them are returned, and the disabled one is not
+        expect(visibleCategoryNames).toEqual(['Travel', 'Meals']);
     });
 
-    it("returns the category's own rate", () => {
-        expect(getCategoryDefaultTaxRate([buildCategoryTaxRule('Travel', 'id_TAX_A')], 'Travel', 'id_TAX_DEFAULT')).toBe('id_TAX_A');
+    it('returns nothing when there are no categories', () => {
+        // Given a workspace whose categories haven't loaded
+        // When we get the categories a member can use
+        const visibleCategoryNames = getMemberVisibleCategoryNames(undefined, 1);
+
+        // Then there are none, rather than a crash
+        expect(visibleCategoryNames).toEqual([]);
+    });
+});
+
+describe('getMembersWithoutVisibleCategories', () => {
+    // Alice (1) is unrestricted, Bob (2) can only use Fuel, and Carol (3) can use Fuel and Meals.
+    const policyCategories: PolicyCategories = {
+        Travel: {name: 'Travel', enabled: true, visibleTo: buildVisibleTo(1)},
+        Meals: {name: 'Meals', enabled: true, visibleTo: buildVisibleTo(1, 3)},
+        Fuel: {name: 'Fuel', enabled: true, visibleTo: buildVisibleTo(1, 2, 3)},
+        Office: {name: 'Office', enabled: false, visibleTo: buildVisibleTo(1, 2)},
+    };
+
+    it('returns only the members left without an enabled category', () => {
+        // Given Fuel is Bob's only enabled category, while Carol also has Meals and Alice can use everything
+        // When Fuel is about to be disabled
+        const members = getMembersWithoutVisibleCategories(policyCategories, ['Fuel'], [1, 2, 3]);
+
+        // Then only Bob is blocked; his disabled Office category doesn't count as one he can still use
+        expect(members).toEqual([2]);
     });
 
-    it('falls back to the workspace rate when the category has no rule', () => {
-        expect(getCategoryDefaultTaxRate([buildCategoryTaxRule('Travel', 'id_TAX_A')], 'Meals', 'id_TAX_DEFAULT')).toBe('id_TAX_DEFAULT');
+    it('counts every category being disabled at once', () => {
+        // Given Carol can only use Fuel and Meals
+        // When both are disabled together in bulk
+        const members = getMembersWithoutVisibleCategories(policyCategories, ['Fuel', 'Meals'], [1, 2, 3]);
+
+        // Then Bob and Carol are both blocked
+        expect(members).toEqual([2, 3]);
     });
 
-    it('ignores a rule that carries the name on some other condition', () => {
-        // Matching on the value alone would read a rule that a save or delete never targets, handing the expense a
-        // rate the admin never set for this category.
-        const tagNamedAfterTheCategory: ExpenseRule = {
-            applyWhen: [{condition: CONST.POLICY.RULE_CONDITIONS.MATCHES, field: CONST.POLICY.FIELDS.TAG, value: 'Travel'}],
-            // eslint-disable-next-line @typescript-eslint/naming-convention
-            tax: {field_id_TAX: {externalID: 'id_TAX_B'}},
+    it("leaves out members who can't use any of the categories being disabled", () => {
+        // Given Dave (4) can't use any enabled category, for example because he was invited after the restrictions were set
+        // When Travel is disabled
+        const members = getMembersWithoutVisibleCategories(policyCategories, ['Travel'], [4]);
+
+        // Then he isn't blocked, since disabling Travel takes nothing away from him
+        expect(members).toEqual([]);
+    });
+
+    it('returns nothing when no category is restricted', () => {
+        // Given every category is open to everyone, as it is before any admin sets a restriction
+        const unrestrictedCategories: PolicyCategories = {
+            Travel: {name: 'Travel', enabled: true, visibleTo: null},
+            Meals: {name: 'Meals', enabled: true},
         };
-        expect(getCategoryDefaultTaxRate([tagNamedAfterTheCategory], 'Travel', 'id_TAX_DEFAULT')).toBe('id_TAX_DEFAULT');
+
+        // When one is disabled
+        const members = getMembersWithoutVisibleCategories(unrestrictedCategories, ['Travel'], [1, 2]);
+
+        // Then no one is blocked, so the check needs no beta
+        expect(members).toEqual([]);
+    });
+});
+
+describe('getMemberCategoryVisibilityPatches', () => {
+    const alice = 1;
+    const bob = 2;
+    const carol = 3;
+
+    // Alice and Bob are members, Fuel is limited to Alice, Meals and Travel are open to everyone, and Office is disabled.
+    const policyCategories: PolicyCategories = {
+        Fuel: {name: 'Fuel', enabled: true, visibleTo: buildVisibleTo(alice)},
+        Meals: {name: 'Meals', enabled: true, visibleTo: null},
+        Travel: {name: 'Travel', enabled: true},
+        Office: {name: 'Office', enabled: false, visibleTo: null},
+    };
+
+    it('patches only what changes for a member limited to some categories', () => {
+        // Given Carol should only use Fuel and Meals
+        // When the patches are worked out
+        const patches = getMemberCategoryVisibilityPatches(policyCategories, [carol], ['Fuel', 'Meals'], [alice, bob]);
+
+        // Then Carol is added to Fuel, Travel is limited to everyone else, Meals stays open, and the disabled Office is left alone
+        expect(patches).toEqual({
+            Fuel: {optimisticVisibleTo: buildVisibleTo(carol), failureVisibleTo: {[carol]: null}},
+            Travel: {optimisticVisibleTo: buildVisibleTo(alice, bob), failureVisibleTo: null},
+        });
+    });
+
+    it('removes a member from a category they lose and keeps them out of the other members list', () => {
+        // Given Alice should no longer use Fuel, only Meals
+        // When the patches are worked out
+        const patches = getMemberCategoryVisibilityPatches(policyCategories, [alice], ['Meals'], [alice, bob]);
+
+        // Then Alice is removed from Fuel with null, since visibleTo is merged, and Travel is limited to Bob alone
+        expect(patches).toEqual({
+            Fuel: {optimisticVisibleTo: {[alice]: null}, failureVisibleTo: buildVisibleTo(alice)},
+            Travel: {optimisticVisibleTo: buildVisibleTo(bob), failureVisibleTo: null},
+        });
+    });
+
+    it('returns nothing when the member can already use exactly those categories', () => {
+        // Given Alice can use every enabled category
+        // When she's given every enabled category again
+        const patches = getMemberCategoryVisibilityPatches(policyCategories, [alice], ['Fuel', 'Meals', 'Travel'], [alice, bob]);
+
+        // Then no category changes
+        expect(patches).toEqual({});
+    });
+});
+
+describe('getVisibleCategories', () => {
+    const policyCategories: PolicyCategories = {
+        Travel: {name: 'Travel', enabled: true, visibleTo: null},
+        Meals: {name: 'Meals', enabled: true, visibleTo: buildVisibleTo(1, 2)},
+        Software: {name: 'Software', enabled: true, visibleTo: buildVisibleTo(2)},
+        Office: {name: 'Office', enabled: false, visibleTo: buildVisibleTo(2)},
+    };
+
+    it("keeps only the categories the expense's owner can use", () => {
+        // Given an owner who is on Meals' list but not on Software's or Office's
+        // When the picker's categories are filtered for them
+        const visibleCategories = getVisibleCategories(policyCategories, 1);
+
+        // Then the category open to everyone and the one listing them are kept, keyed as before
+        expect(Object.keys(visibleCategories)).toEqual(['Travel', 'Meals']);
+    });
+
+    it('keeps disabled categories the owner can use, since the picker filters those out itself', () => {
+        // Given an owner who is on the list of a disabled category
+        // When the picker's categories are filtered for them
+        const visibleCategories = getVisibleCategories(policyCategories, 2);
+
+        // Then the disabled one is still there, so filtering doesn't change how disabled categories are handled
+        expect(Object.keys(visibleCategories)).toEqual(['Travel', 'Meals', 'Software', 'Office']);
+    });
+});
+
+describe('getUnavailableCategories', () => {
+    it("returns the enabled categories the member can't use, leaving out disabled ones", () => {
+        // Given a member on Meals' list but not on Software's, and a disabled category they can't use either
+        const policyCategories: PolicyCategories = {
+            Travel: {name: 'Travel', enabled: true, visibleTo: null},
+            Meals: {name: 'Meals', enabled: true, visibleTo: buildVisibleTo(1)},
+            Software: {name: 'Software', enabled: true, visibleTo: buildVisibleTo(2)},
+            Office: {name: 'Office', enabled: false, visibleTo: buildVisibleTo(2)},
+        };
+
+        // When an admin's picker works out what the member can't use
+        const unavailableCategories = getUnavailableCategories(policyCategories, 1);
+
+        // Then only Software is listed, since a disabled category can't be picked by anyone
+        expect(Object.keys(unavailableCategories)).toEqual(['Software']);
+    });
+});
+
+describe('getMemberDefaultCategory', () => {
+    const policyCategories: PolicyCategories = {
+        Car: {name: 'Car', enabled: true, visibleTo: buildVisibleTo(2)},
+        Travel: {name: 'Travel', enabled: true, visibleTo: null},
+    };
+
+    it('drops a default category hidden from the member', () => {
+        // Given a distance default of Car, which only member 2 can use
+        // When the default is resolved for member 1
+        const defaultCategory = getMemberDefaultCategory('Car', policyCategories, 1);
+
+        // Then no category is applied, so the expense isn't coded to a category the member can't pick
+        expect(defaultCategory).toBe('');
+    });
+
+    it('keeps a default category the member can use', () => {
+        // Given defaults that member 2 can use, one listing them and one open to everyone
+        // When the defaults are resolved for member 2
+        // Then both are applied as before
+        expect(getMemberDefaultCategory('Car', policyCategories, 2)).toBe('Car');
+        expect(getMemberDefaultCategory('Travel', policyCategories, 1)).toBe('Travel');
+    });
+
+    it("keeps the default while the category isn't loaded, since its visibility isn't known yet", () => {
+        // Given a default category that isn't in the loaded categories
+        // When the default is resolved
+        // Then it's kept, as it was before visibility existed
+        expect(getMemberDefaultCategory('Fuel', policyCategories, 1)).toBe('Fuel');
+        expect(getMemberDefaultCategory('Fuel', undefined, 1)).toBe('Fuel');
+    });
+
+    it('returns an empty category when the workspace has no default', () => {
+        // Given no default category
+        // When it's resolved
+        // Then nothing is applied
+        expect(getMemberDefaultCategory(undefined, policyCategories, 1)).toBe('');
     });
 });

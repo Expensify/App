@@ -22,6 +22,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import {
     getIOURequestPolicyID,
+    setDraftHasUserEdits,
     setLastSelectedDistanceRate,
     setMoneyRequestDistanceRate,
     setMoneyRequestTaxAmount,
@@ -51,6 +52,7 @@ import {loginSelector} from '@selectors/PersonalDetails';
 import {policyTypeSelector} from '@selectors/Policy';
 import lodashIsEmpty from 'lodash/isEmpty';
 import React, {useState} from 'react';
+import Onyx from 'react-native-onyx';
 
 import type {WithWritableReportOrNotFoundProps} from './withWritableReportOrNotFound';
 
@@ -76,19 +78,14 @@ function DynamicIOURequestStepDistanceRate({
     const [reportPolicyType] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${report?.policyID}`, {
         selector: policyTypeSelector,
     });
-    const [policyCategories] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${report?.policyID}`);
-    const [policyTags] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${report?.policyID}`);
     const [parentReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(report?.parentReportID)}`);
     const parentReportTransactions = useReportTransactions(parentReport?.reportID);
     const [iouReportOwnerLogin] = usePersonalDetail(parentReport?.ownerAccountID, loginSelector);
-    const [reportPolicyTags] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${getNonEmptyStringOnyxID(parentReport?.policyID)}`);
 
     const [splitDraftTransaction] = useOnyx(`${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}${transactionID}`);
     const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
     const personalPolicy = usePersonalPolicy();
     const [currentTransactionViolations] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${getNonEmptyStringOnyxID(transaction?.transactionID)}`);
-    const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
-    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
 
     const {policy: policyForTransaction} = usePolicyForTransaction({transaction, reportPolicyID: report?.policyID, action, iouType, policyDraft});
     const {policyForMovingExpenses} = usePolicyForMovingExpenses();
@@ -139,6 +136,8 @@ function DynamicIOURequestStepDistanceRate({
     // This keeps the problematic rate shown as selected so the user understands what they need to change.
     const [pendingRateID, setPendingRateID] = useState<string | undefined>();
 
+    const [draftRateID, setDraftRateID] = useState<string | undefined>();
+
     const rates = DistanceRequestUtils.getMileageRates(policy, false, currentRateID);
     const isMovingTransactionFromTrackExpense = isMovingTransactionFromTrackExpenseUtil(action);
     const transactionUnit = transaction?.comment?.customUnit?.distanceUnit;
@@ -158,7 +157,7 @@ function DynamicIOURequestStepDistanceRate({
             currentTransaction?.comment?.customUnit?.customUnitRateID === rate.customUnitRateID && !hasUnitMismatchForMovingTrackExpense
                 ? DistanceRequestUtils.getDistanceUnit(currentTransaction, rate)
                 : rate.unit;
-        const effectiveRateID = pendingRateID ?? currentRateID;
+        const effectiveRateID = draftRateID ?? pendingRateID ?? currentRateID;
         const isSelected = effectiveRateID
             ? effectiveRateID === rate.customUnitRateID && !hasUnitMismatchForMovingTrackExpense
             : DistanceRequestUtils.getDefaultMileageRate(policy)?.customUnitRateID === rate.customUnitRateID;
@@ -184,7 +183,7 @@ function DynamicIOURequestStepDistanceRate({
     const pinnedRateID = useInitialSelection(initiallySelectedRateID, {resetOnFocus: true});
     const orderedOptions = moveInitialSelectionToTop(options, pinnedRateID ? [pinnedRateID] : []);
 
-    function selectDistanceRate(customUnitRateID: string) {
+    async function selectDistanceRate(customUnitRateID: string) {
         // Validate that the new rate combined with the existing distance doesn't exceed the backend limit.
         // This check runs before any state updates so that an invalid rate doesn't modify tax or rate state.
         const newRate = rates[customUnitRateID]?.rate ?? 0;
@@ -211,7 +210,8 @@ function DynamicIOURequestStepDistanceRate({
         let taxRateExternalID;
         let taxValue;
         if (shouldShowTax) {
-            const distanceRateTaxUpdates = getDistanceRateTaxUpdates(policy, currentTransaction, customUnitRateID, getCurrencyDecimals, currentUnit);
+            const rules = await Onyx.get(ONYXKEYS.COLLECTION.RULE);
+            const distanceRateTaxUpdates = getDistanceRateTaxUpdates(policy, currentTransaction, customUnitRateID, rules, getCurrencyDecimals, currentUnit);
             taxAmount = distanceRateTaxUpdates.taxAmount;
             taxRateExternalID = distanceRateTaxUpdates.taxCode;
             taxValue = distanceRateTaxUpdates.taxValue;
@@ -226,8 +226,9 @@ function DynamicIOURequestStepDistanceRate({
             // In the split flow, when editing we use SPLIT_TRANSACTION_DRAFT to save draft value
             if (isEditingSplit && transaction) {
                 setDraftSplitTransaction(
+                    translate,
                     transaction.transactionID,
-                    splitDraftTransaction,
+                    currentTransaction,
                     {customUnitRateID},
                     getCurrencyDecimals,
                     getCurrencySymbol,
@@ -240,9 +241,17 @@ function DynamicIOURequestStepDistanceRate({
             }
 
             if (isEditing && transaction?.transactionID) {
+                const [rules, policyCategories, policyTags, reportPolicyTags, introSelected] = await Onyx.multiGet([
+                    ONYXKEYS.COLLECTION.RULE,
+                    `${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${report?.policyID}`,
+                    `${ONYXKEYS.COLLECTION.POLICY_TAGS}${report?.policyID}`,
+                    `${ONYXKEYS.COLLECTION.POLICY_TAGS}${getNonEmptyStringOnyxID(parentReport?.policyID)}`,
+                    ONYXKEYS.NVP_INTRO_SELECTED,
+                ]);
                 // Persist preference so the default stays in sync across the workspace (the same way as in the setMoneyRequestDistanceRate)
                 setLastSelectedDistanceRate(policy, customUnitRateID);
                 updateMoneyRequestDistanceRate({
+                    translate,
                     isVendorMatchingBetaEnabled,
                     transaction,
                     transactionThreadReport: report,
@@ -263,7 +272,7 @@ function DynamicIOURequestStepDistanceRate({
                     isOffline,
                     currentTransactionViolations,
                     reportPolicyTags,
-                    isTrackIntentUser,
+                    isTrackIntentUser: isTrackIntentUserSelector(introSelected),
                     personalPolicyOutputCurrency: personalPolicy?.outputCurrency,
                     getCurrencyDecimals,
                     getCurrencySymbol,
@@ -271,6 +280,9 @@ function DynamicIOURequestStepDistanceRate({
                 });
             } else {
                 setMoneyRequestDistanceRate(transaction, customUnitRateID, policy, shouldUseTransactionDraft(action));
+                if (shouldUseTransactionDraft(action)) {
+                    setDraftHasUserEdits(transactionID);
+                }
             }
         }
 
@@ -278,6 +290,20 @@ function DynamicIOURequestStepDistanceRate({
         setFormError('');
         saveAndNavigateBack();
     }
+
+    const confirmButtonOptions = isEditing
+        ? {
+              showButton: true,
+              text: translate('common.save'),
+              onConfirm: () => {
+                  if (!draftRateID) {
+                      return;
+                  }
+                  selectDistanceRate(draftRateID);
+              },
+              isDisabled: !draftRateID || draftRateID === currentRateID,
+          }
+        : undefined;
 
     return (
         <StepScreenWrapper
@@ -298,7 +324,16 @@ function DynamicIOURequestStepDistanceRate({
             <SelectionList
                 data={orderedOptions}
                 ListItem={SingleSelectListItem}
-                onSelectRow={({value}) => selectDistanceRate(value ?? '')}
+                onSelectRow={({value}) => {
+                    if (!isEditing) {
+                        selectDistanceRate(value ?? '');
+                        return;
+                    }
+                    // Clear a previous over-limit error so it doesn't linger against a rate the user has moved away from.
+                    setFormError('');
+                    setDraftRateID(value);
+                }}
+                confirmButtonOptions={confirmButtonOptions}
                 shouldSingleExecuteRowSelect
                 initiallyFocusedItemKey={pinnedRateID}
                 shouldScrollToFocusedIndexOnMount={false}

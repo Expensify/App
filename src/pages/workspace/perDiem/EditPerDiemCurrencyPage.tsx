@@ -11,6 +11,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import {editPerDiemRateCurrency} from '@libs/actions/Policy/PerDiem';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
+import {getAvailablePerDiemRate} from '@libs/PolicyPerDiemUtils';
 import {getPerDiemCustomUnit} from '@libs/PolicyUtils';
 
 import type {SettingsNavigatorParamList} from '@navigation/types';
@@ -23,7 +24,7 @@ import ROUTES from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
-import React, {useCallback} from 'react';
+import React from 'react';
 import {View} from 'react-native';
 
 type EditPerDiemCurrencyPageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.PER_DIEM_EDIT_CURRENCY>;
@@ -38,25 +39,23 @@ function EditPerDiemCurrencyPage({route}: EditPerDiemCurrencyPageProps) {
 
     const customUnit = getPerDiemCustomUnit(policy);
 
-    const selectedRate = customUnit?.rates?.[rateID];
+    const selectedRate = getAvailablePerDiemRate(customUnit?.rates?.[rateID]);
+    const selectedSubrate = selectedRate?.subRates?.find((subrate) => subrate.id === subRateID);
 
-    const editCurrency = useCallback(
-        (item: CurrencyListItem) => {
-            const newCurrency = item.currencyCode;
-            if (newCurrency !== selectedRate?.currency) {
-                editPerDiemRateCurrency(policyID, rateID, customUnit, newCurrency);
-            }
-            Navigation.goBack(ROUTES.WORKSPACE_PER_DIEM_DETAILS.getRoute(policyID, rateID, subRateID));
-        },
-        [selectedRate?.currency, policyID, rateID, subRateID, customUnit],
-    );
+    const editCurrency = (item: CurrencyListItem) => {
+        const newCurrency = item.currencyCode;
+        if (newCurrency !== selectedRate?.currency) {
+            editPerDiemRateCurrency(policyID, rateID, customUnit, newCurrency);
+        }
+        Navigation.goBack(ROUTES.WORKSPACE_PER_DIEM_DETAILS.getRoute(policyID, rateID, subRateID));
+    };
 
     return (
         <AccessOrNotFoundWrapper
             accessVariants={[CONST.POLICY.ACCESS_VARIANTS.ADMIN, CONST.POLICY.ACCESS_VARIANTS.CONTROL]}
             policyID={policyID}
             featureName={CONST.POLICY.MORE_FEATURES.ARE_PER_DIEM_RATES_ENABLED}
-            shouldBeBlocked={!policyID || !rateID || isEmptyObject(selectedRate)}
+            shouldBeBlocked={!policyID || !rateID || isEmptyObject(selectedRate) || isEmptyObject(selectedSubrate)}
         >
             <ScreenWrapper
                 shouldEnableKeyboardAvoidingView={false}

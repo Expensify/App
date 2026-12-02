@@ -4,7 +4,6 @@ import {addComment, openReport} from '@libs/actions/Report';
 import * as API from '@libs/API';
 import {WRITE_COMMANDS} from '@libs/API/types';
 import {getMergeFieldUpdatedValues} from '@libs/MergeTransactionUtils';
-import {getLoginsByAccountIDs} from '@libs/PersonalDetailsUtils';
 import {getOriginalMessage, getReportAction, isActionOfType} from '@libs/ReportActionsUtils';
 import {buildTransactionThread} from '@libs/ReportUtils';
 
@@ -198,7 +197,9 @@ function runCrossReportMergeToSourceReportRequest(fixtures: CrossReportMergeToSo
     const {mergeTransactionID, mergeTransaction, targetTransaction, sourceTransaction, mockViolations, targetReport, sourceIOUAction, sourceExpenseReport, sourceChatReport} = fixtures;
 
     mergeTransactionRequest({
+        translate: TestHelper.translateLocal,
         isVendorMatchingBetaEnabled: false,
+        isSourceActionIOUReportArchived: false,
         iouReportOwnerLogin: undefined,
         mergeTransactionID,
         mergeTransaction,
@@ -326,7 +327,9 @@ describe('mergeTransactionRequest', () => {
         // When: The merge transaction request is initiated
         // This should immediately update the UI with optimistic values
         mergeTransactionRequest({
+            translate: TestHelper.translateLocal,
             isVendorMatchingBetaEnabled: false,
+            isSourceActionIOUReportArchived: false,
             iouReportOwnerLogin: undefined,
             mergeTransactionID,
             mergeTransaction,
@@ -366,7 +369,7 @@ describe('mergeTransactionRequest', () => {
             const connection = Onyx.connect({
                 key: `${ONYXKEYS.COLLECTION.TRANSACTION}${targetTransaction.transactionID}`,
                 callback: (transaction) => {
-                    Onyx.disconnect(connection);
+                    connection.unsubscribe();
                     resolve(transaction ?? null);
                 },
             });
@@ -376,7 +379,7 @@ describe('mergeTransactionRequest', () => {
             const connection = Onyx.connect({
                 key: `${ONYXKEYS.COLLECTION.TRANSACTION}${sourceTransaction.transactionID}`,
                 callback: (transaction) => {
-                    Onyx.disconnect(connection);
+                    connection.unsubscribe();
                     resolve(transaction ?? null);
                 },
             });
@@ -386,7 +389,7 @@ describe('mergeTransactionRequest', () => {
             const connection = Onyx.connect({
                 key: `${ONYXKEYS.COLLECTION.REPORT}${sourceExpenseReport.reportID}`,
                 callback: (report) => {
-                    Onyx.disconnect(connection);
+                    connection.unsubscribe();
                     resolve(report ?? null);
                 },
             });
@@ -396,7 +399,7 @@ describe('mergeTransactionRequest', () => {
             const connection = Onyx.connect({
                 key: `${ONYXKEYS.COLLECTION.MERGE_TRANSACTION}${mergeTransactionID}`,
                 callback: (transaction) => {
-                    Onyx.disconnect(connection);
+                    connection.unsubscribe();
                     resolve(transaction ?? null);
                 },
             });
@@ -455,7 +458,9 @@ describe('mergeTransactionRequest', () => {
 
         // When the merge fires
         mergeTransactionRequest({
+            translate: TestHelper.translateLocal,
             isVendorMatchingBetaEnabled: false,
+            isSourceActionIOUReportArchived: false,
             iouReportOwnerLogin: undefined,
             mergeTransactionID,
             mergeTransaction,
@@ -495,7 +500,7 @@ describe('mergeTransactionRequest', () => {
             const connection = Onyx.connect({
                 key: `${ONYXKEYS.COLLECTION.TRANSACTION}${targetTransaction.transactionID}`,
                 callback: (transaction) => {
-                    Onyx.disconnect(connection);
+                    connection.unsubscribe();
                     resolve(transaction ?? null);
                 },
             });
@@ -567,7 +572,9 @@ describe('mergeTransactionRequest', () => {
 
         // When: The Merge Expense flow is executed
         mergeTransactionRequest({
+            translate: TestHelper.translateLocal,
             isVendorMatchingBetaEnabled: false,
+            isSourceActionIOUReportArchived: false,
             iouReportOwnerLogin: undefined,
             mergeTransactionID,
             mergeTransaction,
@@ -631,7 +638,7 @@ describe('mergeTransactionRequest', () => {
             const connection = Onyx.connect({
                 key: `${ONYXKEYS.COLLECTION.TRANSACTION}${targetTransaction.transactionID}`,
                 callback: (transaction) => {
-                    Onyx.disconnect(connection);
+                    connection.unsubscribe();
                     resolve(transaction ?? null);
                 },
             });
@@ -641,7 +648,7 @@ describe('mergeTransactionRequest', () => {
             const connection = Onyx.connect({
                 key: `${ONYXKEYS.COLLECTION.TRANSACTION}${sourceTransaction.transactionID}`,
                 callback: (transaction) => {
-                    Onyx.disconnect(connection);
+                    connection.unsubscribe();
                     resolve(transaction ?? null);
                 },
             });
@@ -651,7 +658,7 @@ describe('mergeTransactionRequest', () => {
             const connection = Onyx.connect({
                 key: `${ONYXKEYS.COLLECTION.REPORT}${targetExpenseReport.reportID}`,
                 callback: (report) => {
-                    Onyx.disconnect(connection);
+                    connection.unsubscribe();
                     resolve(report ?? null);
                 },
             });
@@ -661,7 +668,7 @@ describe('mergeTransactionRequest', () => {
             const connection = Onyx.connect({
                 key: `${ONYXKEYS.COLLECTION.REPORT}${sourceExpenseReport.reportID}`,
                 callback: (report) => {
-                    Onyx.disconnect(connection);
+                    connection.unsubscribe();
                     resolve(report ?? null);
                 },
             });
@@ -683,6 +690,7 @@ describe('mergeTransactionRequest', () => {
     it('should restore original state when API returns error', async () => {
         // Given:
         // - Target transaction with original data that should be restored on failure
+        // - A merge that replaces the target's receipt with the source's receipt
         // - Source transaction that should be restored if merge fails (only transaction in its report)
         // - Source report that should be restored if merge fails
         // - Transaction violations are set up in Onyx for both transactions
@@ -696,12 +704,14 @@ describe('mergeTransactionRequest', () => {
             merchant: 'Original Merchant',
             category: 'Original Category',
             reportID: 'target-report-456',
+            receipt: {source: 'target-receipt.jpg', filename: 'target-receipt.jpg'},
         };
         const sourceTransaction = {
             ...createRandomTransaction(2),
             transactionID: 'source456',
             merchant: 'Source Merchant',
             reportID: sourceReport.reportID,
+            pendingFields: {merchant: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
         };
         const mergeTransaction = {
             ...createRandomMergeTransaction(1),
@@ -709,6 +719,7 @@ describe('mergeTransactionRequest', () => {
             sourceTransactionID: 'source456',
             merchant: 'Updated Merchant',
             category: 'Updated Category',
+            receipt: {source: 'source-receipt.jpg', filename: 'source-receipt.jpg'},
         };
         const mergeTransactionID = 'merge789';
 
@@ -729,7 +740,9 @@ describe('mergeTransactionRequest', () => {
         mockFetch?.fail?.();
 
         mergeTransactionRequest({
+            translate: TestHelper.translateLocal,
             isVendorMatchingBetaEnabled: false,
+            isSourceActionIOUReportArchived: false,
             iouReportOwnerLogin: undefined,
             mergeTransactionID,
             mergeTransaction,
@@ -772,7 +785,7 @@ describe('mergeTransactionRequest', () => {
             const connection = Onyx.connect({
                 key: `${ONYXKEYS.COLLECTION.TRANSACTION}${targetTransaction.transactionID}`,
                 callback: (transaction) => {
-                    Onyx.disconnect(connection);
+                    connection.unsubscribe();
                     resolve(transaction ?? null);
                 },
             });
@@ -782,7 +795,7 @@ describe('mergeTransactionRequest', () => {
             const connection = Onyx.connect({
                 key: `${ONYXKEYS.COLLECTION.TRANSACTION}${sourceTransaction.transactionID}`,
                 callback: (transaction) => {
-                    Onyx.disconnect(connection);
+                    connection.unsubscribe();
                     resolve(transaction ?? null);
                 },
             });
@@ -792,19 +805,25 @@ describe('mergeTransactionRequest', () => {
             const connection = Onyx.connect({
                 key: `${ONYXKEYS.COLLECTION.REPORT}${sourceReport.reportID}`,
                 callback: (report) => {
-                    Onyx.disconnect(connection);
+                    connection.unsubscribe();
                     resolve(report ?? null);
                 },
             });
         });
 
-        // Verify target transaction is restored to original state
+        // Verify target transaction is restored to original state, including the receipt the merge replaced
         expect(restoredTargetTransaction?.merchant).toBe('Original Merchant');
         expect(restoredTargetTransaction?.category).toBe('Original Category');
+        expect(restoredTargetTransaction?.receipt?.source).toBe('target-receipt.jpg');
+        expect(restoredTargetTransaction?.receipt?.filename).toBe('target-receipt.jpg');
 
         // Verify source transaction is restored (not deleted)
         expect(restoredSourceTransaction?.transactionID).toBe('source456');
         expect(restoredSourceTransaction?.merchant).toBe('Source Merchant');
+
+        // Verify the restored source transaction has no pending state
+        expect(restoredSourceTransaction?.pendingFields).toBeUndefined();
+        expect(restoredSourceTransaction?.pendingAction).toBeUndefined();
 
         // Verify source report is restored (not deleted)
         expect(restoredSourceReport?.reportID).toBe(sourceReport.reportID);
@@ -846,7 +865,9 @@ describe('mergeTransactionRequest', () => {
         // - Optimistically remove DUPLICATED_TRANSACTION violations since transactions are being merged
         // - Keep other violations like MISSING_CATEGORY intact
         mergeTransactionRequest({
+            translate: TestHelper.translateLocal,
             isVendorMatchingBetaEnabled: false,
+            isSourceActionIOUReportArchived: false,
             iouReportOwnerLogin: undefined,
             mergeTransactionID,
             mergeTransaction,
@@ -888,7 +909,7 @@ describe('mergeTransactionRequest', () => {
             const connection = Onyx.connect({
                 key: `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${targetTransaction.transactionID}`,
                 callback: (violations) => {
-                    Onyx.disconnect(connection);
+                    connection.unsubscribe();
                     resolve(violations ?? null);
                 },
             });
@@ -919,7 +940,7 @@ describe('mergeTransactionRequest', () => {
             const connection = Onyx.connect({
                 key: `${ONYXKEYS.COLLECTION.REPORT}${targetReport.reportID}`,
                 callback: (report) => {
-                    Onyx.disconnect(connection);
+                    connection.unsubscribe();
                     resolve(report ?? null);
                 },
             });
@@ -932,7 +953,7 @@ describe('mergeTransactionRequest', () => {
             const connection = Onyx.connect({
                 key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${sourceExpenseReport.reportID}`,
                 callback: (actions) => {
-                    Onyx.disconnect(connection);
+                    connection.unsubscribe();
                     resolve(actions ?? null);
                 },
             });
@@ -957,7 +978,7 @@ describe('mergeTransactionRequest', () => {
             const connection = Onyx.connect({
                 key: `${ONYXKEYS.COLLECTION.REPORT}${targetTransactionThreadID}`,
                 callback: (report) => {
-                    Onyx.disconnect(connection);
+                    connection.unsubscribe();
                     resolve(report ?? null);
                 },
             });
@@ -984,7 +1005,7 @@ describe('mergeTransactionRequest', () => {
             const connection = Onyx.connect({
                 key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${sourceExpenseReport.reportID}`,
                 callback: (actions) => {
-                    Onyx.disconnect(connection);
+                    connection.unsubscribe();
                     resolve(actions ?? null);
                 },
             });
@@ -996,7 +1017,7 @@ describe('mergeTransactionRequest', () => {
             const connection = Onyx.connect({
                 key: `${ONYXKEYS.COLLECTION.REPORT}${targetTransactionThreadID}`,
                 callback: (report) => {
-                    Onyx.disconnect(connection);
+                    connection.unsubscribe();
                     resolve(report ?? null);
                 },
             });
@@ -1086,7 +1107,9 @@ describe('mergeTransactionRequest', () => {
 
             // When: The merge request is executed
             mergeTransactionRequest({
+                translate: TestHelper.translateLocal,
                 isVendorMatchingBetaEnabled: false,
+                isSourceActionIOUReportArchived: false,
                 iouReportOwnerLogin: undefined,
                 mergeTransactionID,
                 mergeTransaction,
@@ -1126,7 +1149,7 @@ describe('mergeTransactionRequest', () => {
                 const connection = Onyx.connect({
                     key: `${ONYXKEYS.COLLECTION.REPORT}${sourceReport.reportID}`,
                     callback: (report) => {
-                        Onyx.disconnect(connection);
+                        connection.unsubscribe();
                         resolve(report ?? null);
                     },
                 });
@@ -1140,7 +1163,7 @@ describe('mergeTransactionRequest', () => {
                 const connection = Onyx.connect({
                     key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${parentReportID}`,
                     callback: (val) => {
-                        Onyx.disconnect(connection);
+                        connection.unsubscribe();
                         resolve(val ?? null);
                     },
                 });
@@ -1230,12 +1253,11 @@ describe('mergeTransactionRequest', () => {
 
             const allPersonalDetails = await getOnyxValue(ONYXKEYS.PERSONAL_DETAILS_LIST);
             const participantAccountIDs = Object.keys(thread.participants ?? {}).map(Number);
-            const userLogins = getLoginsByAccountIDs(participantAccountIDs, allPersonalDetails);
             jest.advanceTimersByTime(10);
-            const participants = userLogins.map((login, index) => ({
-                login,
-                accountID: participantAccountIDs.at(index),
-            }));
+            const participants = participantAccountIDs.flatMap((accountID) => {
+                const login = allPersonalDetails?.[accountID]?.login;
+                return login ? [{login, accountID, accountIDForOptimisticData: accountID}] : [];
+            });
             openReport({
                 conciergeChat: undefined,
                 hasReportActions: true,
@@ -1261,7 +1283,7 @@ describe('mergeTransactionRequest', () => {
                 const connection = Onyx.connect({
                     key: `${ONYXKEYS.COLLECTION.REPORT}${thread.reportID}`,
                     callback: (report) => {
-                        Onyx.disconnect(connection);
+                        connection.unsubscribe();
                         expect(report).toBeTruthy();
                         resolve();
                     },
@@ -1300,7 +1322,9 @@ describe('mergeTransactionRequest', () => {
 
             // When: The merge request is executed
             mergeTransactionRequest({
+                translate: TestHelper.translateLocal,
                 isVendorMatchingBetaEnabled: false,
+                isSourceActionIOUReportArchived: false,
                 iouReportOwnerLogin: undefined,
                 mergeTransactionID,
                 mergeTransaction,
@@ -1345,7 +1369,7 @@ describe('mergeTransactionRequest', () => {
                 const connection = Onyx.connect({
                     key: `${ONYXKEYS.COLLECTION.REPORT}${thread.reportID}`,
                     callback: (report) => {
-                        Onyx.disconnect(connection);
+                        connection.unsubscribe();
                         expect(report?.reportID).toBeFalsy();
                         resolve();
                     },
@@ -1367,7 +1391,7 @@ describe('mergeTransactionRequest', () => {
                 const connection = Onyx.connect({
                     key: `${ONYXKEYS.COLLECTION.REPORT}${thread.reportID}`,
                     callback: (report) => {
-                        Onyx.disconnect(connection);
+                        connection.unsubscribe();
                         expect(report).toBeFalsy();
                         resolve();
                     },
@@ -1429,12 +1453,11 @@ describe('mergeTransactionRequest', () => {
 
             const allPersonalDetails = await getOnyxValue(ONYXKEYS.PERSONAL_DETAILS_LIST);
             const participantAccountIDs = Object.keys(thread.participants ?? {}).map(Number);
-            const userLogins = getLoginsByAccountIDs(participantAccountIDs, allPersonalDetails);
             jest.advanceTimersByTime(10);
-            const participants = userLogins.map((login, index) => ({
-                login,
-                accountID: participantAccountIDs.at(index),
-            }));
+            const participants = participantAccountIDs.flatMap((accountID) => {
+                const login = allPersonalDetails?.[accountID]?.login;
+                return login ? [{login, accountID, accountIDForOptimisticData: accountID}] : [];
+            });
             openReport({
                 conciergeChat: undefined,
                 hasReportActions: true,
@@ -1452,7 +1475,7 @@ describe('mergeTransactionRequest', () => {
                 const connection = Onyx.connect({
                     key: `${ONYXKEYS.COLLECTION.REPORT}${thread.reportID}`,
                     callback: (report) => {
-                        Onyx.disconnect(connection);
+                        connection.unsubscribe();
                         expect(report).toBeTruthy();
                         resolve();
                     },
@@ -1463,7 +1486,9 @@ describe('mergeTransactionRequest', () => {
 
             // When: The merge request is executed
             mergeTransactionRequest({
+                translate: TestHelper.translateLocal,
                 isVendorMatchingBetaEnabled: false,
+                isSourceActionIOUReportArchived: false,
                 iouReportOwnerLogin: undefined,
                 mergeTransactionID,
                 mergeTransaction,
@@ -1502,7 +1527,7 @@ describe('mergeTransactionRequest', () => {
                 const connection = Onyx.connect({
                     key: `${ONYXKEYS.COLLECTION.REPORT}${thread.reportID}`,
                     callback: (report) => {
-                        Onyx.disconnect(connection);
+                        connection.unsubscribe();
                         expect(report?.reportID).toBeFalsy();
                         resolve();
                     },
@@ -1518,7 +1543,7 @@ describe('mergeTransactionRequest', () => {
                 const connection = Onyx.connect({
                     key: `${ONYXKEYS.COLLECTION.REPORT}${thread.reportID}`,
                     callback: (report) => {
-                        Onyx.disconnect(connection);
+                        connection.unsubscribe();
                         expect(report).toBeFalsy();
                         resolve();
                     },
@@ -1602,7 +1627,9 @@ describe('mergeTransactionRequest', () => {
 
             // When: The merge request is executed for the unreported source transaction
             mergeTransactionRequest({
+                translate: TestHelper.translateLocal,
                 isVendorMatchingBetaEnabled: false,
+                isSourceActionIOUReportArchived: false,
                 iouReportOwnerLogin: undefined,
                 mergeTransactionID,
                 mergeTransaction,
@@ -1751,7 +1778,9 @@ describe('mergeTransactionRequest', () => {
 
             // When: The merge request is executed
             mergeTransactionRequest({
+                translate: TestHelper.translateLocal,
                 isVendorMatchingBetaEnabled: false,
+                isSourceActionIOUReportArchived: false,
                 iouReportOwnerLogin: undefined,
                 mergeTransactionID,
                 mergeTransaction,
@@ -2449,7 +2478,7 @@ describe('setupMergeTransactionData', () => {
             const connection = Onyx.connect({
                 key: `${ONYXKEYS.COLLECTION.MERGE_TRANSACTION}${transactionID}`,
                 callback: (transaction) => {
-                    Onyx.disconnect(connection);
+                    connection.unsubscribe();
                     resolve(transaction ?? null);
                 },
             });
@@ -2492,7 +2521,7 @@ describe('setMergeTransactionKey', () => {
             const connection = Onyx.connect({
                 key: `${ONYXKEYS.COLLECTION.MERGE_TRANSACTION}${transactionID}`,
                 callback: (transaction) => {
-                    Onyx.disconnect(connection);
+                    connection.unsubscribe();
                     resolve(transaction ?? null);
                 },
             });
@@ -2523,6 +2552,7 @@ describe('setMergeTransactionKey', () => {
                     field: 'merchant',
                     fieldValue: transaction.merchant,
                     getCurrencyDecimals: getCurrencyDecimalsLocal,
+                    translate: TestHelper.translateLocal,
                     mergeTransaction: await getOnyxValue(`${ONYXKEYS.COLLECTION.MERGE_TRANSACTION}${transactionID}`),
                     destinationPolicy: excludingWorkspace,
                 }),

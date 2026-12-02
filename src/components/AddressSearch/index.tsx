@@ -1,4 +1,5 @@
 import ActivityIndicator from '@components/ActivityIndicator';
+import FSClassView from '@components/FSClassView';
 import LocationErrorMessage from '@components/LocationErrorMessage';
 import ScrollView from '@components/ScrollView';
 import Text from '@components/Text';
@@ -15,18 +16,17 @@ import {setUserLocation} from '@libs/actions/UserLocation';
 import {getCommandURL} from '@libs/ApiUtils';
 import getCurrentPosition from '@libs/getCurrentPosition';
 import type {GeolocationErrorCodeType} from '@libs/getCurrentPosition/getCurrentPosition.types';
-import {getAddressComponents, getPlaceAutocompleteTerms} from '@libs/GooglePlacesUtils';
+import {getAddressComponents, getAdrAddressValue, getPlaceAutocompleteTerms} from '@libs/GooglePlacesUtils';
 
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
-import type {Address} from '@src/types/onyx/PrivatePersonalDetails';
 
 import type {ComponentRef} from 'react';
 import type {LayoutChangeEvent} from 'react-native';
 import type {GooglePlaceData, GooglePlaceDetail} from 'react-native-google-places-autocomplete';
 
-import React, {useEffect, useMemo, useRef, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {Keyboard, LogBox, StyleSheet, View} from 'react-native';
 import {GooglePlacesAutocomplete} from 'react-native-google-places-autocomplete';
 
@@ -119,6 +119,8 @@ function AddressSearch({
         lat: 'addressLat',
         lng: 'addressLng',
     },
+    shouldKeepStateCode = false,
+    allowedCountries,
     autoComplete = 'off',
     autoFocus = false,
     resultTypes = 'address',
@@ -153,15 +155,12 @@ function AddressSearch({
         searchValue,
     );
 
-    const query = useMemo(
-        () => ({
-            language: preferredLocale,
-            types: resultTypes,
-            components: limitSearchesToCountry ? `country:${limitSearchesToCountry.toLocaleLowerCase()}` : undefined,
-            ...(locationBias && {locationbias: locationBias}),
-        }),
-        [preferredLocale, resultTypes, limitSearchesToCountry, locationBias],
-    );
+    const query = {
+        language: preferredLocale,
+        types: resultTypes,
+        components: limitSearchesToCountry ? `country:${limitSearchesToCountry.toLocaleLowerCase()}` : undefined,
+        ...(locationBias && {locationbias: locationBias}),
+    };
     const shouldShowCurrentLocationButton = canUseCurrentLocation && searchValue.trim().length === 0 && isFocused;
     const saveLocationDetails = (autocompleteData: GooglePlaceData, details: GooglePlaceDetail | null) => {
         const addressComponents = details?.address_components;
@@ -236,8 +235,9 @@ function AddressSearch({
             // When locality is not returned, many countries return the city as postalTown (e.g. 5 New Street
             // Square, London), otherwise as sublocality (e.g. 384 Court Street Brooklyn). If postalTown is
             // returned, the sublocality will be a city subdivision so shouldn't take precedence (e.g.
-            // Salagatan, Uppsala, Sweden).
-            city: locality || postalTown || sublocality || cityAutocompleteFallback,
+            // Salagatan, Uppsala, Sweden). Some addresses return none of them and only mark the city in
+            // adr_address (e.g. 18 Salisbury Road, Tsim Sha Tsui, Hong Kong).
+            city: locality || postalTown || sublocality || getAdrAddressValue(details.adr_address, 'locality') || cityAutocompleteFallback,
             zipCode,
 
             lat: details.geometry.location.lat ?? 0,
@@ -246,8 +246,8 @@ function AddressSearch({
         };
 
         // If the address is not in the US, use the full length state name since we're displaying the address's
-        // state / province in a TextInput instead of in a picker.
-        if (country !== CONST.COUNTRY.US && country !== CONST.COUNTRY.CA) {
+        // state / province in a TextInput instead of in a picker, unless the caller's picker lists the codes of other countries too.
+        if (!shouldKeepStateCode && country !== CONST.COUNTRY.US && country !== CONST.COUNTRY.CA) {
             values.state = longStateName;
         }
 
@@ -264,13 +264,8 @@ function AddressSearch({
 
         // Some edge-case addresses may lack both street_number and route in the API response, resulting in an empty "values.street"
         // We are setting up a fallback to ensure "values.street" is populated with a relevant value
-        if (!values.street && details.adr_address) {
-            const streetAddressRegex = /<span class="street-address">([^<]*)<\/span>/;
-            const adrAddress = details.adr_address.match(streetAddressRegex);
-            const streetAddressFallback = adrAddress ? adrAddress?.[1] : null;
-            if (streetAddressFallback) {
-                values.street = streetAddressFallback;
-            }
+        if (!values.street) {
+            values.street = getAdrAddressValue(details.adr_address, 'street-address');
         }
 
         // Not all pages define the Address Line 2 field, so in that case we append any additional address details
@@ -280,13 +275,13 @@ function AddressSearch({
         }
 
         const isValidCountryCode = !!Object.keys(CONST.ALL_COUNTRIES).find((foundCountry) => foundCountry === country);
-        if (isValidCountryCode) {
+        if (isValidCountryCode && (!allowedCountries || allowedCountries.includes(country))) {
             values.country = country;
         }
 
         if (inputID) {
             for (const [key, inputValue] of Object.entries(values)) {
-                const inputKey = renamedInputKeys?.[key as keyof Omit<Address, 'current'>] ?? key;
+                const inputKey = renamedInputKeys?.[key] ?? key;
                 if (!inputKey) {
                     continue;
                 }
@@ -296,7 +291,7 @@ function AddressSearch({
             onInputChange?.(values);
         }
 
-        onCountryChange?.(values.country);
+        onCountryChange?.(values.country, values);
         onPress?.(values);
     };
 
@@ -371,15 +366,12 @@ function AddressSearch({
         };
     }, []);
 
-    const filteredPredefinedPlaces = useMemo(() => {
-        if (!searchValue) {
-            return predefinedPlaces ?? [];
-        }
-        if (shouldHidePredefinedPlaces) {
-            return [];
-        }
-        return predefinedPlaces?.filter((predefinedPlace) => isPlaceMatchForSearch(searchValue, predefinedPlace)) ?? [];
-    }, [predefinedPlaces, searchValue, shouldHidePredefinedPlaces]);
+    let filteredPredefinedPlaces;
+    if (!searchValue) {
+        filteredPredefinedPlaces = predefinedPlaces ?? [];
+    } else {
+        filteredPredefinedPlaces = shouldHidePredefinedPlaces ? [] : (predefinedPlaces?.filter((predefinedPlace) => isPlaceMatchForSearch(searchValue, predefinedPlace)) ?? []);
+    }
 
     const listEmptyComponent = isTyping ? (
         <AddressSearchListEmptyComponent
@@ -388,7 +380,7 @@ function AddressSearch({
         />
     ) : undefined;
 
-    const listLoader = useMemo(() => <AddressSearchListLoader onLoadingChange={setIsLoadingResults} />, []);
+    const listLoader = <AddressSearchListLoader onLoadingChange={setIsLoadingResults} />;
 
     return (
         /*
@@ -407,10 +399,10 @@ function AddressSearch({
                 // here: https://github.com/FaridSafi/react-native-google-places-autocomplete#use-inside-a-scrollview-or-flatlist
                 keyboardShouldPersistTaps="always"
             >
-                <View
+                <FSClassView
                     style={styles.w100}
                     ref={containerRef}
-                    fsClass={forwardedFSClass}
+                    forwardedFSClass={forwardedFSClass}
                 >
                     <GooglePlacesAutocomplete
                         disableScroll
@@ -527,7 +519,7 @@ function AddressSearch({
                             locationErrorCode={locationErrorCode}
                         />
                     </GooglePlacesAutocomplete>
-                </View>
+                </FSClassView>
             </ScrollView>
             {isFetchingCurrentLocation && (
                 <View style={[StyleSheet.absoluteFill, styles.fullScreenLoading, styles.w100]}>

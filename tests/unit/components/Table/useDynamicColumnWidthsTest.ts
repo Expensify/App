@@ -59,10 +59,10 @@ describe('useDynamicColumnWidths', () => {
         // Given a table whose layout was saved after the user dragged the name column
         const {result, rerender} = renderDynamicColumnWidths({data: SHORT_DATA});
         const savedWidths = result.current.resolvedColumnWidths;
-        const stored = result.current.getStoredTableColumnWidths?.(savedWidths, 'name');
+        const stored = result.current.getStoredTableColumnWidths?.(savedWidths, 'name', true);
 
         // When a tax with a far longer name is added
-        rerender({data: LONG_DATA, storedTableColumnWidths: stored});
+        rerender({data: LONG_DATA, storedTableColumnWidths: stored ?? undefined});
 
         // Then every column paints at its saved width, since content never moves the columns of a frozen table
         expect(result.current.resolvedColumnWidths).toEqual(savedWidths);
@@ -87,20 +87,48 @@ describe('useDynamicColumnWidths', () => {
         const columnWidths = {name: 300, description: 592};
 
         // When the name column's drag ends
-        const firstSave = result.current.getStoredTableColumnWidths?.(columnWidths, 'name');
+        const firstSave = result.current.getStoredTableColumnWidths?.(columnWidths, 'name', true);
 
         // Then the save records the painted widths, the name column as resized and the 892px the columns had, so a
         // reload can tell how much room changed since
         expect(firstSave).toEqual({availableColumnsWidth: AVAILABLE_COLUMNS_WIDTH, columnWidths, resizedColumnKeys: ['name']});
 
         // When the name column is dragged again, and then the description column
-        rerender({data: SHORT_DATA, storedTableColumnWidths: firstSave});
-        const secondSave = result.current.getStoredTableColumnWidths?.(columnWidths, 'name');
-        const thirdSave = result.current.getStoredTableColumnWidths?.(columnWidths, 'description');
+        rerender({data: SHORT_DATA, storedTableColumnWidths: firstSave ?? undefined});
+        const secondSave = result.current.getStoredTableColumnWidths?.(columnWidths, 'name', true);
+        const thirdSave = result.current.getStoredTableColumnWidths?.(columnWidths, 'description', true);
 
         // Then a column already resized is listed once, and a newly dragged one joins it, since a save replaces the record
         expect(secondSave?.resizedColumnKeys).toEqual(['name']);
         expect(thirdSave?.resizedColumnKeys).toEqual(['name', 'description']);
+    });
+
+    it('stops a drag at the minimum width a column sets, or at its content when that is narrower', () => {
+        // Given a name column that sets a 300px minimum, like a member column does
+        const columnsWithMinWidth: Array<TableColumn<'name' | 'description', Tax>> = COLUMNS.map((column) =>
+            column.key === 'name' ? {...column, dynamicSizing: {getContentToMeasure: (tax) => [{text: tax.name}], minWidth: 300}} : column,
+        );
+
+        // When its names need 640px
+        const {result, rerender} = renderDynamicColumnWidths({data: LONG_DATA, columns: columnsWithMinWidth});
+
+        // Then a drag can't take it below the 300px it set, so the column stays readable
+        expect(result.current.dragMinWidths.name).toBe(300);
+
+        // When its names only need the 56px its header takes
+        rerender({data: SHORT_DATA, columns: columnsWithMinWidth});
+
+        // Then a drag stops at that content width, since the column never needs more room than its content
+        expect(result.current.dragMinWidths.name).toBe(56);
+    });
+
+    it('lets a column without a minimum be dragged down to the usual drag bound', () => {
+        // Given columns that set no minimum or drag bound of their own
+        // When the hook runs
+        const {result} = renderDynamicColumnWidths({data: LONG_DATA});
+
+        // Then the name column gets no floor of its own, so a drag can narrow it as far as any other column
+        expect(result.current.dragMinWidths.name).toBeUndefined();
     });
 
     it('saves nothing when dynamic sizing is off', () => {
@@ -133,5 +161,26 @@ describe('useDynamicColumnWidths', () => {
         // Then there is no edge to drag and no layout to save, so content keeps sizing the columns
         expect(result.current.resizableColumnKeys).toEqual([]);
         expect(result.current.getStoredTableColumnWidths).toBeUndefined();
+    });
+
+    it('keeps the layout when a reset column leaves other resized columns, and drops it with the last one', () => {
+        // Given a table whose name and description columns were both dragged
+        const columnWidths = {name: 300, description: 592};
+        const {result, rerender} = renderDynamicColumnWidths({
+            data: SHORT_DATA,
+            storedTableColumnWidths: {availableColumnsWidth: AVAILABLE_COLUMNS_WIDTH, columnWidths, resizedColumnKeys: ['name', 'description']},
+        });
+
+        // When the name column is reset
+        const resetSave = result.current.getStoredTableColumnWidths?.(columnWidths, 'name', false);
+
+        // Then the layout is saved with only the description column resized, so the name column absorbs room changes again
+        expect(resetSave).toEqual({availableColumnsWidth: AVAILABLE_COLUMNS_WIDTH, columnWidths, resizedColumnKeys: ['description']});
+
+        // When the description column, the last resized one, is reset too
+        rerender({data: SHORT_DATA, storedTableColumnWidths: resetSave ?? undefined});
+
+        // Then there is no layout left to save, so the table goes back to sizing every column from its content
+        expect(result.current.getStoredTableColumnWidths?.(columnWidths, 'description', false)).toBeNull();
     });
 });

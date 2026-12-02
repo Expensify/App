@@ -8,7 +8,8 @@ import type IllustrationsType from '@styles/theme/illustrations/types';
 import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
-import ROUTES from '@src/ROUTES';
+import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
+import type {Route} from '@src/ROUTES';
 import type {
     BankAccountList,
     Card,
@@ -39,6 +40,7 @@ import type {
     CompanyCardFeedWithNumber,
     CompanyFeeds,
     NonConnectableBankName,
+    SelectableFeedReimbursable,
 } from '@src/types/onyx/CardFeeds';
 import type {CardFeedErrors} from '@src/types/onyx/DerivedValues';
 import type {Errors} from '@src/types/onyx/OnyxCommon';
@@ -52,7 +54,7 @@ import type {Locale as DateFnsLocale} from 'date-fns';
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 import type {TupleToUnion, ValueOf} from 'type-fest';
 
-import {format, fromUnixTime, isBefore} from 'date-fns';
+import {format, fromUnixTime, isBefore, isValid} from 'date-fns';
 import groupBy from 'lodash/groupBy';
 import lodashSortBy from 'lodash/sortBy';
 
@@ -77,11 +79,6 @@ function getCardFeedColors(cardFeed: string | undefined): {background: string; t
         .sort((a, b) => b.length - a.length)
         .find((key) => cardFeed.startsWith(key));
     return feedKey !== undefined ? CARD_FEED_COLORS[feedKey] : GENERIC_CARD_COLORS;
-}
-
-/** Returns the background hex color for the card image shown for a given feed. */
-function getCardFeedBackgroundColor(cardFeed: string | undefined): string {
-    return getCardFeedColors(cardFeed).background;
 }
 
 /** Returns the WCAG-compliant overlay text color for a given feed's card artwork. */
@@ -248,7 +245,7 @@ function getCardDescription(card: Card | undefined, translate: LocalizedTranslat
         return '';
     }
     if (isTravelCard(card)) {
-        return translate('cardTransactions.travelInvoicing');
+        return translate('cardTransactions.travelBilling');
     }
     const isCSVCard = card.bank === CONST.COMPANY_CARD.FEED_BANK_NAME.UPLOAD || card.bank?.includes(CONST.COMPANY_CARD.FEED_BANK_NAME.CSV);
     if (isCSVCard) {
@@ -268,7 +265,7 @@ function getCardDescription(card: Card | undefined, translate: LocalizedTranslat
  */
 function getCardDescriptionForSearchTable(card: Card, translate: LocalizedTranslate, displayName?: string) {
     if (isTravelCard(card)) {
-        return translate('cardTransactions.travelInvoicing');
+        return translate('cardTransactions.travelBilling');
     }
     const isCSVCard = card.bank === CONST.COMPANY_CARD.FEED_BANK_NAME.UPLOAD || card.bank?.includes(CONST.COMPANY_CARD.FEED_BANK_NAME.CSV);
     if (isCSVCard) {
@@ -289,7 +286,7 @@ function getCompanyCardDescription(translate: LocalizedTranslate, transactionCar
     // feedCountry travels with the transaction, so a travel card belonging to another member (absent from the viewer's card
     // list) still shows the localized travel name instead of the server string.
     if (isTravelCardTransaction(feedCountry, card)) {
-        return translate('cardTransactions.travelInvoicing');
+        return translate('cardTransactions.travelBilling');
     }
 
     if (!card) {
@@ -861,7 +858,7 @@ function filterCardsByPersonalDetails(card: Card, searchQuery: string, personalD
     );
 }
 
-function getCardFeedIcon(cardFeed: CardFeedWithNumber | CardFeedWithDomainID | undefined, illustrations: IllustrationsType, companyCardIllustrations: CompanyCardFeedIcons): IconAsset {
+function getCardFeedIcon(cardFeed: string | undefined, illustrations: IllustrationsType, companyCardIllustrations: CompanyCardFeedIcons): IconAsset {
     if (cardFeed === undefined) {
         return illustrations.GenericCompanyCardLarge;
     }
@@ -890,16 +887,18 @@ function getCardFeedIcon(cardFeed: CardFeedWithNumber | CardFeedWithDomainID | u
         return companyCardIllustrations.ExpensifyCardImage;
     }
 
-    const feedIcon = feedIcons[cardFeed as keyof typeof feedIcons];
+    const feedEntries = Object.entries(feedIcons);
+    // Raw bank text can match inherited property names, so only owned feed entries can supply an icon.
+    const [, feedIcon] = feedEntries.find(([feed]) => feed === cardFeed) ?? [];
     if (feedIcon) {
         return feedIcon;
     }
 
     // In existing OldDot setups other variations of feeds could exist, ex: vcf2, vcf3, cdfbmo
-    const feedKey = (Object.keys(feedIcons) as Array<keyof typeof feedIcons>).find((feed) => cardFeed.startsWith(feed));
+    const feedEntry = feedEntries.find(([feed]) => cardFeed.startsWith(feed));
 
-    if (feedKey) {
-        return feedIcons[feedKey];
+    if (feedEntry) {
+        return feedEntry[1];
     }
 
     if (cardFeed.includes(CONST.COMPANY_CARD.FEED_BANK_NAME.CSV)) {
@@ -1053,10 +1052,43 @@ const ANZ_NZ_COMMERCIAL_FEED_DISPLAY_NAME = 'ANZ NZ';
 const COMMERCIAL_FEED_DISPLAY_BASES = [
     {base: ANZ_NZ_COMMERCIAL_FEED_BASE, displayName: ANZ_NZ_COMMERCIAL_FEED_DISPLAY_NAME, shouldHideOne: false},
     {base: CONST.COMPANY_CARD.FEED_BANK_NAME.VCF_MOCK, displayName: getBankName(CONST.COMPANY_CARD.FEED_BANK_NAME.VCF_MOCK), shouldHideOne: true},
-    {base: CONST.COMPANY_CARD.FEED_BANK_NAME.AMEX, displayName: getBankName(CONST.COMPANY_CARD.FEED_BANK_NAME.AMEX), shouldHideOne: true},
-    {base: CONST.COMPANY_CARD.FEED_BANK_NAME.VISA, displayName: getBankName(CONST.COMPANY_CARD.FEED_BANK_NAME.VISA), shouldHideOne: true},
-    {base: CONST.COMPANY_CARD.FEED_BANK_NAME.MASTER_CARD, displayName: getBankName(CONST.COMPANY_CARD.FEED_BANK_NAME.MASTER_CARD), shouldHideOne: true},
-] as const;
+    {base: CONST.COMPANY_CARD.FEED_BANK_NAME.AMEX, displayName: getBankName(CONST.COMPANY_CARD.FEED_BANK_NAME.AMEX), shouldHideOne: false},
+    {base: CONST.COMPANY_CARD.FEED_BANK_NAME.VISA, displayName: getBankName(CONST.COMPANY_CARD.FEED_BANK_NAME.VISA), shouldHideOne: false},
+    {base: CONST.COMPANY_CARD.FEED_BANK_NAME.MASTER_CARD, displayName: getBankName(CONST.COMPANY_CARD.FEED_BANK_NAME.MASTER_CARD), shouldHideOne: false},
+    {base: CONST.COMPANY_CARD.FEED_BANK_NAME.AMEX_1205, displayName: 'American Express Hierarchy', shouldHideOne: false},
+    {base: 'anzfav', displayName: ANZ_NZ_COMMERCIAL_FEED_DISPLAY_NAME, shouldHideOne: false},
+    {base: 'vcfanz', displayName: 'ANZ', shouldHideOne: false},
+    {base: 'cdfaoc', displayName: 'AOC Solutions / Key Bank - Key2Purchase', shouldHideOne: false},
+    {base: 'cdfkey', displayName: 'Key Bank - Key2Business', shouldHideOne: false},
+    {base: 'cdfairplus', displayName: 'AirPlus', shouldHideOne: false},
+    {base: 'cdfbmo', displayName: 'BMO', shouldHideOne: false},
+    {base: 'cdfbrex', displayName: 'Brex', shouldHideOne: false},
+    {base: 'cdfcitibank', displayName: 'Citi Mastercard', shouldHideOne: false},
+    {base: 'vcfcitibank', displayName: 'Citi Visa', shouldHideOne: false},
+    {base: 'vcfccf', displayName: 'Citi CCF', shouldHideOne: false},
+    {base: 'vcfcgi', displayName: 'Citi CGI', shouldHideOne: false},
+    {base: 'cdfcsi', displayName: 'CSI Global', shouldHideOne: false},
+    {base: 'cdfsdf', displayName: 'Diners Club SDF', shouldHideOne: false},
+    {base: 'cdfdcf', displayName: 'Diners Club DCF', shouldHideOne: false},
+    {base: 'cdfhsbc', displayName: 'HSBC Mastercard', shouldHideOne: false},
+    {base: 'vcfhsbc', displayName: 'HSBC Visa', shouldHideOne: false},
+    {base: 'vcfext', displayName: 'HSBC Visa External', shouldHideOne: false},
+    {base: 'cdfvirt', displayName: 'Mastercard Virtual', shouldHideOne: false},
+    {base: 'cdfseb', displayName: 'SEB Kort EuroCard', shouldHideOne: false},
+    {base: 'cdfubt', displayName: 'UBT', shouldHideOne: false},
+    {base: 'cdfwex', displayName: 'WEX', shouldHideOne: false},
+    {base: 'vcfubs', displayName: 'UBS', shouldHideOne: false},
+    {base: 'vcfintecoms', displayName: 'NBSA', shouldHideOne: false},
+    {base: 'vcfbbva', displayName: 'BBVA', shouldHideOne: false},
+    {base: 'vcffpcu', displayName: 'FPCU', shouldHideOne: false},
+    {base: 'cdfhierarchy', displayName: 'Mastercard Hierarchy', shouldHideOne: false},
+    {base: 'vcfhierarchy', displayName: 'Visa Hierarchy', shouldHideOne: false},
+    {base: 'cdfvirthierarchy', displayName: 'Mastercard Virtual Hierarchy', shouldHideOne: false},
+    {base: 'cdfcitihierarchy', displayName: 'Citi Mastercard Hierarchy', shouldHideOne: false},
+    {base: 'vcfcgihierarchy', displayName: 'Citi CGI Hierarchy', shouldHideOne: false},
+    {base: 'vcfccfhierarchy', displayName: 'Citi CCF Hierarchy', shouldHideOne: false},
+    {base: 'vcfhsbchierarchy', displayName: 'HSBC Visa Hierarchy', shouldHideOne: false},
+].sort((a, b) => b.base.length - a.base.length);
 
 function getDefaultCommercialFeedDisplayName(feed: CardFeedWithNumber | CardFeedWithDomainID | undefined): string | undefined {
     const feedName = getCompanyCardFeed(feed);
@@ -1066,11 +1098,12 @@ function getDefaultCommercialFeedDisplayName(feed: CardFeedWithNumber | CardFeed
     }
 
     const suffix = feedName.slice(displayBase.base.length);
-    if (!suffix || !/^\d+$/.test(suffix) || (displayBase.shouldHideOne && suffix === '1')) {
+    if (!suffix || (displayBase.shouldHideOne && suffix === '1')) {
         return displayBase.displayName;
     }
 
-    return `${displayBase.displayName} ${suffix}`;
+    // Preserve unknown variants so they cannot be mistaken for the base feed.
+    return `${displayBase.displayName} ${/^\d+$/.test(suffix) ? suffix : suffix.toUpperCase()}`;
 }
 
 const getBankCardDetailsImage = (bank: BankName, illustrations: IllustrationsType, companyCardIllustrations: CompanyCardBankIcons): IconAsset => {
@@ -1178,7 +1211,7 @@ function getFeedNameForDisplay(
 
     // Travel Billing cards share the Expensify Card bank, so feedCountry is what distinguishes them.
     if (feed === CONST.EXPENSIFY_CARD.BANK && feedCountry === CONST.TRAVEL.PROGRAM_TRAVEL_US) {
-        return translate('search.filters.card.travelInvoicing');
+        return translate('search.filters.card.travelBilling');
     }
 
     const customName = customFeedName ?? getCustomFeedNameFromFeeds(cardFeeds, feed as CompanyCardFeed);
@@ -1227,6 +1260,16 @@ function getPlaidCountry(outputCurrency?: string, currencyList?: CurrencyList, c
     }
     const country = countries?.[0];
     return country ?? '';
+}
+
+/**
+ * Gets the country to open Plaid with when reconnecting an existing Plaid feed.
+ * The feed keeps the country its bank connection was made in. That country can differ from the one the workspace currency
+ * points to, for example when the feed is linked from another workspace, and Plaid rejects a country it does not support.
+ * So the workspace currency is only a fallback for feeds that have no stored country.
+ */
+function getPlaidCountryForFeed(feedCountry: string | undefined, outputCurrency?: string, currencyList?: CurrencyList, countryByIp?: string) {
+    return feedCountry || getPlaidCountry(outputCurrency, currencyList, countryByIp);
 }
 
 function getCorrectStepForPlaidSelectedBank(selectedBank: BankName) {
@@ -1834,6 +1877,25 @@ function isLastScrapePastDismissThreshold(card: Card): boolean {
 }
 
 /**
+ * Builds a card's "Last updated" value: Updating... while an update runs, Never without a usable `lastScrape`, otherwise
+ * the full local timestamp. `localDate` is set only for a timestamp, so callers can also show it in a shorter form.
+ *
+ * @param card the card to read
+ * @returns the text the card details page shows, and the sync time in the viewer's timezone when there is one
+ */
+function getCardLastUpdated(card: Card, translate: LocalizedTranslate, getLocalDateFromDatetime: LocaleContextProps['getLocalDateFromDatetime']): {text: string; localDate?: Date} {
+    if (card.isLoadingLastUpdated) {
+        return {text: translate('workspace.moreFeatures.companyCards.updating')};
+    }
+    const localDate = card.lastScrape ? getLocalDateFromDatetime(card.lastScrape) : undefined;
+    // A malformed lastScrape would make format() throw, so it reads as never synced.
+    if (!localDate || !isValid(localDate)) {
+        return {text: translate('workspace.moreFeatures.companyCards.neverUpdated')};
+    }
+    return {text: format(localDate, CONST.DATE.FNS_DATE_TIME_FORMAT_STRING), localDate};
+}
+
+/**
  * Turn the Expensify Card monthly settlement day of the month into a date, so it can be formatted for display.
  *
  * @param dayOfMonth the day of the month the workspace settles on
@@ -1949,7 +2011,8 @@ function getSettlementAccountErrors(cardSettings: OnyxEntry<ExpensifyCardSetting
 }
 
 /** Backend may nest linkedPolicyIDs under each program block (not only on the settings root). */
-const NESTED_EXPENSIFY_CARD_PROGRAM_KEYS: readonly CardProgramKey[] = [CONST.COUNTRY.US, CONST.EXPENSIFY_CARD.CARD_PROGRAM.CURRENT, CONST.COUNTRY.GB, CONST.TRAVEL.PROGRAM_TRAVEL_US];
+const CARD_PROGRAM_KEYS: readonly CardProgramKey[] = [CONST.COUNTRY.US, CONST.EXPENSIFY_CARD.CARD_PROGRAM.CURRENT, CONST.COUNTRY.GB];
+const NESTED_EXPENSIFY_CARD_PROGRAM_KEYS: readonly CardProgramKey[] = [...CARD_PROGRAM_KEYS, CONST.TRAVEL.PROGRAM_TRAVEL_US];
 
 function getNestedExpensifyCardProgramSettings(settings: ExpensifyCardSettings, key: CardProgramKey): ExpensifyCardSettingsBase | undefined {
     const nested = settings[key];
@@ -2000,6 +2063,34 @@ function getLinkedPolicyIDsFromExpensifyCardSettings(settings: ExpensifyCardSett
 /** True if `policyID` is in the linked list (case-insensitive). */
 function isPolicyIDInLinkedExpensifyCardPolicyList(linkedPolicyIDs: string[] | undefined, policyID: string): boolean {
     return !!linkedPolicyIDs?.some((id) => id.toUpperCase() === policyID.toUpperCase());
+}
+
+/** A fund's Expensify Card feed and its Travel Billing feed, which the cards are stored under separately. */
+function getExpensifyCardFeedIDs(fundID: string | number): [string, string] {
+    return [`${fundID}_${CONST.EXPENSIFY_CARD.BANK}`, `${fundID}_${CONST.EXPENSIFY_CARD.BANK}_${CONST.TRAVEL.PROGRAM_TRAVEL_US}`];
+}
+
+/**
+ * The feed IDs of one fund's programs that `policyID` is linked to.
+ *
+ * A fund keeps its card programs and its Travel Billing program side by side under separate feed IDs, and a
+ * workspace is linked to each program on its own. A fund that reaches the workspace through Travel Billing alone
+ * therefore holds no cards the workspace can use from its regular feed.
+ */
+function getPolicyLinkedExpensifyCardFeedIDs(settings: ExpensifyCardSettings, fundID: string, policyID: string): string[] {
+    const isLinkedToPolicy = (base: ExpensifyCardSettingsBase | undefined) =>
+        !!base && (isPolicyIDInLinkedExpensifyCardPolicyList(base.linkedPolicyIDs, policyID) || base.preferredPolicy?.toUpperCase() === policyID.toUpperCase());
+
+    const [cardFeedID, travelFeedID] = getExpensifyCardFeedIDs(fundID);
+    const feedIDs: string[] = [];
+    const isLinkedToCardProgram = isLinkedToPolicy(settings) || CARD_PROGRAM_KEYS.some((key) => isLinkedToPolicy(getNestedExpensifyCardProgramSettings(settings, key)));
+    if (isLinkedToCardProgram) {
+        feedIDs.push(cardFeedID);
+    }
+    if (isLinkedToPolicy(getNestedExpensifyCardProgramSettings(settings, CONST.TRAVEL.PROGRAM_TRAVEL_US))) {
+        feedIDs.push(travelFeedID);
+    }
+    return feedIDs;
 }
 
 /** Resolves preferredPolicy from the settings root or the first nested program block that defines it. */
@@ -2333,15 +2424,16 @@ function isCardInactive(card?: OnyxEntry<Card>): boolean {
  *
  * @param cards list of the broken cards
  * @param environmentURL environment url
+ * @param buildDynamicRoute builds the card details route on top of the screen showing the link
  * @returns url
  */
-function getBrokenConnectionUrlToFixPersonalCard(cards: Record<string, Card>, environmentURL: string) {
+function getBrokenConnectionUrlToFixPersonalCard(cards: Record<string, Card>, environmentURL: string, buildDynamicRoute: (dynamicRouteSuffixWithParams: string) => Route) {
     if (!cards) {
         return undefined;
     }
     if (Object.keys(cards).length === 1) {
         const card = Object.values(cards).at(0);
-        return `${environmentURL}/${ROUTES.SETTINGS_WALLET_PERSONAL_CARD_DETAILS.getRoute(card?.cardID.toString())}`;
+        return `${environmentURL}/${buildDynamicRoute(DYNAMIC_ROUTES.PERSONAL_CARD_DETAILS.getRoute(card?.cardID.toString()))}`;
     }
 
     return `${environmentURL}/${ROUTES.SETTINGS_WALLET}`;
@@ -2564,10 +2656,29 @@ function resolveTransactionCardFields<T extends Transaction>(transactions: T[], 
     });
 }
 
+function isSelectableFeedReimbursable(value: unknown): value is SelectableFeedReimbursable {
+    return Object.values(CONST.COMPANY_CARDS.FEED_REIMBURSABLE).some((option) => option === value);
+}
+
+/**
+ * Normalizes unset and legacy settings so they match the options available to admins.
+ * Undefined or an empty string means `force_no`, and legacy `none` means `default_no`.
+ * Unknown server values return undefined to avoid displaying an incorrect setting.
+ */
+function getEffectiveFeedReimbursable(value: string | undefined): SelectableFeedReimbursable | undefined {
+    if (!value) {
+        return CONST.COMPANY_CARDS.FEED_REIMBURSABLE.FORCE_NO;
+    }
+    if (value === CONST.COMPANY_CARDS.FEED_REIMBURSABLE_LEGACY_NONE) {
+        return CONST.COMPANY_CARDS.FEED_REIMBURSABLE.DEFAULT_NO;
+    }
+    return isSelectableFeedReimbursable(value) ? value : undefined;
+}
+
 export {
+    getEffectiveFeedReimbursable,
     canResolveTransactionCard,
     getAssignedCardSortKey,
-    getCardFeedBackgroundColor,
     getCardFeedTextColor,
     getDefaultExpensifyCardLimitType,
     getDisplayedExpensifyCardLimitType,
@@ -2610,6 +2721,7 @@ export {
     getBankCardDetailsImage,
     getSelectedFeed,
     getPlaidCountry,
+    getPlaidCountryForFeed,
     getCustomOrFormattedFeedName,
     doesCardFeedExist,
     getCustomFeedNameFromFeeds,
@@ -2641,6 +2753,7 @@ export {
     getCardConnectionStatusDisplay,
     isBrokenConnectionPastDismissThreshold,
     isLastScrapePastDismissThreshold,
+    getCardLastUpdated,
     toMonthlySettlementDate,
     isSmartLimitEnabled,
     lastFourNumbersFromCardName,
@@ -2651,7 +2764,9 @@ export {
     getCardSettings,
     getSettlementAccountErrors,
     getCardProgramKey,
+    getExpensifyCardFeedIDs,
     getLinkedPolicyIDsFromExpensifyCardSettings,
+    getPolicyLinkedExpensifyCardFeedIDs,
     getPreferredPolicyFromExpensifyCardSettings,
     getDomainNameFromExpensifyCardSettings,
     getDomainByFundID,

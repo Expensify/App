@@ -35,8 +35,8 @@ type ConnectionsMergeProviderCardProps = {
     /** Callback invoked when the user taps the "Connect" or "Reconnect" button. */
     handleConnect: () => void;
 
-    /** Called once the user confirms disconnecting, right before the connection is removed */
-    onDisconnect?: () => void;
+    /** Called once the user confirms disconnecting and takes over calling `disconnect` */
+    onDisconnect?: (disconnect: () => void) => void;
 
     /** Called when the header's back button is pressed. */
     onBackButtonPress: () => void;
@@ -79,10 +79,8 @@ function ConnectionsMergeProviderCard({card, policy, handleConnect, onDisconnect
                     subtitle={!card.completeSetupRoute && card.isConnected ? connectionDescription : undefined}
                     titleStyles={[styles.textNormal, styles.lineHeightLarge]}
                 />
-                <Header.Right>
-                    {card.isSyncInProgress && <ActivityIndicator style={styles.popoverMenuIcon} />}
-                    {card.isConnected && canWriteMoreFeatures && !card.isSyncInProgress && <Header.ThreeDotsMenu items={overflowMenu} />}
-                </Header.Right>
+                {card.isSyncInProgress && <ActivityIndicator style={styles.popoverMenuIcon} />}
+                {card.isConnected && canWriteMoreFeatures && !card.isSyncInProgress && <Header.ThreeDotsMenu items={overflowMenu} />}
             </Header>
             <ScrollView
                 contentContainerStyle={styles.pt3}
@@ -111,6 +109,7 @@ function ConnectionsMergeProviderCard({card, policy, handleConnect, onDisconnect
                             onClose={() => clearMergeConnectionErrorField(policy?.id, card.connectionName, row.field)}
                         >
                             <RowMenuItem
+                                sentryLabel={row.sentryLabel}
                                 description={row.description}
                                 title={row.title}
                                 icon={row.icon}

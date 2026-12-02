@@ -1,7 +1,9 @@
 import {fireEvent, render, renderHook, screen} from '@testing-library/react-native';
 
-import CategoryPickerModal, {CATEGORY_PICKER_HEADER_HEIGHT} from '@components/CategoryPicker/CategoryPickerModal';
+import * as CategoryPicker from '@components/CategoryPicker';
+import CategoryPickerModal from '@components/CategoryPicker/CategoryPickerModal';
 import type PopoverWithMeasuredContentProps from '@components/PopoverWithMeasuredContent/types';
+import {SELECTION_LIST_POPOVER_HEADER_HEIGHT} from '@components/SelectionListPopoverHeader';
 
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -18,7 +20,10 @@ import Onyx from 'react-native-onyx';
 
 import waitForBatchedUpdates from '../../utils/waitForBatchedUpdates';
 
-jest.mock('@hooks/useLocalize', () => () => ({translate: (key: string) => key}));
+jest.mock('@hooks/useLocalize', () => () => ({
+    translate: (key: string) => key,
+    localeCompare: (first: string, second: string) => first.localeCompare(second),
+}));
 
 // Only mobile browsers dock the sheet behind the keyboard, so the tests flip this to cover both.
 let mockIsMobileBrowser = true;
@@ -53,8 +58,11 @@ jest.mock('@libs/isTablet', () => jest.fn(() => mockIsTablet));
 const SAFE_AREA_PADDING_BOTTOM = 34;
 jest.mock('@hooks/useSafeAreaPaddings', () => jest.fn(() => ({paddingTop: 0, paddingBottom: SAFE_AREA_PADDING_BOTTOM})));
 
-// The list is covered by CategoryPickerTest; here only the sheet around it and its header matter.
-jest.mock('@components/CategoryPicker', () => () => null);
+// The list is covered by CategoryPickerTest; here only the sheet around it, its header and the handlers it is given matter.
+jest.mock('@components/CategoryPicker', () => ({
+    ...jest.requireActual<typeof CategoryPicker>('@components/CategoryPicker'),
+    CategoryPickerList: jest.fn(() => null),
+}));
 
 // Records what the sheet is handed and renders its content, so both the container props and the header can be checked.
 let mockPopoverProps: PopoverWithMeasuredContentProps | undefined;
@@ -76,16 +84,18 @@ describe('CategoryPickerModal', () => {
         mockIsTablet = false;
     });
 
-    type SheetProps = {onAddCategory?: () => void; onClose?: () => void; shouldFitContentHeight?: boolean};
+    type SheetProps = {onAddCategory?: () => void; onClose?: () => void; shouldFitContentHeight?: boolean; shouldShowHeader?: boolean};
 
-    const getSheet = ({onAddCategory, onClose = jest.fn(), shouldFitContentHeight = false}: SheetProps) => (
+    const getSheet = ({onAddCategory, onClose = jest.fn(), shouldFitContentHeight = false, shouldShowHeader}: SheetProps) => (
         <CategoryPickerModal
             isVisible
             onClose={onClose}
             policyID={POLICY_ID}
             anchorPosition={{horizontal: 0, vertical: 0}}
             onAddCategory={onAddCategory}
+            addCategorySentryLabel={CONST.SENTRY_LABEL.TEST.LABEL}
             shouldFitContentHeight={shouldFitContentHeight}
+            shouldShowHeader={shouldShowHeader}
         />
     );
 
@@ -144,6 +154,43 @@ describe('CategoryPickerModal', () => {
         expect(screen.queryByLabelText('workspace.categories.addCategory')).toBeNull();
         expect(screen.queryByLabelText('common.back')).toBeNull();
         expect(screen.queryByText('common.category')).toBeNull();
+    });
+
+    it('shows the header without an add button when the caller asks for it', () => {
+        // Given a caller that heads its list with the field name, like the bulk edit form, for a user who cannot add categories
+        // When the pop-over opens
+        renderSheet({shouldShowHeader: true});
+
+        // Then the header names the field, and adding a category is still offered only to users who can
+        expect(screen.getByText('common.category')).toBeOnTheScreen();
+        expect(screen.queryByLabelText('workspace.categories.addCategory')).toBeNull();
+    });
+
+    it('creates the searched-for category and then closes when the create row is tapped', () => {
+        // Given an admin with the pop-over open, whose caller lets them create a category from a search
+        const onClose = jest.fn();
+        const onCreateCategory = jest.fn();
+        render(
+            <CategoryPickerModal
+                isVisible
+                onClose={onClose}
+                policyID={POLICY_ID}
+                anchorPosition={{horizontal: 0, vertical: 0}}
+                onCreateCategory={onCreateCategory}
+            />,
+        );
+
+        // When they tap the create row for a search that matched nothing
+        const createCategory = jest.mocked(CategoryPicker.CategoryPickerList).mock.lastCall?.[0].onCreateCategory;
+        if (!createCategory) {
+            throw new Error('Expected the pop-over to offer the create row');
+        }
+        createCategory('Training');
+
+        // Then the name is handed to the caller and the pop-over closes, as it does after a normal pick, so the admin is
+        // back on the expense form with the new category filled in
+        expect(onCreateCategory).toHaveBeenCalledWith('Training');
+        expect(onClose).toHaveBeenCalledTimes(1);
     });
 
     it('docks the sheet to the visual viewport on a mobile browser', () => {
@@ -256,7 +303,7 @@ describe('CategoryPickerModal', () => {
 
             // Then the list drops its own 16px top padding under the header, since the sheet's padding plus the header's 4px already make 20px
             const {result: styles} = renderHook(() => useThemeStyles());
-            expect(mockPopoverProps?.popoverDimensions?.height).toBe(ONE_ROW_HEIGHT + CATEGORY_PICKER_HEADER_HEIGHT - styles.current.pt4.paddingTop + SAFE_AREA_PADDING_BOTTOM);
+            expect(mockPopoverProps?.popoverDimensions?.height).toBe(ONE_ROW_HEIGHT + SELECTION_LIST_POPOVER_HEADER_HEIGHT - styles.current.pt4.paddingTop + SAFE_AREA_PADDING_BOTTOM);
         });
 
         it('keeps the list top padding above the header in the wide pop-over', async () => {
@@ -268,7 +315,7 @@ describe('CategoryPickerModal', () => {
             await waitForBatchedUpdates();
 
             // Then the pop-over is one row plus the header, whose 20px from the top comes from the list's padding
-            expect(mockPopoverProps?.popoverDimensions?.height).toBe(ONE_ROW_HEIGHT + CATEGORY_PICKER_HEADER_HEIGHT);
+            expect(mockPopoverProps?.popoverDimensions?.height).toBe(ONE_ROW_HEIGHT + SELECTION_LIST_POPOVER_HEADER_HEIGHT);
         });
 
         it('fits the pop-over to the list without any bottom safe area', async () => {
@@ -314,20 +361,23 @@ describe('CategoryPickerModal', () => {
 
         it('caps a fitted sheet at the height the window leaves', async () => {
             // Given a phone and a workspace with enough categories that the rows plus the bottom safe area are taller than the window allows
+            const contentHeight = getSelectionListPopoverContentHeight({optionCount: CATEGORY_COUNT, isSearchable: false}) + SAFE_AREA_PADDING_BOTTOM;
             const windowCap = getBottomSheetHeight({
-                preferredHeight: CONST.POPOVER_DROPDOWN_MAX_HEIGHT,
+                preferredHeight: contentHeight,
                 windowHeight: mockWindowHeight,
                 keyboardHeight: 0,
                 topSafeAreaInset: 0,
                 minHeight: getSelectionListPopoverContentHeight({optionCount: 1, isSearchable: false}),
+                maxHeight: mockWindowHeight,
             });
-            expect(getSelectionListPopoverContentHeight({optionCount: CATEGORY_COUNT, isSearchable: false}) + SAFE_AREA_PADDING_BOTTOM).toBeGreaterThan(windowCap);
+            expect(contentHeight).toBeGreaterThan(windowCap);
 
             // When the expense form's category list opens
             renderSheet({shouldFitContentHeight: true});
             await waitForBatchedUpdates();
 
-            // Then the sheet stops at the window cap instead of growing to fit every row and running off the screen
+            // Then the sheet stops at the window cap, the same height the list opens at once it has a search input, instead of
+            // growing to fit every row and running off the screen or stopping at the wide-layout dropdown cap
             expect(mockPopoverProps?.popoverDimensions?.height).toBe(windowCap);
         });
     });
@@ -404,7 +454,8 @@ describe('CategoryPickerModal', () => {
             renderSheet({shouldFitContentHeight: true});
             await waitForBatchedUpdates();
 
-            // Then the sheet keeps the dropdown cap rather than taking most of the screen, and rises above the keyboard like other sheets
+            // Then the sheet keeps the dropdown cap rather than growing to most of a tall screen the way a phone's does, and
+            // rises above the keyboard like other sheets rather than making room for it inside
             const regularSheetHeight = getBottomSheetHeight({
                 preferredHeight: CONST.POPOVER_DROPDOWN_MAX_HEIGHT,
                 windowHeight: mockWindowHeight,

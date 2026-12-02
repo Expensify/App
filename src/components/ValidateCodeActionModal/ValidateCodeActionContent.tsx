@@ -10,7 +10,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
-import React, {useCallback, useEffect, useRef} from 'react';
+import React, {useEffect, useRef} from 'react';
 import {View} from 'react-native';
 
 import type {ValidateCodeActionContentProps} from './type';
@@ -29,6 +29,7 @@ function ValidateCodeActionContent({
     validateCodeActionErrorField,
     handleSubmitForm,
     clearError,
+    shouldClearErrorOnClose = true,
     sendValidateCode,
     validateCodeReasonCode,
     isLoading,
@@ -62,10 +63,12 @@ function ValidateCodeActionContent({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [sendValidateCode, validateCodeActionMetadata]);
 
-    const hide = useCallback(() => {
-        clearError();
+    const hide = () => {
+        if (shouldClearErrorOnClose) {
+            clearError();
+        }
         onClose?.();
-    }, [onClose, clearError]);
+    };
 
     return (
         <ScreenWrapper
@@ -79,16 +82,14 @@ function ValidateCodeActionContent({
             <Header>
                 {!shouldShowCloseButton && <Header.BackButton onPress={hide} />}
                 <Header.Title title={title} />
-                <Header.Right>
-                    {threeDotsMenuItems.length > 0 && (
-                        <Header.ThreeDotsMenu
-                            items={threeDotsMenuItems}
-                            onIconPress={onThreeDotsButtonPress}
-                            shouldOverlay
-                        />
-                    )}
-                    {shouldShowCloseButton && <Header.CloseButton onPress={hide} />}
-                </Header.Right>
+                {threeDotsMenuItems.length > 0 && (
+                    <Header.ThreeDotsMenu
+                        items={threeDotsMenuItems}
+                        onIconPress={onThreeDotsButtonPress}
+                        shouldOverlay
+                    />
+                )}
+                {shouldShowCloseButton && <Header.CloseButton onPress={hide} />}
             </Header>
 
             <ScrollView
