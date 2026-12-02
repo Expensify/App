@@ -3530,12 +3530,28 @@ describe('TransactionUtils', () => {
         });
 
         it('should return report owner as attendee for reported expense', () => {
+            // Given a reported card expense whose card holder differs from the report owner
             const transaction = generateTransaction({
                 reportID: FAKE_OPEN_REPORT_SECOND_USER_ID,
             });
 
-            const result = TransactionUtils.getReportOwnerAccountIDAsAttendee(transaction, currentUserPersonalDetails.accountID, secondUserOpenReport.ownerAccountID);
+            // When resolving the default attendee with both owners available
+            const result = TransactionUtils.getReportOwnerAccountIDAsAttendee(transaction, currentUserPersonalDetails.accountID, secondUserOpenReport.ownerAccountID, CURRENT_USER_ID);
 
+            // Then the report owner still takes precedence over the card holder
+            expect(result).toBe(SECOND_USER_ID);
+        });
+
+        it('should return the card holder instead of the viewing admin for an unreported card expense', () => {
+            // Given another member's unreported card expense viewed by the current user
+            const transaction = generateTransaction({
+                reportID: CONST.REPORT.UNREPORTED_REPORT_ID,
+            });
+
+            // When resolving the default attendee with the card holder available
+            const result = TransactionUtils.getReportOwnerAccountIDAsAttendee(transaction, CURRENT_USER_ID, undefined, SECOND_USER_ID);
+
+            // Then the attendee is the card holder, not the admin viewing the expense
             expect(result).toBe(SECOND_USER_ID);
         });
 

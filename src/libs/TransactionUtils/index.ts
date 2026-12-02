@@ -670,15 +670,22 @@ function getReportOwnerAsAttendee(creatorDetails: OnyxEntry<PersonalDetails>): A
 
 /**
  * Return report owner as default attendee. `reportOwnerAccountID` is the owner of the report the transaction is on,
- * which the caller reads so it is told when that report lands.
+ * which the caller reads so it is told when that report lands. `cardHolderAccountID` is the holder of the card the
+ * transaction was charged to, when that card is loaded.
  */
-function getReportOwnerAccountIDAsAttendee(transaction: OnyxInputOrEntry<Transaction>, currentUserAccountID: number | undefined, reportOwnerAccountID: number | undefined) {
+function getReportOwnerAccountIDAsAttendee(
+    transaction: OnyxInputOrEntry<Transaction>,
+    currentUserAccountID: number | undefined,
+    reportOwnerAccountID: number | undefined,
+    cardHolderAccountID?: number,
+) {
     if (transaction?.reportID === undefined) {
         return;
     }
 
-    // For unreported expenses, the creator ID should belong to the current user because the transaction isn’t part of any report yet
-    return isExpenseUnreported(transaction) ? currentUserAccountID : reportOwnerAccountID;
+    // An unreported expense isn't part of any report yet, so it belongs to the holder of its card. Admins can see
+    // members' unreported company card expenses, so fall back to the current user only when there's no card holder.
+    return isExpenseUnreported(transaction) ? (cardHolderAccountID ?? currentUserAccountID) : reportOwnerAccountID;
 }
 
 /**
