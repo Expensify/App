@@ -23,7 +23,7 @@ import {isTransactionPendingDelete} from '@libs/TransactionUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {OutstandingReportsByPolicyIDDerivedValue, Report, ReportNameValuePairs, SearchResults, Transaction} from '@src/types/onyx';
+import type {Report, SearchResults, Transaction} from '@src/types/onyx';
 import type {SearchDataTypes} from '@src/types/onyx/SearchResults';
 import {getEmptyObject, isEmptyObject} from '@src/types/utils/EmptyObject';
 
@@ -126,12 +126,6 @@ type ReconcileSelectionParams = {
     /** The current user's self-DM report, used as the parent for unreported (track) expenses */
     selfDMReport: OnyxEntry<Report>;
 
-    /** Report name-value pairs collection, used for the change-report eligibility archived check */
-    reportNameValuePairs: OnyxCollection<ReportNameValuePairs>;
-
-    /** Derived outstanding reports per policy, used for the change-report eligibility check */
-    outstandingReportsByPolicyID: OutstandingReportsByPolicyIDDerivedValue | undefined;
-
     /** Whether the current snapshot is settled and can safely refresh/prune exclusions */
     shouldReconcileExcludedTransactions: boolean;
 };
@@ -185,8 +179,6 @@ function useReconcileSelectionWithData({
     currentUserLogin,
     currentUserAccountID,
     selfDMReport,
-    reportNameValuePairs,
-    outstandingReportsByPolicyID,
     shouldReconcileExcludedTransactions,
 }: ReconcileSelectionParams) {
     const {selectedTransactions, excludedTransactions = getEmptyObject<SelectedTransactions>(), areAllMatchingItemsSelected} = useSearchSelectionContext();
@@ -343,8 +335,6 @@ function useReconcileSelectionWithData({
                         originalItemTransaction,
                         currentUserLogin,
                         currentUserAccountID,
-                        reportNameValuePairs,
-                        outstandingReportsByPolicyID,
                         selfDMReport,
                         allowNegativeAmount: true,
                         parentReport: itemParentReport,
@@ -444,8 +434,6 @@ function useReconcileSelectionWithData({
                     originalItemTransaction,
                     currentUserLogin,
                     currentUserAccountID,
-                    reportNameValuePairs,
-                    outstandingReportsByPolicyID,
                     selfDMReport,
                     allowNegativeAmount: true,
                     parentReport: itemParentReport,
@@ -545,7 +533,7 @@ function useReconcileSelectionWithData({
         // closure instead (see the hook doc above): including them would re-run this reconcile on every checkbox
         // press. We only want it to run when the underlying data, focus, or select-all state changes.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [filteredData, applySelection, areAllMatchingItemsSelected, isFocused, outstandingReportsByPolicyID, isExpenseReportType, shouldReconcileExcludedTransactions]);
+    }, [filteredData, applySelection, areAllMatchingItemsSelected, isFocused, isExpenseReportType, shouldReconcileExcludedTransactions]);
 }
 
 /** Turn mobile selection mode off once nothing is selected and the selection asked to exit the mode. */
@@ -623,8 +611,6 @@ function SearchWriteActionsProvider({
     const {isOffline} = useNetwork();
     const {accountID, email, login} = useCurrentUserPersonalDetails();
     const selfDMReport = useSelfDMReport();
-    const [reportNameValuePairs] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS);
-    const [outstandingReportsByPolicyID] = useOnyx(ONYXKEYS.DERIVED.OUTSTANDING_REPORTS_BY_POLICY_ID);
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     const {applySelection, getSelectedTransactions, getExcludedTransactions, getAreAllMatchingItemsSelected} = useSearchSelectionActions();
 
@@ -647,8 +633,6 @@ function SearchWriteActionsProvider({
             originalItemTransaction,
             currentUserLogin: currentUserEmail,
             currentUserAccountID: accountID,
-            reportNameValuePairs,
-            outstandingReportsByPolicyID,
             selfDMReport,
             allowNegativeAmount: true,
             parentReport,
@@ -813,8 +797,6 @@ function SearchWriteActionsProvider({
                     selectedTransactions: baseSelection,
                     currentUserLogin: currentUserEmail,
                     currentUserAccountID: accountID,
-                    reportNameValuePairs,
-                    outstandingReportsByPolicyID,
                     selfDMReport,
                     parentReport: itemParentReport,
                     rules,
@@ -1018,8 +1000,6 @@ function SearchWriteActionsProvider({
         currentUserLogin,
         currentUserAccountID: accountID,
         selfDMReport,
-        reportNameValuePairs,
-        outstandingReportsByPolicyID,
         shouldReconcileExcludedTransactions:
             (type === CONST.SEARCH.DATA_TYPES.EXPENSE || isExpenseReportType) && !!searchResultsData && searchResults?.search?.isLoading === false && !searchResults?.errors,
     });

@@ -9,10 +9,15 @@ import type {
     TransactionReportGroupListItemType,
 } from '@components/Search/SearchList/ListItem/types';
 import SearchWriteActionsProvider from '@components/Search/SearchWriteActionsProvider';
-import {getGroupCheckboxState, isRowChecked, mapEmptyReportToSelectedEntry, mergeRowsIntoPartlyLoadedGroups, resolveGroupCount} from '@components/Search/selectionBuilders';
+import {
+    getGroupCheckboxState,
+    getSelectedGroupKeys,
+    isRowChecked,
+    mapEmptyReportToSelectedEntry,
+    mergeRowsIntoPartlyLoadedGroups,
+    resolveGroupCount,
+} from '@components/Search/selectionBuilders';
 import * as selectionBuilders from '@components/Search/selectionBuilders';
-
-import {getSelectedGroupKeys} from '@hooks/useSearchBulkActions';
 
 import {buildSearchQueryJSON} from '@libs/SearchQueryUtils';
 import type {SearchGroupKey} from '@libs/SearchUIUtils';

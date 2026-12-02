@@ -35,6 +35,7 @@ import useLocalize from './useLocalize';
 import useNetwork from './useNetwork';
 import useOnyx from './useOnyx';
 import {usePersonalDetail} from './usePersonalDetails';
+import usePolicyApprovalRules from './usePolicyApprovalRules';
 import useReportIsArchived from './useReportIsArchived';
 import useSelectionModePayment from './useSelectionModePayment';
 import useStrictPolicyRules from './useStrictPolicyRules';
@@ -80,6 +81,7 @@ function useSelectionModeReportActions({
     );
     const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
+    const policyApprovalRules = usePolicyApprovalRules(report?.policyID);
     const [cardList] = useOnyx(ONYXKEYS.CARD_LIST);
 
     const isChatReportArchived = useReportIsArchived(chatReport?.reportID);
@@ -204,6 +206,7 @@ function useSelectionModeReportActions({
             isChatReportArchived,
             isOffline,
             rules,
+            policyApprovalRules,
             cardList,
         });
     })();

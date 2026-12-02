@@ -9,6 +9,7 @@ import useOnyx from '@hooks/useOnyx';
 import {usePersonalDetail} from '@hooks/usePersonalDetails';
 import useResponsiveLayoutOnWideRHP from '@hooks/useResponsiveLayoutOnWideRHP';
 import useSaveReportField from '@hooks/useSaveReportField';
+import useSubmittedAndForwardedReportActions from '@hooks/useSubmittedAndForwardedReportActions';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {clearReportFieldKeyErrors, deleteReportField} from '@libs/actions/Report';
@@ -124,6 +125,7 @@ function MoneyRequestViewReportFields({report, policy, pendingAction, style, sho
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     const [reportOwnerLogin] = usePersonalDetail(report?.ownerAccountID, loginSelector);
     const [reportManagerLogin] = usePersonalDetail(report?.managerID, loginSelector);
+    const submittedAndForwardedActions = useSubmittedAndForwardedReportActions(report?.reportID);
     const {translate} = useLocalize();
     const {showConfirmModal} = useConfirmModal();
 
@@ -151,7 +153,7 @@ function MoneyRequestViewReportFields({report, policy, pendingAction, style, sho
         .filter((reportField) => !shouldHideSingleReportField(reportField))
         .sort(({orderWeight: firstOrderWeight}, {orderWeight: secondOrderWeight}) => firstOrderWeight - secondOrderWeight)
         .map((field): EnrichedPolicyReportField => {
-            const isFieldDisabled = isReportFieldDisabledForUser(report, field, policy, currentUserAccountID, rules, reportOwnerLogin, reportManagerLogin);
+            const isFieldDisabled = isReportFieldDisabledForUser(report, field, policy, currentUserAccountID, rules, reportOwnerLogin, reportManagerLogin, submittedAndForwardedActions);
             const isDeletedFormulaField = field.type === CONST.REPORT_FIELD_TYPES.FORMULA && field.deletable;
             const fieldKey = getReportFieldKey(field.fieldID);
             const isFieldOnPolicy = !!(policy?.fieldList?.[fieldKey] ?? policy?.fieldList?.[field.fieldID]);

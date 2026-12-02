@@ -116,6 +116,30 @@ describe('useReceiptPreviewsSizes', () => {
         });
     });
 
+    describe('zero-size window', () => {
+        it('should not return a negative initialReceiptsAmount in portrait when the window has no width', () => {
+            // Given iOS reports a zero window width while the app is in the background
+            mockUseWindowDimensions.mockReturnValue({windowWidth: 0, windowHeight: 0});
+
+            // When the sizes are computed for the portrait previews strip
+            const {result} = renderHook(() => useReceiptPreviewsSizes(false));
+
+            // Then the amount is clamped to 0, because a negative initialNumToRender crashes VirtualizedList
+            expect(result.current.initialReceiptsAmount).toBe(0);
+        });
+
+        it('should not return a negative initialReceiptsAmount in landscape when the window has no height', () => {
+            // Given iOS reports a zero window height while the app is in the background
+            mockUseWindowDimensions.mockReturnValue({windowWidth: 0, windowHeight: 0});
+
+            // When the sizes are computed for the landscape previews strip
+            const {result} = renderHook(() => useReceiptPreviewsSizes(true));
+
+            // Then the amount is clamped to 0, because a negative initialNumToRender crashes VirtualizedList
+            expect(result.current.initialReceiptsAmount).toBe(0);
+        });
+    });
+
     describe('switching between portrait and landscape', () => {
         it('returns different previewItemSize values for portrait vs landscape', () => {
             const {result: portraitResult} = renderHook(() => useReceiptPreviewsSizes(false));

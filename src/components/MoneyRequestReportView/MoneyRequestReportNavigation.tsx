@@ -2,14 +2,13 @@ import PrevNextButtons from '@components/PrevNextButtons';
 import {useSearchResultsContext} from '@components/Search/SearchContext';
 
 import useFilterPendingDeleteReports from '@hooks/useFilterPendingDeleteReports';
+import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useSearchSections from '@hooks/useSearchSections';
 import useShouldReturnTripRooms from '@hooks/useShouldReturnTripRooms';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {startSpan} from '@libs/telemetry/activeSpans';
-
-import Navigation from '@navigation/Navigation';
+import openReportInPlace from '@libs/Navigation/helpers/openReportInPlace';
 
 import {saveLastSearchParams} from '@userActions/ReportNavigation';
 import {search} from '@userActions/Search';
@@ -22,7 +21,7 @@ import type LastSearchParams from '@src/types/onyx/ReportNavigation';
 import type {OnyxEntry} from 'react-native-onyx';
 
 import {useIsFocused} from '@react-navigation/native';
-import React, {startTransition, useEffect, useState} from 'react';
+import React, {useEffect, useState} from 'react';
 import {View} from 'react-native';
 
 import MoneyRequestReportNavigationCounter from './MoneyRequestReportNavigationCounter';
@@ -124,6 +123,7 @@ function MoneyRequestReportNavigationStandalone({onReportsChange}: MoneyRequestR
 
 function MoneyRequestReportNavigationContent({reportID, shouldDisplayNarrowVersion, contextReports}: MoneyRequestReportNavigationContentProps) {
     const styles = useThemeStyles();
+    const {translate} = useLocalize();
     const isFocused = useIsFocused();
 
     // Lightweight subscriptions only: the current search query and its loading flag. These never mount
@@ -200,17 +200,7 @@ function MoneyRequestReportNavigationContent({reportID, shouldDisplayNarrowVersi
         if (!reportId) {
             return;
         }
-        startSpan(`${CONST.TELEMETRY.SPAN_OPEN_REPORT}_${reportId}`, {
-            name: 'ReportNavigation',
-            op: CONST.TELEMETRY.SPAN_OPEN_REPORT,
-        });
-        startTransition(() => {
-            Navigation.setParams({
-                reportID: reportId,
-                reportActionID: undefined,
-                referrer: undefined,
-            });
-        });
+        openReportInPlace(reportId);
     };
 
     const goToNextReport = () => {
@@ -267,6 +257,8 @@ function MoneyRequestReportNavigationContent({reportID, shouldDisplayNarrowVersi
                         isNextButtonDisabled={hideNextButton}
                         onNext={goToNextReport}
                         onPrevious={goToPrevReport}
+                        previousAccessibilityLabel={translate('common.previousReport')}
+                        nextAccessibilityLabel={translate('common.nextReport')}
                     />
                 </View>
             )}

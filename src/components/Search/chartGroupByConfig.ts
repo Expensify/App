@@ -1,6 +1,6 @@
 import {isCategoryMissing} from '@libs/CategoryUtils';
 import DateUtils from '@libs/DateUtils';
-import {sanitizeFilterValue} from '@libs/SearchQueryUtils';
+import {sanitizeFilterValue, sanitizeTagParentValue} from '@libs/SearchQueryUtils';
 
 import CONST from '@src/CONST';
 import type {SearchTagGroup} from '@src/types/onyx/SearchResults';
@@ -10,7 +10,7 @@ import type {GroupedItem, SearchDateFilterKeys, SearchGroupBy} from './types';
 /** Builds the query fragment narrowing a query to a tag group's expenses. */
 function buildTagFilterQuery({tag, tagLevel, parentTagPath}: Pick<SearchTagGroup, 'tag' | 'tagLevel' | 'parentTagPath'>): string {
     if (tagLevel !== undefined) {
-        return `tag:${sanitizeFilterValue(tag)} tagLevel:${tagLevel} tagParent:${sanitizeFilterValue(parentTagPath ?? '') || '""'}`;
+        return `tag:${sanitizeFilterValue(tag)} tagLevel:${tagLevel} tagParent:${sanitizeTagParentValue(parentTagPath ?? '')}`;
     }
     // Grouped snapshots use an empty string or "(untagged)", but Search filters require "none" for missing tags.
     return `tag:${sanitizeFilterValue(tag === '' || tag === CONST.SEARCH.TAG_UNTAGGED_GROUP_VALUE ? CONST.SEARCH.TAG_EMPTY_VALUE : tag)}`;

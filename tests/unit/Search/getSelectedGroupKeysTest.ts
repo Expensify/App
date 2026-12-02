@@ -1,6 +1,5 @@
+import {getFullyDeletedGroupKeysByTransactionID, getGroupKeysSelectedViaGroup, getSelectedGroupKeys} from '@components/Search/selectionBuilders';
 import type {SelectedTransactions} from '@components/Search/types';
-
-import {getFullyDeletedGroupKeysByTransactionID, getGroupKeysSelectedViaGroup, getSelectedGroupKeys} from '@hooks/useSearchBulkActions';
 
 import type {SearchGroupKey} from '@libs/SearchUIUtils';
 

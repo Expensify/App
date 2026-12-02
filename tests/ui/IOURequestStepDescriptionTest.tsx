@@ -1,10 +1,16 @@
 import {act, render} from '@testing-library/react-native';
 
+import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
+
+import {getParsedComment} from '@libs/ReportUtils';
 
 import IOURequestStepDescription from '@pages/iou/request/step/DynamicIOURequestStepDescription';
 
+import {updateMoneyRequestDescription} from '@userActions/IOU/UpdateMoneyRequest';
+
 import CONST from '@src/CONST';
+import type {TranslationParameters, TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
 import type {Transaction} from '@src/types/onyx';
@@ -71,12 +77,7 @@ jest.mock(
         ({children}: React.PropsWithChildren) =>
             children,
 );
-jest.mock(
-    '@components/Form/FormProvider',
-    () =>
-        ({children}: React.PropsWithChildren) =>
-            children,
-);
+jest.mock('@components/Form/FormProvider', () => jest.fn(({children}: React.PropsWithChildren) => children));
 jest.mock('@components/Form/InputWrapper', () => jest.fn(() => null));
 
 jest.mock('@hooks/useThemeStyles', () => ({
@@ -92,6 +93,10 @@ jest.mock('@hooks/useAutoFocusInput', () => ({
     default: () => ({inputCallbackRef: jest.fn(), inputRef: {current: null}}),
 }));
 
+const mockArmNavigateBack = jest.fn();
+jest.mock('@hooks/useNavigateBackOnSave', () => () => ({navigateBack: jest.fn(), armNavigateBack: mockArmNavigateBack}));
+jest.mock('@userActions/IOU/UpdateMoneyRequest', () => ({updateMoneyRequestDescription: jest.fn()}));
+
 const ROUTE = createMock<React.ComponentProps<typeof IOURequestStepDescription>['route']>({
     key: 'Dynamic_Money_Request_Step_Description-test',
     name: SCREENS.MONEY_REQUEST.DYNAMIC_STEP_DESCRIPTION,
@@ -103,6 +108,10 @@ const ROUTE = createMock<React.ComponentProps<typeof IOURequestStepDescription>[
     },
 });
 const NAVIGATION = createMock<React.ComponentProps<typeof IOURequestStepDescription>['navigation']>({});
+
+function translate<TPath extends TranslationPaths>(path: TPath, ...parameters: TranslationParameters<TPath>): string {
+    return [path, ...parameters].join('|');
+}
 
 describe('IOURequestStepDescription - initial description', () => {
     afterEach(() => {
@@ -219,5 +228,64 @@ describe('IOURequestStepDescription - discard modal onCancel', () => {
         // Android/web: forceKeyboardIfAlreadyFocused=false, argument-identical to pre-#97823 main, so the Android
         // regression (focus without keyboard on the hardware-back path) is removed.
         expect(mockFocusFn).toHaveBeenCalledWith(true, undefined, false);
+    });
+});
+
+describe('IOURequestStepDescription - saved HTML validation', () => {
+    beforeEach(() => {
+        jest.clearAllMocks();
+        mockTransaction = createMock<Transaction>({transactionID: 'txn-1', comment: {comment: 'Original'}});
+    });
+
+    afterEach(() => {
+        mockTransaction = undefined;
+    });
+
+    it.each([
+        ['links', 'https://example.com '.repeat(20), true],
+        ['line breaks', 'a\n'.repeat(200), true],
+        ['escaped characters', '& '.repeat(200), true],
+        ['1000 UTF-8 bytes', 'é'.repeat(500), false],
+        ['1002 UTF-8 bytes', 'é'.repeat(501), true],
+    ])('validates %s before submission', async (_name, description, shouldReject) => {
+        // Given a changed description whose input length alone cannot establish whether it fits
+        render(
+            <IOURequestStepDescription
+                route={{...ROUTE, params: {...ROUTE.params, action: CONST.IOU.ACTION.EDIT}}}
+                navigation={NAVIGATION}
+            />,
+        );
+        await waitForBatchedUpdatesWithAct();
+
+        // When FormProvider validates the value before calling onSubmit
+        const formProps = jest.mocked(FormProvider).mock.calls.at(-1)?.[0];
+        const errors = formProps?.validate?.({moneyRequestComment: description.trim()}, translate);
+
+        // Then an actionable field error blocks oversized HTML without reporting bytes as characters
+        expect(errors).toEqual(shouldReject ? {moneyRequestComment: 'iou.error.descriptionTooLong'} : {});
+        expect(updateMoneyRequestDescription).not.toHaveBeenCalled();
+        expect(mockArmNavigateBack).not.toHaveBeenCalled();
+    });
+
+    it('allows an unchanged legacy description to close without a request or validation error', async () => {
+        // Given a saved legacy description whose HTML is already above the limit
+        const description = 'é'.repeat(501);
+        mockTransaction = createMock<Transaction>({transactionID: 'txn-1', comment: {comment: getParsedComment(description)}});
+        render(
+            <IOURequestStepDescription
+                route={{...ROUTE, params: {...ROUTE.params, action: CONST.IOU.ACTION.EDIT}}}
+                navigation={NAVIGATION}
+            />,
+        );
+        await waitForBatchedUpdatesWithAct();
+        const formProps = jest.mocked(FormProvider).mock.calls.at(-1)?.[0];
+
+        // When the unchanged value passes validation and is submitted
+        expect(formProps?.validate?.({moneyRequestComment: description}, translate)).toEqual({});
+        await act(async () => formProps?.onSubmit({moneyRequestComment: description}));
+
+        // Then the editor closes without trying to save the existing value again
+        expect(mockArmNavigateBack).toHaveBeenCalled();
+        expect(updateMoneyRequestDescription).not.toHaveBeenCalled();
     });
 });

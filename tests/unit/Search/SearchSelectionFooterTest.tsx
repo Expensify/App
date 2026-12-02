@@ -161,7 +161,6 @@ function buildSelectedTransaction(currency: string, groupCurrency?: string, grou
         canHold: false,
         canSplit: false,
         hasBeenSplit: false,
-        canChangeReport: false,
         isHeld: false,
         canUnhold: false,
         action: CONST.SEARCH.ACTION_TYPES.VIEW,

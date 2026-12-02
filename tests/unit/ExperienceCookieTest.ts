@@ -1,9 +1,10 @@
+import {getOldDotURLFromEnvironment} from '@libs/Environment/Environment';
 import * as NativeExperienceCookie from '@libs/ExperienceCookie/index.native';
 import type * as WebExperienceCookie from '@libs/ExperienceCookie/index.ts';
+import getSharedProductHostForEnvironment from '@libs/getSharedProductHostForEnvironment';
 
 import CONST from '@src/CONST';
 
-let mockEnvironment: string = CONST.ENVIRONMENT.DEV;
 let mockExpensifyURL = 'https://www.expensify.com.dev/';
 
 jest.mock('@src/CONFIG', () => {
@@ -12,9 +13,6 @@ jest.mock('@src/CONFIG', () => {
         __esModule: true,
         default: {
             ...actualConfig,
-            get ENVIRONMENT() {
-                return mockEnvironment;
-            },
             EXPENSIFY: {
                 ...actualConfig.EXPENSIFY,
                 get EXPENSIFY_URL() {
@@ -39,6 +37,15 @@ const HOST_ONLY_DELETE = 'experience=; Max-Age=0; Path=/; Secure; SameSite=Lax';
 let cookieSetter: jest.SpyInstance<void, [string]>;
 let realLocation: Location;
 
+// The build config defines this global, and Jest defines it with the development value
+const SHARED_PRODUCT_HOST_GLOBAL = '__SHARED_PRODUCT_HOST__';
+const DEV_SHARED_PRODUCT_HOST: unknown = Reflect.get(globalThis, SHARED_PRODUCT_HOST_GLOBAL);
+
+/** Stands in for a build of another environment, whose shared product host the build config defines */
+function arrangeBuildForEnvironment(environment: string) {
+    Reflect.set(globalThis, SHARED_PRODUCT_HOST_GLOBAL, getSharedProductHostForEnvironment(environment) ?? '');
+}
+
 /** Points jsdom at the given host without triggering a real navigation */
 function arrangeHostname(hostname: string) {
     Object.defineProperty(window, 'location', {value: {hostname}, writable: true, configurable: true});
@@ -50,7 +57,7 @@ function getCookieWrites(): string[] {
 }
 
 beforeEach(() => {
-    mockEnvironment = CONST.ENVIRONMENT.DEV;
+    Reflect.set(globalThis, SHARED_PRODUCT_HOST_GLOBAL, DEV_SHARED_PRODUCT_HOST);
     mockExpensifyURL = 'https://www.expensify.com.dev/';
     realLocation = window.location;
 
@@ -108,7 +115,7 @@ describe('ExperienceCookie', () => {
         [CONST.ENVIRONMENT.STAGING, 'staging.expensify.com'],
     ])('writes the .expensify.com cookie for the %s build on %s', (environment, hostname) => {
         // Given a build whose Expensify Classic URL is www.expensify.com, served from that environment's shared product host
-        mockEnvironment = environment;
+        arrangeBuildForEnvironment(environment);
         mockExpensifyURL = 'https://www.expensify.com/';
         arrangeHostname(hostname);
 
@@ -147,9 +154,30 @@ describe('ExperienceCookie', () => {
         expect(getCookieWrites()).toEqual([]);
     });
 
+    it.each([CONST.ENVIRONMENT.DEV, CONST.ENVIRONMENT.STAGING, CONST.ENVIRONMENT.PRODUCTION])(
+        'uses the Expensify Classic host without www. as the shared product host for %s builds',
+        (environment) => {
+            // Given a build for an environment
+            // When the build config looks up the shared host for it
+            const sharedProductHost = getSharedProductHostForEnvironment(environment);
+
+            // Then it is the host Expensify Classic runs on in that environment, which also serves New Expensify
+            expect(sharedProductHost).toBe(new URL(getOldDotURLFromEnvironment(environment)).hostname.replace(/^www\./, ''));
+        },
+    );
+
+    it.each([CONST.ENVIRONMENT.QA, CONST.ENVIRONMENT.ADHOC])('has no shared product host for %s builds', (environment) => {
+        // Given a build for an environment whose New Expensify is never served from the Expensify Classic host
+        // When the build config looks up the shared host for it
+        const sharedProductHost = getSharedProductHostForEnvironment(environment);
+
+        // Then there is none
+        expect(sharedProductHost).toBeUndefined();
+    });
+
     it('recognizes only the shared product host of the build', () => {
         // Given a production build
-        mockEnvironment = CONST.ENVIRONMENT.PRODUCTION;
+        arrangeBuildForEnvironment(CONST.ENVIRONMENT.PRODUCTION);
         mockExpensifyURL = 'https://www.expensify.com/';
 
         // When the page is opened on expensify.com, New Expensify's host and Classic's host
@@ -160,6 +188,18 @@ describe('ExperienceCookie', () => {
 
         // Then only expensify.com serves both products, while New Expensify's and Classic's own hosts don't
         expect(hostResults).toEqual([true, false, false]);
+    });
+
+    it('treats every host as unshared when the build has no shared product host', () => {
+        // Given a build for an environment without a shared host
+        arrangeBuildForEnvironment('unknown');
+        arrangeHostname('expensify.com.dev');
+
+        // When the app checks whether it runs on the shared host
+        const isShared = isSharedProductHost();
+
+        // Then nothing is treated as the shared host
+        expect(isShared).toBe(false);
     });
 
     it.each([

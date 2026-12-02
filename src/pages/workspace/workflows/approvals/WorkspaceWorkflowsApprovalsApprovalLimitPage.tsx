@@ -74,7 +74,7 @@ function WorkspaceWorkflowsApprovalsApprovalLimitPage({policy, isLoadingReportDa
     const [hasSubmitted, setHasSubmitted] = useState(false);
 
     const policyID = route.params.policyID;
-    const shouldUseApprovalWorkflowRules = useShouldUseApprovalWorkflowRules(policy);
+    const shouldUseApprovalWorkflowRules = useShouldUseApprovalWorkflowRules();
     const approverIndex = Number(route.params.approverIndex) || 0;
     const isEditFlow = approvalWorkflow?.action === CONST.APPROVAL_WORKFLOW.ACTION.EDIT;
     // New and existing workflows both open this page to edit an approver already in them, while the approver picker opens it to finish adding a new one

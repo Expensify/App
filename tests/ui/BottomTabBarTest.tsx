@@ -387,7 +387,7 @@ describe('DebugTabView', () => {
                 expect.objectContaining({
                     bottom: 0,
                     left: variables.navigationTabBarSize,
-                    width: 1280 - variables.navigationTabBarSize - variables.sidePanelWidth,
+                    width: 1280 - variables.navigationTabBarSize - variables.sidePanelDefaultWidth,
                 }),
             );
         });

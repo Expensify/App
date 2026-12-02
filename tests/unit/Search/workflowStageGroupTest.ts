@@ -50,7 +50,7 @@ function buildWorkflowStageSections(): TransactionWorkflowStageGroupListItemType
         translate: translateLocal,
         formatPhoneNumber,
         bankAccountList: undefined,
-        rules: undefined,
+        approvalRulesByPolicyID: undefined,
         conciergeReportID: undefined,
         convertToDisplayString,
         reportAttributesDerivedValue: undefined,

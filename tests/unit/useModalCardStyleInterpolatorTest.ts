@@ -9,18 +9,18 @@ import type {StackCardInterpolationProps} from '@react-navigation/stack';
 // eslint-disable-next-line no-restricted-imports
 import {Animated} from 'react-native';
 
-const SIDE_PANEL_OFFSET = 375;
+const SIDE_PANEL_WIDTH = 400;
 const SCREEN_WIDTH = 800;
 
 // Jest resolves the native card styles, which are empty. The web ones carry the position: fixed workaround for Safari that these tests guard.
 jest.mock('@styles/utils/cardStyles', () => jest.requireActual<Record<string, unknown>>('@styles/utils/cardStyles/index.ts'));
+// The native side panel never docks, so its inset is always 0. The web one is the CSS inset these tests guard.
+jest.mock('@libs/Navigation/helpers/sidePanelWidth', () => jest.requireActual<Record<string, unknown>>('@libs/Navigation/helpers/sidePanelWidth/index.ts'));
 
 jest.mock('@hooks/useSidePanelState', () => () => ({
-    sidePanelOffset: {current: SIDE_PANEL_OFFSET},
     sidePanelNVP: undefined,
     isSidePanelTransitionEnded: true,
-    sidePanelWidth: SIDE_PANEL_OFFSET,
-    isSidePanelResizable: false,
+    sidePanelWidth: SIDE_PANEL_WIDTH,
 }));
 
 describe('useModalCardStyleInterpolator', () => {
@@ -93,12 +93,12 @@ describe('useModalCardStyleInterpolator', () => {
         expect(style.cardStyle).toHaveProperty('transform.length', 1);
     });
 
-    it('pads the card by the side panel offset when applySidePanelOffset is true', () => {
-        // Given an open, non-resizable side panel whose width must be reserved so the card does not slide under it
+    it('pads the card by the CSS side panel inset when applySidePanelOffset is true', () => {
+        // Given a side panel whose width must be reserved so the card does not slide under it
         // When the interpolator computes styles with applySidePanelOffset enabled
         const style = getCardStyle({kind: 'none'}, {applySidePanelOffset: true});
 
-        // Then the pinned card is padded by exactly the side panel offset
-        expect(style.cardStyle).toEqual({...pinnedCardStyle, paddingRight: SIDE_PANEL_OFFSET});
+        // Then the pinned card is padded by the panel's width scaled by how far it is docked, both read from CSS so a drag or slide never renders the card
+        expect(style.cardStyle).toEqual({...pinnedCardStyle, paddingRight: `calc(var(--side-panel-dock-progress, 0) * var(--side-panel-width, ${SIDE_PANEL_WIDTH}px))`});
     });
 });

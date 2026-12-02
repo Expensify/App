@@ -4,10 +4,13 @@ import type {BankName} from './Bank';
 type PolicyMemberBankAccounts = Record<
     string,
     {
-        /** Name of the bank, used to pick its icon */
+        /** Whether the member has a default deposit account */
+        hasBankAccount?: boolean;
+
+        /** Name of the bank, used to pick its icon. Not always sent, even when the member has a bank account */
         bankName?: BankName;
 
-        /** Last four digits of the account number */
+        /** Last four digits of the account number. Not always sent, even when the member has a bank account */
         bankAccountLastFour?: string;
     }
 >;

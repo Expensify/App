@@ -14,6 +14,7 @@ import {
 } from '@libs/actions/PersistedRequests';
 import {flushQueue, isEmpty} from '@libs/actions/QueuedOnyxUpdates';
 import {isClientTheLeader} from '@libs/ActiveClientManager';
+import AgentZeroOptimisticStore from '@libs/AgentZeroOptimisticStore';
 import {WRITE_COMMANDS} from '@libs/API/types';
 import Log from '@libs/Log';
 import {getIsOffline as isOfflineNetwork, subscribe as subscribeToNetworkState} from '@libs/NetworkState';
@@ -47,6 +48,14 @@ Onyx.connectWithoutView({
         hasLoadedApp = value ?? false;
     },
 });
+
+/** Retires a local Concierge turn when its queued write is dropped instead of reaching the server. */
+function completeFailedConciergeTurn(request: AnyRequest) {
+    if (!request.conciergeProcessingReportID || typeof request.data?.reportActionID !== 'string') {
+        return;
+    }
+    AgentZeroOptimisticStore.completeTurn(request.data.reportActionID);
+}
 
 // None of the prompting modules leave a mark on the response, so each branch below names the one that owns the prompt.
 function hasResponseAlreadyPromptedUser<TKey extends OnyxKey>(response: Response<TKey> | void): boolean {
@@ -520,6 +529,9 @@ function process(): Promise<void> {
             // On sign out we cancel any in flight requests from the user. Since that user is no longer signed in their requests should not be retried.
             // Duplicate records don't need to be retried as they just mean the record already exists on the server
             if (error.name === CONST.ERROR.REQUEST_CANCELLED || error.message === CONST.ERROR.DUPLICATE_RECORD || shouldFailAllRequests) {
+                if (error.name === CONST.ERROR.REQUEST_CANCELLED || shouldFailAllRequests) {
+                    completeFailedConciergeTurn(requestToProcess);
+                }
                 if (shouldFailAllRequests) {
                     const onyxUpdates = [...(requestToProcess.failureData ?? []), ...(requestToProcess.finallyData ?? [])] as AnyOnyxUpdate[];
                     logReceiptRolledBack({command: requestToProcess.command, data: requestToProcess.data, failureData: requestToProcess.failureData, trigger: 'failAll'});
@@ -595,6 +607,7 @@ function process(): Promise<void> {
                         });
                     }
                     logReceiptRolledBack({command: requestToProcess.command, data: requestToProcess.data, failureData: requestToProcess.failureData, trigger: 'gaveUp'});
+                    completeFailedConciergeTurn(requestToProcess);
                     Onyx.update(requestToProcess.failureData ?? []);
                     endPersistedRequestAndRemoveFromQueue(requestToProcess);
                     sequentialQueueRequestThrottle.clear();

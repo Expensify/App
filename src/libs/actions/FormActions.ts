@@ -33,4 +33,9 @@ function clearDraftValues(formID: OnyxFormKey) {
     Onyx.set(`${formID}Draft`, null);
 }
 
-export {clearDraftValues, clearErrorFields, clearErrors, setDraftValues, setErrorFields, setErrors, setIsLoading};
+/** Replaces the whole draft in one write, so a screen that opens in between never reads an empty draft */
+function replaceDraftValues(formID: OnyxFormKey, draftValues: NonNullable<OnyxValue<OnyxFormDraftKey>>) {
+    Onyx.set(`${formID}Draft`, draftValues);
+}
+
+export {clearDraftValues, clearErrorFields, clearErrors, replaceDraftValues, setDraftValues, setErrorFields, setErrors, setIsLoading};

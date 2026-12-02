@@ -192,6 +192,26 @@ describe('TransactionPreviewContent', () => {
         });
     });
 
+    it('shows the read-only smartscan-failed message when the expense report is archived', async () => {
+        // Given an expense report that is otherwise editable by the submitter but has an archived name-value pair
+        await seedOnyx({
+            [moneyRequestAction.reportActionID]: moneyRequestAction,
+            submitted: {...LHNTestUtils.getFakeReportAction(), reportActionID: 'submitted', actionName: CONST.REPORT.ACTIONS.TYPE.SUBMITTED, created: '2026-04-21 17:00:00'},
+        });
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${expenseReportID}`, {private_isArchived: '2026-04-22 10:00:00'});
+        });
+
+        // When the preview renders
+        renderTransactionPreviewContent();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the expense is not editable, because Auth rejects edits on an archived report
+        await waitFor(() => {
+            expect(screen.getByText('smartscan#false')).toBeOnTheScreen();
+        });
+    });
+
     it('should drop the violation message when the violations are resolved on a later render', async () => {
         // Given a preview that shows the smartscan-failed message
         await seedOnyx({

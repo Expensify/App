@@ -4,6 +4,7 @@ import {canEditReportAction} from '@libs/ReportUtils';
 import type * as ContextMenuActionsModule from '@pages/inbox/report/ContextMenu/ContextMenuActions';
 
 import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report, ReportAction, ReportActions} from '@src/types/onyx';
 
 import createMock from '../utils/createMock';
@@ -37,6 +38,7 @@ describe('ContextMenuActions editAction', () => {
         const moneyRequestReportActions: ReportActions = {[moneyRequestAction.reportActionID]: moneyRequestAction};
         jest.spyOn(require('@libs/ReportUtils'), 'canEditReportAction').mockReturnValue(false);
         const mockCanEditReportAction = jest.mocked(canEditReportAction);
+        const moneyRequestReportNameValuePairs = {[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}iou1`]: {private_isArchived: '2024-01-01 00:00:00.000'}};
         // When evaluating whether the edit action should show
         const args = createMock<ShouldShowArgs>({
             type: CONST.CONTEXT_MENU_TYPES.REPORT_ACTION,
@@ -44,14 +46,15 @@ describe('ContextMenuActions editAction', () => {
             moneyRequestAction,
             originalReportActions,
             moneyRequestReportActions,
+            moneyRequestReportNameValuePairs,
             isArchivedRoom: false,
             isChronosReport: false,
         });
         shouldShowEditAction(args);
-        // Then canEditReportAction receives each action together with its own report's history, so the
-        // forwarded-since-last-submit check inside canEditMoneyRequest reads the right report's actions
-        expect(mockCanEditReportAction).toHaveBeenNthCalledWith(1, reportAction, args.iouTransaction, args.rules, originalReportActions);
-        expect(mockCanEditReportAction).toHaveBeenNthCalledWith(2, moneyRequestAction, args.iouTransaction, args.rules, moneyRequestReportActions);
+        // Then canEditReportAction receives each action together with its own report's history and the expense report name-value pairs, so the
+        // forwarded-since-last-submit and archived checks inside canEditMoneyRequest read the right report's data
+        expect(mockCanEditReportAction).toHaveBeenNthCalledWith(1, reportAction, args.iouTransaction, args.rules, originalReportActions, moneyRequestReportNameValuePairs);
+        expect(mockCanEditReportAction).toHaveBeenNthCalledWith(2, moneyRequestAction, args.iouTransaction, args.rules, moneyRequestReportActions, moneyRequestReportNameValuePairs);
     });
     it('shows the edit option when only the money request action is editable', () => {
         // Given the comment action is not editable but the money request action is

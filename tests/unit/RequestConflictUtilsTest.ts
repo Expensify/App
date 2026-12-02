@@ -10,8 +10,10 @@ import {
     resolveReplaceReceiptConflicts,
     resolveVacationDelegateDeletionConflicts,
 } from '@libs/actions/RequestConflictUtils';
+import AgentZeroOptimisticStore from '@libs/AgentZeroOptimisticStore';
 import {WRITE_COMMANDS} from '@libs/API/types';
 
+import CONST from '@src/CONST';
 import type {AnyRequest, ConflictActionData} from '@src/types/onyx/Request';
 
 import type {OnyxKey} from 'react-native-onyx';
@@ -100,6 +102,24 @@ describe('RequestConflictUtils', () => {
         const originalReportID = '1';
         const result = resolveCommentDeletionConflicts(persistedRequests, reportActionID, originalReportID);
         expect(result).toEqual({conflictAction: {type: 'delete', indices: [0], pushNewRequest: false}});
+    });
+
+    it('resolveCommentDeletionConflicts completes a pending Concierge turn when an unsent message is deleted offline', () => {
+        // Given a Concierge message queued offline with a pending optimistic turn.
+        const reportActionID = '2';
+        const originalReportID = '1';
+        AgentZeroOptimisticStore.addTurn(originalReportID, CONST.ACCOUNT_ID.CONCIERGE, null, {
+            questionReportActionID: reportActionID,
+            responseReportActionID: 'reply-2',
+        });
+        const persistedRequests = [{command: WRITE_COMMANDS.ADD_COMMENT, data: {reportActionID}}];
+
+        // When the user deletes that message before the queued send reaches the server.
+        const result = resolveCommentDeletionConflicts(persistedRequests, reportActionID, originalReportID);
+
+        // Then the queued send is dropped and the local Concierge turn is cleared so thinking does not linger on reconnect.
+        expect(result).toEqual({conflictAction: {type: 'delete', indices: [0], pushNewRequest: false}});
+        expect(AgentZeroOptimisticStore.getEntry(originalReportID, CONST.ACCOUNT_ID.CONCIERGE)).toBeUndefined();
     });
 
     it.each([['AddComment'], ['AddAttachment'], ['AddTextAndAttachment']])(

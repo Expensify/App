@@ -51,6 +51,7 @@ function DistanceDetailsFields({policy, amountDisplay, distanceData, isDescripti
             )}
 
             <DescriptionField
+                fieldError={errorState.fieldErrors.description}
                 isDescriptionRequired={isDescriptionRequired}
                 descriptionHint={descriptionHint}
                 policy={policy}

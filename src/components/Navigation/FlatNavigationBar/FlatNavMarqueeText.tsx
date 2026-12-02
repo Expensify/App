@@ -2,11 +2,11 @@
  * A one-line label the user named themselves, which may not fit its row. It is cut with an ellipsis at rest, and while
  * active scrolls once to reveal its end, holds there, and scrolls back. A tooltip shows the full name when it is cut.
  */
-import ScrollView from '@components/ScrollView';
 import Text from '@components/Text';
 import type {TextProps} from '@components/Text';
 import Tooltip from '@components/Tooltip';
 
+import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import Accessibility from '@libs/Accessibility';
@@ -37,6 +37,7 @@ type FlatNavMarqueeTextProps = Pick<TextProps, 'color'> & {
 
 function FlatNavMarqueeText({text, isActive, endInset = 0, variant, color}: FlatNavMarqueeTextProps) {
     const styles = useThemeStyles();
+    const StyleUtils = useStyleUtils();
     const isReduceMotionEnabled = Accessibility.useReducedMotion();
     const [containerWidth, setContainerWidth] = useState(0);
     // Measured from the font rather than the layout, as the label is cut while at rest. Platforms that cannot measure text get no marquee and no tooltip.
@@ -63,36 +64,27 @@ function FlatNavMarqueeText({text, isActive, endInset = 0, variant, color}: Flat
 
     const marqueeStyle = useAnimatedStyle(() => ({transform: [{translateX: offset.get()}]}));
 
-    const label = (
-        <Text
-            variant={variant}
-            color={color}
-            numberOfLines={1}
-        >
-            {text}
-        </Text>
-    );
-
     return (
         <Tooltip
             shouldRender={isTruncated}
             text={text}
+            // Tracks hover with native events, as the row does, so the tooltip and the marquee agree on when the pointer left
+            shouldUseNativeHoverEvents
         >
             <View
                 style={styles.overflowHidden}
                 onLayout={(event: LayoutChangeEvent) => setContainerWidth(event.nativeEvent.layout.width)}
             >
-                {shouldScroll ? (
-                    <ScrollView
-                        horizontal
-                        scrollEnabled={false}
-                        showsHorizontalScrollIndicator={false}
+                {/* The tree stays the same at rest and while scrolling. Swapping the element under the cursor drops its mouseleave, which left tooltips stuck on screen. */}
+                <Animated.View style={[marqueeStyle, shouldScroll && StyleUtils.getWidthStyle(Math.ceil(textWidth))]}>
+                    <Text
+                        variant={variant}
+                        color={color}
+                        numberOfLines={1}
                     >
-                        <Animated.View style={marqueeStyle}>{label}</Animated.View>
-                    </ScrollView>
-                ) : (
-                    label
-                )}
+                        {text}
+                    </Text>
+                </Animated.View>
             </View>
         </Tooltip>
     );

@@ -994,6 +994,32 @@ describe('WorkspaceMembers', () => {
         });
     });
 
+    describe('Bank account column', () => {
+        it('shows Yes for a member whose bank account is sent without its details, and No for a member without one', async () => {
+            // Given a workspace with payments on, where the member's bank account is sent without its bank name and last
+            // four, and the auditor has no entry since they have no bank account
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_MANUAL});
+                await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_MEMBER_BANK_ACCOUNTS}${policy.id}`, {
+                    [userAccountID]: {hasBankAccount: true, bankName: null, bankAccountLastFour: null},
+                });
+            });
+
+            // When the admin opens the Members page
+            const {unmount} = renderPage(SCREENS.WORKSPACE.MEMBERS, {policyID: policy.id});
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the member shows Yes and the auditor shows No
+            const bankAccountLabel = TestHelper.translateLocal('common.bankAccount');
+            const userRow = await screen.findByLabelText(new RegExp(`^Member User, ${userEmail}, .*${bankAccountLabel}: ${TestHelper.translateLocal('common.yes')}`));
+            expect(within(userRow).getByText(TestHelper.translateLocal('common.yes'))).toBeOnTheScreen();
+            const auditorRow = screen.getByLabelText(new RegExp(`^Auditor User, ${auditorEmail}, .*${bankAccountLabel}: ${TestHelper.translateLocal('common.no')}`));
+            expect(within(auditorRow).getByText(TestHelper.translateLocal('common.no'))).toBeOnTheScreen();
+
+            unmount();
+        });
+    });
+
     describe('Approver column', () => {
         // The heading opens the column menu, which is named after the column.
         const approverHeaderLabel = () => TestHelper.translateLocal('search.columnMenu.openMenu', {columnName: TestHelper.translateLocal('workflowsPage.approver')});
