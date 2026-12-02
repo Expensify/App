@@ -72,6 +72,7 @@ function getWisePaymentSummaryRows({report, amounts, isPayingUnheldOnly, isPaid 
         {label: translate('iou.wisePaymentSummary.fxRate'), value: getFXRate(amounts.rate, amounts, translate)},
     );
 
+    // The company's amount includes every fee and tax, so what the employee receives per unit of it is the VET
     if (amounts.currency === CONST.WISE.VET_CURRENCY || amounts.paymentCurrency === CONST.WISE.VET_CURRENCY) {
         rows.push({label: translate('iou.wisePaymentSummary.vet'), value: getFXRate(amounts.creditedAmount / amounts.debitedAmount, amounts, translate)});
     }
