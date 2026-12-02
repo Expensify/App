@@ -10,11 +10,11 @@ import Onyx from 'react-native-onyx';
  */
 
 function startHomeTodoReview(searchKey: HomeTodoSearchKey, reportIDs: string[]) {
-    return Onyx.set(ONYXKEYS.RAM_ONLY_HOME_TODO_REVIEW, {searchKey, reportIDs});
+    return Onyx.set(ONYXKEYS.HOME_TODO_REVIEW, {searchKey, reportIDs});
 }
 
 function clearHomeTodoReview() {
-    return Onyx.set(ONYXKEYS.RAM_ONLY_HOME_TODO_REVIEW, null);
+    return Onyx.set(ONYXKEYS.HOME_TODO_REVIEW, null);
 }
 
 export {startHomeTodoReview, clearHomeTodoReview};

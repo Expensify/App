@@ -916,7 +916,7 @@ describe('ForYouSection', () => {
             expect(mockNavigate).toHaveBeenCalledWith(ROUTES.EXPENSE_REPORT_RHP.getRoute({reportID: '1', backTo: ROUTES.HOME}));
 
             // And both reports are kept for the report screen to page through after each submission
-            expect(await getOnyxValue(ONYXKEYS.RAM_ONLY_HOME_TODO_REVIEW)).toEqual({searchKey: CONST.SEARCH.SEARCH_KEYS.SUBMIT, reportIDs: ['1', '2']});
+            expect(await getOnyxValue(ONYXKEYS.HOME_TODO_REVIEW)).toEqual({searchKey: CONST.SEARCH.SEARCH_KEYS.SUBMIT, reportIDs: ['1', '2']});
         });
 
         it('opens the first approve report over Home and hands the rest to the review', async () => {
@@ -939,7 +939,7 @@ describe('ForYouSection', () => {
             // Then the first report opens in the RHP with the approve list behind it
             expect(mockNavigate).toHaveBeenCalledTimes(1);
             expect(mockNavigate).toHaveBeenCalledWith(ROUTES.EXPENSE_REPORT_RHP.getRoute({reportID: '3', backTo: ROUTES.HOME}));
-            expect(await getOnyxValue(ONYXKEYS.RAM_ONLY_HOME_TODO_REVIEW)).toEqual({searchKey: CONST.SEARCH.SEARCH_KEYS.APPROVE, reportIDs: ['3', '4']});
+            expect(await getOnyxValue(ONYXKEYS.HOME_TODO_REVIEW)).toEqual({searchKey: CONST.SEARCH.SEARCH_KEYS.APPROVE, reportIDs: ['3', '4']});
         });
     });
 
