@@ -4,7 +4,7 @@ import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
 import usePrevious from '@hooks/usePrevious';
 
 // eslint-disable-next-line @dword-design/import-alias/prefer-alias
-import {doesReportContainRequestsFromMultipleUsers, getReportOrDraftReport} from '@libs/ReportUtils';
+import {doesReportContainRequestsFromMultipleUsers, getDisplayNameForParticipant, getReportOrDraftReport} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
@@ -26,6 +26,7 @@ import type {
     Transaction,
     VisibleReportActionsDerivedValue,
 } from '@src/types/onyx';
+import type {CompanyCardFeedWithNumber} from '@src/types/onyx/CardFeeds';
 import type {
     DecisionName,
     JoinWorkspaceResolution,
@@ -57,7 +58,7 @@ import type {MessageElementBase, MessageTextElement} from './MessageElement';
 import type {OptimisticIOUReportAction, PartialReportAction} from './ReportUtils';
 
 import {isBillPayHistoryAction} from './BillPayReportActionUtils';
-import {getBankName, getEffectiveFeedReimbursable, isCardPendingActivate} from './CardUtils';
+import {getBankName, getCustomOrFormattedFeedName, getEffectiveFeedReimbursable, isCardPendingActivate} from './CardUtils';
 import {getDecodedCategoryName} from './CategoryUtils';
 import {convertAmountToDisplayString, convertToBackendAmount, convertToShortDisplayString} from './CurrencyUtils';
 import DateUtils from './DateUtils';
@@ -67,16 +68,19 @@ import getBase62ReportID from './getBase62ReportID';
 import {isReportMessageAttachment} from './isReportMessageAttachment';
 import {toLocaleOrdinal} from './LocaleDigitUtils';
 import {formatPhoneNumber} from './LocalePhoneNumber';
-import {formatMessageElementList} from './Localize';
+import {formatList, formatMessageElementList} from './Localize';
 import Log from './Log';
 import getReportURLForCurrentContext from './Navigation/helpers/getReportURLForCurrentContext';
 import {getIsOffline, subscribe as subscribeNetworkState} from './NetworkState';
 import Parser from './Parser';
 import {arePersonalDetailsMissing, getEffectiveDisplayName, temporaryGetDisplayNameOrDefault} from './PersonalDetailsUtils';
+import {canCreateRoomsOnPolicy} from './PolicyUtils/permissions';
+import {formatTaxRateName} from './PolicyUtils/tax';
 import stripFollowupListFromHtml from './ReportActionFollowupUtils/stripFollowupListFromHtml';
 import {getOriginalMessage, getReportActionHtml, getReportActionMessage, getReportActionText, getTextFromHtml} from './ReportActionMessageUtils';
 import {isActionOfType, isDynamicExternalWorkflowApproveFailedAction, isModifiedExpenseAction, isMoneyRequestAction} from './ReportActionTypeGuards';
 import StringUtils from './StringUtils';
+import {getAutoReportingOffsetDisplayName, parseAutoReportingOffset} from './SubmissionScheduleUtils';
 import {getWorkArrangementLabel} from './WorkArrangementUtils';
 import {getUnitTranslationKey, getWorkspaceAddressStreetLines} from './WorkspaceDisplayUtils';
 import {getReportFieldTypeTranslationKey} from './WorkspaceReportFieldUtils';
@@ -130,6 +134,7 @@ function isHarvestCreatedExpenseReport(origin?: string, originalID?: string): bo
 }
 
 const paySiblingCache = new WeakMap<ReportActions, Set<string>>();
+const crossBorderPayEntryIDsCache = new WeakMap<ReportActions, Set<number>>();
 
 let allReportActions: OnyxCollection<ReportActions>;
 Onyx.connect({
@@ -266,6 +271,7 @@ const SYSTEM_POLICY_CHANGE_LOG_ACTION_TYPES = new Set<ReportActionName>([
     CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.RENAME_CARD_FEED,
     CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.SET_AUTO_JOIN,
     CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.SET_CATEGORY_NAME,
+    CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.SET_CATEGORY_VISIBILITY,
     CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.SHARED_BUDGET_NOTIFICATION,
     CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.TEAM_DOWNGRADE,
     CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UNASSIGN_COMPANY_CARD,
@@ -362,6 +368,7 @@ const SYSTEM_MESSAGE_ACTION_TYPES = new Set<ReportActionName>([
     CONST.REPORT.ACTIONS.TYPE.INTEGRATIONS_MESSAGE,
     CONST.REPORT.ACTIONS.TYPE.INTEGRATION_SYNC_FAILED,
     CONST.REPORT.ACTIONS.TYPE.COMPANY_CARD_CONNECTION_BROKEN,
+    CONST.REPORT.ACTIONS.TYPE.COMPANY_CARD_CONSENT_EXPIRING,
     CONST.REPORT.ACTIONS.TYPE.PERSONAL_CARD_CONNECTION_BROKEN,
     CONST.REPORT.ACTIONS.TYPE.PLAID_BALANCE_FAILURE,
     CONST.REPORT.ACTIONS.TYPE.REIMBURSED,
@@ -394,6 +401,7 @@ const NON_COLLAPSIBLE_SYSTEM_MESSAGE_ACTION_TYPES = new Set<ReportActionName>([
     CONST.REPORT.ACTIONS.TYPE.INTEGRATIONS_MESSAGE,
     CONST.REPORT.ACTIONS.TYPE.INTEGRATION_SYNC_FAILED,
     CONST.REPORT.ACTIONS.TYPE.COMPANY_CARD_CONNECTION_BROKEN,
+    CONST.REPORT.ACTIONS.TYPE.COMPANY_CARD_CONSENT_EXPIRING,
     CONST.REPORT.ACTIONS.TYPE.PERSONAL_CARD_CONNECTION_BROKEN,
     CONST.REPORT.ACTIONS.TYPE.PLAID_BALANCE_FAILURE,
     CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_QUEUED,
@@ -403,6 +411,10 @@ const NON_COLLAPSIBLE_SYSTEM_MESSAGE_ACTION_TYPES = new Set<ReportActionName>([
     CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_ACH_BOUNCE,
     CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_ACCOUNT_CHANGED,
     CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_DELAYED,
+    CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_DEPOSIT_FAILED,
+    CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_HELD,
+    CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_REFUNDED,
+    CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_RELEASED,
     CONST.REPORT.ACTIONS.TYPE.SELECTED_FOR_RANDOM_AUDIT,
     CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_REQUESTED,
     CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_SETUP,
@@ -411,6 +423,9 @@ const NON_COLLAPSIBLE_SYSTEM_MESSAGE_ACTION_TYPES = new Set<ReportActionName>([
     CONST.REPORT.ACTIONS.TYPE.DEW_SUBMIT_FAILED,
     CONST.REPORT.ACTIONS.TYPE.DEW_APPROVE_FAILED,
 ]);
+
+// A Map lookup only matches codes we list, so a reason like "toString" can't resolve to an Object prototype member
+const PAYOUT_FAILURE_REASONS = new Map(Object.entries(CONST.WISE.PAYOUT_FAILURE_REASON));
 
 const deprecatedOldDotReportActions = new Set<ReportActionName>([
     CONST.REPORT.ACTIONS.TYPE.DELETED_ACCOUNT,
@@ -441,7 +456,7 @@ function hasDeletedMessage(reportAction: OnyxInputOrEntry<ReportAction | Optimis
         return true;
     }
 
-    const originalMessage = getOriginalMessage(reportAction);
+    const originalMessage = getOriginalMessage(reportAction as OnyxInputOrEntry<ReportAction>);
     return !!originalMessage && typeof originalMessage === 'object' && 'deleted' in originalMessage && !!originalMessage?.deleted;
 }
 
@@ -465,6 +480,7 @@ function isDeletedAction(reportAction: OnyxInputOrEntry<ReportAction | Optimisti
         reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_DIRECTOR_INFORMATION_REQUIRED ||
         reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.CREATED_REPORT_FOR_UNAPPROVED_TRANSACTIONS ||
         reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.REASSIGN_APPROVER ||
+        reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.ACTION_DELEGATE_SUBMIT ||
         reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.MERGED_EXPENSE_DELETED ||
         reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_AUTO_CATEGORIZE_NEW_EXPENSES ||
         reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_EMPLOYEE_DISPLAY_NAME ||
@@ -724,14 +740,14 @@ function getSystemMessageDisplayState(
     const firstAction = reportActions.at(0);
     const lastAction = reportActions.at(-1);
     const isNewestFirst = !!firstAction && !!lastAction && isNewerReportAction(firstAction, lastAction);
-    const chronologicalActions = isNewestFirst ? reportActions.toReversed() : reportActions;
+    const chronologicalActions = isNewestFirst ? [...reportActions].reverse() : reportActions;
 
     const appendAction = (reportAction: ReportAction) => {
         reportActionIDToDisplayIndex.set(reportAction.reportActionID, displayReportActions.length);
         displayReportActions.push(reportAction);
     };
 
-    for (let index = 0; index < chronologicalActions.length; ) {
+    for (let index = 0; index < chronologicalActions.length;) {
         const reportAction = chronologicalActions.at(index);
         if (!reportAction) {
             index++;
@@ -862,6 +878,15 @@ function getElsewherePaymentReportActionMessage(translate: LocalizedTranslate, o
     }
 
     return translate('iou.paidElsewhere', payer, originalMessage?.comment?.trim());
+}
+
+function getElsewherePaymentReportActionMessageBG(originalMessage: OriginalMessageIOU | undefined, payer?: string): string {
+    if (originalMessage?.isSubmitterMarkedPaymentReceived) {
+        return `${payer ? `${payer} ` : ''}received payment`;
+    }
+
+    const comment = originalMessage?.comment?.trim();
+    return `${payer ? `${payer} ` : ''}marked as paid${comment ? `, saying "${comment}"` : ''}`;
 }
 
 /**
@@ -1113,24 +1138,23 @@ function isWhisperActionTargetedToOthers(reportAction: OnyxInputOrEntry<ReportAc
     return !getWhisperedTo(reportAction).includes(effectiveCurrentUserAccountID);
 }
 
-/**
- * Whether the action asks to notify only its actionableForAccountIDs and the current user isn't one of them
- */
 function isPushScopedToOthers(reportAction: OnyxInputOrEntry<ReportAction>, currentUserAccountID: number): boolean {
     const originalMessage = reportAction ? getOriginalMessage(reportAction) : undefined;
-    if (
-        !originalMessage ||
-        typeof originalMessage !== 'object' ||
-        !('shouldScopePushToActionableAccounts' in originalMessage) ||
-        originalMessage.shouldScopePushToActionableAccounts !== true
-    ) {
+    if (!originalMessage?.shouldScopePushToActionableAccounts || !originalMessage.actionableForAccountIDs?.length) {
         return false;
     }
-    const actionableForAccountIDs: unknown = 'actionableForAccountIDs' in originalMessage ? originalMessage.actionableForAccountIDs : undefined;
-    if (!Array.isArray(actionableForAccountIDs) || actionableForAccountIDs.length === 0) {
+    return !originalMessage.actionableForAccountIDs.some((accountID) => accountID === currentUserAccountID);
+}
+
+/**
+ * Whether the action is marked as important for the current user via importantForAccountIDs
+ */
+function isImportantForCurrentUser(reportAction: OnyxInputOrEntry<ReportAction>, currentUserAccountID: number): boolean {
+    const originalMessage = reportAction ? getOriginalMessage(reportAction) : undefined;
+    if (!originalMessage?.importantForAccountIDs?.length) {
         return false;
     }
-    return !actionableForAccountIDs.some((accountID) => accountID === currentUserAccountID);
+    return originalMessage.importantForAccountIDs.some((accountID) => accountID === currentUserAccountID);
 }
 
 function isReimbursementQueuedAction(reportAction: OnyxInputOrEntry<ReportAction>): reportAction is ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_QUEUED> {
@@ -1338,21 +1362,6 @@ const iouRequestTypes: Array<ValueOf<typeof CONST.IOU.REPORT_ACTION_TYPE>> = [CO
 
 // Get all IOU report actions for the report.
 const iouRequestTypesSet = new Set<ValueOf<typeof CONST.IOU.REPORT_ACTION_TYPE>>([...iouRequestTypes, CONST.IOU.REPORT_ACTION_TYPE.PAY]);
-
-/**
- * Returns array of links inside a given report action
- */
-function extractLinksFromMessageHtml(reportAction: OnyxEntry<ReportAction>): string[] {
-    const htmlContent = getReportActionHtml(reportAction);
-
-    const regex = CONST.REGEX_LINK_IN_ANCHOR;
-
-    if (!htmlContent) {
-        return [];
-    }
-
-    return [...htmlContent.matchAll(regex)].map((match) => match[1]);
-}
 
 /**
  * Extracts the first href URL from an HTML anchor string.
@@ -1734,6 +1743,8 @@ function shouldReportActionBeVisible(
     reportID?: string,
     isSupportTicketReport = false,
     reportActions?: OnyxEntry<ReportActions>,
+    policy?: OnyxEntry<Policy>,
+    currentUserEmail?: string,
 ): boolean {
     if (!reportAction) {
         return false;
@@ -1798,6 +1809,10 @@ function shouldReportActionBeVisible(
         return false;
     }
 
+    if (isActionableReportMentionWhisper(reportAction) && policy && !canCreateRoomsOnPolicy(policy, currentUserEmail ?? '')) {
+        return false;
+    }
+
     if (isTripPreview(reportAction) || isTravelUpdate(reportAction) || isTravelNudge(reportAction)) {
         return true;
     }
@@ -1807,16 +1822,22 @@ function shouldReportActionBeVisible(
         return false;
     }
 
-    // Hide REIMBURSED and MARKED_REIMBURSED actions created from NewDot since an IOU PAY action is displayed instead
-    if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.REIMBURSED) || isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.MARKED_REIMBURSED)) {
-        const originalMessage = getOriginalMessage(reportAction);
-        if (originalMessage?.isNewDot || reportAction.shouldShow === false) {
+    // Auth sets shouldShow to false on REIMBURSED and MARKED_REIMBURSED actions created from NewDot, because NewDot shows an IOU PAY action instead.
+    // Invoices keep them visible, because paying a linked bill adds no IOU PAY action to the invoice.
+    if (isPaymentRecordedByReimbursedAction(reportAction)) {
+        if (reportAction.shouldShow === false) {
             return false;
         }
 
         // The isNewDot/shouldShow are baked at write time and can be stale for actions created outside NewDot (e.g OldDot or a background job).
-        // Not applied to REIMBURSED, which carries bank account details PAY doesn't replace.
+        // Not applied to REIMBURSED in general, which carries bank account details a domestic PAY doesn't replace.
         if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.MARKED_REIMBURSED) && hasSiblingPayReportAction(reportAction, reportAction.reportID ?? reportID, reportActions)) {
+            return false;
+        }
+
+        // The update that adds the Wise transfer details rewrites REIMBURSED with shouldShow true. The PAY action of a Wise payment
+        // already names the amount and both accounts, so REIMBURSED would repeat it.
+        if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.REIMBURSED) && hasCrossBorderPayForReimbursement(reportAction, reportAction.reportID ?? reportID, reportActions)) {
             return false;
         }
     }
@@ -1835,6 +1856,16 @@ function shouldReportActionBeVisible(
 
     // All other actions are displayed except thread parents, deleted, or non-pending actions
     return !!reportAction.pendingAction || !isDeletedAction(reportAction) || isDeletedParentAction(reportAction) || isReversedTransaction(reportAction);
+}
+
+/** Whether an action can automatically create an unread divider for this account. */
+function canReportActionTriggerUnreadMarker(reportAction: ReportAction, currentUserAccountID: number): boolean {
+    if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.REIMBURSED)) {
+        const recipients = getOriginalMessage(reportAction)?.actionableForAccountIDs;
+        // Older actions have no recipient metadata, so preserve their existing behavior.
+        return !recipients || recipients.includes(currentUserAccountID);
+    }
+    return !(isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.EXPORTED_TO_INTEGRATION) && getOriginalMessage(reportAction)?.label === CONST.EXPORT_LABELS.NETSUITE);
 }
 
 /**
@@ -2034,6 +2065,9 @@ function formatLastMessageText(lastMessageText: string | undefined) {
     return StringUtils.lineBreaksToSpaces(trimmedMessage).substring(0, CONST.REPORT.LAST_MESSAGE_TEXT_MAX_LENGTH).trim();
 }
 
+/**
+ * @param reportIDToName - names for the rooms the last visible message mentions by reportID, so they aren't shown as #Hidden
+ */
 function getLastVisibleMessage(
     reportID: string | undefined,
     canUserPerformWriteAction?: boolean,
@@ -2042,6 +2076,7 @@ function getLastVisibleMessage(
     visibleReportActionsData?: VisibleReportActionsDerivedValue,
     // TODO: Remove optional (?) once all callers pass currentUserAccountID. Refactor issue: https://github.com/Expensify/App/issues/66408
     currentUserAccountID?: number,
+    reportIDToName?: Record<string, string>,
 ): LastVisibleMessage {
     const lastVisibleAction = reportAction ?? getLastVisibleAction(reportID, canUserPerformWriteAction, actionsToMerge, undefined, visibleReportActionsData, currentUserAccountID);
     const message = getReportActionMessage(lastVisibleAction);
@@ -2059,7 +2094,7 @@ function getLastVisibleMessage(
         };
     }
 
-    let messageText = getReportActionMessageText(lastVisibleAction) ?? '';
+    let messageText = getReportActionMessageText(lastVisibleAction, reportIDToName) ?? '';
     if (messageText) {
         messageText = formatLastMessageText(messageText);
     }
@@ -2420,6 +2455,7 @@ function isPaymentAttemptBoundary(action: OnyxEntry<ReportAction>): boolean {
     return (
         isReimbursementDeQueuedOrCanceledAction(action) ||
         isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_ACH_BOUNCE) ||
+        isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_REFUNDED) ||
         isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.RETRACTED) ||
         isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.REOPENED) ||
         isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.UNAPPROVED)
@@ -2492,6 +2528,61 @@ function hasSiblingPayReportAction(reportAction: OnyxEntry<ReportAction>, report
     return !!callerReportActions?.[reportActionID] && getPaySiblingActionIDs(callerReportActions).has(reportActionID);
 }
 
+/**
+ * Whether the PAY action shows a cross-border (Wise) payment: the amount the employee was credited and both accounts,
+ * which is everything the REIMBURSED action of the same payment says.
+ */
+function isCrossBorderPayAction(reportAction: OnyxEntry<ReportAction>): reportAction is ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU> {
+    if (!isPayAction(reportAction) || isDeletedAction(reportAction)) {
+        return false;
+    }
+    const originalMessage = getOriginalMessage(reportAction);
+    return originalMessage?.paymentType === CONST.IOU.PAYMENT_TYPE.VBBA && !!originalMessage.creditedAmount && !!originalMessage.creditedCurrency && !!originalMessage.creditBankAccountLast4;
+}
+
+/** Collected once per report snapshot, so checking each REIMBURSED action is a set lookup instead of a scan of the whole history */
+function getCrossBorderPayEntryIDs(reportActions: ReportActions): Set<number> {
+    const cachedEntryIDs = crossBorderPayEntryIDsCache.get(reportActions);
+    if (cachedEntryIDs) {
+        return cachedEntryIDs;
+    }
+
+    const entryIDs = new Set<number>();
+    for (const action of Object.values(reportActions)) {
+        const entryID = isCrossBorderPayAction(action) ? getOriginalMessage(action)?.entryID : undefined;
+        if (entryID) {
+            entryIDs.add(entryID);
+        }
+    }
+
+    // Onyx hands out a new object on every change, so the weak key drops the cached set as soon as any action changes.
+    crossBorderPayEntryIDsCache.set(reportActions, entryIDs);
+    return entryIDs;
+}
+
+/**
+ * Whether a cross-border PAY action records the same payment as this REIMBURSED action. The two are matched by their
+ * shared entryID rather than by order, so a REIMBURSED of a later domestic payment is never matched with an earlier Wise PAY.
+ * Both the loaded history and `callerReportActions` (e.g. a Search snapshot) are checked, since either can be the one
+ * that already has the Wise details.
+ */
+function hasCrossBorderPayForReimbursement(
+    reportAction: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.REIMBURSED>,
+    reportID: string | undefined,
+    callerReportActions?: OnyxEntry<ReportActions>,
+): boolean {
+    const entryID = getOriginalMessage(reportAction)?.entryID;
+    if (!entryID) {
+        return false;
+    }
+    // An unloaded report falls back to a new empty object on every call, so it is skipped rather than cached.
+    const loadedReportActions = getAllReportActions(reportID);
+    if (!isEmptyObject(loadedReportActions) && getCrossBorderPayEntryIDs(loadedReportActions).has(entryID)) {
+        return true;
+    }
+    return !!callerReportActions && getCrossBorderPayEntryIDs(callerReportActions).has(entryID);
+}
+
 function isTaskAction(reportAction: OnyxEntry<ReportAction>): boolean {
     const reportActionName = reportAction?.actionName;
     return (
@@ -2511,7 +2602,8 @@ function isCategoryModificationAction(actionName: string): boolean {
         actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_CATEGORY ||
         actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.DELETE_CATEGORY ||
         actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_CATEGORY ||
-        actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.SET_CATEGORY_NAME
+        actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.SET_CATEGORY_NAME ||
+        actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.SET_CATEGORY_VISIBILITY
     );
 }
 
@@ -2593,6 +2685,12 @@ const isIOUActionMatchingTransactionList = (
     return !!IOUTransactionID && reportTransactionIDs.includes(IOUTransactionID);
 };
 
+const oneTransactionThreadReportTypesSet = new Set<Report['type']>([CONST.REPORT.TYPE.IOU, CONST.REPORT.TYPE.EXPENSE, CONST.REPORT.UNSUPPORTED_TYPE.BILL, CONST.REPORT.TYPE.INVOICE]);
+
+function canHaveOneTransactionThread(type: Report['type']): boolean {
+    return oneTransactionThreadReportTypesSet.has(type);
+}
+
 /**
  * Gets the report action for the transaction thread associated with a report by iterating over the reportActions and identifying the IOU report actions.
  * Returns a report action if there is exactly one transaction thread for the report, and undefined otherwise.
@@ -2604,13 +2702,7 @@ function getOneTransactionThreadReportAction(
     isOffline: boolean | undefined = undefined,
     reportTransactionIDs?: string[],
 ): ReportAction<'IOU'> | undefined {
-    // Only reports that hold expenses have expense threads, so other report types never show the one-expense view.
-    if (
-        report?.type !== CONST.REPORT.TYPE.IOU &&
-        report?.type !== CONST.REPORT.TYPE.EXPENSE &&
-        report?.type !== CONST.REPORT.UNSUPPORTED_TYPE.BILL &&
-        report?.type !== CONST.REPORT.TYPE.INVOICE
-    ) {
+    if (!canHaveOneTransactionThread(report?.type)) {
         return;
     }
 
@@ -2831,6 +2923,10 @@ function isOldDotReportAction(action: ReportAction | OldDotReportAction) {
         CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_ACH_CANCELED,
         CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_ACCOUNT_CHANGED,
         CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_DELAYED,
+        CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_DEPOSIT_FAILED,
+        CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_HELD,
+        CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_REFUNDED,
+        CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_RELEASED,
         CONST.REPORT.ACTIONS.TYPE.SELECTED_FOR_RANDOM_AUDIT,
         CONST.REPORT.ACTIONS.TYPE.SHARE,
         CONST.REPORT.ACTIONS.TYPE.STRIPE_PAID,
@@ -2853,6 +2949,53 @@ function getMessageOfOldDotLegacyAction(legacyAction: PartialReportAction) {
         return legacyAction?.message?.map((element) => getTextFromHtml(element?.html || element?.text)).join('') ?? '';
     }
     return '';
+}
+
+/** Formats a Wise delivery date the same way in the report, LHN preview and thread title */
+function formatReimbursementDate(date: string): string {
+    // getMessageOfOldDotReportAction is also called outside React (LHN text, report names), so the date-fns locale
+    // comes from IntlStore instead of useLocalize
+    return DateUtils.formatWithUTCTimeZone(date, CONST.DATE.MONTH_DAY_YEAR_FORMAT, IntlStore.getDateFnsLocale(IntlStore.getCurrentLocale()));
+}
+
+/**
+ * Wise reuses the REIMBURSEMENT_DELAYED action for a changed delivery estimate and for a deposit that arrived after all, so only the
+ * fraud review hold, which carries no date, keeps the original "delayed" copy.
+ */
+function getReimbursementDelayedMessage(
+    translate: LocalizedTranslate,
+    {expectedDate, previousExpectedDate, completed}: {expectedDate?: string; previousExpectedDate?: string; completed?: boolean},
+): string {
+    const formattedExpectedDate = expectedDate ? formatReimbursementDate(expectedDate) : '';
+    if (completed) {
+        return formattedExpectedDate
+            ? translate('report.actions.type.reimbursementArrived', {arrivalDate: formattedExpectedDate})
+            : translate('report.actions.type.reimbursementArrivedWithoutDate');
+    }
+    if (!expectedDate || !formattedExpectedDate) {
+        return translate('report.actions.type.reimbursementDelayed');
+    }
+
+    // The message only shows the day, so compare UTC days rather than timestamps. Otherwise an estimate that moves a few hours
+    // earlier on the same day, or a date-only value next to Auth's "yyyy-MM-dd HH:mm:ss", would read as good news with an unchanged date.
+    // An invalid previous date formats to an empty string, which never counts as later.
+    const expectedDay = DateUtils.formatMachineDateWithUTCTimeZone(expectedDate);
+    const previousDay = previousExpectedDate ? DateUtils.formatMachineDateWithUTCTimeZone(previousExpectedDate) : '';
+    const isSooner = !!previousDay && expectedDay < previousDay;
+    return isSooner
+        ? translate('report.actions.type.reimbursementEstimateSooner', {expectedDate: formattedExpectedDate})
+        : translate('report.actions.type.reimbursementEstimateUpdated', {expectedDate: formattedExpectedDate});
+}
+
+/**
+ * Builds the failed deposit message. Codes we have no words for, including ones Wise adds later, and a reason that hasn't
+ * arrived yet (Auth adds it when Wise's payout failure webhook lands) all read as the bank rejecting the payment.
+ */
+function getReimbursementDepositFailedMessage(translate: LocalizedTranslate, reason: string | undefined): string {
+    const reasonKey = (reason ? PAYOUT_FAILURE_REASONS.get(reason) : undefined) ?? 'reasonNotSpecified';
+    return translate('report.actions.type.reimbursementDepositFailed', {
+        reason: translate(`report.actions.type.reimbursementDepositFailedReason.${reasonKey}`),
+    });
 }
 
 /**
@@ -2918,7 +3061,25 @@ function getMessageOfOldDotReportAction(translate: LocalizedTranslate, oldDotAct
         case CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_ACCOUNT_CHANGED:
             return translate('report.actions.type.reimbursementAccountChanged');
         case CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_DELAYED:
-            return translate('report.actions.type.reimbursementDelayed');
+            return getReimbursementDelayedMessage(translate, {
+                expectedDate: originalMessage?.expectedDate,
+                previousExpectedDate: originalMessage?.previousExpectedDate,
+                completed: originalMessage?.completed,
+            });
+        case CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_DEPOSIT_FAILED:
+            return getReimbursementDepositFailedMessage(translate, originalMessage?.reason);
+        case CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_HELD:
+            return translate('report.actions.type.reimbursementHeld');
+        case CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_REFUNDED:
+            return originalMessage?.debitBankAccountLast4
+                ? translate('report.actions.type.reimbursementRefunded', {bankAccountLastFour: originalMessage.debitBankAccountLast4})
+                : translate('report.actions.type.reimbursementRefundedWithoutBankAccount');
+        case CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_RELEASED: {
+            const formattedExpectedDate = originalMessage?.expectedDate ? formatReimbursementDate(originalMessage.expectedDate) : '';
+            return formattedExpectedDate
+                ? translate('report.actions.type.reimbursementReleased', {expectedDate: formattedExpectedDate})
+                : translate('report.actions.type.reimbursementReleasedWithoutDate');
+        }
         case CONST.REPORT.ACTIONS.TYPE.SELECTED_FOR_RANDOM_AUDIT:
             return translate(`report.actions.type.selectedForRandomAudit${withMarkdown ? 'Markdown' : ''}`);
         case CONST.REPORT.ACTIONS.TYPE.SHARE:
@@ -2939,8 +3100,23 @@ function getTravelUpdateMessage(
 ) {
     const details = getOriginalMessage(action);
     const formattedStartDate = formatDate?.(details?.start.date ?? '', false) ?? format(details?.start.date ?? '', CONST.DATE.FNS_DATE_TIME_FORMAT_STRING);
+    const railOrigin = details?.start.cityName ?? details?.start.shortName ?? '';
+    const railDestination = details?.end.cityName ?? details?.end.shortName ?? '';
 
     switch (details?.operation) {
+        case CONST.TRAVEL.UPDATE_OPERATION_TYPE.BOOKING_CREATED:
+            if (details.type === CONST.RESERVATION_TYPE.HOTEL && details.start.longName) {
+                // Spotnana sends some hotel names in all caps, so this matches how the trip room preview shows them
+                return translate('travel.updates.hotelBooked', Str.recapitalize(details.start.longName), formattedStartDate);
+            }
+            if (details.type === CONST.RESERVATION_TYPE.CAR && details.vendor) {
+                return translate('travel.updates.carBooked', details.vendor, formattedStartDate);
+            }
+            if (details.type === CONST.RESERVATION_TYPE.TRAIN && (railOrigin || railDestination)) {
+                return translate('travel.updates.railTicketBooked', railOrigin, railDestination, formattedStartDate);
+            }
+            return translate('travel.updates.defaultBooked', details.type);
+
         case CONST.TRAVEL.UPDATE_OPERATION_TYPE.BOOKING_TICKETED:
             return translate(
                 'travel.updates.bookingTicketed',
@@ -3001,12 +3177,7 @@ function getTravelUpdateMessage(
                 return translate('travel.updates.defaultUpdate', details.type);
             }
             if (details.type === CONST.RESERVATION_TYPE.TRAIN) {
-                return translate(
-                    'travel.updates.railTicketUpdate',
-                    details.start.cityName ?? details.start.shortName ?? '',
-                    details.end.cityName ?? details.end.shortName ?? '',
-                    formattedStartDate,
-                );
+                return translate('travel.updates.railTicketUpdate', railOrigin, railDestination, formattedStartDate);
             }
             return translate('travel.updates.flightUpdated', details.route?.airlineCode ?? '', details.start.shortName ?? '', details.end?.shortName ?? '', formattedStartDate);
 
@@ -3015,30 +3186,15 @@ function getTravelUpdateMessage(
                 return translate('travel.updates.defaultUpdate', details.type);
             }
             if (details.type === CONST.RESERVATION_TYPE.TRAIN) {
-                return translate(
-                    'travel.updates.railTicketUpdate',
-                    details.start.cityName ?? details.start.shortName ?? '',
-                    details.end.cityName ?? details.end.shortName ?? '',
-                    formattedStartDate,
-                );
+                return translate('travel.updates.railTicketUpdate', railOrigin, railDestination, formattedStartDate);
             }
             return translate('travel.updates.flightUpdated', details.route?.airlineCode ?? '', details.start.shortName ?? '', details.end?.shortName ?? '', formattedStartDate);
 
         case CONST.TRAVEL.UPDATE_OPERATION_TYPE.REFUND:
-            return translate(
-                'travel.updates.railTicketRefund',
-                details.start.cityName ?? details.start.shortName ?? '',
-                details.end.cityName ?? details.end.shortName ?? '',
-                formattedStartDate,
-            );
+            return translate('travel.updates.railTicketRefund', railOrigin, railDestination, formattedStartDate);
 
         case CONST.TRAVEL.UPDATE_OPERATION_TYPE.EXCHANGE:
-            return translate(
-                'travel.updates.railTicketExchange',
-                details.start.cityName ?? details.start.shortName ?? '',
-                details.end.cityName ?? details.end.shortName ?? '',
-                formattedStartDate,
-            );
+            return translate('travel.updates.railTicketExchange', railOrigin, railDestination, formattedStartDate);
 
         default:
             return translate('travel.updates.defaultUpdate', details?.type ?? '');
@@ -3110,11 +3266,19 @@ function getUpdateRoomDescriptionFragment(translate: LocalizedTranslate, reportA
     };
 }
 
+/**
+ * Plain text version of getMessageOfOldDotReportAction for surfaces that can't render HTML (LHN, thread title, clipboard).
+ * Some OldDot messages contain markup such as <concierge-link>, which would otherwise show as raw tags there.
+ */
+function getMessageTextOfOldDotReportAction(translate: LocalizedTranslate, oldDotAction: PartialReportAction | OldDotReportAction, withMarkdown = true): string {
+    return Parser.htmlToText(getMessageOfOldDotReportAction(translate, oldDotAction, withMarkdown));
+}
+
 function getReportActionMessageFragments(translate: LocalizedTranslate, action: ReportAction, isSupportTicketReport = false): Message[] {
     if (isOldDotReportAction(action)) {
         const oldDotMessage = getMessageOfOldDotReportAction(translate, action);
         const html = isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.SELECTED_FOR_RANDOM_AUDIT) ? Parser.replace(oldDotMessage) : oldDotMessage;
-        return [{text: oldDotMessage, html: `<muted-text>${html}</muted-text>`, type: 'COMMENT'}];
+        return [{text: Parser.htmlToText(oldDotMessage), html: `<muted-text>${html}</muted-text>`, type: 'COMMENT'}];
     }
 
     if (isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.ROOM_CHANGE_LOG.UPDATE_ROOM_DESCRIPTION)) {
@@ -3256,18 +3420,31 @@ function isReportActionUnread(reportAction: OnyxEntry<ReportAction>, lastReadTim
 }
 
 /**
+ * Finds the action just before the given one in the given list, which decides whether the given one is the first unread action.
+ * Shared by isCurrentActionUnread and the useAncestors selector, so both look at the same action.
+ */
+function getReportActionBefore(sortedReportActions: ReportAction[], reportActionID: string): {isFound: boolean; previousReportAction: ReportAction | undefined} {
+    const index = sortedReportActions.findIndex((action) => action.reportActionID === reportActionID);
+    return {isFound: index !== -1, previousReportAction: index > 0 ? sortedReportActions.at(index - 1) : undefined};
+}
+
+/**
  * Check whether the current report action of the report is unread or not
  *
  */
 function isCurrentActionUnread(report: OnyxEntry<Report>, reportAction: ReportAction, visibleReportActions?: ReportAction[]): boolean {
     const lastReadTime = report?.lastReadTime ?? '';
-    const sortedReportActions = visibleReportActions ?? getSortedReportActions(Object.values(getAllReportActions(report?.reportID)));
-    const currentActionIndex = sortedReportActions.findIndex((action) => action.reportActionID === reportAction.reportActionID);
-    if (currentActionIndex === -1) {
+
+    // A read action can't be the first unread one, so only an unread action needs the sorted list to find the action before it.
+    if (!isReportActionUnread(reportAction, lastReadTime)) {
         return false;
     }
-    const prevReportAction = sortedReportActions.at(currentActionIndex - 1);
-    return isReportActionUnread(reportAction, lastReadTime) && (currentActionIndex === 0 || !prevReportAction || !isReportActionUnread(prevReportAction, lastReadTime));
+    const sortedReportActions = visibleReportActions ?? getSortedReportActions(Object.values(getAllReportActions(report?.reportID)));
+    const {isFound, previousReportAction} = getReportActionBefore(sortedReportActions, reportAction.reportActionID);
+    if (!isFound) {
+        return false;
+    }
+    return !previousReportAction || !isReportActionUnread(previousReportAction, lastReadTime);
 }
 
 /**
@@ -3309,13 +3486,15 @@ function isApprovedOrSubmittedReportAction(action: OnyxEntry<ReportAction>) {
 
 /**
  * Gets the text version of the message in a report action
+ *
+ * @param reportIDToName - names for the rooms the message mentions by reportID, so they aren't shown as #Hidden
  */
-function getReportActionMessageText(reportAction: OnyxEntry<ReportAction>): string {
+function getReportActionMessageText(reportAction: OnyxEntry<ReportAction>, reportIDToName?: Record<string, string>): string {
     if (!Array.isArray(reportAction?.message)) {
-        return getReportActionText(reportAction);
+        return getReportActionText(reportAction, reportIDToName);
     }
     // Sometime html can be an empty string
-    return reportAction?.message?.reduce((acc, curr) => `${acc}${getTextFromHtml(curr?.html || curr?.text, reportAction.reportActionID)}`, '') ?? '';
+    return reportAction?.message?.reduce((acc, curr) => `${acc}${getTextFromHtml(curr?.html || curr?.text, reportAction.reportActionID, reportIDToName)}`, '') ?? '';
 }
 
 function getAgentPromptUpdatedMessage(translate: LocalizedTranslate, reportAction: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.AGENT_PROMPT_UPDATED>): string {
@@ -3468,6 +3647,15 @@ function isActionableCardFraudAlert(reportAction: OnyxInputOrEntry<ReportAction>
 }
 
 /**
+ * Whether the action records a payment that ReimburseReport or MarkReimbursed made
+ */
+function isPaymentRecordedByReimbursedAction(
+    reportAction: OnyxEntry<ReportAction>,
+): reportAction is ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.REIMBURSED | typeof CONST.REPORT.ACTIONS.TYPE.MARKED_REIMBURSED> {
+    return isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.REIMBURSED) || isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.MARKED_REIMBURSED);
+}
+
+/**
  * Checks if a report action is an actionable whisper that requires write permission to be visible.
  */
 function isActionableWhisperRequiringWritePermission(reportAction: OnyxEntry<ReportAction>): boolean {
@@ -3608,6 +3796,7 @@ function getExportIntegrationActionFragments(
                     url = nonReimbursableUrls.at(0)?.substring(0, nonReimbursableUrls.at(0)?.lastIndexOf('/')) ?? '';
                     break;
                 case CONST.EXPORT_LABELS.CAMPFIRE:
+                case CONST.EXPORT_LABELS.DIGITS:
                 case CONST.EXPORT_LABELS.ZOHO_BOOKS:
                     url = nonReimbursableUrls.at(0)?.substring(0, nonReimbursableUrls.at(0)?.lastIndexOf('/')) ?? '';
                     break;
@@ -3878,7 +4067,82 @@ function getWorkspaceFrequencyUpdateMessage(translate: LocalizedTranslate, actio
     return translate('workspaceActions.updatedWorkspaceFrequencyAction', oldFrequencyTranslation, newFrequencyTranslation);
 }
 
-function getWorkspaceCategoryUpdateMessage(translate: LocalizedTranslate, action: ReportAction, policy?: OnyxEntry<Policy>): string {
+/**
+ * Builds the message for a category visibility change, e.g. "set Bob Sterling to only see the "Meals" and "Fuel" categories".
+ * Lists that are too long to read inline show a count, and when shouldShowFullList is true (the action is shown at the top of its thread),
+ * those lists are also listed in full below the message.
+ * Pass personalDetails from a subscription so member names update when their details load or change.
+ */
+function getCategoryVisibilityUpdateMessage(
+    translate: LocalizedTranslate,
+    action: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.SET_CATEGORY_VISIBILITY>,
+    shouldShowFullList: boolean,
+    personalDetails?: OnyxEntry<PersonalDetailsList>,
+): string | undefined {
+    const {categoryNames, accountIDs, hadRestriction, reason} = getOriginalMessage(action) ?? {};
+    if (!Array.isArray(categoryNames) || !Array.isArray(accountIDs)) {
+        return undefined;
+    }
+
+    const maxListedItems = CONST.POLICY.CATEGORY_VISIBILITY.MAX_LISTED_ITEMS;
+    const getQuotedCategoryNames = () => categoryNames.map((name) => translate('workspaceActions.quotedCategoryName', getDecodedCategoryName(name)));
+    const getMemberNames = () => {
+        const hiddenTranslation = translate('common.hidden');
+        return accountIDs.map((accountID) => getDisplayNameForParticipant({accountID, personalDetailsData: personalDetails, formatPhoneNumber, hiddenTranslation}));
+    };
+
+    let members: string;
+    if (accountIDs.length === 0) {
+        members = translate('workspaceActions.everyone');
+    } else if (accountIDs.length >= maxListedItems) {
+        members = translate('workspaceActions.memberCount', {count: accountIDs.length});
+    } else {
+        members = formatList(getMemberNames());
+    }
+
+    let message: string;
+    if (categoryNames.length === 0) {
+        message = translate('workspaceActions.clearedCategoryVisibility', members);
+    } else {
+        let categories: string;
+        if (categoryNames.length >= maxListedItems) {
+            categories = translate('workspaceActions.categoryCount', {count: categoryNames.length});
+        } else if (categoryNames.length === 1) {
+            categories = translate('workspaceActions.oneCategory', getQuotedCategoryNames().at(0) ?? '');
+        } else {
+            categories = translate('workspaceActions.someCategories', formatList(getQuotedCategoryNames()));
+        }
+        message = hadRestriction ? translate('workspaceActions.changedCategoryVisibility', members, categories) : translate('workspaceActions.setCategoryVisibility', members, categories);
+    }
+
+    if (reason === CONST.POLICY.CATEGORY_VISIBILITY.REASON.CATEGORIES_DELETED) {
+        message = `${message}${translate('workspaceActions.categoryVisibilityReasonDeleted')}`;
+    } else if (reason === CONST.POLICY.CATEGORY_VISIBILITY.REASON.CATEGORIES_DISABLED) {
+        message = `${message}${translate('workspaceActions.categoryVisibilityReasonDisabled')}`;
+    }
+
+    if (!shouldShowFullList) {
+        return message;
+    }
+
+    // The top of the thread repeats the message, then lists in full whatever it only counted
+    const lines = [message];
+    if (categoryNames.length >= maxListedItems) {
+        lines.push(translate('workspaceActions.categoryVisibilityCategoriesList', formatList(getQuotedCategoryNames())));
+    }
+    if (accountIDs.length >= maxListedItems) {
+        lines.push(translate('workspaceActions.categoryVisibilityMembersList', formatList(getMemberNames())));
+    }
+    return lines.join('\n');
+}
+
+function getWorkspaceCategoryUpdateMessage(
+    translate: LocalizedTranslate,
+    action: ReportAction,
+    policy?: OnyxEntry<Policy>,
+    shouldShowFullList = false,
+    personalDetails?: OnyxEntry<PersonalDetailsList>,
+): string {
     const {categoryName, oldValue, newName, oldName, updatedField, newValue, currency} =
         getOriginalMessage(action as ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_CATEGORY>) ?? {};
 
@@ -3974,6 +4238,13 @@ function getWorkspaceCategoryUpdateMessage(translate: LocalizedTranslate, action
 
     if (action.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.SET_CATEGORY_NAME && oldName && newName) {
         return translate('workspaceActions.setCategoryName', getDecodedCategoryName(oldName), getDecodedCategoryName(newName));
+    }
+
+    if (isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.SET_CATEGORY_VISIBILITY)) {
+        const categoryVisibilityMessage = getCategoryVisibilityUpdateMessage(translate, action, shouldShowFullList, personalDetails);
+        if (categoryVisibilityMessage) {
+            return categoryVisibilityMessage;
+        }
     }
 
     return getReportActionText(action);
@@ -4220,7 +4491,8 @@ function getWorkspaceCustomUnitRateUpdatedMessage(translate: LocalizedTranslate,
     }
 
     if (customUnitRateName && updatedField === RATE_CHANGELOG_UPDATED_FIELD.TAX_RATE_EXTERNAL_ID && typeof newValue === 'string' && newTaxPercentage) {
-        return translate('workspaceActions.updatedCustomUnitTaxRateExternalID', customUnitRateName, newValue, newTaxPercentage, oldTaxPercentage, oldValue as string | undefined);
+        const oldTaxRate = oldTaxPercentage && typeof oldValue === 'string' && oldValue ? formatTaxRateName(oldValue, oldTaxPercentage) : undefined;
+        return translate('workspaceActions.updatedCustomUnitTaxRateExternalID', customUnitRateName, formatTaxRateName(newValue, newTaxPercentage), oldTaxRate);
     }
 
     if (customUnitRateName && updatedField === RATE_CHANGELOG_UPDATED_FIELD.TAX_CLAIMABLE_PERCENTAGE && typeof newValue === 'number' && customUnitRateName) {
@@ -4385,18 +4657,8 @@ function getWorkspaceUpdateFieldMessage(translate: LocalizedTranslate, action: R
         (typeof oldValue === 'string' || typeof oldValue === 'number') &&
         (typeof newValue === 'string' || typeof newValue === 'number')
     ) {
-        const getAutoReportingOffsetToDisplay = (autoReportingOffset: string | number) => {
-            if (autoReportingOffset === CONST.POLICY.AUTO_REPORTING_OFFSET.LAST_DAY_OF_MONTH) {
-                return translate('workflowsPage.frequencies.lastDayOfMonth');
-            }
-            if (autoReportingOffset === CONST.POLICY.AUTO_REPORTING_OFFSET.LAST_BUSINESS_DAY_OF_MONTH) {
-                return translate('workflowsPage.frequencies.lastBusinessDayOfMonth');
-            }
-            if (typeof autoReportingOffset === 'number') {
-                return toLocaleOrdinal(IntlStore.getCurrentLocale(), autoReportingOffset);
-            }
-            return '';
-        };
+        const getAutoReportingOffsetToDisplay = (autoReportingOffset: string | number) =>
+            getAutoReportingOffsetDisplayName(parseAutoReportingOffset(autoReportingOffset), translate, (day) => toLocaleOrdinal(IntlStore.getCurrentLocale(), day));
         return translate('workspaceActions.updateMonthlyOffset', getAutoReportingOffsetToDisplay(oldValue), getAutoReportingOffsetToDisplay(newValue));
     }
     if (updatedField && updatedField === CONST.POLICY.COLLECTION_KEYS.TIME_ZONE && (typeof oldValue === 'string' || typeof oldValue === 'undefined') && typeof newValue === 'string') {
@@ -4533,7 +4795,7 @@ function formatTax(taxName?: string, taxPercentage?: string): string {
     if (!taxName) {
         return '';
     }
-    return taxPercentage ? `${taxName} (${taxPercentage})` : taxName;
+    return formatTaxRateName(taxName, taxPercentage);
 }
 
 function getCategoryTaxRateMessage(translate: LocalizedTranslate, action: ReportAction): string {
@@ -6036,24 +6298,53 @@ function getIntegrationSyncFailedMessage(translate: LocalizedTranslate, action: 
     return message;
 }
 
+/**
+ * Returns the feed name the company cards page shows, so admins recognize the feed in the message.
+ */
+function getCompanyCardConnectionBrokenFeedName(translate: LocalizedTranslate, feedName: string, bank: CompanyCardFeedWithNumber | undefined): string {
+    if (!bank) {
+        return feedName;
+    }
+
+    // A feed with no custom name is saved with its bank as the feedName.
+    const savedCustomFeedName = feedName === bank ? undefined : feedName;
+    return getCustomOrFormattedFeedName(translate, bank, savedCustomFeedName, false) ?? feedName;
+}
+
 function getCompanyCardConnectionBrokenMessage(translate: LocalizedTranslate, action: OnyxEntry<ReportAction>): string {
-    const {feedName, policyID} = getOriginalMessage(action as ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.COMPANY_CARD_CONNECTION_BROKEN>) ?? {feedName: '', policyID: ''};
+    const {feedName, bank, policyID} = getOriginalMessage(action as ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.COMPANY_CARD_CONNECTION_BROKEN>) ?? {
+        feedName: '',
+        bank: undefined,
+        policyID: '',
+    };
     const workspaceCompanyCardRoute = `${environmentURL}/${ROUTES.WORKSPACE_COMPANY_CARDS.getRoute(policyID)}`;
     return translate('report.actions.type.companyCardConnectionBroken', {
-        feedName,
+        feedName: getCompanyCardConnectionBrokenFeedName(translate, feedName, bank),
         workspaceCompanyCardRoute,
     });
 }
 
 function getCompanyCardConnectionBroken30DaysMessage(translate: LocalizedTranslate, action: OnyxEntry<ReportAction>): string {
     const originalMessage = isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.COMPANY_CARD_CONNECTION_BROKEN_30_DAYS) ? getOriginalMessage(action) : undefined;
-    const {feedName, policyID} = originalMessage ?? {feedName: '', policyID: ''};
+    const {feedName, bank, policyID} = originalMessage ?? {feedName: '', bank: undefined, policyID: ''};
     const workspaceCompanyCardRoute = `${environmentURL}/${ROUTES.WORKSPACE_COMPANY_CARDS.getRoute(policyID)}`;
     const workspaceCompanyCardSettingsRoute = `${environmentURL}/${ROUTES.WORKSPACE_COMPANY_CARDS_SETTINGS.getRoute(policyID)}`;
     return translate('report.actions.type.companyCardConnectionBroken30Days', {
-        feedName,
+        feedName: getCompanyCardConnectionBrokenFeedName(translate, feedName, bank),
         workspaceCompanyCardRoute,
         workspaceCompanyCardSettingsRoute,
+    });
+}
+
+function getCompanyCardConsentExpiringMessage(translate: LocalizedTranslate, action: OnyxEntry<ReportAction>): string {
+    const originalMessage = isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.COMPANY_CARD_CONSENT_EXPIRING) ? getOriginalMessage(action) : undefined;
+    const {feedName = 'company', bank, policyID = '', warningDaysBeforeExpiry = 0, mentionedAccountIDs} = originalMessage ?? {};
+    const workspaceCompanyCardRoute = policyID ? `${environmentURL}/${ROUTES.WORKSPACE_COMPANY_CARDS.getRoute(policyID)}` : '';
+    return translate('report.actions.type.companyCardConsentExpiring', {
+        feedName: getCompanyCardConnectionBrokenFeedName(translate, feedName, bank),
+        warningDaysBeforeExpiry,
+        workspaceCompanyCardRoute,
+        mentionedAccountID: mentionedAccountIDs?.at(0),
     });
 }
 
@@ -6151,7 +6442,6 @@ function isPolicyCopyReportAction(action: OnyxInputOrEntry<ReportAction>): actio
 
 export {
     doesReportHaveVisibleActions,
-    extractLinksFromMessageHtml,
     formatLastMessageText,
     isReportActionUnread,
     getHtmlWithAttachmentID,
@@ -6178,6 +6468,7 @@ export {
     resolveTransactionThreadReport,
     getCrossBorderReimbursedMessage,
     getElsewherePaymentReportActionMessage,
+    getElsewherePaymentReportActionMessageBG,
     getMarkedReimbursedMessage,
     getReimbursedMessage,
     getPaymentMessageWithExpectedDate,
@@ -6185,7 +6476,9 @@ export {
     getUpdateRoomDescriptionFragment,
     getReportActionMessageFragments,
     getMessageOfOldDotReportAction,
+    getMessageTextOfOldDotReportAction,
     getNumberOfMoneyRequests,
+    canHaveOneTransactionThread,
     getOneTransactionThreadReportAction,
     getOneTransactionThreadReportID,
     getTransactionThreadReportIDFromAction,
@@ -6240,6 +6533,7 @@ export {
     isCreatedTaskReportAction,
     isCreatedSupportTicketReportAction,
     isCurrentActionUnread,
+    getReportActionBefore,
     isDeletedAction,
     isDeletedReportPreviewWithError,
     getVisibleReportActionErrors,
@@ -6255,6 +6549,7 @@ export {
     isMoneyRequestAction,
     isOldDotReportAction,
     isPayAction,
+    isPaymentRecordedByReimbursedAction,
     shouldHidePayAction,
     isPendingRemove,
     getModerationFlagState,
@@ -6292,14 +6587,17 @@ export {
     hasPendingDEWApprove,
     isWhisperActionTargetedToOthers,
     isPushScopedToOthers,
+    isImportantForCurrentUser,
     isCategoryModificationAction,
     isTagModificationAction,
     isIOUActionMatchingTransactionList,
     isResolvedActionableWhisper,
     isReimbursementDirectionInformationRequiredAction,
     shouldHideNewMarker,
+    canReportActionTriggerUnreadMarker,
     shouldReportActionBeVisible,
     isReportActionVisible,
+    isReportActionVisibleAsLastAction,
     wasActionTakenByCurrentUser,
     isReportActionFromCurrentUser,
     isInviteOrRemovedAction,
@@ -6418,6 +6716,7 @@ export {
     getCommuterExclusionMessage,
     getCompanyCardConnectionBrokenMessage,
     getCompanyCardConnectionBroken30DaysMessage,
+    getCompanyCardConsentExpiringMessage,
     getPlaidBalanceFailureMessage,
     getPolicyChangeLogDefaultReimbursableMessage,
     getManagerOnVacation,

@@ -1,4 +1,5 @@
 import type {LocalizedTranslate, LocaleContextProps} from '@components/LocaleContextProvider';
+import type {PersonalDetailsByLogin} from '@components/PersonalDetailsByLoginProvider';
 
 import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
 
@@ -6,7 +7,7 @@ import {WRITE_COMMANDS} from '@libs/API/types';
 import DateUtils from '@libs/DateUtils';
 import DistanceRequestUtils from '@libs/DistanceRequestUtils';
 import {getGPSRoutes, getGPSWaypoints} from '@libs/GPSDraftDetailsUtils';
-import {getExistingTransactionID} from '@libs/IOUUtils';
+import {getExistingTransactionID, shouldDeferAutoSubmitForBatchItem} from '@libs/IOUUtils';
 import Log from '@libs/Log';
 import Navigation from '@libs/Navigation/Navigation';
 import {roundToTwoDecimalPlaces} from '@libs/NumberUtils';
@@ -16,12 +17,19 @@ import {getPersonalDetail} from '@libs/PersonalDetailsStore';
 import {getPersonalDetailByEmail} from '@libs/PersonalDetailsUtils';
 import {addSMSDomainIfPhoneNumber} from '@libs/PhoneNumber';
 import {getDistanceRateCustomUnit, isTaxTrackingEnabled, resolveCurrentTaxCode} from '@libs/PolicyUtils';
-import {getChatReportFromMoneyRequestReport, getTransactionDetails, isInvoiceRoom, isOneOnOneChat, isPolicyExpenseChat as isPolicyExpenseChatReportUtil, isSelfDM} from '@libs/ReportUtils';
+import {
+    getChatReportFromMoneyRequestReport,
+    getTransactionDetails,
+    isInvoiceRoom,
+    isMoneyRequestReport,
+    isOneOnOneChat,
+    isPolicyExpenseChat as isPolicyExpenseChatReportUtil,
+    isSelfDM,
+} from '@libs/ReportUtils';
 import type {OptionData} from '@libs/ReportUtils';
 import {startSpan} from '@libs/telemetry/activeSpans';
 import {logReceiptSubmitted} from '@libs/telemetry/ReceiptObservability';
 import {
-    getCategoryTaxDetails,
     getDefaultTaxCode,
     getDistanceInMeters,
     getDistanceRateTaxUpdates,
@@ -52,12 +60,14 @@ import type {
     QuickAction,
     RecentWaypoint,
     Report,
+    ReportAction,
     Rule,
     Transaction,
     TransactionViolation,
 } from '@src/types/onyx';
 import type {ReportAttributesDerivedValue} from '@src/types/onyx/DerivedValues';
 import type {Accountant, Attendee, Participant} from '@src/types/onyx/IOU';
+import type {CurrentUserPersonalDetails} from '@src/types/onyx/PersonalDetails';
 import type {Unit} from '@src/types/onyx/Policy';
 import type {Comment, Receipt, SplitShares} from '@src/types/onyx/Transaction';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
@@ -73,7 +83,7 @@ import type BasePolicyParams from './types/BasePolicyParams';
 import type {GPSPoint as GpsPoint} from './types/TrackExpenseTransactionParams';
 
 import {getAllTransactionDrafts} from './index';
-import {requestMoney, trackExpense} from './TrackExpense';
+import {commitRequestMoney, planRequestMoney, trackExpense} from './TrackExpense';
 
 type CreateTransactionParams = {
     transactions: Transaction[];
@@ -81,6 +91,7 @@ type CreateTransactionParams = {
     report: OnyxEntry<Report>;
     currentUserAccountID: number;
     currentUserEmail?: string;
+    currentUserPersonalDetails: CurrentUserPersonalDetails;
     shouldGenerateTransactionThreadReport: boolean;
     isASAPSubmitBetaEnabled: boolean;
     transactionViolations?: OnyxCollection<TransactionViolation[]>;
@@ -107,6 +118,7 @@ type CreateTransactionParams = {
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
     conciergeChat: OnyxEntry<Report>;
     rules: OnyxCollection<Rule>;
+    personalDetailsByLogins: PersonalDetailsByLogin;
     isVendorMatchingBetaEnabled: boolean | undefined;
 };
 
@@ -132,6 +144,7 @@ function createTransaction({
     report,
     currentUserAccountID,
     currentUserEmail,
+    currentUserPersonalDetails,
     shouldGenerateTransactionThreadReport,
     isASAPSubmitBetaEnabled,
     transactionViolations,
@@ -158,12 +171,24 @@ function createTransaction({
     getCurrencyDecimals,
     conciergeChat,
     rules,
+    personalDetailsByLogins,
     isVendorMatchingBetaEnabled,
 }: CreateTransactionParams) {
     const draftTransactionIDs = Object.keys(allTransactionDrafts ?? {});
+    const isExpenseReport = isMoneyRequestReport(report);
+    let existingIOUReport: Report | undefined;
+    let existingReportPreviewAction: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW> | undefined;
 
     for (const [index, receiptFile] of files.entries()) {
         const transaction = transactions.find((item) => item.transactionID === receiptFile.transactionID);
+        const nextFile = files.at(index + 1);
+        const nextTransaction = nextFile ? transactions.find((item) => item.transactionID === nextFile.transactionID) : undefined;
+        const shouldDeferAutoSubmit = shouldDeferAutoSubmitForBatchItem({
+            nextTransaction,
+            hasNextItem: !!nextFile,
+            isFromExistingReport: isExpenseReport,
+            isASAPSubmitBetaEnabled,
+        });
         const receipt: Receipt = receiptFile.file ?? {};
         receipt.source = receiptFile.source;
         receipt.state = CONST.IOU.RECEIPT_STATE.SCAN_READY;
@@ -181,8 +206,10 @@ function createTransaction({
             iouType,
         });
         if (iouType === CONST.IOU.TYPE.TRACK && report) {
-            trackExpense({
+            const result = trackExpense({
                 report,
+                existingIOUReport,
+                existingReportPreviewAction,
                 isDraftPolicy: false,
                 isDraftChatReport,
                 existingTransaction: transaction,
@@ -210,6 +237,7 @@ function createTransaction({
                     accountID: currentUserAccountID,
                     email: currentUserEmail ?? '',
                 },
+                currentUserPersonalDetails,
                 introSelected,
                 conciergeChat,
                 quickAction,
@@ -222,14 +250,19 @@ function createTransaction({
                 reportActionsList: undefined,
                 getCurrencyDecimals,
                 rules,
+                shouldDeferAutoSubmit,
             });
+            existingIOUReport = result?.iouReport;
+            existingReportPreviewAction = result?.reportPreviewAction;
         } else {
             const existingTransactionID = getExistingTransactionID(transaction?.linkedTrackedExpenseReportAction);
             const existingTransactionDraft = existingTransactionID ? allTransactionDrafts?.[existingTransactionID] : undefined;
 
-            requestMoney({
+            const requestMoneyPlan = planRequestMoney({
                 isVendorMatchingBetaEnabled,
                 report,
+                existingIOUReport,
+                existingReportPreviewAction,
                 participantParams: {
                     payeeEmail: currentUserEmail,
                     payeeAccountID: currentUserAccountID,
@@ -252,6 +285,7 @@ function createTransaction({
                 },
                 draftTransactionIDs,
                 shouldGenerateTransactionThreadReport,
+                shouldDeferAutoSubmit,
                 isASAPSubmitBetaEnabled,
                 currentUserAccountIDParam: currentUserAccountID,
                 currentUserEmailParam: currentUserEmail ?? '',
@@ -270,7 +304,13 @@ function createTransaction({
                 formatPhoneNumber,
                 getCurrencyDecimals,
                 rules,
+                personalDetailsByLogins,
             });
+            if (requestMoneyPlan) {
+                commitRequestMoney(requestMoneyPlan);
+            }
+            existingIOUReport = requestMoneyPlan?.iouReport;
+            existingReportPreviewAction = requestMoneyPlan?.reportPreviewAction;
         }
     }
 }
@@ -380,7 +420,7 @@ function initMoneyRequest({
     hasOnlyPersonalPolicies,
     draftTransactionIDs,
     defaultParticipants,
-}: InitMoneyRequestParams) {
+}: InitMoneyRequestParams): Partial<Transaction> | undefined {
     // Generate a brand new transactionID
     const newTransactionID = CONST.IOU.OPTIMISTIC_TRANSACTION_ID;
     const currency = overrideCurrency ?? policy?.outputCurrency ?? personalPolicy?.outputCurrency ?? CONST.CURRENCY.USD;
@@ -393,20 +433,21 @@ function initMoneyRequest({
     // in case we have to re-init money request, but the IOU request type is the same with the old draft transaction,
     // we should keep most of the existing data by using the ONYX MERGE operation
     if (currentIouRequestType === newIouRequestType) {
-        // so, we just need to update the reportID, isFromGlobalCreate, created, currency
+        // Reset the explicit choice marker with the currency so recipient defaults can apply again.
         Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${newTransactionID}`, {
             reportID,
             isFromGlobalCreate,
             isFromFloatingActionButton,
             created,
             currency,
+            isCurrencySet: false,
             transactionID: newTransactionID,
         });
         return;
     }
 
     const comment: Comment = {};
-    let requestCategory: string | null = null;
+    let requestCategory: string | undefined;
 
     // Set up initial distance expense state
     if (
@@ -461,7 +502,7 @@ function initMoneyRequest({
         if (!isFromGlobalCreate) {
             const {customUnitID, category} = getCustomUnitID(report, parentReport, policy);
             comment.customUnit = {...comment.customUnit, customUnitID};
-            requestCategory = category ?? null;
+            requestCategory = category;
         }
     }
 
@@ -786,13 +827,7 @@ function setMoneyRequestTaxRateValues(transactionID: string, taxRateValues: TaxR
  * @param policy - The policy object, or undefined for P2P transactions where tax info should be cleared
  * @param isMovingFromTrackExpense - If the expense is moved from Track Expense
  */
-function setMoneyRequestCategory(
-    transactionID: string,
-    category: string,
-    policy: OnyxEntry<Policy>,
-    getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'],
-    isMovingFromTrackExpense?: boolean,
-) {
+function setMoneyRequestCategory(transactionID: string, category: string, policy: OnyxEntry<Policy>, isMovingFromTrackExpense?: boolean) {
     Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${transactionID}`, {
         category,
     });
@@ -804,16 +839,6 @@ function setMoneyRequestCategory(
             taxCode: '',
             taxAmount: null,
             taxValue: null,
-        });
-        return;
-    }
-    const transaction = getAllTransactionDrafts()[`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${transactionID}`];
-    const {categoryTaxCode, categoryTaxAmount, categoryTaxValue} = getCategoryTaxDetails(category, transaction, policy, getCurrencyDecimals);
-    if (categoryTaxCode && categoryTaxAmount !== undefined && categoryTaxValue) {
-        setMoneyRequestTaxRateValues(transactionID, {
-            taxCode: categoryTaxCode,
-            taxAmount: categoryTaxAmount,
-            taxValue: categoryTaxValue,
         });
     }
 }
@@ -925,9 +950,9 @@ function resetDraftTransactionsCustomUnit(transaction: OnyxEntry<Transaction>) {
 /**
  * Set custom unit ID for the transaction draft
  */
-function setCustomUnitID(transactionID: string, customUnitID: string) {
+function setCustomUnitID(transactionID: string, customUnitID: string, customUnitPolicyID?: string) {
     Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${transactionID}`, {
-        comment: {customUnit: {customUnitID}},
+        comment: {customUnit: {customUnitID, ...(customUnitPolicyID !== undefined ? {customUnitPolicyID} : {})}},
     });
 }
 
@@ -1108,10 +1133,11 @@ function setMoneyRequestDateAttribute(transactionID: string, start: string, end:
     });
 }
 
-function setMoneyRequestCurrency(transactionID: string, currency: string, isEditing = false) {
+function setMoneyRequestCurrency(transactionID: string, currency: string, isEditing = false, isCurrencySet = false) {
     const fieldToUpdate = isEditing ? 'modifiedCurrency' : 'currency';
     Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${transactionID}`, {
         [fieldToUpdate]: currency,
+        ...(isCurrencySet && {isCurrencySet: true}),
     });
 }
 
@@ -1159,6 +1185,17 @@ function setMoneyRequestReimbursable(transactionID: string, reimbursable: boolea
     });
 }
 
+/**
+ * Marks the draft as changed by the user, for fields that have no flag of their own (category, tag, tax, billable, ...).
+ * Call it only when the user picks a value. Code that fills in defaults writes the same fields and must not call it,
+ * or closing a draft the user didn't touch would ask to discard changes.
+ */
+function setDraftHasUserEdits(transactionID: string) {
+    Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${transactionID}`, {
+        hasUserEdits: true,
+    });
+}
+
 function clearMoneyRequestRateAutoUpdated(transactionID: string) {
     Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${transactionID}`, {
         comment: {
@@ -1186,6 +1223,7 @@ function updateDistanceRateOnExpenseDateChange({
     isDraft,
     personalPolicyOutputCurrency,
     getCurrencyDecimals,
+    rules,
 }: {
     transactionID: string;
     transaction: OnyxEntry<Transaction>;
@@ -1199,6 +1237,7 @@ function updateDistanceRateOnExpenseDateChange({
     isDraft: boolean;
     personalPolicyOutputCurrency: string | undefined;
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
+    rules: OnyxCollection<Rule>;
 }) {
     if (!isDistanceRequest(transaction) || !(isPolicyExpenseChat || isTrackExpense)) {
         return;
@@ -1220,7 +1259,7 @@ function updateDistanceRateOnExpenseDateChange({
     if (rateChanged && rateID && isTaxTrackingEnabled(isPolicyExpenseChat || isTrackExpense || isExpenseUnreported(transaction), effectivePolicy, isDistanceRequest(transaction))) {
         const mileageRates = DistanceRequestUtils.getMileageRates(effectivePolicy);
         const distanceUnit = mileageRates[rateID] ? DistanceRequestUtils.getDistanceUnit(transaction, mileageRates[rateID]) : transaction?.comment?.customUnit?.distanceUnit;
-        const {taxAmount, taxCode, taxValue} = getDistanceRateTaxUpdates(effectivePolicy, transaction, rateID, getCurrencyDecimals, distanceUnit);
+        const {taxAmount, taxCode, taxValue} = getDistanceRateTaxUpdates(effectivePolicy, transaction, rateID, rules, getCurrencyDecimals, distanceUnit);
         setMoneyRequestTaxRate(transactionID, taxCode || null, isDraft);
         setMoneyRequestTaxAmount(transactionID, taxAmount, isDraft);
         setMoneyRequestTaxValue(transactionID, taxValue ?? null, isDraft);
@@ -1303,6 +1342,7 @@ export {
     setMoneyRequestTag,
     setMoneyRequestBillable,
     setMoneyRequestReimbursable,
+    setDraftHasUserEdits,
     setMoneyRequestReportID,
     setLastSelectedDistanceRate,
     copyScanResultsToMovedExpenseDraft,

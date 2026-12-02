@@ -8,6 +8,7 @@ import usePolicy from '@hooks/usePolicy';
 import {useDerivedReportNamesByReportIDs} from '@hooks/useReportAttributes';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
+import useSubmittedAndForwardedReportActions from '@hooks/useSubmittedAndForwardedReportActions';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -218,6 +219,8 @@ function AvatarWithDisplayName({
     const [personalDetails] = useAllPersonalDetails() ?? CONST.EMPTY_OBJECT;
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
+    // Only the title edit button reads these, and it only shows with detail page navigation, so headers without it skip the subscription
+    const submittedAndForwardedActions = useSubmittedAndForwardedReportActions(shouldEnableDetailPageNavigation ? report?.reportID : undefined);
     const policy = usePolicy(report?.policyID);
     const invoiceReceiverPolicy = usePolicy(invoiceReceiverPolicyID);
     const theme = useTheme();
@@ -255,16 +258,16 @@ function AvatarWithDisplayName({
     const derivedParentReportName = getReportNameFromNames(derivedReportNames, report?.parentReportID);
     const title = getReportName(report, derivedReportName);
     const subtitle = getChatRoomSubtitle(report, policy, conciergeReportID, translate, rules, true, isReportArchived);
-    const parentNavigationSubtitleData = getParentNavigationSubtitle(
+    const parentNavigationSubtitleData = getParentNavigationSubtitle({
         report,
         policy,
         invoiceReceiverPolicy,
-        conciergeReportID,
         translate,
         formatPhoneNumber,
-        derivedParentReportName,
+        parentReportName: derivedParentReportName,
         isParentReportArchived,
-    );
+        currentUserAccountID,
+    });
     const isMoneyRequestOrReport = isMoneyRequestReport(report) || isMoneyRequest(report) || isTrackExpenseReport(report) || isInvoiceReport(report);
     const ownerPersonalDetails = getPersonalDetailsForAccountIDs(report?.ownerAccountID ? [report.ownerAccountID] : [], personalDetails);
     const displayNamesWithTooltips = getDisplayNamesWithTooltips(Object.values(ownerPersonalDetails), false, localeCompare, formatPhoneNumber, translate);
@@ -275,7 +278,15 @@ function AvatarWithDisplayName({
     const shouldShowReportTitleEditButton =
         shouldEnableDetailPageNavigation &&
         !isSmallScreenWidth &&
-        canEditReportTitle(report, policy, currentUserAccountID, rules, getLoginByAccountID(report?.ownerAccountID, personalDetails));
+        canEditReportTitle(
+            report,
+            policy,
+            currentUserAccountID,
+            rules,
+            getLoginByAccountID(report?.ownerAccountID, personalDetails),
+            getLoginByAccountID(report?.managerID, personalDetails),
+            submittedAndForwardedActions,
+        );
     const humanAgentAccountID = getHumanAgentAccountIDFromReportAction(parentReportAction);
     const humanAgentName = getHumanAgentFirstName(parentReportAction, personalDetails);
 

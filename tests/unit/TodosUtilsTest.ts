@@ -1,6 +1,6 @@
 import {getReportPrimaryAction} from '@libs/ReportPrimaryActionUtils';
 import {getSuggestedSearchesVisibility} from '@libs/SearchUIUtils';
-import createTodosReportsAndTransactions, {buildTransactionsByReportID, getTodoReportsForSearchKey} from '@libs/TodosUtils';
+import createTodosReportsAndTransactions, {buildTransactionsByReportID, getTodoReportsForSearchKey, getTodosReportsAndTransactions, peekTodosReportsAndTransactions} from '@libs/TodosUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -131,7 +131,7 @@ const baseParams = {
     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
     login: CURRENT_USER_EMAIL,
     areTransactionsLoaded: true,
-    rules: undefined,
+    approvalRulesByPolicyID: undefined,
 };
 
 describe('TodosUtils', () => {
@@ -437,6 +437,35 @@ describe('TodosUtils', () => {
             expect(result.reportsToPay.map((report) => report.reportID)).toEqual(['pay_export_failed']);
         });
 
+        it('excludes a non-reimbursable-only report from the pay bucket before its transactions load', () => {
+            // Given an approved report whose totals show only non-reimbursable spend, and whose transactions haven't been fetched yet
+            const nonReimbursableReport = createMockReport('pay_non_reimbursable_unloaded', {
+                stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+                statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
+                ownerAccountID: OTHER_USER_ACCOUNT_ID,
+                managerID: CURRENT_USER_ACCOUNT_ID,
+                total: -100,
+                nonReimbursableTotal: -100,
+                reimbursableTotal: 0,
+            });
+            const policy = createMockPolicy(POLICY_ID, {
+                role: CONST.POLICY.ROLE.ADMIN,
+                ownerAccountID: CURRENT_USER_ACCOUNT_ID,
+                reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES,
+            });
+
+            // When building the to-do buckets
+            const result = createTodosReportsAndTransactions({
+                ...baseParams,
+                allReports: toReportsCollection([nonReimbursableReport]),
+                allTransactions: undefined,
+                allPolicies: toPoliciesCollection([policy]),
+            });
+
+            // Then it is kept out of the pay bucket, so it doesn't drop out of Ready to pay only once the report is opened
+            expect(result.reportsToPay).toEqual([]);
+        });
+
         it('excludes a report whose expenses are all pending card transactions', () => {
             const pendingOverride: Partial<Transaction> = {status: CONST.TRANSACTION.STATUS.PENDING, bank: CONST.EXPENSIFY_CARD.BANK};
             const submitReport = createMockReport('pending_submit', {
@@ -536,6 +565,30 @@ describe('TodosUtils', () => {
                 allPolicies: toPoliciesCollection([policy]),
             });
 
+            expect(result.reportsToSubmit).toEqual([]);
+        });
+
+        it('excludes an empty open report when the owner has the approve-only role on the workspace', () => {
+            // Given an empty open report owned by the current user on a workspace where they have the approve-only role
+            const emptyReport = createMockReport('empty_approve_only', {
+                stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+                ownerAccountID: CURRENT_USER_ACCOUNT_ID,
+            });
+            const policy = createMockPolicy(POLICY_ID, {
+                type: CONST.POLICY.TYPE.CORPORATE,
+                role: CONST.POLICY.ROLE.APPROVE_ONLY,
+            });
+
+            // When the to-do buckets are computed
+            const result = createTodosReportsAndTransactions({
+                ...baseParams,
+                allReports: toReportsCollection([emptyReport]),
+                allTransactions: undefined,
+                allPolicies: toPoliciesCollection([policy]),
+            });
+
+            // Then the report is excluded from the submit bucket because the owner cannot create or submit expenses on that workspace
             expect(result.reportsToSubmit).toEqual([]);
         });
 
@@ -642,6 +695,30 @@ describe('TodosUtils', () => {
             });
 
             expect(result.reports.map((report) => report.reportID)).toEqual(['empty_draft']);
+        });
+
+        it('excludes an empty open report when the owner has the approve-only role on the workspace', () => {
+            // Given an empty open report owned by the current user on a workspace where they have the approve-only role
+            const emptyReport = createMockReport('empty_approve_only', {
+                stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+                ownerAccountID: CURRENT_USER_ACCOUNT_ID,
+            });
+            const policy = createMockPolicy(POLICY_ID, {
+                type: CONST.POLICY.TYPE.CORPORATE,
+                role: CONST.POLICY.ROLE.APPROVE_ONLY,
+            });
+
+            // When the submit to-do bucket is computed
+            const result = getTodoReportsForSearchKey(CONST.SEARCH.SEARCH_KEYS.SUBMIT, {
+                ...baseParams,
+                allReports: toReportsCollection([emptyReport]),
+                allTransactions: undefined,
+                allPolicies: toPoliciesCollection([policy]),
+            });
+
+            // Then the report is excluded from the submit bucket because the owner cannot create or submit expenses on that workspace
+            expect(result.reports).toEqual([]);
         });
 
         it('excludes a report from the submit bucket while the transaction collection has not finished loading', () => {
@@ -1076,5 +1153,71 @@ describe('export rule across surfaces', () => {
 
         // Then the sidebar item stays, since the user is still an exporter and can open an empty list
         expect(results.isSidebarItemVisible).toBe(true);
+    });
+});
+
+describe('getTodosReportsAndTransactions and peekTodosReportsAndTransactions', () => {
+    const buildParams = () => ({
+        ...baseParams,
+        allReports: toReportsCollection([createMockReport('submit_1')]),
+        allTransactions: toTransactionsCollection([createMockTransaction('trans_submit_1', 'submit_1')]),
+        allPolicies: toPoliciesCollection([createMockPolicy(POLICY_ID)]),
+    });
+
+    it('should return the same result object when every param is the same reference', () => {
+        // Given the to-do counts already classified this data
+        const params = buildParams();
+        const firstResult = getTodosReportsAndTransactions(params);
+
+        // When the same data is classified again, as the live to-do search does in the same update
+        const secondResult = getTodosReportsAndTransactions({...params});
+
+        // Then the first pass is reused instead of classifying every report again
+        expect(secondResult).toBe(firstResult);
+        expect(secondResult.reportsToSubmit.map((report) => report.reportID)).toEqual(['submit_1']);
+    });
+
+    it('should classify again when a param changes reference', () => {
+        // Given a classification for one set of reports
+        const params = buildParams();
+        const firstResult = getTodosReportsAndTransactions(params);
+
+        // When an Onyx update hands over a new reports collection
+        const updatedParams = {...params, allReports: toReportsCollection([createMockReport('submit_1'), createMockReport('submit_2')])};
+        const secondResult = getTodosReportsAndTransactions(updatedParams);
+
+        // Then the stale result is not reused and the new report shows up
+        expect(secondResult).not.toBe(firstResult);
+        expect(secondResult.reportsToSubmit.map((report) => report.reportID)).toEqual(['submit_1', 'submit_2']);
+    });
+
+    it('should peek the last result only for the params it was computed with', () => {
+        // Given a classification for one set of params
+        const params = buildParams();
+        const result = getTodosReportsAndTransactions(params);
+
+        // When the live to-do search peeks with the same and with different data
+        const peekedWithSameParams = peekTodosReportsAndTransactions({...params});
+        const peekedWithOtherParams = peekTodosReportsAndTransactions(buildParams());
+
+        // Then it gets the shared result for the same data and nothing for other data, so it falls back to its own pass
+        expect(peekedWithSameParams).toBe(result);
+        expect(peekedWithOtherParams).toBeUndefined();
+    });
+
+    it('should keep only the most recent result', () => {
+        // Given two classifications in a row for different data
+        const firstParams = buildParams();
+        getTodosReportsAndTransactions(firstParams);
+        const secondParams = buildParams();
+        const secondResult = getTodosReportsAndTransactions(secondParams);
+
+        // When peeking with each set of params
+        const peekedFirst = peekTodosReportsAndTransactions(firstParams);
+        const peekedSecond = peekTodosReportsAndTransactions(secondParams);
+
+        // Then only the latest result is kept, so the cache never holds more than one pass
+        expect(peekedFirst).toBeUndefined();
+        expect(peekedSecond).toBe(secondResult);
     });
 });

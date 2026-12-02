@@ -1,5 +1,10 @@
+/* eslint-disable @typescript-eslint/naming-convention -- Route paths are literal URL keys. */
+const INSIGHTS_ROOT_REDIRECTS: Partial<Record<string, string>> = {
+    '/insights': '/insights/spend',
+    '/insights/': '/insights/spend',
+};
+
 const oldRoutes: Record<string, string> = {
-    /* eslint-disable @typescript-eslint/naming-convention */
     '/*/*/destination/*/*/edit': '/$1/$2/confirmation/$3/$4/per-diem-destination-edit',
     '/*/*/destination/*/*': '/$1/$2/start/$3/$4/per-diem-destination',
     '/*/*/time/*/*/edit': '/$1/$2/confirmation/$3/$4/per-diem-time-edit',
@@ -138,6 +143,7 @@ const oldRoutes: Record<string, string> = {
     '/settings/profile/contact-methods/verify': '/settings/profile/contact-methods/verify-account',
     '/settings/profile/contact-methods/new': '/settings/profile/contact-methods/new-contact-method',
     '/home-page': '/home',
+    ...INSIGHTS_ROOT_REDIRECTS,
     '/new/task/details': '/task-details',
     '/new/task/title': '/task-details/task-confirm/task-title',
     '/new/task/description': '/task-details/task-confirm/task-description',
@@ -159,6 +165,7 @@ const oldRoutes: Record<string, string> = {
     '/workspaces/*/company-cards/*/broken-card-feed-connection': '/workspaces/$1/company-cards/$2/broken-card-feed-connection',
     '/workspaces/*/company-cards/*/refresh-card-feed-connection': '/workspaces/$1/company-cards/$2/refresh-card-feed-connection',
     '/workspaces/*/company-cards/*/work-email': '/workspaces/$1/company-cards/$2/work-email',
+    '/workspaces/*/company-cards/*/work-email/*': '/workspaces/$1/company-cards/$2/work-email/$3',
     '/workspaces/*/company-cards/*/verify-work-email': '/workspaces/$1/company-cards/$2/verify-work-email',
     '/workspaces/*/company-cards/*/bulk-edit/transaction-start-date': '/workspaces/$1/company-cards/$2/bulk-edit/transaction-start-date',
     '/workspaces/*/company-cards/settings/*': '/workspaces/$1/company-cards/settings/$2',
@@ -171,7 +178,9 @@ const oldRoutes: Record<string, string> = {
     '/workspaces/*/expensify-card/choose-bank-account*': '/workspaces/$1/expensify-card/choose-bank-account$2',
     '/workspaces/*/expensify-card/select-feed*': '/workspaces/$1/expensify-card/select-feed$2',
     '/workspaces/*/expensify-card/issue-new*': '/workspaces/$1/expensify-card/issue-new$2',
+    '/workspaces/*/expensify-card/workspace-currency*': '/workspaces/$1/expensify-card/workspace-currency$2',
     '/workspaces/*/expensify-card/*/work-email': '/workspaces/$1/expensify-card/$2/work-email',
+    '/workspaces/*/expensify-card/*/work-email/*': '/workspaces/$1/expensify-card/$2/work-email/$3',
     '/workspaces/*/expensify-card/*/verify-work-email': '/workspaces/$1/expensify-card/$2/verify-work-email',
     '/workspaces/*/expensify-card/*': '/workspaces/$1/expensify-card/card-details/$2',
     '/workspace/confirmation/currency': '/workspaces/workspace/confirmation/currency',
@@ -228,7 +237,8 @@ const oldRoutes: Record<string, string> = {
     '/*/*/participants/*/*': '/r/$4/expense-participants?action=$1&iouType=$2&transactionID=$3&reportID=$4',
     '/*/*/scan/*/*': '/r/$4/expense-scan?action=$1&iouType=$2&transactionID=$3&reportID=$4',
     '/*/*/waypoint/*/*/*': '/r/$4/expense-distance/expense-waypoint?action=$1&iouType=$2&transactionID=$3&reportID=$4&pageIndex=$5',
-    /* eslint-enable @typescript-eslint/naming-convention */
 };
+/* eslint-enable @typescript-eslint/naming-convention */
 
 export default oldRoutes;
+export {INSIGHTS_ROOT_REDIRECTS};

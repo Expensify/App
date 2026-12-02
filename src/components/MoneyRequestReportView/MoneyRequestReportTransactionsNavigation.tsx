@@ -1,6 +1,5 @@
 import {usePersonalDetails} from '@components/OnyxListItemProvider';
 import PrevNextButtons from '@components/PrevNextButtons';
-import Text from '@components/Text';
 import {useWideRHPActions} from '@components/WideRHPContextProvider';
 
 import useCarouselTransactionIDs from '@hooks/useCarouselTransactionIDs';
@@ -38,6 +37,8 @@ import {guidedSetupAndTourStatusSelector} from '@selectors/Onboarding';
 import {fullPolicySnapshotLastModifiedByPolicyIDSelector} from '@selectors/Policy';
 import React, {startTransition, useEffect, useRef} from 'react';
 import {View} from 'react-native';
+
+import MoneyRequestReportNavigationCounter from './MoneyRequestReportNavigationCounter';
 
 const CAROUSEL_PRESERVING_SCREENS = [
     SCREENS.RIGHT_MODAL.SEARCH_REPORT,
@@ -476,15 +477,18 @@ function MoneyRequestReportTransactionsNavigation({currentTransactionID, shouldD
     return (
         <View style={[styles.flexRow, styles.alignItemsCenter, styles.gap2]}>
             {!shouldDisplayNarrowVersion && (
-                <Text style={[styles.mutedTextLabel, styles.textAlignRight, styles.tabularNums]}>
-                    {translate('common.currentOfTotal', {current: currentTransactionIndex + 1, total: transactionIDsList.length})}
-                </Text>
+                <MoneyRequestReportNavigationCounter
+                    current={currentTransactionIndex + 1}
+                    total={transactionIDsList.length}
+                />
             )}
             <PrevNextButtons
                 isPrevButtonDisabled={!canNavigateToPrevious}
                 isNextButtonDisabled={!canNavigateToNext}
                 onNext={onNext}
                 onPrevious={onPrevious}
+                previousAccessibilityLabel={translate('common.previousExpense')}
+                nextAccessibilityLabel={translate('common.nextExpense')}
             />
         </View>
     );

@@ -4,7 +4,15 @@ import {isParticipantP2P} from '@libs/IOUUtils';
 import {getDistanceRateCustomUnit} from '@libs/PolicyUtils';
 import {generateReportID, getReportOrDraftReport} from '@libs/ReportUtils';
 
-import {setCustomUnitRateID, setMoneyRequestCategory, setMoneyRequestParticipants, setMoneyRequestParticipantsFromReport, setMoneyRequestTag} from '@userActions/IOU/MoneyRequest';
+import {
+    setCustomUnitRateID,
+    setMoneyRequestCategory,
+    setDraftHasUserEdits,
+    setMoneyRequestCurrency,
+    setMoneyRequestParticipants,
+    setMoneyRequestParticipantsFromReport,
+    setMoneyRequestTag,
+} from '@userActions/IOU/MoneyRequest';
 
 import CONST from '@src/CONST';
 import type {IOUType} from '@src/CONST';
@@ -17,7 +25,6 @@ import type {OnyxEntry} from 'react-native-onyx';
 
 import type useBlockDistanceRequest from './useBlockDistanceRequest';
 
-import {useCurrencyListActions} from './useCurrencyList';
 import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
 import useOnyx from './useOnyx';
 import useOptimisticDraftTransactions from './useOptimisticDraftTransactions';
@@ -59,7 +66,6 @@ function useConfirmationParticipantSelection({
     blockDistanceRequestIfNeeded,
     onIOUTypeChange,
 }: UseConfirmationParticipantSelectionParams) {
-    const {getCurrencyDecimals} = useCurrencyListActions();
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const personalPolicy = usePersonalPolicy();
     const selfDMReport = useSelfDMReport();
@@ -84,6 +90,7 @@ function useConfirmationParticipantSelection({
         if (blockDistanceRequestIfNeeded(selectedPolicyID)) {
             return false;
         }
+        setDraftHasUserEdits(transactionID);
         // P2P chats don't support negative amounts, so a negative expense picked for a P2P recipient stays on the
         // self DM instead of failing at submit. An expense already on a workspace chat keeps its workspace.
         const isTransactionOnPolicyExpenseChat = transaction?.participants?.some((participant) => participant?.isPolicyExpenseChat);
@@ -151,7 +158,7 @@ function useConfirmationParticipantSelection({
                         });
                         setCustomUnitRateID(transactionIDToUpdate, p2pRateID, transactionToUpdate, undefined, false, personalPolicy?.outputCurrency);
                     }
-                    setMoneyRequestCategory(transactionIDToUpdate, '', undefined, getCurrencyDecimals);
+                    setMoneyRequestCategory(transactionIDToUpdate, '', undefined);
                     setMoneyRequestTag(transactionIDToUpdate, '');
                 } else {
                     const workspacePolicy = selectedPolicy;
@@ -174,10 +181,20 @@ function useConfirmationParticipantSelection({
                     // passed, so the category's tax is cleared too.
                     if (firstParticipant.policyID && firstParticipant.policyID !== policyID) {
                         const defaultCategory = isDistanceRequest ? (getDistanceRateCustomUnit(workspacePolicy)?.defaultCategory ?? '') : '';
-                        setMoneyRequestCategory(transactionIDToUpdate, defaultCategory, undefined, getCurrencyDecimals);
+                        setMoneyRequestCategory(transactionIDToUpdate, defaultCategory, undefined);
                         setMoneyRequestTag(transactionIDToUpdate, '');
                     }
                 }
+            }
+        }
+        if (selectedParticipant && iouType !== CONST.IOU.TYPE.SPLIT && iouType !== CONST.IOU.TYPE.INVOICE) {
+            const currency = !shouldKeepOnSelfDM && selectedParticipant.isPolicyExpenseChat ? selectedPolicy?.outputCurrency : (personalPolicy?.outputCurrency ?? CONST.CURRENCY.USD);
+            for (const transactionToUpdate of transactions) {
+                // An entered amount includes its currency, so only untouched Manual defaults follow the recipient.
+                if (transactionToUpdate.iouRequestType !== CONST.IOU.REQUEST_TYPE.MANUAL || transactionToUpdate.isAmountSet || transactionToUpdate.isCurrencySet || !currency) {
+                    continue;
+                }
+                setMoneyRequestCurrency(transactionToUpdate.transactionID, currency);
             }
         }
         return participantsList.length > 0;

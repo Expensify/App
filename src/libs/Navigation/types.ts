@@ -701,7 +701,6 @@ type ReimbursementAccountNavigatorParamList = {
         backTo?: Routes;
         policyID?: string;
         bankAccountID?: string;
-        subStep?: typeof CONST.BANK_ACCOUNT.STEP.COUNTRY;
         isChangingBankAccount?: boolean;
     };
     [SCREENS.REIMBURSEMENT_ACCOUNT_USD]: {
@@ -716,6 +715,12 @@ type ReimbursementAccountNavigatorParamList = {
         page?: string;
         subPage?: string;
         action?: 'edit';
+        policyID?: string;
+        // eslint-disable-next-line no-restricted-syntax -- backTo is a temporary param will be removed after https://github.com/Expensify/App/issues/73825 is done
+        backTo?: Routes;
+    };
+    [SCREENS.REIMBURSEMENT_ACCOUNT_ABA_WITHDRAWAL]: {
+        subPage?: string;
         policyID?: string;
         // eslint-disable-next-line no-restricted-syntax -- backTo is a temporary param will be removed after https://github.com/Expensify/App/issues/73825 is done
         backTo?: Routes;
@@ -1049,6 +1054,7 @@ type SettingsSplitNavigatorParamList = {
     };
     [SCREENS.SETTINGS.WALLET.ROOT]: undefined;
     [SCREENS.SETTINGS.AGENTS.ROOT]: undefined;
+    [SCREENS.SETTINGS.CONNECTIONS.ROOT]: undefined;
     [SCREENS.SETTINGS.RULES.ROOT]: undefined;
     [SCREENS.SETTINGS.ABOUT]: undefined;
     [SCREENS.SETTINGS.HELP]: undefined;
@@ -1090,6 +1096,7 @@ type WorkspaceSplitNavigatorParamList = {
         shouldDisconnectIntegrationBeforeConnecting?: boolean;
         isIntuitEnterpriseSuite?: string;
         tab?: ValueOf<typeof CONST.TAB.CONNECTIONS>;
+        isSandbox?: string;
     };
     [SCREENS.WORKSPACE.DYNAMIC_RECEIPT_PARTNERS_INVITE]: {
         policyID: string;
@@ -1150,15 +1157,21 @@ type WorkspaceSplitNavigatorParamList = {
     [SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_APPROVAL_LIMIT]: {
         policyID: string;
         approverIndex: number;
+
+        /** Whether the page was reached by picking a new approver, rather than by opening an approver already in the workflow */
+        isAddingApprover?: string;
     };
-    [SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_OVER_LIMIT_APPROVER]: {
+    [SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_FORK]: {
         policyID: string;
-        approverIndex: number;
+        firstApproverEmail: string;
     };
     [SCREENS.WORKSPACE.WORKFLOWS_AUTO_REPORTING_FREQUENCY]: {
         policyID: string;
     };
     [SCREENS.WORKSPACE.WORKFLOWS_CURRENCY_CONVERSION_FEES]: {
+        policyID: string;
+    };
+    [SCREENS.WORKSPACE.WORKFLOWS_REIMBURSEMENT_COUNTRIES]: {
         policyID: string;
     };
     [SCREENS.WORKSPACE.WORKFLOWS_AUTO_REPORTING_MONTHLY_OFFSET]: {
@@ -1359,6 +1372,9 @@ type TabNavigatorParamList = {
               dashboardID: string;
           }
         | undefined;
+    [SCREENS.NATIVE_TAB_ITEM.EXPENSES]: undefined;
+    [SCREENS.NATIVE_TAB_ITEM.REPORTS]: undefined;
+    [SCREENS.NATIVE_TAB_ITEM.MORE]: undefined;
 };
 
 type SharedScreensParamList = {
@@ -1543,6 +1559,7 @@ type SearchReportActionsParamList = {
         reportID: string;
     };
     [SCREENS.SEARCH.SEARCH_REJECT_REASON_RHP]: Record<string, never>;
+    [SCREENS.SEARCH.SEARCH_CHANGE_WORKSPACE_RHP]: Record<string, never>;
     [SCREENS.SEARCH.MONEY_REQUEST_REPORT_REJECT_TRANSACTIONS]: {
         /** Selected transactions' report ID  */
         reportID: string;
@@ -1610,11 +1627,23 @@ type InsightsDetailsParamList = {
         /** Chart the clicked point was plotted on */
         graphKey: string;
 
-        /** The clicked member's account ID, merchant, category, or the first day of the clicked period */
+        /** The clicked member's account ID, merchant, category, tag, violation, or the first day of the clicked period */
         item: string;
 
         /** Last day of the clicked period, trimmed to the date range like the chart's label */
         end?: string;
+
+        /** Tag level of the clicked tag, absent when the chart groups by every level of the tag together */
+        level?: string;
+
+        /** Encoded parent tags of the clicked dependent tag */
+        parent?: string;
+
+        /** Last day the dashboard counted expenses through, so Top expenses stops on the same day as the chart. Missing when the panel is opened from a link. */
+        asOf?: string;
+
+        /** Whether the clicked chart counted the submitters' or the approvers' violations, absent for charts without a violation stage control */
+        stage?: string;
     };
 };
 

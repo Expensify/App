@@ -1,5 +1,18 @@
 import type {EdgeInsets} from 'react-native-safe-area-context';
 
+/**
+ * The suggestions are placed inside the screen, which keeps out of the left safe area, while x is measured in the
+ * window, so the inset is taken off to place them under the composer. On Android devices, sometimes x already leaves
+ * the inset out, so it is only taken off when x still includes it.
+ */
+function getLeftOffsetInScreen(x: number, insets: EdgeInsets): number {
+    if (x - insets.left >= 0) {
+        return x - insets.left;
+    }
+
+    return x;
+}
+
 function getLeftOffset(
     x: number,
     insets: EdgeInsets,
@@ -9,18 +22,8 @@ function getLeftOffset(
     windowWidth: number,
     isInLandscapeMode: boolean,
 ): number {
-    if (isInLandscapeMode) {
-        // On Android devices, sometimes x takes into consideration the insets.left value, sometimes not
-        // so in case it does we want to subtract it to get the correct left offset.
-        if (x - insets.left >= 0) {
-            return x - insets.left;
-        }
-
-        return x;
-    }
-
-    if (shouldUseNarrowLayout) {
-        return x;
+    if (isInLandscapeMode || shouldUseNarrowLayout) {
+        return getLeftOffsetInScreen(x, insets);
     }
 
     return bigScreenLeftOffset;

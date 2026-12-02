@@ -8,7 +8,6 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Policy, Report, Transaction} from '@src/types/onyx';
 import type {Participant} from '@src/types/onyx/IOU';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
@@ -36,6 +35,9 @@ type UseDefaultParticipantsResult = {
     /** The participants the expense should be created with (empty until they can be resolved). */
     participants: Participant[];
 
+    /** The workspace of the default workspace chat, set only when the participants fall back to that chat from global create. */
+    defaultPolicy: OnyxEntry<Policy>;
+
     isLoading: boolean;
 };
 
@@ -57,23 +59,21 @@ function useDefaultParticipants({sourceReport, transaction, iouType}: UseDefault
     const personalPolicy = usePersonalPolicy();
     const {isRestrictedToPreferredPolicy} = usePreferredPolicy();
     const {selfDMReport, isLoading: isLoadingSelfDMReport} = useResolvedSelfDMReport();
-    const [activePolicyID, activePolicyIDResult] = useOnyx(ONYXKEYS.NVP_ACTIVE_POLICY_ID);
+    const [activePolicyID] = useOnyx(ONYXKEYS.NVP_ACTIVE_POLICY_ID);
     const hasExplicitPersonalDestinationSelector = (policies: OnyxCollection<Policy>) => !!activePolicyID && !isGroupPolicy(policies?.[`${ONYXKEYS.COLLECTION.POLICY}${activePolicyID}`]);
-    const [hasExplicitPersonalDestination, policyCollectionResult] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: hasExplicitPersonalDestinationSelector});
-    const [amountOwed, amountOwedResult] = useOnyx(ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED);
-    const [userBillingGracePeriodEnds, userBillingGracePeriodEndsResult] = useOnyx(ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END);
-    const [ownerBillingGracePeriodEnd, ownerBillingGracePeriodEndResult] = useOnyx(ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END);
+    const [hasExplicitPersonalDestination] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: hasExplicitPersonalDestinationSelector});
+    const [amountOwed] = useOnyx(ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED);
+    const [userBillingGracePeriodEnds] = useOnyx(ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END);
+    const [ownerBillingGracePeriodEnd] = useOnyx(ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END);
     const accountID = currentUserPersonalDetails.accountID;
     const [activePolicyExpenseChat] = useOnyx(ONYXKEYS.COLLECTION.REPORT, {selector: policyExpenseChatSelector(accountID, defaultExpensePolicy?.id)});
 
-    const isLoading =
-        !accountID ||
-        isLoadingSelfDMReport ||
-        isLoadingOnyxValue(activePolicyIDResult, policyCollectionResult, amountOwedResult, userBillingGracePeriodEndsResult, ownerBillingGracePeriodEndResult);
+    const isLoading = !accountID || isLoadingSelfDMReport;
 
     // These participants get stored in the draft (for example by the FAB quick action), so use the draft version
     const reportParticipants = getMoneyRequestDraftParticipantsFromReport(sourceReport, accountID).filter((participant) => participant.selected);
     let participants = reportParticipants;
+    let defaultPolicy: OnyxEntry<Policy>;
     const isGlobalCreateFlow = transaction?.isFromGlobalCreate ?? transaction?.isFromFloatingActionButton ?? iouType === CONST.IOU.TYPE.CREATE;
     if (participants.length === 0 && isGlobalCreateFlow && iouType) {
         if (iouType === CONST.IOU.TYPE.TRACK || (hasExplicitPersonalDestination && !isRestrictedToPreferredPolicy)) {
@@ -84,11 +84,12 @@ function useDefaultParticipants({sourceReport, transaction, iouType}: UseDefault
                 const shouldAutoReport = !!defaultExpensePolicy?.autoReporting || !!personalPolicy?.autoReporting;
                 const defaultTargetReport = !shouldAutoReport ? selfDMReport : activePolicyExpenseChat;
                 participants = getMoneyRequestParticipantsFromReport(defaultTargetReport, accountID).filter((participant) => participant.selected);
+                defaultPolicy = participants.some((participant) => participant.isPolicyExpenseChat) ? defaultExpensePolicy : undefined;
             }
         }
     }
 
-    return {participants, isLoading};
+    return {participants, defaultPolicy, isLoading};
 }
 
 export default useDefaultParticipants;
