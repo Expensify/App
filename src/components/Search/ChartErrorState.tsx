@@ -11,16 +11,36 @@ import variables from '@styles/variables';
 import React from 'react';
 
 type ChartErrorStateProps = {
+    /** Whether the request got no response, which shows a refresh prompt instead of an error */
+    isStale?: boolean;
+
     /** Asks for the chart's data again */
     onRetry: () => void;
 };
 
-/** Stands in for a chart whose data failed to arrive. */
-function ChartErrorState({onRetry}: ChartErrorStateProps) {
+/** Stands in for a chart whose data failed to arrive, or got no response and needs a refresh. */
+function ChartErrorState({isStale = false, onRetry}: ChartErrorStateProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
-    const illustrations = useMemoizedLazyIllustrations(['BrokenMagnifyingGlass']);
+    const illustrations = useMemoizedLazyIllustrations(['BrokenMagnifyingGlass', 'ChartSync']);
+
+    if (isStale) {
+        return (
+            <BlockingView
+                icon={illustrations.ChartSync}
+                iconWidth={variables.iconSizeUltraLarge}
+                iconHeight={variables.iconSizeUltraLarge}
+                title={translate('search.searchResults.staleResults.title')}
+                titleStyles={[styles.mt0, styles.mb2]}
+                subtitle={translate('search.searchResults.staleResults.subtitle')}
+                subtitleStyle={styles.textSupporting}
+                containerStyle={[{minHeight: CHART_CONTENT_MIN_HEIGHT}, styles.gap5, styles.pb5]}
+                buttonTranslationKey="search.searchResults.staleResults.buttonText"
+                onButtonPress={onRetry}
+            />
+        );
+    }
 
     return (
         <BlockingView

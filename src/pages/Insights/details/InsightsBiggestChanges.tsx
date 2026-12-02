@@ -73,7 +73,10 @@ function InsightsBiggestChanges({changes, summary, groupBy, groupByOptions, onGr
             {state === INSIGHTS_DETAILS_SECTION_STATE.OFFLINE && <ChartOfflineState />}
             {(state === INSIGHTS_DETAILS_SECTION_STATE.STALE || state === INSIGHTS_DETAILS_SECTION_STATE.ERROR) && (
                 <View style={styles.pt5}>
-                    <ChartErrorState onRetry={onRetry} />
+                    <ChartErrorState
+                        isStale={state === INSIGHTS_DETAILS_SECTION_STATE.STALE}
+                        onRetry={onRetry}
+                    />
                 </View>
             )}
             {state === INSIGHTS_DETAILS_SECTION_STATE.LOADING && <InsightsBiggestChangesSkeleton />}
