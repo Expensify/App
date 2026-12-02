@@ -14,6 +14,7 @@ import Navigation from '@libs/Navigation/Navigation';
 import {INSIGHTS_CHART_STATE} from '@libs/resolveInsightsChartData';
 import {buildSearchQueryJSON} from '@libs/SearchQueryUtils';
 
+import InsightsExplainButton from '@pages/Insights/ai/InsightsExplainButton';
 import InsightsChartWidget from '@pages/Insights/charts/InsightsChartWidget';
 import INSIGHTS_DASHBOARD_SPECS from '@pages/Insights/dashboardSpecs';
 import type {InsightsFilters} from '@pages/Insights/insightsFilters';
@@ -45,6 +46,7 @@ jest.mock('@components/WidgetContainer', () => {
 });
 jest.mock('@libs/localFileDownload', () => jest.fn());
 jest.mock('@libs/Navigation/Navigation');
+jest.mock('@pages/Insights/ai/InsightsExplainButton', () => jest.fn(() => null));
 jest.mock('@pages/Insights/useInsightsChartData', () => ({__esModule: true, default: jest.fn()}));
 
 const CHART = INSIGHTS_DASHBOARD_SPECS[CONST.INSIGHTS.DASHBOARD.SPEND].headlineChart;
@@ -68,6 +70,7 @@ const DATA: GroupedItem[] = [FEBRUARY];
 function renderWidget({
     dashboardID = CONST.INSIGHTS.DASHBOARD.SPEND,
     chart = CHART,
+    filters = FILTERS,
     supportsDrillIn,
     queryJSON = QUERY,
     asOfDate,
@@ -78,6 +81,7 @@ function renderWidget({
 }: React.PropsWithChildren<{
     dashboardID?: InsightsDashboardID;
     chart?: typeof CHART;
+    filters?: InsightsFilters;
     supportsDrillIn?: boolean;
     queryJSON?: typeof QUERY;
     asOfDate?: string;
@@ -97,8 +101,8 @@ function renderWidget({
                 average={undefined}
                 isAverageLoaded={undefined}
                 isAwaitingData={isAwaitingData}
-                filters={FILTERS}
-                insightsScope={{searchKey: INSIGHTS_DASHBOARD_SPECS[CONST.INSIGHTS.DASHBOARD.SPEND].searchKey, policyIDs: [], date: FILTERS.date, groupCurrency: FILTERS.groupCurrency}}
+                filters={filters}
+                insightsScope={{searchKey: INSIGHTS_DASHBOARD_SPECS[dashboardID].searchKey, policyIDs: filters.policyIDs, date: filters.date, groupCurrency: filters.groupCurrency}}
                 supportsDrillIn={supportsDrillIn}
                 onRetry={jest.fn()}
                 asOfDate={asOfDate}
@@ -198,6 +202,24 @@ describe('Insights chart view and press', () => {
         expect(content.queryByText('Tag selector')).toBeNull();
         expect(header.queryByText('Future expenses')).toBeNull();
         expect(content.queryByText('Future expenses') !== null).toBe(state !== INSIGHTS_CHART_STATE.LOADING);
+    });
+
+    it('sends the selected graph, time bucket and visible comparison to Explain', async () => {
+        // Given a Compliance chart comparing the current and previous periods
+        const dashboardID = CONST.INSIGHTS.DASHBOARD.COMPLIANCE;
+        const chart = INSIGHTS_DASHBOARD_SPECS[dashboardID].headlineChart;
+        const filters = {...FILTERS, compare: CONST.SEARCH.COMPARE.PREVIOUS_PERIOD};
+        jest.mocked(useInsightsChartData).mockReturnValue({data: DATA, state: INSIGHTS_CHART_STATE.READY, comparison: {data: DATA, color: '#000000'}});
+
+        // When the chart presents its Explain button
+        renderWidget({chart, dashboardID, filters});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then Explain receives the same graph, bucket and comparison as the chart
+        expect(jest.mocked(InsightsExplainButton).mock.lastCall?.[0].insightsScope).toMatchObject({
+            searchKey: INSIGHTS_DASHBOARD_SPECS[dashboardID].searchKey,
+            chart: {graphKey: chart.graphKey, groupBy: CONST.SEARCH.GROUP_BY.MONTH, compare: CONST.SEARCH.COMPARE.PREVIOUS_PERIOD, isRunningTotal: false},
+        });
     });
 
     it('tells the chart data whether new data is on its way, so an empty chart can wait instead', async () => {
