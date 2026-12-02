@@ -1,4 +1,5 @@
 import type {ReportHierarchyInfo} from '@libs/actions/ClearReportActionErrors';
+import type {BillPayParticipants} from '@libs/BillPayReportActionUtils';
 import {getOriginalMessage, isClosedAction} from '@libs/ReportActionsUtils';
 import {
     canShowReportRecipientLocalTime,
@@ -494,7 +495,19 @@ const reportsByIDsSelector =
         return result;
     };
 
+// The vendor owns the invoice, and bill intake submits it to the receiver. The receiver owns the bill, and Auth sends the
+// invoice's owner as the bill's sender.
+function billPayParticipantsSelector(report: OnyxEntry<Report>): BillPayParticipants {
+    const isInvoice = report?.type === CONST.REPORT.TYPE.INVOICE;
+    return {
+        isInvoice,
+        senderAccountID: isInvoice ? report?.ownerAccountID : report?.billSenderAccountID,
+        receiverAccountID: isInvoice ? report?.managerID : report?.ownerAccountID,
+    };
+}
+
 export {
+    billPayParticipantsSelector,
     getArchiveReason,
     getReportChatType,
     getReportType,

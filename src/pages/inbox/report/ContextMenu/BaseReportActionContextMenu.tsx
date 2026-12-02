@@ -73,6 +73,7 @@ import type {OnyxEntry} from 'react-native-onyx';
 
 import {guidedSetupAndTourStatusWithStoredFlagSelector} from '@selectors/Onboarding';
 import {fullPolicySnapshotLastModifiedSelector} from '@selectors/Policy';
+import {isLinkedToBillSelector} from '@selectors/ReportNameValuePairs';
 import {deepEqual} from 'fast-equals';
 import React, {memo, useMemo, useRef, useState} from 'react';
 import {View} from 'react-native';
@@ -213,6 +214,11 @@ function BaseReportActionContextMenu({
     const harvestReportOriginalID = getNonEmptyStringOnyxID(getHarvestOriginalReportID(reportNameValuePairs?.origin, reportNameValuePairs?.originalID));
     const [harvestReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${harvestReportOriginalID}`, {});
     const [originalReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${originalReportID}`);
+    // Bill Pay history rows name the vendor and receiver, so copying them needs to know whether the action's invoice belongs to a bill
+    const [isInvoiceLinkedToBill = false] = useOnyx(
+        `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${getNonEmptyStringOnyxID(ReportUtilsIsInvoiceReport(originalReport) ? originalReportID : undefined)}`,
+        {selector: isLinkedToBillSelector},
+    );
     const isOriginalReportArchived = useReportIsArchived(originalReportID);
     const policyID = report?.policyID;
     const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
@@ -453,6 +459,7 @@ function BaseReportActionContextMenu({
                                 moneyRequestPolicy,
                                 card,
                                 originalReport,
+                                isInvoiceLinkedToBill,
                                 isTryNewDotNVPDismissed,
                                 isTrackIntentUser,
                                 childReport,

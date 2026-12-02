@@ -11,6 +11,7 @@ import type useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDet
 import {changeMoneyRequestHoldStatus} from '@libs/actions/IOU/Hold';
 import addEncryptedAuthTokenToURL from '@libs/addEncryptedAuthTokenToURL';
 import {getAddAgentRuleMessage, getDeleteAgentRuleMessage, getUpdateAgentRuleMessage} from '@libs/AgentRuleChangeLogUtils';
+import {getBillPayHistoryMessage, getBillPayHistoryParticipantAccountID, getBillPayHistoryParticipantName, isBillPayHistoryAction} from '@libs/BillPayReportActionUtils';
 import {isMobileSafari} from '@libs/Browser';
 import Clipboard from '@libs/Clipboard';
 import formatClipboardContent from '@libs/Clipboard/formatClipboardContent';
@@ -247,6 +248,8 @@ import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
+import {billPayParticipantsSelector} from '@src/selectors/Report';
+import {getBillPayHistoryParticipantSelector} from '@src/selectors/ReportAction';
 import type {
     BankAccountList,
     CardList,
@@ -407,6 +410,9 @@ type ContextMenuActionPayload = {
     moneyRequestPolicy?: OnyxEntry<Policy>;
     card?: Card;
     originalReport: OnyxEntry<ReportType>;
+
+    /** Whether the action's report is an invoice linked to a bill, so its creation and submission show as Bill Pay history */
+    isInvoiceLinkedToBill?: boolean;
     isHarvestReport?: boolean;
     isTryNewDotNVPDismissed?: boolean;
     isTrackIntentUser?: boolean;
@@ -1222,6 +1228,9 @@ const ContextMenuActions: ContextMenuAction[] = [
                 reportParentAction,
                 card,
                 originalReport,
+                originalReportActions,
+                reportActions,
+                isInvoiceLinkedToBill,
                 isHarvestReport,
                 isTryNewDotNVPDismissed,
                 isTrackIntentUser,
@@ -1262,6 +1271,18 @@ const ContextMenuActions: ContextMenuAction[] = [
                     // When the user has highlighted part of a message, always copy exactly what's selected,
                     // regardless of the report action type (including system messages like "marked as paid").
                     setClipboardMessageWithCleanedMentions(selection, reportIDToName, accountIDToName);
+                } else if (isBillPayHistoryAction(reportAction, originalReport ?? report, !!isInvoiceLinkedToBill)) {
+                    // Match BillPayHistoryContent, which reads the report and actions that own the action
+                    const participants = billPayParticipantsSelector(originalReport ?? report);
+                    const historyParticipant = getBillPayHistoryParticipantSelector(originalReportActions ?? reportActions, reportAction.reportActionID);
+                    const participantAccountID = getBillPayHistoryParticipantAccountID(participants, historyParticipant);
+                    const participant = getBillPayHistoryParticipantName(
+                        participantAccountID ? personalDetails?.[participantAccountID] : undefined,
+                        historyParticipant,
+                        translate,
+                        formatPhoneNumber,
+                    );
+                    Clipboard.setString(Str.htmlDecode(getBillPayHistoryMessage(translate, participants.isInvoice, historyParticipant.isCreatedAction, participant)));
                 } else if (isReportPreviewAction) {
                     const iouReportID = getIOUReportIDFromReportActionPreview(reportAction);
                     const displayMessage = getReportPreviewMessageForCopy({
