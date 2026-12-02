@@ -83,7 +83,7 @@ function InsightsBiggestChanges({changes, summary, groupBy, groupByOptions, onGr
                     variant="label"
                     style={[styles.textSupporting, styles.p4]}
                 >
-                    {translate('common.noResultsFound')}
+                    {translate('insightsPage.noSpenderData')}
                 </Text>
             )}
             {state === INSIGHTS_DETAILS_SECTION_STATE.READY &&

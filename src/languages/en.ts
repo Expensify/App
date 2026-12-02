@@ -1478,6 +1478,7 @@ const translations = {
             quarterAverageFor: (count: number, item: string) => `${count}-quarter average for ${item}`,
         },
         biggestChanges: 'Biggest changes',
+        noSpenderData: 'No spender data for this period.',
         compliance: 'Compliance',
         violationsOverTime: 'Violations over time',
         topViolations: 'Top violations',
