@@ -6388,6 +6388,14 @@ function getNextApproverAccountID(
         return submitToAccountID;
     }
 
+    // The chain can put an approver who hasn't approved yet ahead of the current user, such as a category rule
+    // approver added after the report was submitted. Auth's list of who is done with the report covers that, even
+    // when the report actions showing those approvals aren't loaded.
+    if (isProcessingReport(report) && Array.isArray(report?.approvedAccountIDs)) {
+        return getFirstPendingApproverAccountID(approvalChain, report.approvedAccountIDs, currentUserLogin, personalDetailsByLogins);
+    }
+
+    // Without Auth's list, approvers ahead of the current user in the chain are assumed to have approved already
     const currentUserIndex = approvalChain.indexOf(currentUserLogin);
     const nextApproverEmail = currentUserIndex === -1 ? approvalChain.at(0) : approvalChain.at(currentUserIndex + 1);
 
