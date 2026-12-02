@@ -1659,7 +1659,7 @@ const CONST = {
         PINNABLE_TABLE_COLUMNS: 'pinnableTableColumns',
         TRAVEL_APPROVAL: 'travelApproval',
         FLAT_NAV: 'flatNav',
-        ACCOUNTING_SUBTABS: 'accountingSubtabs',
+        ACCOUNTING_WORKFLOWS: 'accountingWorkflows',
         RECEIPT_TRANSLATION: 'receiptTranslation',
         RECEIPT_ENHANCEMENT: 'receiptEnhancement',
         SCAN_FLASH_TORCH: 'scanFlashTorch',

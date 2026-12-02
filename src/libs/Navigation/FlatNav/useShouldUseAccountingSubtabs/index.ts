@@ -9,7 +9,7 @@ function useShouldUseAccountingSubtabs() {
     const {isBetaEnabled} = usePermissions();
     const shouldUseFlatNavigationBar = useShouldUseFlatNavigationBar();
 
-    return shouldUseFlatNavigationBar && isBetaEnabled(CONST.BETAS.ACCOUNTING_SUBTABS);
+    return shouldUseFlatNavigationBar && isBetaEnabled(CONST.BETAS.ACCOUNTING_WORKFLOWS);
 }
 
 export default useShouldUseAccountingSubtabs;

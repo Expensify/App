@@ -8,7 +8,7 @@ function useShouldUseAccountingSubtabs() {
     const {isBetaEnabled} = usePermissions();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
 
-    return shouldUseNarrowLayout && isBetaEnabled(CONST.BETAS.FLAT_NAV) && isBetaEnabled(CONST.BETAS.ACCOUNTING_SUBTABS);
+    return shouldUseNarrowLayout && isBetaEnabled(CONST.BETAS.FLAT_NAV) && isBetaEnabled(CONST.BETAS.ACCOUNTING_WORKFLOWS);
 }
 
 export default useShouldUseAccountingSubtabs;
