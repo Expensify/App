@@ -309,6 +309,7 @@ import VolumeHigh from '@assets/images/volume-high.svg';
 import VolumeLow from '@assets/images/volume-low.svg';
 import Wallet from '@assets/images/wallet.svg';
 import Workflows from '@assets/images/workflows.svg';
+import WorkspaceCopy from '@assets/images/workspace-copy.svg';
 import Workspace from '@assets/images/workspace-default-avatar.svg';
 import Wrench from '@assets/images/wrench.svg';
 import Clear from '@assets/images/x-circle.svg';
@@ -568,6 +569,7 @@ const Expensicons = {
     Wallet,
     Workflows,
     Workspace,
+    WorkspaceCopy,
     Wrench,
     XeroSquare,
     GustoSquare,
