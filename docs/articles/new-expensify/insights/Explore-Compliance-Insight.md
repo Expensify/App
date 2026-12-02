@@ -57,7 +57,7 @@ Cards appear above the visualizations and may take longer to load. On mobile, sw
 
 ## How to ask Concierge about Compliance insights
 
-1. In the navigation tabs (on the left on web, on the bottom on mobile), seelct **Insights > Efficiency**.
+1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Insights > Efficiency**.
 2. Review the cards above the visualizations. On mobile, swipe across the row to see more cards.
 3. Select **Explain** on a card or the **Explain** icon on a visualization to discuss it with Concierge.
 
@@ -76,4 +76,3 @@ Check **Date** and **Workspace** for a Control workspace with recorded violation
 ## Where did the Violations by submitter report on Spend go?
 
 Select **Insights > Compliance** to find **Violations by submitter**. To review the underlying expenses in **Spend**, select **More (⋮) > View on Spend** on the visualization.
-

@@ -67,7 +67,7 @@ Cards appear above the visualizations and may take longer to load.
 
 ## How to ask Concierge about Efficiency insights
 
-1. In the navigation tabs (on the left on web, on the bottom on mobile), seelct **Insights > Efficiency**.
+1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Insights > Efficiency**.
 2. Review the cards above the visualizations. On mobile, swipe across the row to see more cards.
 3. Select **Explain** on a card or the **Explain** icon on a visualization to discuss it with Concierge.
 
@@ -86,4 +86,3 @@ There may be no reports created in the selected date range with a completed, mea
 ## Why don't I see Efficiency AI insight cards?
 
 Choose a date range that ends before today in UTC and includes enough comparable report history. A card appears when the data contains a qualifying pattern. If the visualizations just loaded, give the cards time to load.
-
