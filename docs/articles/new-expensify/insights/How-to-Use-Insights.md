@@ -21,7 +21,7 @@ Insights displays spending visualizations based on your permissions and workspac
 
 In the navigation tabs (on the left on web, on the bottom on mobile), select **Insights**.
 
-Select **Spend**, **Compliance**, or **Efficiency**. Compliance and Efficiency insights require workspace admin or auditor access; Compliance visualizations also require a Control workspace. Collect workspaces show a Compliance upgrade prompt.
+Select **Spend**, **Compliance**, or **Efficiency**. Compliance and Efficiency insights require workspace admin or auditor access; Compliance visualizations also require a Control workspace. 
 
 ## How to filter insights
 
