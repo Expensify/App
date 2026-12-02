@@ -40,7 +40,6 @@ The chart measures three stages:
 - **Paid** measures the time from approval until Expensify records a reimbursement or someone manually marks the report as paid.
 
 A report contributes to a stage's average once that stage is complete and its duration can be measured.
-A report contributes to a stage’s average once that stage is complete and its duration can be measured.
 
 ## What Average processing time shows
 
