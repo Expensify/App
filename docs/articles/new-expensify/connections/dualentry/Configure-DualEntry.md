@@ -104,7 +104,7 @@ The initial chart of accounts arrives enabled. After that, **Enable newly import
 
 ## Why did my report fail to export to DualEntry?
 
-Out-of-pocket expenses export as vendor bills matched to the report submitter's email. If no DualEntry vendor matches that email and **Auto-create vendors** is off, the export fails. Create a vendor with the submitter's email in DualEntry, or enable **Auto-create vendors** under **Advanced** settings.
+Out-of-pocket expenses export as vendor bills matched to the report submitter's email. If no DualEntry vendor matches that email and **Auto-create vendors** is disabled, the export fails. Create a vendor with the submitter's email in DualEntry, or enable **Auto-create vendors** under **Advanced**.
 
 ## Which DualEntry account does a company card use?
 
