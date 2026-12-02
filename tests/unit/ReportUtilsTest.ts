@@ -234,6 +234,7 @@ import {
     isSelfDMOrSelfDMThread,
     isSortableColumnName,
     isThreadMemberProtectedByParentReport,
+    isTripRoomTraveler,
     isUnread,
     isUnsupportedReportType,
     getUploadingAttachmentIDsRemovedFromDraft,
@@ -1991,6 +1992,55 @@ describe('ReportUtils', () => {
             // When checking a member whose accountID is unknown
             // Then they aren't protected, so an unknown member can't match a missing ownerAccountID or managerID
             expect(isThreadMemberProtectedByParentReport(iouReport, undefined)).toBe(false);
+        });
+    });
+
+    describe('isTripRoomTraveler', () => {
+        const travelerAccountID = 1;
+        const invitedAccountID = 2;
+        const workspaceChat: Report = {
+            ...createRandomReport(1, CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT),
+            type: CONST.REPORT.TYPE.CHAT,
+            ownerAccountID: travelerAccountID,
+        };
+        const tripRoom: Report = {
+            ...createRandomReport(2, CONST.REPORT.CHAT_TYPE.TRIP_ROOM),
+            type: CONST.REPORT.TYPE.CHAT,
+            ownerAccountID: CONST.DEFAULT_NUMBER_ID,
+            parentReportID: workspaceChat.reportID,
+        };
+
+        it('should protect the owner of the workspace chat the trip room sits in', () => {
+            // Given a trip room with no owner, inside the traveler's workspace chat
+            // When checking whether the traveler can be removed from the trip room
+            // Then they are protected, because the backend keeps them in the room and removing them doesn't stick
+            expect(isTripRoomTraveler(tripRoom, workspaceChat, travelerAccountID)).toBe(true);
+        });
+
+        it('should not protect a member who was invited into the trip room', () => {
+            // Given the traveler's workspace chat
+            // When checking whether a member invited into the trip room can be removed
+            // Then they aren't protected, so removing invited members keeps working
+            expect(isTripRoomTraveler(tripRoom, workspaceChat, invitedAccountID)).toBe(false);
+        });
+
+        it('should not protect anyone outside a trip room', () => {
+            // Given a comment thread inside the same workspace chat
+            const thread: Report = {...createRandomReport(3, undefined), type: CONST.REPORT.TYPE.CHAT, parentReportID: workspaceChat.reportID};
+
+            // When checking whether the workspace chat owner can be removed from the thread
+            // Then they aren't protected, so threads keep their existing rules
+            expect(isTripRoomTraveler(thread, workspaceChat, travelerAccountID)).toBe(false);
+        });
+
+        it('should not protect anyone when the parent is not a workspace chat or is missing', () => {
+            // Given a parent report that isn't a workspace chat, and a parent that isn't loaded
+            const groupChat: Report = {...workspaceChat, chatType: CONST.REPORT.CHAT_TYPE.GROUP};
+
+            // When checking whether the parent's owner can be removed from the trip room
+            // Then nobody is protected, so the existing room member rules still apply
+            expect(isTripRoomTraveler(tripRoom, groupChat, travelerAccountID)).toBe(false);
+            expect(isTripRoomTraveler(tripRoom, undefined, travelerAccountID)).toBe(false);
         });
     });
 

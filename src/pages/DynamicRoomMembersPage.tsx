@@ -48,6 +48,7 @@ import {
     isPolicyExpenseChat as isPolicyExpenseChatUtils,
     isThreadMemberProtectedByParentReport,
     isTripRoom as isTripRoomUtils,
+    isTripRoomTraveler,
     isUserCreatedPolicyRoom,
 } from '@libs/ReportUtils';
 import StringUtils from '@libs/StringUtils';
@@ -218,7 +219,8 @@ function DynamicRoomMembersPage({report, policy}: DynamicRoomMembersPageProps) {
             accountID === session?.accountID ||
             pendingChatMember?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE ||
             details.accountID === report.ownerAccountID ||
-            isThreadMemberProtectedByParentReport(parentReport, accountID);
+            isThreadMemberProtectedByParentReport(parentReport, accountID) ||
+            isTripRoomTraveler(report, parentReport, accountID);
         result.push({
             keyForList: String(accountID),
             accountID,
