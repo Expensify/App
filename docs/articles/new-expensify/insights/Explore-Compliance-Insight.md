@@ -50,10 +50,6 @@ In the navigation tabs (on the left on web, on the bottom on mobile), select **I
 
 AI insight cards highlight changes in recorded violations and show where violations are concentrated by type, submitter, or approver. Rules identify patterns in your expense data, and AI summarizes them. Open the flagged expenses to investigate what might explain a pattern.
 
-## How to export Compliance visualization data
-
-Once a visualization loads, select **More (⋮) > Download CSV** to export its data.
-
 ## How to ask Concierge about Compliance insights
 
 1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Insights > Compliance**.
