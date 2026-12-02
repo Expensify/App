@@ -154,15 +154,19 @@ function SearchTypeMenuNarrow({queryJSON, onTabPress}: SearchTypeMenuNarrowProps
               .sort((a, b) => localeCompare(a?.title ?? '', b?.title ?? ''))
         : [];
 
+    // A subtab page lists only its own searches, the way the wide layout shows them as its tabs. A link can open a search
+    // the user cannot see, and then the full list stays, since no pill could be selected.
+    const isOnVisibleSearch = typeMenuSections.some((section) => section.menuItems.some((item) => item.key === currentSearchKey));
+    const scopedSubtabDefinition = isOnVisibleSearch ? accountingSubtabDefinition : undefined;
+
     for (const section of typeMenuSections) {
         if (section.translationPath === 'search.savedSearchesMenuItemTitle') {
-            if (!accountingSubtabDefinition) {
+            if (!scopedSubtabDefinition) {
                 tabItems.push(...savedSearchesTabItems);
             }
         } else {
             for (const item of section.menuItems) {
-                // A subtab page lists only its own searches, the way the wide layout shows them as its tabs.
-                if (accountingSubtabDefinition && !accountingSubtabDefinition.searchKeys.some((searchKey) => searchKey === item.key)) {
+                if (scopedSubtabDefinition && !scopedSubtabDefinition.searchKeys.some((searchKey) => searchKey === item.key)) {
                     continue;
                 }
                 const badgeText = getItemBadgeText(item.key, reportCounts);

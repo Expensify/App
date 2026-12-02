@@ -11,8 +11,7 @@ import useLocalize from '@hooks/useLocalize';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {ACCOUNTING_SUBTAB_DEFINITIONS} from '@libs/Navigation/FlatNav/FlatNavUtils';
-import type {AccountingSubtabDefinition} from '@libs/Navigation/FlatNav/types';
+import {ACCOUNTING_SUBTAB_DEFINITIONS, getActiveAccountingSubtab} from '@libs/Navigation/FlatNav/FlatNavUtils';
 import useAccountingSubtabs from '@libs/Navigation/FlatNav/useAccountingSubtabs';
 import useFlatNavNavigation from '@libs/Navigation/FlatNav/useFlatNavNavigation';
 
@@ -27,7 +26,8 @@ import React, {useRef, useState} from 'react';
 import {View} from 'react-native';
 
 type AccountingSubtabSwitcherProps = {
-    subtabDefinition: AccountingSubtabDefinition;
+    /** Shown instead of the switcher when the current search belongs to no subtab the user can see */
+    fallbackTitle: string;
 };
 
 // A bottom docked menu ignores its anchor.
@@ -35,7 +35,7 @@ const ANCHOR_POSITION: AnchorPosition = {horizontal: 0, vertical: 0};
 
 const SUBTAB_ICON_NAMES = ACCOUNTING_SUBTAB_DEFINITIONS.map((definition) => definition.iconName);
 
-function AccountingSubtabSwitcher({subtabDefinition}: AccountingSubtabSwitcherProps) {
+function AccountingSubtabSwitcher({fallbackTitle}: AccountingSubtabSwitcherProps) {
     const styles = useThemeStyles();
     const theme = useTheme();
     const {translate} = useLocalize();
@@ -46,12 +46,27 @@ function AccountingSubtabSwitcher({subtabDefinition}: AccountingSubtabSwitcherPr
     const [isMenuVisible, setIsMenuVisible] = useState(false);
 
     const subtabs = useAccountingSubtabs();
-    const title = translate(subtabDefinition.translationPath);
+    const activeSubtab = getActiveAccountingSubtab(subtabs, currentSearchKey);
+    const title = activeSubtab ? translate(activeSubtab.definition.translationPath) : fallbackTitle;
+    const titleText = (
+        <Text
+            numberOfLines={1}
+            style={[styles.flexShrink1, styles.topBarLabel]}
+            accessibilityRole={CONST.ROLE.HEADER}
+        >
+            {title}
+        </Text>
+    );
+
+    // A link can open a search the user cannot see. It belongs to no subtab they can switch from, so the title stays plain.
+    if (!activeSubtab) {
+        return titleText;
+    }
 
     const closeMenu = () => setIsMenuVisible(false);
 
     const menuItems: PopoverMenuItem[] = subtabs.map(({definition, items}) => {
-        const isSelected = definition.id === subtabDefinition.id;
+        const isSelected = definition.id === activeSubtab.definition.id;
         return {
             key: definition.id,
             text: translate(definition.translationPath),
@@ -89,13 +104,7 @@ function AccountingSubtabSwitcher({subtabDefinition}: AccountingSubtabSwitcherPr
                 sentryLabel={CONST.SENTRY_LABEL.SEARCH.ACCOUNTING_SUBTAB_SWITCHER}
                 style={[styles.flexShrink1, styles.flexRow, styles.alignItemsCenter, styles.gap1]}
             >
-                <Text
-                    numberOfLines={1}
-                    style={[styles.flexShrink1, styles.topBarLabel]}
-                    accessibilityRole={CONST.ROLE.HEADER}
-                >
-                    {title}
-                </Text>
+                {titleText}
                 <Icon
                     src={isMenuVisible ? icons.UpArrow : icons.DownArrow}
                     fill={theme.icon}

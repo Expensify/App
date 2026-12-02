@@ -34,7 +34,7 @@ function SearchPageHeaderNarrow({queryJSON, shouldShowLoadingBar = false, isMobi
             <TopBar
                 shouldShowLoadingBar={shouldShowLoadingBar}
                 breadcrumbLabel={translate('common.spend')}
-                breadcrumb={accountingSubtabDefinition ? <AccountingSubtabSwitcher subtabDefinition={accountingSubtabDefinition} /> : undefined}
+                breadcrumb={accountingSubtabDefinition ? <AccountingSubtabSwitcher fallbackTitle={translate('common.spend')} /> : undefined}
                 shouldDisplayHelpButton
             />
         </CollapsibleHeaderOnKeyboardGroupMember>

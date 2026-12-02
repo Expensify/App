@@ -35,9 +35,9 @@ function getActiveKey(similarSearchHash: number, hasGroupPolicy: boolean, search
 
 function StaticSearchTypeMenu({queryJSON}: {queryJSON: SearchQueryJSON}) {
     const {translate} = useLocalize();
-    const expensifyIcons = useMemoizedLazyExpensifyIcons([...SEARCH_TYPE_MENU_ICON_NAMES, ...SAVED_SEARCH_ICON_NAMES]);
     const {currentSearchKey} = useSearchQueryContext();
     const accountingSubtabDefinition = useActiveAccountingSubtabDefinition();
+    const expensifyIcons = useMemoizedLazyExpensifyIcons(accountingSubtabDefinition ? SEARCH_TYPE_MENU_ICON_NAMES : ['Receipt', 'Document', 'Pencil', ...SAVED_SEARCH_ICON_NAMES]);
     const [policyInfo] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: staticPolicyInfoSelector});
     const activeSavedSearch = useActiveSavedSearch();
     const hasGroupPolicy = policyInfo?.hasGroupPolicy ?? false;

@@ -4,7 +4,7 @@ import useActiveAccountingSubtabDefinition from '@libs/Navigation/FlatNav/useAct
 
 import React from 'react';
 
-import AccountingSubtabTabSelector from './AccountingSubtabTabSelector';
+import AccountingSubtabPageHeaderWide from './AccountingSubtabPageHeaderWide';
 import SearchPageHeaderCommon from './SearchPageHeaderCommon';
 
 type SearchPageHeaderWideProps = {
@@ -14,15 +14,10 @@ type SearchPageHeaderWideProps = {
 function SearchPageHeaderWide({queryJSON}: SearchPageHeaderWideProps) {
     const accountingSubtabDefinition = useActiveAccountingSubtabDefinition();
 
-    return (
-        <>
-            <SearchPageHeaderCommon
-                queryJSONType={queryJSON.type}
-                accountingSubtabDefinition={accountingSubtabDefinition}
-            />
-            {!!accountingSubtabDefinition && <AccountingSubtabTabSelector subtabDefinition={accountingSubtabDefinition} />}
-        </>
-    );
+    if (accountingSubtabDefinition) {
+        return <AccountingSubtabPageHeaderWide queryJSONType={queryJSON.type} />;
+    }
+    return <SearchPageHeaderCommon queryJSONType={queryJSON.type} />;
 }
 
 export default SearchPageHeaderWide;
