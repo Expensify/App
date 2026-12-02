@@ -140,7 +140,7 @@ describe('useConfirmApproval', () => {
     it('approves with the same transactions it used to offer a partial approval', async () => {
         // Given a Search row whose held expense only exists in the snapshot, so live Onyx only has the unheld one
         mockLiveTransactions([unheldTransaction]);
-        const {result} = renderHook(() => useConfirmApproval(REPORT_ID, () => {}, {fallbackReport: snapshotReport, fallbackTransactions: [unheldTransaction, heldTransaction]}));
+        const {result} = renderHook(() => useConfirmApproval(REPORT_ID, () => {}, false, {fallbackReport: snapshotReport, fallbackTransactions: [unheldTransaction, heldTransaction]}));
         await act(waitForBatchedUpdates);
 
         // When the user approves only the unheld expenses, an option offered because of the held snapshot expense

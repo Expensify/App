@@ -1148,6 +1148,9 @@ const SettingsModalStackNavigator = createModalStackNavigator<SettingsNavigatorP
         require<ReactComponentModule>('../../../../pages/workspace/accounting/sageAccounting/SageAccountingExistingConnectionsPage').default,
     [SCREENS.WORKSPACE.ACCOUNTING.SAGE_ACCOUNTING_BUSINESS_SELECTOR]: () =>
         require<ReactComponentModule>('../../../../pages/workspace/accounting/sageAccounting/SageAccountingBusinessSelector').default,
+    [SCREENS.WORKSPACE.ACCOUNTING.ODOO_EXISTING_CONNECTIONS]: () => require<ReactComponentModule>('../../../../pages/workspace/accounting/odoo/OdooExistingConnectionsPage').default,
+    [SCREENS.WORKSPACE.ACCOUNTING.ODOO_SUBSIDIARY_SELECTOR]: () => require<ReactComponentModule>('../../../../pages/workspace/accounting/odoo/OdooSubsidiarySelector').default,
+    [SCREENS.WORKSPACE.ACCOUNTING.ODOO_IMPORT]: () => require<ReactComponentModule>('../../../../pages/workspace/accounting/odoo/import/OdooImportPage').default,
     [SCREENS.WORKSPACE.ACCOUNTING.BUSINESS_CENTRAL_COMPANY_SELECTOR]: () =>
         require<ReactComponentModule>('../../../../pages/workspace/accounting/businessCentral/BusinessCentralCompanySelector').default,
     [SCREENS.WORKSPACE.ACCOUNTING.BUSINESS_CENTRAL_IMPORT]: () =>

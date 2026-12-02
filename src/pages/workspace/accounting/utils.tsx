@@ -870,9 +870,13 @@ function getAccountingIntegrationData(
                         key={key}
                     />
                 ),
-                // The Import, Export and Advanced pages are added in later releases.
-                onImportPagePress: () => null,
-                subscribedImportSettings: [],
+                onImportPagePress: () => Navigation.navigate(ROUTES.POLICY_ACCOUNTING_ODOO_IMPORT.getRoute(policyID)),
+                subscribedImportSettings: [
+                    CONST.ODOO_CONFIG.ENABLE_NEW_CATEGORIES,
+                    CONST.ODOO_CONFIG.SYNC_TAX_RATES,
+                    ...(policy?.connections?.odoo?.data?.analyticPlans?.map((analyticPlan) => `${CONST.ODOO_CONFIG.FIELD_MAPPING_PREFIX}${analyticPlan.id}`) ?? []),
+                ],
+                // The Export and Advanced pages are added in later releases.
                 onExportPagePress: () => null,
                 subscribedExportSettings: [],
                 onAdvancedPagePress: () => null,

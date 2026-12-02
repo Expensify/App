@@ -204,6 +204,7 @@ const SENTRY_LABEL = {
     },
     WISE_PAYMENT_DETAILS: {
         GOT_IT: 'WisePaymentDetails-GotIt',
+        DOWNLOAD_RECEIPT: 'WisePaymentDetails-DownloadReceipt',
     },
     PRODUCT_MARKETING_WINDOW: {
         CTA: 'ProductMarketingWindow-CTA',
@@ -1791,6 +1792,7 @@ const SENTRY_LABEL = {
         CONFIRMATION_FORM_KEEP_ME_AS_ADMIN_SWITCH: 'WorkspaceConfirmationForm-KeepMeAsAdminSwitch',
         IMPORT_SPREADSHEET_FILE_CONTAINS_HEADER_SWITCH: 'WorkspaceImportSpreadsheet-FileContainsHeaderSwitch',
         DUPLICATE_SELECT_FEATURES_SELECT_ALL: 'WorkspaceDuplicate-SelectFeaturesSelectAll',
+        DUPLICATE_SELECT_FEATURES_CONTINUE: 'WorkspaceDuplicate-SelectFeaturesContinue',
         COPY_SETTINGS_SELECT_FEATURES_SELECT_ALL: 'WorkspaceCopySettings-SelectFeaturesSelectAll',
         INVITE_MESSAGE_PRIVACY_LINK: 'WorkspaceInviteMessage-PrivacyLink',
         IMPORTED_MEMBERS_CONFIRMATION_PRIVACY_LINK: 'ImportedMembersConfirmation-PrivacyLink',
@@ -2430,6 +2432,12 @@ const SENTRY_LABEL = {
                 DIMENSION_SWITCH: 'WorkspaceAccountingCampfire-DimensionSwitch',
                 TAX_RATES_SWITCH: 'WorkspaceAccountingCampfire-TaxRatesSwitch',
             },
+            ODOO: {
+                ACCOUNTS_SWITCH: 'WorkspaceAccountingOdoo-AccountsSwitch',
+                ENABLE_NEW_ACCOUNTS_SWITCH: 'WorkspaceAccountingOdoo-EnableNewAccountsSwitch',
+                ANALYTIC_PLAN_SWITCH: 'WorkspaceAccountingOdoo-AnalyticPlanSwitch',
+                TAX_RATES_SWITCH: 'WorkspaceAccountingOdoo-TaxRatesSwitch',
+            },
             DIGITS: {
                 ACCOUNTS_SWITCH: 'WorkspaceAccountingDigits-AccountsSwitch',
                 ENABLE_NEW_ACCOUNTS_SWITCH: 'WorkspaceAccountingDigits-EnableNewAccountsSwitch',
@@ -2745,6 +2753,7 @@ const SENTRY_LABEL = {
                 CAMPFIRE: 'WorkspaceConnections-AccountingEntityRow-Campfire',
                 BUSINESS_CENTRAL: 'WorkspaceConnections-AccountingEntityRow-BusinessCentral',
                 ZOHO_BOOKS: 'WorkspaceConnections-AccountingEntityRow-ZohoBooks',
+                ODOO: 'WorkspaceConnections-AccountingEntityRow-Odoo',
                 SAGE_ACCOUNTING: 'WorkspaceConnections-AccountingEntityRow-SageAccounting',
             },
             ACCOUNTING_CONFIG_ROW: {
