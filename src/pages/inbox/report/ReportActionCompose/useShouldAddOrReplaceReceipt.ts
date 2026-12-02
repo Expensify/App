@@ -6,7 +6,7 @@ import useSingleExpenseReportView from '@hooks/useSingleExpenseReportView';
 
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {canUseSingleExpenseTableView, getAllNonDeletedTransactions} from '@libs/MoneyRequestReportUtils';
-import {getFilteredReportActionsForReportView, getLinkedTransactionID, isMoneyRequestAction} from '@libs/ReportActionsUtils';
+import {getFilteredReportActionsForReportView, getIOUActionForTransactionID, getLinkedTransactionID, isMoneyRequestAction} from '@libs/ReportActionsUtils';
 import {canEditFieldOfMoneyRequest, canUserPerformWriteAction as canUserPerformWriteActionReportUtils, isReportTransactionThread} from '@libs/ReportUtils';
 import {getTransactionID} from '@libs/TransactionUtils';
 
@@ -32,8 +32,10 @@ function useShouldAddOrReplaceReceipt(reportID: string) {
     const isExpensesReport = (!!reportTransactions && reportTransactions.length > 1) || isSingleExpenseTableView;
 
     const reportActionValues = rawReportActions ? Object.values(rawReportActions) : [];
-    const iouAction = reportActionValues.find((action) => isMoneyRequestAction(action));
-    const linkedTransactionID = iouAction && !isExpensesReport ? getLinkedTransactionID(iouAction) : undefined;
+    const singleTransactionID = !isExpensesReport && reportTransactions.length === 1 ? reportTransactions.at(0)?.transactionID : undefined;
+    const matchingIOUAction = singleTransactionID ? getIOUActionForTransactionID(reportActionValues, singleTransactionID, true) : undefined;
+    const iouAction = isMoneyRequestAction(matchingIOUAction) ? matchingIOUAction : undefined;
+    const linkedTransactionID = getLinkedTransactionID(iouAction);
     const transactionID = getTransactionID(report) ?? linkedTransactionID;
 
     const [transaction] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION}${getNonEmptyStringOnyxID(transactionID)}`);

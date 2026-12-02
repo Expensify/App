@@ -115,6 +115,33 @@ describe('useShouldAddOrReplaceReceipt', () => {
         expect(result.current.transactionID).toBe(shouldReplace ? TRANSACTION_ID : undefined);
     });
 
+    it.each([
+        {beta: true, view: CONST.REPORT_LAYOUT.SINGLE_EXPENSE_VIEW.EXPENSE, shouldReplace: true},
+        {beta: false, view: CONST.REPORT_LAYOUT.SINGLE_EXPENSE_VIEW.EXPENSE, shouldReplace: true},
+        {beta: false, view: CONST.REPORT_LAYOUT.SINGLE_EXPENSE_VIEW.TABLE, shouldReplace: true},
+        {beta: true, view: CONST.REPORT_LAYOUT.SINGLE_EXPENSE_VIEW.TABLE, shouldReplace: false},
+    ])('targets the surviving expense after deletion with beta=$beta and view=$view', async ({beta, view, shouldReplace}) => {
+        // Given a deleted expense's action is first, but only the second expense's transaction remains
+        const deletedAction: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU> = {
+            ...iouAction,
+            reportActionID: 'deleted-action',
+            message: {type: CONST.IOU.REPORT_ACTION_TYPE.CREATE, IOUTransactionID: 'deleted-transaction', html: '', text: ''},
+        };
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {
+            [deletedAction.reportActionID]: deletedAction,
+            [iouAction.reportActionID]: iouAction,
+        });
+        await Onyx.set(ONYXKEYS.BETAS, beta ? [CONST.BETAS.SINGLE_EXPENSE_TABLE_VIEW] : []);
+        await Onyx.set(ONYXKEYS.NVP_SINGLE_EXPENSE_REPORT_VIEW, view);
+
+        // When receipt-drop behavior is resolved from the remaining expense
+        const result = await renderForTransaction(buildTransaction(CONST.IOU.RECEIPT_STATE.SCAN_COMPLETE, CONST.IOU.REQUEST_TYPE.MANUAL));
+
+        // Then expense view targets the surviving receipt, while an eligible table still scans a new expense
+        expect(result.current.transactionID).toBe(shouldReplace ? TRANSACTION_ID : undefined);
+        expect(result.current.shouldAddOrReplaceReceipt).toBe(shouldReplace);
+    });
+
     it('updates receipt-drop behavior when the same report switches between table and expense view', async () => {
         // Given a single editable expense initially displayed inline
         await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.SINGLE_EXPENSE_TABLE_VIEW]);
