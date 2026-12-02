@@ -29,6 +29,7 @@ import type {NavigationState} from '@react-navigation/native';
 
 import {NavigationContainer} from '@react-navigation/native';
 import React from 'react';
+import {StyleSheet, View} from 'react-native';
 import Onyx from 'react-native-onyx';
 
 import createMock from '../utils/createMock';
@@ -301,6 +302,47 @@ describe('DebugTabView', () => {
                     },
                 },
             });
+        });
+
+        it('reserves space for the Inbox banner without absolute positioning', async () => {
+            // Given a wide Inbox with a debug banner to display
+            setMockFocusedTab(NAVIGATORS.REPORTS_SPLIT_NAVIGATOR);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}1`, {
+                reportID: '1',
+                reportName: 'My first report',
+                chatType: CONST.REPORT.CHAT_TYPE.SELF_DM,
+                type: CONST.REPORT.TYPE.CHAT,
+                hasOutstandingChildTask: true,
+                lastMessageText: 'Hello world!',
+            });
+
+            // When the placeholder is rendered after the list
+            renderWithNavigation(
+                <NavigatorTabBarVisibleContext.Provider value>
+                    <DebugTabViewPlaceholder selectedTab={NAVIGATION_TABS.INBOX} />
+                </NavigatorTabBarVisibleContext.Provider>,
+            );
+
+            // Then the invisible banner stays in normal flow to reserve its height
+            expect(await screen.findByText("There's a report awaiting action", {includeHiddenElements: true})).toBeTruthy();
+            const placeholder = screen.UNSAFE_getAllByType(View).find((view) => view.props['aria-hidden'] === true && view.props.pointerEvents === 'none');
+            expect(placeholder).toBeDefined();
+            expect(StyleSheet.flatten(placeholder?.props.style)).not.toEqual(expect.objectContaining({position: 'absolute'}));
+        });
+
+        it('does not reserve bottom space for the top-anchored Account banner', () => {
+            // Given a wide Account tab with a contact method error
+            setMockFocusedTab(NAVIGATORS.SETTINGS_SPLIT_NAVIGATOR);
+
+            // When the bottom placeholder is rendered
+            renderWithNavigation(
+                <NavigatorTabBarVisibleContext.Provider value>
+                    <DebugTabViewPlaceholder selectedTab={NAVIGATION_TABS.SETTINGS} />
+                </NavigatorTabBarVisibleContext.Provider>,
+            );
+
+            // Then no invisible bottom banner leaves a gap
+            expect(screen.queryByText("There's a problem with a contact method", {includeHiddenElements: true})).toBeNull();
         });
 
         it('positions at sidebar width for settings tab', async () => {
