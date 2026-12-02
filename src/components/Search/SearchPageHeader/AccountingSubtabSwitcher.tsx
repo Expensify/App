@@ -8,9 +8,11 @@ import Text from '@components/Text';
 
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
+import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import getButtonState from '@libs/getButtonState';
 import {ACCOUNTING_SUBTAB_DEFINITIONS, getActiveAccountingSubtab} from '@libs/Navigation/FlatNav/FlatNavUtils';
 import useAccountingSubtabs from '@libs/Navigation/FlatNav/useAccountingSubtabs';
 import useFlatNavNavigation from '@libs/Navigation/FlatNav/useFlatNavNavigation';
@@ -38,6 +40,7 @@ const SUBTAB_ICON_NAMES = ACCOUNTING_SUBTAB_DEFINITIONS.map((definition) => defi
 function AccountingSubtabSwitcher({fallbackTitle}: AccountingSubtabSwitcherProps) {
     const styles = useThemeStyles();
     const theme = useTheme();
+    const StyleUtils = useStyleUtils();
     const {translate} = useLocalize();
     const icons = useMemoizedLazyExpensifyIcons([...SUBTAB_ICON_NAMES, 'DownArrow', 'UpArrow', 'Checkmark']);
     const {navigateToItem} = useFlatNavNavigation();
@@ -65,20 +68,20 @@ function AccountingSubtabSwitcher({fallbackTitle}: AccountingSubtabSwitcherProps
 
     const closeMenu = () => setIsMenuVisible(false);
 
+    // `success` colors the checkmark of the current subtab, and would color the icon beside it too. The icon keeps its usual colors.
+    const getSubtabIconFill = (isHovered: boolean) => StyleUtils.getIconFillColor({buttonState: getButtonState({isActive: isHovered}), isMenuIcon: true, isPane: true});
+
     const menuItems: PopoverMenuItem[] = subtabs.map(({definition, items}) => {
         const isSelected = definition.id === activeSubtab.definition.id;
         return {
             key: definition.id,
             text: translate(definition.translationPath),
             icon: icons[definition.iconName],
-            // The checkmark marks the current subtab, without the highlighted background a selected row gets.
-            rightComponent: isSelected ? (
-                <Icon
-                    src={icons.Checkmark}
-                    fill={theme.success}
-                />
-            ) : undefined,
-            shouldShowRightComponent: isSelected,
+            rightIcon: isSelected ? icons.Checkmark : undefined,
+            success: isSelected,
+            iconFill: getSubtabIconFill,
+            // The checkmark only shows the current subtab visually.
+            accessibilityState: {selected: isSelected},
             sentryLabel: CONST.SENTRY_LABEL.SEARCH.ACCOUNTING_SUBTAB_MENU_ITEM,
             // Navigating under the closing sheet would move the screens behind it, and can leave the modal marked as visible.
             shouldCallAfterModalHide: true,

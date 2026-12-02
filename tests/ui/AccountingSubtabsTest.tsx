@@ -84,7 +84,7 @@ jest.mock('@components/PopoverMenu', () => {
                         key={item.text}
                         onPress={() => item.onSelected?.()}
                     >
-                        {`${item.text}${item.shouldShowRightComponent ? ' (checked)' : ''}`}
+                        {`${item.text}${item.rightIcon ? ' (checked)' : ''}`}
                     </MockText>
                 ))}
             </>
