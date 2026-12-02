@@ -10,16 +10,33 @@ import type {SearchResults} from '@src/types/onyx';
 
 import createMock from '../../utils/createMock';
 
+const mockLoadingKeys = new Set<string>();
 const mockReportCollectionKey = ONYXKEYS.COLLECTION.REPORT;
+const mockRulesByPolicyIDKey = ONYXKEYS.DERIVED.RAM_ONLY_APPROVAL_RULES_BY_POLICY_ID;
+const mockRuleCollectionKey = ONYXKEYS.COLLECTION.RULE;
 let mockReports: Record<string, {reportID: string}> = {};
+let mockHasRules = true;
+
+function mockOnyxValue(key: string) {
+    if (key === mockReportCollectionKey) {
+        return mockReports;
+    }
+    if (key === mockRuleCollectionKey) {
+        return mockHasRules ? {[`${mockRuleCollectionKey}1`]: {}} : {};
+    }
+    if (key === mockRulesByPolicyIDKey) {
+        return mockLoadingKeys.has(key) ? undefined : {};
+    }
+    return undefined;
+}
 jest.mock('react-native-onyx', () => ({
     __esModule: true,
     ...jest.requireActual<Record<string, unknown>>('react-native-onyx'),
-    useOnyx: (key: string) => [key === mockReportCollectionKey ? mockReports : undefined, {status: 'loaded'}],
+    useOnyx: (key: string) => [mockOnyxValue(key), {status: mockLoadingKeys.has(key) && key !== mockRulesByPolicyIDKey ? 'loading' : 'loaded'}],
 }));
 
 jest.mock('@hooks/usePersonalDetails', () => ({
-    useAllPersonalDetailsWithoutSnapshots: () => [undefined, {status: 'loaded'}],
+    useAllPersonalDetailsWithoutSnapshots: () => [undefined, {status: mockLoadingKeys.has('personalDetailsList') ? 'loading' : 'loaded'}],
 }));
 
 // Every report in the collection counts as a to-do, standing in for the device's classification rules
@@ -50,6 +67,8 @@ function renderDrafts() {
 
 describe('useTodoSearchResults', () => {
     beforeEach(() => {
+        mockLoadingKeys.clear();
+        mockHasRules = true;
         listReports([]);
     });
 
@@ -80,6 +99,21 @@ describe('useTodoSearchResults', () => {
         expect(result.current?.metadata.reportCount).toBe(SERVER_REPORT_COUNT - 1);
     });
 
+    it('only remembers reports listed once everything has loaded', () => {
+        // Given Drafts listing A while report actions are still loading, before the rules that could hide it are known
+        mockLoadingKeys.add(ONYXKEYS.COLLECTION.REPORT_ACTIONS);
+        listReports(['A', 'B', 'C']);
+        const {result, rerender} = renderDrafts();
+
+        // When everything loads and A turns out not to be a to-do here
+        mockLoadingKeys.clear();
+        listReports(['B', 'C']);
+        rerender(DRAFTS);
+
+        // Then A doesn't come off, since it was only listed before the device could tell
+        expect(result.current?.metadata.reportCount).toBe(SERVER_REPORT_COUNT);
+    });
+
     it('remembers the listed reports per to-do list', () => {
         // Given Drafts listing A, B and C
         listReports(['A', 'B', 'C']);
@@ -96,6 +130,47 @@ describe('useTodoSearchResults', () => {
         rerender(DRAFTS);
 
         // Then A comes off, since Drafts listed it before the switch
+        expect(result.current?.metadata.reportCount).toBe(SERVER_REPORT_COUNT - 1);
+    });
+
+    it.each([
+        ONYXKEYS.COLLECTION.REPORT,
+        ONYXKEYS.COLLECTION.POLICY,
+        ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS,
+        ONYXKEYS.COLLECTION.TRANSACTION,
+        ONYXKEYS.COLLECTION.REPORT_ACTIONS,
+        ONYXKEYS.COLLECTION.REPORT_METADATA,
+        ONYXKEYS.BANK_ACCOUNT_LIST,
+        ONYXKEYS.SESSION,
+        'personalDetailsList',
+        ONYXKEYS.COLLECTION.RULE,
+        ONYXKEYS.DERIVED.RAM_ONLY_APPROVAL_RULES_BY_POLICY_ID,
+    ])("keeps the server's count while %s is still loading", (loadingKey) => {
+        // Given Drafts that listed all three counted reports
+        listReports(['A', 'B', 'C']);
+        const {result, rerender} = renderDrafts();
+
+        // When one of the collections that decides whether a report is a to-do is loading, and A is missing from the list meanwhile
+        mockLoadingKeys.add(loadingKey);
+        listReports(['B', 'C']);
+        rerender(DRAFTS);
+
+        // Then nothing comes off, because reports that still match can be missing from the list until it loads
+        expect(result.current?.metadata.reportCount).toBe(SERVER_REPORT_COUNT);
+    });
+
+    it('takes reports off when there are no rules, even though the grouped rules were never computed', () => {
+        // Given an account with no rules, where a sign-out cleared the grouped rules and nothing recomputes them
+        mockHasRules = false;
+        mockLoadingKeys.add(ONYXKEYS.DERIVED.RAM_ONLY_APPROVAL_RULES_BY_POLICY_ID);
+        listReports(['A', 'B', 'C']);
+        const {result, rerender} = renderDrafts();
+
+        // When report A leaves the list
+        listReports(['B', 'C']);
+        rerender(DRAFTS);
+
+        // Then it comes off the count, because with no rules there is nothing left to wait for
         expect(result.current?.metadata.reportCount).toBe(SERVER_REPORT_COUNT - 1);
     });
 });

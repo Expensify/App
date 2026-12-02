@@ -42,7 +42,6 @@ const sidePanelState: ReturnType<typeof useSidePanelState> = {
     sidePanelTranslateX: {current: new Animated.Value(0)},
     sidePanelWidth: 375,
     sidePanelWidthBounds: {min: 375, max: 375},
-    isSidePanelResizable: false,
 };
 
 function buildAction(overrides: Partial<ReportAction>): ReportAction {
