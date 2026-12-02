@@ -33,6 +33,7 @@ function PerDiemFooter({policy, policyTags, selectedParticipants, amountDisplay,
                     toggleHandlers={toggleHandlers}
                 >
                     <DescriptionField
+                        fieldError={errorState.fieldErrors.description}
                         policy={policy}
                         isDescriptionRequired={requiredFlags.isDescriptionRequired}
                         descriptionHint={requiredFlags.descriptionHint}
