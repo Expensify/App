@@ -1,6 +1,7 @@
 import getPlatform from '@libs/getPlatform';
 import navigationRef from '@libs/Navigation/navigationRef';
 
+import CONFIG from '@src/CONFIG';
 import CONST from '@src/CONST';
 
 import type {NativeEventSubscription} from 'react-native';
@@ -589,7 +590,9 @@ function startFrameDropMonitor() {
     }
     isStarted = true;
     // Decided once per app launch. Sessions that aren't sampled never record, query or report anything.
-    if (Math.random() >= CONST.TELEMETRY.FRAME_DROPS.SESSION_SAMPLE_RATE) {
+    // Always enabled on dev and adhoc builds. Staging reports to Sentry as production, so it is sampled like production.
+    const isTestBuild = CONFIG.ENVIRONMENT === CONST.ENVIRONMENT.DEV || CONFIG.ENVIRONMENT === CONST.ENVIRONMENT.ADHOC;
+    if (!isTestBuild && Math.random() >= CONST.TELEMETRY.FRAME_DROPS.SESSION_SAMPLE_RATE) {
         return;
     }
     try {

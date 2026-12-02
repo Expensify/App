@@ -16,6 +16,11 @@ jest.mock('@libs/telemetry/frameDrops/fetchFramesDelay', () => ({
     default: jest.fn(),
     isFramesDelayAvailable: () => true,
 }));
+// Tests run as a production build, where sessions are sampled.
+jest.mock('@src/CONFIG', () => ({
+    __esModule: true,
+    default: {...jest.requireActual<{default: Record<string, unknown>}>('@src/CONFIG').default, ENVIRONMENT: 'production'},
+}));
 jest.mock('@sentry/react-native', () => ({
     metrics: {count: jest.fn(), distribution: jest.fn()},
     flush: jest.fn(() => Promise.resolve(true)),
