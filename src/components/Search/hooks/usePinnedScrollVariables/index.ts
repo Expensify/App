@@ -9,6 +9,7 @@ import {
 import {useLeftPinnedColumns} from '@components/Search/PinnedColumnsContext';
 import getHTMLElement from '@components/Search/primitives/getHTMLElement';
 import getTableScroller from '@components/Search/primitives/getTableScroller';
+import {TABLE_ROW_SELECTOR} from '@components/Table/columnResize/columnWidthExpressions';
 
 import type {RefObject} from 'react';
 import type {View} from 'react-native';
@@ -71,13 +72,21 @@ function usePinnedScrollVariables(containerRef: RefObject<View | null>, isListSc
             container.style.setProperty(PINNED_LINE_WIDTH_VARIABLE, `${lineWidth}px`);
         };
 
-        // Browser won't scroll a focused element out from under the sticky group. Skips the group itself and whole rows.
+        // Browser won't scroll a focused element out from under the sticky group, so scroll it out by the width the group covers.
         const revealFocusedElement = (event: FocusEvent) => {
             const target = getHTMLElement(event.target);
-            if (!group || !target || target.closest(PINNED_GROUP_SELECTOR) || target.querySelector(PINNED_GROUP_SELECTOR)) {
+            // Only the group in the target's own row can cover it. A whole row has no row around it, so it's skipped.
+            const rowGroup = getHTMLElement(target?.closest(`${TABLE_ROW_SELECTOR}, ${PINNED_HEADER_ROW_SELECTOR}`)?.querySelector(PINNED_GROUP_SELECTOR));
+            if (!target || !rowGroup || rowGroup.contains(target)) {
                 return;
             }
-            const hiddenWidth = group.getBoundingClientRect().right - target.getBoundingClientRect().left;
+            const targetBox = target.getBoundingClientRect();
+            const groupBox = rowGroup.getBoundingClientRect();
+            // Something below the group, like a link in the row's error line, is never covered.
+            if (targetBox.top >= groupBox.bottom || targetBox.bottom <= groupBox.top) {
+                return;
+            }
+            const hiddenWidth = groupBox.right - targetBox.left;
             if (hiddenWidth > 0) {
                 scroller.scrollLeft -= hiddenWidth;
             }

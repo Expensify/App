@@ -11,6 +11,7 @@ import {
 } from '@components/Search/pinnedCellStyles/pinnedScrollVariables';
 import {PinnedColumnsProvider} from '@components/Search/PinnedColumnsContext';
 import type {SearchColumnType} from '@components/Search/types';
+import {TABLE_ROW_DATA_SET} from '@components/Table/columnResize/columnWidthExpressions';
 
 import CONST from '@src/CONST';
 
@@ -66,14 +67,30 @@ function setReportedSize(element: HTMLElement, size: {width?: number; height?: n
     setProperty(element, 'getBoundingClientRect', () => ({width: size.width ?? 0, height: size.height ?? 0}) as DOMRect);
 }
 
-/** Places a box horizontally, for tests that read where it sits rather than only its size. */
-function setReportedEdges(element: HTMLElement, left: number, right: number) {
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- only the horizontal edges and size are read from the rect
-    setProperty(element, 'getBoundingClientRect', () => ({left, right, width: right - left, height: 0}) as DOMRect);
+/** Places a box, for tests that read where it sits rather than only its size. */
+function setReportedBox(element: HTMLElement, box: {left: number; right: number; top?: number; bottom?: number}) {
+    const {left, right, top = 0, bottom = 0} = box;
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- only the edges and size are read from the rect
+    setProperty(element, 'getBoundingClientRect', () => ({left, right, top, bottom, width: right - left, height: bottom - top}) as DOMRect);
 }
 
-/** Adds a focusable box to the scroller, optionally holding a pinned group like a whole row does. */
-function addFocusable(scroller: HTMLElement, left: number, right: number, {holdsGroup = false} = {}) {
+/** Height of a row's main line, which its pinned group spans. Its error line sits below it. */
+const ROW_LINE_HEIGHT = 52;
+
+/** Adds a data row whose pinned group ends at the group width, like a Spend row while pins hold. */
+function addRow(scroller: HTMLElement) {
+    const row = document.createElement('div');
+    applyDataSet(row, TABLE_ROW_DATA_SET);
+    const rowGroup = document.createElement('div');
+    applyDataSet(rowGroup, PINNED_GROUP_DATA_SET);
+    setReportedBox(rowGroup, {left: 0, right: GROUP_WIDTH, bottom: ROW_LINE_HEIGHT});
+    row.append(rowGroup);
+    scroller.append(row);
+    return row;
+}
+
+/** Adds a focusable box, optionally holding a pinned group like a whole row does. */
+function addFocusable(parent: HTMLElement, box: {left: number; right: number; top?: number; bottom?: number}, {holdsGroup = false} = {}) {
     const element = document.createElement('div');
     element.tabIndex = 0;
     if (holdsGroup) {
@@ -81,8 +98,8 @@ function addFocusable(scroller: HTMLElement, left: number, right: number, {holds
         applyDataSet(rowGroup, PINNED_GROUP_DATA_SET);
         element.append(rowGroup);
     }
-    setReportedEdges(element, left, right);
-    scroller.append(element);
+    setReportedBox(element, box);
+    parent.append(element);
     return element;
 }
 
@@ -298,12 +315,11 @@ describe('usePinnedScrollVariables', () => {
     });
 
     it('moves a focused cell out from under the pinned group, which the browser leaves covered', () => {
-        // Given a table scrolled sideways with pins, where a cell sits 100px under the group's right edge
-        const {scroller, group, containerRef} = buildTable();
+        // Given a table scrolled sideways with pins, where a cell in a row's main line sits 100px under its group's right edge
+        const {scroller, containerRef} = buildTable();
         renderVariables(containerRef, true, {leftPinned: PINNED_COLUMNS});
         scrollTo(scroller, 500);
-        setReportedEdges(group, 0, GROUP_WIDTH);
-        const cell = addFocusable(scroller, GROUP_WIDTH - 100, GROUP_WIDTH + 44);
+        const cell = addFocusable(addRow(scroller), {left: GROUP_WIDTH - 100, right: GROUP_WIDTH + 44, bottom: ROW_LINE_HEIGHT});
 
         // When the cell gets focus
         cell.focus();
@@ -314,16 +330,30 @@ describe('usePinnedScrollVariables', () => {
 
     it('leaves the scroll alone when a whole row gets focus, since the row holds the group and is wider than the view', () => {
         // Given a table scrolled sideways with pins
-        const {scroller, group, containerRef} = buildTable();
+        const {scroller, containerRef} = buildTable();
         renderVariables(containerRef, true, {leftPinned: PINNED_COLUMNS});
         scrollTo(scroller, 500);
-        setReportedEdges(group, 0, GROUP_WIDTH);
-        const row = addFocusable(scroller, -500, 900, {holdsGroup: true});
+        const row = addFocusable(scroller, {left: -500, right: 900, bottom: ROW_LINE_HEIGHT}, {holdsGroup: true});
 
         // When the row gets focus
         row.focus();
 
         // Then the table keeps its scroll instead of jumping back to the start
+        expect(scroller.scrollLeft).toBe(500);
+    });
+
+    it("leaves the scroll alone for a link in a row's error line, which sits below the group and is never covered", () => {
+        // Given a table scrolled sideways with pins, and a link in a row's error line that starts left of the group's edge but below it
+        const {scroller, group, containerRef} = buildTable();
+        renderVariables(containerRef, true, {leftPinned: PINNED_COLUMNS});
+        scrollTo(scroller, 500);
+        setReportedBox(group, {left: 0, right: GROUP_WIDTH, bottom: HEADER_HEIGHT});
+        const link = addFocusable(addRow(scroller), {left: 40, right: 160, top: ROW_LINE_HEIGHT, bottom: ROW_LINE_HEIGHT + 22});
+
+        // When the link gets focus
+        link.focus();
+
+        // Then the table keeps its scroll, since the group doesn't cover the line
         expect(scroller.scrollLeft).toBe(500);
     });
 });
