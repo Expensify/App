@@ -596,6 +596,10 @@ const translations: TranslationDeepObject<typeof en> = {
         amount: 'Montant',
         submitter: 'Déclarant',
         clearField: (fieldName: string) => `Effacer ${fieldName}`,
+        previousExpense: 'Dépense précédente',
+        nextExpense: 'Dépense suivante',
+        previousReport: 'Note de frais précédente',
+        nextReport: 'Note de frais suivante',
     },
     socials: {
         podcast: 'Suivez-nous sur Podcast',
@@ -1272,6 +1276,15 @@ const translations: TranslationDeepObject<typeof en> = {
         },
     },
     insightsPage: {
+        headline: {
+            averageExpense: (amount) => `${amount} en moyenne`,
+            flaggedExpenses: ({formattedCount}) => ({one: `Sur ${formattedCount} dépense`, other: `Sur ${formattedCount} dépenses`}),
+            violationCount: ({formattedCount}) => ({one: `${formattedCount} infraction`, other: `${formattedCount} infractions`}),
+            timeToSubmit: (time) => `${time} pour soumettre`,
+            timeToApprove: (time) => `${time} pour approuver`,
+            timeToPay: (time) => `${time} pour payer`,
+            vsPreviousPeriod: (change) => `${change} par rapport à la période précédente`,
+        },
         tagLevel: (level: string) => `Niveau de tag ${level}`,
         noTaggedExpenses: 'Aucune dépense avec un tag',
         noExpensesForTagLevel: (tagLevelName: string) => `Aucune dépense pour ${tagLevelName} sur cette période.`,
@@ -1902,6 +1915,7 @@ const translations: TranslationDeepObject<typeof en> = {
             saveReceipt: 'Enregistrer le reçu',
             genericDeleteFailureMessage: 'Erreur inattendue lors de la suppression de cette dépense. Veuillez réessayer plus tard.',
             genericEditFailureMessage: 'Erreur inattendue lors de la modification de cette dépense. Veuillez réessayer plus tard.',
+            descriptionTooLong: 'Cette description est trop longue. Raccourcissez-la ou supprimez une partie de la mise en forme.',
             genericSplitFailureMessage: 'Erreur inattendue lors du fractionnement de cette dépense. Veuillez réessayer plus tard.',
             genericSmartscanFailureMessage: 'Des champs manquent à la transaction',
             duplicateWaypointsErrorMessage: 'Veuillez supprimer les points de passage en double',
@@ -2867,7 +2881,6 @@ const translations: TranslationDeepObject<typeof en> = {
             Si vous perdez l’accès à votre application d’authentification et que vous n’avez pas ces codes, vous serez bloqué hors de votre compte.<br><br>
             <strong>Remarque</strong> : L’activation de la 2FA vous déconnecte de toutes les autres sessions.
         `),
-        errorStepCodes: 'Veuillez copier ou télécharger les codes avant de continuer',
         stepVerify: 'Vérifier',
         scanCode: 'Scannez le code QR à l’aide de votre',
         authenticatorApp: 'application d’authentification',
@@ -10337,6 +10350,15 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
             odooURL: 'URL Odoo',
             odooURLHint: 'Par exemple, https://acme.odoo.com',
             invalidURL: 'Veuillez saisir une URL Odoo valide, par exemple https://acme.odoo.com',
+            company: 'Société',
+            companySelectDescription: 'Choisissez la société dans Odoo depuis laquelle vous souhaitez importer des données.',
+            noCompaniesFound: 'Aucune société trouvée',
+            noCompaniesFoundDescription: 'Veuillez ajouter une société dans Odoo et synchroniser à nouveau la connexion',
+            importDescription: 'Choisissez les configurations de codage à importer depuis Odoo.',
+            accountTypesDescription: 'Vos comptes Odoo de type charges, actifs circulants et immobilisations seront importés en tant que catégories.',
+            enableNewAccountsTitle: 'Activer les nouveaux comptes importés',
+            enableNewAccountsDescription: 'Les nouveaux comptes Odoo seront disponibles en tant que catégories.',
+            analyticPlansImport: 'Les plans analytiques Odoo que vous activez sont importés en tant que tags',
         },
         zohoBooks: {
             organization: 'Organisation Zoho Books',
@@ -11790,7 +11812,6 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
             updateExisting: 'Mettre à jour l’existant',
         },
         chartValueUnavailable: 'Indisponible',
-        seriesInPeriod: ({series, period}: {series: string; period: string}) => `${series} ${period}`,
     },
     genericErrorPage: {
         title: 'Oups, quelque chose s’est mal passé !',
@@ -12127,6 +12148,7 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
         selectAllMembers: 'Sélectionner tous les membres',
         selectAllValues: 'Sélectionner toutes les valeurs',
         selectAllRules: 'Sélectionner toutes les règles',
+        chatDetails: (chatName: string) => `Détails de ${chatName}`,
     },
     parentReportAction: {
         deletedReport: 'Note de frais supprimée',

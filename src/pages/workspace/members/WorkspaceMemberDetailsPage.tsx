@@ -777,7 +777,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
                                     })}
                                 </>
                             )}
-                            {!!memberBankAccount?.bankAccountLastFour && (
+                            {!!memberBankAccount && (
                                 <>
                                     <View style={[styles.ph5, styles.pt3, styles.pb1]}>
                                         <Text style={StyleUtils.combineStyles([styles.sidebarLinkText, styles.optionAlternateText, styles.textLabelSupporting])}>
@@ -796,7 +796,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
                                             </MenuItem.Leading>
                                             <MenuItem.Content>
                                                 <MenuItem.Title>{memberBankName}</MenuItem.Title>
-                                                <MenuItem.Description>{memberBankAccount.bankAccountLastFour}</MenuItem.Description>
+                                                {!!memberBankAccount.bankAccountLastFour && <MenuItem.Description>{memberBankAccount.bankAccountLastFour}</MenuItem.Description>}
                                             </MenuItem.Content>
                                         </MenuItem.Row>
                                     </MenuItem.Root>
