@@ -13,8 +13,6 @@ import type {InsightsScope} from '@src/types/onyx';
 import React, {useRef} from 'react';
 import {View} from 'react-native';
 
-import useInsightsExplanation from './useInsightsExplanation';
-
 const REPEAT_PRESS_WINDOW_MS = 500;
 
 type InsightsExplainButtonProps = {
@@ -34,8 +32,7 @@ function InsightsExplainButton({explainPrompt, insightsScope, children}: Insight
     const theme = useTheme();
     const {translate} = useLocalize();
     const icons = useMemoizedLazyExpensifyIcons(['Sparkles']);
-    const {askConcierge, shouldShowAskConcierge, conciergeTargetReportID} = useAskConcierge({forceConcierge: true});
-    const getPreloadedAnswer = useInsightsExplanation(explainPrompt, insightsScope, conciergeTargetReportID, shouldShowAskConcierge);
+    const {askConcierge, shouldShowAskConcierge} = useAskConcierge({forceConcierge: true});
     const lastPressedAt = useRef<number | undefined>(undefined);
 
     const explainInsight = () => {
@@ -45,7 +42,7 @@ function InsightsExplainButton({explainPrompt, insightsScope, children}: Insight
             return;
         }
         lastPressedAt.current = now;
-        askConcierge(explainPrompt, {insightsScope}, getPreloadedAnswer());
+        askConcierge(explainPrompt, {insightsScope});
     };
 
     if (!shouldShowAskConcierge) {
