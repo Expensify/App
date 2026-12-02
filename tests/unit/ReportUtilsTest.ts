@@ -4588,39 +4588,25 @@ describe('ReportUtils', () => {
             expect(result).toBe('AdminCanceledMarker');
         });
 
-        it('shows the reason the payment provider gave when it refused the payment', () => {
+        it('does not blame the submitter when the payment provider refused the payment', () => {
             // Given a payment the backend canceled because Wise refused it, as seen on staging for an IDR LinkAja recipient
-            const returnReason = 'The most you can send to this recipient is 10,000,000 IDR.';
             const reportAction = createMock<ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_DEQUEUED>>({
                 actionName: CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_DEQUEUED,
                 reportActionID: '780041',
                 created: '2024-01-01 00:00:00',
-                originalMessage: {amount: 80000, currency: CONST.CURRENCY.USD, cancellationReason: CONST.REPORT.CANCEL_PAYMENT_REASONS.PAYMENT_FAILED, returnReason},
+                originalMessage: {
+                    amount: 80000,
+                    currency: CONST.CURRENCY.USD,
+                    cancellationReason: CONST.REPORT.CANCEL_PAYMENT_REASONS.PAYMENT_FAILED,
+                    returnReason: 'The most you can send to this recipient is 10,000,000 IDR.',
+                },
             });
 
             // When the message for the canceled payment is built
             const result = getReimbursementDeQueuedOrCanceledActionMessage(translateLocal, formatPhoneNumber, reportAction, 780020, convertToDisplayString);
 
-            // Then it gives the provider's reason, so the payer knows what to change, and does not blame the submitter's Expensify Wallet
-            expect(result).toBe(translateLocal('iou.paymentFailedCanceledRequest', convertToDisplayString(80000, CONST.CURRENCY.USD), returnReason));
-            expect(result).toContain(returnReason);
-            expect(result).not.toContain('Expensify Wallet');
-        });
-
-        it('says the payment could not be sent when the provider gave no reason', () => {
-            // Given a failed payment whose cancel action has no reason from the provider
-            const reportAction = createMock<ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_DEQUEUED>>({
-                actionName: CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_DEQUEUED,
-                reportActionID: '780042',
-                created: '2024-01-01 00:00:00',
-                originalMessage: {amount: 80000, currency: CONST.CURRENCY.USD, cancellationReason: CONST.REPORT.CANCEL_PAYMENT_REASONS.PAYMENT_FAILED},
-            });
-
-            // When the message for the canceled payment is built
-            const result = getReimbursementDeQueuedOrCanceledActionMessage(translateLocal, formatPhoneNumber, reportAction, 780020, convertToDisplayString);
-
-            // Then it still says the payment could not be sent, because the Expensify Wallet text would blame the submitter for something they did not do
-            expect(result).toBe(translateLocal('iou.paymentFailedCanceledRequest', convertToDisplayString(80000, CONST.CURRENCY.USD), undefined));
+            // Then it says the payment was canceled, because the Expensify Wallet text would blame the submitter for something they did not do
+            expect(result).toBe(translateLocal('iou.adminCanceledRequest'));
             expect(result).not.toContain('Expensify Wallet');
         });
     });
