@@ -1987,13 +1987,11 @@ const translations: TranslationDeepObject<typeof en> = {
         confirmPay: 'Confirmar valor do pagamento',
         wisePaymentSummary: {
             confirmPayment: 'Confirmar pagamento',
-            reportTotal: 'Total do relatório',
             employeeWillReceive: 'O funcionário receberá',
             companyWillPay: 'A empresa pagará',
             totalFees: 'Taxas totais',
             fxRate: 'Taxa de câmbio',
             paymentDetails: 'Detalhes do pagamento',
-            debitedAmount: 'Valor debitado',
             employeeReceived: 'O funcionário recebeu',
             paymentDisclosure: ({buttonText}: {buttonText: string}) =>
                 `<muted-text-micro>O destinatário pode receber menos devido a tarifas cobradas pelo banco dele e a impostos estrangeiros. Ao clicar em ${buttonText}, aceito os <a href="${CONST.WISE.TERMS_URL}">Termos de Uso</a> e a <a href="${CONST.WISE.PRIVACY_URL}">Política de Privacidade</a> da Wise.</muted-text-micro>`,
@@ -2008,6 +2006,9 @@ const translations: TranslationDeepObject<typeof en> = {
                 one: '1 relatório',
                 other: `${count} relatórios`,
             }),
+            downloadReceipt: 'Baixar recibo',
+            paymentServicesProvidedByWise: 'Serviços de pagamento fornecidos pela Wise',
+            companyPaid: 'Pago pela empresa',
         },
         confirmPayAmount: 'Pague o que não está retido ou pague o relatório inteiro.',
         confirmPayAllHoldAmount: () => ({

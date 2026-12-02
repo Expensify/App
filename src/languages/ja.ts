@@ -1970,13 +1970,11 @@ const translations: TranslationDeepObject<typeof en> = {
         confirmPay: '支払金額を確認',
         wisePaymentSummary: {
             confirmPayment: '支払いを確認',
-            reportTotal: 'レポート合計',
             employeeWillReceive: '従業員の受取額',
             companyWillPay: '会社の支払予定額',
             totalFees: '手数料合計',
             fxRate: '為替レート',
             paymentDetails: '支払いの詳細',
-            debitedAmount: '引き落とし額',
             employeeReceived: '従業員の受取額',
             paymentDisclosure: ({buttonText}: {buttonText: string}) =>
                 `<muted-text-micro>受取人の銀行が請求する手数料や外国の税金により、受取額が少なくなる場合があります。${buttonText}をクリックすると、Wiseの<a href="${CONST.WISE.TERMS_URL}">利用規約</a>と<a href="${CONST.WISE.PRIVACY_URL}">プライバシーポリシー</a>に同意したものとみなされます。</muted-text-micro>`,
@@ -1991,6 +1989,9 @@ const translations: TranslationDeepObject<typeof en> = {
                 one: '1 件のレポート',
                 other: `${count} 件のレポート`,
             }),
+            downloadReceipt: '領収書をダウンロード',
+            paymentServicesProvidedByWise: 'Wise によって提供される決済サービス',
+            companyPaid: '会社負担',
         },
         confirmPayAmount: '保留されていない金額のみ支払うか、レポート全額を支払ってください。',
         confirmPayAllHoldAmount: () => ({

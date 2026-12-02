@@ -1988,13 +1988,11 @@ const translations: TranslationDeepObject<typeof en> = {
         confirmPay: 'Bevestig betalingsbedrag',
         wisePaymentSummary: {
             confirmPayment: 'Betaling bevestigen',
-            reportTotal: 'Rapporttotaal',
             employeeWillReceive: 'Werknemer ontvangt',
             companyWillPay: 'Bedrijf betaalt',
             totalFees: 'Totale kosten',
             fxRate: 'Wisselkoers',
             paymentDetails: 'Betalingsgegevens',
-            debitedAmount: 'Afgeschreven bedrag',
             employeeReceived: 'Medewerker ontving',
             paymentDisclosure: ({buttonText}: {buttonText: string}) =>
                 `<muted-text-micro>De ontvanger kan minder ontvangen door kosten van de bank van de ontvanger en buitenlandse belastingen. Door op ${buttonText} te klikken, accepteer ik de <a href="${CONST.WISE.TERMS_URL}">Gebruiksvoorwaarden</a> en het <a href="${CONST.WISE.PRIVACY_URL}">Privacybeleid</a> van Wise.</muted-text-micro>`,
@@ -2009,6 +2007,9 @@ const translations: TranslationDeepObject<typeof en> = {
                 one: '1 rapport',
                 other: `${count} rapporten`,
             }),
+            downloadReceipt: 'Bon downloaden',
+            paymentServicesProvidedByWise: 'Betaaldiensten geleverd door Wise',
+            companyPaid: 'Door bedrijf betaald',
         },
         confirmPayAmount: 'Betaal wat niet in de wacht staat, of betaal het volledige rapport.',
         confirmPayAllHoldAmount: () => ({

@@ -2003,13 +2003,11 @@ const translations: TranslationDeepObject<typeof en> = {
         confirmPay: 'Confirmer le montant du paiement',
         wisePaymentSummary: {
             confirmPayment: 'Confirmer le paiement',
-            reportTotal: 'Total de la note de frais',
             employeeWillReceive: 'L’employé recevra',
             companyWillPay: 'L’entreprise paiera',
             totalFees: 'Frais totaux',
             fxRate: 'Taux de change',
             paymentDetails: 'Détails du paiement',
-            debitedAmount: 'Montant débité',
             employeeReceived: "L'employé a reçu",
             paymentDisclosure: ({buttonText}: {buttonText: string}) =>
                 `<muted-text-micro>Le destinataire peut recevoir moins en raison des frais facturés par sa banque et des taxes étrangères. En cliquant sur ${buttonText}, j’accepte les <a href="${CONST.WISE.TERMS_URL}">Conditions d’utilisation</a> et la <a href="${CONST.WISE.PRIVACY_URL}">Politique de confidentialité</a> de Wise.</muted-text-micro>`,
@@ -2024,6 +2022,9 @@ const translations: TranslationDeepObject<typeof en> = {
                 one: '1 note de frais',
                 other: `${count} notes de frais`,
             }),
+            downloadReceipt: 'Télécharger le reçu',
+            paymentServicesProvidedByWise: 'Services de paiement fournis par Wise',
+            companyPaid: 'Payé par l’entreprise',
         },
         confirmPayAmount: 'Payez ce qui n’est pas en attente, ou payez l’intégralité de la note de frais.',
         confirmPayAllHoldAmount: () => ({

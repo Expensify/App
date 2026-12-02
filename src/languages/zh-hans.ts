@@ -1919,13 +1919,11 @@ const translations: TranslationDeepObject<typeof en> = {
         confirmPay: '确认付款金额',
         wisePaymentSummary: {
             confirmPayment: '确认付款',
-            reportTotal: '报告总额',
             employeeWillReceive: '员工将收到',
             companyWillPay: '公司将支付',
             totalFees: '总费用',
             fxRate: '汇率',
             paymentDetails: '付款详情',
-            debitedAmount: '扣款金额',
             employeeReceived: '员工已收到',
             paymentDisclosure: ({buttonText}: {buttonText: string}) =>
                 `<muted-text-micro>由于收款人银行收取的费用和境外税费，收款人实际收到的金额可能会减少。点击${buttonText}即表示我接受 Wise 的<a href="${CONST.WISE.TERMS_URL}">使用条款</a>和<a href="${CONST.WISE.PRIVACY_URL}">隐私政策</a>。</muted-text-micro>`,
@@ -1940,6 +1938,9 @@ const translations: TranslationDeepObject<typeof en> = {
                 one: '1 份报告',
                 other: `${count} 份报告`,
             }),
+            downloadReceipt: '下载收据',
+            paymentServicesProvidedByWise: '支付服务由 Wise 提供',
+            companyPaid: '公司支付',
         },
         confirmPayAmount: '支付未冻结的部分，或支付整份报告。',
         confirmPayAllHoldAmount: () => ({
