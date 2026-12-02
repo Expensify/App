@@ -9,7 +9,9 @@ import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {moveSelectionToEnd, scrollToBottom} from '@libs/InputUtils';
+import isValidMoneyRequestDescription from '@libs/isValidMoneyRequestDescription';
 import Parser from '@libs/Parser';
+import showInlineEditError from '@libs/showInlineEditError';
 import StringUtils from '@libs/StringUtils';
 
 import variables from '@styles/variables';
@@ -43,7 +45,15 @@ function MerchantOrDescriptionCell({merchantOrDescription, shouldShowTooltip, sh
     const {isEditing, localValue, setLocalValue, startEditing, save, cancelEditing} = useInlineEditState(
         canEdit,
         editableValue,
-        onSave ? (value) => onSave(getNormalizedValue(value)) : undefined,
+        onSave
+            ? (value) => {
+                  if (isDescription && !isValidMoneyRequestDescription(StringUtils.removeInvisibleCharacters(value))) {
+                      showInlineEditError(translate('iou.error.descriptionTooLong'));
+                      return false;
+                  }
+                  return onSave(getNormalizedValue(value));
+              }
+            : undefined,
         (value, originalValue) => getNormalizedValue(value) === getNormalizedValue(originalValue),
     );
 

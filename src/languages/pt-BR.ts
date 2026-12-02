@@ -595,6 +595,10 @@ const translations: TranslationDeepObject<typeof en> = {
         amount: 'Valor',
         submitter: 'Remetente',
         clearField: (fieldName: string) => `Limpar ${fieldName}`,
+        previousExpense: 'Despesa anterior',
+        nextExpense: 'Próxima despesa',
+        previousReport: 'Relatório anterior',
+        nextReport: 'Próximo relatório',
     },
     socials: {
         podcast: 'Siga-nos no Podcast',
@@ -1270,6 +1274,15 @@ const translations: TranslationDeepObject<typeof en> = {
         },
     },
     insightsPage: {
+        headline: {
+            averageExpense: (amount) => `Média de ${amount}`,
+            flaggedExpenses: ({formattedCount}) => ({one: `Em ${formattedCount} despesa`, other: `Em ${formattedCount} despesas`}),
+            violationCount: ({formattedCount}) => ({one: `${formattedCount} violação`, other: `${formattedCount} violações`}),
+            timeToSubmit: (time) => `${time} para enviar`,
+            timeToApprove: (time) => `${time} para aprovar`,
+            timeToPay: (time) => `${time} para pagar`,
+            vsPreviousPeriod: (change) => `${change} em relação ao período anterior`,
+        },
         tagLevel: (level: string) => `Nível de tag ${level}`,
         noTaggedExpenses: 'Nenhuma despesa com tags',
         noExpensesForTagLevel: (tagLevelName: string) => `Não há despesas para ${tagLevelName} neste intervalo de datas.`,
@@ -1888,6 +1901,7 @@ const translations: TranslationDeepObject<typeof en> = {
             saveReceipt: 'Salvar recibo',
             genericDeleteFailureMessage: 'Erro inesperado ao excluir esta despesa. Tente novamente mais tarde.',
             genericEditFailureMessage: 'Erro inesperado ao editar esta despesa. Tente novamente mais tarde.',
+            descriptionTooLong: 'Esta descrição é muito longa. Encurte o texto ou remova parte da formatação.',
             genericSplitFailureMessage: 'Erro inesperado ao dividir esta despesa. Tente novamente mais tarde.',
             genericSmartscanFailureMessage: 'A transação está com campos ausentes',
             duplicateWaypointsErrorMessage: 'Remova pontos de passagem duplicados',
@@ -2852,7 +2866,6 @@ const translations: TranslationDeepObject<typeof en> = {
             Se você perder o acesso ao seu app autenticador e não tiver esses códigos, ficará bloqueado fora da sua conta.<br><br>
             <strong>Observação</strong>: Ativar a 2FA desconecta você de todas as outras sessões.
         `),
-        errorStepCodes: 'Copie ou faça o download dos códigos antes de continuar',
         stepVerify: 'Verificar',
         scanCode: 'Escaneie o código QR usando seu',
         authenticatorApp: 'aplicativo autenticador',
@@ -3634,6 +3647,7 @@ ${amount} para ${merchant} - ${date}`,
         approverFromProvider: ({provider}: {provider: string}) => `de ${provider}`,
         ifReportIsOver: ({amount}: {amount: string}) => `Se o relatório ultrapassar ${amount}`,
         finalApprover: 'Aprovador final',
+        approvalForkTooltip: 'Há um problema com este fluxo de trabalho. Clique para ver.',
         manager: 'Gerente',
         submitFrequency: 'Frequência de envio',
         submitOn: 'Enviar em',
@@ -3707,9 +3721,6 @@ ${amount} para ${merchant} - ${date}`,
         title: 'Editar fluxo de aprovação',
         deleteTitle: 'Excluir fluxo de aprovação',
         deletePrompt: 'Tem certeza de que deseja excluir este fluxo de aprovação? Todos os membros passarão a seguir o fluxo padrão.',
-        hiddenRoutesTitle: 'Alguns relatórios serão encaminhados de outra forma',
-        hiddenRoutesPrompt:
-            'Este fluxo de trabalho foi configurado com aprovadores que enviam alguns relatórios para outros aprovadores, dependendo do total do relatório. Ao salvar, só ficam os aprovadores mostrados aqui, então todos os relatórios passarão por eles.',
     },
     workflowsExpensesFromPage: {
         title: 'Despesas de',
@@ -3737,6 +3748,32 @@ ${amount} para ${merchant} - ${date}`,
         removeApprover: 'Remover aprovador',
         next: 'Próximo',
         enterAmountError: 'Insira um valor válido',
+    },
+    workflowsApprovalForkPage: {
+        title: 'Bifurcação de aprovação',
+        description: () => ({
+            one: 'Este fluxo de trabalho herdou uma bifurcação no fluxo de aprovação do Expensify Classic que é diferente do fluxo de trabalho configurado.',
+            other: 'Este fluxo de trabalho herdou bifurcações no fluxo de aprovação do Expensify Classic que diferem do fluxo de trabalho configurado.',
+        }),
+        forkNumber: ({number}: {number: number}) => `Bifurcação ${number}`,
+        approvesReportsInWorkflow: ({approver}: {approver: string}) => `<strong>${approver}</strong> aprova relatórios neste fluxo de trabalho.`,
+        approvesReportsOverAmountInWorkflow: ({approver, amount}: {approver: string; amount: string}) =>
+            `<strong>${approver}</strong> aprova relatórios acima de ${amount} neste fluxo de trabalho.`,
+        approvesReportsFrom: ({approver, sender, range}: {approver: string; sender: string; range?: string}) =>
+            range
+                ? `<strong>${approver}</strong> aprova relatórios de <strong>${sender}</strong> ${range}.`
+                : `<strong>${approver}</strong> aprova relatórios de <strong>${sender}</strong>.`,
+        finalApprovesReports: ({approver, range}: {approver: string; range?: string}) =>
+            range ? `<strong>${approver}</strong> aprova definitivamente os relatórios ${range}.` : `<strong>${approver}</strong> aprova definitivamente os relatórios.`,
+        finalApprovesReportsFrom: ({approver, sender, range}: {approver: string; sender: string; range?: string}) =>
+            range
+                ? `<strong>${approver}</strong> aprova definitivamente os relatórios de <strong>${sender}</strong> ${range}.`
+                : `<strong>${approver}</strong> aprova definitivamente os relatórios de <strong>${sender}</strong>.`,
+        underAmount: ({amount}: {amount: string}) => `abaixo de ${amount}`,
+        overAmount: ({amount}: {amount: string}) => `acima de ${amount}`,
+        betweenAmounts: ({lowerAmount, upperAmount}: {lowerAmount: string; upperAmount: string}) => `entre ${lowerAmount} e ${upperAmount}`,
+        removeFork: 'Remover bifurcação',
+        removeForks: 'Remover bifurcações',
     },
     workflowsPayerPage: {
         title: 'Pagador autorizado',
@@ -5801,6 +5838,7 @@ ${amount} para ${merchant} - ${date}`,
                 other: 'Excluir tarifas',
             }),
             deletePerDiemRate: 'Excluir taxa de diária',
+            deleteRatesError: 'Não foi possível excluir suas taxas de diária. Tente novamente.',
             findPerDiemRate: 'Encontrar taxa de diária',
             areYouSureDelete: () => ({
                 one: 'Tem certeza de que deseja excluir esta tarifa?',
@@ -10218,6 +10256,15 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
             odooURL: 'URL do Odoo',
             odooURLHint: 'Por exemplo, https://acme.odoo.com',
             invalidURL: 'Insira uma URL Odoo válida, como https://acme.odoo.com',
+            company: 'Empresa',
+            companySelectDescription: 'Escolha a empresa no Odoo da qual você gostaria de importar dados.',
+            noCompaniesFound: 'Nenhuma empresa encontrada',
+            noCompaniesFoundDescription: 'Adicione uma empresa no Odoo e sincronize a conexão novamente',
+            importDescription: 'Escolha quais configurações de codificação importar do Odoo.',
+            accountTypesDescription: 'Suas contas de despesas, ativos circulantes e ativos imobilizados do Odoo serão importadas como categorias.',
+            enableNewAccountsTitle: 'Ativar contas recém-importadas',
+            enableNewAccountsDescription: 'Novas contas do Odoo estarão disponíveis como categorias.',
+            analyticPlansImport: 'Os planos analíticos do Odoo que você ativar são importados como tags',
         },
         zohoBooks: {
             organization: 'Organização Zoho Books',
@@ -11659,7 +11706,6 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
             updateExisting: 'Atualizar existente',
         },
         chartValueUnavailable: 'Indisponível',
-        seriesInPeriod: ({series, period}: {series: string; period: string}) => `${series} ${period}`,
     },
     genericErrorPage: {
         title: 'Opa, algo deu errado!',
@@ -11995,6 +12041,7 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
         selectAllMembers: 'Selecionar todos os membros',
         selectAllValues: 'Selecionar todos os valores',
         selectAllRules: 'Selecionar todas as regras',
+        chatDetails: (chatName: string) => `Detalhes de ${chatName}`,
     },
     parentReportAction: {
         deletedReport: 'Relatório excluído',

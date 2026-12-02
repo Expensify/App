@@ -15,6 +15,7 @@ import type {SearchTypeMenuSection} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
+import {isUnnamedSavedSearch} from '@src/selectors/SavedSearches';
 import type {SaveSearch} from '@src/types/onyx';
 
 import type {OnyxEntry} from 'react-native-onyx';
@@ -211,7 +212,7 @@ function buildFlatNavSavedSearchItems({savedSearches, localeCompare, titlesByQue
                 sectionID: FLAT_NAV.SECTION.SAVED,
                 savedSearchID,
                 name: item.name,
-                title: item.name === item.query ? (titlesByQuery?.get(item.query) ?? item.name) : item.name,
+                title: isUnnamedSavedSearch(item) ? (titlesByQuery?.get(item.query) ?? item.name) : item.name,
                 query: item.query,
                 iconName: iconNamesByQuery?.get(item.query) ?? SAVED_SEARCH_FALLBACK_ICON_NAME,
                 pendingAction: item.pendingAction,

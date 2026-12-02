@@ -596,6 +596,10 @@ const translations: TranslationDeepObject<typeof en> = {
         amount: 'Bedrag',
         submitter: 'Indiener',
         clearField: (fieldName: string) => `Wis ${fieldName}`,
+        previousExpense: 'Vorige uitgave',
+        nextExpense: 'Volgende uitgave',
+        previousReport: 'Vorig rapport',
+        nextReport: 'Volgend rapport',
     },
     socials: {
         podcast: 'Volg ons op Podcast',
@@ -1267,6 +1271,15 @@ const translations: TranslationDeepObject<typeof en> = {
         },
     },
     insightsPage: {
+        headline: {
+            averageExpense: (amount) => `Gemiddeld ${amount}`,
+            flaggedExpenses: ({formattedCount}) => ({one: `Bij ${formattedCount} uitgave`, other: `Bij ${formattedCount} uitgaven`}),
+            violationCount: ({formattedCount}) => ({one: `${formattedCount} overtreding`, other: `${formattedCount} overtredingen`}),
+            timeToSubmit: (time) => `${time} tot indiening`,
+            timeToApprove: (time) => `${time} tot goedkeuring`,
+            timeToPay: (time) => `${time} tot betaling`,
+            vsPreviousPeriod: (change) => `${change} ten opzichte van de vorige periode`,
+        },
         tagLevel: (level: string) => `Tagniveau ${level}`,
         noTaggedExpenses: 'Geen uitgaven met tags',
         noExpensesForTagLevel: (tagLevelName: string) => `Geen uitgaven voor ${tagLevelName} in dit datumbereik.`,
@@ -1888,6 +1901,7 @@ const translations: TranslationDeepObject<typeof en> = {
             saveReceipt: 'Bon opslaan',
             genericDeleteFailureMessage: 'Onverwachte fout bij het verwijderen van deze uitgave. Probeer het later opnieuw.',
             genericEditFailureMessage: 'Onverwachte fout bij het bewerken van deze uitgave. Probeer het later opnieuw.',
+            descriptionTooLong: 'Deze beschrijving is te lang. Kort de tekst in of verwijder een deel van de opmaak.',
             genericSplitFailureMessage: 'Onverwachte fout bij het splitsen van deze uitgave. Probeer het later opnieuw.',
             genericSmartscanFailureMessage: 'Transactie mist velden',
             duplicateWaypointsErrorMessage: 'Verwijder dubbele waypoints',
@@ -2848,7 +2862,6 @@ const translations: TranslationDeepObject<typeof en> = {
             Als je de toegang tot je authenticator-app kwijtraakt en deze codes niet hebt, word je uit je account afgesloten.<br><br>
             <strong>Let op</strong>: Het inschakelen van 2FA logt je uit in alle andere sessies.
         `),
-        errorStepCodes: 'Kopieer of download de codes voordat je verdergaat',
         stepVerify: 'Verifiëren',
         scanCode: 'Scan de QR-code met je',
         authenticatorApp: 'authenticator-app',
@@ -3632,6 +3645,7 @@ ${amount} voor ${merchant} - ${date}`,
         approverFromProvider: ({provider}: {provider: string}) => `van ${provider}`,
         ifReportIsOver: ({amount}: {amount: string}) => `Als het rapport hoger is dan ${amount}`,
         finalApprover: 'Laatste fiatteur',
+        approvalForkTooltip: 'Er is een probleem met deze workflow. Klik om te bekijken.',
         manager: 'Manager',
         submitFrequency: 'Frequentie van indienen',
         submitOn: 'Indienen op',
@@ -3706,9 +3720,6 @@ ${amount} voor ${merchant} - ${date}`,
         title: 'Goedkeuringsworkflow bewerken',
         deleteTitle: 'Goedkeuringsworkflow verwijderen',
         deletePrompt: 'Weet je zeker dat je deze goedkeuringsworkflow wilt verwijderen? Alle leden zullen daarna de standaardworkflow volgen.',
-        hiddenRoutesTitle: 'Sommige rapporten worden anders doorgestuurd',
-        hiddenRoutesPrompt:
-            'Deze workflow is ingesteld met fiatteurs die sommige rapporten, afhankelijk van het rapporttotaal, naar andere fiatteurs sturen. Bij opslaan blijven alleen de hier getoonde fiatteurs over, dus elk rapport gaat langs hen.',
     },
     workflowsExpensesFromPage: {
         title: 'Uitgaven vanaf',
@@ -3736,6 +3747,32 @@ ${amount} voor ${merchant} - ${date}`,
         removeApprover: 'Fiatteur verwijderen',
         next: 'Volgende',
         enterAmountError: 'Voer een geldig bedrag in',
+    },
+    workflowsApprovalForkPage: {
+        title: 'Goedkeuringsvertakking',
+        description: () => ({
+            one: 'Deze workflow heeft een vertakking in de goedkeuringsworkflow uit Expensify Classic overgenomen die afwijkt van de geconfigureerde workflow.',
+            other: 'Deze workflow heeft vertakkingen in de goedkeuringsworkflow uit Expensify Classic overgenomen die afwijken van de geconfigureerde workflow.',
+        }),
+        forkNumber: ({number}: {number: number}) => `Vertakking ${number}`,
+        approvesReportsInWorkflow: ({approver}: {approver: string}) => `<strong>${approver}</strong> keurt rapporten goed in deze workflow.`,
+        approvesReportsOverAmountInWorkflow: ({approver, amount}: {approver: string; amount: string}) =>
+            `<strong>${approver}</strong> keurt rapporten boven ${amount} goed in deze workflow.`,
+        approvesReportsFrom: ({approver, sender, range}: {approver: string; sender: string; range?: string}) =>
+            range
+                ? `<strong>${approver}</strong> keurt rapporten van <strong>${sender}</strong> ${range} goed.`
+                : `<strong>${approver}</strong> keurt rapporten van <strong>${sender}</strong> goed.`,
+        finalApprovesReports: ({approver, range}: {approver: string; range?: string}) =>
+            range ? `<strong>${approver}</strong> keurt de rapporten ${range} definitief goed.` : `<strong>${approver}</strong> keurt de rapporten definitief goed.`,
+        finalApprovesReportsFrom: ({approver, sender, range}: {approver: string; sender: string; range?: string}) =>
+            range
+                ? `<strong>${approver}</strong> keurt de rapporten van <strong>${sender}</strong> ${range} definitief goed.`
+                : `<strong>${approver}</strong> keurt de rapporten van <strong>${sender}</strong> definitief goed.`,
+        underAmount: ({amount}: {amount: string}) => `onder ${amount}`,
+        overAmount: ({amount}: {amount: string}) => `boven ${amount}`,
+        betweenAmounts: ({lowerAmount, upperAmount}: {lowerAmount: string; upperAmount: string}) => `tussen ${lowerAmount} en ${upperAmount}`,
+        removeFork: 'Vertakking verwijderen',
+        removeForks: 'Vertakkingen verwijderen',
     },
     workflowsPayerPage: {
         title: 'Geautoriseerde betaler',
@@ -5796,6 +5833,7 @@ ${amount} voor ${merchant} - ${date}`,
                 other: 'Tarieven verwijderen',
             }),
             deletePerDiemRate: 'Dagvergoeding verwijderen',
+            deleteRatesError: 'We konden je dagvergoedingen niet verwijderen. Probeer het opnieuw.',
             findPerDiemRate: 'Vind dagvergoedingstarief',
             areYouSureDelete: () => ({
                 one: 'Weet je zeker dat je dit tarief wilt verwijderen?',
@@ -10200,6 +10238,15 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
             odooURL: 'Odoo-URL',
             odooURLHint: 'Bijvoorbeeld https://acme.odoo.com',
             invalidURL: 'Voer een geldige Odoo-URL in, zoals https://acme.odoo.com',
+            company: 'Bedrijf',
+            companySelectDescription: 'Kies het bedrijf in Odoo waarvan je gegevens wilt importeren.',
+            noCompaniesFound: 'Geen bedrijven gevonden',
+            noCompaniesFoundDescription: 'Voeg een bedrijf toe in Odoo en synchroniseer de verbinding opnieuw',
+            importDescription: 'Kies welke boekhoudconfiguraties je wilt importeren uit Odoo.',
+            accountTypesDescription: 'Je Odoo-rekeningen van het type kosten, vlottende activa en vaste activa worden geïmporteerd als categorieën.',
+            enableNewAccountsTitle: 'Nieuw geïmporteerde rekeningen inschakelen',
+            enableNewAccountsDescription: 'Nieuwe Odoo-rekeningen zijn beschikbaar als categorieën.',
+            analyticPlansImport: 'Odoo-analyseplannen die je inschakelt, worden geïmporteerd als tags',
         },
         zohoBooks: {
             organization: 'Zoho Books-organisatie',
@@ -11651,7 +11698,6 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
             updateExisting: 'Bestaande bijwerken',
         },
         chartValueUnavailable: 'Niet beschikbaar',
-        seriesInPeriod: ({series, period}: {series: string; period: string}) => `${series} ${period}`,
     },
     genericErrorPage: {
         title: 'Oeps, er is iets misgegaan!',
@@ -11987,6 +12033,7 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
         selectAllMembers: 'Alle leden selecteren',
         selectAllValues: 'Selecteer alle waarden',
         selectAllRules: 'Selecteer alle regels',
+        chatDetails: (chatName: string) => `Details van ${chatName}`,
     },
     parentReportAction: {
         deletedReport: 'Verwijderd rapport',

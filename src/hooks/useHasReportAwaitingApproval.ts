@@ -2,7 +2,7 @@ import {getTodoReportsForSearchKey} from '@libs/TodosUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Policy, Report, ReportMetadata, Rule, Transaction} from '@src/types/onyx';
+import type {ApprovalRulesByPolicyIDDerivedValue, Policy, Report, ReportMetadata, Transaction} from '@src/types/onyx';
 
 import type {OnyxCollection} from 'react-native-onyx';
 
@@ -16,7 +16,7 @@ const idleReportsSelector = (): OnyxCollection<Report> => undefined;
 const idleTransactionsSelector = (): OnyxCollection<Transaction> => undefined;
 const idlePoliciesSelector = (): OnyxCollection<Policy> => undefined;
 const idleReportMetadataSelector = (): OnyxCollection<ReportMetadata> => undefined;
-const idleRulesSelector = (): OnyxCollection<Rule> => undefined;
+const idleApprovalRulesSelector = (): ApprovalRulesByPolicyIDDerivedValue | undefined => undefined;
 
 /**
  * Lightweight check for whether the current user has at least one expense report awaiting their approval.
@@ -47,8 +47,8 @@ function useHasReportAwaitingApproval(shouldWatchForApprovals = true, shouldStay
         selector: isIdle ? idleReportMetadataSelector : undefined,
     });
     const [session] = useOnyx(ONYXKEYS.SESSION);
-    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE, {
-        selector: isIdle ? idleRulesSelector : undefined,
+    const [approvalRulesByPolicyID] = useOnyx(ONYXKEYS.DERIVED.RAM_ONLY_APPROVAL_RULES_BY_POLICY_ID, {
+        selector: isIdle ? idleApprovalRulesSelector : undefined,
     });
 
     // Holds the last computed result so a frozen (inactive) consumer can keep returning it without recomputing.
@@ -76,7 +76,7 @@ function useHasReportAwaitingApproval(shouldWatchForApprovals = true, shouldStay
         currentUserAccountID,
         login: '',
         areTransactionsLoaded: transactionsMetadata.status === 'loaded',
-        rules,
+        approvalRulesByPolicyID,
     });
     const hasReportAwaitingApproval = reports.length > 0;
 
