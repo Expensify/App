@@ -264,6 +264,8 @@ function WorkspaceInitialPage({policyDraft, policy: policyProp, route}: Workspac
         requestAnimationFrame(() => WorkspaceCreationReveal.notifyRevealUnderRHPReady());
     };
 
+    const avatarContainerStyles = [StyleUtils.getWidthAndHeightStyle(StyleUtils.getAvatarSize(CONST.AVATAR_SIZE.SMALL)), styles.mr3];
+
     return (
         <ScreenWrapper
             testID="WorkspaceInitialPage"
@@ -283,7 +285,7 @@ function WorkspaceInitialPage({policyDraft, policy: policyProp, route}: Workspac
                     <Header.BackButton onPress={() => Navigation.goBack(route.params?.backTo ?? ROUTES.WORKSPACES_LIST.route)} />
                     {policy ? (
                         <WorkspaceAvatar
-                            containerStyles={[StyleUtils.getWidthAndHeightStyle(StyleUtils.getAvatarSize(CONST.AVATAR_SIZE.SMALL)), styles.mr3]}
+                            containerStyles={avatarContainerStyles}
                             size={CONST.AVATAR_SIZE.SMALL}
                             source={policy.avatarURL ?? ''}
                             name={policy.name ?? ''}
@@ -291,7 +293,7 @@ function WorkspaceInitialPage({policyDraft, policy: policyProp, route}: Workspac
                         />
                     ) : (
                         <UserAvatar
-                            containerStyles={[StyleUtils.getWidthAndHeightStyle(StyleUtils.getAvatarSize(CONST.AVATAR_SIZE.SMALL)), styles.mr3]}
+                            containerStyles={avatarContainerStyles}
                             size={CONST.AVATAR_SIZE.SMALL}
                             source={expensifyIcons.ExpensifyAppIcon}
                             accountID={CONST.DEFAULT_NUMBER_ID}
