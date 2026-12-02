@@ -16,6 +16,8 @@ import React from 'react';
 import {PixelRatio, View} from 'react-native';
 import Animated, {clamp, SensorType, useAnimatedReaction, useAnimatedSensor, useAnimatedStyle, useReducedMotion, useSharedValue, withSpring} from 'react-native-reanimated';
 
+import gyroscopeSensorConfig from './gyroscopeSensorConfig';
+
 // Maximum horizontal and vertical shift in pixels on sensor value change
 const IMAGE_OFFSET_X = 30;
 const IMAGE_OFFSET_Y = 20;
@@ -37,7 +39,7 @@ type GyroscopeOffsetProps = {
 
 /** Listens to the gyroscope for as long as it is mounted and moves the offsets with the phone. Renders nothing. */
 function GyroscopeOffset({xOffset, yOffset}: GyroscopeOffsetProps) {
-    const animatedSensor = useAnimatedSensor(SensorType.GYROSCOPE);
+    const animatedSensor = useAnimatedSensor(SensorType.GYROSCOPE, gyroscopeSensorConfig);
 
     // Where the phone's movements have taken the image so far, in full precision. Empty until the first sensor reading.
     const preciseXOffset = useSharedValue<number | undefined>(undefined);
