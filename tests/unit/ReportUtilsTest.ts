@@ -21531,6 +21531,17 @@ describe('ReportUtils', () => {
             // Then it's the first approver, because they still have to approve even though they come first in the chain
             expect(nextApproverAccountID).toBe(firstApproverAccountID);
         });
+
+        it('should make the current user the final approver when Auth says everyone ahead of them has approved', () => {
+            // Given a report the current user holds, where Auth says the first approver is done with it
+            const report: Report = {...processingReport, approvedAccountIDs: [firstApproverAccountID]};
+
+            // When predicting who approves after the current user
+            const nextApproverAccountID = getNextApproverAccountID(report, undefined, personalDetailsByLogins, false, currentUserEmail);
+
+            // Then there is nobody left, so the current user's approval is the final one
+            expect(nextApproverAccountID).toBeUndefined();
+        });
     });
 
     describe('canRejectReportAction', () => {
