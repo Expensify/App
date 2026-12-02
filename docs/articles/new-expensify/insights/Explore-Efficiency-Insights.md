@@ -1,90 +1,89 @@
 ---
 title: Explore Efficiency Insights
-description: Understand report submission, approval, and payment times with Efficiency insights, and use AI insight cards and Explain to explore workflow patterns.
+description: See how long expense reports take to be submitted, approved, and paid, and explore workflow patterns with AI insight cards and Concierge.
 keywords: [Efficiency insights, Workflow efficiency, Average processing time, Longest to submit, Slowest to approve, Most time to pay, report processing time, AI insight cards, Explain]
 internalScope: Audience is workspace admins and auditors. Covers interpreting Efficiency visualizations, report timing calculations, and Efficiency AI insight cards and Explain. Does not cover configuring workflows or searching individual reports.
 contentType: topic
 platform: new-expensify
 order: 8
-redirect_from:
-  - /articles/new-expensify/insights/View-the-Efficiency-Dashboard
-  - /articles/new-expensify/insights/View-the-Efficiency-Dashboard/
 ---
 
 # Explore Efficiency Insights
 
-Efficiency insights show how long expense reports take to move through submission, approval, and payment. Use them to identify workflow delays and compare processing times.
+Efficiency insights show how long expense reports take to move through submission, approval, and payment. Use them to compare processing times and see where reports take the longest to move forward.
 
 ## Who can see Efficiency insights
 
-Workspace admins and auditors can view Efficiency insights for their workspaces on all workspace plans. Being an approver alone doesn't provide access.
+Workspace admins and auditors can view Efficiency insights for workspaces they manage or audit. 
 
-Approval visualizations depend on approvals being enabled for a workspace in scope. **Most time to pay** depends on payments being enabled. You may not see every visualization for your workspace configuration.
+The settings of the workspace selected in the **Workspace** filter determine which visualizations appear.
 
-## How to open Efficiency insights
+ - **Average processing time** and **Slowest to approve** require **Approvals** to be enabled.
+ - **Most time to pay** requires **Payments** to be enabled.
 
-1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Insights > Efficiency**.
-2. Adjust **Date** and **Workspace** to choose the reports to review.
-3. Use **Compare** to compare with the **Previous period** or **Average**, and read the visualization's key to identify the comparison shown.
+## How to find Efficiency insights
 
-The date range selects reports by their creation date, not their expense dates or the dates they were submitted, approved, or paid. For example, a report created in October and paid in November contributes to the October creation-date group once its payment time is available.
+In the navigation tabs (on the left on web, on the bottom on mobile), select **Insights > Efficiency**.
 
-[Learn how to use Insights filters](/articles/new-expensify/insights/How-to-Use-Insights#how-to-filter-insights).
+You can filter Efficiency insights by date range, comparison, workspace, and currency. The chart legend shows which comparison you’re viewing.
+
+[Learn how to filter Insights](/articles/new-expensify/insights/How-to-Use-Insights#how-to-filter-insights).
 
 ## What Workflow efficiency shows
 
-**Workflow efficiency** shows average time spent in each measured stage, grouped over time in a stacked bar visualization. In the **Week** view, each bar shows that week's averages so you can compare workflow speed across weeks. Available time groupings depend on the selected date range; the visualization isn't always grouped by week.
+**Workflow efficiency** shows how average processing times change across the selected date range. Each stacked bar shows the stage averages for a time group. For example, when you choose Week, each bar shows that week’s averages. Available groupings depend on the selected date range.
 
-The stage labels represent these intervals:
+The chart measures three stages:
 
-- **Submitted:** Report creation to submission.
-- **Approved:** Submission to approval.
-- **Paid:** Approval to the recorded payment action, not the time until funds arrive in a bank account.
-
-Only completed, measurable stages contribute to their averages. A report that hasn't been paid doesn't add a zero payment time.
+- **Submitted** measures the time from report creation to submission.
+- **Approved** measures the time from submission to approval.
+- **Paid** measures the time from approval until Expensify records a reimbursement or someone manually marks the report as paid.
+- 
+A report contributes to a stage’s average once that stage is complete and its duration can be measured.
 
 ## What Average processing time shows
 
-**Average processing time** compares the average duration of the **Submitted**, **Approved**, and **Paid** stages across reports in the selected scope.
-
-Each stage can include a different set of reports because not every report has completed every stage. Adding the stage averages isn't necessarily the average end-to-end time for one common set of reports.
+**Average processing time** shows the average duration of each stage across reports in the selected date range and workspace. Each average can include a different set of reports. For example, a submitted and approved report contributes to the **Submitted** and **Approved** averages while it’s awaiting payment. Read each average on its own to see how long that stage typically takes.
 
 ## What Longest to submit shows
 
-**Longest to submit** shows up to five individuals with the longest average time from report creation to submission. Use it to identify where reports take the most time to reach submission, rather than which individual has the single oldest report.
+**Longest to submit** shows the five submitters with the longest average time from report creation to submission.
 
 ## What Slowest to approve shows
 
-**Slowest to approve** shows up to five individuals with the longest average time to complete approval steps on submitted reports.
+**Slowest to approve** shows the five approvers who took the longest, on average, to act on reports submitted or forwarded to them for approval.
 
-Each completed approval step is measured from the preceding workflow action, including steps that forward a report to another approver. A report with multiple approval steps can contribute more than once. This differs from the full submission-to-approval interval shown by the **Approved** stage.
+When a report has multiple approvers, the visualization measures each completed approval step separately. Each step starts when the report is submitted or forwarded to that approver and ends when they complete their step.
 
 ## What Most time to pay shows
 
-**Most time to pay** shows up to five individuals with the longest average time from approval to the recorded payment action on approved reports. It measures payment processing in Expensify, not bank settlement time.
+**Most time to pay** shows the five payers who took the longest to pay approved reports. It measures when a report was reimbursed or manually marked as paid in Expensify, not bank settlement time.
 
-## How to use Efficiency AI insight cards and Explain
+## How to use Efficiency AI insight cards
 
-Efficiency AI insight cards highlight faster or slower processing than historical averages, improving or worsening workflow times, and unusually fast or slow periods. Rules identify patterns in your report data, and the cards summarize those measured findings; they don't establish why a delay occurred.
+AI insight cards highlight when report processing is faster or slower than usual and how processing times are changing. Rules identify patterns in your report data, and AI summarizes them. 
 
-1. In **Insights > Efficiency**, review the cards above the visualizations. On mobile, swipe across the row to see more cards.
-2. Select **Explain** on a card, or the **Explain** icon on a visualization, to discuss the finding with Concierge.
-3. Review the automatically sent question and ask follow-up questions.
+Cards appear above the visualizations and may take longer to load. 
 
-Cards need sufficient comparable report-workflow history and a completed date range ending before today (UTC). They don't use a fixed one-month expense-history requirement. Enough history doesn't guarantee a card, and visualizations can appear without cards.
+## How to ask Concierge about Efficiency insights
 
-Explain includes the selected insight, date, workspace, and group currency as context. On wide web layouts, the conversation opens in a side panel; on mobile, it opens full-screen. **Compare** and **Group by** aren't passed as separate settings, so mention them in your question when relevant.
+1. In the navigation tabs (on the left on web, on the bottom on mobile), seelct **Insights > Efficiency**.
+2. Review the cards above the visualizations. On mobile, swipe across the row to see more cards.
+3. Select **Explain** on a card or the **Explain** icon on a visualization to discuss it with Concierge.
+
+When you open **Explain** from a visualization, Concierge receives the selected insight, date range, workspace, and currency. Include the **Compare** or **Group by** selection in your question if it matters to what you’re asking. 
 
 ## How to export Efficiency visualization data
 
-On a loaded visualization, select **More (⋮) > Download CSV** to download its data. Efficiency visualizations don't open individual reports, **Details**, or **View on Spend**.
+Once a visualization loads, select **More (⋮) > Download CSV** to export its data. 
 
 # FAQ
 
 ## Why is an Efficiency stage empty?
 
-There may be no completed, measurable actions for that stage among reports created in the selected date range. Check your workspace configuration and try a wider date range. A missing duration doesn't mean the stage took no time.
+There may be no reports created in the selected date range with a completed, measurable action for that stage. Check whether approvals or payments are enabled for the workspace, depending on the stage, or try a wider date range.
 
 ## Why don't I see Efficiency AI insight cards?
 
-Select a completed period with enough comparable report activity. Cards also need a pattern that meets the detection rules and may still be loading. Seeing visualizations without cards doesn't mean report data is missing.
+Choose a date range that ends before today in UTC and includes enough comparable report history. A card appears when the data contains a qualifying pattern. If the visualizations just loaded, give the cards time to load.
+
