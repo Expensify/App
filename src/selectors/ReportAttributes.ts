@@ -18,4 +18,7 @@ const reportNamesByIDsSelector = (attributes: OnyxEntry<ReportAttributesDerivedV
     return reportNames;
 };
 
-export {reportNameSelector, reportIsEmptySelector, reportNamesByIDsSelector};
+/** Selects nothing, for a subscription the caller doesn't need right now, so report attribute writes never rerender it. */
+const selectNoReportAttributes = (): ReportAttributesDerivedValue | undefined => undefined;
+
+export {reportNameSelector, reportIsEmptySelector, reportNamesByIDsSelector, selectNoReportAttributes};

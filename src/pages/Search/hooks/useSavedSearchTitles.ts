@@ -1,7 +1,7 @@
 import {buildSearchQueryJSON, buildUserReadableQueryString} from '@libs/SearchQueryUtils';
 import type {BuildUserReadableQueryStringParams} from '@libs/SearchQueryUtils';
 
-import {isUnnamedSavedSearch} from '@src/selectors/SavedSearches';
+import {hasUnnamedSavedSearchSelector, isUnnamedSavedSearch} from '@src/selectors/SavedSearches';
 import type {SaveSearchItem} from '@src/types/onyx/SaveSearch';
 
 import {deepEqual} from 'fast-equals';
@@ -19,8 +19,12 @@ function useSavedSearchTitles({savedSearches, translate, formatPhoneNumber, enab
     // `savedSearches`, `translate` and `formatPhoneNumber` are intentionally excluded from the deferred object.
     // `savedSearches` drives which items appear in the list — deferring it would cause a flash
     // `translate` and `formatPhoneNumber` are stable function references that never trigger heavy re-computation on their own.
-    const deferredRest = useDeferredValue(rest);
-    const {PersonalDetails, reports, taxRates, cardList, cardFeeds, policies, currentUserAccountID, feedKeysWithCards, reportAttributes, bankAccountList} = deferredRest;
+    // Defer only while a title has to be resolved. Otherwise there is no work to defer, and deferring would render the caller twice on every write.
+    // The first render after that starts resolves from the current value, as on mount, because there is no deferred value yet.
+    const shouldResolveTitles = enabled && hasUnnamedSavedSearchSelector(savedSearches);
+    const deferredRest = useDeferredValue(shouldResolveTitles ? rest : undefined);
+    const titleData = deferredRest ?? rest;
+    const {PersonalDetails, reports, taxRates, cardList, cardFeeds, policies, currentUserAccountID, feedKeysWithCards, reportAttributes, bankAccountList} = titleData;
 
     const titles = new Map<string, string>();
 
