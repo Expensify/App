@@ -9,7 +9,12 @@ getEnvironment().then((env) => {
     environment = env;
 });
 
-export default function isTeachersUnitePolicyID(policyID: string | undefined): boolean {
-    const teacherUnitePolicyID = environment === CONST.ENVIRONMENT.PRODUCTION ? CONST.TEACHERS_UNITE.PROD_POLICY_ID : CONST.TEACHERS_UNITE.TEST_POLICY_ID;
-    return policyID === teacherUnitePolicyID;
+function getTeachersUnitePolicyID(): string {
+    return environment === CONST.ENVIRONMENT.PRODUCTION ? CONST.TEACHERS_UNITE.PROD_POLICY_ID : CONST.TEACHERS_UNITE.TEST_POLICY_ID;
 }
+
+export default function isTeachersUnitePolicyID(policyID: string | undefined): boolean {
+    return policyID === getTeachersUnitePolicyID();
+}
+
+export {getTeachersUnitePolicyID};

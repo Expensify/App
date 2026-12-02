@@ -46,7 +46,6 @@ import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 import type {Report} from '@src/types/onyx';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import type {ForwardedRef} from 'react';
 import type {OnyxEntry} from 'react-native-onyx';
@@ -90,10 +89,10 @@ function DynamicIOURequestStepDestination({
 }: DynamicIOURequestStepDestinationProps) {
     const isEditPage = name === SCREENS.MONEY_REQUEST.DYNAMIC_STEP_DESTINATION_EDIT;
     const editBackPath = useDynamicBackPath(DYNAMIC_ROUTES.MONEY_REQUEST_STEP_DESTINATION_EDIT.path);
-    const [customUnitPolicyID, allPoliciesMetadata] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: (policies) => getPolicyByCustomUnitID(transaction, policies)?.id});
+    const [customUnitPolicyID] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: (policies) => getPolicyByCustomUnitID(transaction, policies)?.id});
     const reportPolicyID = getIOURequestPolicyID(transaction, report);
     const policyID = !reportPolicyID || reportPolicyID === CONST.POLICY.ID_FAKE ? (customUnitPolicyID ?? transaction?.comment?.customUnit?.customUnitPolicyID) : reportPolicyID;
-    const [policy, policyMetadata] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${explicitPolicyID ?? policyID}`);
+    const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${explicitPolicyID ?? policyID}`);
     const {accountID} = useCurrentUserPersonalDetails();
     const defaultExpensePolicy = useDefaultExpensePolicy();
     const personalPolicy = usePersonalPolicy();
@@ -113,11 +112,10 @@ function DynamicIOURequestStepDestination({
         focus: destinationSelectionListRef.current?.focusTextInput,
     }));
 
-    const isLoadingPolicy = isLoadingOnyxValue(policyMetadata, allPoliciesMetadata);
-    const shouldShowNotFoundPage = !isLoadingPolicy && isEmptyObject(policy);
+    const shouldShowNotFoundPage = isEmptyObject(policy);
 
     const {isOffline} = useNetwork();
-    const isLoading = !isOffline && (!customUnit?.rates || isLoadingPolicy);
+    const isLoading = !isOffline && !customUnit?.rates;
     const hasAvailableRates = Object.values(customUnit?.rates ?? {}).some((rate) => getAvailablePerDiemRate(rate) !== undefined);
     const shouldShowEmptyState = !hasAvailableRates && !isOffline && !isLoading;
     const shouldShowOfflineView = !hasAvailableRates && isOffline;
