@@ -51,7 +51,7 @@ For more details, see [Learn About Plan and Subscription Management](/articles/n
 ## How to enable or disable Auto-increase annual seats
 
 1. On web, in the navigation tabs on the left, select **Account > Subscription**.
-2. In **Your plan**, enable or disable **Auto-increase annual seats**.
+1. On web, in the navigation tabs on the left, select **Account > Subscription**. On mobile, select your profile icon, then select **Subscription**.
 
 While it's enabled, any month your active members exceed your subscription size, your size increases automatically to cover them and a new 12-month subscription begins at the higher size.
 
