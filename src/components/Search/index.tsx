@@ -128,7 +128,6 @@ import usePinSearchColumn from './hooks/usePinSearchColumn';
 import useSearchColumnEditing from './hooks/useSearchColumnEditing';
 import useSearchSnapshot from './hooks/useSearchSnapshot';
 import useShouldShowBulkActionBar from './hooks/useShouldShowBulkActionBar';
-import {PinnedColumnsProvider} from './PinnedColumnsContext';
 import SearchChartView from './SearchChartView';
 import SearchChartWrapper from './SearchChartWrapper';
 import SearchColumnPinItems from './SearchColumnPinItems';
@@ -1031,9 +1030,7 @@ function Search({
     const shouldPinColumns = shouldShowColumnMenu && canEditColumns && pinSearchColumn.canPinColumns;
     // Pinning only moves columns the table already shows, so it reorders them at once instead of fading them like a column change.
     const orderedColumns = useStableArrayReference(getPinnedColumnOrder(columnsToShow, shouldPinColumns ? pinSearchColumn.pinnedColumns : NO_PINNED_COLUMNS));
-    // Report rows don't pin, so pinning only reorders columns there.
-    const canHoldPinnedColumns = shouldPinColumns && !isExpenseReportType;
-    const leftPinnedColumns = useStableArrayReference(canHoldPinnedColumns ? getShownPinnedColumns(columnsToShow, pinSearchColumn.pinnedColumns).left : NO_PINNED_COLUMNS.left);
+    const leftPinnedColumns = useStableArrayReference(shouldPinColumns ? getShownPinnedColumns(columnsToShow, pinSearchColumn.pinnedColumns).left : NO_PINNED_COLUMNS.left);
 
     // If columns have changed, trigger an animation before settings columnsToShow to prevent
     // new columns appearing before the fade out animation happens
@@ -1716,6 +1713,7 @@ function Search({
                 nonPersonalAndWorkspaceCards={nonPersonalAndWorkspaceCards}
                 policyCategories={policyCategories}
                 policyTags={policyTags}
+                leftPinnedColumns={leftPinnedColumns}
             />
         );
     } else if (isTransactionListView) {
@@ -1752,9 +1750,7 @@ function Search({
                 isExpenseReportType={isExpenseReportType}
                 isSearchResultsEmpty={isSearchResultsEmpty}
             >
-                <PinnedColumnsProvider leftPinned={leftPinnedColumns}>
-                    <Animated.View style={[styles.flex1, animatedStyle]}>{searchListContent}</Animated.View>
-                </PinnedColumnsProvider>
+                <Animated.View style={[styles.flex1, animatedStyle]}>{searchListContent}</Animated.View>
             </SearchWriteActionsProvider>
         </SearchScopeProvider>
     );

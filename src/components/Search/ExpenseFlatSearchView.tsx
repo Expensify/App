@@ -2,6 +2,8 @@ import type {ExtendedTargetedEvent} from '@components/SelectionList/ListItem/typ
 
 import useCopySelectionEvent from '@hooks/useCopySelectionEvent';
 
+import {NO_PINNED_COLUMNS} from '@libs/SearchPinnedColumnsUtils';
+
 import CONST from '@src/CONST';
 
 import type {NativeSyntheticEvent} from 'react-native';
@@ -10,15 +12,21 @@ import React from 'react';
 
 import type {SearchListItem} from './SearchList/ListItem/types';
 import type {CommonSearchViewProps, TransactionViewExtras} from './searchViewProps';
+import type {SearchColumnType} from './types';
 
 import useSearchListViewState from './hooks/useSearchListViewState';
+import {PinnedColumnsProvider} from './PinnedColumnsContext';
 import AnimatedExitRow from './primitives/AnimatedExitRow';
 import SelectionTopBar from './primitives/SelectionTopBar';
 import BaseSearchList from './SearchList/BaseSearchList';
 import TransactionListItem from './SearchList/ListItem/TransactionListItem';
 import SearchListViewLayout from './SearchListViewLayout';
 
-type ExpenseFlatSearchViewProps = CommonSearchViewProps & TransactionViewExtras;
+type ExpenseFlatSearchViewProps = CommonSearchViewProps &
+    TransactionViewExtras & {
+        /** Shown left-pinned columns. Only views whose rows can hold pins get them, so a new two-axis view doesn't hold pins by accident. */
+        leftPinnedColumns?: SearchColumnType[];
+    };
 
 const keyExtractor = (item: SearchListItem, index: number) => item.keyForList ?? `${index}`;
 
@@ -47,6 +55,7 @@ function ExpenseFlatSearchView({
     nonPersonalAndWorkspaceCards,
     policyCategories,
     policyTags,
+    leftPinnedColumns = NO_PINNED_COLUMNS.left,
     isMobileSelectionModeEnabled,
     SearchTableHeader: searchTableHeader,
     tableHeaderVisible,
@@ -147,45 +156,47 @@ function ExpenseFlatSearchView({
     ) : undefined;
 
     return (
-        <SearchListViewLayout
-            shouldListScrollBothAxes
-            columns={columns}
-            type={type}
-            isActionColumnWide={isActionColumnWide}
-            columnSizeOptions={columnSizeOptions}
-            isHeaderVisible={!!searchTableHeader}
-            dataKey={data}
-            data={data}
-            nonPersonalAndWorkspaceCards={nonPersonalAndWorkspaceCards}
-            policyCategories={policyCategories}
-            policyTags={policyTags}
-            isKeyboardShown={isKeyboardShown}
-            safeAreaPaddingBottomStyle={safeAreaPaddingBottomStyle}
-            containerStyle={containerStyle}
-        >
-            <BaseSearchList
-                selectionTopBar={selectionTopBar}
-                data={data}
-                renderItem={renderItem}
-                onSelectRow={handleSelectRow}
-                keyExtractor={keyExtractor}
-                onScroll={onScroll}
-                onViewableItemsChanged={onViewableItemsChanged}
-                showsVerticalScrollIndicator={false}
-                ref={listRef}
+        <PinnedColumnsProvider leftPinned={leftPinnedColumns}>
+            <SearchListViewLayout
+                shouldListScrollBothAxes
                 columns={columns}
-                scrollToIndex={scrollToListIndex}
-                flattenedItemsLength={data.length}
-                onEndReached={onEndReached}
-                onEndReachedThreshold={0.75}
-                ListFooterComponent={ListFooterComponent}
-                onLayout={onLayout}
-                contentContainerStyle={contentContainerStyle}
-                newTransactions={newTransactions}
-                isAttendeesEnabledForMovingPolicy={isAttendeesEnabledForMovingPolicy}
+                type={type}
+                isActionColumnWide={isActionColumnWide}
+                columnSizeOptions={columnSizeOptions}
+                isHeaderVisible={!!searchTableHeader}
+                dataKey={data}
+                data={data}
                 nonPersonalAndWorkspaceCards={nonPersonalAndWorkspaceCards}
-            />
-        </SearchListViewLayout>
+                policyCategories={policyCategories}
+                policyTags={policyTags}
+                isKeyboardShown={isKeyboardShown}
+                safeAreaPaddingBottomStyle={safeAreaPaddingBottomStyle}
+                containerStyle={containerStyle}
+            >
+                <BaseSearchList
+                    selectionTopBar={selectionTopBar}
+                    data={data}
+                    renderItem={renderItem}
+                    onSelectRow={handleSelectRow}
+                    keyExtractor={keyExtractor}
+                    onScroll={onScroll}
+                    onViewableItemsChanged={onViewableItemsChanged}
+                    showsVerticalScrollIndicator={false}
+                    ref={listRef}
+                    columns={columns}
+                    scrollToIndex={scrollToListIndex}
+                    flattenedItemsLength={data.length}
+                    onEndReached={onEndReached}
+                    onEndReachedThreshold={0.75}
+                    ListFooterComponent={ListFooterComponent}
+                    onLayout={onLayout}
+                    contentContainerStyle={contentContainerStyle}
+                    newTransactions={newTransactions}
+                    isAttendeesEnabledForMovingPolicy={isAttendeesEnabledForMovingPolicy}
+                    nonPersonalAndWorkspaceCards={nonPersonalAndWorkspaceCards}
+                />
+            </SearchListViewLayout>
+        </PinnedColumnsProvider>
     );
 }
 
