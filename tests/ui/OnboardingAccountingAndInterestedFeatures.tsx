@@ -232,8 +232,7 @@ describe('Onboarding interested features and accounting pages', () => {
         }
         expect(screen.queryByRole(CONST.ROLE.RADIO, {name: TestHelper.translateLocal('workspace.accounting.other')})).not.toBeOnTheScreen();
         for (const row of result.UNSAFE_getAllByType(AccountingOptionRow)) {
-            const {option}: {option?: AccountingOption} = row.props;
-            expect(within(row).UNSAFE_queryAllByType(RadioButton)).toHaveLength(option?.isComingSoon ? 0 : 1);
+            expect(within(row).UNSAFE_queryAllByType(RadioButton)).toHaveLength(1);
         }
         expect(result.UNSAFE_getAllByType(Icon).filter((icon) => icon.props.width === 28 && icon.props.height === 28)).toHaveLength(17);
         expect(screen.queryAllByRole(CONST.ROLE.TAB)).toHaveLength(0);
@@ -471,7 +470,7 @@ describe('Onboarding interested features and accounting pages', () => {
             renderAccountingPage();
             await waitForBatchedUpdatesWithAct();
             searchFor(name);
-            const badge = screen.queryByText(TestHelper.translateLocal('workspace.accounting.integrationWaitlist.comingSoon'));
+            const badge = screen.queryByText(TestHelper.translateLocal('onboarding.accounting.soon'));
             expect(!!badge).toBe(['Exact Online', 'Sage Accounting', 'Acumatica'].includes(name));
             // When it is selected and submitted
             fireEvent.press(screen.getByRole(CONST.ROLE.RADIO, {name}));
@@ -510,7 +509,7 @@ describe('Onboarding interested features and accounting pages', () => {
         if (!row) {
             throw new Error('Missing Odoo choice');
         }
-        expect(!!within(row).queryByText(TestHelper.translateLocal('workspace.accounting.integrationWaitlist.comingSoon'))).toBe(comingSoon);
+        expect(!!within(row).queryByText(TestHelper.translateLocal('onboarding.accounting.soon'))).toBe(comingSoon);
         continueOnboarding();
 
         // Then only the unavailable connector opts into its waitlist; becoming available clears stale enrollment intent
@@ -655,13 +654,41 @@ describe('Onboarding interested features and accounting pages', () => {
         expect(await Onyx.get(ONYXKEYS.ONBOARDING_USER_REPORTED_INTEGRATION)).toBe('other');
     });
 
-    it('selects a Coming soon row with Space without scrolling the page', async () => {
-        // Given a Coming soon option without a visible radio control
+    it.each(['Sage Accounting', 'Acumatica', 'Exact Online'])('shows and updates the Soon radio when %s is picked', async (name) => {
+        // Given an unselected waitlist option with a badge and a visible radio
+        const result = renderAccountingPage();
+        await waitForBatchedUpdatesWithAct();
+        const row = result.UNSAFE_getAllByType(AccountingOptionRow).find((candidate) => within(candidate).queryByText(name));
+        if (!row) {
+            throw new Error(`Missing Soon row for ${name}`);
+        }
+        expect(within(row).getByText(TestHelper.translateLocal('onboarding.accounting.soon'))).toBeOnTheScreen();
+        expect(screen.getAllByRole(CONST.ROLE.RADIO, {name})).toHaveLength(1);
+        expect(within(row).UNSAFE_getByType(RadioButton).props.isChecked).toBe(false);
+
+        // When the user picks the row, then another connector, then the radio itself
+        fireEvent.press(screen.getByText(name));
+        await waitForBatchedUpdatesWithAct();
+        expect(within(row).UNSAFE_getByType(RadioButton).props.isChecked).toBe(true);
+        fireEvent.press(screen.getByRole(CONST.ROLE.RADIO, {name: 'Xero'}));
+        await waitForBatchedUpdatesWithAct();
+        expect(within(row).UNSAFE_getByType(RadioButton).props.isChecked).toBe(false);
+        fireEvent.press(screen.getByRole(CONST.ROLE.RADIO, {name}));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the visible radio reflects the single selected choice without submitting onboarding
+        expect(within(row).UNSAFE_getByType(RadioButton).props.isChecked).toBe(true);
+        expect(screen.getByRole(CONST.ROLE.RADIO, {name: 'Xero'})).not.toBeChecked();
+        expect(mockCompleteOnboardingFlow).not.toHaveBeenCalled();
+    });
+
+    it('selects a Soon radio with Space without scrolling the page', async () => {
+        // Given a Soon option with the same visible radio control as released connectors
         renderAccountingPage();
         await waitForBatchedUpdatesWithAct();
         const preventDefault = jest.fn();
 
-        // When the focused row receives Space
+        // When the focused radio receives Space
         fireEvent(screen.getByRole(CONST.ROLE.RADIO, {name: 'Exact Online'}), 'keyDown', {nativeEvent: {code: 'Space'}, preventDefault});
         await waitForBatchedUpdatesWithAct();
 
@@ -713,7 +740,7 @@ describe('Onboarding interested features and accounting pages', () => {
         expect(screen.getByRole(CONST.ROLE.RADIO, {name: 'Digits'})).toBeOnTheScreen();
         expect(screen.queryByRole(CONST.ROLE.RADIO, {name: 'Dynamics 365 Business Central'})).not.toBeOnTheScreen();
         expect(screen.getAllByRole(CONST.ROLE.RADIO)).toHaveLength(16);
-        expect(screen.getAllByText(TestHelper.translateLocal('workspace.accounting.integrationWaitlist.comingSoon'))).toHaveLength(4);
+        expect(screen.getAllByText(TestHelper.translateLocal('onboarding.accounting.soon'))).toHaveLength(4);
     });
 
     it.each([
@@ -768,7 +795,7 @@ describe('Onboarding interested features and accounting pages', () => {
         const onboarding = renderAccountingPage();
         await waitForBatchedUpdatesWithAct();
 
-        // Then every visible listing, including IES and all waitlist choices, has the same name and badge in onboarding
+        // Then every listing has the same availability, while onboarding uses its own shorter badge label
         expect(screen.getAllByRole(CONST.ROLE.RADIO)).toHaveLength(expectedChoices.length);
         const rows = onboarding.UNSAFE_getAllByType(AccountingOptionRow);
         for (const choice of expectedChoices) {
@@ -777,7 +804,8 @@ describe('Onboarding interested features and accounting pages', () => {
             if (!row) {
                 throw new Error(`Missing onboarding row for ${choice.title}`);
             }
-            expect(!!within(row).queryByText(comingSoon)).toBe(choice.isComingSoon);
+            expect(!!within(row).queryByText(TestHelper.translateLocal('onboarding.accounting.soon'))).toBe(choice.isComingSoon);
+            expect(within(row).queryByText(comingSoon)).not.toBeOnTheScreen();
         }
     });
 
