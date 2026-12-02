@@ -20,7 +20,7 @@ import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/crea
 import Navigation from '@libs/Navigation/Navigation';
 import {hasGmailConnectionErrorSelector} from '@libs/OAuthConnectionUtils';
 import {getFreeTrialText, hasSubscriptionRedDotError, shouldShowSubscriptionExpiringSoonUI} from '@libs/SubscriptionUtils';
-import {isTryNewDotLoading, shouldHideOldAppRedirect} from '@libs/TryNewDotUtils';
+import {getDaysSinceClassicRedirectTimestamp, isTryNewDotLoading, shouldHideOldAppRedirect} from '@libs/TryNewDotUtils';
 import {expensifyLoginsSelector, getProfilePageBrickRoadIndicator, hasDeviceManagementError, hasIntegrationServerLoginError} from '@libs/UserUtils';
 
 import useTimeSensitiveHomeAddress from '@pages/home/TimeSensitiveSection/hooks/useTimeSensitiveHomeAddress';
@@ -41,8 +41,6 @@ import type {CurrentUserPersonalDetails} from '@src/types/onyx/PersonalDetails';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {ValueOf} from 'type-fest';
-
-import {differenceInDays} from 'date-fns';
 
 import type {MenuData, MenuSection} from './useSettingsNavigationMenuData';
 
@@ -143,7 +141,7 @@ function useInitialSettingsPageMenuData(currentUserPersonalDetails: CurrentUserP
     const surveyThresholdInDays = 30;
     let surveyCompletedWithinLastMonth = false;
     if (tryNewDot?.classicRedirect?.timestamp && tryNewDot?.classicRedirect?.dismissed) {
-        const daysSinceLastSurvey = differenceInDays(new Date(), new Date(tryNewDot.classicRedirect.timestamp));
+        const daysSinceLastSurvey = getDaysSinceClassicRedirectTimestamp(tryNewDot.classicRedirect.timestamp);
         surveyCompletedWithinLastMonth = daysSinceLastSurvey < surveyThresholdInDays;
     }
 

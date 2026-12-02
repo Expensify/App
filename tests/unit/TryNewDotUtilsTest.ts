@@ -10,13 +10,29 @@ import {
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {TryNewDot} from '@src/types/onyx';
 
-import {subDays} from 'date-fns';
+import {subDays, subHours} from 'date-fns';
 import Onyx from 'react-native-onyx';
 
 import createMock from '../utils/createMock';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 Onyx.init({keys: ONYXKEYS});
+
+/** Formats a date the way Auth and Web-Expensify store it: a UTC SQL datetime with no zone. */
+function toSQLDateTime(date: Date, shouldIncludeMilliseconds = false): string {
+    const isoString = date.toISOString().replace('T', ' ').replace('Z', '');
+    return shouldIncludeMilliseconds ? isoString : isoString.slice(0, -'.000'.length);
+}
+
+function getTryNewDotWithNudgeTimestamp(timestamp: string): TryNewDot {
+    return createMock<TryNewDot>({
+        classicRedirect: {
+            dismissed: false,
+            // @ts-expect-error - NVP data is serialized with a string timestamp.
+            timestamp,
+        },
+    });
+}
 
 function getTryNewDot(): Promise<TryNewDot | null> {
     return new Promise((resolve) => {
@@ -214,6 +230,54 @@ describe('TryNewDotUtils', () => {
         };
 
         expect(hasBeenInNewDot30Days(tryNewDot)).toBe(false);
+    });
+
+    // Jest's per-file process.env copy can't change the zone that Date parsing uses, so these cases only catch local-time parsing when the run sets TZ,
+    // for example `TZ=Asia/Kolkata npx jest tests/unit/TryNewDotUtilsTest.ts`.
+    describe('reads the nudge timestamp as UTC', () => {
+        it.each([false, true])('does not hide Classic for a SQL datetime just under 30 days old (milliseconds: %s)', (shouldIncludeMilliseconds) => {
+            // Given a backend SQL datetime that is one hour short of 30 days old in UTC, which local-time parsing makes look older in zones ahead of UTC
+            const tryNewDot = getTryNewDotWithNudgeTimestamp(toSQLDateTime(subHours(subDays(new Date(), 30), -1), shouldIncludeMilliseconds));
+
+            // When the 30-day rule is checked
+            const hasBeenInNewDot = hasBeenInNewDot30Days(tryNewDot);
+
+            // Then Classic stays available, matching Auth's UTC rule whatever the device's time zone
+            expect(hasBeenInNewDot).toBe(false);
+        });
+
+        it('hides Classic for a SQL datetime just over 30 days old', () => {
+            // Given a backend SQL datetime that is one hour past 30 days old in UTC, which local-time parsing makes look newer in zones behind UTC
+            const tryNewDot = getTryNewDotWithNudgeTimestamp(toSQLDateTime(subHours(subDays(new Date(), 30), 1)));
+
+            // When the 30-day rule is checked
+            const hasBeenInNewDot = hasBeenInNewDot30Days(tryNewDot);
+
+            // Then Classic is hidden on time, matching Auth's UTC rule whatever the device's time zone
+            expect(hasBeenInNewDot).toBe(true);
+        });
+
+        it('hides Classic for a SQL datetime 31 days old', () => {
+            // Given a backend SQL datetime well past the 30-day window
+            const tryNewDot = getTryNewDotWithNudgeTimestamp(toSQLDateTime(subDays(new Date(), 31)));
+
+            // When the 30-day rule is checked
+            const hasBeenInNewDot = hasBeenInNewDot30Days(tryNewDot);
+
+            // Then Classic is hidden
+            expect(hasBeenInNewDot).toBe(true);
+        });
+
+        it('hides Classic for an ISO 8601 timestamp 31 days old', () => {
+            // Given an ISO 8601 timestamp with an explicit zone, the format the Classic mobile app writes
+            const tryNewDot = getTryNewDotWithNudgeTimestamp(subDays(new Date(), 31).toISOString());
+
+            // When the 30-day rule is checked
+            const hasBeenInNewDot = hasBeenInNewDot30Days(tryNewDot);
+
+            // Then the explicit zone is kept and Classic is hidden, so this format doesn't turn into an invalid date
+            expect(hasBeenInNewDot).toBe(true);
+        });
     });
 
     it('preserves isLockedToNewApp when nvp_tryNewDot is merged', async () => {
