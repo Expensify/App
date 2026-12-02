@@ -8054,6 +8054,33 @@ describe('SearchUIUtils', () => {
                     expect(item?.formattedFrom).toBe('Outsider');
                 });
 
+                it.each([false, true])('should resolve the default cardholder attendee with snapshot details present: %s', (hasSnapshotDetails) => {
+                    // Given an unreported card expense whose holder is known in Onyx but may be missing from the snapshot
+                    const outsiderAccountID = 555555;
+                    const outsiderCardList = createMock<OnyxTypes.CardList>({
+                        [deletedCardID]: {cardID: deletedCardID, accountID: outsiderAccountID},
+                    });
+                    const liveDetails = {accountID: outsiderAccountID, displayName: 'Live Cardholder', login: 'live@test.com'};
+                    const snapshotDetails = {accountID: outsiderAccountID, displayName: 'Snapshot Cardholder', login: 'snapshot@test.com'};
+                    const data = makeFilterTestData(
+                        {},
+                        {reportID: CONST.REPORT.UNREPORTED_REPORT_ID, cardID: deletedCardID, comment: {attendees: []}},
+                        {personalDetailsList: {...searchResults.data.personalDetailsList, ...(hasSnapshotDetails ? {[outsiderAccountID]: snapshotDetails} : {})}},
+                    );
+
+                    // When attendee tracking is enabled and the admin views the expense with live personal details available
+                    const [sections] = callGetTransactionsSections(data, {
+                        cardList: outsiderCardList,
+                        onyxPersonalDetailsList: {[outsiderAccountID]: liveDetails},
+                        isAttendeesEnabledForMovingPolicy: true,
+                    });
+
+                    // Then the cardholder remains visible as the default attendee, with snapshot details taking precedence
+                    const item = sections.find((s) => s.transactionID === filterTestTxID);
+                    const expectedDetails = hasSnapshotDetails ? snapshotDetails : liveDetails;
+                    expect(item?.comment?.attendees).toEqual([{email: expectedDetails.login, displayName: expectedDetails.displayName, avatarUrl: ''}]);
+                });
+
                 it('should leave From empty when the deleted expense card is not in the card list', () => {
                     // Given a deleted card expense whose card the viewer hasn't loaded
                     const data = makeFilterTestData({}, {reportID: CONST.REPORT.TRASH_REPORT_ID, cardID: deletedCardID});
