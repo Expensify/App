@@ -16,9 +16,9 @@ Any member with an Expensify account and a Grok account can connect Grok to Expe
 
 ## How to connect Grok to Expensify
 
-Follow Grok’s instructions to access available connectors: [Add a built-in connector](https://docs.x.ai/grok/connectors#built-in-connectors)
-
-Find the **Expensify** connector, then follow Grok’s instructions to connect your Expensify account and complete setup.
+1. Go to [grok.com/connectors](https://grok.com/connectors)
+2. Search for **Expensify** and click **Connect**
+3. Follow Grok’s instructions to connect your Expensify account and complete setup
 
 ## What happens after you connect Grok to Expensify
 
