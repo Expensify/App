@@ -10,6 +10,7 @@ import {
     updateBankAccountName,
 } from '@libs/actions/BankAccounts';
 import {READ_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
+import {getLatestErrorMessage} from '@libs/ErrorUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 
@@ -417,6 +418,30 @@ describe('actions/BankAccounts', () => {
             const form = await getOnyxValue(ONYXKEYS.FORMS.ABA_WITHDRAWAL_ACCOUNT_FORM);
             expect(form?.isSuccess).toBe(false);
             expect(Object.keys(form?.errors ?? {})).toHaveLength(1);
+        });
+
+        test('shows the error the server sends instead of the generic one', async () => {
+            // Given the server rejects the account with its own error, as it does when the account already exists, and its clock is behind the device's
+            const serverError = "Bank account can't be created, it looks like a bank account with the same information already exists in your account.";
+            const serverErrorKey = (Date.now() - 60_000) * 1000;
+            mockFetch.mockAPICommand(WRITE_COMMANDS.CREATE_WITHDRAWAL_ABA_ACCOUNT, () => ({
+                jsonCode: 300,
+                onyxData: [
+                    {
+                        onyxMethod: Onyx.METHOD.MERGE,
+                        key: ONYXKEYS.FORMS.ABA_WITHDRAWAL_ACCOUNT_FORM,
+                        value: {errors: {[serverErrorKey]: serverError}},
+                    },
+                ],
+            }));
+
+            // When the request fails
+            createWithdrawalABAAccount(parameters);
+            await waitForBatchedUpdates();
+
+            // Then the form shows the server's error, since it explains what the user needs to change
+            const form = await getOnyxValue(ONYXKEYS.FORMS.ABA_WITHDRAWAL_ACCOUNT_FORM);
+            expect(getLatestErrorMessage(form)).toBe(serverError);
         });
     });
 
