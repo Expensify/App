@@ -75,7 +75,11 @@ type TooltipProps = ChildrenProps &
         /** passes this down to Hoverable component to decide whether to handle the scroll behaviour to show hover once the scroll ends */
         shouldHandleScroll?: boolean;
 
-        /** Use DOM listeners so child React handlers cannot stop hover events from reaching the tooltip. */
+        /**
+         * Passed down to Hoverable so the tooltip follows native mouseenter and mouseleave instead of React's synthetic ones.
+         * Needed when the target replaces the element under the cursor while hovered, as React then never fires onMouseLeave
+         * and the tooltip would stay on screen. (web only)
+         */
         shouldUseNativeHoverEvents?: boolean;
 
         /** Whether the current screen or component is actively focused via navigation */

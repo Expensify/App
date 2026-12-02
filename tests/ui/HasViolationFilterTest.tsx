@@ -86,6 +86,7 @@ describe('Has filter required violation stages', () => {
         }
 
         // When the shared row component renders either option
+        jest.mocked(Tooltip).mockClear();
         render(
             <Row
                 item={getRow(value)}
@@ -94,8 +95,12 @@ describe('Has filter required violation stages', () => {
             />,
         );
 
-        // Then only the required stage enables the tooltip, whose native hover events bypass row propagation stops
-        expect(jest.mocked(Tooltip).mock.lastCall?.[0]).toEqual(expect.objectContaining({shouldRender, shouldUseNativeHoverEvents: true}));
+        // Then only the required stage mounts a tooltip, whose native hover events bypass row propagation stops
+        if (!shouldRender) {
+            expect(Tooltip).not.toHaveBeenCalled();
+            return;
+        }
+        expect(jest.mocked(Tooltip).mock.lastCall?.[0]).toEqual(expect.objectContaining({text: 'search.filters.requiredWithViolationFilter', shouldUseNativeHoverEvents: true}));
     });
 
     it.each(VIOLATION_HAS_VALUES)('disables Has negation while the %s stage is positively selected', (stage) => {

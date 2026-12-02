@@ -75,19 +75,23 @@ type MultiSelectFilterListItemData = ListItem & {
 };
 
 function MultiSelectFilterListItem(props: ListItemProps<MultiSelectFilterListItemData>) {
+    // SelectionList leaves selected items enabled for removal, but required items must stay disabled.
+    const row = (
+        <MultiSelectListItem
+            {...props}
+            isDisabled={props.isDisabled || !!props.item.isDisabled}
+        />
+    );
+    if (!props.item.tooltipText) {
+        return row;
+    }
+
     return (
         <Tooltip
             text={props.item.tooltipText}
-            shouldRender={!!props.item.tooltipText}
             shouldUseNativeHoverEvents
         >
-            <View>
-                {/* SelectionList leaves selected items enabled for removal, but required items must stay disabled. */}
-                <MultiSelectListItem
-                    {...props}
-                    isDisabled={props.isDisabled || !!props.item.isDisabled}
-                />
-            </View>
+            <View>{row}</View>
         </Tooltip>
     );
 }

@@ -9,8 +9,12 @@ import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {moveSelectionToEnd, scrollToBottom} from '@libs/InputUtils';
+import isValidMoneyRequestDescription from '@libs/isValidMoneyRequestDescription';
 import Parser from '@libs/Parser';
+import showInlineEditError from '@libs/showInlineEditError';
 import StringUtils from '@libs/StringUtils';
+
+import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 
@@ -30,16 +34,26 @@ function MerchantOrDescriptionCell({merchantOrDescription, shouldShowTooltip, sh
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const inputRef = useRef<ComponentRef<typeof RNTextInput> | null>(null);
+    const hasInitializedSelectionRef = useRef(false);
 
     const text = !isDescription ? merchantOrDescription : StringUtils.lineBreaksToSpaces(Parser.htmlToText(merchantOrDescription));
+    const editableValue = isDescription ? Parser.htmlToMarkdown(merchantOrDescription) : merchantOrDescription;
 
-    // Normalize merchant values for save/equality checks (descriptions can keep whitespace)
-    const getNormalizedValue = (value: string) => (isDescription ? value : value.trim());
+    // Match the save action's cleanup so whitespace-only edits do not send updates.
+    const getNormalizedValue = (value: string) => (isDescription ? StringUtils.removeInvisibleCharacters(value) : value.trim());
 
     const {isEditing, localValue, setLocalValue, startEditing, save, cancelEditing} = useInlineEditState(
         canEdit,
-        text,
-        onSave ? (value) => onSave(getNormalizedValue(value)) : undefined,
+        editableValue,
+        onSave
+            ? (value) => {
+                  if (isDescription && !isValidMoneyRequestDescription(StringUtils.removeInvisibleCharacters(value))) {
+                      showInlineEditError(translate('iou.error.descriptionTooLong'));
+                      return false;
+                  }
+                  return onSave(getNormalizedValue(value));
+              }
+            : undefined,
         (value, originalValue) => getNormalizedValue(value) === getNormalizedValue(originalValue),
     );
 
@@ -58,8 +72,17 @@ function MerchantOrDescriptionCell({merchantOrDescription, shouldShowTooltip, sh
         inputRef.current = element as ComponentRef<typeof RNTextInput> | null;
     };
 
-    // Multiline TextInputs with autoFocus default cursor to the beginning; manually position it at the end on focus
-    const handleFocus = () => {
+    const openEditor = () => {
+        hasInitializedSelectionRef.current = false;
+        startEditing();
+    };
+
+    const initializeSelection = () => {
+        // HTML paste dispatches focus again; only opening the editor should move the caret to the end.
+        if (hasInitializedSelectionRef.current) {
+            return;
+        }
+        hasInitializedSelectionRef.current = true;
         requestAnimationFrame(() => {
             const input = inputRef.current;
             if (!input) {
@@ -82,22 +105,29 @@ function MerchantOrDescriptionCell({merchantOrDescription, shouldShowTooltip, sh
         <EditableCell
             canEdit={canEdit}
             isEditing={isEditing}
-            onStartEditing={startEditing}
+            onStartEditing={openEditor}
+            editContentContainerStyle={isDescription && styles.mv2}
             editContent={
                 <TextInput
                     ref={handleRef}
                     accessibilityLabel={translate(isDescription ? 'common.description' : 'common.merchant')}
+                    sentryLabel={CONST.SENTRY_LABEL.TABLE.EDITABLE_CELL}
                     value={localValue}
+                    type={isDescription ? 'markdown' : 'default'}
+                    multiline={isDescription}
+                    autoGrowHeight={isDescription}
+                    maxAutoGrowHeight={isDescription ? variables.textInputAutoGrowMaxHeight : undefined}
                     onChangeText={handleChangeText}
                     onBlur={save}
                     onSubmitEditing={save}
-                    onFocus={handleFocus}
+                    onFocus={initializeSelection}
                     autoFocus
                     submitBehavior="blurAndSubmit"
                     // EditableCell is responsible for the cell's hover and focus styles (border, background).
                     // Suppress TextInput's own border and background to avoid visual conflicts.
-                    textInputContainerStyles={styles.editableCellInputStyle}
-                    touchableInputWrapperStyle={styles.editableCellInputStyle}
+                    textInputContainerStyles={[styles.editableCellInputStyle, isDescription && styles.editableCellMultilineInputStyle]}
+                    // Cancel TextInput's multiline bottom inset; EditableCell already owns the cell padding.
+                    touchableInputWrapperStyle={[styles.editableCellInputStyle, isDescription && [styles.editableCellMultilineInputStyle, styles.mbn1]]}
                     hideFocusedState
                     shouldApplyPaddingToContainer={false}
                 />
@@ -105,7 +135,7 @@ function MerchantOrDescriptionCell({merchantOrDescription, shouldShowTooltip, sh
         >
             <TextWithTooltip
                 shouldShowTooltip={shouldShowTooltip}
-                text={localValue}
+                text={isDescription ? text : localValue}
                 numberOfLines={1}
                 style={shouldUseNarrowLayout ? [styles.lh20, styles.pre, styles.justifyContentCenter, styles.flex1] : [styles.lineHeightXLarge]}
                 isSelectable

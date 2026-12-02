@@ -53,7 +53,7 @@ function chooseBoundingBox(target: HTMLElement, clientX: number, clientY: number
     return target.getBoundingClientRect();
 }
 
-function Tooltip({children, shouldHandleScroll = false, shouldUseNativeHoverEvents, isFocused = true, ref, ...props}: TooltipProps) {
+function Tooltip({children, shouldHandleScroll = false, shouldUseNativeHoverEvents = false, isFocused = true, ref, ...props}: TooltipProps) {
     const target = useRef<HTMLElement | null>(null);
     const initialMousePosition = useRef({x: 0, y: 0});
 
