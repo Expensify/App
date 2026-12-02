@@ -11,7 +11,6 @@ import * as useResponsiveLayoutModule from '@hooks/useResponsiveLayout';
 
 import Accessibility from '@libs/Accessibility';
 import {isRecord} from '@libs/ObjectUtils';
-import Permissions from '@libs/Permissions';
 
 import InsightsAICardRow from '@pages/Insights/ai/InsightsAICardRow';
 
@@ -305,7 +304,6 @@ describe('InsightsAICardRow', () => {
 
     it.each([false, true])('passes card evidence to Explain when available: %s', async (hasContext) => {
         // Given either a legacy card or a card carrying its exact category and comparison evidence.
-        jest.spyOn(Permissions, 'canUseInsightsExplain').mockReturnValue(true);
         const askConcierge = jest.fn();
         jest.mocked(useAskConcierge).mockReturnValue({askConcierge, askConciergeWithAttachment: jest.fn(), shouldShowAskConcierge: true, conciergeTargetReportID: undefined});
         const explainContext: NonNullable<AIInsight['explainContext']> = {
@@ -321,7 +319,7 @@ describe('InsightsAICardRow', () => {
         fireEvent.press(screen.getByRole('button', {name: 'Explain'}));
 
         // Then structured facts accompany the current filters, without making legacy cards unusable.
-        expect(askConcierge).toHaveBeenCalledWith(SPIKE.explainPrompt, {insightsScope: {...INSIGHTS_SCOPE, ...(hasContext && {insight: explainContext})}}, undefined);
+        expect(askConcierge).toHaveBeenCalledWith(SPIKE.explainPrompt, {insightsScope: {...INSIGHTS_SCOPE, ...(hasContext && {insight: explainContext})}});
     });
 
     it('tells screen readers which way the change went', async () => {
@@ -398,7 +396,6 @@ describe('InsightsAICardRow', () => {
 
     it("explains matching child tags using each card's parent and level", async () => {
         // Given the same child tag under two parents and one card with comparison evidence
-        jest.spyOn(Permissions, 'canUseInsightsExplain').mockReturnValue(true);
         const scope = {...INSIGHTS_SCOPE, tagLevel: 1};
         const explainContext: NonNullable<AIInsight['explainContext']> = {
             graphKey: CONST.INSIGHTS.GRAPH.TOP_TAGS,
@@ -422,14 +419,13 @@ describe('InsightsAICardRow', () => {
         fireEvent.press(buttons[1]);
 
         // Then both requests use the card's parent without dropping its evidence or changing dashboard scope
-        expect(mockAskConcierge).toHaveBeenNthCalledWith(1, SPIKE.explainPrompt, {insightsScope: {...scope, tagLevel: 2, tagParent: 'US', insight: explainContext}}, undefined);
-        expect(mockAskConcierge).toHaveBeenNthCalledWith(2, SPIKE.explainPrompt, {insightsScope: {...scope, tagLevel: 2, tagParent: 'EU'}}, undefined);
+        expect(mockAskConcierge).toHaveBeenNthCalledWith(1, SPIKE.explainPrompt, {insightsScope: {...scope, tagLevel: 2, tagParent: 'US', insight: explainContext}});
+        expect(mockAskConcierge).toHaveBeenNthCalledWith(2, SPIKE.explainPrompt, {insightsScope: {...scope, tagLevel: 2, tagParent: 'EU'}});
         expect(scope).toStrictEqual({...INSIGHTS_SCOPE, tagLevel: 1});
     });
 
     it.each(['', 'US\\:East:New York\\\\Office'])('preserves encoded parent %j without changing legacy card scope', async (parentTagPath) => {
         // Given tag metadata that is empty for independent tags or contains separator escapes
-        jest.spyOn(Permissions, 'canUseInsightsExplain').mockReturnValue(true);
         const scope = {...INSIGHTS_SCOPE, tagLevel: 1};
         await renderRow([{...SPIKE, id: 'tag', tagLevel: 3, parentTagPath}, TREND], false, scope);
 
@@ -439,7 +435,7 @@ describe('InsightsAICardRow', () => {
         fireEvent.press(buttons[1]);
 
         // Then parent bytes survive and cards without metadata retain their original scope
-        expect(mockAskConcierge).toHaveBeenNthCalledWith(1, SPIKE.explainPrompt, {insightsScope: {...scope, tagLevel: 3, tagParent: parentTagPath}}, undefined);
-        expect(mockAskConcierge).toHaveBeenNthCalledWith(2, TREND.explainPrompt, {insightsScope: scope}, undefined);
+        expect(mockAskConcierge).toHaveBeenNthCalledWith(1, SPIKE.explainPrompt, {insightsScope: {...scope, tagLevel: 3, tagParent: parentTagPath}});
+        expect(mockAskConcierge).toHaveBeenNthCalledWith(2, TREND.explainPrompt, {insightsScope: scope});
     });
 });
