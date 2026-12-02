@@ -45,8 +45,9 @@ import {
     getReportPersonalDetailsParticipants,
     isChatThread,
     isDefaultRoom,
-    isRoomMembershipGovernedByPolicyRole,
+    isPolicyExpenseChat as isPolicyExpenseChatUtils,
     isThreadMemberProtectedByParentReport,
+    isTripRoom as isTripRoomUtils,
     isUserCreatedPolicyRoom,
 } from '@libs/ReportUtils';
 import StringUtils from '@libs/StringUtils';
@@ -84,7 +85,8 @@ function DynamicRoomMembersPage({report, policy}: DynamicRoomMembersPageProps) {
     const [userSearchPhrase] = useOnyx(ONYXKEYS.ROOM_MEMBERS_USER_SEARCH_PHRASE);
     const [didLoadRoomMembers, setDidLoadRoomMembers] = useState(false);
     const personalDetails = usePersonalDetails();
-    const isMembershipGovernedByPolicyRole = isRoomMembershipGovernedByPolicyRole(report);
+    const isPolicyExpenseChat = isPolicyExpenseChatUtils(report);
+    const isTripRoom = isTripRoomUtils(report);
     const tableRef = useRef<TableHandle<RoomMemberRowData, RoomMembersTableColumnKey, string>>(null);
     const navigateBackToReportDetails = () => {
         Navigation.goBack(backPath);
@@ -212,7 +214,7 @@ function DynamicRoomMembersPage({report, policy}: DynamicRoomMembersPageProps) {
         const isProtectedByPolicyRole = isRoomMemberProtectedByPolicyRole(policy, details.login, accountID);
         const isDisabled = pendingChatMember?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE || details.isOptimisticPersonalDetail;
         const isSelectionDisabled =
-            (isMembershipGovernedByPolicyRole && isProtectedByPolicyRole) ||
+            ((isPolicyExpenseChat || isTripRoom) && isProtectedByPolicyRole) ||
             accountID === session?.accountID ||
             pendingChatMember?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE ||
             details.accountID === report.ownerAccountID ||

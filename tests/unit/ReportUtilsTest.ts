@@ -233,7 +233,6 @@ import {
     isRootGroupChat,
     isSelfDMOrSelfDMThread,
     isSortableColumnName,
-    isRoomMembershipGovernedByPolicyRole,
     isThreadMemberProtectedByParentReport,
     isUnread,
     isUnsupportedReportType,
@@ -18829,21 +18828,6 @@ describe('ReportUtils', () => {
             // When an auditor of the workspace opens it
             // Then Join shows, the same as on a workspace chat they're hidden in
             expect(canJoinChat(tripRoom, undefined, {...workspace, role: CONST.POLICY.ROLE.AUDITOR}, undefined)).toBe(true);
-        });
-    });
-
-    describe('isRoomMembershipGovernedByPolicyRole', () => {
-        it('protects workspace roles in workspace chats and trip rooms, which the server keeps them in', () => {
-            // Given a workspace chat, a trip room and a regular workspace room
-            const workspaceChat = {...createRandomReport(1, CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT), type: CONST.REPORT.TYPE.CHAT};
-            const tripRoom = {...createRandomReport(2, CONST.REPORT.CHAT_TYPE.TRIP_ROOM), type: CONST.REPORT.TYPE.CHAT};
-            const workspaceRoom = {...createRandomReport(3, CONST.REPORT.CHAT_TYPE.POLICY_ROOM), type: CONST.REPORT.TYPE.CHAT};
-
-            // When the members pages check whether a member's workspace role keeps them in the room
-            // Then workspace chats and trip rooms keep them, so they can't be removed, and other rooms don't
-            expect(isRoomMembershipGovernedByPolicyRole(workspaceChat)).toBe(true);
-            expect(isRoomMembershipGovernedByPolicyRole(tripRoom)).toBe(true);
-            expect(isRoomMembershipGovernedByPolicyRole(workspaceRoom)).toBe(false);
         });
     });
 

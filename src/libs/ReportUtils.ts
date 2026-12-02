@@ -2972,14 +2972,6 @@ function isMoneyRequestReport(reportOrID: OnyxInputOrEntry<Report> | string, rep
 }
 
 /**
- * Whether the room's members with a workspace role (admins, approvers, the owner) stay in it however they're removed.
- * The server keeps them in workspace chats and trip rooms, so the members pages don't let anyone remove them.
- */
-function isRoomMembershipGovernedByPolicyRole(report: OnyxEntry<Report>): boolean {
-    return isPolicyExpenseChat(report) || isTripRoom(report);
-}
-
-/**
  * Checks if a thread member is the sender or receiver of the thread's parent IOU report.
  * They keep access through the IOU report, so removing them from the thread doesn't stick.
  */
@@ -16730,7 +16722,6 @@ export {
     isSystemChat,
     isTaskReport,
     isThread,
-    isRoomMembershipGovernedByPolicyRole,
     isThreadMemberProtectedByParentReport,
     isTrackExpenseReport,
     isUnread,

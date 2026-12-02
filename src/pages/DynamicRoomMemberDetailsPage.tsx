@@ -23,7 +23,7 @@ import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavig
 import type {RoomMembersNavigatorParamList} from '@libs/Navigation/types';
 import {temporaryGetDisplayNameOrDefault} from '@libs/PersonalDetailsUtils';
 import {isRoomMemberProtectedByPolicyRole} from '@libs/PolicyUtils';
-import {isRoomMembershipGovernedByPolicyRole, isThreadMemberProtectedByParentReport} from '@libs/ReportUtils';
+import {isPolicyExpenseChat, isThreadMemberProtectedByParentReport, isTripRoom} from '@libs/ReportUtils';
 
 import Navigation from '@navigation/Navigation';
 
@@ -69,7 +69,7 @@ function DynamicRoomMemberDetailsPage({report, route}: DynamicRoomMemberDetailsP
         selector: (parentReport) => isThreadMemberProtectedByParentReport(parentReport, accountID),
     });
     const shouldDisableRemoveUser =
-        (isRoomMembershipGovernedByPolicyRole(report) && isSelectedMemberProtectedByPolicyRole) ||
+        ((isPolicyExpenseChat(report) || isTripRoom(report)) && isSelectedMemberProtectedByPolicyRole) ||
         isSelectedMemberCurrentUser ||
         isSelectedMemberOwner ||
         !!isSelectedMemberProtectedByParentReport;
