@@ -109,5 +109,14 @@ describe('LegalNameStep', () => {
         // Then both inputs are masked, since a legal name is personal data and their autofill hints don't mask them on their own
         expect(screen.getByLabelText('privatePersonalDetails.legalFirstName').props.fsClass).toBe(CONST.FULLSTORY.CLASS.MASK);
         expect(screen.getByLabelText('privatePersonalDetails.legalLastName').props.fsClass).toBe(CONST.FULLSTORY.CLASS.MASK);
+
+        // And the step's heading stays readable, since only the fields are masked
+        let element: ReturnType<typeof screen.getByText> | null = screen.getByText('privatePersonalDetails.enterLegalName');
+        let headingFSClass: unknown;
+        while (element && !headingFSClass) {
+            headingFSClass = (element.props as {fsClass?: string}).fsClass;
+            element = element.parent;
+        }
+        expect(headingFSClass).not.toBe(CONST.FULLSTORY.CLASS.MASK);
     });
 });

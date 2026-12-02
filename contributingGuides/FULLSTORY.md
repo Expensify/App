@@ -63,15 +63,21 @@ import FSClassView from '@components/FSClassView';
 </FSClassView>;
 ```
 
-`FSClassView` is a `View` that sets the class and hands it to the text inputs inside through `FSClassContext`, so they follow it instead of unmasking themselves by default. Use it instead of `<View fsClass>` around anything that contains an input. `FormProvider`, `ScreenWrapper`, `Modal` and `PopoverWithoutOverlay` provide the same context when you pass them `forwardedFSClass`, so masking a whole form is one prop:
+`FSClassView` is a `View` that sets the class and hands it to the text inputs inside through `FSClassContext`, so they follow it instead of unmasking themselves by default. Use it instead of `<View fsClass>` around anything that contains an input. `FormProvider`, `ScreenWrapper`, `Modal` and `PopoverWithoutOverlay` provide the same context when you pass them `forwardedFSClass`. Masking a whole form that way also masks its headings, descriptions and submit button, which makes the replay hard to follow, so wrap only the fields instead:
 
 ```tsx
-<FormProvider
-    formID={ONYXKEYS.FORMS.PERSONAL_DETAILS_FORM}
-    forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
-    // ...
->
+<FormProvider formID={ONYXKEYS.FORMS.PERSONAL_DETAILS_FORM} /* ... */>
+    <Text>{translate('privatePersonalDetails.basicDetails')}</Text>
+    <FSClassView forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}>
+        <InputWrapper
+            InputComponent={TextInput}
+            inputID={INPUT_IDS.LEGAL_FIRST_NAME}
+        />
+    </FSClassView>
+</FormProvider>
 ```
+
+Mask the whole form only when its other text can hold sensitive data too.
 
 Limits:
 

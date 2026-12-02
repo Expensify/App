@@ -1,6 +1,7 @@
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormOnyxValues} from '@components/Form/types';
+import FSClassView from '@components/FSClassView';
 import Text from '@components/Text';
 import TextInput from '@components/TextInput';
 
@@ -19,7 +20,6 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import INPUT_IDS from '@src/types/form/PersonalDetailsForm';
 
 import React from 'react';
-import {View} from 'react-native';
 
 function LegalNameStep({onNext}: EnableTravelSubPageProps) {
     const styles = useThemeStyles();
@@ -40,6 +40,7 @@ function LegalNameStep({onNext}: EnableTravelSubPageProps) {
     };
 
     return (
+        // Only the fields are masked, so the step's text and the Next button stay readable in session recordings
         <FormProvider
             style={[styles.flexGrow1, styles.ph5]}
             formID={ONYXKEYS.FORMS.PERSONAL_DETAILS_FORM}
@@ -47,11 +48,13 @@ function LegalNameStep({onNext}: EnableTravelSubPageProps) {
             onSubmit={handleSubmit}
             submitButtonText={translate('common.next')}
             enabledWhenOffline
-            forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
         >
             <Text style={[styles.textHeadlineLineHeightXXL, styles.mb3]}>{translate('privatePersonalDetails.enterLegalName')}</Text>
             <Text style={[styles.textSupporting, styles.mb6]}>{translate('workspace.moreFeatures.travel.personalDetailsDescription')}</Text>
-            <View style={[styles.mb4]}>
+            <FSClassView
+                forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
+                style={[styles.mb4]}
+            >
                 <InputWrapper
                     InputComponent={TextInput}
                     inputID={INPUT_IDS.LEGAL_FIRST_NAME}
@@ -65,8 +68,8 @@ function LegalNameStep({onNext}: EnableTravelSubPageProps) {
                     autoCapitalize="words"
                     autoComplete="given-name"
                 />
-            </View>
-            <View>
+            </FSClassView>
+            <FSClassView forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}>
                 <InputWrapper
                     InputComponent={TextInput}
                     inputID={INPUT_IDS.LEGAL_LAST_NAME}
@@ -80,7 +83,7 @@ function LegalNameStep({onNext}: EnableTravelSubPageProps) {
                     autoCapitalize="words"
                     autoComplete="family-name"
                 />
-            </View>
+            </FSClassView>
         </FormProvider>
     );
 }

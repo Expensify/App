@@ -3,6 +3,7 @@ import DelegateNoAccessWrapper from '@components/DelegateNoAccessWrapper';
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormInputErrors, FormOnyxValues} from '@components/Form/types';
+import FSClassView from '@components/FSClassView';
 import HeaderWithBackButton from '@components/HeaderWithBackButton';
 import type {LocalizedTranslate} from '@components/LocaleContextProvider';
 import ScreenWrapper from '@components/ScreenWrapper';
@@ -126,10 +127,13 @@ function BaseLegalNamePage<TFormID extends OnyxFormKey>({
                         onSubmit={onSubmit}
                         submitButtonText={submitButtonText ?? translate('common.save')}
                         enabledWhenOffline
-                        forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
                     >
-                        <View style={[styles.mb4]}>
-                            {children}
+                        {children}
+                        {/* Only the fields are masked, so the caller's text and the submit button stay readable in session recordings */}
+                        <FSClassView
+                            style={[styles.mb4]}
+                            forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
+                        >
                             <InputWrapper
                                 InputComponent={TextInput}
                                 ref={inputCallbackRef}
@@ -144,8 +148,8 @@ function BaseLegalNamePage<TFormID extends OnyxFormKey>({
                                 autoCapitalize="words"
                                 autoComplete="given-name"
                             />
-                        </View>
-                        <View>
+                        </FSClassView>
+                        <FSClassView forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}>
                             <InputWrapper
                                 InputComponent={TextInput}
                                 inputID={INPUT_IDS.LEGAL_LAST_NAME}
@@ -159,7 +163,7 @@ function BaseLegalNamePage<TFormID extends OnyxFormKey>({
                                 autoCapitalize="words"
                                 autoComplete="family-name"
                             />
-                        </View>
+                        </FSClassView>
                     </FormProvider>
                 )}
             </DelegateNoAccessWrapper>
