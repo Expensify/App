@@ -223,6 +223,7 @@ function useGPSTripStateChecker() {
 
         showConfirmModal({
             id: CONTINUE_TRIP_MODAL_ID,
+            settleOnSessionChange: true,
             title: translate('gps.continueGpsTripModal.title'),
             prompt: translate('gps.continueGpsTripModal.prompt'),
             shouldReverseStackedButtons: true,
@@ -234,6 +235,11 @@ function useGPSTripStateChecker() {
         }).then((result) => {
             isContinueTripModalOpenRef.current = false;
             setShowContinueTripModal(false);
+
+            if (result.action === ModalActions.DISMISS) {
+                hasAutoClosedContinueTripModalRef.current = false;
+                return;
+            }
 
             // The conditions went false and the branch above took the entry down, so the user never answered and
             // neither branch below may run.

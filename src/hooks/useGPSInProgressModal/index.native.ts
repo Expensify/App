@@ -12,7 +12,7 @@ import {getGpsPoints, stopGpsTrip} from '@libs/GPSDraftDetailsUtils';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
-import {useEffect, useRef} from 'react';
+import {useEffect, useEffectEvent, useRef, useState} from 'react';
 
 const GPS_IN_PROGRESS_MODAL_ID = 'gpsInProgress';
 
@@ -20,8 +20,7 @@ const GPS_IN_PROGRESS_MODAL_ID = 'gpsInProgress';
  * Pushes the "a trip is in progress" prompt onto the global modal stack.
  *
  * The prompt is asked for by `closeReactNativeApp`, a non-React action that cannot call a hook, so the Onyx flag stays
- * as the cross-boundary trigger and this hook is the controller that turns it into a modal. Nothing other than
- * the answer below clears the flag, so the entry never has to be taken down by hand.
+ * as the cross-boundary trigger and this hook consumes it when presenting the modal.
  */
 function useGPSInProgressModal() {
     const [isGPSInProgressModalOpen] = useOnyx(ONYXKEYS.IS_GPS_IN_PROGRESS_MODAL_OPEN);
@@ -32,6 +31,7 @@ function useGPSInProgressModal() {
 
     // Keeps a re-render from stacking a second prompt on top of the one that is already open.
     const isPromptShownRef = useRef(false);
+    const [sessionDismissalCount, setSessionDismissalCount] = useState(0);
 
     // Set when the unmount cleanup below took the prompt down, so the handler knows the user never answered.
     const hasAutoClosedPromptRef = useRef(false);
@@ -59,17 +59,17 @@ function useGPSInProgressModal() {
     const gpsDraftDetailsRef = useRef(gpsDraftDetails);
     const isOfflineRef = useRef(isOffline);
 
-    useEffect(() => {
-        gpsDraftDetailsRef.current = gpsDraftDetails;
-        isOfflineRef.current = isOffline;
-
+    const showGPSInProgressModal = useEffectEvent(() => {
         if (!isGPSInProgressModalOpen || isPromptShownRef.current) {
             return;
         }
         isPromptShownRef.current = true;
+        // Consume the request now so a session dismissal cannot leave it set for the next account.
+        setIsGPSInProgressModalOpen(false);
 
         showConfirmModal({
             id: GPS_IN_PROGRESS_MODAL_ID,
+            settleOnSessionChange: true,
             title: translate('gps.switchToODWarningTripInProgress.title'),
             prompt: translate('gps.switchToODWarningTripInProgress.prompt'),
             confirmText: translate('gps.switchToODWarningTripInProgress.confirm'),
@@ -77,7 +77,13 @@ function useGPSInProgressModal() {
             buttonVariant: CONST.BUTTON_VARIANT.DANGER,
         }).then(async (result) => {
             isPromptShownRef.current = false;
-            setIsGPSInProgressModalOpen(false);
+
+            if (result.action === ModalActions.DISMISS) {
+                hasAutoClosedPromptRef.current = false;
+                // The outgoing request was consumed on presentation; only a fresh request can still be pending.
+                setSessionDismissalCount((count) => count + 1);
+                return;
+            }
 
             if (hasAutoClosedPromptRef.current) {
                 hasAutoClosedPromptRef.current = false;
@@ -91,7 +97,13 @@ function useGPSInProgressModal() {
             await stopGpsTrip(isOfflineRef.current, getGpsPoints(gpsDraftDetailsRef.current));
             closeReactNativeApp({shouldSetNVP: true, isTrackingGPS: false, shouldIgnoreTryNewDotLoading: true});
         });
-    }, [gpsDraftDetails, isGPSInProgressModalOpen, isOffline, showConfirmModal, translate]);
+    });
+
+    useEffect(() => {
+        gpsDraftDetailsRef.current = gpsDraftDetails;
+        isOfflineRef.current = isOffline;
+        showGPSInProgressModal();
+    }, [gpsDraftDetails, isGPSInProgressModalOpen, isOffline, sessionDismissalCount]);
 }
 
 export default useGPSInProgressModal;

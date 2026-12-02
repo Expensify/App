@@ -15,7 +15,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type EnableGlobalReimbursementsModal from '@src/types/onyx/EnableGlobalReimbursementsModal';
 
-import {useEffect, useEffectEvent, useRef} from 'react';
+import {useEffect, useEffectEvent, useRef, useState} from 'react';
 
 import {useLockedAccountActions, useLockedAccountState} from './LockedAccountModalProvider';
 import {ModalActions} from './Modal/Global/ModalContext';
@@ -28,9 +28,11 @@ function EnableGlobalReimbursementsPayModal() {
     const {showLockedAccountModal} = useLockedAccountActions();
     const {isBetaEnabled} = usePermissions();
     const isModalOpenRef = useRef(false);
+    const [dismissedData, setDismissedData] = useState<EnableGlobalReimbursementsModal>();
 
-    const showEnableGlobalReimbursementsModal = useEffectEvent(async (modalData: EnableGlobalReimbursementsModal) => {
-        if (isModalOpenRef.current) {
+    const showEnableGlobalReimbursementsModal = useEffectEvent(() => {
+        const modalData = enableGlobalReimbursementsModal;
+        if (!modalData || modalData === dismissedData || isModalOpenRef.current) {
             return;
         }
 
@@ -72,43 +74,50 @@ function EnableGlobalReimbursementsPayModal() {
         }
 
         isModalOpenRef.current = true;
-        const result = await showConfirmModal({
+        showConfirmModal({
             id: 'corpayPayModal',
+            settleOnSessionChange: true,
             title: translate('common.corpayPayModalTitle'),
             prompt: translate('common.corpayPayModalPrompt'),
             confirmText: translate('common.enableGlobalReimbursements'),
             cancelText: translate('common.cancel'),
             shouldShowCancelButton: true,
-        });
-        isModalOpenRef.current = false;
-        if (result.action === ModalActions.CONFIRM) {
-            if (isAccountLocked) {
-                showLockedAccountModal();
-            } else {
-                const {bankAccountID, bankCountry, bankCurrency} = modalData;
-                Navigation.navigate(
-                    getEnableGlobalReimbursementsBusinessNavigationRoute(
-                        bankAccountID,
-                        CONST.ENABLE_GLOBAL_REIMBURSEMENTS.PAGE_NAME.BUSINESS_INFO.REGISTRATION_NUMBER,
-                        {
-                            bankCountry,
-                            bankCurrency,
-                        },
-                        navigationPathAtSignal,
-                    ),
-                    {skipMatchingFullScreenRoute: true},
-                );
+        }).then((result) => {
+            isModalOpenRef.current = false;
+            if (result.action === ModalActions.DISMISS) {
+                // Retry only a newer signal, without clearing the destination account's request.
+                setDismissedData(modalData);
+                return;
             }
-        }
-        clearEnableGlobalReimbursementsModal();
+            if (result.action === ModalActions.CONFIRM) {
+                if (isAccountLocked) {
+                    showLockedAccountModal();
+                } else {
+                    const {bankAccountID, bankCountry, bankCurrency} = modalData;
+                    Navigation.navigate(
+                        getEnableGlobalReimbursementsBusinessNavigationRoute(
+                            bankAccountID,
+                            CONST.ENABLE_GLOBAL_REIMBURSEMENTS.PAGE_NAME.BUSINESS_INFO.REGISTRATION_NUMBER,
+                            {
+                                bankCountry,
+                                bankCurrency,
+                            },
+                            navigationPathAtSignal,
+                        ),
+                        {skipMatchingFullScreenRoute: true},
+                    );
+                }
+            }
+            clearEnableGlobalReimbursementsModal();
+        });
     });
 
     useEffect(() => {
         if (!enableGlobalReimbursementsModal) {
             return;
         }
-        showEnableGlobalReimbursementsModal(enableGlobalReimbursementsModal);
-    }, [enableGlobalReimbursementsModal]);
+        showEnableGlobalReimbursementsModal();
+    }, [enableGlobalReimbursementsModal, dismissedData]);
 
     return null;
 }
