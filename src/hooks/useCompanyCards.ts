@@ -52,14 +52,36 @@ type UseCompanyCardsResult = Partial<{
 };
 
 /**
+ * Splits a masked card name like `379699XXXXX1008` into the digits shown before and after the masked part.
+ * Names without a masked part, such as an old-format `1008`, have no known visible digits.
+ */
+function getVisibleCardDigits(cardName: string): {leadingDigits: string; trailingDigits: string} {
+    const [, leadingDigits = '', trailingDigits = ''] = /^(\d*)\D+(\d*)$/.exec(cardName) ?? [];
+    return {leadingDigits, trailingDigits};
+}
+
+/**
+ * Two masked names can only belong to the same card when the digits each one shows agree, so
+ * `379212XXXXX1008` and `379699XXXXX1008` are different cards even though both end in 1008.
+ */
+function areVisibleCardDigitsCompatible(cardName: string, otherCardName: string): boolean {
+    const digits = getVisibleCardDigits(cardName);
+    const otherDigits = getVisibleCardDigits(otherCardName);
+    const areLeadingDigitsCompatible = digits.leadingDigits.startsWith(otherDigits.leadingDigits) || otherDigits.leadingDigits.startsWith(digits.leadingDigits);
+    const areTrailingDigitsCompatible = digits.trailingDigits.endsWith(otherDigits.trailingDigits) || otherDigits.trailingDigits.endsWith(digits.trailingDigits);
+    return areLeadingDigitsCompatible && areTrailingDigitsCompatible;
+}
+
+/**
  * Resolves an assigned card to its corresponding cardList entry using a cascading lookup:
  * 1. encryptedCardNumber — exact match against cardList values
  * 2. cardName — normalized name match against cardList keys
- * 3. lastFourPAN — last-4-digit suffix match (only when exactly 1 cardList entry matches)
+ * 3. lastFourPAN — last-4-digit suffix match (only when exactly 1 cardList entry matches and its visible digits agree with the card's name)
  *
- * Only the lastFourPAN path enriches the card; the other two confirm the card is already linked.
+ * The name and lastFourPAN lookups skip entries that another cardholder's card matches by encryptedCardNumber,
+ * because those entries already belong to a different card.
  */
-function resolveCardListEntry(card: Card, cardListEntries: Array<[string, string]>): Card {
+function resolveCardListEntry(card: Card, cardListEntries: Array<[string, string]>, accountIDsByLinkedEncryptedCardNumber: Map<string, number | undefined>): Card {
     const {cardName, encryptedCardNumber, lastFourPAN} = card;
 
     // Using || instead of ?? because an empty-string lastFourPAN should fall through to cardName
@@ -70,10 +92,13 @@ function resolveCardListEntry(card: Card, cardListEntries: Array<[string, string
         return card;
     }
 
+    const isLinkedToOtherCardholder = (entryEncryptedCardNumber: string) =>
+        accountIDsByLinkedEncryptedCardNumber.has(entryEncryptedCardNumber) && accountIDsByLinkedEncryptedCardNumber.get(entryEncryptedCardNumber) !== card.accountID;
+
     const normalizedCardName = cardName ? normalizeCardName(cardName) : undefined;
     const matchedByName = normalizedCardName ? cardListEntries.find(([name]) => normalizeCardName(name) === normalizedCardName) : undefined;
     if (matchedByName) {
-        return {...card, encryptedCardNumber: matchedByName[1]};
+        return isLinkedToOtherCardholder(matchedByName[1]) ? card : {...card, encryptedCardNumber: matchedByName[1]};
     }
 
     if (!panSuffix) {
@@ -84,6 +109,10 @@ function resolveCardListEntry(card: Card, cardListEntries: Array<[string, string
 
     // If there are other matched cards, return the original card.
     if (otherMatchedCards.length > 0) {
+        return card;
+    }
+
+    if (matchedCard && (isLinkedToOtherCardholder(matchedCard[1]) || (cardName && !areVisibleCardDigitsCompatible(cardName, matchedCard[0])))) {
         return card;
     }
 
@@ -106,6 +135,16 @@ function buildCompanyCardEntries(
     const entriesMap = new Map<string, CompanyCardEntry>();
 
     const cardListEntries = Object.entries(cardList ?? {});
+    const cardListEncryptedCardNumbers = new Set(Object.values(cardList ?? {}));
+
+    // Cards linked to a cardList entry by encryptedCardNumber claim it before any card is resolved, so a
+    // looser name or lastFourPAN match can't hand that entry to another cardholder's card, whatever the order.
+    const accountIDsByLinkedEncryptedCardNumber = new Map<string, number | undefined>();
+    for (const card of Object.values(assignedCards)) {
+        if (card?.encryptedCardNumber && cardListEncryptedCardNumbers.has(card.encryptedCardNumber)) {
+            accountIDsByLinkedEncryptedCardNumber.set(card.encryptedCardNumber, card.accountID);
+        }
+    }
 
     // Phase 1: Assigned cards first — these are the source of truth.
     // Previously assigned parent cards are kept visible so admins can manage/unassign them.
@@ -114,11 +153,22 @@ function buildCompanyCardEntries(
             continue;
         }
 
-        const {cardName = card.cardName, encryptedCardNumber = card.cardName} = resolveCardListEntry(card, cardListEntries);
+        const {cardName = card.cardName, encryptedCardNumber = card.cardName} = resolveCardListEntry(card, cardListEntries, accountIDsByLinkedEncryptedCardNumber);
         const normalizedName = normalizeCardName(cardName);
         const cardEntryID = encryptedCardNumber ?? normalizedName;
 
         const existingEntry = entriesMap.get(cardEntryID);
+
+        // Records that resolve to the same entry are only the same card when they belong to the same cardholder.
+        // Another cardholder's card is a different card, so it keeps its own row and number instead of being hidden.
+        if (existingEntry && existingEntry.assignedCard?.accountID !== card.accountID) {
+            const ownEncryptedCardNumber = card.encryptedCardNumber ?? card.cardName;
+            entriesMap.set(String(card.cardID), {cardName: card.cardName, encryptedCardNumber: ownEncryptedCardNumber, isAssigned: true, assignedCard: card});
+            existingNames.add(normalizeCardName(card.cardName));
+            existingEncryptedCardNumbers.add(ownEncryptedCardNumber);
+            continue;
+        }
+
         const isRicherRecord = card.lastFourPAN && !existingEntry?.assignedCard?.lastFourPAN;
 
         // Skip duplicate when two assigned-card records (e.g. old-format + new-format) resolve to the same cardList entry.

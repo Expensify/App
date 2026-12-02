@@ -7,6 +7,7 @@ import useCompanyCards from '@hooks/useCompanyCards';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import type {Card} from '@src/types/onyx';
 import type {CombinedCardFeed, CompanyCardFeed, CompanyCardFeedWithDomainID} from '@src/types/onyx/CardFeeds';
 
 import Onyx from 'react-native-onyx';
@@ -1081,6 +1082,179 @@ describe('useCompanyCards', () => {
             // The canonical (new-format) card should be kept as assignedCard regardless of iteration order
             expect(entries.at(0)?.assignedCard?.cardID).toBe(8099);
             expect(entries.at(0)?.assignedCard?.lastFourPAN).toBe('0487');
+        });
+    });
+
+    describe('different cardholders with cards sharing the same last four digits', () => {
+        const linkedCardName = '379699XXXXX1008';
+        const linkedEncryptedCardNumber = 'v1:ENCRYPTED_379699_1008';
+
+        const createCard = (cardID: number, accountID: number, cardName: string, encryptedCardNumber?: string, lastFourPAN = '1008'): Card => ({
+            cardID,
+            accountID,
+            bank: 'gl1025',
+            cardName,
+            encryptedCardNumber,
+            lastFourPAN,
+            domainName: 'expensify-policy://123456',
+            fraud: CONST.EXPENSIFY_CARD.FRAUD_TYPES.NONE,
+            lastUpdated: '',
+            state: CONST.EXPENSIFY_CARD.STATE.OPEN,
+        });
+
+        it('should show every card with its own cardholder when only one of them is in cardList', async () => {
+            // Given three cardholders whose different cards all end in 1008, where the feed's latest files only list one of them.
+            // The two cards missing from cardList have small cardIDs, so they are processed before the card that cardList lists.
+            const cardsList = createCardsList(
+                {[linkedCardName]: linkedEncryptedCardNumber},
+                {
+                    '9660228': createCard(9660228, 5403250, '379212XXXXX1008', 'v1:ENCRYPTED_379212_1008'),
+                    '13822520': createCard(13822520, 10489817, '379409XXXXX1008', 'v1:ENCRYPTED_379409_1008'),
+                    '532914687997766': createCard(532914687997766, 23599976, linkedCardName, linkedEncryptedCardNumber),
+                },
+            );
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.LAST_SELECTED_FEED}${mockPolicyID}`, mockCustomFeed);
+            mockUseCardFeedsHook(mockCustomFeedData);
+            mockUseCardsListHook(cardsList);
+
+            // When the company card entries are built
+            const {result} = renderHook(() => useCompanyCards({policyID: mockPolicyID}));
+            const entries = result.current.companyCardEntries ?? [];
+
+            // Then each card gets its own row with its own number and cardholder, so no assignment is hidden behind another cardholder's row
+            expect(entries).toHaveLength(3);
+            expect(entries).toEqual(
+                expect.arrayContaining([
+                    expect.objectContaining({
+                        cardName: '379212XXXXX1008',
+                        encryptedCardNumber: 'v1:ENCRYPTED_379212_1008',
+                        isAssigned: true,
+                        assignedCard: expect.objectContaining({accountID: 5403250}),
+                    }),
+                    expect.objectContaining({
+                        cardName: '379409XXXXX1008',
+                        encryptedCardNumber: 'v1:ENCRYPTED_379409_1008',
+                        isAssigned: true,
+                        assignedCard: expect.objectContaining({accountID: 10489817}),
+                    }),
+                    expect.objectContaining({
+                        cardName: linkedCardName,
+                        encryptedCardNumber: linkedEncryptedCardNumber,
+                        isAssigned: true,
+                        assignedCard: expect.objectContaining({accountID: 23599976}),
+                    }),
+                ]),
+            );
+        });
+
+        it('should show every card with its own cardholder when the card in cardList is processed first', async () => {
+            // Given the same three cards, but with cardIDs that make the card listed in cardList get processed first
+            const cardsList = createCardsList(
+                {[linkedCardName]: linkedEncryptedCardNumber},
+                {
+                    '1': createCard(1, 23599976, linkedCardName, linkedEncryptedCardNumber),
+                    '900000000000001': createCard(900000000000001, 5403250, '379212XXXXX1008', 'v1:ENCRYPTED_379212_1008'),
+                    '900000000000002': createCard(900000000000002, 10489817, '379409XXXXX1008', 'v1:ENCRYPTED_379409_1008'),
+                },
+            );
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.LAST_SELECTED_FEED}${mockPolicyID}`, mockCustomFeed);
+            mockUseCardFeedsHook(mockCustomFeedData);
+            mockUseCardsListHook(cardsList);
+
+            // When the company card entries are built
+            const {result} = renderHook(() => useCompanyCards({policyID: mockPolicyID}));
+            const entries = result.current.companyCardEntries ?? [];
+
+            // Then the result doesn't depend on the order the cards are processed in
+            expect(entries).toHaveLength(3);
+            expect(entries).toEqual(
+                expect.arrayContaining([
+                    expect.objectContaining({cardName: '379212XXXXX1008', isAssigned: true, assignedCard: expect.objectContaining({accountID: 5403250})}),
+                    expect.objectContaining({cardName: '379409XXXXX1008', isAssigned: true, assignedCard: expect.objectContaining({accountID: 10489817})}),
+                    expect.objectContaining({
+                        cardName: linkedCardName,
+                        encryptedCardNumber: linkedEncryptedCardNumber,
+                        isAssigned: true,
+                        assignedCard: expect.objectContaining({accountID: 23599976}),
+                    }),
+                ]),
+            );
+        });
+
+        it('should not give a cardList entry linked by encryptedCardNumber to another cardholder through lastFourPAN', async () => {
+            // Given an old-format card that only knows its last four digits, and another cardholder's card linked to the only
+            // cardList entry ending in those digits. The old-format card is processed first because of its smaller cardID.
+            const cardsList = createCardsList(
+                {[linkedCardName]: linkedEncryptedCardNumber},
+                {
+                    '100': createCard(100, 5403250, '1008', undefined, ''),
+                    '532914687997766': createCard(532914687997766, 23599976, linkedCardName, linkedEncryptedCardNumber),
+                },
+            );
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.LAST_SELECTED_FEED}${mockPolicyID}`, mockCustomFeed);
+            mockUseCardFeedsHook(mockCustomFeedData);
+            mockUseCardsListHook(cardsList);
+
+            // When the company card entries are built
+            const {result} = renderHook(() => useCompanyCards({policyID: mockPolicyID}));
+            const entries = result.current.companyCardEntries ?? [];
+
+            // Then the linked card keeps its cardList entry and the old-format card stays visible under its own name
+            expect(entries).toHaveLength(2);
+            expect(entries).toEqual(
+                expect.arrayContaining([
+                    expect.objectContaining({cardName: '1008', encryptedCardNumber: '1008', isAssigned: true, assignedCard: expect.objectContaining({accountID: 5403250})}),
+                    expect.objectContaining({
+                        cardName: linkedCardName,
+                        encryptedCardNumber: linkedEncryptedCardNumber,
+                        isAssigned: true,
+                        assignedCard: expect.objectContaining({accountID: 23599976}),
+                    }),
+                ]),
+            );
+        });
+
+        it('should not resolve via lastFourPAN when the visible digits of the masked names differ', async () => {
+            // Given an assigned card without an encryptedCardNumber whose masked name starts with different digits than the
+            // only cardList entry ending in the same last four digits
+            const cardsList = createCardsList(
+                {[linkedCardName]: linkedEncryptedCardNumber},
+                {
+                    '9660228': createCard(9660228, 5403250, '379212XXXXX1008'),
+                },
+            );
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.LAST_SELECTED_FEED}${mockPolicyID}`, mockCustomFeed);
+            mockUseCardFeedsHook(mockCustomFeedData);
+            mockUseCardsListHook(cardsList);
+
+            // When the company card entries are built
+            const {result} = renderHook(() => useCompanyCards({policyID: mockPolicyID}));
+
+            // Then the assigned card keeps its own name and the cardList entry stays available to assign
+            expect(result.current.companyCardEntries).toEqual([entry('379212XXXXX1008', undefined, true), entry(linkedCardName, linkedEncryptedCardNumber)]);
+        });
+
+        it('should keep both cardholders visible when their old-format cards resolve to the same cardList entry', async () => {
+            // Given two cardholders whose old-format cards only know the same last four digits, and a cardList entry ending in them
+            const cardsList = createCardsList(
+                {[linkedCardName]: linkedEncryptedCardNumber},
+                {
+                    '100': createCard(100, 5403250, '1008', undefined, ''),
+                    '200': createCard(200, 10489817, '1008', undefined, ''),
+                },
+            );
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.LAST_SELECTED_FEED}${mockPolicyID}`, mockCustomFeed);
+            mockUseCardFeedsHook(mockCustomFeedData);
+            mockUseCardsListHook(cardsList);
+
+            // When the company card entries are built
+            const {result} = renderHook(() => useCompanyCards({policyID: mockPolicyID}));
+            const entries = result.current.companyCardEntries ?? [];
+
+            // Then the cards belong to different cardholders, so they aren't merged into one row
+            expect(entries).toHaveLength(2);
+            expect(entries.every((cardEntry) => cardEntry.isAssigned)).toBe(true);
+            expect(entries.map((cardEntry) => cardEntry.assignedCard?.accountID)).toEqual(expect.arrayContaining([5403250, 10489817]));
         });
     });
 
