@@ -56,10 +56,11 @@ function WalletStatementPage({route}: WalletStatementPageProps) {
     const cachedFileName = yearMonth ? walletStatement?.[yearMonth] : undefined;
     const url = `${baseURL}statement.php?period=${yearMonth}${getBaseTheme(themePreference) === CONST.THEME.DARK ? '&isDarkMode=true' : ''}`;
 
-    // Dismiss if the yearMonth route param is missing, malformed, or in the future
+    // Dismiss if the yearMonth route param is missing, malformed, or not yet finalized.
+    // A statement only exists once a month ends, so the backend serves an empty body for the current or any future month.
     useEffect(() => {
         const currentYearMonth = format(new Date(), CONST.DATE.YEAR_MONTH_FORMAT);
-        if (yearMonth?.length !== 6 || yearMonth > currentYearMonth) {
+        if (yearMonth?.length !== 6 || yearMonth >= currentYearMonth) {
             Navigation.dismissModal();
         }
     }, [yearMonth]);
