@@ -75,15 +75,19 @@ Select a member's bar or table row to open **Details** for that member. Review t
 
 ---
 
-## How to use Top spenders AI insight cards and Explain
+## What Spend AI insight cards show
 
-Spend AI insight cards can highlight spending concentrations and changes involving members whose expenses you can access. Rules detect patterns in that data, and AI writes the summaries. A finding doesn't prove why spending changed.
+Spend AI insight cards can highlight spikes, trends, and unusual changes over time. Rules identify patterns in your expense data, and AI summarizes them. 
 
-In **Insights > Spend**, review the cards above the visualizations. Select **Explain** on a relevant card, or the **Explain** icon on **Top spenders**, to discuss the data with Concierge.
+Cards appear above the visualizations and may take longer to load. On mobile, swipe across the cards to see more. A card appears when there’s about a month of relevant expense history you can access and the data contains a qualifying pattern in recorded submission or approval violations.
 
-Cards need about a month of accessible expense history and a qualifying pattern. They may load after the visualizations, and enough history doesn't guarantee a spender-related card. The **Top spenders** access requirements still apply.
+## How to ask Concierge about Spend over time
 
-Explain includes date, workspace, and group currency. **Compare** and **Group by** aren't passed as separate settings; mention them when relevant. On wide web layouts, the conversation opens in a side panel. On mobile, it opens full-screen.
+1. In the navigation tabs (on the left on web, on the bottom on mobile), seelct **Insights > Spend**.
+2. Review the cards above the visualizations. On mobile, swipe across the row to see more cards.
+3. Select **Explain** on a card or the **Explain** icon on the **Top spenders** visualization to discuss it with Concierge.
+
+When you open **Explain** from a visualization, Concierge receives the selected insight, date range, workspace, and currency. Include the **Compare** or **Group by** selection in your question if it matters to what you’re asking. 
 
 ## Related articles
 
