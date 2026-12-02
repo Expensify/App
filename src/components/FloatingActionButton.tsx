@@ -18,6 +18,7 @@ import Animated, {Easing, interpolateColor, useAnimatedStyle, useSharedValue, wi
 import Svg, {Path} from 'react-native-svg';
 
 import FloatingButtonGlass, {isFloatingButtonGlassAvailable} from './FloatingButtonGlass';
+import useIsCompactLeftNavigationTabBar from './Navigation/NavigationTabBar/useIsCompactLeftNavigationTabBar';
 import {PressableWithoutFeedback} from './Pressable';
 import Tooltip from './Tooltip';
 
@@ -39,12 +40,17 @@ type FloatingActionButtonProps = WithRequiredSentryLabel & {
 };
 
 function FloatingActionButton({onPress, onLongPress, isActive, accessibilityLabel, role, ref, sentryLabel}: FloatingActionButtonProps) {
-    const {buttonDefaultBG, buttonHoveredBG, icon} = useTheme();
+    const theme = useTheme();
     const styles = useThemeStyles();
     const borderRadius = styles.floatingActionButton.borderRadius;
     const fabPressable = useRef<HTMLDivElement | ComponentRef<typeof ViewType> | ComponentRef<typeof TextType> | null>(null);
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const isLHBVisible = !shouldUseNarrowLayout;
+    // A short LHB hides the receipt button, so this FAB takes over its green primary style.
+    const isCompactLHB = useIsCompactLeftNavigationTabBar();
+    const buttonDefaultBG = isCompactLHB ? theme.success : theme.buttonDefaultBG;
+    const buttonHoveredBG = isCompactLHB ? theme.successHover : theme.buttonHoveredBG;
+    const icon = isCompactLHB ? theme.textLight : theme.icon;
     // Only the FAB over the floating tab bar is glass. In the LHB it sits next to the solid receipt button, so it keeps its solid fill and hover color.
     const shouldUseGlass = isFloatingButtonGlassAvailable && !isLHBVisible;
     const {translate} = useLocalize();
