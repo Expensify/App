@@ -125,7 +125,7 @@ If you manually configured the Expensify MCP server:
 2. Locate the MCP or integrations settings.
 3. Remove or disconnect the Expensify MCP server connection.
 
-You may also revoke access directly through **Device management** in your Expensify account if supported by your AI client. [Learn how to managed logged in devices](/articles/new-expensify/settings/Manage-Logged-in-Devices). 
+You may also revoke access directly through **Device management** in your Expensify account if supported by your AI client. [Learn how to managed logged-in devices](/articles/new-expensify/settings/Manage-Logged-in-Devices). 
 
 After revocation, the AI assistant will no longer be able to access your Expensify data through MCP.
 
