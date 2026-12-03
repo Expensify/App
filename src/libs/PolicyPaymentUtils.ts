@@ -2,6 +2,8 @@ import type {BankAccount, BankAccountList, PersonalDetailsList, Policy} from '@s
 
 import type {OnyxEntry} from 'react-native-onyx';
 
+import {createSharedSelector} from 'react-native-onyx';
+
 /**
  * The policy fields that identify the workspace bank account and who pays from it. Components that only attribute a
  * payment subscribe to this shape (see `policyPaymentAttributionSelector`) instead of the whole policy.
@@ -31,8 +33,21 @@ function canAccessPolicyBankAccount(policy: OnyxEntry<PolicyPaymentAttribution>,
     return !!getAccessiblePolicyBankAccount(policy, bankAccountList);
 }
 
-// Share the login index across rows using the same immutable Onyx snapshot, so each row avoids scanning the list.
-const accountIDsByLoginCache = new WeakMap<PersonalDetailsList, Map<string, number>>();
+// Shared by every row reading the same Onyx snapshot, so each row looks a login up instead of scanning the list.
+// No consumer compares the index itself, so a new snapshot skips the equality check.
+const buildAccountIDsByLogin = createSharedSelector(
+    (personalDetails: PersonalDetailsList) => {
+        const accountIDsByLogin = new Map<string, number>();
+        for (const details of Object.values(personalDetails)) {
+            if (!details?.login) {
+                continue;
+            }
+            accountIDsByLogin.set(details.login, details.accountID);
+        }
+        return accountIDsByLogin;
+    },
+    {isEqual: false},
+);
 
 function getPolicyReimburserAccountID(policy: OnyxEntry<PolicyPaymentAttribution>, personalDetails: OnyxEntry<PersonalDetailsList>): number | undefined {
     const reimburserEmail = policy?.reimburser ?? policy?.achAccount?.reimburser;
@@ -40,19 +55,7 @@ function getPolicyReimburserAccountID(policy: OnyxEntry<PolicyPaymentAttribution
         return undefined;
     }
 
-    let accountIDsByLogin = accountIDsByLoginCache.get(personalDetails);
-    if (!accountIDsByLogin) {
-        accountIDsByLogin = new Map();
-        for (const details of Object.values(personalDetails)) {
-            if (!details?.login) {
-                continue;
-            }
-            accountIDsByLogin.set(details.login, details.accountID);
-        }
-        accountIDsByLoginCache.set(personalDetails, accountIDsByLogin);
-    }
-
-    return accountIDsByLogin.get(reimburserEmail);
+    return buildAccountIDsByLogin(personalDetails).get(reimburserEmail);
 }
 
 /**

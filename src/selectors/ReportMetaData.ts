@@ -1,6 +1,5 @@
 import {parsePendingNewTransactionFlagKey} from '@libs/PendingNewTransactionFlags';
 import {getPendingDeleteMemberAccountIDs} from '@libs/ReportUtils';
-import {registerSessionCleanupCallback} from '@libs/SessionCleanup';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -8,7 +7,7 @@ import type {ReportLoadingState, ReportMetadata} from '@src/types/onyx';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
-import {deepEqual} from 'fast-equals';
+import {createSharedSelector} from 'react-native-onyx';
 
 const isActionLoadingSelector = (loadingState: OnyxEntry<ReportLoadingState>) => loadingState?.isActionLoading ?? false;
 
@@ -43,23 +42,9 @@ const pendingDeleteMemberAccountIDsSelector = (reportMetadata: OnyxEntry<ReportM
 // Returned whenever nothing is pending, so every subscriber in that state gets the same reference.
 const NO_PENDING_DELETE_MEMBER_ACCOUNT_IDS: Readonly<Record<string, string[]>> = Object.freeze({});
 
-// Single-entry cache keyed on the collection reference, so every subscriber gets the same result while the collection
-// is unchanged. Onyx hands every collection subscriber the same snapshot and rebuilds it only when a member changes
-// (OnyxCache.getCollectionData in react-native-onyx). A new snapshot with the same pending removals keeps the previous
-// result, because the option list cache downstream compares its inputs by reference.
-let cachedReportMetadataCollection: OnyxCollection<ReportMetadata>;
-let cachedPendingDeleteMemberAccountIDsByReportID: Readonly<Record<string, string[]>> = NO_PENDING_DELETE_MEMBER_ACCOUNT_IDS;
-
-registerSessionCleanupCallback(() => {
-    cachedReportMetadataCollection = undefined;
-    cachedPendingDeleteMemberAccountIDsByReportID = NO_PENDING_DELETE_MEMBER_ACCOUNT_IDS;
-});
-
-const pendingDeleteMemberAccountIDsByReportIDSelector = (reportMetadata: OnyxCollection<ReportMetadata>): Readonly<Record<string, string[]>> => {
-    if (reportMetadata === cachedReportMetadataCollection) {
-        return cachedPendingDeleteMemberAccountIDsByReportID;
-    }
-
+// Shared by every subscriber. A new snapshot with the same pending removals keeps the previous result, because the
+// option list cache downstream compares its inputs by reference.
+const pendingDeleteMemberAccountIDsByReportIDSelector = createSharedSelector((reportMetadata: OnyxCollection<ReportMetadata>): Readonly<Record<string, string[]>> => {
     const result: Record<string, string[]> = {};
 
     for (const [key, metadata] of Object.entries(reportMetadata ?? {})) {
@@ -76,14 +61,8 @@ const pendingDeleteMemberAccountIDsByReportIDSelector = (reportMetadata: OnyxCol
         result[key.replace(ONYXKEYS.COLLECTION.REPORT_METADATA, '')] = pendingDeleteMemberAccountIDs;
     }
 
-    cachedReportMetadataCollection = reportMetadata;
-    if (Object.keys(result).length === 0) {
-        cachedPendingDeleteMemberAccountIDsByReportID = NO_PENDING_DELETE_MEMBER_ACCOUNT_IDS;
-    } else if (!deepEqual(result, cachedPendingDeleteMemberAccountIDsByReportID)) {
-        cachedPendingDeleteMemberAccountIDsByReportID = result;
-    }
-    return cachedPendingDeleteMemberAccountIDsByReportID;
-};
+    return Object.keys(result).length === 0 ? NO_PENDING_DELETE_MEMBER_ACCOUNT_IDS : result;
+});
 
 type PendingNewTransactions = {
     /** Transaction ID to the flag to sweep once shown. The newest flag wins. */

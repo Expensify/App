@@ -4,6 +4,7 @@ import {hasSynchronizationErrorMessage, isConnectionInProgress, isConnectionUnve
 import {getDisplayNameForWorkspace} from '@libs/actions/Policy/Policy';
 import isTeachersUnitePolicyID from '@libs/isTeachersUnitePolicyID';
 import {getConnectedHRProvider} from '@libs/merge/HRUtils';
+import {getIsOffline} from '@libs/NetworkState';
 import type {PolicyPaymentAttribution} from '@libs/PolicyPaymentUtils';
 import {
     canCreateExpensesOnPolicy,
@@ -22,6 +23,7 @@ import {
     isPaidGroupPolicy,
     isPendingDeletePolicy,
     isPerDiemEligiblePolicy,
+    isActivePolicy,
     isPolicyAccessible,
     isPolicyAdmin,
     isArchivedOrPendingDeletePolicy,
@@ -44,6 +46,7 @@ import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
 import escapeRegExp from 'lodash/escapeRegExp';
+import {createCollectionSelector, hasAnyTrueMemberResult} from 'react-native-onyx';
 
 type ReusablePolicyConnectionName =
     | typeof CONST.POLICY.CONNECTIONS.NAME.NETSUITE
@@ -280,7 +283,17 @@ const createHasAdminPolicyWithXeroConnectionSelector =
     (policies: OnyxCollection<Policy>): boolean =>
         hasPolicyWithXeroConnection(getActiveAdminWorkspaces(policies, currentUserLogin));
 
-const hasActiveAdminPoliciesSelector = (policies: OnyxCollection<Policy>, currentUserAccountLogin: string) => getActiveAdminWorkspaces(policies, currentUserAccountLogin).length > 0;
+// Mounted at startup and rerun on every policy_ write, so it rechecks only the policies a write changed. The offline
+// flag is a param because shouldShowPolicy reads it and it would otherwise be a hidden input of the cache.
+const hasActiveAdminPoliciesCollectionSelector = createCollectionSelector({
+    selectMember: (policy: OnyxEntry<Policy>, currentUserAccountLogin: string, isOffline: boolean) =>
+        isActivePolicy(policy, currentUserAccountLogin) && shouldShowPolicy(policy, isOffline, currentUserAccountLogin) && isPolicyAdmin(policy, currentUserAccountLogin),
+    combine: hasAnyTrueMemberResult,
+    maxSize: 2,
+});
+
+const hasActiveAdminPoliciesSelector = (policies: OnyxCollection<Policy>, currentUserAccountLogin: string) =>
+    hasActiveAdminPoliciesCollectionSelector(policies, currentUserAccountLogin, getIsOffline());
 
 type ProductTrainingPolicyFlags = {
     /** Whether the user is an employee of at least one active workspace */
@@ -625,10 +638,18 @@ const hasOnlyPersonalPoliciesSelector = (policies: OnyxCollection<Policy>): bool
  * Returns the name of a workspace the member belongs to that calculates commuter exclusions from the member's
  * home address, so the private home address row can name the workspace relying on it.
  */
-const homeAndOfficeCommuterExclusionPolicyNameSelector = (policies: OnyxCollection<Policy>): string | undefined =>
-    Object.values(policies ?? {}).find(
-        (policy): policy is Policy => !!policy && policy.commuterExclusions?.method === CONST.POLICY.COMMUTER_EXCLUSION_METHOD.HOME_AND_OFFICE && !isArchivedOrPendingDeletePolicy(policy),
-    )?.name;
+const homeAndOfficeCommuterExclusionPolicyNameSelector = createCollectionSelector({
+    selectMember: (policy: OnyxEntry<Policy>): Policy | undefined =>
+        !!policy && policy.commuterExclusions?.method === CONST.POLICY.COMMUTER_EXCLUSION_METHOD.HOME_AND_OFFICE && !isArchivedOrPendingDeletePolicy(policy) ? policy : undefined,
+    combine: (matchingPolicies): string | undefined => {
+        for (const policy of matchingPolicies.values()) {
+            if (policy) {
+                return policy.name;
+            }
+        }
+        return undefined;
+    },
+});
 
 function isAdminPolicyConnectedTo(policy: OnyxEntry<Policy>, connectionName: ReusablePolicyConnectionName): policy is Policy {
     return !!policy && policy.role === CONST.POLICY.ROLE.ADMIN && !!policy.connections?.[connectionName];

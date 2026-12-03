@@ -1,6 +1,6 @@
 import {getActiveAdminWorkspaces, getActivePolicies} from '@libs/PolicyUtils';
 import type {getGroupPoliciesWhereReportCanBeCreated as GetGroupPoliciesWhereReportCanBeCreated} from '@libs/PolicyUtils';
-import createPolicyCollectionMemo from '@libs/PolicyUtils/createPolicyCollectionMemo';
+import createPolicyCollectionFilter from '@libs/PolicyUtils/createPolicyCollectionFilter';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -12,7 +12,7 @@ import createMock from '../utils/createMock';
 
 const adminLogin = 'admin@example.com';
 
-function createPolicies(names: string[]): OnyxCollection<Policy> {
+function createPolicies(names: string[]): NonNullable<OnyxCollection<Policy>> {
     return Object.fromEntries(
         names.map((name, index) => [
             `${ONYXKEYS.COLLECTION.POLICY}${index}`,
@@ -21,52 +21,57 @@ function createPolicies(names: string[]): OnyxCollection<Policy> {
     );
 }
 
-describe('createPolicyCollectionMemo', () => {
-    it('should compute once per frozen collection and cache key', () => {
+function createNameFilter() {
+    const isMatch = jest.fn((policy: Policy, prefix: string) => !!policy.name?.startsWith(prefix));
+    return {isMatch, filter: createPolicyCollectionFilter(isMatch)};
+}
+
+describe('createPolicyCollectionFilter', () => {
+    it('should share one result between callers of the same snapshot', () => {
         // Given a frozen collection, like the snapshot Onyx hands to every subscriber
-        const policies = Object.freeze(createPolicies(['A', 'B']));
-        const memo = createPolicyCollectionMemo<string[]>();
-        const compute = jest.fn(() => ['result']);
+        const policies = Object.freeze(createPolicies(['Alpha', 'Beta']));
+        const {isMatch, filter} = createNameFilter();
 
         // When several subscribers ask the same question about it
-        const first = memo(policies, 'question', compute);
-        const second = memo(policies, 'question', compute);
+        const first = filter(policies, 'A');
+        const second = filter(policies, 'A');
 
-        // Then they share one scan and one result
-        expect(compute).toHaveBeenCalledTimes(1);
+        // Then each policy is checked once and every caller gets the same array
+        expect(isMatch).toHaveBeenCalledTimes(2);
         expect(second).toBe(first);
+        expect(first.map((policy) => policy.name)).toEqual(['Alpha']);
     });
 
-    it('should compute again for a different cache key or a new collection', () => {
-        // Given a cached answer for one collection
-        const policies = Object.freeze(createPolicies(['A']));
-        const memo = createPolicyCollectionMemo<string[]>();
-        const compute = jest.fn(() => ['result']);
-        memo(policies, 'question', compute);
+    it('should recheck only the policy a write replaced', () => {
+        // Given a filter that has seen a collection
+        const policies = Object.freeze(createPolicies(['Alpha', 'Beta', 'Gamma']));
+        const {isMatch, filter} = createNameFilter();
+        filter(policies, 'A');
+        isMatch.mockClear();
 
-        // When a different question is asked, or Onyx hands out a new snapshot after a write
-        memo(policies, 'otherQuestion', compute);
-        memo(Object.freeze(createPolicies(['A'])), 'question', compute);
+        // When a write renames one policy, giving it a new reference as Onyx does
+        const renamed = createMock<Policy>({...policies[`${ONYXKEYS.COLLECTION.POLICY}1`], name: 'Avocado'});
+        const result = filter(Object.freeze({...policies, [`${ONYXKEYS.COLLECTION.POLICY}1`]: renamed}), 'A');
 
-        // Then each one is computed, so a write never serves the previous answer
-        expect(compute).toHaveBeenCalledTimes(3);
+        // Then only that policy is checked and the result keeps collection order
+        expect(isMatch).toHaveBeenCalledTimes(1);
+        expect(result.map((policy) => policy.name)).toEqual(['Alpha', 'Avocado']);
     });
 
     it('should not cache a collection that is not frozen', () => {
         // Given a collection the caller may still change after the call
-        const policies = createPolicies(['A']);
-        const memo = createPolicyCollectionMemo<string[]>();
-        const compute = jest.fn(() => ['result']);
+        const policies = createPolicies(['Alpha']);
+        const {isMatch, filter} = createNameFilter();
 
         // When it is asked about twice
-        memo(policies, 'question', compute);
-        memo(policies, 'question', compute);
+        filter(policies, 'A');
+        filter(policies, 'A');
 
-        // Then nothing is cached, because a cached answer could go stale
-        expect(compute).toHaveBeenCalledTimes(2);
+        // Then every policy is checked each time, because a cached answer could go stale
+        expect(isMatch).toHaveBeenCalledTimes(2);
     });
 
-    it('should keep the cached results of policy helpers separate per login', () => {
+    it('should keep the results of policy helpers separate per login', () => {
         // Given a frozen collection where only one login belongs to the workspace
         const policies = Object.freeze({
             [`${ONYXKEYS.COLLECTION.POLICY}1`]: createMock<Policy>({
