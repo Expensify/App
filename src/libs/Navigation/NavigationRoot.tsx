@@ -305,8 +305,7 @@ function NavigationRoot({authenticated, lastVisitedPath, initialUrl, onReady}: N
 
         // React Navigation does not fire onStateChange for the initial state, so on a cold start that
         // restores directly into a report (via initialState) currentReportID would stay unset. Seed it
-        // from the restored root state so isTopMostReportId is correct on the first report screen
-        // (e.g. the composer's keyboard avoiding view is enabled right away).
+        // from the restored root state so the first report screen counts as current right away.
         updateCurrentReportID(navigationRef.getRootState());
 
         // Records the first screen, for the same reason.

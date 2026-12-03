@@ -93,6 +93,9 @@ const SENTRY_LABEL = {
     KEYPAD_AMOUNT_EDITOR: {
         INPUT: 'KeypadAmountEditor-Input',
     },
+    AMOUNT_FORM_FIELD: {
+        INPUT: 'AmountFormField-Input',
+    },
     TEST_TOOL_MENU: {
         INVALIDATE_AUTH_TOKEN: 'TestToolMenu-InvalidateAuthToken',
         DESTROY_CREDENTIALS: 'TestToolMenu-DestroyCredentials',
