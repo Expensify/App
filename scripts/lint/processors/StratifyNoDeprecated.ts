@@ -10,14 +10,19 @@ import Processor from '../Processor';
 const NO_DEPRECATED_RULE_ID = '@typescript-eslint/no-deprecated';
 const NON_CHILD_KEYS = new Set(['loc', 'start', 'end', 'extra', 'comments', 'leadingComments', 'trailingComments', 'innerComments']);
 const MEMBER_LIKE_TYPES = new Set(['MemberExpression', 'OptionalMemberExpression', 'TSQualifiedName']);
-/** Declarations whose JSDoc applies to the node under this key, like the class in `export default class`. */
-const WRAPPED_DECLARATION_KEYS = new Map([
+/**
+ * The key under which each node keeps the names it binds, like `id` in `function old() {}`.
+ * `TSDeclareFunction` is an overload or a `declare function`.
+ */
+const DECLARED_NAME_KEYS = new Map([
+    ['ImportDeclaration', 'specifiers'],
+    ['ImportSpecifier', 'local'],
+    ['ImportDefaultSpecifier', 'local'],
+    ['ImportNamespaceSpecifier', 'local'],
     ['ExportNamedDeclaration', 'declaration'],
     ['ExportDefaultDeclaration', 'declaration'],
+    ['VariableDeclaration', 'declarations'],
     ['TSParameterProperty', 'parameter'],
-]);
-/** Declarations that bind one name, and the key that holds it. `TSDeclareFunction` is an overload or a `declare function`. */
-const DECLARED_NAME_KEYS = new Map([
     ['FunctionDeclaration', 'id'],
     ['TSDeclareFunction', 'id'],
     ['ClassDeclaration', 'id'],
@@ -28,7 +33,7 @@ const DECLARED_NAME_KEYS = new Map([
     ['RestElement', 'argument'],
 ]);
 
-function lineColumnToOffset(source: string, line: number, column: number): number {
+function getLineStart(source: string, line: number): number {
     let lineStart = 0;
     for (let currentLine = 1; currentLine < line; currentLine++) {
         const nextNewline = source.indexOf('\n', lineStart);
@@ -37,7 +42,7 @@ function lineColumnToOffset(source: string, line: number, column: number): numbe
         }
         lineStart = nextNewline + 1;
     }
-    return lineStart + column - 1;
+    return lineStart;
 }
 
 function findASTPathAtOffset(root: ASTNode, offset: number): ASTNode[] | null {
@@ -104,20 +109,13 @@ function hasDeprecatedJSDoc(node: ASTNode): boolean {
  * Names a declaration or a parameter binds, like `old` in `function f(old = 1)`. Destructured names are not covered:
  * typescript-eslint doesn't report a shorthand that reads them either.
  */
-function getDeclaredIdentifiers(declaration: ASTNode): unknown[] {
+function getDeclaredNames(declaration: ASTNode): string[] {
     if (declaration.type === 'Identifier') {
-        return [declaration];
-    }
-    if (declaration.type === 'VariableDeclaration') {
-        return Array.isArray(declaration.declarations) ? declaration.declarations.map((declarator) => (BabelASTUtils.isASTNode(declarator) ? declarator.id : null)) : [];
-    }
-    const wrappedKey = WRAPPED_DECLARATION_KEYS.get(declaration.type);
-    if (wrappedKey) {
-        const wrapped = declaration[wrappedKey];
-        return BabelASTUtils.isASTNode(wrapped) ? getDeclaredIdentifiers(wrapped) : [];
+        return typeof declaration.name === 'string' ? [declaration.name] : [];
     }
     const nameKey = DECLARED_NAME_KEYS.get(declaration.type);
-    return nameKey ? [declaration[nameKey]] : [];
+    const named: unknown = nameKey ? declaration[nameKey] : null;
+    return (Array.isArray(named) ? named : [named]).flatMap((node) => (BabelASTUtils.isASTNode(node) ? getDeclaredNames(node) : []));
 }
 
 /** Names whose shorthand use, like `{dep}`, can read a deprecated value: imports, and names this file declares with an `@deprecated` JSDoc. */
@@ -125,14 +123,9 @@ function getPossiblyDeprecatedNames(ast: ASTNode): Set<string> {
     const names = new Set<string>();
     const stack = [ast];
     for (let node = stack.pop(); node; node = stack.pop()) {
-        const identifiers =
-            node.type === 'ImportDeclaration' && Array.isArray(node.specifiers) ? node.specifiers.map((specifier) => (BabelASTUtils.isASTNode(specifier) ? specifier.local : null)) : [];
-        if (hasDeprecatedJSDoc(node)) {
-            identifiers.push(...getDeclaredIdentifiers(node));
-        }
-        for (const identifier of identifiers) {
-            if (BabelASTUtils.isASTNode(identifier) && typeof identifier.name === 'string') {
-                names.add(identifier.name);
+        if (node.type === 'ImportDeclaration' || hasDeprecatedJSDoc(node)) {
+            for (const name of getDeclaredNames(node)) {
+                names.add(name);
             }
         }
         stack.push(...BabelASTUtils.children(node, NON_CHILD_KEYS));
@@ -175,7 +168,7 @@ function stratifyMessages(messages: LintMessage[], source: string | null): LintM
         if (message.ruleID !== NO_DEPRECATED_RULE_ID) {
             return [message];
         }
-        const lineStart = source === null ? -1 : lineColumnToOffset(source, message.line, 1);
+        const lineStart = source === null ? -1 : getLineStart(source, message.line);
         const offset = lineStart < 0 ? -1 : lineStart + message.column - 1;
         const path = source !== null && ast !== null ? findASTPathAtOffset(ast, offset) : null;
         // The CLI counts columns in UTF-8 bytes and the editor in UTF-16 units, so after non-ASCII text (more bytes than

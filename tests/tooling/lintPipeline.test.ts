@@ -313,21 +313,23 @@ describe('stratifyMessages', () => {
         expect(result.map((message) => message.line)).toEqual([1]);
     });
 
-    it('keeps shorthand keys that read overloads, namespaces, parameter properties and other deprecated declarations', () => {
-        // Given shorthand reads of names declared deprecated in forms other than a plain const or function
+    it('keeps shorthand keys that read other import forms, overloads, namespaces, parameter properties and other deprecated declarations', () => {
+        // Given shorthand reads of default and namespace imports, and of names declared deprecated in forms other than a plain const or function
         const lines = [
+            "import def, * as legacyNs from './a';",
             'const /** @deprecated */ inner = 1;',
             '/** @deprecated */ declare function declared(): number;',
             '/** @deprecated */ namespace Legacy {}',
-            'class C {',
+            '/** @deprecated */ enum OldEnum {}',
+            '/** @deprecated */ export default class OldClass {',
             '    constructor(/** @deprecated */ private prop: number, /** @deprecated */ ...rest: number[]) {',
-            '        const o = {inner, declared, Legacy, prop, rest};',
+            '        const o = {def, legacyNs, inner, declared, Legacy, OldEnum, OldClass, prop, rest};',
             '    }',
             '}',
             '',
         ];
-        const names = ['inner', 'declared', 'Legacy', 'prop', 'rest'];
-        const messages = names.map((name) => makeMessage({ruleID: NO_DEPRECATED_RULE_ID, message: `\`${name}\` is deprecated.`, line: 6, column: lines[5].indexOf(name) + 1}));
+        const names = ['def', 'legacyNs', 'inner', 'declared', 'Legacy', 'OldEnum', 'OldClass', 'prop', 'rest'];
+        const messages = names.map((name) => makeMessage({ruleID: NO_DEPRECATED_RULE_ID, message: `\`${name}\` is deprecated.`, line: 8, column: lines[7].indexOf(name) + 1}));
 
         // When the processor runs
         const result = stratifyMessages(messages, lines.join('\n'));
