@@ -69,6 +69,16 @@ describe('ValidateCodeActionForm', () => {
         // Then the error shows right away under the input, the same way the form's own validation errors show, without the user submitting first
         expect(screen.getByText('twoFactorAuth.securityCodeRejected')).toBeTruthy();
 
+        // When the new code the form requested on mount is sent, which clears the input
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.VALIDATE_ACTION_CODE, {lastValidateCodeRequestedAt: Date.now()});
+            await waitForBatchedUpdates();
+        });
+
+        // Then the error stays, because it tells the user why a new code was sent
+        expect(screen.getByText('validateCodeModal.successfulNewCodeRequest')).toBeTruthy();
+        expect(screen.getByText('twoFactorAuth.securityCodeRejected')).toBeTruthy();
+
         // When the user starts typing the new code
         fireEvent.changeText(screen.getByLabelText('common.securityCode, 6 common.digits'), '1');
         await act(async () => {

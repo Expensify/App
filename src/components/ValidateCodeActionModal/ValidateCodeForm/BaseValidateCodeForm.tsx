@@ -70,8 +70,9 @@ type ValidateCodeFormProps = {
 
     validateError?: Errors;
 
-    /** Shown under the input when the form mounts, like the form's own validation errors, until the user types or submits. Unlike `validateError`, it
-     * shows before the user has submitted this form, e.g. when an earlier step rejected the code and this form was opened to ask for a new one. */
+    /** Shown under the input when the form mounts, like the form's own validation errors, until the user types a digit or submits. It stays when a new
+     * code is sent. Unlike `validateError`, it shows before the user has submitted this form, e.g. when an earlier step rejected the code and this form
+     * was opened to ask for a new one. */
     initialValidateCodeError?: TranslationPaths;
 
     handleSubmitForm: (validateCode: string) => void;
@@ -121,7 +122,8 @@ function BaseValidateCodeForm({
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
     const navigation = useNavigation<PlatformStackNavigationProp<RootNavigatorParamList>>();
-    const [formError, setFormError] = useState<ValidateCodeFormError>(initialValidateCodeError ? {validateCode: initialValidateCodeError} : {});
+    const [formError, setFormError] = useState<ValidateCodeFormError>({});
+    const [shouldShowInitialValidateCodeError, setShouldShowInitialValidateCodeError] = useState(!!initialValidateCodeError);
     const [validateCode, setValidateCode] = useState('');
 
     const inputValidateCodeRef = useRef<ValidateCodeInputHandle>(null);
@@ -129,7 +131,7 @@ function BaseValidateCodeForm({
 
     const shouldDisableResendValidateCode = !!isOffline || account?.isLoading;
     const focusTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-    const [canShowError, setCanShowError] = useState<boolean>(!!initialValidateCodeError);
+    const [canShowError, setCanShowError] = useState<boolean>(false);
     const [validateCodeAction] = useOnyx(ONYXKEYS.VALIDATE_ACTION_CODE);
     const lastValidateCodeRequestedAt = validateCodeAction?.lastValidateCodeRequestedAt;
     // A code is sent (or resumed) on mount and re-sent on resend, so the resend countdown is running whenever a code was recently requested.
@@ -273,6 +275,11 @@ function BaseValidateCodeForm({
         setValidateCode(text);
         setFormError({});
 
+        // Sending a new code clears the input with an empty value, and the initial error has to stay then because it explains why a new code was sent
+        if (text) {
+            setShouldShowInitialValidateCodeError(false);
+        }
+
         if (!isEmptyObject(validateError) || !isEmptyObject(latestValidateCodeError)) {
             // Clear flow specific error
             clearError();
@@ -294,6 +301,7 @@ function BaseValidateCodeForm({
 
         clearDefaultValidationCodeError();
         setCanShowError(true);
+        setShouldShowInitialValidateCodeError(false);
         if (!validateCode.trim()) {
             setFormError({validateCode: 'validateCodeForm.error.pleaseFillSecurityCode'});
             return;
@@ -310,7 +318,12 @@ function BaseValidateCodeForm({
 
     // Only this form's own input validation goes under the input. Server errors from the flow are shown above the submit button, and `account.errors` belongs to sign-in, so a
     // stale sign-in error would otherwise show up here in an unrelated flow.
-    const errorText = canShowError && formError?.validateCode ? translate(formError.validateCode) : '';
+    let errorText = '';
+    if (canShowError && formError?.validateCode) {
+        errorText = translate(formError.validateCode);
+    } else if (shouldShowInitialValidateCodeError && initialValidateCodeError) {
+        errorText = translate(initialValidateCodeError);
+    }
 
     const shouldShowTimer = isCountdownRunning && !isOffline;
 
