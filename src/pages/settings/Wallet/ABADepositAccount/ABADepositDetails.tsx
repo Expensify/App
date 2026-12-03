@@ -5,7 +5,7 @@ import InputWrapper from '@components/Form/InputWrapper';
 import type {FormInputErrors, FormOnyxValues} from '@components/Form/types';
 import InteractiveStepWrapper from '@components/InteractiveStepWrapper';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
-import RenderHTML from '@components/RenderHTML';
+import TermsAndPrivacyLabel from '@components/TermsAndPrivacyLabel';
 import Text from '@components/Text';
 import TextInput from '@components/TextInput';
 
@@ -50,18 +50,6 @@ type ABADepositDetailsProps = {
 
     onSuccess: () => void;
 };
-
-function TermsAndPrivacyLabel() {
-    const styles = useThemeStyles();
-    const {translate} = useLocalize();
-
-    // CheckboxWithLabel indents and wraps plain text labels but not custom ones, so this does the same to line up with them
-    return (
-        <View style={[styles.ml1, styles.flexShrink1]}>
-            <RenderHTML html={translate('common.acceptTermsAndPrivacy')} />
-        </View>
-    );
-}
 
 /**
  * Collects the details of an ABA deposit bank account.

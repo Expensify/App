@@ -4,7 +4,7 @@ import InputWrapper from '@components/Form/InputWrapper';
 import type {FormInputErrors, FormOnyxValues} from '@components/Form/types';
 import InteractiveStepWrapper from '@components/InteractiveStepWrapper';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
-import RenderHTML from '@components/RenderHTML';
+import TermsAndPrivacyLabel from '@components/TermsAndPrivacyLabel';
 import Text from '@components/Text';
 import TextInput from '@components/TextInput';
 
@@ -40,18 +40,6 @@ type ABAWithdrawalDetailsProps = {
     /** Called once the account has been created */
     onSuccess: () => void;
 };
-
-function TermsAndPrivacyLabel() {
-    const styles = useThemeStyles();
-    const {translate} = useLocalize();
-
-    // CheckboxWithLabel indents and wraps plain text labels but not custom ones, so this does the same to line up with them
-    return (
-        <View style={[styles.ml1, styles.flexShrink1]}>
-            <RenderHTML html={translate('common.acceptTermsAndPrivacy')} />
-        </View>
-    );
-}
 
 /**
  * Collects the details of an AU bank account that a workspace pays from outside of Expensify, with ABA files.
