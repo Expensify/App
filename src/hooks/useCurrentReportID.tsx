@@ -49,7 +49,7 @@ const defaultCurrentReportIDActionsContext: CurrentReportIDActionsContextType = 
 const CurrentReportIDStateContext = createContext<CurrentReportIDStateContextType>({currentReportID: undefined});
 
 /**
- * Kept apart from the current report ID so components that only need that ID, like `ReportScreen` or `useSidebarOrderedReports`,
+ * Kept apart from the current report ID so components that only need that ID, like `ReportLifecycleHandler` or `useSidebarOrderedReports`,
  * don't re-render when a report opens or closes in the RHP.
  */
 const CurrentRHPReportIDContext = createContext<string | undefined>(undefined);
