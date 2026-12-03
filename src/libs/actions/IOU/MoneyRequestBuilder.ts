@@ -227,6 +227,14 @@ type RequestMoneyInformation = {
     rules: OnyxCollection<OnyxTypes.Rule>;
     personalDetailsByLogins: PersonalDetailsByLogin | undefined;
     isVendorMatchingBetaEnabled: boolean | undefined;
+
+    // Optional only because createTransaction (MoneyRequest.ts), IOUAmountSubmission, SubmitDetailsPage, Duplicate.ts and the receipt retry
+    // don't pass them yet. They are migrated in https://github.com/Expensify/App/issues/66522, after which these become required.
+    /** Report actions of the chat report of `report` */
+    parentChatReportActions?: OnyxEntry<OnyxTypes.ReportActions>;
+
+    /** Report actions of the participant's existing chat, which is their workspace chat or the 1:1 chat found by `getChatByParticipants` */
+    participantChatReportActions?: OnyxEntry<OnyxTypes.ReportActions>;
 };
 
 type MoneyRequestInformationParams = {

@@ -11,7 +11,7 @@ import {commitRequestMoney, planRequestMoney} from '@userActions/IOU/TrackExpens
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Policy, Report, ReportAction, Transaction} from '@src/types/onyx';
+import type {Policy, Report, ReportAction, ReportActions, Transaction} from '@src/types/onyx';
 import type Beta from '@src/types/onyx/Beta';
 import type {Receipt} from '@src/types/onyx/Transaction';
 
@@ -28,6 +28,7 @@ import {
     NO_TAX_VALUES,
     OTHER_USER_PARTICIPANT,
     renderAndSubmit,
+    REPORT_ID,
     TRANSACTION_ID,
 } from '../../utils/expenseSubmissionTestUtils';
 import waitForBatchedUpdatesWithAct from '../../utils/waitForBatchedUpdatesWithAct';
@@ -272,6 +273,18 @@ describe('useRequestMoneySubmission', () => {
                 transactionParams: expect.objectContaining(linkedTrackedExpenseFields),
             }),
         );
+    });
+
+    it('gives the plan the actions of the report chat, where the report preview is looked up', async () => {
+        // Given the confirmation page opened from a chat that has report actions
+        const reportChatActions: ReportActions = {reportChatAction: createMock<ReportAction>({reportActionID: 'reportChatAction'})};
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, reportChatActions);
+
+        // When the expense is submitted
+        await submit(buildParams(), false);
+
+        // Then the plan gets those actions, so the existing report preview is found without reading every chat's actions
+        expect(mockPlanRequestMoney).toHaveBeenCalledWith(expect.objectContaining({parentChatReportActions: reportChatActions}));
     });
 
     describe('action bailout', () => {
