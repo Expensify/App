@@ -258,7 +258,7 @@ const translations: TranslationDeepObject<typeof en> = {
             pleaseCompleteForm: 'Veuillez remplir le formulaire ci-dessus pour continuer',
             pleaseSelectOne: 'Veuillez sélectionner une option ci-dessus',
             invalidRateError: 'Veuillez saisir un taux valide',
-            lowRateError: 'Le taux doit être supérieur à 0',
+            lowRateError: 'Le taux ne peut pas être négatif',
             email: 'Veuillez saisir une adresse e-mail valide',
             login: 'Une erreur s’est produite lors de la connexion. Veuillez réessayer.',
         },
@@ -1180,6 +1180,10 @@ const translations: TranslationDeepObject<typeof en> = {
                 one: `Examiner ${count} demande d'administrateur de domaine`,
                 other: `Examiner ${count} demandes d'administrateur de domaine`,
             }),
+            approveAccountMergeRequests: ({count}: {count: number}) => ({
+                one: 'Approuver 1 demande de fusion de compte',
+                other: `Approuver ${count} demandes de fusion de comptes`,
+            }),
             reportSubmitted: 'Note de frais soumise',
             reportApproved: 'Note de frais approuvée',
             reportPaid: 'Note de frais payée',
@@ -1268,7 +1272,6 @@ const translations: TranslationDeepObject<typeof en> = {
             emptyStateTitle: 'Aucune dépense récente',
             emptyStateMessage: 'Créez-en un ou faites glisser un reçu ici',
         },
-        insightsSection: {chartUnavailable: 'Graphique indisponible', notEnoughData: 'Nous n’avons pas encore suffisamment de données pour remplir ce graphique'},
         conciergePrompt: {
             goodMorning: ({name}: {name?: string}) => (name ? `Bonjour, ${name}.` : 'Bonjour.'),
             goodAfternoon: ({name}: {name?: string}) => (name ? `Bonjour, ${name}.` : 'Bon après-midi.'),
@@ -1288,8 +1291,6 @@ const translations: TranslationDeepObject<typeof en> = {
             vsPreviousPeriod: (change) => `${change} par rapport à la période précédente`,
         },
         tagLevel: (level: string) => `Niveau de tag ${level}`,
-        noTaggedExpenses: 'Aucune dépense avec un tag',
-        noExpensesForTagLevel: (tagLevelName: string) => `Aucune dépense pour ${tagLevelName} sur cette période.`,
         tagLevelLabel: 'Niveau de tag',
         parent: 'Parent',
         shareOfTotal: 'Part du total (%)',
@@ -1397,6 +1398,52 @@ const translations: TranslationDeepObject<typeof en> = {
         },
         flaggedExpenses: 'Dépenses signalées',
         noFlaggedExpensesInRange: 'Aucune dépense signalée dans cet intervalle',
+        chartEmptyState: {
+            noExpenses: 'Aucune dépense',
+            noTaggedExpenses: 'Aucune dépense taguée',
+            noSubmittedReports: 'Aucune note de frais soumise',
+            noApprovedReports: 'Aucune note de frais approuvée',
+            noPaidReports: 'Aucune note de frais payée',
+            noViolations: 'Aucune infraction',
+            noApprovedViolations: 'Aucune infraction approuvée',
+            tryDifferentDateOrWorkspace: 'Essayez une autre date ou un autre espace de travail.',
+            tryDifferentDate: 'Essayez une autre date.',
+            noExpensesBrokeRule: 'Aucune dépense n’a enfreint une règle.',
+            noApprovedExpensesBrokeRule: 'Personne n’a approuvé de dépenses qui enfreignaient une règle.',
+        },
+        exclude: {
+            title: 'Exclure',
+            titleWithCount: (count: number) => `Exclure (${count})`,
+            subtitle: {
+                [CONST.INSIGHTS.RANKED_ITEMS.SPENDERS]: 'Choisissez les dépensiers à exclure. Les totaux sur les autres graphiques ne changent pas.',
+                [CONST.INSIGHTS.RANKED_ITEMS.MERCHANTS]: 'Choisissez les commerçants à exclure. Les totaux des autres graphiques ne changent pas.',
+                [CONST.INSIGHTS.RANKED_ITEMS.CATEGORIES]: 'Choisissez les catégories à exclure. Les totaux sur les autres graphiques ne changent pas.',
+                [CONST.INSIGHTS.RANKED_ITEMS.TAGS]: 'Choisissez les tags à exclure. Les totaux sur les autres graphiques ne changent pas.',
+                [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: 'Choisissez les déclarants à exclure. Les totaux sur les autres graphiques ne changent pas.',
+                [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: 'Choisissez les approbateurs à exclure. Les totaux sur les autres graphiques ne changent pas.',
+                [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: 'Choisissez les payeurs à exclure. Les totaux sur les autres graphiques ne changent pas.',
+            },
+            excluding: {
+                [CONST.INSIGHTS.RANKED_ITEMS.SPENDERS]: ({count}: {count: number}) => ({one: '1 dépensier exclu', other: `${count} dépensiers exclus`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.MERCHANTS]: ({count}: {count: number}) => ({one: '1 commerçant exclu', other: `${count} commerçants exclus`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.CATEGORIES]: ({count}: {count: number}) => ({one: '1 catégorie exclue', other: `${count} catégories exclues`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.TAGS]: ({count}: {count: number}) => ({one: '1 tag exclu', other: `${count} tags exclus`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: ({count}: {count: number}) => ({one: '1 déclarant exclu', other: `${count} déclarants exclus`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: ({count}: {count: number}) => ({one: '1 approbateur exclu', other: `${count} approbateurs exclus`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: ({count}: {count: number}) => ({one: '1 payeur exclu', other: `${count} payeurs exclus`}),
+            },
+            allExcluded: {
+                [CONST.INSIGHTS.RANKED_ITEMS.SPENDERS]: 'Tous les dépensiers sont exclus',
+                [CONST.INSIGHTS.RANKED_ITEMS.MERCHANTS]: 'Tous les commerçants sont exclus',
+                [CONST.INSIGHTS.RANKED_ITEMS.CATEGORIES]: 'Toutes les catégories sont exclues',
+                [CONST.INSIGHTS.RANKED_ITEMS.TAGS]: 'Tous les tags sont exclus',
+                [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: 'Tous les déclarants sont exclus',
+                [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: 'Tous les approbateurs sont exclus',
+                [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: 'Tous les payeurs sont exclus',
+            },
+            removeAnExclusion: 'Supprimez une exclusion pour les voir ici.',
+            editExclusions: 'Modifier les exclusions',
+        },
     },
     allSettingsScreen: {
         subscription: 'Abonnement',
@@ -8348,6 +8395,8 @@ Le forfait Control commence à 9 $ par Membre actif et par mois.`,
                         return 'Dynamics 365 Business Central';
                     case CONST.POLICY.CONNECTIONS.NAME.ODOO:
                         return 'Odoo';
+                    case CONST.POLICY.CONNECTIONS.NAME.COUNT:
+                        return 'COUNT';
                     default: {
                         return '';
                     }
@@ -8595,6 +8644,14 @@ Le forfait Control commence à 9 $ par Membre actif et par mois.`,
                             return 'Synchronisation des fournisseurs';
                         case 'odooSyncConnection':
                             return 'Initialisation de la connexion à Odoo';
+                        case 'countSyncTitle':
+                            return 'Synchronisation des données COUNT';
+                        case 'countSyncConnection':
+                            return 'Initialisation de la connexion à COUNT';
+                        case 'countSyncImportData':
+                            return 'Chargement des données';
+                        case 'countSyncPayments':
+                            return 'Synchronisation des paiements fournisseurs';
                         case 'campfireSyncImportData':
                             return 'Chargement des données';
                         case 'campfireSyncPayments':
@@ -8669,6 +8726,7 @@ Le forfait Control commence à 9 $ par Membre actif et par mois.`,
                 '<muted-text-label>Le rapprochement continu est configuré par flux de carte. Sélectionnez un flux pour changer celui que vous configurez.</muted-text-label>',
             businessCentral: 'Dynamics 365 Business Central',
             odoo: 'Odoo',
+            count: 'COUNT',
             qboConnectionExpiring: ({date}: {date: string}) => `Votre connexion QuickBooks Online expire le ${date}.`,
             qboConnectionExpired: ({date}: {date: string}) => `Votre connexion à QuickBooks Online a expiré le ${date}.`,
             netSuiteOAuthMigrationRequired: 'Mettez à niveau votre connexion NetSuite vers OAuth 2.0 d’ici février 2027.',
@@ -11556,6 +11614,8 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
         },
         filtersHeader: 'Filtres',
         filters: {
+            requiredWithViolationFilter: 'Requis avec le filtre de violations',
+            notAvailableWithViolationFilter: 'Indisponible avec le filtre de violations',
             date: {
                 before: (date?: string) => `Avant ${date ?? ''}`,
                 after: (date?: string) => `Après ${date ?? ''}`,
@@ -11766,6 +11826,8 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
             description: 'Ouah, ça fait beaucoup d’éléments ! Nous allons les regrouper et Concierge vous enverra un fichier sous peu.',
         },
         exportedTo: 'Exporté vers',
+        exportIntegrationAccessibilityLabel: (name: string) => `${name}, intégration`,
+        exportTemplateAccessibilityLabel: (name: string) => `${name}, modèle d’export csv`,
         exportAll: {
             selectAllMatchingItems: 'Sélectionnez tous les éléments correspondants',
             allMatchingItemsSelected: 'Tous les éléments correspondants sont sélectionnés',
@@ -11860,6 +11922,8 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
     },
     paidStatus: {markedAsPaid: 'Marqué comme payé', withdrawing: 'Retrait en cours', confirmed: 'Confirmé'},
     reportLayout: {
+        switchToTableView: 'Passer à la vue tableau',
+        switchToExpenseView: 'Passer à la vue dépense',
         reportLayout: 'Mise en page de la note de frais',
         groupByLabel: 'Regrouper par :',
         selectGroupByOption: 'Sélectionnez comment regrouper les dépenses de la note de frais',

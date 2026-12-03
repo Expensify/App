@@ -313,8 +313,6 @@ function ExpenseDefaultRulePageBase({
     const formTags = getTagArrayFromName(form?.tag ?? '');
 
     const isBillableEnabled = policy?.disabledFields?.defaultBillable !== true;
-    // Tax rate and has stay behind the beta until their backend fixes are live.
-    const canUseBetaConditions = isBetaEnabled(CONST.BETAS.EXPENSE_DEFAULT_CONDITIONS);
     const areCardsEnabled = !!policy?.areExpensifyCardsEnabled || !!policy?.areCompanyCardsEnabled;
 
     const isVendorMatchingBetaEnabled = isBetaEnabled(CONST.BETAS.VENDOR_MATCHING);
@@ -643,7 +641,7 @@ function ExpenseDefaultRulePageBase({
                           icon: icons.CreditCard,
                       }
                     : undefined,
-                canUseBetaConditions && (hasUsableTaxRates(policy) || taxRatesToMatch.length > 0)
+                hasUsableTaxRates(policy) || taxRatesToMatch.length > 0
                     ? {
                           key: 'taxRatesToMatch',
                           description: translate('workspace.taxes.taxRate'),
@@ -653,15 +651,13 @@ function ExpenseDefaultRulePageBase({
                           icon: icons.InvoiceGeneric,
                       }
                     : undefined,
-                canUseBetaConditions
-                    ? {
-                          key: 'hasToMatch',
-                          description: translate('workspace.rules.merchantRules.hasOrDoesNotHave'),
-                          title: getHasToMatchDisplayName(),
-                          onPress: () => Navigation.navigate(getRuleRoute(DYNAMIC_ROUTES.RULES_HAS_TO_MATCH_FROM_EXPENSE.path, ROUTES.RULES_HAS_TO_MATCH.getRoute(policyID, ruleID))),
-                          icon: icons.Paperclip,
-                      }
-                    : undefined,
+                {
+                    key: 'hasToMatch',
+                    description: translate('workspace.rules.merchantRules.hasOrDoesNotHave'),
+                    title: getHasToMatchDisplayName(),
+                    onPress: () => Navigation.navigate(getRuleRoute(DYNAMIC_ROUTES.RULES_HAS_TO_MATCH_FROM_EXPENSE.path, ROUTES.RULES_HAS_TO_MATCH.getRoute(policyID, ruleID))),
+                    icon: icons.Paperclip,
+                },
             ],
         },
         {
