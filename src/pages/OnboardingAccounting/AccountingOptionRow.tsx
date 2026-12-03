@@ -59,7 +59,7 @@ function AccountingOptionRow({option, isSelected, onSelect}: AccountingOptionRow
                 <Badge
                     text={translate('onboarding.accounting.soon')}
                     isCondensed
-                    badgeStyles={styles.mr3}
+                    badgeStyles={styles.mr2}
                 />
             )}
             <RadioButton
