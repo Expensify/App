@@ -17,7 +17,6 @@ import type {ActionErrorsByTransaction, TransactionDetails} from './ReportUtils'
 import {setReviewDuplicatesKey} from './actions/Transaction';
 import {isCategoryMissing} from './CategoryUtils';
 import DateUtils from './DateUtils';
-import DistanceRequestUtils from './DistanceRequestUtils';
 import {isReceiptError} from './ErrorUtils';
 import createDynamicRoute from './Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Parser from './Parser';
@@ -181,10 +180,12 @@ function getUniqueActionErrorsForTransaction(reportActions: OnyxTypes.ReportActi
 }
 
 /**
- * Whether a distance expense's configured rate is a known, genuine $0.
+ * Whether a distance expense's route has actually resolved locally - even to a genuine 0-distance trip - rather than
+ * still being computed by the server. This is the real signal for whether the amount/merchant are safe to show,
+ * regardless of whether the resulting amount happens to be $0.
  */
-function isZeroRateDistanceExpense(transaction: OnyxEntry<OnyxTypes.Transaction>, policy: OnyxEntry<OnyxTypes.Policy>): boolean {
-    return isDistanceRequest(transaction) && DistanceRequestUtils.getRate({transaction, policy, personalPolicyOutputCurrency: undefined}).rate === 0;
+function hasResolvedDistance(transaction: OnyxEntry<OnyxTypes.Transaction>): boolean {
+    return typeof transaction?.comment?.customUnit?.quantity === 'number' || typeof transaction?.routes?.route0?.distance === 'number';
 }
 
 function getTransactionPreviewTextAndTranslationPaths({
@@ -324,7 +325,7 @@ function getTransactionPreviewTextAndTranslationPaths({
 
     const amount = isBillSplit ? getAmount(originalTransaction ?? transaction) : requestAmount;
     let displayAmountText: TranslationPathOrText = isTransactionScanning ? {translationPath: 'iou.receiptStatusTitle'} : {text: convertToDisplayString(amount, requestCurrency)};
-    if (isFetchingWaypoints && !requestAmount && !isZeroRateDistanceExpense(transaction, policy)) {
+    if (isFetchingWaypoints && !hasResolvedDistance(transaction)) {
         displayAmountText = {translationPath: 'iou.fieldPending'};
     } else if (isFailedScanAmountPlaceholder(transaction, isMoneyRequestSettled)) {
         displayAmountText = {text: ''};
@@ -444,10 +445,10 @@ function createTransactionPreviewConditionals({
     /*
  Show the merchant for IOUs and expenses only if:
  - the merchant is not empty, is custom, or is not related to scanning smartscan;
- - the expense is not a distance expense with a pending route and amount = 0 - in this case,
+ - the expense is not a distance expense with a route that hasn't resolved yet - in this case,
    the merchant says: "Route pending...", which is already shown in the amount field;
 */
-    const shouldShowMerchant = !isInvalidMerchantValue(requestMerchant) && !(isFetchingWaypoints && !requestAmount && !isZeroRateDistanceExpense(transaction, policy));
+    const shouldShowMerchant = !isInvalidMerchantValue(requestMerchant) && !(isFetchingWaypoints && !hasResolvedDistance(transaction));
     const shouldShowDescription = !!description && !shouldShowMerchant && !isScanning(transaction);
 
     return {
