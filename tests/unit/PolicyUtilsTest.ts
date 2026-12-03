@@ -728,6 +728,31 @@ describe('PolicyUtils', () => {
                 expect(result).toHaveLength(1);
                 expect(result.at(0)?.id).toBe(memberPolicy.id);
             });
+
+            it.each([
+                ['Teachers Unite', {id: CONST.TEACHERS_UNITE.TEST_POLICY_ID}],
+                ['join-pending', {isJoinRequestPending: true}],
+            ])('excludes a %s workspace, like the default workspace and Create report do', (_, overrides) => {
+                // Given a member workspace and one the shared destination rule rejects
+                const memberPolicy = createMock<Policy>({...createRandomPolicy(1, CONST.POLICY.TYPE.TEAM), name: 'member', role: CONST.POLICY.ROLE.USER, pendingAction: null});
+                const rejectedPolicy = createMock<Policy>({
+                    ...createRandomPolicy(2, CONST.POLICY.TYPE.TEAM),
+                    name: 'rejected',
+                    role: CONST.POLICY.ROLE.USER,
+                    pendingAction: null,
+                    ...overrides,
+                });
+                const policies = {
+                    [`${ONYXKEYS.COLLECTION.POLICY}${memberPolicy.id}`]: memberPolicy,
+                    [`${ONYXKEYS.COLLECTION.POLICY}${rejectedPolicy.id}`]: rejectedPolicy,
+                };
+
+                // When the per diem, time and Submit pickers collect the workspaces the user can submit to
+                const result = getActivePoliciesWithExpenseChat(policies, undefined);
+
+                // Then only the member workspace is offered, so these pickers never list a workspace the default or Create report would skip
+                expect(result.map((policy) => policy.id)).toEqual([memberPolicy.id]);
+            });
         });
 
         describe('per diem policy filters', () => {
@@ -3879,6 +3904,29 @@ describe('PolicyUtils', () => {
                 pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
             };
             const result = isWorkspaceEligibleForReportChange(currentUserLogin, newPolicy);
+            expect(result).toBe(false);
+        });
+
+        it.each([
+            ['archived', {archivedDate: '2024-01-01'}],
+            ['join-pending', {isJoinRequestPending: true}],
+        ])('returns false if the new policy is %s', (_, overrides) => {
+            // Given a workspace the submitter could otherwise move the report to
+            const currentUserLogin = employeeEmail;
+            const newPolicy = {
+                ...createRandomPolicy(1, CONST.POLICY.TYPE.TEAM),
+                role: CONST.POLICY.ROLE.USER,
+                employeeList: {
+                    [currentUserLogin]: {email: currentUserLogin, role: CONST.POLICY.ROLE.USER},
+                },
+                pendingAction: null,
+                ...overrides,
+            };
+
+            // When checking whether the report can be moved there
+            const result = isWorkspaceEligibleForReportChange(currentUserLogin, newPolicy);
+
+            // Then it's rejected: an archived workspace is read-only, and with a pending join request the user isn't a member yet
             expect(result).toBe(false);
         });
 

@@ -23,7 +23,7 @@ import createPolicyCollectionMemo from './createPolicyCollectionMemo';
 import {getPerDiemCustomUnit, isPerDiemEligiblePolicy} from './customUnits';
 import {isTimeTrackingEnabled} from './features';
 import {canCreateExpensesOnPolicy, canCreateRoomsOnPolicy, canEditWorkspaceSettings, getPolicyRole, isPolicyAdmin, isPolicyOwner, isPolicyUser} from './permissions';
-import {isArchivedOrPendingDeletePolicy, isArchivedPolicy, isControlPolicy, isGroupPolicy, isPaidGroupPolicy, isSubmitPolicy, shouldCheckPolicyForErrors} from './policyType';
+import {isArchivedOrPendingDeletePolicy, isArchivedPolicy, isControlPolicy, isGroupPolicy, isPaidGroupPolicy, shouldCheckPolicyForErrors} from './policyType';
 
 const activePoliciesMemo = createPolicyCollectionMemo<readonly Policy[]>();
 const activePoliciesWithExpenseChatMemo = createPolicyCollectionMemo<readonly Policy[]>();
@@ -74,24 +74,12 @@ function getActivePolicies(policies: OnyxCollection<Policy> | null, currentUserL
 }
 
 /**
- * Filter out the active policies, which will exclude policies with pending deletion
- * and policies the current user doesn't belong to.
- * These will be policies that has expense chat enabled.
- * These are policies that we can use to create reports with in NewDot.
+ * The workspaces the user can submit expenses to: the ones `canCreateReportOnPolicy` accepts, limited to those with a name
+ * so they can be listed in a picker.
  */
 function getActivePoliciesWithExpenseChat(policies: OnyxCollection<Policy> | null, currentUserLogin: string | undefined): readonly Policy[] {
-    return activePoliciesWithExpenseChatMemo(policies, currentUserLogin ?? '', () =>
-        Object.values(policies ?? {}).filter<Policy>(
-            (policy): policy is Policy =>
-                !!policy &&
-                policy.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE &&
-                !!policy.name &&
-                !!policy.id &&
-                !!getPolicyRole(policy, currentUserLogin) &&
-                canCreateExpensesOnPolicy(policy, currentUserLogin) &&
-                (isPaidGroupPolicy(policy) || isSubmitPolicy(policy)) &&
-                !isArchivedPolicy(policy),
-        ),
+    return activePoliciesWithExpenseChatMemo(policies, `${currentUserLogin ?? ''}:${getTeachersUnitePolicyID()}`, () =>
+        Object.values(policies ?? {}).filter<Policy>((policy): policy is Policy => canCreateReportOnPolicy(policy, currentUserLogin) && !!policy.name),
     );
 }
 
