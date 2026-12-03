@@ -14,7 +14,6 @@ type PolicyFeature = ValueOf<typeof CONST.POLICY.POLICY_FEATURE>;
 type PolicyFeatureAccess = ValueOf<typeof CONST.POLICY.POLICY_FEATURE_ACCESS>;
 
 type WorkspaceLeaveRestrictions = {
-    isLoadingPreferredPolicy: boolean;
     isRestrictedToPreferredPolicy: boolean;
     preferredPolicyID: string | undefined;
 };
@@ -45,13 +44,9 @@ const isPolicyAuditor = (policy: OnyxInputOrEntry<Policy>, login?: string, shoul
  */
 const isPolicyOwner = (policy: OnyxInputOrEntry<Pick<Policy, 'ownerAccountID'>>, accountID: number | undefined): boolean => !!accountID && policy?.ownerAccountID === accountID;
 
-/** A domain can mandate membership in its preferred workspace, so wait for restrictions before allowing departure. */
-function canLeaveWorkspace(
-    policy: OnyxInputOrEntry<Policy>,
-    accountID: number | undefined,
-    {isLoadingPreferredPolicy, isRestrictedToPreferredPolicy, preferredPolicyID}: WorkspaceLeaveRestrictions,
-): boolean {
-    return !!policy && !isLoadingPreferredPolicy && !isArchivedPolicy(policy) && !isPolicyOwner(policy, accountID) && (policy.id !== preferredPolicyID || !isRestrictedToPreferredPolicy);
+/** A domain can mandate membership in its preferred workspace, so members can't leave it while that restriction is on. */
+function canLeaveWorkspace(policy: OnyxInputOrEntry<Policy>, accountID: number | undefined, {isRestrictedToPreferredPolicy, preferredPolicyID}: WorkspaceLeaveRestrictions): boolean {
+    return !!policy && !isArchivedPolicy(policy) && !isPolicyOwner(policy, accountID) && (policy.id !== preferredPolicyID || !isRestrictedToPreferredPolicy);
 }
 
 /**

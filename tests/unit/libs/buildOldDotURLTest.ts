@@ -38,4 +38,15 @@ describe('buildOldDotURL', () => {
 
         await expect(buildOldDotURL('r/12345')).resolves.toBe('https://www.example.com/r/12345?email=');
     });
+
+    test('uses the given origin instead of the Expensify Classic host', async () => {
+        // Given an origin other than the Expensify Classic host
+        const origin = 'https://expensify.com.dev';
+
+        // When an Expensify Classic URL is built for it
+        const url = buildOldDotURL('r/12345', 'secret-token', origin);
+
+        // Then the URL is on that origin
+        await expect(url).resolves.toBe('https://expensify.com.dev/r/12345?authToken=secret-token&email=test%40example.com');
+    });
 });

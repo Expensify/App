@@ -16,6 +16,7 @@ import type {OnboardingTaskLinks} from '@libs/actions/Welcome/OnboardingFlow';
 import computeReportNameOriginal from '@libs/computeReportName';
 import DateUtils from '@libs/DateUtils';
 import {getEnvironmentURL} from '@libs/Environment/Environment';
+import * as ExperienceCookie from '@libs/ExperienceCookie';
 import {compute} from '@libs/Formula';
 import type {FormulaContext} from '@libs/Formula';
 import getBase62ReportID from '@libs/getBase62ReportID';
@@ -174,6 +175,7 @@ import {
     getReportPreviewReportActionMessage,
     getReportStatusTranslation,
     getReportSubtitlePrefix,
+    getRouteFromLink,
     getTaskAssigneeChatOnyxData,
     getTitleFieldWithFallback,
     getTransactionCommentObject,
@@ -6622,6 +6624,46 @@ describe('ReportUtils', () => {
             expect(getReportIDFromLink('https://new.expensify.com/r/75431276')).toBe('75431276');
         });
 
+        it('should get the reportID from a link to the shared product host only when the app runs on it', () => {
+            const realURL = window.location.href;
+
+            // Given a report link on the shared product host
+            const link = 'https://expensify.com.dev/r/75431276';
+
+            // When the app runs on another host
+            // Then the link isn't a deep link of this app
+            expect(getReportIDFromLink(link)).toBe('');
+
+            // When the app runs on that host
+            setDocumentURL('https://expensify.com.dev/');
+            const isSharedProductHostSpy = jest.spyOn(ExperienceCookie, 'isSharedProductHost').mockReturnValue(true);
+            const reportID = getReportIDFromLink(link);
+            isSharedProductHostSpy.mockRestore();
+            setDocumentURL(realURL);
+
+            // Then the link is a deep link of this app
+            expect(reportID).toBe('75431276');
+        });
+
+        it.each(['https://expensify.com.dev.au/r/75431276', 'https://expensify.com.development/r/75431276', 'https://expensify.com.dev:8443/r/75431276'])(
+            "shouldn't read a route from %s when the app runs on the shared product host",
+            (link) => {
+                const realURL = window.location.href;
+
+                // Given the app running on the shared product host and a link to an origin that only starts with the same characters
+                setDocumentURL('https://expensify.com.dev/');
+                const isSharedProductHostSpy = jest.spyOn(ExperienceCookie, 'isSharedProductHost').mockReturnValue(true);
+
+                // When the route is read from the link
+                const route = getRouteFromLink(link);
+                isSharedProductHostSpy.mockRestore();
+                setDocumentURL(realURL);
+
+                // Then the link is left whole, because it points to another site
+                expect(route).toBe(link);
+            },
+        );
+
         it("shouldn't get the correct reportID from a deep link", () => {
             expect(getReportIDFromLink('new-expensify-not-valid://r/75431276')).toBe('');
             expect(getReportIDFromLink('new-expensify://settings')).toBe('');
@@ -12746,42 +12788,26 @@ describe('ReportUtils', () => {
         };
 
         it('should return true when the current user is the report manager and strict rules are disabled', () => {
-            // Given the report manager matches the current user and security group loading is complete
+            // Given the report manager matches the current user
             // When strict policy rules are disabled
             // Then the user can reassign as approver
             expect(
                 canReassignAsApprover({
                     report,
                     currentUserAccountID,
-                    isLoadingSecurityGroup: false,
                     areStrictPolicyRulesEnabled: false,
                 }),
             ).toBe(true);
         });
 
-        it('should return false while security group information is loading', () => {
-            // Given the current user is the report manager and strict policy rules are disabled
-            // When security group information is still loading
-            // Then reassignment is denied until the permission state is known
-            expect(
-                canReassignAsApprover({
-                    report,
-                    currentUserAccountID,
-                    isLoadingSecurityGroup: true,
-                    areStrictPolicyRulesEnabled: false,
-                }),
-            ).toBe(false);
-        });
-
         it('should return false when strict policy rules are enabled', () => {
-            // Given the current user is the report manager and security group loading is complete
+            // Given the current user is the report manager
             // When strict policy rules are enabled
             // Then the user cannot reassign as approver
             expect(
                 canReassignAsApprover({
                     report,
                     currentUserAccountID,
-                    isLoadingSecurityGroup: false,
                     areStrictPolicyRulesEnabled: true,
                 }),
             ).toBe(false);
@@ -12795,7 +12821,6 @@ describe('ReportUtils', () => {
                 canReassignAsApprover({
                     report: {...report, managerID: currentUserAccountID + 1},
                     currentUserAccountID,
-                    isLoadingSecurityGroup: false,
                     areStrictPolicyRulesEnabled: false,
                 }),
             ).toBe(false);
@@ -12809,7 +12834,6 @@ describe('ReportUtils', () => {
                 canReassignAsApprover({
                     report: undefined,
                     currentUserAccountID,
-                    isLoadingSecurityGroup: false,
                     areStrictPolicyRulesEnabled: false,
                 }),
             ).toBe(false);
