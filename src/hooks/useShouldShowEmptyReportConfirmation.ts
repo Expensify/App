@@ -47,4 +47,3 @@ function useShouldShowEmptyReportConfirmation(policyID: string | undefined, skip
 }
 
 export default useShouldShowEmptyReportConfirmation;
-export {reportIDsWithActiveTransactionsSelector};

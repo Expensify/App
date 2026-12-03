@@ -50,6 +50,8 @@ import {useState} from 'react';
 
 import type {NavigationSuggestionSourceItem} from './SearchRouterHelpers';
 
+import {isNavigationIntentOnlyQuery, matchesNavigationQuery, stripNavigationIntentPrefix} from './SearchRouterHelpers';
+
 const NO_CREATE_NAVIGATION_SUGGESTIONS: NavigationSuggestionSourceItem[] = [];
 
 /** Input used to build a Create action navigation suggestion. */
@@ -109,7 +111,7 @@ function useCreateNavigationMatchTerms() {
     };
 }
 
-function useCreateNavigationSuggestions(shouldBuildItems = true): NavigationSuggestionSourceItem[] {
+function useCreateNavigationSuggestions(query = '', shouldBuildItems = true): NavigationSuggestionSourceItem[] {
     const [session] = useOnyx(ONYXKEYS.SESSION);
     const {translate} = useLocalize();
     const icons = useMemoizedLazyExpensifyIcons(['Coins', 'Receipt', 'Cash', 'Transfer', 'MoneyCircle', 'Location', 'Document', 'ChatBubble', 'InvoiceGeneric', 'Suitcase', 'NewWorkspace']);
@@ -138,6 +140,12 @@ function useCreateNavigationSuggestions(shouldBuildItems = true): NavigationSugg
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
 
     const matchTerms = useCreateNavigationMatchTerms();
+    const matchQuery = stripNavigationIntentPrefix(query);
+    const shouldPrepareCreateReport =
+        isNavigationIntentOnlyQuery(query) ||
+        [matchTerms.createExpense, matchTerms.createReport, matchTerms.trackDistance, matchTerms.chat, matchTerms.invoice, matchTerms.workspace].some((terms) =>
+            matchesNavigationQuery(matchQuery, ...terms),
+        );
 
     const {createReport, isVisible: isCreateReportVisible} = useCreateReport({
         onCreateReport: (policy: OnyxEntry<Policy>, shouldDismissEmptyReportsConfirmation?: boolean) => {
@@ -171,6 +179,7 @@ function useCreateNavigationSuggestions(shouldBuildItems = true): NavigationSugg
         },
         onNavigateToWorkspaceSelection: () => navigateToCreateReportWorkspaceSelection({forceReplace: isOnSearchMoneyRequestReportPage()}),
         shouldHandleNavigationBack: false,
+        shouldSkipEmptyReportConfirmation: !shouldPrepareCreateReport,
     });
 
     if (!shouldBuildItems) {
