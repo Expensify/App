@@ -6,7 +6,7 @@ import {clearSupportalPermissionDenied} from '@userActions/App';
 
 import ONYXKEYS from '@src/ONYXKEYS';
 
-import {useEffect, useEffectEvent, useRef, useState} from 'react';
+import {useEffect, useEffectEvent, useRef} from 'react';
 
 import {ModalActions} from './Modal/Global/ModalContext';
 
@@ -15,25 +15,21 @@ function SupportalPermissionDeniedModal() {
     const [supportalPermissionDeniedPayload] = useOnyx(ONYXKEYS.SUPPORTAL_PERMISSION_DENIED);
     const {showConfirmModal} = useConfirmModal();
     const isSupportalModalOpenRef = useRef(false);
-    const [dismissedPayload, setDismissedPayload] = useState<typeof supportalPermissionDeniedPayload>();
 
-    const showSupportalPermissionDeniedModal = useEffectEvent(() => {
-        const payload = supportalPermissionDeniedPayload;
-        if (!payload || payload === dismissedPayload || isSupportalModalOpenRef.current) {
+    const showSupportalPermissionDeniedModal = useEffectEvent((command: string | undefined) => {
+        if (isSupportalModalOpenRef.current) {
             return;
         }
         isSupportalModalOpenRef.current = true;
         showConfirmModal({
             title: translate('supportalNoAccess.title'),
-            prompt: translate('supportalNoAccess.descriptionWithCommand', payload.command),
+            prompt: translate('supportalNoAccess.descriptionWithCommand', command),
             confirmText: translate('common.buttonConfirm'),
             shouldShowCancelButton: false,
             settleOnSessionChange: true,
         }).then(({action}) => {
             isSupportalModalOpenRef.current = false;
             if (action === ModalActions.DISMISS) {
-                // A new account's signal may have arrived while the outgoing prompt still held the guard.
-                setDismissedPayload(payload);
                 return;
             }
             clearSupportalPermissionDenied();
@@ -44,8 +40,8 @@ function SupportalPermissionDeniedModal() {
         if (!supportalPermissionDeniedPayload) {
             return;
         }
-        showSupportalPermissionDeniedModal();
-    }, [supportalPermissionDeniedPayload, dismissedPayload]);
+        showSupportalPermissionDeniedModal(supportalPermissionDeniedPayload.command);
+    }, [supportalPermissionDeniedPayload]);
 
     return null;
 }
