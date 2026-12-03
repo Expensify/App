@@ -63,6 +63,7 @@ type AmountFormFieldInputProps = {
     | 'prefixCharacter'
     | 'prefixContainerStyle'
     | 'sentryLabel'
+    | 'readOnly'
     | 'shouldApplyPaddingToContainer'
     | 'shouldUseDefaultLineHeightForPrefix'
     | 'submitBehavior'

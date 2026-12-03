@@ -5878,6 +5878,18 @@ const ROUTES = {
         route: 'workspaces/:policyID/accounting/odoo/setup',
         getRoute: (policyID: string) => `workspaces/${policyID}/accounting/odoo/setup` as const,
     },
+    POLICY_ACCOUNTING_ODOO_EXISTING_CONNECTIONS: {
+        route: 'workspaces/:policyID/accounting/odoo/existing-connections',
+        getRoute: (policyID: string) => `workspaces/${policyID}/accounting/odoo/existing-connections` as const,
+    },
+    POLICY_ACCOUNTING_ODOO_SUBSIDIARY_SELECTOR: {
+        route: 'workspaces/:policyID/accounting/odoo/subsidiary-selector',
+        getRoute: (policyID: string) => `workspaces/${policyID}/accounting/odoo/subsidiary-selector` as const,
+    },
+    POLICY_ACCOUNTING_ODOO_IMPORT: {
+        route: 'workspaces/:policyID/accounting/odoo/import',
+        getRoute: (policyID: string) => `workspaces/${policyID}/accounting/odoo/import` as const,
+    },
     POLICY_ACCOUNTING_BUSINESS_CENTRAL_COMPANY_SELECTOR: {
         route: 'workspaces/:policyID/accounting/business-central/company-selector',
         getRoute: (policyID: string) => `workspaces/${policyID}/accounting/business-central/company-selector` as const,

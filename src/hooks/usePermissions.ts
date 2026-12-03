@@ -13,7 +13,6 @@ type UsePermissions = Partial<Record<Exclude<PermissionKey, 'isBetaEnabled'>, bo
     isBetaEnabled: (beta: Beta) => boolean;
     isBetaEnabledOrUnknown: (beta: Beta) => boolean | undefined;
 };
-let permissionKey: PermissionKey;
 
 export default function usePermissions(): UsePermissions {
     const betas = useContext(BetasContext);
@@ -31,6 +30,7 @@ export default function usePermissions(): UsePermissions {
                 betas === undefined ? undefined : Permissions.isBetaEnabled(beta, betas ?? undefined, betaConfiguration ?? undefined, betaOverrides ?? undefined, environment),
         };
 
+        let permissionKey: PermissionKey;
         for (permissionKey in Permissions) {
             if (permissionKey !== 'isBetaEnabled') {
                 const checkerFunction = Permissions[permissionKey];
