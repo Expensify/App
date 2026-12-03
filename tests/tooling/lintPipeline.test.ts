@@ -279,7 +279,7 @@ describe('stratifyMessages', () => {
         // When the processor runs
         const result = stratifyMessages(messages, source);
 
-        // Then only the reads are left, since typescript-eslint never reported the key
+        // Then only the reads are left, since the key sets the property instead of reading it
         expect(result.map((message) => [message.line, message.ruleID])).toEqual([
             [2, `${NO_DEPRECATED_RULE_ID}/action.originalMessage`],
             [3, `${NO_DEPRECATED_RULE_ID}/originalMessage`],
@@ -297,7 +297,7 @@ describe('stratifyMessages', () => {
         // When the processor runs
         const result = stratifyMessages(messages, source);
 
-        // Then both are kept: a computed key reads the deprecated value, and typescript-eslint also reported deprecated JSX props like `fontSize`
+        // Then both are kept, since a computed key reads the deprecated value and a JSX prop isn't an object literal key
         expect(result.map((message) => message.ruleID)).toEqual([`${NO_DEPRECATED_RULE_ID}/LEGACY_KEY`, `${NO_DEPRECATED_RULE_ID}/fontSize`]);
     });
 
@@ -313,7 +313,7 @@ describe('stratifyMessages', () => {
         expect(result.map((message) => message.line)).toEqual([1]);
     });
 
-    it('keeps shorthand keys that read other import forms, overloads, namespaces, parameter properties and other deprecated declarations', () => {
+    it('keeps shorthand keys that read default or namespace imports and other deprecated declaration forms', () => {
         // Given shorthand reads of default and namespace imports, and of names declared deprecated in forms other than a plain const or function
         const lines = [
             "import def, * as legacyNs from './a';",
@@ -334,7 +334,7 @@ describe('stratifyMessages', () => {
         // When the processor runs
         const result = stratifyMessages(messages, lines.join('\n'));
 
-        // Then all are kept, since each shorthand reads a deprecated value and typescript-eslint reported each one
+        // Then all are kept, since each shorthand reads a value that may be deprecated
         expect(result.map((message) => message.ruleID)).toEqual(names.map((name) => `${NO_DEPRECATED_RULE_ID}/${name}`));
     });
 
@@ -360,6 +360,21 @@ describe('stratifyMessages', () => {
         expect(result.map((message) => message.ruleID)).toEqual([`${NO_DEPRECATED_RULE_ID}/dep`, `${NO_DEPRECATED_RULE_ID}/localDep`, `${NO_DEPRECATED_RULE_ID}/oldFn`]);
     });
 
+    it('keeps a shorthand key that reads an import in a file without any @deprecated JSDoc', () => {
+        // Given a file whose only possibly deprecated name is an import, so the name scan stays at the top level
+        const source = ["import {dep} from './a';", 'const local = 1;', 'const o = {dep, local};', ''].join('\n');
+        const messages = [
+            makeMessage({ruleID: NO_DEPRECATED_RULE_ID, message: '`dep` is deprecated.', line: 3, column: 12}),
+            makeMessage({ruleID: NO_DEPRECATED_RULE_ID, message: '`local` is deprecated.', line: 3, column: 17}),
+        ];
+
+        // When the processor runs
+        const result = stratifyMessages(messages, source);
+
+        // Then the import is kept and the plain local is dropped
+        expect(result.map((message) => message.ruleID)).toEqual([`${NO_DEPRECATED_RULE_ID}/dep`]);
+    });
+
     it('keeps a shorthand key that reads a deprecated parameter but ignores a line comment', () => {
         // Given a deprecated parameter, and a local marked by a line comment, which TypeScript doesn't read as JSDoc
         const source = ['function f(/** @deprecated */ oldParam = 1) {', '    // @deprecated', '    const originalMessage = {};', '    return {oldParam, originalMessage};', '}', ''].join(
@@ -371,7 +386,7 @@ describe('stratifyMessages', () => {
         // When the processor runs
         const result = stratifyMessages(messages, source);
 
-        // Then only the parameter is kept, as typescript-eslint reported the parameter but not the key
+        // Then only the parameter is kept, since a line comment doesn't mark `originalMessage` as deprecated
         expect(result.map((message) => message.ruleID)).toEqual([`${NO_DEPRECATED_RULE_ID}/oldParam`]);
     });
 });
