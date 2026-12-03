@@ -1092,9 +1092,13 @@ describe('actions/IOU', () => {
                             }),
                     )
 
+                    // Read every report's actions on dismissal, the same data ReportActionItem passes
+                    // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- mirrors ReportActionItem's read, which replaced a module-level Onyx.connect that never read a Search snapshot
+                    .then(() => Onyx.get(ONYXKEYS.COLLECTION.REPORT_ACTIONS))
+
                     // If the user clears the errors on the IOU action
                     .then(
-                        () =>
+                        (allReportActions) =>
                             new Promise<void>((resolve) => {
                                 if (iouReportID) {
                                     clearAllRelatedReportActionErrors({
@@ -1103,6 +1107,7 @@ describe('actions/IOU', () => {
                                         originalReportID: iouReportID,
                                         isOffline: false,
                                         reports: iouReportParentHierarchy,
+                                        reportActions: allReportActions,
                                     });
                                 }
                                 resolve();
