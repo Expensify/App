@@ -54,12 +54,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - scheme: 'New Expensify Dev'
-            configuration: 'DebugDevelopment'
-            is_hybrid_build: false
-
-          - scheme: 'Expensify Dev'
-            configuration: 'Debug'
+          - scheme: 'Expensify'
+            configuration: 'Release'
             is_hybrid_build: true
     steps:
       - name: Checkout
@@ -108,6 +104,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           IS_HYBRID_APP: ${{ matrix.is_hybrid_build }}
+          SENTRY_DISABLE_AUTO_UPLOAD: 'true'
         with:
           destination: simulator
           scheme: ${{ matrix.scheme }}
