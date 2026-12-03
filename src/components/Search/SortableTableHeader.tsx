@@ -80,13 +80,13 @@ function SortableTableHeader({
         isWithdrawnColumnWide: withdrawnColumnSize === CONST.SEARCH.TABLE_COLUMN_SIZES.WIDE,
         isActionColumnWide,
     };
-    const {pinnedColumns, otherColumns, pinnedGroupFlexStyle} = usePinnedColumnSplit(
-        shownColumns,
-        ({columnName}) => columnName,
-        styles.listTableHeaderCompact.paddingHorizontal,
-        !!pinnedHeaderLeading,
+    const {pinnedColumns, otherColumns, pinnedGroupFlexStyle} = usePinnedColumnSplit({
+        columns: shownColumns,
+        getColumnName: ({columnName}) => columnName,
+        edgeInset: styles.listTableHeaderCompact.paddingHorizontal,
+        hasCheckbox: !!pinnedHeaderLeading,
         columnStyleOptions,
-    );
+    });
 
     const renderHeading = (column: SearchColumnConfig) => (
         <SortableTableHeading

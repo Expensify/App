@@ -55,23 +55,29 @@ function useShouldHoldPins(): boolean {
     return leftPinned.length > 0 && isListScrollingBothAxes;
 }
 
+type PinnedColumnSplitOptions<Column> = {
+    /** Shown columns, in order. */
+    columns: Column[];
+
+    /** Reads a column's name from a column config. */
+    getColumnName: (column: Column) => SearchColumnType;
+
+    /** Row or header padding the group covers. */
+    edgeInset: number;
+
+    /** Group starts with the checkbox. */
+    hasCheckbox: boolean;
+
+    /** The options the cells are styled with, so the group matches their widths. */
+    columnStyleOptions: GetReportTableColumnStylesParams;
+};
+
 /**
  * Splits columns into the pinned group and the rest, the same way for the header and every row.
  *
  * The group is sized from its columns' bases and growth, not its content, so every row's group matches the header's.
- *
- * @param getColumnName Reads a column's name from a column config.
- * @param edgeInset Row or header padding the group covers.
- * @param hasCheckbox Group starts with the checkbox.
- * @param columnStyleOptions The options the cells are styled with, so the group matches their widths.
  */
-function usePinnedColumnSplit<Column>(
-    columns: Column[],
-    getColumnName: (column: Column) => SearchColumnType,
-    edgeInset: number,
-    hasCheckbox: boolean,
-    columnStyleOptions: GetReportTableColumnStylesParams,
-): PinnedColumnSplit<Column> {
+function usePinnedColumnSplit<Column>({columns, getColumnName, edgeInset, hasCheckbox, columnStyleOptions}: PinnedColumnSplitOptions<Column>): PinnedColumnSplit<Column> {
     const leftPinned = useLeftPinnedColumns();
     const shouldHoldPins = useShouldHoldPins();
     const getSearchColumnStyles = useSearchColumnStyles();

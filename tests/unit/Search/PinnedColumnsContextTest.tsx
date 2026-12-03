@@ -56,8 +56,10 @@ describe('pinned columns', () => {
         // Given a table outside the pinned columns provider (every non-Spend table)
 
         // When a row asks for its group and error line style
-        const {split, lineStyle} = renderHook(() => ({split: usePinnedColumnSplit([MERCHANT, DATE], getColumnName, ROW_PADDING, true, {}), lineStyle: usePinnedLineStyle(ROW_PADDING)}))
-            .result.current;
+        const {split, lineStyle} = renderHook(() => ({
+            split: usePinnedColumnSplit({columns: [MERCHANT, DATE], getColumnName, edgeInset: ROW_PADDING, hasCheckbox: true, columnStyleOptions: {}}),
+            lineStyle: usePinnedLineStyle(ROW_PADDING),
+        })).result.current;
 
         // Then nothing is grouped, so it renders as before
         expect(split.pinnedColumns).toEqual([]);
@@ -71,8 +73,8 @@ describe('pinned columns', () => {
 
         // When one row leads with the pins and another with an unpinned column
         const counts = renderWithLeftPins(pinned, () => ({
-            pinsFirst: usePinnedColumnSplit([MERCHANT, DESCRIPTION, DATE], getColumnName, ROW_PADDING, true, {}),
-            pinsLater: usePinnedColumnSplit([DATE, MERCHANT], getColumnName, ROW_PADDING, true, {}),
+            pinsFirst: usePinnedColumnSplit({columns: [MERCHANT, DESCRIPTION, DATE], getColumnName, edgeInset: ROW_PADDING, hasCheckbox: true, columnStyleOptions: {}}),
+            pinsLater: usePinnedColumnSplit({columns: [DATE, MERCHANT], getColumnName, edgeInset: ROW_PADDING, hasCheckbox: true, columnStyleOptions: {}}),
         }));
 
         // Then only leading pins are grouped; a non-leading pin stays in place
@@ -86,7 +88,10 @@ describe('pinned columns', () => {
         // When a row asks for its group and error line style
         const result = renderWithLeftPins(
             [MERCHANT],
-            () => ({split: usePinnedColumnSplit([MERCHANT, DATE], getColumnName, ROW_PADDING, true, {}), lineStyle: usePinnedLineStyle(ROW_PADDING)}),
+            () => ({
+                split: usePinnedColumnSplit({columns: [MERCHANT, DATE], getColumnName, edgeInset: ROW_PADDING, hasCheckbox: true, columnStyleOptions: {}}),
+                lineStyle: usePinnedLineStyle(ROW_PADDING),
+            }),
             {
                 isScrollingBothAxes: false,
             },
@@ -109,7 +114,10 @@ describe('pinned columns', () => {
     it('sizes the group from its columns, so a growing pinned column keeps the width it has without the group', () => {
         // Given growing Merchant and fixed-width Description pinned
         // When a row with a checkbox sizes its group
-        const flexStyle = renderWithLeftPins([MERCHANT, DESCRIPTION], () => usePinnedColumnSplit([MERCHANT, DESCRIPTION], getColumnName, ROW_PADDING, true, {}).pinnedGroupFlexStyle);
+        const flexStyle = renderWithLeftPins(
+            [MERCHANT, DESCRIPTION],
+            () => usePinnedColumnSplit({columns: [MERCHANT, DESCRIPTION], getColumnName, edgeInset: ROW_PADDING, hasCheckbox: true, columnStyleOptions: {}}).pinnedGroupFlexStyle,
+        );
 
         // Then the basis adds up the padding, checkbox, gaps and columns, and the group grows like Merchant
         const merchantBasis = SIZED_COLUMNS[MERCHANT]?.width ?? 0;
@@ -130,7 +138,10 @@ describe('pinned columns', () => {
         );
 
         // When a row with a checkbox sizes its group
-        const flexStyle = renderHook(() => usePinnedColumnSplit([TOTAL_AMOUNT], getColumnName, ROW_PADDING, true, {}).pinnedGroupFlexStyle, {wrapper}).result.current;
+        const flexStyle = renderHook(
+            () => usePinnedColumnSplit({columns: [TOTAL_AMOUNT], getColumnName, edgeInset: ROW_PADDING, hasCheckbox: true, columnStyleOptions: {}}).pinnedGroupFlexStyle,
+            {wrapper},
+        ).result.current;
 
         // Then Total adds nothing to the basis, like its own cell
         expect(flexStyle).toMatchObject({flexGrow: 1, flexBasis: `calc(${ROW_PADDING}px + ${CHECKBOX}px + ${GAP}px + 0px)`});
@@ -139,7 +150,10 @@ describe('pinned columns', () => {
     it('leaves the checkbox out of the basis of a row that has none', () => {
         // Given a pinned column in a row with a trailing radio, no checkbox
         // When the row sizes its group
-        const flexStyle = renderWithLeftPins([MERCHANT], () => usePinnedColumnSplit([MERCHANT], getColumnName, ROW_PADDING, false, {}).pinnedGroupFlexStyle);
+        const flexStyle = renderWithLeftPins(
+            [MERCHANT],
+            () => usePinnedColumnSplit({columns: [MERCHANT], getColumnName, edgeInset: ROW_PADDING, hasCheckbox: false, columnStyleOptions: {}}).pinnedGroupFlexStyle,
+        );
 
         // Then the basis is padding plus the column
         expect(flexStyle?.flexBasis).toBe(`calc(${ROW_PADDING}px + ${SIZED_COLUMNS[MERCHANT]?.width ?? 0}px)`);
@@ -150,9 +164,13 @@ describe('pinned columns', () => {
         const resizableColumnWidths = {[MERCHANT]: 190, [DESCRIPTION]: 130};
 
         // When a row sizes its group
-        const flexStyle = renderWithLeftPins([MERCHANT, DESCRIPTION], () => usePinnedColumnSplit([MERCHANT, DESCRIPTION], getColumnName, ROW_PADDING, true, {}).pinnedGroupFlexStyle, {
-            resizableColumnWidths,
-        });
+        const flexStyle = renderWithLeftPins(
+            [MERCHANT, DESCRIPTION],
+            () => usePinnedColumnSplit({columns: [MERCHANT, DESCRIPTION], getColumnName, edgeInset: ROW_PADDING, hasCheckbox: true, columnStyleOptions: {}}).pinnedGroupFlexStyle,
+            {
+                resizableColumnWidths,
+            },
+        );
 
         // Then the basis uses the columns' width variables and doesn't grow or shrink
         expect(flexStyle).toEqual({
@@ -167,7 +185,10 @@ describe('pinned columns', () => {
         const pinned = [DATE];
 
         // When the row sizes its group with the options its Date cell uses
-        const flexStyle = renderWithLeftPins(pinned, () => usePinnedColumnSplit([DATE], getColumnName, ROW_PADDING, false, {isDateColumnWide: true}).pinnedGroupFlexStyle);
+        const flexStyle = renderWithLeftPins(
+            pinned,
+            () => usePinnedColumnSplit({columns: [DATE], getColumnName, edgeInset: ROW_PADDING, hasCheckbox: false, columnStyleOptions: {isDateColumnWide: true}}).pinnedGroupFlexStyle,
+        );
 
         // Then the basis uses the wide Date width
         expect(flexStyle?.flexBasis).toBe(`calc(${ROW_PADDING}px + ${variables.w102}px)`);

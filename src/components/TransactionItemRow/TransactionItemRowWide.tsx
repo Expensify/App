@@ -185,18 +185,24 @@ function TransactionItemRowWide({
     const isExportedColumnWide = exportedColumnSize === CONST.SEARCH.TABLE_COLUMN_SIZES.WIDE;
     const isAmountColumnWide = amountColumnSize === CONST.SEARCH.TABLE_COLUMN_SIZES.WIDE;
     const isTaxAmountColumnWide = taxAmountColumnSize === CONST.SEARCH.TABLE_COLUMN_SIZES.WIDE;
-    const {pinnedColumns, otherColumns, pinnedGroupFlexStyle} = usePinnedColumnSplit(columns ?? [], (column) => column, rowPaddingHorizontal, !shouldShowRadioButton, {
-        isDateColumnWide,
-        isDateColumnCreated,
-        isSubmittedColumnWide,
-        isApprovedColumnWide,
-        isPaidColumnWide,
-        isPostedColumnWide,
-        isExportedColumnWide,
-        isAmountColumnWide,
-        isTaxAmountColumnWide,
-        shouldRemoveTotalColumnFlex,
-        isActionColumnWide: isActionColumnWideProp ?? isDeletedTransaction,
+    const {pinnedColumns, otherColumns, pinnedGroupFlexStyle} = usePinnedColumnSplit({
+        columns: columns ?? [],
+        getColumnName: (column) => column,
+        edgeInset: rowPaddingHorizontal,
+        hasCheckbox: !shouldShowRadioButton,
+        columnStyleOptions: {
+            isDateColumnWide,
+            isDateColumnCreated,
+            isSubmittedColumnWide,
+            isApprovedColumnWide,
+            isPaidColumnWide,
+            isPostedColumnWide,
+            isExportedColumnWide,
+            isAmountColumnWide,
+            isTaxAmountColumnWide,
+            shouldRemoveTotalColumnFlex,
+            isActionColumnWide: isActionColumnWideProp ?? isDeletedTransaction,
+        },
     });
     const reportForCustomColumns = transactionItem.report ?? report;
     const session = useSession();
