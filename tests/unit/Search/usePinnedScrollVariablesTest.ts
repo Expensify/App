@@ -306,6 +306,21 @@ describe('usePinnedScrollVariables', () => {
         expect(scroller.scrollLeft).toBe(400);
     });
 
+    it('moves a focused heading out from under the header group, as Shift+Tab through the headings does', () => {
+        // Given a table scrolled sideways with pins, where a heading in the header sits 60px under the header group's right edge
+        const {scroller, headerRow, group, containerRef} = buildTable();
+        renderVariables(containerRef, true, {leftPinned: PINNED_COLUMNS});
+        scrollTo(scroller, 500);
+        setReportedBox(group, {left: 0, right: GROUP_WIDTH, bottom: HEADER_HEIGHT});
+        const heading = addFocusable(headerRow, {left: GROUP_WIDTH - 60, right: GROUP_WIDTH + 60, bottom: HEADER_HEIGHT});
+
+        // When the heading gets focus
+        heading.focus();
+
+        // Then the table scrolls back by the covered width
+        expect(scroller.scrollLeft).toBe(440);
+    });
+
     it('leaves the scroll alone when a whole row gets focus, since the row holds the group and is wider than the view', () => {
         // Given a table scrolled sideways with pins, and a focusable row that wraps its data row and pinned group, as the Spend list renders it
         const {scroller, containerRef} = buildTable();
