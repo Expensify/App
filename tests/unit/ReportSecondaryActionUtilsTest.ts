@@ -4234,6 +4234,7 @@ describe('getSecondaryAction', () => {
                 reportActions: [...earlierActions, payAction],
                 rules: undefined,
                 cardList: undefined,
+                policyApprovalRules: undefined,
             });
         }
 
