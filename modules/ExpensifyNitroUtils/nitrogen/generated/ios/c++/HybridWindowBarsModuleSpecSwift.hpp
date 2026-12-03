@@ -16,11 +16,16 @@ namespace ExpensifyNitroUtils { class HybridWindowBarsModuleSpec_cxx; }
 namespace margelo::nitro::utils { enum class VerticalBarEdge; }
 // Forward declaration of `TopBarRegion` to properly resolve imports.
 namespace margelo::nitro::utils { struct TopBarRegion; }
+// Forward declaration of `WindowFrame` to properly resolve imports.
+namespace margelo::nitro::utils { struct WindowFrame; }
 
 #include "VerticalBarEdge.hpp"
 #include "TopBarRegion.hpp"
 #include <optional>
 #include <functional>
+#include "WindowFrame.hpp"
+#include <NitroModules/Promise.hpp>
+#include <string>
 
 #include "ExpensifyNitroUtils-Swift-Cxx-Umbrella.hpp"
 
@@ -81,6 +86,14 @@ namespace margelo::nitro::utils {
     // Methods
     inline std::function<void()> addChangeListener(const std::function<void()>& onChange) override {
       auto __result = _swiftPart.addChangeListener(onChange);
+      if (__result.hasError()) [[unlikely]] {
+        std::rethrow_exception(__result.error());
+      }
+      auto __value = std::move(__result.value());
+      return __value;
+    }
+    inline std::shared_ptr<Promise<std::optional<WindowFrame>>> getFrameInWindow(const std::string& nativeID) override {
+      auto __result = _swiftPart.getFrameInWindow(nativeID);
       if (__result.hasError()) [[unlikely]] {
         std::rethrow_exception(__result.error());
       }

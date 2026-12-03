@@ -36,6 +36,8 @@ namespace margelo::nitro::utils { struct StringHolder; }
 namespace margelo::nitro::utils { struct TopBarRegion; }
 // Forward declaration of `VerticalBarEdge` to properly resolve imports.
 namespace margelo::nitro::utils { enum class VerticalBarEdge; }
+// Forward declaration of `WindowFrame` to properly resolve imports.
+namespace margelo::nitro::utils { struct WindowFrame; }
 // Forward declaration of `YuvFrame` to properly resolve imports.
 namespace margelo::nitro::utils { struct YuvFrame; }
 
@@ -53,6 +55,7 @@ namespace margelo::nitro::utils { struct YuvFrame; }
 #include "StringHolder.hpp"
 #include "TopBarRegion.hpp"
 #include "VerticalBarEdge.hpp"
+#include "WindowFrame.hpp"
 #include "YuvFrame.hpp"
 #include <NitroImage/HybridImageSpec.hpp>
 #include <NitroModules/ArrayBuffer.hpp>

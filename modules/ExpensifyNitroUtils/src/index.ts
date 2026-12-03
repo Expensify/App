@@ -38,4 +38,4 @@ export type {SharedFile, ShareActionHandler} from './specs/ShareActionHandler.ni
 export type {default as AppStartTimeModule} from './specs/AppStartTimeModule.nitro';
 export type {DocumentCorner, DetectedDocument, DocumentDetectorModule, YuvFrame} from './specs/DocumentDetectorModule.nitro';
 export {VERTICAL_BAR_EDGE} from './specs/WindowBarsModule.nitro';
-export type {TopBarRegion, VerticalBarEdge} from './specs/WindowBarsModule.nitro';
+export type {TopBarRegion, VerticalBarEdge, WindowFrame} from './specs/WindowBarsModule.nitro';

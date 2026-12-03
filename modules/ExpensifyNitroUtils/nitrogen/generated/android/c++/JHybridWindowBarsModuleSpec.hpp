@@ -56,6 +56,7 @@ namespace margelo::nitro::utils {
   public:
     // Methods
     std::function<void()> addChangeListener(const std::function<void()>& onChange) override;
+    std::shared_ptr<Promise<std::optional<WindowFrame>>> getFrameInWindow(const std::string& nativeID) override;
 
   private:
     jni::global_ref<JHybridWindowBarsModuleSpec::JavaPart> _javaPart;

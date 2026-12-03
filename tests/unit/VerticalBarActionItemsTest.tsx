@@ -16,16 +16,22 @@ const mockScanButtonTestID = 'scan-button';
 const mockCreateButtonTestID = 'create-button';
 
 const mockSetOptions = jest.fn<void, [BarOptions]>();
+const mockStartQuickScan = jest.fn();
 // The navigation of the screen that holds the tabs. Its bar is shared with the back button, which finds it by this object.
 const mockNavigation = {setOptions: mockSetOptions, getParent: () => undefined, isFocused: () => true, addListener: () => () => {}};
 let mockWindow = {windowWidth: 951, windowHeight: 669};
+let mockDoesCreateItemFitAboveKeyboard = true;
 const createButtonRef = {current: null};
 
 jest.mock('@react-navigation/native', () => ({
     ...jest.requireActual<typeof ReactNavigationNative>('@react-navigation/native'),
     useNavigation: () => mockNavigation,
+    useIsFocused: () => true,
 }));
 jest.mock('@hooks/useWindowDimensions', () => () => mockWindow);
+jest.mock('@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/VerticalBarActionItems/useVerticalBarItemFitsAboveKeyboard', () => () => mockDoesCreateItemFitAboveKeyboard);
+jest.mock('@hooks/useLocalize', () => () => ({translate: (key: string) => key}));
+jest.mock('@pages/inbox/sidebar/FABPopoverContent/useScanActions', () => () => ({startQuickScan: mockStartQuickScan}));
 jest.mock('@components/VerticalBarBackButton', () => () => null);
 // The buttons stand in for the floating ones, which need Onyx and a navigator. The items only have to hold them.
 jest.mock('@components/FloatingCameraButton', () => {
@@ -76,6 +82,7 @@ function renderCreateButton() {
 describe('VerticalBarActionItems', () => {
     beforeEach(() => {
         jest.clearAllMocks();
+        mockDoesCreateItemFitAboveKeyboard = true;
         mockWindow = {windowWidth: 951, windowHeight: 669};
     });
 
@@ -144,6 +151,49 @@ describe('VerticalBarActionItems', () => {
         expect(buttonsBesideBackButton).toEqual([]);
         expect(getBarItemButtons()).toEqual([mockScanButtonTestID, mockCreateButtonTestID]);
         expect(mockSetOptions).not.toHaveBeenCalledWith(expect.objectContaining({headerShown: false}));
+    });
+    it('puts one menu of both actions in place of the buttons while they do not fit above a keyboard, and gives the buttons back once they do', () => {
+        // Given the create and scan buttons in the vertical bar of a phone that is open
+        const onCreateButtonPress = jest.fn();
+        const {rerender} = render(
+            <VerticalBarActionItems
+                createButtonRef={createButtonRef}
+                onCreateButtonPress={onCreateButtonPress}
+            />,
+        );
+
+        // When a keyboard opens that reaches the create button, both actions of the menu are picked, and the keyboard leaves
+        mockDoesCreateItemFitAboveKeyboard = false;
+        rerender(
+            <VerticalBarActionItems
+                createButtonRef={createButtonRef}
+                onCreateButtonPress={onCreateButtonPress}
+            />,
+        );
+        const itemsBesideKeyboard = getOptions().unstable_headerRightItems?.({canGoBack: false}) ?? [];
+        const menuItem = itemsBesideKeyboard.at(0);
+        const actions = menuItem?.type === 'menu' ? menuItem.menu.items : [];
+        for (const action of actions) {
+            if (action.type === 'action') {
+                action.onPress();
+            }
+        }
+        mockDoesCreateItemFitAboveKeyboard = true;
+        rerender(
+            <VerticalBarActionItems
+                createButtonRef={createButtonRef}
+                onCreateButtonPress={onCreateButtonPress}
+            />,
+        );
+
+        // Then the bar held a single menu beside the keyboard, because UIKit would fold the buttons into a "more" button
+        // that does nothing for custom views. Its actions did what the buttons do, create first as it is the one under
+        // the finger, and the buttons are back once the keyboard is gone
+        expect(itemsBesideKeyboard.map((item) => item.type)).toEqual(['menu']);
+        expect(actions.map((action) => action.label)).toEqual(['common.create', 'sidebarScreen.fabScanReceiptExplained']);
+        expect(onCreateButtonPress).toHaveBeenCalledTimes(1);
+        expect(mockStartQuickScan).toHaveBeenCalledTimes(1);
+        expect(getBarItemButtons()).toEqual([mockScanButtonTestID, mockCreateButtonTestID]);
     });
 
     it('runs the latest press handler from the create button without setting the items again', () => {
