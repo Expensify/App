@@ -180,7 +180,8 @@ function isSplitAction(
         return false;
     }
 
-    if (hasOnlyNonReimbursableTransactions(report.reportID) && isSubmitAndClose(policy) && isInstantSubmitEnabled(policy)) {
+    // Check the workspace settings first, so the loop over the report's expenses only runs on Submit & Close workspaces with instant submit
+    if (isSubmitAndClose(policy) && isInstantSubmitEnabled(policy) && hasOnlyNonReimbursableTransactions(report.reportID)) {
         return false;
     }
 
@@ -203,8 +204,9 @@ function isSplitAction(
         return isSubmitter || isAdmin;
     }
 
-    // Hide split option for the submitter if the report is forwarded
-    return (isSubmitter && isAwaitingFirstLevelApproval(report, rules, reportOwnerLogin)) || isAdmin || isManager;
+    // Hide split option for the submitter if the report is forwarded. Admins and managers can always split, so they skip
+    // isAwaitingFirstLevelApproval, which scans the approval rules and runs for each selected Search result.
+    return isAdmin || isManager || (isSubmitter && isAwaitingFirstLevelApproval(report, rules, reportOwnerLogin));
 }
 
 function isSubmitAction({

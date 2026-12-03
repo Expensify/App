@@ -5,6 +5,7 @@ import {
     getSecondaryTransactionThreadActions,
     isChangeWorkspaceAction,
     isMergeActionForSelectedTransactions,
+    isSplitAction,
 } from '@libs/ReportSecondaryActionUtils';
 
 import CONST from '@src/CONST';
@@ -7008,6 +7009,71 @@ describe('getSecondaryTransactionThreadActions', () => {
             cardList: undefined,
         });
         expect(result).not.toContain(CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.MOVE_EXPENSE);
+    });
+
+    describe('isSplitAction', () => {
+        const submittedReport = createMock<Report>({
+            reportID: REPORT_ID,
+            policyID: POLICY_ID,
+            type: CONST.REPORT.TYPE.EXPENSE,
+            ownerAccountID: EMPLOYEE_ACCOUNT_ID,
+            managerID: MANAGER_ACCOUNT_ID,
+            stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+            statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+        });
+        const submittedTransaction = createMock<Transaction>({
+            transactionID: 'TRANSACTION_ID',
+            reportID: REPORT_ID,
+            status: CONST.TRANSACTION.STATUS.POSTED,
+            amount: 10,
+            merchant: 'Merchant',
+            created: '2025-01-01',
+        });
+        const adminPolicy = createMock<Policy>({
+            id: POLICY_ID,
+            type: CONST.POLICY.TYPE.TEAM,
+            role: CONST.POLICY.ROLE.ADMIN,
+            approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED,
+            employeeList: {
+                [EMPLOYEE_EMAIL]: {email: EMPLOYEE_EMAIL, role: CONST.POLICY.ROLE.ADMIN, submitsTo: MANAGER_EMAIL},
+            },
+        });
+
+        beforeEach(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, adminPolicy);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, submittedReport);
+            await waitForBatchedUpdates();
+        });
+
+        it('allows the split for an admin who submitted the report without scanning the approval rules', () => {
+            // Given a submitted report that the current user owns on a workspace where they are an admin, so the admin role alone allows the split
+            const rules = new Proxy<NonNullable<OnyxCollection<Rule>>>(
+                {},
+                {
+                    ownKeys: () => {
+                        throw new Error('Approval rules should not be scanned');
+                    },
+                },
+            );
+
+            // When the split action is checked, listing the approval rules would fail the test
+            const result = isSplitAction(submittedReport, [submittedTransaction], createMock<Transaction>({}), EMPLOYEE_EMAIL, EMPLOYEE_ACCOUNT_ID, rules, EMPLOYEE_EMAIL, adminPolicy);
+
+            // Then the split is allowed without checking whether the report was forwarded, which only hides the split from submitters who are not admins
+            expect(result).toBe(true);
+        });
+
+        it('does not loop over the expenses for the non-reimbursable check outside Submit & Close workspaces', () => {
+            // Given a workspace that uses approvals, where the check for reports with only non-reimbursable expenses never applies
+            const hasOnlyNonReimbursableTransactionsSpy = jest.spyOn(ReportUtils, 'hasOnlyNonReimbursableTransactions');
+
+            // When the split action is checked
+            isSplitAction(submittedReport, [submittedTransaction], createMock<Transaction>({}), EMPLOYEE_EMAIL, EMPLOYEE_ACCOUNT_ID, {}, EMPLOYEE_EMAIL, adminPolicy);
+
+            // Then the report's expenses are not read, because that check only matters on Submit & Close workspaces with instant submit
+            expect(hasOnlyNonReimbursableTransactionsSpy).not.toHaveBeenCalled();
+            hasOnlyNonReimbursableTransactionsSpy.mockRestore();
+        });
     });
 
     describe('isMergeAction', () => {
