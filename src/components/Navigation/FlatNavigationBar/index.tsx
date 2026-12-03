@@ -8,9 +8,7 @@ import NAVIGATION_TABS from '@components/Navigation/NavigationTabBar/NAVIGATION_
 import useAccountTabNavigation from '@components/Navigation/NavigationTabBar/useAccountTabNavigation';
 import useHomeTabNavigation from '@components/Navigation/NavigationTabBar/useHomeTabNavigation';
 import useInsightsTabNavigation from '@components/Navigation/NavigationTabBar/useInsightsTabNavigation';
-import useSearchTabNavigation from '@components/Navigation/NavigationTabBar/useSearchTabNavigation';
 import useSignedInLinkRoute from '@components/Navigation/NavigationTabBar/useSignedInLinkRoute';
-import useStoredSearchTabRoute from '@components/Navigation/NavigationTabBar/useStoredSearchTabRoute';
 import useWideInboxNavigation from '@components/Navigation/NavigationTabBar/useWideInboxNavigation';
 import PeekSurfaceContext from '@components/Navigation/PeekSurfaceContext';
 import {
@@ -58,7 +56,7 @@ import FlatNavCreateButton from './FlatNavCreateButton';
 import FlatNavDivider from './FlatNavDivider';
 import FlatNavItem from './FlatNavItem';
 import FlatNavLogo from './FlatNavLogo';
-import FlatNavSpendSubnav from './FlatNavSpendSubnav';
+import FlatNavSpendSections from './FlatNavSpendSections';
 import FlatNavSupportalItem from './FlatNavSupportalItem';
 import hasKeyboardFocusIn from './hasKeyboardFocusIn';
 import isFocusMovingWithin from './isFocusMovingWithin';
@@ -72,7 +70,7 @@ function FlatNavigationBar({selectedTab}: FlatNavigationBarProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const [isDebugModeEnabled] = useOnyx(ONYXKEYS.IS_DEBUG_MODE_ENABLED);
-    const icons = useMemoizedLazyExpensifyIcons(['Home', 'Inbox', 'ReceiptMultiple', 'PieChart', 'Buildings']);
+    const icons = useMemoizedLazyExpensifyIcons(['Home', 'Inbox', 'PieChart', 'Buildings']);
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const {isCollapsed, isPeeking, isVisuallyCollapsed, toggleSidebar, startPeek, endPeek} = useSearchSidebarCollapse(COLLAPSE_SURFACE.NAVIGATION_BAR);
 
@@ -84,9 +82,7 @@ function FlatNavigationBar({selectedTab}: FlatNavigationBarProps) {
     const isAccountSelected = selectedTab === NAVIGATION_TABS.SETTINGS;
 
     const navigateToInbox = useWideInboxNavigation(selectedTab === NAVIGATION_TABS.INBOX);
-    const navigateToSearch = useSearchTabNavigation(selectedTab === NAVIGATION_TABS.SEARCH);
     const getSignedInLinkRoute = useSignedInLinkRoute();
-    const storedSearchTabRoute = useStoredSearchTabRoute();
     const navigateToInsights = useInsightsTabNavigation(selectedTab === NAVIGATION_TABS.INSIGHTS);
     const navigateToWorkspaces = useRestoreWorkspacesTabOnNavigate();
 
@@ -256,18 +252,10 @@ function FlatNavigationBar({selectedTab}: FlatNavigationBarProps) {
                                             linkRoute={ROUTES.INBOX}
                                         />
                                         <FlatNavDivider />
-                                        <FlatNavItem
-                                            isCollapsed={isVisuallyCollapsed}
-                                            label={translate('common.spend')}
-                                            icon={icons.ReceiptMultiple}
-                                            isSelected={selectedTab === NAVIGATION_TABS.SEARCH}
-                                            sentryLabel={CONST.SENTRY_LABEL.NAVIGATION_TAB_BAR.REPORTS}
-                                            onPress={navigateToSearch}
-                                            linkRoute={getSignedInLinkRoute(storedSearchTabRoute)}
-                                            onHoverIn={() => setIsSearchTabHovered(true)}
-                                            onHoverOut={() => setIsSearchTabHovered(false)}
+                                        <FlatNavSpendSections
+                                            isSearchSelected={selectedTab === NAVIGATION_TABS.SEARCH}
+                                            isVisuallyCollapsed={isVisuallyCollapsed}
                                         />
-                                        {selectedTab === NAVIGATION_TABS.SEARCH && <FlatNavSpendSubnav isVisuallyCollapsed={isVisuallyCollapsed} />}
                                         <FlatNavItem
                                             isCollapsed={isVisuallyCollapsed}
                                             label={translate('common.insights')}

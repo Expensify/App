@@ -20,6 +20,7 @@ import {
     ReconcileBulkEditReportAction,
     ReconcileConciergeProcessingStatus,
     ReplaceOptimisticAgentAccountID,
+    ReplaceOptimisticMemberAccountID,
     SaveResponseInOnyx,
     SentryServerTiming,
     StampInsightsResponse,
@@ -74,6 +75,9 @@ function registerMiddlewares() {
 
     // Rewrites the remaining serialized requests when the response maps an optimistic agent accountID to the server-assigned one.
     addMiddleware(ReplaceOptimisticAgentAccountID);
+
+    // Rewrites the remaining serialized requests that send the generated accountID of a member invited offline, once the invite returns the real one.
+    addMiddleware(ReplaceOptimisticMemberAccountID);
 
     addMiddleware(Pagination);
 
