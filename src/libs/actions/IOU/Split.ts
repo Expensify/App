@@ -30,8 +30,10 @@ import {
     buildOptimisticReportPreview,
     generateReportID,
     getChatByParticipants,
+    getChatsByParticipantsKey,
     getChatReportFromMoneyRequestReport,
     getParsedComment,
+    getParticipantsChatKey,
     getReimbursableTotal,
     getReportNotificationPreference,
     getTransactionDetails,
@@ -66,6 +68,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type * as OnyxTypes from '@src/types/onyx';
 import type {Attendee, Participant, Split} from '@src/types/onyx/IOU';
+import type {Unit} from '@src/types/onyx/Policy';
 import type RecentlyUsedTags from '@src/types/onyx/RecentlyUsedTags';
 import type {OnyxData} from '@src/types/onyx/Request';
 import type {Receipt, ReceiptSource, SplitShares, TransactionChanges, WaypointCollection} from '@src/types/onyx/Transaction';
@@ -120,6 +123,7 @@ type DistanceRequestTransactionParams = BaseTransactionParams & {
     receipt?: Receipt;
     odometerStart?: number;
     odometerEnd?: number;
+    odometerUnit?: Unit;
     gpsCoordinates?: string;
     distanceRequestType?: string;
 
@@ -1061,6 +1065,12 @@ function completeSplitBill({
     const splitTaxAmount = calculateIOUAmount(splitParticipants.length - 1, updatedTransaction?.taxAmount ?? 0, currency ?? '', false, false, getCurrencyDecimals);
 
     const splits: Split[] = [{email: currentUserEmailForIOUSplit}];
+    // Built on first use so a split with many participants doesn't scan every report for each of them
+    let oneOnOneChatsByParticipantsKey: Map<string, OnyxTypes.Report> | undefined;
+    const getExistingOneOnOneChat = (accountIDs: number[]) => {
+        oneOnOneChatsByParticipantsKey ??= getChatsByParticipantsKey();
+        return oneOnOneChatsByParticipantsKey.get(getParticipantsChatKey(accountIDs));
+    };
     for (const participant of splitParticipants) {
         // Skip creating the transaction for the current user
         if (participant.email === currentUserEmailForIOUSplit) {
@@ -1087,7 +1097,7 @@ function completeSplitBill({
             // The expense chat reportID is saved in the splits array when starting a split expense with a workspace
             oneOnOneChatReport = getAllReports()?.[`${ONYXKEYS.COLLECTION.REPORT}${participant.chatReportID}`];
         } else {
-            const existingChatReport = getChatByParticipants(participant.accountID ? [participant.accountID, sessionAccountID] : []);
+            const existingChatReport = getExistingOneOnOneChat(participant.accountID ? [participant.accountID, sessionAccountID] : []);
             isNewOneOnOneChatReport = !existingChatReport;
             oneOnOneChatReport =
                 existingChatReport ??
@@ -1380,6 +1390,7 @@ function resetSplitShares(
  * its own, and passing `undefined` merges `null`, which clears the draft.
  */
 function setDraftSplitTransaction(
+    translate: LocaleContextProps['translate'],
     transactionID: string | undefined,
     splitTransactionDraft: OnyxEntry<OnyxTypes.Transaction>,
     transactionChanges: TransactionChanges,
@@ -1396,6 +1407,7 @@ function setDraftSplitTransaction(
 
     const updatedTransaction = splitTransactionDraft
         ? getUpdatedTransaction({
+              translate,
               transaction: splitTransactionDraft,
               transactionChanges,
               isFromExpenseReport: false,
@@ -1807,6 +1819,12 @@ function createSplitsAndOnyxData({
 
     const allReports = getAllReports();
     const hasMultipleParticipants = participants.length > 1;
+    // Built on first use so a split with many participants doesn't scan every report for each of them
+    let oneOnOneChatsByParticipantsKey: Map<string, OnyxTypes.Report> | undefined;
+    const getExistingOneOnOneChat = (accountIDs: number[]) => {
+        oneOnOneChatsByParticipantsKey ??= getChatsByParticipantsKey();
+        return oneOnOneChatsByParticipantsKey.get(getParticipantsChatKey(accountIDs));
+    };
     for (const participant of participants) {
         // In a case when a participant is a workspace, even when a current user is not an owner of the workspace
         const isPolicyExpenseChat = isPolicyExpenseChatReportUtil(participant);
@@ -1859,7 +1877,7 @@ function createSplitsAndOnyxData({
             oneOnOneChatReport = splitChatReport;
             shouldCreateOptimisticPersonalDetails = !existingSplitChatReport && isOptimisticPersonalDetail(accountID);
         } else {
-            const existingChatReport = getChatByParticipants([accountID, currentUserAccountID]);
+            const existingChatReport = getExistingOneOnOneChat([accountID, currentUserAccountID]);
             isNewOneOnOneChatReport = !existingChatReport;
             shouldCreateOptimisticPersonalDetails = isNewOneOnOneChatReport && isOptimisticPersonalDetail(accountID);
             oneOnOneChatReport =
@@ -2169,6 +2187,7 @@ function planDistanceRequest(distanceRequestInformation: CreateDistanceRequestIn
         receipt,
         odometerStart,
         odometerEnd,
+        odometerUnit,
         isFromGlobalCreate,
         gpsCoordinates,
         distanceRequestType,
@@ -2261,6 +2280,7 @@ function planDistanceRequest(distanceRequestInformation: CreateDistanceRequestIn
             attendees: attendees ? JSON.stringify(attendees) : undefined,
             odometerStart,
             odometerEnd,
+            odometerUnit,
             gpsCoordinates,
             distanceRequestType,
             selectedRouteDistance,
@@ -2324,6 +2344,7 @@ function planDistanceRequest(distanceRequestInformation: CreateDistanceRequestIn
                 waypoints: validWaypoints,
                 odometerStart,
                 odometerEnd,
+                odometerUnit,
                 customUnitRateID,
             },
             shouldGenerateTransactionThreadReport: false,
@@ -2345,6 +2366,7 @@ function planDistanceRequest(distanceRequestInformation: CreateDistanceRequestIn
             // Refactor this call site to pass real report actions instead of undefined in https://github.com/Expensify/App/issues/66522
             parentChatReportActions: undefined,
             participantChatReportActions: undefined,
+            shouldDeferAutoSubmit,
         });
 
         onyxData = moneyRequestOnyxData;
@@ -2384,6 +2406,7 @@ function planDistanceRequest(distanceRequestInformation: CreateDistanceRequestIn
             receipt,
             odometerStart,
             odometerEnd,
+            odometerUnit,
             created,
             category,
             tag,
