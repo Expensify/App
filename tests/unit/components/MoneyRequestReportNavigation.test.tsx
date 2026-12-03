@@ -647,6 +647,69 @@ describe('MoneyRequestReportNavigation', () => {
             expect(Navigation.setParams).toHaveBeenCalledWith(expect.objectContaining({reportID: `${CONST.SEARCH.RESULTS_PAGE_SIZE + 1}`}), undefined, undefined);
         });
 
+        it('opens the next report when the page it requested reaches the list a render after its request settled', () => {
+            // Given the user pressed Next on the last loaded report and page 2 started loading
+            const {setSnapshot, catchUpList} = renderNavigationInReportPage(`${CONST.SEARCH.RESULTS_PAGE_SIZE}`, {offset: 0, hasMoreResults: true});
+            pressNext();
+            setSnapshot({offset: CONST.SEARCH.RESULTS_PAGE_SIZE, hasMoreResults: true, state: CONST.SEARCH.SNAPSHOT_STATE.LOADING});
+
+            // When page 2's reports and the end of its request land in one update, and the lists the arrows read only catch up on the next render
+            const reportIDs = getReportIDs(CONST.SEARCH.RESULTS_PAGE_SIZE * 2);
+            setSnapshot({offset: CONST.SEARCH.RESULTS_PAGE_SIZE, hasMoreResults: false}, reportIDs, false);
+            expect(Navigation.setParams).not.toHaveBeenCalled();
+            catchUpList(reportIDs);
+
+            // Then report 51 opens without a second press, because the snapshot gained reports that only had not reached the list yet
+            expect(Navigation.setParams).toHaveBeenCalledTimes(1);
+            expect(Navigation.setParams).toHaveBeenCalledWith(expect.objectContaining({reportID: `${CONST.SEARCH.RESULTS_PAGE_SIZE + 1}`}), undefined, undefined);
+        });
+
+        it('does not open the next report later when the reports of the page it requested reached the list without one after the open report', () => {
+            // Given the user pressed Next on the last loaded report and page 2 started loading
+            const {setSnapshot, catchUpList} = renderNavigationInReportPage(`${CONST.SEARCH.RESULTS_PAGE_SIZE}`, {offset: 0, hasMoreResults: true});
+            pressNext();
+            setSnapshot({offset: CONST.SEARCH.RESULTS_PAGE_SIZE, hasMoreResults: true, state: CONST.SEARCH.SNAPSHOT_STATE.LOADING});
+
+            // When page 2 lands with reports that the list then sorts before the open report, and a later search brings in a report after it
+            const reportsBeforeOpenReport = ['101', '102', ...getReportIDs(CONST.SEARCH.RESULTS_PAGE_SIZE)];
+            setSnapshot({offset: CONST.SEARCH.RESULTS_PAGE_SIZE, hasMoreResults: false}, reportsBeforeOpenReport, false);
+            catchUpList(reportsBeforeOpenReport);
+            catchUpList([...reportsBeforeOpenReport, '103']);
+
+            // Then the user stays on the report, because the page the press asked for brought nothing after it
+            expect(Navigation.setParams).not.toHaveBeenCalled();
+        });
+
+        it('does not open the next report later when the reports of the page it requested already reached the list as it settled', () => {
+            // Given the user pressed Next on the last loaded report and page 2 started loading
+            const {setSnapshot, catchUpList} = renderNavigationInReportPage(`${CONST.SEARCH.RESULTS_PAGE_SIZE}`, {offset: 0, hasMoreResults: true});
+            pressNext();
+            setSnapshot({offset: CONST.SEARCH.RESULTS_PAGE_SIZE, hasMoreResults: true, state: CONST.SEARCH.SNAPSHOT_STATE.LOADING});
+
+            // When page 2's reports reach the list while it still loads, all sorted before the open report, then the page settles and a later search brings in a report after it
+            const reportsBeforeOpenReport = ['101', '102', ...getReportIDs(CONST.SEARCH.RESULTS_PAGE_SIZE)];
+            setSnapshot({offset: CONST.SEARCH.RESULTS_PAGE_SIZE, hasMoreResults: true, state: CONST.SEARCH.SNAPSHOT_STATE.LOADING}, reportsBeforeOpenReport);
+            setSnapshot({offset: CONST.SEARCH.RESULTS_PAGE_SIZE, hasMoreResults: false});
+            catchUpList([...reportsBeforeOpenReport, '103']);
+
+            // Then the user stays on the report, because the page the press asked for brought nothing after it
+            expect(Navigation.setParams).not.toHaveBeenCalled();
+        });
+
+        it('does not open a report that another search brought when the reports of the page it requested never reach the list', () => {
+            // Given the user pressed Next on the last loaded report and page 2 started loading
+            const {setSnapshot, catchUpList} = renderNavigationInReportPage(`${CONST.SEARCH.RESULTS_PAGE_SIZE}`, {offset: 0, hasMoreResults: true});
+            pressNext();
+            setSnapshot({offset: CONST.SEARCH.RESULTS_PAGE_SIZE, hasMoreResults: true, state: CONST.SEARCH.SNAPSHOT_STATE.LOADING});
+
+            // When page 2 settles with reports the list leaves out, like ones pending deletion, and the list later gains a report after the open one that the page didn't bring
+            setSnapshot({offset: CONST.SEARCH.RESULTS_PAGE_SIZE, hasMoreResults: false}, [...getReportIDs(CONST.SEARCH.RESULTS_PAGE_SIZE), '101'], false);
+            catchUpList([...getReportIDs(CONST.SEARCH.RESULTS_PAGE_SIZE), '102']);
+
+            // Then the user stays on the report, because the press only opens a report the page it asked for brought
+            expect(Navigation.setParams).not.toHaveBeenCalled();
+        });
+
         it('does not open the next report later when the page it requested failed', () => {
             // Given the user pressed Next on the last loaded report and page 2 started loading
             const {setSnapshot} = renderNavigationInReportPage(`${CONST.SEARCH.RESULTS_PAGE_SIZE}`, {offset: 0, hasMoreResults: true});
@@ -818,19 +881,31 @@ function renderNavigationInReportPage(
         rerender(renderReportPage());
     };
 
-    const setSnapshot = (nextSnapshotSearch: SnapshotSearch, nextReportIDs?: string[]) => {
+    const setListReports = (nextReportIDs: string[]) => {
+        mockSortedReportIDs = nextReportIDs;
+        mockUseSearchSections.mockReturnValue({allReports: nextReportIDs, isSearchLoading: false, lastSearchQuery: undefined});
+    };
+
+    const setSnapshot = (nextSnapshotSearch: SnapshotSearch, nextReportIDs?: string[], shouldUpdateList = true) => {
         snapshot.search = {isLoading: false, ...nextSnapshotSearch};
         if (nextReportIDs) {
             snapshot.data = buildSnapshotData(nextReportIDs);
-            mockSortedReportIDs = nextReportIDs;
-            mockUseSearchSections.mockReturnValue({allReports: nextReportIDs, isSearchLoading: false, lastSearchQuery: undefined});
+        }
+        if (nextReportIDs && shouldUpdateList) {
+            setListReports(nextReportIDs);
         } else {
             mockSortedReportIDs = [...mockSortedReportIDs];
         }
         rerender(renderReportPage());
     };
 
-    return {followNavigation, setSnapshot};
+    /** Brings the lists the arrows read up to date with `nextReportIDs`, the way the Search list publishes them a render after the snapshot changed */
+    const catchUpList = (nextReportIDs: string[]) => {
+        setListReports(nextReportIDs);
+        rerender(renderReportPage());
+    };
+
+    return {followNavigation, setSnapshot, catchUpList};
 }
 
 /** Renders the navigation for `reportID` over `reportIDs`. `rerenderWithReports` replaces the context list and the snapshot's search state and re-renders. */

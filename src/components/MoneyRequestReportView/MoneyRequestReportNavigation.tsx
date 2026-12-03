@@ -11,6 +11,7 @@ import useShouldReturnTripRooms from '@hooks/useShouldReturnTripRooms';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import openReportInPlace from '@libs/Navigation/helpers/openReportInPlace';
+import {isReportEntry} from '@libs/SearchKeyUtils';
 import {isSearchPending} from '@libs/SearchUIUtils';
 
 import {getSearchPageRequest, isSearchPageInFlight, search, subscribeToSearchPageRequests} from '@userActions/Search';
@@ -55,6 +56,9 @@ type NextPageWait = {
 
     /** Whether the request for the page settled. It still settles when another search, like a first page refetch, took over the snapshot while it ran. */
     hasRequestSettled: boolean;
+
+    /** The reports the snapshot held when Next was pressed, so the reports the requested page brought can be told apart from the ones already loaded */
+    snapshotReportIDs: string[];
 };
 
 type SnapshotGuard = {
@@ -155,6 +159,18 @@ const keepReportInPlace = (liveReports: Array<string | undefined>, previousRepor
     return [reportID, ...liveReports];
 };
 
+const EMPTY_REPORT_IDS: string[] = [];
+
+const selectSnapshotReportIDs = (snapshot: OnyxEntry<SearchResults>): string[] => {
+    const data = snapshot?.data;
+    if (!data) {
+        return EMPTY_REPORT_IDS;
+    }
+    return Object.keys(data)
+        .filter(isReportEntry)
+        .map((key) => key.slice(ONYXKEYS.COLLECTION.REPORT.length));
+};
+
 const buildSnapshotGuardSelector =
     (reportID: string | undefined) =>
     (snapshot: OnyxEntry<SearchResults>): SnapshotGuard => {
@@ -214,6 +230,7 @@ function MoneyRequestReportNavigationContent({reportID, shouldDisplayNarrowVersi
     const saveSession = useSaveMoneyRequestReportNavigationSession();
     const shouldReturnTripRooms = useShouldReturnTripRooms(lastSearchQuery?.queryJSON?.type);
     const [paging = EMPTY_PAGING] = useOnyx(`${ONYXKEYS.COLLECTION.SNAPSHOT}${queryHash}`, {selector: selectSnapshotPaging});
+    const [snapshotReportIDs = EMPTY_REPORT_IDS] = useOnyx(`${ONYXKEYS.COLLECTION.SNAPSHOT}${queryHash}`, {selector: selectSnapshotReportIDs});
     const isFirstPageRefreshing = useSyncExternalStore(subscribeToSearchPageRequests, () => isSearchPageInFlight(queryHash, 0));
 
     const hasUnconfirmedPage = paging.isPending || paging.didFail;
@@ -273,7 +290,14 @@ function MoneyRequestReportNavigationContent({reportID, shouldDisplayNarrowVersi
         setNextPageWait({...nextPageWait, hasRequestStarted: true});
     }
     const hasWaitedPageSettled = isWaitingForNextPage && (nextPageWait.hasRequestSettled || (nextPageWait.hasRequestStarted && !paging.isPending && paging.offset === nextPageWait.offset));
-    if (hasWaitedPageSettled && !nextReportID) {
+    const reportIDsBeforePress = isWaitingForNextPage ? new Set(nextPageWait.snapshotReportIDs) : undefined;
+    const pageReportIDs = reportIDsBeforePress ? snapshotReportIDs.filter((id) => !reportIDsBeforePress.has(id)) : EMPTY_REPORT_IDS;
+    // The press only opens a report its page brought, so a report another search adds later never opens without a press
+    const pageNextReportID = nextReportID && pageReportIDs.includes(nextReportID) ? nextReportID : undefined;
+    // The page's reports land together with the end of its request, but the lists the arrows read are derived from them a
+    // render later, so the press is over only once the page brought nothing or its reports reached the list
+    const hasPageReachedList = pageReportIDs.length === 0 || pageReportIDs.some((id) => effectiveAllReports.includes(id));
+    if (hasWaitedPageSettled && !pageNextReportID && hasPageReachedList) {
         setNextPageWait(undefined);
     }
     const answeredNextPageWaitRef = useRef<NextPageWait | undefined>(undefined);
@@ -321,7 +345,7 @@ function MoneyRequestReportNavigationContent({reportID, shouldDisplayNarrowVersi
 
         if (!nextReportID) {
             if (shouldRequestNextPage && reportID) {
-                setNextPageWait({reportID, offset: nextPageOffset, hasRequestStarted: false, hasRequestSettled: false});
+                setNextPageWait({reportID, offset: nextPageOffset, hasRequestStarted: false, hasRequestSettled: false, snapshotReportIDs});
             }
             return;
         }
@@ -339,12 +363,12 @@ function MoneyRequestReportNavigationContent({reportID, shouldDisplayNarrowVersi
     };
 
     useEffect(() => {
-        if (!isWaitingForNextPage || !nextReportID || answeredNextPageWaitRef.current === nextPageWait) {
+        if (!isWaitingForNextPage || !pageNextReportID || answeredNextPageWaitRef.current === nextPageWait) {
             return;
         }
         answeredNextPageWaitRef.current = nextPageWait;
-        goToReportId(nextReportID);
-    }, [isWaitingForNextPage, nextPageWait, nextReportID, goToReportId]);
+        goToReportId(pageNextReportID);
+    }, [isWaitingForNextPage, nextPageWait, pageNextReportID, goToReportId]);
 
     return (
         <>
