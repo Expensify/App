@@ -7196,11 +7196,64 @@ describe('getSecondaryTransactionThreadActions', () => {
 
             expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.MERGE)).toBe(true);
         });
+
+        it('does not loop over the expenses for the non-reimbursable check outside Submit & Close workspaces', () => {
+            // Given a report on a workspace without Submit & Close, where the check for reports with only non-reimbursable expenses never applies.
+            // The expense has an error, so the split check returns before its own non-reimbursable check and only the merge check is measured.
+            const report = createMock<Report>({
+                reportID: REPORT_ID,
+                type: CONST.REPORT.TYPE.EXPENSE,
+                stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+            });
+            const transactions = [createMock<Transaction>({transactionID: 'TRANSACTION_ID', amount: 100, errors: {error: 'Error'}})];
+            const policy = createMock<Policy>({role: CONST.POLICY.ROLE.ADMIN, approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC});
+            const hasOnlyNonReimbursableTransactionsSpy = jest.spyOn(ReportUtils, 'hasOnlyNonReimbursableTransactions');
+
+            // When the secondary actions are resolved
+            getSecondaryReportActions({
+                currentUserLogin: EMPLOYEE_EMAIL,
+                currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
+                submitterLogin: '',
+                report,
+                chatReport: undefined,
+                reportTransactions: transactions,
+                originalTransaction: createMock<Transaction>({}),
+                violations: {},
+                bankAccountList: {},
+                policy,
+                rules: undefined,
+                policyApprovalRules: undefined,
+                cardList: undefined,
+            });
+
+            // Then the merge check does not read the report's expenses, because that check only matters on Submit & Close workspaces with instant submit
+            expect(hasOnlyNonReimbursableTransactionsSpy).not.toHaveBeenCalled();
+            hasOnlyNonReimbursableTransactionsSpy.mockRestore();
+        });
     });
 
     describe('isMergeActionForSelectedTransactions', () => {
         beforeEach(() => {
             jest.clearAllMocks();
+        });
+
+        it('does not loop over the expenses for the non-reimbursable check outside Submit & Close workspaces', () => {
+            // Given a selected expense on a workspace without Submit & Close, where the check for reports with only non-reimbursable expenses never applies
+            const transactions = [createMock<Transaction>({transactionID: '1', amount: 100})];
+            const reports = [createMock<Report>({reportID: '1', type: CONST.REPORT.TYPE.EXPENSE, policyID: 'policy1'})];
+            const policies = createMock<Policy[]>([{id: 'policy1', role: CONST.POLICY.ROLE.ADMIN, approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC}]);
+            const isMoneyRequestReportEligibleForMergeSpy = jest.spyOn(ReportUtils, 'isMoneyRequestReportEligibleForMerge').mockReturnValue(true);
+            const hasOnlyNonReimbursableTransactionsSpy = jest.spyOn(ReportUtils, 'hasOnlyNonReimbursableTransactions');
+
+            // When the merge action is checked for the selection
+            const result = isMergeActionForSelectedTransactions(transactions, reports, policies, undefined, undefined);
+
+            // Then the merge is allowed without reading the report's expenses, because that check only matters on Submit & Close workspaces with instant submit
+            expect(result).toBe(true);
+            expect(hasOnlyNonReimbursableTransactionsSpy).not.toHaveBeenCalled();
+            hasOnlyNonReimbursableTransactionsSpy.mockRestore();
+            isMoneyRequestReportEligibleForMergeSpy.mockRestore();
         });
 
         it('should return false when there are more than 2 transactions', () => {

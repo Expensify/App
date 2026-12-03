@@ -877,7 +877,8 @@ function isMergeAction(parentReport: Report, reportTransactions: Transaction[], 
         return true;
     }
 
-    if (hasOnlyNonReimbursableTransactions(parentReport.reportID) && isSubmitAndClose(policy) && isInstantSubmitEnabled(policy)) {
+    // Check the workspace settings first, so the loop over the report's expenses only runs on Submit & Close workspaces with instant submit
+    if (isSubmitAndClose(policy) && isInstantSubmitEnabled(policy) && hasOnlyNonReimbursableTransactions(parentReport.reportID)) {
         return false;
     }
 
@@ -937,7 +938,8 @@ function isMergeActionForSelectedTransactions(
         }
 
         const policy = policyMap.get(report.policyID);
-        if (hasOnlyNonReimbursableTransactions(report.reportID) && isSubmitAndClose(policy) && isInstantSubmitEnabled(policy)) {
+        // Check the workspace settings first, so the loop over the report's expenses only runs on Submit & Close workspaces with instant submit
+        if (isSubmitAndClose(policy) && isInstantSubmitEnabled(policy) && hasOnlyNonReimbursableTransactions(report.reportID)) {
             return false;
         }
         return isMoneyRequestReportEligibleForMerge(report, policy?.role === CONST.POLICY.ROLE.ADMIN, rules, getLoginByAccountID(report.ownerAccountID, personalDetails));
