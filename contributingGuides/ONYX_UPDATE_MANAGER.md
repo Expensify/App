@@ -31,6 +31,7 @@ For investigations, complete steps 1 through 3 with the traced path and expected
 | Changed behavior | Start here |
 | --- | --- |
 | Deferred gaps, overlapping updates, pending notifications, concurrent recovery, or stalled fetches | [`tests/unit/OnyxUpdateManagerTest.ts`](../tests/unit/OnyxUpdateManagerTest.ts) |
+| Request data of HTTPS payloads that recovery drops | [`tests/unit/OnyxUpdateManagerTest.ts`](../tests/unit/OnyxUpdateManagerTest.ts) |
 | Old payloads, buffered WRITE updates, in-flight Pusher updates, failed applies, or client-ID advancement | [`tests/unit/OnyxUpdatesTest.ts`](../tests/unit/OnyxUpdatesTest.ts) |
 | A failed Pusher apply and later updates in the same apply chain | [`tests/unit/OnyxUpdatesPusherChainFailureTest.ts`](../tests/unit/OnyxUpdatesPusherChainFailureTest.ts) |
 | Fetching missing updates while the sequential queue is paused | [`tests/actions/OnyxUpdateManagerTest.ts`](../tests/actions/OnyxUpdateManagerTest.ts) |
@@ -122,6 +123,8 @@ Suffix to replay:  140 -> 150, 150 -> 160
 
 The validator applies the prefix, then asks for the missing range after `110` through `140`. That fetch covers the intermediate payload ending at `130`, so the validator keeps only the suffix for replay. It repeats validation after the fetch because more updates may have arrived while the request was in flight.
 
+If the payload ending at `130` came from an HTTPS response, the fetch returns its server data but not the request's `successData`, `failureData` and `finallyData`, which exist only on the client. [`HeldRequestData`](../src/libs/actions/OnyxUpdateManager/utils/HeldRequestData.ts) keeps that request data and applies it once the client ID reaches `130`, so it lands after the server data. Deferred HTTPS payloads that the client already covers when validation starts get their request data applied before the prefix.
+
 A `previousUpdateID` already covered by the client is not a new gap. Requiring exact equality here would refetch an already-applied range and can cause the recursive loop discussed in [#47429](https://github.com/Expensify/App/pull/47429).
 
 Replaying a batch does not mean awaiting every payload one at a time. `applyUpdates` dispatches the batch with `Promise.all`. `OnyxUpdates` owns the transport-specific behavior: Pusher and Airship each serialize their events, HTTPS WRITE data waits for a flush, and the persisted ID only moves forwards when applies finish.
@@ -141,6 +144,8 @@ Replaying a batch does not mean awaiting every payload one at a time. `applyUpda
 
 The deferred dictionary is in memory. The Onyx handoff key and applied update ID have different lifetimes; do not treat the dictionary as a persistent request queue.
 
+Recovery can drop deferred HTTPS payloads without replaying them. This happens when a stalled fetch escalates to a reconnect, when a payload arrives while repeated fetches are backed off, and between two gaps as shown above. The catch-up brings back only their server data, so `HeldRequestData` keeps their request data until the client ID covers them. Without it, an optimistic action such as a sent chat message keeps its pending flag. The held data is stored in Onyx without the server data, so it survives an app restart, and sign-out clears it.
+
 Two guards prevent repeated gap fetches from looping indefinitely. Deferred validation stops when it encounters the same client ID and missing-range endpoint again. The manager also detects successful fetches that fail to advance the persisted ID, escalates to an incremental reconnect, and backs off repeated fetches from that client state. A catch-up queued behind staged WRITE updates counts as progress even though the persisted ID only advances when the queue flushes; the manager does not escalate and holds the deferred updates back until the queue flushes, then replays them in a new cycle so they cannot land before the catch-up. Finalization clears recovery state and resumes the queue even when the gap fetch rejects.
 
 These safeguards do not guarantee that every gap closes. The sequential queue's pause watchdog provides another recovery attempt and bounds how long writes remain paused. See [pausing and data-gap sync](SEQUENTIAL_QUEUE.md#pausing--data-gap-sync) for the watchdog, backoff, and failed-apply behavior.
@@ -152,6 +157,7 @@ These safeguards do not guarantee that every gap closes. The sequential queue's 
 | [`OnyxUpdates`](../src/libs/actions/OnyxUpdates.ts) | Applies transport payloads, checks whether the client needs updates, and tracks applied and buffered IDs. |
 | [`OnyxUpdateManager`](../src/libs/actions/OnyxUpdateManager/index.ts) | Chooses the recovery request, coordinates concurrent recovery, and finalizes the pause. |
 | [`DeferredOnyxUpdates`](../src/libs/actions/OnyxUpdateManager/utils/DeferredOnyxUpdates.ts) | Stores payloads waiting behind gaps and the active recovery promise. |
+| [`HeldRequestData`](../src/libs/actions/OnyxUpdateManager/utils/HeldRequestData.ts) | Keeps the request data of HTTPS payloads that recovery drops, and applies it once the client ID covers them. |
 | [`OnyxUpdateManager/utils`](../src/libs/actions/OnyxUpdateManager/utils/index.ts) | Splits deferred payloads around gaps, fetches missing ranges, and replays covered payloads. |
 | [`QueuedOnyxUpdates`](../src/libs/actions/QueuedOnyxUpdates.ts) | Buffers HTTPS WRITE data until the outgoing request queue drains to avoid UI flicker. This is separate from deferring payloads behind a missing-update gap. |
 
