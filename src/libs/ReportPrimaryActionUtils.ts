@@ -7,6 +7,7 @@ import type {ValueOf} from 'type-fest';
 
 import {CONST as COMMON_CONST} from 'expensify-common';
 
+import {isBillReport} from './BillUtils';
 import {
     arePaymentsEnabled as arePaymentsEnabledUtils,
     canAdminPayReport,
@@ -23,19 +24,11 @@ import {
     isPolicyApprover,
     isPreferredExporter,
     isSubmitPolicy,
-    isSubmitterApproveBlockedOnSubmitWorkspace,
     isWorkflowApprover,
 } from './PolicyUtils';
+import {getAllReportActions, getOneTransactionThreadReportID, getOriginalMessage, getReportAction, hasPendingDEWSubmit, isMoneyRequestAction} from './ReportActionsUtils';
 import {
-    getAllReportActions,
-    getOneTransactionThreadReportID,
-    getOriginalMessage,
-    getReportAction,
-    hasPendingDEWApprove,
-    hasPendingDEWSubmit,
-    isMoneyRequestAction,
-} from './ReportActionsUtils';
-import {
+    canApproveExpenseReport,
     canHoldUnholdReportAction,
     getMoneyRequestSpendBreakdown,
     getParentReport,
@@ -65,11 +58,9 @@ import {
 import {
     allHavePendingRTERViolation,
     getTransactionViolations,
-    hasOnlyUnsettledExpenses,
     hasPendingRTERViolation as hasPendingRTERViolationTransactionUtils,
     isDuplicate,
     isOnHold as isOnHoldTransactionUtils,
-    isScanning,
     isTransactionSubmittable,
     shouldShowBrokenConnectionViolationForMultipleTransactions,
     shouldShowBrokenConnectionViolation as shouldShowBrokenConnectionViolationTransactionUtils,
@@ -173,38 +164,7 @@ function isSubmitAction(
 }
 
 function isApproveAction(report: Report, reportTransactions: Transaction[], currentUserAccountID: number, reportMetadata: OnyxEntry<ReportMetadata>, policy?: Policy) {
-    // Cheap report-level checks first so the transaction scans below only run for reports the user can approve
-    const managerID = report?.managerID ?? CONST.DEFAULT_NUMBER_ID;
-    const isCurrentUserManager = managerID === currentUserAccountID;
-    if (!isCurrentUserManager || !isExpenseReportUtils(report) || !isProcessingReportUtils(report) || reportTransactions.length === 0) {
-        return false;
-    }
-
-    if (isArchivedOrPendingDeletePolicy(policy)) {
-        return false;
-    }
-
-    if (isSubmitterApproveBlockedOnSubmitWorkspace(policy, report.ownerAccountID, currentUserAccountID)) {
-        return false;
-    }
-
-    const isSubmitWorkspace = isSubmitPolicy(policy);
-    const isApprovalEnabled = policy?.approvalMode && policy.approvalMode !== CONST.POLICY.APPROVAL_MODE.OPTIONAL;
-    if (!isApprovalEnabled && !isSubmitWorkspace) {
-        return false;
-    }
-
-    const isDEWPolicy = hasDynamicExternalWorkflow(policy);
-    if (hasPendingDEWApprove(reportMetadata, isDEWPolicy)) {
-        return false;
-    }
-
-    const isAnyReceiptBeingScanned = reportTransactions.some((transaction) => isScanning(transaction));
-    if (isAnyReceiptBeingScanned) {
-        return false;
-    }
-
-    return !hasOnlyUnsettledExpenses(reportTransactions, report);
+    return canApproveExpenseReport(report, reportTransactions, currentUserAccountID, reportMetadata, policy);
 }
 
 function isPrimaryPayAction({
@@ -221,6 +181,11 @@ function isPrimaryPayAction({
     isSecondaryAction,
     canNonPayerAdminPay,
 }: IsPrimaryPayActionParams) {
+    // Bills can't be paid in NewDot yet.
+    if (isBillReport(report)) {
+        return false;
+    }
+
     const isExpenseReport = isExpenseReportUtils(report);
 
     if (isPayBlocked(report, policy, isArchivedReport(reportNameValuePairs) || !!isChatReportArchived)) {
@@ -380,6 +345,11 @@ function isReviewDuplicatesAction(
     policy: Policy | undefined,
     violations: OnyxCollection<TransactionViolation[]>,
 ) {
+    // Resolving duplicates deletes expenses, and a bill must keep the expenses of the vendor's invoice.
+    if (isBillReport(report)) {
+        return false;
+    }
+
     const hasDuplicates = reportTransactions.some((transaction) =>
         isDuplicate(transaction, currentUserEmail, currentUserAccountID, report, ownerLogin, policy, violations?.[ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS + transaction.transactionID]),
     );
@@ -615,14 +585,14 @@ function isSubmitViaPDFAction(report: Report, currentUserAccountID: number, poli
     return isSubmitPolicy(policy) && isCurrentUserSubmitter(report, currentUserAccountID);
 }
 
-function isMarkAsCashActionForTransaction(currentUserLogin: string, parentReport: Report, violations: TransactionViolation[], policy?: Policy): boolean {
+function isMarkAsCashActionForTransaction(currentUserLogin: string, currentUserAccountID: number, parentReport: Report, violations: TransactionViolation[], policy?: Policy): boolean {
     const hasPendingRTERViolation = hasPendingRTERViolationTransactionUtils(violations);
 
     if (hasPendingRTERViolation) {
         return true;
     }
 
-    const shouldShowBrokenConnectionViolation = shouldShowBrokenConnectionViolationTransactionUtils(parentReport, policy, violations);
+    const shouldShowBrokenConnectionViolation = shouldShowBrokenConnectionViolationTransactionUtils(parentReport, policy, violations, currentUserAccountID);
 
     if (!shouldShowBrokenConnectionViolation) {
         return false;
@@ -632,7 +602,7 @@ function isMarkAsCashActionForTransaction(currentUserLogin: string, parentReport
         return false;
     }
 
-    const isReportSubmitter = isCurrentUserSubmitter(parentReport);
+    const isReportSubmitter = isCurrentUserSubmitter(parentReport, currentUserAccountID);
     const isReportApprover = isPolicyApprover(policy, currentUserLogin);
     const isAdmin = policy?.role === CONST.POLICY.ROLE.ADMIN;
 
@@ -666,7 +636,7 @@ function getTransactionThreadPrimaryAction(
         return isFromReviewDuplicates ? CONST.REPORT.TRANSACTION_PRIMARY_ACTIONS.KEEP_THIS_ONE : CONST.REPORT.TRANSACTION_PRIMARY_ACTIONS.REVIEW_DUPLICATES;
     }
 
-    if (isMarkAsCashActionForTransaction(currentUserLogin, parentReport, violations, policy)) {
+    if (isMarkAsCashActionForTransaction(currentUserLogin, currentUserAccountID, parentReport, violations, policy)) {
         return CONST.REPORT.TRANSACTION_PRIMARY_ACTIONS.MARK_AS_CASH;
     }
 
