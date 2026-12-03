@@ -728,6 +728,11 @@ function clearEnableGlobalReimbursementsModal() {
     Onyx.set(ONYXKEYS.RAM_ONLY_ENABLE_GLOBAL_REIMBURSEMENTS_MODAL, null);
 }
 
+/** Clears the backend signal that a payment needs a Wise quote, so the quote opens once */
+function clearWiseQuoteRequired() {
+    Onyx.set(ONYXKEYS.RAM_ONLY_WISE_QUOTE_REQUIRED, null);
+}
+
 export {
     setLocale,
     setSidebarLoaded,
@@ -748,6 +753,7 @@ export {
     showSupportalPermissionDenied,
     showEnableGlobalReimbursementsModal,
     clearEnableGlobalReimbursementsModal,
+    clearWiseQuoteRequired,
     setPreservedUserSession,
     getNonOptimisticPolicyIDs,
     setPreservedAccount,

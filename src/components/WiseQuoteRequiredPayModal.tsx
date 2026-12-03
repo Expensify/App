@@ -1,7 +1,8 @@
 import useOnyx from '@hooks/useOnyx';
 import usePayWithWiseQuote from '@hooks/usePayWithWiseQuote';
 
-import {clearWiseQuoteRequired, takePaymentsToPayWithQuote} from '@userActions/PaymentsWithoutWiseQuote';
+import {clearWiseQuoteRequired} from '@userActions/App';
+import {takePaymentsToPayWithQuote} from '@userActions/PaymentsWithoutWiseQuote';
 
 import ONYXKEYS from '@src/ONYXKEYS';
 

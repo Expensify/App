@@ -7,10 +7,6 @@
  */
 import {isClientTheLeader} from '@libs/ActiveClientManager';
 
-import ONYXKEYS from '@src/ONYXKEYS';
-
-import Onyx from 'react-native-onyx';
-
 import type {PayMoneyRequestFunctionParams} from './IOU/PayMoneyRequest';
 
 const paymentsByReportID = new Map<string, PayMoneyRequestFunctionParams>();
@@ -50,9 +46,4 @@ function takePaymentsToPayWithQuote(): PayMoneyRequestFunctionParams[] {
     return payments;
 }
 
-/** Clears the backend signal, so the quote opens once */
-function clearWiseQuoteRequired() {
-    Onyx.set(ONYXKEYS.RAM_ONLY_WISE_QUOTE_REQUIRED, null);
-}
-
-export {clearWiseQuoteRequired, followPaymentWithoutWiseQuote, settlePaymentWithoutWiseQuote, takePaymentsToPayWithQuote};
+export {followPaymentWithoutWiseQuote, settlePaymentWithoutWiseQuote, takePaymentsToPayWithQuote};
