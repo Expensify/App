@@ -22,7 +22,7 @@ type GroupShowMoreStateParams = {
 
 type GroupShowMoreState = {
     shouldDisplayShowMoreButton: boolean;
-    shouldShowLoadingIndicator: boolean;
+    shouldDisplayLoadingIndicator: boolean;
 };
 
 /**
@@ -42,11 +42,11 @@ function getGroupShowMoreState({
 
     // A group's first page shows the spinner only while it has no rows yet. Later pages always show it, below the rows already there.
     const isLoadingVisiblePage = (!transactionsCount && !!isLoading) || offset > 0;
-    const shouldShowLoadingIndicator = !isExpenseReportType && !!isLoading && isLoadingVisiblePage;
+    const shouldDisplayLoadingIndicator = !isExpenseReportType && !!isLoading && isLoadingVisiblePage;
 
     return {
-        shouldDisplayShowMoreButton: hasMoreToShow && !shouldShowLoadingIndicator,
-        shouldShowLoadingIndicator,
+        shouldDisplayShowMoreButton: hasMoreToShow && !shouldDisplayLoadingIndicator,
+        shouldDisplayLoadingIndicator,
     };
 }
 
