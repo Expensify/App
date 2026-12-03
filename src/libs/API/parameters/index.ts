@@ -12,6 +12,7 @@ export type {default as VerifySetupIntentParams} from './VerifySetupIntentParams
 export type {default as VerifySetupIntentAndRequestPolicyOwnerChangeParams} from './VerifySetupIntentAndRequestPolicyOwnerChangeParams';
 export type {default as AddPersonalBankAccountParams} from './AddPersonalBankAccountParams';
 export type {default as CreateCollectOnlyDepositAccountParams} from './CreateCollectOnlyDepositAccountParams';
+export type {default as CreateWithdrawalABAAccountParams} from './CreateWithdrawalABAAccountParams';
 export type {default as RestartBankAccountSetupParams} from './RestartBankAccountSetupParams';
 export type {default as AddSchoolPrincipalParams} from './AddSchoolPrincipalParams';
 export type {default as AuthenticatePusherParams} from './AuthenticatePusherParams';
@@ -35,6 +36,7 @@ export type {default as ConnectPolicyToCampfireParams} from './ConnectPolicyToCa
 export type {default as ConnectPolicyToDigitsParams} from './ConnectPolicyToDigitsParams';
 export type {default as ConnectPolicyToZohoBooksParams} from './ConnectPolicyToZohoBooksParams';
 export type {default as ConnectPolicyToBusinessCentralParams} from './ConnectPolicyToBusinessCentralParams';
+export type {default as ConnectPolicyToOdooParams} from './ConnectPolicyToOdooParams';
 export type {default as OpenPolicyProfilePageParams} from './OpenPolicyProfilePageParams';
 export type {default as OpenPolicyInitialPageParams} from './OpenPolicyInitialPageParams';
 export type {default as SyncPolicyToGustoParams} from './SyncPolicyToGustoParams';
@@ -148,6 +150,11 @@ export type {default as UpdateZohoBooksSyncTravelBillingSettlementsParams} from 
 export type {default as UpdateZohoBooksTravelBillingSettlementsAccountParams} from './UpdateZohoBooksTravelBillingSettlementsAccountParams';
 export type {default as UpdateZohoBooksTravelBillingPayableAccountParams} from './UpdateZohoBooksTravelBillingPayableAccountParams';
 export type {default as SyncPolicyToBusinessCentralParams} from './SyncPolicyToBusinessCentralParams';
+export type {default as SyncPolicyToOdooParams} from './SyncPolicyToOdooParams';
+export type {default as UpdateOdooSubsidiaryParams} from './UpdateOdooSubsidiaryParams';
+export type {default as UpdateOdooEnableNewCategoriesParams} from './UpdateOdooEnableNewCategoriesParams';
+export type {default as UpdateOdooFieldMappingParams} from './UpdateOdooFieldMappingParams';
+export type {default as UpdateOdooSyncTaxRatesParams} from './UpdateOdooSyncTaxRatesParams';
 export type {default as UpdateBusinessCentralCompanyParams} from './UpdateBusinessCentralCompanyParams';
 export type {default as UpdateBusinessCentralCustomerMappingParams} from './UpdateBusinessCentralCustomerMappingParams';
 export type {default as UpdateBusinessCentralEnableNewCategoriesParams} from './UpdateBusinessCentralEnableNewCategoriesParams';
@@ -181,6 +188,7 @@ export type {default as UpdateQuickbooksDesktopAccountingMethodParams} from './U
 export type {default as ShareBankAccountParams} from './ShareBankAccountParams';
 export type {default as UpdateBankAccountParams} from './UpdateBankAccountParams';
 export type {default as RemovePolicyReceiptPartnersConnectionParams} from './RemovePolicyReceiptPartnersConnectionParams';
+export type {default as DisconnectGmailParams} from './DisconnectGmailParams';
 export type {default as SyncPolicyToQuickbooksDesktopParams} from './SyncPolicyToQuickbooksDesktopParams';
 export type {default as DeleteContactMethodParams} from './DeleteContactMethodParams';
 export type {default as DeletePaymentBankAccountParams} from './DeletePaymentBankAccountParams';
@@ -451,6 +459,8 @@ export type {default as DeletePolicyDistanceRatesParams} from './DeletePolicyDis
 export type {default as CreatePolicyTagsParams} from './CreatePolicyTagsParams';
 export type {default as RequestWorkspaceOwnerChangeParams} from './RequestWorkspaceOwnerChangeParams';
 export type {default as AddBillingCardAndRequestWorkspaceOwnerChangeParams} from './AddBillingCardAndRequestWorkspaceOwnerChangeParams';
+export type {default as CheckBulkTransferPolicyBillingOwnerParams} from './CheckBulkTransferPolicyBillingOwnerParams';
+export type {default as QueueBulkTransferPolicyBillingOwnerParams} from './QueueBulkTransferPolicyBillingOwnerParams';
 export type {default as SetPolicyTaxesEnabledParams} from './SetPolicyTaxesEnabledParams';
 export type {default as DeletePolicyTaxesParams} from './DeletePolicyTaxesParams';
 export type {default as UpdatePolicyTaxValueParams} from './UpdatePolicyTaxValueParams';
@@ -665,6 +675,7 @@ export type {default as QueueExpensifyCardForBillingParams} from './QueueExpensi
 export type {default as GetCorpayOnboardingFieldsParams} from './GetCorpayOnboardingFieldsParams';
 export type {default as GetWiseKYCReviewEmbeddedLinkParams} from './GetWiseKYCReviewEmbeddedLinkParams';
 export type {default as GetWiseQuoteParams} from './GetWiseQuoteParams';
+export type {default as GetWiseTransferReceiptParams} from './GetWiseTransferReceiptParams';
 export type {SaveCorpayOnboardingCompanyDetailsParams} from './SaveCorpayOnboardingCompanyDetailsParams';
 export type {default as AcceptSpotnanaTermsParams} from './AcceptSpotnanaTermsParams';
 export type {default as SaveCorpayOnboardingBeneficialOwnerParams} from './SaveCorpayOnboardingBeneficialOwnerParams';
@@ -715,6 +726,8 @@ export type {default as QueueBulkHoldExpensesParams} from './QueueBulkHoldExpens
 export type {default as QueueBulkUnholdExpensesParams} from './QueueBulkUnholdExpensesParams';
 export type {default as QueueBulkRejectExpensesParams} from './QueueBulkRejectExpensesParams';
 export type {default as QueueBulkChangeReportPolicyParams} from './QueueBulkChangeReportPolicyParams';
+export type {default as QueueBulkDeleteReportsParams} from './QueueBulkDeleteReportsParams';
+export type {default as QueueBulkDeleteExpensesParams} from './QueueBulkDeleteExpensesParams';
 export type {default as QueueBulkMarkAsExportedParams} from './QueueBulkMarkAsExportedParams';
 export type {default as AssignReportToMeParams} from './AssignReportToMeParams';
 export type {default as AddReportApproverParams} from './AddReportApproverParams';

@@ -1,4 +1,4 @@
-import {isPolicyAdmin, shouldCheckPolicyForErrors} from '@libs/PolicyUtils';
+import {getPoliciesToCheckForErrors, isPolicyAdmin} from '@libs/PolicyUtils';
 
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Policy} from '@src/types/onyx';
@@ -10,7 +10,7 @@ function usePoliciesWithCardFeedErrors() {
     const [policies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
     const [session] = useOnyx(ONYXKEYS.SESSION);
 
-    const cleanPolicies = Object.values(policies ?? {}).filter(shouldCheckPolicyForErrors);
+    const cleanPolicies = getPoliciesToCheckForErrors(policies);
 
     const {shouldShowRbrForWorkspaceAccountID} = useCardFeedErrors();
     const policiesWithCardFeedErrors: Policy[] = [];
