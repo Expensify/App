@@ -18,7 +18,7 @@ import useOnyx from '@hooks/useOnyx';
 import {usePersonalDetailsByLogins} from '@hooks/usePersonalDetailByLogin';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {formatMemberForList, getHeaderMessage, getSearchValueForPhoneOrEmail} from '@libs/OptionsListUtils';
+import {getHeaderMessage, getSearchValueForPhoneOrEmail} from '@libs/OptionsListUtils';
 import type {MemberForList} from '@libs/OptionsListUtils';
 import {getEligibleBankAccountShareRecipientEmails} from '@libs/PolicyUtils';
 import tokenizedSearch from '@libs/tokenizedSearch';
@@ -61,22 +61,20 @@ function ShareBankAccount({route}: ShareBankAccountProps) {
     const {translate} = useLocalize();
     const adminEmails = getEligibleBankAccountShareRecipientEmails(allPolicies, currentUserLogin, bankAccountID);
     const adminPersonalDetails = usePersonalDetailsByLogins(adminEmails);
-    const admins = adminEmails.flatMap((email) => {
+    const admins = adminEmails.map<MemberForList>((email) => {
         const personalDetails = adminPersonalDetails[email];
-        if (!personalDetails) {
-            return [];
-        }
-        return [
-            formatMemberForList({
-                text: personalDetails.displayName,
-                alternateText: personalDetails.login,
-                keyForList: personalDetails.login ?? String(personalDetails.accountID),
-                accountID: personalDetails.accountID,
-                login: personalDetails.login,
-                pendingAction: personalDetails.pendingAction,
-                reportID: '',
-            }),
-        ];
+        const displayName = personalDetails?.displayName;
+        return {
+            text: displayName || email,
+            alternateText: displayName ? email : '',
+            keyForList: email,
+            isSelected: false,
+            isDisabled: false,
+            accountID: personalDetails?.accountID,
+            login: email,
+            pendingAction: personalDetails?.pendingAction,
+            reportID: '',
+        };
     });
     const shouldShowTextInput = admins && admins?.length >= CONST.STANDARD_LIST_ITEM_LIMIT;
     const textInputLabel = shouldShowTextInput ? translate('common.search') : undefined;
