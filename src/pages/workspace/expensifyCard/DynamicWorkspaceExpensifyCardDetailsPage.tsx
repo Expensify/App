@@ -1,5 +1,6 @@
 import cardScarf from '@assets/images/card-scarf.svg';
 
+import UserAvatar from '@components/Avatar/UserAvatar';
 import Badge from '@components/Badge';
 import FrozenCardHeader from '@components/FrozenCardHeader';
 import HeaderWithBackButton from '@components/HeaderWithBackButton';
@@ -7,7 +8,6 @@ import ImageSVG from '@components/ImageSVG';
 import MenuItem from '@components/MenuItem';
 import MenuItemAction from '@components/MenuItem/presets/MenuItemAction';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
-import MenuItemWithTopDescription from '@components/MenuItemWithTopDescription';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import ScreenWrapper from '@components/ScreenWrapper';
@@ -481,24 +481,54 @@ function DynamicWorkspaceExpensifyCardDetailsPage({route}: DynamicWorkspaceExpen
                                     clearCompanyCardErrorField(Number(card?.fundID ?? defaultFundID), cardID, CONST.EXPENSIFY_CARD.BANK, exportMenuItem.exportType);
                                 }}
                             >
-                                <MenuItemWithTopDescription
-                                    description={exportMenuItem.shouldHideMenuItemDescription ? undefined : exportMenuItem.description}
-                                    title={exportMenuItem.title}
-                                    numberOfLinesTitle={2}
-                                    icon={exportMenuItem.shouldShowMenuItemIcon ? getIntegrationIcon(connectedIntegration, expensifyIcons, policy) : undefined}
-                                    iconType={CONST.ICON_TYPE_AVATAR}
-                                    avatarSize={CONST.AVATAR_SIZE.X_SMALL}
-                                    shouldShowRightIcon={canWriteExpensifyCard}
-                                    onPress={() =>
-                                        Navigation.navigate(
-                                            createDynamicRoute(
-                                                DYNAMIC_ROUTES.WORKSPACE_COMPANY_CARD_EXPORT.getRoute(getCardFeedWithDomainID(card.bank, card?.fundID ?? defaultFundID), String(card.cardID)),
-                                            ),
-                                        )
+                                <MenuItem.Root
+                                    onPress={
+                                        canWriteExpensifyCard
+                                            ? callIfAuthenticated(
+                                                  () =>
+                                                      Navigation.navigate(
+                                                          createDynamicRoute(
+                                                              DYNAMIC_ROUTES.WORKSPACE_COMPANY_CARD_EXPORT.getRoute(
+                                                                  getCardFeedWithDomainID(card.bank, card?.fundID ?? defaultFundID),
+                                                                  String(card.cardID),
+                                                              ),
+                                                          ),
+                                                      ),
+                                                  session,
+                                              )
+                                            : undefined
                                     }
-                                    interactive={canWriteExpensifyCard}
                                     sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.COMPANY_CARDS.CARD_EXPORT}
-                                />
+                                    forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
+                                >
+                                    <MenuItem.Row>
+                                        {exportMenuItem.shouldShowMenuItemIcon && (
+                                            <MenuItem.Leading>
+                                                <UserAvatar
+                                                    accountID={CONST.DEFAULT_NUMBER_ID}
+                                                    source={getIntegrationIcon(connectedIntegration, expensifyIcons, policy)}
+                                                    size={CONST.AVATAR_SIZE.X_SMALL}
+                                                />
+                                            </MenuItem.Leading>
+                                        )}
+                                        <MenuItem.Content>
+                                            {!exportMenuItem.shouldHideMenuItemDescription && !!exportMenuItem.description && (
+                                                <MenuItem.FieldName>{exportMenuItem.description}</MenuItem.FieldName>
+                                            )}
+                                            <MenuItem.FieldValue
+                                                numberOfLines={2}
+                                                forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
+                                            >
+                                                {exportMenuItem.title ?? ''}
+                                            </MenuItem.FieldValue>
+                                        </MenuItem.Content>
+                                        {canWriteExpensifyCard && (
+                                            <MenuItem.Trailing>
+                                                <MenuItem.Chevron />
+                                            </MenuItem.Trailing>
+                                        )}
+                                    </MenuItem.Row>
+                                </MenuItem.Root>
                             </OfflineWithFeedback>
                         </>
                     ) : null}
