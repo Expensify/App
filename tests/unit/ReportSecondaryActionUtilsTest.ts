@@ -4227,6 +4227,40 @@ describe('getSecondaryAction', () => {
             expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.CANCEL_PAYMENT)).toBe(false);
         });
 
+        it('does not include RECEIVED_PAYMENT once the submitter confirmed it', async () => {
+            // Given a Submit workspace report the submitter already marked paid with Received payment
+            // When the submitter opens the More menu
+            const result = await getActions(paidReport, buildPayAction(true));
+
+            // Then Received payment is hidden, because the report doesn't need confirming again
+            expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.RECEIVED_PAYMENT)).toBe(false);
+        });
+
+        it('includes RECEIVED_PAYMENT when another member marked the report paid', async () => {
+            // Given a report another member paid elsewhere, which the submitter hasn't confirmed
+            // When the submitter opens the More menu
+            const result = await getActions(paidReport, otherMemberPayAction);
+
+            // Then they can still confirm they received the payment
+            expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.RECEIVED_PAYMENT)).toBe(true);
+        });
+
+        it('includes RECEIVED_PAYMENT again once the confirmation was undone', async () => {
+            // Given a report approved on another workspace whose confirmation was undone, returning it to Approved
+            const cancellationAction = createMock<ReportAction>({
+                reportActionID: 'cancellation_action_id',
+                actionName: CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_DEQUEUED,
+                created: '2026-01-01 01:00:00.000',
+            });
+            const approvedReport = {...paidReport, statusNum: CONST.REPORT.STATUS_NUM.APPROVED};
+
+            // When the submitter opens the More menu
+            const result = await getActions(approvedReport, buildPayAction(true), policy, [cancellationAction]);
+
+            // Then they can confirm it again, because the undo canceled the earlier confirmation
+            expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.RECEIVED_PAYMENT)).toBe(true);
+        });
+
         it('does not include CANCEL_PAYMENT once the confirmation has been undone', async () => {
             // Given a Submit workspace report that is Outstanding again after its confirmation was undone
             // When the submitter opens the More menu

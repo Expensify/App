@@ -492,6 +492,16 @@ function isPaymentOtherThanOwnConfirmation(action: ReportAction, currentAccountI
 }
 
 /**
+ * The report's actions since its latest payment cancellation, which are the ones that still count as paying it. Actions
+ * that failed or are being deleted are left out because Auth never saved them, so a failed confirmation or undo can be retried.
+ */
+function getLivePaymentActions(reportActions: Array<OnyxEntry<ReportAction>>): ReportAction[] {
+    const savedActions = reportActions.filter(isReportActionSaved);
+    const lastCancellationTime = savedActions.reduce((latest, action) => (PAYMENT_CANCELLATION_ACTION_TYPES.has(action.actionName) && action.created > latest ? action.created : latest), '');
+    return savedActions.filter((action) => action.created > lastCancellationTime);
+}
+
+/**
  * Whether the current user can undo their own "Received payment" confirmation on a Submit workspace report. Submit
  * workspaces have no payer, so this is the only way to cancel a payment there. Auth only allows it while every payment
  * since the latest cancellation is the submitter's own confirmation, because undoing a report someone else paid would
@@ -502,13 +512,7 @@ function canSubmitterUndoPaymentReceived(report: Report, policy: Policy | undefi
         return false;
     }
 
-    // Auth never saved an action that failed or is being deleted, so a failed undo doesn't hide Cancel for a retry.
-    const reportActions = Object.values(getAllReportActions(report.reportID)).filter(isReportActionSaved);
-    const lastCancellationTime = reportActions.reduce(
-        (latest, action) => (PAYMENT_CANCELLATION_ACTION_TYPES.has(action.actionName) && action.created > latest ? action.created : latest),
-        '',
-    );
-    const liveActions = reportActions.filter((action) => action.created > lastCancellationTime);
+    const liveActions = getLivePaymentActions(Object.values(getAllReportActions(report.reportID)));
     return liveActions.some((action) => isOwnPaymentConfirmation(action, currentAccountID)) && !liveActions.some((action) => isPaymentOtherThanOwnConfirmation(action, currentAccountID));
 }
 
@@ -578,8 +582,8 @@ function isCancelPaymentAction(
     return !!report.canCancelReimbursement;
 }
 
-function isReceivedPaymentAction(report: Report, reportTransactions: Transaction[] = [], reportActions: ReportAction[] = [], policy?: Policy): boolean {
-    if (!isExpenseReportUtils(report) || !isCurrentUserSubmitter(report)) {
+function isReceivedPaymentAction(report: Report, currentAccountID: number, reportTransactions: Transaction[] = [], reportActions: ReportAction[] = [], policy?: Policy): boolean {
+    if (!isExpenseReportUtils(report) || !isCurrentUserSubmitter(report, currentAccountID)) {
         return false;
     }
 
@@ -606,6 +610,12 @@ function isReceivedPaymentAction(report: Report, reportTransactions: Transaction
     }
 
     const allReportActions = reportActions.length > 0 ? reportActions : Object.values(getAllReportActions(report.reportID));
+
+    // A report the submitter already confirmed doesn't need confirming again. It can still be confirmed when someone else marked it paid.
+    if (getLivePaymentActions(allReportActions).some((action) => isOwnPaymentConfirmation(action, currentAccountID))) {
+        return false;
+    }
+
     const hasBankPaymentAction = allReportActions.some((action) => {
         if (!isPayAction(action)) {
             return false;
@@ -1204,7 +1214,7 @@ function getSecondaryReportActions({
         options.push(CONST.REPORT.SECONDARY_ACTIONS.APPROVE);
     }
 
-    if (isReceivedPaymentAction(report, reportTransactions, reportActions, policy)) {
+    if (isReceivedPaymentAction(report, currentUserAccountID, reportTransactions, reportActions, policy)) {
         options.push(CONST.REPORT.SECONDARY_ACTIONS.RECEIVED_PAYMENT);
     }
 
