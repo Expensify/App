@@ -10,6 +10,7 @@ import ValidateCodeInput from '@components/ValidateCodeInput';
 import type {AutoCompleteVariant, ValidateCodeInputHandle} from '@components/ValidateCodeInput';
 import {useWideRHPState} from '@components/WideRHPContextProvider';
 
+import useIsPastDate from '@hooks/useIsPastDate';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
@@ -71,6 +72,9 @@ type ValidateCodeFormProps = {
     validateError?: Errors;
     /** Send failures are displayed without marking the code input invalid. */
     resendError?: Errors;
+
+    /** Epoch-ms time before which the server rejects a new code, so resending stays disabled until then */
+    resendAvailableAt?: number;
     handleSubmitForm: (validateCode: string) => void;
     buttonStyles?: StyleProp<ViewStyle>;
     clearError: () => void;
@@ -100,6 +104,7 @@ function BaseValidateCodeForm({
     validatePendingAction,
     validateError,
     resendError,
+    resendAvailableAt,
     handleSubmitForm,
     clearError,
     sendValidateCode,
@@ -124,7 +129,9 @@ function BaseValidateCodeForm({
     const inputValidateCodeRef = useRef<ValidateCodeInputHandle>(null);
     const [account = getEmptyObject<Account>()] = useOnyx(ONYXKEYS.ACCOUNT);
 
-    const shouldDisableResendValidateCode = !!isOffline || account?.isLoading;
+    const hasResendBecomeAvailable = useIsPastDate(resendAvailableAt);
+    const isResendThrottled = !!resendAvailableAt && !hasResendBecomeAvailable;
+    const shouldDisableResendValidateCode = !!isOffline || account?.isLoading || isResendThrottled;
     const focusTimeoutRef = useRef<NodeJS.Timeout | null>(null);
     const [canShowError, setCanShowError] = useState<boolean>(false);
     const [validateCodeAction] = useOnyx(ONYXKEYS.VALIDATE_ACTION_CODE);
@@ -309,6 +316,12 @@ function BaseValidateCodeForm({
     // Only this form's own input validation goes under the input. Server errors from the flow are shown above the submit button, and `account.errors` belongs to sign-in, so a
     // stale sign-in error would otherwise show up here in an unrelated flow.
     const errorText = canShowError && formError?.validateCode ? translate(formError.validateCode) : '';
+
+    // The server rejects new codes until resendAvailableAt, so the countdown is stopped and the disabled link shows instead.
+    // Stopping it, rather than only hiding it, lets the link become usable as soon as the server accepts new codes again.
+    if (isResendThrottled && isCountdownRunning) {
+        setIsCountdownRunning(false);
+    }
 
     const shouldShowTimer = isCountdownRunning && !isOffline;
 

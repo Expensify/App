@@ -76,6 +76,21 @@ describe('useIsPastDate', () => {
         expect(result.current).toBe(true);
     });
 
+    it('accepts an epoch-ms time', () => {
+        // Given a time one minute in the future, stored as epoch milliseconds
+        const time = Date.now() + ONE_MINUTE_MS;
+        const {result} = renderHook(() => useIsPastDate(time));
+        expect(result.current).toBe(false);
+
+        // When the minute passes
+        act(() => {
+            jest.advanceTimersByTime(ONE_MINUTE_MS);
+        });
+
+        // Then it reports the time as passed
+        expect(result.current).toBe(true);
+    });
+
     it('returns false when there is no date', () => {
         // Given no date
         // When the hook renders
