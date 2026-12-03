@@ -1,7 +1,7 @@
+import useMarkAllMessagesAsRead from '@hooks/useMarkAllMessagesAsRead';
 import useOnyx from '@hooks/useOnyx';
 import useReportAttributes from '@hooks/useReportAttributes';
 
-import markAllMessagesAsRead from '@libs/actions/Report/MarkAllMessageAsRead';
 import KeyboardShortcut from '@libs/KeyboardShortcut';
 
 import CONST from '@src/CONST';
@@ -20,6 +20,8 @@ function MarkAllMessagesAsReadHandler() {
     const reportNameValuePairsRef = useRef(reportNameValuePairs);
     const reportAttributesDerivedRef = useRef(reportAttributesDerived);
     const sessionRef = useRef(session);
+    const markAllMessagesAsRead = useMarkAllMessagesAsRead();
+    const markAllMessagesAsReadRef = useRef(markAllMessagesAsRead);
 
     useEffect(() => {
         reportNameValuePairsRef.current = reportNameValuePairs;
@@ -34,10 +36,14 @@ function MarkAllMessagesAsReadHandler() {
     }, [session]);
 
     useEffect(() => {
+        markAllMessagesAsReadRef.current = markAllMessagesAsRead;
+    }, [markAllMessagesAsRead]);
+
+    useEffect(() => {
         const shortcutConfig = CONST.KEYBOARD_SHORTCUTS.MARK_ALL_MESSAGES_AS_READ;
         const unsubscribe = KeyboardShortcut.subscribe(
             shortcutConfig.shortcutKey,
-            () => markAllMessagesAsRead(reportNameValuePairsRef.current, undefined, reportAttributesDerivedRef.current, sessionRef.current),
+            () => markAllMessagesAsReadRef.current(reportNameValuePairsRef.current, undefined, reportAttributesDerivedRef.current, sessionRef.current),
             shortcutConfig.descriptionKey,
             shortcutConfig.modifiers,
             true,
