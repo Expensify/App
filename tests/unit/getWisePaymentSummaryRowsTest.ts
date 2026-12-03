@@ -162,6 +162,19 @@ describe('getWisePaymentSummaryRows', () => {
         expect(rows.at(-1)).toEqual({label: 'FX rate', value: 'N/A'});
     });
 
+    it('marks what the employee receives as an estimate on a floating-rate route', () => {
+        // Given amounts on a route where Wise doesn't guarantee what the employee receives
+        const estimatedAmounts = {...amounts, isCreditedAmountEstimated: true};
+
+        // When the rows are built before Pay and in the payment details
+        const rows = getRows({amounts: estimatedAmounts});
+        const paidRows = getRows({amounts: estimatedAmounts, isPaid: true});
+
+        // Then the employee amount is named an estimate, as Wise requires
+        expect(rows.at(3)).toEqual({label: 'Employee will receive (estimate)', value: '£7.41'});
+        expect(paidRows.at(3)).toEqual({label: 'Employee received (estimate)', value: '£7.41'});
+    });
+
     describe('getAmountsWithoutQuote', () => {
         it('pays the employee the reimbursable amount with no fees', () => {
             // Given a report Wise pays without a quote, where only $1.00 of $6.60 is reimbursable

@@ -898,7 +898,10 @@ function getElsewherePaymentReportActionMessageBG(originalMessage: OriginalMessa
  */
 function getCrossBorderReimbursedMessage(
     translate: LocalizedTranslate,
-    originalMessage: Pick<OriginalMessageIOU | OriginalMessageReimbursed, 'creditedAmount' | 'creditedCurrency' | 'debitBankAccountLast4' | 'creditBankAccountLast4'>,
+    originalMessage: Pick<
+        OriginalMessageIOU | OriginalMessageReimbursed,
+        'creditedAmount' | 'creditedCurrency' | 'debitBankAccountLast4' | 'creditBankAccountLast4' | 'isCreditedAmountEstimated'
+    >,
     convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'],
     fallbackDebitBankAccountLast4?: string,
 ): string | undefined {
@@ -907,7 +910,8 @@ function getCrossBorderReimbursedMessage(
         return undefined;
     }
 
-    return translate('iou.reimbursedCrossBorder', {
+    // A floating-rate Wise payment has no guaranteed amount until Wise converts the funds
+    return translate(originalMessage.isCreditedAmountEstimated ? 'iou.reimbursedCrossBorderEstimate' : 'iou.reimbursedCrossBorder', {
         amount: convertToDisplayString(creditedAmount, creditedCurrency),
         debitBankAccount: originalMessage.debitBankAccountLast4 ?? fallbackDebitBankAccountLast4 ?? '',
         creditBankAccount: originalMessage.creditBankAccountLast4 ?? '',

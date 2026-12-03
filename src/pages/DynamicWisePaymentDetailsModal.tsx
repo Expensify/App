@@ -6,6 +6,7 @@ import {ModalProvider} from '@components/Modal/Global/ModalContext';
 import ScrollView from '@components/ScrollView';
 import Text from '@components/Text';
 import WisePaymentSummary from '@components/WisePaymentSummary';
+import WisePaymentSummaryNote from '@components/WisePaymentSummary/components/WisePaymentSummaryNote';
 import WiseReceiptDownloadButton from '@components/WisePaymentSummary/components/WiseReceiptDownloadButton';
 import {getLatestPaidWisePaymentAmounts} from '@components/WisePaymentSummary/utils/getPaidWisePaymentAmounts';
 import getWisePaymentSummaryRows from '@components/WisePaymentSummary/utils/getWisePaymentSummaryRows';
@@ -73,7 +74,9 @@ function DynamicWisePaymentDetailsModal({route}: DynamicWisePaymentDetailsModalP
                             <WisePaymentSummary
                                 reportID={reportID}
                                 rows={getWisePaymentSummaryRows({report, amounts, isPayingUnheldOnly: false, isPaid: true, translate, convertToDisplayString})}
-                            />
+                            >
+                                {!!amounts.isCreditedAmountEstimated && <WisePaymentSummaryNote>{translate('iou.wisePaymentSummary.floatingRateNote')}</WisePaymentSummaryNote>}
+                            </WisePaymentSummary>
                         )}
                         <Text
                             variant="micro"

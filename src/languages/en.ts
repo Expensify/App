@@ -2031,6 +2031,8 @@ const translations = {
         reimbursedFromBankAccount: (debitBankAccount: string) => `from the bank account ending in ${debitBankAccount}`,
         reimbursedCrossBorder: ({amount, debitBankAccount, creditBankAccount}: {amount: string; debitBankAccount: string; creditBankAccount: string}) =>
             `paid ${amount} from account ${debitBankAccount} to account ${creditBankAccount}`,
+        reimbursedCrossBorderEstimate: ({amount, debitBankAccount, creditBankAccount}: {amount: string; debitBankAccount: string; creditBankAccount: string}) =>
+            `paid about ${amount} from account ${debitBankAccount} to account ${creditBankAccount}`,
         reimbursedSubmitterAddedBankAccount: (submitter: string) => `${submitter} added a bank account, taking report off hold. Reimbursement is initiated`,
         reimbursedWithFastACH: ({
             isCurrentUser,
@@ -2210,6 +2212,9 @@ const translations = {
             downloadReceipt: 'Download receipt',
             companyPaid: 'Company paid',
             employeeReceived: 'Employee received',
+            employeeWillReceiveEstimate: 'Employee will receive (estimate)',
+            employeeReceivedEstimate: 'Employee received (estimate)',
+            floatingRateNote: "Wise converts this currency at a floating rate, so the amount the employee receives isn't guaranteed.",
             paymentServicesProvidedByWise: 'Payment services provided by Wise',
             paymentDisclosure: ({buttonText}: {buttonText: string}) =>
                 `<muted-text-micro>Recipient may receive less due to fees charged by the recipient’s bank and foreign taxes. By clicking ${buttonText}, I accept Wise’s <a href="${CONST.WISE.TERMS_URL}">Terms of Use</a> and <a href="${CONST.WISE.PRIVACY_URL}">Privacy Policy</a>.</muted-text-micro>`,

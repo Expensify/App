@@ -36,6 +36,15 @@ describe('getPaidWisePaymentAmounts', () => {
         expect(amounts).toEqual({fee: 129, rate: 0.7743, debitedAmount: 13044, creditedAmount: 10000, currency: CONST.CURRENCY.USD, paymentCurrency: CONST.CURRENCY.GBP, tax: 25});
     });
 
+    it('reads whether what the employee receives is still an estimate', () => {
+        // Given a pay action for a floating-rate route, before Wise converts the funds
+        const action = buildPayAction('1', '2026-11-05 10:00:00.000', {...wisePayment, isCreditedAmountEstimated: true});
+
+        // When its amounts are read
+        // Then the payment details know to show the employee amount as an estimate
+        expect(getPaidWisePaymentAmounts(action)?.isCreditedAmountEstimated).toBe(true);
+    });
+
     it('returns nothing until the backend adds the Wise amounts', () => {
         // Given a pay action posted at Pay, before Wise created the transfer
         const action = buildPayAction('1', '2026-11-05 10:00:00.000', {currency: CONST.CURRENCY.USD});

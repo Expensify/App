@@ -122,6 +122,9 @@ type OriginalMessageIOU = {
     /** Wise payment: true once the transfer is `outgoing_payment_sent`, which is when Wise starts to provide its receipt */
     isWiseReceiptAvailable?: boolean;
 
+    /** Wise payment: true on a floating-rate route until Wise converts the funds, since `creditedAmount` isn't guaranteed before then */
+    isCreditedAmountEstimated?: boolean;
+
     /** Only exists when we are sending money */
     IOUDetails?: IOUDetails;
 };
@@ -1426,6 +1429,9 @@ type OriginalMessageReimbursed = {
 
     /** Currency the creditedAmount is denominated in (the employee's deposit currency) */
     creditedCurrency?: string;
+
+    /** True on a floating-rate route until Wise converts the funds, since `creditedAmount` isn't guaranteed before then */
+    isCreditedAmountEstimated?: boolean;
 
     /** The Concierge reasoning for the action */
     reasoning?: string;

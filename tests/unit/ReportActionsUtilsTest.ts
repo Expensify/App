@@ -8117,6 +8117,24 @@ describe('ReportActionsUtils', () => {
             expect(result).toBe(translateLocal('iou.reimbursedCrossBorder', {amount: '$80.50', debitBankAccount: '9999', creditBankAccount: '5678'}));
         });
 
+        it('says the credited amount is approximate while Wise has not converted a floating-rate payment', () => {
+            // Given a reimbursed action whose credited amount Wise doesn't guarantee yet
+            const action = buildReimbursedAction({
+                paymentMethod: 'ACH',
+                debitBankAccountLast4: '9999',
+                creditBankAccountLast4: '5678',
+                creditedAmount: 8050,
+                creditedCurrency: 'USD',
+                isCreditedAmountEstimated: true,
+            });
+
+            // When the message is built
+            const result = ReportActionsUtils.getReimbursedMessage(translateLocal, undefined, action, 2, undefined, undefined, convertToDisplayString, 2);
+
+            // Then it says about how much was paid, since the amount can still change
+            expect(result).toBe(translateLocal('iou.reimbursedCrossBorderEstimate', {amount: '$80.50', debitBankAccount: '9999', creditBankAccount: '5678'}));
+        });
+
         it('uses the standard wording when a credited amount arrives without its currency', () => {
             // Given a reimbursed action whose credited amount is missing the currency it is denominated in
             const action = buildReimbursedAction({

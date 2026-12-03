@@ -20,6 +20,7 @@ import React from 'react';
 import {StyleSheet, View} from 'react-native';
 
 import WisePaymentSummary from '..';
+import WisePaymentSummaryNote from './WisePaymentSummaryNote';
 
 type WiseQuotePaymentSummaryProps = {
     reportID: string | undefined;
@@ -80,13 +81,17 @@ function WiseQuotePaymentSummary({reportID, searchReport, isPayingUnheldOnly, is
     const amounts = isQuoteRequired ? report.wiseQuote : getAmountsWithoutQuote({report, isPayingUnheldOnly});
 
     if (amounts || quoteErrors) {
+        const shownAmounts = quoteErrors ? undefined : amounts;
         return (
             <WisePaymentSummary
                 reportID={reportID}
                 report={report}
-                rows={amounts && !quoteErrors ? getWisePaymentSummaryRows({report, amounts, isPayingUnheldOnly, translate, convertToDisplayString}) : []}
+                rows={shownAmounts ? getWisePaymentSummaryRows({report, amounts: shownAmounts, isPayingUnheldOnly, translate, convertToDisplayString}) : []}
                 errors={quoteErrors}
-            />
+            >
+                {/* Wise requires telling the payer that a floating-rate route doesn't guarantee what the employee receives */}
+                {!!shownAmounts?.isCreditedAmountEstimated && <WisePaymentSummaryNote>{translate('iou.wisePaymentSummary.floatingRateNote')}</WisePaymentSummaryNote>}
+            </WisePaymentSummary>
         );
     }
 

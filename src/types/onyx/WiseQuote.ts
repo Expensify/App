@@ -33,6 +33,9 @@ type WiseQuote = {
 
     /** Tax Wise charges on the payment in some corridors, in `currency` */
     tax?: number;
+
+    /** True on a floating-rate route, where Wise doesn't guarantee `creditedAmount` */
+    isCreditedAmountEstimated?: boolean;
 };
 
 /** The payment a quote was asked for, kept on the device so a saved quote is reused only for the same payment */

@@ -60,13 +60,15 @@ function getWisePaymentSummaryRows({report, amounts, isPayingUnheldOnly, isPaid 
         rows.push({label: translate('common.tax'), value: convertToDisplayString(amounts.tax, amounts.currency)});
     }
 
+    const employeeLabel = isPaid ? 'iou.wisePaymentSummary.employeeReceived' : 'iou.wisePaymentSummary.employeeWillReceive';
+    const estimatedEmployeeLabel = isPaid ? 'iou.wisePaymentSummary.employeeReceivedEstimate' : 'iou.wisePaymentSummary.employeeWillReceiveEstimate';
     rows.push(
         {
             label: translate(isPaid ? 'iou.wisePaymentSummary.companyPaid' : 'iou.wisePaymentSummary.companyWillPay'),
             value: convertToDisplayString(amounts.debitedAmount, amounts.currency),
         },
         {
-            label: translate(isPaid ? 'iou.wisePaymentSummary.employeeReceived' : 'iou.wisePaymentSummary.employeeWillReceive'),
+            label: translate(amounts.isCreditedAmountEstimated ? estimatedEmployeeLabel : employeeLabel),
             value: convertToDisplayString(amounts.creditedAmount, amounts.paymentCurrency),
         },
         {label: translate('iou.wisePaymentSummary.fxRate'), value: getFXRate(amounts.rate, amounts, translate)},
