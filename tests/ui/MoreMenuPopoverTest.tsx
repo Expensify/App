@@ -19,6 +19,9 @@ import SCREENS from '@src/SCREENS';
 import type {GestureResponderEvent} from 'react-native';
 
 import React from 'react';
+// The menu takes its opacity as an Animated.Value from 'react-native'.
+// eslint-disable-next-line no-restricted-imports
+import {Animated} from 'react-native';
 
 import createMock from '../utils/createMock';
 
@@ -76,7 +79,7 @@ function renderMenu(isVisible: boolean, focusedTabRouteName: string) {
         <MoreMenuPopover
             isVisible={isVisible}
             onClose={onClose}
-            onModalHide={jest.fn()}
+            opacity={new Animated.Value(1)}
             focusedTabRouteName={focusedTabRouteName}
         />,
     );
@@ -174,11 +177,11 @@ describe('MoreMenuPopover', () => {
         expect(startNavigateToReportsTabSpans).toHaveBeenCalledTimes(1);
         expect(mockNavigateToInsights).toHaveBeenCalledTimes(1);
         expect(mockNavigateToWorkspaces).toHaveBeenCalledTimes(1);
-        // And each press closes the menu, which no longer covers the screen it opens
+        // And each press closes the menu, so it does not cover the screen the row opens
         expect(onClose).toHaveBeenCalledTimes(3);
     });
 
-    it('closes on a tap outside the card, and draws nothing while closing', () => {
+    it('closes on a tap outside the card, and takes no touches or screen reader focus while closing', () => {
         // Given the menu open over Home
         renderMenu(true, SCREENS.HOME);
 
@@ -188,12 +191,13 @@ describe('MoreMenuPopover', () => {
         // Then the menu closes
         expect(onClose).toHaveBeenCalledTimes(1);
 
-        // When the menu is closing
-        jest.mocked(FocusableMenuItem).mockClear();
+        // When the menu is closing, its card fading out
         renderMenu(false, SCREENS.HOME);
 
-        // Then neither its rows nor the area that takes the outside tap are drawn, so the screen takes touches again
-        expect(FocusableMenuItem).not.toHaveBeenCalled();
+        // Then the area that takes the outside tap is gone and the card takes no touches, so the screen takes them again
         expect(screen.queryByLabelText('modal.backdropLabel')).toBeNull();
+        expect(screen.getByTestId('MoreMenuCard', {includeHiddenElements: true})).toHaveProp('pointerEvents', 'none');
+        // And screen readers no longer reach its rows, which would otherwise tap the screen under the fading card
+        expect(screen.getByTestId('MoreMenuCard', {includeHiddenElements: true})).toHaveProp('importantForAccessibility', 'no-hide-descendants');
     });
 });

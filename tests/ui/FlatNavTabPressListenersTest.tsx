@@ -14,7 +14,9 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
 
 import React from 'react';
-import {View} from 'react-native';
+// The listeners fade the More menu out with Animated from 'react-native', which the test holds.
+// eslint-disable-next-line no-restricted-imports
+import {Animated, View} from 'react-native';
 import Onyx from 'react-native-onyx';
 
 import createMock from '../utils/createMock';
@@ -41,7 +43,9 @@ const LAST_REPORTS_QUERY = 'type:expense-report status:outstanding';
 // The tab press listener of each route, as the tab view's event emitter keeps them
 const pressListeners = new Map<string, () => void>();
 // The state listeners, which the tab navigator calls once it has rendered a new state
-const stateListeners = new Set<() => void>();
+const stateListeners = new Set<(event: {data: {state: {index: number; routes: Array<{name: string}>}}}) => void>();
+// The blur listeners of the navigator the tabs sit in, which it calls once a screen opens over the tabs
+const tabNavigatorBlurListeners = new Set<() => void>();
 
 // What the navigation reports at the moment of a press, which can be ahead of the last render
 let liveFocusedRouteName: string = SCREENS.HOME;
@@ -71,6 +75,14 @@ function buildProps(focusedRouteName: string): Pick<NativeTabLayoutProps, 'state
                             return () => pressListeners.delete(route.name);
                         }),
                         isFocused: () => liveFocusedRouteName === route.name,
+                        getParent: jest.fn().mockReturnValue(
+                            createMock<NativeTabLayoutProps['descriptors'][string]['navigation']>({
+                                addListener: jest.fn((type: string, listener: () => void) => {
+                                    tabNavigatorBlurListeners.add(listener);
+                                    return () => tabNavigatorBlurListeners.delete(listener);
+                                }),
+                            }),
+                        ),
                         getState: () =>
                             createMock<ReturnType<NativeTabLayoutProps['descriptors'][string]['navigation']['getState']>>({
                                 routes: [
@@ -109,6 +121,15 @@ async function renderListeners(focusedRouteName: string, searchKey?: string) {
     await waitForBatchedUpdatesWithAct();
 }
 
+/** Reports the tab navigator's state to its listeners, focused on the route the navigation reports now. */
+function emitTabNavigatorState() {
+    act(() => {
+        for (const listener of stateListeners) {
+            listener({data: {state: {index: ROUTE_NAMES.indexOf(liveFocusedRouteName), routes: ROUTE_NAMES.map((name) => ({name}))}}});
+        }
+    });
+}
+
 function press(routeName: string) {
     act(() => {
         pressListeners.get(routeName)?.();
@@ -117,6 +138,19 @@ function press(routeName: string) {
 
 function getMoreMenuProps() {
     return jest.mocked(MoreMenuPopover).mock.calls.at(-1)?.[0];
+}
+
+/** Holds the end callback of each fade of the card, so a test decides when a fade ends and whether it finished. */
+function holdMoreMenuFades() {
+    const fadeEndCallbacks: Array<Animated.EndCallback | undefined> = [];
+    jest.spyOn(Animated, 'timing').mockImplementation(() =>
+        createMock<Animated.CompositeAnimation>({
+            start: (callback) => {
+                fadeEndCallbacks.push(callback);
+            },
+        }),
+    );
+    return fadeEndCallbacks;
 }
 
 function MountedMoreMenu() {
@@ -129,9 +163,11 @@ describe('FlatNavTabPressListeners', () => {
     });
 
     beforeEach(async () => {
+        jest.restoreAllMocks();
         jest.clearAllMocks();
         pressListeners.clear();
         stateListeners.clear();
+        tabNavigatorBlurListeners.clear();
         liveSearchTabParams = undefined;
         liveSearchNavigatorStateKey = undefined;
         liveScreenOverSearchPage = undefined;
@@ -241,11 +277,7 @@ describe('FlatNavTabPressListeners', () => {
 
         // When Search takes the Reports search and the tab navigator reports its new state
         liveSearchKey = CONST.SEARCH.SEARCH_KEYS.REPORTS;
-        act(() => {
-            for (const listener of stateListeners) {
-                listener();
-            }
-        });
+        emitTabNavigatorState();
 
         // Then Expenses, the last tap, opens, so the bar ends on the item the user tapped last
         expect(jest.mocked(navigateToSpendTab).mock.calls.map(([searchKey]) => searchKey)).toEqual([CONST.SEARCH.SEARCH_KEYS.REPORTS, CONST.SEARCH.SEARCH_KEYS.EXPENSES]);
@@ -263,11 +295,7 @@ describe('FlatNavTabPressListeners', () => {
 
         // When the user goes back to Home before the tab navigator reports its new state
         liveFocusedRouteName = SCREENS.HOME;
-        act(() => {
-            for (const listener of stateListeners) {
-                listener();
-            }
-        });
+        emitTabNavigatorState();
 
         // Then the queued Expenses tap is not replayed, so the user is not pulled back to Search
         expect(jest.mocked(navigateToSpendTab).mock.calls.map(([searchKey]) => searchKey)).toEqual([CONST.SEARCH.SEARCH_KEYS.REPORTS]);
@@ -294,6 +322,7 @@ describe('FlatNavTabPressListeners', () => {
     it('mounts the More menu only while it is shown or closing', async () => {
         // Given Home focused, with the More menu never opened
         jest.mocked(MoreMenuPopover).mockImplementation(MountedMoreMenu);
+        const fadeEndCallbacks = holdMoreMenuFades();
         await renderListeners(SCREENS.HOME);
 
         // Then the menu is not mounted, so it reads none of its data before the user asks for it
@@ -306,9 +335,17 @@ describe('FlatNavTabPressListeners', () => {
         expect(interceptAnonymousUser).toHaveBeenCalledTimes(1);
         expect(getMoreMenuProps()).toMatchObject({isVisible: true, focusedTabRouteName: SCREENS.HOME});
 
-        // When the menu is closed and has finished its closing animation
+        // When the menu is closed
         act(() => getMoreMenuProps()?.onClose());
-        act(() => getMoreMenuProps()?.onModalHide());
+
+        // Then its card fades out at once on the native driver, from the close itself, and the menu stays mounted until the
+        // fade ends
+        expect(fadeEndCallbacks).toHaveLength(1);
+        expect(Animated.timing).toHaveBeenCalledWith(getMoreMenuProps()?.opacity, expect.objectContaining({toValue: 0, useNativeDriver: true}));
+        expect(getMoreMenuProps()?.isVisible).toBe(false);
+
+        // When the fade has finished
+        act(() => fadeEndCallbacks.at(0)?.({finished: true}));
 
         // Then it is unmounted, so its subscriptions stop until the next opening
         expect(screen.queryByTestId('MoreMenu')).toBeNull();
@@ -317,34 +354,84 @@ describe('FlatNavTabPressListeners', () => {
     it.each([SCREENS.HOME, SCREENS.NATIVE_TAB_ITEM.REPORTS, SCREENS.NATIVE_TAB_ITEM.MORE])('closes the More menu when %s is pressed in the bar', async (routeName) => {
         // Given the More menu open over Home, with the bar still in view and taking taps under it
         jest.mocked(MoreMenuPopover).mockImplementation(MountedMoreMenu);
+        const fadeEndCallbacks = holdMoreMenuFades();
         await renderListeners(SCREENS.HOME);
         press(SCREENS.NATIVE_TAB_ITEM.MORE);
 
         // When the user presses an item of the bar
         press(routeName);
 
-        // Then the menu closes, and the item does what it does without the menu: Reports still opens its search
+        // Then the card starts fading out in the press itself, and the item does what it does without the menu: Reports
+        // still opens its search
+        expect(fadeEndCallbacks).toHaveLength(1);
         expect(getMoreMenuProps()?.isVisible).toBe(false);
         expect(jest.mocked(navigateToSpendTab).mock.calls.map(([searchKey]) => searchKey)).toEqual(routeName === SCREENS.NATIVE_TAB_ITEM.REPORTS ? [CONST.SEARCH.SEARCH_KEYS.REPORTS] : []);
     });
 
     it('keeps the More menu open when it is opened again while closing', async () => {
-        // Given the More menu opened and then closed, with the hide callback of that first menu kept, as Android hands
-        // over the callback of the render where the closing animation started
+        // Given the More menu opened and then closed, with its card still fading out
         jest.mocked(MoreMenuPopover).mockImplementation(MountedMoreMenu);
+        const fadeEndCallbacks = holdMoreMenuFades();
         await renderListeners(SCREENS.HOME);
         press(SCREENS.NATIVE_TAB_ITEM.MORE);
         act(() => getMoreMenuProps()?.onClose());
-        const staleOnModalHide = getMoreMenuProps()?.onModalHide;
+        const closedMenuOpacity = getMoreMenuProps()?.opacity;
 
-        // When the user opens the menu again before it has finished closing, and only then the old hide callback runs
+        // When the user opens the menu again just as the fade ends, so the end of the fade arrives after the reopening
         press(SCREENS.NATIVE_TAB_ITEM.MORE);
-        act(() => {
-            staleOnModalHide?.();
-        });
+        act(() => fadeEndCallbacks.at(0)?.({finished: true}));
 
-        // Then the menu stays mounted and shown, because the callback reads the current state, not the one it was created with
+        // Then the menu stays mounted and shown, because the end of the fade unmounts only a menu that is still closing, and
+        // it is fully opaque on a value of its own, which the end of the old fade does not touch
+        expect(getMoreMenuProps()?.opacity).not.toBe(closedMenuOpacity);
         expect(screen.getByTestId('MoreMenu')).toBeTruthy();
         expect(getMoreMenuProps()?.isVisible).toBe(true);
+    });
+
+    it('keeps the More menu open while the tab under it settles its own state', async () => {
+        // Given the More menu open over Search, which takes the params of its last navigation in a later render
+        jest.mocked(MoreMenuPopover).mockImplementation(MountedMoreMenu);
+        holdMoreMenuFades();
+        await renderListeners(NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR);
+        press(SCREENS.NATIVE_TAB_ITEM.MORE);
+
+        // When the tab navigator reports a new state with Search still focused
+        emitTabNavigatorState();
+
+        // Then the menu stays open, since the user is still where they opened it
+        expect(getMoreMenuProps()?.isVisible).toBe(true);
+    });
+
+    it('closes the More menu when a navigation that is not a bar press focuses another tab', async () => {
+        // Given the More menu open over Home
+        jest.mocked(MoreMenuPopover).mockImplementation(MountedMoreMenu);
+        holdMoreMenuFades();
+        await renderListeners(SCREENS.HOME);
+        press(SCREENS.NATIVE_TAB_ITEM.MORE);
+
+        // When a deep link focuses Search
+        liveFocusedRouteName = NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR;
+        emitTabNavigatorState();
+
+        // Then the menu closes, so it is not left over the screen the link opened
+        expect(getMoreMenuProps()?.isVisible).toBe(false);
+    });
+
+    it('closes the More menu when a screen opens over the tabs', async () => {
+        // Given the More menu open over Home
+        jest.mocked(MoreMenuPopover).mockImplementation(MountedMoreMenu);
+        holdMoreMenuFades();
+        await renderListeners(SCREENS.HOME);
+        press(SCREENS.NATIVE_TAB_ITEM.MORE);
+
+        // When a screen opens over the tabs, such as a report from a notification
+        act(() => {
+            for (const listener of tabNavigatorBlurListeners) {
+                listener();
+            }
+        });
+
+        // Then the menu closes, so Android back goes to that screen rather than to the hidden menu
+        expect(getMoreMenuProps()?.isVisible).toBe(false);
     });
 });
