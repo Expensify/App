@@ -11393,6 +11393,8 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
                 one: '1 de ces notes de frais a déjà été exportée vers une intégration comptable. La modifier peut entraîner des incohérences de données. Voulez-vous vraiment annuler son approbation ?',
                 other: `${count} de ces notes de frais ont déjà été exportées vers une intégration comptable. Les modifier peut entraîner des incohérences de données. Voulez-vous vraiment annuler leur approbation ?`,
             }),
+            unapproveMayIncludeExportedReportsWarning:
+                'Certaines de ces notes de frais ont peut-être déjà été exportées vers une intégration comptable. Les modifier peut entraîner des incohérences de données. Voulez-vous vraiment annuler leur approbation ?',
             pay: 'Payer',
             delete: 'Supprimer',
             hold: 'En attente',

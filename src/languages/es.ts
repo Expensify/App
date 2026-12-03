@@ -11297,6 +11297,8 @@ ${reportName}`,
                 one: '1 de estos informes ya se ha exportado a una integración contable. Modificarlo puede provocar discrepancias en los datos. ¿Estás seguro de que deseas cancelar su aprobación?',
                 other: `${count} de estos informes ya se han exportado a una integración contable. Modificarlos puede provocar discrepancias en los datos. ¿Estás seguro de que deseas cancelar su aprobación?`,
             }),
+            unapproveMayIncludeExportedReportsWarning:
+                'Es posible que algunos de estos informes ya se hayan exportado a una integración contable. Modificarlos puede provocar discrepancias en los datos. ¿Estás seguro de que deseas cancelar su aprobación?',
             pay: 'Pagar',
             delete: 'Eliminar',
             hold: 'Retener',

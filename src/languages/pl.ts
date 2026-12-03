@@ -11321,6 +11321,8 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
                 one: '1 z tych raportów został już wyeksportowany do integracji księgowej. Zmiana może prowadzić do rozbieżności w danych. Czy na pewno chcesz cofnąć jego zatwierdzenie?',
                 other: `${count} z tych raportów zostało już wyeksportowanych do integracji księgowej. Zmiana może prowadzić do rozbieżności w danych. Czy na pewno chcesz cofnąć ich zatwierdzenie?`,
             }),
+            unapproveMayIncludeExportedReportsWarning:
+                'Niektóre z tych raportów mogły już zostać wyeksportowane do integracji księgowej. Zmiana może prowadzić do rozbieżności w danych. Czy na pewno chcesz cofnąć ich zatwierdzenie?',
             pay: 'Zapłać',
             delete: 'Usuń',
             hold: 'Wstrzymaj',

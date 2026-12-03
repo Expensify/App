@@ -12,6 +12,7 @@ import {unapproveExpenseReport} from '@libs/actions/IOU/ReportWorkflow';
 import {getPolicyFromSearchSnapshot, getReportActionsFromSearchSnapshot, getReportFromSearchSnapshot, getSearchUnapproveOnyxData, queueBulkUnapproveReports} from '@libs/actions/Search';
 import Log from '@libs/Log';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
+import {hasAccountingConnections} from '@libs/PolicyUtils';
 import {isUnapproveAction} from '@libs/ReportSecondaryActionUtils';
 import {hasViolations as hasViolationsReportUtils, isExported} from '@libs/ReportUtils';
 import type {SearchKey} from '@libs/SearchKeyUtils';
@@ -40,6 +41,8 @@ type UseBulkUnapproveActionParams = {
     queryJSON: SearchQueryJSON | undefined;
     selectedReports: SelectedReports[];
     areAllMatchingItemsSelected: boolean;
+    /** True when the search response says more reports match than are loaded, so their export status is unknown */
+    hasUnloadedMatchingReports: boolean;
     excludedTransactions: SelectedTransactions;
     searchData: SearchResultDataType | undefined;
     currentSearchKey: SearchKey | undefined;
@@ -52,6 +55,7 @@ function useBulkUnapproveAction({
     queryJSON,
     selectedReports,
     areAllMatchingItemsSelected,
+    hasUnloadedMatchingReports,
     excludedTransactions,
     searchData,
     currentSearchKey,
@@ -103,14 +107,20 @@ function useBulkUnapproveAction({
         const uniqueReportIDs = [...new Set(selectedReports.map((report) => report.reportID).filter((reportID): reportID is string => !!reportID))];
 
         // Unapproving an exported report can leave it out of sync with the accounting integration, so ask first.
-        // Only loaded reports can be checked, so "Select all" may still include exported reports that are not on screen.
-        const exportedReportCount = uniqueReportIDs.filter((reportID) =>
-            isExported(getReportActionsFromSearchSnapshot(reportID, searchData, allReportActions), getReportFromSearchSnapshot(reportID, searchData, allReports)),
-        ).length;
-        if (exportedReportCount > 0) {
+        // "Select all" also covers reports that are not loaded, so their export status is unknown. Warn whenever any workspace could have exported them.
+        const mayIncludeUnloadedExportedReports =
+            areAllMatchingItemsSelected && hasUnloadedMatchingReports && Object.values(policies ?? {}).some((policy) => hasAccountingConnections(policy));
+        const exportedReportCount = mayIncludeUnloadedExportedReports
+            ? 0
+            : uniqueReportIDs.filter((reportID) =>
+                  isExported(getReportActionsFromSearchSnapshot(reportID, searchData, allReportActions), getReportFromSearchSnapshot(reportID, searchData, allReports)),
+              ).length;
+        if (exportedReportCount > 0 || mayIncludeUnloadedExportedReports) {
             const result = await showConfirmModalAfterMoreMenuDismiss(showConfirmModal, {
                 title: translate('search.bulkActions.unapprove'),
-                prompt: translate('search.bulkActions.unapproveExportedReportsWarning', {count: exportedReportCount}),
+                prompt: mayIncludeUnloadedExportedReports
+                    ? translate('search.bulkActions.unapproveMayIncludeExportedReportsWarning')
+                    : translate('search.bulkActions.unapproveExportedReportsWarning', {count: exportedReportCount}),
                 confirmText: translate('search.bulkActions.unapprove'),
                 cancelText: translate('common.cancel'),
                 buttonVariant: CONST.BUTTON_VARIANT.DANGER,

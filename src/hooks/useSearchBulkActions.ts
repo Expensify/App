@@ -728,10 +728,13 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
     const searchResults = currentSearchResults?.data ? currentSearchResults : lastNonEmptySearchResultsRef.current;
 
     const {showConfirmModal} = useConfirmModal();
+    // Some matches haven't been loaded yet, so the client can't check whether they are movable or exported
+    const hasUnloadedMatchingExpenses = !!currentSearchResults?.search?.hasMoreResults;
     const {canUnapproveSelectedReport, unapproveSelectedReports} = useBulkUnapproveAction({
         queryJSON,
         selectedReports,
         areAllMatchingItemsSelected,
+        hasUnloadedMatchingReports: hasUnloadedMatchingExpenses,
         excludedTransactions,
         searchData: currentSearchResults?.data,
         currentSearchKey,
@@ -2462,8 +2465,6 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
         });
     }, [selectedReports, currentSearchResults?.data, isTrackIntentUser, policies, selectedTransactions, rules]);
 
-    // Some matches haven't been loaded yet, so the client can't check whether they are movable
-    const hasUnloadedMatchingExpenses = !!currentSearchResults?.search?.hasMoreResults;
     const isUnreportedOnlyQuery = useMemo(() => {
         const statusFilter = queryJSON ? getFilterFromQuery(queryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.STATUS) : undefined;
         return !statusFilter?.isNegated && !!statusFilter?.value?.length && statusFilter.value.every((status) => status === CONST.SEARCH.STATUS.EXPENSE.UNREPORTED);

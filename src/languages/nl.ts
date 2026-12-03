@@ -11279,6 +11279,8 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
                 one: '1 van deze rapporten is al geëxporteerd naar een boekhoudintegratie. Het wijzigen ervan kan leiden tot gegevensafwijkingen. Weet je zeker dat je de goedkeuring wilt intrekken?',
                 other: `${count} van deze rapporten zijn al geëxporteerd naar een boekhoudintegratie. Het wijzigen ervan kan leiden tot gegevensafwijkingen. Weet je zeker dat je de goedkeuring wilt intrekken?`,
             }),
+            unapproveMayIncludeExportedReportsWarning:
+                'Sommige van deze rapporten zijn mogelijk al geëxporteerd naar een boekhoudintegratie. Het wijzigen ervan kan leiden tot gegevensafwijkingen. Weet je zeker dat je de goedkeuring wilt intrekken?',
             pay: 'Betalen',
             delete: 'Verwijderen',
             hold: 'Vasthouden',

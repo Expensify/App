@@ -11288,6 +11288,8 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
                 one: '1 destes relatórios já foi exportado para uma integração contábil. Alterá-lo pode causar discrepâncias nos dados. Tem certeza de que deseja cancelar a aprovação dele?',
                 other: `${count} destes relatórios já foram exportados para uma integração contábil. Alterá-los pode causar discrepâncias nos dados. Tem certeza de que deseja cancelar a aprovação deles?`,
             }),
+            unapproveMayIncludeExportedReportsWarning:
+                'Alguns destes relatórios podem já ter sido exportados para uma integração contábil. Alterá-los pode causar discrepâncias nos dados. Tem certeza de que deseja cancelar a aprovação deles?',
             pay: 'Pagar',
             delete: 'Excluir',
             hold: 'Reter',

@@ -11311,6 +11311,8 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
                 one: '1 di questi report è già stato esportato in un’integrazione contabile. Modificarlo potrebbe causare discrepanze nei dati. Sei sicuro di volerne revocare l’approvazione?',
                 other: `${count} di questi report sono già stati esportati in un’integrazione contabile. Modificarli potrebbe causare discrepanze nei dati. Sei sicuro di volerne revocare l’approvazione?`,
             }),
+            unapproveMayIncludeExportedReportsWarning:
+                'Alcuni di questi report potrebbero essere già stati esportati in un’integrazione contabile. Modificarli potrebbe causare discrepanze nei dati. Sei sicuro di volerne revocare l’approvazione?',
             pay: 'Paga',
             delete: 'Elimina',
             hold: 'Metti in attesa',
