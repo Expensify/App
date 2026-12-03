@@ -1,7 +1,8 @@
 /**
- * Keeps the report navigation's paging state for one Search report page. `SearchMoneyRequestReportPage` keys the report
- * view by report ID, so every Next or Previous press remounts the navigation. The provider sits above that key, so the
- * reports paged through and the paging cursors survive the remount instead of starting over on each report.
+ * Keeps the report navigation's paging state for one Search report screen. `SearchMoneyRequestReportPage` keys the report
+ * view by report ID, and `RHPReportScreen` (the `SEARCH_REPORT` route) keys the whole report screen the same way, so every
+ * Next or Previous press remounts the navigation. Both put the provider above that key, so the reports paged through and
+ * the paging cursors survive the remount instead of starting over on each report.
  */
 import type ChildrenProps from '@src/types/utils/ChildrenProps';
 

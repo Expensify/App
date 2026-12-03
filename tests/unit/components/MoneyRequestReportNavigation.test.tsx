@@ -8,14 +8,19 @@ import useFilterPendingDeleteReports from '@hooks/useFilterPendingDeleteReports'
 
 import Navigation from '@navigation/Navigation';
 
+import RHPReportScreen from '@pages/inbox/RHPReportScreen';
+
 import {search} from '@userActions/Search';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
+import type {ComponentProps} from 'react';
 import type {View} from 'react-native';
 
 import React from 'react';
+
+import createMock from '../../utils/createMock';
 
 type SearchSectionsResult = {allReports: Array<string | undefined>; isSearchLoading: boolean; lastSearchQuery: undefined};
 
@@ -57,6 +62,18 @@ jest.mock('@userActions/Search', () => ({
     },
 }));
 jest.mock('@navigation/Navigation', () => ({setParams: jest.fn()}));
+jest.mock('@pages/inbox/ReportScreen', () => {
+    const {default: ReportNavigation} = jest.requireActual<{default: typeof MoneyRequestReportNavigation}>('@components/MoneyRequestReportView/MoneyRequestReportNavigation');
+    return {
+        __esModule: true,
+        default: ({route}: {route: {params?: {reportID?: string}}}) => (
+            <ReportNavigation
+                reportID={route.params?.reportID}
+                shouldDisplayNarrowVersion
+            />
+        ),
+    };
+});
 jest.mock('@react-navigation/native', () => ({
     ...jest.requireActual<Record<string, unknown>>('@react-navigation/native'),
     useIsFocused: () => mockIsFocused,
@@ -569,6 +586,26 @@ describe('MoneyRequestReportNavigation', () => {
             expect(search).toHaveBeenCalledWith(expect.objectContaining({offset: CONST.SEARCH.RESULTS_PAGE_SIZE * 3}));
         });
 
+        it('pages a to-do search from the pages that answered when the report opened through SEARCH_REPORT remounts on Next', () => {
+            // Given a to-do search whose live rows came from three answered pages, opened on the SEARCH_REPORT route, which remounts the whole report screen on every Next
+            mockShouldUseLiveData = true;
+            const {followNavigation, setSnapshot} = renderNavigationInReportPage(
+                '37',
+                {offset: CONST.SEARCH.RESULTS_PAGE_SIZE * 2, hasMoreResults: true},
+                undefined,
+                renderInRHPReportScreen,
+            );
+
+            // When Next opens report 38, a refetch rewinds the snapshot offset to the first page, and Next is pressed on the remounted report 38
+            pressNext();
+            setSnapshot({offset: 0, hasMoreResults: true});
+            followNavigation();
+            pressNext();
+
+            // Then page 4 is requested, because the paging state is kept above the remount there too and pages 2 and 3 are still in Onyx
+            expect(search).toHaveBeenCalledWith(expect.objectContaining({offset: CONST.SEARCH.RESULTS_PAGE_SIZE * 3}));
+        });
+
         it('keeps the arrows on the first render after a remount while its own page is loading', () => {
             // Given Next requested page 2 from report 40
             const {followNavigation, setSnapshot} = renderNavigationInReportPage('40', {offset: 0, hasMoreResults: true});
@@ -720,12 +757,40 @@ function getReportIDs(count: number) {
     return Array.from({length: count}, (_, index) => `${index + 1}`);
 }
 
+/** Renders the open report the way the report page does: under the session provider, with the navigation keyed by the report */
+function renderInSearchReportPage(reportID: string) {
+    return (
+        <MoneyRequestReportNavigationSessionProvider>
+            <MoneyRequestReportNavigation
+                key={reportID}
+                reportID={reportID}
+                shouldDisplayNarrowVersion
+            />
+        </MoneyRequestReportNavigationSessionProvider>
+    );
+}
+
+/** Renders the open report the way the SEARCH_REPORT route does, through `RHPReportScreen`, which keys the whole report screen by the report */
+function renderInRHPReportScreen(reportID: string) {
+    return (
+        <RHPReportScreen
+            route={createMock<ComponentProps<typeof RHPReportScreen>['route']>({params: {reportID}})}
+            navigation={createMock<ComponentProps<typeof RHPReportScreen>['navigation']>({})}
+        />
+    );
+}
+
 /**
- * Renders the navigation the way the report page does: under the session provider and keyed by the open report, so
- * `followNavigation` remounts it on the report the last Next or Previous press opened. `setSnapshot` replaces the
+ * Renders the navigation the way `renderScreen` does (the report page by default): under the session provider and keyed
+ * by the open report, so `followNavigation` remounts it on the report the last Next or Previous press opened. `setSnapshot` replaces the
  * snapshot's search state, and optionally the loaded reports, and re-renders without a remount.
  */
-function renderNavigationInReportPage(reportID: string, snapshotSearch: SnapshotSearch, reportIDs = getReportIDs(CONST.SEARCH.RESULTS_PAGE_SIZE)) {
+function renderNavigationInReportPage(
+    reportID: string,
+    snapshotSearch: SnapshotSearch,
+    reportIDs = getReportIDs(CONST.SEARCH.RESULTS_PAGE_SIZE),
+    renderScreen: (openReportID: string) => React.ReactElement = renderInSearchReportPage,
+) {
     const lastSearchQuery = {queryJSON: {type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT, hash: 1}};
     const buildSnapshotData = (ids: string[]) => Object.fromEntries(ids.map((id) => [`${ONYXKEYS.COLLECTION.REPORT}${id}`, {reportID: id}]));
     const snapshot = {data: buildSnapshotData(reportIDs), search: {isLoading: false, ...snapshotSearch}};
@@ -741,15 +806,7 @@ function renderNavigationInReportPage(reportID: string, snapshotSearch: Snapshot
     });
 
     let openReportID = reportID;
-    const renderReportPage = () => (
-        <MoneyRequestReportNavigationSessionProvider>
-            <MoneyRequestReportNavigation
-                key={openReportID}
-                reportID={openReportID}
-                shouldDisplayNarrowVersion
-            />
-        </MoneyRequestReportNavigationSessionProvider>
-    );
+    const renderReportPage = () => renderScreen(openReportID);
     const {rerender} = render(renderReportPage());
 
     const followNavigation = () => {
