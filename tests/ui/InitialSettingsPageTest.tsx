@@ -463,10 +463,10 @@ describe('InitialSettingsPage - Go to Expensify Classic', () => {
             await Onyx.set(ONYXKEYS.NVP_TRY_NEW_DOT, {
                 classicRedirect: {
                     dismissed: true,
-                    timestamp: subDays(new Date(), 1),
+                    timestamp: subDays(new Date(), 1).toISOString(),
                 },
                 nudgeMigration: {
-                    timestamp: subDays(new Date(), 1),
+                    timestamp: subDays(new Date(), 1).toISOString(),
                 },
             });
         });

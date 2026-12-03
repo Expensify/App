@@ -18,7 +18,7 @@ type TryNewDot = {
         /**
          * Indicates timestamp of an action.
          */
-        timestamp: Date;
+        timestamp: string;
 
         /**
          * Indicates if explanation modal on NewDot was dismissed.
@@ -38,7 +38,7 @@ type TryNewDot = {
             reason: string;
 
             /** Timestamp when the dismissal occurred */
-            timestamp: Date;
+            timestamp: string;
         }>;
     };
     /**
@@ -46,7 +46,7 @@ type TryNewDot = {
      */
     nudgeMigration?: {
         /** Indicates timestamp of an action. */
-        timestamp: Date;
+        timestamp: string;
         cohort?: string;
     };
 };

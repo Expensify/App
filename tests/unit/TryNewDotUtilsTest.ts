@@ -28,7 +28,6 @@ function getTryNewDotWithNudgeTimestamp(timestamp: string): TryNewDot {
     return createMock<TryNewDot>({
         classicRedirect: {
             dismissed: false,
-            // @ts-expect-error - NVP data is serialized with a string timestamp.
             timestamp,
         },
     });
@@ -161,7 +160,6 @@ describe('TryNewDotUtils', () => {
             classicRedirect: {
                 dismissed: false,
                 completedHybridAppOnboarding: false,
-                // @ts-expect-error - NVP data is serialized with a string timestamp.
                 timestamp: subDays(new Date(), 31).toISOString(),
             },
         };
@@ -174,7 +172,6 @@ describe('TryNewDotUtils', () => {
             classicRedirect: {
                 dismissed: false,
                 completedHybridAppOnboarding: false,
-                // @ts-expect-error - NVP data is serialized with a string timestamp.
                 timestamp: subDays(new Date(), 5).toISOString(),
             },
         };
@@ -187,7 +184,6 @@ describe('TryNewDotUtils', () => {
             classicRedirect: {
                 dismissed: false,
                 completedHybridAppOnboarding: false,
-                // @ts-expect-error - NVP data is serialized with a string timestamp.
                 timestamp: subDays(new Date(), 31).toISOString(),
             },
         };
@@ -200,7 +196,6 @@ describe('TryNewDotUtils', () => {
             classicRedirect: {
                 dismissed: false,
                 completedHybridAppOnboarding: false,
-                // @ts-expect-error - NVP data is serialized with a string timestamp.
                 timestamp: subDays(new Date(), 10).toISOString(),
             },
         };
@@ -213,7 +208,6 @@ describe('TryNewDotUtils', () => {
             classicRedirect: {
                 dismissed: true,
                 completedHybridAppOnboarding: false,
-                // @ts-expect-error - NVP data is serialized with a string timestamp.
                 timestamp: subDays(new Date(), 60).toISOString(),
             },
         };

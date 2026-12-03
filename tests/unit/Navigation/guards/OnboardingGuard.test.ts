@@ -278,7 +278,7 @@ describe('OnboardingGuard', () => {
                     dismissed: false,
                 },
                 nudgeMigration: {
-                    timestamp: new Date(),
+                    timestamp: new Date().toISOString(),
                     cohort: 'test',
                 },
             });

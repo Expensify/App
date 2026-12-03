@@ -20,9 +20,8 @@ function isLockedToNewApp(tryNewDot: OnyxEntry<TryNewDot>): boolean {
 /**
  * The backend stores classicRedirect timestamps in UTC, either as a SQL datetime with no zone (`2026-12-01 08:00:00`) or as ISO 8601 (`2026-12-01T08:00:00.000Z`).
  * `new Date()` reads the SQL format as local time on web and has returned an invalid date for it on Hermes, so we parse it as UTC to match the backend's 30-day rule.
- * The type says `Date`, but the NVP arrives as a string.
  */
-function getDaysSinceClassicRedirectTimestamp(timestamp: Date | string): number {
+function getDaysSinceClassicRedirectTimestamp(timestamp: string): number {
     return differenceInDays(new Date(), toDate(timestamp, {timeZone: 'UTC'}));
 }
 
