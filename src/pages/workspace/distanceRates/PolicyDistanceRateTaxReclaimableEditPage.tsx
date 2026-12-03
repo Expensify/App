@@ -7,6 +7,7 @@ import ScreenWrapper from '@components/ScreenWrapper';
 
 import useAutoFocusInput from '@hooks/useAutoFocusInput';
 import useLocalize from '@hooks/useLocalize';
+import useReviewWorkspaceSettingsTaskCompletion from '@hooks/useReviewWorkspaceSettingsTaskCompletion';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import Navigation from '@libs/Navigation/Navigation';
@@ -36,6 +37,7 @@ function PolicyDistanceRateTaxReclaimableEditPage({route, policy}: PolicyDistanc
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const {inputCallbackRef} = useAutoFocusInput();
+    const getReviewWorkspaceSettingsTaskCompletion = useReviewWorkspaceSettingsTaskCompletion();
 
     const policyID = route.params.policyID;
     const rateID = route.params.rateID;
@@ -52,15 +54,20 @@ function PolicyDistanceRateTaxReclaimableEditPage({route, policy}: PolicyDistanc
         if (!customUnit || !rate) {
             return;
         }
-        updateDistanceTaxClaimableValue(policyID, customUnit, [
-            {
-                ...rate,
-                attributes: {
-                    ...rate?.attributes,
-                    taxClaimablePercentage: rate?.rate ? (Number(values.taxClaimableValue) * 100) / rate.rate : undefined,
+        updateDistanceTaxClaimableValue(
+            policyID,
+            customUnit,
+            [
+                {
+                    ...rate,
+                    attributes: {
+                        ...rate?.attributes,
+                        taxClaimablePercentage: rate?.rate ? (Number(values.taxClaimableValue) * 100) / rate.rate : undefined,
+                    },
                 },
-            },
-        ]);
+            ],
+            getReviewWorkspaceSettingsTaskCompletion(),
+        );
         Navigation.goBack();
     };
 

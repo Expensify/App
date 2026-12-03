@@ -20,6 +20,7 @@ import useOnyx from '@hooks/useOnyx';
 import usePolicy from '@hooks/usePolicy';
 import usePolicyFeatureWriteAccess from '@hooks/usePolicyFeatureWriteAccess';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
+import useReviewWorkspaceSettingsTaskCompletion from '@hooks/useReviewWorkspaceSettingsTaskCompletion';
 import useSearchBackPress from '@hooks/useSearchBackPress';
 import useShouldDisplayButtonsInSeparateLine from '@hooks/useShouldDisplayButtonsInSeparateLine';
 import useTheme from '@hooks/useTheme';
@@ -76,6 +77,7 @@ function PolicyDistanceRatesPage({
     const {pageGutter} = useLayoutSpacing();
     const {translate, toLocaleDigit} = useLocalize();
     const {showConfirmModal} = useConfirmModal();
+    const getReviewWorkspaceSettingsTaskCompletion = useReviewWorkspaceSettingsTaskCompletion();
     const policy = usePolicy(policyID);
     useWorkspaceDocumentTitle(policy?.name, 'workspace.common.distanceRates');
     const isMobileSelectionModeEnabled = useMobileSelectionMode();
@@ -198,7 +200,7 @@ function PolicyDistanceRatesPage({
         }
         const rate = customUnit?.rates?.[rateID];
         if (!rate?.enabled || canDisableOrDeleteRate(rateID)) {
-            setPolicyDistanceRatesEnabled(policyID, customUnit, [{...rate, enabled: value}]);
+            setPolicyDistanceRatesEnabled(policyID, customUnit, [{...rate, enabled: value}], getReviewWorkspaceSettingsTaskCompletion());
         } else {
             showWarningModal();
         }
@@ -227,6 +229,7 @@ function PolicyDistanceRatesPage({
                 .map((rateID) => selectableRates[rateID])
                 .filter((rate) => rate.enabled)
                 .map((rate) => ({...rate, enabled: false})),
+            getReviewWorkspaceSettingsTaskCompletion(),
         );
         setSelectedDistanceRates([]);
     };
@@ -243,6 +246,7 @@ function PolicyDistanceRatesPage({
                 .map((rateID) => selectableRates[rateID])
                 .filter((rate) => !rate.enabled)
                 .map((rate) => ({...rate, enabled: true})),
+            getReviewWorkspaceSettingsTaskCompletion(),
         );
         setSelectedDistanceRates([]);
     };
@@ -254,7 +258,7 @@ function PolicyDistanceRatesPage({
 
         const transactionIDsAffected = selectedDistanceRates.flatMap((rateID) => eligibleTransactionsData?.rateIDToTransactionIDsMap?.[rateID] ?? []);
 
-        deletePolicyDistanceRates(policyID, customUnit, selectedDistanceRates, transactionIDsAffected, transactionViolations);
+        deletePolicyDistanceRates(policyID, customUnit, selectedDistanceRates, transactionIDsAffected, transactionViolations, getReviewWorkspaceSettingsTaskCompletion());
         setSelectedDistanceRates([]);
     };
 
@@ -318,19 +322,19 @@ function PolicyDistanceRatesPage({
                 if (!customUnit) {
                     return;
                 }
-                showInlineEditError(renameDistanceRateInline(translate, policyID, customUnit, rate, newName));
+                showInlineEditError(renameDistanceRateInline(translate, policyID, customUnit, rate, newName, getReviewWorkspaceSettingsTaskCompletion()));
             },
             onChangeRate: (newRate: string) => {
                 if (!customUnit) {
                     return;
                 }
-                showInlineEditError(updateDistanceRateValueInline(translate, policyID, customUnit, rate, newRate, toLocaleDigit));
+                showInlineEditError(updateDistanceRateValueInline(translate, policyID, customUnit, rate, newRate, toLocaleDigit, getReviewWorkspaceSettingsTaskCompletion()));
             },
             onChangeTaxReclaimable: (newAmount: string) => {
                 if (!customUnit) {
                     return;
                 }
-                showInlineEditError(updateDistanceTaxClaimableValueInline(translate, policyID, customUnit, rate, newAmount));
+                showInlineEditError(updateDistanceTaxClaimableValueInline(translate, policyID, customUnit, rate, newAmount, getReviewWorkspaceSettingsTaskCompletion()));
             },
         };
     });
