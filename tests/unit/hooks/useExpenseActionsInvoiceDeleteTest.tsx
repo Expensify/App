@@ -7,6 +7,8 @@ import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import useExpenseActions from '@hooks/useExpenseActions';
 
 import initOnyxDerivedValues from '@libs/actions/OnyxDerived';
+import type * as ReportActions from '@libs/actions/Report';
+import Navigation from '@libs/Navigation/Navigation';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -48,6 +50,14 @@ jest.mock('@libs/ReportUtils', () => {
     return {...actualReportUtils, __esModule: true, navigateOnDeleteExpense: jest.fn()};
 });
 
+// Mock deleteAppReport so the test checks what the hook passes to it, not the report deletion itself.
+const mockDeleteAppReport = jest.fn<void, Parameters<typeof ReportActions.deleteAppReport>>();
+jest.mock('@libs/actions/Report', () => ({
+    ...jest.requireActual<typeof ReportActions>('@libs/actions/Report'),
+    __esModule: true,
+    deleteAppReport: (...args: Parameters<typeof ReportActions.deleteAppReport>) => mockDeleteAppReport(...args),
+}));
+
 // The transaction-thread data normally comes from a context provider fed by Onyx; supply it directly.
 jest.mock('@components/MoneyReportTransactionThreadContext', () => ({__esModule: true, useMoneyReportTransactionThread: jest.fn()}));
 
@@ -56,6 +66,11 @@ const invoiceReportID = '31';
 const transactionID = '32';
 const iouActionID = '33';
 const transactionThreadReportID = '34';
+const expenseReportID = '40';
+const STORED_BANK_ACCOUNT_ID = 12345;
+const STORED_BANK_ACCOUNT_LIST = {
+    [STORED_BANK_ACCOUNT_ID]: {methodID: STORED_BANK_ACCOUNT_ID, bankCurrency: CONST.CURRENCY.USD},
+};
 
 const wrapper = ({children}: {children: React.ReactNode}) => (
     <OnyxListItemProvider>
@@ -199,5 +214,50 @@ describe('useExpenseActions - invoice delete on the /e/:reportID (expense report
         await waitFor(() => {
             expect(result.current.actions[CONST.REPORT.SECONDARY_ACTIONS.DELETE]?.text).toBe('Delete');
         });
+    });
+
+    it('should pass the stored bank account list to deleteAppReport when the user deletes a report', async () => {
+        // Given an open expense report the user owns with no single own expense, so Delete removes the whole report, and a stored bank account list
+        jest.mocked(useMoneyReportTransactionThread).mockReturnValue({
+            iouTransactionID: undefined,
+            requestParentReportAction: null,
+            transactionThreadReportID: undefined,
+            transactionThreadReport: undefined,
+            reportActions: [],
+        });
+        const report: Report = {
+            ...createRandomReport(Number(expenseReportID), undefined),
+            type: CONST.REPORT.TYPE.EXPENSE,
+            ownerAccountID: 0,
+            stateNum: CONST.REPORT.STATE_NUM.OPEN,
+            statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+        };
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${expenseReportID}`, report);
+            await Onyx.merge(ONYXKEYS.BANK_ACCOUNT_LIST, STORED_BANK_ACCOUNT_LIST);
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // The delete runs after the screen closes, so let the navigation and its transition finish right away
+        const microtaskQueueSpy = jest.spyOn(Navigation, 'setNavigationActionToMicrotaskQueue').mockImplementation((callback) => callback?.());
+        const goBackSpy = jest.spyOn(Navigation, 'goBack').mockImplementation((_route, options) => options?.afterTransition?.());
+
+        const {result} = renderHook(() => useExpenseActions({reportID: expenseReportID, isReportInSearch: false, backTo: undefined}), {wrapper});
+        await waitFor(() => {
+            expect(result.current.actions[CONST.REPORT.SECONDARY_ACTIONS.DELETE]).toBeDefined();
+        });
+
+        // When the user confirms Delete on the report
+        await act(async () => {
+            await result.current.actions[CONST.REPORT.SECONDARY_ACTIONS.DELETE]?.onSelected?.();
+        });
+
+        // Then the stored bank account list still reaches deleteAppReport
+        await waitFor(() => {
+            expect(mockDeleteAppReport).toHaveBeenCalledWith(expect.objectContaining({bankAccountList: STORED_BANK_ACCOUNT_LIST}));
+        });
+
+        microtaskQueueSpy.mockRestore();
+        goBackSpy.mockRestore();
     });
 });
