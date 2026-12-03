@@ -108,7 +108,7 @@ function MoneyReportHeaderSelectionDropdown({reportID, primaryAction, isReportIn
         policy,
     });
 
-    const {transactionThreadReportID, reportActions} = useTransactionThreadReport(reportID);
+    const {transactionThreadReportID, isSingleExpenseTableView, reportActions} = useTransactionThreadReport(reportID);
     const {transactions: reportTransactions, violations} = useTransactionsAndViolationsForReport(moneyRequestReport?.reportID);
 
     const allTransactionValues = Object.values(reportTransactions);
@@ -236,7 +236,8 @@ function MoneyReportHeaderSelectionDropdown({reportID, primaryAction, isReportIn
 
     const showDeleteModal = () => {
         const singleSelectedTransaction = selectedTransactionIDs.length === 1 ? transactions.find((t) => t.transactionID === selectedTransactionIDs.at(0)) : undefined;
-        const selectedTransactions = transactions.filter((t) => selectedTransactionIDs.includes(t.transactionID));
+        const selectedTransactionIDSet = new Set(selectedTransactionIDs);
+        const selectedTransactions = transactions.filter((t) => selectedTransactionIDSet.has(t.transactionID));
         const hasSomePending = selectedTransactionIDs.length > 1 && selectedTransactions.some((t) => isPending(t));
         const deletePrompt = getDeleteConfirmationPrompt(translate, singleSelectedTransaction, selectedTransactionIDs.length, hasSomePending);
         showConfirmModal({
@@ -343,7 +344,7 @@ function MoneyReportHeaderSelectionDropdown({reportID, primaryAction, isReportIn
 
     const popoverUseScrollView = shouldPopoverUseScrollView(selectedTransactionsOptions);
 
-    if (!selectedTransactionsOptions.length || transactionThreadReportID) {
+    if (!selectedTransactionsOptions.length || (transactionThreadReportID && !isSingleExpenseTableView)) {
         return null;
     }
 

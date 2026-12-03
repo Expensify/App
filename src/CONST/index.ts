@@ -745,6 +745,8 @@ const CONST = {
 
     EXPORT_LABELS: {
         NETSUITE: 'NetSuite',
+        NETSUITE_QUICKSTART: 'NetSuite QuickStart',
+        SAGE_ACCOUNTING: 'Sage Accounting',
         INTUIT_ENTERPRISE_SUITE: 'Intuit Enterprise Suite',
         QBO: 'QuickBooks Online',
         QBD: 'QuickBooks Desktop',
@@ -1629,6 +1631,7 @@ const CONST = {
     BETAS: {
         ALL: 'all',
         ASAP_SUBMIT: 'asapSubmit',
+        SINGLE_EXPENSE_TABLE_VIEW: 'singleExpenseTableView',
         DEFAULT_ROOMS: 'defaultRooms',
         PREVENT_SPOTNANA_TRAVEL: 'preventSpotnanaTravel',
         REPORT_FIELDS_FEATURE: 'reportFieldsFeature',
@@ -1669,7 +1672,6 @@ const CONST = {
         HYBRID_WEB: 'hybridWeb',
         MILEAGE_UI: 'mileageUI',
         MERGE_DOMAIN_ACCOUNTS: 'mergeDomainAccounts',
-        EXPENSE_DEFAULT_CONDITIONS: 'expenseDefaultConditions',
         RECEIPT_SYNC: 'receiptSync',
     },
     OAUTH_CONNECTIONS: {
@@ -2221,6 +2223,7 @@ const CONST = {
         // "Auto report" destination: the backend picks each expense's report (its owner's latest draft, or a new one).
         AUTOMATIC_REPORT_ID: '-3',
         SECONDARY_ACTIONS: {
+            TOGGLE_SINGLE_EXPENSE_VIEW: 'toggleSingleExpenseView',
             SUBMIT: 'submit',
             APPROVE: 'approve',
             RECEIVED_PAYMENT: 'receivedPayment',
@@ -2850,6 +2853,10 @@ const CONST = {
         },
     },
     REPORT_LAYOUT: {
+        SINGLE_EXPENSE_VIEW: {
+            EXPENSE: 'expense',
+            TABLE: 'table',
+        },
         GROUP_BY: {
             CATEGORY: 'mcc',
             TAG: 'tag',
@@ -9479,6 +9486,8 @@ const CONST = {
             EXPENSE: 'expense',
             REPORT: 'report',
         },
+        // Auth supports COUNT exports even though App does not list the connection.
+        COUNT_EXPORT_LABEL: 'COUNT',
         SYNTAX_FILTER_KEYS: {
             TYPE: 'type',
             STATUS: 'status',
@@ -9541,6 +9550,7 @@ const CONST = {
             IS: 'is',
             REPORT_FIELD: 'reportField',
             EXPORTED_TO: 'exportedTo',
+            EXPORTED_TO_TEMPLATE: 'exportedToTemplate',
             SUBMITTER_USER_ID: 'submitterUserID',
             SUBMITTER_PAYROLL_ID: 'submitterPayrollID',
             ORDER_DEAL_NUMBERS: 'orderDealNumbers',
@@ -9641,6 +9651,7 @@ const CONST = {
             IS: 'is',
             REPORT_FIELD: 'report-field',
             EXPORTED_TO: 'exported-to',
+            EXPORTED_TO_TEMPLATE: 'exported-to-template',
             SUBMITTER_USER_ID: 'submitter-user-id',
             SUBMITTER_PAYROLL_ID: 'submitter-payroll-id',
             ORDER_DEAL_NUMBERS: 'order-deal-numbers',
@@ -10924,6 +10935,9 @@ const CONST = {
             DOMAIN_MEMBERS: 'domainMembers',
             PERSONAL_EXPENSE_RULES: 'personalExpenseRules',
 
+            /** Every report's expense table, since which columns it shows is also saved account-wide rather than per report. */
+            REPORT_TRANSACTIONS: 'reportTransactions',
+
             /** Prefix of the Search table IDs, one per search. See `getSearchColumnResizingID`. */
             SEARCH_PREFIX: 'search',
         },
@@ -11082,6 +11096,21 @@ const CONST = {
             SUBMITTED: 'submitted',
             APPROVED: 'approved',
         },
+
+        /** Prefix of the saved filter keys that hold the items a user excluded from one graph, followed by the graph key */
+        EXCLUSIONS_SEARCH_KEY_PREFIX: 'insightsExclusions_',
+
+        /** What a ranking graph that offers Exclude ranks, naming its items in the Exclude panel and the Excluding line */
+        RANKED_ITEMS: {
+            SPENDERS: 'spenders',
+            MERCHANTS: 'merchants',
+            CATEGORIES: 'categories',
+            TAGS: 'tags',
+            SUBMITTERS: 'submitters',
+            APPROVERS: 'approvers',
+            PAYERS: 'payers',
+        },
+
         DETAILS_SECTION: {
             SUMMARY: 'summary',
             RECENT_HISTORY: 'recentHistory',

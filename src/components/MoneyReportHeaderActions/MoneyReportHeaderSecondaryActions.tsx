@@ -42,6 +42,7 @@ import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useSearchShouldCalculateTotals from '@hooks/useSearchShouldCalculateTotals';
 import useShareActions from '@hooks/useShareActions';
 import useShouldReturnTripRooms from '@hooks/useShouldReturnTripRooms';
+import useSingleExpenseReportView from '@hooks/useSingleExpenseReportView';
 import useStrictPolicyRules from '@hooks/useStrictPolicyRules';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -77,6 +78,7 @@ import {isPending} from '@libs/TransactionUtils';
 
 import {payInvoice} from '@userActions/IOU/PayMoneyRequest';
 import {openPaymentMethods} from '@userActions/PaymentMethods';
+import {setSingleExpenseReportView} from '@userActions/ReportLayout';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -169,6 +171,7 @@ function MoneyReportHeaderSecondaryActionsInner({reportID, primaryAction, isRepo
     const {isBetaEnabled} = usePermissions();
     const {payWithWiseQuote} = usePayWithWiseQuote();
     const isASAPSubmitBetaEnabled = isBetaEnabled(CONST.BETAS.ASAP_SUBMIT);
+    const {singleExpenseReportView, isSingleExpenseTableViewEnabled, shouldUseSingleExpenseTableView} = useSingleExpenseReportView();
 
     const {transactions: reportTransactions, violations} = useTransactionsAndViolationsForReport(moneyRequestReport?.reportID);
     // While offline, keep pending-delete transactions so a queued-for-delete expense still counts as a real transaction until the delete syncs.
@@ -362,7 +365,7 @@ function MoneyReportHeaderSecondaryActionsInner({reportID, primaryAction, isRepo
             ? sortPoliciesByName(activeAdminPolicies, localeCompare)
             : [];
 
-    const expensifyIcons = useMemoizedLazyExpensifyIcons(['Info', 'Cash', 'ArrowRight', 'Building']);
+    const expensifyIcons = useMemoizedLazyExpensifyIcons(['Info', 'Cash', 'ArrowRight', 'Building', 'Table', 'Receipt']);
 
     // Build PAY action sub-items. Workspace-policy entries carry the policy as data and have no onSelected;
     // MoneyReportHeaderKYCDropdown picks them up via onSubItemSelected where triggerKYCFlow is in scope.
@@ -448,6 +451,7 @@ function MoneyReportHeaderSecondaryActionsInner({reportID, primaryAction, isRepo
         ? getSecondaryReportActions({
               areStrictPolicyRulesEnabled,
               isLoadingSecurityGroup,
+              isSingleExpenseTableViewEnabled,
               currentUserLogin: currentUserLogin ?? '',
               currentUserAccountID: accountID,
               submitterLogin,
@@ -473,6 +477,18 @@ function MoneyReportHeaderSecondaryActionsInner({reportID, primaryAction, isRepo
 
     // Merge all action implementations
     const secondaryActionsImplementation: Record<string, (typeof lifecycleActionEntries)[string]> = {
+        [CONST.REPORT.SECONDARY_ACTIONS.TOGGLE_SINGLE_EXPENSE_VIEW]: {
+            value: CONST.REPORT.SECONDARY_ACTIONS.TOGGLE_SINGLE_EXPENSE_VIEW,
+            text: translate(shouldUseSingleExpenseTableView ? 'reportLayout.switchToExpenseView' : 'reportLayout.switchToTableView'),
+            icon: shouldUseSingleExpenseTableView ? expensifyIcons.Receipt : expensifyIcons.Table,
+            sentryLabel: CONST.SENTRY_LABEL.MORE_MENU.TOGGLE_SINGLE_EXPENSE_VIEW,
+            onSelected: () => {
+                setSingleExpenseReportView(
+                    shouldUseSingleExpenseTableView ? CONST.REPORT_LAYOUT.SINGLE_EXPENSE_VIEW.EXPENSE : CONST.REPORT_LAYOUT.SINGLE_EXPENSE_VIEW.TABLE,
+                    singleExpenseReportView,
+                );
+            },
+        },
         [CONST.REPORT.SECONDARY_ACTIONS.VIEW_DETAILS]: {
             value: CONST.REPORT.SECONDARY_ACTIONS.VIEW_DETAILS,
             text: translate('iou.viewDetails'),

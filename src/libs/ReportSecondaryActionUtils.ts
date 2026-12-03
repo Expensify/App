@@ -21,6 +21,7 @@ import type {ValueOf} from 'type-fest';
 
 import {isBillReport} from './BillUtils';
 import {areTransactionsEligibleForMerge} from './MergeTransactionUtils';
+import {canUseSingleExpenseTableView} from './MoneyRequestReportUtils';
 import {getLoginByAccountID} from './PersonalDetailsUtils';
 import {
     arePaymentsEnabled as arePaymentsEnabledUtils,
@@ -1071,6 +1072,7 @@ function getSecondaryReportActions({
     cardList,
     areStrictPolicyRulesEnabled = true,
     isLoadingSecurityGroup = true,
+    isSingleExpenseTableViewEnabled = false,
 }: {
     currentUserLogin: string;
     currentUserAccountID: number;
@@ -1098,6 +1100,7 @@ function getSecondaryReportActions({
     areStrictPolicyRulesEnabled?: boolean;
     /** Defaults to loading so callers without security-group data cannot grant member reassignment. */
     isLoadingSecurityGroup?: boolean;
+    isSingleExpenseTableViewEnabled?: boolean;
 }): Array<ValueOf<typeof CONST.REPORT.SECONDARY_ACTIONS>> {
     const options: Array<ValueOf<typeof CONST.REPORT.SECONDARY_ACTIONS>> = [];
     const reportNameValuePairs = moveExpenseReportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${report.reportID}`];
@@ -1277,6 +1280,10 @@ function getSecondaryReportActions({
     const canAdminChangeApprover = isPolicyAdmin(policy) && (!isDEWPolicy || isAllowedToApproveExpenseReport(report, currentUserAccountID, policy));
     if (isExpenseReportUtils(report) && isProcessingReportUtils(report) && (canAdminChangeApprover || canMemberChangeApprover) && isApprovalEnabled) {
         options.push(CONST.REPORT.SECONDARY_ACTIONS.CHANGE_APPROVER);
+    }
+
+    if (isSingleExpenseTableViewEnabled && canUseSingleExpenseTableView(report, reportTransactions, reportActions ?? [])) {
+        options.push(CONST.REPORT.SECONDARY_ACTIONS.TOGGLE_SINGLE_EXPENSE_VIEW);
     }
 
     options.push(CONST.REPORT.SECONDARY_ACTIONS.VIEW_DETAILS);
