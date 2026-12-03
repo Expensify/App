@@ -76,7 +76,7 @@ function SortableTableHeading({column, columnStyleOptions, shouldShowSorting, so
         />
     );
 
-    // No label and no icon (e.g. Comments): no menu.
+    // A heading with neither a label nor an icon, like Comments, shows nothing to open a menu from.
     if (children && (!!label || !!icon)) {
         return (
             <View style={containerStyle}>
