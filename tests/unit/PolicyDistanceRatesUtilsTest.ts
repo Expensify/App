@@ -21,6 +21,7 @@ import {
     isGovernmentRateCountry,
     isGovernmentRateUnmodified,
     isMapOrGPSRequired,
+    shouldAddUKFuelVATTaxRate,
     validateCreateDistanceRateForm,
     validateRateValue,
     validateTaxClaimableValue,
@@ -740,6 +741,31 @@ describe('PolicyDistanceRatesUtils', () => {
         });
     });
 
+    describe('shouldAddUKFuelVATTaxRate', () => {
+        const reducedOnly = {name: 'Tax', defaultExternalID: 'REDUCED', defaultValue: '5%', foreignTaxDefault: 'REDUCED', taxes: {REDUCED: {name: 'Reduced', value: '5%'}}};
+
+        it('adds the rate for a government rate even when taxes are already on', () => {
+            // Given a workspace with taxes on and only a 5% rate
+            const policy = {...createRandomPolicy(1), tax: {trackingEnabled: true}, taxRates: reducedOnly} satisfies Policy;
+
+            // When VAT on fuel is reclaimed on a government rate
+            // Then Standard VAT (20%) is added, because the fuel bands need a 20% rate
+            expect(shouldAddUKFuelVATTaxRate(policy, true, true)).toBe(true);
+
+            // And a custom rate doesn't add it, because the admin picks one of the existing rates
+            expect(shouldAddUKFuelVATTaxRate(policy, true, false)).toBe(false);
+        });
+
+        it('adds nothing when VAT on fuel is not reclaimed', () => {
+            // Given a workspace with taxes off
+            const policy = {...createRandomPolicy(1), tax: {trackingEnabled: false}} satisfies Policy;
+
+            // When VAT on fuel is not reclaimed
+            // Then no rate is added for either kind
+            expect(shouldAddUKFuelVATTaxRate(policy, false, true)).toBe(false);
+            expect(shouldAddUKFuelVATTaxRate(policy, false, false)).toBe(false);
+        });
+    });
     describe('validateCreateDistanceRateForm with VAT reclaim', () => {
         const values = {name: 'Field team', rate: '0.20', startDate: '', endDate: ''};
 

@@ -3953,9 +3953,14 @@ const ROUTES = {
     },
     WORKSPACE_UPGRADE: {
         route: 'workspaces/:policyID?/upgrade/:featureName?',
-        getRoute: (policyID?: string, featureName?: string, backTo?: string, reportID?: string, upgradePlanType?: string, governmentRateCountry?: string) => {
+        getRoute: (policyID?: string, featureName?: string, backTo?: string, reportID?: string, upgradePlanType?: string, governmentRateCountry?: string, isReclaimVATOnFuel?: boolean) => {
             const base = policyID ? (`workspaces/${policyID}/upgrade/${encodeURIComponent(featureName ?? '')}` as const) : (`workspaces/upgrade` as const);
-            const urlWithParams = reportID || upgradePlanType || governmentRateCountry ? getUrlWithParams(base, {reportID, upgradePlanType, governmentRateCountry}) : base;
+            // A false choice still has to reach the upgrade page, so it's sent as a string
+            const reclaimVATOnFuel = isReclaimVATOnFuel === undefined ? undefined : String(isReclaimVATOnFuel);
+            const urlWithParams =
+                reportID || upgradePlanType || governmentRateCountry || reclaimVATOnFuel
+                    ? getUrlWithParams(base, {reportID, upgradePlanType, governmentRateCountry, isReclaimVATOnFuel: reclaimVATOnFuel})
+                    : base;
             return getUrlWithBackToParam(urlWithParams, backTo);
         },
     },

@@ -28,7 +28,7 @@ import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {setDraftHasUserEdits, setMoneyRequestDistanceRate} from '@libs/actions/IOU/MoneyRequest';
-import {createPolicyTax, getNextTaxCode} from '@libs/actions/TaxRate';
+import {getNextTaxCode} from '@libs/actions/TaxRate';
 import {isSelectableTaxRate} from '@libs/CategoryTaxRulesUtils';
 import {convertAmountToDisplayString} from '@libs/CurrencyUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
@@ -48,6 +48,7 @@ import {
     isEuroDistanceRateCountry,
     isGovernmentRateCountry,
     isSharedGovernmentRateCurrency,
+    shouldAddUKFuelVATTaxRate,
     validateCreateDistanceRateForm,
 } from '@libs/PolicyDistanceRatesUtils';
 import {formatTaxRateName, getCurrentConnectionName, getDistanceRateCustomUnit, isControlPolicy, isPolicyTaxEnabled, isPolicyTaxImported, isTaxTrackingEnabled} from '@libs/PolicyUtils';
@@ -60,8 +61,8 @@ import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
 import {lineHeightScale} from '@styles/typography';
 import variables from '@styles/variables';
 
-import {createPolicyDistanceRate, openPolicyDistanceRatesPage, setWorkspaceDistanceAutoUpdate} from '@userActions/Policy/DistanceRate';
-import {enableDistanceRequestTax, enablePolicyTaxes, generateCustomUnitID} from '@userActions/Policy/Policy';
+import {createPolicyDistanceRate, openPolicyDistanceRatesPage, setUKFuelVATReclaim, setWorkspaceDistanceAutoUpdate} from '@userActions/Policy/DistanceRate';
+import {generateCustomUnitID} from '@userActions/Policy/Policy';
 
 import CONST from '@src/CONST';
 import type {Country} from '@src/CONST';
@@ -69,7 +70,6 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 import INPUT_IDS from '@src/types/form/PolicyCreateDistanceRateForm';
-import type {Policy} from '@src/types/onyx';
 import type {Rate} from '@src/types/onyx/Policy';
 
 import type {ValueOf} from 'type-fest';
@@ -132,9 +132,7 @@ function CreateDistanceRatePage({
     const isGovernmentRateTaken = isGovernmentKind && hasGovernmentRate;
     const currentGovernmentRate = isGovernmentKind && governmentRateCountry ? getCurrentGovernmentMileageRate(governmentMileageRates, currency, governmentRateCountry) : undefined;
 
-    // Saving a government rate off Control goes through the upgrade flow, which doesn't apply the Reclaim VAT on fuel choice
-    const shouldShowTaxSection =
-        shouldShowCountryAndKind && country === CONST.CUSTOM_UNITS.GOVERNMENT_RATE_FUEL_BAND_COUNTRY && !isGovernmentRateTaken && (!isGovernmentKind || isControlPolicy(policy));
+    const shouldShowTaxSection = shouldShowCountryAndKind && country === CONST.CUSTOM_UNITS.GOVERNMENT_RATE_FUEL_BAND_COUNTRY && !isGovernmentRateTaken;
     const isTaxEnabled = isPolicyTaxEnabled(policy);
     const isDistanceTaxEnabled = isTaxTrackingEnabled(true, policy, true);
     const isTaxImported = isPolicyTaxImported(policy);
@@ -144,20 +142,18 @@ function CreateDistanceRatePage({
     const isReclaimVATOn = shouldShowTaxSection && (pickedIsReclaimVATOn ?? (isGovernmentKind && isDistanceTaxEnabled));
     const ukFuelVATTaxRateCode = getUKFuelVATTaxRateCode(policy);
 
-    // An integration's next sync deletes tax rates it didn't import, so a workspace that imports them never gets one added.
-    // The fuel bands need a 20% rate, so a government rate adds one even when taxes are already on.
-    const shouldAddUKFuelVATTaxRate = isReclaimVATOn && (!isTaxEnabled || isGovernmentKind) && !isTaxImported && !ukFuelVATTaxRateCode;
+    const isAddingUKFuelVATTaxRate = shouldAddUKFuelVATTaxRate(policy, isReclaimVATOn, isGovernmentKind);
     const newUKFuelVATTaxRateCode = getNextTaxCode(CONST.CUSTOM_UNITS.UK_FUEL_VAT_TAX_RATE_NAME, policy?.taxRates?.taxes);
     // The fuel bands' reclaimable amounts assume 20% VAT, so a government rate can only use a 20% tax rate
     const taxRateOptions = [
         ...Object.entries(policy?.taxRates?.taxes ?? {})
             .filter(([, taxRate]) => isSelectableTaxRate(taxRate) && (!isGovernmentKind || parseFloat(taxRate.value) === CONST.CUSTOM_UNITS.UK_FUEL_VAT_PERCENTAGE))
             .map(([code, taxRate]) => ({value: code, label: formatTaxRateName(taxRate.name, taxRate.value)})),
-        ...(shouldAddUKFuelVATTaxRate ? [{value: newUKFuelVATTaxRateCode, label: CONST.CUSTOM_UNITS.UK_FUEL_VAT_TAX_RATE_NAME}] : []),
+        ...(isAddingUKFuelVATTaxRate ? [{value: newUKFuelVATTaxRateCode, label: CONST.CUSTOM_UNITS.UK_FUEL_VAT_TAX_RATE_NAME}] : []),
     ];
     const [pickedTaxRateCode, setPickedTaxRateCode] = useState<string>();
     const isPickedTaxRateAvailable = taxRateOptions.some((option) => option.value === pickedTaxRateCode);
-    const taxRateCode = isPickedTaxRateAvailable ? pickedTaxRateCode : (ukFuelVATTaxRateCode ?? (shouldAddUKFuelVATTaxRate ? newUKFuelVATTaxRateCode : undefined));
+    const taxRateCode = isPickedTaxRateAvailable ? pickedTaxRateCode : (ukFuelVATTaxRateCode ?? (isAddingUKFuelVATTaxRate ? newUKFuelVATTaxRateCode : undefined));
 
     // Without a code, distance expenses fall back to the workspace default tax rate, which may not be VAT
     const isTaxRateMissing = isReclaimVATOn && !isGovernmentKind && !taxRateCode;
@@ -166,7 +162,7 @@ function CreateDistanceRatePage({
     // The backend links the fuel bands to an integration's 20% rate once one is imported, so there's nothing to pick until then
     const isMissingIntegrationVATTaxRate = isGovernmentKind && isTaxImported && !ukFuelVATTaxRateCode;
     let taxNote: string | undefined;
-    if (shouldAddUKFuelVATTaxRate) {
+    if (isAddingUKFuelVATTaxRate) {
         taxNote = translate(isTaxEnabled ? 'workspace.distanceRates.addRatePage.savingAddsUKFuelVATTaxRate' : 'workspace.distanceRates.addRatePage.savingTurnsOnTaxes');
     } else if (isReclaimVATOn && !isTaxEnabled) {
         taxNote = translate('workspace.distanceRates.addRatePage.savingTurnsOnTaxesOnly');
@@ -237,44 +233,10 @@ function CreateDistanceRatePage({
     const validate = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.POLICY_CREATE_DISTANCE_RATE_FORM>) =>
         isGovernmentKind ? {} : validateCreateDistanceRateForm(values, toLocaleDigit, translate, existingRateNames, currency, isReclaimVATOn);
 
-    // Saving copies the fuel bands or the single government rate depending on distance Track tax, so the copy reads the policy as it will be once Track tax is set
-    const getPolicyWithDistanceTax = (isDistanceTaxOn: boolean): Policy | undefined => {
-        if (!policy || !customUnit?.attributes || !customUnitID) {
-            return policy;
-        }
-        return {
-            ...policy,
-            tax: {...policy.tax, trackingEnabled: isTaxEnabled || isDistanceTaxOn},
-            customUnits: {...policy.customUnits, [customUnitID]: {...customUnit, attributes: {...customUnit.attributes, taxEnabled: isDistanceTaxOn}}},
-        };
-    };
-
-    const setDistanceTaxEnabled = (isDistanceTaxOn: boolean) => {
-        if (!policy || !customUnit?.attributes || !customUnitID) {
-            return;
-        }
-        if (isDistanceTaxOn && !isTaxEnabled) {
-            enablePolicyTaxes(policyID, true, isBetaEnabledOrUnknown(CONST.BETAS.VENDOR_MATCHING), {policy, governmentMileageRates, policyData}, false);
-        }
-        if (shouldAddUKFuelVATTaxRate) {
-            createPolicyTax(policyID, {
-                name: CONST.CUSTOM_UNITS.UK_FUEL_VAT_TAX_RATE_NAME,
-                value: `${CONST.CUSTOM_UNITS.UK_FUEL_VAT_PERCENTAGE}%`,
-                code: newUKFuelVATTaxRateCode,
-            });
-        }
-        if (isDistanceTaxOn === isDistanceTaxEnabled) {
-            return;
-        }
-        enableDistanceRequestTax(
-            {...policy, tax: {...policy.tax, trackingEnabled: isTaxEnabled || isDistanceTaxOn}},
-            customUnit.name,
-            customUnitID,
-            {...customUnit.attributes, taxEnabled: isDistanceTaxOn},
-            customUnit.attributes,
-            governmentMileageRates,
-        );
-    };
+    const setReclaimVAT = (isOn: boolean) =>
+        policy
+            ? setUKFuelVATReclaim(policy, isOn, isGovernmentKind, {isVendorMatchingBetaEnabled: isBetaEnabledOrUnknown(CONST.BETAS.VENDOR_MATCHING), governmentMileageRates, policyData})
+            : policy;
 
     const saveGovernmentRate = () => {
         if (!policy || !currentGovernmentRate) {
@@ -291,17 +253,14 @@ function CreateDistanceRatePage({
                     undefined,
                     undefined,
                     isEuroWorkspace ? governmentRateCountry : undefined,
+                    shouldShowTaxSection ? isReclaimVATOn : undefined,
                 ),
             );
             return;
         }
 
         // Distance Track tax decides whether the fuel bands or the single government rate are copied, so it's set first
-        let policyToUpdate: Policy | undefined = policy;
-        if (shouldShowTaxSection && (isReclaimVATOn !== isDistanceTaxEnabled || shouldAddUKFuelVATTaxRate)) {
-            setDistanceTaxEnabled(isReclaimVATOn);
-            policyToUpdate = getPolicyWithDistanceTax(isReclaimVATOn);
-        }
+        const policyToUpdate = shouldShowTaxSection ? setReclaimVAT(isReclaimVATOn) : policy;
         setWorkspaceDistanceAutoUpdate(policyToUpdate ?? policy, true, governmentMileageRates ?? [], isEuroWorkspace ? governmentRateCountry : undefined);
         Navigation.goBack();
     };
@@ -330,7 +289,7 @@ function CreateDistanceRatePage({
         };
 
         if (isReclaimVATOn) {
-            setDistanceTaxEnabled(true);
+            setReclaimVAT(true);
         }
 
         createPolicyDistanceRate(policyID, customUnitID, newRate);

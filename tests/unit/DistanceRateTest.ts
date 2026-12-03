@@ -3,10 +3,12 @@ import {
     enablePolicyDistanceRates,
     setEmployeeWorkArrangement,
     setPolicyDistanceRatesUnit,
+    setUKFuelVATReclaim,
     setWorkspaceDistanceAutoUpdate,
     updateEmployeeOfficeLocation,
 } from '@libs/actions/Policy/DistanceRate';
 import * as API from '@libs/API';
+import {WRITE_COMMANDS} from '@libs/API/types';
 import {pause, resetQueue} from '@libs/Network/SequentialQueue';
 import {isGovernmentRateUnmodified} from '@libs/PolicyDistanceRatesUtils';
 import {getEffectiveWorkArrangement} from '@libs/WorkArrangementUtils';
@@ -23,6 +25,8 @@ import createRandomPolicy from '../utils/collections/policies';
 import createRandomTransaction from '../utils/collections/transaction';
 import * as TestHelper from '../utils/TestHelper';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
+
+const mockAPIWrite = () => jest.spyOn(API, 'write').mockResolvedValue(undefined);
 
 describe('DistanceRate', () => {
     beforeAll(() => {
@@ -685,6 +689,70 @@ describe('DistanceRate', () => {
                 // Then the September band is enabled, because only the latest previous rate counts and the admin edited it, so the
                 // disabled March rate further back doesn't opt the workspace out
                 expect(getRateBySourceID(rates, dieselBand.sourceRateID)?.enabled).toBe(true);
+            });
+
+            describe('setUKFuelVATReclaim', () => {
+                const reclaimOptions = {isVendorMatchingBetaEnabled: false, governmentMileageRates: ukGovernmentRates, policyData: undefined};
+                let writeSpy: jest.SpyInstance;
+                const getWrittenCommands = () => writeSpy.mock.calls.map((call: unknown[]) => call.at(0));
+
+                beforeEach(() => {
+                    writeSpy = mockAPIWrite();
+                });
+
+                afterEach(() => {
+                    jest.restoreAllMocks();
+                });
+
+                it('should turn on taxes, add Standard VAT (20%) and turn on Track tax, in that order, when taxes are off', () => {
+                    // Given a GBP workspace with taxes and distance Track tax off
+                    const policy = buildUKPolicy(false, false);
+
+                    // When VAT on fuel is reclaimed on a government rate
+                    const updatedPolicy = setUKFuelVATReclaim(policy, true, true, reclaimOptions);
+
+                    // Then each setting the fuel bands need is turned on before the rate is copied
+                    expect(getWrittenCommands()).toEqual([WRITE_COMMANDS.ENABLE_POLICY_TAXES, WRITE_COMMANDS.CREATE_POLICY_TAX, WRITE_COMMANDS.ENABLE_DISTANCE_REQUEST_TAX]);
+
+                    // And the returned policy has Track tax on, so copying the government rate picks the fuel bands
+                    expect(updatedPolicy.tax?.trackingEnabled).toBe(true);
+                    expect(updatedPolicy.customUnits?.[customUnitID].attributes?.taxEnabled).toBe(true);
+                });
+
+                it('should only add Standard VAT (20%) for a government rate when taxes and Track tax are on without a 20% rate', () => {
+                    // Given a GBP workspace with taxes and Track tax on but no 20% rate
+                    const policy = buildUKPolicy(true, true);
+
+                    // When VAT on fuel is reclaimed on a government rate
+                    setUKFuelVATReclaim(policy, true, true, reclaimOptions);
+
+                    // Then only the 20% rate is added, because the fuel bands need one and the backend links them to it
+                    expect(getWrittenCommands()).toEqual([WRITE_COMMANDS.CREATE_POLICY_TAX]);
+                });
+
+                it('should not add a tax rate for a custom rate when taxes are already on', () => {
+                    // Given a GBP workspace with taxes and Track tax on but no 20% rate
+                    const policy = buildUKPolicy(true, true);
+
+                    // When VAT on fuel is reclaimed on a custom rate
+                    setUKFuelVATReclaim(policy, true, false, reclaimOptions);
+
+                    // Then nothing is written, because a custom rate links to whichever existing rate the admin picked
+                    expect(writeSpy).not.toHaveBeenCalled();
+                });
+
+                it('should only turn off Track tax when VAT on fuel is not reclaimed', () => {
+                    // Given a GBP workspace with taxes and Track tax on
+                    const policy = buildUKPolicy(true, true);
+
+                    // When a government rate is saved without reclaiming VAT on fuel
+                    const updatedPolicy = setUKFuelVATReclaim(policy, false, true, reclaimOptions);
+
+                    // Then Track tax is turned off and taxes stay on, so copying the government rate picks the single rate
+                    expect(getWrittenCommands()).toEqual([WRITE_COMMANDS.ENABLE_DISTANCE_REQUEST_TAX]);
+                    expect(updatedPolicy.tax?.trackingEnabled).toBe(true);
+                    expect(updatedPolicy.customUnits?.[customUnitID].attributes?.taxEnabled).toBe(false);
+                });
             });
 
             it('should copy a reference rate listed twice only once', async () => {

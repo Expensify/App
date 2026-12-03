@@ -223,6 +223,9 @@ type WorkspaceSettingsParamList = {
 
         /** Euro country picked in Add rate, which the government rate is turned on for once the upgrade completes */
         governmentRateCountry?: string;
+
+        /** 'true' or 'false' when Add rate shows Reclaim VAT on fuel for a UK government rate, which is applied once the upgrade completes */
+        isReclaimVATOnFuel?: string;
     };
     [SCREENS.WORKSPACE.DYNAMIC_WORKSPACE_DOWNGRADE]: {
         policyID?: string;

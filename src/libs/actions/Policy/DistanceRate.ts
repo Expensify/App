@@ -1,3 +1,5 @@
+import type PolicyData from '@hooks/usePolicyData/types';
+
 import * as API from '@libs/API';
 import type {
     AddOfficeLocationParams,
@@ -23,8 +25,10 @@ import {READ_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import * as ErrorUtils from '@libs/ErrorUtils';
 import getIsNarrowLayout from '@libs/getIsNarrowLayout';
 import {generateHexadecimalValue} from '@libs/NumberUtils';
-import {buildOnyxDataForGovernmentRateAutoUpdate, buildOnyxDataForPolicyDistanceRateUpdates} from '@libs/PolicyDistanceRatesUtils';
-import {goBackWhenEnableFeature, removePendingFieldsFromCustomUnit} from '@libs/PolicyUtils';
+import {buildOnyxDataForGovernmentRateAutoUpdate, buildOnyxDataForPolicyDistanceRateUpdates, shouldAddUKFuelVATTaxRate} from '@libs/PolicyDistanceRatesUtils';
+import {getDistanceRateCustomUnit, goBackWhenEnableFeature, isPolicyTaxEnabled, isTaxTrackingEnabled, removePendingFieldsFromCustomUnit} from '@libs/PolicyUtils';
+
+import {createPolicyTax, getNextTaxCode} from '@userActions/TaxRate';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -38,6 +42,8 @@ import type {NullishDeep, OnyxCollection, OnyxEntry, OnyxUpdate} from 'react-nat
 import type {ValueOf} from 'type-fest';
 
 import Onyx from 'react-native-onyx';
+
+import {enableDistanceRequestTax, enablePolicyTaxes} from './Policy';
 
 /**
  * Takes array of customUnitRates and removes pendingFields and errorFields from each rate - we don't want to send those via API
@@ -1175,6 +1181,48 @@ function setWorkspaceDistanceAutoUpdate(policy: Policy, shouldAutoUpdateGovernme
     API.write(WRITE_COMMANDS.SET_WORKSPACE_DISTANCE_AUTO_UPDATE, parameters, onyxData);
 }
 
+type SetUKFuelVATReclaimOptions = {
+    isVendorMatchingBetaEnabled: boolean | undefined;
+    governmentMileageRates: GovernmentMileageRate[] | undefined;
+    policyData: PolicyData | undefined;
+};
+
+/**
+ * Turns on taxes, adds Standard VAT (20%) and sets distance Track tax as reclaiming VAT on fuel needs.
+ * Returns the policy as it will be once Track tax is set, because copying a government rate reads it to choose between the fuel bands and the single rate.
+ */
+function setUKFuelVATReclaim(
+    policy: Policy,
+    isReclaimVATOn: boolean,
+    isGovernmentRate: boolean,
+    {isVendorMatchingBetaEnabled, governmentMileageRates, policyData}: SetUKFuelVATReclaimOptions,
+): Policy {
+    const customUnit = getDistanceRateCustomUnit(policy);
+    const customUnitID = customUnit?.customUnitID;
+    if (!customUnit?.attributes || !customUnitID) {
+        return policy;
+    }
+
+    const isTaxEnabled = isPolicyTaxEnabled(policy);
+    if (isReclaimVATOn && !isTaxEnabled) {
+        enablePolicyTaxes(policy.id, true, isVendorMatchingBetaEnabled, {policy, governmentMileageRates, policyData}, false);
+    }
+    if (shouldAddUKFuelVATTaxRate(policy, isReclaimVATOn, isGovernmentRate)) {
+        createPolicyTax(policy.id, {
+            name: CONST.CUSTOM_UNITS.UK_FUEL_VAT_TAX_RATE_NAME,
+            value: `${CONST.CUSTOM_UNITS.UK_FUEL_VAT_PERCENTAGE}%`,
+            code: getNextTaxCode(CONST.CUSTOM_UNITS.UK_FUEL_VAT_TAX_RATE_NAME, policy.taxRates?.taxes),
+        });
+    }
+
+    const policyWithTax: Policy = {...policy, tax: {...policy.tax, trackingEnabled: isTaxEnabled || isReclaimVATOn}};
+    const attributes = {...customUnit.attributes, taxEnabled: isReclaimVATOn};
+    if (isReclaimVATOn !== isTaxTrackingEnabled(true, policy, true)) {
+        enableDistanceRequestTax(policyWithTax, customUnit.name, customUnitID, attributes, customUnit.attributes, governmentMileageRates);
+    }
+    return {...policyWithTax, customUnits: {...policy.customUnits, [customUnitID]: {...customUnit, attributes}}};
+}
+
 function clearWorkspaceDistanceAutoUpdateErrors(policyID: string) {
     Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {
         errorFields: {shouldAutoUpdateGovernmentDistanceRates: null},
@@ -1191,6 +1239,7 @@ function clearPolicyCommuterExclusionsErrors(policyID: string) {
 
 export {
     enablePolicyDistanceRates,
+    setUKFuelVATReclaim,
     openPolicyDistanceRatesPage,
     createPolicyDistanceRate,
     clearCreateDistanceRateItemAndError,

@@ -27,7 +27,7 @@ import {getGovernmentRateSeries, isFuelBandGovernmentRate} from './GovernmentRat
 import Log from './Log';
 import {replaceAllDigits} from './MoneyRequestUtils';
 import {generateHexadecimalValue, parseFloatAnyLocale} from './NumberUtils';
-import {getDistanceRateCustomUnit, getRateValueWithDecimals, isTaxTrackingEnabled} from './PolicyUtils';
+import {getDistanceRateCustomUnit, getRateValueWithDecimals, isPolicyTaxEnabled, isPolicyTaxImported, isTaxTrackingEnabled} from './PolicyUtils';
 import StringUtils from './StringUtils';
 import {containsHtmlTag, isRequiredFulfilled} from './ValidationUtils';
 
@@ -568,6 +568,14 @@ function getUKFuelVATTaxRateCode(policy: OnyxEntry<Policy>): string | undefined 
     return Object.entries(policy?.taxRates?.taxes ?? {}).find(([, taxRate]) => isSelectableTaxRate(taxRate) && parseFloat(taxRate.value) === CONST.CUSTOM_UNITS.UK_FUEL_VAT_PERCENTAGE)?.[0];
 }
 
+/**
+ * Whether reclaiming VAT on fuel adds a Standard VAT (20%) tax rate. An integration's next sync deletes tax rates it didn't import, so a workspace that imports them never gets one added.
+ * The fuel bands need a 20% rate, so a government rate adds one even when taxes are already on.
+ */
+function shouldAddUKFuelVATTaxRate(policy: OnyxEntry<Policy>, isReclaimVATOn: boolean, isGovernmentRate: boolean): boolean {
+    return isReclaimVATOn && (!isPolicyTaxEnabled(policy) || isGovernmentRate) && !isPolicyTaxImported(policy) && !getUKFuelVATTaxRateCode(policy);
+}
+
 /** Explains why the Add rate page offers no government rate for this country. An undefined country means "Other country". */
 function getNoGovernmentRateNote(translate: LocalizedTranslate, country: Country | undefined): string {
     if (!country) {
@@ -923,6 +931,7 @@ export {
     getCurrentGovernmentMileageRate,
     getCurrentFuelBandGovernmentRates,
     getUKFuelVATTaxRateCode,
+    shouldAddUKFuelVATTaxRate,
     getNoGovernmentRateNote,
     hasGovernmentRateNote,
     getGovernmentRateNote,
