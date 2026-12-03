@@ -34,7 +34,7 @@ Once enabled, **Distance rates** will appear in the workspace menu.
 1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Workspaces > [workspace name]**.
 2. Select **Distance rates**.
 3. Select **Add rate**.
-4. Enter the display name and rate value (e.g., $0.585 per mile or km).
+4. Enter the display name and rate value (e.g., $0.585 per mile or km). Enter $0 to track distance without reimbursement.
 5. (Optional) Set a **Start date** and **End date** to define the period the rate applies to. Leave these blank if the rate has no time limit.
 6. Click **Save**.
 
