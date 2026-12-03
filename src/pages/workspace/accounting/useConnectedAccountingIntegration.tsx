@@ -479,63 +479,64 @@ function useConnectedAccountingIntegration(policy: OnyxEntry<Policy>, {onDisconn
 
         // The Odoo Export and Advanced pages are added in later releases, so their rows stay hidden until then.
         const shouldShowExportAndAdvancedOptions = connectedIntegration !== CONST.POLICY.CONNECTIONS.NAME.ODOO;
-        const configurationRows: AccountingConfigurationRow[] = canWriteAccounting && hasAccountingConnection && isConnectionVerified
-            ? [
-                  {
-                      icon: icons.Pencil,
-                      title: translate('workspace.accounting.import'),
-                      sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.ACCOUNTING_CONFIG_ROW.IMPORT,
-                      onPress: integrationData?.onImportPagePress,
-                      brickRoadIndicator: areSettingsInErrorFields(integrationData?.subscribedImportSettings, integrationData?.errorFields)
-                          ? CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR
-                          : undefined,
-                      pendingAction: settingsPendingAction(integrationData?.subscribedImportSettings, integrationData?.pendingFields),
-                  },
-                  ...(shouldShowExportAndAdvancedOptions
-                      ? [
-                            {
-                                icon: icons.Send,
-                                title: translate('workspace.accounting.export'),
-                                sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.ACCOUNTING_CONFIG_ROW.EXPORT,
-                                onPress: integrationData?.onExportPagePress,
-                                brickRoadIndicator:
-                                    areSettingsInErrorFields(integrationData?.subscribedExportSettings, integrationData?.errorFields) ||
-                                    shouldShowReimbursableExportDestinationAccountError(policy) ||
-                                    integrationData?.externalSubscribedExportSettingsHasErrorFields
+        const configurationRows: AccountingConfigurationRow[] =
+            canWriteAccounting && hasAccountingConnection && isConnectionVerified
+                ? [
+                      {
+                          icon: icons.Pencil,
+                          title: translate('workspace.accounting.import'),
+                          sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.ACCOUNTING_CONFIG_ROW.IMPORT,
+                          onPress: integrationData?.onImportPagePress,
+                          brickRoadIndicator: areSettingsInErrorFields(integrationData?.subscribedImportSettings, integrationData?.errorFields)
+                              ? CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR
+                              : undefined,
+                          pendingAction: settingsPendingAction(integrationData?.subscribedImportSettings, integrationData?.pendingFields),
+                      },
+                      ...(shouldShowExportAndAdvancedOptions
+                          ? [
+                                {
+                                    icon: icons.Send,
+                                    title: translate('workspace.accounting.export'),
+                                    sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.ACCOUNTING_CONFIG_ROW.EXPORT,
+                                    onPress: integrationData?.onExportPagePress,
+                                    brickRoadIndicator:
+                                        areSettingsInErrorFields(integrationData?.subscribedExportSettings, integrationData?.errorFields) ||
+                                        shouldShowReimbursableExportDestinationAccountError(policy) ||
+                                        integrationData?.externalSubscribedExportSettingsHasErrorFields
+                                            ? CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR
+                                            : undefined,
+                                    pendingAction:
+                                        settingsPendingAction(integrationData?.subscribedExportSettings, integrationData?.pendingFields) ??
+                                        integrationData?.externalSubscribedExportSettingsPendingAction,
+                                },
+                            ]
+                          : []),
+                      ...(shouldShowCardReconciliationOption && integrationData?.onCardReconciliationPagePress
+                          ? [
+                                {
+                                    icon: icons.ExpensifyCard,
+                                    title: translate('workspace.accounting.cardReconciliation'),
+                                    sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.ACCOUNTING_CONFIG_ROW.CARD_RECONCILIATION,
+                                    onPress: integrationData?.onCardReconciliationPagePress,
+                                },
+                            ]
+                          : []),
+                      ...(shouldShowExportAndAdvancedOptions
+                          ? [
+                                {
+                                    icon: icons.Gear,
+                                    title: translate('workspace.accounting.advanced'),
+                                    sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.ACCOUNTING_CONFIG_ROW.ADVANCED,
+                                    onPress: integrationData?.onAdvancedPagePress,
+                                    brickRoadIndicator: areSettingsInErrorFields(integrationData?.subscribedAdvancedSettings, integrationData?.errorFields)
                                         ? CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR
                                         : undefined,
-                                pendingAction:
-                                    settingsPendingAction(integrationData?.subscribedExportSettings, integrationData?.pendingFields) ??
-                                    integrationData?.externalSubscribedExportSettingsPendingAction,
-                            },
-                        ]
-                      : []),
-                  ...(shouldShowCardReconciliationOption && integrationData?.onCardReconciliationPagePress
-                      ? [
-                            {
-                                icon: icons.ExpensifyCard,
-                                title: translate('workspace.accounting.cardReconciliation'),
-                                sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.ACCOUNTING_CONFIG_ROW.CARD_RECONCILIATION,
-                                onPress: integrationData?.onCardReconciliationPagePress,
-                            },
-                        ]
-                      : []),
-                  ...(shouldShowExportAndAdvancedOptions
-                      ? [
-                            {
-                                icon: icons.Gear,
-                                title: translate('workspace.accounting.advanced'),
-                                sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.ACCOUNTING_CONFIG_ROW.ADVANCED,
-                                onPress: integrationData?.onAdvancedPagePress,
-                                brickRoadIndicator: areSettingsInErrorFields(integrationData?.subscribedAdvancedSettings, integrationData?.errorFields)
-                                    ? CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR
-                                    : undefined,
-                                pendingAction: settingsPendingAction(integrationData?.subscribedAdvancedSettings, integrationData?.pendingFields),
-                            },
-                        ]
-                      : []),
-              ]
-            : [];
+                                    pendingAction: settingsPendingAction(integrationData?.subscribedAdvancedSettings, integrationData?.pendingFields),
+                                },
+                            ]
+                          : []),
+                  ]
+                : [];
 
         // The selected subsidiary or entity can be what breaks a sync, so only an authentication error hides its row.
         const entityRow = hasAccountingConnection && (!hasAuthError || shouldKeepEntityRowOnAuthError) ? integrationEntityRow : undefined;
