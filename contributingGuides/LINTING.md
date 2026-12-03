@@ -115,7 +115,9 @@ The default assumption is that you fix it. If you genuinely need to land code th
 
     ```bash
     # Allow the new count for one rule:
-    SEATBELT_INCREASE=@typescript-eslint/no-deprecated npm run lint
+    SEATBELT_INCREASE=@typescript-eslint/no-unsafe-type-assertion npm run lint
+    # no-deprecated is baselined per API, so pass the rule ID lint prints:
+    SEATBELT_INCREASE=@typescript-eslint/no-deprecated/getReportTransactions npm run lint
     ```
 
    That will modify `config/oxlint/oxlint.seatbelt.tsv`. **Always commit the diff alongside your code**, and expect a reviewer to ask you why a fix wasn't feasible. Because the violation stays visible in the baseline, it can still be fixed later.

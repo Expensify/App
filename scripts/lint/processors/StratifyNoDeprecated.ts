@@ -68,14 +68,36 @@ function parseSourceOrNull(source: string): ASTNode | null {
     }
 }
 
-function getDeprecatedExpressionFromSource(source: string, ast: ASTNode, message: LintMessage): string | null {
-    const offset = lineColumnToOffset(source, message.line, message.column);
-    const path = findASTPathAtOffset(ast, offset);
-    if (!path) {
-        return null;
+/** Names the file imports, like `dep` in `import {dep} from './a'`. */
+function getImportedNames(ast: ASTNode): Set<string> {
+    const names = new Set<string>();
+    const program = ast.program;
+    const body = BabelASTUtils.isASTNode(program) && Array.isArray(program.body) ? program.body : [];
+    for (const statement of body) {
+        if (!BabelASTUtils.isASTNode(statement) || statement.type !== 'ImportDeclaration' || !Array.isArray(statement.specifiers)) {
+            continue;
+        }
+        for (const specifier of statement.specifiers) {
+            const local = BabelASTUtils.isASTNode(specifier) ? specifier.local : null;
+            if (BabelASTUtils.isASTNode(local) && typeof local.name === 'string') {
+                names.add(local.name);
+            }
+        }
     }
-    const top = topOfMemberChain(path);
-    return source.slice(top.start, top.end);
+    return names;
+}
+
+/**
+ * Whether the path ends on an object literal key like `{originalMessage: ...}`, which sets the property instead of reading it.
+ * typescript-eslint never reported those. A shorthand `{dep}` also reads `dep`, so it is kept when `dep` is an import.
+ */
+function isObjectLiteralWrite(path: ASTNode[], importedNames: ReadonlySet<string>): boolean {
+    const key = path.at(-1);
+    const property = path.at(-2);
+    if (property?.type !== 'ObjectProperty' || property.key !== key || property.computed === true || path.at(-3)?.type !== 'ObjectExpression') {
+        return false;
+    }
+    return property.shorthand !== true || typeof key?.name !== 'string' || !importedNames.has(key.name);
 }
 
 function getSymbolNameFromMessage(message: LintMessage): string | null {
@@ -90,23 +112,29 @@ function toRuleIDSuffix(apiName: string): string {
 function stratifyMessages(messages: LintMessage[], source: string | null): LintMessage[] {
     const hasNoDeprecatedMessages = messages.some((message) => message.ruleID === NO_DEPRECATED_RULE_ID);
     const ast = source && hasNoDeprecatedMessages ? parseSourceOrNull(source) : null;
+    const importedNames = ast ? getImportedNames(ast) : new Set<string>();
 
-    return messages.map((message) => {
+    return messages.flatMap((message) => {
         if (message.ruleID !== NO_DEPRECATED_RULE_ID) {
-            return message;
+            return [message];
         }
-        const apiName = (source !== null && ast !== null ? getDeprecatedExpressionFromSource(source, ast, message) : null) ?? getSymbolNameFromMessage(message);
+        const path = source !== null && ast !== null ? findASTPathAtOffset(ast, lineColumnToOffset(source, message.line, message.column)) : null;
+        if (path && isObjectLiteralWrite(path, importedNames)) {
+            return [];
+        }
+        const top = path ? topOfMemberChain(path) : null;
+        const apiName = (source !== null && top ? source.slice(top.start, top.end) : null) ?? getSymbolNameFromMessage(message);
         if (!apiName) {
-            return message;
+            return [message];
         }
-        return {...message, ruleID: `${NO_DEPRECATED_RULE_ID}/${toRuleIDSuffix(apiName)}`};
+        return [{...message, ruleID: `${NO_DEPRECATED_RULE_ID}/${toRuleIDSuffix(apiName)}`}];
     });
 }
 
 /**
  * Rewrite `@typescript-eslint/no-deprecated` into per-API rule IDs so the
- * ratchet can tighten each deprecated symbol independently. Only files that
- * actually carry a `no-deprecated` message are re-parsed.
+ * ratchet can tighten each deprecated symbol independently, and drop findings
+ * on object literal keys. Only files that actually carry a `no-deprecated` message are re-parsed.
  */
 class StratifyNoDeprecated extends Processor {
     readonly name = 'stratify-no-deprecated';
