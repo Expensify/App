@@ -323,10 +323,9 @@ describe('usePinnedScrollVariables', () => {
 
     it("leaves the scroll alone for a link in a row's error line, which sits below the group and is never covered", () => {
         // Given a table scrolled sideways with pins, and a link in a row's error line that starts left of the group's edge but below it
-        const {scroller, group, containerRef} = buildTable();
+        const {scroller, containerRef} = buildTable();
         renderVariables(containerRef, true, {leftPinned: PINNED_COLUMNS});
         scrollTo(scroller, 500);
-        setReportedBox(group, {left: 0, right: GROUP_WIDTH, bottom: HEADER_HEIGHT});
         const link = addFocusable(addRow(scroller), {left: 40, right: 160, top: ROW_LINE_HEIGHT, bottom: ROW_LINE_HEIGHT + 22});
 
         // When the link gets focus
