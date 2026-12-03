@@ -1,0 +1,7 @@
+diff --git a/node_modules/react-native-image-picker/android/build.gradle b/node_modules/react-native-image-picker/android/build.gradle
+--- a/node_modules/react-native-image-picker/android/build.gradle
++++ b/node_modules/react-native-image-picker/android/build.gradle
+@@ -10,2 +10,2 @@
+ android {
+-    compileSdkVersion 33
++    compileSdkVersion safeExtGet('compileSdkVersion', 36)
