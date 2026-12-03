@@ -719,6 +719,12 @@ type ReimbursementAccountNavigatorParamList = {
         // eslint-disable-next-line no-restricted-syntax -- backTo is a temporary param will be removed after https://github.com/Expensify/App/issues/73825 is done
         backTo?: Routes;
     };
+    [SCREENS.REIMBURSEMENT_ACCOUNT_ABA_WITHDRAWAL]: {
+        subPage?: string;
+        policyID?: string;
+        // eslint-disable-next-line no-restricted-syntax -- backTo is a temporary param will be removed after https://github.com/Expensify/App/issues/73825 is done
+        backTo?: Routes;
+    };
     [SCREENS.DYNAMIC_REIMBURSEMENT_ACCOUNT_VERIFY_ACCOUNT]: {
         policyID?: string;
         // eslint-disable-next-line no-restricted-syntax -- backTo is a temporary param will be removed after https://github.com/Expensify/App/issues/73825 is done
@@ -1154,6 +1160,10 @@ type WorkspaceSplitNavigatorParamList = {
 
         /** Whether the page was reached by picking a new approver, rather than by opening an approver already in the workflow */
         isAddingApprover?: string;
+    };
+    [SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_FORK]: {
+        policyID: string;
+        firstApproverEmail: string;
     };
     [SCREENS.WORKSPACE.WORKFLOWS_AUTO_REPORTING_FREQUENCY]: {
         policyID: string;
