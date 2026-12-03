@@ -6125,6 +6125,7 @@ const CONST = {
                 COUNT_SYNC_TITLE: 'countSyncTitle',
                 COUNT_SYNC_CONNECTION: 'countSyncConnection',
                 COUNT_SYNC_IMPORT_DATA: 'countSyncImportData',
+                COUNT_SYNC_PAYMENTS: 'countSyncPayments',
             },
             SYNC_STAGE_TIMEOUT_MINUTES: 20,
             /** How many days before a QuickBooks Online refresh token expires the workspace starts warning admins to reconnect */

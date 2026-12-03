@@ -9330,6 +9330,8 @@ const translations = {
                             return 'Initializing connection to COUNT';
                         case 'countSyncImportData':
                             return 'Loading data';
+                        case 'countSyncPayments':
+                            return 'Syncing vendor payments';
                         case 'campfireSyncImportData':
                             return 'Loading data';
                         case 'campfireSyncPayments':
