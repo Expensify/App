@@ -15,7 +15,7 @@ describe('useSyncFocus', () => {
         // When useSyncFocus is rendered initially while shouldSyncFocus is false.
         const {rerender} = renderHook(
             ({ref = refMock, isFocused = true, shouldSyncFocus = false}: {isFocused?: boolean; shouldSyncFocus?: boolean; ref?: RefObject<ComponentRef<typeof View> | null>}) =>
-                useSyncFocus(ref, isFocused, shouldSyncFocus),
+                useSyncFocus(ref, isFocused, {shouldSyncFocus}),
             {initialProps: {}},
         );
         // Then the ref focus will not be called.
@@ -38,7 +38,7 @@ describe('useSyncFocus', () => {
         element.focus();
         const refMock = {current: element};
         const {rerender} = renderHook(
-            ({isFocused, shouldBlurOnFocusLoss}: {isFocused: boolean; shouldBlurOnFocusLoss: boolean}) => useSyncFocus(refMock, isFocused, false, shouldBlurOnFocusLoss),
+            ({isFocused, shouldBlurOnFocusLoss}: {isFocused: boolean; shouldBlurOnFocusLoss: boolean}) => useSyncFocus(refMock, isFocused, {shouldSyncFocus: false, shouldBlurOnFocusLoss}),
             {
                 initialProps: {isFocused: true, shouldBlurOnFocusLoss: false},
             },
@@ -83,7 +83,9 @@ describe('useSyncFocus', () => {
         function renderCell() {
             const element = document.createElement('button');
             document.body.appendChild(element);
-            const {rerender} = renderHook(({isFocused}: {isFocused: boolean}) => useSyncFocus({current: element}, isFocused, true, true), {initialProps: {isFocused: true}});
+            const {rerender} = renderHook(({isFocused}: {isFocused: boolean}) => useSyncFocus({current: element}, isFocused, {shouldBlurOnFocusLoss: true}), {
+                initialProps: {isFocused: true},
+            });
             return {element, setIsFocused: (isFocused: boolean) => rerender({isFocused})};
         }
 

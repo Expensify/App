@@ -13,6 +13,17 @@ let focusedItemRef: ComponentRef<typeof View> | HTMLElement | null;
 
 type FocusableRef = RefObject<ComponentRef<typeof View> | HTMLElement | null>;
 
+type UseSyncFocusOptions = {
+    /** Whether the element takes browser focus when its item is focused */
+    shouldSyncFocus?: boolean;
+
+    /**
+     * Whether the element gives up browser focus when its item loses focus, for a list cell that is reused for another
+     * item. It turns on the hand back of focus to another cell showing the focused item.
+     */
+    shouldBlurOnFocusLoss?: boolean;
+};
+
 // The opted-in elements whose item is focused. A list can briefly render one item in two cells, so it can't rely on a
 // single element.
 const focusedElementRefs = new Set<FocusableRef>();
@@ -62,7 +73,7 @@ function scheduleHandBackFocus() {
  * When the user navigates through the app using the arrows and then the tab button, the focus on the element and the native focus of the browser differs.
  * To maintain consistency when an element is focused in the app, the focus() method is additionally called on the focused element to eliminate the difference between native browser focus and application focus.
  */
-const useSyncFocusImplementation = (ref: FocusableRef, isFocused: boolean, shouldSyncFocus = true, shouldBlurOnFocusLoss = false) => {
+const useSyncFocusImplementation = (ref: FocusableRef, isFocused: boolean, {shouldSyncFocus = true, shouldBlurOnFocusLoss = false}: UseSyncFocusOptions = {}) => {
     // this hook can be used outside ScreenWrapperStatusContext (eg. in Popovers). So we to check if the context is present.
     // If we are outside context we don't have to look at transition status
     const contextValue = useContext(ScreenWrapperStatusContext);
@@ -101,3 +112,4 @@ const useSyncFocusImplementation = (ref: FocusableRef, isFocused: boolean, shoul
 
 export default useSyncFocusImplementation;
 export {focusedItemRef, isFocusSyncInProgress};
+export type {UseSyncFocusOptions};

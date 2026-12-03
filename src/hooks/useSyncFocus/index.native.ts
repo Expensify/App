@@ -2,4 +2,8 @@
 
 const useSyncFocus = () => {};
 
+/** Focus is never synced on mobile platforms, so no focus event comes from syncing it */
+const isFocusSyncInProgress = () => false;
+
 export default useSyncFocus;
+export {isFocusSyncInProgress};
