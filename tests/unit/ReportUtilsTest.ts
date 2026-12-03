@@ -7353,6 +7353,86 @@ describe('ReportUtils', () => {
                 canUnholdRequest: false,
             });
         });
+
+        describe('reportActions threading', () => {
+            const HOLD_OWNER_EMAIL = 'hold.owner@vikings.net';
+            const HOLD_APPROVER_ACCOUNT_ID = 822;
+            const HOLD_APPROVER_EMAIL = 'hold.approver@vikings.net';
+            const HOLD_POLICY_ID = 'hold-threading-policy';
+            const submittedAction: ReportAction = {...createRandomReportAction(931), actionName: CONST.REPORT.ACTIONS.TYPE.SUBMITTED, created: '2026-04-21 17:00:00'};
+            const forwardedAction: ReportAction = {...createRandomReportAction(932), actionName: CONST.REPORT.ACTIONS.TYPE.FORWARDED, created: '2026-04-21 17:10:00'};
+
+            /**
+             * Builds a processing expense report the current user submitted to its first approver, with the user's own expense on it.
+             * A submitter who is not an admin can hold only while the report awaits that first approver, which the forward check decides.
+             */
+            async function setUpSubmittedExpense(reportIndex: number, cachedReportActions: ReportAction[]) {
+                await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[HOLD_APPROVER_ACCOUNT_ID]: {accountID: HOLD_APPROVER_ACCOUNT_ID, login: HOLD_APPROVER_EMAIL}});
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${HOLD_POLICY_ID}`, {
+                    id: HOLD_POLICY_ID,
+                    type: CONST.POLICY.TYPE.TEAM,
+                    approver: HOLD_APPROVER_EMAIL,
+                    approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED,
+                    employeeList: {[HOLD_OWNER_EMAIL]: {email: HOLD_OWNER_EMAIL, submitsTo: HOLD_APPROVER_EMAIL}},
+                });
+                const report: Report = {
+                    ...createRandomReport(reportIndex, undefined),
+                    policyID: HOLD_POLICY_ID,
+                    type: CONST.REPORT.TYPE.EXPENSE,
+                    stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                    statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                    ownerAccountID: currentUserAccountID,
+                    managerID: HOLD_APPROVER_ACCOUNT_ID,
+                };
+                const transaction = createMock<Transaction>({transactionID: `${reportIndex}-transaction`, reportID: report.reportID, comment: {}});
+                const iouAction: ReportAction = {
+                    reportActionID: `${reportIndex}-iou`,
+                    reportID: report.reportID,
+                    actorAccountID: currentUserAccountID,
+                    actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                    created: '2026-04-21 16:50:00',
+                    message: [],
+                    originalMessage: {IOUTransactionID: transaction.transactionID, amount: 530, currency: CONST.CURRENCY.USD, type: CONST.IOU.REPORT_ACTION_TYPE.CREATE},
+                };
+                await Onyx.set(
+                    `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.reportID}`,
+                    Object.fromEntries([iouAction, ...cachedReportActions].map((action) => [action.reportActionID, action])),
+                );
+                return {report, transaction, iouAction};
+            }
+
+            it('should let the submitter hold when the passed report actions show no forward, even though the cached ones do', async () => {
+                // Given a report whose cached actions already hold a forward after the submit, while the caller's list stops at the submit
+                const {report, transaction, iouAction} = await setUpSubmittedExpense(933, [submittedAction, forwardedAction]);
+
+                // When the hold check gets the caller's list
+                const {canHoldRequest} = canHoldUnholdReportAction(report, iouAction, undefined, transaction, undefined, currentUserAccountID, undefined, HOLD_OWNER_EMAIL, [
+                    iouAction,
+                    submittedAction,
+                ]);
+
+                // Then the submitter can hold, because the report still awaits its first approver in the list that was passed
+                expect(canHoldRequest).toBe(true);
+
+                // And a caller that leaves the list out still reads the cache, where the forward blocks the hold
+                expect(canHoldUnholdReportAction(report, iouAction, undefined, transaction, undefined, currentUserAccountID, undefined, HOLD_OWNER_EMAIL).canHoldRequest).toBe(false);
+            });
+
+            it('should stop the submitter from holding when the passed report actions show a forward that the cache does not have yet', async () => {
+                // Given a report whose cached actions stop at the submit, while the caller's list already holds the forward after it
+                const {report, transaction, iouAction} = await setUpSubmittedExpense(934, [submittedAction]);
+
+                // When the hold check gets the caller's list
+                const {canHoldRequest} = canHoldUnholdReportAction(report, iouAction, undefined, transaction, undefined, currentUserAccountID, undefined, HOLD_OWNER_EMAIL, {
+                    [iouAction.reportActionID]: iouAction,
+                    [submittedAction.reportActionID]: submittedAction,
+                    [forwardedAction.reportActionID]: forwardedAction,
+                });
+
+                // Then Hold is unavailable, because the report has moved past its first approver
+                expect(canHoldRequest).toBe(false);
+            });
+        });
     });
 
     describe('isAdminOwnerApproverOrReportOwner uses explicit currentUserAccountID', () => {

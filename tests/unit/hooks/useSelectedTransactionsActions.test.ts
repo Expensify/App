@@ -1147,6 +1147,7 @@ describe('useSelectedTransactionsActions', () => {
             CURRENT_USER_ACCOUNT_ID,
             expect.anything(),
             undefined,
+            [expect.objectContaining({reportActionID: 'action1'})],
         );
     });
 

@@ -796,6 +796,7 @@ const ContextMenuActions: ContextMenuAction[] = [
             currentUserAccountID,
             rules,
             moneyRequestReportOwnerLogin,
+            moneyRequestReportActions,
         }) => {
             if (type !== CONST.CONTEXT_MENU_TYPES.REPORT_ACTION || !areHoldRequirementsMet) {
                 return false;
@@ -809,6 +810,7 @@ const ContextMenuActions: ContextMenuAction[] = [
                 currentUserAccountID,
                 rules,
                 moneyRequestReportOwnerLogin,
+                moneyRequestReportActions,
             ).canUnholdRequest;
         },
         onPress: (
@@ -888,6 +890,7 @@ const ContextMenuActions: ContextMenuAction[] = [
             currentUserAccountID,
             rules,
             moneyRequestReportOwnerLogin,
+            moneyRequestReportActions,
         }) => {
             if (type !== CONST.CONTEXT_MENU_TYPES.REPORT_ACTION || !areHoldRequirementsMet) {
                 return false;
@@ -901,6 +904,7 @@ const ContextMenuActions: ContextMenuAction[] = [
                 currentUserAccountID,
                 rules,
                 moneyRequestReportOwnerLogin,
+                moneyRequestReportActions,
             ).canHoldRequest;
         },
         onPress: (
