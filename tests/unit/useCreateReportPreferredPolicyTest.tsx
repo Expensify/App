@@ -42,11 +42,10 @@ jest.mock('@hooks/useCurrentUserPersonalDetails', () => ({
     default: () => ({accountID: USER_ACCOUNT_ID, login: USER_EMAIL}),
 }));
 
-jest.mock('@hooks/useShouldShowEmptyReportConfirmation', () => jest.fn(() => false));
-
+const mockOpenCreateReportConfirmation = jest.fn();
 jest.mock('@hooks/useCreateEmptyReportConfirmation', () =>
     jest.fn(() => ({
-        openCreateReportConfirmation: jest.fn(),
+        openCreateReportConfirmation: mockOpenCreateReportConfirmation,
         CreateReportConfirmationModal: null,
     })),
 );
@@ -96,6 +95,21 @@ async function setWorkspaces(preferredPolicy: Policy) {
     await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${ACTIVE_POLICY_ID}`, activePolicy);
     await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${OTHER_POLICY_ID}`, otherPolicy);
     await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${PREFERRED_POLICY_ID}`, preferredPolicy);
+}
+
+const OPEN_REPORT_ID = 'open-1';
+
+/** Stores an open expense report on the active workspace, owned by the user, that the Search snapshot does not hold */
+async function storeLiveOpenReport() {
+    await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${OPEN_REPORT_ID}`, {
+        reportID: OPEN_REPORT_ID,
+        type: CONST.REPORT.TYPE.EXPENSE,
+        policyID: ACTIVE_POLICY_ID,
+        ownerAccountID: USER_ACCOUNT_ID,
+        stateNum: CONST.REPORT.STATE_NUM.OPEN,
+        statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+    });
+    await Onyx.set(`${ONYXKEYS.COLLECTION.SNAPSHOT}${SEARCH_HASH}`, {data: {}});
 }
 
 /** Mirrors the Reports empty view, which renders the create flow inside SearchScopeProvider with an active search hash */
@@ -185,5 +199,19 @@ describe('useCreateReport domain preferred workspace (real Onyx)', () => {
         // Then the hook reads live policies and the report still goes to the preferred workspace
         expect(onCreateReport).toHaveBeenCalledWith(expect.objectContaining({id: PREFERRED_POLICY_ID}), false);
         expect(Navigation.navigate).not.toHaveBeenCalled();
+    });
+
+    it('checks live reports for the empty-report confirmation when rendered inside a Search scope', async () => {
+        // Given an empty report on the active workspace that only live data holds, since the Search snapshot is empty
+        await setSecurityGroup({membershipShape: 'sharedNVP', isRestrictionEnabled: false});
+        await setWorkspaces(makeTeamPolicy(PREFERRED_POLICY_ID));
+        await storeLiveOpenReport();
+
+        // When they press "Create report" from inside the Search scope
+        const onCreateReport = await renderAndPress(SearchScopeWrapper);
+
+        // Then the empty-report confirmation opens, as it does outside Search, instead of creating another empty report
+        expect(mockOpenCreateReportConfirmation).toHaveBeenCalledTimes(1);
+        expect(onCreateReport).not.toHaveBeenCalled();
     });
 });

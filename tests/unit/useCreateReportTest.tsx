@@ -2,7 +2,6 @@ import {act, renderHook} from '@testing-library/react-native';
 
 import useCreateReport from '@hooks/useCreateReport';
 import useOnyx from '@hooks/useOnyx';
-import useShouldShowEmptyReportConfirmation from '@hooks/useShouldShowEmptyReportConfirmation';
 
 import interceptAnonymousUser from '@libs/interceptAnonymousUser';
 import Navigation from '@libs/Navigation/Navigation';
@@ -34,10 +33,6 @@ jest.mock('react-native-onyx', () => ({
     ...jest.requireActual<Record<string, unknown>>('react-native-onyx'),
     useOnyx: (...args: Parameters<typeof mockUseOnyx>) => mockUseOnyx(...args),
 }));
-
-jest.mock('@hooks/useShouldShowEmptyReportConfirmation', () => jest.fn(() => false));
-
-const mockUseShouldShowEmptyReportConfirmation = jest.mocked(useShouldShowEmptyReportConfirmation);
 
 const mockOpenCreateReportConfirmation = jest.fn();
 jest.mock('@hooks/useCreateEmptyReportConfirmation', () =>
@@ -71,6 +66,7 @@ jest.mock('@libs/Navigation/Navigation', () => ({
 const reportIDCounter = {value: 100};
 jest.mock('@libs/ReportUtils', () => ({
     generateReportID: jest.fn(() => String(++reportIDCounter.value)),
+    hasEmptyReportsForPolicy: jest.requireActual<Record<string, unknown>>('@libs/ReportUtils').hasEmptyReportsForPolicy,
 }));
 
 const mockShouldRestrictUserBillableActions = jest.fn<boolean, Parameters<typeof SubscriptionUtils.shouldRestrictUserBillableActions>>(() => false);
@@ -94,6 +90,23 @@ const OWNER_BILLING_GRACE_PERIOD_END = 1700000000;
 const AMOUNT_OWED = 1500;
 const USER_BILLING_GRACE_PERIOD_END_KEY = `${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END}42` as const;
 const USER_BILLING_GRACE_PERIOD_END = {value: 1700000001};
+const EMPTY_REPORT_ID = 'empty-report-1';
+const EMPTY_REPORT_KEY = `${ONYXKEYS.COLLECTION.REPORT}${EMPTY_REPORT_ID}` as const;
+
+/** Stores an open expense report with no expenses on the default workspace, owned by the signed-in user */
+async function storeEmptyReport() {
+    await Onyx.multiSet({
+        [ONYXKEYS.SESSION]: SESSION,
+        [EMPTY_REPORT_KEY]: {
+            reportID: EMPTY_REPORT_ID,
+            type: CONST.REPORT.TYPE.EXPENSE,
+            policyID: POLICY_ID,
+            ownerAccountID: SESSION.accountID,
+            stateNum: CONST.REPORT.STATE_NUM.OPEN,
+            statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+        },
+    });
+}
 
 function makePaidPolicy(id = POLICY_ID): Policy {
     return createMock<Policy>({
@@ -194,7 +207,6 @@ describe('useCreateReport', () => {
             isRestrictedPolicyCreation: false,
             isLoadingPreferredPolicy: false,
         });
-        mockUseShouldShowEmptyReportConfirmation.mockReturnValue(false);
         await setupUseCreateReportOnyx();
     });
 
@@ -514,7 +526,7 @@ describe('useCreateReport', () => {
 
         it('opens empty report confirmation when policy has empty reports', async () => {
             // Given the workspace already has an empty report the user should be warned about
-            mockUseShouldShowEmptyReportConfirmation.mockReturnValue(true);
+            await storeEmptyReport();
             const onCreateReport = jest.fn();
             const policies = [makePaidPolicy()];
 
@@ -533,6 +545,24 @@ describe('useCreateReport', () => {
             // Then the confirmation opens first, so the user doesn't pile up empty reports by accident
             expect(mockOpenCreateReportConfirmation).toHaveBeenCalledTimes(1);
             expect(onCreateReport).not.toHaveBeenCalled();
+        });
+
+        it('creates the report directly when the existing report already has an expense', async () => {
+            // Given the workspace's only open report holds an expense, so it is not empty
+            await storeEmptyReport();
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}txn-1`, {transactionID: 'txn-1', reportID: EMPTY_REPORT_ID});
+            const onCreateReport = jest.fn();
+            setEligiblePolicies([makePaidPolicy()]);
+            const {result} = renderHook(() => useCreateReport({onCreateReport}));
+
+            // When they press "Create report"
+            await act(async () => {
+                await result.current.createReport();
+            });
+
+            // Then the report is created without the empty-report confirmation
+            expect(mockOpenCreateReportConfirmation).not.toHaveBeenCalled();
+            expect(onCreateReport).toHaveBeenCalledWith(expect.anything(), false);
         });
     });
 
@@ -615,8 +645,9 @@ describe('useCreateReport', () => {
 
     describe('empty report confirmation dismissed', () => {
         it('calls onCreateReport directly when confirmation was previously dismissed', async () => {
-            // Given the user previously chose not to see the empty-report confirmation again
-            mockUseShouldShowEmptyReportConfirmation.mockReturnValue(false);
+            // Given the workspace has an empty report, but the user previously chose not to see the empty-report confirmation again
+            await storeEmptyReport();
+            await Onyx.set(ONYXKEYS.NVP_EMPTY_REPORTS_CONFIRMATION_DISMISSED, true);
 
             const onCreateReport = jest.fn();
             const policies = [makePaidPolicy()];
