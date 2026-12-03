@@ -2178,6 +2178,14 @@ const staticStyles = (theme: ThemeColors) =>
             height: variables.iosVerticalBarItemSize - 2 * variables.iosVerticalBarItemViewPadding,
         },
 
+        // The bar of a modal in the vertical bar: the full height of the window along the edge the vertical bar is on, over the modal's content.
+        modalVerticalBar: {
+            position: 'absolute',
+            top: 0,
+            bottom: 0,
+            zIndex: variables.modalVerticalBarZIndex,
+        },
+
         // A floating button is larger than the items UIKit draws in the vertical bar, so there it takes their size. Its icon keeps its own.
         verticalBarItemButton: {
             width: variables.iosVerticalBarItemSize,
