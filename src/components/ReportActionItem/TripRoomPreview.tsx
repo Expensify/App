@@ -17,6 +17,7 @@ import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useTripTransactions from '@hooks/useTripTransactions';
 
+import {clearTravelBookingErrors} from '@libs/actions/Travel';
 import ControlSelection from '@libs/ControlSelection';
 import DateUtils from '@libs/DateUtils';
 import {canUseTouchScreen} from '@libs/DeviceCapabilities';
@@ -136,10 +137,13 @@ type BookingViewProps = {
     /** The booking's approval state, which sets its status badge */
     bookingApproval?: BookingApproval;
 
+    /** Called when the user dismisses the booking's error */
+    onClearErrors: () => void;
+
     onPress: () => void;
 };
 
-function BookingView({booking, bookingApproval, onPress}: BookingViewProps) {
+function BookingView({booking, bookingApproval, onClearErrors, onPress}: BookingViewProps) {
     const theme = useTheme();
     const styles = useThemeStyles();
     const session = useSession();
@@ -153,32 +157,41 @@ function BookingView({booking, bookingApproval, onPress}: BookingViewProps) {
     const title = getBookingTitle(translate, booking.reservations);
 
     return (
-        <MenuItem.Root
-            sentryLabel={CONST.SENTRY_LABEL.TRIP_ROOM_PREVIEW.BOOKING}
-            accessibilityLabel={isCancelled ? description : undefined}
-            style={[styles.taskDescriptionMenuItem, styles.p0]}
-            shouldRemoveBackground
-            onPress={callIfAuthenticated(onPress, session)}
+        // Decisions are blocked offline, so a pending one is in flight online and is faded without waiting for the offline state
+        <OfflineWithFeedback
+            pendingAction={bookingApproval?.pendingAction}
+            errors={bookingApproval?.errors}
+            onClose={onClearErrors}
+            shouldForceOpacity={!!bookingApproval?.pendingAction}
+            errorRowStyles={styles.mt2}
         >
-            <MenuItem.Row>
-                <MenuItem.Leading>
-                    <TripReservationIcon src={getTripReservationIcon(expensifyIcons, firstReservation?.type, isCancelled)} />
-                </MenuItem.Leading>
-                <MenuItem.Content>
-                    <MenuItem.FieldName style={styles.lh16}>{description}</MenuItem.FieldName>
-                    <MenuItem.FieldValue style={isCancelled && styles.textSupporting}>{title}</MenuItem.FieldValue>
-                </MenuItem.Content>
-                {!!statusBadge && (
-                    <MenuItem.Trailing>
-                        <StatusBadge
-                            text={statusBadge.text}
-                            backgroundColor={statusBadge.backgroundColor}
-                            textColor={statusBadge.textColor}
-                        />
-                    </MenuItem.Trailing>
-                )}
-            </MenuItem.Row>
-        </MenuItem.Root>
+            <MenuItem.Root
+                sentryLabel={CONST.SENTRY_LABEL.TRIP_ROOM_PREVIEW.BOOKING}
+                accessibilityLabel={isCancelled ? description : undefined}
+                style={[styles.taskDescriptionMenuItem, styles.p0]}
+                shouldRemoveBackground
+                onPress={callIfAuthenticated(onPress, session)}
+            >
+                <MenuItem.Row>
+                    <MenuItem.Leading>
+                        <TripReservationIcon src={getTripReservationIcon(expensifyIcons, firstReservation?.type, isCancelled)} />
+                    </MenuItem.Leading>
+                    <MenuItem.Content>
+                        <MenuItem.FieldName style={styles.lh16}>{description}</MenuItem.FieldName>
+                        <MenuItem.FieldValue style={isCancelled && styles.textSupporting}>{title}</MenuItem.FieldValue>
+                    </MenuItem.Content>
+                    {!!statusBadge && (
+                        <MenuItem.Trailing>
+                            <StatusBadge
+                                text={statusBadge.text}
+                                backgroundColor={statusBadge.backgroundColor}
+                                textColor={statusBadge.textColor}
+                            />
+                        </MenuItem.Trailing>
+                    )}
+                </MenuItem.Row>
+            </MenuItem.Root>
+        </OfflineWithFeedback>
     );
 }
 
@@ -233,6 +246,7 @@ function TripRoomPreview({action, containerStyles, isHovered = false}: TripRoomP
         <BookingView
             booking={item}
             bookingApproval={reportNameValuePairs?.tripData?.bookingApprovalState?.[item.pnrID]}
+            onClearErrors={() => clearTravelBookingErrors(chatReportID, item.pnrID)}
             onPress={navigateToTrip}
         />
     );

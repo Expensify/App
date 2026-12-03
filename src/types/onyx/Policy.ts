@@ -1851,6 +1851,9 @@ type RilletExport = {
 
     /** Accounting method used during export. */
     accountingMethod: ValueOf<typeof COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD>;
+
+    /** Whether missing submitter vendors are automatically created in Rillet during export. */
+    autoCreateVendor: boolean;
 };
 
 /** Offline feedback key for card program account */
@@ -3617,6 +3620,104 @@ type QBDConnectionConfig = OnyxCommon.OnyxValueWithOfflineFeedback<
     keyof QBDExportConfig
 >;
 
+/**
+ * A company in the connected Odoo database that the connection can sync with.
+ */
+type OdooSubsidiary = {
+    /** Unique identifier of the company. Company IDs repeat across Odoo databases, so it's only unique within one. */
+    id: string;
+
+    name: string;
+
+    /** ISO 4217 code of the currency the company operates in. */
+    currency: string;
+};
+
+/**
+ * Analytic plan retrieved from Odoo. Each plan can import into Expensify as a tag list.
+ */
+type OdooAnalyticPlan = {
+    id: string;
+
+    /** Name of the plan in Odoo, such as Department or Project */
+    name: string;
+};
+
+/**
+ * Purchase tax retrieved from Odoo, which can import into Expensify as a tax rate.
+ */
+type OdooTaxRate = {
+    id: string;
+
+    name: string;
+};
+
+/**
+ * Connection data retrieved from Odoo.
+ */
+type OdooConnectionData = {
+    /** Companies in the connected Odoo database. */
+    subsidiaries?: OdooSubsidiary[];
+
+    /** Analytic plans of the selected company */
+    analyticPlans?: OdooAnalyticPlan[];
+
+    /** Purchase taxes of the selected company. Odoo can return none, in which case the Import page hides the Taxes row. */
+    taxRates?: OdooTaxRate[];
+};
+
+/**
+ * Coding settings for what Odoo imports beyond the chart of accounts.
+ */
+type OdooCoding = {
+    /** Whether each analytic plan, keyed by plan ID, imports as tags. A plan without an entry isn't imported. */
+    fieldMappings?: Record<string, ValueOf<typeof CONST.ODOO_MAPPING_VALUE>>;
+
+    /** Whether Odoo taxes import as tax rates. Off by default. */
+    syncTaxRates: boolean;
+};
+
+/** Offline feedback key for an analytic plan's mapping */
+type OdooCodingFieldMappingsOfflineFeedbackKey = `${typeof CONST.ODOO_CONFIG.FIELD_MAPPING_PREFIX}${string}`;
+
+/**
+ * Automatic synchronization settings for Odoo.
+ */
+type OdooAutoSync = {
+    enabled: boolean;
+
+    jobID?: string | null;
+};
+
+/**
+ * Connection config for Odoo.
+ */
+type OdooConnectionsConfig = OnyxCommon.OnyxValueWithOfflineFeedback<
+    {
+        /** URL of the connected Odoo database, for example https://acme.odoo.com */
+        url: string;
+
+        /** The ID of the selected company in Odoo */
+        subsidiaryID: string;
+
+        isConfigured: boolean;
+
+        /** Whether accounts that Odoo adds after the first sync import as enabled categories. Missing until the admin first changes it, which means off. */
+        enableNewCategories?: boolean;
+
+        coding?: OdooCoding;
+
+        /** Auto-sync settings, which the Advanced page adds in a later release */
+        autoSync?: OdooAutoSync;
+
+        /** Collection of errors coming from BE */
+        errors?: OnyxCommon.Errors;
+
+        errorFields?: OnyxCommon.ErrorFields;
+    },
+    typeof CONST.ODOO_CONFIG.SUBSIDIARY_ID | typeof CONST.ODOO_CONFIG.ENABLE_NEW_CATEGORIES | typeof CONST.ODOO_CONFIG.SYNC_TAX_RATES | OdooCodingFieldMappingsOfflineFeedbackKey
+>;
+
 /** State of integration connection */
 type Connection<ConnectionData, ConnectionConfig, TLastSync extends ConnectionLastSync = ConnectionLastSync> = {
     lastSync?: TLastSync;
@@ -3664,6 +3765,8 @@ type Connections = {
 
     /** Business Central integration connection */
     [CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL]: Connection<BusinessCentralConnectionData, BusinessCentralConnectionsConfig>;
+
+    [CONST.POLICY.CONNECTIONS.NAME.ODOO]: Connection<OdooConnectionData, OdooConnectionsConfig>;
 
     /** Gusto integration connection */
     [CONST.POLICY.CONNECTIONS.NAME.GUSTO]: Connection<GustoConnectionData, GustoConnectionConfig>;
@@ -4376,6 +4479,9 @@ type Policy = OnyxCommon.OnyxValueWithOfflineFeedback<
         /** Indicates if the Policy ownership change is failed */
         isChangeOwnerFailed?: boolean;
 
+        /** How many workspaces the ownership change took over billing for, when it took over more than this one */
+        changeOwnerPolicyCount?: number;
+
         /** Object containing all policy information necessary to connect with Spotnana */
         travelSettings?: WorkspaceTravelSettings;
 
@@ -4615,3 +4721,5 @@ export type {ZohoBooksAutoSync, ZohoBooksCoding, ZohoBooksConnectionsConfig, Zoh
  * @public
  */
 export type {DigitsAutoSync, DigitsCoding, DigitsConnectionsConfig, DigitsExport, DigitsSync};
+
+export type {OdooCoding, OdooConnectionData, OdooConnectionsConfig, OdooSubsidiary};
