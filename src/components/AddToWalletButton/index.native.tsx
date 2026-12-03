@@ -35,7 +35,12 @@ function AddToWalletButton({card, cardHolderName, cardDescription, style}: AddTo
 
     const handleOnPress = () => {
         if (isUkEuExpensifyCard(card)) {
-            executeScenario(CONST.MULTIFACTOR_AUTHENTICATION.SCENARIO.ADD_TO_DIGITAL_WALLET, {card, cardHolderName, cardDescription});
+            executeScenario(CONST.MULTIFACTOR_AUTHENTICATION.SCENARIO.ADD_TO_DIGITAL_WALLET, {
+                card,
+                cardHolderName,
+                cardDescription,
+                isUnifiedPushProvisioningEnabled: isBetaEnabled(CONST.BETAS.UK_GOOGLE_WALLET_UPP),
+            });
             return;
         }
         setIsLoading(true);

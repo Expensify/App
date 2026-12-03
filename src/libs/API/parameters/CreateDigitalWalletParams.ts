@@ -22,6 +22,12 @@ type CreateDigitalGoogleWalletParams = {
 
     /** Token requestor ID of the tokenization target, digits only and up to 15 characters */
     tokenRequestorID?: string;
+
+    /** Asks the verified UK/EU call to return a walletProvisioningToken for the later Google OPC request */
+    requestWalletProvisioningToken?: boolean;
+
+    /** Token from the verified UK/EU call, redeemed by the Google OPC request instead of a second MFA */
+    walletProvisioningToken?: string;
 };
 
 type WalletAuthenticationParams = {signedChallenge: string; authenticationMethod: AuthTypeInfo['marqetaValue']} | {signedChallenge?: never; authenticationMethod?: never};

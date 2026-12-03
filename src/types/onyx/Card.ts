@@ -226,6 +226,9 @@ type ProvisioningCardData = {
     /** Error message */
     errors?: Errors;
 
+    /** One-time token from a verified UK/EU call, it lets the Google OPC request go through without a second MFA */
+    walletProvisioningToken?: string;
+
     /** User's address, required to add card to wallet */
     userAddress: {
         /** Name of card holder */

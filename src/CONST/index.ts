@@ -1669,6 +1669,7 @@ const CONST = {
         EXPENSE_DEFAULT_CONDITIONS: 'expenseDefaultConditions',
         RECEIPT_SYNC: 'receiptSync',
         US_GOOGLE_WALLET_UPP: 'usGoogleWalletUPP',
+        UK_GOOGLE_WALLET_UPP: 'ukGoogleWalletUPP',
     },
     OAUTH_CONNECTIONS: {
         PROVIDER: {

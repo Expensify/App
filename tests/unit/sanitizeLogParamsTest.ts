@@ -17,6 +17,7 @@ describe('sanitizeLogParams', () => {
                 opaquePaymentCard: 'opaque',
                 googleOpaquePaymentCard: 'google-opaque',
                 serverSessionID: '11111111-2222-3333-4444-555555555555',
+                walletProvisioningToken: 'a'.repeat(64),
             },
         };
         // When the shared API logging boundary sanitizes these parameters.

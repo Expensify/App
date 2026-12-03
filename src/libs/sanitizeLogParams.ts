@@ -33,6 +33,7 @@ const SENSITIVE_KEYS = new Set([
     'opaquePaymentCard',
     'googleOpaquePaymentCard',
     'serverSessionID',
+    'walletProvisioningToken',
     'ssn',
     'ssnLast4',
     'accountNumber',

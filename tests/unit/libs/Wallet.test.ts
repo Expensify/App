@@ -470,6 +470,91 @@ describe('Android Unified Push Provisioning', () => {
         await expect(pending).rejects.toThrow('canceled');
     });
 
+    describe('UK/EU', () => {
+        const walletProvisioningToken = 'a'.repeat(64);
+        const androidPayloadWithToken = {...androidPayload, walletProvisioningToken};
+
+        it('asks the verified call for a token and redeems it with the first call identifiers', async () => {
+            // Given a UK/EU card with UPP on and a verified first call that returns a token
+            mockRequest.mockResolvedValueOnce(createMock<APIResponse>({jsonCode: 200, ...androidPayloadWithToken}));
+            const handlerPromise = new Promise<NonNullable<Parameters<typeof addCardToGoogleWallet>[1]>>((resolve) => {
+                mockGoogle.mockImplementationOnce((_cardData, handler) => {
+                    resolve(handler);
+                    return new Promise(() => {});
+                });
+            });
+            addAndroid(card, 'Jane', 'Card', {authentication, isUnifiedPushProvisioningEnabled: true});
+            const handler = await handlerPromise;
+            mockRequest.mockResolvedValueOnce(createMock<APIResponse>({jsonCode: 200, ...credentials}));
+
+            // When Google asks for the Google OPC
+            const result = await handler(credentialsRequest);
+
+            // Then the first call asks for the token, and the second sends it with the wallet account ID it is bound to, without signed fields
+            expect(mockRequest.mock.calls.at(0)?.[1]).toEqual(
+                expect.objectContaining({requestWalletProvisioningToken: true, signedChallenge: JSON.stringify(authentication.signedChallenge)}),
+            );
+            expect(mockGoogle).toHaveBeenCalledWith(expect.objectContaining({isGoogleOpaquePaymentCardSupported: true}), expect.any(Function));
+            expect(mockRequest).toHaveBeenLastCalledWith(SIDE_EFFECT_REQUEST_COMMANDS.CREATE_DIGITAL_WALLET, {
+                platform: 'android',
+                appVersion: pkg.version,
+                cardID: 123,
+                deviceID: 'device',
+                walletAccountID: 'wallet',
+                serverSessionID: credentialsRequest.serverSessionId,
+                tokenRequestorID: '1234567890',
+                walletProvisioningToken,
+            });
+            expect(result).toEqual(credentials);
+        });
+
+        it('stays on the legacy flow when the verified call returns no token', async () => {
+            // Given a UK/EU card with UPP on, but a backend that does not return a token yet
+            mockRequest.mockResolvedValueOnce(createMock<APIResponse>({jsonCode: 200, ...androidPayload}));
+
+            // When provisioning runs
+            await addAndroid(card, 'Jane', 'Card', {authentication, isUnifiedPushProvisioningEnabled: true});
+
+            // Then Google is not told it can ask for the Google OPC, because there is nothing to redeem
+            expect(mockGoogle).toHaveBeenCalledWith(expect.objectContaining({isGoogleOpaquePaymentCardSupported: false}), expect.any(Function));
+        });
+
+        it('does not ask for a token when UPP is off', async () => {
+            // Given a UK/EU card without the UK beta
+            mockRequest.mockResolvedValueOnce(createMock<APIResponse>({jsonCode: 200, ...androidPayloadWithToken}));
+
+            // When provisioning runs
+            await addAndroid(card, 'Jane', 'Card', {authentication});
+
+            // Then the verified call is the existing SCA call, and a token the backend still sends is not used
+            expect(mockRequest.mock.calls.at(0)?.[1]).not.toHaveProperty('requestWalletProvisioningToken');
+            expect(mockGoogle).toHaveBeenCalledWith(expect.objectContaining({isGoogleOpaquePaymentCardSupported: false}), expect.any(Function));
+        });
+
+        it('retries the Google OPC request once with the same token after a 503', async () => {
+            // Given a token from the verified call and a backend that asks for a retry once
+            mockRequest.mockResolvedValueOnce(createMock<APIResponse>({jsonCode: 200, ...androidPayloadWithToken}));
+            const handlerPromise = new Promise<NonNullable<Parameters<typeof addCardToGoogleWallet>[1]>>((resolve) => {
+                mockGoogle.mockImplementationOnce((_cardData, handler) => {
+                    resolve(handler);
+                    return new Promise(() => {});
+                });
+            });
+            addAndroid(card, 'Jane', 'Card', {authentication, isUnifiedPushProvisioningEnabled: true});
+            const handler = await handlerPromise;
+            mockRequest.mockResolvedValueOnce(createMock<APIResponse>({jsonCode: 503}));
+            mockRequest.mockResolvedValueOnce(createMock<APIResponse>({jsonCode: 200, ...credentials}));
+
+            // When Google asks for the Google OPC
+            const result = await handler(credentialsRequest);
+
+            // Then the backend kept the token, so the second attempt with it completes
+            expect(mockRequest).toHaveBeenCalledTimes(3);
+            expect(mockRequest.mock.calls.at(2)?.[1]).toHaveProperty('walletProvisioningToken', walletProvisioningToken);
+            expect(result).toEqual(credentials);
+        });
+    });
+
     it('keeps Google on the TSP OPC and rejects credentials requests when UPP is off', async () => {
         // Given UPP is off, as for a card without the beta, so Google must not ask for the Google OPC.
         const handler = await startProvisioning(usCard, {isUnifiedPushProvisioningEnabled: false});

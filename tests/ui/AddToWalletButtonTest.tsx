@@ -59,7 +59,8 @@ jest.mock('@components/ActivityIndicator', () => {
 
 jest.mock('@libs/actions/Wallet', () => ({issuerEncryptPayloadCallback: jest.fn(), createDigitalGoogleWallet: jest.fn()}));
 jest.mock('@libs/actions/PaymentMethods', () => ({getPaymentMethods: jest.fn()}));
-jest.mock('@components/MultifactorAuthentication/Context/MultifactorAuthenticationMainContext', () => ({useMultifactorAuthentication: () => ({executeScenario: jest.fn()})}));
+const mockExecuteScenario = jest.fn();
+jest.mock('@components/MultifactorAuthentication/Context/MultifactorAuthenticationMainContext', () => ({useMultifactorAuthentication: () => ({executeScenario: mockExecuteScenario})}));
 jest.mock('@libs/Navigation/Navigation', () => ({navigate: jest.fn()}));
 
 // Render the raw translation keys so assertions don't depend on the copy.
@@ -181,6 +182,35 @@ describe('AddToWalletButton', () => {
         // Then provisioning gets UPP only when the beta is on, so users without it stay on the legacy flow
         await waitFor(() => expect(handleAddCardToWalletSpy).toHaveBeenCalledWith(card, 'Card Holder', 'Expensify Card', {isUnifiedPushProvisioningEnabled}));
         handleAddCardToWalletSpy.mockRestore();
+    });
+
+    it.each([
+        [[CONST.BETAS.UK_GOOGLE_WALLET_UPP], true],
+        [[CONST.BETAS.US_GOOGLE_WALLET_UPP], false],
+    ])('passes the UK Google Wallet UPP beta (betas %p) to the MFA scenario of a UK/EU card', async (betas, isUnifiedPushProvisioningEnabled) => {
+        // Given a UK/EU card, which goes through MFA first, and the betas of the user
+        await Onyx.set(ONYXKEYS.BETAS, betas);
+        mockGetCardStatus.mockResolvedValue('not found');
+        const ukCard = {...card, nameValuePairs: {...card.nameValuePairs, feedCountry: CONST.COUNTRY.GB}};
+        render(
+            <OnyxListItemProvider>
+                <AddToWalletButton
+                    card={ukCard}
+                    cardHolderName="Card Holder"
+                    cardDescription="Expensify Card"
+                />
+            </OnyxListItemProvider>,
+        );
+        expect(await screen.findByTestId('add-to-wallet-button')).toBeOnTheScreen();
+
+        // When the user taps the Add button
+        fireEvent(screen.getByTestId('add-to-wallet-button'), 'touchEnd');
+
+        // Then only the UK beta turns on UPP for it, the US beta belongs to the other card program
+        expect(mockExecuteScenario).toHaveBeenCalledWith(
+            CONST.MULTIFACTOR_AUTHENTICATION.SCENARIO.ADD_TO_DIGITAL_WALLET,
+            expect.objectContaining({card: ukCard, isUnifiedPushProvisioningEnabled}),
+        );
     });
 
     it('does not flash the Add button after a successful add', async () => {
@@ -338,7 +368,7 @@ describe('Google Wallet on Android', () => {
         // Given a card that is not in Google Wallet
         mockGetCardStatusBySuffix.mockResolvedValue('not found');
         jest.mocked(getSecureWalletInfo).mockResolvedValue({deviceID: 'device', walletAccountID: 'account'});
-        jest.mocked(createDigitalGoogleWallet).mockResolvedValue(createMock<AndroidCardData>({}));
+        jest.mocked(createDigitalGoogleWallet).mockResolvedValue({cardData: createMock<AndroidCardData>({})});
         jest.mocked(addCardToGoogleWallet).mockResolvedValue('success');
 
         // When the user taps the Add button
