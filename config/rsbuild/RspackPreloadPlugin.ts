@@ -83,19 +83,14 @@ class RspackPreloadPlugin {
                     .filter((name) => !name.endsWith('.map'))
                     .filter((name) => fileWhitelist.some((regex) => regex.test(name)))
                     .sort();
-                if (deferred) {
-                    const template = {
-                        tagName: 'template',
-                        voidTag: false,
-                        // HTML data attribute names are kebab-case.
-                        // eslint-disable-next-line @typescript-eslint/naming-convention
-                        attributes: {'data-deferred-prefetch': true},
-                        innerHTML: files.map((file) => `<link rel="${rel}" as="${as}" href="${resolvedPublicPath}${file}">`).join(''),
-                    };
-                    // eslint-disable-next-line no-param-reassign
-                    htmlPluginData.assetTags.styles = [...htmlPluginData.assetTags.styles, template];
-                    return htmlPluginData;
-                }
+                const template = {
+                    tagName: 'template',
+                    voidTag: false,
+                    // HTML data attribute names are kebab-case.
+                    // eslint-disable-next-line @typescript-eslint/naming-convention
+                    attributes: {'data-deferred-prefetch': true},
+                    innerHTML: files.map((file) => `<link rel="${rel}" as="${as}" href="${resolvedPublicPath}${file}">`).join(''),
+                };
 
                 const links: HtmlPluginTagsData['assetTags']['styles'] = files.map((file) => ({
                     tagName: 'link',
@@ -106,7 +101,7 @@ class RspackPreloadPlugin {
                 }));
 
                 // eslint-disable-next-line no-param-reassign
-                htmlPluginData.assetTags.styles = [...links, ...htmlPluginData.assetTags.styles];
+                htmlPluginData.assetTags.styles = deferred ? [...htmlPluginData.assetTags.styles, template] : [...links, ...htmlPluginData.assetTags.styles];
                 return htmlPluginData;
             });
         });

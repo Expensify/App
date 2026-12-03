@@ -37,10 +37,11 @@ const convertHeicImage: HeicConverterFunction = (file, {onSuccess = () => {}, on
     }
 
     // Start loading the conversion library in parallel with fetching the file
-    const libraryPromise = getHeicConverter().catch((importError) => {
+    // The library is its own chunk, which can fail to load, for example offline before it was downloaded. Fall back to
+    // the canvas conversion below instead of failing, because some browsers (Safari) can decode HEIC themselves.
+    const libraryPromise = getHeicConverter().catch((importError: unknown) => {
         console.error('Error loading heic-to library:', importError);
-        // Re-throw a normalized error so the outer catch can handle it uniformly
-        throw new Error('HEIC conversion library unavailable');
+        return undefined;
     });
 
     const fetchBlobPromise = fetch(file.uri).then((response) => response.blob());

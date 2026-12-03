@@ -1,5 +1,5 @@
 import type {RsbuildConfig} from '@rsbuild/core';
-import type {DefinePluginOptions, RspackPluginInstance, SwcJsMinimizerRspackPluginOptions} from '@rspack/core';
+import type {Compiler, DefinePluginOptions, RspackPluginInstance, SwcJsMinimizerRspackPluginOptions} from '@rspack/core';
 
 import {InjectManifest} from '@aaroon/workbox-rspack-plugin';
 import {pluginSvgr} from '@rsbuild/plugin-svgr';
@@ -33,6 +33,28 @@ import ModuleInitTimingPlugin from './ModuleInitTimingPlugin.ts';
 import RspackPreloadPlugin from './RspackPreloadPlugin.ts';
 
 const require = createRequire(import.meta.url);
+
+// The PDF.js worker ships already minified. Marking it as minified keeps the JS minimizers (the one configured below
+// and the default one that '...' adds) from minifying it again, which made it larger and stripped Mozilla's Apache
+// license notice from the top of the file.
+const markPDFWorkerMinifiedPlugin: RspackPluginInstance = {
+    apply(compiler: Compiler) {
+        compiler.hooks.thisCompilation.tap('MarkPDFWorkerMinified', (compilation) => {
+            compilation.hooks.processAssets.tap({name: 'MarkPDFWorkerMinified', stage: rspack.Compilation.PROCESS_ASSETS_STAGE_ADDITIONS}, () => {
+                for (const {name} of compilation.getAssets()) {
+                    if (name.startsWith('pdf.worker.min.')) {
+                        compilation.updateAsset(
+                            name,
+                            (source) => source,
+                            (info) => ({...info, minimized: true}),
+                        );
+                    }
+                }
+            });
+        });
+    },
+};
+
 const filename = fileURLToPath(import.meta.url);
 const dirname = path.dirname(filename);
 
@@ -538,6 +560,7 @@ const getCommonConfiguration = async ({file = '.env', platform = 'web', isDevSer
 
                 afterShared.plugins ??= [];
                 afterShared.plugins.push(
+                    markPDFWorkerMinifiedPlugin,
                     // Only emit the SW for non-development builds. In dev, the dev-server's HMR
                     // and the SW's caching behavior fight each other and confuse hot reloads.
                     // Remove this guard locally if you want to actually exercise the SW.
@@ -577,7 +600,8 @@ const getCommonConfiguration = async ({file = '.env', platform = 'web', isDevSer
                     new RspackPreloadPlugin({
                         rel: 'prefetch',
                         as: 'script',
-                        fileWhitelist: [/^pdf\.worker\.min\.[0-9a-f]+\.js$/, /^heicTo-[0-9a-f]+\.bundle\.js$/],
+                        // heicTo is `heicTo.bundle.js` in development and `heicTo-<hash>.bundle.js` in production.
+                        fileWhitelist: [/^pdf\.worker\.min\.[0-9a-f]+\.js$/, /^heicTo(-[0-9a-f]+)?\.bundle\.js$/],
                         htmlPlugin: HtmlPlugin,
                         deferred: true,
                     }),

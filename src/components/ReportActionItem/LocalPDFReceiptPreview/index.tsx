@@ -40,7 +40,7 @@ function LocalPDFReceiptPreview({sourceURL, shouldUseFullHeight, onLoadFailure, 
         setFailedToLoad(true);
         onLoadFailure?.();
     };
-    const pdfWorkerStatus = usePDFWorker(handleDocumentLoadError);
+    const pdfWorkerStatus = usePDFWorker(sourceURL, handleDocumentLoadError);
 
     // Render at zoom-scale × display size, CSS-scale back to 1× so the canvas is already at zoom
     // resolution and stays sharp when ReceiptHoverZoom applies its scale.

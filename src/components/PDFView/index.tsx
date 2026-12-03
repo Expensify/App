@@ -167,7 +167,7 @@ function PDFView({onToggleKeyboard, fileName, onPress, isFocused, onScaleChanged
     const [maxCanvasWidth] = useOnyx(ONYXKEYS.MAX_CANVAS_WIDTH);
     const shouldUsePDFGestureZoom = isMobile() && !!isUsedInAttachmentModal && !isUsedAsChatAttachment;
     const containerRef = useRef<ComponentRef<typeof View>>(null);
-    const pdfWorkerStatus = usePDFWorker(onLoadError);
+    const pdfWorkerStatus = usePDFWorker(sourceURL, onLoadError);
 
     /**
      * On small screens notify parent that the keyboard has opened or closed.

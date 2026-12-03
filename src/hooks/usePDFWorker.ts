@@ -32,6 +32,8 @@ function loadPDFWorker(): Promise<void> {
             return response.blob();
         })
         .then((blob) => {
+            // A module worker only starts from a JavaScript MIME type, so it is set here instead of relying on the
+            // Content-Type the response happened to carry.
             pdfjs.GlobalWorkerOptions.workerSrc = URL.createObjectURL(new Blob([blob], {type: 'text/javascript'}));
             isWorkerLoaded = true;
         })
@@ -46,13 +48,24 @@ function loadPDFWorker(): Promise<void> {
 }
 
 /**
- * Returns whether PDF.js can render yet. Render react-pdf and react-fast-pdf components only once it returns `ready`.
- * When the worker can't be downloaded, for example because the device is offline, it returns `failed` and calls
- * `onLoadError`, so the component shows the same error as for a PDF that can't be loaded.
+ * Returns whether PDF.js can render the PDF at `source` yet. Render react-pdf and react-fast-pdf components only once
+ * it returns `ready`. When the worker can't be downloaded, for example because the device is offline, it returns
+ * `failed` and calls `onLoadError`, so the component shows the same error as for a PDF that can't be loaded.
+ *
+ * A failure only applies to the source it happened for. Report list rows are reused for other actions, so when the
+ * same component gets a new source, it downloads the worker again instead of staying failed.
  */
-function usePDFWorker(onLoadError?: () => void): PDFWorkerStatus {
-    const [status, setStatus] = useState<PDFWorkerStatus>(() => (isWorkerLoaded ? 'ready' : 'loading'));
+function usePDFWorker(source: string, onLoadError?: () => void): PDFWorkerStatus {
+    const [isReady, setIsReady] = useState(isWorkerLoaded);
+    const [failedSource, setFailedSource] = useState<string>();
     const reportLoadError = useEffectEvent(() => onLoadError?.());
+
+    let status: PDFWorkerStatus = 'loading';
+    if (isReady) {
+        status = 'ready';
+    } else if (failedSource === source) {
+        status = 'failed';
+    }
 
     useEffect(() => {
         if (status !== 'loading') {
@@ -64,20 +77,20 @@ function usePDFWorker(onLoadError?: () => void): PDFWorkerStatus {
                 if (isCancelled) {
                     return;
                 }
-                setStatus('ready');
+                setIsReady(true);
             },
             () => {
                 if (isCancelled) {
                     return;
                 }
-                setStatus('failed');
+                setFailedSource(source);
                 reportLoadError();
             },
         );
         return () => {
             isCancelled = true;
         };
-    }, [status]);
+    }, [status, source]);
 
     return status;
 }

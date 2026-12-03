@@ -30,7 +30,7 @@ function PDFThumbnail({previewSourceURL, style, enabled = true, onPassword, onLo
         }
         setFailedToLoad(true);
     };
-    const pdfWorkerStatus = usePDFWorker(handleLoadError);
+    const pdfWorkerStatus = usePDFWorker(previewSourceURL, handleLoadError);
 
     const thumbnail = (
         <Document
