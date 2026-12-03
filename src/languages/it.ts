@@ -1177,6 +1177,10 @@ const translations: TranslationDeepObject<typeof en> = {
                 one: 'Esamina 1 richiesta di amministratore del dominio',
                 other: `Esamina ${count} richieste di amministratore del dominio`,
             }),
+            approveAccountMergeRequests: ({count}: {count: number}) => ({
+                one: 'Approva 1 richiesta di unione account',
+                other: `Approva ${count} richieste di unione dell’account`,
+            }),
             reportSubmitted: 'Report inviato',
             reportApproved: 'Report approvato',
             reportPaid: 'Report pagato',
@@ -8272,6 +8276,8 @@ Il piano Control parte da 9 $ al mese per ogni membro attivo.`,
                         return 'Dynamics 365 Business Central';
                     case CONST.POLICY.CONNECTIONS.NAME.ODOO:
                         return 'Odoo';
+                    case CONST.POLICY.CONNECTIONS.NAME.COUNT:
+                        return 'COUNT';
                     default: {
                         return '';
                     }
@@ -8518,6 +8524,14 @@ Il piano Control parte da 9 $ al mese per ogni membro attivo.`,
                             return 'Sincronizzazione fornitori';
                         case 'odooSyncConnection':
                             return 'Inizializzazione della connessione a Odoo';
+                        case 'countSyncTitle':
+                            return 'Sincronizzazione dei dati COUNT';
+                        case 'countSyncConnection':
+                            return 'Inizializzazione della connessione a COUNT';
+                        case 'countSyncImportData':
+                            return 'Caricamento dei dati';
+                        case 'countSyncPayments':
+                            return 'Sincronizzazione pagamenti fornitori';
                         case 'campfireSyncImportData':
                             return 'Caricamento dei dati';
                         case 'campfireSyncPayments':
@@ -8592,6 +8606,7 @@ Il piano Control parte da 9 $ al mese per ogni membro attivo.`,
                 '<muted-text-label>La Riconciliazione continua è configurata per ogni flusso di carte. Seleziona un flusso per cambiare quello che stai configurando.</muted-text-label>',
             businessCentral: 'Dynamics 365 Business Central',
             odoo: 'Odoo',
+            count: 'COUNT',
             qboConnectionExpiring: ({date}: {date: string}) => `La tua connessione a QuickBooks Online scade il ${date}.`,
             qboConnectionExpired: ({date}: {date: string}) => `La tua connessione a QuickBooks Online è scaduta il ${date}.`,
             netSuiteOAuthMigrationRequired: 'Aggiorna la tua connessione NetSuite a OAuth 2.0 entro febbraio 2027.',

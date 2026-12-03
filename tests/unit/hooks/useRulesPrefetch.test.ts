@@ -31,12 +31,7 @@ let mockFetchStatuses: Partial<Record<string, OnyxValues[typeof FETCH_STATUS_KEY
 
 jest.mock('@hooks/useOnyx', () => ({
     __esModule: true,
-    default: (key: string) => [mockFetchStatuses[key], {status: 'loaded'}],
-}));
-
-jest.mock('@src/types/utils/isLoadingOnyxValue', () => ({
-    __esModule: true,
-    default: () => false,
+    default: (key: string) => [mockFetchStatuses[key]],
 }));
 
 const mockGetRules = jest.mocked(getPolicyRules);

@@ -1186,6 +1186,10 @@ const translations: TranslationDeepObject<typeof en> = {
                 one: 'Revisa 1 solicitud de administrador de dominio',
                 other: `Revisa ${count} solicitudes de administrador de dominio`,
             }),
+            approveAccountMergeRequests: ({count}: {count: number}) => ({
+                one: 'Aprobar 1 solicitud de fusión de cuenta',
+                other: `Aprobar ${count} solicitudes de fusión de cuentas`,
+            }),
             reportSubmitted: 'Informe enviado',
             reportApproved: 'Informe aprobado',
             reportPaid: 'Informe pagado',
@@ -8192,6 +8196,8 @@ El plan Controlar empieza en 9 $ por miembro activo al mes.`,
                         return 'Dynamics 365 Business Central';
                     case CONST.POLICY.CONNECTIONS.NAME.ODOO:
                         return 'Odoo';
+                    case CONST.POLICY.CONNECTIONS.NAME.COUNT:
+                        return 'COUNT';
                     default: {
                         return '';
                     }
@@ -8439,6 +8445,14 @@ El plan Controlar empieza en 9 $ por miembro activo al mes.`,
                             return 'Sincronizando proveedores';
                         case 'odooSyncConnection':
                             return 'Inicializando la conexión con Odoo';
+                        case 'countSyncTitle':
+                            return 'Sincronizando datos de COUNT';
+                        case 'countSyncConnection':
+                            return 'Iniciando conexión con COUNT';
+                        case 'countSyncImportData':
+                            return 'Cargando datos';
+                        case 'countSyncPayments':
+                            return 'Sincronizando pagos a proveedores';
                         case 'campfireSyncImportData':
                             return 'Cargando datos';
                         case 'campfireSyncPayments':
@@ -8513,6 +8527,7 @@ El plan Controlar empieza en 9 $ por miembro activo al mes.`,
                 '<muted-text-label>La conciliación continua se configura por cada fuente de tarjetas. Selecciona una fuente para cambiar cuál estás configurando.</muted-text-label>',
             businessCentral: 'Dynamics 365 Business Central',
             odoo: 'Odoo',
+            count: 'COUNT',
             qboConnectionExpiring: ({date}: {date: string}) => `Tu conexión con QuickBooks Online caduca el ${date}.`,
             qboConnectionExpired: ({date}: {date: string}) => `Tu conexión con QuickBooks Online caducó el ${date}.`,
             netSuiteOAuthMigrationRequired: 'Actualiza tu conexión con NetSuite a OAuth 2.0 antes de febrero de 2027.',

@@ -1203,6 +1203,10 @@ const translations: TranslationDeepObject<typeof en> = {
                 many: `Przejrzyj ${count} próśb administratora domeny`,
                 other: `Przejrzyj ${count} prośby administratora domeny`,
             }),
+            approveAccountMergeRequests: ({count}: {count: number}) => ({
+                one: 'Zatwierdź 1 prośbę o scalenie kont',
+                other: `Zatwierdź ${count} prośby o połączenie konta`,
+            }),
             reportSubmitted: 'Raport wysłany',
             reportApproved: 'Raport zatwierdzony',
             reportPaid: 'Raport opłacony',
@@ -8311,6 +8315,8 @@ Plan Control zaczyna się od 9 USD za aktywnego członka miesięcznie.`,
                         return 'Dynamics 365 Business Central';
                     case CONST.POLICY.CONNECTIONS.NAME.ODOO:
                         return 'Odoo';
+                    case CONST.POLICY.CONNECTIONS.NAME.COUNT:
+                        return 'COUNT';
                     default: {
                         return '';
                     }
@@ -8557,6 +8563,14 @@ Plan Control zaczyna się od 9 USD za aktywnego członka miesięcznie.`,
                             return 'Synchronizowanie dostawców';
                         case 'odooSyncConnection':
                             return 'Inicjowanie połączenia z Odoo';
+                        case 'countSyncTitle':
+                            return 'Synchronizowanie danych COUNT';
+                        case 'countSyncConnection':
+                            return 'Inicjowanie połączenia z COUNT';
+                        case 'countSyncImportData':
+                            return 'Wczytywanie danych';
+                        case 'countSyncPayments':
+                            return 'Synchronizowanie płatności dla dostawców';
                         case 'campfireSyncImportData':
                             return 'Wczytywanie danych';
                         case 'campfireSyncPayments':
@@ -8630,6 +8644,7 @@ Plan Control zaczyna się od 9 USD za aktywnego członka miesięcznie.`,
                 '<muted-text-label>Ciągłe uzgadnianie jest konfigurowane dla każdego źródła kart osobno. Wybierz źródło, aby zmienić, które konfigurujesz.</muted-text-label>',
             businessCentral: 'Dynamics 365 Business Central',
             odoo: 'Odoo',
+            count: 'COUNT',
             qboConnectionExpiring: ({date}: {date: string}) => `Twoje połączenie z QuickBooks Online wygaśnie ${date}.`,
             qboConnectionExpired: ({date}: {date: string}) => `Twoje połączenie z QuickBooks Online wygasło ${date}.`,
             netSuiteOAuthMigrationRequired: 'Zaktualizuj swoje połączenie z NetSuite do OAuth 2.0 do lutego 2027.',

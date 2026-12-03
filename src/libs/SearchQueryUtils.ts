@@ -1523,15 +1523,6 @@ const NON_FILTER_CHIP_KEYS = new Set<SearchFilterKey>([
     CONST.SEARCH.SYNTAX_FILTER_KEYS.FOOTER_TOTAL,
     CONST.SEARCH.SYNTAX_FILTER_KEYS.FOOTER_CURRENCY,
 ]);
-// Keys whose change alone doesn't offer Save. The Spend footer's selections are still saved with a search, but changing
-// them is undone from the footer's own Reset, so they offer neither Save nor Reset in the header.
-const NON_SAVABLE_FILTER_KEYS = new Set<SearchFilterKey>([
-    CONST.SEARCH.SYNTAX_FILTER_KEYS.GROUP_CURRENCY,
-    CONST.SEARCH.SYNTAX_FILTER_KEYS.FOOTER_COUNT,
-    CONST.SEARCH.SYNTAX_FILTER_KEYS.FOOTER_TOTAL,
-    CONST.SEARCH.SYNTAX_FILTER_KEYS.FOOTER_CURRENCY,
-]);
-
 function buildQueryStringWithResetFilters(currentQueryJSON: SearchQueryJSON, defaultQueryJSON: SearchQueryJSON | undefined) {
     const resetFilters = (defaultQueryJSON?.flatFilters ?? []).filter((filter) => !NON_FILTER_CHIP_KEYS.has(filter.key));
     const keptFilters = currentQueryJSON.flatFilters.filter((filter) => NON_FILTER_CHIP_KEYS.has(filter.key));
@@ -1604,56 +1595,6 @@ function buildQueryStringWithResetDisplay(currentQueryJSON: SearchQueryJSON, sea
 
 function hasFiltersChangedFromDefault(currentQueryJSON: SearchQueryJSON, defaultQueryJSON: SearchQueryJSON, ignoredFilterKeys: ReadonlySet<SearchFilterKey> = NON_FILTER_CHIP_KEYS) {
     return getQueryHashWithoutFilters(currentQueryJSON, ignoredFilterKeys) !== getQueryHashWithoutFilters(defaultQueryJSON, ignoredFilterKeys);
-}
-
-function getGroupCurrencyValue(queryJSON: SearchQueryJSON) {
-    return getFilterFromQuery(queryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.GROUP_CURRENCY).value?.at(0);
-}
-
-/** The table layout a query saves: its columns and the pins on them. */
-function getColumnsValue(queryJSON: SearchQueryJSON) {
-    const {left, right} = getPinnedColumns(queryJSON);
-    return [[queryJSON.columns ?? []].flat().join(','), left.join(','), right.join(',')].join('|');
-}
-
-function getChangedDisplayOptionsCount(currentQueryJSON: SearchQueryJSON | undefined, searchDefaultQueryJSON: SearchQueryJSON | undefined): number {
-    if (!currentQueryJSON) {
-        return 0;
-    }
-
-    const defaultQueryJSON = getDisplayDefaultQueryJSON(currentQueryJSON, searchDefaultQueryJSON);
-    if (!defaultQueryJSON) {
-        return 0;
-    }
-
-    const changedOptions = [
-        currentQueryJSON.sortBy !== defaultQueryJSON.sortBy || currentQueryJSON.sortOrder !== defaultQueryJSON.sortOrder,
-        currentQueryJSON.groupBy !== defaultQueryJSON.groupBy,
-        currentQueryJSON.view !== defaultQueryJSON.view,
-        currentQueryJSON.limit !== defaultQueryJSON.limit,
-        getGroupCurrencyValue(currentQueryJSON) !== getGroupCurrencyValue(defaultQueryJSON),
-        getColumnsValue(currentQueryJSON) !== getColumnsValue(defaultQueryJSON),
-    ];
-
-    return changedOptions.filter(Boolean).length;
-}
-
-function isSearchQuerySavable(currentQueryJSON: SearchQueryJSON | undefined, defaultQueryJSON: SearchQueryJSON | undefined, search?: Pick<SearchResultsInfo, 'hash' | 'responseJsonCode'>) {
-    if (!currentQueryJSON) {
-        return false;
-    }
-
-    if (getSearchQueryError(currentQueryJSON, search)) {
-        return false;
-    }
-
-    // A query without a default query isn't bound to any suggested or saved search
-    // (e.g. a trip or chat type query), so it's savable as is, even without filters or a keyword.
-    if (!defaultQueryJSON) {
-        return true;
-    }
-
-    return hasFiltersChangedFromDefault(currentQueryJSON, defaultQueryJSON, NON_SAVABLE_FILTER_KEYS) || getChangedDisplayOptionsCount(currentQueryJSON, defaultQueryJSON) > 0;
 }
 
 function getSanitizedRawFilters(queryJSON: SearchQueryJSON): RawQueryFilter[] | undefined {
@@ -3876,8 +3817,6 @@ export {
     getQueryWithoutGroupBy,
     isGroupBySupportedBySearch,
     hasFiltersChangedFromDefault,
-    isSearchQuerySavable,
-    getChangedDisplayOptionsCount,
     isSearchDatePreset,
     normalizeDatePreset,
     normalizeDatePresetsInQuery,
@@ -3890,6 +3829,7 @@ export {
     buildSearchQueryString,
     buildQueryStringWithResetFilters,
     buildQueryStringWithResetDisplay,
+    getDisplayDefaultQueryJSON,
     buildUserReadableQueryString,
     buildFilterValuesString,
     getDisplayQueryFiltersForKey,

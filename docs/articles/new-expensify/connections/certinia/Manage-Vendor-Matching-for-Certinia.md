@@ -20,7 +20,7 @@ This feature is available to workspace admins whose workspace:
 
 Certinia vendor matching isn't available for Certinia PSA or SRP connections.
 
-Certinia vendor matching is rolling out gradually. If the **Vendors** feature and the **Vendor** field don't appear on a configured Certinia FFA workspace, they aren't enabled for your workspace yet.
+The **Vendors** feature and the **Vendor** field are available to all workspaces with a configured Certinia FFA connection.
 
 If your workspace isn't connected to Certinia yet, learn how to [connect to Certinia](/articles/new-expensify/connections/certinia/Connect-To-Certinia).
 
