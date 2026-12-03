@@ -31,6 +31,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import {clearBulkEditDraftTransaction, updateBulkEditDraftTransaction, updateMultipleMoneyRequests} from '@libs/actions/IOU/BulkEdit';
 import {convertToFrontendAmountAsString, getLocalizedCurrencySymbol} from '@libs/CurrencyUtils';
 import {canUseTouchScreen} from '@libs/DeviceCapabilities';
+import isValidMoneyRequestDescription from '@libs/isValidMoneyRequestDescription';
 import {isBillableEnabledOnPolicy} from '@libs/MoneyRequestReportUtils';
 import {getBackendAmountFromInput} from '@libs/MoneyRequestUtils';
 import Navigation from '@libs/Navigation/Navigation';
@@ -272,7 +273,7 @@ function SearchEditMultiplePage() {
         return isValid ? '' : translate('common.error.characterLimitExceedCounter', byteLength, CONST.MERCHANT_NAME_MAX_BYTES);
     })();
 
-    const descriptionErrorText = description.length > CONST.DESCRIPTION_LIMIT ? translate('common.error.characterLimitExceedCounter', description.length, CONST.DESCRIPTION_LIMIT) : '';
+    const descriptionErrorText = isValidMoneyRequestDescription(description.trim()) ? '' : translate('iou.error.descriptionTooLong');
 
     const dateErrorText = draftDate && !isValidDate(draftDate) ? translate('common.error.dateInvalid') : '';
 
@@ -334,6 +335,7 @@ function SearchEditMultiplePage() {
 
         const applyChanges = () => {
             updateMultipleMoneyRequests({
+                translate,
                 isVendorMatchingBetaEnabled,
                 transactionIDs: selectedTransactionIDs,
                 changes,

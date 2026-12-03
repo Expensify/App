@@ -13,6 +13,10 @@ let isContentReady = false;
 // Key of the Spend tab route the idle preload marked, unset once the tab is opened.
 let idlePreloadedRouteKey: string | undefined;
 
+// Query the idle preload built the Spend tab with. The stored last search can change after the preload, so this is the only
+// record of what the preloaded screen holds.
+let idlePreloadedQuery: string | undefined;
+
 function setIsSearchTabHovered(isHovered: boolean) {
     if (isSearchTabHovered === isHovered) {
         return;
@@ -46,12 +50,19 @@ function isSearchTabContentReady() {
     return isContentReady;
 }
 
-function setIdlePreloadedSearchTabRouteKey(routeKey: string) {
+function setIdlePreloadedSearchTabRoute(routeKey: string, query: string) {
     idlePreloadedRouteKey = routeKey;
+    idlePreloadedQuery = query;
 }
 
-function clearIdlePreloadedSearchTabRouteKey() {
+function clearIdlePreloadedSearchTabRoute() {
     idlePreloadedRouteKey = undefined;
+    idlePreloadedQuery = undefined;
+}
+
+/** The query of the Spend tab the idle preload built. Undefined when there is no idle preload or the tab was opened since. */
+function getIdlePreloadedSearchQuery() {
+    return idlePreloadedQuery;
 }
 
 /** Whether the Spend tab route has the idle preload's mark and was not opened since. */
@@ -60,13 +71,14 @@ function isIdlePreloadedSearchTabRoute(tabState: {routes: unknown[]; preloadedRo
 }
 
 export {
-    clearIdlePreloadedSearchTabRouteKey,
+    clearIdlePreloadedSearchTabRoute,
     clearSearchTabContentReady,
+    getIdlePreloadedSearchQuery,
     getIsSearchTabHovered,
     isIdlePreloadedSearchTabRoute,
     isSearchTabContentReady,
     markSearchTabContentReady,
-    setIdlePreloadedSearchTabRouteKey,
+    setIdlePreloadedSearchTabRoute,
     setIsSearchTabHovered,
     subscribeToSearchTabHover,
 };

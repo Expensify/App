@@ -200,7 +200,6 @@ describe('WorkspaceMemberDetailsPage', () => {
             });
             showConfirmModal.mockResolvedValue({action: ModalActions.CONFIRM});
             jest.spyOn(useConfirmModalModule, 'default').mockReturnValue(createMock<ReturnType<typeof useConfirmModalModule.default>>({showConfirmModal}));
-            jest.spyOn(usePreferredPolicyModule, 'default').mockReturnValue(createMock<ReturnType<typeof usePreferredPolicyModule.default>>({isLoadingPreferredPolicy: false}));
             jest.spyOn(Modal, 'close').mockImplementation((callback) => {
                 callback?.();
             });
@@ -1039,6 +1038,47 @@ describe('WorkspaceMemberDetailsPage', () => {
             expect(screen.getByTestId('NotFoundPage')).toBeOnTheScreen();
         });
         expect(screen.queryByTestId('WorkspaceMemberDetailsPage')).not.toBeOnTheScreen();
+
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    it('shows the bank name and last four of the member bank account when they are sent', async () => {
+        // Given a workspace with payments on, where the admin gets the member's bank name and last four
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_MANUAL});
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_MEMBER_BANK_ACCOUNTS}${policy.id}`, {
+                [invitedAccountID]: {hasBankAccount: true, bankName: CONST.BANK_NAMES.CHASE, bankAccountLastFour: '1234'},
+            });
+        });
+
+        // When the admin opens the member details
+        const {unmount} = renderPage({policyID: policy.id, accountID: String(invitedAccountID)});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the bank account section shows the bank name and the last four
+        expect(screen.getByText(TestHelper.translateLocal('common.bankAccount'))).toBeOnTheScreen();
+        expect(screen.getByText(CONST.BANK_NAMES_USER_FRIENDLY[CONST.BANK_NAMES.CHASE])).toBeOnTheScreen();
+        expect(screen.getByText('1234')).toBeOnTheScreen();
+
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
+    it('shows a generic bank account row when only whether the member has a bank account is sent', async () => {
+        // Given a workspace with payments on, where the admin gets the member's bank account without its bank name and last four
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_MANUAL});
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_MEMBER_BANK_ACCOUNTS}${policy.id}`, {[invitedAccountID]: {hasBankAccount: true, bankName: null, bankAccountLastFour: null}});
+        });
+
+        // When the admin opens the member details
+        const {unmount} = renderPage({policyID: policy.id, accountID: String(invitedAccountID)});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the bank account section still shows, with the generic Bank account title in both the header and the row, and no last four
+        expect(screen.getAllByText(TestHelper.translateLocal('common.bankAccount'))).toHaveLength(2);
+        expect(screen.queryByText(/^\d{4}$/)).not.toBeOnTheScreen();
 
         unmount();
         await waitForBatchedUpdatesWithAct();

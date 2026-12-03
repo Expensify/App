@@ -2,7 +2,7 @@ import AutoUpdateTime from '@components/AutoUpdateTime';
 import UserAvatar from '@components/Avatar/UserAvatar';
 import Button from '@components/Button';
 import ButtonDisabledWhenOffline from '@components/Button/composed/ButtonDisabledWhenOffline';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import Icon from '@components/Icon';
 import getBankIcon from '@components/Icon/BankIcons';
 import {useLockedAccountActions, useLockedAccountState} from '@components/LockedAccountModalProvider';
@@ -513,7 +513,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
                         onLeave={goBackFromInvalidPolicy}
                     />
                 )}
-                <HeaderWithBackButton
+                <HeaderWithBackButtonAndTitle
                     title={displayName}
                     subtitle={policy?.name}
                 />
@@ -777,7 +777,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
                                     })}
                                 </>
                             )}
-                            {!!memberBankAccount?.bankAccountLastFour && (
+                            {!!memberBankAccount && (
                                 <>
                                     <View style={[styles.ph5, styles.pt3, styles.pb1]}>
                                         <Text style={StyleUtils.combineStyles([styles.sidebarLinkText, styles.optionAlternateText, styles.textLabelSupporting])}>
@@ -796,7 +796,7 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
                                             </MenuItem.Leading>
                                             <MenuItem.Content>
                                                 <MenuItem.Title>{memberBankName}</MenuItem.Title>
-                                                <MenuItem.Description>{memberBankAccount.bankAccountLastFour}</MenuItem.Description>
+                                                {!!memberBankAccount.bankAccountLastFour && <MenuItem.Description>{memberBankAccount.bankAccountLastFour}</MenuItem.Description>}
                                             </MenuItem.Content>
                                         </MenuItem.Row>
                                     </MenuItem.Root>

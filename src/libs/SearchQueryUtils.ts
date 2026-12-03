@@ -81,7 +81,7 @@ import Onyx from 'react-native-onyx';
 import type {SearchFullscreenNavigatorParamList} from './Navigation/types';
 import type {SearchKey} from './SearchKeyUtils';
 
-import {getStandardExportTemplateDisplayName} from './AccountingUtils';
+import {EXPORT_TEMPLATE_SEARCH_PREFIX, getExportedToDisplayName, getExportedToPickerValue, getStandardExportTemplateDisplayName} from './AccountingUtils';
 import {getBankAccountSearchLabel, isBankAccountPartiallySetup} from './BankAccountUtils';
 import {getCardFeedsForDisplay} from './CardFeedUtils';
 import {getCardDescription} from './CardUtils';
@@ -907,6 +907,13 @@ function getQueryWithoutGroupBy(queryJSON: SearchQueryJSON | Readonly<SearchQuer
 }
 
 /**
+ * Trip rooms can't be grouped, so a group-by from a saved or typed trip query is dropped.
+ */
+function getQueryJSONWithoutTripGroupBy(queryJSON: SearchQueryJSON | undefined, shouldReturnTripRooms: boolean, rawQuery?: string) {
+    return shouldReturnTripRooms && queryJSON?.groupBy ? buildSearchQueryJSON(getQueryWithoutGroupBy(queryJSON), rawQuery) : queryJSON;
+}
+
+/**
  * The query the Spend footer's selections produce, built from the query the footer is showing. Only `footerTotal`
  * changes what the backend returns. The other two ride along so the selection is restored with the search.
  */
@@ -1313,7 +1320,10 @@ function normalizeDatePresetsInQuery(query: SearchQueryString): SearchQueryStrin
 /**
  * Returns whether a given search filter is supported in a given search data type
  */
-function isFilterSupported(filter: SearchAdvancedFiltersKey, type: SearchDataTypes) {
+function isFilterSupported(filter: SearchAdvancedFiltersKey | typeof CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORTED_TO_TEMPLATE, type: SearchDataTypes) {
+    if (filter === CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORTED_TO_TEMPLATE) {
+        return isFilterSupported(CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORTED_TO, type);
+    }
     const supportedTypeFilters = ALLOWED_TYPE_FILTERS[type];
     if (!supportedTypeFilters) {
         return false;
@@ -1516,15 +1526,6 @@ const NON_FILTER_CHIP_KEYS = new Set<SearchFilterKey>([
     CONST.SEARCH.SYNTAX_FILTER_KEYS.FOOTER_TOTAL,
     CONST.SEARCH.SYNTAX_FILTER_KEYS.FOOTER_CURRENCY,
 ]);
-// Keys whose change alone doesn't offer Save. The Spend footer's selections are still saved with a search, but changing
-// them is undone from the footer's own Reset, so they offer neither Save nor Reset in the header.
-const NON_SAVABLE_FILTER_KEYS = new Set<SearchFilterKey>([
-    CONST.SEARCH.SYNTAX_FILTER_KEYS.GROUP_CURRENCY,
-    CONST.SEARCH.SYNTAX_FILTER_KEYS.FOOTER_COUNT,
-    CONST.SEARCH.SYNTAX_FILTER_KEYS.FOOTER_TOTAL,
-    CONST.SEARCH.SYNTAX_FILTER_KEYS.FOOTER_CURRENCY,
-]);
-
 function buildQueryStringWithResetFilters(currentQueryJSON: SearchQueryJSON, defaultQueryJSON: SearchQueryJSON | undefined) {
     const resetFilters = (defaultQueryJSON?.flatFilters ?? []).filter((filter) => !NON_FILTER_CHIP_KEYS.has(filter.key));
     const keptFilters = currentQueryJSON.flatFilters.filter((filter) => NON_FILTER_CHIP_KEYS.has(filter.key));
@@ -1599,56 +1600,6 @@ function hasFiltersChangedFromDefault(currentQueryJSON: SearchQueryJSON, default
     return getQueryHashWithoutFilters(currentQueryJSON, ignoredFilterKeys) !== getQueryHashWithoutFilters(defaultQueryJSON, ignoredFilterKeys);
 }
 
-function getGroupCurrencyValue(queryJSON: SearchQueryJSON) {
-    return getFilterFromQuery(queryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.GROUP_CURRENCY).value?.at(0);
-}
-
-/** The table layout a query saves: its columns and the pins on them. */
-function getColumnsValue(queryJSON: SearchQueryJSON) {
-    const {left, right} = getPinnedColumns(queryJSON);
-    return [[queryJSON.columns ?? []].flat().join(','), left.join(','), right.join(',')].join('|');
-}
-
-function getChangedDisplayOptionsCount(currentQueryJSON: SearchQueryJSON | undefined, searchDefaultQueryJSON: SearchQueryJSON | undefined): number {
-    if (!currentQueryJSON) {
-        return 0;
-    }
-
-    const defaultQueryJSON = getDisplayDefaultQueryJSON(currentQueryJSON, searchDefaultQueryJSON);
-    if (!defaultQueryJSON) {
-        return 0;
-    }
-
-    const changedOptions = [
-        currentQueryJSON.sortBy !== defaultQueryJSON.sortBy || currentQueryJSON.sortOrder !== defaultQueryJSON.sortOrder,
-        currentQueryJSON.groupBy !== defaultQueryJSON.groupBy,
-        currentQueryJSON.view !== defaultQueryJSON.view,
-        currentQueryJSON.limit !== defaultQueryJSON.limit,
-        getGroupCurrencyValue(currentQueryJSON) !== getGroupCurrencyValue(defaultQueryJSON),
-        getColumnsValue(currentQueryJSON) !== getColumnsValue(defaultQueryJSON),
-    ];
-
-    return changedOptions.filter(Boolean).length;
-}
-
-function isSearchQuerySavable(currentQueryJSON: SearchQueryJSON | undefined, defaultQueryJSON: SearchQueryJSON | undefined, search?: Pick<SearchResultsInfo, 'hash' | 'responseJsonCode'>) {
-    if (!currentQueryJSON) {
-        return false;
-    }
-
-    if (getSearchQueryError(currentQueryJSON, search)) {
-        return false;
-    }
-
-    // A query without a default query isn't bound to any suggested or saved search
-    // (e.g. a trip or chat type query), so it's savable as is, even without filters or a keyword.
-    if (!defaultQueryJSON) {
-        return true;
-    }
-
-    return hasFiltersChangedFromDefault(currentQueryJSON, defaultQueryJSON, NON_SAVABLE_FILTER_KEYS) || getChangedDisplayOptionsCount(currentQueryJSON, defaultQueryJSON) > 0;
-}
-
 function getSanitizedRawFilters(queryJSON: SearchQueryJSON): RawQueryFilter[] | undefined {
     if (!queryJSON.rawFilterList || queryJSON.rawFilterList.length === 0) {
         return undefined;
@@ -1700,6 +1651,24 @@ function getSanitizedRawFilters(queryJSON: SearchQueryJSON): RawQueryFilter[] | 
     }
 
     return sanitizedFilters;
+}
+
+function getUnchangedRepeatedExportClauses(values: string[], flatFilters: QueryFilters | undefined): string | undefined {
+    const {EXPORTED_TO, EXPORTED_TO_TEMPLATE} = CONST.SEARCH.SYNTAX_FILTER_KEYS;
+    const originalClauses = flatFilters?.filter(
+        ({key, filters}) => (key === EXPORTED_TO || key === EXPORTED_TO_TEMPLATE) && filters.at(0)?.operator === CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO,
+    );
+    if (!originalClauses || originalClauses.length === new Set(originalClauses.map(({key}) => key)).size) {
+        return;
+    }
+
+    const originalValues = new Set(originalClauses.flatMap(({key, filters}) => filters.map(({value}) => getExportedToPickerValue(value.toString(), key === EXPORTED_TO_TEMPLATE))));
+    if (originalValues.size !== values.length || !values.every((value) => originalValues.has(value))) {
+        return;
+    }
+
+    // The picker stores one list, so rebuilding it would turn separate AND clauses into an OR list.
+    return originalClauses.map(({key, filters}) => buildFilterValuesString(key, filters).trim()).join(' ');
 }
 
 type BuildQueryStringOptions = {
@@ -1966,6 +1935,21 @@ function buildQueryStringFromFilterFormValues(filterValues: Partial<SearchAdvanc
                 filterValue.length > 0
             ) {
                 const filterValueArray = [...new Set<string>(filterValue)];
+                if (filterKey === FILTER_KEYS.EXPORTED_TO) {
+                    const originalClauses = isNegated ? undefined : getUnchangedRepeatedExportClauses(filterValueArray, options?.flatFilters);
+                    if (originalClauses) {
+                        return originalClauses;
+                    }
+                    const literals = filterValueArray.filter((value) => !value.startsWith(EXPORT_TEMPLATE_SEARCH_PREFIX));
+                    const templates = filterValueArray.filter((value) => value.startsWith(EXPORT_TEMPLATE_SEARCH_PREFIX)).map(getExportedToDisplayName);
+                    return [
+                        literals.length ? `${prefix}${CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORTED_TO}:${literals.map(sanitizeFilterValue).join(',')}` : '',
+                        templates.length ? `${prefix}${CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORTED_TO_TEMPLATE}:${templates.map(sanitizeFilterValue).join(',')}` : '',
+                    ]
+                        .filter(Boolean)
+                        .join(' ');
+                }
+
                 const keyInCorrectForm = (Object.keys(CONST.SEARCH.SYNTAX_FILTER_KEYS) as FilterKeys[]).find((key) => CONST.SEARCH.SYNTAX_FILTER_KEYS[key] === filterKey);
 
                 if (keyInCorrectForm) {
@@ -2271,7 +2255,6 @@ function buildFilterFormValuesFromQuery(
     cardList: OnyxTypes.CardList | undefined,
     reports: OnyxCollection<OnyxTypes.Report>,
     taxRates: Record<string, string[]>,
-    exportedToFilterOptions?: string[],
     currentUserAccountID?: number,
     bankAccountList?: OnyxTypes.BankAccountList,
 ) {
@@ -2282,7 +2265,6 @@ function buildFilterFormValuesFromQuery(
     // Pre-compute dynamic validation Sets once (avoids recreating per filter iteration)
     const validCurrencies = new Set(Object.keys(currencyList));
     const allTaxRateKeys = new Set(Object.values(taxRates).flat());
-    const exportedToValues = new Set<string>(exportedToFilterOptions ?? []);
 
     for (const queryFilter of filters) {
         const filterList = queryFilter.filters;
@@ -2410,8 +2392,12 @@ function buildFilterFormValuesFromQuery(
             // Don't filter attendee values by personalDetails - they can be accountIDs OR display names for name-only attendees
             filtersForm[addNegation(filterKey, isNegated)] = filterValues;
         }
-        if (filterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORTED_TO) {
-            filtersForm[addNegation(filterKey, isNegated)] = filterValues.filter((value) => exportedToValues.has(value));
+        if (filterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORTED_TO || queryFilter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORTED_TO_TEMPLATE) {
+            const isTemplate = queryFilter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORTED_TO_TEMPLATE;
+            const values = filterValues.map((value) => getExportedToPickerValue(value, isTemplate));
+            const formKey = addNegation(CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORTED_TO, isNegated);
+            // A saved destination can be missing from the current picker options.
+            filtersForm[formKey] = [...new Set([...(filtersForm[formKey] ?? []), ...values])];
         }
 
         if (filterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.PAYER) {
@@ -3857,6 +3843,7 @@ export {
     canEditShownSearchTable,
     getValidGroupBy,
     getAllMatchingReportQuery,
+    getQueryJSONWithoutTripGroupBy,
     getDateRangeDisplayValueFromFormValue,
     getRangeBoundariesFromFormValue,
     getRangeQueryValue,
@@ -3868,8 +3855,6 @@ export {
     getQueryWithoutGroupBy,
     isGroupBySupportedBySearch,
     hasFiltersChangedFromDefault,
-    isSearchQuerySavable,
-    getChangedDisplayOptionsCount,
     isSearchDatePreset,
     normalizeDatePreset,
     normalizeDatePresetsInQuery,
@@ -3882,6 +3867,7 @@ export {
     buildSearchQueryString,
     buildQueryStringWithResetFilters,
     buildQueryStringWithResetDisplay,
+    getDisplayDefaultQueryJSON,
     buildUserReadableQueryString,
     buildFilterValuesString,
     getDisplayQueryFiltersForKey,

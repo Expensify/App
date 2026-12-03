@@ -265,37 +265,6 @@ describe('WorkspaceMembers', () => {
             unmount();
         });
 
-        it.each([false, true])('withholds Leave until preferred-policy settings load, then applies restriction %s', async (isRestrictedToPreferredPolicy) => {
-            // Given unresolved settings that cannot yet determine whether this workspace is mandatory
-            const preferredPolicySettings = {
-                isLoadingPreferredPolicy: true,
-                isRestrictedToPreferredPolicy: false,
-                preferredPolicyID: policy.id,
-            };
-            jest.spyOn(usePreferredPolicyModule, 'default').mockImplementation(() => createMock<ReturnType<typeof usePreferredPolicyModule.default>>(preferredPolicySettings));
-            const {unmount} = renderPage(SCREENS.WORKSPACE.MEMBERS, {policyID: policy.id});
-            await waitForBatchedUpdatesWithAct();
-            fireEvent.press(await screen.findByText(TestHelper.translateLocal('common.more')));
-            await waitForBatchedUpdatesWithAct();
-            expect(screen.queryByText(TestHelper.translateLocal('common.leaveWorkspace'))).not.toBeOnTheScreen();
-
-            // When the settings finish loading and the page rerenders with the resolved restriction
-            preferredPolicySettings.isLoadingPreferredPolicy = false;
-            preferredPolicySettings.isRestrictedToPreferredPolicy = isRestrictedToPreferredPolicy;
-            await act(async () => {
-                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {name: 'Loaded workspace'});
-            });
-            await waitForBatchedUpdatesWithAct();
-
-            // Then only an unrestricted member gains the departure action
-            if (isRestrictedToPreferredPolicy) {
-                expect(screen.queryByText(TestHelper.translateLocal('common.leaveWorkspace'))).not.toBeOnTheScreen();
-            } else {
-                expect(await screen.findByText(TestHelper.translateLocal('common.leaveWorkspace'))).toBeOnTheScreen();
-            }
-            unmount();
-        });
-
         it('does not offer Leave on an archived workspace', async () => {
             // Given an archived workspace whose roster remains readable
             await act(async () => {
@@ -815,6 +784,49 @@ describe('WorkspaceMembers', () => {
             unmount();
             confirmModalSpy.mockRestore();
         });
+
+        it.each([{isArchived: false}, {isArchived: true}])(
+            'should warn about a member who only approves an outstanding report when that report is not archived (archived: $isArchived)',
+            async ({isArchived}) => {
+                // Given the auditor isn't an approver on employeeList, but was made the approver of a submitted report through "Change approver"
+                const reportID = '999';
+                await act(async () => {
+                    await Onyx.set(ONYXKEYS.DERIVED.OUTSTANDING_REPORTS_BY_POLICY_ID, {
+                        [policy.id]: {
+                            [`${ONYXKEYS.COLLECTION.REPORT}${reportID}`]: {
+                                reportID,
+                                policyID: policy.id,
+                                type: CONST.REPORT.TYPE.EXPENSE,
+                                managerID: auditorAccountID,
+                                stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                                statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                            },
+                        },
+                    });
+                    await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`, isArchived ? {private_isArchived: '2025-01-01 00:00:00'} : {});
+                });
+                const showConfirmModal = jest.fn<Promise<{action: typeof ModalActions.CLOSE}>, [{prompt?: unknown}]>(() => Promise.resolve({action: ModalActions.CLOSE}));
+                const confirmModalSpy = jest.spyOn(useConfirmModalModule, 'default').mockReturnValue(createMock<ReturnType<typeof useConfirmModalModule.default>>({showConfirmModal}));
+                const {unmount} = renderPage(SCREENS.WORKSPACE.MEMBERS, {policyID: policy.id});
+                await waitForBatchedUpdatesWithAct();
+
+                // When the admin asks to remove the auditor
+                await screen.findByText(ADMIN_OPTION);
+                selectCheckboxByMemberName('Auditor');
+                await openBulkActions();
+                const removeMenuItem = screen.getByText(TestHelper.translateLocal('workspace.people.removeMembersTitle', {count: 1}));
+                fireEvent.press(removeMenuItem, {nativeEvent: {}, type: 'press', target: removeMenuItem, currentTarget: removeMenuItem});
+                await waitForBatchedUpdatesWithAct();
+
+                // Then the approver warning is shown only while the report still waits on them, since an archived report no longer does
+                const warningPrompt = TestHelper.translateLocal('workspace.people.removeMembersWarningPrompt', 'Auditor User', 'Owner User');
+                const prompts = showConfirmModal.mock.calls.map(([options]) => options.prompt);
+                expect(prompts.includes(warningPrompt)).toBe(!isArchived);
+
+                unmount();
+                confirmModalSpy.mockRestore();
+            },
+        );
     });
 
     describe('RuleBot restrictions', () => {
@@ -989,6 +1001,32 @@ describe('WorkspaceMembers', () => {
             // Then the subtitle shows the real role with the email, and the badge still sits next to the name
             expect(within(ownerRow).getByText(`${adminLabel} • ${ownerEmail}`)).toBeOnTheScreen();
             expect(within(ownerRow).getByText(TestHelper.translateLocal('common.owner'))).toBeOnTheScreen();
+
+            unmount();
+        });
+    });
+
+    describe('Bank account column', () => {
+        it('shows Yes for a member whose bank account is sent without its details, and No for a member without one', async () => {
+            // Given a workspace with payments on, where the member's bank account is sent without its bank name and last
+            // four, and the auditor has no entry since they have no bank account
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_MANUAL});
+                await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_MEMBER_BANK_ACCOUNTS}${policy.id}`, {
+                    [userAccountID]: {hasBankAccount: true, bankName: null, bankAccountLastFour: null},
+                });
+            });
+
+            // When the admin opens the Members page
+            const {unmount} = renderPage(SCREENS.WORKSPACE.MEMBERS, {policyID: policy.id});
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the member shows Yes and the auditor shows No
+            const bankAccountLabel = TestHelper.translateLocal('common.bankAccount');
+            const userRow = await screen.findByLabelText(new RegExp(`^Member User, ${userEmail}, .*${bankAccountLabel}: ${TestHelper.translateLocal('common.yes')}`));
+            expect(within(userRow).getByText(TestHelper.translateLocal('common.yes'))).toBeOnTheScreen();
+            const auditorRow = screen.getByLabelText(new RegExp(`^Auditor User, ${auditorEmail}, .*${bankAccountLabel}: ${TestHelper.translateLocal('common.no')}`));
+            expect(within(auditorRow).getByText(TestHelper.translateLocal('common.no'))).toBeOnTheScreen();
 
             unmount();
         });
