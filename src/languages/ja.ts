@@ -1163,6 +1163,10 @@ const translations: TranslationDeepObject<typeof en> = {
                 one: `${count} 件のドメイン管理者リクエストを確認`,
                 other: `${count} 件のドメイン管理者リクエストを確認`,
             }),
+            approveAccountMergeRequests: ({count}: {count: number}) => ({
+                one: '1件のアカウント統合リクエストを承認',
+                other: `${count} 件のアカウント統合リクエストを承認します`,
+            }),
             reportSubmitted: 'レポートを送信しました',
             reportApproved: 'レポートを承認しました',
             reportPaid: 'レポートは支払済みです',

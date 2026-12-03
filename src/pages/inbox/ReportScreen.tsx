@@ -4,10 +4,10 @@ import ScreenWrapper from '@components/ScreenWrapper';
 import WideRHPOverlayWrapper from '@components/WideRHPOverlayWrapper';
 
 import useConciergeAskState from '@hooks/useConciergeAskState';
-import {useCurrentReportIDState} from '@hooks/useCurrentReportID';
 import useHomeTodoReportTransition from '@hooks/useHomeTodoReportTransition';
 import useOnyx from '@hooks/useOnyx';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
+import useRootNavigationState from '@hooks/useRootNavigationState';
 import useSubmitToDestinationVisible from '@hooks/useSubmitToDestinationVisible';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useViewportOffsetTop from '@hooks/useViewportOffsetTop';
@@ -82,9 +82,8 @@ function ReportScreen({route, navigation, shouldDeferReportActions = false}: Rep
     useHomeTodoReportTransition(route.key, reportIDFromRoute);
     const {shouldCenterWelcomeWithComposer} = useConciergeAskState(reportIDFromRoute);
     const {isInNarrowPaneModal} = useResponsiveLayout();
-    const {currentReportID: currentReportIDValue} = useCurrentReportIDState();
+    const isTopMostReportId = useRootNavigationState((state) => !!state && Navigation.getTopmostReportId(state) === reportIDFromRoute);
     const viewportOffsetTop = useViewportOffsetTop();
-    const isTopMostReportId = currentReportIDValue === reportIDFromRoute;
     const screenWrapperStyle: ViewStyle[] = [styles.appContent, styles.flex1, {marginTop: viewportOffsetTop}];
 
     useSubmitToDestinationVisible(
