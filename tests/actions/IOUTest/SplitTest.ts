@@ -12974,6 +12974,79 @@ describe('planDistanceRequest and commitDistanceRequest', () => {
         expect(result.chatReportID).toBe(existingChatReportID);
     });
 
+    describe('report preview action from the given chat report actions', () => {
+        const DM_CHAT_REPORT_ID = 'distance-dm-chat-1';
+        const IOU_REPORT_ID = 'distance-iou-report-1';
+        const PREVIEW_ACTION_ID = 'distance-report-preview-1';
+        const dmChatReport: Report = {
+            reportID: DM_CHAT_REPORT_ID,
+            type: CONST.REPORT.TYPE.CHAT,
+            iouReportID: IOU_REPORT_ID,
+            participants: {[RORY_ACCOUNT_ID]: RORY_PARTICIPANT, [CARLOS_ACCOUNT_ID]: CARLOS_PARTICIPANT},
+        };
+
+        // The preview action is only given through the params and never written to Onyx, so the deprecated
+        // fallback inside getReportPreviewReportAction cannot be where it comes from.
+        const chatReportActionsWithPreview: ReportActions = {
+            [PREVIEW_ACTION_ID]: {
+                reportActionID: PREVIEW_ACTION_ID,
+                actionName: CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW,
+                created: '2024-01-02 00:00:00',
+                originalMessage: {linkedReportID: IOU_REPORT_ID},
+            },
+        };
+
+        beforeEach(async () => {
+            // An open IOU report in the 1:1 chat between Rory and Carlos, so the new distance expense is added to it
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${DM_CHAT_REPORT_ID}`, dmChatReport);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${IOU_REPORT_ID}`, {
+                reportID: IOU_REPORT_ID,
+                type: CONST.REPORT.TYPE.IOU,
+                chatReportID: DM_CHAT_REPORT_ID,
+                ownerAccountID: RORY_ACCOUNT_ID,
+                managerID: CARLOS_ACCOUNT_ID,
+                stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                currency: CONST.CURRENCY.USD,
+                total: 0,
+                participants: dmChatReport.participants,
+            });
+            await waitForBatchedUpdates();
+        });
+
+        it('updates the report preview found in parentChatReportActions when the expense is added to the chat of the report', async () => {
+            // Given a distance request started from the 1:1 chat, whose preview action is given only through parentChatReportActions
+            const recentWaypoints = (await getOnyxValue(ONYXKEYS.NVP_RECENT_WAYPOINTS)) ?? [];
+
+            // When it is planned
+            const plan = planDistanceRequest({
+                ...getDefaultDistanceRequestParams(dmChatReport, {amount: 1000}, recentWaypoints),
+                parentChatReportActions: chatReportActionsWithPreview,
+            });
+
+            // Then the existing preview is updated instead of a new one being built, so the IOU report keeps a single preview in the chat
+            expect(plan.chatReportID).toBe(DM_CHAT_REPORT_ID);
+            expect(plan.parameters.iouReportID).toBe(IOU_REPORT_ID);
+            expect(plan.parameters.reportPreviewReportActionID).toBe(PREVIEW_ACTION_ID);
+        });
+
+        it('updates the report preview found in participantChatReportActions when the chat is found by participants', async () => {
+            // Given a distance request from global create, so there is no report and the 1:1 chat is found by its participants,
+            // and the chat's preview action is given only through participantChatReportActions
+            const recentWaypoints = (await getOnyxValue(ONYXKEYS.NVP_RECENT_WAYPOINTS)) ?? [];
+
+            // When it is planned
+            const plan = planDistanceRequest({
+                ...getDefaultDistanceRequestParams(undefined, {amount: 1000}, recentWaypoints),
+                participantChatReportActions: chatReportActionsWithPreview,
+            });
+
+            // Then the participant's chat is used and its existing preview is updated, since that is the only chat the preview can be in
+            expect(plan.chatReportID).toBe(DM_CHAT_REPORT_ID);
+            expect(plan.parameters.reportPreviewReportActionID).toBe(PREVIEW_ACTION_ID);
+        });
+    });
+
     it('plans chatReportID with a null iouReport for a split distance request — the UI can only navigate via chatReportID', async () => {
         // Given a split distance request with no existing chat
         const recentWaypoints = (await getOnyxValue(ONYXKEYS.NVP_RECENT_WAYPOINTS)) ?? [];

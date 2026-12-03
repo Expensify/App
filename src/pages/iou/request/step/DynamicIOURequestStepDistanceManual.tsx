@@ -120,6 +120,7 @@ function DynamicIOURequestStepDistanceManual({
     const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
     const reportIDToCheck = isMoneyRequestReportReportUtils(report) ? report?.chatReportID : report?.reportID;
     const [reportDraft] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_DRAFT}${reportIDToCheck}`);
+    const [chatReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportIDToCheck}`);
     const textInput = useRef<BaseTextInputRef | null>(null);
     const numberFormRef = useRef<NumberWithSymbolFormRef | null>(null);
     const focusTimeoutRef = useRef<NodeJS.Timeout | null>(null);
@@ -370,6 +371,7 @@ function DynamicIOURequestStepDistanceManual({
             participantsPolicyTags,
             rules,
             personalDetailsByLogins: getPersonalDetailsByLogin(),
+            chatReportActions,
         });
     };
 

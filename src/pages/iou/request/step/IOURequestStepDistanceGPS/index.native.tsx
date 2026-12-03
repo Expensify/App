@@ -84,6 +84,7 @@ function IOURequestStepDistanceGPS({
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const reportIDToCheck = isMoneyRequestReportReportUtils(report) ? report?.chatReportID : report?.reportID;
     const [reportDraft] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_DRAFT}${reportIDToCheck}`);
+    const [chatReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportIDToCheck}`);
     const isEditing = action === CONST.IOU.ACTION.EDIT;
     const isCreatingNewRequest = !isEditing;
 
@@ -212,6 +213,7 @@ function IOURequestStepDistanceGPS({
             participantsPolicyTags,
             rules,
             personalDetailsByLogins: getPersonalDetailsByLogin(),
+            chatReportActions,
         });
     };
 

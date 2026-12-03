@@ -8,7 +8,7 @@ import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
 
 import {getStringifiedGPSCoordinates} from '@libs/GPSDraftDetailsUtils';
 import {getReusableP2PReportID} from '@libs/IOUUtils';
-import {getChatReportFromMoneyRequestReport, isMoneyRequestReport as isMoneyRequestReportReportUtils} from '@libs/ReportUtils';
+import {getChatReportFromMoneyRequestReport, getParticipantsChatKey, isMoneyRequestReport as isMoneyRequestReportReportUtils} from '@libs/ReportUtils';
 import markSubmitExpenseEnd from '@libs/telemetry/markSubmitExpenseEnd';
 import {getDistanceRequestType, getIsFromGlobalCreate, getRateID, getSelectedRouteDistance, getValidWaypoints, hasAppliedCommuterExclusion} from '@libs/TransactionUtils';
 
@@ -110,11 +110,24 @@ function useDistanceSubmission({
     const currentChatReport = getChatReportFromMoneyRequestReport(report, reportDrafts?.[`${ONYXKEYS.COLLECTION.REPORT_DRAFT}${report?.chatReportID}`] ?? {});
     const moneyRequestReportID = isMoneyRequestReport ? report?.reportID : '';
     const [moneyRequestReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${moneyRequestReportID}`);
-    const firstSelectedParticipantReportID = selectedParticipantsForRequest.at(0)?.reportID;
+    const firstSelectedParticipant = selectedParticipantsForRequest.at(0);
+    const firstSelectedParticipantReportID = firstSelectedParticipant?.reportID;
     const [selectedParticipantsReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${firstSelectedParticipantReportID}`);
     const iouReportPolicyID = (moneyRequestReportID ? moneyRequestReport?.policyID : undefined) ?? currentChatReport?.policyID ?? selectedParticipantsReport?.policyID;
     const [iouReportPolicyTagList] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${iouReportPolicyID}`);
     const [reusableDistanceRoutes] = useOnyx(ONYXKEYS.REUSABLE_DISTANCE_ROUTES);
+
+    // The expense goes to the chat of `report` when that chat belongs to the participant, otherwise to the participant's workspace chat
+    // or their 1:1 chat (the one getChatByParticipants finds). The report preview is looked up in that chat, so both chats' actions are read.
+    const [participantOneOnOneChatReportID] = useOnyx(ONYXKEYS.DERIVED.ONE_ON_ONE_CHAT_REPORT_IDS, {
+        selector: (chatReportIDs) =>
+            firstSelectedParticipant && !firstSelectedParticipant.isPolicyExpenseChat
+                ? chatReportIDs?.reportIDs?.[getParticipantsChatKey([firstSelectedParticipant.accountID ?? CONST.DEFAULT_NUMBER_ID, currentUserPersonalDetails.accountID])]
+                : undefined,
+    });
+    const participantChatReportID = firstSelectedParticipant?.isPolicyExpenseChat ? firstSelectedParticipantReportID : participantOneOnOneChatReportID;
+    const [parentChatReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${currentChatReport?.reportID}`);
+    const [participantChatReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${participantChatReportID}`);
 
     function createTransaction({shouldHandleNavigation, writeBarrier}: CreateTransactionParams) {
         if (!transaction) {
@@ -196,6 +209,8 @@ function useDistanceSubmission({
             rules,
             personalDetailsByLogins: getPersonalDetailsByLogin(),
             reusableDistanceRoutes,
+            parentChatReportActions,
+            participantChatReportActions,
         });
         commitDistanceRequest(distanceRequestPlan, writeBarrier);
         const {chatReportID: distanceChatReportID, transactionID: distanceTransactionID} = distanceRequestPlan;

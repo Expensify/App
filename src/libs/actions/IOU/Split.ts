@@ -168,6 +168,14 @@ type CreateDistanceRequestInformation = {
 
     /** Current "Reuse route" list value, so the just used route can be saved locally */
     reusableDistanceRoutes?: OnyxTypes.ReusableDistanceRoute[];
+
+    // Optional only because duplicating a distance expense (createExpenseByType in Duplicate.ts) doesn't pass them yet. That caller shares its
+    // params with requestMoney and is migrated with it in https://github.com/Expensify/App/issues/66522, after which these become required.
+    /** Report actions of the chat report of `report` */
+    parentChatReportActions?: OnyxEntry<OnyxTypes.ReportActions>;
+
+    /** Report actions of the participant's existing chat, which is their workspace chat or the 1:1 chat found by `getChatByParticipants` */
+    participantChatReportActions?: OnyxEntry<OnyxTypes.ReportActions>;
 };
 
 type DistanceRequestOnyxKeys =
@@ -2147,6 +2155,8 @@ function planDistanceRequest(distanceRequestInformation: CreateDistanceRequestIn
         personalDetailsByLogins,
         isVendorMatchingBetaEnabled,
         reusableDistanceRoutes,
+        parentChatReportActions,
+        participantChatReportActions,
     } = distanceRequestInformation;
     const {policy, policyCategories, policyTagList, policyRecentlyUsedCategories, policyRecentlyUsedTags} = policyParams;
     const parsedComment = getParsedComment(transactionParams.comment);
@@ -2349,9 +2359,8 @@ function planDistanceRequest(distanceRequestInformation: CreateDistanceRequestIn
             getCurrencyDecimals,
             rules,
             personalDetailsByLogins,
-            // Refactor this call site to pass real report actions instead of undefined in https://github.com/Expensify/App/issues/66522
-            parentChatReportActions: undefined,
-            participantChatReportActions: undefined,
+            parentChatReportActions,
+            participantChatReportActions,
             shouldDeferAutoSubmit,
         });
 

@@ -47,6 +47,7 @@ import type {
     QuickAction,
     RecentWaypoint,
     Report,
+    ReportActions,
     Rule,
     Transaction,
     TransactionViolation,
@@ -127,6 +128,9 @@ type MoneyRequestStepDistanceNavigationParams = {
 
     /** Current "Reuse route" list value, so the just used route can be saved locally */
     reusableDistanceRoutes?: ReusableDistanceRoute[];
+
+    /** Report actions of the chat report of `report`, where a skipped confirmation adds the expense */
+    chatReportActions: OnyxEntry<ReportActions>;
 };
 
 /** Amount + merchant for a manual-distance submit; pending placeholders otherwise (waypoint/GPS distance is computed server-side). */
@@ -237,6 +241,7 @@ function handleMoneyRequestStepDistanceNavigation({
     personalDetailsByLogins,
     isVendorMatchingBetaEnabled,
     reusableDistanceRoutes,
+    chatReportActions,
 }: MoneyRequestStepDistanceNavigationParams): void {
     const isManualDistance = manualDistance !== undefined;
     const isOdometerDistance = odometerDistance !== undefined;
@@ -470,6 +475,9 @@ function handleMoneyRequestStepDistanceNavigation({
                         rules,
                         personalDetailsByLogins,
                         reusableDistanceRoutes,
+                        parentChatReportActions: chatReportActions,
+                        // The participants are built from the chat of `report`, so getMoneyRequestInformation always adds the expense to that chat
+                        participantChatReportActions: undefined,
                     });
                     commitDistanceRequest(distanceRequestPlan);
                     cleanupAfterSkipConfirmSubmit(overrides.shouldHandleNavigation, {

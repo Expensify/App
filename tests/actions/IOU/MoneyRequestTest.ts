@@ -11,7 +11,7 @@ import type {ReceiptFile} from '@pages/iou/request/step/IOURequestStepScan/types
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
-import type {Policy, PolicyTagLists, QuickAction, RecentWaypoint, ReportAction} from '@src/types/onyx';
+import type {Policy, PolicyTagLists, QuickAction, RecentWaypoint, ReportAction, ReportActions} from '@src/types/onyx';
 import type {Participant} from '@src/types/onyx/IOU';
 import type {SplitShares} from '@src/types/onyx/Transaction';
 
@@ -880,6 +880,7 @@ describe('MoneyRequest', () => {
             }),
             participantsPolicyTags: {},
             rules: undefined,
+            chatReportActions: undefined,
         };
         const splitShares: SplitShares = {
             [firstSplitParticipantID]: {
@@ -1059,6 +1060,27 @@ describe('MoneyRequest', () => {
                 expect(transactionParams).not.toHaveProperty('modifiedAmount');
                 expect(transactionParams).not.toHaveProperty('modifiedMerchant');
             }
+        });
+
+        it('gives the plan the actions of the report chat and none for the participant chat when skipping confirmation', () => {
+            // Given a distance expense that skips confirmation from a workspace chat, whose participant is built from that chat
+            const chatReportActions: ReportActions = {workspaceChatAction: createMock<ReportAction>({reportActionID: 'workspaceChatAction'})};
+
+            // When the distance step submits it
+            handleMoneyRequestStepDistanceNavigation({
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                ...baseParams,
+                chatReportActions,
+                manualDistance: 10,
+                shouldSkipConfirmation: true,
+                iouType: CONST.IOU.TYPE.SUBMIT,
+                draftTransactionIDs: [baseParams.transactionID],
+                delegateAccountID: undefined,
+                getCurrencySymbol: getCurrencySymbolLocal,
+            });
+
+            // Then the planner looks up the report preview in that chat's actions. The expense can't land in another chat, so no participant chat actions are needed.
+            expect(Split.planDistanceRequest).toHaveBeenCalledWith(expect.objectContaining({parentChatReportActions: chatReportActions, participantChatReportActions: undefined}));
         });
 
         it('should pass the existing tracked transaction ID (not the optimistic id) to cleanup for a move-from-track distance submission', async () => {
