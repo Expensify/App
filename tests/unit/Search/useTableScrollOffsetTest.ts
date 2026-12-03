@@ -45,8 +45,12 @@ function buildList() {
         root.render(createElement(ReactNativeWebScrollView, {dataSet: PINNED_TABLE_SCROLLER_DATA_SET}));
     });
 
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- react-native-web adds its ScrollView's methods to this element
-    const scroller = container.querySelector(PINNED_TABLE_SCROLLER_SELECTOR) as ReactNativeWebScrollNode;
+    // react-native-web adds its ScrollView methods to the scrolling element.
+    const scroller = container.querySelector<ReactNativeWebScrollNode>(PINNED_TABLE_SCROLLER_SELECTOR);
+    if (!scroller) {
+        throw new Error('Expected the table scroller to render');
+    }
+
     // jsdom has no layout, so the list's content height is given, which react-native-web's scrollToEnd scrolls to.
     setProperty(scroller, 'scrollHeight', LIST_CONTENT_HEIGHT);
     const scrollResponder = scroller.getScrollResponder();

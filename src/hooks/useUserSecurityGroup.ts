@@ -26,12 +26,11 @@ type UseUserSecurityGroupResult = {
 function useUserSecurityGroup(): UseUserSecurityGroupResult {
     const [myDomainSecurityGroups, myDomainSecurityGroupsResult] = useOnyx(ONYXKEYS.MY_DOMAIN_SECURITY_GROUPS);
     const [securityGroups, securityGroupsResult] = useOnyx(ONYXKEYS.COLLECTION.SHARED_NVP_SECURITY_GROUP);
-    const [legacySecurityGroups, legacySecurityGroupsResult] = useOnyx(ONYXKEYS.COLLECTION.SECURITY_GROUP);
     const [email, emailResult] = useOnyx(ONYXKEYS.SESSION, {selector: emailSelector});
 
     return {
-        securityGroup: getUserSecurityGroup(email, myDomainSecurityGroups, securityGroups, legacySecurityGroups),
-        isLoadingSecurityGroup: isLoadingOnyxValue(myDomainSecurityGroupsResult, securityGroupsResult, legacySecurityGroupsResult, emailResult),
+        securityGroup: getUserSecurityGroup(email, myDomainSecurityGroups, securityGroups),
+        isLoadingSecurityGroup: isLoadingOnyxValue(myDomainSecurityGroupsResult, securityGroupsResult, emailResult),
     };
 }
 

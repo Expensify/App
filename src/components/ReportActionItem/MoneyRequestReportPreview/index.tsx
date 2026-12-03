@@ -8,7 +8,6 @@ import useNetwork from '@hooks/useNetwork';
 import useNewTransactions from '@hooks/useNewTransactions';
 import useOnyx from '@hooks/useOnyx';
 import {usePersonalDetail} from '@hooks/usePersonalDetails';
-import usePolicy from '@hooks/usePolicy';
 import useReportTransactionsCollection from '@hooks/useReportTransactionsCollection';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useStyleUtils from '@hooks/useStyleUtils';
@@ -19,6 +18,7 @@ import {createTransactionThreadReport, openReport, setOptimisticTransactionThrea
 import {CAROUSEL_SOURCE, clearActiveTransactionIDsForSource, getActiveTransactionIDs, setActiveTransactionIDs} from '@libs/actions/TransactionThreadNavigation';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {getAllPersonalDetails} from '@libs/PersonalDetailsStore';
+import {getPolicyIDOrDefault} from '@libs/PolicyUtils';
 import {
     getAllReportActions,
     getIOUActionForReportID,
@@ -40,7 +40,7 @@ import {contextMenuRef} from '@pages/inbox/report/ContextMenu/ReportActionContex
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
-import {fullPolicySnapshotLastModifiedSelector} from '@src/selectors/Policy';
+import {fullPolicySnapshotLastModifiedSelector, reportPreviewPolicySelector} from '@src/selectors/Policy';
 import {hasOnceLoadedReportActionsSelector, isLoadingInitialReportActionsSelector, pendingNewTransactionsSelector} from '@src/selectors/ReportMetaData';
 import type {PersonalDetailsList, Report, ReportAction, ReportActions, Transaction} from '@src/types/onyx';
 
@@ -123,12 +123,12 @@ function MoneyRequestReportPreview({
     const transactionsWithReceipts = getTransactionsWithReceipts(allReportTransactions);
     const hasNonReimbursableTransactions = hasNonReimbursableTransactionsTransactionUtils(allReportTransactions);
     const areAllRequestsBeingSmartScanned = areAllRequestsBeingSmartScannedReportUtils(action, allReportTransactions);
-    const policy = usePolicy(policyID);
+    const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${getPolicyIDOrDefault(policyID)}`, {selector: reportPreviewPolicySelector});
     const [fullPolicySnapshotLastModified] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_FULL_POLICY_SNAPSHOT}${getNonEmptyStringOnyxID(policyID)}`, {
         selector: fullPolicySnapshotLastModifiedSelector,
     });
     const lastTransaction = transactions?.at(0);
-    const lastTransactionViolations = useTransactionViolations(lastTransaction?.transactionID);
+    const lastTransactionViolations = useTransactionViolations(lastTransaction?.transactionID, true, undefined, policy?.id === iouReport?.policyID ? policy : undefined);
     const isTrackExpenseAction = isTrackExpenseActionReportActionsUtils(action);
     const isSplitBillAction = isSplitBillActionReportActionsUtils(action);
 
@@ -366,6 +366,10 @@ function MoneyRequestReportPreview({
         const conciergeChat = await Onyx.get(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
         const personalDetails = getAllPersonalDetails();
         const isIOUActionLoaded = !!getIOUActionForReportID(transaction.reportID, transaction.transactionID);
+        // Only sent with the report actions fetch below, so it's read once and only when the press fetches: taps with cached actions or offline don't wait for it,
+        // and no report preview in the chat subscribes to it. The stored flag is passed as-is so openReport keeps its own fallback when the NVP has no flag.
+        const shouldFetchIOUReportActions = !isIOUActionLoaded && !!iouReportID && !isOffline;
+        const hasCompletedGuidedSetupFlow = shouldFetchIOUReportActions ? (await Onyx.get(ONYXKEYS.NVP_ONBOARDING))?.hasCompletedGuidedSetupFlow : undefined;
         const childReportID = resolveChildReportID(transaction, conciergeChat, personalDetails);
         const fullPolicySnapshot = policyID && fullPolicySnapshotLastModified ? {policyID, lastModified: fullPolicySnapshotLastModified} : undefined;
         if (childReportID) {
@@ -379,6 +383,7 @@ function MoneyRequestReportPreview({
                     introSelected,
                     conciergeChat,
                     currentUserAccountID,
+                    hasCompletedGuidedSetupFlow,
                     hasReportActions: !!hasIOUReportActions,
                     fullPolicySnapshot,
                 });
@@ -389,7 +394,15 @@ function MoneyRequestReportPreview({
 
         if (!isIOUActionLoaded && iouReportID && !isOffline) {
             pendingExpenseTransactionRef.current = {transaction, originRoute: routeAtPress, conciergeChat};
-            openReport({reportID: iouReportID, introSelected, conciergeChat, currentUserAccountID, hasReportActions: !!hasIOUReportActions, fullPolicySnapshot});
+            openReport({
+                reportID: iouReportID,
+                introSelected,
+                conciergeChat,
+                currentUserAccountID,
+                hasCompletedGuidedSetupFlow,
+                hasReportActions: !!hasIOUReportActions,
+                fullPolicySnapshot,
+            });
             return;
         }
 

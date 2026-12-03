@@ -526,7 +526,7 @@ function shouldShowBulkDuplicateOption({
 
         const reportID = selectedTransactions[id]?.reportID;
         const submitterReport = reportID ? getReportOrDraftReport({reportID, searchReports, report: allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`]}) : undefined;
-        if (submitterReport && !isCurrentUserSubmitter(submitterReport)) {
+        if (submitterReport && (submitterReport.type === CONST.REPORT.TYPE.BILL || !isCurrentUserSubmitter(submitterReport))) {
             return false;
         }
 
