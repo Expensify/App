@@ -1256,6 +1256,35 @@ describe('useCompanyCards', () => {
             expect(entries.every((cardEntry) => cardEntry.isAssigned)).toBe(true);
             expect(entries.map((cardEntry) => cardEntry.assignedCard?.accountID)).toEqual(expect.arrayContaining([5403250, 10489817]));
         });
+
+        it('should still collapse the records of one card when another cardholder took its cardList entry first', async () => {
+            // Given a cardholder whose old-format card resolves to the cardList entry first, and a second cardholder with an
+            // old-format and a new-format record of the same card that resolve to that entry too
+            const cardsList = createCardsList(
+                {[linkedCardName]: linkedEncryptedCardNumber},
+                {
+                    '100': createCard(100, 5403250, '1008', undefined, ''),
+                    '200': createCard(200, 10489817, '1008', undefined, ''),
+                    '300': createCard(300, 10489817, linkedCardName),
+                },
+            );
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.LAST_SELECTED_FEED}${mockPolicyID}`, mockCustomFeed);
+            mockUseCardFeedsHook(mockCustomFeedData);
+            mockUseCardsListHook(cardsList);
+
+            // When the company card entries are built
+            const {result} = renderHook(() => useCompanyCards({policyID: mockPolicyID}));
+            const entries = result.current.companyCardEntries ?? [];
+
+            // Then each cardholder gets one row, and the second cardholder's row keeps the record with lastFourPAN
+            expect(entries).toHaveLength(2);
+            expect(entries).toEqual(
+                expect.arrayContaining([
+                    expect.objectContaining({isAssigned: true, assignedCard: expect.objectContaining({cardID: 100, accountID: 5403250})}),
+                    expect.objectContaining({cardName: linkedCardName, isAssigned: true, assignedCard: expect.objectContaining({cardID: 300, accountID: 10489817})}),
+                ]),
+            );
+        });
     });
 
     describe('card ID consistency', () => {

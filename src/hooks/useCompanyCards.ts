@@ -156,27 +156,25 @@ function buildCompanyCardEntries(
         const normalizedName = normalizeCardName(cardName);
         const cardEntryID = encryptedCardNumber ?? normalizedName;
 
-        const existingEntry = entriesMap.get(cardEntryID);
-
         // Records that resolve to the same entry are only the same card when they belong to the same cardholder.
-        // Another cardholder's card is a different card, so it keeps its own row and number instead of being hidden.
-        if (existingEntry && existingEntry.assignedCard?.accountID !== card.accountID) {
-            const ownEncryptedCardNumber = card.encryptedCardNumber ?? card.cardName;
-            entriesMap.set(String(card.cardID), {cardName: card.cardName, encryptedCardNumber: ownEncryptedCardNumber, isAssigned: true, assignedCard: card});
-            existingNames.add(normalizeCardName(card.cardName));
-            existingEncryptedCardNumbers.add(ownEncryptedCardNumber);
-            continue;
-        }
+        // Another cardholder's card is a different card, so it keeps its own row and number instead of being hidden,
+        // keyed by cardholder so that cardholder's other records of the card still collapse into that row.
+        const resolvedEntry = entriesMap.get(cardEntryID);
+        const isOtherCardholdersEntry = !!resolvedEntry && resolvedEntry.assignedCard?.accountID !== card.accountID;
+        const entryKey = isOtherCardholdersEntry ? `${cardEntryID}:${card.accountID}` : cardEntryID;
+        const entryCardName = isOtherCardholdersEntry ? card.cardName : cardName;
+        const entryEncryptedCardNumber = isOtherCardholdersEntry ? (card.encryptedCardNumber ?? card.cardName) : encryptedCardNumber;
 
+        const existingEntry = entriesMap.get(entryKey);
         const isRicherRecord = card.lastFourPAN && !existingEntry?.assignedCard?.lastFourPAN;
 
         // Skip duplicate when two assigned-card records (e.g. old-format + new-format) resolve to the same cardList entry.
         if (!existingEntry || isRicherRecord) {
-            entriesMap.set(cardEntryID, {cardName, encryptedCardNumber, isAssigned: true, assignedCard: card});
+            entriesMap.set(entryKey, {cardName: entryCardName, encryptedCardNumber: entryEncryptedCardNumber, isAssigned: true, assignedCard: card});
         }
 
-        existingNames.add(normalizedName);
-        existingEncryptedCardNumbers.add(encryptedCardNumber);
+        existingNames.add(normalizeCardName(entryCardName));
+        existingEncryptedCardNumbers.add(entryEncryptedCardNumber);
     }
 
     // Phase 2: Add remaining unassigned cards. cardList first so its encryptedCardNumber takes precedence.
