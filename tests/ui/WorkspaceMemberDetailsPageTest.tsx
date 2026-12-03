@@ -200,7 +200,6 @@ describe('WorkspaceMemberDetailsPage', () => {
             });
             showConfirmModal.mockResolvedValue({action: ModalActions.CONFIRM});
             jest.spyOn(useConfirmModalModule, 'default').mockReturnValue(createMock<ReturnType<typeof useConfirmModalModule.default>>({showConfirmModal}));
-            jest.spyOn(usePreferredPolicyModule, 'default').mockReturnValue(createMock<ReturnType<typeof usePreferredPolicyModule.default>>({isRestrictedToPreferredPolicy: false}));
             jest.spyOn(Modal, 'close').mockImplementation((callback) => {
                 callback?.();
             });
