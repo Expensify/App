@@ -256,22 +256,13 @@ function resolveSplitItemReportID({
 /**
  * The amount a split's tax is worked out from. Distance tax is reclaimable on only part of the mileage amount,
  * so the rate's claimable percentage applies, the way `DistanceRequestUtils.getTaxableAmount` does it.
- *
- * `policy` only searches the one policy passed in, unlike `resolveSplitItemRate`'s cross-policy lookup, so a rate
- * owned by another workspace won't resolve here. When the rate can't be resolved at all, the amount is returned
- * untouched - i.e. fully taxable - rather than zeroed, keeping that case at parity with pre-existing split behavior
- * (tax on the full amount) instead of a new silent-zero-tax regression. A resolved rate with no claimable
- * percentage configured is treated the same way: fully claimable.
  */
 function getSplitTaxableAmount(transaction: OnyxEntry<OnyxTypes.Transaction>, policy: OnyxEntry<OnyxTypes.Policy>, customUnit: TransactionCustomUnit | undefined, amount: number): number {
     if (!transaction || !isDistanceRequestTransactionUtils(transaction)) {
         return amount;
     }
     const customUnitRate = customUnit?.customUnitRateID ? getDistanceRateCustomUnitRate(policy, customUnit.customUnitRateID) : undefined;
-    if (!customUnitRate) {
-        return amount;
-    }
-    return amount * (customUnitRate.attributes?.taxClaimablePercentage ?? 1);
+    return amount * (customUnitRate?.attributes?.taxClaimablePercentage ?? CONST.DEFAULT_NUMBER_ID);
 }
 
 function initSplitExpenseItemData(
