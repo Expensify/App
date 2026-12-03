@@ -55,7 +55,7 @@ type PayPrimaryActionProps = {
     isDisabled?: boolean;
 };
 
-function PayPrimaryAction({reportID, chatReportID, isDisabled}: PayPrimaryActionProps) {
+function SettlementPayPrimaryAction({reportID, chatReportID, isDisabled}: PayPrimaryActionProps) {
     const {isBetaEnabled} = usePermissions();
     const {payWithWiseQuote} = usePayWithWiseQuote();
     const {isPaidAnimationRunning, isApprovedAnimationRunning, stopAnimation, startAnimation} = usePaymentAnimationsContext();
@@ -245,15 +245,6 @@ function PayPrimaryAction({reportID, chatReportID, isDisabled}: PayPrimaryAction
         });
     };
 
-    if (isBillReport(moneyRequestReport)) {
-        return (
-            <BillPaymentButton
-                report={moneyRequestReport}
-                isDisabled={isDisabled}
-            />
-        );
-    }
-
     return (
         <AnimatedSettlementButton
             sentryLabel={CONST.SENTRY_LABEL.REPORT.MONEY_REPORT_HEADER_PRIMARY_ACTION.PAY}
@@ -274,6 +265,27 @@ function PayPrimaryAction({reportID, chatReportID, isDisabled}: PayPrimaryAction
             shouldHidePaymentOptions={!shouldShowPayButton}
             isDisabled={(isOffline && !canAllowSettlement) || isDisabled}
             isLoading={(!isOffline && (!canAllowSettlement || !!isPaymentInFlight)) || isDownloadingABAFile}
+        />
+    );
+}
+
+function PayPrimaryAction({reportID, chatReportID, isDisabled}: PayPrimaryActionProps) {
+    const [moneyRequestReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
+
+    if (isBillReport(moneyRequestReport)) {
+        return (
+            <BillPaymentButton
+                report={moneyRequestReport}
+                isDisabled={isDisabled}
+            />
+        );
+    }
+
+    return (
+        <SettlementPayPrimaryAction
+            reportID={reportID}
+            chatReportID={chatReportID}
+            isDisabled={isDisabled}
         />
     );
 }

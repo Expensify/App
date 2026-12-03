@@ -741,10 +741,6 @@ function cancelPayment(
         rules,
         personalDetailsByLogins: undefined,
     });
-    const iouReportActions = chatReport?.iouReportID ? getAllReportActions(chatReport.iouReportID) : {};
-    const expenseReportActions = getAllReportActions(expenseReport.reportID);
-    const iouCreatedAction = Object.values(iouReportActions).find((action) => isCreatedAction(action));
-    const expenseCreatedAction = Object.values(expenseReportActions).find((action) => isCreatedAction(action));
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS | typeof ONYXKEYS.COLLECTION.REPORT>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
@@ -779,6 +775,10 @@ function cancelPayment(
 
     // A bill has no parent chat to update.
     if (chatReport) {
+        const iouReportActions = chatReport.iouReportID ? getAllReportActions(chatReport.iouReportID) : {};
+        const expenseReportActions = getAllReportActions(expenseReport.reportID);
+        const iouCreatedAction = Object.values(iouReportActions).find((action) => isCreatedAction(action));
+        const expenseCreatedAction = Object.values(expenseReportActions).find((action) => isCreatedAction(action));
         optimisticData.push({
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.REPORT}${chatReport.reportID}`,
