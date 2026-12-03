@@ -46,7 +46,7 @@ function DynamicContactMethodsPage() {
     const {isAccountLocked} = useLockedAccountState();
     const {showLockedAccountModal} = useLockedAccountActions();
     const {isBetaEnabled} = usePermissions();
-    const isAlertContactMethodEnabled = isBetaEnabled(CONST.BETAS.ALERT_CONTACT_METHOD);
+    const isAlertContactMethodEnabled = isBetaEnabled(CONST.BETAS.SMS_CARD_ALERTS);
 
     const options = isAlertContactMethodEnabled ? [] : getContactMethodsOptions(translate, formatPhoneNumber, loginList, session?.email);
 

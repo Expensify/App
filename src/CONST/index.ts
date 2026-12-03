@@ -1672,7 +1672,7 @@ const CONST = {
         MILEAGE_UI: 'mileageUI',
         MERGE_DOMAIN_ACCOUNTS: 'mergeDomainAccounts',
         RECEIPT_SYNC: 'receiptSync',
-        ALERT_CONTACT_METHOD: 'alertContactMethod',
+        SMS_CARD_ALERTS: 'smsCardAlerts',
     },
     OAUTH_CONNECTIONS: {
         PROVIDER: {
