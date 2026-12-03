@@ -9766,6 +9766,7 @@ const translations = {
                 taxOnlyReclaimableOnFuel: 'Tax is only reclaimable on fuel',
                 savingTurnsOnTaxes: 'Saving turns on taxes for this workspace and adds a Standard VAT (20%) tax rate.',
                 savingTurnsOnTaxesOnly: 'Saving turns on taxes for this workspace.',
+                savingAddsUKFuelVATTaxRate: 'Saving adds a Standard VAT (20%) tax rate.',
                 savingTurnsOffTrackTax: 'Saving turns off Track tax for all distance rates in this workspace.',
                 // @context Note on the Add distance rate page when the workspace imports its tax rates from an accounting integration that has no 20% VAT rate. integrationName is the integration, for example Xero.
                 addTaxRateInIntegration: (integrationName: string) => `Add a 20% tax rate in ${integrationName} to reclaim VAT. We’ll link it to these rates automatically.`,

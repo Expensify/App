@@ -132,7 +132,9 @@ function CreateDistanceRatePage({
     const isGovernmentRateTaken = isGovernmentKind && hasGovernmentRate;
     const currentGovernmentRate = isGovernmentKind && governmentRateCountry ? getCurrentGovernmentMileageRate(governmentMileageRates, currency, governmentRateCountry) : undefined;
 
-    const shouldShowTaxSection = shouldShowCountryAndKind && country === CONST.CUSTOM_UNITS.GOVERNMENT_RATE_FUEL_BAND_COUNTRY && !isGovernmentRateTaken;
+    // Saving a government rate off Control goes through the upgrade flow, which doesn't apply the Reclaim VAT on fuel choice
+    const shouldShowTaxSection =
+        shouldShowCountryAndKind && country === CONST.CUSTOM_UNITS.GOVERNMENT_RATE_FUEL_BAND_COUNTRY && !isGovernmentRateTaken && (!isGovernmentKind || isControlPolicy(policy));
     const isTaxEnabled = isPolicyTaxEnabled(policy);
     const isDistanceTaxEnabled = isTaxTrackingEnabled(true, policy, true);
     const isTaxImported = isPolicyTaxImported(policy);
@@ -142,8 +144,9 @@ function CreateDistanceRatePage({
     const isReclaimVATOn = shouldShowTaxSection && (pickedIsReclaimVATOn ?? (isGovernmentKind && isDistanceTaxEnabled));
     const ukFuelVATTaxRateCode = getUKFuelVATTaxRateCode(policy);
 
-    // An integration's next sync deletes tax rates it didn't import, so a workspace that imports them never gets one added
-    const shouldAddUKFuelVATTaxRate = isReclaimVATOn && !isTaxEnabled && !isTaxImported && !ukFuelVATTaxRateCode;
+    // An integration's next sync deletes tax rates it didn't import, so a workspace that imports them never gets one added.
+    // The fuel bands need a 20% rate, so a government rate adds one even when taxes are already on.
+    const shouldAddUKFuelVATTaxRate = isReclaimVATOn && (!isTaxEnabled || isGovernmentKind) && !isTaxImported && !ukFuelVATTaxRateCode;
     const newUKFuelVATTaxRateCode = getNextTaxCode(CONST.CUSTOM_UNITS.UK_FUEL_VAT_TAX_RATE_NAME, policy?.taxRates?.taxes);
     // The fuel bands' reclaimable amounts assume 20% VAT, so a government rate can only use a 20% tax rate
     const taxRateOptions = [
@@ -164,7 +167,7 @@ function CreateDistanceRatePage({
     const isMissingIntegrationVATTaxRate = isGovernmentKind && isTaxImported && !ukFuelVATTaxRateCode;
     let taxNote: string | undefined;
     if (shouldAddUKFuelVATTaxRate) {
-        taxNote = translate('workspace.distanceRates.addRatePage.savingTurnsOnTaxes');
+        taxNote = translate(isTaxEnabled ? 'workspace.distanceRates.addRatePage.savingAddsUKFuelVATTaxRate' : 'workspace.distanceRates.addRatePage.savingTurnsOnTaxes');
     } else if (isReclaimVATOn && !isTaxEnabled) {
         taxNote = translate('workspace.distanceRates.addRatePage.savingTurnsOnTaxesOnly');
     } else if (isReclaimVATOn && isMissingIntegrationVATTaxRate) {
@@ -295,7 +298,7 @@ function CreateDistanceRatePage({
 
         // Distance Track tax decides whether the fuel bands or the single government rate are copied, so it's set first
         let policyToUpdate: Policy | undefined = policy;
-        if (shouldShowTaxSection && isReclaimVATOn !== isDistanceTaxEnabled) {
+        if (shouldShowTaxSection && (isReclaimVATOn !== isDistanceTaxEnabled || shouldAddUKFuelVATTaxRate)) {
             setDistanceTaxEnabled(isReclaimVATOn);
             policyToUpdate = getPolicyWithDistanceTax(isReclaimVATOn);
         }
