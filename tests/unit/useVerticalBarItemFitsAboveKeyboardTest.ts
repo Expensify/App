@@ -60,8 +60,11 @@ describe('useVerticalBarItemFitsAboveKeyboard', () => {
         // does when a menu opens over it, and then starts to close
         const {result, rerender} = await openKeyboard(KEYBOARD_WITH_SUGGESTIONS_HEIGHT);
         const fitsBesideOpenKeyboard = result.current;
+        // Something else has taken the item's place by then, so the window no longer holds the item's view.
+        mockGetFrameInWindow.mockResolvedValue(undefined);
         mockKeyboardState = {isKeyboardShown: true, isKeyboardActive: true, keyboardActiveHeight: KEYBOARD_WITHOUT_SUGGESTIONS_HEIGHT};
         rerender({isBarShown: true});
+        await waitForBatchedUpdatesWithAct();
         const fitsBesideShorterKeyboard = result.current;
         mockKeyboardState = {isKeyboardShown: true, isKeyboardActive: false, keyboardActiveHeight: 0};
         rerender({isBarShown: true});
@@ -85,15 +88,17 @@ describe('useVerticalBarItemFitsAboveKeyboard', () => {
         expect(result.current).toBe(false);
     });
 
-    it('gives the item up when the window changes while a keyboard is open', async () => {
+    it('looks the item up again when the window changes while a keyboard is open', async () => {
         // Given the item looked up beside a keyboard it fits above
         const {result, rerender} = await openKeyboard(KEYBOARD_WITHOUT_SUGGESTIONS_HEIGHT);
 
-        // When the phone rotates while the keyboard stays open
+        // When the phone turns to landscape while the keyboard stays open, which leaves the keyboard's top at 200
         mockWindow = {windowWidth: 678, windowHeight: 466};
         rerender({isBarShown: true});
+        await waitForBatchedUpdatesWithAct();
 
-        // Then the item doesn't fit, as where it was says nothing about where UIKit puts it in the new window
+        // Then the item is looked up in the new window, where the keyboard reaches it
+        expect(mockGetFrameInWindow).toHaveBeenCalledTimes(2);
         expect(result.current).toBe(false);
     });
 
