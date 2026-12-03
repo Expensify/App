@@ -211,8 +211,10 @@ describe('SearchAutocompleteUtils', () => {
 
             // Then only the stored values are highlighted, so a typo stays plain
             expect(result).toEqual([
-                {start: 12, type: 'mention-user', length: 6}, // travel-type:flight
-                {start: 35, type: 'mention-user', length: 15}, // travel-platform:expensifyTravel
+                // travel-type:flight
+                {start: 12, type: 'mention-user', length: 6},
+                // travel-platform:expensifyTravel
+                {start: 35, type: 'mention-user', length: 15},
             ]);
         });
 
@@ -225,8 +227,10 @@ describe('SearchAutocompleteUtils', () => {
 
             // Then both are highlighted, since the search sends them with their stored spelling
             expect(result).toEqual([
-                {start: 12, type: 'mention-user', length: 10}, // travel-type:HotelBlock
-                {start: 39, type: 'mention-user', length: 7}, // travel-platform:AmexGbt
+                // travel-type:HotelBlock
+                {start: 12, type: 'mention-user', length: 10},
+                // travel-platform:AmexGbt
+                {start: 39, type: 'mention-user', length: 7},
             ]);
         });
 
@@ -243,8 +247,10 @@ describe('SearchAutocompleteUtils', () => {
 
             // Then both names are highlighted, since they stand for stored values
             expect(result).toEqual([
-                {start: 12, type: 'mention-user', length: 12}, // travel-type:"Car rental"
-                {start: 41, type: 'mention-user', length: 18}, // travel-platform:"Expensify Travel"
+                // travel-type:"Car rental"
+                {start: 12, type: 'mention-user', length: 12},
+                // travel-platform:"Expensify Travel"
+                {start: 41, type: 'mention-user', length: 18},
             ]);
         });
 
