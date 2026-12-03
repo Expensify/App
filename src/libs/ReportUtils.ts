@@ -261,6 +261,7 @@ import {
 // eslint-disable-next-line import/no-cycle
 import {getGroupChatName, getInvoicePayerName, getInvoiceReportName, getReportName} from './ReportNameUtils';
 import {isCurrentUserSubmitter as isCurrentUserSubmitterState, isReportManager as isReportManagerState} from './ReportRoles';
+import {getReportTransactions as getReportTransactionsState} from './ReportTransactions';
 import {
     isInvoiceReport as isInvoiceReportState,
     isIOUReport as isIOUReportState,
@@ -1187,29 +1188,6 @@ Onyx.connect({
     },
 });
 
-let deprecatedReportsTransactions: Record<string, Transaction[]> = {};
-Onyx.connect({
-    key: ONYXKEYS.COLLECTION.TRANSACTION,
-    callback: (value) => {
-        if (!value) {
-            return;
-        }
-        deprecatedReportsTransactions = Object.values(value).reduce<Record<string, Transaction[]>>((all, transaction) => {
-            const reportsMap = all;
-            if (!transaction?.reportID) {
-                return reportsMap;
-            }
-
-            if (!reportsMap[transaction.reportID]) {
-                reportsMap[transaction.reportID] = [];
-            }
-            reportsMap[transaction.reportID].push(transaction);
-
-            return all;
-        }, {});
-    },
-});
-
 let allReportActions: OnyxCollection<ReportActions>;
 Onyx.connect({
     key: ONYXKEYS.COLLECTION.REPORT_ACTIONS,
@@ -1334,12 +1312,8 @@ function getReportOrDraftReport({reportID, searchReports, fallbackReport, report
  * If you need to use this function, you must explicitly pass the `allReportsTransactions` parameter
  * instead of relying on the default value. In React components, prefer using the `useReportTransactions` hook.
  */
-function getReportTransactions(reportID: string | undefined, allReportsTransactions: Record<string, Transaction[]> = deprecatedReportsTransactions): Transaction[] {
-    if (!reportID) {
-        return [];
-    }
-
-    return allReportsTransactions[reportID] ?? [];
+function getReportTransactions(reportID: string | undefined, allReportsTransactions?: Record<string, Transaction[]>): Transaction[] {
+    return getReportTransactionsState(reportID, allReportsTransactions);
 }
 
 /**
