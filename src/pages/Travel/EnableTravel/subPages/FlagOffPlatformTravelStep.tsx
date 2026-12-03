@@ -14,7 +14,7 @@ import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {setTravelProvisioningFlaggedTravelTypes} from '@libs/actions/Travel';
-import {getTravelTypeDisplayName} from '@libs/SearchQueryUtils';
+import {getTravelTypeDisplayName} from '@libs/SearchTravelUtils';
 
 import type {EnableTravelSubPageProps} from '@pages/Travel/EnableTravel/types';
 
