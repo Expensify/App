@@ -4,9 +4,7 @@ import CollapsibleHeaderOnKeyboardGroupMember from '@components/CollapsibleHeade
 import HeaderWithBackButton from '@components/HeaderWithBackButton';
 import {useHorizontalSafeAreaClipBleed} from '@components/HorizontalSafeArea/useHorizontalSafeAreaReach';
 import NAVIGATION_TABS from '@components/Navigation/NavigationTabBar/NAVIGATION_TABS';
-import useIsTabBarUnderKeyboard from '@components/Navigation/TabBarBottomContent/useIsTabBarUnderKeyboard';
 import useTabBarCoveredHeight from '@components/Navigation/TabBarBottomContent/useTabBarCoveredHeight';
-import useTabRootKeyboardVerticalOffset from '@components/Navigation/TabBarBottomContent/useTabRootKeyboardVerticalOffset';
 import useTabRootScreenWrapperProps from '@components/Navigation/TabBarBottomContent/useTabRootScreenWrapperProps';
 import PulsingView from '@components/PulsingView';
 import ReceiptScanDropZone from '@components/ReceiptScanDropZone';
@@ -30,6 +28,7 @@ import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import usePermissions from '@hooks/usePermissions';
 import usePrevious from '@hooks/usePrevious';
+import useSafeAreaPaddings from '@hooks/useSafeAreaPaddings';
 import useScrollEventEmitter from '@hooks/useScrollEventEmitter';
 import useSearchListContentContainerStyle from '@hooks/useSearchListContentContainerStyle';
 import useSearchLoadingState from '@hooks/useSearchLoadingState';
@@ -114,8 +113,7 @@ function SearchPageNarrow({
     const {pageGutterMargin} = useLayoutSpacing();
     const tabRootScreenWrapperProps = useTabRootScreenWrapperProps(NAVIGATION_TABS.SEARCH);
     const tabBarCoveredHeight = useTabBarCoveredHeight();
-    const isTabBarUnderKeyboard = useIsTabBarUnderKeyboard();
-    const tabRootKeyboardVerticalOffset = useTabRootKeyboardVerticalOffset();
+    const {paddingBottom: safeAreaPaddingBottom} = useSafeAreaPaddings(true);
     // The footer is shown and hidden by its own selection state, so its height is read from layout.
     const [footerHeight, setFooterHeight] = useState(0);
     const StyleUtils = useStyleUtils();
@@ -359,8 +357,8 @@ function SearchPageNarrow({
                     shouldShowOfflineIndicator={!!searchResults}
                     {...tabRootScreenWrapperProps}
                     offlineIndicatorStyle={[styles.mtAuto, footerHeight > 0 ? styles.offlineIndicatorAboveFooter(footerHeight) : tabRootScreenWrapperProps.offlineIndicatorStyle]}
-                    // The footer pads past the tab bar, which the keyboard covers too, so the footer sits on the keyboard
-                    keyboardVerticalOffset={footerHeight > 0 ? tabRootKeyboardVerticalOffset : undefined}
+                    // The keyboard covers the tab bar the footer pads past, so the lift drops that band and adds back the safe area the KeyboardAvoidingView takes off.
+                    keyboardVerticalOffset={footerHeight > 0 && tabBarCoveredHeight > 0 ? safeAreaPaddingBottom - tabBarCoveredHeight : undefined}
                 >
                     <View style={[styles.flex1, styles.overflowHidden, horizontalSafeAreaClipBleedStyle]}>
                         {!shouldScrollMainHeader && !isMobileSelectionModeEnabled && (
@@ -468,8 +466,7 @@ function SearchPageNarrow({
                         >
                             <SearchSelectionFooter
                                 searchResults={searchResults}
-                                // The tab bar is under the keyboard on iOS web, so there's nothing left to pad past
-                                style={styles.tabRootFooter(isTabBarUnderKeyboard ? 0 : tabBarCoveredHeight)}
+                                style={styles.tabRootFooter(tabBarCoveredHeight)}
                             />
                         </View>
                     </View>
