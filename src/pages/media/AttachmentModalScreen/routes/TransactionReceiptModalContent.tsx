@@ -1,5 +1,6 @@
 import ActivityIndicator from '@components/ActivityIndicator';
 import Button from '@components/Button';
+import ImageLoadEventContext from '@components/ImageLoadEventContext';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
 import ReceiptCropView from '@components/ReceiptCropView';
 import type {CropRect} from '@components/ReceiptCropView';
@@ -23,6 +24,7 @@ import useReceiptTranslation from '@hooks/useReceiptTranslation';
 import useRestartOnOdometerImagesFailure from '@hooks/useRestartOnOdometerImagesFailure';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {setDraftHasUserEdits} from '@libs/actions/IOU/MoneyRequest';
 import {detachReceipt, navigateToStartStepIfScanFileCannotBeRead, replaceReceipt, setMoneyRequestReceipt} from '@libs/actions/IOU/Receipt';
 import {deleteDraftReceiptPage, replaceDraftReceiptPage} from '@libs/actions/IOU/ReceiptPages';
 import {removeMoneyRequestOdometerImage, setMoneyRequestOdometerImage} from '@libs/actions/OdometerTransactionUtils';
@@ -33,13 +35,15 @@ import type {CustomRNImageManipulatorResult} from '@libs/cropOrRotateImage/types
 import fetchImage from '@libs/fetchImage';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import getPlatform from '@libs/getPlatform';
+import {shouldUseTransactionDraft} from '@libs/IOUUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import ReceiptStorage from '@libs/ReceiptStorage';
 import {getReceiptPages, getThumbnailAndImageURIs} from '@libs/ReceiptUtils';
 import {resolveTransactionThreadReport, isTrackExpenseAction} from '@libs/ReportActionsUtils';
 import {canEditFieldOfMoneyRequest, isMoneyRequestReport, isTrackExpenseReport} from '@libs/ReportUtils';
-import {logReceiptAdoptFailed} from '@libs/telemetry/ReceiptObservability';
+import {createReceiptImageLoadReporter} from '@libs/telemetry/ReceiptImageLoadLog';
+import {logReceiptAdoptFailed, logReceiptImageEditFailed} from '@libs/telemetry/ReceiptObservability';
 import {
     getRequestType,
     hasEReceipt,
@@ -370,6 +374,9 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
             return;
         }
         removeMoneyRequestOdometerImage(transaction, imageType, isDraftTransaction, !isEditingConfirmation);
+        if (shouldUseTransactionDraft(action)) {
+            setDraftHasUserEdits(transaction.transactionID);
+        }
         const odometerGoBackRoute =
             isOdometerImage &&
             (isEditingConfirmation === true
@@ -403,6 +410,9 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
                         : {...file, uri: durableUri, source: durableUri};
                 if (isOdometerImage) {
                     setMoneyRequestOdometerImage(transaction, imageType, durableFile, isDraftTransaction, !isEditingConfirmation);
+                    if (shouldUseTransactionDraft(action)) {
+                        setDraftHasUserEdits(transaction.transactionID);
+                    }
                 } else if (isMultiPageDraftReceipt) {
                     replaceDraftReceiptPage(transaction.transactionID, receiptPages, pageIndex, {source: durableUri, filename, type: fileType});
                 } else if (isDraftTransaction) {
@@ -441,12 +451,14 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
             .then((rotatedImage) => {
                 if (!rotatedImage) {
                     setIsRotating(false);
+                    logReceiptImageEditFailed({step: 'rotate'});
                     return Promise.resolve();
                 }
 
                 const imageUriResult = 'uri' in rotatedImage && rotatedImage.uri ? rotatedImage.uri : undefined;
                 if (!imageUriResult) {
                     setIsRotating(false);
+                    logReceiptImageEditFailed({step: 'rotate'});
                     return Promise.resolve();
                 }
 
@@ -457,8 +469,9 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
                     setIsRotating(false);
                 });
             })
-            .catch(() => {
+            .catch((error: unknown) => {
                 setIsRotating(false);
+                logReceiptImageEditFailed({step: 'rotate', error});
             });
     };
 
@@ -512,12 +525,14 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
             .then((croppedImage) => {
                 if (!croppedImage) {
                     setIsCropSaving(false);
+                    logReceiptImageEditFailed({step: 'crop'});
                     return Promise.resolve();
                 }
 
                 const imageUriResult = 'uri' in croppedImage && croppedImage.uri ? croppedImage.uri : undefined;
                 if (!imageUriResult) {
                     setIsCropSaving(false);
+                    logReceiptImageEditFailed({step: 'crop'});
                     return Promise.resolve();
                 }
 
@@ -529,8 +544,9 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
                     exitCropMode();
                 });
             })
-            .catch(() => {
+            .catch((error: unknown) => {
                 setIsCropSaving(false);
+                logReceiptImageEditFailed({step: 'crop', error});
             });
     };
 
@@ -798,10 +814,12 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
     };
 
     return (
-        <AttachmentModalContainer
-            navigation={navigation}
-            contentProps={contentProps}
-        />
+        <ImageLoadEventContext.Provider value={isOdometerImage ? undefined : createReceiptImageLoadReporter(transaction, 'modal')}>
+            <AttachmentModalContainer
+                navigation={navigation}
+                contentProps={contentProps}
+            />
+        </ImageLoadEventContext.Provider>
     );
 }
 

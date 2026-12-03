@@ -1,8 +1,8 @@
-import AmountForm from '@components/AmountForm';
+import AmountFormKeypad from '@components/AmountFormAdapters/AmountFormKeypad';
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapperWithRef from '@components/Form/InputWrapper';
 import type {FormOnyxValues} from '@components/Form/types';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 
 import useAutoFocusInput from '@hooks/useAutoFocusInput';
@@ -76,11 +76,7 @@ function PolicyDistanceRateEditPage({route}: PolicyDistanceRateEditPageProps) {
                 testID="PolicyDistanceRateEditPage"
                 shouldEnableMaxHeight
             >
-                <HeaderWithBackButton
-                    title={translate('workspace.distanceRates.rate')}
-                    shouldShowBackButton
-                    onBackButtonPress={() => Navigation.goBack()}
-                />
+                <HeaderWithBackButtonAndTitle title={translate('workspace.distanceRates.rate')} />
                 <FormProvider
                     formID={ONYXKEYS.FORMS.POLICY_DISTANCE_RATE_EDIT_FORM}
                     submitButtonText={translate('common.save')}
@@ -94,11 +90,10 @@ function PolicyDistanceRateEditPage({route}: PolicyDistanceRateEditPageProps) {
                     addBottomSafeAreaPadding
                 >
                     <InputWrapperWithRef
-                        InputComponent={AmountForm}
+                        InputComponent={AmountFormKeypad}
                         inputID={INPUT_IDS.RATE}
                         decimals={CONST.MAX_TAX_RATE_DECIMAL_PLACES}
                         defaultValue={currentRateValue}
-                        isCurrencyPressable={false}
                         currency={currency}
                         ref={inputCallbackRef}
                     />
