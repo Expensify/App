@@ -20,17 +20,23 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {Route} from '@src/ROUTES';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
+import type {Policy} from '@src/types/onyx';
 
 import {NavigationContainer} from '@react-navigation/native';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
 import wiseBankAccountFieldsGB from '../../../../data/wise/wiseBankAccountFieldsGB';
+import createMock from '../../../../utils/createMock';
 import getOnyxValue from '../../../../utils/getOnyxValue';
 import * as TestHelper from '../../../../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../../../../utils/waitForBatchedUpdatesWithAct';
 
 jest.mock('@hooks/useLocalize', () => jest.fn(() => ({translate: (key: string) => key})));
+
+// Picking the default workspace needs the user's login and their role on each workspace, so tests set it directly
+let mockDefaultExpensePolicy: Policy | undefined;
+jest.mock('@hooks/useDefaultExpensePolicy', () => () => mockDefaultExpensePolicy);
 // The terms label is HTML, whose renderer needs an engine this screen stack does not provide
 jest.mock('@components/RenderHTML', () => () => null);
 
@@ -96,6 +102,7 @@ describe('WiseDepositAccountContent', () => {
 
     beforeEach(async () => {
         await Onyx.clear();
+        mockDefaultExpensePolicy = undefined;
         global.fetch = TestHelper.getGlobalFetchMock();
         // The flow moves between its pages by route, which this single screen stack cannot follow
         navigateSpy = jest.spyOn(Navigation, 'navigate').mockImplementation(() => {});
@@ -137,6 +144,21 @@ describe('WiseDepositAccountContent', () => {
 
         // Then the pick stays, since the server sent nothing new
         expect((await getOnyxValue(ONYXKEYS.FORMS.INTERNATIONAL_BANK_ACCOUNT_FORM_DRAFT))?.currency).toBe('USD');
+    });
+
+    it('sends the user to the ABA form when they pick Australia and their default workspace pays with ABA files', async () => {
+        // Given a default workspace that pays via ABA
+        mockDefaultExpensePolicy = createMock<Policy>({id: '1', reimbursement: {countries: {[CONST.COUNTRY.AU]: {bankAccountID: 1, additionalData: {isForABA: true}}}}});
+        await Onyx.set(ONYXKEYS.COUNTRY, CONST.COUNTRY.AU);
+        await renderScreen();
+
+        // When the user selects Australia as the country
+        fireEvent.press(screen.getByText('common.next'));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then they get sent to the ABA form
+        expect(navigateSpy).toHaveBeenCalledWith(ROUTES.SETTINGS_ADD_ABA_BANK_ACCOUNT.getRoute());
+        expect(TestHelper.getFetchMockCalls(READ_COMMANDS.GET_WISE_BANK_ACCOUNT_FIELDS)).toHaveLength(0);
     });
 
     it('returns to the country list when the URL points at a form page with no form', async () => {
