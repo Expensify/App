@@ -5,6 +5,7 @@ import type {ValueOf} from 'type-fest';
 import type {ApprovalWorkflowRule} from './ApprovalWorkflowRules';
 import type {ExpenseDefaultRule} from './ExpenseDefaultRules';
 import type {Errors, OnyxValueWithOfflineFeedback} from './OnyxCommon';
+import type {RequireFieldRule} from './RequireFieldRules';
 
 /** The kind of entity a rule is scoped to. */
 type RuleScope = ValueOf<typeof CONST.RULES.SCOPE>;
@@ -13,7 +14,7 @@ type RuleScope = ValueOf<typeof CONST.RULES.SCOPE>;
  * The body of a rule, i.e. the `value` sent to `SetRule`. Which body a rule has is determined by its
  * triggers and actions rather than by a discriminator field.
  */
-type RuleBody = ApprovalWorkflowRule | ExpenseDefaultRule;
+type RuleBody = ApprovalWorkflowRule | ExpenseDefaultRule | RequireFieldRule;
 
 /**
  * A rule as stored in the `ONYXKEYS.COLLECTION.RULE` collection under `rules_<ruleID>`.
