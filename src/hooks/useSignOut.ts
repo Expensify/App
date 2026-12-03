@@ -55,6 +55,7 @@ function useSignOut() {
 
     const showOfflineModal = () => {
         showConfirmModal({
+            settleOnSessionChange: true,
             title: translate('common.youAppearToBeOffline'),
             prompt: translate('common.offlinePrompt'),
             confirmText: translate('common.buttonConfirm'),

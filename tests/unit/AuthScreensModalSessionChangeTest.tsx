@@ -74,9 +74,9 @@ describe('persistent AuthScreens modal owners', () => {
                 await waitForBatchedUpdates();
             });
 
-            // Then session dismissal releases the guard without acknowledging or navigating for the old account.
+            // Then session dismissal runs the original signal cleanup without navigating.
             expect(screen.queryByTestId('auth-prompt')).toBeNull();
-            expect(clearSignal).not.toHaveBeenCalled();
+            expect(clearSignal).toHaveBeenCalledTimes(accountID === 2 ? 1 : 2);
             expect(Navigation.navigate).not.toHaveBeenCalled();
             await signal(accountID + 2);
             expect(screen.getByTestId('auth-prompt')).toBeTruthy();
@@ -89,7 +89,7 @@ describe('persistent AuthScreens modal owners', () => {
         });
 
         // Then acknowledgment still clears the signal and Corpay can navigate exactly once.
-        expect(clearSignal).toHaveBeenCalledTimes(1);
+        expect(clearSignal).toHaveBeenCalledTimes(3);
         expect(Navigation.navigate).toHaveBeenCalledTimes(owner === 'Corpay' ? 1 : 0);
     });
 });

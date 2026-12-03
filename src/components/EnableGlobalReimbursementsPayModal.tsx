@@ -40,6 +40,7 @@ function EnableGlobalReimbursementsPayModal() {
             clearEnableGlobalReimbursementsModal();
             deferModalPresentationAfterPopoverDismiss(() => {
                 showConfirmModal({
+                    settleOnSessionChange: true,
                     title: translate('walletPage.wiseGlobalReimbursementsBulkPayModal.title', getLastFourDigits(accountNumber ?? '')),
                     subtitle: translate('walletPage.wiseGlobalReimbursementsBulkPayModal.description'),
                     prompt: formatReportNamesAsBulletList(unpaidReportNames),
@@ -82,9 +83,6 @@ function EnableGlobalReimbursementsPayModal() {
             shouldShowCancelButton: true,
         });
         isModalOpenRef.current = false;
-        if (result.action === ModalActions.DISMISS) {
-            return;
-        }
         if (result.action === ModalActions.CONFIRM) {
             if (isAccountLocked) {
                 showLockedAccountModal();

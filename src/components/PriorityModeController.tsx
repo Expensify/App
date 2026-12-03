@@ -67,6 +67,7 @@ export default function PriorityModeController() {
 
         isModalShown.current = true;
         showConfirmModal({
+            settleOnSessionChange: true,
             title: translate('focusModeUpdateModal.title'),
             confirmText: translate('common.buttonConfirm'),
             shouldShowCancelButton: false,
