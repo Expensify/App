@@ -194,7 +194,8 @@ describe('AccountingUtils', () => {
             ['Intacct', CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT],
             ['FinancialForce', CONST.POLICY.CONNECTIONS.NAME.CERTINIA],
             ['Intuit Enterprise Suite', CONST.POLICY.CONNECTIONS.NAME.QBO],
-            ['COUNT', undefined],
+            ['COUNT', CONST.POLICY.CONNECTIONS.NAME.COUNT],
+            ['Unknown export label', undefined],
         ])('resolves the App connection for export label %s', (label, connectionName) => {
             // Given an export label from a saved search, including labels with no App connection
             // When resolving the connection for the integration icon
