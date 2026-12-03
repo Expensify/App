@@ -8,7 +8,6 @@ import ScrollView from '@components/ScrollView';
 import Text from '@components/Text';
 import TextLink from '@components/TextLink';
 import type {BaseTwoFactorAuthFormRef} from '@components/TwoFactorAuthForm/types';
-import ValidateCodeActionForm from '@components/ValidateCodeActionForm';
 
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
@@ -24,7 +23,6 @@ import createDynamicRoute from '@navigation/helpers/dynamicRoutesUtils/createDyn
 
 import {clearAccountMessages} from '@userActions/Session';
 import {getEnteredSecurityCode, setEnteredSecurityCode} from '@userActions/TwoFactorAuthActions';
-import {requestValidateCodeAction} from '@userActions/User';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -38,6 +36,7 @@ import React, {useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
 
 import ToggleTwoFactorAuthForm from './ToggleTwoFactorAuthForm';
+import TwoFactorAuthSecurityCodeStep from './TwoFactorAuthSecurityCodeStep';
 import TwoFactorAuthWrapper from './TwoFactorAuthWrapper';
 
 const TROUBLESHOOTING_LINK = 'https://help.expensify.com/articles/new-expensify/settings/Enable-Two-Factor-Authentication';
@@ -105,26 +104,16 @@ function DynamicVerifyPage() {
     // the app reloaded and the code from the first step is gone.
     if (!validateCode) {
         return (
-            <TwoFactorAuthWrapper
+            <TwoFactorAuthSecurityCodeStep
                 stepName={CONST.TWO_FACTOR_AUTH_STEPS.VERIFY}
-                title={translate('twoFactorAuth.headerTitle')}
                 stepCounter={stepCounter}
                 onBackButtonPress={goBackToRecoveryCodes}
-            >
-                <ValidateCodeActionForm
-                    // Reading contactMethod here would stop React Compiler from caching it for the QR code below, so it's computed again
-                    descriptionPrimary={translate('twoFactorAuth.enterSecurityCode', getContactMethod(account?.primaryLogin, session?.email))}
-                    initialValidateCodeError={isValidateCodeRejected ? 'twoFactorAuth.securityCodeRejected' : undefined}
-                    sendValidateCode={() => requestValidateCodeAction({reasonCode: CONST.ENABLE_TWO_FACTOR_AUTH_VALIDATE_CODE_REASON})}
-                    handleSubmitForm={(code) => {
-                        setIsValidateCodeRejected(false);
-                        setEnteredSecurityCode(code);
-                        setValidateCode(code);
-                    }}
-                    clearError={clearAccountMessages}
-                    submitButtonText={translate('common.next')}
-                />
-            </TwoFactorAuthWrapper>
+                initialValidateCodeError={isValidateCodeRejected ? 'twoFactorAuth.securityCodeRejected' : undefined}
+                onSubmit={(code) => {
+                    setIsValidateCodeRejected(false);
+                    setValidateCode(code);
+                }}
+            />
         );
     }
 
