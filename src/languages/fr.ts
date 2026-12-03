@@ -11762,7 +11762,7 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
                 [CONST.SEARCH.TRAVEL_PLATFORM.CONCUR]: 'SAP Concur',
                 [CONST.SEARCH.TRAVEL_PLATFORM.NAVAN]: 'Navan',
                 [CONST.SEARCH.TRAVEL_PLATFORM.FCM]: 'FCM',
-                [CONST.SEARCH.TRAVEL_PLATFORM.FLIGHT_CENTRE]: 'Centre de voyages',
+                [CONST.SEARCH.TRAVEL_PLATFORM.FLIGHT_CENTRE]: 'Flight Centre',
                 [CONST.SEARCH.TRAVEL_PLATFORM.SERKO]: 'Serko',
                 [CONST.SEARCH.TRAVEL_PLATFORM.CTM]: 'CTM',
                 [CONST.SEARCH.TRAVEL_PLATFORM.BCD_TRAVEL]: 'BCD Travel',

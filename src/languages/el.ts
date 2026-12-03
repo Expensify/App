@@ -11936,7 +11936,7 @@ ${reportName}`,
                 [CONST.SEARCH.TRAVEL_TYPE.FLIGHT]: 'Πτήση',
                 [CONST.SEARCH.TRAVEL_TYPE.HOTEL]: 'Ξενοδοχείο',
                 [CONST.SEARCH.TRAVEL_TYPE.CAR]: 'Ενοικίαση αυτοκινήτου',
-                [CONST.SEARCH.TRAVEL_TYPE.TRAIN]: 'Οδηγός',
+                [CONST.SEARCH.TRAVEL_TYPE.TRAIN]: 'Σιδηρόδρομος',
                 [CONST.SEARCH.TRAVEL_TYPE.HOTEL_BLOCK]: 'Δεσμευμένο μπλοκ δωματίων ξενοδοχείου',
             },
             travelPlatform: {
