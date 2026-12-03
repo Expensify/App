@@ -17,6 +17,7 @@ import type {ActionErrorsByTransaction, TransactionDetails} from './ReportUtils'
 import {setReviewDuplicatesKey} from './actions/Transaction';
 import {isCategoryMissing} from './CategoryUtils';
 import DateUtils from './DateUtils';
+import DistanceRequestUtils from './DistanceRequestUtils';
 import {isReceiptError} from './ErrorUtils';
 import createDynamicRoute from './Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Parser from './Parser';
@@ -179,6 +180,13 @@ function getUniqueActionErrorsForTransaction(reportActions: OnyxTypes.ReportActi
     return [...new Set(reportErrors)].filter((err) => err.length);
 }
 
+/**
+ * Whether a distance expense's configured rate is a known, genuine $0.
+ */
+function isZeroRateDistanceExpense(transaction: OnyxEntry<OnyxTypes.Transaction>, policy: OnyxEntry<OnyxTypes.Policy>): boolean {
+    return isDistanceRequest(transaction) && DistanceRequestUtils.getRate({transaction, policy, personalPolicyOutputCurrency: undefined}).rate === 0;
+}
+
 function getTransactionPreviewTextAndTranslationPaths({
     iouReport,
     policy,
@@ -316,7 +324,7 @@ function getTransactionPreviewTextAndTranslationPaths({
 
     const amount = isBillSplit ? getAmount(originalTransaction ?? transaction) : requestAmount;
     let displayAmountText: TranslationPathOrText = isTransactionScanning ? {translationPath: 'iou.receiptStatusTitle'} : {text: convertToDisplayString(amount, requestCurrency)};
-    if (isFetchingWaypoints && !requestAmount) {
+    if (isFetchingWaypoints && !requestAmount && !isZeroRateDistanceExpense(transaction, policy)) {
         displayAmountText = {translationPath: 'iou.fieldPending'};
     } else if (isFailedScanAmountPlaceholder(transaction, isMoneyRequestSettled)) {
         displayAmountText = {text: ''};
@@ -439,7 +447,7 @@ function createTransactionPreviewConditionals({
  - the expense is not a distance expense with a pending route and amount = 0 - in this case,
    the merchant says: "Route pending...", which is already shown in the amount field;
 */
-    const shouldShowMerchant = !isInvalidMerchantValue(requestMerchant) && !(isFetchingWaypoints && !requestAmount);
+    const shouldShowMerchant = !isInvalidMerchantValue(requestMerchant) && !(isFetchingWaypoints && !requestAmount && !isZeroRateDistanceExpense(transaction, policy));
     const shouldShowDescription = !!description && !shouldShowMerchant && !isScanning(transaction);
 
     return {
