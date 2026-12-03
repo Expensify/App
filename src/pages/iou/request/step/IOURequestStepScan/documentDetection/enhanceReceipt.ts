@@ -1,6 +1,7 @@
 /**
- * Crops a captured image to the detected receipt and straightens it, within a time limit. Every way this can go wrong keeps
- * the capture as taken: a scan must never fail, or wait long, because of the crop.
+ * Crops a captured image to the detected receipt and straightens it, then evens the lighting on the crop and gives it the
+ * look of a photocopy, within a time limit. Every way the crop can go wrong keeps the capture as taken, and every way a
+ * later step can go wrong keeps the best result so far: a scan must never fail, or wait long, because of the clean-up.
  */
 import Log from '@libs/Log';
 
@@ -13,11 +14,16 @@ import {getDocumentDetectorNitroModule} from '@expensify/nitro-utils';
 
 import getReceiptCropQuad from './getReceiptCropQuad';
 
-const ENHANCE_TIMEOUT_MS = 1000;
+const ENHANCE_TIMEOUT_MS = 1500;
 
 const UPGRADE_ENHANCE_TIMEOUT_MS = 20000;
 
 type EnhanceOutcome = ValueOf<typeof CONST.TELEMETRY.ENHANCE_OUTCOME>;
+
+type StepOutcome = ValueOf<typeof CONST.TELEMETRY.ENHANCE_STEP_OUTCOME>;
+
+/** The steps that run on the crop, in order */
+type StepName = 'lighting' | 'tones';
 
 type EnhancedReceipt = {
     /** The image to save: the straightened receipt, or the capture itself when it was not cropped */
@@ -29,19 +35,49 @@ type EnhancedReceipt = {
 
     warpDurationMs?: number;
 
+    /** Set once the receipt was cropped, since the lighting is only evened on the crop */
+    lightingOutcome?: StepOutcome;
+
+    /** How long evening the lighting took, or ran before it failed or the time limit passed */
+    lightingDurationMs?: number;
+
+    /** Set once the receipt was cropped. Skipped when the lighting was not evened, since the tones rely on even paper */
+    tonesOutcome?: StepOutcome;
+
+    /** How long enhancing the tones took, or ran before it failed or the time limit passed */
+    tonesDurationMs?: number;
+
     /** Resolves once the detector and the warp have stopped reading the capture, which after a time limit is later than the result */
     sourceReleased: Promise<unknown>;
+
+    /** Resolves once the last step that ran has stopped reading the returned image, which after a time limit is later than the result */
+    imageReleased: Promise<unknown>;
 };
 
-type CropResult = Omit<EnhancedReceipt, 'sourceReleased'>;
+type CropResult = Omit<EnhancedReceipt, 'sourceReleased' | 'imageReleased'>;
+
+const STEP_LABELS: Record<StepName, string> = {
+    lighting: 'evening the lighting',
+    tones: 'enhancing the tones',
+};
+
+function setStepOutcome(result: CropResult, step: StepName, outcome: StepOutcome, durationMs?: number): CropResult {
+    if (step === 'lighting') {
+        return {...result, lightingOutcome: outcome, lightingDurationMs: durationMs};
+    }
+    return {...result, tonesOutcome: outcome, tonesDurationMs: durationMs};
+}
 
 function enhanceReceipt(image: Image, minConfidence: number, timeoutMs = ENHANCE_TIMEOUT_MS): Promise<EnhancedReceipt> {
     const detector = getDocumentDetectorNitroModule();
     if (!detector) {
-        return Promise.resolve({image, outcome: CONST.TELEMETRY.ENHANCE_OUTCOME.SKIPPED, sourceReleased: Promise.resolve()});
+        return Promise.resolve({image, outcome: CONST.TELEMETRY.ENHANCE_OUTCOME.SKIPPED, sourceReleased: Promise.resolve(), imageReleased: Promise.resolve()});
     }
 
     let hasTimedOut = false;
+    let bestSoFar: CropResult | undefined;
+    let runningStep: {name: StepName; startedAt: number} | undefined;
+    let imageReleased: Promise<unknown> = Promise.resolve();
     const startedAt = performance.now();
     // Started inside a promise, so a detector that throws before it begins still falls back to the capture as taken.
     const crop: Promise<CropResult> = Promise.resolve()
@@ -73,15 +109,68 @@ function enhanceReceipt(image: Image, minConfidence: number, timeoutMs = ENHANCE
             return {image, outcome: CONST.TELEMETRY.ENHANCE_OUTCOME.FAILED};
         });
 
+    const runStep = (input: CropResult, step: StepName, run: (stepInput: Image) => Promise<Image>): Promise<CropResult> => {
+        bestSoFar = input;
+        const stepStartedAt = performance.now();
+        runningStep = {name: step, startedAt: stepStartedAt};
+        // Started inside a promise, so a step that throws before it begins counts as a failed step.
+        const pending = Promise.resolve().then(() => run(input.image));
+        // Only marks when the step stops reading its input; a failure is logged below.
+        imageReleased = pending.catch(() => {});
+        return pending.then(
+            (output): CropResult => {
+                if (hasTimedOut) {
+                    output.dispose();
+                    return setStepOutcome(input, step, CONST.TELEMETRY.ENHANCE_STEP_OUTCOME.TIMED_OUT);
+                }
+                input.image.dispose();
+                return setStepOutcome({...input, image: output}, step, CONST.TELEMETRY.ENHANCE_STEP_OUTCOME.APPLIED, Math.round(performance.now() - stepStartedAt));
+            },
+            (error: unknown): CropResult => {
+                const message = hasTimedOut ? `[ReceiptEnhance] ${STEP_LABELS[step]} failed after the time limit` : `[ReceiptEnhance] ${STEP_LABELS[step]} failed, keeping the result so far`;
+                Log.warn(message, {error: error instanceof Error ? error.message : String(error)});
+                return setStepOutcome(input, step, CONST.TELEMETRY.ENHANCE_STEP_OUTCOME.FAILED, Math.round(performance.now() - stepStartedAt));
+            },
+        );
+    };
+    const steps = crop
+        .then((result) => {
+            if (result.outcome !== CONST.TELEMETRY.ENHANCE_OUTCOME.CROPPED) {
+                return result;
+            }
+            // The crop finished after the time limit but before any step started: the capture was already returned as taken,
+            // so nothing will save the crop.
+            if (hasTimedOut) {
+                result.image.dispose();
+                return {image, outcome: CONST.TELEMETRY.ENHANCE_OUTCOME.TIMED_OUT};
+            }
+            return runStep(result, 'lighting', (cropped) => detector.evenLighting(cropped));
+        })
+        .then((result) => {
+            // After the lighting ran out of time the result is already returned, so the tones do not start.
+            if (result.outcome !== CONST.TELEMETRY.ENHANCE_OUTCOME.CROPPED || result.lightingOutcome === CONST.TELEMETRY.ENHANCE_STEP_OUTCOME.TIMED_OUT) {
+                return result;
+            }
+            if (result.lightingOutcome !== CONST.TELEMETRY.ENHANCE_STEP_OUTCOME.APPLIED) {
+                return {...result, tonesOutcome: CONST.TELEMETRY.ENHANCE_STEP_OUTCOME.SKIPPED};
+            }
+            return runStep(result, 'tones', (evened) => detector.enhanceTones(evened));
+        });
+
     let timeout: ReturnType<typeof setTimeout> | undefined;
     const deadline = new Promise<CropResult>((resolve) => {
         timeout = setTimeout(() => {
             hasTimedOut = true;
-            resolve({image, outcome: CONST.TELEMETRY.ENHANCE_OUTCOME.TIMED_OUT});
+            if (!bestSoFar || !runningStep) {
+                resolve({image, outcome: CONST.TELEMETRY.ENHANCE_OUTCOME.TIMED_OUT});
+                return;
+            }
+            const timedOut = setStepOutcome(bestSoFar, runningStep.name, CONST.TELEMETRY.ENHANCE_STEP_OUTCOME.TIMED_OUT, Math.round(performance.now() - runningStep.startedAt));
+            resolve(runningStep.name === 'lighting' ? {...timedOut, tonesOutcome: CONST.TELEMETRY.ENHANCE_STEP_OUTCOME.SKIPPED} : timedOut);
         }, timeoutMs);
     });
 
-    return Promise.race([crop, deadline]).then((result) => {
+    return Promise.race([steps, deadline]).then((result) => {
         clearTimeout(timeout);
         Log.info('[ReceiptEnhance] finished', false, {
             outcome: result.outcome,
@@ -89,8 +178,12 @@ function enhanceReceipt(image: Image, minConfidence: number, timeoutMs = ENHANCE
             output: `${result.image.width}x${result.image.height}`,
             detectDurationMs: result.detectDurationMs,
             warpDurationMs: result.warpDurationMs,
+            lightingOutcome: result.lightingOutcome,
+            lightingDurationMs: result.lightingDurationMs,
+            tonesOutcome: result.tonesOutcome,
+            tonesDurationMs: result.tonesDurationMs,
         });
-        return {...result, sourceReleased: crop};
+        return {...result, sourceReleased: crop, imageReleased};
     });
 }
 

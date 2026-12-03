@@ -60,6 +60,8 @@ namespace margelo::nitro::utils {
     void release(double owner) override;
     std::shared_ptr<Promise<std::optional<DetectedDocument>>> detectInImage(const std::shared_ptr<margelo::nitro::image::HybridImageSpec>& image) override;
     std::shared_ptr<Promise<std::shared_ptr<margelo::nitro::image::HybridImageSpec>>> warpImage(const std::shared_ptr<margelo::nitro::image::HybridImageSpec>& image, const std::vector<DocumentCorner>& quad, double maxLongSide) override;
+    std::shared_ptr<Promise<std::shared_ptr<margelo::nitro::image::HybridImageSpec>>> evenLighting(const std::shared_ptr<margelo::nitro::image::HybridImageSpec>& image) override;
+    std::shared_ptr<Promise<std::shared_ptr<margelo::nitro::image::HybridImageSpec>>> enhanceTones(const std::shared_ptr<margelo::nitro::image::HybridImageSpec>& image) override;
 
   private:
     jni::global_ref<JHybridDocumentDetectorModuleSpec::JavaPart> _javaPart;

@@ -20,6 +20,8 @@ namespace margelo::nitro::utils {
       prototype.registerHybridMethod("release", &HybridDocumentDetectorModuleSpec::release);
       prototype.registerHybridMethod("detectInImage", &HybridDocumentDetectorModuleSpec::detectInImage);
       prototype.registerHybridMethod("warpImage", &HybridDocumentDetectorModuleSpec::warpImage);
+      prototype.registerHybridMethod("evenLighting", &HybridDocumentDetectorModuleSpec::evenLighting);
+      prototype.registerHybridMethod("enhanceTones", &HybridDocumentDetectorModuleSpec::enhanceTones);
     });
   }
 

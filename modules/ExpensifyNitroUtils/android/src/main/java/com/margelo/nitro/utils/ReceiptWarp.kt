@@ -61,5 +61,18 @@ object ReceiptWarp {
         return if (isHardware) source.copy(Bitmap.Config.ARGB_8888, false) else source
     }
 
+    fun readPixels(source: Bitmap): IntArray {
+        val readable = toSoftwareBitmap(source)
+        val pixels = IntArray(source.width * source.height)
+        try {
+            readable.getPixels(pixels, 0, source.width, 0, 0, source.width, source.height)
+        } finally {
+            if (readable !== source) {
+                readable.recycle()
+            }
+        }
+        return pixels
+    }
+
     private fun distance(start: DocumentCorner, end: DocumentCorner): Double = hypot(end.x - start.x, end.y - start.y)
 }

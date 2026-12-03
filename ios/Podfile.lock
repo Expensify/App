@@ -106,6 +106,7 @@ PODS:
     - Yoga
   - ExpensifyNitroUtils (0.0.1):
     - hermes-engine
+    - NitroImage
     - NitroModules
     - RCTRequired
     - RCTTypeSafety
@@ -4111,7 +4112,7 @@ SPEC CHECKSUMS:
   DoubleConversion: 501a575c40c0b50c89685762dd3e415e6bb26fb0
   EXConstants: ff5c226215048137ea31d39fa460027a6daeeadc
   expensify-react-native-background-task: 80a396d787da554e3ad3d5eecf85f5c0a46993a5
-  ExpensifyNitroUtils: 41f9b58e83b26d1806c5ae7a0e7344ed650678e0
+  ExpensifyNitroUtils: 7a91722f0e93238c19407b2d9a942dae278d16ba
   Expo: 5bcab06812bd25b7818f0d0b01382a5bfc18158e
   ExpoAsset: 7c69bf16ddb143a238c9d6a55b9f699cc60b72cf
   ExpoAudio: 7963cae3818d0a9f9b6ac927b7f5401b2539daa6
