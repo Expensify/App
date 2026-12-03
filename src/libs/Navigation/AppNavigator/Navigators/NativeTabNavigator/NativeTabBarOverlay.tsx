@@ -1,17 +1,13 @@
-import FloatingCameraButton from '@components/FloatingCameraButton';
 import FloatingGPSButton from '@components/FloatingGPSButton';
 import DebugTabView from '@components/Navigation/DebugTabView';
 import NAVIGATION_TABS from '@components/Navigation/NavigationTabBar/NAVIGATION_TABS';
 import ROUTE_TO_NAVIGATION_TAB from '@components/Navigation/NavigationTabBar/ROUTE_TO_NAVIGATION_TAB';
 
-import useHasVerticalBar from '@hooks/useHasVerticalBar';
 import useOnyx from '@hooks/useOnyx';
 import useSafeAreaInsets from '@hooks/useSafeAreaInsets';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import cancelTabNavigationSpans, {NAVIGATION_TAB_TO_SPANS} from '@libs/telemetry/cancelTabNavigationSpans';
-
-import NavigationTabBarFloatingActionButton from '@pages/inbox/sidebar/NavigationTabBarFloatingActionButton';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -24,16 +20,15 @@ import Animated, {FadeIn, FadeOut} from 'react-native-reanimated';
 import type {NativeTabLayoutProps} from './NativeTabLayout';
 
 import isTabHostFullWidth from './isTabHostFullWidth';
+import NativeTabBarCreateAndScanButtons from './NativeTabBarCreateAndScanButtons';
 import NativeTabBarShadow from './NativeTabBarShadow';
 import {getFloatingButtonsBottom} from './useNativeTabBarOptions';
-import VerticalBarActionItems from './VerticalBarActionItems';
 
 /** What a narrow layout draws over the tabs along with the native bar, kept apart so wide layouts skip its hooks. */
 function NativeTabBarOverlay({state, descriptors}: Pick<NativeTabLayoutProps, 'state' | 'descriptors'>) {
     const [isDebugModeEnabled] = useOnyx(ONYXKEYS.IS_DEBUG_MODE_ENABLED);
     const styles = useThemeStyles();
     const {bottom: bottomInset, left: leftInset, right: rightInset} = useSafeAreaInsets();
-    const isTabBarVertical = useHasVerticalBar();
     // A full-width tab host doesn't keep the buttons out of the horizontal safe area, so they do it themselves.
     const floatingButtonsLeft = isTabHostFullWidth ? leftInset : 0;
     const floatingButtonsRight = isTabHostFullWidth ? rightInset : 0;
@@ -68,17 +63,7 @@ function NativeTabBarOverlay({state, descriptors}: Pick<NativeTabLayoutProps, 's
                         pointerEvents="box-none"
                     >
                         <FloatingGPSButton />
-                        {/* UIKit draws the create and scan buttons in the vertical bar, where they cover none of the content. */}
-                        {isTabBarVertical ? (
-                            <VerticalBarActionItems />
-                        ) : (
-                            <>
-                                <View style={[styles.navigationTabBarFABItem, styles.ph0, styles.floatingActionButtonPosition]}>
-                                    <NavigationTabBarFloatingActionButton />
-                                </View>
-                                <FloatingCameraButton />
-                            </>
-                        )}
+                        <NativeTabBarCreateAndScanButtons />
                     </View>
                 </Animated.View>
             )}
