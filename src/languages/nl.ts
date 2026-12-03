@@ -13237,7 +13237,7 @@ Hier is een *proefbon* om je te laten zien hoe het werkt:`,
         conciergeWillSend: 'Concierge stuurt je het bestand zo meteen.',
         currentView: 'Huidige weergave',
         currentViewGroupsOnly: 'Huidige weergave (alleen groepen)',
-        expensifyCardSettlements: 'Expensify Card Settlements',
+        expensifyCardSettlements: 'Expensify Card settlements',
     },
     exportDownload: {
         preparingTitle: 'Preparing download...',

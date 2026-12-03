@@ -3107,6 +3107,7 @@ describe('useSearchBulkActions - export options', () => {
                 expect(getExportOptionByText(result.current.headerButtonsOptions, 'export.expensifyCardSettlements')).toBeDefined();
             });
 
+            // When the settlement CSV export option is selected
             getExportOptionByText(result.current.headerButtonsOptions, 'export.expensifyCardSettlements')?.onSelected?.();
 
             await waitFor(() => {
@@ -3143,6 +3144,7 @@ describe('useSearchBulkActions - export options', () => {
                 expect(getExportOptionByText(result.current.headerButtonsOptions, 'export.expensifyCardSettlements')).toBeDefined();
             });
 
+            // When the settlement CSV export option is selected
             getExportOptionByText(result.current.headerButtonsOptions, 'export.expensifyCardSettlements')?.onSelected?.();
 
             await waitFor(() => {
@@ -3165,6 +3167,7 @@ describe('useSearchBulkActions - export options', () => {
                 expect(getExportOptionByText(result.current.headerButtonsOptions, 'export.expensifyCardSettlements')).toBeDefined();
             });
 
+            // When the settlement CSV export option is selected
             getExportOptionByText(result.current.headerButtonsOptions, 'export.expensifyCardSettlements')?.onSelected?.();
 
             await waitFor(() => {
@@ -3188,6 +3191,7 @@ describe('useSearchBulkActions - export options', () => {
                 expect(getExportOptionByText(result.current.headerButtonsOptions, 'export.expensifyCardSettlements')).toBeDefined();
             });
 
+            // When the settlement CSV export option is selected
             getExportOptionByText(result.current.headerButtonsOptions, 'export.expensifyCardSettlements')?.onSelected?.();
 
             await waitFor(() => {
@@ -3207,6 +3211,7 @@ describe('useSearchBulkActions - export options', () => {
             mockCurrentSearchResults = makeExportableSettlementResults();
             mockSelectedTransactions = {[SETTLEMENT_GROUP_KEY]: makeSelectedTransaction({reportID: undefined})};
 
+            // When the export menu is built
             const {result} = renderHook(() => useSearchBulkActions({queryJSON: expensifyCardSettlementsQueryJSON}), {wrapper: OnyxListItemProvider});
 
             await waitFor(() => {
@@ -3223,6 +3228,7 @@ describe('useSearchBulkActions - export options', () => {
             mockCurrentSearchResults = makeExportableSettlementResults({count: 2});
             mockSelectedTransactions = {[`${SETTLEMENT_GROUP_KEY}_txn0`]: makeSelectedTransaction({groupKey: SETTLEMENT_GROUP_KEY, reportID: undefined})};
 
+            // When the export menu is built
             const {result} = renderHook(() => useSearchBulkActions({queryJSON: expensifyCardSettlementsQueryJSON}), {wrapper: OnyxListItemProvider});
 
             await waitFor(() => {
@@ -3255,6 +3261,7 @@ describe('useSearchBulkActions - export options', () => {
                 expect(getExportOptionByText(result.current.headerButtonsOptions, 'export.expensifyCardSettlements')).toBeUndefined();
             });
 
+            // When the snapshotted menu item runs after the selection was cleared
             staleOnSelected?.();
 
             // Then nothing is exported, because the handler re-reads the latest (now empty) selection.

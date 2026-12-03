@@ -367,9 +367,11 @@ describe('ExpensifyCardStatementUtils', () => {
             [cashBackKey]: makeSettlementGroup({entryID: 789, count: 0, total: -2500, isCashBack: true, fundID: undefined, domainAccountID: 1}),
         });
 
-        // Then the params the CSV settlement export forwards carry the credit's entry ID and feed scope, so a cash back
-        // only feed exports even though it has no expense children.
-        expect(getStatementParamsForExport(expensifyCardStatementQueryJSON, selectedTransactions, searchData)).toEqual({policyID: undefined, feedCountry: 'US', entryIDs: [789]});
+        // When the CSV settlement export builds its params
+        const params = getStatementParamsForExport(expensifyCardStatementQueryJSON, selectedTransactions, searchData);
+
+        // Then they carry the credit's entry ID and feed scope, so a cash back only feed exports even though it has no expense children.
+        expect(params).toEqual({policyID: undefined, feedCountry: 'US', entryIDs: [789]});
     });
 
     describe('getExpensifyCardSettlementsCSVParams', () => {
@@ -378,12 +380,14 @@ describe('ExpensifyCardStatementUtils', () => {
         }
 
         it('forwards the strict settlement mode, entry IDs and feed scope for a single eligible feed', () => {
+            // Given a selection covering a single eligible feed
             const groupKey = `${CONST.SEARCH.GROUP_PREFIX}123`;
             const selection = buildSelection(scopedQueryJSON, makeSettlementSelection(groupKey, 1), makeSearchData({[groupKey]: makeSettlementGroup({entryID: 123})}));
 
+            // When the settlement CSV export params are built
             const parameters = getExpensifyCardSettlementsCSVParams(selection, false, 'jsonQuery', 'Expensify Card Settlements');
 
-            // The request carries no generated columns and no column labels, so it is independent of the visible columns.
+            // Then the request carries no generated columns and no column labels, so it is independent of the visible columns.
             expect(parameters).toEqual({
                 jsonQuery: 'jsonQuery',
                 reportIDList: [],
@@ -399,6 +403,7 @@ describe('ExpensifyCardStatementUtils', () => {
         });
 
         it('exports a cash back only feed', () => {
+            // Given only a cash back credit is selected
             const cashBackKey = `${CONST.SEARCH.GROUP_PREFIX}789`;
             const selection = buildSelection(
                 expensifyCardStatementQueryJSON,
@@ -406,18 +411,27 @@ describe('ExpensifyCardStatementUtils', () => {
                 makeSearchData({[cashBackKey]: makeSettlementGroup({entryID: 789, count: 0, total: -2500, isCashBack: true, fundID: undefined, domainAccountID: 1})}),
             );
 
+            // When the settlement CSV export params are built
             const parameters = getExpensifyCardSettlementsCSVParams(selection, false, 'jsonQuery', 'Expensify Card Settlements');
+
+            // Then the export runs in strict settlement mode and forwards the credit's entry ID
             expect(parameters).toEqual(expect.objectContaining({exportMode: CONST.EXPORT_MODE.EXPENSIFY_CARD_SETTLEMENTS, entryIDs: [789]}));
         });
 
         it('returns undefined for an all-matching selection', () => {
+            // Given a select-all-matching selection for a single feed
             const groupKey = `${CONST.SEARCH.GROUP_PREFIX}123`;
             const selection = buildSelection(expensifyCardStatementQueryJSON, makeSettlementSelection(groupKey, 1), makeSearchData({[groupKey]: makeSettlementGroup({entryID: 123})}));
 
-            expect(getExpensifyCardSettlementsCSVParams(selection, true, 'jsonQuery', 'Expensify Card Settlements')).toBeUndefined();
+            // When the settlement CSV export params are built with the all-matching flag set
+            const parameters = getExpensifyCardSettlementsCSVParams(selection, true, 'jsonQuery', 'Expensify Card Settlements');
+
+            // Then no params are produced, because a whole-settlement export cannot run on a partial loaded page
+            expect(parameters).toBeUndefined();
         });
 
         it('returns undefined when the selection spans multiple feeds', () => {
+            // Given a selection spanning two different feeds
             const firstGroupKey = `${CONST.SEARCH.GROUP_PREFIX}123`;
             const secondGroupKey = `${CONST.SEARCH.GROUP_PREFIX}456`;
             const selection = buildSelection(
@@ -426,11 +440,20 @@ describe('ExpensifyCardStatementUtils', () => {
                 makeSearchData({[firstGroupKey]: makeSettlementGroup({entryID: 123, fundID: 1}), [secondGroupKey]: makeSettlementGroup({entryID: 456, fundID: 2})}),
             );
 
-            expect(getExpensifyCardSettlementsCSVParams(selection, false, 'jsonQuery', 'Expensify Card Settlements')).toBeUndefined();
+            // When the settlement CSV export params are built
+            const parameters = getExpensifyCardSettlementsCSVParams(selection, false, 'jsonQuery', 'Expensify Card Settlements');
+
+            // Then no params are produced, because a settlement export is scoped to one feed
+            expect(parameters).toBeUndefined();
         });
 
         it('returns undefined when there is no selection', () => {
-            expect(getExpensifyCardSettlementsCSVParams(undefined, false, 'jsonQuery', 'Expensify Card Settlements')).toBeUndefined();
+            // Given no selection
+            // When the settlement CSV export params are built
+            const parameters = getExpensifyCardSettlementsCSVParams(undefined, false, 'jsonQuery', 'Expensify Card Settlements');
+
+            // Then no params are produced
+            expect(parameters).toBeUndefined();
         });
     });
 

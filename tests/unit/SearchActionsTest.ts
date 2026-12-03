@@ -333,7 +333,8 @@ describe('SearchActions', () => {
         });
 
         it('forwards the settlement export mode, entry IDs and feed scope to the queued export', () => {
-            // Given an Expensify Card settlement export.
+            // Given an Expensify Card settlement export
+            // When it is queued
             queueExportSearchItemsToCSV({
                 jsonQuery: '{}',
                 reportIDList: [],
@@ -356,6 +357,8 @@ describe('SearchActions', () => {
         });
 
         it('omits the settlement scope when exporting the whole settlement (no workspace filter)', () => {
+            // Given a whole-settlement export with no workspace filter (no policyID or feedCountry)
+            // When it is queued
             queueExportSearchItemsToCSV({
                 jsonQuery: '{}',
                 reportIDList: [],
@@ -367,6 +370,7 @@ describe('SearchActions', () => {
                 entryIDs: [123],
             });
 
+            // Then the settlement mode and entry IDs are forwarded, but no feed scope is attached
             const queuedParameters = mockWrite.mock.calls.at(-1)?.at(1);
             expect(queuedParameters).toEqual(expect.objectContaining({exportMode: CONST.EXPORT_MODE.EXPENSIFY_CARD_SETTLEMENTS, entryIDs: [123]}));
             expect(queuedParameters).not.toHaveProperty('policyID');
@@ -374,6 +378,8 @@ describe('SearchActions', () => {
         });
 
         it('does not add the settlement fields to a normal queued export', () => {
+            // Given a normal basic export with no settlement fields
+            // When it is queued
             queueExportSearchItemsToCSV({
                 jsonQuery: '{}',
                 reportIDList: [],
@@ -383,6 +389,7 @@ describe('SearchActions', () => {
                 exportName: 'Basic export',
             });
 
+            // Then no settlement-only fields leak into the queued request
             expect(mockWrite.mock.calls.at(-1)?.at(1)).not.toHaveProperty('exportMode');
             expect(mockWrite.mock.calls.at(-1)?.at(1)).not.toHaveProperty('entryIDs');
         });
@@ -456,8 +463,10 @@ describe('SearchActions', () => {
         });
 
         it('forwards the settlement export mode, entry IDs and feed scope in the direct CSV form payload', () => {
+            // Given a settlement export scoped to a single feed
             const appendSpy = jest.spyOn(FormData.prototype, 'append');
 
+            // When it is exported directly to CSV
             exportSearchItemsToCSV(
                 {
                     jsonQuery: '{}',
@@ -476,6 +485,7 @@ describe('SearchActions', () => {
                 undefined,
             );
 
+            // Then the form payload carries the settlement mode, entry IDs and feed scope
             expect(appendSpy).toHaveBeenCalledWith('exportMode', CONST.EXPORT_MODE.EXPENSIFY_CARD_SETTLEMENTS);
             expect(appendSpy).toHaveBeenCalledWith('entryIDs', '123,456');
             expect(appendSpy).toHaveBeenCalledWith('feedCountry', 'US');
@@ -484,8 +494,10 @@ describe('SearchActions', () => {
         });
 
         it('does not add the settlement fields to a normal direct CSV export', () => {
+            // Given a normal basic export with no settlement fields
             const appendSpy = jest.spyOn(FormData.prototype, 'append');
 
+            // When it is exported directly to CSV
             exportSearchItemsToCSV(
                 {
                     jsonQuery: '{}',
@@ -500,6 +512,7 @@ describe('SearchActions', () => {
                 undefined,
             );
 
+            // Then no settlement-only fields are appended to the form payload
             const appendedKeys = appendSpy.mock.calls.map((call) => call.at(0));
             expect(appendedKeys).not.toContain('exportMode');
             expect(appendedKeys).not.toContain('entryIDs');
