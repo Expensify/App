@@ -59,6 +59,7 @@ Once a vendor is selected manually, Expensify preserves that selection and won't
 1. In the navigation tabs (on the left on web, on the bottom on mobile), go to **Workspaces > [workspace name]**.
 2. Select **Vendors**.
 3. Use **Find vendor** to search the list by name.
+4. Select a vendor to view its read-only **Name** and **External ID**.
 
 Vendors are managed in DualEntry, and the list refreshes when the connection syncs. To stop a vendor from appearing in the **Vendor** field on expenses, disable it in the **Enabled** column.
 

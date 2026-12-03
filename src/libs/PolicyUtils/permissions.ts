@@ -13,6 +13,11 @@ import {isArchivedPolicy, isControlPolicy, isGroupPolicy, isSubmitPolicy} from '
 type PolicyFeature = ValueOf<typeof CONST.POLICY.POLICY_FEATURE>;
 type PolicyFeatureAccess = ValueOf<typeof CONST.POLICY.POLICY_FEATURE_ACCESS>;
 
+type WorkspaceLeaveRestrictions = {
+    isRestrictedToPreferredPolicy: boolean;
+    preferredPolicyID: string | undefined;
+};
+
 /**
  * Checks if the current user is an admin of the policy.
  *
@@ -38,6 +43,11 @@ const isPolicyAuditor = (policy: OnyxInputOrEntry<Policy>, login?: string, shoul
  * on that.
  */
 const isPolicyOwner = (policy: OnyxInputOrEntry<Pick<Policy, 'ownerAccountID'>>, accountID: number | undefined): boolean => !!accountID && policy?.ownerAccountID === accountID;
+
+/** A domain can mandate membership in its preferred workspace, so members can't leave it while that restriction is on. */
+function canLeaveWorkspace(policy: OnyxInputOrEntry<Policy>, accountID: number | undefined, {isRestrictedToPreferredPolicy, preferredPolicyID}: WorkspaceLeaveRestrictions): boolean {
+    return !!policy && !isArchivedPolicy(policy) && !isPolicyOwner(policy, accountID) && (policy.id !== preferredPolicyID || !isRestrictedToPreferredPolicy);
+}
 
 /**
  * Whether a room member's own policy role protects them from being removed from a policy expense chat.
@@ -296,7 +306,7 @@ const POLICY_ROLE_RANKING = [
  * Returns the highest-privilege role held across the given policies.
  * Defaults to user when no ranked role is found, so a member on any workspace is not reported as a guest.
  */
-function getHighestPolicyRole(policyList: Array<OnyxInputOrEntry<Pick<Policy, 'role'>>>): TupleToUnion<typeof POLICY_ROLE_RANKING> {
+function getHighestPolicyRole(policyList: ReadonlyArray<OnyxInputOrEntry<Pick<Policy, 'role'>>>): TupleToUnion<typeof POLICY_ROLE_RANKING> {
     const roles = new Set(policyList.map((policy) => policy?.role));
     for (const rankedRole of POLICY_ROLE_RANKING) {
         if (roles.has(rankedRole)) {
@@ -322,6 +332,8 @@ const PAYER_ROLES = Object.values(CONST.POLICY.ROLE).filter(canRolePay);
 function canRoleCreateExpenses(role: string | undefined): boolean {
     return !!role && ROLE_PERMISSION_BUNDLES[role]?.[CONST.POLICY.POLICY_FEATURE.CREATE_EXPENSES] === CONST.POLICY.POLICY_FEATURE_ACCESS.WRITE;
 }
+
+const EXPENSE_CREATOR_ROLES = Object.values(CONST.POLICY.ROLE).filter(canRoleCreateExpenses);
 
 function canCreateExpensesOnPolicy(policy: OnyxInputOrEntry<Policy>, login?: string): boolean {
     return canRoleCreateExpenses(getPolicyRole(policy, login, false) ?? policy?.role);
@@ -415,6 +427,7 @@ function canSetInvitedMembersCategoryVisibility(policy: OnyxEntry<Policy>): bool
 export {
     isPolicyAdmin,
     isPolicyOwner,
+    canLeaveWorkspace,
     POLICY_ROLE_RANKING,
     isRoomMemberProtectedByPolicyRole,
     isControlPolicyOnlyRole,
@@ -432,6 +445,7 @@ export {
     canCreateExpensesOnPolicy,
     canCreateRoomsOnPolicy,
     canSubmitOwnReportOnPolicy,
+    EXPENSE_CREATOR_ROLES,
     PAYER_ROLES,
     isPolicyApprover,
     getPolicyApproverLogins,

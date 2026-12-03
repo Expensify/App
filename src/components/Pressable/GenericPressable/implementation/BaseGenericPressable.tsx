@@ -13,6 +13,7 @@ import mergeRefs from '@libs/mergeRefs';
 import getRoutePath from '@libs/Navigation/helpers/getRoutePath';
 import {isNewTabOrWindowMousePress} from '@libs/Navigation/helpers/openInternalRouteInNewTab';
 import {notifyPressedTrigger, registerPressable} from '@libs/NavigationFocusReturn';
+import {recordPress} from '@libs/telemetry/frameDrops/frameDropTimeline';
 
 import CONST from '@src/CONST';
 import type {ViewKeyDownEvent} from '@src/types/utils/ReactNativeCompat';
@@ -62,6 +63,7 @@ function GenericPressable({
     forwardedFSClass,
     accessibilityState,
     linkRoute,
+    sentryLabel,
     ...rest
 }: BaseGenericPressableProps) {
     const styles = useThemeStyles();
@@ -72,8 +74,10 @@ function GenericPressable({
     const [hitSlop, onLayout] = Accessibility.useAutoHitSlop();
     const [isHovered, setIsHovered] = useState(false);
     const isRoleButton = [rest.accessibilityRole, rest.role].includes(CONST.ROLE.BUTTON);
+    // A row rendered as a link with linkRoute still behaves like a button, so it suppresses selection too. Text links in content stay selectable.
+    const isRoleLinkRow = !!linkRoute && [rest.accessibilityRole, rest.role].includes(CONST.ROLE.LINK);
     // A button role normally means "not selectable, exclude from copy". Callers whose content is selectable text opt out.
-    const shouldSuppressSelection = isRoleButton && !shouldAllowTextSelection;
+    const shouldSuppressSelection = (isRoleButton || isRoleLinkRow) && !shouldAllowTextSelection;
     const internalRef = useRef<ComponentRef<typeof View> | null>(null);
     const composedRef = mergeRefs(ref, internalRef);
     const routeKey = useRouteKey();
@@ -132,6 +136,7 @@ function GenericPressable({
             Accessibility.moveAccessibilityFocus(nextFocusRef);
         }
         notifyPressedTrigger(internalRef, focusIdentifier);
+        recordPress(sentryLabel);
         onLongPress(event);
     };
 
@@ -150,6 +155,7 @@ function GenericPressable({
             Accessibility.moveAccessibilityFocus(nextFocusRef);
         }
         notifyPressedTrigger(internalRef, focusIdentifier);
+        recordPress(sentryLabel);
         return onPress(event);
     };
 
@@ -250,6 +256,8 @@ function GenericPressable({
             fsClass={forwardedFSClass}
             href={hasHref && linkRoute ? getRoutePath(linkRoute) : undefined}
             {...rest}
+            // Not a typed Pressable prop. Sentry reads it from the props for touch tracking.
+            {...{sentryLabel}}
             onHoverOut={(event) => {
                 if (event?.type === 'pointerenter' || event?.type === 'mouseenter') {
                     return;

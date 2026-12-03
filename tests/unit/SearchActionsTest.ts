@@ -10,15 +10,17 @@ import {
     getPayOption,
     openSearch,
     openSearchTagFiltersPage,
+    openSearchUserFiltersPage,
     queueExportSearchItemsToCSV,
     queueExportSearchWithTemplate,
     rejectMoneyRequestsOnSearch,
     saveSearch,
     saveSearchFilters,
     search,
+    setSearchUserFiltersState,
 } from '@libs/actions/Search';
 import {makeRequestWithSideEffects, waitForWrites, read, write} from '@libs/API';
-import type {OpenSearchTagFiltersPageResponse} from '@libs/API/parameters';
+import type {OpenSearchTagFiltersPageResponse, OpenSearchUserFiltersPageResponse} from '@libs/API/parameters';
 import {READ_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import fileDownload from '@libs/fileDownload';
 import {translate} from '@libs/Localize';
@@ -30,7 +32,7 @@ import {buildSearchQueryJSON, normalizeDatePresetsInQuery} from '@libs/SearchQue
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
-import type {ExportTemplate, Policy, Report, SearchTagFilterItem} from '@src/types/onyx';
+import type {ExportTemplate, Policy, Report, SearchTagFilterItem, SearchUserFiltersState} from '@src/types/onyx';
 import type {ReportTransactionsAndViolationsDerivedValue} from '@src/types/onyx/DerivedValues';
 import type {AnyOnyxUpdate} from '@src/types/onyx/Request';
 import type Response from '@src/types/onyx/Response';
@@ -808,6 +810,7 @@ describe('getPayOption', () => {
             canApprove: false,
             canSubmit: false,
             canChangeApprover: false,
+            canReject: false,
         };
     }
 
@@ -848,7 +851,6 @@ describe('getPayOption', () => {
                 canHold: false,
                 canSplit: false,
                 hasBeenSplit: false,
-                canChangeReport: false,
                 isHeld: false,
                 canUnhold: false,
                 action,
@@ -908,6 +910,72 @@ describe('getPayOption', () => {
 
         // Then bulk pay stays disabled — scoping the type lookup to the snapshot must not drop the check itself
         expect(getShouldEnableBulkPayOption(selectedReports)).toBe(false);
+    });
+
+    describe('with transactions selected next to reports', () => {
+        function makeSelectedTransaction(reportID: string | undefined, action: SelectedTransactions[string]['action']): SelectedTransactions[string] {
+            return {
+                isSelected: true,
+                canReject: false,
+                canHold: false,
+                canSplit: false,
+                hasBeenSplit: false,
+                isHeld: false,
+                canUnhold: false,
+                action,
+                reportID,
+                policyID: 'policy1',
+                amount: 100,
+                displayAmount: 100,
+                currency: 'USD',
+                isFromOneTransactionReport: false,
+            };
+        }
+
+        it('ignores transactions that cannot be paid when they belong to a selected report', () => {
+            // Given two payable reports and an expense that cannot be paid inside one of them, so the report selection already covers it
+            const selectedReports = [makeSelectedReport('1', true), makeSelectedReport('2', true)];
+            const selectedTransactions: SelectedTransactions = {
+                tx1: makeSelectedTransaction('2', CONST.SEARCH.ACTION_TYPES.VIEW),
+            };
+
+            // When the bulk pay eligibility is computed
+            const {shouldEnableBulkPayOption} = getPayOption(selectedReports, selectedTransactions, undefined, ['1', '2'], undefined);
+
+            // Then bulk pay stays enabled, because only expenses outside the selected reports have to be payable on their own
+            expect(shouldEnableBulkPayOption).toBe(true);
+        });
+
+        it('disables bulk pay when a transaction that cannot be paid belongs to a report that is not selected', () => {
+            // Given a payable report plus an expense from another report and an expense without a report, neither of which can be paid
+            const selectedReports = [makeSelectedReport('1', true)];
+            const selectedTransactions: SelectedTransactions = {
+                tx1: makeSelectedTransaction('3', CONST.SEARCH.ACTION_TYPES.VIEW),
+                tx2: makeSelectedTransaction(undefined, CONST.SEARCH.ACTION_TYPES.VIEW),
+            };
+
+            // When the bulk pay eligibility is computed
+            const {shouldEnableBulkPayOption} = getPayOption(selectedReports, selectedTransactions, undefined, ['1'], undefined);
+
+            // Then bulk pay is disabled by the expense from report 3, while the expense without a report is not checked at all
+            expect(shouldEnableBulkPayOption).toBe(false);
+        });
+
+        it('enables bulk pay when every transaction outside the selected reports is payable', () => {
+            // Given a payable report plus payable expenses from another report, and an expense without a report that cannot be paid, which is never checked
+            const selectedReports = [makeSelectedReport('1', true)];
+            const selectedTransactions: SelectedTransactions = {
+                tx1: makeSelectedTransaction('3', CONST.SEARCH.ACTION_TYPES.PAY),
+                tx2: makeSelectedTransaction('3', CONST.SEARCH.ACTION_TYPES.PAY),
+                tx3: makeSelectedTransaction(undefined, CONST.SEARCH.ACTION_TYPES.VIEW),
+            };
+
+            // When the bulk pay eligibility is computed
+            const {shouldEnableBulkPayOption} = getPayOption(selectedReports, selectedTransactions, undefined, ['1'], undefined);
+
+            // Then bulk pay is enabled
+            expect(shouldEnableBulkPayOption).toBe(true);
+        });
     });
 
     describe('openSearchTagFiltersPage', () => {
@@ -990,6 +1058,103 @@ describe('getPayOption', () => {
             connection.unsubscribe();
 
             expect(storedResults).toEqual([...existingTags, ...nextTags]);
+        });
+    });
+
+    describe('setSearchUserFiltersState', () => {
+        it('stores user filter lookup state under the policy scope key or all when unscoped', async () => {
+            // Given a workspace-scoped state and an unscoped state
+            const scopedState: SearchUserFiltersState = {
+                hasLoadedBase: true,
+                hasMore: true,
+                nextCursor: '50',
+                scopedLogins: ['removed@example.com'],
+            };
+            const unscopedState: SearchUserFiltersState = {
+                hasLoadedBase: true,
+                hasMore: false,
+                nextCursor: '',
+            };
+
+            // When setSearchUserFiltersState is called for both scopes
+            setSearchUserFiltersState('policy-1', scopedState);
+            setSearchUserFiltersState('', unscopedState);
+            await waitForBatchedUpdates();
+
+            // Then each state is saved under its RAM-only Onyx collection key
+            let storedScoped: SearchUserFiltersState | undefined;
+            let storedUnscoped: SearchUserFiltersState | undefined;
+            const scopedConnection = Onyx.connect({
+                key: `${ONYXKEYS.COLLECTION.RAM_ONLY_SEARCH_USER_FILTERS_STATE}policy-1`,
+                callback: (val) => {
+                    storedScoped = val;
+                },
+            });
+            const unscopedConnection = Onyx.connect({
+                key: `${ONYXKEYS.COLLECTION.RAM_ONLY_SEARCH_USER_FILTERS_STATE}all`,
+                callback: (val) => {
+                    storedUnscoped = val;
+                },
+            });
+            await waitForBatchedUpdates();
+            scopedConnection.unsubscribe();
+            unscopedConnection.unsubscribe();
+
+            expect(storedScoped).toEqual(scopedState);
+            expect(storedUnscoped).toEqual(unscopedState);
+        });
+    });
+
+    describe('openSearchUserFiltersPage', () => {
+        it('returns pagination and logins when the server responds with jsonCode 200', async () => {
+            // Given a successful OpenSearchUserFiltersPage response with personal details updates
+            const accountID = 101;
+            const response: Response<typeof ONYXKEYS.PERSONAL_DETAILS_LIST> & OpenSearchUserFiltersPageResponse = {
+                jsonCode: CONST.JSON_CODE.SUCCESS,
+                hasMore: true,
+                nextCursor: '50',
+                onyxData: [
+                    {
+                        onyxMethod: Onyx.METHOD.MERGE,
+                        key: ONYXKEYS.PERSONAL_DETAILS_LIST,
+                        value: {
+                            [accountID]: {accountID, login: 'removed@example.com'},
+                        },
+                    },
+                ],
+            };
+            mockMakeRequestWithSideEffects.mockResolvedValueOnce(response);
+
+            // When openSearchUserFiltersPage is called
+            const result = await openSearchUserFiltersPage({searchQuery: '', cursor: '', limit: CONST.SEARCH.USER_FILTER_PAGE_SIZE, policyIDs: 'policy-1'}, true);
+
+            // Then pagination metadata and extracted logins are returned
+            expect(result).toEqual({
+                hasMore: true,
+                nextCursor: '50',
+                logins: ['removed@example.com'],
+            });
+        });
+
+        it('rejects when the request resolves with a non-success jsonCode or undefined response', async () => {
+            // Given Reauthentication resolves a network failure with UNABLE_TO_RETRY
+            mockMakeRequestWithSideEffects.mockResolvedValueOnce(
+                createMock<Response<never>>({
+                    jsonCode: CONST.JSON_CODE.UNABLE_TO_RETRY,
+                }),
+            );
+
+            // When openSearchUserFiltersPage is called
+            // Then the promise rejects instead of returning an empty page
+            await expect(openSearchUserFiltersPage({searchQuery: '', cursor: '', limit: CONST.SEARCH.USER_FILTER_PAGE_SIZE, policyIDs: 'policy-1'}, true)).rejects.toThrow(
+                'Failed to load search user filters',
+            );
+
+            // Given an undefined response
+            mockMakeRequestWithSideEffects.mockResolvedValueOnce(undefined);
+
+            // Then the promise also rejects
+            await expect(openSearchUserFiltersPage({searchQuery: '', cursor: '', limit: CONST.SEARCH.USER_FILTER_PAGE_SIZE}, true)).rejects.toThrow('Failed to load search user filters');
         });
     });
 });

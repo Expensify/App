@@ -37,7 +37,6 @@ import type SCREENS from '@src/SCREENS';
 import {createIOURequestStartPoliciesSelector} from '@src/selectors/Policy';
 import type {SelectedTabRequest} from '@src/types/onyx';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import type {TupleToUnion} from 'type-fest';
 
@@ -53,6 +52,7 @@ import {IOURequestStepConfirmationContentWithWritableReportOrNotFound as IOURequ
 import IOURequestStepHours from './step/IOURequestStepHours';
 import IOURequestStepPerDiemWorkspace from './step/IOURequestStepPerDiemWorkspace';
 import IOURequestStepScan from './step/IOURequestStepScan';
+import {ReceiptCaptureProvider, useReceiptCaptureState} from './step/IOURequestStepScan/components/ReceiptCaptureContext';
 import IOURequestStepTimeWorkspace from './step/IOURequestStepTimeWorkspace';
 
 const tabNames = [CONST.TAB_REQUEST.MANUAL, CONST.TAB_REQUEST.SCAN, CONST.TAB_REQUEST.DISTANCE, CONST.TAB_REQUEST.PER_DIEM, CONST.TAB_REQUEST.TIME] as const;
@@ -66,9 +66,17 @@ type IOURequestStartPageProps = WithWritableReportOrNotFoundProps<typeof SCREENS
 const PER_DIEM_TAB_INDEX = 2;
 
 function CollapsibleTabSelector(props: TabSelectorProps) {
+    const styles = useThemeStyles();
+    const {isReceiptCaptureShown} = useReceiptCaptureState();
+
     return (
         <CollapsibleHeaderOnKeyboardGroupMember>
-            <TabSelector {...props} />
+            <View
+                style={isReceiptCaptureShown && styles.opacity0}
+                pointerEvents={isReceiptCaptureShown ? 'none' : 'auto'}
+            >
+                <TabSelector {...props} />
+            </View>
         </CollapsibleHeaderOnKeyboardGroupMember>
     );
 }
@@ -83,18 +91,16 @@ function IOURequestStartPage({
     defaultSelectedTab = CONST.TAB_REQUEST.SCAN,
 }: IOURequestStartPageProps) {
     const styles = useThemeStyles();
-    const {translate} = useLocalize();
+    const {translate, formatPhoneNumber} = useLocalize();
     const shouldUseTab = iouType !== CONST.IOU.TYPE.SEND && iouType !== CONST.IOU.TYPE.PAY && iouType !== CONST.IOU.TYPE.INVOICE;
     const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
     const [reportDraft] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_DRAFT}${reportID}`);
     const policy = usePolicy(report?.policyID);
-    const [lastSelectedTab, selectedTabResult] = useOnyx(`${ONYXKEYS.COLLECTION.SELECTED_TAB}${CONST.TAB.IOU_REQUEST_TYPE}`);
+    const [lastSelectedTab] = useOnyx(`${ONYXKEYS.COLLECTION.SELECTED_TAB}${CONST.TAB.IOU_REQUEST_TYPE}`);
     // Derive selectedTab directly instead of using state
     const selectedTab = lastSelectedTab;
 
-    const isLoadingSelectedTab = shouldUseTab ? isLoadingOnyxValue(selectedTabResult) : false;
-    const [transaction, transactionResult] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${getNonEmptyStringOnyxID(route?.params.transactionID)}`);
-    const isLoadingTransaction = isLoadingOnyxValue(transactionResult);
+    const [transaction] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${getNonEmptyStringOnyxID(route?.params.transactionID)}`);
     const perDiemInputRef = useRef<AnimatedTextInputRef | null>(null);
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const [iouRequestStartPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {
@@ -103,8 +109,8 @@ function IOURequestStartPage({
     const tabTitles = {
         [CONST.IOU.TYPE.REQUEST]: translate('iou.createExpense'),
         [CONST.IOU.TYPE.SUBMIT]: translate('iou.createExpense'),
-        [CONST.IOU.TYPE.SEND]: translate('iou.paySomeone', getPayeeName(report, translate, currentUserPersonalDetails.accountID)),
-        [CONST.IOU.TYPE.PAY]: translate('iou.paySomeone', getPayeeName(report, translate, currentUserPersonalDetails.accountID)),
+        [CONST.IOU.TYPE.SEND]: translate('iou.paySomeone', getPayeeName(report, translate, currentUserPersonalDetails.accountID, formatPhoneNumber)),
+        [CONST.IOU.TYPE.PAY]: translate('iou.paySomeone', getPayeeName(report, translate, currentUserPersonalDetails.accountID, formatPhoneNumber)),
         [CONST.IOU.TYPE.SPLIT]: translate('iou.splitExpense'),
         [CONST.IOU.TYPE.SPLIT_EXPENSE]: translate('iou.splitExpense'),
         [CONST.IOU.TYPE.TRACK]: translate('iou.createExpense'),
@@ -153,7 +159,7 @@ function IOURequestStartPage({
     // and leaves the previous flow's draft in place under OPTIMISTIC_TRANSACTION_ID. Detect it
     // by comparing the draft's reportID to the URL's so we don't inherit its stale iouRequestType.
     const [latchedDraftStaleness, setLatchedDraftStaleness] = useState<{reportID: string; isStale: boolean}>();
-    if (!isLoadingTransaction && latchedDraftStaleness?.reportID !== reportID) {
+    if (latchedDraftStaleness?.reportID !== reportID) {
         setLatchedDraftStaleness({reportID, isStale: !!transaction?.reportID && transaction.reportID !== reportID});
     }
     const isStaleTransactionDraft = latchedDraftStaleness?.isStale ?? false;
@@ -175,8 +181,6 @@ function IOURequestStartPage({
         reportID,
         report,
         transaction,
-        isLoadingTransaction,
-        isLoadingSelectedTab,
         transactionRequestType,
         iouType,
         policy,
@@ -303,108 +307,110 @@ function IOURequestStartPage({
             >
                 {/* The confirmation screen is shown on the start page for the manual tab, so we do not want to disable the drag and drop provider in that case */}
                 <DragAndDropProvider isDisabled={selectedTab !== CONST.TAB_REQUEST.SCAN && selectedTab !== CONST.TAB_REQUEST.MANUAL}>
-                    <CollapsibleHeaderOnKeyboardGroup>
-                        <View style={styles.flex1}>
-                            <CollapsibleHeaderOnKeyboardGroupMember>
-                                <FocusTrapContainerElement
-                                    onContainerElementChanged={setHeaderWithBackButtonContainerElement}
-                                    style={[styles.w100]}
-                                >
-                                    <HeaderWithBackButton
-                                        title={tabTitles[iouType]}
-                                        onBackButtonPress={navigateBack}
-                                    />
-                                </FocusTrapContainerElement>
-                            </CollapsibleHeaderOnKeyboardGroupMember>
+                    <ReceiptCaptureProvider>
+                        <CollapsibleHeaderOnKeyboardGroup>
+                            <View style={styles.flex1}>
+                                <CollapsibleHeaderOnKeyboardGroupMember>
+                                    <FocusTrapContainerElement
+                                        onContainerElementChanged={setHeaderWithBackButtonContainerElement}
+                                        style={[styles.w100]}
+                                    >
+                                        <HeaderWithBackButton
+                                            title={tabTitles[iouType]}
+                                            onBackButtonPress={navigateBack}
+                                        />
+                                    </FocusTrapContainerElement>
+                                </CollapsibleHeaderOnKeyboardGroupMember>
 
-                            {shouldUseTab ? (
-                                <OnyxTabNavigator
-                                    id={CONST.TAB.IOU_REQUEST_TYPE}
-                                    defaultSelectedTab={defaultSelectedTab}
-                                    onTabSelected={resetIOUTypeIfChanged}
-                                    onTabSelect={onTabSelectFocusHandler}
-                                    tabBar={CollapsibleTabSelector}
-                                    onTabBarFocusTrapContainerElementChanged={setTabBarContainerElement}
-                                    onActiveTabFocusTrapContainerElementChanged={setActiveTabContainerElement}
-                                    lazyLoadEnabled
-                                    shouldReapplyInterruptedTabPress
-                                >
-                                    <TopTab.Screen name={CONST.TAB_REQUEST.MANUAL}>{() => <TabScreenWithFocusTrapWrapper>{manualContent}</TabScreenWithFocusTrapWrapper>}</TopTab.Screen>
-                                    <TopTab.Screen name={CONST.TAB_REQUEST.SCAN}>
-                                        {() => (
-                                            <TabScreenWithFocusTrapWrapper>
-                                                <IOURequestStepScan
-                                                    route={route}
-                                                    navigation={navigation}
-                                                />
-                                            </TabScreenWithFocusTrapWrapper>
-                                        )}
-                                    </TopTab.Screen>
-                                    {iouType === CONST.IOU.TYPE.SPLIT && (
-                                        <TopTab.Screen name={CONST.TAB_REQUEST.DISTANCE}>
+                                {shouldUseTab ? (
+                                    <OnyxTabNavigator
+                                        id={CONST.TAB.IOU_REQUEST_TYPE}
+                                        defaultSelectedTab={defaultSelectedTab}
+                                        onTabSelected={resetIOUTypeIfChanged}
+                                        onTabSelect={onTabSelectFocusHandler}
+                                        tabBar={CollapsibleTabSelector}
+                                        onTabBarFocusTrapContainerElementChanged={setTabBarContainerElement}
+                                        onActiveTabFocusTrapContainerElementChanged={setActiveTabContainerElement}
+                                        lazyLoadEnabled
+                                        shouldReapplyInterruptedTabPress
+                                    >
+                                        <TopTab.Screen name={CONST.TAB_REQUEST.MANUAL}>{() => <TabScreenWithFocusTrapWrapper>{manualContent}</TabScreenWithFocusTrapWrapper>}</TopTab.Screen>
+                                        <TopTab.Screen name={CONST.TAB_REQUEST.SCAN}>
                                             {() => (
                                                 <TabScreenWithFocusTrapWrapper>
-                                                    <DynamicIOURequestStepDistance
+                                                    <IOURequestStepScan
                                                         route={route}
                                                         navigation={navigation}
                                                     />
                                                 </TabScreenWithFocusTrapWrapper>
                                             )}
                                         </TopTab.Screen>
-                                    )}
-                                    {!!shouldShowPerDiemOption && (
-                                        <TopTab.Screen name={CONST.TAB_REQUEST.PER_DIEM}>
-                                            {() => (
-                                                <TabScreenWithFocusTrapWrapper>
-                                                    {shouldShowWorkspaceSelectForPerDiem ? (
-                                                        <IOURequestStepPerDiemWorkspace
+                                        {iouType === CONST.IOU.TYPE.SPLIT && (
+                                            <TopTab.Screen name={CONST.TAB_REQUEST.DISTANCE}>
+                                                {() => (
+                                                    <TabScreenWithFocusTrapWrapper>
+                                                        <DynamicIOURequestStepDistance
                                                             route={route}
                                                             navigation={navigation}
                                                         />
-                                                    ) : (
-                                                        <DynamicIOURequestStepDestination
-                                                            openedFromStartPage
-                                                            ref={perDiemInputRef}
-                                                            explicitPolicyID={moreThanOnePerDiemExist ? undefined : iouRequestStartPolicies?.firstPerDiemPolicyID}
-                                                            route={route}
-                                                            navigation={navigation}
-                                                        />
-                                                    )}
-                                                </TabScreenWithFocusTrapWrapper>
-                                            )}
-                                        </TopTab.Screen>
-                                    )}
-                                    {shouldShowTimeOption && (
-                                        <TopTab.Screen name={CONST.TAB_REQUEST.TIME}>
-                                            {() => (
-                                                <TabScreenWithFocusTrapWrapper>
-                                                    {isFromGlobalCreate && iouRequestStartPolicies?.hasMultipleTimePolicies ? (
-                                                        <IOURequestStepTimeWorkspace
-                                                            route={route}
-                                                            navigation={navigation}
-                                                        />
-                                                    ) : (
-                                                        <IOURequestStepHours
-                                                            route={route}
-                                                            navigation={navigation}
-                                                            explicitPolicyID={isFromGlobalCreate ? iouRequestStartPolicies?.firstTimePolicyID : undefined}
-                                                        />
-                                                    )}
-                                                </TabScreenWithFocusTrapWrapper>
-                                            )}
-                                        </TopTab.Screen>
-                                    )}
-                                </OnyxTabNavigator>
-                            ) : (
-                                <FocusTrapContainerElement
-                                    onContainerElementChanged={setActiveTabContainerElement}
-                                    style={[styles.flexColumn, styles.flex1]}
-                                >
-                                    {manualContent}
-                                </FocusTrapContainerElement>
-                            )}
-                        </View>
-                    </CollapsibleHeaderOnKeyboardGroup>
+                                                    </TabScreenWithFocusTrapWrapper>
+                                                )}
+                                            </TopTab.Screen>
+                                        )}
+                                        {!!shouldShowPerDiemOption && (
+                                            <TopTab.Screen name={CONST.TAB_REQUEST.PER_DIEM}>
+                                                {() => (
+                                                    <TabScreenWithFocusTrapWrapper>
+                                                        {shouldShowWorkspaceSelectForPerDiem ? (
+                                                            <IOURequestStepPerDiemWorkspace
+                                                                route={route}
+                                                                navigation={navigation}
+                                                            />
+                                                        ) : (
+                                                            <DynamicIOURequestStepDestination
+                                                                openedFromStartPage
+                                                                ref={perDiemInputRef}
+                                                                explicitPolicyID={moreThanOnePerDiemExist ? undefined : iouRequestStartPolicies?.firstPerDiemPolicyID}
+                                                                route={route}
+                                                                navigation={navigation}
+                                                            />
+                                                        )}
+                                                    </TabScreenWithFocusTrapWrapper>
+                                                )}
+                                            </TopTab.Screen>
+                                        )}
+                                        {shouldShowTimeOption && (
+                                            <TopTab.Screen name={CONST.TAB_REQUEST.TIME}>
+                                                {() => (
+                                                    <TabScreenWithFocusTrapWrapper>
+                                                        {isFromGlobalCreate && iouRequestStartPolicies?.hasMultipleTimePolicies ? (
+                                                            <IOURequestStepTimeWorkspace
+                                                                route={route}
+                                                                navigation={navigation}
+                                                            />
+                                                        ) : (
+                                                            <IOURequestStepHours
+                                                                route={route}
+                                                                navigation={navigation}
+                                                                explicitPolicyID={isFromGlobalCreate ? iouRequestStartPolicies?.firstTimePolicyID : undefined}
+                                                            />
+                                                        )}
+                                                    </TabScreenWithFocusTrapWrapper>
+                                                )}
+                                            </TopTab.Screen>
+                                        )}
+                                    </OnyxTabNavigator>
+                                ) : (
+                                    <FocusTrapContainerElement
+                                        onContainerElementChanged={setActiveTabContainerElement}
+                                        style={[styles.flexColumn, styles.flex1]}
+                                    >
+                                        {manualContent}
+                                    </FocusTrapContainerElement>
+                                )}
+                            </View>
+                        </CollapsibleHeaderOnKeyboardGroup>
+                    </ReceiptCaptureProvider>
                 </DragAndDropProvider>
             </ScreenWrapper>
         </AccessOrNotFoundWrapper>
