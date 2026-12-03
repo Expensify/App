@@ -302,15 +302,38 @@ describe('stratifyMessages', () => {
     });
 
     it('keeps a read when non-ASCII text shifts its column onto a later object key', () => {
-        // Given a read of `dep` after Japanese text, whose CLI column counts UTF-8 bytes and so lands on the `k` key
-        const source = ["const c = [String('日本語'), dep, {k: 1}];", ''].join('\n');
+        // Given a read of `dep` after Japanese text, whose CLI column counts UTF-8 bytes and so lands on the `dep` key
+        const source = ["const c = [String('日本語'), dep, {dep: 1}];", ''].join('\n');
         const messages = [makeMessage({ruleID: NO_DEPRECATED_RULE_ID, message: '`dep` is deprecated.', line: 1, column: 33})];
 
         // When the processor runs
         const result = stratifyMessages(messages, source);
 
-        // Then the finding is kept, since the key at that column is not the name the finding reports
+        // Then the finding is kept, since after non-ASCII text the column can't tell a read from a key
         expect(result.map((message) => message.line)).toEqual([1]);
+    });
+
+    it('keeps shorthand keys that read overloads, namespaces, parameter properties and other deprecated declarations', () => {
+        // Given shorthand reads of names declared deprecated in forms other than a plain const or function
+        const lines = [
+            'const /** @deprecated */ inner = 1;',
+            '/** @deprecated */ declare function declared(): number;',
+            '/** @deprecated */ namespace Legacy {}',
+            'class C {',
+            '    constructor(/** @deprecated */ private prop: number, /** @deprecated */ ...rest: number[]) {',
+            '        const o = {inner, declared, Legacy, prop, rest};',
+            '    }',
+            '}',
+            '',
+        ];
+        const names = ['inner', 'declared', 'Legacy', 'prop', 'rest'];
+        const messages = names.map((name) => makeMessage({ruleID: NO_DEPRECATED_RULE_ID, message: `\`${name}\` is deprecated.`, line: 6, column: lines[5].indexOf(name) + 1}));
+
+        // When the processor runs
+        const result = stratifyMessages(messages, lines.join('\n'));
+
+        // Then all are kept, since each shorthand reads a deprecated value and typescript-eslint reported each one
+        expect(result.map((message) => message.ruleID)).toEqual(names.map((name) => `${NO_DEPRECATED_RULE_ID}/${name}`));
     });
 
     it('keeps shorthand keys that read an import or a deprecated declaration but drops one that reads a plain local', () => {

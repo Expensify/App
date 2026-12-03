@@ -10,7 +10,23 @@ import Processor from '../Processor';
 const NO_DEPRECATED_RULE_ID = '@typescript-eslint/no-deprecated';
 const NON_CHILD_KEYS = new Set(['loc', 'start', 'end', 'extra', 'comments', 'leadingComments', 'trailingComments', 'innerComments']);
 const MEMBER_LIKE_TYPES = new Set(['MemberExpression', 'OptionalMemberExpression', 'TSQualifiedName']);
-const NAMED_DECLARATION_TYPES = new Set(['FunctionDeclaration', 'ClassDeclaration', 'TSEnumDeclaration']);
+/** Declarations whose JSDoc applies to the node under this key, like the class in `export default class`. */
+const WRAPPED_DECLARATION_KEYS = new Map([
+    ['ExportNamedDeclaration', 'declaration'],
+    ['ExportDefaultDeclaration', 'declaration'],
+    ['TSParameterProperty', 'parameter'],
+]);
+/** Declarations that bind one name, and the key that holds it. `TSDeclareFunction` is an overload or a `declare function`. */
+const DECLARED_NAME_KEYS = new Map([
+    ['FunctionDeclaration', 'id'],
+    ['TSDeclareFunction', 'id'],
+    ['ClassDeclaration', 'id'],
+    ['TSEnumDeclaration', 'id'],
+    ['TSModuleDeclaration', 'id'],
+    ['VariableDeclarator', 'id'],
+    ['AssignmentPattern', 'left'],
+    ['RestElement', 'argument'],
+]);
 
 function lineColumnToOffset(source: string, line: number, column: number): number {
     let lineStart = 0;
@@ -84,21 +100,24 @@ function hasDeprecatedJSDoc(node: ASTNode): boolean {
     );
 }
 
-/** Names a declaration or a parameter binds, like `old` in `function f(old = 1)`. Destructured parameters are not covered. */
+/**
+ * Names a declaration or a parameter binds, like `old` in `function f(old = 1)`. Destructured names are not covered:
+ * typescript-eslint doesn't report a shorthand that reads them either.
+ */
 function getDeclaredIdentifiers(declaration: ASTNode): unknown[] {
-    if (declaration.type === 'ExportNamedDeclaration' || declaration.type === 'ExportDefaultDeclaration') {
-        return BabelASTUtils.isASTNode(declaration.declaration) ? getDeclaredIdentifiers(declaration.declaration) : [];
+    if (declaration.type === 'Identifier') {
+        return [declaration];
     }
     if (declaration.type === 'VariableDeclaration') {
         return Array.isArray(declaration.declarations) ? declaration.declarations.map((declarator) => (BabelASTUtils.isASTNode(declarator) ? declarator.id : null)) : [];
     }
-    if (declaration.type === 'Identifier') {
-        return [declaration];
+    const wrappedKey = WRAPPED_DECLARATION_KEYS.get(declaration.type);
+    if (wrappedKey) {
+        const wrapped = declaration[wrappedKey];
+        return BabelASTUtils.isASTNode(wrapped) ? getDeclaredIdentifiers(wrapped) : [];
     }
-    if (declaration.type === 'AssignmentPattern') {
-        return [declaration.left];
-    }
-    return NAMED_DECLARATION_TYPES.has(declaration.type) ? [declaration.id] : [];
+    const nameKey = DECLARED_NAME_KEYS.get(declaration.type);
+    return nameKey ? [declaration[nameKey]] : [];
 }
 
 /** Names whose shorthand use, like `{dep}`, can read a deprecated value: imports, and names this file declares with an `@deprecated` JSDoc. */
@@ -125,19 +144,13 @@ function getPossiblyDeprecatedNames(ast: ASTNode): Set<string> {
  * Whether the path ends on an object literal key like `{originalMessage: ...}`, which sets the property instead of reading it.
  * typescript-eslint never reported those. A shorthand `{dep}` also reads `dep`, so it is kept when `dep` may be deprecated.
  */
-function isObjectLiteralWrite(path: ASTNode[], reportedName: string | null, loadPossiblyDeprecatedNames: () => ReadonlySet<string>): boolean {
+function isObjectLiteralWrite(path: ASTNode[], loadPossiblyDeprecatedNames: () => ReadonlySet<string>): boolean {
     const key = path.at(-1);
     const property = path.at(-2);
-    if (!key || property?.type !== 'ObjectProperty' || property.key !== key || property.computed === true || path.at(-3)?.type !== 'ObjectExpression') {
+    if (property?.type !== 'ObjectProperty' || property.key !== key || property.computed === true || path.at(-3)?.type !== 'ObjectExpression') {
         return false;
     }
-    // Drop only when the key is the name the finding reports. The CLI's columns count UTF-8 bytes, so non-ASCII text
-    // earlier on the line can point at a different key.
-    const keyName = key.type === 'Identifier' ? key.name : String(key.value);
-    if (reportedName === null || keyName !== reportedName) {
-        return false;
-    }
-    return property.shorthand !== true || !loadPossiblyDeprecatedNames().has(reportedName);
+    return property.shorthand !== true || typeof key?.name !== 'string' || !loadPossiblyDeprecatedNames().has(key.name);
 }
 
 function getSymbolNameFromMessage(message: LintMessage): string | null {
@@ -162,8 +175,12 @@ function stratifyMessages(messages: LintMessage[], source: string | null): LintM
         if (message.ruleID !== NO_DEPRECATED_RULE_ID) {
             return [message];
         }
-        const path = source !== null && ast !== null ? findASTPathAtOffset(ast, lineColumnToOffset(source, message.line, message.column)) : null;
-        if (path && isObjectLiteralWrite(path, getSymbolNameFromMessage(message), loadPossiblyDeprecatedNames)) {
+        const lineStart = source === null ? -1 : lineColumnToOffset(source, message.line, 1);
+        const offset = lineStart < 0 ? -1 : lineStart + message.column - 1;
+        const path = source !== null && ast !== null ? findASTPathAtOffset(ast, offset) : null;
+        // The CLI counts columns in UTF-8 bytes and the editor in UTF-16 units, so after non-ASCII text (more bytes than
+        // characters) the offset can sit on a different node. Never drop a finding there.
+        if (path && source !== null && Buffer.byteLength(source.slice(lineStart, offset)) === offset - lineStart && isObjectLiteralWrite(path, loadPossiblyDeprecatedNames)) {
             return [];
         }
         const top = path ? topOfMemberChain(path) : null;
