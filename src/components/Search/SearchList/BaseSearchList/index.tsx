@@ -10,6 +10,7 @@ import useArrowKeyFocusManager from '@hooks/useArrowKeyFocusManager';
 import useKeyboardShortcut from '@hooks/useKeyboardShortcut';
 import useOnyx from '@hooks/useOnyx';
 import useStableIndexedHandler from '@hooks/useStableIndexedHandler';
+import {isSyncFocusInProgress} from '@hooks/useSyncFocus/useSyncFocusImplementation';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import setSearchRowFocused from '@libs/actions/SearchRowFocus';
@@ -131,6 +132,10 @@ function BaseSearchList({
     const handleFocusByIndex = (index: number, event: NativeSyntheticEvent<ExtendedTargetedEvent>) => {
         // The focus-return restore shouldn't move the keyboard cursor here, or the row gets highlighted and scrolled into view on back nav. The .focus() still restores DOM focus for screen readers.
         if (isFocusRestoreInProgress()) {
+            return;
+        }
+        // Rows receive focus through Onyx after the index changes. Syncing DOM focus must not write an older index back to the list.
+        if (isSyncFocusInProgress()) {
             return;
         }
         // Prevent unexpected scrolling on mobile Chrome after the context menu closes by ignoring programmatic focus not triggered by direct user interaction.
