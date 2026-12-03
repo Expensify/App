@@ -254,6 +254,8 @@ function DynamicSplitExpensePage({route}: DynamicSplitExpensePageProps) {
     const hasCustomUnitOutOfPolicyViolation = currentTransactionViolations.some((violation) => violation.name === CONST.VIOLATIONS.CUSTOM_UNIT_OUT_OF_POLICY);
 
     let isUnitRateIDOutOfPolicy = false;
+    // A $0 rate can't turn an amount into a distance, so a split that carries an amount under a $0 rate still needs its own distance
+    let hasZeroRateSplitMissingQuantity = false;
     for (const splitExpense of splitExpenses) {
         const splitTransaction = allTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${getNonEmptyStringOnyxID(splitExpense.transactionID)}`] ?? transaction;
         const isEditable = !frozenSplitTransactionIDs.has(splitExpense.transactionID);
@@ -279,6 +281,8 @@ function DynamicSplitExpensePage({route}: DynamicSplitExpensePageProps) {
             DistanceRequestUtils.getEnabledRateByCustomUnitRateIDFromAnyPolicy(currentRateID, allPolicies);
         if (splitSelectedRate?.rate === undefined) {
             isUnitRateIDOutOfPolicy = true;
+        } else if (splitSelectedRate.rate === 0 && !splitExpense.customUnit?.quantity && !!splitExpense.amount) {
+            hasZeroRateSplitMissingQuantity = true;
         }
     }
 
@@ -345,6 +349,10 @@ function DynamicSplitExpensePage({route}: DynamicSplitExpensePageProps) {
                 confirmText: translate('common.buttonConfirm'),
                 shouldShowCancelButton: false,
             });
+            return;
+        }
+        if (hasZeroRateSplitMissingQuantity) {
+            setErrorMessage(translate('iou.splitExpenseZeroDistance'));
             return;
         }
 
