@@ -61,6 +61,8 @@ function useReportActionsListModel(reportID: string, isReportLoadPending: boolea
     // Cached actions displayed offline must stay mounted when queued loads resume.
     const hasUsableReportActions = reportLoadingState?.hasOnceLoadedReportActions || (isOffline && reportActions.length > 0);
     const hasOnceLoadedReportActions = useInitial(hasUsableReportActions ? true : undefined);
+    // The skeleton can hold the list content back until OpenReport finishes, so the guard, which stays mounted, remembers seeing it run
+    const hasSeenReportLoad = useInitial(isReportLoadPending ? true : undefined);
     const isLoadingInitialReportActions = reportLoadingState?.isLoadingInitialReportActions;
     const isLoadingOlderReportActions = reportLoadingState?.isLoadingOlderReportActions;
     const hasLoadingOlderReportActionsError = reportLoadingState?.hasLoadingOlderReportActionsError;
@@ -144,6 +146,7 @@ function useReportActionsListModel(reportID: string, isReportLoadPending: boolea
         hasOnceLoadedReportActions,
         // Pagination reports no older actions until a load stores pages, so a pending report load may still bring some.
         isWaitingForOlderActions: hasOlderActions || isReportLoadPending,
+        hasReportLoadFinished: !!hasSeenReportLoad && !isReportLoadPending,
         hasNewerActions,
         sortedAllReportActions,
         oldestUnreadReportAction,

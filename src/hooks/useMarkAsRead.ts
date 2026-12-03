@@ -15,7 +15,6 @@ import {readNewestAction} from '@userActions/Report';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type SCREENS from '@src/SCREENS';
-import {isLoadingInitialReportActionsSelector} from '@src/selectors/ReportMetaData';
 import type * as OnyxTypes from '@src/types/onyx';
 
 import type {OnyxEntry} from 'react-native-onyx';
@@ -33,7 +32,6 @@ import useIsReportOutOfSight from './useIsReportOutOfSight';
 import useMarkReadAfterReveal from './useMarkReadAfterReveal';
 import useNetwork from './useNetwork';
 import useOnyx from './useOnyx';
-import usePrevious from './usePrevious';
 import {useDerivedIsEmptyReport} from './useReportAttributes';
 import useReportIsArchived from './useReportIsArchived';
 
@@ -100,6 +98,9 @@ type UseMarkAsReadParams = {
     /** The oldest unread action the list opened at. */
     oldestUnreadReportActionID?: string;
 
+    /** Whether OpenReport has finished since the report was opened, even if it finished before this list mounted */
+    hasReportLoadFinished?: boolean;
+
     /** Identifies the list surface consuming the hook, so unrelated surfaces don't share previous-report tracking. */
     scopeKey?: string;
 
@@ -124,6 +125,7 @@ function useMarkAsRead({
     isScrolledToEnd,
     hasNewerActions,
     oldestUnreadReportActionID,
+    hasReportLoadFinished = false,
     scopeKey = 'default',
     shouldRequireScreenFocus = false,
 }: UseMarkAsReadParams): UseMarkAsReadResult {
@@ -146,14 +148,9 @@ function useMarkAsRead({
         selector: (pages) =>
             !!oldestUnreadReportActionID && !!pages?.some((page) => page.at(0) === CONST.PAGINATION_START_ID) && !pages.some((page) => page.includes(oldestUnreadReportActionID)),
     });
-    const [isLoadingInitialReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${getNonEmptyStringOnyxID(reportID)}`, {
-        selector: isLoadingInitialReportActionsSelector,
-    });
-    const wasLoadingInitialReportActions = usePrevious(isLoadingInitialReportActions);
-    // OpenReport can fail and leave the pages as they are, so the wait also ends once it finishes
-    const hasOpenReportFinished = wasLoadingInitialReportActions === true && isLoadingInitialReportActions === false;
     const [isWaitingForUnreadPage, setIsWaitingForUnreadPage] = useState(() => !isOffline && isOldestUnreadActionOutsidePages);
-    if (isWaitingForUnreadPage && (!isOldestUnreadActionOutsidePages || hasOpenReportFinished)) {
+    // OpenReport can fail and leave the pages as they are, so the wait also ends once it finishes
+    if (isWaitingForUnreadPage && (!isOldestUnreadActionOutsidePages || hasReportLoadFinished)) {
         setIsWaitingForUnreadPage(false);
     }
     const hasUnloadedNewerActions = hasNewerActions || isWaitingForUnreadPage;

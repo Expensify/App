@@ -1333,6 +1333,61 @@ describe('ReportActionsList (body)', () => {
             expect(getCapturedListProps()?.ListFooterComponent).toBeUndefined();
         });
 
+        it('tells the list that OpenReport has finished when it finished while the skeleton showed', () => {
+            // Given a chat with no saved messages, so the skeleton shows while OpenReport loads
+            let isReportLoadPending = true;
+            let reportActions: OnyxTypes.ReportAction[] = [];
+            mockUseNetwork.mockReturnValue({isOffline: false});
+            mockUseIsReportLoadPending.mockImplementation(() => isReportLoadPending);
+            mockUsePaginatedReportActions.mockImplementation(() => ({...defaultPaginatedReportActionsResult, reportActions}));
+            const renderList = () => (
+                <ReportActionsSkeletonGuard reportID={mockReport.reportID}>
+                    <ReportActionsListContent reportID={mockReport.reportID} />
+                </ReportActionsSkeletonGuard>
+            );
+            const view = render(renderList());
+            expect(screen.getByTestId('ReportActionsSkeletonView')).toBeTruthy();
+
+            // When OpenReport finishes and the list mounts in place of the skeleton
+            isReportLoadPending = false;
+            reportActions = mockReportActions;
+            view.rerender(renderList());
+
+            // Then the list knows OpenReport has finished, though it wasn't mounted to see it run. When OpenReport fails, a read that
+            // waits for it to bring the newest page would otherwise wait forever.
+            expect(mockUseMarkAsRead).toHaveBeenLastCalledWith(expect.objectContaining({hasReportLoadFinished: true}));
+        });
+
+        it('does not tell the list that OpenReport has finished before it has run', () => {
+            // Given a chat shown right away from its saved messages, before this visit's OpenReport is sent
+            let isReportLoadPending = false;
+            mockUseNetwork.mockReturnValue({isOffline: false});
+            mockUseIsReportLoadPending.mockImplementation(() => isReportLoadPending);
+            const renderList = () => (
+                <ReportActionsSkeletonGuard reportID={mockReport.reportID}>
+                    <ReportActionsListContent reportID={mockReport.reportID} />
+                </ReportActionsSkeletonGuard>
+            );
+            const view = render(renderList());
+
+            // Then an OpenReport from an earlier visit doesn't count, so a read that waits for the newest page keeps waiting
+            expect(mockUseMarkAsRead).toHaveBeenLastCalledWith(expect.objectContaining({hasReportLoadFinished: false}));
+
+            // When OpenReport is sent
+            isReportLoadPending = true;
+            view.rerender(renderList());
+
+            // Then it hasn't finished yet
+            expect(mockUseMarkAsRead).toHaveBeenLastCalledWith(expect.objectContaining({hasReportLoadFinished: false}));
+
+            // When it finishes
+            isReportLoadPending = false;
+            view.rerender(renderList());
+
+            // Then the list knows
+            expect(mockUseMarkAsRead).toHaveBeenLastCalledWith(expect.objectContaining({hasReportLoadFinished: true}));
+        });
+
         it('does not show the history skeleton online for a chat that was not displayed offline', () => {
             // Given a chat with older actions still on the server, opened while online
             mockUseNetwork.mockReturnValue({isOffline: false});
