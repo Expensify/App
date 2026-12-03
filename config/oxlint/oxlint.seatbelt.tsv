@@ -193,16 +193,11 @@
 "../../src/components/MoneyRequestConfirmationList/hooks/useSplitParticipants.tsx"	"@typescript-eslint/no-deprecated/MoneyRequestAmountInput"	1
 "../../src/components/MoneyRequestConfirmationList/hooks/useSplitParticipants.tsx"	"no-restricted-imports"	1
 "../../src/components/MoneyRequestConfirmationList/hooks/useTransactionReportForConfirmation.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
-"../../src/components/MoneyRequestConfirmationList/sections/AmountField.tsx"	"@typescript-eslint/no-deprecated/NumberWithSymbolForm"	1
 "../../src/components/MoneyRequestConfirmationList/sections/AmountField.tsx"	"@typescript-eslint/no-unsafe-type-assertion"	1
-"../../src/components/MoneyRequestConfirmationList/sections/AmountField.tsx"	"no-restricted-imports"	1
 "../../src/components/MoneyRequestConfirmationList/sections/AttendeeField.tsx"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/components/MoneyRequestConfirmationList/sections/DateField.tsx"	"react-hooks/purity"	2
 "../../src/components/MoneyRequestConfirmationList/sections/selectors.ts"	"@typescript-eslint/no-unsafe-type-assertion"	3
-"../../src/components/MoneyRequestConfirmationList/sections/TaxFields.tsx"	"@typescript-eslint/no-deprecated/NumberWithSymbolForm"	1
-"../../src/components/MoneyRequestConfirmationList/sections/TaxFields.tsx"	"@typescript-eslint/no-deprecated/NumberWithSymbolFormRef"	1
 "../../src/components/MoneyRequestConfirmationList/sections/TaxFields.tsx"	"@typescript-eslint/no-unsafe-type-assertion"	1
-"../../src/components/MoneyRequestConfirmationList/sections/TaxFields.tsx"	"no-restricted-imports"	1
 "../../src/components/MoneyRequestConfirmationListFooter/ConfirmationReceiptThumbnail.tsx"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/components/MoneyRequestConfirmationListFooter/hooks/useReceiptThumbnailSource.ts"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/components/MoneyRequestConfirmationListFooter/sections/DistanceMapSection.tsx"	"@typescript-eslint/no-unsafe-type-assertion"	1
@@ -1067,10 +1062,6 @@
 "../../src/pages/iou/request/step/IOURequestStepConfirmation/index.tsx"	"no-restricted-imports"	1
 "../../src/pages/iou/request/step/IOURequestStepCurrencyModal.tsx"	"no-restricted-imports"	1
 "../../src/pages/iou/request/step/IOURequestStepDistanceMap.tsx"	"react-hooks/set-state-in-effect"	1
-"../../src/pages/iou/request/step/IOURequestStepHours.tsx"	"@typescript-eslint/no-deprecated/CONST.TEXT_INPUT_SYMBOL_POSITION.SUFFIX"	1
-"../../src/pages/iou/request/step/IOURequestStepHours.tsx"	"@typescript-eslint/no-deprecated/NumberWithSymbolForm"	1
-"../../src/pages/iou/request/step/IOURequestStepHours.tsx"	"@typescript-eslint/no-deprecated/NumberWithSymbolFormRef"	1
-"../../src/pages/iou/request/step/IOURequestStepHours.tsx"	"no-restricted-imports"	1
 "../../src/pages/iou/request/step/IOURequestStepOdometerImage/index.tsx"	"@typescript-eslint/no-unnecessary-type-assertion"	2
 "../../src/pages/iou/request/step/IOURequestStepOdometerImage/index.tsx"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/pages/iou/request/step/IOURequestStepScan/components/NavigationAwareCamera/WebCamera.tsx"	"@typescript-eslint/no-unsafe-type-assertion"	1
@@ -1905,7 +1896,6 @@
 "../../tests/unit/components/Form/FormProvider.test.tsx"	"import/no-duplicates"	1
 "../../tests/unit/components/HTMLEngineProvider/VictoryChartAttributesParsers.test.ts"	"rulesdir/no-raw-typography"	1
 "../../tests/unit/components/MoneyReportTransactionThreadContext.test.tsx"	"@typescript-eslint/no-unnecessary-type-assertion"	2
-"../../tests/unit/components/MoneyRequestConfirmationList/AmountField.test.tsx"	"@typescript-eslint/no-deprecated/NumberWithSymbolFormProps"	2
 "../../tests/unit/components/reportDetails/ReportDetailsMenuItemsTest.tsx"	"@typescript-eslint/no-deprecated/originalMessage"	1
 "../../tests/unit/ComposerLocalTimeTest.tsx"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../tests/unit/ContextMenuActionsCopyMessageTest.ts"	"@typescript-eslint/no-deprecated/originalMessage"	7
