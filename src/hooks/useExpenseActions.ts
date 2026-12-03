@@ -160,6 +160,16 @@ function useExpenseActions({reportID, isReportInSearch = false, backTo, onDuplic
     const [selfDMReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${selfDMReportID}`);
     const [outstandingReportsByPolicyID] = useOnyx(ONYXKEYS.DERIVED.OUTSTANDING_REPORTS_BY_POLICY_ID);
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
+    const duplicateOnyxKeys = [
+        ONYXKEYS.COLLECTION.POLICY_CATEGORIES,
+        ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE,
+        ONYXKEYS.RECENTLY_USED_CURRENCIES,
+        ONYXKEYS.NVP_RECENT_WAYPOINTS,
+        `${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`,
+        ONYXKEYS.NVP_INTRO_SELECTED,
+        ONYXKEYS.NVP_ONBOARDING,
+        ONYXKEYS.COLLECTION.POLICY_TAGS,
+    ] as const;
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
 
     // Billing keys
@@ -273,17 +283,10 @@ function useExpenseActions({reportID, isReportInSearch = false, backTo, onDuplic
         if (!transactionList.length) {
             return;
         }
-        const [allPolicyCategories, quickAction, policyRecentlyUsedCurrencies, recentWaypoints, conciergeChat, introSelected, onboarding, allPolicyTags] = await Onyx.multiGet([
-            ONYXKEYS.COLLECTION.POLICY_CATEGORIES,
-            ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE,
-            ONYXKEYS.RECENTLY_USED_CURRENCIES,
-            ONYXKEYS.NVP_RECENT_WAYPOINTS,
-            `${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`,
-            ONYXKEYS.NVP_INTRO_SELECTED,
-            ONYXKEYS.NVP_ONBOARDING,
-            ONYXKEYS.COLLECTION.POLICY_TAGS,
-        ]);
+        const [allPolicyCategories, quickAction, policyRecentlyUsedCurrencies, recentWaypoints, conciergeChat, introSelected, onboarding, allPolicyTags] =
+            await Onyx.multiGet(duplicateOnyxKeys);
         const isTrackIntentUser = isTrackOnboardingChoice(introSelected?.choice);
+        const isSelfTourViewed = hasSeenTourSelector(onboarding);
         const targetPolicyTags = duplicateTargetPolicy ? (allPolicyTags?.[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${duplicateTargetPolicy.id}`] ?? {}) : {};
         const participantsPolicyTags = getPolicyTagsSelector(participants)(allPolicyTags);
         const optimisticChatReportID = generateReportID();
@@ -305,7 +308,7 @@ function useExpenseActions({reportID, isReportInSearch = false, backTo, onDuplic
                 introSelected,
                 quickAction,
                 policyRecentlyUsedCurrencies: policyRecentlyUsedCurrencies ?? [],
-                isSelfTourViewed: hasSeenTourSelector(onboarding),
+                isSelfTourViewed,
                 customUnitPolicyID: policy?.id,
                 targetPolicy: duplicateTargetPolicy ?? undefined,
                 targetPolicyCategories: activePolicyCategories,
@@ -480,16 +483,8 @@ function useExpenseActions({reportID, isReportInSearch = false, backTo, onDuplic
                 temporarilyDisableDuplicateReportAction();
                 wasDuplicateReportTriggeredRef.current = true;
 
-                const [allPolicyCategories, quickAction, policyRecentlyUsedCurrencies, recentWaypoints, conciergeChat, introSelected, onboarding, allPolicyTags] = await Onyx.multiGet([
-                    ONYXKEYS.COLLECTION.POLICY_CATEGORIES,
-                    ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE,
-                    ONYXKEYS.RECENTLY_USED_CURRENCIES,
-                    ONYXKEYS.NVP_RECENT_WAYPOINTS,
-                    `${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`,
-                    ONYXKEYS.NVP_INTRO_SELECTED,
-                    ONYXKEYS.NVP_ONBOARDING,
-                    ONYXKEYS.COLLECTION.POLICY_TAGS,
-                ]);
+                const [allPolicyCategories, quickAction, policyRecentlyUsedCurrencies, recentWaypoints, conciergeChat, introSelected, onboarding, allPolicyTags] =
+                    await Onyx.multiGet(duplicateOnyxKeys);
                 const isTrackIntentUser = isTrackOnboardingChoice(introSelected?.choice);
                 const targetChatForDuplicate = isSourcePolicyValid ? chatReport : activePolicyExpenseChat;
                 const activePolicyCategories = allPolicyCategories?.[`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${targetPolicyForDuplicate?.id}`] ?? {};
