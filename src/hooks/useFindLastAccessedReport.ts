@@ -24,8 +24,8 @@ function useFindLastAccessedReport({openOnAdminRoom, enabled = true}: UseFindLas
     const [guideAccountIDs] = useOnyx(ONYXKEYS.DERIVED.GUIDE_ACCOUNT_IDS);
     const isAnonymousUser = useIsAnonymousUser();
     const excludedConciergeReportID = useConciergePageReportID();
-    const [reportNameValuePairs, reportNameValuePairsMetadata] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS);
-    const [lastAccessedReportID, reportsMetadata] = useOnyx(ONYXKEYS.COLLECTION.REPORT, {
+    const [reportNameValuePairs] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS);
+    const [lastAccessedReportID] = useOnyx(ONYXKEYS.COLLECTION.REPORT, {
         selector: (reports) => {
             if (!enabled) {
                 return undefined;
@@ -34,7 +34,7 @@ function useFindLastAccessedReport({openOnAdminRoom, enabled = true}: UseFindLas
                 ?.reportID;
         },
     });
-    return {lastAccessedReportID, reportsMetadata, reportNameValuePairsMetadata};
+    return {lastAccessedReportID};
 }
 
 export default useFindLastAccessedReport;

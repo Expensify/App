@@ -3000,6 +3000,17 @@ function isThreadMemberProtectedByParentReport(parentReport: OnyxInputOrEntry<Re
 }
 
 /**
+ * Checks if a member of a trip room is its traveler. Trip rooms have no owner, so the traveler is the owner of the
+ * workspace chat the trip room sits in. Removing them from the trip room doesn't stick.
+ */
+function isTripRoomTraveler(report: OnyxEntry<Report>, parentReport: OnyxInputOrEntry<Report>, accountID: number | undefined): boolean {
+    if (!isTripRoom(report) || !isPolicyExpenseChat(parentReport) || accountID === undefined) {
+        return false;
+    }
+    return accountID === parentReport?.ownerAccountID;
+}
+
+/**
  * Checks if a report aligns its action list to the top (transaction threads, Concierge page threads, money request / invoice reports).
  *
  * @param conciergePageReportID - The Concierge DM, when its threads open on the Concierge page
@@ -7732,7 +7743,12 @@ function getModifiedExpenseOriginalMessage(
 /**
  * Get the payee name given a report.
  */
-function getPayeeName(report: OnyxEntry<Report>, translate: LocalizedTranslate, currentUserAccountID: number | undefined): string | undefined {
+function getPayeeName(
+    report: OnyxEntry<Report>,
+    translate: LocalizedTranslate,
+    currentUserAccountID: number | undefined,
+    formatPhoneNumber: LocaleContextProps['formatPhoneNumber'],
+): string | undefined {
     if (isEmptyObject(report)) {
         return undefined;
     }
@@ -7747,7 +7763,7 @@ function getPayeeName(report: OnyxEntry<Report>, translate: LocalizedTranslate, 
     return getDisplayNameForParticipant({
         accountID: participantsWithoutCurrentUser.at(0),
         shouldUseShortForm: true,
-        formatPhoneNumber: formatPhoneNumberPhoneUtils,
+        formatPhoneNumber,
         hiddenTranslation: translate('common.hidden'),
     });
 }
@@ -7909,7 +7925,7 @@ function getParentNavigationSubtitle({
             getDisplayNameForParticipant({
                 accountID: ownerAccountID,
                 shouldRemoveDomain: true,
-                formatPhoneNumber: formatPhoneNumberPhoneUtils,
+                formatPhoneNumber,
                 hiddenTranslation: translate('common.hidden'),
             }) || login;
 
@@ -14022,6 +14038,11 @@ function canJoinChat(
         return false;
     }
 
+    // Workspace admins are hidden members of trip rooms like they are of workspace chats, and post without joining
+    if (isTripRoom(report) && (isPolicyAdminPolicyUtils(policy) || isPolicyOwner(policy, deprecatedCurrentUserAccountID))) {
+        return false;
+    }
+
     return isChatThread(report) || isUserCreatedPolicyRoom(report) || isNonAdminOrOwnerOfPolicyExpenseChat(report, policy);
 }
 
@@ -15242,6 +15263,7 @@ const INTEGRATION_ICON_NAMES = [
     'ZohoBooksSquare',
     'BusinessCentralSquare',
     'OdooSquare',
+    'CountSquare',
     'GustoSquare',
     'IntuitSquare',
 ] as const;
@@ -15292,6 +15314,9 @@ function getIntegrationIcon(
     }
     if (connectionName === CONST.POLICY.CONNECTIONS.NAME.ODOO) {
         return expensifyIcons?.OdooSquare;
+    }
+    if (connectionName === CONST.POLICY.CONNECTIONS.NAME.COUNT) {
+        return expensifyIcons?.CountSquare;
     }
     if (connectionName === CONST.POLICY.CONNECTIONS.NAME.GUSTO) {
         return expensifyIcons?.GustoSquare;
@@ -16852,6 +16877,7 @@ export {
     isTaskReport,
     isThread,
     isThreadMemberProtectedByParentReport,
+    isTripRoomTraveler,
     isTrackExpenseReport,
     isUnread,
     isUnreadWithMention,

@@ -1387,6 +1387,39 @@ const translations: TranslationDeepObject<typeof en> = {
         },
         flaggedExpenses: 'Gastos marcados',
         noFlaggedExpensesInRange: 'No hay gastos marcados en este intervalo',
+        exclude: {
+            title: 'Excluir',
+            titleWithCount: (count: number) => `Excluir (${count})`,
+            subtitle: {
+                [CONST.INSIGHTS.RANKED_ITEMS.SPENDERS]: 'Elige los usuarios que quieres excluir. Los totales de los otros gráficos no cambian.',
+                [CONST.INSIGHTS.RANKED_ITEMS.MERCHANTS]: 'Elige los comercios que quieras excluir. Los totales de los otros gráficos no cambian.',
+                [CONST.INSIGHTS.RANKED_ITEMS.CATEGORIES]: 'Elige las categorías que quieras excluir. Los totales de los demás gráficos no cambian.',
+                [CONST.INSIGHTS.RANKED_ITEMS.TAGS]: 'Elige las etiquetas que quieras excluir. Los totales de los demás gráficos no cambian.',
+                [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: 'Elige los remitentes que quieres excluir. Los totales de otros gráficos no cambian.',
+                [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: 'Elige aprobadores para excluir. Los totales en otros gráficos no cambian.',
+                [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: 'Elige los pagadores que quieras excluir. Los totales en otros gráficos no cambian.',
+            },
+            excluding: {
+                [CONST.INSIGHTS.RANKED_ITEMS.SPENDERS]: ({count}: {count: number}) => ({one: 'Excluyendo a 1 gastador', other: `Excluyendo a ${count} gastadores`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.MERCHANTS]: ({count}: {count: number}) => ({one: 'Excluyendo 1 comercio', other: `Excluyendo ${count} comercios`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.CATEGORIES]: ({count}: {count: number}) => ({one: 'Excluyendo 1 categoría', other: `Excluyendo ${count} categorías`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.TAGS]: ({count}: {count: number}) => ({one: 'Excluyendo 1 etiqueta', other: `Excluyendo ${count} etiquetas`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: ({count}: {count: number}) => ({one: 'Excluyendo a 1 remitente', other: `Excluyendo a ${count} remitentes`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: ({count}: {count: number}) => ({one: 'Excluyendo a 1 aprobador', other: `Excluyendo a ${count} aprobadores`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: ({count}: {count: number}) => ({one: 'Excluyendo a 1 pagador', other: `Excluyendo a ${count} pagadores`}),
+            },
+            allExcluded: {
+                [CONST.INSIGHTS.RANKED_ITEMS.SPENDERS]: 'Se excluyen todos los gastadores',
+                [CONST.INSIGHTS.RANKED_ITEMS.MERCHANTS]: 'Se excluyen todos los comercios',
+                [CONST.INSIGHTS.RANKED_ITEMS.CATEGORIES]: 'Todas las categorías están excluidas',
+                [CONST.INSIGHTS.RANKED_ITEMS.TAGS]: 'Todas las etiquetas están excluidas',
+                [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: 'Se excluye a todos los remitentes',
+                [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: 'Todos los aprobadores están excluidos',
+                [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: 'Todos los pagadores están excluidos',
+            },
+            removeAnExclusion: 'Elimina una exclusión para verlos aquí.',
+            editExclusions: 'Editar exclusiones',
+        },
     },
     allSettingsScreen: {
         subscription: 'Suscripcion',
@@ -8197,6 +8230,8 @@ El plan Controlar empieza en 9 $ por miembro activo al mes.`,
                         return 'Dynamics 365 Business Central';
                     case CONST.POLICY.CONNECTIONS.NAME.ODOO:
                         return 'Odoo';
+                    case CONST.POLICY.CONNECTIONS.NAME.COUNT:
+                        return 'COUNT';
                     default: {
                         return '';
                     }
@@ -8444,6 +8479,14 @@ El plan Controlar empieza en 9 $ por miembro activo al mes.`,
                             return 'Sincronizando proveedores';
                         case 'odooSyncConnection':
                             return 'Inicializando la conexión con Odoo';
+                        case 'countSyncTitle':
+                            return 'Sincronizando datos de COUNT';
+                        case 'countSyncConnection':
+                            return 'Iniciando conexión con COUNT';
+                        case 'countSyncImportData':
+                            return 'Cargando datos';
+                        case 'countSyncPayments':
+                            return 'Sincronizando pagos a proveedores';
                         case 'campfireSyncImportData':
                             return 'Cargando datos';
                         case 'campfireSyncPayments':
@@ -8518,6 +8561,7 @@ El plan Controlar empieza en 9 $ por miembro activo al mes.`,
                 '<muted-text-label>La conciliación continua se configura por cada fuente de tarjetas. Selecciona una fuente para cambiar cuál estás configurando.</muted-text-label>',
             businessCentral: 'Dynamics 365 Business Central',
             odoo: 'Odoo',
+            count: 'COUNT',
             qboConnectionExpiring: ({date}: {date: string}) => `Tu conexión con QuickBooks Online caduca el ${date}.`,
             qboConnectionExpired: ({date}: {date: string}) => `Tu conexión con QuickBooks Online caducó el ${date}.`,
             netSuiteOAuthMigrationRequired: 'Actualiza tu conexión con NetSuite a OAuth 2.0 antes de febrero de 2027.',
@@ -11658,6 +11702,8 @@ ${reportName}`,
             description: '¡Wow, esos son muchos elementos! Los agruparemos y Concierge te enviará un archivo en breve.',
         },
         exportedTo: 'Exported to',
+        exportIntegrationAccessibilityLabel: (name: string) => `${name}, integración`,
+        exportTemplateAccessibilityLabel: (name: string) => `${name}, plantilla de exportación`,
         exportAll: {
             selectAllMatchingItems: 'Seleccionar todos los elementos coincidentes',
             allMatchingItemsSelected: 'Todos los elementos coincidentes seleccionados',
@@ -11716,6 +11762,8 @@ ${reportName}`,
     },
     paidStatus: {markedAsPaid: 'Marcado como pagado', withdrawing: 'Retirando', confirmed: 'Confirmado'},
     reportLayout: {
+        switchToTableView: 'Cambiar a vista de tabla',
+        switchToExpenseView: 'Cambiar a vista de gasto',
         reportLayout: 'Diseño del informe',
         groupByLabel: 'Agrupar por:',
         selectGroupByOption: 'Selecciona cómo agrupar los gastos del informe',

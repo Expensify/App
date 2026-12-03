@@ -180,6 +180,37 @@ describe('CopyPolicySettingsUtils', () => {
             expect(companyID).toBeUndefined();
         });
 
+        it('returns the COUNT workspace ID for COUNT, so two COUNT workspaces count as different companies', () => {
+            // Given two Expensify workspaces, each connected to its own COUNT workspace
+            const acmePolicy = makePolicyWithConnection(CONST.POLICY.CONNECTIONS.NAME.COUNT, {
+                config: {isConfigured: true},
+                data: {workspace: {id: 'COUNT-1', name: 'Acme', currency: 'USD', country: 'US'}},
+            });
+            const globexPolicy = makePolicyWithConnection(CONST.POLICY.CONNECTIONS.NAME.COUNT, {
+                config: {isConfigured: true},
+                data: {workspace: {id: 'COUNT-2', name: 'Globex', currency: 'USD', country: 'US'}},
+            });
+
+            // When the company IDs are read for the copy and bulk export checks
+            const acmeCompanyID = getConnectionCompanyID(acmePolicy, CONST.POLICY.CONNECTIONS.NAME.COUNT);
+            const globexCompanyID = getConnectionCompanyID(globexPolicy, CONST.POLICY.CONNECTIONS.NAME.COUNT);
+
+            // Then each one is its COUNT workspace, so settings aren't copied and reports aren't bulk exported across them
+            expect(acmeCompanyID).toBe('COUNT-1');
+            expect(globexCompanyID).toBe('COUNT-2');
+        });
+
+        it('returns undefined for COUNT before the workspace has synced', () => {
+            // Given a COUNT connection that authorized but has not completed its first sync
+            const policy = makePolicyWithConnection(CONST.POLICY.CONNECTIONS.NAME.COUNT, {config: {isConfigured: false}});
+
+            // When the company ID is read
+            const companyID = getConnectionCompanyID(policy, CONST.POLICY.CONNECTIONS.NAME.COUNT);
+
+            // Then there is no company to match on yet
+            expect(companyID).toBeUndefined();
+        });
+
         it('returns undefined when the connection field is missing', () => {
             const policy = makePolicyWithConnection(CONST.POLICY.CONNECTIONS.NAME.QBO, {config: {}});
             expect(getConnectionCompanyID(policy, CONST.POLICY.CONNECTIONS.NAME.QBO)).toBeUndefined();

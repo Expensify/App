@@ -1653,6 +1653,12 @@ type InsightsDetailsParamList = {
         /** Whether the clicked chart counted the submitters' or the approvers' violations, absent for charts without a violation stage control */
         stage?: string;
     };
+    [SCREENS.INSIGHTS_EXCLUDE]: {
+        dashboardID: string;
+
+        /** Ranking chart whose excluded items the panel edits */
+        graphKey: string;
+    };
 };
 
 type RestrictedActionParamList = {
