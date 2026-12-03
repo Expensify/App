@@ -3,17 +3,19 @@ import visibleReportActionsConfig from '@libs/actions/OnyxDerived/configs/visibl
 import CONST from '@src/CONST';
 import type {OnyxKey} from '@src/ONYXKEYS';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Report, ReportActions, ReportNameValuePairs} from '@src/types/onyx';
+import type {Policy, Report, ReportAction, ReportActions, ReportNameValuePairs} from '@src/types/onyx';
 import type {VisibleReportActionsDerivedValue} from '@src/types/onyx/DerivedValues';
 
 import type {OnyxCollection} from 'react-native-onyx';
+
+import createMock from '../../utils/createMock';
 
 describe('visibleReportActions', () => {
     describe('SESSION detected via triggeredKeys', () => {
         const reportActionsKeyA = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}A`;
         // Only report A has report actions now; report B exists only in the previous derived value (currentValue).
         const allReportActions: OnyxCollection<ReportActions> = {[reportActionsKeyA]: {}};
-        const args: Parameters<typeof visibleReportActionsConfig.compute>[0] = [allReportActions, undefined, {} as OnyxCollection<Report>, {} as OnyxCollection<ReportNameValuePairs>];
+        const args: Parameters<typeof visibleReportActionsConfig.compute>[0] = [allReportActions, undefined, {} as OnyxCollection<Report>, {} as OnyxCollection<ReportNameValuePairs>, {}];
         const currentValue: VisibleReportActionsDerivedValue = {A: {}, B: {}};
         const sourceValues: Parameters<typeof visibleReportActionsConfig.compute>[1]['sourceValues'] = {[ONYXKEYS.COLLECTION.REPORT_ACTIONS]: {[reportActionsKeyA]: {}}};
 
@@ -58,6 +60,7 @@ describe('visibleReportActions', () => {
             undefined,
             {[reportKey]: {reportID, type: CONST.REPORT.TYPE.SUPPORT_TICKET}, [unrelatedReportKey]: {reportID: unrelatedReportID, type: CONST.REPORT.TYPE.CHAT}},
             {[reportNameValuePairsKey]: {reopenedAsReportID: 'replacementReportID'}},
+            {},
         ];
         const currentValue: VisibleReportActionsDerivedValue = {
             [reportID]: {[surveyActionID]: true},
@@ -81,6 +84,66 @@ describe('visibleReportActions', () => {
         expect(result[unrelatedReportID]).toBe(currentValue[unrelatedReportID]);
     });
 
+    it('leaves invoice previews out of the cache, so the invoice decides at display time whether the bill receiver sees them', () => {
+        // Given an invoice room with a preview of an invoice the receiver pays through its linked bill, and a chat with an expense report preview
+        const roomReportID = 'invoiceRoomReportID';
+        const invoiceReportID = 'invoiceReportID';
+        const chatReportID = 'chatReportID';
+        const expenseReportID = 'expenseReportID';
+        const makePreview = (reportActionID: string, linkedReportID: string): ReportAction =>
+            createMock<ReportAction>({
+                reportActionID,
+                actionName: CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW,
+                created: '2026-11-01 12:00:00.000',
+                message: {linkedReportID},
+            });
+        const allReportActions: OnyxCollection<ReportActions> = {
+            [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${roomReportID}`]: {invoicePreviewID: makePreview('invoicePreviewID', invoiceReportID)},
+            [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${chatReportID}`]: {expensePreviewID: makePreview('expensePreviewID', expenseReportID)},
+        };
+        const allReports: OnyxCollection<Report> = {
+            [`${ONYXKEYS.COLLECTION.REPORT}${invoiceReportID}`]: {reportID: invoiceReportID, type: CONST.REPORT.TYPE.INVOICE, isHiddenForBillReceiver: true},
+            [`${ONYXKEYS.COLLECTION.REPORT}${expenseReportID}`]: {reportID: expenseReportID, type: CONST.REPORT.TYPE.EXPENSE},
+        };
+
+        // When the derived value computes every report's visibility
+        const result = visibleReportActionsConfig.compute([allReportActions, undefined, allReports, {}, {}], {
+            currentValue: undefined,
+            sourceValues: undefined,
+            triggeredKeys: new Set<OnyxKey>(),
+        });
+
+        // Then the invoice preview has no cached value, because the invoice's isHiddenForBillReceiver flag can change without the preview changing
+        expect(result[roomReportID]?.invoicePreviewID).toBeUndefined();
+        expect(result[chatReportID]?.expensePreviewID).toBe(true);
+    });
+
+    it('leaves previews of reports that are not loaded out of the cache, so a hidden invoice that loads later stays hidden', () => {
+        // Given an invoice room with a preview of an invoice that isn't loaded yet
+        const roomReportID = 'invoiceRoomReportID';
+        const invoiceReportID = 'unloadedInvoiceReportID';
+        const allReportActions: OnyxCollection<ReportActions> = {
+            [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${roomReportID}`]: {
+                invoicePreviewID: createMock<ReportAction>({
+                    reportActionID: 'invoicePreviewID',
+                    actionName: CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW,
+                    created: '2026-11-01 12:00:00.000',
+                    message: {linkedReportID: invoiceReportID},
+                }),
+            },
+        };
+
+        // When the derived value computes every report's visibility
+        const result = visibleReportActionsConfig.compute([allReportActions, undefined, {}, {}, {}], {
+            currentValue: undefined,
+            sourceValues: undefined,
+            triggeredKeys: new Set<OnyxKey>(),
+        });
+
+        // Then the preview has no cached value, because loading the invoice later recomputes only the invoice, not the room
+        expect(result[roomReportID]?.invoicePreviewID).toBeUndefined();
+    });
+
     it('recomputes only the changed report when a report changes', () => {
         // Given a closed report that turned into a support ticket, where the closed action shows only for support tickets
         const reportID = 'ticketReportID';
@@ -99,7 +162,7 @@ describe('visibleReportActions', () => {
             },
             [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${unrelatedReportID}`]: {},
         };
-        const args: Parameters<typeof visibleReportActionsConfig.compute>[0] = [allReportActions, undefined, {[reportKey]: ticketReport}, {}];
+        const args: Parameters<typeof visibleReportActionsConfig.compute>[0] = [allReportActions, undefined, {[reportKey]: ticketReport}, {}, {}];
         const currentValue: VisibleReportActionsDerivedValue = {
             [reportID]: {[closedActionID]: false},
             [unrelatedReportID]: {},
@@ -115,5 +178,91 @@ describe('visibleReportActions', () => {
         // Then the closed action shows, and the unrelated report keeps its previous value because it was not recomputed
         expect(result[reportID]?.[closedActionID]).toBe(true);
         expect(result[unrelatedReportID]).toBe(currentValue[unrelatedReportID]);
+    });
+
+    it('recomputes room creation whisper visibility when the policy role changes', () => {
+        // Given a report with an actionable report mention whisper that was visible while the user was a regular member
+        const reportID = 'policyReportID';
+        const policyID = 'policy1';
+        const whisperActionID = 'whisperActionID';
+        const deletedWhisperActionID = 'deletedWhisperActionID';
+        const reportActionsKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`;
+        const reportKey = `${ONYXKEYS.COLLECTION.REPORT}${reportID}`;
+        const policyKey = `${ONYXKEYS.COLLECTION.POLICY}${policyID}`;
+        const policyReportWithoutWhisperID = 'policyReportWithoutWhisperID';
+        const unrelatedReportID = 'unrelatedReportID';
+
+        const allReportActions: OnyxCollection<ReportActions> = {
+            [reportActionsKey]: {
+                [whisperActionID]: {
+                    reportActionID: whisperActionID,
+                    actionName: CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_REPORT_MENTION_WHISPER,
+                    created: '2026-11-11 12:00:00.000',
+                    message: [{type: 'COMMENT', html: 'Create room?', text: 'Create room?'}],
+                },
+                [deletedWhisperActionID]: {
+                    reportActionID: deletedWhisperActionID,
+                    actionName: CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_REPORT_MENTION_WHISPER,
+                    created: '2026-11-11 12:01:00.000',
+                    message: [],
+                },
+            },
+            [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${policyReportWithoutWhisperID}`]: {
+                comment1: {
+                    reportActionID: 'comment1',
+                    actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+                    created: '2026-11-11 12:02:00.000',
+                    message: [{type: 'COMMENT', html: 'Hello', text: 'Hello'}],
+                },
+            },
+            [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${unrelatedReportID}`]: {},
+        };
+
+        const approveOnlyPolicy: Policy = {
+            id: policyID,
+            name: 'Control Policy',
+            type: CONST.POLICY.TYPE.CORPORATE,
+            role: CONST.POLICY.ROLE.APPROVE_ONLY,
+            owner: 'owner@test.com',
+            outputCurrency: CONST.CURRENCY.USD,
+        };
+        const memberPolicy: Policy = {
+            ...approveOnlyPolicy,
+            role: CONST.POLICY.ROLE.USER,
+        };
+
+        const currentValue: VisibleReportActionsDerivedValue = {
+            [reportID]: {[whisperActionID]: true, [deletedWhisperActionID]: false},
+            [policyReportWithoutWhisperID]: {comment1: true},
+            [unrelatedReportID]: {},
+        };
+
+        const allReports: OnyxCollection<Report> = {
+            [reportKey]: {reportID, policyID},
+            [`${ONYXKEYS.COLLECTION.REPORT}${policyReportWithoutWhisperID}`]: {reportID: policyReportWithoutWhisperID, policyID},
+        };
+
+        // When the policy role changes to approve-only and triggers an incremental recompute
+        const demotedResult = visibleReportActionsConfig.compute([allReportActions, {accountID: 1, email: 'member@test.com'}, allReports, {}, {[policyKey]: approveOnlyPolicy}], {
+            currentValue,
+            sourceValues: {[ONYXKEYS.COLLECTION.POLICY]: {[policyKey]: approveOnlyPolicy}},
+            triggeredKeys: new Set<OnyxKey>([ONYXKEYS.COLLECTION.POLICY]),
+        });
+
+        // Then the whisper is hidden on the report that has one, while reports without room whispers keep their cached object reference
+        expect(demotedResult[reportID]?.[whisperActionID]).toBe(false);
+        expect(demotedResult[policyReportWithoutWhisperID]).toBe(currentValue[policyReportWithoutWhisperID]);
+        expect(demotedResult[unrelatedReportID]).toBe(currentValue[unrelatedReportID]);
+
+        // When the policy role is promoted back to member, the live whisper shows while the deleted whisper stays hidden
+        const promotedResult = visibleReportActionsConfig.compute([allReportActions, {accountID: 1, email: 'member@test.com'}, allReports, {}, {[policyKey]: memberPolicy}], {
+            currentValue: demotedResult,
+            sourceValues: {[ONYXKEYS.COLLECTION.POLICY]: {[policyKey]: memberPolicy}},
+            triggeredKeys: new Set<OnyxKey>([ONYXKEYS.COLLECTION.POLICY]),
+        });
+
+        expect(promotedResult[reportID]?.[whisperActionID]).toBe(true);
+        expect(promotedResult[reportID]?.[deletedWhisperActionID]).toBe(false);
+        expect(promotedResult[policyReportWithoutWhisperID]).toBe(currentValue[policyReportWithoutWhisperID]);
     });
 });

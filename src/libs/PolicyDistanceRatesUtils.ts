@@ -2,19 +2,24 @@ import type {FormInputErrors, FormOnyxValues} from '@components/Form/types';
 import type {LocalizedTranslate} from '@components/LocaleContextProvider';
 
 import CONST from '@src/CONST';
-import type {GovernmentRateCountry, IOURequestType} from '@src/CONST';
+import type {Country, GovernmentRateCountry, IOURequestType} from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {GovernmentMileageRate, Policy} from '@src/types/onyx';
+import type {CurrencyList, GovernmentMileageRate, Policy} from '@src/types/onyx';
 import type {CustomUnit, Rate, RateAttributes, Unit} from '@src/types/onyx/Policy';
 import type {OnyxData} from '@src/types/onyx/Request';
 
-import type {NullishDeep, OnyxUpdate} from 'react-native-onyx';
+import type {Locale as DateFnsLocale} from 'date-fns';
+import type {NullishDeep, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
+import type {TupleToUnion} from 'type-fest';
 
+import {format} from 'date-fns';
 import Onyx from 'react-native-onyx';
 
 import type {Option} from './searchOptions';
 
+import {convertAmountToDisplayString} from './CurrencyUtils';
+import DateUtils from './DateUtils';
 import {getMicroSecondOnyxErrorWithTranslationKey} from './ErrorUtils';
 import getPermittedDecimalSeparator from './getPermittedDecimalSeparator';
 import {getGovernmentRateSeries, isFuelBandGovernmentRate} from './GovernmentRateUtils';
@@ -85,7 +90,7 @@ function getDistanceRateNameErrorMessage(translate: LocalizedTranslate, error: D
 }
 
 /**
- * Validates a distance rate amount against the same rules as the RHP edit form (format and > 0).
+ * Validates a distance rate amount against the same rules as the RHP edit form (format and >= 0).
  * Returns an error code, or undefined when the value is valid.
  */
 function getDistanceRateValueError(rate: string, toLocaleDigit: (arg: string) => string): DistanceRateValueError | undefined {
@@ -93,11 +98,12 @@ function getDistanceRateValueError(rate: string, toLocaleDigit: (arg: string) =>
     const decimalSeparator = toLocaleDigit('.');
     // Allow one more decimal place for accuracy
     const rateValueRegex = RegExp(String.raw`^-?\d{0,${CONST.IOU.AMOUNT_MAX_LENGTH}}([${getPermittedDecimalSeparator(decimalSeparator)}]\d{0,${CONST.MAX_TAX_RATE_DECIMAL_PLACES}})?$`, 'i');
+    const rateValue = parseFloatAnyLocale(parsedRate);
 
-    if (!rateValueRegex.test(parsedRate) || parsedRate === '') {
+    if (!rateValueRegex.test(parsedRate) || parsedRate === '' || Number.isNaN(rateValue)) {
         return CONST.INPUT_VALIDATION_ERRORS.INVALID;
     }
-    if (parseFloatAnyLocale(parsedRate) <= 0) {
+    if (rateValue < 0) {
         return CONST.INPUT_VALIDATION_ERRORS.TOO_LOW;
     }
 
@@ -129,7 +135,8 @@ function validateRateValue(values: FormOnyxValues<RateValueForm>, toLocaleDigit:
 function validateTaxClaimableValue(values: FormOnyxValues<TaxReclaimableForm>, rate: Rate | undefined, translate: LocalizedTranslate): FormInputErrors<TaxReclaimableForm> {
     const errors: FormInputErrors<TaxReclaimableForm> = {};
 
-    if (rate?.rate && Number(values.taxClaimableValue) >= rate.rate / 100) {
+    // A $0 rate is a real rate with nothing to reclaim, so any value has to be rejected rather than silently dropped on save
+    if (rate?.rate !== undefined && Number(values.taxClaimableValue) >= rate.rate / 100) {
         errors.taxClaimableValue = translate('workspace.taxes.error.updateTaxClaimableFailureMessage');
     }
     return errors;
@@ -371,6 +378,27 @@ function getAutoUpdateGovernmentRateCountry(policy: Policy | null | undefined): 
     return getGovernmentRateCountryForCurrency(policy.outputCurrency);
 }
 
+/** The country of the government rate copied for the policy's currency. Copied rates stay in the list after auto-update is turned off. */
+function getCopiedGovernmentRateCountry(policy: OnyxEntry<Policy>): GovernmentRateCountry | undefined {
+    const currency = policy?.outputCurrency;
+    const countries: ReadonlyArray<GovernmentRateCountry | undefined> = isSharedGovernmentRateCurrency(currency)
+        ? CONST.CUSTOM_UNITS.GOVERNMENT_RATE_SUPPORTED_EUR_COUNTRIES
+        : [getGovernmentRateCountryForCurrency(currency)];
+    for (const rate of Object.values(getDistanceRateCustomUnit(policy)?.rates ?? {})) {
+        const sourceRateCountry = rate.attributes?.governmentRate?.sourceRateID?.split('_').at(0);
+        const country = rate.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE ? undefined : countries.find((countryCode) => countryCode === sourceRateCountry);
+        if (country) {
+            return country;
+        }
+    }
+    return undefined;
+}
+
+/** Whether the policy has a government rate copied for its currency. */
+function hasGovernmentRateForCurrency(policy: OnyxEntry<Policy>): boolean {
+    return !!getCopiedGovernmentRateCountry(policy);
+}
+
 /** The unit a country publishes its mileage rates in. */
 function getExpectedUnitForCountry(country?: string): Unit | undefined {
     if (!country) {
@@ -407,6 +435,154 @@ function getGovernmentRateCountryOptions(translate: LocalizedTranslate, localeCo
             searchValue: StringUtils.sanitizeString(`${countryCode}${countryName}`),
         };
     }).sort((a, b) => localeCompare(a.text, b.text));
+}
+
+/** Whether Expensify publishes a government rate for this country. */
+function isGovernmentRateCountry(country?: string): country is GovernmentRateCountry {
+    const governmentRateCountries: readonly string[] = [
+        ...Object.values(CONST.CUSTOM_UNITS.GOVERNMENT_RATE_CURRENCY_TO_COUNTRY),
+        ...CONST.CUSTOM_UNITS.GOVERNMENT_RATE_SUPPORTED_EUR_COUNTRIES,
+    ];
+    return !!country && governmentRateCountries.includes(country);
+}
+
+function isKnownCountry(country?: string): country is Country {
+    return !!country && country in CONST.ALL_COUNTRIES;
+}
+
+function isEuroDistanceRateCountry(country?: string): country is TupleToUnion<typeof CONST.CUSTOM_UNITS.DISTANCE_RATE_EURO_COUNTRIES> {
+    const euroCountries: readonly string[] = CONST.CUSTOM_UNITS.DISTANCE_RATE_EURO_COUNTRIES;
+    return !!country && euroCountries.includes(country);
+}
+
+function isCountryWithNoGovernmentRateNote(country: string): country is TupleToUnion<typeof CONST.CUSTOM_UNITS.DISTANCE_RATE_COUNTRIES_WITH_NO_GOVERNMENT_RATE_NOTE> {
+    const countriesWithNote: readonly string[] = CONST.CUSTOM_UNITS.DISTANCE_RATE_COUNTRIES_WITH_NO_GOVERNMENT_RATE_NOTE;
+    return countriesWithNote.includes(country);
+}
+
+/**
+ * The country a new distance rate is for, based on the workspace currency. Returns undefined when the currency is
+ * used by several countries. EUR workspaces pick the country themselves, see getDefaultEuroDistanceRateCountry.
+ */
+function getDistanceRateCountryForCurrency(currency: string | undefined, currencyList: OnyxEntry<CurrencyList>): Country | undefined {
+    const governmentRateCountry = getGovernmentRateCountryForCurrency(currency);
+    if (governmentRateCountry) {
+        return governmentRateCountry;
+    }
+
+    const countries = currency ? currencyList?.[currency]?.countries : undefined;
+    const onlyCountry = countries?.length === 1 ? countries.at(0) : undefined;
+    return isKnownCountry(onlyCountry) ? onlyCountry : undefined;
+}
+
+/**
+ * The euro country a new distance rate defaults to. A workspace that already has a government rate keeps that rate's
+ * country, even with auto-update off. Otherwise we try the company address, then the admin's IP address, then fall back to Austria.
+ */
+function getDefaultEuroDistanceRateCountry(policy: OnyxEntry<Policy>, countryByIp: string | undefined): Country {
+    const governmentRateCountry = (policy?.shouldAutoUpdateGovernmentDistanceRates ? getAutoUpdateGovernmentRateCountry(policy) : undefined) ?? getCopiedGovernmentRateCountry(policy);
+    if (governmentRateCountry) {
+        return governmentRateCountry;
+    }
+
+    const addressCountry = policy?.address?.country;
+    if (isEuroDistanceRateCountry(addressCountry)) {
+        return addressCountry;
+    }
+
+    if (isEuroDistanceRateCountry(countryByIp)) {
+        return countryByIp;
+    }
+
+    return CONST.CUSTOM_UNITS.DISTANCE_RATE_DEFAULT_EURO_COUNTRY;
+}
+
+/** Sorted options for the countries an EUR workspace can add a distance rate for. */
+function getEuroDistanceRateCountryOptions(translate: LocalizedTranslate, localeCompare: (a: string, b: string) => number): Array<{value: string; label: string}> {
+    return CONST.CUSTOM_UNITS.DISTANCE_RATE_EURO_COUNTRIES.map((countryCode) => ({
+        value: countryCode,
+        label: translate(`allCountries.${countryCode}`),
+    })).sort((a, b) => localeCompare(a.label, b.label));
+}
+
+/**
+ * The government car rate in effect today for the country, which is the one with the latest start date that has already
+ * started. UK fuel bands are skipped because they are only used for tax reclaim.
+ */
+function getCurrentGovernmentMileageRate(
+    governmentMileageRates: OnyxEntry<GovernmentMileageRate[]>,
+    currency: string | undefined,
+    country: GovernmentRateCountry,
+    today = format(new Date(), CONST.DATE.FNS_FORMAT_STRING),
+): GovernmentMileageRate | undefined {
+    let currentRate: GovernmentMileageRate | undefined;
+    for (const governmentMileageRate of governmentMileageRates ?? []) {
+        const {sourceRateID, startDate} = governmentMileageRate;
+        const isForCountry = governmentMileageRate.currency === currency && sourceRateID.split('_').at(0) === country && !isFuelBandGovernmentRate(sourceRateID);
+        if (isForCountry && startDate <= today && (!currentRate || startDate > currentRate.startDate)) {
+            currentRate = governmentMileageRate;
+        }
+    }
+    return currentRate;
+}
+
+/** Explains why the Add rate page offers no government rate for this country. An undefined country means "Other country". */
+function getNoGovernmentRateNote(translate: LocalizedTranslate, country: Country | undefined): string {
+    if (!country) {
+        return translate('workspace.distanceRates.addRatePage.noGovernmentRateForOtherCountry');
+    }
+
+    if (isCountryWithNoGovernmentRateNote(country)) {
+        return translate(`workspace.distanceRates.addRatePage.noGovernmentRateNotes.${country}`);
+    }
+
+    return translate('workspace.distanceRates.addRatePage.noGovernmentRateForCountry', translate(`allCountries.${country}`));
+}
+
+function isCountryWithGovernmentRateNote(country: string): country is TupleToUnion<typeof CONST.CUSTOM_UNITS.DISTANCE_RATE_COUNTRIES_WITH_GOVERNMENT_RATE_NOTE> {
+    const countriesWithNote: readonly string[] = CONST.CUSTOM_UNITS.DISTANCE_RATE_COUNTRIES_WITH_GOVERNMENT_RATE_NOTE;
+    return countriesWithNote.includes(country);
+}
+
+/** Whether the Add rate summary shows a note for this country's government rate. Belgium and Sweden build theirs from the rate. */
+function hasGovernmentRateNote(country: GovernmentRateCountry): boolean {
+    return isCountryWithGovernmentRateNote(country) || country === CONST.COUNTRY.BE || country === CONST.COUNTRY.SE;
+}
+
+/**
+ * Explains how the authority's rules apply to the country's government rate, for the Add rate summary. Returns undefined
+ * when the country has no note, or when its note needs the rate and the rate hasn't loaded yet.
+ */
+function getGovernmentRateNote(
+    translate: LocalizedTranslate,
+    country: GovernmentRateCountry,
+    governmentRate: GovernmentMileageRate | undefined,
+    dateFnsLocale: DateFnsLocale | undefined,
+): string | undefined {
+    if (isCountryWithGovernmentRateNote(country)) {
+        return translate(`workspace.distanceRates.addRatePage.governmentRateNotes.${country}`);
+    }
+
+    if (!governmentRate) {
+        return undefined;
+    }
+
+    if (country === CONST.COUNTRY.BE) {
+        return translate(
+            'workspace.distanceRates.addRatePage.governmentRateIndexedQuarterly',
+            DateUtils.formatWithUTCTimeZone(governmentRate.startDate, CONST.DATE.MONTH_DAY_YEAR_FORMAT, dateFnsLocale),
+        );
+    }
+
+    if (country === CONST.COUNTRY.SE) {
+        const amountPerKilometer = getGovernmentRateAmountForUnit(governmentRate.rate, governmentRate.sourceRateID, CONST.CUSTOM_UNITS.DISTANCE_UNIT_KILOMETERS);
+        return translate(
+            'workspace.distanceRates.addRatePage.governmentRatePerSwedishMil',
+            convertAmountToDisplayString(amountPerKilometer * CONST.CUSTOM_UNITS.KILOMETERS_PER_SWEDISH_MIL, governmentRate.currency),
+        );
+    }
+
+    return undefined;
 }
 
 /**
@@ -683,6 +859,8 @@ export {
     isSharedGovernmentRateCurrency,
     isCurrencySupportedForAutoUpdate,
     getAutoUpdateGovernmentRateCountry,
+    hasGovernmentRateForCurrency,
+    getExpectedUnitForCountry,
     getExpectedUnitForCurrency,
     getGovernmentRateCountryPhraseTranslationKey,
     getGovernmentRateCountryOptions,
@@ -696,4 +874,14 @@ export {
     getDistanceRateNameErrorMessage,
     getDistanceRateValueError,
     getDistanceRateValueErrorMessage,
+    isGovernmentRateCountry,
+    getDistanceRateCountryForCurrency,
+    getDefaultEuroDistanceRateCountry,
+    getEuroDistanceRateCountryOptions,
+    getCurrentGovernmentMileageRate,
+    getNoGovernmentRateNote,
+    hasGovernmentRateNote,
+    getGovernmentRateNote,
+    getGovernmentRateAmountForUnit,
+    isEuroDistanceRateCountry,
 };

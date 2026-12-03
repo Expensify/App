@@ -13,6 +13,7 @@ import {useRoute} from '@react-navigation/native';
 
 import useConciergeAskState from './useConciergeAskState';
 import {useIsAppLoadPending} from './useInFlightRequests';
+import useInitial from './useInitial';
 import useLoadReportActions from './useLoadReportActions';
 import useNetworkWithOfflineStatus from './useNetworkWithOfflineStatus';
 import useOnyx from './useOnyx';
@@ -33,7 +34,7 @@ function useReportActionsListModel(reportID: string, isReportLoadPending: boolea
     const route = useRoute<PlatformStackRouteProp<ReportsSplitNavigatorParamList, typeof SCREENS.REPORT>>();
     const reportActionIDFromRoute = route?.params?.reportActionID;
 
-    const [report, reportResult] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
+    const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
 
     const {
         reportActions,
@@ -57,7 +58,9 @@ function useReportActionsListModel(reportID: string, isReportLoadPending: boolea
     const [reportLoadingState] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${reportID}`, {
         selector: reportActionsListLoadingStateSelector,
     });
-    const hasOnceLoadedReportActions = reportLoadingState?.hasOnceLoadedReportActions;
+    // Cached actions displayed offline must stay mounted when queued loads resume.
+    const hasUsableReportActions = reportLoadingState?.hasOnceLoadedReportActions || (isOffline && reportActions.length > 0);
+    const hasOnceLoadedReportActions = useInitial(hasUsableReportActions ? true : undefined);
     const isLoadingInitialReportActions = reportLoadingState?.isLoadingInitialReportActions;
     const isLoadingOlderReportActions = reportLoadingState?.isLoadingOlderReportActions;
     const hasLoadingOlderReportActionsError = reportLoadingState?.hasLoadingOlderReportActionsError;
@@ -107,7 +110,6 @@ function useReportActionsListModel(reportID: string, isReportLoadPending: boolea
     // context so their churn (loading, app-load, navigation) never re-renders the list.
     const readinessSignals = {
         report,
-        reportResult,
         isOffline,
         reportActionIDFromRoute,
         transactionThreadReport,
@@ -139,6 +141,8 @@ function useReportActionsListModel(reportID: string, isReportLoadPending: boolea
     const state = {
         report,
         hasOnceLoadedReportActions,
+        // Pagination reports no older actions until a load stores pages, so a pending report load may still bring some.
+        isWaitingForOlderActions: hasOlderActions || isReportLoadPending,
         hasNewerActions,
         sortedAllReportActions,
         oldestUnreadReportAction,

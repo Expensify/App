@@ -6,6 +6,7 @@ import type {getSavedSearchIconName} from '@libs/SearchUIUtils';
 
 import type CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
+import type {PendingAction} from '@src/types/onyx/OnyxCommon';
 
 import type {ValueOf} from 'type-fest';
 
@@ -40,6 +41,7 @@ type FlatNavCannedSearchItem = {
 
     /** Label as it reads inside its section, e.g. `reports` reads "My reports" under Reports */
     translationPath: TranslationPaths;
+
     iconName: SearchTypeMenuItem['icon'];
 
     /** Default query. Navigation prefers the last valid query the user left this search with. */
@@ -65,6 +67,9 @@ type FlatNavSavedSearchItem = {
     query: string;
     iconName: FlatNavSavedSearchIconName;
 
+    /** Offline change not yet synced (add, rename or delete), so the row can be greyed out like in the Spend column */
+    pendingAction?: PendingAction | null;
+
     /** Pending delete */
     isDisabled: boolean;
 };
@@ -89,6 +94,12 @@ type ActiveFlatNavItem = {
     itemKey: SearchKey | undefined;
 };
 
+/** Heights of the subnav's rows, which are fixed so the marker's position can be worked out without measuring */
+type FlatNavSubnavRowHeights = {
+    item: number;
+    marker: number;
+};
+
 export type {
     ActiveFlatNavItem,
     FlatNavCannedSearchItem,
@@ -99,4 +110,5 @@ export type {
     FlatNavSection,
     FlatNavSectionDefinition,
     FlatNavSectionID,
+    FlatNavSubnavRowHeights,
 };

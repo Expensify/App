@@ -1,3 +1,4 @@
+import {getEffectiveSortBy} from '@libs/SearchQueryUtils';
 import {getSections, getSortedSections} from '@libs/SearchUIUtils';
 
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -34,10 +35,10 @@ function useSearchSections(): UseSearchSectionsResult {
 
     const [reportNameValuePairs] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS);
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
-    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
+    const [approvalRulesByPolicyID] = useOnyx(ONYXKEYS.DERIVED.RAM_ONLY_APPROVAL_RULES_BY_POLICY_ID);
     const reportAttributesDerivedValue = useReportAttributes();
 
-    const {type, sortBy, sortOrder, groupBy} = lastSearchQuery?.queryJSON ?? {};
+    const {type, sortOrder, groupBy} = lastSearchQuery?.queryJSON ?? {};
     const searchResultsData = currentSearchResults?.data;
     const searchResultsSearch = currentSearchResults?.search;
     const currentAccountID = currentUserDetails.accountID;
@@ -55,7 +56,7 @@ function useSearchSections(): UseSearchSectionsResult {
             translate,
             formatPhoneNumber,
             bankAccountList,
-            rules,
+            approvalRulesByPolicyID,
             groupBy,
             queryJSON: lastSearchQuery?.queryJSON,
             currentSearch: searchKey,
@@ -68,7 +69,7 @@ function useSearchSections(): UseSearchSectionsResult {
             convertToDisplayString,
             reportAttributesDerivedValue,
         });
-        results = getSortedSections(type, searchData, localeCompare, translate, sortBy, sortOrder, groupBy).map((value) => value.reportID);
+        results = getSortedSections(type, searchData, localeCompare, translate, getEffectiveSortBy(lastSearchQuery?.queryJSON), sortOrder, groupBy).map((value) => value.reportID);
     }
 
     return {allReports: useFilterPendingDeleteReports(results), isSearchLoading: !!currentSearchResults?.search?.isLoading, lastSearchQuery};

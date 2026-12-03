@@ -15,7 +15,6 @@ import UserInfoCell from '@components/Search/SearchList/ListItem/UserInfoCell';
 import WorkspaceCell from '@components/Search/SearchList/ListItem/WorkspaceCell';
 import YesNoCell from '@components/Search/SearchList/ListItem/YesNoCell';
 import type {SearchColumnType} from '@components/Search/types';
-import {TABLE_ROW_DATA_SET} from '@components/Table/columnResize/columnWidthExpressions';
 
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
@@ -28,7 +27,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import getBase62ReportID from '@libs/getBase62ReportID';
 import {getVendorDisplayName} from '@libs/PolicyUtils';
 import {getReportName} from '@libs/ReportNameUtils';
-import {getReimbursableTotal, isCurrentUserSubmitter, isExpenseReport} from '@libs/ReportUtils';
+import {getReimbursableTotal, isCurrentUserSubmitter, isExpenseOrBillReport} from '@libs/ReportUtils';
 import {getViolationsForTransaction} from '@libs/SearchUIUtils';
 import {COPYABLE_TEXT_DATA_SET} from '@libs/SelectionScraper';
 import {getShiftKeyFromEvent} from '@libs/shiftRangeSelection';
@@ -55,6 +54,7 @@ import variables from '@styles/variables';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {SearchAdvancedFiltersForm} from '@src/types/form';
+import type {SentryLabel} from '@src/types/utils/SentryLabel';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
@@ -65,6 +65,7 @@ import type {TransactionItemRowProps, TransactionItemRowRBRDeferControlProps, Tr
 
 import CategoryCell from './DataCells/CategoryCell';
 import CategoryGLCodeCell from './DataCells/CategoryGLCodeCell';
+import ConvertedAmountCell from './DataCells/ConvertedAmountCell';
 import DeferredChatBubbleCell from './DataCells/DeferredChatBubbleCell';
 import MerchantOrDescriptionCell from './DataCells/MerchantCell';
 import ReceiptCell from './DataCells/ReceiptCell';
@@ -77,9 +78,11 @@ import DeferredTransactionItemRowRBR from './DeferredTransactionItemRowRBR';
 
 type TransactionItemRowWideProps = Omit<
     TransactionItemRowProps,
-    'shouldUseNarrowLayout' | 'isAttendeesEnabledForMovingPolicy' | 'isLargeScreenWidth' | 'shouldShowCheckbox' | 'shouldSkipDeferRBR'
-> &
-    TransactionItemRowWideComputedData &
+    'shouldUseNarrowLayout' | 'isAttendeesEnabledForMovingPolicy' | 'isLargeScreenWidth' | 'shouldShowCheckbox' | 'shouldSkipDeferRBR' | 'checkboxSentryLabel'
+> & {
+    /** A wide row shows its checkbox unless it shows a radio button, so it always needs the label. */
+    checkboxSentryLabel: SentryLabel;
+} & TransactionItemRowWideComputedData &
     TransactionItemRowRBRDeferControlProps;
 
 function searchHasFilterSelector(form: OnyxEntry<SearchAdvancedFiltersForm>) {
@@ -144,6 +147,7 @@ function TransactionItemRowWide({
     bgActiveStyles,
     merchant,
     description,
+    selectionAccessibilityLabel,
     missingFieldError,
     exchangeRateMessage,
     cardName,
@@ -179,6 +183,7 @@ function TransactionItemRowWide({
     const session = useSession();
     const isOwnExpense = isExpenseUnreported(transactionItem) || isCurrentUserSubmitter(transactionItem.report ?? report, session?.accountID);
     const categoryOwnerAccountID = isOwnExpense ? session?.accountID : undefined;
+    const categorySubmitterAccountID = isOwnExpense ? undefined : (transactionItem.report ?? report)?.ownerAccountID;
     const submitterUserID = reportForCustomColumns?.submitterUserID;
     const submitterPayrollID = reportForCustomColumns?.submitterPayrollID;
     const orderDealNumbers = reportForCustomColumns?.orderDealNumbers;
@@ -249,7 +254,7 @@ function TransactionItemRowWide({
                         key={column}
                         style={[getSearchColumnStyles(CONST.SEARCH.TABLE_COLUMNS.VIOLATIONS)]}
                     >
-                        <TextCell text={getViolationsForTransaction(reportActions, transactionItem.transactionID, hasFilterValues, translate)} />
+                        <TextCell text={transactionItem.formattedViolations ?? getViolationsForTransaction(reportActions, transactionItem.transactionID, hasFilterValues, translate)} />
                     </View>
                 );
             case CONST.SEARCH.TABLE_COLUMNS.TAG_GL_CODE:
@@ -367,6 +372,7 @@ function TransactionItemRowWide({
                             onSave={onEditCategory}
                             policyID={effectivePolicyID}
                             ownerAccountID={categoryOwnerAccountID}
+                            submitterAccountID={categorySubmitterAccountID}
                         />
                     </View>
                 );
@@ -384,6 +390,7 @@ function TransactionItemRowWide({
                             policyID={effectivePolicyID}
                             policyCategories={policyCategories}
                             ownerAccountID={categoryOwnerAccountID}
+                            submitterAccountID={categorySubmitterAccountID}
                         />
                     </View>
                 );
@@ -577,8 +584,21 @@ function TransactionItemRowWide({
                         style={[getSearchColumnStyles(CONST.SEARCH.TABLE_COLUMNS.ORIGINAL_AMOUNT, {isAmountColumnWide, shouldRemoveTotalColumnFlex})]}
                     >
                         <AmountCell
-                            total={getOriginalAmountForDisplay(transactionItem, isExpenseReport(transactionItem.report))}
+                            total={getOriginalAmountForDisplay(transactionItem, isExpenseOrBillReport(transactionItem.report))}
                             currency={getOriginalCurrencyForDisplay(transactionItem)}
+                        />
+                    </View>
+                );
+            case CONST.SEARCH.TABLE_COLUMNS.CONVERTED_AMOUNT:
+                return (
+                    <View
+                        key={column}
+                        style={[getSearchColumnStyles(CONST.SEARCH.TABLE_COLUMNS.CONVERTED_AMOUNT, {isAmountColumnWide, shouldRemoveTotalColumnFlex})]}
+                    >
+                        <ConvertedAmountCell
+                            transactionItem={transactionItem}
+                            report={report}
+                            policy={policy}
                         />
                     </View>
                 );
@@ -598,6 +618,15 @@ function TransactionItemRowWide({
                         style={[getSearchColumnStyles(CONST.SEARCH.TABLE_COLUMNS.BASE_62_REPORT_ID)]}
                     >
                         <TextCell text={transactionItem.reportID === CONST.REPORT.UNREPORTED_REPORT_ID ? '' : getBase62ReportID(Number(transactionItem.reportID))} />
+                    </View>
+                );
+            case CONST.SEARCH.TABLE_COLUMNS.TRANSACTION_ID:
+                return (
+                    <View
+                        key={column}
+                        style={[getSearchColumnStyles(CONST.SEARCH.TABLE_COLUMNS.TRANSACTION_ID)]}
+                    >
+                        <TextCell text={transactionItem.transactionID} />
                     </View>
                 );
             case CONST.SEARCH.TABLE_COLUMNS.TAX_RATE:
@@ -691,7 +720,7 @@ function TransactionItemRowWide({
                     </View>
                 );
             case CONST.SEARCH.TABLE_COLUMNS.TOTAL: {
-                const isFromExpenseReport = isExpenseReport(transactionItem.report ?? report);
+                const isFromExpenseReport = isExpenseOrBillReport(transactionItem.report ?? report);
                 const {amount: totalAmount, currency: totalCurrency} = getTotalForDisplay(transactionItem, report?.currency ?? policy?.outputCurrency, isFromExpenseReport);
                 return (
                     <View
@@ -758,8 +787,7 @@ function TransactionItemRowWide({
                     styles.mw100,
                     style,
                 ]}
-                // The resize line reads this marker to find the rows it spans.
-                dataSet={{...dataSet, ...TABLE_ROW_DATA_SET}}
+                dataSet={dataSet}
                 testID="transaction-item-row"
             >
                 <View style={[styles.flex1, styles.flexRow, styles.alignItemsCenter, styles.gap3, fullHeightMainRowStyle]}>
@@ -769,7 +797,7 @@ function TransactionItemRowWide({
                             onPress={(event) => {
                                 onCheckboxPress(transactionItem.transactionID, getShiftKeyFromEvent(event));
                             }}
-                            accessibilityLabel={CONST.ROLE.CHECKBOX}
+                            accessibilityLabel={selectionAccessibilityLabel}
                             isChecked={isSelected}
                             containerStyle={styles.m0}
                             wrapperStyle={styles.justifyContentCenter}
@@ -783,7 +811,7 @@ function TransactionItemRowWide({
                                 isChecked={isSelected}
                                 disabled={isDisabled}
                                 onPress={() => onRadioButtonPress?.(transactionItem.transactionID)}
-                                accessibilityLabel={CONST.ROLE.RADIO}
+                                accessibilityLabel={selectionAccessibilityLabel}
                                 shouldStopMouseDownPropagation={shouldStopRadioButtonMouseDownPropagation}
                             />
                         </View>
@@ -794,7 +822,7 @@ function TransactionItemRowWide({
                             onPress={onArrowRightPress}
                             style={[styles.pv2, styles.justifyContentCenter, styles.alignItemsEnd]}
                             accessibilityRole={CONST.ROLE.BUTTON}
-                            accessibilityLabel={CONST.ROLE.BUTTON}
+                            accessibilityLabel={translate('iou.viewDetails')}
                             sentryLabel={CONST.SENTRY_LABEL.TRANSACTION_ITEM_ROW.ARROW_RIGHT}
                         >
                             <Icon

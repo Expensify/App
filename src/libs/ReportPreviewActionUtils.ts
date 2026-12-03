@@ -7,12 +7,13 @@ import type {ValueOf} from 'type-fest';
 
 import {CONST as COMMON_CONST} from 'expensify-common';
 
+import {isBillReport} from './BillUtils';
 import {
     arePaymentsEnabled,
     canAdminPayReport,
     canSubmitOwnReportOnPolicy,
     getIntegrationAccountingMethod,
-    getSubmitToAccountID,
+    isSubmittingToSelf,
     getValidConnectedIntegration,
     hasDynamicExternalWorkflow,
     hasIntegrationAutoSync,
@@ -89,12 +90,11 @@ function canSubmit(
         return false;
     }
 
-    const submitToAccountID = getSubmitToAccountID(policy, report, ownerLogin, rules);
-
     // Mirrors the header's isSubmitAction gate: prevented self-approval hides Submit from everyone EXCEPT the submitter,
     // who still gets the action so SubmitActionButton can mount and render it disabled. Dropping the !isSubmitter
     // qualifier here would hide the preview's Submit entirely while the header shows a disabled one for the same report.
-    if (submitToAccountID === report.ownerAccountID && policy?.preventSelfApproval && !isSubmitter) {
+    // Only resolve approval rules when the cheap policy and submitter checks require it.
+    if (policy?.preventSelfApproval && !isSubmitter && isSubmittingToSelf(policy, report, ownerLogin, rules)) {
         return false;
     }
 
@@ -154,6 +154,11 @@ function canPay(
     policy?: Policy,
     invoiceReceiverPolicy?: Policy,
 ) {
+    // Bills can't be paid in NewDot yet.
+    if (isBillReport(report)) {
+        return false;
+    }
+
     const isExpense = isExpenseReport(report);
 
     if (isPayBlocked(report, policy, isReportArchived)) {

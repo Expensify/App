@@ -43,14 +43,12 @@ type SidePanelStateContextProps = {
     /** How far the panel can be dragged in this window, beside whatever RHP is open. */
     sidePanelWidthBounds: PaneWidthBounds;
 
-    /** Whether the user's beta lets them drag the panel's width. */
-    isSidePanelResizable: boolean;
     sidePanelNVP?: SidePanel;
     sessionStartTime: string | null;
 };
 
 type SidePanelActionsContextProps = {
-    openSidePanel: (options?: {forceConcierge?: boolean; reportID?: string}) => void;
+    openSidePanel: (options?: {forceConcierge?: boolean; reportID?: string; reportActionID?: string}) => void;
     closeSidePanel: (options?: {afterTransition?: () => void}) => void;
 };
 
@@ -63,9 +61,8 @@ const SidePanelStateContext = createContext<SidePanelStateContextProps>({
     shouldHideToolTip: false,
     sidePanelOffset: {current: new Animated.Value(0)},
     sidePanelTranslateX: {current: new Animated.Value(0)},
-    sidePanelWidth: variables.sidePanelWidth,
-    sidePanelWidthBounds: {min: variables.sidePanelWidth, max: variables.sidePanelWidth},
-    isSidePanelResizable: false,
+    sidePanelWidth: variables.sidePanelDefaultWidth,
+    sidePanelWidthBounds: {min: variables.sidePanelMinWidth, max: variables.sidePanelDefaultWidth},
     sessionStartTime: null,
 });
 
@@ -82,10 +79,11 @@ const SidePanelActionsContext = createContext<SidePanelActionsContextProps>({
 function SidePanelContextProvider({children}: PropsWithChildren) {
     const {isExtraLargeScreenWidth, shouldUseNarrowLayout} = useResponsiveLayout();
     const {windowWidth} = useWindowDimensions();
-    const {width: dockedSidePanelWidth, bounds: sidePanelWidthBounds, isResizable: isSidePanelResizable} = useSidePanelWidth();
+    const {width: dockedSidePanelWidth, bounds: sidePanelWidthBounds} = useSidePanelWidth();
     const sidePanelWidth = shouldUseNarrowLayout ? windowWidth : dockedSidePanelWidth;
 
     const [isSidePanelTransitionEnded, setIsSidePanelTransitionEnded] = useState(true);
+    const [isSidePanelClosing, setIsSidePanelClosing] = useState(false);
     const {shouldHideSidePanel, shouldHideSidePanelBackdrop, shouldHideHelpButton, isSidePanelHiddenOrLargeScreen, sidePanelNVP} = useSidePanelDisplayStatus();
     const shouldHideToolTip = isExtraLargeScreenWidth ? !isSidePanelTransitionEnded : !shouldHideSidePanel;
 
@@ -119,6 +117,8 @@ function SidePanelContextProvider({children}: PropsWithChildren) {
 
     if (prevShouldHideSidePanel !== shouldHideSidePanel) {
         setPrevShouldHideSidePanel(shouldHideSidePanel);
+        // The closed Onyx value arrives before the slide-out ends, so keep Help hidden until the animation completes.
+        setIsSidePanelClosing(shouldHideSidePanel);
         if (!shouldHideSidePanel && !sessionStartTime) {
             setSessionStartTime(getServerAnchoredDBTime());
         }
@@ -157,6 +157,9 @@ function SidePanelContextProvider({children}: PropsWithChildren) {
             }),
         ]).start(({finished}) => {
             setIsSidePanelTransitionEnded(true);
+            if (finished) {
+                setIsSidePanelClosing(false);
+            }
             // Clear the session after the slide-out, not when it starts: the panel stays mounted for the animation and
             // a null session empties its message list. `finished` is false on an interrupted close, sparing the new session.
             if (finished && shouldHideSidePanel) {
@@ -182,9 +185,9 @@ function SidePanelContextProvider({children}: PropsWithChildren) {
         focusComposerWithDelay(ReportActionComposeFocusManager.composerRef.current, CONST.SIDE_PANEL_ANIMATED_TRANSITION + CONST.COMPOSER_FOCUS_DELAY)(true);
     };
 
-    const openSidePanel = (options?: {forceConcierge?: boolean; reportID?: string}) => {
+    const openSidePanel = (options?: {forceConcierge?: boolean; reportID?: string; reportActionID?: string}) => {
         setSessionStartTime(getServerAnchoredDBTime());
-        SidePanelActions.openSidePanel(!isExtraLargeScreenWidth, options?.forceConcierge, options?.reportID);
+        SidePanelActions.openSidePanel(!isExtraLargeScreenWidth, options?.forceConcierge, options?.reportID, options?.reportActionID);
     };
 
     // Because of the React Compiler we don't need to memoize it manually
@@ -194,13 +197,12 @@ function SidePanelContextProvider({children}: PropsWithChildren) {
         isSidePanelHiddenOrLargeScreen,
         shouldHideSidePanel,
         shouldHideSidePanelBackdrop,
-        shouldHideHelpButton,
+        shouldHideHelpButton: shouldHideHelpButton || isSidePanelClosing,
         shouldHideToolTip,
         sidePanelOffset,
         sidePanelTranslateX,
         sidePanelWidth: dockedSidePanelWidth,
         sidePanelWidthBounds,
-        isSidePanelResizable,
         sidePanelNVP,
         sessionStartTime,
     };

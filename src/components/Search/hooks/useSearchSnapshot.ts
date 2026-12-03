@@ -11,18 +11,20 @@ import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
 import usePolicyForMovingExpenses from '@hooks/usePolicyForMovingExpenses';
-import useReportAttributes from '@hooks/useReportAttributes';
 import useShouldReturnTripRooms from '@hooks/useShouldReturnTripRooms';
 
-import {getSections, getSortedSections, getSortedTransactionData, getValidGroupBy, isSearchDataLoaded, isTransactionEntry, isTransactionGroupListItemType} from '@libs/SearchUIUtils';
+import {getEffectiveSortBy, getValidGroupBy} from '@libs/SearchQueryUtils';
+import {getSections, getSortedSections, getSortedTransactionData, isSearchDataLoaded, isTransactionEntry, isTransactionGroupListItemType} from '@libs/SearchUIUtils';
 import {shouldShowAttendees} from '@libs/TransactionUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {PolicyCategories, PolicyTagLists} from '@src/types/onyx';
+import type {PolicyCategories, PolicyTagLists, ReportNameValuePairs} from '@src/types/onyx';
 import type SearchResults from '@src/types/onyx/SearchResults';
 
 import type {OnyxCollection} from 'react-native-onyx';
+
+import {selectNoReportAttributes} from '@selectors/ReportAttributes';
 
 import useLiveFilteredReportActions from './useLiveFilteredReportActions';
 import useOptimisticSearchTracking from './useOptimisticSearchTracking';
@@ -140,6 +142,9 @@ function getRowLimitEnd(rows: SearchListItem[], rowLimit: number, selectedTransa
     return end;
 }
 
+/** Selector for a subscription a search type doesn't read, so its writes never re-render the search. */
+const selectNoReportNameValuePairs = (): OnyxCollection<ReportNameValuePairs> => undefined;
+
 const hashToString = (queryHash?: number) => (queryHash || queryHash === 0 ? String(queryHash) : undefined);
 
 /**
@@ -151,7 +156,7 @@ const hashToString = (queryHash?: number) => (queryHash || queryHash === 0 ? Str
  * optimistic-tracking carriers that `<Search>` consumes.
  */
 function useSearchSnapshot({queryJSON, searchResults, transactions, reportActions, visibleRowLimit, selectedTransactions}: UseSearchSnapshotParams): SearchSnapshotResult {
-    const {type, sortBy, sortOrder, hash, groupBy} = queryJSON;
+    const {type, sortOrder, hash, groupBy} = queryJSON;
     const shouldReturnTripRooms = useShouldReturnTripRooms(type);
 
     const {isOffline} = useNetwork();
@@ -160,8 +165,8 @@ function useSearchSnapshot({queryJSON, searchResults, transactions, reportAction
     const {convertToDisplayString} = useCurrencyListActions();
     const {currentSearchKey} = useSearchQueryContext();
     const {shouldUseLiveData} = useSearchResultsContext();
+    const [approvalRulesByPolicyID] = useOnyx(ONYXKEYS.DERIVED.RAM_ONLY_APPROVAL_RULES_BY_POLICY_ID);
     const isActionLoadingSet = useActionLoadingReportIDs();
-    const reportAttributesDerivedValue = useReportAttributes();
     const {policyForMovingExpensesID, policyForMovingExpenses} = usePolicyForMovingExpenses();
     const isAttendeesEnabledForMovingPolicy = shouldShowAttendees(CONST.IOU.TYPE.SUBMIT, policyForMovingExpenses);
 
@@ -175,8 +180,6 @@ function useSearchSnapshot({queryJSON, searchResults, transactions, reportAction
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const [policyCategories] = useOnyx(ONYXKEYS.COLLECTION.POLICY_CATEGORIES);
     const [policyTags] = useOnyx(ONYXKEYS.COLLECTION.POLICY_TAGS);
-    const [reportNameValuePairs] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS);
-    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
 
     // Inject an optimistically-created transaction the server has not indexed yet so its row mounts
     // immediately.
@@ -203,13 +206,10 @@ function useSearchSnapshot({queryJSON, searchResults, transactions, reportAction
     const isTask = type === CONST.SEARCH.DATA_TYPES.TASK;
     const isExpenseReportType = type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT;
 
-    // Only CHAT/TASK sections read reportAttributesDerivedValue. It's a derived value that gets a new
-    // reference whenever any report changes (e.g. on every step of a PAY), so keeping it in the deps for
-    // other types forces needless full getSections recomputes. Gate it to undefined elsewhere so the dep
-    // stays stable.
-    const reportAttributesForSections = isChat || isTask ? reportAttributesDerivedValue : undefined;
-    // Same for report name-value pairs: only task sections read them (parent archived state), and OpenReport writes them for the opened report.
-    const reportNameValuePairsForSections = isTask ? reportNameValuePairs : undefined;
+    // Only CHAT/TASK sections read report attributes, and only TASK sections read name-value pairs (parent archived state).
+    // Both change on almost every report write, so other types select nothing and aren't re-rendered by them.
+    const [reportAttributesForSections] = useOnyx(ONYXKEYS.DERIVED.REPORT_ATTRIBUTES, {selector: isChat || isTask ? undefined : selectNoReportAttributes});
+    const [reportNameValuePairsForSections] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS, {selector: isTask ? undefined : selectNoReportNameValuePairs});
 
     const isLoading = !!searchResults?.search?.isLoading;
     const hasMore = !!searchResults?.search?.hasMoreResults;
@@ -235,7 +235,7 @@ function useSearchSnapshot({queryJSON, searchResults, transactions, reportAction
                   translate,
                   formatPhoneNumber,
                   bankAccountList,
-                  rules,
+                  approvalRulesByPolicyID,
                   groupBy: validGroupBy,
                   reportActions: exportReportActions,
                   currentSearch: currentSearchKey,
@@ -251,7 +251,7 @@ function useSearchSnapshot({queryJSON, searchResults, transactions, reportAction
                   onyxPersonalDetailsList,
                   isAttendeesEnabledForMovingPolicy,
                   convertToDisplayString,
-                  reportAttributesDerivedValue: reportAttributesForSections,
+                  reportAttributesDerivedValue: reportAttributesForSections?.reports,
                   optimisticTransactionID,
                   shouldReturnTripRooms,
               }
@@ -283,7 +283,7 @@ function useSearchSnapshot({queryJSON, searchResults, transactions, reportAction
                       currentAccountID: accountID,
                       currentUserEmail: email ?? '',
                       bankAccountList,
-                      rules,
+                      approvalRulesByPolicyID,
                       translate,
                       formatPhoneNumber,
                       isActionLoadingSet,
@@ -319,7 +319,7 @@ function useSearchSnapshot({queryJSON, searchResults, transactions, reportAction
         sortInput,
         localeCompare,
         translate,
-        sortBy,
+        getEffectiveSortBy(queryJSON),
         sortOrder,
         validGroupBy,
         {

@@ -39,11 +39,22 @@ function useMembersNeedCategoryModal(policyID: string | undefined) {
     const employeePersonalDetails = usePersonalDetailsByLogins(employeeLogins);
 
     // Members being removed are left out, since they'll lose access to every category anyway.
-    const policyMemberAccountIDs = Object.values(getMemberAccountIDsForWorkspace(policy?.employeeList, employeePersonalDetails, true, false));
+    const policyMemberAccountIDsByLogin = getMemberAccountIDsForWorkspace(policy?.employeeList, employeePersonalDetails, true, false);
+    const policyMemberAccountIDs = Object.values(policyMemberAccountIDsByLogin);
 
-    const showMembersNeedCategoryModal = (accountIDs: number[], categoryNames: string[]) => {
+    // isRemovingAccess is for a category's "Visible to" page, where the category stays enabled and only these members lose it.
+    const showMembersNeedCategoryModal = (accountIDs: number[], categoryNames: string[], isRemovingAccess = false) => {
+        // Many members can be blocked at once, so their logins are indexed by accountID instead of being searched for each one.
+        // When two logins share an accountID, the first one in the employee list is kept.
+        const loginByAccountID = new Map<number, string>();
+        for (const login of employeeLogins) {
+            const loginAccountID = employeePersonalDetails[login]?.accountID;
+            if (loginAccountID !== undefined && !loginByAccountID.has(loginAccountID)) {
+                loginByAccountID.set(loginAccountID, login);
+            }
+        }
         const memberLogins = accountIDs
-            .map((accountID) => employeeLogins.find((login) => employeePersonalDetails[login]?.accountID === accountID))
+            .map((accountID) => loginByAccountID.get(accountID))
             .filter((login): login is string => !!login)
             .slice(0, MAX_LISTED_MEMBERS);
         // Members whose details haven't loaded aren't named, so they're counted here instead.
@@ -53,11 +64,20 @@ function useMembersNeedCategoryModal(policyID: string | undefined) {
             listItems.push(translate('workspace.categories.cannotDisableCategoryForMembers.andMore', {count: unlistedMemberCount}));
         }
 
+        const categoryName = categoryNames.length === 1 ? getDecodedCategoryName(categoryNames.at(0) ?? '') : undefined;
+        let title: string;
+        if (isRemovingAccess) {
+            title = categoryName
+                ? translate('workspace.categories.cannotDisableCategoryForMembers.removeAccessTitle', {categoryName})
+                : translate('workspace.categories.cannotDisableCategoryForMembers.bulkRemoveAccessTitle');
+        } else {
+            title = categoryName
+                ? translate('workspace.categories.cannotDisableCategoryForMembers.title', {categoryName})
+                : translate('workspace.categories.cannotDisableCategoryForMembers.bulkTitle');
+        }
+
         showConfirmModal({
-            title:
-                categoryNames.length === 1
-                    ? translate('workspace.categories.cannotDisableCategoryForMembers.title', {categoryName: getDecodedCategoryName(categoryNames.at(0) ?? '')})
-                    : translate('workspace.categories.cannotDisableCategoryForMembers.bulkTitle'),
+            title,
             prompt: (
                 <View>
                     <Text>{translate('workspace.categories.cannotDisableCategoryForMembers.description', {count: accountIDs.length})}</Text>
@@ -91,7 +111,7 @@ function useMembersNeedCategoryModal(policyID: string | undefined) {
         });
     };
 
-    return {policyMemberAccountIDs, showMembersNeedCategoryModal};
+    return {policyMemberAccountIDs, policyMemberAccountIDsByLogin, showMembersNeedCategoryModal};
 }
 
 export default useMembersNeedCategoryModal;

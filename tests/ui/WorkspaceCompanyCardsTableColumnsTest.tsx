@@ -107,6 +107,7 @@ jest.mock('@components/Table', () => {
     MockTable.EmptyState = () => <View testID="WorkspaceCompanyCardsTableEmptyState" />;
     MockTable.NoResultsState = () => <View testID="WorkspaceCompanyCardsTableNoResultsState" />;
     MockTable.LoadingState = () => <View testID="WorkspaceCompanyCardsTableLoadingIndicator" />;
+    MockTable.BulkActionBar = () => <View testID="WorkspaceCompanyCardsTableBulkActionBar" />;
     return {
         __esModule: true,
         default: MockTable,
@@ -156,15 +157,9 @@ function buildCompanyCards(assignedCard?: Card): UseCompanyCardsResult {
         ],
         workspaceCardFeedsStatus: {[DOMAIN_OR_WORKSPACE_ACCOUNT_ID]: {isLoading: false}},
         selectedFeed: {feed: BANK_NAME, status: {}},
-        isInitiallyLoadingFeeds: false,
         isNoFeed: false,
         isFeedPending: false,
         isFeedAdded: true,
-        onyxMetadata: {
-            cardListMetadata: {status: 'loaded'},
-            allCardFeedsMetadata: {status: 'loaded'},
-            lastSelectedFeedMetadata: {status: 'loaded'},
-        },
     });
 }
 

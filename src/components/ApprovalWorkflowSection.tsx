@@ -17,10 +17,13 @@ import React from 'react';
 import {View} from 'react-native';
 
 import Button from './Button';
+import FormHelpMessage from './FormHelpMessage';
 import Icon from './Icon';
 import MenuItem from './MenuItem';
 import OfflineWithFeedback from './OfflineWithFeedback';
+import PressableWithoutFeedback from './Pressable/PressableWithoutFeedback';
 import Text from './Text';
+import Tooltip from './Tooltip';
 import UserPill from './UserPill';
 import UserPills from './UserPills';
 
@@ -33,6 +36,9 @@ type ApprovalWorkflowSectionProps = {
 
     /** Called when the "+X more" text inside the members row is pressed — deep-links to the members list (skips the Edit RHP). */
     onShowAllMembersPress?: () => void;
+
+    /** Called when the warning on an approver whose employee settings fork some reports away from the workflow is pressed */
+    onForkPress?: () => void;
 
     /** Currency used for formatting approval limits */
     currency?: string;
@@ -57,6 +63,7 @@ function ApprovalWorkflowSection({
     approvalWorkflow,
     onPress,
     onShowAllMembersPress,
+    onForkPress,
     currency = CONST.CURRENCY.USD,
     isDisabled = false,
     providerName,
@@ -64,7 +71,7 @@ function ApprovalWorkflowSection({
     isRecruitingAdvancedMode = false,
     hrFinalApproverEmail,
 }: ApprovalWorkflowSectionProps) {
-    const icons = useMemoizedLazyExpensifyIcons(['ArrowRight', 'Lightbulb', 'Pencil', 'Users', 'UserCheck']);
+    const icons = useMemoizedLazyExpensifyIcons(['ArrowRight', 'DotIndicator', 'Exclamation', 'Lightbulb', 'Pencil', 'Users', 'UserCheck']);
     const styles = useThemeStyles();
     const theme = useTheme();
     const {translate, toLocaleOrdinalWithWords, localeCompare, formatPhoneNumber} = useLocalize();
@@ -101,7 +108,8 @@ function ApprovalWorkflowSection({
         convertToDisplayString,
     });
 
-    const sortedMembers = approvalWorkflow.isDefault ? [] : sortAlphabetically(approvalWorkflow.members, 'displayName', localeCompare);
+    // Sort a copy, since the Approvals list keys each workflow by its first member.
+    const sortedMembers = approvalWorkflow.isDefault ? [] : sortAlphabetically([...approvalWorkflow.members], 'displayName', localeCompare);
 
     // Mirror the approver row's pending opacity on the "Expenses from" row so both fade together while
     // the workflow (e.g. a member invited offline) is still pending server confirmation.
@@ -117,6 +125,8 @@ function ApprovalWorkflowSection({
         email: m.email,
     }));
     const pressAction = isDisabled ? undefined : onPress;
+    const forkPressAction = isDisabled ? undefined : onForkPress;
+    const forkTooltip = translate('workflowsPage.approvalForkTooltip');
 
     // Only shown to someone who can fix it, since the copy asks them to pick a new approver
     const getApproverError = (approver: Approver) => {
@@ -222,13 +232,50 @@ function ApprovalWorkflowSection({
                                             displayName={approver.displayName}
                                             email={approver.email}
                                             style={styles.userPillStandalone}
-                                        />
+                                        >
+                                            {!!approver.forkBranches && !!forkPressAction && (
+                                                <Tooltip text={forkTooltip}>
+                                                    <PressableWithoutFeedback
+                                                        onPress={forkPressAction}
+                                                        accessibilityLabel={forkTooltip}
+                                                        role={CONST.ROLE.BUTTON}
+                                                        sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.APPROVAL_SECTION_FORK}
+                                                    >
+                                                        <Icon
+                                                            src={icons.Exclamation}
+                                                            fill={theme.icon}
+                                                            size={CONST.ICON_SIZE.SMALL}
+                                                        />
+                                                    </PressableWithoutFeedback>
+                                                </Tooltip>
+                                            )}
+                                        </UserPill>
                                     </View>
                                 }
-                                brickRoadIndicator={getApproverError(approver) ? CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR : undefined}
-                                errorText={getApproverError(approver)}
                                 sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.APPROVAL_SECTION_APPROVER}
                             />
+                            {!!getApproverError(approver) && (
+                                // Uses the approver row's own icon column and title margin, so the dot sits under its icon and the text starts under its title
+                                <View style={[styles.flexRow, styles.alignItemsStart, styles.mt1]}>
+                                    <View
+                                        accessible
+                                        role={CONST.ROLE.IMG}
+                                        accessibilityLabel={CONST.ACCESSIBILITY_LABELS.ERROR}
+                                        style={styles.popoverMenuIcon}
+                                    >
+                                        <Icon
+                                            src={icons.DotIndicator}
+                                            fill={theme.danger}
+                                        />
+                                    </View>
+                                    <FormHelpMessage
+                                        message={getApproverError(approver)}
+                                        isError
+                                        shouldShowRedDotIndicator={false}
+                                        style={[styles.flex1, styles.ml3, styles.mt0, styles.mb0]}
+                                    />
+                                </View>
+                            )}
                         </View>
                     </OfflineWithFeedback>
                 ))}

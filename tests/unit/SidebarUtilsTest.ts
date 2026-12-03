@@ -19,6 +19,7 @@ import {
     getReasonAndReportActionThatRequiresAttention,
     getReportPreviewMessage,
 } from '@libs/ReportUtils';
+import type {isUnread} from '@libs/ReportUtils';
 import SidebarUtils, {_buildSortKey, _categorizeReportsForLHN, _combineReportCategories, _sortCategorizedReports} from '@libs/SidebarUtils';
 import StringUtils from '@libs/StringUtils';
 
@@ -418,6 +419,7 @@ describe('SidebarUtils', () => {
             };
 
             const optionDataPinned = SidebarUtils.getOptionData({
+                lastOriginalAction: undefined,
                 dateFnsLocale: undefined,
                 report: MOCK_REPORT_PINNED,
                 reportAttributes: undefined,
@@ -445,6 +447,7 @@ describe('SidebarUtils', () => {
                 rules: undefined,
             });
             const optionDataUnpinned = SidebarUtils.getOptionData({
+                lastOriginalAction: undefined,
                 dateFnsLocale: undefined,
                 report: MOCK_REPORT_UNPINNED,
                 reportAttributes: undefined,
@@ -507,6 +510,7 @@ describe('SidebarUtils', () => {
                 convertToDisplayStringWithoutCurrency,
                 localeCompare,
                 lastAction: undefined,
+                lastOriginalAction: undefined,
                 lastActionReport: undefined,
                 isReportArchived: undefined,
                 currentUserAccountID: 0,
@@ -533,6 +537,7 @@ describe('SidebarUtils', () => {
                 convertToDisplayStringWithoutCurrency,
                 localeCompare,
                 lastAction: undefined,
+                lastOriginalAction: undefined,
                 lastActionReport: undefined,
                 isReportArchived: undefined,
                 currentUserAccountID: 0,
@@ -1192,7 +1197,7 @@ describe('SidebarUtils', () => {
                 isInFocusMode: true,
                 isDefaultRoomsBetaEnabled: false,
                 transactionViolations: {},
-                draftComment: undefined,
+                hasDraftComment: false,
                 transactions: MOCK_TRANSACTIONS,
                 isOffline: false,
                 currentUserLogin: CURRENT_USER_LOGIN,
@@ -1308,7 +1313,7 @@ describe('SidebarUtils', () => {
                 isInFocusMode: true,
                 isDefaultRoomsBetaEnabled: false,
                 transactionViolations: {},
-                draftComment: undefined,
+                hasDraftComment: false,
                 transactions: MOCK_TRANSACTIONS,
                 isOffline: false,
                 currentUserLogin: CURRENT_USER_LOGIN,
@@ -1330,7 +1335,7 @@ describe('SidebarUtils', () => {
                 currentReportId: undefined,
                 isInFocusMode: false,
                 transactionViolations: {},
-                draftComment: undefined,
+                hasDraftComment: false,
                 transactions: {},
                 isOffline: false,
                 currentUserLogin: CURRENT_USER_LOGIN,
@@ -1355,7 +1360,7 @@ describe('SidebarUtils', () => {
                 isInFocusMode: false,
                 isDefaultRoomsBetaEnabled: false,
                 transactionViolations: {},
-                draftComment: undefined,
+                hasDraftComment: false,
                 transactions: {},
                 isOffline: false,
                 currentUserLogin: CURRENT_USER_LOGIN,
@@ -1372,7 +1377,7 @@ describe('SidebarUtils', () => {
             const billReport = {
                 ...createRandomReport(1, undefined),
                 reportName: 'Bill',
-                type: CONST.REPORT.UNSUPPORTED_TYPE.BILL,
+                type: CONST.REPORT.TYPE.BILL,
                 errorFields: undefined,
             } as Report;
 
@@ -1387,7 +1392,7 @@ describe('SidebarUtils', () => {
                     isBillPayBetaEnabled,
                     transactionViolations: {},
                     // A draft makes the report show in any mode, so only the bill check can hide it.
-                    draftComment: 'Draft',
+                    hasDraftComment: true,
                     transactions: {},
                     isOffline: false,
                     currentUserLogin: CURRENT_USER_LOGIN,
@@ -1429,7 +1434,7 @@ describe('SidebarUtils', () => {
                     isDefaultRoomsBetaEnabled: false,
                     isBillPayBetaEnabled: true,
                     transactionViolations: {},
-                    draftComment: 'Draft',
+                    hasDraftComment: true,
                     transactions: {},
                     isOffline: false,
                     currentUserLogin: CURRENT_USER_LOGIN,
@@ -1458,7 +1463,7 @@ describe('SidebarUtils', () => {
                 isInFocusMode: false,
                 isDefaultRoomsBetaEnabled: false,
                 transactionViolations: {},
-                draftComment: undefined,
+                hasDraftComment: false,
                 transactions: {},
                 isOffline: true,
                 currentUserLogin: CURRENT_USER_LOGIN,
@@ -1486,7 +1491,7 @@ describe('SidebarUtils', () => {
                 isInFocusMode: false,
                 isDefaultRoomsBetaEnabled: false,
                 transactionViolations: {},
-                draftComment: undefined,
+                hasDraftComment: false,
                 transactions: {},
                 isOffline: false,
                 currentUserLogin: CURRENT_USER_LOGIN,
@@ -1536,7 +1541,7 @@ describe('SidebarUtils', () => {
                 isInFocusMode: false,
                 isDefaultRoomsBetaEnabled: false,
                 transactionViolations: {},
-                draftComment: undefined,
+                hasDraftComment: false,
                 transactions: {},
                 isOffline: false,
                 currentUserLogin: CURRENT_USER_LOGIN,
@@ -1578,7 +1583,7 @@ describe('SidebarUtils', () => {
                 isInFocusMode: false,
                 isDefaultRoomsBetaEnabled: false,
                 transactionViolations: {},
-                draftComment: undefined,
+                hasDraftComment: false,
                 transactions: {},
                 isOffline: false,
                 currentUserLogin: CURRENT_USER_LOGIN,
@@ -1633,7 +1638,7 @@ describe('SidebarUtils', () => {
                     isInFocusMode: false,
                     isDefaultRoomsBetaEnabled: false,
                     transactionViolations: {},
-                    draftComment: undefined,
+                    hasDraftComment: false,
                     transactions: {},
                     isOffline: false,
                     currentUserLogin: CURRENT_USER_LOGIN,
@@ -1671,7 +1676,7 @@ describe('SidebarUtils', () => {
                     isInFocusMode: false,
                     isDefaultRoomsBetaEnabled: false,
                     transactionViolations: {},
-                    draftComment: undefined,
+                    hasDraftComment: false,
                     transactions: {},
                     isOffline: false,
                     currentUserLogin: CURRENT_USER_LOGIN,
@@ -1708,7 +1713,7 @@ describe('SidebarUtils', () => {
                     isInFocusMode: false,
                     isDefaultRoomsBetaEnabled: false,
                     transactionViolations: {},
-                    draftComment: undefined,
+                    hasDraftComment: false,
                     transactions: {},
                     isOffline: false,
                     currentUserLogin: CURRENT_USER_LOGIN,
@@ -1827,6 +1832,7 @@ describe('SidebarUtils', () => {
 
             // When the LHN option data is built and the derived attributes report the chat as not empty
             const result = SidebarUtils.getOptionData({
+                lastOriginalAction: undefined,
                 dateFnsLocale: undefined,
                 report,
                 reportAttributes: {
@@ -1915,6 +1921,7 @@ describe('SidebarUtils', () => {
                 convertToDisplayStringWithoutCurrency,
                 localeCompare,
                 lastAction: undefined,
+                lastOriginalAction: undefined,
                 lastActionReport: undefined,
                 isReportArchived: undefined,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
@@ -1983,6 +1990,7 @@ describe('SidebarUtils', () => {
             // reportAttributes is left undefined so the emptiness check has to resolve the last visible message
             // from the report actions itself instead of reading a value the test handed it.
             return SidebarUtils.getOptionData({
+                lastOriginalAction: undefined,
                 dateFnsLocale: undefined,
                 report,
                 reportAttributes: undefined,
@@ -2080,6 +2088,7 @@ describe('SidebarUtils', () => {
             });
 
             const result = SidebarUtils.getOptionData({
+                lastOriginalAction: undefined,
                 dateFnsLocale: undefined,
                 report,
                 reportAttributes: undefined,
@@ -2151,6 +2160,7 @@ describe('SidebarUtils', () => {
             });
 
             const result = SidebarUtils.getOptionData({
+                lastOriginalAction: undefined,
                 dateFnsLocale: undefined,
                 report,
                 reportAttributes: undefined,
@@ -2197,6 +2207,7 @@ describe('SidebarUtils', () => {
             });
 
             const result = SidebarUtils.getOptionData({
+                lastOriginalAction: undefined,
                 dateFnsLocale: undefined,
                 report,
                 reportAttributes: undefined,
@@ -2242,6 +2253,7 @@ describe('SidebarUtils', () => {
             });
 
             const result = SidebarUtils.getOptionData({
+                lastOriginalAction: undefined,
                 dateFnsLocale: undefined,
                 report,
                 reportAttributes: undefined,
@@ -2287,6 +2299,7 @@ describe('SidebarUtils', () => {
             });
 
             const result = SidebarUtils.getOptionData({
+                lastOriginalAction: undefined,
                 dateFnsLocale: undefined,
                 report,
                 reportAttributes: undefined,
@@ -2338,6 +2351,7 @@ describe('SidebarUtils', () => {
             });
 
             const result = SidebarUtils.getOptionData({
+                lastOriginalAction: undefined,
                 dateFnsLocale: undefined,
                 report,
                 reportAttributes: undefined,
@@ -2383,6 +2397,7 @@ describe('SidebarUtils', () => {
             });
 
             const enabledResult = SidebarUtils.getOptionData({
+                lastOriginalAction: undefined,
                 dateFnsLocale: undefined,
                 report,
                 reportAttributes: undefined,
@@ -2421,6 +2436,7 @@ describe('SidebarUtils', () => {
             });
 
             const disabledResult = SidebarUtils.getOptionData({
+                lastOriginalAction: undefined,
                 dateFnsLocale: undefined,
                 report,
                 reportAttributes: undefined,
@@ -2466,6 +2482,7 @@ describe('SidebarUtils', () => {
             });
 
             const enabledResult = SidebarUtils.getOptionData({
+                lastOriginalAction: undefined,
                 dateFnsLocale: undefined,
                 report,
                 reportAttributes: undefined,
@@ -2504,6 +2521,7 @@ describe('SidebarUtils', () => {
             });
 
             const disabledResult = SidebarUtils.getOptionData({
+                lastOriginalAction: undefined,
                 dateFnsLocale: undefined,
                 report,
                 reportAttributes: undefined,
@@ -2555,6 +2573,7 @@ describe('SidebarUtils', () => {
             });
 
             const result = SidebarUtils.getOptionData({
+                lastOriginalAction: undefined,
                 dateFnsLocale: undefined,
                 report,
                 reportAttributes: undefined,
@@ -2600,6 +2619,7 @@ describe('SidebarUtils', () => {
             });
 
             const enabledResult = SidebarUtils.getOptionData({
+                lastOriginalAction: undefined,
                 dateFnsLocale: undefined,
                 report,
                 reportAttributes: undefined,
@@ -2638,6 +2658,7 @@ describe('SidebarUtils', () => {
             });
 
             const disabledResult = SidebarUtils.getOptionData({
+                lastOriginalAction: undefined,
                 dateFnsLocale: undefined,
                 report,
                 reportAttributes: undefined,
@@ -2682,6 +2703,7 @@ describe('SidebarUtils', () => {
             });
 
             const companyPaysResult = SidebarUtils.getOptionData({
+                lastOriginalAction: undefined,
                 dateFnsLocale: undefined,
                 report,
                 reportAttributes: undefined,
@@ -2719,6 +2741,7 @@ describe('SidebarUtils', () => {
             });
 
             const employeePaysResult = SidebarUtils.getOptionData({
+                lastOriginalAction: undefined,
                 dateFnsLocale: undefined,
                 report,
                 reportAttributes: undefined,
@@ -2766,6 +2789,7 @@ describe('SidebarUtils', () => {
             });
 
             const setResult = SidebarUtils.getOptionData({
+                lastOriginalAction: undefined,
                 dateFnsLocale: undefined,
                 report,
                 reportAttributes: undefined,
@@ -2804,6 +2828,7 @@ describe('SidebarUtils', () => {
             });
 
             const removedResult = SidebarUtils.getOptionData({
+                lastOriginalAction: undefined,
                 dateFnsLocale: undefined,
                 report,
                 reportAttributes: undefined,
@@ -2856,6 +2881,7 @@ describe('SidebarUtils', () => {
             });
 
             const result = SidebarUtils.getOptionData({
+                lastOriginalAction: undefined,
                 dateFnsLocale: undefined,
                 report,
                 reportAttributes: undefined,
@@ -2901,6 +2927,7 @@ describe('SidebarUtils', () => {
             });
 
             const enabledResult = SidebarUtils.getOptionData({
+                lastOriginalAction: undefined,
                 dateFnsLocale: undefined,
                 report,
                 reportAttributes: undefined,
@@ -2939,6 +2966,7 @@ describe('SidebarUtils', () => {
             });
 
             const disabledResult = SidebarUtils.getOptionData({
+                lastOriginalAction: undefined,
                 dateFnsLocale: undefined,
                 report,
                 reportAttributes: undefined,
@@ -2984,6 +3012,7 @@ describe('SidebarUtils', () => {
             });
 
             const result = SidebarUtils.getOptionData({
+                lastOriginalAction: undefined,
                 dateFnsLocale: undefined,
                 report,
                 reportAttributes: undefined,
@@ -3029,6 +3058,7 @@ describe('SidebarUtils', () => {
             });
 
             const result = SidebarUtils.getOptionData({
+                lastOriginalAction: undefined,
                 dateFnsLocale: undefined,
                 report,
                 reportAttributes: undefined,
@@ -3074,6 +3104,7 @@ describe('SidebarUtils', () => {
             });
 
             const result = SidebarUtils.getOptionData({
+                lastOriginalAction: undefined,
                 dateFnsLocale: undefined,
                 report,
                 reportAttributes: undefined,
@@ -3119,6 +3150,7 @@ describe('SidebarUtils', () => {
             });
 
             const result = SidebarUtils.getOptionData({
+                lastOriginalAction: undefined,
                 dateFnsLocale: undefined,
                 report,
                 reportAttributes: undefined,
@@ -3164,6 +3196,7 @@ describe('SidebarUtils', () => {
             });
 
             const result = SidebarUtils.getOptionData({
+                lastOriginalAction: undefined,
                 dateFnsLocale: undefined,
                 report,
                 reportAttributes: undefined,
@@ -3209,6 +3242,7 @@ describe('SidebarUtils', () => {
             });
 
             const result = SidebarUtils.getOptionData({
+                lastOriginalAction: undefined,
                 dateFnsLocale: undefined,
                 report,
                 reportAttributes: undefined,
@@ -3254,6 +3288,7 @@ describe('SidebarUtils', () => {
             });
 
             const result = SidebarUtils.getOptionData({
+                lastOriginalAction: undefined,
                 dateFnsLocale: undefined,
                 report,
                 reportAttributes: undefined,
@@ -3327,6 +3362,7 @@ describe('SidebarUtils', () => {
             });
 
             const result = SidebarUtils.getOptionData({
+                lastOriginalAction: undefined,
                 dateFnsLocale: undefined,
                 report,
                 reportAttributes: undefined,
@@ -3385,6 +3421,7 @@ describe('SidebarUtils', () => {
                 });
 
                 const optionData = SidebarUtils.getOptionData({
+                    lastOriginalAction: undefined,
                     dateFnsLocale: undefined,
                     report,
                     reportAttributes: undefined,
@@ -3434,6 +3471,7 @@ describe('SidebarUtils', () => {
                 });
 
                 const optionData = SidebarUtils.getOptionData({
+                    lastOriginalAction: undefined,
                     dateFnsLocale: undefined,
                     report,
                     reportAttributes: undefined,
@@ -3482,6 +3520,7 @@ describe('SidebarUtils', () => {
                 });
 
                 const optionData = SidebarUtils.getOptionData({
+                    lastOriginalAction: undefined,
                     dateFnsLocale: undefined,
                     report,
                     reportAttributes: undefined,
@@ -3628,6 +3667,7 @@ describe('SidebarUtils', () => {
                 };
 
                 const optionData = SidebarUtils.getOptionData({
+                    lastOriginalAction: undefined,
                     dateFnsLocale: undefined,
                     report: policyExpenseChat,
                     reportAttributes: undefined,
@@ -3681,6 +3721,7 @@ describe('SidebarUtils', () => {
                 });
 
                 const optionData = SidebarUtils.getOptionData({
+                    lastOriginalAction: undefined,
                     dateFnsLocale: undefined,
                     report,
                     reportAttributes: undefined,
@@ -3762,6 +3803,7 @@ describe('SidebarUtils', () => {
                     await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}1`, policy);
                 });
                 const result = SidebarUtils.getOptionData({
+                    lastOriginalAction: undefined,
                     dateFnsLocale: undefined,
                     report,
                     reportAttributes: undefined,
@@ -3831,6 +3873,7 @@ describe('SidebarUtils', () => {
                 });
 
                 const result = SidebarUtils.getOptionData({
+                    lastOriginalAction: undefined,
                     dateFnsLocale: undefined,
                     report,
                     reportAttributes: undefined,
@@ -3888,6 +3931,7 @@ describe('SidebarUtils', () => {
                 });
 
                 const result = SidebarUtils.getOptionData({
+                    lastOriginalAction: undefined,
                     dateFnsLocale: undefined,
                     report,
                     reportAttributes: undefined,
@@ -3987,6 +4031,7 @@ describe('SidebarUtils', () => {
                 });
 
                 const result = SidebarUtils.getOptionData({
+                    lastOriginalAction: undefined,
                     dateFnsLocale: undefined,
                     report: {...iouReportR14932, lastActorAccountID: session.accountID},
                     reportAttributes: undefined,
@@ -4120,6 +4165,7 @@ describe('SidebarUtils', () => {
                 });
 
                 const result = SidebarUtils.getOptionData({
+                    lastOriginalAction: undefined,
                     dateFnsLocale: undefined,
                     report: MOCK_REPORT,
                     reportAttributes: undefined,
@@ -4215,6 +4261,7 @@ describe('SidebarUtils', () => {
                 await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.reportID}`, reportActions);
                 await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, PERSONAL_DETAILS);
                 const result = SidebarUtils.getOptionData({
+                    lastOriginalAction: undefined,
                     dateFnsLocale: undefined,
                     report,
                     reportAttributes: undefined,
@@ -4321,6 +4368,7 @@ describe('SidebarUtils', () => {
                 });
 
                 const result = SidebarUtils.getOptionData({
+                    lastOriginalAction: undefined,
                     dateFnsLocale: undefined,
                     report: dmChat,
                     reportAttributes: undefined,
@@ -4359,7 +4407,7 @@ describe('SidebarUtils', () => {
                     },
                     formatPhoneNumber,
                 );
-                expect(result?.alternateText).toBe(`${getLastActorDisplayName({accountID: managerID}, managerID, translateLocal)}: ${reportPreviewMessage}`);
+                expect(result?.alternateText).toBe(`${getLastActorDisplayName({accountID: managerID}, managerID, translateLocal, formatPhoneNumber)}: ${reportPreviewMessage}`);
             });
 
             it("shouldn't add current user prefix if the current user isn't the report's manager for report preview action in a DM chat", async () => {
@@ -4441,6 +4489,7 @@ describe('SidebarUtils', () => {
                 });
 
                 const result = SidebarUtils.getOptionData({
+                    lastOriginalAction: undefined,
                     dateFnsLocale: undefined,
                     report: dmChat,
                     reportAttributes: undefined,
@@ -4493,6 +4542,7 @@ describe('SidebarUtils', () => {
 
                 // When getOptionData is called with matching conciergeReportID
                 const result = SidebarUtils.getOptionData({
+                    lastOriginalAction: undefined,
                     dateFnsLocale: undefined,
                     report: MOCK_REPORT,
                     reportAttributes: undefined,
@@ -4530,6 +4580,7 @@ describe('SidebarUtils', () => {
 
                 // When getOptionData is called with non-matching conciergeReportID
                 const result = SidebarUtils.getOptionData({
+                    lastOriginalAction: undefined,
                     dateFnsLocale: undefined,
                     report: MOCK_REPORT,
                     reportAttributes: undefined,
@@ -4566,6 +4617,7 @@ describe('SidebarUtils', () => {
 
                 // When getOptionData is called with empty conciergeReportID
                 const result = SidebarUtils.getOptionData({
+                    lastOriginalAction: undefined,
                     dateFnsLocale: undefined,
                     report: MOCK_REPORT,
                     reportAttributes: undefined,
@@ -4619,6 +4671,7 @@ describe('SidebarUtils', () => {
             });
 
             const result = SidebarUtils.getOptionData({
+                lastOriginalAction: undefined,
                 dateFnsLocale: undefined,
                 report,
                 reportAttributes: undefined,
@@ -5654,6 +5707,51 @@ describe('SidebarUtils', () => {
                 expect(result[`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`]?.isUnreadReport).toBeFalsy();
             });
 
+            it('should not check whether a muted chat is unread for the Unread tab', async () => {
+                // Given a never-read chat the current user muted, which the Unread tab never shows. The session tells which participant is the current user.
+                await act(async () => {
+                    await Onyx.set(ONYXKEYS.SESSION, {accountID: CURRENT_USER_ACCOUNT_ID, email: CURRENT_USER_LOGIN});
+                });
+                const report: Report = {
+                    ...createRandomReport(3, undefined),
+                    type: CONST.REPORT.TYPE.CHAT,
+                    lastMessageText: 'hey',
+                    lastReadTime: undefined,
+                    lastVisibleActionCreated: '2025-01-20 12:30:03.784',
+                    participants: {
+                        [CURRENT_USER_ACCOUNT_ID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.MUTE},
+                        18921695: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS},
+                    },
+                };
+                const isUnreadSpy = jest.spyOn(jest.requireActual<{isUnread: typeof isUnread}>('@libs/ReportUtils'), 'isUnread');
+
+                // When the LHN report set is built
+                const result = SidebarUtils.getReportsToDisplayInLHN({
+                    currentReportId: report.reportID,
+                    policies: {},
+                    reports: {[`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`]: report},
+                    isDefaultRoomsBetaEnabled: false,
+                    priorityMode: CONST.PRIORITY_MODE.DEFAULT,
+                    draftComments: {},
+                    transactionViolations: {},
+                    transactions: {},
+                    isOffline: false,
+                    currentUserLogin: CURRENT_USER_LOGIN,
+                    currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+                    reportNameValuePairs: {},
+                    reportAttributes: undefined,
+                    guideAccountIDs: [],
+                    conciergeReportID: undefined,
+                    session: undefined,
+                });
+
+                // Then the chat is displayed but not flagged for the Unread tab, and isUnread never runs, because the muted check alone decides the flag
+                expect(result[`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`]).toBeDefined();
+                expect(result[`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`]?.isUnreadReport).toBeFalsy();
+                expect(isUnreadSpy).not.toHaveBeenCalled();
+                isUnreadSpy.mockRestore();
+            });
+
             it('should flag a single-expense report as unread for the Unread tab when only its transaction thread is unread', () => {
                 // Given a read expense report with a single expense, whose transaction thread (hidden from the LHN) has a newer comment from someone else
                 const expenseReport: Report = {
@@ -5820,7 +5918,7 @@ describe('SidebarUtils', () => {
                     ...createRandomReport(1, undefined),
                     reportID: '1',
                     reportName: 'Bill',
-                    type: CONST.REPORT.UNSUPPORTED_TYPE.BILL,
+                    type: CONST.REPORT.TYPE.BILL,
                     errorFields: undefined,
                 };
                 const reports: OnyxCollection<Report> = {
@@ -6046,6 +6144,7 @@ describe('SidebarUtils', () => {
          */
         function callGetOptionData(report: Report, lastAction: ReportAction, policy?: Policy) {
             return SidebarUtils.getOptionData({
+                lastOriginalAction: undefined,
                 dateFnsLocale: undefined,
                 report,
                 reportAttributes: undefined,

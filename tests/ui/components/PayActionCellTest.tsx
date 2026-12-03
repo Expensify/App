@@ -1,9 +1,11 @@
-import {act, render} from '@testing-library/react-native';
+import {act, render, waitFor} from '@testing-library/react-native';
 
 import PayActionCell from '@components/Search/SearchList/ListItem/ActionCell/PayActionCell';
 import type {PaymentActionParams} from '@components/SettlementButton/types';
 
 import useOnyx from '@hooks/useOnyx';
+import type * as UseOnyxModule from '@hooks/useOnyx';
+import {getParticipantsInvoiceReport} from '@hooks/useParticipantsInvoiceReport';
 import useReportWithTransactionsAndViolations from '@hooks/useReportWithTransactionsAndViolations';
 
 import type * as SearchActions from '@libs/actions/Search';
@@ -12,12 +14,16 @@ import {isInvoiceReport} from '@libs/ReportUtils';
 import {payInvoice, payMoneyRequest} from '@userActions/IOU/PayMoneyRequest';
 
 import CONST from '@src/CONST';
-import type {Report} from '@src/types/onyx';
+import ONYXKEYS from '@src/ONYXKEYS';
+import type {Report, ReportActions} from '@src/types/onyx';
+import type {SearchReport} from '@src/types/onyx/SearchResults';
 
 import type {UseOnyxResult} from 'react-native-onyx';
 
 import React from 'react';
+import Onyx from 'react-native-onyx';
 
+import createRandomReportAction from '../../utils/collections/reportActions';
 import waitForBatchedUpdates from '../../utils/waitForBatchedUpdates';
 
 const TEST_INVOICE_REPORT_ID = '1001';
@@ -93,6 +99,8 @@ jest.mock('@libs/ReportUtils', () => {
 jest.mock('@hooks/useReportWithTransactionsAndViolations', () => ({__esModule: true, default: jest.fn()}));
 jest.mock('@hooks/useNetwork', () => ({__esModule: true, default: jest.fn(() => ({isOffline: false}))}));
 jest.mock('@hooks/usePolicy', () => ({__esModule: true, default: jest.fn(() => undefined)}));
+const mockPayReportsViaABA = jest.fn();
+jest.mock('@hooks/usePayViaABA', () => ({__esModule: true, default: jest.fn(() => ({payReportsViaABA: mockPayReportsViaABA, isDownloadingABAFile: false}))}));
 jest.mock('@hooks/useCurrencyList', () => ({__esModule: true, useCurrencyListActions: jest.fn(() => ({convertToDisplayString: () => '$50.00'}))}));
 jest.mock('@hooks/useParticipantsInvoiceReport', () => ({__esModule: true, getParticipantsInvoiceReport: jest.fn(() => undefined)}));
 jest.mock('@hooks/usePaymentContext', () => ({
@@ -110,7 +118,11 @@ jest.mock('@hooks/usePaymentContext', () => ({
         chatReportPolicy: undefined,
     })),
 }));
-jest.mock('@hooks/useOnyx', () => jest.fn());
+jest.mock('@hooks/useOnyx', () => ({
+    __esModule: true,
+    default: jest.fn(),
+    getSnapshotKeyData: jest.requireActual<typeof UseOnyxModule>('@hooks/useOnyx').getSnapshotKeyData,
+}));
 
 jest.mock('@components/DelegateNoAccessModalProvider', () => ({
     __esModule: true,
@@ -123,6 +135,7 @@ const mockedUseReportWithTransactionsAndViolations = jest.mocked(useReportWithTr
 const mockedPayInvoice = jest.mocked(payInvoice);
 const mockedPayMoneyRequest = jest.mocked(payMoneyRequest);
 const mockedIsInvoiceReport = jest.mocked(isInvoiceReport);
+const mockedGetParticipantsInvoiceReport = jest.mocked(getParticipantsInvoiceReport);
 
 const TEST_EXPENSE_REPORT_ID = '3003';
 
@@ -135,10 +148,22 @@ const expenseReport = {
     total: -5000,
 } as Report;
 
+const reportPreviewAction = {...createRandomReportAction(1), actionName: CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW};
+const chatReportActions: ReportActions = {[reportPreviewAction.reportActionID]: reportPreviewAction};
+
 describe('PayActionCell', () => {
+    beforeAll(() => {
+        Onyx.init({keys: ONYXKEYS});
+    });
+
+    afterEach(async () => {
+        await Onyx.clear();
+    });
+
     beforeEach(() => {
         jest.clearAllMocks();
         mockOnPressHolder.current = undefined;
+        mockedIsInvoiceReport.mockReturnValue(true);
         mockedUseReportWithTransactionsAndViolations.mockReturnValue([invoiceReport, [], undefined]);
         mockedUseOnyx.mockImplementation(() => createOnyxResult(undefined));
     });
@@ -237,6 +262,32 @@ describe('PayActionCell', () => {
         );
     });
 
+    it('downloads the ABA file instead of marking the report as paid when paying via ABA', async () => {
+        // Given an expense report row in Search
+        mockedIsInvoiceReport.mockReturnValue(false);
+        mockedUseReportWithTransactionsAndViolations.mockReturnValue([expenseReport, [], undefined]);
+        render(
+            <PayActionCell
+                isLoading={false}
+                policyID="policy1"
+                reportID={TEST_EXPENSE_REPORT_ID}
+                hash={TEST_HASH}
+                amount={5000}
+                chatReport={chatReport}
+            />,
+        );
+
+        // When "Pay via ABA" is picked from the row's settlement button
+        act(() => {
+            mockOnPressHolder.current?.({paymentType: CONST.IOU.PAYMENT_TYPE.ELSEWHERE, paymentMethod: CONST.PAYMENT_METHODS.ABA});
+        });
+        await waitForBatchedUpdates();
+
+        // Then the report's ABA file is downloaded, which marks it as paid, instead of only marking it as "paid elsewhere" instantly
+        expect(mockPayReportsViaABA).toHaveBeenCalledWith([expect.objectContaining({reportID: TEST_EXPENSE_REPORT_ID})], undefined);
+        expect(mockedPayMoneyRequest).not.toHaveBeenCalled();
+    });
+
     it('pays a money request with the loaded chat report when it is supplied', async () => {
         // Given an expense report row whose chat report is loaded and passed down as a prop
         mockedIsInvoiceReport.mockReturnValue(false);
@@ -300,5 +351,90 @@ describe('PayActionCell', () => {
         // Then no payment should happen and the drop should be logged because there is no way to resolve any chat report
         expect(mockedPayMoneyRequest).not.toHaveBeenCalled();
         expect(mockLogInfo).toHaveBeenCalledWith('[SearchPay] Dropping row pay: chat report is not loaded and no chatReportID is available', false, {reportID: TEST_EXPENSE_REPORT_ID});
+    });
+
+    it('should pass the chat report actions stored at press time to payInvoice', async () => {
+        // Given an invoice report row whose chat report actions land in Onyx after the row rendered
+        render(
+            <PayActionCell
+                isLoading={false}
+                policyID="policy1"
+                reportID={TEST_INVOICE_REPORT_ID}
+                hash={TEST_HASH}
+                amount={5000}
+                chatReport={chatReport}
+            />,
+        );
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${TEST_CHAT_REPORT_ID}`, chatReportActions);
+
+        // When the user confirms the payment from the cell's settlement button
+        act(() => {
+            mockOnPressHolder.current?.({
+                paymentType: CONST.IOU.PAYMENT_TYPE.ELSEWHERE,
+                payAsBusiness: false,
+            });
+        });
+
+        // Then the payment should get those actions, because the row reads them only when paying so it can update the live report preview
+        await waitFor(() => expect(mockedPayInvoice).toHaveBeenCalledWith(expect.objectContaining({chatReportActions})));
+    });
+
+    it('should pass the chat report actions stored at press time to a money request payment', async () => {
+        // Given an expense report row whose chat report actions land in Onyx after the row rendered
+        mockedIsInvoiceReport.mockReturnValue(false);
+        mockedUseReportWithTransactionsAndViolations.mockReturnValue([expenseReport, [], undefined]);
+
+        render(
+            <PayActionCell
+                isLoading={false}
+                policyID="policy1"
+                reportID={TEST_EXPENSE_REPORT_ID}
+                hash={TEST_HASH}
+                amount={5000}
+                chatReport={chatReport}
+            />,
+        );
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${TEST_CHAT_REPORT_ID}`, chatReportActions);
+
+        // When the user confirms the payment from the cell's settlement button
+        act(() => {
+            mockOnPressHolder.current?.({
+                paymentType: CONST.IOU.PAYMENT_TYPE.ELSEWHERE,
+                payAsBusiness: false,
+            });
+        });
+
+        // Then the payment should get those actions, because the row reads them only when paying so it can update the live report preview
+        await waitFor(() => expect(mockedPayMoneyRequest).toHaveBeenCalledWith(expect.objectContaining({chatReportActions})));
+    });
+
+    it('should find the business invoice room in the Search snapshot when live Onyx does not have it', async () => {
+        // Given a business invoice room that only the Search snapshot holds
+        const businessInvoiceRoom = {reportID: '4004', type: CONST.REPORT.TYPE.CHAT, chatType: CONST.REPORT.CHAT_TYPE.INVOICE} as SearchReport;
+        const businessInvoiceRoomKey = `${ONYXKEYS.COLLECTION.REPORT}4004` as const;
+        mockedGetParticipantsInvoiceReport.mockImplementation((reports) => reports?.[businessInvoiceRoomKey] ?? undefined);
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.SNAPSHOT}${TEST_HASH}`, {data: {[businessInvoiceRoomKey]: businessInvoiceRoom}});
+
+        render(
+            <PayActionCell
+                isLoading={false}
+                policyID="policy1"
+                reportID={TEST_INVOICE_REPORT_ID}
+                hash={TEST_HASH}
+                amount={5000}
+                chatReport={chatReport}
+            />,
+        );
+
+        // When the user pays the invoice as a business
+        act(() => {
+            mockOnPressHolder.current?.({
+                paymentType: CONST.IOU.PAYMENT_TYPE.ELSEWHERE,
+                payAsBusiness: true,
+            });
+        });
+
+        // Then the payment should get the snapshot room, so paying as a business does not turn the individual room into a business room locally
+        await waitFor(() => expect(mockedPayInvoice).toHaveBeenCalledWith(expect.objectContaining({existingB2BInvoiceReport: businessInvoiceRoom})));
     });
 });

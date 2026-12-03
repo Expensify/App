@@ -15,6 +15,9 @@ import {fileURLToPath} from 'url';
 
 import type Environment from './types.ts';
 
+// Relative on purpose: module aliases are not resolved when this config is evaluated.
+// @ts-expect-error -- Can't use .ts extensions without allowImportingTsExtensions in tsconfig
+import getSharedProductHostForEnvironment from '../../src/libs/getSharedProductHostForEnvironment.ts'; // eslint-disable-line @dword-design/import-alias/prefer-alias
 // @ts-expect-error -- Can't use .ts extensions without allowImportingTsExtensions in tsconfig
 import SENTRY_APPLICATION_KEY from '../../src/libs/telemetry/sentryApplicationKey.ts'; // eslint-disable-line @dword-design/import-alias/prefer-alias
 // Relative on purpose: module aliases are not resolved when this config is evaluated.
@@ -109,7 +112,7 @@ const INCLUDED_NODE_MODULES = [
     /** @type {import('expo-modules-core')} */
     'expo-modules-core',
     'victory-native',
-    '@shopify/react-native-skia',
+    'react-native-skia',
 ];
 
 // Matches node_modules paths that are in the allowlist above
@@ -165,6 +168,9 @@ function getDefineValues(file: string): DefinePluginOptions {
         // Where `SkiaWebChart` tells CanvasKit to fetch its wasm binary from. Versioned so the glue in this
         // bundle can never be paired with another release's binary (see `CANVASKIT_WASM_FILENAME`).
         __CANVASKIT_WASM_URL__: JSON.stringify(`/${CANVASKIT_WASM_FILENAME}`),
+        // The host that serves both New Expensify and Expensify Classic in this build's environment. The service worker can't read the app
+        // config, so both bundles get it from here. An empty string matches no host.
+        __SHARED_PRODUCT_HOST__: JSON.stringify(getSharedProductHostForEnvironment(parsedConfig?.ENVIRONMENT ?? 'development') ?? ''),
     };
     /* eslint-enable @typescript-eslint/naming-convention */
 }
@@ -181,9 +187,6 @@ const getSharedConfiguration = ({file = '.env', isDevServer = false}: Environmen
     return {
         source: {
             define: getDefineValues(file),
-            // Rsbuild already treats images/fonts/pdf as static assets by default; .lottie needs to
-            // be added explicitly so it's emitted as a file instead of falling through to the JS pipeline.
-            assetsInclude: /\.lottie$/,
         },
         resolve: {
             alias: {
@@ -195,8 +198,15 @@ const getSharedConfiguration = ({file = '.env', isDevServer = false}: Environmen
                 'react-native$': 'react-native-web',
                 // Use victory-native source files instead of pre-compiled dist (which uses CommonJS exports)
                 'victory-native': path.resolve(dirname, '../../node_modules/victory-native/src/index.ts'),
-                // Required for @shopify/react-native-skia web support
+                // Required for react-native-skia web support
                 'react-native/Libraries/Image/AssetRegistry': false,
+                // RN 0.87+ moved the asset registry into core (react-native/asset-registry, a Flow file) and no longer
+                // depends on @react-native/assets-registry. expo-asset/expo-image import the new path, react-native-svg
+                // still imports the old package. On web both should resolve to react-native-web's registry.
+                // Drop the @react-native/assets-registry alias (and the package in package.json and knip.json) once
+                // react-native-svg stops importing it on web: https://github.com/software-mansion/react-native-svg/issues/3087
+                'react-native/asset-registry': 'react-native-web/dist/modules/AssetRegistry',
+                '@react-native/assets-registry/registry': 'react-native-web/dist/modules/AssetRegistry',
                 // @sentry/react-native references the optional expo-updates module. We do not install it,
                 // so web/Storybook bundles should treat it as unavailable instead of failing resolution.
                 'expo-updates': false,
@@ -253,8 +263,15 @@ const getSharedConfiguration = ({file = '.env', isDevServer = false}: Environmen
                 // We can ignore the "module not installed" warning from lottie-react-native because we
                 // are not using the library for JSON format of Lottie animations.
                 // We also ignore React Compiler errors - they're deliberately warnings, not errors.
+                // react-native-skia tries `react-native/asset-registry` (React Native 0.87+) inside a try block before the older path, so the miss is
+                // expected. It must not be aliased to `false` like the older path: an empty module is truthy and would be used as the registry.
                 // eslint-disable-next-line no-param-reassign
-                config.ignoreWarnings = [...(config.ignoreWarnings ?? []), /lottie-react-native\/lib\/module\/LottieView\/index\.web\.js/, /oxc-react-compiler-loader:/];
+                config.ignoreWarnings = [
+                    ...(config.ignoreWarnings ?? []),
+                    /lottie-react-native\/lib\/module\/LottieView\/index\.web\.js/,
+                    /oxc-react-compiler-loader:/,
+                    /Module not found: Can't resolve 'react-native\/asset-registry'/,
+                ];
 
                 // Cache rules:
                 // - Onyx and react-native-live-markdown can be modified on the fly, changes to other node_modules are not reflected live
@@ -288,6 +305,7 @@ const getSharedConfiguration = ({file = '.env', isDevServer = false}: Environmen
                         type: 'asset/source' as const,
                     },
                     {
+                        // Small Lottie archives cannot be inlined because they have no data URL MIME type.
                         test: /\.lottie$/,
                         type: 'asset/resource' as const,
                     },
@@ -439,7 +457,7 @@ const getCommonConfiguration = async ({file = '.env', platform = 'web', isDevSer
                 {from: 'node_modules/pdfjs-dist/cmaps/', to: 'cmaps/'},
                 // Group‑IB web SDK injection file
                 {from: 'web/snippets/gib.js', to: 'gib.js'},
-                // CanvasKit WASM binary for @shopify/react-native-skia web support (uses the full build). Emitted
+                // CanvasKit WASM binary for react-native-skia web support (uses the full build). Emitted
                 // under a versioned name so it can't be served stale against newer glue. The URL is passed to
                 // the app through the `__CANVASKIT_WASM_URL__` define above.
                 {from: 'node_modules/canvaskit-wasm/bin/full/canvaskit.wasm', to: CANVASKIT_WASM_FILENAME},
@@ -541,7 +559,9 @@ const getCommonConfiguration = async ({file = '.env', platform = 'web', isDevSer
                                   // Workbox's defaults, plus the `.br` twins BrotliCompressionPlugin emits: the service
                                   // worker requests the original URLs and the CDN transparently serves the Brotli copy,
                                   // so adding the twins to the precache as well would download every chunk twice.
-                                  exclude: [/\.map$/, /^manifest.*\.js$/, /\.br$/],
+                                  // Files Expensify Classic also serves at the root of expensify.com aren't needed offline and
+                                  // are left out, because installing the worker there could save Classic's copy or fail on it.
+                                  exclude: [/\.map$/, /^manifest.*\.js$/, /\.br$/, /^\.well-known\//, /^robots\.txt$/, /^favicon.*\.png$/],
                               }),
                           ]),
                     // Inject <link rel="prefetch/preload" /> into HTML.

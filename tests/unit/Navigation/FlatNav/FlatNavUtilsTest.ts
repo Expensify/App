@@ -4,11 +4,14 @@ import FLAT_NAV from '@libs/Navigation/FlatNav/FLAT_NAV';
 import type {BuildFlatNavSectionsParams} from '@libs/Navigation/FlatNav/FlatNavUtils';
 import {
     buildFlatNavSections,
+    doesRouteOpenPreloadedSearch,
     FLAT_NAV_SECTION_DEFINITIONS,
     getActiveFlatNavItem,
     getFlatNavSectionBadgeText,
     getFlatNavSectionDefaultItem,
     getFlatNavSectionIDForSearchKey,
+    getFlatNavSubnavMarkerTop,
+    shouldShowFlatNavSectionSubnav,
 } from '@libs/Navigation/FlatNav/FlatNavUtils';
 import type {FlatNavSavedSearchItem, FlatNavSection} from '@libs/Navigation/FlatNav/types';
 import type {SearchKey} from '@libs/SearchKeyUtils';
@@ -17,6 +20,7 @@ import {getSuggestedSearches} from '@libs/SearchSuggestionUtils';
 import type {SearchTypeMenuSection} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
+import ROUTES from '@src/ROUTES';
 
 const {SEARCH_KEYS} = CONST.SEARCH;
 const ACCOUNT_ID = 1;
@@ -33,9 +37,17 @@ const createTodoCounts = (overrides: Partial<TodoCounts> = {}): TodoCounts => ({
 
 /** Mirrors what the Spend menu hands over: one section per group, holding only the searches the user can see. */
 function createTypeMenuSections(keys: SearchKey[], {hasSavedSearchesSection = false}: {hasSavedSearchesSection?: boolean} = {}): SearchTypeMenuSection[] {
-    const sections: SearchTypeMenuSection[] = [{translationPath: 'search.tabs.expenseReports', menuItems: keys.map((key) => suggestedSearches[key])}];
+    const sections: SearchTypeMenuSection[] = [
+        {
+            translationPath: 'search.tabs.expenseReports',
+            menuItems: keys.map((key) => suggestedSearches[key]),
+        },
+    ];
     if (hasSavedSearchesSection) {
-        sections.push({translationPath: SAVED_SEARCHES_TRANSLATION_PATH, menuItems: []});
+        sections.push({
+            translationPath: SAVED_SEARCHES_TRANSLATION_PATH,
+            menuItems: [],
+        });
     }
     return sections;
 }
@@ -99,6 +111,7 @@ describe('FlatNavUtils', () => {
             expect(allKeys).not.toContain(SEARCH_KEYS.TOP_SPENDERS);
             expect(allKeys).not.toContain(SEARCH_KEYS.TOP_CATEGORIES);
             expect(allKeys).not.toContain(SEARCH_KEYS.TOP_MERCHANTS);
+            expect(allKeys).not.toContain(SEARCH_KEYS.TOP_TAGS);
             expect(allKeys).not.toContain(SEARCH_KEYS.VIOLATIONS_BY_SUBMITTER);
         });
 
@@ -110,6 +123,7 @@ describe('FlatNavUtils', () => {
                 SEARCH_KEYS.TOP_SPENDERS,
                 SEARCH_KEYS.TOP_CATEGORIES,
                 SEARCH_KEYS.TOP_MERCHANTS,
+                SEARCH_KEYS.TOP_TAGS,
                 SEARCH_KEYS.VIOLATIONS_BY_SUBMITTER,
             ]);
             const expectedKeys = allCannedKeys.filter((key) => !insightKeys.has(key)).sort();
@@ -166,7 +180,11 @@ describe('FlatNavUtils', () => {
             const typeMenuSections = createTypeMenuSections([SEARCH_KEYS.EXPENSES, SEARCH_KEYS.REPORTS]);
 
             // When we build the sections
-            const params: BuildFlatNavSectionsParams = {typeMenuSections, savedSearchItems: [], todoCounts: createTodoCounts()};
+            const params: BuildFlatNavSectionsParams = {
+                typeMenuSections,
+                savedSearchItems: [],
+                todoCounts: createTodoCounts(),
+            };
             const sections = buildFlatNavSections(params);
 
             // Then Accounting, Travel and Saved are left out, and Reports holds just its own search
@@ -179,7 +197,11 @@ describe('FlatNavUtils', () => {
             const typeMenuSections = createTypeMenuSections([SEARCH_KEYS.EXPENSES, SEARCH_KEYS.REPORTS, SEARCH_KEYS.SUBMIT]);
 
             // When we build the sections
-            const sections = buildFlatNavSections({typeMenuSections, savedSearchItems: [], todoCounts: createTodoCounts({[SEARCH_KEYS.SUBMIT]: 3})});
+            const sections = buildFlatNavSections({
+                typeMenuSections,
+                savedSearchItems: [],
+                todoCounts: createTodoCounts({[SEARCH_KEYS.SUBMIT]: 3}),
+            });
 
             // Then Reports contains only My reports and Drafts (submit), with the badge counting only drafts
             expect(getSection(sections, FLAT_NAV.SECTION.REPORTS)?.items.map((item) => item.key)).toEqual([SEARCH_KEYS.REPORTS, SEARCH_KEYS.SUBMIT]);
@@ -191,7 +213,11 @@ describe('FlatNavUtils', () => {
             const typeMenuSections = createTypeMenuSections([SEARCH_KEYS.PAY, SEARCH_KEYS.APPROVE, SEARCH_KEYS.SUBMIT, SEARCH_KEYS.REPORTS, SEARCH_KEYS.EXPENSES]);
 
             // When we build the sections
-            const params: BuildFlatNavSectionsParams = {typeMenuSections, savedSearchItems: [], todoCounts: createTodoCounts()};
+            const params: BuildFlatNavSectionsParams = {
+                typeMenuSections,
+                savedSearchItems: [],
+                todoCounts: createTodoCounts(),
+            };
             const sections = buildFlatNavSections(params);
 
             // Then the Reports items follow the definition so every bar renders the same order
@@ -211,7 +237,11 @@ describe('FlatNavUtils', () => {
             ]);
 
             // When we build the sections
-            const params: BuildFlatNavSectionsParams = {typeMenuSections, savedSearchItems: [], todoCounts: createTodoCounts()};
+            const params: BuildFlatNavSectionsParams = {
+                typeMenuSections,
+                savedSearchItems: [],
+                todoCounts: createTodoCounts(),
+            };
             const sections = buildFlatNavSections(params);
 
             // Then Accounting holds all five, in the order of its definition
@@ -229,7 +259,11 @@ describe('FlatNavUtils', () => {
             const typeMenuSections = createTypeMenuSections([SEARCH_KEYS.EXPENSES, SEARCH_KEYS.REPORTS, SEARCH_KEYS.STATEMENTS]);
 
             // When we build the sections
-            const params: BuildFlatNavSectionsParams = {typeMenuSections, savedSearchItems: [], todoCounts: createTodoCounts()};
+            const params: BuildFlatNavSectionsParams = {
+                typeMenuSections,
+                savedSearchItems: [],
+                todoCounts: createTodoCounts(),
+            };
             const sections = buildFlatNavSections(params);
 
             // Then flat nav does not add them back, and Accounting keeps only what the menu showed
@@ -247,8 +281,16 @@ describe('FlatNavUtils', () => {
             const withoutTrips = createTypeMenuSections([SEARCH_KEYS.EXPENSES, SEARCH_KEYS.REPORTS]);
 
             // When we build the sections for both
-            const sectionsWithTrips = buildFlatNavSections({typeMenuSections: withTrips, savedSearchItems: [], todoCounts: createTodoCounts()});
-            const sectionsWithoutTrips = buildFlatNavSections({typeMenuSections: withoutTrips, savedSearchItems: [], todoCounts: createTodoCounts()});
+            const sectionsWithTrips = buildFlatNavSections({
+                typeMenuSections: withTrips,
+                savedSearchItems: [],
+                todoCounts: createTodoCounts(),
+            });
+            const sectionsWithoutTrips = buildFlatNavSections({
+                typeMenuSections: withoutTrips,
+                savedSearchItems: [],
+                todoCounts: createTodoCounts(),
+            });
 
             // Then Travel follows the menu
             expect(getSection(sectionsWithTrips, FLAT_NAV.SECTION.TRAVEL)?.items.map((item) => item.key)).toEqual([SEARCH_KEYS.TRIPS]);
@@ -261,7 +303,11 @@ describe('FlatNavUtils', () => {
             const savedSearchItems = [createSavedSearchItem('1'), createSavedSearchItem('2')];
 
             // When we build the sections
-            const sections = buildFlatNavSections({typeMenuSections, savedSearchItems, todoCounts: createTodoCounts()});
+            const sections = buildFlatNavSections({
+                typeMenuSections,
+                savedSearchItems,
+                todoCounts: createTodoCounts(),
+            });
 
             // Then Saved is last and holds the saved searches in the order given
             expect(sections.at(-1)?.id).toBe(FLAT_NAV.SECTION.SAVED);
@@ -274,7 +320,11 @@ describe('FlatNavUtils', () => {
             const savedSearchItems = [createSavedSearchItem('1', {isDisabled: true})];
 
             // When we build the sections
-            const sections = buildFlatNavSections({typeMenuSections, savedSearchItems, todoCounts: createTodoCounts()});
+            const sections = buildFlatNavSections({
+                typeMenuSections,
+                savedSearchItems,
+                todoCounts: createTodoCounts(),
+            });
 
             // Then flat nav hides them too
             expect(getSection(sections, FLAT_NAV.SECTION.SAVED)).toBeUndefined();
@@ -285,7 +335,11 @@ describe('FlatNavUtils', () => {
             const typeMenuSections = createTypeMenuSections([SEARCH_KEYS.EXPENSES, SEARCH_KEYS.REPORTS], {hasSavedSearchesSection: true});
 
             // When we build the sections
-            const params: BuildFlatNavSectionsParams = {typeMenuSections, savedSearchItems: [], todoCounts: createTodoCounts()};
+            const params: BuildFlatNavSectionsParams = {
+                typeMenuSections,
+                savedSearchItems: [],
+                todoCounts: createTodoCounts(),
+            };
             const sections = buildFlatNavSections(params);
 
             // Then there is no empty Saved section
@@ -297,7 +351,11 @@ describe('FlatNavUtils', () => {
             const typeMenuSections = createTypeMenuSections([SEARCH_KEYS.EXPENSES, SEARCH_KEYS.REPORTS, SEARCH_KEYS.APPROVE]);
 
             // When we build the sections
-            const params: BuildFlatNavSectionsParams = {typeMenuSections, savedSearchItems: [], todoCounts: createTodoCounts()};
+            const params: BuildFlatNavSectionsParams = {
+                typeMenuSections,
+                savedSearchItems: [],
+                todoCounts: createTodoCounts(),
+            };
             const sections = buildFlatNavSections(params);
 
             // Then the Reports section does not repeat its own label for the reports search, and the others keep theirs
@@ -312,7 +370,11 @@ describe('FlatNavUtils', () => {
             const typeMenuSections = createTypeMenuSections([SEARCH_KEYS.EXPENSES, SEARCH_KEYS.REPORTS]);
 
             // When we build the sections
-            const params: BuildFlatNavSectionsParams = {typeMenuSections, savedSearchItems: [], todoCounts: createTodoCounts()};
+            const params: BuildFlatNavSectionsParams = {
+                typeMenuSections,
+                savedSearchItems: [],
+                todoCounts: createTodoCounts(),
+            };
             const sections = buildFlatNavSections(params);
 
             // Then the item keeps what navigation needs to open it
@@ -340,10 +402,19 @@ describe('FlatNavUtils', () => {
 
         it('should give each todo search its own count', () => {
             // Given todo counts
-            const todoCounts = {[SEARCH_KEYS.SUBMIT]: 2, [SEARCH_KEYS.APPROVE]: 0, [SEARCH_KEYS.PAY]: 7, [SEARCH_KEYS.EXPORT]: 1};
+            const todoCounts = {
+                [SEARCH_KEYS.SUBMIT]: 2,
+                [SEARCH_KEYS.APPROVE]: 0,
+                [SEARCH_KEYS.PAY]: 7,
+                [SEARCH_KEYS.EXPORT]: 1,
+            };
 
             // When we build the sections
-            const sections = buildFlatNavSections({typeMenuSections, savedSearchItems: [], todoCounts});
+            const sections = buildFlatNavSections({
+                typeMenuSections,
+                savedSearchItems: [],
+                todoCounts,
+            });
 
             // Then every todo search shows its count, and none is shown for a zero count or a search without a todo
             const badgeTextByKey = Object.fromEntries(
@@ -359,10 +430,16 @@ describe('FlatNavUtils', () => {
 
         it('should cap a count above the maximum', () => {
             // Given a count above the badge maximum
-            const todoCounts = createTodoCounts({[SEARCH_KEYS.SUBMIT]: CONST.SEARCH.TODO_BADGE_MAX_COUNT + 1});
+            const todoCounts = createTodoCounts({
+                [SEARCH_KEYS.SUBMIT]: CONST.SEARCH.TODO_BADGE_MAX_COUNT + 1,
+            });
 
             // When we build the sections
-            const sections = buildFlatNavSections({typeMenuSections, savedSearchItems: [], todoCounts});
+            const sections = buildFlatNavSections({
+                typeMenuSections,
+                savedSearchItems: [],
+                todoCounts,
+            });
 
             // Then the badge reads "<max>+"
             expect(getSection(sections, FLAT_NAV.SECTION.REPORTS)?.items.find((item) => item.key === SEARCH_KEYS.SUBMIT)).toMatchObject({badgeText: `${CONST.SEARCH.TODO_BADGE_MAX_COUNT}+`});
@@ -370,10 +447,19 @@ describe('FlatNavUtils', () => {
 
         it('should sum the submit, approve and pay counts for the Reports section', () => {
             // Given todo counts
-            const todoCounts = createTodoCounts({[SEARCH_KEYS.SUBMIT]: 2, [SEARCH_KEYS.APPROVE]: 3, [SEARCH_KEYS.PAY]: 4, [SEARCH_KEYS.EXPORT]: 9});
+            const todoCounts = createTodoCounts({
+                [SEARCH_KEYS.SUBMIT]: 2,
+                [SEARCH_KEYS.APPROVE]: 3,
+                [SEARCH_KEYS.PAY]: 4,
+                [SEARCH_KEYS.EXPORT]: 9,
+            });
 
             // When we build the sections
-            const sections = buildFlatNavSections({typeMenuSections, savedSearchItems: [], todoCounts});
+            const sections = buildFlatNavSections({
+                typeMenuSections,
+                savedSearchItems: [],
+                todoCounts,
+            });
 
             // Then Reports shows their total, without the export count that belongs to Accounting
             expect(getSection(sections, FLAT_NAV.SECTION.REPORTS)?.badgeText).toBe('9');
@@ -384,7 +470,11 @@ describe('FlatNavUtils', () => {
             const todoCounts = createTodoCounts({[SEARCH_KEYS.EXPORT]: 5});
 
             // When we build the sections
-            const sections = buildFlatNavSections({typeMenuSections, savedSearchItems: [], todoCounts});
+            const sections = buildFlatNavSections({
+                typeMenuSections,
+                savedSearchItems: [],
+                todoCounts,
+            });
 
             // Then Accounting shows it
             expect(getSection(sections, FLAT_NAV.SECTION.ACCOUNTING)?.badgeText).toBe('5');
@@ -395,7 +485,11 @@ describe('FlatNavUtils', () => {
             const savedTypeMenuSections = createTypeMenuSections([SEARCH_KEYS.EXPENSES, SEARCH_KEYS.REPORTS, SEARCH_KEYS.SUBMIT], {hasSavedSearchesSection: true});
 
             // When we build the sections with no count for the todo searches
-            const sections = buildFlatNavSections({typeMenuSections: savedTypeMenuSections, savedSearchItems: [createSavedSearchItem('1')], todoCounts: createTodoCounts()});
+            const sections = buildFlatNavSections({
+                typeMenuSections: savedTypeMenuSections,
+                savedSearchItems: [createSavedSearchItem('1')],
+                todoCounts: createTodoCounts(),
+            });
 
             // Then no section has a badge: Expenses and Saved have no todo searches, and Reports has a zero count
             expect(sections.map((section) => section.badgeText)).toEqual([undefined, undefined, undefined]);
@@ -404,10 +498,17 @@ describe('FlatNavUtils', () => {
         it('should not count a todo search the user cannot see', () => {
             // Given a count for approve, but a Spend menu that does not show it
             const menuWithoutApprove = createTypeMenuSections([SEARCH_KEYS.EXPENSES, SEARCH_KEYS.REPORTS, SEARCH_KEYS.SUBMIT]);
-            const todoCounts = createTodoCounts({[SEARCH_KEYS.SUBMIT]: 1, [SEARCH_KEYS.APPROVE]: 10});
+            const todoCounts = createTodoCounts({
+                [SEARCH_KEYS.SUBMIT]: 1,
+                [SEARCH_KEYS.APPROVE]: 10,
+            });
 
             // When we build the sections
-            const sections = buildFlatNavSections({typeMenuSections: menuWithoutApprove, savedSearchItems: [], todoCounts});
+            const sections = buildFlatNavSections({
+                typeMenuSections: menuWithoutApprove,
+                savedSearchItems: [],
+                todoCounts,
+            });
 
             // Then the Reports badge counts only the search that is shown
             expect(getSection(sections, FLAT_NAV.SECTION.REPORTS)?.badgeText).toBe('1');
@@ -415,7 +516,11 @@ describe('FlatNavUtils', () => {
 
         it('should return undefined from getFlatNavSectionBadgeText for items without a todo search', () => {
             // Given the items of the Expenses section
-            const sections = buildFlatNavSections({typeMenuSections, savedSearchItems: [], todoCounts: createTodoCounts({[SEARCH_KEYS.SUBMIT]: 3})});
+            const sections = buildFlatNavSections({
+                typeMenuSections,
+                savedSearchItems: [],
+                todoCounts: createTodoCounts({[SEARCH_KEYS.SUBMIT]: 3}),
+            });
             const items = getSection(sections, FLAT_NAV.SECTION.EXPENSES)?.items ?? [];
 
             // When we compute their badge
@@ -427,20 +532,30 @@ describe('FlatNavUtils', () => {
     describe('getActiveFlatNavItem', () => {
         const savedSearchKey = savedSearchIDToSearchKey('1');
         const typeMenuSections = createTypeMenuSections([SEARCH_KEYS.EXPENSES, SEARCH_KEYS.REPORTS, SEARCH_KEYS.SUBMIT, SEARCH_KEYS.STATEMENTS], {hasSavedSearchesSection: true});
-        const sections = buildFlatNavSections({typeMenuSections, savedSearchItems: [createSavedSearchItem('1')], todoCounts: createTodoCounts()});
+        const sections = buildFlatNavSections({
+            typeMenuSections,
+            savedSearchItems: [createSavedSearchItem('1')],
+            todoCounts: createTodoCounts(),
+        });
 
         it('should find the section and item of a visible canned search', () => {
             // Given the search key of a visible canned search
             // When we resolve the active item
             // Then both its section and its item are found
-            expect(getActiveFlatNavItem(sections, SEARCH_KEYS.SUBMIT)).toEqual({sectionID: FLAT_NAV.SECTION.REPORTS, itemKey: SEARCH_KEYS.SUBMIT});
+            expect(getActiveFlatNavItem(sections, SEARCH_KEYS.SUBMIT)).toEqual({
+                sectionID: FLAT_NAV.SECTION.REPORTS,
+                itemKey: SEARCH_KEYS.SUBMIT,
+            });
         });
 
         it('should find the section and item of a visible saved search', () => {
             // Given the key of a saved search that has a row
             // When we resolve the active item
             // Then it sits in Saved
-            expect(getActiveFlatNavItem(sections, savedSearchKey)).toEqual({sectionID: FLAT_NAV.SECTION.SAVED, itemKey: savedSearchKey});
+            expect(getActiveFlatNavItem(sections, savedSearchKey)).toEqual({
+                sectionID: FLAT_NAV.SECTION.SAVED,
+                itemKey: savedSearchKey,
+            });
         });
 
         it('should keep the section highlighted for a saved search that has no row', () => {
@@ -449,14 +564,20 @@ describe('FlatNavUtils', () => {
 
             // When we resolve the active item
             // Then Saved is active without an item
-            expect(getActiveFlatNavItem(sections, deletedSearchKey)).toEqual({sectionID: FLAT_NAV.SECTION.SAVED, itemKey: undefined});
+            expect(getActiveFlatNavItem(sections, deletedSearchKey)).toEqual({
+                sectionID: FLAT_NAV.SECTION.SAVED,
+                itemKey: undefined,
+            });
         });
 
         it('should keep the section highlighted for a search the user cannot see', () => {
             // Given a deep link to Approve, which the Spend menu does not show this user, under a section they can see
             // When we resolve the active item
             // Then Reports is active without an item
-            expect(getActiveFlatNavItem(sections, SEARCH_KEYS.APPROVE)).toEqual({sectionID: FLAT_NAV.SECTION.REPORTS, itemKey: undefined});
+            expect(getActiveFlatNavItem(sections, SEARCH_KEYS.APPROVE)).toEqual({
+                sectionID: FLAT_NAV.SECTION.REPORTS,
+                itemKey: undefined,
+            });
         });
 
         it('should return undefined when the section is not visible', () => {
@@ -518,6 +639,127 @@ describe('FlatNavUtils', () => {
             // When we resolve what the section opens
             // Then there is nothing to open because pending delete items cannot be opened
             expect(getFlatNavSectionDefaultItem(section)).toBeUndefined();
+        });
+    });
+
+    describe('buildFlatNavSections without todo counts', () => {
+        it('should build the same sections and items, with no badges', () => {
+            // Given a Spend menu with a todo search that has a count
+            const typeMenuSections = createTypeMenuSections([SEARCH_KEYS.EXPENSES, SEARCH_KEYS.REPORTS, SEARCH_KEYS.SUBMIT, SEARCH_KEYS.APPROVE]);
+            const withCounts = buildFlatNavSections({
+                typeMenuSections,
+                savedSearchItems: [],
+                todoCounts: createTodoCounts({[SEARCH_KEYS.SUBMIT]: 4}),
+            });
+
+            // When the sections are built without counts, as the always mounted section rows build them
+            const withoutCounts = buildFlatNavSections({
+                typeMenuSections,
+                savedSearchItems: [],
+            });
+
+            // Then only the badges differ, so the rows open the same items the subnav lists
+            const getKeys = (sections: FlatNavSection[]) => sections.map((section) => [section.id, section.items.map((item) => item.key)]);
+            expect(getKeys(withoutCounts)).toEqual(getKeys(withCounts));
+            expect(withoutCounts.every((section) => section.badgeText === undefined)).toBe(true);
+            expect(withoutCounts.flatMap((section) => section.items).every((item) => item.type === FLAT_NAV.ITEM_TYPE.SAVED_SEARCH || item.badgeText === undefined)).toBe(true);
+        });
+    });
+
+    describe('getFlatNavSubnavMarkerTop', () => {
+        // Arbitrary heights, so the test checks the arithmetic and not the current design values
+        const rowHeights = {item: 36, marker: 16};
+        const items = [createSavedSearchItem('1'), createSavedSearchItem('2'), createSavedSearchItem('3')];
+
+        it('should centre the marker on the active row', () => {
+            // Given three rows of a fixed height
+            // When the third row is active
+            const top = getFlatNavSubnavMarkerTop(items, savedSearchIDToSearchKey('3'), rowHeights);
+
+            // Then the marker sits below the two rows above it, centred in its own row, since rows are never measured
+            expect(top).toBe(2 * rowHeights.item + (rowHeights.item - rowHeights.marker) / 2);
+        });
+
+        it('should place no marker when no listed row is active', () => {
+            // Given the same rows
+            // When there is no active search, or the active one has no row, such as a deleted saved search
+            // Then there is nothing to mark, which fades the marker out
+            expect(getFlatNavSubnavMarkerTop(items, undefined, rowHeights)).toBeUndefined();
+            expect(getFlatNavSubnavMarkerTop(items, savedSearchIDToSearchKey('404'), rowHeights)).toBeUndefined();
+        });
+    });
+
+    describe('shouldShowFlatNavSectionSubnav', () => {
+        const sections = buildFlatNavSections({
+            typeMenuSections: createTypeMenuSections([SEARCH_KEYS.EXPENSES, SEARCH_KEYS.REPORTS, SEARCH_KEYS.APPROVE, SEARCH_KEYS.TRIPS], {hasSavedSearchesSection: true}),
+            savedSearchItems: [createSavedSearchItem('1')],
+        });
+
+        it.each([
+            ['a section with a single search, whose list would only repeat the row', FLAT_NAV.SECTION.TRAVEL, false],
+            ['a section with several searches', FLAT_NAV.SECTION.REPORTS, true],
+            ['the Saved section with a single search, whose row holds its menu', FLAT_NAV.SECTION.SAVED, true],
+        ] as const)('should decide the subnav of %s', (_, sectionID, expected) => {
+            // Given one of the visible sections
+            const section = getRequiredSection(sections, sectionID);
+
+            // When the bar decides whether to list its searches under its row
+            const shouldShow = shouldShowFlatNavSectionSubnav(section);
+
+            // Then only a list that adds something to the row is shown
+            expect(shouldShow).toBe(expected);
+        });
+    });
+
+    describe('doesRouteOpenPreloadedSearch', () => {
+        const EXPENSES_QUERY = suggestedSearches[SEARCH_KEYS.EXPENSES].searchQuery;
+
+        it('should match the same query whatever searchKey and name the row carries', () => {
+            // Given the preloaded query and a row that opens the same search with non-query params of its own
+            const sectionRoute = ROUTES.SEARCH_ROOT.getRoute({
+                query: EXPENSES_QUERY,
+                name: 'Expenses',
+                searchKey: SEARCH_KEYS.EXPENSES,
+            });
+
+            // When they are compared
+            const result = doesRouteOpenPreloadedSearch(sectionRoute, EXPENSES_QUERY);
+
+            // Then they match, since the screen already holds the results of that query
+            expect(result).toBe(true);
+        });
+
+        it('should match the same query written with a different filter order', () => {
+            // Given two spellings of one search
+            const preloaded = 'type:expense sortBy:date sortOrder:desc';
+            const sectionRoute = ROUTES.SEARCH_ROOT.getRoute({
+                query: 'sortOrder:desc sortBy:date type:expense',
+            });
+
+            // When they are compared
+            const result = doesRouteOpenPreloadedSearch(sectionRoute, preloaded);
+
+            // Then the normalized queries are equal, so the click reveals the preloaded screen
+            expect(result).toBe(true);
+        });
+
+        it.each([
+            [
+                'a row that opens another search',
+                ROUTES.SEARCH_ROOT.getRoute({
+                    query: suggestedSearches[SEARCH_KEYS.REPORTS].searchQuery,
+                }),
+                EXPENSES_QUERY,
+            ],
+            ['a section with nothing to open', undefined, EXPENSES_QUERY],
+            ['no idle preload, as on native or once the Search tab was opened', ROUTES.SEARCH_ROOT.getRoute({query: EXPENSES_QUERY}), undefined],
+        ] as const)('should not match for %s', (_, sectionRoute, preloaded) => {
+            // Given a row and a preload that do not hold the same search
+            // When they are compared
+            const result = doesRouteOpenPreloadedSearch(sectionRoute, preloaded);
+
+            // Then the click would not reveal the preloaded screen as-is, so it must stay frozen
+            expect(result).toBe(false);
         });
     });
 });

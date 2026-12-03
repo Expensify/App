@@ -1,9 +1,11 @@
 import {useReportChartCaptureLoading} from '@components/Charts/context/ChartCaptureContext';
 import type {ChartAverage} from '@components/Search/buildChartSeries';
+import type {ChartStackStage} from '@components/Search/buildStackedSeries';
 import {buildViewOnSpendQuery} from '@components/Search/chartDrillDown';
 import ChartEmptyState from '@components/Search/ChartEmptyState';
 import ChartErrorState from '@components/Search/ChartErrorState';
 import CHART_GROUP_BY_CONFIG from '@components/Search/chartGroupByConfig';
+import {getStageDuration} from '@components/Search/chartMetricValue';
 import ChartOfflineState from '@components/Search/ChartOfflineState';
 import SearchChartView from '@components/Search/SearchChartView';
 import type {GroupedItem, SearchChartCountDimension, SearchQueryJSON} from '@components/Search/types';
@@ -15,36 +17,54 @@ import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useLayoutSpacing from '@hooks/useLayoutSpacing';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
-import usePermissions from '@hooks/usePermissions';
+import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import getSearchTimeGroupingDateKey from '@libs/getSearchTimeGroupingDateKey';
 import localFileDownload from '@libs/localFileDownload';
 import Navigation from '@libs/Navigation/Navigation';
 import {INSIGHTS_CHART_STATE} from '@libs/resolveInsightsChartData';
-import {getDateFilterRange} from '@libs/SearchQueryUtils';
+import {buildSearchQueryJSON, getDateFilterRange} from '@libs/SearchQueryUtils';
 
 import InsightsExplainButton from '@pages/Insights/ai/InsightsExplainButton';
 import buildInsightsChartCSV from '@pages/Insights/buildInsightsChartCSV';
 import InsightsGroupByDropdown from '@pages/Insights/controls/InsightsGroupByDropdown';
-import type {InsightsChartSpec} from '@pages/Insights/dashboardSpecs';
+import type {InsightsChartSpec, InsightsChartStage, InsightsViolationStage} from '@pages/Insights/dashboardSpecs';
+import INSIGHTS_DASHBOARD_SPECS, {isStackedChart} from '@pages/Insights/dashboardSpecs';
 import {getInsightsDetailsItemParams} from '@pages/Insights/details/insightsDetailsItem';
+import getInsightsLastDay from '@pages/Insights/getInsightsLastDay';
+import {buildExclusionsFilterQuery} from '@pages/Insights/insightsExclusions';
 import type {InsightsFilters} from '@pages/Insights/insightsFilters';
-import DEFAULT_INSIGHTS_FILTERS, {INSIGHTS_RUNNING_TOTAL_GROUP_BY} from '@pages/Insights/insightsFilters';
-import {getInsightsGroupByOptions, getQueryGroupBy, isRunningTotalAvailable} from '@pages/Insights/insightsGroupByUtils';
+import DEFAULT_INSIGHTS_FILTERS from '@pages/Insights/insightsFilters';
+import {getInsightsGroupByOptions, getQueryGroupBy, getShownGroupBy, isRunningTotalAvailable, isShowingRunningTotal} from '@pages/Insights/insightsGroupByUtils';
+import {applyInsightsFilters, scopeInsightsDrillDownQuery} from '@pages/Insights/insightsQueries';
+import {doesRangeStartBeforeTracking, getTrackedFrom} from '@pages/Insights/insightsTrackedFrom';
 import useInsightsChartData from '@pages/Insights/useInsightsChartData';
+import useInsightsExclusions from '@pages/Insights/useInsightsExclusions';
 
 import CONST from '@src/CONST';
 import ROUTES from '@src/ROUTES';
 import type {InsightsDashboardID, InsightsScope, SearchResults} from '@src/types/onyx';
+import type {InsightsHeadlineSummary} from '@src/types/onyx/InsightsDashboard';
+import getEmptyArray from '@src/types/utils/getEmptyArray';
 
 import type {OnyxEntry} from 'react-native-onyx';
+import type {NonEmptyTuple} from 'type-fest';
 
-import {format} from 'date-fns';
 import React from 'react';
 import {View} from 'react-native';
 import Animated, {FadeIn} from 'react-native-reanimated';
 
+import type {InsightsChartMenuAction} from './InsightsChartMenu';
+
+import InsightsAllExcludedState from './InsightsAllExcludedState';
+import InsightsChartMenu from './InsightsChartMenu';
+import InsightsChartSummary, {InsightsChartSummarySkeleton} from './InsightsChartSummary';
 import InsightsDataTable from './InsightsDataTable';
+import InsightsExclusionsNote from './InsightsExclusionsNote';
+import {getEfficiencyHeadlineAverage, getEfficiencyHeadlineStages} from './insightsHeadlineValues';
+import InsightsRankingTable from './InsightsRankingTable';
+import InsightsTrackedFromNote from './InsightsTrackedFromNote';
 
 type InsightsChartWidgetProps = {
     dashboardID: InsightsDashboardID;
@@ -62,12 +82,30 @@ type InsightsChartWidgetProps = {
 
     /** The snapshot stored under the chart's query for the previous period */
     previousPeriodSnapshot: OnyxEntry<SearchResults>;
+    averageQueryJSON?: Readonly<SearchQueryJSON>;
+    averageSnapshot?: OnyxEntry<SearchResults>;
 
     /** Average the backend returned for the chart's metric, drawn in the Average compare mode */
     average: ChartAverage | undefined;
 
-    /** Whether GetInsights answered the dashboard's query */
-    isDashboardLoaded: boolean | undefined;
+    headlineSummary?: InsightsHeadlineSummary;
+
+    isHeadline?: boolean;
+
+    /** Keeps the summary skeleton visible when cached chart data is ready but the dashboard response is pending. */
+    shouldWaitForSummary?: boolean;
+
+    /** Whether the GetInsights response the chart's average comes from has loaded, from the current GetInsights response or the last loaded one */
+    isAverageLoaded: boolean | undefined;
+
+    /** Workspaces the chart counts, which its Spend link is limited to so it lists the same expenses */
+    eligiblePolicyIDs?: string[];
+
+    /** The chart's stages some workspace in scope is eligible for, set when the chart declares stages */
+    stages?: InsightsChartStage[];
+
+    /** Whether new data is on its way, so an empty chart shows its loading state instead */
+    isAwaitingData?: boolean;
 
     /** Page-level filters every chart on the dashboard is narrowed by */
     filters: InsightsFilters;
@@ -86,7 +124,27 @@ type InsightsChartWidgetProps = {
 
     /** Shows a group-by control in the chart's header when set. Stores the time bucket or Running total the control picks. */
     onGroupByChange?: (update: Partial<InsightsFilters>) => void;
+
+    /** Violation stage a chart that offers one counts, left out by other charts */
+    violationStage?: InsightsViolationStage;
+
+    /** Shows the violation stage control in the header of a chart that offers one */
+    onViolationStageChange?: (stage: InsightsViolationStage) => void;
+
+    /** Last day GetInsights counted expenses through, as a yyyy-MM-dd string, which the chart and its Details panel treat as today so they stop where the data stops */
+    asOfDate?: string;
+
+    /** Whether the page controls above the dashboard show Workspace, so an empty chart suggests picking another workspace */
+    isWorkspaceControlShown: boolean;
+
+    /** Controls children stay in the header; other children appear below the plot after loading, including empty charts. */
+    children?: React.ReactNode;
 };
+
+/** Marks header controls so chart notes can remain below the plot. */
+function InsightsChartControls({children}: React.PropsWithChildren) {
+    return children;
+}
 
 function InsightsChartWidget({
     dashboardID,
@@ -95,33 +153,78 @@ function InsightsChartWidget({
     snapshot,
     previousPeriodQueryJSON,
     previousPeriodSnapshot,
+    averageQueryJSON,
+    averageSnapshot,
     average,
-    isDashboardLoaded,
+    headlineSummary,
+    isHeadline = false,
+    shouldWaitForSummary = false,
+    isAverageLoaded,
+    eligiblePolicyIDs,
+    stages,
+    isAwaitingData,
     filters,
     insightsScope,
     countDimension,
     supportsDrillIn = true,
     onRetry,
     onGroupByChange,
+    violationStage,
+    onViolationStageChange,
+    asOfDate,
+    isWorkspaceControlShown,
+    children,
 }: InsightsChartWidgetProps) {
     const styles = useThemeStyles();
+    const theme = useTheme();
     const {translate} = useLocalize();
-    const {isBetaEnabled} = usePermissions();
     const {cardPaddingHorizontal, cardPaddingBottom} = useLayoutSpacing();
-    const icons = useMemoizedLazyExpensifyIcons(['Expand', 'Table']);
+    const icons = useMemoizedLazyExpensifyIcons(['Expand', 'Table', 'EyeDisabled']);
     const {getCurrencyDecimals} = useCurrencyListActions();
+    const controls: React.ReactNode[] = [];
+    const notes: React.ReactNode[] = [];
+    for (const child of React.Children.toArray(children)) {
+        if (React.isValidElement(child) && child.type === InsightsChartControls) {
+            controls.push(child);
+        } else {
+            notes.push(child);
+        }
+    }
 
-    const {data, state, comparison} = useInsightsChartData({chart, queryJSON, snapshot, previousPeriodQueryJSON, previousPeriodSnapshot, average, isDashboardLoaded}, filters);
+    const savedExcludedItemKeys = useInsightsExclusions(chart.graphKey);
+    const rankedItems = chart.rankedItems;
+    const excludedItemKeys = rankedItems ? savedExcludedItemKeys : getEmptyArray<string>();
+    const efficiencyAverage = getEfficiencyHeadlineAverage(getEfficiencyHeadlineStages(headlineSummary?.current, stages));
+    const chartAverage = efficiencyAverage === undefined ? average : {...average, [CONST.SEARCH.CHART_METRIC.DURATION]: efficiencyAverage};
+    const {data, state, comparison, isEveryItemExcluded} = useInsightsChartData(
+        {chart, queryJSON, snapshot, previousPeriodQueryJSON, previousPeriodSnapshot, averageQueryJSON, averageSnapshot, average: chartAverage, isAverageLoaded, stages, isAwaitingData},
+        filters,
+    );
+    const openExcludePanel = () => Navigation.navigate(ROUTES.INSIGHTS_EXCLUDE.getRoute({dashboardID, graphKey: chart.graphKey}));
     const groupBy = chart.groupBy ?? getQueryGroupBy(filters);
     const isLoading = state === INSIGHTS_CHART_STATE.LOADING;
-    useReportChartCaptureLoading(isLoading);
+    const isSummaryLoading = isHeadline && (isLoading || (state === INSIGHTS_CHART_STATE.READY && shouldWaitForSummary));
+    useReportChartCaptureLoading(isLoading || isSummaryLoading);
     const view = comparison && chart.view === CONST.SEARCH.VIEW.PIE ? CONST.SEARCH.VIEW.BAR : chart.view;
     const isTimeGrouped = !!CHART_GROUP_BY_CONFIG[groupBy].getDateRange;
     const shouldShowTable = !isTimeGrouped && (view === CONST.SEARCH.VIEW.BAR || view === CONST.SEARCH.VIEW.PIE);
+    const [firstStackStage, ...otherStackStages] = isStackedChart(chart)
+        ? (stages ?? []).map(({workflowStage, durationField, color, comparisonColor}): ChartStackStage => ({
+              key: workflowStage,
+              label: translate(`search.workflowStages.${workflowStage}`),
+              color,
+              comparisonColor,
+              getValue: (item) => getStageDuration(item, durationField),
+          }))
+        : [];
+    const stackStages: NonEmptyTuple<ChartStackStage> | undefined = firstStackStage ? [firstStackStage, ...otherStackStages] : undefined;
 
     const groupByOptions = getInsightsGroupByOptions(filters.date);
-    const canRunningTotal = isRunningTotalAvailable(filters.date);
-    const shouldShowRunningTotal = filters.groupBy === INSIGHTS_RUNNING_TOTAL_GROUP_BY && canRunningTotal && view === CONST.SEARCH.VIEW.LINE;
+    // Only line charts plot a running total
+    const canRunningTotal = view === CONST.SEARCH.VIEW.LINE && isRunningTotalAvailable(filters.date);
+    const shouldShowRunningTotal = isShowingRunningTotal(filters) && view === CONST.SEARCH.VIEW.LINE;
+    const today = getInsightsLastDay(asOfDate);
+    const trackedFrom = getTrackedFrom(snapshot);
 
     const downloadCSV = () => {
         if (!queryJSON || state !== INSIGHTS_CHART_STATE.READY) {
@@ -131,87 +234,153 @@ function InsightsChartWidget({
         const content = buildInsightsChartCSV({
             data,
             groupBy,
-            dateFilterStart: getDateFilterRange(queryJSON).start,
+            dateFilterStart: getDateFilterRange(queryJSON, chart.dateFilterKey ?? getSearchTimeGroupingDateKey(queryJSON)).start,
             currency: filters.groupCurrency,
             getCurrencyDecimals,
             translate,
-            today: format(new Date(), CONST.DATE.FNS_FORMAT_STRING),
+            today,
             shouldShowRunningTotal,
             countDimension,
             metric: chart.metric,
+            stages: stackStages,
         });
         localFileDownload(`Expensify-${chart.graphKey}.csv`, content, translate);
     };
 
-    // The Details panel covers the Spend dashboard only
     const openDetails =
-        dashboardID === CONST.INSIGHTS.DASHBOARD.SPEND && isBetaEnabled(CONST.BETAS.INSIGHTS_AI) && queryJSON
+        INSIGHTS_DASHBOARD_SPECS[dashboardID].hasDetailsPanel && queryJSON
             ? (item: GroupedItem) => {
-                  const itemParams = getInsightsDetailsItemParams(item, queryJSON);
+                  const itemParams = getInsightsDetailsItemParams(item, queryJSON, chart.dateFilterKey);
                   if (!itemParams) {
                       return;
                   }
-                  Navigation.navigate(ROUTES.INSIGHTS_DETAILS.getRoute({dashboardID, graphKey: chart.graphKey, ...itemParams}));
+                  const detailsAsOfDate = asOfDate !== getInsightsLastDay(undefined) ? asOfDate : undefined;
+                  Navigation.navigate(ROUTES.INSIGHTS_DETAILS.getRoute({dashboardID, graphKey: chart.graphKey, ...itemParams, asOfDate: detailsAsOfDate, violationStage}));
               }
             : undefined;
 
     const groupByControl =
         onGroupByChange && (groupByOptions.length > 1 || canRunningTotal) ? (
             <InsightsGroupByDropdown
-                groupBy={filters.groupBy}
+                groupBy={getShownGroupBy(filters)}
                 options={groupByOptions}
                 defaultGroupBy={DEFAULT_INSIGHTS_FILTERS[dashboardID].groupBy}
+                shouldShowRunningTotalOption={canRunningTotal}
                 onChange={onGroupByChange}
             />
         ) : null;
 
+    const explainViolationStage = violationStage ?? chart.violationStage;
     const explainButton =
-        isBetaEnabled(CONST.BETAS.INSIGHTS_AI) && (state === INSIGHTS_CHART_STATE.READY || isLoading) ? (
+        state === INSIGHTS_CHART_STATE.READY || isLoading ? (
             <InsightsExplainButton
                 explainPrompt={translate('insightsPage.explainChartPrompt', translate(chart.titleKey))}
-                insightsScope={insightsScope}
+                insightsScope={{
+                    ...insightsScope,
+                    ...(explainViolationStage && {violationStage: explainViolationStage}),
+                    ...(excludedItemKeys.length > 0 && {exclusions: {[chart.graphKey]: excludedItemKeys}}),
+                }}
             />
         ) : null;
 
-    const headerMenu =
-        !!queryJSON && (state === INSIGHTS_CHART_STATE.READY || (isLoading && supportsDrillIn)) ? (
+    // The Spend page leaves out the excluded items too, so it lists what the chart plots
+    const exclusionsFilterQuery = buildExclusionsFilterQuery(groupBy, excludedItemKeys);
+    const searchQuery = applyInsightsFilters(chart, filters, undefined, today, trackedFrom);
+    const unscopedQueryJSONForSearch = buildSearchQueryJSON(exclusionsFilterQuery ? `${searchQuery} ${exclusionsFilterQuery}` : searchQuery) ?? queryJSON;
+    const isWorkspaceScoped = dashboardID === CONST.INSIGHTS.DASHBOARD.COMPLIANCE || chart.graphKey === CONST.INSIGHTS.GRAPH.TOP_SPENDERS;
+    const queryJSONForSearch = isWorkspaceScoped ? scopeInsightsDrillDownQuery(unscopedQueryJSONForSearch, eligiblePolicyIDs) : unscopedQueryJSONForSearch;
+    const canOpenOnSpend = supportsDrillIn && !!queryJSONForSearch;
+    const openOnSpend = () => {
+        if (!queryJSONForSearch) {
+            return;
+        }
+        Navigation.navigate(ROUTES.SEARCH_ROOT.getRoute({query: buildViewOnSpendQuery(queryJSONForSearch)}));
+    };
+
+    const menuActions: InsightsChartMenuAction[] = [];
+    if (canOpenOnSpend) {
+        menuActions.push({
+            text: translate('insightsPage.viewOnSpend'),
+            sentryLabel: CONST.SENTRY_LABEL.INSIGHTS.CHART_MENU_VIEW_ON_SPEND,
+            icon: icons.Expand,
+            onSelected: openOnSpend,
+        });
+    }
+    if (state === INSIGHTS_CHART_STATE.READY) {
+        menuActions.push({
+            text: translate('spreadsheet.downloadCSV'),
+            sentryLabel: CONST.SENTRY_LABEL.INSIGHTS.CHART_MENU_DOWNLOAD_CSV,
+            icon: icons.Table,
+            onSelected: downloadCSV,
+        });
+    }
+
+    const canUseMenuActions = !!queryJSON && (state === INSIGHTS_CHART_STATE.READY || (isLoading && canOpenOnSpend));
+    const shownMenuActions = canUseMenuActions ? [...menuActions] : [];
+    // Exclude stays reachable while the chart has exclusions, even when they leave nothing to show, so they can be removed
+    if (rankedItems && (state === INSIGHTS_CHART_STATE.READY || excludedItemKeys.length > 0)) {
+        shownMenuActions.push({
+            text: excludedItemKeys.length > 0 ? translate('insightsPage.exclude.titleWithCount', excludedItemKeys.length) : translate('insightsPage.exclude.title'),
+            sentryLabel: CONST.SENTRY_LABEL.INSIGHTS.CHART_MENU_EXCLUDE,
+            icon: icons.EyeDisabled,
+            onSelected: openExcludePanel,
+        });
+    }
+    const shownViolationStage = chart.hasViolationStageControl ? violationStage : undefined;
+    let headerMenu: React.ReactNode = null;
+    // The stage row stays reachable while the picked stage is empty or failed, so the user can switch back
+    if (shownViolationStage && onViolationStageChange) {
+        headerMenu = (
+            <InsightsChartMenu
+                graphKey={chart.graphKey}
+                violationStage={shownViolationStage}
+                onViolationStageChange={onViolationStageChange}
+                actions={shownMenuActions}
+            />
+        );
+    } else if (shownMenuActions.length > 0) {
+        headerMenu = (
             <WidgetHeaderMenu
                 size={CONST.BUTTON_SIZE.SMALL}
                 testID={`insightsChartMenu-${chart.graphKey}`}
                 sentryLabel={CONST.SENTRY_LABEL.INSIGHTS.CHART_MENU}
-                menuItems={[
-                    ...(supportsDrillIn
-                        ? [
-                              {
-                                  text: translate('insightsPage.viewOnSpend'),
-                                  sentryLabel: CONST.SENTRY_LABEL.INSIGHTS.CHART_MENU_VIEW_ON_SPEND,
-                                  icon: icons.Expand,
-                                  onSelected: () => Navigation.navigate(ROUTES.SEARCH_ROOT.getRoute({query: buildViewOnSpendQuery(queryJSON)})),
-                                  shouldCallAfterModalHide: true,
-                              },
-                          ]
-                        : []),
-                    ...(state === INSIGHTS_CHART_STATE.READY
-                        ? [
-                              {
-                                  text: translate('spreadsheet.downloadCSV'),
-                                  sentryLabel: CONST.SENTRY_LABEL.INSIGHTS.CHART_MENU_DOWNLOAD_CSV,
-                                  icon: icons.Table,
-                                  onSelected: downloadCSV,
-                                  shouldCallAfterModalHide: true,
-                              },
-                          ]
-                        : []),
-                ]}
+                menuItems={shownMenuActions.map((action) => ({...action, shouldCallAfterModalHide: true}))}
+            />
+        );
+    }
+    const exclusionsNote =
+        rankedItems && excludedItemKeys.length > 0 ? (
+            <InsightsExclusionsNote
+                rankedItems={rankedItems}
+                count={excludedItemKeys.length}
+                onPress={openExcludePanel}
             />
         ) : null;
 
     return (
         <WidgetContainer
             title={translate(chart.titleKey)}
+            titleContent={
+                shownViolationStage || exclusionsNote ? (
+                    <>
+                        <Text style={styles.getWidgetContainerTitleStyle(theme.text)}>{translate(chart.titleKey)}</Text>
+                        {!!shownViolationStage && (
+                            <Text
+                                variant="label"
+                                style={styles.textSupporting}
+                                numberOfLines={1}
+                            >
+                                {translate(`insightsPage.violationStage.${shownViolationStage}`)}
+                            </Text>
+                        )}
+                        {exclusionsNote}
+                    </>
+                ) : undefined
+            }
             titleRightContent={
-                !!groupByControl || !!explainButton || !!headerMenu ? (
+                controls.length > 0 || !!groupByControl || !!explainButton || !!headerMenu ? (
                     <View style={[styles.flexRow, styles.alignItemsCenter, styles.flexShrink1]}>
+                        {controls}
                         {groupByControl}
                         {explainButton}
                         {headerMenu}
@@ -226,44 +395,95 @@ function InsightsChartWidget({
             >
                 {state === INSIGHTS_CHART_STATE.OFFLINE && <ChartOfflineState />}
                 {state === INSIGHTS_CHART_STATE.ERROR && <ChartErrorState onRetry={onRetry} />}
-                {state === INSIGHTS_CHART_STATE.EMPTY && <ChartEmptyState testID={`insightsChartEmptyState-${chart.graphKey}`} />}
-                {(state === INSIGHTS_CHART_STATE.LOADING || state === INSIGHTS_CHART_STATE.READY) && (
-                    <View style={cardPaddingBottom}>
-                        <SearchChartView
-                            queryJSON={queryJSON}
-                            view={view}
-                            groupBy={groupBy}
-                            data={data}
-                            metric={chart.metric}
-                            countDimension={countDimension}
-                            isLoading={isLoading}
-                            shouldDrillDownOnPress={supportsDrillIn}
-                            comparison={comparison}
-                            shouldShowRunningTotal={shouldShowRunningTotal}
-                            chartContainerStyle={cardPaddingHorizontal}
-                            shouldShowSinglePointAsBar
-                            shouldShowGroupLabels={isTimeGrouped}
-                            onGroupPress={openDetails}
-                            tooltipFooter={openDetails ? <Text style={[styles.chartTooltipText, styles.link, styles.mt2]}>{translate('insightsPage.viewDetails')}</Text> : undefined}
-                            renderDetails={
-                                shouldShowTable
-                                    ? ({rows, formatValue}) => (
-                                          <InsightsDataTable
-                                              rows={rows}
-                                              formatValue={formatValue}
-                                              isLoading={isLoading}
-                                              skeletonRowCount={groupBy === CONST.SEARCH.GROUP_BY.WORKFLOW_STAGE ? Object.keys(CONST.SEARCH.WORKFLOW_STAGES).length : undefined}
-                                              onRowPress={openDetails}
-                                          />
-                                      )
-                                    : undefined
-                            }
-                        />
-                    </View>
+                {state === INSIGHTS_CHART_STATE.EMPTY && !!rankedItems && isEveryItemExcluded && (
+                    <InsightsAllExcludedState
+                        rankedItems={rankedItems}
+                        onEditExclusions={openExcludePanel}
+                    />
                 )}
+                {state === INSIGHTS_CHART_STATE.EMPTY && !isEveryItemExcluded && (
+                    <ChartEmptyState
+                        testID={`insightsChartEmptyState-${chart.graphKey}`}
+                        title={translate(chart.emptyTitleKey)}
+                        description={translate(
+                            chart.emptyDescriptionKey ??
+                                (isWorkspaceControlShown ? 'insightsPage.chartEmptyState.tryDifferentDateOrWorkspace' : 'insightsPage.chartEmptyState.tryDifferentDate'),
+                        )}
+                    />
+                )}
+                {isSummaryLoading && <InsightsChartSummarySkeleton />}
+                {isHeadline && state === INSIGHTS_CHART_STATE.READY && headlineSummary && (
+                    <InsightsChartSummary
+                        summary={headlineSummary}
+                        stages={stages}
+                        currency={filters.groupCurrency}
+                        shouldShowChange={filters.compare === CONST.SEARCH.COMPARE.PREVIOUS_PERIOD && !!comparison}
+                    />
+                )}
+                {(state === INSIGHTS_CHART_STATE.LOADING || state === INSIGHTS_CHART_STATE.READY) &&
+                    (view === CONST.SEARCH.VIEW.TABLE ? (
+                        <InsightsRankingTable
+                            title={translate(chart.titleKey)}
+                            data={data}
+                            groupBy={groupBy}
+                            countDimension={countDimension}
+                            rowLimit={chart.limit}
+                            comparison={comparison}
+                            isComparingPreviousPeriod={filters.compare === CONST.SEARCH.COMPARE.PREVIOUS_PERIOD}
+                            queryJSON={queryJSONForSearch}
+                            isLoading={isLoading}
+                            onRowPress={openDetails}
+                        />
+                    ) : (
+                        <View style={cardPaddingBottom}>
+                            <SearchChartView
+                                queryJSON={queryJSON}
+                                view={view}
+                                groupBy={groupBy}
+                                data={data}
+                                metric={chart.metric}
+                                countDimension={countDimension}
+                                isLoading={isLoading}
+                                shouldDrillDownOnPress={supportsDrillIn && (!!openDetails || !!queryJSONForSearch)}
+                                drillDownQueryJSON={queryJSONForSearch}
+                                comparison={comparison}
+                                shouldShowRunningTotal={shouldShowRunningTotal}
+                                stages={stackStages}
+                                chartContainerStyle={cardPaddingHorizontal}
+                                dateFilterKey={chart.dateFilterKey}
+                                trackedFrom={trackedFrom}
+                                today={today}
+                                shouldShowSinglePointAsBar
+                                shouldShowGroupLabels={isTimeGrouped}
+                                onGroupPress={openDetails}
+                                tooltipFooter={openDetails ? <Text style={[styles.chartTooltipText, styles.link, styles.mt2]}>{translate('insightsPage.viewDetails')}</Text> : undefined}
+                                renderDetails={
+                                    shouldShowTable
+                                        ? ({rows, formatValue}) => (
+                                              <InsightsDataTable
+                                                  rows={rows}
+                                                  formatValue={formatValue}
+                                                  isLoading={isLoading}
+                                                  skeletonRowCount={groupBy === CONST.SEARCH.GROUP_BY.WORKFLOW_STAGE ? Object.keys(CONST.SEARCH.WORKFLOW_STAGES).length : undefined}
+                                                  onRowPress={openDetails}
+                                              />
+                                          )
+                                        : undefined
+                                }
+                            />
+                        </View>
+                    ))}
             </Animated.View>
+            {(state === INSIGHTS_CHART_STATE.READY || state === INSIGHTS_CHART_STATE.EMPTY) && (
+                <>
+                    {isTimeGrouped && !!trackedFrom && doesRangeStartBeforeTracking(filters, trackedFrom) && <InsightsTrackedFromNote trackedFrom={trackedFrom} />}
+                    {notes}
+                </>
+            )}
         </WidgetContainer>
     );
 }
+
+InsightsChartWidget.Controls = InsightsChartControls;
 
 export default InsightsChartWidget;

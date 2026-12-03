@@ -8,6 +8,7 @@ import android.app.Application
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.database.CursorWindow
+import android.os.Build
 import android.os.Bundle
 import android.os.Process
 import androidx.multidex.MultiDexApplication
@@ -136,7 +137,7 @@ class MainApplication : MultiDexApplication(), ReactApplication {
         val manager = this.getSystemService(ACTIVITY_SERVICE) as ActivityManager
 
         return manager.runningAppProcesses.any {
-            it.pid == pid && it.processName.endsWith(":onfido_process")
+            it.pid == pid && it.processName.endsWith(":entrust_idv_process")
         }
     }
 }

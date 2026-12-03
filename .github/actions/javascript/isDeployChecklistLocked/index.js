@@ -1887,16 +1887,6 @@ var require_API = __commonJS({
           return performPOSTRequest(commandName, newParameters);
         },
         /**
-         * @param  {Object} parameters
-         * @param  {String} parameters.email
-         * @returns {ExpensifyAPIDeferred}
-         */
-        Domain_RequestAccess(parameters) {
-          const commandName = "Domain_RequestAccess";
-          requireParameters(["email"], parameters, commandName);
-          return performPOSTRequest(commandName, parameters);
-        },
-        /**
          * @param {Object} parameters
          * @param {String[]} parameters.emailList
          *
@@ -21659,26 +21649,21 @@ var require_Network = __commonJS({
     exports.default = Network;
     var jquery_1 = __importDefault(require_jquery());
     var Utils = __importStar(require_utils());
-    function addCommandToUrl(command, url) {
-      let newUrl = url;
-      if (command) {
-        if (newUrl.indexOf("?") === -1) {
-          newUrl = `${newUrl}?`;
-        }
-        newUrl = `${newUrl}&command=${command}`;
-      }
-      return newUrl;
-    }
     function Network(endpoint2) {
       let isNavigatingAway = false;
-      const isNewURLFormat = endpoint2[endpoint2.length - 1] === "/";
       if (!endpoint2) {
         throw new Error("Cannot instantiate Network without an url endpoint");
       }
+      const baseURL = endpoint2.endsWith("/") ? endpoint2 : `${endpoint2}/`;
       if (Utils.isWindowAvailable()) {
         window.onbeforeunload = () => {
           isNavigatingAway = true;
         };
+      }
+      function getRequestURL(parameters) {
+        const command = parameters.command;
+        delete parameters.command;
+        return command ? `${baseURL}${command}` : baseURL;
       }
       return {
         /**
@@ -21694,20 +21679,13 @@ var require_Network = __commonJS({
          * @returns {$.Deferred}
          */
         post(parameters) {
-          let newURL = endpoint2;
-          if (isNewURLFormat) {
-            const command = parameters.command;
-            delete parameters.command;
-            newURL = `${endpoint2}${command}`;
-          }
           const settings = {
-            url: newURL,
+            url: getRequestURL(parameters),
             type: "POST",
             data: parameters
           };
           const formData = new FormData();
           let shouldUseFormData = false;
-          settings.url = addCommandToUrl(parameters.command, settings.url);
           for (const [key, value] of Object.entries(parameters)) {
             if (value === void 0) {
               continue;
@@ -21741,8 +21719,7 @@ var require_Network = __commonJS({
             keepalive: true,
             credentials: "same-origin"
           };
-          let url = endpoint2;
-          url = addCommandToUrl(parameters.command, url);
+          const url = getRequestURL(parameters);
           const formData = new FormData();
           for (const [key, value] of Object.entries(parameters)) {
             if (value === void 0) {
@@ -22316,8 +22293,10 @@ var require_str = __commonJS({
        * @returns The decoded string.
        */
       htmlDecodeWithJQueryOrNative(s) {
-        if (typeof jquery_1.default !== "undefined") {
-          return (0, jquery_1.default)("<textarea/>").html(s).text();
+        if (typeof globalThis.document !== "undefined") {
+          const textarea = globalThis.document.createElement("textarea");
+          textarea.innerHTML = s;
+          return textarea.value;
         }
         return HtmlEntities.decode(s);
       },
@@ -23253,6 +23232,127 @@ var require_ExpensiMark = __commonJS({
         return text.replace(regexp, (...args) => replacement(extras, ...args));
       }
       return text.replace(regexp, replacement);
+    }
+    function scanHtmlTagEnd(html, start) {
+      let quote = "";
+      let index = start;
+      for (; index < html.length; index++) {
+        const character = html[index];
+        if (quote) {
+          if (character === quote) {
+            quote = "";
+          }
+        } else if (character === '"' || character === "'") {
+          quote = character;
+        } else if (character === ">" || character === "<") {
+          break;
+        }
+      }
+      return index;
+    }
+    function findHtmlAttribute(attributes, name) {
+      var _a;
+      const attribute = /([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|[^\s"'<>]+))?/g;
+      for (const match of attributes.matchAll(attribute)) {
+        const value = (_a = match[2]) !== null && _a !== void 0 ? _a : match[3];
+        if (match[1].toLowerCase() === name && value !== void 0) {
+          return { start: match.index, end: match.index + match[0].length, value };
+        }
+      }
+      return void 0;
+    }
+    function replaceHtmlElements(html, tag, replacement, allowNestedContent = false) {
+      const tagStart = /<(\/?)([a-z][\w:-]*)(?=[\s/>])|<!--/gi;
+      const output = [];
+      let outputStart = 0;
+      let codeDepth = 0;
+      let preDepth = 0;
+      let openingTag;
+      const appendReplacement = (range, attributes, content) => {
+        const result = replacement(attributes, content, range.start);
+        if (result === void 0) {
+          return;
+        }
+        output.push(html.slice(outputStart, range.start), result);
+        outputStart = range.end;
+      };
+      for (let match = tagStart.exec(html); match; match = tagStart.exec(html)) {
+        const start = match.index;
+        if (match[0] === "<!--") {
+          const end2 = html.indexOf("-->", tagStart.lastIndex);
+          if (end2 === -1) {
+            break;
+          }
+          tagStart.lastIndex = end2 + 3;
+          continue;
+        }
+        const attributesStart = tagStart.lastIndex;
+        const end = scanHtmlTagEnd(html, attributesStart);
+        if (html[end] !== ">") {
+          tagStart.lastIndex = end;
+          continue;
+        }
+        tagStart.lastIndex = end + 1;
+        const name = match[2].toLowerCase();
+        const isClosing = match[1] === "/";
+        const isSelfClosing = html[end - 1] === "/";
+        const depthChange = isClosing ? -1 : Number(!isSelfClosing);
+        if (name === "code") {
+          codeDepth = Math.max(0, codeDepth + depthChange);
+        } else if (name === "pre") {
+          preDepth = Math.max(0, preDepth + depthChange);
+        }
+        if (name !== tag || codeDepth > 0 || preDepth > 0) {
+          continue;
+        }
+        if (isClosing) {
+          if (openingTag) {
+            const { range, attributes } = openingTag;
+            const content = html.slice(range.end, start);
+            if (allowNestedContent || !/[<>]/.test(content)) {
+              appendReplacement({ start: range.start, end: end + 1 }, attributes, content);
+            }
+            openingTag = void 0;
+          }
+        } else {
+          const range = { start, end: end + 1 };
+          const attributes = html.slice(attributesStart, end);
+          if (tag === "img") {
+            appendReplacement(range, attributes, "");
+          } else {
+            openingTag = isSelfClosing ? void 0 : { range, attributes };
+          }
+        }
+      }
+      return output.length ? output.concat(html.slice(outputStart)).join("") : html;
+    }
+    function replaceMediaWithMarkdown(html, tag, extras) {
+      const { attrCachingFn } = resolveAttributeCache(extras);
+      return replaceHtmlElements(html, tag, (attributes, content) => {
+        const source = findHtmlAttribute(attributes, tag === "img" ? "src" : "data-expensify-source");
+        if (!source || tag === "video" && /\s/.test(source.value)) {
+          return void 0;
+        }
+        const extraAttributes = attributes.slice(source.end);
+        if (tag === "video") {
+          if (extraAttributes && typeof attrCachingFn === "function") {
+            attrCachingFn(source.value, extraAttributes);
+          }
+          return content ? `![${content}](${source.value})` : `!(${source.value})`;
+        }
+        const alt = findHtmlAttribute(extraAttributes, "alt");
+        if (extraAttributes && typeof attrCachingFn === "function") {
+          const cachedAttributes = (alt ? extraAttributes.slice(0, alt.start) + extraAttributes.slice(alt.end) : extraAttributes).trim();
+          attrCachingFn(source.value, cachedAttributes.endsWith("/") ? cachedAttributes.slice(0, -1).trimEnd() : cachedAttributes);
+        }
+        return (alt === null || alt === void 0 ? void 0 : alt.value) ? `![${alt.value}](${source.value})` : `!(${source.value})`;
+      });
+    }
+    function replaceAttachmentsWithText(html, tag) {
+      return replaceHtmlElements(html, tag, (attributes) => {
+        const source = findHtmlAttribute(attributes, tag === "img" ? "src" : "data-expensify-source");
+        return source && (tag === "img" || !/\s/.test(source.value)) ? "[Attachment]" : void 0;
+      });
     }
     function canUseCandidateScanning(text, shouldEscapeText) {
       return shouldEscapeText || !text.includes("<") && !text.includes(">");
@@ -24360,6 +24460,33 @@ ${"<blockquote>".repeat(i)}`, "\n");
               return `<blockquote>${resultString}</blockquote>`;
             }
           },
+          // Convert links and media while the code tags still mark their boundaries.
+          {
+            name: "anchor",
+            process: (html) => replaceHtmlElements(html, "a", (attributes, label, start) => {
+              var _a;
+              const href = (_a = findHtmlAttribute(attributes, "href")) === null || _a === void 0 ? void 0 : _a.value;
+              if (href === void 0) {
+                return void 0;
+              }
+              const email = href.startsWith("mailto:") ? href.slice(7) : "";
+              if (email === label) {
+                return email;
+              }
+              if (html.endsWith("](", start) && (href === label || href === `https://${label}`)) {
+                return label;
+              }
+              return `[${label}](${email || href})`;
+            }, true)
+          },
+          {
+            name: "image",
+            process: (html, extras) => replaceMediaWithMarkdown(html, "img", extras)
+          },
+          {
+            name: "video",
+            process: (html, extras) => replaceMediaWithMarkdown(html, "video", extras)
+          },
           {
             name: "inlineCodeBlock",
             regex: /<(code)(?:"[^"]*"|'[^']*'|[^'">])*>(.*?)<\/\1>(?![^<]*(<\/pre>|<\/code>))/gi,
@@ -24371,75 +24498,6 @@ ${"<blockquote>".repeat(i)}`, "\n");
             replacement: (_extras, _match, _g1, g2) => `\`\`\`
 ${g2}
 \`\`\``
-          },
-          {
-            name: "anchor",
-            regex: /(\]\()?<(a)[^><]*href\s*=\s*(['"])(.*?)\3(?:".*?"|'.*?'|[^'"><])*>([\s\S]*?)<\/\2>(?![^<]*(<\/pre>|<\/code>))/gi,
-            replacement: (_extras, _match, g1, _g2, _g3, g4, g5) => {
-              const incompleteLinkStart = g1 !== null && g1 !== void 0 ? g1 : "";
-              const email = g4.startsWith("mailto:") ? g4.slice(7) : "";
-              if (email === g5) {
-                return `${incompleteLinkStart}${email}`;
-              }
-              if (incompleteLinkStart && (g4 === g5 || g4 === `https://${g5}`)) {
-                return `${incompleteLinkStart}${g5}`;
-              }
-              return `${incompleteLinkStart}[${g5}](${email || g4})`;
-            }
-          },
-          {
-            name: "image",
-            regex: /<img[^><]*src\s*=\s*(['"])(.*?)\1(.*?)>(?![^<][\s\S]*?(<\/pre>|<\/code>))/gi,
-            /**
-             * @param extras - The extras object
-             * @param _match - The full match
-             * @param _g1 - The first capture group (the quote)
-             * @param imgSource - The second capture group - src attribute value
-             * @param imgAttrs - The third capture group - any attributes after src
-             * @returns The markdown image tag
-             */
-            replacement: (extras, _match, _g1, imgSource, imgAttrs) => {
-              let altText = "";
-              const altRegex = /alt\s*=\s*(['"])(.*?)\1/i;
-              const altMatch = imgAttrs.match(altRegex);
-              const attrCachingFn = resolveAttributeCache(extras).attrCachingFn;
-              let attributes = imgAttrs;
-              if (altMatch) {
-                altText = altMatch[2];
-                attributes = attributes.replace(altRegex, "");
-              }
-              attributes = attributes.replace(/\s*\/\s*$/, "").trim();
-              if (imgAttrs && attrCachingFn && typeof attrCachingFn === "function") {
-                attrCachingFn(imgSource, attributes);
-              }
-              if (altText) {
-                return `![${altText}](${imgSource})`;
-              }
-              return `!(${imgSource})`;
-            }
-          },
-          {
-            name: "video",
-            regex: /<video[^><]*data-expensify-source\s*=\s*(['"])(\S*?)\1(.*?)>([^><]*)<\/video>*(?![^<][\s\S]*?(<\/pre>|<\/code>))/gi,
-            /**
-             * @param extras - The extras object
-             * @param match The full match
-             * @param _g1 The first capture group
-             * @param videoSource - the second capture group - video source (video URL)
-             * @param videoAttrs - the third capture group - video attributes (data-expensify-width, data-expensify-height, etc...)
-             * @param videoName - the fourth capture group will be the video file name (the text between opening and closing video tags)
-             * @returns The markdown video tag
-             */
-            replacement: (extras, _match, _g1, videoSource, videoAttrs, videoName) => {
-              const attrCachingFn = resolveAttributeCache(extras).attrCachingFn;
-              if (videoAttrs && attrCachingFn && typeof attrCachingFn === "function") {
-                attrCachingFn(videoSource, videoAttrs);
-              }
-              if (videoName) {
-                return `![${videoName}](${videoSource})`;
-              }
-              return `!(${videoSource})`;
-            }
           },
           {
             name: "reportMentions",
@@ -24481,6 +24539,24 @@ ${g2}
             replacement: "\n"
           },
           {
+            name: "removeStyle",
+            regex: /<style>.*?<\/style>/gi,
+            replacement: ""
+          },
+          // Convert attachments before the whitespace rules remove the <pre> boundaries.
+          {
+            name: "image",
+            process: (html) => replaceAttachmentsWithText(html, "img")
+          },
+          {
+            name: "video",
+            process: (html) => replaceAttachmentsWithText(html, "video")
+          },
+          {
+            name: "otherAttachments",
+            process: (html) => replaceAttachmentsWithText(html, "a")
+          },
+          {
             name: "blockquoteWrapHeadingOpen",
             regex: /<blockquote><h1>/gi,
             replacement: "<blockquote>"
@@ -24501,29 +24577,9 @@ ${g2}
             replacement: "\n$2"
           },
           {
-            name: "removeStyle",
-            regex: /<style>.*?<\/style>/gi,
-            replacement: ""
-          },
-          {
-            name: "image",
-            regex: /<img[^><]*src\s*=\s*(['"])(.*?)\1(?:[^><]*alt\s*=\s*(['"])(.*?)\3)?[^><]*>*(?![^<][\s\S]*?(<\/pre>|<\/code>))/gi,
-            replacement: "[Attachment]"
-          },
-          {
-            name: "video",
-            regex: /<video[^><]*data-expensify-source\s*=\s*(['"])(\S*?)\1(.*?)>([^><]*)<\/video>*(?![^<][\s\S]*?(<\/pre>|<\/code>))/gi,
-            replacement: "[Attachment]"
-          },
-          {
             name: "victoryChart",
             regex: /<VictoryChart\b[^>]*\/>|<VictoryChart\b[^>]*>[\s\S]*?<\/VictoryChart>/gi,
             replacement: "[chart]"
-          },
-          {
-            name: "otherAttachments",
-            regex: /<a[^><]*data-expensify-source\s*=\s*(['"])(\S*?)\1(.*?)>([^><]*)<\/a>*(?![^<][\s\S]*?(<\/pre>|<\/code>))/gi,
-            replacement: "[Attachment]"
           },
           {
             name: "reportMentions",
@@ -24827,14 +24883,15 @@ ${g2}
         generatedMarkdown = _ExpensiMark.unpackNestedQuotes(generatedMarkdown);
         const { text: textWithPlaceholders, tags: victoryChartTags } = extractVictoryChartTags(generatedMarkdown);
         generatedMarkdown = textWithPlaceholders;
-        const processRule = (rule) => {
+        for (const rule of this.htmlToMarkdownRules) {
+          if ("process" in rule) {
+            generatedMarkdown = rule.process(generatedMarkdown, extras);
+            continue;
+          }
           if (rule.pre) {
             generatedMarkdown = rule.pre(generatedMarkdown);
           }
           generatedMarkdown = replaceTextWithExtras(generatedMarkdown, rule.regex, extras, rule.replacement);
-        };
-        for (const rule of this.htmlToMarkdownRules) {
-          processRule(rule);
         }
         const decoded = str_1.default.htmlDecode(replaceBlockElementWithNewLine(generatedMarkdown));
         return restoreVictoryChartTags(decoded, victoryChartTags);
@@ -24844,11 +24901,8 @@ ${g2}
        */
       htmlToText(htmlString, extras = EXTRAS_DEFAULT) {
         let replacedText = htmlString;
-        const processRule = (rule) => {
-          replacedText = replaceTextWithExtras(replacedText, rule.regex, extras, rule.replacement);
-        };
         for (const rule of this.htmlToTextRules) {
-          processRule(rule);
+          replacedText = "process" in rule ? rule.process(replacedText, extras) : replaceTextWithExtras(replacedText, rule.regex, extras, rule.replacement);
         }
         replacedText = str_1.default.htmlDecode(replacedText);
         return replacedText;
@@ -26471,6 +26525,9 @@ var require_fastMerge = __commonJS({
       const nonNullObject = value != null ? typeof value === "object" : false;
       return nonNullObject && Object.prototype.toString.call(value) !== "[object RegExp]" && Object.prototype.toString.call(value) !== "[object Date]" && !Array.isArray(value);
     }
+    function isUnsafeKey(key) {
+      return key === "__proto__";
+    }
     function fastMerge(target, source, shouldRemoveNullObjectValues = true) {
       if (Array.isArray(source) || source === null || source === void 0) {
         return source;
@@ -26484,7 +26541,7 @@ var require_fastMerge = __commonJS({
           const targetValue = target === null || target === void 0 ? void 0 : target[key];
           const isSourceOrTargetNull = targetValue === null || sourceValue === null;
           const shouldOmitSourceKey = shouldRemoveNullObjectValues && isSourceOrTargetNull;
-          if (!shouldOmitSourceKey) {
+          if (!shouldOmitSourceKey && !isUnsafeKey(key)) {
             destination[key] = targetValue;
           }
         }
@@ -26496,7 +26553,7 @@ var require_fastMerge = __commonJS({
         const targetValue = target === null || target === void 0 ? void 0 : target[key];
         const shouldOmitSourceKey = shouldRemoveNullObjectValues && sourceValue === null;
         const isSourceKeyUndefined = sourceValue === void 0;
-        if (!isSourceKeyUndefined && !shouldOmitSourceKey) {
+        if (!isSourceKeyUndefined && !shouldOmitSourceKey && !isUnsafeKey(key)) {
           const isSourceKeyMergable = isMergeableObject(sourceValue);
           if (isSourceKeyMergable && targetValue) {
             if (!shouldRemoveNullObjectValues || isSourceKeyMergable) {
