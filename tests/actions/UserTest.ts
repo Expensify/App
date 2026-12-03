@@ -16,7 +16,6 @@ import CONFIG from '@src/CONFIG';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {NewLogin} from '@src/types/onyx';
-import type {LoginList} from '@src/types/onyx/Login';
 
 import {CONST as COMMON_CONST} from 'expensify-common';
 import Onyx from 'react-native-onyx';
@@ -523,9 +522,9 @@ describe('actions/User', () => {
 
             // Then the pending state is cleared and the phone gets an error the user can see and dismiss
             const onyxData = mockAPI.write.mock.calls.at(0)?.[2];
-            const failureLogins = onyxData?.failureData?.find((update) => update.key === ONYXKEYS.LOGINS)?.value as LoginList | undefined;
-            expect(failureLogins?.[phoneLoginKey]?.pendingFields?.alertLogin).toBeNull();
-            expect(Object.values(failureLogins?.[phoneLoginKey]?.errorFields?.alertLogin ?? {})).toHaveLength(1);
+            const failedLogins = JSON.stringify(onyxData?.failureData?.find((update) => update.key === ONYXKEYS.LOGINS)?.value);
+            expect(failedLogins).toContain(`"${phoneLoginKey}":{"pendingFields":{"alertLogin":null},"errorFields":{"alertLogin":{`);
+            expect(failedLogins).toContain('contacts.genericFailureMessages.setAlertContactMethod');
             expect(onyxData?.failureData?.some((update) => update.key === ONYXKEYS.NVP_PRIVATE_ALERT_LOGIN)).toBe(false);
         });
     });
