@@ -11696,6 +11696,8 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
             description: 'Wow, sono davvero tanti elementi! Li raggrupperemo e Concierge ti invierà un file a breve.',
         },
         exportedTo: 'Esportato in',
+        exportIntegrationAccessibilityLabel: (name: string) => `${name}, integrazione`,
+        exportTemplateAccessibilityLabel: (name: string) => `${name}, modello di esportazione`,
         exportAll: {
             selectAllMatchingItems: 'Seleziona tutti gli elementi corrispondenti',
             allMatchingItemsSelected: 'Tutti gli elementi corrispondenti selezionati',

@@ -11653,6 +11653,8 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
             description: 'Uau, são muitos itens! Vamos agrupá-los e o Concierge enviará um arquivo para você em breve.',
         },
         exportedTo: 'Exportado para',
+        exportIntegrationAccessibilityLabel: (name: string) => `${name}, integração`,
+        exportTemplateAccessibilityLabel: (name: string) => `${name}, modelo de exportação`,
         exportAll: {
             selectAllMatchingItems: 'Selecionar todos os itens correspondentes',
             allMatchingItemsSelected: 'Todos os itens correspondentes selecionados',

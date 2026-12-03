@@ -11645,6 +11645,8 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
             description: 'Wow, dat zijn veel items! We bundelen ze, en Concierge stuurt je binnenkort een bestand.',
         },
         exportedTo: 'Geëxporteerd naar',
+        exportIntegrationAccessibilityLabel: (name: string) => `${name}, integratie`,
+        exportTemplateAccessibilityLabel: (name: string) => `${name}, exportsjabloon`,
         exportAll: {
             selectAllMatchingItems: 'Selecteer alle overeenkomende items',
             allMatchingItemsSelected: 'Alle overeenkomende items geselecteerd',

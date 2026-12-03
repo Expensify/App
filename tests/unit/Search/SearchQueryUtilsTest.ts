@@ -3215,7 +3215,7 @@ describe('SearchQueryUtils', () => {
                 throw new Error('Failed to parse query string');
             }
 
-            const result = buildFilterFormValuesFromQuery(queryJSON, policyCategories, currencyList, personalDetails, cardList, reports, taxRates, undefined, currentUserAccountID);
+            const result = buildFilterFormValuesFromQuery(queryJSON, policyCategories, currencyList, personalDetails, cardList, reports, taxRates, currentUserAccountID);
 
             expect(result.from).toEqual(['12345']);
         });
@@ -3268,7 +3268,7 @@ describe('SearchQueryUtils', () => {
                 throw new Error('Failed to parse query string');
             }
 
-            const result = buildFilterFormValuesFromQuery(queryJSON, policyCategories, currencyList, personalDetails, cardList, reports, taxRates, undefined, currentUserAccountID);
+            const result = buildFilterFormValuesFromQuery(queryJSON, policyCategories, currencyList, personalDetails, cardList, reports, taxRates, currentUserAccountID);
 
             expect(result.to).toEqual(['99999']);
         });
@@ -4666,6 +4666,26 @@ describe('SearchQueryUtils', () => {
         const mockPolicies = {};
         const mockReports = {};
         const currentUserAccountID = 12345;
+
+        it('preserves literal prefixes in editable Search syntax', () => {
+            // Given an existing template whose name starts with template:
+            // When displaying its exported-to value
+            // Then leave the literal name intact
+            expect(
+                getFilterDisplayValue({
+                    filterName: CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORTED_TO,
+                    filterValue: 'template:NetSuite',
+                    personalDetails: {},
+                    reports: {},
+                    cardList: {},
+                    cardFeeds: {},
+                    policies: {},
+                    currentUserAccountID,
+                    translate: translateLocal,
+                    formatPhoneNumber,
+                }),
+            ).toBe('template:NetSuite');
+        });
 
         it('should return clean phone number without @expensify.sms for SMS login users', () => {
             const personalDetails = {
@@ -8036,5 +8056,125 @@ describe('SearchQueryUtils', () => {
 
             expect(resolvePolicyIDFromName('Acme, Inc.', duplicates)).toBe('Acme, Inc.');
         });
+    });
+});
+
+describe('template destination queries', () => {
+    it('keeps literal quotes in a template name selected in Filters', () => {
+        // Given a template whose name includes quotation marks
+        const name = '"Budget"';
+
+        // When applying the selected template filter
+        const query = buildQueryStringFromFilterFormValues({exportedTo: [`template:${name}`]});
+
+        // Then the backend filter still includes the literal quotation marks
+        expect(buildSearchQueryJSON(query)?.filters).toEqual({operator: 'eq', left: 'exportedToTemplate', right: name});
+    });
+
+    it('keeps repeated export clauses ANDed within each destination type', () => {
+        // Given separate clauses for two integrations and two templates
+        const query = 'exported-to:NetSuite exported-to:Xero exported-to-template:Budget exported-to-template:Payroll';
+
+        // When Search builds the filter tree for Auth
+        const parsedQuery = buildSearchQueryJSON(query);
+
+        // Then either group can match, but a matching group must satisfy both of its clauses
+        expect(parsedQuery?.filters).toEqual({
+            operator: 'or',
+            left: {operator: 'and', left: {operator: 'eq', left: 'exportedTo', right: 'NetSuite'}, right: {operator: 'eq', left: 'exportedTo', right: 'Xero'}},
+            right: {operator: 'and', left: {operator: 'eq', left: 'exportedToTemplate', right: 'Budget'}, right: {operator: 'eq', left: 'exportedToTemplate', right: 'Payroll'}},
+        });
+    });
+
+    it('keeps repeated export clauses when a different filter changes', () => {
+        // Given a typed search with repeated integration clauses and a template clause
+        const text = 'exported-to:NetSuite exported-to:Xero exported-to-template:Budget';
+        const query = buildSearchQueryJSON(text);
+        if (!query) {
+            throw new Error('Expected valid query');
+        }
+        const form = buildFilterFormValuesFromQuery(query, {}, {}, {}, {}, {}, {});
+
+        // When applying a date filter without editing the destinations
+        const updated = buildFilterQueryWithSortDefaults({...form, dateAfter: '2026-01-01'}, {}, query) ?? '';
+
+        // Then the original integration clauses still require both integrations
+        expect(buildSearchQueryJSON(updated)?.filters).toEqual(buildSearchQueryJSON(`${text} date>2026-01-01`)?.filters);
+    });
+
+    it('uses the picker’s any-match behavior after changing the selected destinations', () => {
+        // Given a typed search requiring two integrations or a template
+        const query = buildSearchQueryJSON('exported-to:NetSuite exported-to:Xero exported-to-template:Budget');
+        if (!query) {
+            throw new Error('Expected valid query');
+        }
+        const form = buildFilterFormValuesFromQuery(query, {}, {}, {}, {}, {}, {});
+
+        // When adding a destination in the picker
+        const updated = buildFilterQueryWithSortDefaults({...form, exportedTo: ['NetSuite', 'Xero', 'COUNT', 'template:Budget']}, {}, query) ?? '';
+
+        // Then a report exported to any selected destination can match
+        expect(buildSearchQueryJSON(updated)?.filters).toEqual(buildSearchQueryJSON('exported-to:NetSuite,Xero,COUNT exported-to-template:Budget')?.filters);
+    });
+
+    it.each(['NetSuite', 'netsuite', 'COUNT'])('preserves a saved %s integration filter when reapplying Advanced Filters', (name) => {
+        // Given a saved integration filter for a destination the picker may not list
+        const query = buildSearchQueryJSON(`exported-to:${name}`);
+        if (!query) {
+            throw new Error('Expected valid query');
+        }
+
+        // When reopening and applying Advanced Filters
+        const form = buildFilterFormValuesFromQuery(query, {}, {}, {}, {}, {}, {});
+        const updatedQuery = buildSearchQueryJSON(buildQueryStringFromFilterFormValues(form));
+
+        // Then keep the integration constraint so applying the form cannot broaden the search
+        expect(updatedQuery?.filters).toEqual(query.filters);
+    });
+
+    it.each(['template:Budget', 'template:NetSuite'])('preserves an existing literal template name %s when applying filters', (name) => {
+        // Given a saved search for a template whose name already contains the old marker
+        const query = buildSearchQueryJSON(`exported-to:${name}`);
+        if (!query) {
+            throw new Error('Expected valid query');
+        }
+        // When opening and applying Advanced filters
+        const form = buildFilterFormValuesFromQuery(query, {}, {}, {}, {}, {}, {});
+        const updatedQuery = buildSearchQueryJSON(buildQueryStringFromFilterFormValues(form));
+        // Then preserve the complete template name in the backend filter
+        expect(form.exportedTo).toEqual([`template:${name}`]);
+        expect(updatedQuery?.filters).toEqual({operator: 'eq', left: 'exportedToTemplate', right: name});
+    });
+
+    it.each([false, true])('round-trips mixed destinations with negation=%s', (isNegated) => {
+        // Given both destinations selected in the same picker
+        const key = isNegated ? FILTER_KEYS.EXPORTED_TO_NOT : FILTER_KEYS.EXPORTED_TO;
+        // When applying and reopening the filters
+        const values: Partial<SearchAdvancedFiltersForm> = isNegated ? {exportedToNot: ['NetSuite', 'template:NetSuite']} : {exportedTo: ['NetSuite', 'template:NetSuite']};
+        const query = buildSearchQueryJSON(buildQueryStringFromFilterFormValues(values));
+        if (!query) {
+            throw new Error('Expected valid query');
+        }
+        const form = buildFilterFormValuesFromQuery(query, {}, {}, {}, {}, {}, {});
+        // Then positive selections match either destination and negative selections exclude both
+        expect(query.filters).toEqual({
+            operator: isNegated ? 'and' : 'or',
+            left: {operator: isNegated ? 'neq' : 'eq', left: 'exportedTo', right: 'NetSuite'},
+            right: {operator: isNegated ? 'neq' : 'eq', left: 'exportedToTemplate', right: 'NetSuite'},
+        });
+        expect(form[key]).toEqual(['NetSuite', 'template:NetSuite']);
+    });
+
+    it.each(['NetSuite', 'Budget', 'template:Budget'])('reapplies explicit template %s from a saved search', (name) => {
+        // Given a saved search with an explicit template filter
+        const query = buildSearchQueryJSON(`exported-to-template:${name}`);
+        if (!query) {
+            throw new Error('Expected valid query');
+        }
+        // When opening Advanced filters
+        const form = buildFilterFormValuesFromQuery(query, {}, {}, {}, {}, {}, {});
+        // Then applying the form cannot silently remove the template constraint
+        expect(form.exportedTo).toEqual([`template:${name}`]);
+        expect(buildSearchQueryJSON(buildQueryStringFromFilterFormValues(form))?.filters).toEqual(query.filters);
     });
 });

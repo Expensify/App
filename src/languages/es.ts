@@ -11668,6 +11668,8 @@ ${reportName}`,
             description: '¡Wow, esos son muchos elementos! Los agruparemos y Concierge te enviará un archivo en breve.',
         },
         exportedTo: 'Exported to',
+        exportIntegrationAccessibilityLabel: (name: string) => `${name}, integración`,
+        exportTemplateAccessibilityLabel: (name: string) => `${name}, plantilla de exportación`,
         exportAll: {
             selectAllMatchingItems: 'Seleccionar todos los elementos coincidentes',
             allMatchingItemsSelected: 'Todos los elementos coincidentes seleccionados',
