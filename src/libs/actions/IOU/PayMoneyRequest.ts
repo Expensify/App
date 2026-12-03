@@ -141,6 +141,9 @@ type PayMoneyRequestFunctionParams = {
 
     /** The Wise quote the admin confirmed */
     wiseQuoteID?: string;
+
+    /** True when the admin paid from the Wise quote modal, so a rejection doesn't reopen the quote */
+    isPaidFromWiseQuote?: boolean;
 };
 
 type MarkReportPaymentReceivedFunctionParams = {
@@ -1036,6 +1039,7 @@ function payMoneyRequest(params: PayMoneyRequestFunctionParams) {
         bankAccountList,
         isChatIOUReportArchived,
         wiseQuoteID,
+        isPaidFromWiseQuote,
     } = params;
     const policyForBillingRestriction = chatReportPolicy ?? (policy?.id === chatReport.policyID ? policy : undefined);
     if (
@@ -1113,8 +1117,9 @@ function payMoneyRequest(params: PayMoneyRequestFunctionParams) {
         }
     }
 
-    // App can't always tell a Wise payment converts currency, so the payment is kept to pay again with a quote if the backend asks for one
-    if (!wiseQuoteID && iouReport?.reportID && getWiseBankAccountForPayment(params)) {
+    // App can't always tell a Wise payment converts currency, so the payment is kept to pay again with a quote if the backend asks for one,
+    // unless the admin already paid from the quote, which would reopen it with no end
+    if (!wiseQuoteID && !isPaidFromWiseQuote && iouReport?.reportID && getWiseBankAccountForPayment(params)) {
         followPaymentWithoutWiseQuote(iouReport.reportID, params);
     }
     API.write(apiCommand, {...payMoneyRequestParams, wiseQuoteID}, mergeAdditionalPayOnyxData(requestOnyxData, additionalOnyxData));

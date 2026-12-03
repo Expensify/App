@@ -106,8 +106,9 @@ describe('usePayWithWiseQuote', () => {
         // When the server answers with no quote and the admin pays
         mockShowWiseQuoteConfirmModal.mock.calls.at(0)?.at(0)?.onConfirm(undefined);
 
-        // Then the report is paid without a quote, which the backend accepts for a payment that doesn't go through Wise
-        expect(mockPayMoneyRequest).toHaveBeenCalledWith(expect.objectContaining({wiseQuoteID: undefined}));
+        // Then the report is paid without a quote, which the backend accepts for a payment that doesn't go through Wise, and isn't paid again with
+        // one if the backend asks for it, since the quote would open again with no end
+        expect(mockPayMoneyRequest).toHaveBeenCalledWith(expect.objectContaining({wiseQuoteID: undefined, isPaidFromWiseQuote: true}));
     });
 
     it('shows the quote before paying again when the backend asked for one, whatever App decided before', () => {

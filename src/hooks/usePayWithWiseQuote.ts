@@ -38,7 +38,7 @@ function usePayWithWiseQuote() {
             isPayingUnheldOnly,
             getNewQuotes: getQuote,
             onConfirm: (wiseQuoteID) => {
-                payMoneyRequest({...params, wiseQuoteID});
+                payMoneyRequest({...params, wiseQuoteID, isPaidFromWiseQuote: true});
                 onPaymentSent?.();
             },
         });
