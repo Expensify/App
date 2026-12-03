@@ -3205,7 +3205,7 @@ const CONST = {
         ATTRIBUTE_SCENARIO: 'scenario',
         // Start type stamped on the navigate-to-reports and navigate-to-insights-tab spans: cold, warm_first, or warm_subsequent.
         ATTRIBUTE_START_TYPE: 'start_type',
-        // Insights dashboard a span measured, so each dashboard keeps its own percentiles.
+        // The Insights dashboard the span measured, so each dashboard keeps its own percentiles.
         ATTRIBUTE_DASHBOARD: 'dashboard',
         // Whether an Insights dashboard load rendered from data already in Onyx, since those loads are much faster than the ones that wait for the response.
         ATTRIBUTE_CACHE_STATE: 'cache_state',
