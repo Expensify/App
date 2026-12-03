@@ -13441,6 +13441,7 @@ describe('actions/Report', () => {
             function openMemberLegacyExpenseAsAdmin(transaction: OnyxTypes.Transaction) {
                 return Report.createTransactionThreadReport({
                     introSelected: TEST_INTRO_SELECTED,
+                    hasCompletedGuidedSetupFlow: undefined,
                     conciergeChat: undefined,
                     currentUserLogin: TEST_USER_LOGIN,
                     currentUserAccountID: TEST_USER_ACCOUNT_ID,
@@ -13565,6 +13566,7 @@ describe('actions/Report', () => {
             // When its thread is created
             const result = Report.createTransactionThreadReport({
                 introSelected: TEST_INTRO_SELECTED,
+                hasCompletedGuidedSetupFlow: undefined,
                 conciergeChat: undefined,
                 currentUserLogin: TEST_USER_LOGIN,
                 currentUserAccountID: TEST_USER_ACCOUNT_ID,
