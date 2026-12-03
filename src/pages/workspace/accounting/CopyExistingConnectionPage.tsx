@@ -66,10 +66,7 @@ function CopyExistingConnectionPage({policyID, connectionName, onCreateNewConnec
             shouldShowOfflineIndicatorInWideScreen
             testID={testID}
         >
-            <HeaderWithBackButtonAndTitle
-                title={translate('workspace.common.connectTo', connectionName)}
-                onBackButtonPress={() => Navigation.goBack()}
-            />
+            <HeaderWithBackButtonAndTitle title={translate('workspace.common.connectTo', connectionName)} />
             <ScrollView style={[styles.flex1]}>
                 <Text style={[styles.mh5, styles.mb4]}>{translate('workspace.common.existingConnectionsDescription', connectionName)}</Text>
                 <MenuItemNavigation
