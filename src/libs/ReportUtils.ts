@@ -2994,6 +2994,17 @@ function isThreadMemberProtectedByParentReport(parentReport: OnyxInputOrEntry<Re
 }
 
 /**
+ * Checks if a member of a trip room is its traveler. Trip rooms have no owner, so the traveler is the owner of the
+ * workspace chat the trip room sits in. Removing them from the trip room doesn't stick.
+ */
+function isTripRoomTraveler(report: OnyxEntry<Report>, parentReport: OnyxInputOrEntry<Report>, accountID: number | undefined): boolean {
+    if (!isTripRoom(report) || !isPolicyExpenseChat(parentReport) || accountID === undefined) {
+        return false;
+    }
+    return accountID === parentReport?.ownerAccountID;
+}
+
+/**
  * Checks if a report aligns its action list to the top (transaction threads, money request / invoice reports).
  */
 function shouldReportAlignToTop(report: OnyxEntry<Report>, parentReportAction: OnyxEntry<ReportAction>): boolean {
@@ -6880,8 +6891,8 @@ function resolveCanEditRestrictedFieldOfMoneyRequest({
                 );
             }
 
-            // Check the cheaper condition first
-            if ((isOwner || isAdmin || isManager) && isReportOutstanding(moneyRequestReport, moneyRequestReport.policyID, rules, moneyRequestReportNameValuePair)) {
+            // The report is outstanding at this point, because the isReportOutstanding check at the top of this callback returns false otherwise
+            if (isOwner || isAdmin || isManager) {
                 return true;
             }
 
@@ -7733,7 +7744,12 @@ function getModifiedExpenseOriginalMessage(
 /**
  * Get the payee name given a report.
  */
-function getPayeeName(report: OnyxEntry<Report>, translate: LocalizedTranslate, currentUserAccountID: number | undefined): string | undefined {
+function getPayeeName(
+    report: OnyxEntry<Report>,
+    translate: LocalizedTranslate,
+    currentUserAccountID: number | undefined,
+    formatPhoneNumber: LocaleContextProps['formatPhoneNumber'],
+): string | undefined {
     if (isEmptyObject(report)) {
         return undefined;
     }
@@ -7748,7 +7764,7 @@ function getPayeeName(report: OnyxEntry<Report>, translate: LocalizedTranslate, 
     return getDisplayNameForParticipant({
         accountID: participantsWithoutCurrentUser.at(0),
         shouldUseShortForm: true,
-        formatPhoneNumber: formatPhoneNumberPhoneUtils,
+        formatPhoneNumber,
         hiddenTranslation: translate('common.hidden'),
     });
 }
@@ -7910,7 +7926,7 @@ function getParentNavigationSubtitle({
             getDisplayNameForParticipant({
                 accountID: ownerAccountID,
                 shouldRemoveDomain: true,
-                formatPhoneNumber: formatPhoneNumberPhoneUtils,
+                formatPhoneNumber,
                 hiddenTranslation: translate('common.hidden'),
             }) || login;
 
@@ -11806,18 +11822,21 @@ function shouldBlockSubmitDueToPreventSelfApproval(
     }
 
     const reportOwnerLogin = reportOwnerPersonalDetails?.login;
-    const reportOwnerPersonalDetailsByLogin: PersonalDetailsByLogin = reportOwnerLogin && reportOwnerPersonalDetails ? {[reportOwnerLogin]: reportOwnerPersonalDetails} : {};
-    const nextApproverAccountID = getNextApproverAccountID(report, rules, reportOwnerPersonalDetailsByLogin);
-    const isSubmitterSameAsNextApprover = nextApproverAccountID === report?.ownerAccountID;
+
+    // getNextApproverAccountID scans the approval rules, so it runs only when the checks before it have not decided the result
+    const isSubmitterSameAsNextApprover = () => {
+        const reportOwnerPersonalDetailsByLogin: PersonalDetailsByLogin = reportOwnerLogin && reportOwnerPersonalDetails ? {[reportOwnerLogin]: reportOwnerPersonalDetails} : {};
+        return getNextApproverAccountID(report, rules, reportOwnerPersonalDetailsByLogin) === report?.ownerAccountID;
+    };
 
     if (isOpenExpenseReport(report)) {
         // An open report hasn't been routed to anybody yet, so what matters is who it is about to be submitted to.
         // getNextApproverAccountID answers "who approves after me", which points at somebody else whenever the
         // submitter is the first of several approvers, so it can't detect self-submission on its own.
-        return isSubmittingToSelf(policy, report, reportOwnerLogin, rules) || isSubmitterSameAsNextApprover;
+        return isSubmittingToSelf(policy, report, reportOwnerLogin, rules) || isSubmitterSameAsNextApprover();
     }
 
-    return isProcessingReport(report) && (report?.managerID === report?.ownerAccountID || isSubmitterSameAsNextApprover);
+    return isProcessingReport(report) && (report?.managerID === report?.ownerAccountID || isSubmitterSameAsNextApprover());
 }
 
 /**
@@ -12177,11 +12196,13 @@ function reasonForReportToBeInOptionList({
 
     // All unread chats (even archived ones) in GSD mode will be shown. This is because GSD mode is specifically for focusing the user on the most relevant chats, primarily, the unread ones
     if (isInFocusMode) {
+        // Muted reports are never shown as unread, so they skip the transaction thread lookup and isUnread, which can read the report's actions
+        if (getReportNotificationPreference(report) === CONST.REPORT.NOTIFICATION_PREFERENCE.MUTE) {
+            return null;
+        }
         const oneTransactionThreadReportID = getOneTransactionThreadReportID(report, chatReport, currentReportActions);
         const oneTransactionThreadReport = deprecatedAllReports?.[`${ONYXKEYS.COLLECTION.REPORT}${oneTransactionThreadReportID}`];
-        return isUnread(report, oneTransactionThreadReport, isReportArchived, derivedIsEmptyReport) && getReportNotificationPreference(report) !== CONST.REPORT.NOTIFICATION_PREFERENCE.MUTE
-            ? CONST.REPORT_IN_LHN_REASONS.IS_UNREAD
-            : null;
+        return isUnread(report, oneTransactionThreadReport, isReportArchived, derivedIsEmptyReport) ? CONST.REPORT_IN_LHN_REASONS.IS_UNREAD : null;
     }
 
     // Archived reports should always be shown when in default (most recent) mode. This is because you should still be able to access and search for the chats to find them.
@@ -14078,6 +14099,11 @@ function canJoinChat(
         return false;
     }
 
+    // Workspace admins are hidden members of trip rooms like they are of workspace chats, and post without joining
+    if (isTripRoom(report) && (isPolicyAdminPolicyUtils(policy) || isPolicyOwner(policy, deprecatedCurrentUserAccountID))) {
+        return false;
+    }
+
     return isChatThread(report) || isUserCreatedPolicyRoom(report) || isNonAdminOrOwnerOfPolicyExpenseChat(report, policy);
 }
 
@@ -15298,6 +15324,7 @@ const INTEGRATION_ICON_NAMES = [
     'ZohoBooksSquare',
     'BusinessCentralSquare',
     'OdooSquare',
+    'CountSquare',
     'GustoSquare',
     'IntuitSquare',
 ] as const;
@@ -15348,6 +15375,9 @@ function getIntegrationIcon(
     }
     if (connectionName === CONST.POLICY.CONNECTIONS.NAME.ODOO) {
         return expensifyIcons?.OdooSquare;
+    }
+    if (connectionName === CONST.POLICY.CONNECTIONS.NAME.COUNT) {
+        return expensifyIcons?.CountSquare;
     }
     if (connectionName === CONST.POLICY.CONNECTIONS.NAME.GUSTO) {
         return expensifyIcons?.GustoSquare;
@@ -16911,6 +16941,7 @@ export {
     isTaskReport,
     isThread,
     isThreadMemberProtectedByParentReport,
+    isTripRoomTraveler,
     isTrackExpenseReport,
     isUnread,
     isUnreadWithMention,

@@ -16,6 +16,7 @@ import {
 } from '@libs/ReportPrimaryActionUtils';
 
 import CONST from '@src/CONST';
+import * as ReportActionsUtils from '@src/libs/ReportActionsUtils';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Policy, Report, ReportAction, Transaction, TransactionViolation} from '@src/types/onyx';
 
@@ -380,6 +381,7 @@ describe('getPrimaryAction', () => {
     });
 
     it('should not return SUBMIT when every transaction is on hold', async () => {
+        // Given an open report the current user owns, where every expense is on hold, so Submit can never be the primary action
         const report = createMock<Report>({
             reportID: REPORT_ID,
             type: CONST.REPORT.TYPE.EXPENSE,
@@ -396,22 +398,69 @@ describe('getPrimaryAction', () => {
             reportID: `${REPORT_ID}`,
             comment: {hold: 'holdID'},
         });
+        const hasPendingDEWSubmitSpy = jest.spyOn(ReportActionsUtils, 'hasPendingDEWSubmit');
 
-        expect(
-            getReportPrimaryAction({
-                rules: undefined,
-                currentUserLogin: CURRENT_USER_EMAIL,
-                currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
-                report,
-                ownerLogin: '',
-                chatReport,
-                reportTransactions: [transaction],
-                violations: {},
-                bankAccountList: {},
-                policy,
-                isChatReportArchived: false,
-            }),
-        ).not.toBe(CONST.REPORT.PRIMARY_ACTIONS.SUBMIT);
+        // When the primary action is resolved
+        const result = getReportPrimaryAction({
+            rules: undefined,
+            currentUserLogin: CURRENT_USER_EMAIL,
+            currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+            report,
+            ownerLogin: '',
+            chatReport,
+            reportTransactions: [transaction],
+            violations: {},
+            bankAccountList: {},
+            policy,
+            isChatReportArchived: false,
+        });
+
+        // Then Submit is not the primary action, and isSubmitAction, which loops over the expenses, never runs, so its pending submit check is never reached
+        expect(result).not.toBe(CONST.REPORT.PRIMARY_ACTIONS.SUBMIT);
+        expect(hasPendingDEWSubmitSpy).not.toHaveBeenCalled();
+        hasPendingDEWSubmitSpy.mockRestore();
+    });
+
+    it('does not run the approve check when every transaction is on hold', async () => {
+        // Given a processing report the current user manages, where every expense is on hold, so Approve can never be the primary action
+        const report = createMock<Report>({
+            reportID: REPORT_ID,
+            type: CONST.REPORT.TYPE.EXPENSE,
+            ownerAccountID: CURRENT_USER_ACCOUNT_ID + 1,
+            managerID: CURRENT_USER_ACCOUNT_ID,
+            stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+            statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+        });
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
+        const policy = createMock<Policy>({
+            role: CONST.POLICY.ROLE.USER,
+            approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
+        });
+        const transaction = createMock<Transaction>({
+            reportID: `${REPORT_ID}`,
+            comment: {hold: 'holdID'},
+        });
+        const hasPendingDEWApproveSpy = jest.spyOn(ReportActionsUtils, 'hasPendingDEWApprove');
+
+        // When the primary action is resolved
+        const result = getReportPrimaryAction({
+            rules: undefined,
+            currentUserLogin: CURRENT_USER_EMAIL,
+            currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+            report,
+            ownerLogin: '',
+            chatReport,
+            reportTransactions: [transaction],
+            violations: {},
+            bankAccountList: {},
+            policy,
+            isChatReportArchived: false,
+        });
+
+        // Then Approve is not the primary action, and isApproveAction, which loops over the expenses, never runs, so its pending approval check is never reached
+        expect(result).not.toBe(CONST.REPORT.PRIMARY_ACTIONS.APPROVE);
+        expect(hasPendingDEWApproveSpy).not.toHaveBeenCalled();
+        hasPendingDEWApproveSpy.mockRestore();
     });
 
     it('should return SUBMIT when only some transactions are on hold', async () => {

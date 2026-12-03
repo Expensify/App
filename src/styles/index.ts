@@ -875,6 +875,10 @@ const staticStyles = (theme: ThemeColors) =>
             paddingHorizontal: 4,
         },
 
+        leftNavigationTabBarItemCompact: {
+            height: variables.navigationTabBarCompactItemHeight,
+        },
+
         leftNavigationTabBarFAB: {
             display: 'flex',
             justifyContent: 'center',
@@ -6911,7 +6915,7 @@ const staticStyles = (theme: ThemeColors) =>
         },
 
         wideRHPMoneyRequestReceiptViewScrollViewContainer: {
-            ...spacing.pt3,
+            ...spacing.pt4,
             ...spacing.pb2,
             minHeight: '100%',
         },
