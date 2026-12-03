@@ -26,11 +26,11 @@ type SearchHeaderIcons = {
     Receipt?: IconAsset;
 };
 
-/** @param receiptIcon Replaces the Receipt heading's label, which is wider than its thumbnail column. */
+/** @param receiptIcon Heads the Receipt column, whose label is wider than its thumbnail. No label while it loads, like the avatar columns. */
 const getExpenseHeaders = (groupBy?: SearchGroupBy, receiptIcon?: IconAsset): SearchColumnConfig[] => [
     {
         columnName: CONST.SEARCH.TABLE_COLUMNS.RECEIPT,
-        translationKey: receiptIcon ? undefined : 'common.receipt',
+        translationKey: undefined,
         icon: receiptIcon,
         isColumnSortable: false,
     },
