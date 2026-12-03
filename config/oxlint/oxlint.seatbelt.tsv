@@ -339,7 +339,6 @@
 "../../src/components/SignInButtons/AppleAuthWrapper/index.ios.tsx"	"import/no-named-as-default"	1
 "../../src/components/SignInButtons/AppleSignIn/index.ios.tsx"	"import/no-named-as-default"	1
 "../../src/components/SignInButtons/AppleSignIn/index.tsx"	"import/no-named-as-default"	1
-"../../src/components/SkeletonViewContentLoader/index.tsx"	"@typescript-eslint/no-unsafe-type-assertion"	1
 "../../src/components/SpendRules/configuration/SpendRuleCategoryBase.tsx"	"no-restricted-imports"	1
 "../../src/components/SpendRules/configuration/SpendRuleMaxAmountBase.tsx"	"no-restricted-imports"	1
 "../../src/components/SpendRules/configuration/SpendRuleMerchantEditBase.tsx"	"no-restricted-imports"	1
