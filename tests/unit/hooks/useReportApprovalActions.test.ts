@@ -95,7 +95,7 @@ beforeEach(async () => {
     await waitForBatchedUpdates();
 });
 
-describe('useLifecycleActions approval confirmation', () => {
+describe('useLifecycleActions', () => {
     describe.each([false, true])('skipAnimation=%s', (skipAnimation) => {
         it.each([ModalActions.CLOSE, ModalActions.CONFIRM])('gates approval, animation, and selection cleanup on %s', async (action) => {
             // Given a selected report with a warning, using the real approval confirmation hook
@@ -151,6 +151,7 @@ describe('useLifecycleActions approval confirmation', () => {
             expect(onCleanup).toHaveBeenCalledTimes(skipAnimation ? 1 : 0);
         });
     });
+
     it.each([
         {handler: 'confirmApproval', action: approveMoneyRequest, actionName: 'approval'},
         {handler: 'handleSubmitReport', action: submitReport, actionName: 'submission'},
