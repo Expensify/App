@@ -145,7 +145,6 @@ import Navigation from '@navigation/Navigation';
 
 import AnimatedEmptyStateBackground from '@pages/inbox/report/AnimatedEmptyStateBackground';
 
-import {lineHeightScale} from '@styles/typography';
 import variables from '@styles/variables';
 
 import {callIfAuthenticated} from '@userActions/Session';
@@ -1804,28 +1803,25 @@ function MoneyRequestView({
                         >
                             <MenuItem.Row>
                                 <MenuItem.Content>
-                                    {/* To avoid Content's gap. */}
-                                    <View>
-                                        <MenuItem.FieldName style={[styles.textLabelSupportingNormal, styles.userSelectNone, StyleUtils.getLineHeightStyle(lineHeightScale.text)]}>
-                                            {`${translate('iou.attendees')} ${
-                                                Array.isArray(actualAttendees) && actualAttendees.length > 1 && formattedPerAttendeeAmount
-                                                    ? `${CONST.DOT_SEPARATOR} ${formattedPerAttendeeAmount} ${translate('common.perPerson')}`
-                                                    : ''
-                                            }`}
-                                        </MenuItem.FieldName>
-                                        {Array.isArray(actualAttendees) && (
-                                            <UserPills
-                                                users={actualAttendees.map((a) => ({
-                                                    avatar: a?.avatarUrl,
-                                                    displayName: a?.displayName ?? a?.email ?? '',
-                                                    accountID: a?.accountID,
-                                                    email: a?.email,
-                                                }))}
-                                                maxVisible={canEdit ? undefined : actualAttendees.length}
-                                                isSelectable={areAttendeesCopyable}
-                                            />
-                                        )}
-                                    </View>
+                                    <MenuItem.FieldName style={[styles.textLabelSupportingNormal, styles.userSelectNone]}>
+                                        {`${translate('iou.attendees')} ${
+                                            Array.isArray(actualAttendees) && actualAttendees.length > 1 && formattedPerAttendeeAmount
+                                                ? `${CONST.DOT_SEPARATOR} ${formattedPerAttendeeAmount} ${translate('common.perPerson')}`
+                                                : ''
+                                        }`}
+                                    </MenuItem.FieldName>
+                                    {Array.isArray(actualAttendees) && (
+                                        <UserPills
+                                            users={actualAttendees.map((a) => ({
+                                                avatar: a?.avatarUrl,
+                                                displayName: a?.displayName ?? a?.email ?? '',
+                                                accountID: a?.accountID,
+                                                email: a?.email,
+                                            }))}
+                                            maxVisible={canEdit ? undefined : actualAttendees.length}
+                                            isSelectable={areAttendeesCopyable}
+                                        />
+                                    )}
                                 </MenuItem.Content>
                                 <MenuItem.Trailing>
                                     {!!getErrorForField('attendees') && <MenuItem.BrickRoadIndicator status={CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR} />}

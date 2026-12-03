@@ -325,7 +325,7 @@ describe('MoneyRequestView edit fields', () => {
         expect(within(row).UNSAFE_queryByType(MenuItem.FieldValue)).toBeNull();
         expect(within(row).UNSAFE_getByType(UserPills).props.isSelectable).toBe(true);
         expect(within(row).UNSAFE_getByType(MenuItem.Copy).props.value).toContain('Guest');
-        expect(screen.getByText(/^iou.attendees/)).toHaveStyle({lineHeight: lineHeightScale.text});
+        expect(screen.getByText(/^iou.attendees/)).toHaveStyle({lineHeight: lineHeightScale.label});
         expect(screen.queryByRole('button', {name: /^iou.attendees,/})).toBeNull();
     });
 
