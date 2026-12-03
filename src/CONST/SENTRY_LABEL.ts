@@ -3793,6 +3793,7 @@ const SENTRY_LABEL = {
         VERIFIED_CONFIRM: {
             SAML: 'DomainVerified-Confirm-Saml',
             MEMBERS: 'DomainVerified-Confirm-Members',
+            GROUPS: 'DomainVerified-Confirm-Groups',
             WORKSPACES: 'DomainVerified-Confirm-Workspaces',
         },
         VERIFY_SUBMIT: 'DomainVerify-Submit',
@@ -3811,6 +3812,7 @@ const SENTRY_LABEL = {
         },
         GROUPS: {
             CREATE_GROUP_BUTTON: 'DomainGroups-CreateGroupButton',
+            VERIFY_DOMAIN: 'DomainGroups-VerifyDomain',
             CREATE_PREFERRED_WORKSPACE: 'DomainGroups-CreatePreferredWorkspace',
             DELETE_GROUP: 'DomainGroups-DeleteGroup',
             NAME: 'DomainGroups-Name',

@@ -6107,6 +6107,14 @@ const ROUTES = {
         route: 'domain/:domainAccountID/members/verified',
         getRoute: (domainAccountID: number) => `domain/${domainAccountID}/members/verified` as const,
     },
+    DOMAIN_GROUPS_VERIFY: {
+        route: 'domain/:domainAccountID/groups/verify',
+        getRoute: (domainAccountID: number) => `domain/${domainAccountID}/groups/verify` as const,
+    },
+    DOMAIN_GROUPS_VERIFIED: {
+        route: 'domain/:domainAccountID/groups/verified',
+        getRoute: (domainAccountID: number) => `domain/${domainAccountID}/groups/verified` as const,
+    },
     DOMAIN_ADMINS: {
         route: 'domain/:domainAccountID/admins',
         getRoute: (domainAccountID: number) => `domain/${domainAccountID}/admins` as const,

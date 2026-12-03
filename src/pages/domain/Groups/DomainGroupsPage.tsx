@@ -33,7 +33,7 @@ import getEmptyArray from '@src/types/utils/getEmptyArray';
 
 import type {DomainSecurityGroupWithID} from '@selectors/Domain';
 
-import {defaultSecurityGroupIDSelector, domainNameSelector, groupsSelector, isSecurityGroupPendingDeleteSelector} from '@selectors/Domain';
+import {defaultSecurityGroupIDSelector, domainNameSelector, groupsSelector, isDomainValidatedSelector, isSecurityGroupPendingDeleteSelector} from '@selectors/Domain';
 import React from 'react';
 import {View} from 'react-native';
 
@@ -42,6 +42,7 @@ type DomainGroupsPageProps = PlatformStackScreenProps<DomainSplitNavigatorParamL
 function DomainGroupsPage({route}: DomainGroupsPageProps) {
     const {domainAccountID} = route.params;
     const [domainName] = useOnyx(`${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`, {selector: domainNameSelector});
+    const [isDomainVerified] = useOnyx(`${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`, {selector: isDomainValidatedSelector});
     useDomainDocumentTitle(domainName, 'domain.groups.title');
     const icons = useMemoizedLazyExpensifyIcons(['Plus']);
     const styles = useThemeStyles();
@@ -88,17 +89,18 @@ function DomainGroupsPage({route}: DomainGroupsPageProps) {
             };
         });
 
-    const createGroupHeaderButton = (
+    const groupActionText = translate(isDomainVerified ? 'domain.groups.createNewGroupButton' : 'domain.verifyDomain.title');
+    const groupActionButton = (
         <Button
-            accessibilityLabel={translate('domain.groups.createNewGroupButton')}
-            sentryLabel={CONST.SENTRY_LABEL.DOMAIN.GROUPS.CREATE_GROUP_BUTTON}
-            onPress={() => Navigation.navigate(ROUTES.DOMAIN_GROUP_CREATE.getRoute(domainAccountID))}
+            accessibilityLabel={groupActionText}
+            sentryLabel={isDomainVerified ? CONST.SENTRY_LABEL.DOMAIN.GROUPS.CREATE_GROUP_BUTTON : CONST.SENTRY_LABEL.DOMAIN.GROUPS.VERIFY_DOMAIN}
+            onPress={() => Navigation.navigate(isDomainVerified ? ROUTES.DOMAIN_GROUP_CREATE.getRoute(domainAccountID) : ROUTES.DOMAIN_GROUPS_VERIFY.getRoute(domainAccountID))}
             innerStyles={[shouldDisplayButtonsInSeparateLine && styles.alignItemsCenter]}
             style={shouldDisplayButtonsInSeparateLine && [styles.flexGrow1, styles.mb3]}
             variant={CONST.BUTTON_VARIANT.SUCCESS}
         >
-            <Button.Icon src={icons.Plus} />
-            <Button.Text>{translate('domain.groups.createNewGroupButton')}</Button.Text>
+            {isDomainVerified && <Button.Icon src={icons.Plus} />}
+            <Button.Text>{groupActionText}</Button.Text>
         </Button>
     );
 
@@ -114,9 +116,9 @@ function DomainGroupsPage({route}: DomainGroupsPageProps) {
                     title={translate('domain.groups.title')}
                     onBackButtonPress={Navigation.popToSidebar}
                 >
-                    {!shouldDisplayButtonsInSeparateLine && createGroupHeaderButton}
+                    {!shouldDisplayButtonsInSeparateLine && groupActionButton}
                 </HeaderCentralPane>
-                {shouldDisplayButtonsInSeparateLine && <View style={pageGutter}>{createGroupHeaderButton}</View>}
+                {shouldDisplayButtonsInSeparateLine && <View style={pageGutter}>{groupActionButton}</View>}
 
                 <DomainGroupsTable
                     domainAccountID={domainAccountID}
