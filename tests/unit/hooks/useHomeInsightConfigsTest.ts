@@ -1,4 +1,4 @@
-import {renderHook, waitFor} from '@testing-library/react-native';
+import {renderHook} from '@testing-library/react-native';
 
 import * as API from '@libs/API';
 
@@ -24,7 +24,7 @@ describe('Home tag insight', () => {
 
         // When Home builds its insight choices
         const {result} = renderHook(() => useHomeInsightConfigs());
-        await waitFor(() => expect(result.current.isResolved).toBe(true));
+        await waitForBatchedUpdates();
         const tags = result.current.configs.find((config) => config.key === CONST.INSIGHTS.GRAPH.TOP_TAGS);
 
         // Then the widget uses the same positional scope as Insights, not a legacy full-tag query
@@ -43,7 +43,6 @@ describe('Home tag insight', () => {
 
         // When Home builds its insight choices
         const {result} = renderHook(() => useHomeInsightConfigs());
-        await waitFor(() => expect(result.current.isResolved).toBe(true));
         await waitForBatchedUpdates();
         const tags = result.current.configs.find((config) => config.key === CONST.INSIGHTS.GRAPH.TOP_TAGS);
 

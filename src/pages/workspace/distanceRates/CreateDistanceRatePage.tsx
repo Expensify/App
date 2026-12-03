@@ -4,7 +4,7 @@ import DatePicker from '@components/DatePicker';
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormOnyxValues, FormRef} from '@components/Form/types';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import Icon from '@components/Icon';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import RenderHTML from '@components/RenderHTML';
@@ -26,7 +26,7 @@ import usePolicy from '@hooks/usePolicy';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {setMoneyRequestDistanceRate} from '@libs/actions/IOU/MoneyRequest';
+import {setDraftHasUserEdits, setMoneyRequestDistanceRate} from '@libs/actions/IOU/MoneyRequest';
 import {convertAmountToDisplayString} from '@libs/CurrencyUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
@@ -72,6 +72,7 @@ import React, {useEffect, useRef, useState} from 'react';
 import {Keyboard, View} from 'react-native';
 import Onyx from 'react-native-onyx';
 
+import DistanceRateCalculationSummary from './DistanceRateCalculationSummary';
 import EuroCountryDropdown from './EuroCountryDropdown';
 
 type CreateDistanceRatePageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.CREATE_DISTANCE_RATE>;
@@ -218,6 +219,9 @@ function CreateDistanceRatePage({
             const isEdit = action === CONST.IOU.ACTION.EDIT;
             const transactionDraft = await Onyx.get(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${getNonEmptyStringOnyxID(transactionID)}`);
             setMoneyRequestDistanceRate(transactionDraft, customUnitRateID, policy, true);
+            if (!isEdit) {
+                setDraftHasUserEdits(transactionID);
+            }
             Navigation.goBack(
                 !isEdit
                     ? ROUTES.MONEY_REQUEST_STEP_CONFIRMATION.getRoute(action ?? CONST.IOU.ACTION.CREATE, iouType ?? CONST.IOU.TYPE.SUBMIT, transactionID, reportID)
@@ -281,7 +285,7 @@ function CreateDistanceRatePage({
                 shouldEnableKeyboardAvoidingView={shouldShowCountryAndKind}
                 shouldKeyboardOffsetBottomSafeAreaPadding={shouldShowCountryAndKind ? false : undefined}
             >
-                <HeaderWithBackButton title={isDistanceRateUpgrade ? translate('common.rate') : translate('workspace.distanceRates.addRate')} />
+                <HeaderWithBackButtonAndTitle title={isDistanceRateUpgrade ? translate('common.rate') : translate('workspace.distanceRates.addRate')} />
                 <FullPageBlockingView style={styles.flex1}>
                     <FormProvider
                         ref={formRef}
@@ -295,19 +299,28 @@ function CreateDistanceRatePage({
                         style={[styles.mh5, styles.flex1]}
                         submitButtonStyles={shouldShowCountryAndKind ? undefined : [styles.mt0]}
                         shouldValidateOnBlur={!shouldShowCountryAndKind}
+                        footerContent={
+                            shouldShowCountryAndKind ? (
+                                <DistanceRateCalculationSummary
+                                    unit={isGovernmentKind ? governmentRateUnit : distanceUnit}
+                                    currency={currency}
+                                    governmentRateCountry={isGovernmentKind ? governmentRateCountry : undefined}
+                                    governmentRate={currentGovernmentRate}
+                                />
+                            ) : undefined
+                        }
+                        shouldRenderFooterAboveAlert
                         addBottomSafeAreaPadding
                     >
                         {shouldShowCountryAndKind ? (
                             <>
                                 {canPickEuroCountry ? (
-                                    <View style={styles.mhn4}>
-                                        <EuroCountryDropdown
-                                            label={translate('workspace.distanceRates.addRatePage.whichCountry')}
-                                            selectedCountry={country ?? ''}
-                                            countries={getEuroDistanceRateCountryOptions(translate, localeCompare)}
-                                            onSelectCountry={selectEuroCountry}
-                                        />
-                                    </View>
+                                    <EuroCountryDropdown
+                                        label={translate('workspace.distanceRates.addRatePage.whichCountry')}
+                                        selectedCountry={country ?? ''}
+                                        countries={getEuroDistanceRateCountryOptions(translate, localeCompare)}
+                                        onSelectCountry={selectEuroCountry}
+                                    />
                                 ) : (
                                     <View style={styles.mhn5}>
                                         <MenuItemField

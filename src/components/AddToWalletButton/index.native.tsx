@@ -36,7 +36,7 @@ function AddToWalletButton({card, cardHolderName, cardDescription, style}: AddTo
     const enrollmentIDRef = useRef<string | undefined>(undefined);
     const styles = useThemeStyles();
     const {executeScenario} = useMultifactorAuthentication();
-    const {isInWallet, isLoading: isCardLoading, isCardAvailable, isWalletAvailable, refreshWalletStatus} = useIsCardInWallet(card);
+    const {isInWallet, isCardAvailable, isWalletAvailable, refreshWalletStatus} = useIsCardInWallet(card);
 
     useEffect(() => () => cancelWalletEnrollment(enrollmentIDRef.current), [card.cardID]);
 
@@ -83,7 +83,7 @@ function AddToWalletButton({card, cardHolderName, cardDescription, style}: AddTo
         return null;
     }
 
-    if (isLoading || isCardLoading) {
+    if (isLoading) {
         // The spinner takes the place of the button, so it needs the same outer spacing to avoid the surrounding rows shifting
         return (
             <ActivityIndicator
