@@ -36,10 +36,13 @@ type CountrySelectionListProps = {
     /** Whether the user is editing an existing account */
     isEditing?: boolean;
 
+    /** Whether to show a loading spinner on the confirm button */
+    isLoading?: boolean;
+
     footerContent?: React.ReactNode;
 };
 
-function CountrySelectionList({isEditing, selectedCountry, countries, onCountrySelected, onConfirm, footerContent}: CountrySelectionListProps) {
+function CountrySelectionList({isEditing, selectedCountry, countries, onCountrySelected, onConfirm, isLoading, footerContent}: CountrySelectionListProps) {
     const {translate} = useLocalize();
     const {isOffline} = useNetwork();
     const styles = useThemeStyles();
@@ -79,6 +82,7 @@ function CountrySelectionList({isEditing, selectedCountry, countries, onCountryS
         text: isEditing ? translate('common.confirm') : translate('common.next'),
         // Nothing selected would submit an account with no country, so the step cannot be confirmed yet.
         isDisabled: isOffline || !selectedCountry,
+        isLoading,
         onConfirm,
     };
 
