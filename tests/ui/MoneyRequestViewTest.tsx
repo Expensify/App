@@ -554,7 +554,7 @@ describe('MoneyRequestView edit fields', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Then invoice details hide Billable without removing it from ordinary expenses
-        expect(screen.getByTestId(/^menu-item-iou\.amount/)).toBeOnTheScreen();
+        expect(screen.getByLabelText(amountLabel)).toBeOnTheScreen();
         if (reportType === CONST.REPORT.TYPE.INVOICE) {
             expect(screen.queryByText('common.billable', {includeHiddenElements: true})).not.toBeOnTheScreen();
         } else {
