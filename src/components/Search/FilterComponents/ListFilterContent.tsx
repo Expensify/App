@@ -6,7 +6,7 @@ import useOnyx from '@hooks/useOnyx';
 import useShouldReturnTripRooms from '@hooks/useShouldReturnTripRooms';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {isFilterNegatable} from '@libs/SearchQueryUtils';
+import {hasValuesIncludeViolationFilter, isFilterNegatable} from '@libs/SearchQueryUtils';
 import {getHasOptions, getMultiSelectFilterOptions, getSingleSelectFilterOptions, getViolationFilterOptions, normalizeTripStatuses} from '@libs/SearchUIUtils';
 import type {SearchFilter} from '@libs/SearchUIUtils';
 
@@ -43,6 +43,7 @@ type ListFilterContentProps = SearchFilterCommonProps<SearchAdvancedFiltersForm[
     baseFilterKey: FilterKeys;
     isNegated: boolean;
     type?: SearchDataTypes;
+    violationNames?: SearchAdvancedFiltersForm['violationName'];
     policyID: Filter | undefined;
     style?: StyleProp<ViewStyle>;
     onNegationChange: (isNegated: boolean) => void;
@@ -73,6 +74,7 @@ type MultiSelectFilterKeys =
 type MultiSelectListFilterContentProps = SearchFilterCommonProps<SearchAdvancedFiltersForm[MultiSelectFilterKeys] | undefined> & {
     baseFilterKey: MultiSelectFilterKeys;
     type: SearchDataTypes | undefined;
+    violationNames?: SearchAdvancedFiltersForm['violationName'];
 };
 
 /** Matches `styles.mv3` applied to the hint below. */
@@ -80,6 +82,7 @@ const HINT_VERTICAL_MARGIN = 12;
 
 type HasMultiSelectListFilterContentProps = SearchFilterCommonProps<SearchAdvancedFiltersForm[MultiSelectFilterKeys] | undefined> & {
     type: SearchDataTypes | undefined;
+    violationNames?: SearchAdvancedFiltersForm['violationName'];
 };
 
 function SingleSelectListFilterContent({baseFilterKey, value, selectionListStyle, footer, onChange}: SingleSelectListFilterContentProps) {
@@ -111,15 +114,20 @@ function SingleSelectListFilterContent({baseFilterKey, value, selectionListStyle
 /**
  * HAS is split out so other multi-select filters do not subscribe to the policy collection.
  */
-function HasMultiSelectListFilterContent({value = [], type = CONST.SEARCH.DATA_TYPES.EXPENSE, selectionListStyle, footer, onChange}: HasMultiSelectListFilterContentProps) {
+function HasMultiSelectListFilterContent({value = [], type = CONST.SEARCH.DATA_TYPES.EXPENSE, violationNames, selectionListStyle, footer, onChange}: HasMultiSelectListFilterContentProps) {
     const {translate} = useLocalize();
     const [policies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
     const selectedValues = value as string[];
+    const selectedStages = selectedValues.filter((selectedValue) => hasValuesIncludeViolationFilter([selectedValue]));
+    const lockedStage = violationNames?.length && selectedStages.length === 1 ? selectedStages.at(0) : undefined;
     // Include already-selected values even when the matching workspace feature is off, otherwise
     // toggling another option would call onChange without them and clear the saved/query selection.
     const items = getHasOptions(translate, type, {
         policies: policies ?? {},
         selectedValues,
+    }).map((item) => {
+        const isDisabled = item.value === lockedStage;
+        return {...item, isDisabled, tooltipText: isDisabled ? translate('search.filters.requiredWithViolationFilter') : undefined};
     });
     const multiSelectValues = items.filter((item) => selectedValues.includes(item.value));
 
@@ -137,7 +145,15 @@ function HasMultiSelectListFilterContent({value = [], type = CONST.SEARCH.DATA_T
     );
 }
 
-function MultiSelectListFilterContent({baseFilterKey, value = [], type = CONST.SEARCH.DATA_TYPES.EXPENSE, selectionListStyle, footer, onChange}: MultiSelectListFilterContentProps) {
+function MultiSelectListFilterContent({
+    baseFilterKey,
+    value = [],
+    type = CONST.SEARCH.DATA_TYPES.EXPENSE,
+    violationNames,
+    selectionListStyle,
+    footer,
+    onChange,
+}: MultiSelectListFilterContentProps) {
     const {translate, localeCompare} = useLocalize();
     const shouldReturnTripRooms = useShouldReturnTripRooms(type);
 
@@ -146,6 +162,7 @@ function MultiSelectListFilterContent({baseFilterKey, value = [], type = CONST.S
             <HasMultiSelectListFilterContent
                 value={value}
                 type={type}
+                violationNames={violationNames}
                 selectionListStyle={selectionListStyle}
                 footer={footer}
                 onChange={onChange}
@@ -180,6 +197,7 @@ function ListFilterContent({
     value,
     isNegated,
     type,
+    violationNames,
     policyID,
     style,
     selectionListTextInputStyle: selectionListTextInputStyleProp,
@@ -191,7 +209,11 @@ function ListFilterContent({
     onNegationChange,
 }: ListFilterContentProps) {
     const styles = useThemeStyles();
+    const {translate} = useLocalize();
     const isFilterKeyNegatable = isFilterNegatable(baseFilterKey);
+    // Only violation-stage selections need to stay positive; other Has values can still be negated.
+    const isNegationDisabled =
+        baseFilterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.HAS && !!violationNames?.length && !isNegated && hasValuesIncludeViolationFilter(Array.isArray(value) ? value : undefined);
     const selectionListTextInputStyle = [selectionListTextInputStyleProp, isFilterKeyNegatable && styles.pt2];
 
     let content;
@@ -297,6 +319,7 @@ function ListFilterContent({
                     baseFilterKey={baseFilterKey}
                     value={typeof value === 'object' ? value : undefined}
                     type={type}
+                    violationNames={isNegated ? undefined : violationNames}
                     selectionListStyle={selectionListStyle}
                     footer={footer}
                     onChange={onChange}
@@ -349,6 +372,7 @@ function ListFilterContent({
             style={style}
             baseFilterKey={baseFilterKey}
             isNegated={isNegated}
+            negationDisabledTooltip={isNegationDisabled ? translate('search.filters.notAvailableWithViolationFilter') : undefined}
             onNegationChange={onNegationChange}
         >
             {content}
