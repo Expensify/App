@@ -7322,6 +7322,7 @@ function exportToIntegration(reportID: string, connectionName: ConnectionName, p
 type FailedExportReport = {
     reportID: string;
     reportActions?: OnyxEntry<ReportActions>;
+    isExportPending?: boolean;
 };
 
 /**
@@ -7330,7 +7331,7 @@ type FailedExportReport = {
  * Keep the retry status with the workspace alert so feedback stays in the room where the admin started the retry.
  */
 function reExportFailedReports(reports: FailedExportReport[], connectionName: ConnectionName, adminsRoomReportID: string, reportActionID: string, exportLabel: string) {
-    const reportIDs = reports.filter(({reportActions}) => !isExportInProgress(reportActions)).map(({reportID}) => reportID);
+    const reportIDs = reports.filter(({reportActions, isExportPending}) => !isExportPending && !isExportInProgress(reportActions)).map(({reportID}) => reportID);
     if (!reportIDs.length) {
         return;
     }

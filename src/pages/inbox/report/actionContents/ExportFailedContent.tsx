@@ -59,9 +59,18 @@ function ExportFailedContent({action, policyID, reportID}: ExportFailedContentPr
         }
         const reportIDs = failedReportIDs.map(String);
         const actionKeys = reportIDs.map((failedReportID) => `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${failedReportID}` as const);
-        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- The alert can list reports outside Search results, and locally queued exports appear only in live report actions.
-        const cachedActions = await Onyx.multiGet(actionKeys);
-        const reports = reportIDs.map((failedReportID, index) => ({reportID: failedReportID, reportActions: cachedActions.at(index)}));
+        const reportKeys = reportIDs.map((failedReportID) => `${ONYXKEYS.COLLECTION.REPORT}${failedReportID}` as const);
+        const [cachedActions, cachedReports] = await Promise.all([
+            // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- The alert can list reports outside Search results, and locally queued exports appear only in live report actions.
+            Onyx.multiGet(actionKeys),
+            // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- Search snapshots can omit reports in the alert or miss pending exports started after the snapshot was taken.
+            Onyx.multiGet(reportKeys),
+        ]);
+        const reports = reportIDs.map((failedReportID, index) => ({
+            reportID: failedReportID,
+            reportActions: cachedActions.at(index),
+            isExportPending: !!cachedReports.at(index)?.pendingFields?.export,
+        }));
         reExportFailedReports(reports, exportDestination.connectionName, reportID, action.reportActionID, exportDestination.label);
     };
 

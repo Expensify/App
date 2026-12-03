@@ -105,21 +105,28 @@ describe('reExportFailedReports', () => {
         expect(updates?.successData).toEqual([{onyxMethod: 'merge', key: retryStateKey, value: {exportRetryByActionID: {[reportActionID]: null}}}]);
     });
 
-    it('skips reports with pending exports and retries reports without cached actions', () => {
-        // Given a manual export is pending for one report and another report has no cached actions
+    it('skips pending reports even after Search clears the optimistic action', () => {
+        // Given a pending manual export, an accepted Search export that is still running, and an uncached report
         const connection = CONST.POLICY.CONNECTIONS.NAME.NETSUITE;
         const pendingExport = buildOptimisticExportIntegrationAction(connection);
-        const reports = [{reportID: REPORT_ID, reportActions: {[pendingExport.reportActionID]: pendingExport}}, {reportID: 'report2'}];
+        const acceptedExport = {...pendingExport, pendingAction: null};
+        const reports = [
+            {reportID: REPORT_ID, reportActions: {[pendingExport.reportActionID]: pendingExport}},
+            {reportID: 'report2', reportActions: {[acceptedExport.reportActionID]: acceptedExport}, isExportPending: true},
+            {reportID: 'report3'},
+        ];
 
-        // When the admin retries both reports from the workspace alert
+        // When the admin retries the batch from the workspace alert
         reExportFailedReports(reports, connection, 'admins-room', 'export-failure', CONST.EXPORT_LABELS.NETSUITE);
 
         // Then only the uncached report receives a new request and optimistic updates
         expect(writeSpy).toHaveBeenCalledTimes(1);
         const [command, params, updates] = writeSpy.mock.calls.at(0) ?? [];
         expect(command).toBe(WRITE_COMMANDS.REPORT_EXPORT);
-        expect(params).toMatchObject({reportIDList: ['report2']});
-        expect(updates?.optimisticData?.map(({key}) => key)).not.toContain(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`);
+        expect(params).toMatchObject({reportIDList: ['report3']});
+        const optimisticKeys = updates?.optimisticData?.map(({key}) => key);
+        expect(optimisticKeys).not.toContain(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`);
+        expect(optimisticKeys).not.toContain(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}report2`);
     });
 
     it('does not queue a retry when every failed report already has an export in progress', () => {
