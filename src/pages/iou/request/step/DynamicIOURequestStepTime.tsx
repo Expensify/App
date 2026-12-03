@@ -2,7 +2,6 @@ import DatePicker from '@components/DatePicker';
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormOnyxValues} from '@components/Form/types';
-import FullScreenLoadingIndicator from '@components/FullscreenLoadingIndicator';
 
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import useLocalize from '@hooks/useLocalize';
@@ -40,8 +39,6 @@ type DynamicIOURequestStepTimeProps = WithWritableReportOrNotFoundProps<typeof S
     /** Holds data related to Money Request view state, rather than the underlying Money Request data. */
     transaction: OnyxEntry<OnyxTypes.Transaction>;
 
-    isLoadingTransaction?: boolean;
-
     /** The report linked to the transaction */
     report: OnyxEntry<Report>;
 };
@@ -51,7 +48,6 @@ function DynamicIOURequestStepTime({
         params: {action, iouType, transactionID},
     },
     transaction,
-    isLoadingTransaction,
     report,
 }: DynamicIOURequestStepTimeProps) {
     const styles = useThemeStyles();
@@ -97,10 +93,6 @@ function DynamicIOURequestStepTime({
         setMoneyRequestDateAttribute(transactionID, newStart, newEnd);
         navigateBack();
     };
-
-    if (isLoadingTransaction) {
-        return <FullScreenLoadingIndicator style={[styles.flex1, styles.pRelative]} />;
-    }
 
     return (
         <StepScreenWrapper

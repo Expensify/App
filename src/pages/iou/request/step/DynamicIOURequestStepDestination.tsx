@@ -21,7 +21,6 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import React from 'react';
 import Onyx from 'react-native-onyx';
@@ -45,21 +44,21 @@ function DynamicIOURequestStepDestination({
     transaction,
 }: DynamicIOURequestStepDestinationProps) {
     const editBackPath = useDynamicBackPath(DYNAMIC_ROUTES.MONEY_REQUEST_STEP_DESTINATION_EDIT.path);
-    const [customUnitPolicyID, allPoliciesMetadata] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: (policies) => getPolicyByCustomUnitID(transaction, policies)?.id});
+    const [customUnitPolicyID] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: (policies) => getPolicyByCustomUnitID(transaction, policies)?.id});
     const reportPolicyID = getIOURequestPolicyID(transaction, report);
     // The workspace picked in the form's "To" row wins, since the route report stays on the one the flow started from.
     // From global create that report is a placeholder with no policy, and from a self DM it is the fake one. Either way
     // the per diem form has already pointed the draft at the workspace's custom unit, which identifies the policy.
     const routePolicyID = !reportPolicyID || reportPolicyID === CONST.POLICY.ID_FAKE ? (customUnitPolicyID ?? transaction?.comment?.customUnit?.customUnitPolicyID) : reportPolicyID;
     const policyID = getSelectedWorkspacePolicyID(transaction, action) ?? routePolicyID;
-    const [policy, policyMetadata] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
+    const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
     const {accountID} = useCurrentUserPersonalDetails();
     const personalPolicy = usePersonalPolicy();
     const customUnit = getPerDiemCustomUnit(policy);
     const selectedDestination = transaction?.comment?.customUnit?.customUnitRateID;
 
     const {translate} = useLocalize();
-    const shouldShowNotFoundPage = !isLoadingOnyxValue(policyMetadata, allPoliciesMetadata) && isEmptyObject(policy);
+    const shouldShowNotFoundPage = isEmptyObject(policy);
 
     const navigateBack = () => {
         Navigation.goBack(editBackPath);

@@ -120,7 +120,7 @@ Latest missing ID: 140
 Suffix to replay:  140 -> 150, 150 -> 160
 ```
 
-The validator applies the prefix, then asks for the missing range after `110` through `140`. That fetch covers the intermediate payload ending at `130`, so the validator keeps only the suffix for replay. It repeats validation after the fetch because more updates may have arrived while the request was in flight.
+The validator applies the prefix, then asks for the missing range after `110` through `140`. That fetch covers the intermediate payload ending at `130`, so the validator keeps only the suffix for replay. It repeats validation after the fetch because more updates may have arrived while the request was in flight. If that fetch's response gets queued behind staged WRITE updates, the validator stops and resolves with the remaining deferred updates instead, and the manager replays them after the queue flushes, the same way it does for the first fetch (see [recovery branches and safeguards](#recovery-branches-and-safeguards)).
 
 A `previousUpdateID` already covered by the client is not a new gap. Requiring exact equality here would refetch an already-applied range and can cause the recursive loop discussed in [#47429](https://github.com/Expensify/App/pull/47429).
 
@@ -141,7 +141,7 @@ Replaying a batch does not mean awaiting every payload one at a time. `applyUpda
 
 The deferred dictionary is in memory. The Onyx handoff key and applied update ID have different lifetimes; do not treat the dictionary as a persistent request queue.
 
-Two guards prevent repeated gap fetches from looping indefinitely. Deferred validation stops when it encounters the same client ID and missing-range endpoint again. The manager also detects successful fetches that fail to advance the persisted ID, escalates to an incremental reconnect, and backs off repeated fetches from that client state. Finalization clears recovery state and resumes the queue even when the gap fetch rejects.
+Two guards prevent repeated gap fetches from looping indefinitely. Deferred validation stops when it encounters the same client ID and missing-range endpoint again. The manager also detects successful fetches that fail to advance the persisted ID, escalates to an incremental reconnect, and backs off repeated fetches from that client state. A catch-up queued behind staged WRITE updates, from the first fetch or a further-gap fetch in the validator, counts as progress even though the persisted ID only advances when the queue flushes; the manager does not escalate and holds the deferred updates back until the queue flushes, then replays them in a new cycle so they cannot land before the catch-up. Finalization clears recovery state and resumes the queue even when the gap fetch rejects.
 
 These safeguards do not guarantee that every gap closes. The sequential queue's pause watchdog provides another recovery attempt and bounds how long writes remain paused. See [pausing and data-gap sync](SEQUENTIAL_QUEUE.md#pausing--data-gap-sync) for the watchdog, backoff, and failed-apply behavior.
 
