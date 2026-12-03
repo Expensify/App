@@ -138,6 +138,7 @@ describe('useFocusWithoutPan', () => {
         // Then the hook doesn't focus it
         expect(focusSpy).not.toHaveBeenCalled();
     });
+
     it('leaves a pinch to Safari when the second finger lands outside the input, as it is still not a tap', () => {
         // Given the hook on an input in iOS Safari
         renderFocusWithoutPan();

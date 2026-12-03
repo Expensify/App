@@ -27,8 +27,9 @@ const useKeyboardDrivenScroll: UseKeyboardDrivenScroll = (scrollableRef) => {
         const scrollAnimated = () => scrollableRef.current?.scrollTo({y: Math.max(offset, 0), animated: true});
 
         const node = getScrollableNode(scrollableRef.current);
-        // Only a keyboard opening in iOS Safari makes the page shorter, so there's no shrink to wait for otherwise
-        if (!node || !isMobileSafari() || KeyboardUtils.isKeyboardVisible()) {
+        const input = document.activeElement;
+        // Only iOS Safari shrinks the page for the keyboard. The wait ends on blur, so it needs a focused input.
+        if (!node || !isMobileSafari() || KeyboardUtils.isKeyboardVisible() || !isHTMLElement(input) || input === document.body) {
             const timer = setTimeout(scrollAnimated, CONST.ANIMATED_TRANSITION);
             cancelScrollRef.current = () => clearTimeout(timer);
             return;
@@ -36,7 +37,6 @@ const useKeyboardDrivenScroll: UseKeyboardDrivenScroll = (scrollableRef) => {
 
         // Scrolling in the frame the page shrinks moves the input above the keyboard in one step. The timeout covers pages
         // that don't shrink. A page can shrink in steps, so each further shrink scrolls again until the input loses focus.
-        const input = document.activeElement;
         const heightBeforeKeyboard = node.clientHeight;
         let smallestHeight = heightBeforeKeyboard;
         const timer = setTimeout(scrollAnimated, PAGE_SHRINK_TIMEOUT_MS);
@@ -53,11 +53,11 @@ const useKeyboardDrivenScroll: UseKeyboardDrivenScroll = (scrollableRef) => {
         const cancelScroll = () => {
             observer.disconnect();
             clearTimeout(timer);
-            input?.removeEventListener('blur', cancelScroll);
+            input.removeEventListener('blur', cancelScroll);
             cancelScrollRef.current = null;
         };
         cancelScrollRef.current = cancelScroll;
-        input?.addEventListener('blur', cancelScroll);
+        input.addEventListener('blur', cancelScroll);
         observer.observe(node);
     };
 };

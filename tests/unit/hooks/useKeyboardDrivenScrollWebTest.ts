@@ -252,6 +252,20 @@ describe('useKeyboardDrivenScroll on web', () => {
         expect(scrollTop).toBe(OTHER_TARGET);
         expect(scrollViewScrollTo).not.toHaveBeenCalled();
     });
+
+    it('scrolls after the transition in iOS Safari when nothing has focus, as no blur would end the wait', () => {
+        // Given iOS Safari with nothing focused
+        const {result} = renderHook(() => useKeyboardDrivenScroll(scrollableRef));
+
+        // When it is called
+        result.current(TARGET);
+        jest.advanceTimersByTime(CONST.ANIMATED_TRANSITION);
+
+        // Then it scrolls animated and doesn't watch the scroll view
+        expect(scrollViewScrollTo).toHaveBeenCalledWith({y: TARGET, animated: true});
+        expect(resizeObserverCallback).toBeUndefined();
+    });
+
     it('scrolls again in iOS Safari when the page gets shorter in steps, so the end of the form stays above the keyboard', () => {
         // Given iOS Safari with the input focused and a target past the end of the content
         const {result} = renderHook(() => useKeyboardDrivenScroll(scrollableRef));
