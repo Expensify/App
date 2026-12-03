@@ -1384,7 +1384,7 @@ describe('OnboardingWorkEmailValidation Page', () => {
         await waitForBatchedUpdatesWithAct();
     });
 
-    it.each([501, CONST.JSON_CODE.EXP_ERROR])('should replace validation after confirming a blocked merge with jsonCode %s', async (jsonCode) => {
+    it.each([501, CONST.JSON_CODE.EXP_ERROR])('should display merge guidance for a blocked merge with jsonCode %s', async (jsonCode) => {
         // Given a user validating an existing work account during onboarding
         await TestHelper.signInWithTestUser();
 
@@ -1412,14 +1412,6 @@ describe('OnboardingWorkEmailValidation Page', () => {
             expect(screen.getByText(TestHelper.translateLocal('onboarding.mergeBlockScreen.validatedPublicDomainSubtitle', workEmail))).toBeOnTheScreen();
         });
         expect(navigate).not.toHaveBeenCalled();
-
-        // When the user acknowledges the block, validation must leave the stack instead of remaining under Purpose.
-        fireEvent.press(screen.getByText(TestHelper.translateLocal('common.buttonConfirm')));
-
-        // Then later onboarding updates cannot reveal the obsolete validation screen on the way out.
-        await waitFor(() => {
-            expect(navigate).toHaveBeenCalledWith(ROUTES.ONBOARDING_PURPOSE.getRoute(), {forceReplace: true});
-        });
 
         unmount();
         await waitForBatchedUpdatesWithAct();

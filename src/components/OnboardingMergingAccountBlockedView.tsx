@@ -74,7 +74,7 @@ function OnboardingMergingAccountBlockedView({workEmail, isVsb, onConfirm}: Onbo
                         Navigation.navigate(ROUTES.ONBOARDING_EMPLOYEES.getRoute(), {forceReplace: true});
                         return;
                     }
-                    Navigation.navigate(ROUTES.ONBOARDING_PURPOSE.getRoute(), {forceReplace: true});
+                    Navigation.navigate(ROUTES.ONBOARDING_PURPOSE.getRoute());
                 }}
             >
                 <Button.Text>{translate('common.buttonConfirm')}</Button.Text>
