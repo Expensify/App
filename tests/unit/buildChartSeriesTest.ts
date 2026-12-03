@@ -527,6 +527,60 @@ describe('buildChartSeries', () => {
         expect(rows.map((row) => row.point.seriesColors)).toEqual([{[CHART_SERIES_KEY.PRIMARY]: themeColors.yellow400}, {[CHART_SERIES_KEY.PRIMARY]: themeColors.tangerine400}]);
     });
 
+    it.each([
+        [CONST.SEARCH.GROUP_BY.DAY, '$61k daily avg'],
+        [CONST.SEARCH.GROUP_BY.WEEK, '$61k weekly avg'],
+        [CONST.SEARCH.GROUP_BY.MONTH, '$61k monthly avg'],
+        [CONST.SEARCH.GROUP_BY.QUARTER, '$61k quarterly avg'],
+        [CONST.SEARCH.GROUP_BY.YEAR, '$61k yearly avg'],
+    ] as const)('names the period in the average pill of a chart grouped by %s', (groupBy, expectedLabel) => {
+        // Given buckets of spend and their average, on a chart that names the period its average covers
+        const data = [dayGroup('2026-01-01'), dayGroup('2026-01-02')];
+
+        // When the series is built for a line chart compared against the average
+        const {series} = buildChartSeries({
+            data,
+            comparison: {amount: 6100000},
+            groupBy,
+            shouldNameAveragePeriod: true,
+            translate: translateLocal,
+            dateFnsLocale: undefined,
+            colorScheme: CONST.COLOR_SCHEME.LIGHT,
+            view: CONST.SEARCH.VIEW.LINE,
+            getLabel,
+            getCurrencyDecimals,
+        });
+
+        // Then the pill names the grouping the chart is plotted by, so it isn't read as the average expense
+        expect(series.at(1)?.formatAverageLabel?.('$61k')).toBe(expectedLabel);
+    });
+
+    it.each([
+        {groupBy: CONST.SEARCH.GROUP_BY.DAY, shouldNameAveragePeriod: false},
+        {groupBy: CONST.SEARCH.GROUP_BY.MERCHANT, shouldNameAveragePeriod: true},
+    ])('leaves the period out of the average pill when grouped by $groupBy with shouldNameAveragePeriod $shouldNameAveragePeriod', ({groupBy, shouldNameAveragePeriod}) => {
+        // Given a chart that doesn't ask for the period, or one whose groups aren't periods
+        const data = [merchantGroup('Person', 480000), merchantGroup('Target', 190000)];
+
+        // When the series is built for a chart compared against the average
+        const {series} = buildChartSeries({
+            data,
+            comparison: {amount: 43000},
+            groupBy,
+            shouldNameAveragePeriod,
+            translate: translateLocal,
+            dateFnsLocale: undefined,
+            colorScheme: CONST.COLOR_SCHEME.LIGHT,
+            view: CONST.SEARCH.VIEW.LINE,
+            getLabel,
+            getCurrencyDecimals,
+        });
+
+        // Then the average series carries no pill label of its own, so the chart keeps the plain "avg" pill
+        expect(series.at(1)?.isAverage).toBe(true);
+        expect(series.at(1)?.formatAverageLabel).toBeUndefined();
+    });
+
     it('names each series by the period it covers when comparing periods', () => {
         // Given this month's merchants compared against last month
         const data = [merchantGroup('Person', 480000)];
