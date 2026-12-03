@@ -430,6 +430,7 @@ describe('WorkspaceCategories', () => {
     describe.each(['bulk', 'row', 'settings'] as const)('category visibility validation through %s controls', (entryPoint) => {
         const memberAccountID = 1;
         const memberLogin = 'member@example.com';
+
         // Collect categories are unrestricted, including after a downgrade clears visibility restrictions.
         it.each([
             {description: 'Collect without restrictions', type: CONST.POLICY.TYPE.TEAM, visibleTo: undefined, shouldBlock: false},
