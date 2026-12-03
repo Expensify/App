@@ -8,11 +8,11 @@ import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
 
 import {convertAttendeesToArray, normalizeAttendees} from '@libs/AttendeeUtils';
 import {isTravelCardTransaction} from '@libs/CardUtils';
-import {isCategoryMissing} from '@libs/CategoryUtils';
 import type {MachineDateFormat} from '@libs/DateUtils';
 import DateUtils from '@libs/DateUtils';
 import DistanceRequestUtils from '@libs/DistanceRequestUtils';
 import {roundToTwoDecimalPlaces} from '@libs/NumberUtils';
+import Parser from '@libs/Parser';
 import {
     canSubmitPerDiemExpenseFromWorkspace,
     getCommaSeparatedTagNameWithSanitizedColons,
@@ -21,15 +21,14 @@ import {
     isTimeTrackingEnabled,
 } from '@libs/PolicyUtils';
 import {getOriginalMessage, getReportAction, isMoneyRequestAction} from '@libs/ReportActionsUtils';
-import {getReportOrDraftReport, getReportTransactions, getTransactionDetails, isInvoiceReport, isIOUReport, isThread} from '@libs/ReportUtils';
+import {getReportOrDraftReport, getReportTransactions, getTransactionDetails, isIOUReport, isThread} from '@libs/ReportUtils';
 import StringUtils from '@libs/StringUtils';
-import {isInvalidMerchantValue} from '@libs/ValidationUtils';
 
 import type {IOURequestType, IOUType} from '@src/CONST';
 import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Card, CardList, OnyxInputOrEntry, PersonalDetails, Policy, RecentWaypoint, Report, Transaction} from '@src/types/onyx';
+import type {Card, CardList, OnyxInputOrEntry, PersonalDetails, Policy, RecentWaypoint, Report, Transaction, TransactionViolations} from '@src/types/onyx';
 import type {Attendee} from '@src/types/onyx/IOU';
 import type {Errors, PendingAction} from '@src/types/onyx/OnyxCommon';
 import type {Comment, Waypoint, WaypointCollection} from '@src/types/onyx/Transaction';
@@ -72,11 +71,14 @@ import {
     getReimbursable,
     hasNonReimbursableTransactions,
     isPending,
+    isMerchantMissing,
 } from './fields';
 import getDistanceInMeters from './getDistanceInMeters';
 import getSelectedRouteKey from './getSelectedRouteKey';
 import getTagArrayFromName from './getTagArrayFromName';
 import {getClearedPendingFields, getDistanceMerchantForTransaction, getUpdatedTransaction} from './getUpdatedTransaction';
+import hasCreateFailed from './hasCreateFailed';
+import isCategoryBeingAnalyzed from './isCategoryBeingAnalyzed';
 import {
     calculateTaxAmount,
     getCalculatedTaxAmount,
@@ -102,7 +104,6 @@ import {
     hasDuplicateTransactions,
     hasNoticeTypeViolation,
     hasPendingRTERViolation,
-    hasPendingUI,
     hasSubmissionBlockingViolationInList,
     hasSubmissionBlockingViolationInReport,
     hasSubmissionBlockingViolations,
@@ -112,7 +113,6 @@ import {
     isBrokenConnectionViolation,
     isDuplicate,
     isPendingRTERViolation,
-    isTransactionSubmittable,
     isViolationDismissed,
     mergeProhibitedViolations,
     shouldShowBrokenConnectionViolation,
@@ -120,6 +120,34 @@ import {
     shouldShowViolation,
     shouldSuppressBrokenConnectionStatus,
 } from './violations';
+
+/**
+ * Check if the transaction is pending or has a pending rter violation.
+ */
+function hasPendingUI(transaction: OnyxEntry<Transaction>, transactionViolations?: TransactionViolations | null): boolean {
+    return isScanning(transaction) || isPending(transaction) || (!!transaction && hasPendingRTERViolation(transactionViolations));
+}
+
+function isTransactionSubmittable(
+    transaction: Transaction,
+    report: OnyxEntry<Report>,
+    transactionViolations: OnyxCollection<TransactionViolations> | undefined,
+    currentUserEmail: string | undefined,
+    currentUserAccountID: number | undefined,
+    reportOwnerLogin: string | undefined,
+    policy: OnyxEntry<Policy>,
+    isTransactionScanning: (transactionToCheck: OnyxEntry<Transaction>) => boolean = isScanning,
+): boolean {
+    if (isExpenseValueUnsettled(transaction, report, isTransactionScanning)) {
+        return false;
+    }
+
+    if (transactionViolations && currentUserEmail && currentUserAccountID !== undefined) {
+        return !hasSubmissionBlockingViolations(transaction, transactionViolations, currentUserEmail, currentUserAccountID, report, reportOwnerLogin, policy);
+    }
+
+    return true;
+}
 
 function isDeletedTransaction(transaction: {reportID?: string}): boolean {
     return transaction.reportID === CONST.REPORT.TRASH_REPORT_ID;
@@ -177,7 +205,7 @@ function getDisplayTransactionWithoutInvalidCommuterExclusion({
     const mileageRate = DistanceRequestUtils.getRateByCustomUnitRateIDAcrossPolicies({customUnitRateID: customUnit?.customUnitRateID, policy, policies});
     const rate = mileageRate?.rate;
     const unit = customUnit?.distanceUnit ?? mileageRate?.unit;
-    if (!unit || !rate) {
+    if (!unit || rate === undefined) {
         return transaction;
     }
 
@@ -417,13 +445,6 @@ function isDemoTransaction(transaction: OnyxInputOrEntry<Transaction>): boolean 
     return transaction?.comment?.isDemoTransaction ?? false;
 }
 
-function isMerchantMissing(transaction: OnyxEntry<Transaction>) {
-    if (transaction?.modifiedMerchant && transaction.modifiedMerchant !== '') {
-        return isInvalidMerchantValue(transaction.modifiedMerchant);
-    }
-    return isInvalidMerchantValue(transaction?.merchant);
-}
-
 /**
  * Determine if we should show the attendee selector for a given expense on a give policy.
  */
@@ -544,6 +565,19 @@ function getOriginalAmount(transaction: Transaction): number {
     return Math.abs(amount);
 }
 
+/**
+ * Return an amount stored with the transaction's sign, signed for display.
+ * IOU amounts show as positive, while expense report and tracked expense amounts are stored with the opposite sign and are flipped.
+ */
+function getAmountWithDisplaySign(amount: number, isFromExpenseReport = false, isFromTrackedExpense = false, allowNegative = false): number {
+    if (!isFromExpenseReport && !isFromTrackedExpense && !allowNegative) {
+        return Math.abs(amount);
+    }
+
+    // To avoid -0 being shown, lets only change the sign if the value is other than 0.
+    return amount ? -amount : 0;
+}
+
 function getConvertedAmount(
     transaction: OnyxInputOrEntry<Transaction>,
     isFromExpenseReport = false,
@@ -551,22 +585,13 @@ function getConvertedAmount(
     allowNegative = false,
     disableOppositeConversion = false,
 ): number {
-    // IOU requests cannot have negative values, but they can be stored as negative values, let's return absolute value
-    if (!isFromExpenseReport && !isFromTrackedExpense && !allowNegative) {
-        return Math.abs(transaction?.convertedAmount ?? 0);
-    }
-
-    if (disableOppositeConversion) {
-        return transaction?.convertedAmount ?? 0;
-    }
-
-    // Expense report case:
-    // The amounts are stored using an opposite sign and negative values can be set,
-    // we need to return an opposite sign than is saved in the transaction object
     const convertedAmount = transaction?.convertedAmount ?? 0;
+    const canBeNegative = isFromExpenseReport || isFromTrackedExpense || allowNegative;
+    if (canBeNegative && disableOppositeConversion) {
+        return convertedAmount;
+    }
 
-    // To avoid -0 being shown, lets only change the sign if the value is other than 0.
-    return convertedAmount ? -convertedAmount : 0;
+    return getAmountWithDisplaySign(convertedAmount, isFromExpenseReport, isFromTrackedExpense, allowNegative);
 }
 
 /**
@@ -638,6 +663,15 @@ function getMerchantName(transaction: TransactionWithOptionalSearchFields, trans
     return merchantName !== CONST.TRANSACTION.PARTIAL_TRANSACTION_MERCHANT && merchantName !== CONST.TRANSACTION.DEFAULT_MERCHANT ? (merchantName ?? '') : '';
 }
 
+/** Names a transaction for its selection control. The description is stored as HTML, so it is read as plain text. */
+function getTransactionSelectionAccessibilityLabel(transaction: TransactionWithOptionalSearchFields, translate: (key: TranslationPaths) => string): string {
+    const merchant = getMerchantName(transaction, translate);
+    if (merchant) {
+        return merchant;
+    }
+    return StringUtils.lineBreaksToSpaces(Parser.htmlToText(getDescription(transaction))) || translate('common.select');
+}
+
 function getReportOwnerAsAttendee(creatorDetails: OnyxEntry<PersonalDetails>): Attendee | undefined {
     const creatorLogin = creatorDetails?.login || creatorDetails?.displayName || '';
 
@@ -655,15 +689,22 @@ function getReportOwnerAsAttendee(creatorDetails: OnyxEntry<PersonalDetails>): A
 
 /**
  * Return report owner as default attendee. `reportOwnerAccountID` is the owner of the report the transaction is on,
- * which the caller reads so it is told when that report lands.
+ * which the caller reads so it is told when that report lands. `cardHolderAccountID` is the holder of the card the
+ * transaction was charged to, when that card is loaded.
  */
-function getReportOwnerAccountIDAsAttendee(transaction: OnyxInputOrEntry<Transaction>, currentUserAccountID: number | undefined, reportOwnerAccountID: number | undefined) {
+function getReportOwnerAccountIDAsAttendee(
+    transaction: OnyxInputOrEntry<Transaction>,
+    currentUserAccountID: number | undefined,
+    reportOwnerAccountID: number | undefined,
+    cardHolderAccountID?: number,
+) {
     if (transaction?.reportID === undefined) {
         return;
     }
 
-    // For unreported expenses, the creator ID should belong to the current user because the transaction isn’t part of any report yet
-    return isExpenseUnreported(transaction) ? currentUserAccountID : reportOwnerAccountID;
+    // An unreported expense isn't part of any report yet, so it belongs to the holder of its card. Admins can see
+    // members' unreported company card expenses, so fall back to the current user only when there's no card holder.
+    return isExpenseUnreported(transaction) ? (cardHolderAccountID ?? currentUserAccountID) : reportOwnerAccountID;
 }
 
 /**
@@ -822,6 +863,14 @@ function getExchangeRate(transaction: TransactionWithOptionalSearchFields, repor
 
 function getTagForDisplay(transaction: OnyxEntry<Pick<Transaction, 'tag'>>, tagIndex?: number): string {
     return getCommaSeparatedTagNameWithSanitizedColons(getTag(transaction, tagIndex));
+}
+
+/**
+ * Decides whether an unreported expense without an IOU action (a legacy expense) belongs to the current user.
+ * Only the owner sees an unreported expense, except a managed card expense, which admins also see on their card feeds.
+ */
+function isUnreportedTransactionOwnedByCurrentUser(transaction: OnyxEntry<Pick<Transaction, 'managedCard'>>, isCardHeldByCurrentUser: boolean): boolean {
+    return !isManagedCardTransaction(transaction) || isCardHeldByCurrentUser;
 }
 
 /**
@@ -1012,60 +1061,6 @@ function isReceiptScanBlockingEdit(transaction: OnyxInputOrEntry<Transaction>): 
     return isReceiptBeingScanned(transaction) && transaction?.iouRequestType !== CONST.IOU.REQUEST_TYPE.MANUAL;
 }
 
-/**
- * Check if category is being analyzed (manual request creation or auto-categorization grace period)
- */
-function isCategoryBeingAnalyzed(transaction: OnyxEntry<Transaction>, report: OnyxEntry<Report>, policy?: OnyxEntry<Policy>): boolean {
-    if (!transaction) {
-        return false;
-    }
-
-    if (policy?.autoCategorizeNewExpenses === false) {
-        return false;
-    }
-
-    if (isExpenseUnreported(transaction)) {
-        return false;
-    }
-
-    // Only consider analyzing if category is actually missing
-    const category = getCategory(transaction);
-    if (!isCategoryMissing(category)) {
-        return false;
-    }
-
-    // Don't consider partial transactions (empty merchant and zero amount) as analyzing
-    if (isMerchantMissing(transaction) && transaction.amount === 0) {
-        return false;
-    }
-
-    // Invoice expense is not auto-categorized
-    if (isInvoiceReport(report)) {
-        return false;
-    }
-
-    const pendingAction = transaction.pendingAction;
-    const pendingAutoCategorizationTime = transaction.comment?.pendingAutoCategorizationTime;
-
-    // Check if manual request is being created
-    if (pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD) {
-        return transaction.wasAutoCategorizeEnabledOnCreation !== false;
-    }
-
-    // Check if within auto-categorization grace period
-    if (pendingAutoCategorizationTime && typeof pendingAutoCategorizationTime === 'string') {
-        const pendingTime = new Date(`${pendingAutoCategorizationTime.replace(' ', 'T')}Z`);
-        if (!Number.isNaN(pendingTime.getTime())) {
-            const currentTime = new Date();
-            const elapsedMs = currentTime.getTime() - pendingTime.getTime();
-            const oneMinuteMs = 60 * 1000;
-            return elapsedMs < oneMinuteMs;
-        }
-    }
-
-    return false;
-}
-
 function didReceiptScanSucceed(transaction: OnyxEntry<Transaction>): boolean {
     return [CONST.IOU.RECEIPT_STATE.SCAN_COMPLETE].some((value) => value === transaction?.receipt?.state);
 }
@@ -1243,7 +1238,7 @@ function getAllSortedTransactions(iouReportID?: string): Array<OnyxEntry<Transac
 function isExpenseSplit(transaction: OnyxEntry<Transaction>, originalTransaction?: OnyxEntry<Transaction>): boolean {
     const isAddedToReport = !!transaction?.reportID && transaction.reportID !== CONST.REPORT.SPLIT_REPORT_ID && transaction.reportID !== CONST.REPORT.UNREPORTED_REPORT_ID;
     if (isAddedToReport) {
-        const report = getReportOrDraftReport({reportID: transaction.reportID});
+        const report = getReportOrDraftReport({reportID: transaction.reportID, reportDraft: {}});
         if (report && report.type !== CONST.REPORT.TYPE.EXPENSE) {
             return false;
         }
@@ -1418,6 +1413,11 @@ function getEligibleTransactionsToAdd({
 
         // Don't show expenses that are already on the current report
         if (transaction.reportID === reportID) {
+            return false;
+        }
+
+        // The server has no such expense until its create goes through, so adding it to a report would only fail
+        if (hasCreateFailed(transaction)) {
             return false;
         }
 
@@ -1657,6 +1657,7 @@ export {
     getMerchantName,
     hasAnyTransactionWithoutRTERViolation,
     getMerchantOrDescription,
+    getTransactionSelectionAccessibilityLabel,
     getMCCGroup,
     getCreated,
     getFormattedCreated,
@@ -1694,6 +1695,7 @@ export {
     hasPendingDistanceReceiptRegeneration,
     isExpensifyCardTransaction,
     isManagedCardTransaction,
+    isUnreportedTransactionOwnedByCurrentUser,
     isCardTransactionReimbursableEditable,
     isDuplicate,
     isPending,
@@ -1791,6 +1793,7 @@ export {
     getOriginalCurrencyForDisplay,
     getMCCForDisplay,
     hasDisplayableMCC,
+    getAmountWithDisplaySign,
     getConvertedAmount,
     isTimeRequest,
     getExpenseTypeTranslationKey,

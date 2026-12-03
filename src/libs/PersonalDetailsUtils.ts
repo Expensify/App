@@ -7,7 +7,7 @@ import type {PersonalDetailsForm} from '@src/types/form';
 import INPUT_IDS from '@src/types/form/PersonalDetailsForm';
 import type {InvitedEmailsToAccountIDs, OnyxInputOrEntry, PersonalDetails, PersonalDetailsList, PrivatePersonalDetails} from '@src/types/onyx';
 import type {Address} from '@src/types/onyx/PrivatePersonalDetails';
-import type {OnyxData} from '@src/types/onyx/Request';
+import type {AnyOnyxUpdate, OnyxData} from '@src/types/onyx/Request';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {OnyxEntry, OnyxMergeInput, OnyxUpdate} from 'react-native-onyx';
@@ -18,6 +18,7 @@ import Onyx from 'react-native-onyx';
 
 import {getCountryCode} from './CountryUtils';
 import {areEmailsFromSamePrivateDomain} from './LoginUtils';
+import {isRecord} from './ObjectUtils';
 import {getPersonalDetailByLogin} from './PersonalDetailsStore';
 import {addSMSDomainIfPhoneNumber, parsePhoneNumber} from './PhoneNumber';
 import {getDefaultAvatarURL} from './UserAvatarUtils';
@@ -259,8 +260,62 @@ function buildPersonalDetailsUpdate(personalDetails: PersonalDetailsUpdate): Ony
     };
 }
 
+/**
+ * Extracts logins from personal details updates in Onyx data.
+ */
+function getLoginsFromOnyxUpdates(onyxData?: AnyOnyxUpdate[]): string[] {
+    const update = onyxData?.find((item) => item.key === ONYXKEYS.PERSONAL_DETAILS_LIST);
+    if (!isRecord(update?.value)) {
+        return [];
+    }
+
+    return Object.values(update.value)
+        .filter(isRecord)
+        .map((detail) => detail.login)
+        .filter((login): login is string => typeof login === 'string');
+}
+
 // The Onyx update produced by buildPersonalDetailsUpdate. Use it instead of naming the key in an OnyxUpdate generic.
 type PersonalDetailsOnyxUpdate = ReturnType<typeof buildPersonalDetailsUpdate>;
+
+/** Reads each accountID and value that a list of Onyx updates writes to the personal details list. */
+function getPersonalDetailsEntriesFromOnyxUpdates(onyxUpdates: ReadonlyArray<{key: unknown; value?: unknown}> | undefined): Array<[number, unknown]> {
+    const entries: Array<[number, unknown]> = [];
+    for (const onyxUpdate of onyxUpdates ?? []) {
+        const personalDetails = onyxUpdate.value;
+        if (onyxUpdate.key !== ONYXKEYS.PERSONAL_DETAILS_LIST || !isRecord(personalDetails)) {
+            continue;
+        }
+
+        for (const [accountIDKey, personalDetail] of Object.entries(personalDetails)) {
+            const accountID = Number(accountIDKey);
+            if (accountID) {
+                entries.push([accountID, personalDetail]);
+            }
+        }
+    }
+    return entries;
+}
+
+/** Reads the login of each account whose personal details a list of Onyx updates sets, such as the ones a server response sends. */
+function getLoginsByAccountIDFromOnyxUpdates(onyxUpdates: ReadonlyArray<{key: unknown; value?: unknown}> | undefined): Map<number, string> {
+    const loginsByAccountID = new Map<number, string>();
+    for (const [accountID, personalDetail] of getPersonalDetailsEntriesFromOnyxUpdates(onyxUpdates)) {
+        if (isRecord(personalDetail) && typeof personalDetail.login === 'string') {
+            loginsByAccountID.set(accountID, personalDetail.login);
+        }
+    }
+    return loginsByAccountID;
+}
+
+/** Reads the accountIDs whose personal details a list of Onyx updates removes, such as the placeholder ones an invite drops once it succeeds. */
+function getRemovedPersonalDetailsAccountIDsFromOnyxUpdates(onyxUpdates: ReadonlyArray<{key: unknown; value?: unknown}> | undefined): Set<number> {
+    return new Set(
+        getPersonalDetailsEntriesFromOnyxUpdates(onyxUpdates)
+            .filter(([, personalDetail]) => personalDetail === null)
+            .map(([accountID]) => accountID),
+    );
+}
 
 /**
  * Given a list of logins and accountIDs, return Onyx data for users with no existing personal details stored. These users might be brand new or unknown.
@@ -534,6 +589,8 @@ export {
     getAccountIDsByLogins,
     getLoginsByAccountIDs,
     getPersonalDetailsOnyxDataForOptimisticUsers,
+    getLoginsByAccountIDFromOnyxUpdates,
+    getRemovedPersonalDetailsAccountIDsFromOnyxUpdates,
     getCurrentAddress,
     getFormattedAddress,
     getFormattedStreet,
@@ -551,4 +608,5 @@ export {
     areTravelPersonalDetailsMissing,
     temporaryGetDisplayNameOrDefault,
     buildPersonalDetailsUpdate,
+    getLoginsFromOnyxUpdates,
 };

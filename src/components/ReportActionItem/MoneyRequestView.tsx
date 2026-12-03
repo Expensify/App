@@ -92,7 +92,7 @@ import {
     canUserPerformWriteAction as canUserPerformWriteActionReportUtils,
     getTransactionDetails,
     isActionCreator,
-    isExpenseReport,
+    isExpenseOrBillReport,
     isInvoiceReport,
     isOpenReport,
     isReportApproved,
@@ -377,7 +377,7 @@ function MoneyRequestView({
             ? translate('common.reservationNightsWithNightlyRate', {count: reservationNights, nightlyRate: convertToDisplayString(actualAmount / reservationNights, actualCurrency)})
             : '';
 
-    const transactionOriginalAmount = transaction && getOriginalAmountForDisplay(transaction, isExpenseReport(moneyRequestReport));
+    const transactionOriginalAmount = transaction && getOriginalAmountForDisplay(transaction, isExpenseOrBillReport(moneyRequestReport));
     const formattedOriginalAmount = transactionOriginalAmount && transactionOriginalCurrency && convertToDisplayString(transactionOriginalAmount, transactionOriginalCurrency);
     const isFromCardImport = isCardTransactionTransactionUtils(transaction);
     const cardProgramName =
@@ -625,7 +625,8 @@ function MoneyRequestView({
     const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
 
     const {getViolationsForField} = useViolations(transactionViolations ?? [], isTransactionScanning || !isGroupPolicyByType(reportPolicyType));
-    const isMarkAsCash = parentReport && currentUserEmailParam ? isMarkAsCashActionForTransaction(currentUserEmailParam, parentReport, transactionViolations, policy) : false;
+    const isMarkAsCash =
+        parentReport && currentUserEmailParam ? isMarkAsCashActionForTransaction(currentUserEmailParam, currentUserAccountIDParam, parentReport, transactionViolations, policy) : false;
     // Need to return undefined when we have pendingAction to avoid the duplicate pending action
     const getPendingFieldAction = (fieldPath: TransactionPendingFieldsKey) => (pendingAction ? undefined : transaction?.pendingFields?.[fieldPath]);
 
@@ -651,9 +652,9 @@ function MoneyRequestView({
     const hasRequiredCompanyCardViolation = transactionViolations.some((violation) => violation.name === CONST.VIOLATIONS.COMPANY_CARD_REQUIRED);
     const isCustomUnitOutOfPolicy =
         transactionViolations.some((violation) => violation.name === CONST.VIOLATIONS.CUSTOM_UNIT_OUT_OF_POLICY) ||
-        (isDistanceRequest && !rate && !isTrackExpense) ||
+        (isDistanceRequest && rate === undefined && !isTrackExpense) ||
         (isDistanceRequest && isSelectedRateEnabled === false && !isExpenseUnreported);
-    const calculateFromTransactionData = isTrackExpense && !rate;
+    const calculateFromTransactionData = isTrackExpense && rate === undefined;
     const distanceUnit = calculateFromTransactionData ? transaction?.comment?.customUnit?.distanceUnit : unit;
     const backCalculationQuantity = transaction?.comment?.customUnit?.quantity;
     const distanceRate = calculateFromTransactionData && !!backCalculationQuantity ? (transactionAmount ?? 0) / backCalculationQuantity : rate;
@@ -706,7 +707,7 @@ function MoneyRequestView({
                 event?.stopPropagation();
                 openExternalLink(`${CONST.GOOGLE_SEARCH_URL}${encodeURIComponent(originalMerchantForGoogleSearch)}`);
             }}
-            style={[styles.flexRow, styles.alignItemsCenter, styles.mt1, styles.alignSelfStart]}
+            style={[styles.flexRow, styles.alignItemsCenter, styles.alignSelfStart]}
         >
             <Text style={styles.textLabelSupporting}>
                 {translate('common.googleThisMerchant', {
@@ -739,6 +740,7 @@ function MoneyRequestView({
             return;
         }
         updateMoneyRequestBillable({
+            translate,
             isVendorMatchingBetaEnabled,
             transactionID: transaction.transactionID,
             transaction,
@@ -768,6 +770,7 @@ function MoneyRequestView({
             return;
         }
         updateMoneyRequestReimbursable({
+            translate,
             isVendorMatchingBetaEnabled,
             transactionID: transaction.transactionID,
             transaction,
@@ -874,7 +877,13 @@ function MoneyRequestView({
         }
 
         const violations = getViolationsForField(field, data, policyHasDependentTags, tagValue);
-        const displayableViolations = field === 'merchant' ? violations.filter((violation) => violation.name === CONST.VIOLATIONS.NONDEFAULT_MERCHANT) : violations;
+        let displayableViolations = violations;
+        if (field === 'merchant') {
+            displayableViolations = violations.filter((violation) => violation.name === CONST.VIOLATIONS.NONDEFAULT_MERCHANT);
+        } else if (field === 'vendor' && !shouldShowVendor) {
+            // The vendor violations must follow the same gate as the Vendor field, or they would warn about a field that is hidden.
+            displayableViolations = [];
+        }
 
         if (displayableViolations.length > 0) {
             return `${displayableViolations
@@ -921,6 +930,7 @@ function MoneyRequestView({
             }
 
             updateMoneyRequestTaxRate({
+                translate,
                 isVendorMatchingBetaEnabled,
                 transactionID: transaction?.transactionID,
                 transaction,
@@ -963,6 +973,7 @@ function MoneyRequestView({
             }
 
             updateMoneyRequestCategory({
+                translate,
                 isVendorMatchingBetaEnabled,
                 transactionID,
                 transaction,
@@ -1006,6 +1017,7 @@ function MoneyRequestView({
             // Clear only the pressed level so the other levels of a multi-level tag are kept.
             const updatedTag = insertTagIntoTransactionTagsString(transactionTag ?? '', '', tagListIndex, policy?.hasMultipleTagLists ?? false);
             updateMoneyRequestTag({
+                translate,
                 isVendorMatchingBetaEnabled,
                 transactionID,
                 transaction,
@@ -1412,31 +1424,59 @@ function MoneyRequestView({
                     distanceRequestFields
                 ) : (
                     <OfflineWithFeedback pendingAction={getPendingFieldAction('merchant')}>
-                        <MenuItemWithTopDescription
+                        <MenuItem.Root
                             sentryLabel={CONST.SENTRY_LABEL.MONEY_REQUEST_VIEW.MERCHANT_FIELD}
-                            description={translate('common.merchant')}
-                            descriptionTextStyle={[styles.breakWord, styles.userSelectNone]}
-                            title={updatedMerchantTitle}
-                            interactive={canEditMerchant}
-                            shouldShowRightIcon={canEditMerchant}
-                            titleStyle={styles.flex1}
-                            onPress={() => {
-                                Navigation.navigate(
-                                    createDynamicRoute(
-                                        DYNAMIC_ROUTES.MONEY_REQUEST_STEP_MERCHANT.getRoute(CONST.IOU.ACTION.EDIT, iouType, transaction.transactionID, transactionThreadReport?.reportID),
-                                    ),
-                                );
-                            }}
-                            wrapperStyle={[styles.taskDescriptionMenuItem]}
-                            furtherDetailsComponent={shouldShowGoogleMerchantSearchLink ? renderGoogleMerchantSearchLink() : undefined}
-                            brickRoadIndicator={getErrorForField('merchant') ? CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR : undefined}
-                            errorText={getErrorForField('merchant')}
-                            errorTextStyle={styles.userSelectNone}
-                            numberOfLinesTitle={0}
-                            copyValue={merchantCopyValue}
-                            copyable={!canEditMerchant && !!merchantCopyValue}
-                            isTitleSelectable={!!merchantCopyValue}
-                        />
+                            shouldAllowTextSelection={!!merchantCopyValue}
+                            shouldBeAccessible={canEditMerchant || !shouldShowGoogleMerchantSearchLink}
+                            style={styles.taskDescriptionMenuItem}
+                            onPress={
+                                canEditMerchant
+                                    ? callIfAuthenticated(() => {
+                                          Navigation.navigate(
+                                              createDynamicRoute(
+                                                  DYNAMIC_ROUTES.MONEY_REQUEST_STEP_MERCHANT.getRoute(
+                                                      CONST.IOU.ACTION.EDIT,
+                                                      iouType,
+                                                      transaction.transactionID,
+                                                      transactionThreadReport?.reportID,
+                                                  ),
+                                              ),
+                                          );
+                                      }, session)
+                                    : undefined
+                            }
+                        >
+                            <MenuItem.Row>
+                                <MenuItem.Content>
+                                    {updatedMerchantTitle ? (
+                                        <>
+                                            <MenuItem.FieldName>{translate('common.merchant')}</MenuItem.FieldName>
+                                            <MenuItem.FieldValue
+                                                numberOfLines={0}
+                                                isSelectable={!!merchantCopyValue}
+                                                style={styles.flex1}
+                                            >
+                                                {updatedMerchantTitle}
+                                            </MenuItem.FieldValue>
+                                        </>
+                                    ) : (
+                                        <MenuItem.FieldNamePlaceholder>{translate('common.merchant')}</MenuItem.FieldNamePlaceholder>
+                                    )}
+                                    {shouldShowGoogleMerchantSearchLink && renderGoogleMerchantSearchLink()}
+                                </MenuItem.Content>
+                                <MenuItem.Trailing>
+                                    {!!getErrorForField('merchant') && <MenuItem.BrickRoadIndicator status={CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR} />}
+                                    {canEditMerchant && <MenuItem.Chevron />}
+                                    {!canEditMerchant && !!merchantCopyValue && <MenuItem.Copy value={merchantCopyValue} />}
+                                </MenuItem.Trailing>
+                            </MenuItem.Row>
+                            {!!getErrorForField('merchant') && (
+                                <MenuItem.HelpText
+                                    isError
+                                    message={getErrorForField('merchant')}
+                                />
+                            )}
+                        </MenuItem.Root>
                     </OfflineWithFeedback>
                 )}
                 <OfflineWithFeedback pendingAction={getPendingFieldAction('created')}>
@@ -1869,7 +1909,7 @@ function MoneyRequestView({
                         />
                     </OfflineWithFeedback>
                 )}
-                {!!parentReport && isExpenseReport(parentReport) && !isFromReviewDuplicates && !isFromMergeTransaction && (
+                {!!parentReport && isExpenseOrBillReport(parentReport) && !isFromReviewDuplicates && !isFromMergeTransaction && (
                     <MoneyRequestViewAdditionalFields
                         transaction={transaction}
                         report={parentReport}

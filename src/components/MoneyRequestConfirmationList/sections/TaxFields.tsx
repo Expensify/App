@@ -1,8 +1,10 @@
+import type {AmountEditingRef} from '@components/AmountEditingController';
+import AmountFormField from '@components/AmountFormField';
+import DropdownField from '@components/DropdownField';
+import DropdownFieldRow from '@components/DropdownFieldRow';
 import MenuItem from '@components/MenuItem';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import {useConfirmationFields} from '@components/MoneyRequestConfirmationFields/context';
-import NumberWithSymbolForm from '@components/NumberWithSymbolForm';
-import type {NumberWithSymbolFormRef} from '@components/NumberWithSymbolForm';
 import {SELECTION_LIST_POPOVER_HEADER_HEIGHT} from '@components/SelectionListPopoverHeader';
 
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
@@ -10,7 +12,7 @@ import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {setMoneyRequestTaxAmount} from '@libs/actions/IOU/MoneyRequest';
+import {setDraftHasUserEdits, setMoneyRequestTaxAmount} from '@libs/actions/IOU/MoneyRequest';
 import {convertToBackendAmount, convertToFrontendAmountAsString, getLocalizedCurrencySymbol} from '@libs/CurrencyUtils';
 import {isMovingTransactionFromTrackExpense} from '@libs/IOUUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
@@ -33,8 +35,7 @@ import {authTokenTypeSelector} from '@selectors/Session';
 import React, {useEffect, useRef} from 'react';
 import {View} from 'react-native';
 
-import ExpenseFieldDropdown from './ExpenseFieldDropdown';
-import ExpenseFieldRow from './ExpenseFieldRow';
+import ExpenseFieldContainer from './ExpenseFieldContainer';
 import {useExpenseFormLayout} from './ExpenseFormLayoutContext';
 import {taxSliceSelector} from './selectors';
 import TaxFieldDropdown from './TaxFieldDropdown';
@@ -52,17 +53,19 @@ type TaxFieldsProps = {
     iouType: Exclude<IOUType, typeof CONST.IOU.TYPE.REQUEST | typeof CONST.IOU.TYPE.SEND>;
     reportID: string;
     formError: string;
-    clearFormErrors: (errors: string[]) => void;
+
+    /** The tax amount entry of the errors a blocked confirm revealed, from `getConfirmationFieldErrors` */
+    taxAmountError: TranslationPaths | undefined;
 };
 
-function TaxFields({policy, policyForMovingExpenses, iouCurrencyCode, canModifyTaxFields, didConfirm, transactionID, action, iouType, reportID, formError, clearFormErrors}: TaxFieldsProps) {
+function TaxFields({policy, policyForMovingExpenses, iouCurrencyCode, canModifyTaxFields, didConfirm, transactionID, action, iouType, reportID, formError, taxAmountError}: TaxFieldsProps) {
     const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
     const {shouldUseDropdownRows} = useExpenseFormLayout();
     const styles = useThemeStyles();
     const {translate, preferredLocale} = useLocalize();
     const {convertToDisplayString, getCurrencyDecimals, getCurrencySymbol} = useCurrencyListActions();
-    const {isEditingSplitBill, onTaxAmountEmptyChange} = useConfirmationFields();
-    const numberFormRef = useRef<NumberWithSymbolFormRef | null>(null);
+    const {isEditingSplitBill, isDiscardModalVisible, setEmptyTaxAmountTransactionID, fieldViewRefs} = useConfirmationFields();
+    const taxAmountFieldRef = useRef<AmountEditingRef>(null);
 
     const taxSlice = useTransactionSelector(transactionID, taxSliceSelector);
     const {baseTransaction} = useSplitDraftBaseTransaction(transactionID);
@@ -82,11 +85,14 @@ function TaxFields({policy, policyForMovingExpenses, iouCurrencyCode, canModifyT
 
     const taxAmountInputKey = `${taxSlice?.taxCode}-${taxSlice?.taxValue}-${taxSlice?.amount}-${effectiveCurrency}`;
 
-    // The tax amount is only validated on submit (see useConfirmationValidation), matching how the other fields behave.
-    // Here we just surface the resulting form error; `formattedMaxTaxAmount` is the limit shown in that error message.
+    // The field errors carry only a translation key, so the limit the over-the-limit message names is formatted here.
     const maxTaxAmount = getCalculatedTaxAmount(policy, transactionForHelpers, effectiveCurrency, decimals);
-    const formattedMaxTaxAmount = convertToDisplayString(maxTaxAmount, effectiveCurrency);
-    const shouldDisplayTaxAmountError = formError === 'iou.error.invalidTaxAmount';
+    let taxAmountErrorText = '';
+    if (taxAmountError === 'iou.error.invalidTaxAmount') {
+        taxAmountErrorText = translate(taxAmountError, convertToDisplayString(maxTaxAmount, effectiveCurrency));
+    } else if (taxAmountError) {
+        taxAmountErrorText = translate(taxAmountError);
+    }
 
     // Converts the raw text from the tax amount input into a backend (smallest-currency-unit) amount,
     // treating an empty field as 0. Kept in one place so the parsing rules can't drift between call sites.
@@ -99,18 +105,17 @@ function TaxFields({policy, policyForMovingExpenses, iouCurrencyCode, canModifyT
 
         const taxAmountInSmallestCurrencyUnits = toBackendTaxAmount(newAmount);
 
-        onTaxAmountEmptyChange?.(newAmount.trim() === '');
-
-        clearFormErrors(['iou.error.invalidTaxAmount', 'iou.error.invalidAmount']);
+        setEmptyTaxAmountTransactionID?.(newAmount.trim() === '' ? transactionID : undefined);
 
         // When editing a split expense, persist directly to the split draft so that
         // SplitBillDetailsPage and completeSplitBill read the latest value.
         if (isEditingSplitBill) {
-            setDraftSplitTransaction(transactionID, baseTransaction, {taxAmount: taxAmountInSmallestCurrencyUnits}, getCurrencyDecimals, getCurrencySymbol);
+            setDraftSplitTransaction(translate, transactionID, baseTransaction, {taxAmount: taxAmountInSmallestCurrencyUnits}, getCurrencyDecimals, getCurrencySymbol);
             return;
         }
 
         setMoneyRequestTaxAmount(transactionID, taxAmountInSmallestCurrencyUnits);
+        setDraftHasUserEdits(transactionID);
     };
 
     useEffect(() => {
@@ -118,30 +123,23 @@ function TaxFields({policy, policyForMovingExpenses, iouCurrencyCode, canModifyT
         // empty field) represents the same stored amount as the re-padded "5.00", so it must not be overwritten
         // while the user is typing. Only refresh the field when the stored tax amount genuinely differs (e.g. the
         // tax rate changed and the amount was recalculated externally).
-        const currentInput = numberFormRef.current?.getNumber();
+        const currentInput = taxAmountFieldRef.current?.getNumber();
         if (currentInput !== undefined) {
             const currentBackendAmount = toBackendTaxAmount(currentInput);
             if (currentBackendAmount === taxAmount) {
                 return;
             }
         }
-        numberFormRef.current?.updateNumber(taxAmountInput);
-        onTaxAmountEmptyChange?.(false);
-    }, [taxAmount, taxAmountInput, onTaxAmountEmptyChange]);
+        taxAmountFieldRef.current?.updateNumber(taxAmountInput);
+        setEmptyTaxAmountTransactionID?.(undefined);
+    }, [taxAmount, taxAmountInput, setEmptyTaxAmountTransactionID]);
 
     useEffect(() => {
         if (canModifyTaxFields) {
-            return () => onTaxAmountEmptyChange?.(false);
+            return () => setEmptyTaxAmountTransactionID?.(undefined);
         }
-        onTaxAmountEmptyChange?.(false);
-    }, [canModifyTaxFields, onTaxAmountEmptyChange]);
-
-    useEffect(() => {
-        if (formError !== 'iou.error.invalidTaxAmount' || taxAmount > maxTaxAmount) {
-            return;
-        }
-        clearFormErrors(['iou.error.invalidTaxAmount']);
-    }, [formError, taxAmount, maxTaxAmount, clearFormErrors]);
+        setEmptyTaxAmountTransactionID?.(undefined);
+    }, [canModifyTaxFields, setEmptyTaxAmountTransactionID]);
 
     const canSaveFromThisForm = action !== CONST.IOU.ACTION.EDIT || isEditingSplitBill;
     const hasEnabledTaxRates = getEnabledTaxRateCount(taxRates?.taxes ?? {}) > 0;
@@ -167,15 +165,17 @@ function TaxFields({policy, policyForMovingExpenses, iouCurrencyCode, canModifyT
     // the tax-amount page: it reads the amount out for a user who cannot change it. Being non-interactive, the
     // dropdown-row form renders it as a disabled field rather than as one waiting to be filled in.
     const readOnlyTaxAmountRow = shouldUseDropdownRows ? (
-        <ExpenseFieldRow
-            name={translate('iou.taxAmount')}
-            value={formattedTaxAmount}
-            onPress={openTaxAmountPage}
-            isDisabled={didConfirm}
-            isInteractive={false}
-            testID={`${taxRates?.name}_amount`}
-            sentryLabel={CONST.SENTRY_LABEL.REQUEST_CONFIRMATION_LIST.TAX_AMOUNT_FIELD}
-        />
+        <ExpenseFieldContainer>
+            <DropdownFieldRow
+                name={translate('iou.taxAmount')}
+                value={formattedTaxAmount}
+                onPress={openTaxAmountPage}
+                isDisabled={didConfirm}
+                isInteractive={false}
+                testID={`${taxRates?.name}_amount`}
+                sentryLabel={CONST.SENTRY_LABEL.REQUEST_CONFIRMATION_LIST.TAX_AMOUNT_FIELD}
+            />
+        </ExpenseFieldContainer>
     ) : (
         <MenuItemField
             key={`${taxRates?.name}_amount`}
@@ -191,28 +191,30 @@ function TaxFields({policy, policyForMovingExpenses, iouCurrencyCode, canModifyT
     return (
         <>
             {shouldUseDropdownRows ? (
-                <ExpenseFieldDropdown
-                    name={taxRates?.name ?? translate('iou.taxRate')}
-                    value={taxRateTitle}
-                    errorText={shouldDisplayTaxRateError ? translate(formError as TranslationPaths) : ''}
-                    onPress={openTaxRatePage}
-                    shouldOpenInDropdown={shouldOpenInDropdown && canModifyTaxFields && !didConfirm}
-                    listHeaderHeight={SELECTION_LIST_POPOVER_HEADER_HEIGHT}
-                    renderDropdown={(dropdownProps) =>
-                        !!transactionID && (
-                            <TaxFieldDropdown
-                                {...dropdownProps}
-                                transactionID={transactionID}
-                                policy={taxRatesPolicy}
-                                selectedTaxRate={taxRateTitle}
-                            />
-                        )
-                    }
-                    isDisabled={didConfirm}
-                    isInteractive={canModifyTaxFields}
-                    testID={`${taxRates?.name}_rate`}
-                    sentryLabel={CONST.SENTRY_LABEL.REQUEST_CONFIRMATION_LIST.TAX_RATE_FIELD}
-                />
+                <ExpenseFieldContainer>
+                    <DropdownField
+                        name={taxRates?.name ?? translate('iou.taxRate')}
+                        value={taxRateTitle}
+                        errorText={shouldDisplayTaxRateError ? translate(formError as TranslationPaths) : ''}
+                        onPress={openTaxRatePage}
+                        shouldOpenInDropdown={shouldOpenInDropdown && canModifyTaxFields && !didConfirm}
+                        listHeaderHeight={SELECTION_LIST_POPOVER_HEADER_HEIGHT}
+                        renderDropdown={(dropdownProps) =>
+                            !!transactionID && (
+                                <TaxFieldDropdown
+                                    {...dropdownProps}
+                                    transactionID={transactionID}
+                                    policy={taxRatesPolicy}
+                                    selectedTaxRate={taxRateTitle}
+                                />
+                            )
+                        }
+                        isDisabled={didConfirm}
+                        isInteractive={canModifyTaxFields}
+                        testID={`${taxRates?.name}_rate`}
+                        sentryLabel={CONST.SENTRY_LABEL.REQUEST_CONFIRMATION_LIST.TAX_RATE_FIELD}
+                    />
+                </ExpenseFieldContainer>
             ) : (
                 <MenuItem.Root
                     key={`${taxRates?.name}_rate`}
@@ -237,22 +239,28 @@ function TaxFields({policy, policyForMovingExpenses, iouCurrencyCode, canModifyT
                 </MenuItem.Root>
             )}
             {canModifyTaxFields ? (
-                <View style={[styles.mh4, styles.mv2]}>
-                    <NumberWithSymbolForm
-                        numberFormRef={numberFormRef}
+                <View
+                    ref={fieldViewRefs?.taxAmount}
+                    style={[styles.mh4, styles.mv2]}
+                >
+                    <AmountFormField
+                        ref={taxAmountFieldRef}
                         key={taxAmountInputKey}
-                        displayAsTextInput
-                        autoFocus={false}
                         value={taxAmountInput}
                         decimals={decimals}
-                        currency={effectiveCurrency}
-                        symbol={getLocalizedCurrencySymbol(preferredLocale, effectiveCurrency) ?? ''}
-                        label={translate('iou.taxAmount')}
-                        errorText={shouldDisplayTaxAmountError ? translate('iou.error.invalidTaxAmount', formattedMaxTaxAmount) : ''}
+                        errorText={taxAmountErrorText}
                         onInputChange={handleTaxAmountChange}
-                        shouldShowBigNumberPad={false}
-                        disabled={didConfirm}
-                    />
+                    >
+                        <AmountFormField.Input
+                            label={translate('iou.taxAmount')}
+                            accessibilityLabel={translate('iou.taxAmount')}
+                            prefixCharacter={getLocalizedCurrencySymbol(preferredLocale, effectiveCurrency) ?? ''}
+                            submitBehavior="blurAndSubmit"
+                            disabled={didConfirm}
+                            // The input reads `readOnly` over `disabled`, so the confirmed lock has to be repeated here.
+                            readOnly={didConfirm || isDiscardModalVisible}
+                        />
+                    </AmountFormField>
                 </View>
             ) : (
                 readOnlyTaxAmountRow
