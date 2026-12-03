@@ -91,6 +91,24 @@ describe('WiseQuotePaymentSummary', () => {
         expect(screen.getByText('$159.62')).toBeTruthy();
     });
 
+    it('says the employee amount is an estimate on a floating-rate route', async () => {
+        // Given a quote to a currency Wise converts at a floating rate, and one to a currency it doesn't
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${searchReport.reportID}`, {wiseQuote: {...wiseQuote, isCreditedAmountEstimated: true}});
+        const {unmount} = renderSummary(true);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the floating-rate card names the amount an estimate and says why, as Wise requires
+        expect(screen.getByText(translateLocal('iou.wisePaymentSummary.employeeWillReceiveEstimate'))).toBeTruthy();
+        expect(screen.getByText(translateLocal('iou.wisePaymentSummary.floatingRateNote'))).toBeTruthy();
+        unmount();
+
+        // And when the next quote is on a fixed-rate route, the note goes away
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${searchReport.reportID}`, {wiseQuote: {...wiseQuote, isCreditedAmountEstimated: false}});
+        renderSummary(true);
+        await waitForBatchedUpdatesWithAct();
+        expect(screen.queryByText(translateLocal('iou.wisePaymentSummary.floatingRateNote'))).toBeNull();
+    });
+
     it('shows the loader instead of the quote Search results still hold while a new quote loads', async () => {
         // Given a report from Search results that still holds an earlier quote, while the refetch has cleared the quote in Onyx
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${searchReport.reportID}`, {wiseQuote: null});
