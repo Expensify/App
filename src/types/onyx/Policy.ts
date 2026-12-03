@@ -3722,16 +3722,13 @@ type OdooConnectionsConfig = OnyxCommon.OnyxValueWithOfflineFeedback<
  * The COUNT workspace the connection is authorized for. A COUNT sign-in covers exactly one COUNT workspace.
  */
 type CountWorkspace = {
-    /** Unique identifier of the COUNT workspace. */
     id: string;
 
-    /** Name of the COUNT workspace. */
     name: string;
 
     /** ISO 4217 code of the currency the COUNT workspace operates in. */
     currency: string;
 
-    /** Country the COUNT workspace operates in. */
     country: string;
 };
 
@@ -3739,10 +3736,8 @@ type CountWorkspace = {
  * Chart of accounts entry retrieved from COUNT.
  */
 type CountAccount = {
-    /** Unique identifier of the account. */
     id: string;
 
-    /** Name of the account. */
     name: string;
 };
 
@@ -3750,10 +3745,8 @@ type CountAccount = {
  * Vendor retrieved from COUNT.
  */
 type CountVendor = {
-    /** Unique identifier of the vendor. */
     id: string;
 
-    /** Name of the vendor. */
     name: string;
 };
 
@@ -3761,10 +3754,8 @@ type CountVendor = {
  * A COUNT tag group, which admins can import as an Expensify tag list.
  */
 type CountTagGroup = {
-    /** Unique identifier of the tag group. */
     id: string;
 
-    /** Name of the tag group. */
     name: string;
 };
 
@@ -3772,16 +3763,12 @@ type CountTagGroup = {
  * Connection data retrieved from COUNT.
  */
 type CountConnectionData = {
-    /** The COUNT workspace the connection is authorized for. */
     workspace?: CountWorkspace;
 
-    /** Accounts available in COUNT. */
     accounts?: CountAccount[];
 
-    /** Vendors available in COUNT. */
     vendors?: CountVendor[];
 
-    /** Tag groups available in COUNT. */
     tagGroups?: CountTagGroup[];
 };
 
@@ -3805,7 +3792,6 @@ type CountCodingFieldMappingsOfflineFeedbackKey = `${typeof CONST.COUNT_CONFIG.F
  * Automatic synchronization settings for COUNT.
  */
 type CountAutoSync = {
-    /** Whether automatic synchronization is enabled. */
     enabled: boolean;
 };
 
@@ -3814,13 +3800,11 @@ type CountAutoSync = {
  */
 type CountConnectionsConfig = OnyxCommon.OnyxValueWithOfflineFeedback<
     {
-        /** Whether the connection has been configured */
         isConfigured: boolean;
 
         /** Whether accounts newly created in COUNT are enabled as categories when they're imported */
         enableNewCategories: boolean;
 
-        /** Coding settings */
         coding?: CountCoding;
 
         /** Auto-sync settings, which the Advanced page adds in a later release */
@@ -3829,7 +3813,6 @@ type CountConnectionsConfig = OnyxCommon.OnyxValueWithOfflineFeedback<
         /** Collection of errors coming from BE */
         errors?: OnyxCommon.Errors;
 
-        /** Collection of form field errors  */
         errorFields?: OnyxCommon.ErrorFields;
     },
     CountCodingFieldMappingsOfflineFeedbackKey

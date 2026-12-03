@@ -33,54 +33,59 @@ function clearCountErrorField(policyID: string, fieldName: string) {
     });
 }
 
-function updateCountEnableNewCategories(policyID: string, enabled: CountConnectionsConfig['enableNewCategories'], oldEnabled?: CountConnectionsConfig['enableNewCategories']) {
-    const settingName = CONST.COUNT_CONFIG.ENABLE_NEW_CATEGORIES;
+/** The part of the COUNT config a setting update changes. Null clears a value when a failed update restores one that was never set. */
+type CountConfigChange = {
+    enableNewCategories?: boolean | null;
+    coding?: {
+        fieldMappings?: Record<string, CountMappingValue | null>;
+    };
+};
 
+function prepareCountConfigOnyxData(policyID: string, offlineFeedbackKey: string, configChange: CountConfigChange, oldConfig: CountConfigChange) {
+    const policyKey = `${ONYXKEYS.COLLECTION.POLICY}${policyID}` as const;
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
+            key: policyKey,
             value: {
                 connections: {
                     [CONST.POLICY.CONNECTIONS.NAME.COUNT]: {
                         config: {
-                            [settingName]: enabled,
-                            pendingFields: {[settingName]: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
-                            errorFields: {[settingName]: null},
+                            ...configChange,
+                            pendingFields: {[offlineFeedbackKey]: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+                            errorFields: {[offlineFeedbackKey]: null},
                         },
                     },
                 },
             },
         },
     ];
-
     const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
+            key: policyKey,
             value: {
                 connections: {
                     [CONST.POLICY.CONNECTIONS.NAME.COUNT]: {
                         config: {
-                            pendingFields: {[settingName]: null},
+                            pendingFields: {[offlineFeedbackKey]: null},
                         },
                     },
                 },
             },
         },
     ];
-
     const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
+            key: policyKey,
             value: {
                 connections: {
                     [CONST.POLICY.CONNECTIONS.NAME.COUNT]: {
                         config: {
-                            [settingName]: oldEnabled ?? null,
-                            pendingFields: {[settingName]: null},
-                            errorFields: {[settingName]: getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage')},
+                            ...oldConfig,
+                            pendingFields: {[offlineFeedbackKey]: null},
+                            errorFields: {[offlineFeedbackKey]: getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage')},
                         },
                     },
                 },
@@ -88,79 +93,32 @@ function updateCountEnableNewCategories(policyID: string, enabled: CountConnecti
         },
     ];
 
+    return {optimisticData, successData, failureData};
+}
+
+function updateCountEnableNewCategories(policyID: string, enabled: CountConnectionsConfig['enableNewCategories'], oldEnabled?: CountConnectionsConfig['enableNewCategories']) {
+    const onyxData = prepareCountConfigOnyxData(policyID, CONST.COUNT_CONFIG.ENABLE_NEW_CATEGORIES, {enableNewCategories: enabled}, {enableNewCategories: oldEnabled ?? null});
     const parameters: UpdateCountEnableNewCategoriesParams = {
         policyID,
         enabled,
     };
-    write(WRITE_COMMANDS.UPDATE_COUNT_ENABLE_NEW_CATEGORIES, parameters, {optimisticData, successData, failureData});
+    write(WRITE_COMMANDS.UPDATE_COUNT_ENABLE_NEW_CATEGORIES, parameters, onyxData);
 }
 
 /** Sets whether a COUNT tag group imports as tags, keyed by the tag group ID */
 function updateCountFieldMapping(policyID: string, fieldID: string, mapping: CountMappingValue, oldMapping?: CountMappingValue) {
-    const fieldOfflineFeedbackKey = `${CONST.COUNT_CONFIG.FIELD_MAPPING_PREFIX}${fieldID}`;
-
-    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [
-        {
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
-            value: {
-                connections: {
-                    [CONST.POLICY.CONNECTIONS.NAME.COUNT]: {
-                        config: {
-                            coding: {
-                                fieldMappings: {[fieldID]: mapping},
-                            },
-                            pendingFields: {[fieldOfflineFeedbackKey]: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
-                            errorFields: {[fieldOfflineFeedbackKey]: null},
-                        },
-                    },
-                },
-            },
-        },
-    ];
-
-    const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [
-        {
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
-            value: {
-                connections: {
-                    [CONST.POLICY.CONNECTIONS.NAME.COUNT]: {
-                        config: {
-                            pendingFields: {[fieldOfflineFeedbackKey]: null},
-                        },
-                    },
-                },
-            },
-        },
-    ];
-
-    const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [
-        {
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
-            value: {
-                connections: {
-                    [CONST.POLICY.CONNECTIONS.NAME.COUNT]: {
-                        config: {
-                            coding: {
-                                fieldMappings: {[fieldID]: oldMapping ?? null},
-                            },
-                            pendingFields: {[fieldOfflineFeedbackKey]: null},
-                            errorFields: {[fieldOfflineFeedbackKey]: getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage')},
-                        },
-                    },
-                },
-            },
-        },
-    ];
-
+    const onyxData = prepareCountConfigOnyxData(
+        policyID,
+        `${CONST.COUNT_CONFIG.FIELD_MAPPING_PREFIX}${fieldID}`,
+        {coding: {fieldMappings: {[fieldID]: mapping}}},
+        {coding: {fieldMappings: {[fieldID]: oldMapping ?? null}}},
+    );
     const parameters: UpdateCountFieldMappingParams = {
         policyID,
         fieldID,
         mapping,
     };
-    write(WRITE_COMMANDS.UPDATE_COUNT_FIELD_MAPPING, parameters, {optimisticData, successData, failureData});
+    write(WRITE_COMMANDS.UPDATE_COUNT_FIELD_MAPPING, parameters, onyxData);
 }
 
 export {getCountSetupLink, clearCountErrorField, updateCountEnableNewCategories, updateCountFieldMapping};
