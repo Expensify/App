@@ -335,7 +335,7 @@ const translations = {
             pleaseCompleteForm: 'Please complete the form above to continue',
             pleaseSelectOne: 'Please select an option above',
             invalidRateError: 'Please enter a valid rate',
-            lowRateError: 'Rate must be greater than 0',
+            lowRateError: "Rate can't be negative",
             email: 'Please enter a valid email address',
             login: 'An error occurred while logging in. Please try again.',
         },
@@ -1305,6 +1305,10 @@ const translations = {
                 one: 'Review 1 domain admin request',
                 other: `Review ${count} domain admin requests`,
             }),
+            approveAccountMergeRequests: ({count}: {count: number}) => ({
+                one: 'Approve 1 account merge request',
+                other: `Approve ${count} account merge requests`,
+            }),
             begin: 'Begin',
             reportSubmitted: 'Report submitted',
             reportApproved: 'Report approved',
@@ -1496,6 +1500,39 @@ const translations = {
             [CONST.INSIGHTS.VIOLATION_STAGE.APPROVED]: 'Approvers',
             chartTitle: (title: string, stage: string) => `${title} (${stage})`,
         },
+        exclude: {
+            title: 'Exclude',
+            titleWithCount: (count: number) => `Exclude (${count})`,
+            subtitle: {
+                [CONST.INSIGHTS.RANKED_ITEMS.SPENDERS]: "Choose spenders to exclude. Totals on other graphs don't change.",
+                [CONST.INSIGHTS.RANKED_ITEMS.MERCHANTS]: "Choose merchants to exclude. Totals on other graphs don't change.",
+                [CONST.INSIGHTS.RANKED_ITEMS.CATEGORIES]: "Choose categories to exclude. Totals on other graphs don't change.",
+                [CONST.INSIGHTS.RANKED_ITEMS.TAGS]: "Choose tags to exclude. Totals on other graphs don't change.",
+                [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: "Choose submitters to exclude. Totals on other graphs don't change.",
+                [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: "Choose approvers to exclude. Totals on other graphs don't change.",
+                [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: "Choose payers to exclude. Totals on other graphs don't change.",
+            },
+            excluding: {
+                [CONST.INSIGHTS.RANKED_ITEMS.SPENDERS]: ({count}: {count: number}) => ({one: 'Excluding 1 spender', other: `Excluding ${count} spenders`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.MERCHANTS]: ({count}: {count: number}) => ({one: 'Excluding 1 merchant', other: `Excluding ${count} merchants`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.CATEGORIES]: ({count}: {count: number}) => ({one: 'Excluding 1 category', other: `Excluding ${count} categories`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.TAGS]: ({count}: {count: number}) => ({one: 'Excluding 1 tag', other: `Excluding ${count} tags`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: ({count}: {count: number}) => ({one: 'Excluding 1 submitter', other: `Excluding ${count} submitters`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: ({count}: {count: number}) => ({one: 'Excluding 1 approver', other: `Excluding ${count} approvers`}),
+                [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: ({count}: {count: number}) => ({one: 'Excluding 1 payer', other: `Excluding ${count} payers`}),
+            },
+            allExcluded: {
+                [CONST.INSIGHTS.RANKED_ITEMS.SPENDERS]: 'All spenders are excluded',
+                [CONST.INSIGHTS.RANKED_ITEMS.MERCHANTS]: 'All merchants are excluded',
+                [CONST.INSIGHTS.RANKED_ITEMS.CATEGORIES]: 'All categories are excluded',
+                [CONST.INSIGHTS.RANKED_ITEMS.TAGS]: 'All tags are excluded',
+                [CONST.INSIGHTS.RANKED_ITEMS.SUBMITTERS]: 'All submitters are excluded',
+                [CONST.INSIGHTS.RANKED_ITEMS.APPROVERS]: 'All approvers are excluded',
+                [CONST.INSIGHTS.RANKED_ITEMS.PAYERS]: 'All payers are excluded',
+            },
+            removeAnExclusion: 'Remove an exclusion to see them here.',
+            editExclusions: 'Edit exclusions',
+        },
         compare: {
             label: 'Compare',
             previousPeriod: 'Previous period',
@@ -1568,13 +1605,17 @@ const translations = {
         singleFieldMultipleColumns: (fieldName: string) => `Oops! You've mapped a single field ("${fieldName}") to multiple columns. Please review and try again.`,
         emptyMappedField: (fieldName: string) => `Oops! The field ("${fieldName}") contains one or more empty values. Please review and try again.`,
         invalidApprovalLimit: 'Approval limits must be valid amounts for the workspace currency.',
+        invalidOverAmount: 'Over amounts must be valid amounts for the workspace currency.',
         approverColumn: (position: number) => `Approver ${position}`,
-        approverLimitColumn: (position: number) => `Approver ${position} limit`,
-        approverOverLimitApproverColumn: (position: number) => `Approver ${position} over limit approver`,
+        approverApprovalTypeColumn: (position: number) => `Approver ${position} approval type`,
+        approverLimitColumn: (position: number) => `Approver ${position} over amount`,
         approversOutOfOrder: (rowNumber: number) => `Oops! Row ${rowNumber} is missing an approver. Please list approvers in order, starting with Approver 1, and try again.`,
         approverRepeated: (rowNumber: number) => `Oops! Row ${rowNumber} lists the same approver more than once. Please review and try again.`,
-        approvalLimitIncomplete: (rowNumber: number) =>
-            `Oops! Row ${rowNumber} has an approval limit without an over limit approver, or an over limit approver without an approval limit. Please review and try again.`,
+        invalidApprovalType: (rowNumber: number) => `Oops! Row ${rowNumber} has an approval type that isn't "Always" or "Over limit". Please review and try again.`,
+        firstApproverOverLimit: (rowNumber: number) => `Oops! Row ${rowNumber} sets Approver 1 to "Over limit", but every report goes to Approver 1. Please review and try again.`,
+        approvalLimitMismatch: `There's a mismatch between the approval type and over amount for these approvers. "Over limit" approvers need an over amount, and "Always" approvers can't have one. Please fix it and try again. <a href="${CONST.IMPORT_SPREADSHEET.APPROVAL_WORKFLOWS_ARTICLE_LINK}">Learn more</a>.`,
+        decreasingApprovalLimits: (rowNumber: number) =>
+            `Oops! Row ${rowNumber} has an "Over limit" approver with a lower over amount than the "Over limit" approver right before them. Please review and try again.`,
         fieldValueTooLong: (fieldName: string, limit: number) => `Oops! The field ("${fieldName}") contains one or more values longer than ${limit} characters. Please review and try again.`,
         importSuccessfulTitle: 'Import successful',
         importCategoriesNoneAddedOrUpdated: 'No categories have been added or updated.',
@@ -2150,14 +2191,15 @@ const translations = {
         confirmPay: 'Confirm payment amount',
         wisePaymentSummary: {
             confirmPayment: 'Confirm payment',
-            reportTotal: 'Report total',
             employeeWillReceive: 'Employee will receive',
             companyWillPay: 'Company will pay',
             totalFees: 'Total fees',
             fxRate: 'FX rate',
             paymentDetails: 'Payment details',
-            debitedAmount: 'Debited amount',
+            downloadReceipt: 'Download receipt',
+            companyPaid: 'Company paid',
             employeeReceived: 'Employee received',
+            paymentServicesProvidedByWise: 'Payment services provided by Wise',
             paymentDisclosure: ({buttonText}: {buttonText: string}) =>
                 `<muted-text-micro>Recipient may receive less due to fees charged by the recipient’s bank and foreign taxes. By clicking ${buttonText}, I accept Wise’s <a href="${CONST.WISE.TERMS_URL}">Terms of Use</a> and <a href="${CONST.WISE.PRIVACY_URL}">Privacy Policy</a>.</muted-text-micro>`,
             payAll: 'Pay all',
@@ -7984,7 +8026,7 @@ const translations = {
             commercialFeed: 'Commercial feed',
             feedName: (feedName: string) => `${feedName} cards`,
             deletedFeed: 'Deleted feed',
-            deletedCard: 'Deleted card',
+            unavailableCard: 'Unavailable card',
             directFeed: 'Direct feed',
             whoNeedsCardAssigned: 'Who needs a card assigned?',
             chooseTheCardholder: 'Choose the cardholder',
@@ -9024,6 +9066,7 @@ const translations = {
             zohoBooks: 'Zoho Books',
             businessCentral: 'Dynamics 365 Business Central',
             odoo: 'Odoo',
+            count: 'COUNT',
             sap: 'SAP',
             oracle: 'Oracle',
             microsoftDynamics: 'Microsoft Dynamics',
@@ -9051,6 +9094,8 @@ const translations = {
                         return 'Dynamics 365 Business Central';
                     case CONST.POLICY.CONNECTIONS.NAME.ODOO:
                         return 'Odoo';
+                    case CONST.POLICY.CONNECTIONS.NAME.COUNT:
+                        return 'COUNT';
                     default: {
                         return '';
                     }
@@ -9310,6 +9355,14 @@ const translations = {
                             return 'Syncing vendors';
                         case 'odooSyncConnection':
                             return 'Initializing connection to Odoo';
+                        case 'countSyncTitle':
+                            return 'Syncing COUNT data';
+                        case 'countSyncConnection':
+                            return 'Initializing connection to COUNT';
+                        case 'countSyncImportData':
+                            return 'Loading data';
+                        case 'countSyncPayments':
+                            return 'Syncing vendor payments';
                         case 'campfireSyncImportData':
                             return 'Loading data';
                         case 'campfireSyncPayments':
@@ -10486,6 +10539,13 @@ const translations = {
                 duplicateRuleTitle: 'Similar rule already exists',
                 duplicateRulePrompt: (conditionName: string) => `Your existing rule for "${conditionName}" will take priority over this one. Save anyway?`,
                 saveAnyway: 'Save anyway',
+                cardClearsAmountTitle: 'Remove amount default?',
+                cardClearsAmountPrompt: 'Card expenses already have an amount. Choosing a card will remove the amount default from this rule.',
+                removeAmount: 'Remove amount',
+                savingClearsAmountPrompt: 'Card expenses already have an amount. Saving will remove the amount default from this rule.',
+                amountClearsCardTitle: 'Remove card condition?',
+                amountClearsCardPrompt: 'Card expenses already have an amount. Setting an amount will remove the card condition from this rule.',
+                removeCard: 'Remove card',
                 applyToExistingUnsubmittedExpenses: 'Apply to existing unsubmitted expenses',
                 expenseDefaultsTitle: 'Expense defaults',
                 expenseDefaultsSubtitle: 'Update fields without submitter doing anything',
@@ -11911,6 +11971,8 @@ const translations = {
         },
         filtersHeader: 'Filters',
         filters: {
+            requiredWithViolationFilter: 'Required with violation filter',
+            notAvailableWithViolationFilter: 'Not available with violation filter',
             date: {
                 before: (date?: string) => `Before ${date ?? ''}`,
                 after: (date?: string) => `After ${date ?? ''}`,
@@ -12137,6 +12199,10 @@ const translations = {
             description: "Whoa, that's a lot of items! We'll bundle them up, and Concierge will send you a file shortly.",
         },
         exportedTo: 'Exported to',
+        // @context Screen reader label for an accounting integration destination. The name is a product name such as NetSuite.
+        exportIntegrationAccessibilityLabel: (name: string) => `${name}, integration`,
+        // @context Screen reader label for a saved CSV export template. “Export template” is the noun for a reusable file format, never an instruction to export a template.
+        exportTemplateAccessibilityLabel: (name: string) => `${name}, export template`,
         exportAll: {
             selectAllMatchingItems: 'Select all matching items',
             allMatchingItemsSelected: 'All matching items selected',
@@ -12197,6 +12263,8 @@ const translations = {
         confirmed: 'Confirmed',
     },
     reportLayout: {
+        switchToTableView: 'Switch to table view',
+        switchToExpenseView: 'Switch to expense view',
         reportLayout: 'Report layout',
         groupByLabel: 'Group by:',
         selectGroupByOption: 'Select how to group report expenses',

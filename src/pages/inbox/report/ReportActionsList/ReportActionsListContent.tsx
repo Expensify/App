@@ -149,7 +149,6 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
         sortedVisibleReportActions,
         isScrolledToEnd: !hasScrolledOverThreshold,
         hasNewerActions,
-        oldestUnreadReportActionID: oldestUnreadReportAction?.reportActionID,
     });
 
     const reportActionsListData = useReportActionsListData({

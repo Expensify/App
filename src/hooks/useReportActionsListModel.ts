@@ -34,7 +34,7 @@ function useReportActionsListModel(reportID: string, isReportLoadPending: boolea
     const route = useRoute<PlatformStackRouteProp<ReportsSplitNavigatorParamList, typeof SCREENS.REPORT>>();
     const reportActionIDFromRoute = route?.params?.reportActionID;
 
-    const [report, reportResult] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
+    const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
 
     const {
         reportActions,
@@ -108,7 +108,6 @@ function useReportActionsListModel(reportID: string, isReportLoadPending: boolea
     // context so their churn (loading, app-load, navigation) never re-renders the list.
     const readinessSignals = {
         report,
-        reportResult,
         isOffline,
         reportActionIDFromRoute,
         transactionThreadReport,

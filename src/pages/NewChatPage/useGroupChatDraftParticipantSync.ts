@@ -11,7 +11,6 @@ import type {OptionData} from '@libs/ReportUtils';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Login, PersonalDetailsList} from '@src/types/onyx';
 import type NewGroupChatDraft from '@src/types/onyx/NewGroupChatDraft';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
@@ -46,7 +45,7 @@ function useGroupChatDraftParticipantSync(
         return isSubscriptionActive ? draft?.participants : undefined;
     };
 
-    const [draftParticipants, draftParticipantsMetadata] = useOnyx(ONYXKEYS.NEW_GROUP_CHAT_DRAFT, {
+    const [draftParticipants] = useOnyx(ONYXKEYS.NEW_GROUP_CHAT_DRAFT, {
         selector: draftParticipantsSelector,
     });
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
@@ -109,15 +108,13 @@ function useGroupChatDraftParticipantSync(
         syncSelectedOptionsWithDraft();
     }, [draftParticipants, isScreenFocusedRef]);
 
-    const areRestoreInputsReady = areOptionsInitialized && !isLoadingOnyxValue(draftParticipantsMetadata);
-
     // Handle reload with existing draft participants
     useEffect(() => {
-        if (!shouldRestoreSelectedOptionsRef.current || !areRestoreInputsReady) {
+        if (!shouldRestoreSelectedOptionsRef.current || !areOptionsInitialized) {
             return;
         }
         restoreParticipantsFromDraft();
-    }, [draftParticipants, areRestoreInputsReady]);
+    }, [draftParticipants, areOptionsInitialized]);
 }
 
 export default useGroupChatDraftParticipantSync;
