@@ -57,6 +57,21 @@ function isEveryReportTransactionSelected(transactions: Transaction[], selectedT
     return selectableTransactions.every((transaction) => selectedTransactionIDSet.has(transaction.transactionID));
 }
 
+/** Counts only the selected IDs that are on this report, so an expense the report doesn't hold can't block Submit */
+function getSelectedReportTransactionCount(transactions: Transaction[], selectedTransactionIDs: string[]): number {
+    if (selectedTransactionIDs.length === 0) {
+        return 0;
+    }
+    const selectedTransactionIDSet = new Set(selectedTransactionIDs);
+    let count = 0;
+    for (const transaction of transactions) {
+        if (selectedTransactionIDSet.has(transaction.transactionID)) {
+            count++;
+        }
+    }
+    return count;
+}
+
 function isBillableEnabledOnPolicy(policy: Policy | OnyxEntry<Policy> | undefined): boolean {
     return !!policy && isPaidGroupPolicy(policy) && policy.disabledFields?.defaultBillable !== true;
 }
@@ -323,4 +338,5 @@ export {
     getTransactionRejectErrorKey,
     isSelectableReportTransaction,
     isEveryReportTransactionSelected,
+    getSelectedReportTransactionCount,
 };

@@ -7,8 +7,10 @@ import useShiftRangeSelection from '@hooks/useShiftRangeSelection';
 
 import {applyShiftRangeBatchToKeySet} from '@libs/shiftRangeSelection';
 
+import getEmptyArray from '@src/types/utils/getEmptyArray';
+
 import {useIsFocused} from '@react-navigation/native';
-import {useEffect} from 'react';
+import {useEffect, useEffectEvent} from 'react';
 
 import type {MiddlewareHookResult} from './types';
 
@@ -71,7 +73,7 @@ type SelectionState<DataType extends TableData> = {
     /** The data with each row's selected flag applied */
     rows: Array<TableRow<DataType>>;
 
-    /** Where each row sits in `rows`, so a selection change can find the rows it touches */
+    /** Where each row sits in `rows`, so a selection change can find the rows it touches. A shared key maps to its first row */
     indexByKey: Map<string, number>;
 
     /** Whether two rows share a key. A key then maps to several rows, so a selection change can't be applied to just one of them */
@@ -81,6 +83,10 @@ type SelectionState<DataType extends TableData> = {
 // Cloning every row on each selection change is too slow for very large tables, so the last state is kept per data array.
 // While the data is unchanged, only the rows whose selected flag flipped are replaced.
 const selectionStateCache = new WeakMap<WeakKey, SelectionState<TableData>>();
+
+// Every clear sends the app's shared empty list, so an owner whose state already holds it skips the re-render when a clear changes nothing.
+// It is frozen, so an owner that sorted the keys it was given could not change what every other table's clear sends.
+const NO_SELECTED_KEYS = getEmptyArray<string>();
 
 function getSelectionState<DataType extends TableData>(data: DataType[], selectedKeys: string[]): SelectionState<DataType> {
     // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the entry was stored for this exact data array, so its rows were built from the same item type
@@ -96,8 +102,11 @@ function getSelectionState<DataType extends TableData>(data: DataType[], selecte
         const indexByKey = new Map<string, number>();
         let hasDuplicateKeys = false;
         const rows = data.map((item, index) => {
-            hasDuplicateKeys = hasDuplicateKeys || indexByKey.has(item.keyForList);
-            indexByKey.set(item.keyForList, index);
+            if (indexByKey.has(item.keyForList)) {
+                hasDuplicateKeys = true;
+            } else {
+                indexByKey.set(item.keyForList, index);
+            }
             if (!item.disabled && !item.isSelectionDisabled) {
                 selectableKeys.push(item.keyForList);
             }
@@ -154,7 +163,12 @@ export default function useSelection<DataType extends TableData>({
     const selectionUsesNarrowLayout = shouldEnableSelectionInNarrowPaneModal ? isSmallScreenWidth : shouldUseNarrowLayout;
     const isFocused = useIsFocused();
 
-    const {selectableKeys, selectedKeySet, rows: tableRowData} = getSelectionState(data, selectedKeys);
+    const {selectableKeys, selectedKeySet, rows: tableRowData, indexByKey} = getSelectionState(data, selectedKeys);
+
+    const findRow = (keyForList: string) => {
+        const index = indexByKey.get(keyForList);
+        return index === undefined ? undefined : data.at(index);
+    };
 
     const rangeApi = useShiftRangeSelection<DataType>({
         items: data,
@@ -166,7 +180,7 @@ export default function useSelection<DataType extends TableData>({
 
     // The shift anchor deliberately survives clears — a vanished anchor re-resolves and stale deselects are no-ops, so the next shift+click still ranges from the last click.
     const clearSelection = () => {
-        onRowSelectionChange?.([]);
+        onRowSelectionChange?.(NO_SELECTED_KEYS);
     };
 
     // Disable selection mode when the Android hardware back button is pressed. A table that is always in selection mode
@@ -223,9 +237,9 @@ export default function useSelection<DataType extends TableData>({
         clearSelection();
     }, [currentFilters, activeSearchString, clearSelection, shouldPreserveSelectionOnSearchAndFilter]);
 
-    // When the table unmounts, clear the selection. Should only run on unmount
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    useEffect(() => () => onRowSelectionChange?.([]), []);
+    // When the table unmounts, clear the selection through the owner's latest callback rather than the one the table mounted with
+    const clearSelectionOnUnmount = useEffectEvent(clearSelection);
+    useEffect(() => () => clearSelectionOnUnmount(), []);
 
     /**
      * When the select all checkbox is toggled, select or deselect all of the
@@ -234,7 +248,7 @@ export default function useSelection<DataType extends TableData>({
     const handleSelectAll = () => {
         // A partial selection is cleared too, so the header checkbox acts as a clear while it is indeterminate.
         if (selectedKeys.length > 0) {
-            onRowSelectionChange?.([]);
+            clearSelection();
             return;
         }
 
@@ -247,7 +261,7 @@ export default function useSelection<DataType extends TableData>({
      * on or off
      */
     const handleSingleRowSelection = (keyForList: string) => {
-        const item = data.find((row) => row.keyForList === keyForList);
+        const item = findRow(keyForList);
         if (!item || item.disabled || item.isSelectionDisabled) {
             return;
         }
@@ -264,7 +278,7 @@ export default function useSelection<DataType extends TableData>({
 
     // The hook rejects disabled targets itself.
     const handleMultipleRowSelection = (keyForList: string) => {
-        const item = data.find((row) => row.keyForList === keyForList);
+        const item = findRow(keyForList);
         if (!item) {
             return;
         }

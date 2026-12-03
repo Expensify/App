@@ -4,6 +4,10 @@ import useSelection from '@components/Table/middlewares/selection';
 import type {UseSelectionProps} from '@components/Table/middlewares/selection';
 import type {TableData} from '@components/Table/types';
 
+import getEmptyArray from '@src/types/utils/getEmptyArray';
+
+import {useState} from 'react';
+
 type TestItem = TableData & {
     name: string;
 };
@@ -29,25 +33,31 @@ function createItems(): TestItem[] {
 
 const SELECTABLE_KEYS = ['1', '2', '3'];
 
+// The table keeps its filters in state, so a new object on every render would look like a filter change.
+const NO_FILTERS = {};
+
 type RenderSelectionProps = {
     data: TestItem[];
     selectedKeys: string[];
+    activeSearchString?: string;
+
+    /** Defaults to true, which keeps the table from clearing the selection when it mounts and hiding what most tests look at */
+    shouldPreserveSelectionOnSearchAndFilter?: boolean;
 };
 
 function renderSelection(initialProps: RenderSelectionProps, onRowSelectionChange = jest.fn()) {
     const hook = renderHook(
-        ({data, selectedKeys}: RenderSelectionProps) => {
+        ({data, selectedKeys, activeSearchString = '', shouldPreserveSelectionOnSearchAndFilter = true}: RenderSelectionProps) => {
             const props: UseSelectionProps<TestItem> = {
                 data,
                 originalSelectableCount: data.length,
                 selectedKeys,
-                currentFilters: {},
-                activeSearchString: '',
+                currentFilters: NO_FILTERS,
+                activeSearchString,
                 onRowSelectionChange,
                 isSelectionModeEnabled: false,
                 setSelectionModeEnabled: jest.fn(),
-                // Keeps the table from clearing the selection when it mounts, which would hide what these tests look at.
-                shouldPreserveSelectionOnSearchAndFilter: true,
+                shouldPreserveSelectionOnSearchAndFilter,
             };
             return useSelection<TestItem>(props);
         },
@@ -237,6 +247,171 @@ describe('useSelection middleware', () => {
 
             // Then the selection doesn't change
             expect(onRowSelectionChange).not.toHaveBeenCalled();
+        });
+
+        it('answers for the first of two rows that share a key, as a scan of the data does', () => {
+            // Given two rows that share a key, the first of them disabled, so the key lookup has to pick the same row a scan would
+            const data: TestItem[] = [
+                {keyForList: 'same', name: 'First', disabled: true},
+                {keyForList: 'same', name: 'Second'},
+            ];
+            const {result, onRowSelectionChange} = renderSelection({data, selectedKeys: []});
+
+            // When that key is toggled
+            result.current.methods.handleSingleRowSelection('same');
+
+            // Then the disabled first row decides, and the selection doesn't change
+            expect(onRowSelectionChange).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('clearing the selection when the search changes', () => {
+        it('does not re-render an owner that keeps an empty selection in state while the user types', () => {
+            // Given a table that clears its selection on search, owned by a component that keeps the keys in state with nothing selected.
+            // A new empty list on each key would re-render the owner and every row.
+            const data = createItems();
+            const setSelectionModeEnabled = jest.fn();
+            let ownerRenderCount = 0;
+            const {rerender} = renderHook(
+                ({activeSearchString}: {activeSearchString: string}) => {
+                    ownerRenderCount++;
+                    const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
+                    return useSelection<TestItem>({
+                        data,
+                        originalSelectableCount: data.length,
+                        selectedKeys,
+                        currentFilters: NO_FILTERS,
+                        activeSearchString,
+                        onRowSelectionChange: setSelectedKeys,
+                        isSelectionModeEnabled: false,
+                        setSelectionModeEnabled,
+                        shouldPreserveSelectionOnSearchAndFilter: false,
+                    });
+                },
+                {initialProps: {activeSearchString: ''}},
+            );
+            const rendersBeforeTyping = ownerRenderCount;
+
+            // When the user types two keys
+            rerender({activeSearchString: 'o'});
+            rerender({activeSearchString: 'on'});
+
+            // Then the owner renders only for the two keys, because each clear hands it the list it already holds
+            expect(ownerRenderCount).toBe(rendersBeforeTyping + 2);
+        });
+
+        it('does not re-render an owner that starts from the shared empty list when the table first clears', () => {
+            // Given an owner whose empty selection is the app's shared empty list, and a table that clears its selection as it mounts
+            const data = createItems();
+            const setSelectionModeEnabled = jest.fn();
+            let ownerRenderCount = 0;
+
+            // When the table mounts and clears
+            renderHook(() => {
+                ownerRenderCount++;
+                const [selectedKeys, setSelectedKeys] = useState<string[]>(getEmptyArray);
+                return useSelection<TestItem>({
+                    data,
+                    originalSelectableCount: data.length,
+                    selectedKeys,
+                    currentFilters: NO_FILTERS,
+                    activeSearchString: '',
+                    onRowSelectionChange: setSelectedKeys,
+                    isSelectionModeEnabled: false,
+                    setSelectionModeEnabled,
+                    shouldPreserveSelectionOnSearchAndFilter: false,
+                });
+            });
+
+            // Then the owner renders once, because the clear hands it the list it already holds
+            expect(ownerRenderCount).toBe(1);
+        });
+
+        it('clears through the latest callback from the owner when the table unmounts, and only then', () => {
+            // Given a table whose owner hands it a new selection callback after it mounted
+            const data = createItems();
+            const callbackAtMount = jest.fn<void, [string[]]>();
+            const latestCallback = jest.fn<void, [string[]]>();
+            const {rerender, unmount} = renderHook(
+                ({onRowSelectionChange}: {onRowSelectionChange: (keys: string[]) => void}) =>
+                    useSelection<TestItem>({
+                        data,
+                        originalSelectableCount: data.length,
+                        selectedKeys: ['1'],
+                        currentFilters: NO_FILTERS,
+                        activeSearchString: '',
+                        onRowSelectionChange,
+                        isSelectionModeEnabled: false,
+                        setSelectionModeEnabled: jest.fn(),
+                        shouldPreserveSelectionOnSearchAndFilter: true,
+                    }),
+                {initialProps: {onRowSelectionChange: callbackAtMount}},
+            );
+            rerender({onRowSelectionChange: latestCallback});
+            expect(latestCallback).not.toHaveBeenCalled();
+
+            // When the table unmounts
+            unmount();
+
+            // Then the selection is cleared once, through the callback the owner passed last
+            expect(latestCallback).toHaveBeenCalledTimes(1);
+            expect(latestCallback).toHaveBeenCalledWith(getEmptyArray<string>());
+            expect(callbackAtMount).not.toHaveBeenCalled();
+        });
+
+        it('hands every clear a frozen list, so an owner cannot change what the next clear sends', () => {
+            // Given a table with a selection, whose owner could sort or extend the keys it is given
+            const onRowSelectionChange = jest.fn<void, [string[]]>();
+            const {result} = renderSelection({data: createItems(), selectedKeys: ['1']}, onRowSelectionChange);
+
+            // When the selection is cleared
+            result.current.methods.clearSelection();
+
+            // Then the owner gets the shared empty list, which can't be changed in place
+            const clearedKeys = onRowSelectionChange.mock.calls.at(-1)?.at(0);
+            expect(clearedKeys).toBe(getEmptyArray<string>());
+            expect(Object.isFrozen(clearedKeys)).toBe(true);
+        });
+
+        it('still clears keys the owner holds but did not pass to the table', () => {
+            // Given an owner that passes only the keys of rows it can act on, so a selected row that is being deleted
+            // leaves the table with no keys while the owner still holds it
+            const data = createItems();
+            const {rerender, onRowSelectionChange} = renderSelection({data, selectedKeys: [], shouldPreserveSelectionOnSearchAndFilter: false});
+            onRowSelectionChange.mockClear();
+
+            // When the user types in the search box
+            rerender({data, selectedKeys: [], activeSearchString: 'o', shouldPreserveSelectionOnSearchAndFilter: false});
+
+            // Then the owner is still told to clear, so that row doesn't come back selected if the delete fails
+            expect(onRowSelectionChange).toHaveBeenCalledWith([]);
+        });
+
+        it('keeps a row selected while the search stays the same', () => {
+            // Given a table with nothing selected that clears its selection on search
+            const data = createItems();
+            const {rerender, onRowSelectionChange} = renderSelection({data, selectedKeys: [], shouldPreserveSelectionOnSearchAndFilter: false});
+            onRowSelectionChange.mockClear();
+
+            // When a row is selected and the search doesn't change
+            rerender({data, selectedKeys: ['1'], shouldPreserveSelectionOnSearchAndFilter: false});
+
+            // Then the selection is left alone, since only a search or filter change clears it
+            expect(onRowSelectionChange).not.toHaveBeenCalled();
+        });
+
+        it('still clears a selection when the search changes', () => {
+            // Given a table with two rows selected that clears its selection on search
+            const data = createItems();
+            const selectedKeys = ['1', '2'];
+            const {rerender, onRowSelectionChange} = renderSelection({data, selectedKeys, shouldPreserveSelectionOnSearchAndFilter: false});
+            onRowSelectionChange.mockClear();
+
+            // When the user types in the search box
+            rerender({data, selectedKeys, activeSearchString: 'o', shouldPreserveSelectionOnSearchAndFilter: false});
+
+            // Then the selection is cleared, because the selected rows may not be in the results
+            expect(onRowSelectionChange).toHaveBeenCalledWith([]);
         });
     });
 });
