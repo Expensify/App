@@ -1,5 +1,4 @@
 import {isConnectionInProgress} from '@libs/actions/connections';
-import createCollectionSelector from '@libs/createCollectionSelector';
 import {getDomainsWithErrors, hasPendingDomainAdminRequestsToReview} from '@libs/DomainUtils';
 import {isMergeHRCompleteSetupNeeded, shouldShowHRConnectionError} from '@libs/merge/HRUtils';
 import {
@@ -26,6 +25,7 @@ import type {OnyxCollection} from 'react-native-onyx';
 import type {TupleToUnion} from 'type-fest';
 
 import {accountIDSelector, emailSelector} from '@selectors/Session';
+import {createCollectionSelector} from 'react-native-onyx';
 
 import useOnyx from './useOnyx';
 import usePermissions from './usePermissions';

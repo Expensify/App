@@ -2,7 +2,6 @@ import type {LocalizedTranslate} from '@components/LocaleContextProvider';
 
 import {hasSynchronizationErrorMessage, isConnectionInProgress, isConnectionUnverified} from '@libs/actions/connections';
 import {getDisplayNameForWorkspace} from '@libs/actions/Policy/Policy';
-import createCollectionSelector, {hasAnyTrueMemberResult} from '@libs/createCollectionSelector';
 import isTeachersUnitePolicyID from '@libs/isTeachersUnitePolicyID';
 import {getConnectedHRProvider} from '@libs/merge/HRUtils';
 import {getIsOffline} from '@libs/NetworkState';
@@ -47,6 +46,7 @@ import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
 import escapeRegExp from 'lodash/escapeRegExp';
+import {createCollectionSelector, hasAnyTrueMemberResult} from 'react-native-onyx';
 
 type ReusablePolicyConnectionName =
     | typeof CONST.POLICY.CONNECTIONS.NAME.NETSUITE

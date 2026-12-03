@@ -3,11 +3,12 @@
  * dozens of subscribers that filter every policy, which on accounts with thousands of workspaces costs hundreds of
  * milliseconds per write. Here a write rechecks only the policies it replaced.
  */
-import createCollectionSelector from '@libs/createCollectionSelector';
 
 import type {Policy} from '@src/types/onyx';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
+
+import {createCollectionSelector} from 'react-native-onyx';
 
 // Callers ask about one login, sometimes once online and once offline.
 const DEFAULT_MAX_PARAM_COMBINATIONS = 2;

@@ -40,6 +40,8 @@ const filterActiveEmployeeWorkspaces = createPolicyCollectionFilter(
         isActivePolicy(policy, currentUserLogin) && shouldShowPolicy(policy, isOffline, currentUserLogin) && isPolicyUser(policy, currentUserLogin),
 );
 const filterGroupPaidPolicies = createPolicyCollectionFilter((policy) => isPaidGroupPolicy(policy) && !policy.isJoinRequestPending && shouldShowPolicy(policy, false, undefined));
+// canCreateReportOnPolicy already excludes Teachers Unite, but its ID changes once the environment resolves, so it is a
+// param here to make that change part of the cache key.
 const filterPoliciesWhereReportCanBeCreated = createPolicyCollectionFilter(
     (policy, currentUserLogin: string | undefined, teachersUnitePolicyID: string) => canCreateReportOnPolicy(policy, currentUserLogin) && policy.id !== teachersUnitePolicyID,
 );
@@ -142,19 +144,6 @@ function shouldShowPolicy(policy: OnyxEntry<Policy>, shouldShowPendingDeletePoli
             (shouldShowPendingDeletePolicy || policy?.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE || Object.keys(policy.errors ?? {}).length > 0) &&
             !!getPolicyRole(policy, currentUserLogin))
     );
-}
-
-/**
- * Creates a selector for useOnyx that returns formatted text for invoice configuration.
- * Returns a primitive string to prevent unnecessary re-renders when unrelated bank account data changes.
- * This matches the filtering logic used by PaymentMethodList with filterType=BUSINESS on the invoices page.
- */
-function createInvoiceConfigurationTextSelector(translate: LocaleContextProps['translate'], invoiceCompany: string) {
-    return (bankAccountList: OnyxEntry<Record<string, {accountData?: {type?: string}}>>): string => {
-        const count = Object.values(bankAccountList ?? {}).filter((account) => account.accountData?.type === CONST.BANK_ACCOUNT.TYPE.BUSINESS).length;
-        const bankAccountsText = count > 0 ? `${count} ${translate('common.bankAccounts').toLowerCase()}` : '';
-        return [bankAccountsText, invoiceCompany].filter(Boolean).join(', ');
-    };
 }
 
 /**
@@ -446,7 +435,6 @@ export {
     hasOfficeWorkArrangement,
     getPolicyIDOrDefault,
     shouldShowPolicy,
-    createInvoiceConfigurationTextSelector,
     getPoliciesForRoomCreation,
     getOwnedPaidPolicies,
     canCreateCategoryInSitu,

@@ -2,7 +2,7 @@ import type {BankAccount, BankAccountList, PersonalDetailsList, Policy} from '@s
 
 import type {OnyxEntry} from 'react-native-onyx';
 
-import createSharedSelector from './createSharedSelector';
+import {createSharedSelector} from 'react-native-onyx';
 
 /**
  * The policy fields that identify the workspace bank account and who pays from it. Components that only attribute a

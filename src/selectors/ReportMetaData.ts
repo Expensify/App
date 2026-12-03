@@ -1,4 +1,3 @@
-import createSharedSelector from '@libs/createSharedSelector';
 import {parsePendingNewTransactionFlagKey} from '@libs/PendingNewTransactionFlags';
 import {getPendingDeleteMemberAccountIDs} from '@libs/ReportUtils';
 
@@ -7,6 +6,8 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {ReportLoadingState, ReportMetadata} from '@src/types/onyx';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
+
+import {createSharedSelector} from 'react-native-onyx';
 
 const isActionLoadingSelector = (loadingState: OnyxEntry<ReportLoadingState>) => loadingState?.isActionLoading ?? false;
 

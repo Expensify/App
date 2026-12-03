@@ -1,9 +1,9 @@
-import createCollectionSelector from '@libs/createCollectionSelector';
-
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {ReportNameValuePairs} from '@src/types/onyx';
 
 import type {OnyxEntry} from 'react-native-onyx';
+
+import {createCollectionSelector} from 'react-native-onyx';
 
 import useOnyx from './useOnyx';
 
