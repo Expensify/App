@@ -2,7 +2,7 @@ import {renderHook} from '@testing-library/react-native';
 
 import type {SearchColumnSizing} from '@components/Search/hooks/useSearchColumnWidths';
 import {PINNED_LINE_WIDTH_VARIABLE} from '@components/Search/pinnedCellStyles/pinnedScrollVariables';
-import {PinnedColumnsProvider, usePinnedColumnSplit, usePinnedLineStyle} from '@components/Search/PinnedColumnsContext';
+import {PinnedColumnsContext, usePinnedColumnSplit, usePinnedLineStyle} from '@components/Search/PinnedColumnsContext';
 import {ListScrollAxesContext} from '@components/Search/primitives/ListScrollAxesContext';
 import {SearchColumnWidthsProvider} from '@components/Search/SearchColumnWidthsContext';
 import type {SearchColumnType} from '@components/Search/types';
@@ -44,7 +44,7 @@ function renderWithLeftPins<Result>(leftPinned: SearchColumnType[], callback: ()
                 columnOptions={{}}
                 resizableColumnWidths={resizableColumnWidths}
             >
-                <PinnedColumnsProvider leftPinned={leftPinned}>{children}</PinnedColumnsProvider>
+                <PinnedColumnsContext.Provider value={leftPinned}>{children}</PinnedColumnsContext.Provider>
             </SearchColumnWidthsProvider>
         </ListScrollAxesContext.Provider>
     );
@@ -133,7 +133,7 @@ describe('pinned columns', () => {
         // Given Total pinned, with both `flex: 1` and a width, before the table is sized
         const wrapper = ({children}: React.PropsWithChildren) => (
             <ListScrollAxesContext.Provider value>
-                <PinnedColumnsProvider leftPinned={[TOTAL_AMOUNT]}>{children}</PinnedColumnsProvider>
+                <PinnedColumnsContext.Provider value={[TOTAL_AMOUNT]}>{children}</PinnedColumnsContext.Provider>
             </ListScrollAxesContext.Provider>
         );
 

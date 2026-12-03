@@ -1,5 +1,5 @@
 import {PINNED_HEADER_ROW_DATA_SET} from '@components/Search/pinnedCellStyles/pinnedScrollVariables';
-import {useShouldHoldPins} from '@components/Search/PinnedColumnsContext';
+import {PinnedGroupBackgroundContext, useShouldHoldPins} from '@components/Search/PinnedColumnsContext';
 import SearchSelectAllMenu from '@components/Search/SearchList/SearchSelectAllMenu';
 import {useColumnResizeController} from '@components/Table/columnResize/ColumnResizeContext';
 import {TABLE_ROW_DATA_SET} from '@components/Table/columnResize/columnWidthExpressions';
@@ -93,7 +93,10 @@ function SelectionTopBar({
             dataSet={{...(columnResize ? TABLE_ROW_DATA_SET : {}), ...(renderSearchTableHeader ? PINNED_HEADER_ROW_DATA_SET : {})}}
         >
             {!shouldPinCheckbox && selectAllCheckbox}
-            {renderSearchTableHeader?.(shouldPinCheckbox ? selectAllCheckbox : undefined)}
+            {/* The header's pinned group covers the headings scrolling beneath with the header's own background. */}
+            <PinnedGroupBackgroundContext.Provider value={styles.searchListHeaderTableStyle.backgroundColor}>
+                {renderSearchTableHeader?.(shouldPinCheckbox ? selectAllCheckbox : undefined)}
+            </PinnedGroupBackgroundContext.Provider>
         </View>
     );
 }

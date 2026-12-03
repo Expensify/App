@@ -15,7 +15,7 @@ import type {CommonSearchViewProps, TransactionViewExtras} from './searchViewPro
 import type {SearchColumnType} from './types';
 
 import useSearchListViewState from './hooks/useSearchListViewState';
-import {PinnedColumnsProvider} from './PinnedColumnsContext';
+import {PinnedColumnsContext} from './PinnedColumnsContext';
 import AnimatedExitRow from './primitives/AnimatedExitRow';
 import SelectionTopBar from './primitives/SelectionTopBar';
 import BaseSearchList from './SearchList/BaseSearchList';
@@ -156,7 +156,7 @@ function ExpenseFlatSearchView({
     ) : undefined;
 
     return (
-        <PinnedColumnsProvider leftPinned={leftPinnedColumns}>
+        <PinnedColumnsContext.Provider value={leftPinnedColumns}>
             <SearchListViewLayout
                 shouldListScrollBothAxes
                 columns={columns}
@@ -196,7 +196,7 @@ function ExpenseFlatSearchView({
                     nonPersonalAndWorkspaceCards={nonPersonalAndWorkspaceCards}
                 />
             </SearchListViewLayout>
-        </PinnedColumnsProvider>
+        </PinnedColumnsContext.Provider>
     );
 }
 

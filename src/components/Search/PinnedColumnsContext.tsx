@@ -18,13 +18,8 @@ import {useSearchColumnStyles} from './SearchColumnWidthsContext';
 
 const PinnedColumnsContext = createContext<SearchColumnType[]>(NO_PINNED_COLUMNS.left);
 
-/** Group background. Context, so rows don't pass it down. */
+/** Group background, provided by each part of a table that holds pins: a row its state color, the header its own background. Context, so rows don't pass it down. */
 const PinnedGroupBackgroundContext = createContext<ColorValue | undefined>(undefined);
-
-type PinnedColumnsProviderProps = React.PropsWithChildren<{
-    /** Shown left-pinned columns, in order. */
-    leftPinned: SearchColumnType[];
-}>;
 
 type PinnedColumnSplit<Column> = {
     /** Leading pinned columns that go into the group. Empty while pins don't hold. */
@@ -36,10 +31,6 @@ type PinnedColumnSplit<Column> = {
     /** Group size, `undefined` without pins. */
     pinnedGroupFlexStyle: ViewStyle | undefined;
 };
-
-function PinnedColumnsProvider({leftPinned, children}: PinnedColumnsProviderProps) {
-    return <PinnedColumnsContext.Provider value={leftPinned}>{children}</PinnedColumnsContext.Provider>;
-}
 
 function useLeftPinnedColumns(): SearchColumnType[] {
     return useContext(PinnedColumnsContext);
@@ -129,4 +120,4 @@ function usePinnedGroupBackground(): ColorValue | undefined {
     return useContext(PinnedGroupBackgroundContext);
 }
 
-export {PinnedColumnsProvider, PinnedGroupBackgroundContext, useLeftPinnedColumns, usePinnedColumnSplit, usePinnedGroupBackground, usePinnedLineStyle, useShouldHoldPins};
+export {PinnedColumnsContext, PinnedGroupBackgroundContext, useLeftPinnedColumns, usePinnedColumnSplit, usePinnedGroupBackground, usePinnedLineStyle, useShouldHoldPins};

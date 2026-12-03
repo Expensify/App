@@ -9,7 +9,7 @@ import {
     PINNED_TABLE_SCROLLER_DATA_SET,
     STICKY_HEADER_HEIGHT_VARIABLE,
 } from '@components/Search/pinnedCellStyles/pinnedScrollVariables';
-import {PinnedColumnsProvider} from '@components/Search/PinnedColumnsContext';
+import {PinnedColumnsContext} from '@components/Search/PinnedColumnsContext';
 import type {SearchColumnType} from '@components/Search/types';
 import {TABLE_ROW_DATA_SET} from '@components/Table/columnResize/columnWidthExpressions';
 
@@ -144,7 +144,7 @@ type HookProps = {leftPinned: SearchColumnType[]; dataKey?: string};
 /** Renders the hook with `leftPinned` pins; pins and data can change later. */
 function renderVariables(containerRef: RefObject<View | null>, isListScrollingBothAxes: boolean, initialProps: HookProps) {
     let props = initialProps;
-    const wrapper = ({children}: React.PropsWithChildren) => React.createElement(PinnedColumnsProvider, {leftPinned: props.leftPinned}, children);
+    const wrapper = ({children}: React.PropsWithChildren) => React.createElement(PinnedColumnsContext.Provider, {value: props.leftPinned}, children);
     const hook = renderHook(() => usePinnedScrollVariables(containerRef, isListScrollingBothAxes, props.dataKey), {wrapper});
     const rerenderWith = (nextProps: Partial<HookProps>) => {
         props = {...props, ...nextProps};

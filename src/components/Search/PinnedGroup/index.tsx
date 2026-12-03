@@ -42,7 +42,7 @@ function PinnedGroup({edgeInset, style, children}: PinnedGroupProps) {
     const StyleUtils = useStyleUtils();
     const theme = useTheme();
     const shouldHoldPins = useShouldHoldPins();
-    const rowBackgroundColor = usePinnedGroupBackground();
+    const backgroundColor = usePinnedGroupBackground();
 
     if (!shouldHoldPins) {
         return children;
@@ -53,15 +53,7 @@ function PinnedGroup({edgeInset, style, children}: PinnedGroupProps) {
 
     return (
         <View
-            style={[
-                styles.flexRow,
-                styles.alignSelfStretch,
-                PINNED_GROUP_STYLE,
-                edgeStyle,
-                // The header has no row background, so it gets the header's.
-                StyleUtils.getBackgroundColorStyle(rowBackgroundColor ?? theme.highlightBG),
-                style,
-            ]}
+            style={[styles.flexRow, styles.alignSelfStretch, PINNED_GROUP_STYLE, edgeStyle, !!backgroundColor && StyleUtils.getBackgroundColorStyle(backgroundColor), style]}
             dataSet={PINNED_GROUP_DATA_SET}
         >
             {children}
