@@ -98,8 +98,6 @@ function SearchStaticList({
 
     const [showPendingExpensePlaceholder, setShowPendingExpensePlaceholder] = useState(() => hasPendingSearchWrite() || Navigation.getIsFullscreenPreInsertedUnderRHP());
 
-    const {type, sortBy, sortOrder, groupBy} = queryJSON;
-    const validGroupBy = getValidGroupBy(groupBy);
     const searchData = searchResults?.data;
     const mentionHtml = searchData
         ? Object.keys(searchData)
@@ -109,6 +107,9 @@ function SearchStaticList({
               .join(' ')
         : undefined;
     const accountIDToName = useMentionedAccountIDToNameMap(mentionHtml);
+
+    const {type, sortBy, sortOrder, groupBy} = queryJSON;
+    const validGroupBy = getValidGroupBy(groupBy);
 
     const sortedData = (() => {
         if (!searchData) {
