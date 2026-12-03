@@ -13,6 +13,7 @@ import useResponsiveLayoutOnWideRHP from '@hooks/useResponsiveLayoutOnWideRHP';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
+import {isHomeTodoResultAnimation} from '@libs/HomeTodoReviewUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -49,22 +50,22 @@ function MoneyReportHeaderActions({reportID, primaryAction, isReportInSearch, ba
     const [moneyRequestReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
     const [chatReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(moneyRequestReport?.chatReportID)}`);
 
-    const {transactionThreadReportID} = useMoneyReportTransactionThread();
+    const {transactionThreadReportID, isSingleExpenseTableView} = useMoneyReportTransactionThread();
 
     const {triggerExportOrConfirm} = useExportAgainModal(moneyRequestReport?.reportID, moneyRequestReport?.policyID);
 
     const {selectedTransactionIDs} = useSearchSelectionContext();
     const {clearSelectedTransactions} = useSearchSelectionActions();
     const hasSelectedTransactions = !!selectedTransactionIDs.length;
-    const isTransactionThread = !!transactionThreadReportID;
+    const isTransactionThread = !!transactionThreadReportID && !isSingleExpenseTableView;
 
     useEffect(() => {
-        if (!transactionThreadReportID) {
+        if (!isTransactionThread) {
             return;
         }
 
         clearSelectedTransactions(true);
-    }, [transactionThreadReportID]); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [isTransactionThread, transactionThreadReportID]); // eslint-disable-line react-hooks/exhaustive-deps
 
     // Report-level actions must not be usable while expenses are selected, otherwise they get mixed up with the bulk expense actions.
     const shouldDisableReportActions = hasSelectedTransactions && !isTransactionThread;
@@ -72,9 +73,10 @@ function MoneyReportHeaderActions({reportID, primaryAction, isReportInSearch, ba
     const narrowedPrimaryAction = narrowPrimaryAction(primaryAction);
 
     // A Home to-do review shows the action's result in place of the button, right before it moves on.
-    const {isInHomeTodoReview} = useHomeTodoReview(reportID, backTo);
+    const {homeTodoReview, isInHomeTodoReview} = useHomeTodoReview(reportID, backTo);
     const {isApprovedAnimationRunning, isPaidAnimationRunning, isSubmittingAnimationRunning} = usePaymentAnimationsContext();
-    const shouldShowHomeTodoResult = isInHomeTodoReview && (isApprovedAnimationRunning || isPaidAnimationRunning || isSubmittingAnimationRunning);
+    const shouldShowHomeTodoResult =
+        isInHomeTodoReview && isHomeTodoResultAnimation(homeTodoReview?.searchKey, {isApprovedAnimationRunning, isPaidAnimationRunning, isSubmittingAnimationRunning});
     const [primaryActionWidth, setPrimaryActionWidth] = useState(0);
 
     // A wide layout acts on the selection through the bulk action bar floating over the list instead, so the report's own
