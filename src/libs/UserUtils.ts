@@ -333,24 +333,24 @@ function getAlertContactMethod(loginList: LoginList | undefined, defaultEmail: s
 
 type ContactMethodOption = NonNullable<ReturnType<typeof getContactMethodsOptions>[number]>;
 
-type ContactMethodSectionOption = ContactMethodOption & {
+type ContactMethodListOption = ContactMethodOption & {
     isDefault: boolean;
     isAlert: boolean;
     isValidated: boolean;
 };
 
 /**
- * Splits the contact methods into the one that gets alerts and the others, and describes what each one is used for
+ * Lists the contact methods with the default first and the alert contact method next, and describes what each one is used for
  */
-function getContactMethodSections(
+function getContactMethodListOptions(
     translate: LocalizedTranslate,
     formatPhoneNumber: LocaleContextProps['formatPhoneNumber'],
     loginList: LoginList | undefined,
     defaultEmail: string | undefined,
     savedAlertContactMethod: string | undefined,
-) {
+): ContactMethodListOption[] {
     const alertContactMethod = getAlertContactMethod(loginList, defaultEmail, savedAlertContactMethod);
-    const options: ContactMethodSectionOption[] = getContactMethodsOptions(translate, formatPhoneNumber, loginList, defaultEmail)
+    const options: ContactMethodListOption[] = getContactMethodsOptions(translate, formatPhoneNumber, loginList, defaultEmail)
         .filter((option): option is ContactMethodOption => !!option)
         .map((option) => {
             const isDefault = option.partnerUserID === defaultEmail;
@@ -366,10 +366,10 @@ function getContactMethodSections(
             return {...option, description, isDefault, isAlert, isValidated: !!loginList?.[option.partnerUserID]?.validatedDate};
         });
 
-    return {
-        alertOption: options.find((option) => option.isAlert),
-        otherOptions: options.filter((option) => !option.isAlert),
-    };
+    const defaultOptions = options.filter((option) => option.isDefault);
+    const alertOptions = options.filter((option) => option.isAlert && !option.isDefault);
+    const otherOptions = options.filter((option) => !option.isDefault && !option.isAlert);
+    return [...defaultOptions, ...alertOptions, ...otherOptions];
 }
 
 export {
@@ -382,7 +382,7 @@ export {
     hashText,
     getContactMethod,
     getAlertContactMethod,
-    getContactMethodSections,
+    getContactMethodListOptions,
     isCurrentUserValidated,
     getContactMethodsOptions,
     getLoginKey,
@@ -396,4 +396,4 @@ export {
     hasIntegrationServerLoginError,
     getIntegrationServerLoginCopy,
 };
-export type {AvatarSource, ContactMethodSectionOption};
+export type {AvatarSource, ContactMethodListOption};

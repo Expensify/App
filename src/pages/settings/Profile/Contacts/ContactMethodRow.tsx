@@ -22,7 +22,7 @@ import {deleteContactMethod, setAlertContactMethod} from '@libs/actions/User';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import {expensifyLoginsSelector} from '@libs/UserUtils';
-import type {ContactMethodSectionOption} from '@libs/UserUtils';
+import type {ContactMethodListOption} from '@libs/UserUtils';
 
 import FontUtils from '@styles/utils/FontUtils';
 
@@ -34,23 +34,45 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 
 import React from 'react';
+import {View} from 'react-native';
 
 type ContactMethodRowContentProps = {
     title: string;
     description: string;
+    isDefault: boolean;
+    isAlert: boolean;
 };
 
-function ContactMethodRowContent({title, description}: ContactMethodRowContentProps) {
+function ContactMethodRowContent({title, description, isDefault, isAlert}: ContactMethodRowContentProps) {
+    const styles = useThemeStyles();
+    const {translate} = useLocalize();
+
     return (
         <MenuItem.Content>
-            <MenuItem.Title style={FontUtils.fontFamily.platform.EXP_NEUE}>{title}</MenuItem.Title>
+            <View style={[styles.flexRow, styles.alignItemsCenter, styles.gap2]}>
+                <MenuItem.Title style={FontUtils.fontFamily.platform.EXP_NEUE}>{title}</MenuItem.Title>
+                {isDefault && (
+                    <Badge
+                        text={translate('common.default')}
+                        isCondensed
+                        badgeStyles={[styles.ml0, styles.flexShrink0]}
+                    />
+                )}
+                {isAlert && (
+                    <Badge
+                        text={translate('contacts.alerts')}
+                        isCondensed
+                        badgeStyles={[styles.ml0, styles.flexShrink0]}
+                    />
+                )}
+            </View>
             {!!description && <MenuItem.Description>{description}</MenuItem.Description>}
         </MenuItem.Content>
     );
 }
 
 type ContactMethodRowProps = {
-    contactMethod: ContactMethodSectionOption;
+    contactMethod: ContactMethodListOption;
 
     /** The screen the contact methods page goes back to, kept when a menu action reopens the page */
     backTo: string;
@@ -86,6 +108,8 @@ function ContactMethodRow({contactMethod, backTo}: ContactMethodRowProps) {
                         <ContactMethodRowContent
                             title={menuItemTitle}
                             description={description}
+                            isDefault={isDefault}
+                            isAlert={isAlert}
                         />
                         <MenuItem.Trailing>
                             {!!indicator && <MenuItem.BrickRoadIndicator status={indicator} />}
@@ -162,15 +186,10 @@ function ContactMethodRow({contactMethod, backTo}: ContactMethodRowProps) {
                     <ContactMethodRowContent
                         title={menuItemTitle}
                         description={description}
+                        isDefault={isDefault}
+                        isAlert={isAlert}
                     />
                     <MenuItem.Trailing>
-                        {isDefault && (
-                            <Badge
-                                text={translate('common.default')}
-                                textStyles={styles.textStrong}
-                                badgeStyles={styles.ml0}
-                            />
-                        )}
                         {!!indicator && <MenuItem.BrickRoadIndicator status={indicator} />}
                         {menuItems.length > 0 && (
                             <ThreeDotsMenu

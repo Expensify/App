@@ -30,7 +30,7 @@ import {isUserValidatedSelector} from '@selectors/Account';
 import React from 'react';
 import {View} from 'react-native';
 
-import ContactMethodSections from './ContactMethodSections';
+import ContactMethodList from './ContactMethodList';
 import ContactMethodSectionTitle from './ContactMethodSectionTitle';
 
 function DynamicContactMethodsPage() {
@@ -77,7 +77,7 @@ function DynamicContactMethodsPage() {
                 <View style={[styles.ph5, styles.mv3, styles.flexRow, styles.flexWrap]}>
                     <RenderHTML html={translate('contacts.helpText', {email: CONST.EMAIL.RECEIPTS})} />
                 </View>
-                {isAlertContactMethodEnabled && <ContactMethodSections />}
+                {isAlertContactMethodEnabled && <ContactMethodList />}
                 {options.map(
                     (option) =>
                         !!option && (

@@ -123,39 +123,47 @@ describe('UserUtils', () => {
         });
     });
 
-    describe('getContactMethodSections', () => {
+    describe('getContactMethodListOptions', () => {
         const defaultEmail = 'user@example.com';
+        const otherEmail = 'other@example.com';
         const phone = '+15555551234@expensify.sms';
         const unverifiedEmail = 'unverified@example.com';
         const loginList: LoginList = {
-            [defaultEmail]: {partnerUserID: defaultEmail, validatedDate: '2024-01-01'},
-            [phone]: {partnerUserID: phone, validatedDate: '2024-01-01'},
+            [otherEmail]: {partnerUserID: otherEmail, validatedDate: '2024-01-01'},
             [unverifiedEmail]: {partnerUserID: unverifiedEmail},
+            [phone]: {partnerUserID: phone, validatedDate: '2024-01-01'},
+            [defaultEmail]: {partnerUserID: defaultEmail, validatedDate: '2024-01-01'},
         };
 
-        it('puts the default contact method under alerts when no other one is saved', () => {
+        it('describes the default as getting both notifications and alerts when no other contact method is saved', () => {
             // When nothing is saved as the alert contact method
-            const {alertOption, otherOptions} = UserUtils.getContactMethodSections(translateLocal, formatPhoneNumber, loginList, defaultEmail, undefined);
+            const options = UserUtils.getContactMethodListOptions(translateLocal, formatPhoneNumber, loginList, defaultEmail, undefined);
 
-            // Then the default gets both kinds of messages, and the others keep their usual descriptions
-            expect(alertOption?.partnerUserID).toBe(defaultEmail);
-            expect(alertOption?.isDefault).toBe(true);
-            expect(alertOption?.description).toBe(translateLocal('contacts.usedForNotificationsAndAlerts'));
-            expect(otherOptions.map((option) => option.partnerUserID)).toEqual([phone, unverifiedEmail]);
-            expect(otherOptions.at(0)?.description).toBe('');
-            expect(otherOptions.at(1)?.isValidated).toBe(false);
-            expect(otherOptions.at(1)?.description).toBe(translateLocal('contacts.pleaseVerify'));
+            // Then the default comes first and gets both badges, and the others have no description unless they still need verifying
+            const [defaultOption, ...otherOptions] = options;
+            expect(defaultOption?.partnerUserID).toBe(defaultEmail);
+            expect(defaultOption?.isDefault).toBe(true);
+            expect(defaultOption?.isAlert).toBe(true);
+            expect(defaultOption?.description).toBe(translateLocal('contacts.usedForNotificationsAndAlerts'));
+            expect(otherOptions.every((option) => !option.isDefault && !option.isAlert)).toBe(true);
+            expect(otherOptions.find((option) => option.partnerUserID === otherEmail)?.description).toBe('');
+            const unverifiedOption = otherOptions.find((option) => option.partnerUserID === unverifiedEmail);
+            expect(unverifiedOption?.isValidated).toBe(false);
+            expect(unverifiedOption?.description).toBe(translateLocal('contacts.pleaseVerify'));
         });
 
-        it('splits notifications and alerts when another contact method gets alerts', () => {
+        it('puts the alert contact method right after the default when they are different', () => {
             // When the phone is saved as the alert contact method
-            const {alertOption, otherOptions} = UserUtils.getContactMethodSections(translateLocal, formatPhoneNumber, loginList, defaultEmail, phone);
+            const options = UserUtils.getContactMethodListOptions(translateLocal, formatPhoneNumber, loginList, defaultEmail, phone);
 
-            // Then the phone is described as getting alerts, and the default as getting the other notifications
-            expect(alertOption?.partnerUserID).toBe(phone);
-            expect(alertOption?.description).toBe(translateLocal('contacts.usedForAlerts'));
-            expect(otherOptions.at(0)?.partnerUserID).toBe(defaultEmail);
-            expect(otherOptions.at(0)?.description).toBe(translateLocal('contacts.usedForNotifications'));
+            // Then the default gets the other notifications, and the phone comes next described as getting alerts
+            expect(options.at(0)?.partnerUserID).toBe(defaultEmail);
+            expect(options.at(0)?.isAlert).toBe(false);
+            expect(options.at(0)?.description).toBe(translateLocal('contacts.usedForNotifications'));
+            expect(options.at(1)?.partnerUserID).toBe(phone);
+            expect(options.at(1)?.isAlert).toBe(true);
+            expect(options.at(1)?.description).toBe(translateLocal('contacts.usedForAlerts'));
+            expect(options.slice(2).map((option) => option.partnerUserID)).toEqual(expect.arrayContaining([otherEmail, unverifiedEmail]));
         });
     });
 
