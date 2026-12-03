@@ -8419,6 +8419,8 @@ Control プランは、アクティブメンバー1人あたり月額 $9 から�
                             return 'COUNT への接続を初期化しています';
                         case 'countSyncImportData':
                             return 'データを読み込んでいます';
+                        case 'countSyncPayments':
+                            return 'ベンダー支払いを同期しています';
                         case 'campfireSyncImportData':
                             return 'データを読み込んでいます';
                         case 'campfireSyncPayments':

@@ -8605,6 +8605,8 @@ Le forfait Control commence à 9 $ par Membre actif et par mois.`,
                             return 'Initialisation de la connexion à COUNT';
                         case 'countSyncImportData':
                             return 'Chargement des données';
+                        case 'countSyncPayments':
+                            return 'Synchronisation des paiements fournisseurs';
                         case 'campfireSyncImportData':
                             return 'Chargement des données';
                         case 'campfireSyncPayments':

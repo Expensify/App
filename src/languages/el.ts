@@ -8701,6 +8701,8 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
                             return 'Γίνεται αρχικοποίηση σύνδεσης με το COUNT';
                         case 'countSyncImportData':
                             return 'Φόρτωση δεδομένων';
+                        case 'countSyncPayments':
+                            return 'Συγχρονισμός πληρωμών προμηθευτών';
                         case 'campfireSyncImportData':
                             return 'Φόρτωση δεδομένων';
                         case 'campfireSyncPayments':

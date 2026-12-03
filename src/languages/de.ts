@@ -8583,6 +8583,8 @@ Der Control-Tarif beginnt bei 9 $ pro aktivem Mitglied und Monat.`,
                             return 'Verbindung zu COUNT wird initialisiert';
                         case 'countSyncImportData':
                             return 'Daten werden geladen';
+                        case 'countSyncPayments':
+                            return 'Synchronisiere Lieferantenzahlungen';
                         case 'campfireSyncImportData':
                             return 'Daten werden geladen';
                         case 'campfireSyncPayments':

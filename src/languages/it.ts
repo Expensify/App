@@ -8530,6 +8530,8 @@ Il piano Control parte da 9 $ al mese per ogni membro attivo.`,
                             return 'Inizializzazione della connessione a COUNT';
                         case 'countSyncImportData':
                             return 'Caricamento dei dati';
+                        case 'countSyncPayments':
+                            return 'Sincronizzazione pagamenti fornitori';
                         case 'campfireSyncImportData':
                             return 'Caricamento dei dati';
                         case 'campfireSyncPayments':

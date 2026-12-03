@@ -8209,6 +8209,8 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
                             return '正在初始化与 COUNT 的连接';
                         case 'countSyncImportData':
                             return '正在加载数据';
+                        case 'countSyncPayments':
+                            return '正在同步供应商付款';
                         case 'campfireSyncImportData':
                             return '正在加载数据';
                         case 'campfireSyncPayments':

@@ -8451,6 +8451,8 @@ El plan Controlar empieza en 9 $ por miembro activo al mes.`,
                             return 'Iniciando conexión con COUNT';
                         case 'countSyncImportData':
                             return 'Cargando datos';
+                        case 'countSyncPayments':
+                            return 'Sincronizando pagos a proveedores';
                         case 'campfireSyncImportData':
                             return 'Cargando datos';
                         case 'campfireSyncPayments':
