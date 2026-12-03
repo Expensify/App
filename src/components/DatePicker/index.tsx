@@ -366,8 +366,9 @@ function DatePicker({
     // the entry in silence.
     const ownError = segmentInput.hasInvalidEntry ? translate('common.error.dateInvalid') : getRangeError(selectedDate);
     // The field's own error comes first, because an entry it holds back reads as an empty date to the form, which
-    // would then call a field the user has typed into blank. Nothing of its own falls through to what the form reports.
-    const dateErrorText = ownError || errorText;
+    // would then call a field the user has typed into blank. Clearing a date does reach the form, so what it reports
+    // is held back while the next one is being typed, rather than calling a half typed date missing.
+    const dateErrorText = ownError || (segmentInput.hasIncompleteEntry ? '' : errorText);
 
     // An entry part way through is never handed over, so the field still holds the date from before it. Saving that
     // would discard an edit the user is in the middle of, and the error is not shown because they are still making it.

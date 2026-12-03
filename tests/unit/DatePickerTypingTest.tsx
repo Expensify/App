@@ -361,6 +361,24 @@ describe('DatePicker typing', () => {
         expect(screen.queryByText('This field is required')).not.toBeOnTheScreen();
     });
 
+    it('holds back the form rule while the next date is being typed', async () => {
+        // Given a field a form has already called blank, which is what clearing a date before typing the next one
+        // leaves behind
+        await renderDatePicker({
+            minDate: new Date('1900-01-01'),
+            maxDate: new Date('2100-12-31'),
+            errorText: 'This field is required',
+        });
+
+        // When the first digits of the next date are typed
+        focusSegment(SEGMENT_LABELS.year);
+        pressKeys(SEGMENT_LABELS.year, ['2', '0']);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the field says nothing, since the date on screen is one the user is still writing
+        expect(screen.queryByText('This field is required')).not.toBeOnTheScreen();
+    });
+
     it('restores a year taken apart by hand when the calendar is asked for the same year back', async () => {
         // Given a field holding a date whose year the user has taken the last digit out of, which is held back as no
         // date at all, so the field still reports the date it had before
