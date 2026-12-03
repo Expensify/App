@@ -82,7 +82,6 @@ import Onyx from 'react-native-onyx';
 import type BasePolicyParams from './types/BasePolicyParams';
 import type {GPSPoint as GpsPoint} from './types/TrackExpenseTransactionParams';
 
-import {getAllTransactionDrafts} from './index';
 import {commitRequestMoney, planRequestMoney, trackExpense} from './TrackExpense';
 
 type CreateTransactionParams = {

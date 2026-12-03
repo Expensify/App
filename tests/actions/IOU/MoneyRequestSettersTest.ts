@@ -292,7 +292,7 @@ describe('actions/IOU', () => {
             expect(transaction?.comment?.customUnit?.quantity).toBe(16.093444978925636);
         });
 
-        it('converts the draft distance quantity if the distance unit changes', async () => {
+        it('converts the distance quantity of the draft transaction, not the current transaction, if the distance unit changes', async () => {
             // Given a policy whose distance unit is kilometers
             const policy = createRandomPolicy(1);
             policy.customUnits = {
@@ -324,12 +324,24 @@ describe('actions/IOU', () => {
             };
             await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${transactionDraft.transactionID}`, transactionDraft);
 
+            // And a current transaction with the same ID that is already in kilometers, so it would need no conversion
+            const currentTransaction: Transaction = {
+                ...transactionDraft,
+                comment: {
+                    comment: 'Test transaction',
+                    customUnit: {
+                        distanceUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_KILOMETERS,
+                        quantity: 10,
+                    },
+                },
+            };
+
             // When setting the distance rate on the draft
             const customUnitRateID = 'customUnitRateID123';
-            setMoneyRequestDistanceRate(transactionDraft, customUnitRateID, policy, true, transactionDraft);
+            setMoneyRequestDistanceRate(currentTransaction, customUnitRateID, policy, true, transactionDraft);
             await waitForBatchedUpdates();
 
-            // Then the draft quantity is converted from miles to kilometers
+            // Then the quantity is converted from the draft's miles to kilometers
             const updatedDraft = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${transactionDraft.transactionID}`);
             expect(updatedDraft?.comment?.customUnit?.customUnitRateID).toBe(customUnitRateID);
             expect(updatedDraft?.comment?.customUnit?.distanceUnit).toBe(CONST.CUSTOM_UNITS.DISTANCE_UNIT_KILOMETERS);
