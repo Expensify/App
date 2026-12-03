@@ -84,6 +84,7 @@ import {
     getSageIntacctVendors,
     arePaymentsEnabled,
     canPayViaABA,
+    isPolicyPayingViaABA,
     getPolicyBankAccountCountry,
     getReimbursementAccountCountries,
     getReimbursementChoice,
@@ -5207,6 +5208,33 @@ describe('PolicyUtils', () => {
                 const result = canPayViaABA(policy, true);
 
                 // Then they can't, since only admins can pay via ABA, and the file needs an open AU withdrawal account
+                expect(result).toBe(false);
+            });
+        });
+
+        describe('isPolicyPayingViaABA', () => {
+            it('should return true when the AU withdrawal account was set up for ABA files', () => {
+                // Given a workspace whose AU withdrawal account was added through the ABA form
+                const policy = createMock<Policy>({id: '1', reimbursement: {countries: {[CONST.COUNTRY.AU]: {bankAccountID: 1, additionalData: {isForABA: true}}}}});
+
+                // When checking whether it pays via ABA
+                const result = isPolicyPayingViaABA(policy);
+
+                // Then it does, so its members are sent to the ABA deposit account form
+                expect(result).toBe(true);
+            });
+
+            it.each([
+                ['the workspace has no AU withdrawal account', {countries: {}}],
+                ['the AU withdrawal account was not set up for ABA files', {countries: {[CONST.COUNTRY.AU]: {bankAccountID: 1, additionalData: {}}}}],
+            ])('should return false when %s', (_, reimbursement: Policy['reimbursement']) => {
+                // Given a workspace without an AU withdrawal account made for ABA files
+                const policy = createMock<Policy>({id: '1', reimbursement});
+
+                // When checking whether it pays via ABA
+                const result = isPolicyPayingViaABA(policy);
+
+                // Then it doesn't, so its members get the usual deposit account form
                 expect(result).toBe(false);
             });
         });

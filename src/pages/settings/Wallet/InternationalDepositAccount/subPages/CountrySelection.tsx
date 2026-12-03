@@ -2,6 +2,7 @@ import useDefaultExpensePolicy from '@hooks/useDefaultExpensePolicy';
 import useOnyx from '@hooks/useOnyx';
 
 import Navigation from '@libs/Navigation/Navigation';
+import {isPolicyPayingViaABA} from '@libs/PolicyUtils';
 
 import CountrySelectionList from '@pages/settings/Wallet/CountrySelectionList';
 import navigateToUSBankAccountFlow from '@pages/settings/Wallet/InternationalDepositAccount/navigateToUSBankAccountFlow';
@@ -22,10 +23,10 @@ function CountrySelection({isEditing, onNext, onMove, formValues, fieldsMap}: Cu
     const [selectedCountry, setSelectedCountry] = useState(formValues.bankCountry || '');
 
     const defaultExpensePolicy = useDefaultExpensePolicy();
-    const isDefaultWorkspacePayingWithABAFiles = !!defaultExpensePolicy?.reimbursement?.countries?.[CONST.COUNTRY.AU]?.additionalData?.isForABA;
+    const isDefaultWorkspacePayingViaABA = isPolicyPayingViaABA(defaultExpensePolicy);
 
     const onCountrySelected = () => {
-        if (selectedCountry === CONST.COUNTRY.AU && isDefaultWorkspacePayingWithABAFiles) {
+        if (selectedCountry === CONST.COUNTRY.AU && isDefaultWorkspacePayingViaABA) {
             Navigation.navigate(ROUTES.SETTINGS_ADD_ABA_BANK_ACCOUNT.getRoute());
             return;
         }
