@@ -87,5 +87,11 @@ function getGeneratedRuleDraft(
     return {draft: {values, ruleType: generatedRuleType}};
 }
 
-export {getGeneratedRuleDraft, isCategoryEligibleForGeneratedRule};
+/** Returns whether the draft keeps every category that Concierge generated */
+function doesDraftKeepGeneratedCategories(generatedRuleValues: GeneratedRuleValues | undefined, draftValues: GeneratedRuleValues): boolean {
+    const isCategoryKept = !generatedRuleValues?.category || !!draftValues.category;
+    return isCategoryKept && (generatedRuleValues?.categoriesToMatch?.length ?? 0) === (draftValues.categoriesToMatch?.length ?? 0);
+}
+
+export {doesDraftKeepGeneratedCategories, getGeneratedRuleDraft, isCategoryEligibleForGeneratedRule};
 export type {GeneratedRuleDraft};

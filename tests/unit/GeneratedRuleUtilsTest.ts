@@ -1,4 +1,4 @@
-import {getGeneratedRuleDraft, isCategoryEligibleForGeneratedRule} from '@libs/GeneratedRuleUtils';
+import {doesDraftKeepGeneratedCategories, getGeneratedRuleDraft, isCategoryEligibleForGeneratedRule} from '@libs/GeneratedRuleUtils';
 
 import CONST from '@src/CONST';
 import type {PolicyCategories, PolicyCategory} from '@src/types/onyx';
@@ -84,6 +84,31 @@ describe('GeneratedRuleUtils', () => {
             // When the app checks it for a new expense default
             // Then it is eligible, because one category can have many expense defaults
             expect(isCategoryEligibleForGeneratedRule(policyCategories[FEES], CONST.GENERATED_RULE.RULE_TYPE.EXPENSE_DEFAULTS)).toBe(true);
+        });
+    });
+
+    describe('doesDraftKeepGeneratedCategories', () => {
+        it('accepts a draft that keeps every generated category', () => {
+            // Given a generated rule whose categories all exist in the workspace
+            const generatedValues = {category: 'Meals & Entertainment', categoriesToMatch: [FEES]};
+            const {draft} = getGeneratedRuleDraft(CONST.GENERATED_RULE.RULE_TYPE.EXPENSE_DEFAULTS, generatedValues, {policyCategories});
+
+            // When the app compares the draft with the generated rule
+            // Then the draft keeps the categories, because the workspace spelling of a category still counts as that category
+            expect(draft && doesDraftKeepGeneratedCategories(generatedValues, draft.values)).toBe(true);
+        });
+
+        it('rejects a draft that lost a category condition or a category default', () => {
+            // Given generated rules that name a disabled category, and a generated rule for a workspace without loaded categories
+            const generatedConditionValues = {merchantToMatch: 'Uber', categoriesToMatch: [FEES, TRAVEL]};
+            const generatedDefaultValues = {merchantToMatch: 'Uber', category: FEES};
+            const {draft: conditionDraft} = getGeneratedRuleDraft(CONST.GENERATED_RULE.RULE_TYPE.EXPENSE_DEFAULTS, generatedConditionValues, {policyCategories});
+            const {draft: defaultDraft} = getGeneratedRuleDraft(CONST.GENERATED_RULE.RULE_TYPE.EXPENSE_DEFAULTS, generatedDefaultValues, {policyCategories: undefined});
+
+            // When the app compares each draft with its generated rule
+            // Then neither draft keeps its categories, because a draft without them does not do what the rule asks for
+            expect(conditionDraft && doesDraftKeepGeneratedCategories(generatedConditionValues, conditionDraft.values)).toBe(false);
+            expect(defaultDraft && doesDraftKeepGeneratedCategories(generatedDefaultValues, defaultDraft.values)).toBe(false);
         });
     });
 });

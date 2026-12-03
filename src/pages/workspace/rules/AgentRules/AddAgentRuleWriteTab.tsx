@@ -11,7 +11,7 @@ import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {getGeneratedRuleDraft, isCategoryEligibleForGeneratedRule} from '@libs/GeneratedRuleUtils';
+import {doesDraftKeepGeneratedCategories, getGeneratedRuleDraft, isCategoryEligibleForGeneratedRule} from '@libs/GeneratedRuleUtils';
 import Log from '@libs/Log';
 
 import ImpossibleRuleNotice from '@pages/workspace/rules/ImpossibleRuleNotice';
@@ -60,7 +60,12 @@ function AddAgentRuleWriteTab({policyID, checkedPrompt, isTabActive, onSave}: Ad
         formRef,
         checkedPrompt,
         savePrompt: (prompt) => onSave({[INPUT_IDS.PROMPT]: prompt}),
-        getStandardRuleDraft: (answer) => getGeneratedRuleDraft(answer.ruleType, answer.rule, {policyCategories, isCategoryEligible: isCategoryEligibleForGeneratedRule}).draft,
+        getStandardRuleDraft: (answer) => {
+            const {draft} = getGeneratedRuleDraft(answer.ruleType, answer.rule, {policyCategories, isCategoryEligible: isCategoryEligibleForGeneratedRule});
+            // The draft keeps only the categories that the workspace has, and it has none before the categories load. A
+            // draft without a generated category does not do what the admin asked for. Therefore the agent rule saves.
+            return draft && doesDraftKeepGeneratedCategories(answer.rule, draft.values) ? draft : undefined;
+        },
     });
     const suggestionButtonRow = useSuggestionButtonRow(refusal?.suggestedPrompt, trySuggestedPrompt);
     const standardRuleButtonRow = useSuggestionButton(

@@ -350,6 +350,20 @@ describe('Agent rule prompt check', () => {
         expect(screen.queryByText(USE_STANDARD_RULE)).toBeNull();
     });
 
+    it('saves the agent rule when the workspace categories have not loaded', async () => {
+        // Given an admin who typed an agent rule that names a category, before the workspace categories load
+        const onSave = jest.fn();
+        await renderWriteTab(onSave);
+        await submit(STANDARD_PROMPT);
+
+        // When Concierge answers with a standard rule that sets that category
+        await answerCheck(buildStandardRuleAnswer(getLastGenerationID(writeSpy)));
+
+        // Then the agent rule saves, because the editor would open the standard rule without its category
+        expect(onSave).toHaveBeenCalledWith({prompt: STANDARD_PROMPT});
+        expect(screen.queryByText(USE_STANDARD_RULE)).toBeNull();
+    });
+
     it('announces the check and the warning to screen readers', async () => {
         // Given an admin who typed a rule, and an API that applies the loading state of the check
         writeSpy.mockImplementation((_command, _parameters, onyxData) => {
