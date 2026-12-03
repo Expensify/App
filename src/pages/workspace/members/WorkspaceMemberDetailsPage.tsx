@@ -1,5 +1,6 @@
 import AutoUpdateTime from '@components/AutoUpdateTime';
 import UserAvatar from '@components/Avatar/UserAvatar';
+import Badge from '@components/Badge';
 import Button from '@components/Button';
 import ButtonDisabledWhenOffline from '@components/Button/composed/ButtonDisabledWhenOffline';
 import HeaderWithBackButton from '@components/HeaderWithBackButton';
@@ -11,6 +12,8 @@ import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import MenuItemNavigation from '@components/MenuItem/presets/MenuItemNavigation';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
+import {useSession} from '@components/OnyxListItemProvider';
+import PlaidCardFeedIcon from '@components/PlaidCardFeedIcon';
 import {PromotedActions} from '@components/PromotedActionsBar';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
@@ -117,6 +120,67 @@ function isNameValuePairsObject(value: unknown): value is Record<string, unknown
     return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+type AssignedCardRowProps = {
+    card: MemberCard;
+    onSelect: () => void;
+};
+
+function AssignedCardRow({card, onSelect}: AssignedCardRowProps) {
+    const styles = useThemeStyles();
+    const illustrations = useThemeIllustrations();
+    const companyCardFeedIcons = useCompanyCardFeedIcons();
+    const {convertToDisplayString} = useCurrencyListActions();
+    const session = useSession();
+    const [customName] = useOnyx(ONYXKEYS.NVP_EXPENSIFY_COMPANY_CARDS_CUSTOM_NAMES, {selector: (names) => names?.[card.cardID]});
+    const isCardDeleted = card.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
+    const plaidUrl = getPlaidInstitutionIconUrl(card.bank);
+    const nameValuePairs = isNameValuePairsObject(card.nameValuePairs) ? card.nameValuePairs : null;
+    const unapprovedExpenseLimit = nameValuePairs?.unapprovedExpenseLimit;
+    const title = nameValuePairs?.cardTitle ?? customName ?? maskCardNumber(card.cardName ?? '', card.bank);
+    const description = card.lastFourPAN ?? lastFourNumbersFromCardName(card.cardName);
+
+    return (
+        <MenuItem.Root
+            sentryLabel={
+                card.bank === CONST.EXPENSIFY_CARD.BANK
+                    ? CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.DETAILS_CARD_ROW.EXPENSIFY_CARD
+                    : CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.DETAILS_CARD_ROW.COMPANY_CARD
+            }
+            testID={`card-${card.cardID}`}
+            onPress={isCardDeleted ? undefined : callIfAuthenticated(onSelect, session)}
+            isDisabled={isCardDeleted}
+            style={isCardDeleted ? styles.offlineFeedbackDeleted : undefined}
+            forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
+        >
+            <MenuItem.Row>
+                <MenuItem.Leading>
+                    {plaidUrl ? (
+                        <PlaidCardFeedIcon
+                            plaidUrl={plaidUrl}
+                            style={styles.cardIcon}
+                        />
+                    ) : (
+                        <Icon
+                            src={getCardFeedIcon(card.bank as CompanyCardFeed, illustrations, companyCardFeedIcons)}
+                            width={variables.cardIconWidth}
+                            height={variables.cardIconHeight}
+                            additionalStyles={styles.cardIcon}
+                        />
+                    )}
+                </MenuItem.Leading>
+                <MenuItem.Content>
+                    <MenuItem.Title forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}>{title}</MenuItem.Title>
+                    {!!description && <MenuItem.Description forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}>{description}</MenuItem.Description>}
+                </MenuItem.Content>
+                <MenuItem.Trailing>
+                    {card.bank === CONST.EXPENSIFY_CARD.BANK && unapprovedExpenseLimit !== undefined && <Badge text={convertToDisplayString(unapprovedExpenseLimit, CONST.CURRENCY.USD)} />}
+                    {!isCardDeleted && <MenuItem.Chevron />}
+                </MenuItem.Trailing>
+            </MenuItem.Row>
+        </MenuItem.Root>
+    );
+}
+
 const createMemberChatReportIDSelector = (memberAccountID: number, currentUserAccountID: number) => (reports: OnyxCollection<Report>) =>
     getChatByParticipants([memberAccountID, currentUserAccountID], reports)?.reportID;
 
@@ -125,20 +189,16 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
     const policyID = route.params.policyID;
     const workspaceAccountID = policy?.policyAccountID ?? CONST.DEFAULT_NUMBER_ID;
 
-    const {convertToDisplayString} = useCurrencyListActions();
     const icons = useMemoizedLazyExpensifyIcons(['CommentBubbles', 'Exit', 'History', 'RemoveMembers', 'Transfer']);
     const styles = useThemeStyles();
     const {isBetaEnabled} = usePermissions();
     const isWorkArrangementBetaEnabled = isBetaEnabled(CONST.BETAS.COMMUTER_EXCLUSIONS_ARRANGEMENTS);
     const {formatPhoneNumber, translate, localeCompare, toLocaleOrdinalWithWords} = useLocalize();
     const StyleUtils = useStyleUtils();
-    const illustrations = useThemeIllustrations();
-    const companyCardFeedIcons = useCompanyCardFeedIcons();
     const {accountID: currentUserAccountID, login: currentUserLogin = ''} = useCurrentUserPersonalDetails();
     const [cardFeeds] = useCardFeeds(policyID);
     const [cardList] = useOnyx(`${ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST}`);
     const [memberBankAccounts] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_MEMBER_BANK_ACCOUNTS}${policyID}`);
-    const [customCardNames] = useOnyx(ONYXKEYS.NVP_EXPENSIFY_COMPANY_CARDS_CUSTOM_NAMES);
     const [fundList] = useOnyx(ONYXKEYS.FUND_LIST);
     const [outstandingReportsForPolicy] = useOnyx(ONYXKEYS.DERIVED.OUTSTANDING_REPORTS_BY_POLICY_ID, {selector: createOutstandingReportsForPolicySelector(policyID)});
     const privateIsArchivedMap = usePrivateIsArchivedMap();
@@ -730,51 +790,19 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
                                             {translate('walletPage.assignedCards')}
                                         </Text>
                                     </View>
-                                    {memberCards.map((memberCard) => {
-                                        const isCardDeleted = memberCard.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
-                                        const plaidUrl = getPlaidInstitutionIconUrl(memberCard?.bank);
-                                        const nameValuePairs = isNameValuePairsObject(memberCard.nameValuePairs) ? memberCard.nameValuePairs : null;
-                                        const unapprovedExpenseLimit = nameValuePairs?.unapprovedExpenseLimit;
-                                        const cardTitle = nameValuePairs?.cardTitle;
-
-                                        return (
-                                            <OfflineWithFeedback
-                                                key={memberCard.cardID}
-                                                errorRowStyles={styles.ph5}
-                                                errors={memberCard.errors}
-                                                pendingAction={memberCard.pendingAction}
-                                            >
-                                                <MenuItem
-                                                    sentryLabel={
-                                                        memberCard.bank === CONST.EXPENSIFY_CARD.BANK
-                                                            ? CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.DETAILS_CARD_ROW.EXPENSIFY_CARD
-                                                            : CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.DETAILS_CARD_ROW.COMPANY_CARD
-                                                    }
-                                                    key={memberCard.cardID}
-                                                    pressableTestID={`card-${memberCard.cardID}`}
-                                                    title={cardTitle ?? customCardNames?.[memberCard.cardID] ?? maskCardNumber(memberCard?.cardName ?? '', memberCard.bank)}
-                                                    description={memberCard?.lastFourPAN ?? lastFourNumbersFromCardName(memberCard?.cardName)}
-                                                    badgeText={
-                                                        memberCard.bank === CONST.EXPENSIFY_CARD.BANK && unapprovedExpenseLimit !== undefined
-                                                            ? convertToDisplayString(unapprovedExpenseLimit, CONST.CURRENCY.USD)
-                                                            : ''
-                                                    }
-                                                    icon={getCardFeedIcon(memberCard.bank as CompanyCardFeed, illustrations, companyCardFeedIcons)}
-                                                    plaidUrl={plaidUrl}
-                                                    displayInDefaultIconColor
-                                                    iconStyles={styles.cardIcon}
-                                                    iconType={plaidUrl ? CONST.ICON_TYPE_PLAID : CONST.ICON_TYPE_ICON}
-                                                    iconWidth={variables.cardIconWidth}
-                                                    iconHeight={variables.cardIconHeight}
-                                                    onPress={() => navigateToDetails(memberCard)}
-                                                    shouldRemoveHoverBackground={isCardDeleted}
-                                                    disabled={isCardDeleted}
-                                                    shouldShowRightIcon={!isCardDeleted}
-                                                    style={[isCardDeleted ? styles.offlineFeedbackDeleted : {}]}
-                                                />
-                                            </OfflineWithFeedback>
-                                        );
-                                    })}
+                                    {memberCards.map((memberCard) => (
+                                        <OfflineWithFeedback
+                                            key={memberCard.cardID}
+                                            errorRowStyles={styles.ph5}
+                                            errors={memberCard.errors}
+                                            pendingAction={memberCard.pendingAction}
+                                        >
+                                            <AssignedCardRow
+                                                card={memberCard}
+                                                onSelect={() => navigateToDetails(memberCard)}
+                                            />
+                                        </OfflineWithFeedback>
+                                    ))}
                                 </>
                             )}
                             {!!memberBankAccount && (

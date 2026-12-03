@@ -1,6 +1,7 @@
 import {act, fireEvent, render, screen, waitFor, within} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
+import {CurrencyListContextProvider} from '@components/CurrencyListContextProvider';
 import {CurrentUserPersonalDetailsProvider} from '@components/CurrentUserPersonalDetailsProvider';
 import HTMLEngineProvider from '@components/HTMLEngineProvider';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
@@ -20,6 +21,7 @@ import * as Modal from '@libs/actions/Modal';
 import * as MemberActions from '@libs/actions/Policy/Member';
 import * as PolicyActions from '@libs/actions/Policy/Policy';
 import {READ_COMMANDS} from '@libs/API/types';
+import * as CardUtils from '@libs/CardUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import createPlatformStackNavigator from '@libs/Navigation/PlatformStackNavigation/createPlatformStackNavigator';
 import {generateAccountID} from '@libs/UserUtils';
@@ -35,7 +37,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
-import type {Policy} from '@src/types/onyx';
+import type {Card, Policy} from '@src/types/onyx';
 import type {CompanyAddress, OfficeLocation} from '@src/types/onyx/Policy';
 
 import {PortalProvider} from '@gorhom/portal';
@@ -73,6 +75,7 @@ const renderPage = (initialParams: SettingsNavigatorParamList[typeof SCREENS.WOR
             components={[
                 OnyxListItemProvider,
                 LocaleContextProvider,
+                CurrencyListContextProvider,
                 HTMLEngineProvider,
                 CurrentReportIDContextProvider,
                 ModalProvider,
@@ -185,6 +188,44 @@ describe('WorkspaceMemberDetailsPage', () => {
         });
         jest.restoreAllMocks();
         jest.clearAllMocks();
+    });
+
+    it.each([false, true])('keeps an assigned card limit of zero and disables navigation only when deleted: %s', async (isDeleted) => {
+        // Given an assigned Expensify card with an explicit zero limit, optionally pending deletion
+        jest.mocked(useNetwork).mockReturnValue({isOffline: isDeleted});
+        const card = createMock<Card>({
+            cardID: 123,
+            accountID: invitedAccountID,
+            bank: CONST.EXPENSIFY_CARD.BANK,
+            lastFourPAN: '1234',
+            nameValuePairs: {cardTitle: 'Travel card', unapprovedExpenseLimit: 0},
+            pendingAction: isDeleted ? CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE : undefined,
+        });
+        jest.spyOn(CardUtils, 'getAllCardsForWorkspace').mockReturnValue({[card.cardID]: card});
+        const navigate = jest.spyOn(Navigation, 'navigate').mockImplementation(() => {});
+
+        // When the assigned member's details render and their card row is pressed
+        const {unmount} = renderPage({policyID: policy.id, accountID: String(invitedAccountID)});
+        await waitForBatchedUpdatesWithAct();
+        const row = await screen.findByTestId('card-123');
+        expect(within(row).getByText('Travel card')).toBeOnTheScreen();
+        expect(within(row).getByText('1234')).toBeOnTheScreen();
+        expect(within(row).getByText('$0.00')).toBeOnTheScreen();
+        const root = screen.UNSAFE_getAllByType(MenuItem.Root).find((item) => item.props.testID === 'card-123');
+        expect(root?.props.forwardedFSClass).toBe(CONST.FULLSTORY.CLASS.MASK);
+        navigate.mockClear();
+        fireEvent.press(row, {nativeEvent: {}});
+
+        // Then deleted cards cannot navigate and lose their chevron, while active cards open details
+        expect(root?.props.isDisabled).toBe(isDeleted);
+        expect(root?.findAll((node) => node.type === MenuItem.Chevron)).toHaveLength(isDeleted ? 0 : 1);
+        if (isDeleted) {
+            expect(root?.props.onPress).toBeUndefined();
+            expect(navigate).not.toHaveBeenCalled();
+        } else {
+            expect(navigate).toHaveBeenCalledWith(expect.stringContaining(DYNAMIC_ROUTES.WORKSPACE_EXPENSIFY_CARD_DETAILS.getRoute('123')));
+        }
+        unmount();
     });
 
     describe('Leaving from self details', () => {
