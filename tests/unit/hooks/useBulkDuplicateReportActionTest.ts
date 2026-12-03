@@ -9,7 +9,7 @@ import {bulkDuplicateReports} from '@libs/actions/IOU/Duplicate';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Policy, Report} from '@src/types/onyx';
+import type {Policy, Report, Rule} from '@src/types/onyx';
 
 import Onyx from 'react-native-onyx';
 
@@ -90,6 +90,8 @@ const STORED_RECENTLY_USED_CURRENCIES = ['EUR', 'GBP'];
 const STORED_RECENT_WAYPOINTS = [{name: 'Office', address: '1 Main St', lat: 1, lng: 2}];
 const STORED_CONCIERGE_REPORT_ID = 'concierge1';
 const STORED_CONCIERGE_CHAT = {reportID: STORED_CONCIERGE_REPORT_ID, reportName: 'Concierge'};
+const STORED_RULE_KEY = `${ONYXKEYS.COLLECTION.RULE}1` as const;
+const STORED_RULE = createMock<Rule>({scope: CONST.RULES.SCOPE.POLICY, scopeID: 'policy1'});
 
 async function seedStoredDuplicateData() {
     await Onyx.multiSet({
@@ -100,6 +102,7 @@ async function seedStoredDuplicateData() {
         [ONYXKEYS.NVP_RECENT_WAYPOINTS]: STORED_RECENT_WAYPOINTS,
         [ONYXKEYS.CONCIERGE_REPORT_ID]: STORED_CONCIERGE_REPORT_ID,
         [`${ONYXKEYS.COLLECTION.REPORT}${STORED_CONCIERGE_REPORT_ID}` as const]: STORED_CONCIERGE_CHAT,
+        [STORED_RULE_KEY]: STORED_RULE,
     });
 }
 
@@ -251,8 +254,8 @@ describe('useBulkDuplicateReportAction', () => {
         );
     });
 
-    it('should pass the stored onboarding, intent, quick action, recent data and Concierge chat to bulkDuplicateReports', async () => {
-        // Given a user who saw the tour, chose a track intent, and has a quick action, recent currencies, recent waypoints and a Concierge chat, which the copies' optimistic data is built from
+    it('should pass the stored onboarding, intent, quick action, recent data, Concierge chat and rules to bulkDuplicateReports', async () => {
+        // Given a user who saw the tour, chose a track intent, and has a quick action, recent currencies, recent waypoints, a Concierge chat and a workspace rule, which the copies' optimistic data is built from
         mockDefaultExpensePolicy = createMock<Policy>({id: 'policy1', type: CONST.POLICY.TYPE.TEAM, name: 'Test WS'});
         await seedStoredDuplicateData();
         const selectedReports = [makeSelectedReport({reportID: 'rpt1', policyID: 'policy1'})];
@@ -266,7 +269,7 @@ describe('useBulkDuplicateReportAction', () => {
             await result.current();
         });
 
-        // Then the stored onboarding state, intent, quick action, recent currencies, recent waypoints and Concierge chat still reach bulkDuplicateReports
+        // Then the stored onboarding state, intent, quick action, recent currencies, recent waypoints, Concierge chat and rules still reach bulkDuplicateReports
         expect(bulkDuplicateReports).toHaveBeenCalledWith(
             expect.objectContaining({
                 isSelfTourViewed: true,
@@ -275,6 +278,7 @@ describe('useBulkDuplicateReportAction', () => {
                 policyRecentlyUsedCurrencies: STORED_RECENTLY_USED_CURRENCIES,
                 recentWaypoints: STORED_RECENT_WAYPOINTS,
                 conciergeChat: STORED_CONCIERGE_CHAT,
+                rules: {[STORED_RULE_KEY]: STORED_RULE},
             }),
         );
     });
