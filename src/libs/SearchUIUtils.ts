@@ -127,10 +127,12 @@ import type {CardFeedForDisplay} from './CardFeedUtils';
 import type {ReportKey, SearchKey} from './SearchKeyUtils';
 import type {SearchTypeMenuItem} from './SearchSuggestionUtils';
 
+import {getExportedToDisplayName} from './AccountingUtils';
 import {startMoneyRequest} from './actions/IOU/MoneyRequest';
 import {createTransactionThreadReport} from './actions/Report';
 import {getReportActionsFromSearchSnapshot, setOptimisticDataForTransactionThreadPreview} from './actions/Search';
 import {convertAttendeesToArray} from './AttendeeUtils';
+import {isBillReport} from './BillUtils';
 import {getCardFeedsForDisplay} from './CardFeedUtils';
 import {getCardDescriptionForSearchTable, getFeedNameForDisplay, isPersonalCard} from './CardUtils';
 import {getCategoryGLCode, getDecodedCategoryName} from './CategoryUtils';
@@ -156,6 +158,7 @@ import {
     canSendInvoice,
     getCleanedTagName,
     getCommaSeparatedTagNameWithSanitizedColons,
+    getPolicyList,
     isSubmittingToSelf,
     getTagGLCode,
     getValidConnectedIntegration,
@@ -350,7 +353,7 @@ type GetReportSectionsParams = {
     isActionLoadingSet: ReadonlySet<string> | undefined;
     isOffline: boolean | undefined;
     bankAccountList: OnyxEntry<OnyxTypes.BankAccountList>;
-    rules: OnyxCollection<OnyxTypes.Rule>;
+    approvalRulesByPolicyID: OnyxEntry<OnyxTypes.ApprovalRulesByPolicyIDDerivedValue>;
     conciergeReportID: string | undefined;
     reportActions?: Record<string, OnyxTypes.ReportAction[]>;
     queryJSON?: SearchQueryJSON;
@@ -366,7 +369,7 @@ type GetTransactionSectionsParams = {
     translate: LocalizedTranslate;
     isActionLoadingSet: ReadonlySet<string> | undefined;
     bankAccountList: OnyxEntry<OnyxTypes.BankAccountList>;
-    rules: OnyxCollection<OnyxTypes.Rule>;
+    approvalRulesByPolicyID: OnyxEntry<OnyxTypes.ApprovalRulesByPolicyIDDerivedValue>;
     reportActions?: Record<string, OnyxTypes.ReportAction[]>;
     queryJSON?: SearchQueryJSON;
     isAttendeesEnabledForMovingPolicy?: boolean;
@@ -756,7 +759,7 @@ type GetSectionsParams = {
     formatPhoneNumber: LocaleContextProps['formatPhoneNumber'];
     bankAccountList: OnyxEntry<OnyxTypes.BankAccountList>;
     convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'];
-    rules: OnyxCollection<OnyxTypes.Rule>;
+    approvalRulesByPolicyID: OnyxEntry<OnyxTypes.ApprovalRulesByPolicyIDDerivedValue>;
     groupBy?: SearchGroupBy;
     reportActions?: Record<string, OnyxTypes.ReportAction[]>;
     currentSearch?: SearchKey;
@@ -2012,7 +2015,7 @@ function getTransactionsSections({
     translate,
     isActionLoadingSet,
     bankAccountList,
-    rules,
+    approvalRulesByPolicyID,
     reportActions = {},
     queryJSON,
     isAttendeesEnabledForMovingPolicy,
@@ -2106,10 +2109,12 @@ function getTransactionsSections({
             const approved = report ? getApprovedDate(report, actions) : undefined;
             const paid = report ? getPaidDate(report, lastReimbursedActionByReportID.get(report.reportID), actions) : undefined;
             const reportMetadata = data[`${ONYXKEYS.COLLECTION.REPORT_METADATA}${transactionItem.reportID}`] ?? {};
-            const allActions = getActions(data, allViolations, key, currentSearch, currentUserEmail, currentAccountID, bankAccountList, reportMetadata, rules, actions);
+            const allActions = getActions(data, allViolations, key, currentSearch, currentUserEmail, currentAccountID, bankAccountList, reportMetadata, approvalRulesByPolicyID, actions);
             const transactionPendingAction = getTransactionPendingAction(transactionItem);
-            const reportOwnerAccountIDAsAttendee = getReportOwnerAccountIDAsAttendee(transactionItem, currentAccountID, report?.ownerAccountID);
-            const reportOwnerAsAttendee = reportOwnerAccountIDAsAttendee ? getReportOwnerAsAttendee(personalDetailsMap.get(reportOwnerAccountIDAsAttendee.toString())) : undefined;
+            const reportOwnerAccountIDAsAttendee = getReportOwnerAccountIDAsAttendee(transactionItem, currentAccountID, report?.ownerAccountID, cardHolderAccountID);
+            const reportOwnerAsAttendee = reportOwnerAccountIDAsAttendee
+                ? getReportOwnerAsAttendee(personalDetailsMap.get(reportOwnerAccountIDAsAttendee.toString()) ?? onyxPersonalDetailsList?.[reportOwnerAccountIDAsAttendee] ?? undefined)
+                : undefined;
             const transactionAttendees = getAttendees(transactionItem, reportOwnerAsAttendee);
             const isUnreported = transactionItem.reportID === CONST.REPORT.UNREPORTED_REPORT_ID;
             // For unreported transactions, attendee tracking is gated by the policy-for-moving-expenses.
@@ -2244,7 +2249,9 @@ function getReportFromKey(data: OnyxTypes.SearchResults['data'], key: string): O
  * but it is layered over the Search snapshot report so fields only Search returns (e.g. approved, submitted) are kept.
  */
 function getSearchRowReport(data: OnyxTypes.SearchResults['data'], reportID: string | undefined): OnyxTypes.Report | undefined {
-    const liveReport = getReportOrDraftReport({reportID});
+    // Every reportID here comes out of a search snapshot, so the server already knows the report and it cannot still
+    // be a REPORT_DRAFT entry. If one ever were, the snapshot below is still returned, so the row keeps its report.
+    const liveReport = getReportOrDraftReport({reportID, reportDraft: {}});
     const snapshotReport = data[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`];
     if (liveReport && snapshotReport) {
         return {...snapshotReport, ...liveReport};
@@ -2373,7 +2380,7 @@ function getActions(
     currentUserAccountID: number,
     bankAccountList: OnyxEntry<OnyxTypes.BankAccountList>,
     reportMetadata: OnyxEntry<OnyxTypes.ReportMetadata>,
-    rules: OnyxCollection<OnyxTypes.Rule>,
+    approvalRulesByPolicyID: OnyxEntry<OnyxTypes.ApprovalRulesByPolicyIDDerivedValue>,
     reportActions: OnyxTypes.ReportAction[] = [],
     precomputedTransactionsForReport?: OnyxTypes.Transaction[],
 ): SearchTransactionAction[] {
@@ -2490,7 +2497,7 @@ function getActions(
         canSubmitReport(report, ownerLogin, policy, allReportTransactions, allViolations, isArchivedOrPendingDeletePolicy(policy), currentUserLogin, currentUserAccountID);
 
     // Resolving the submit-to route scans the workspace approval rules, so skip it when neither action can apply.
-    const isSubmittedToOwner = canApprove || canSubmit ? isSubmittingToSelf(policy, report, ownerLogin, rules) : false;
+    const isSubmittedToOwner = canApprove || canSubmit ? isSubmittingToSelf(policy, report, ownerLogin, report.policyID ? approvalRulesByPolicyID?.[report.policyID] : undefined) : false;
     const isAllowedToApproveExpenseReport = isApproverAllowedToApprove(policy, isSubmittedToOwner);
 
     if (canApprove && isAllowedToApproveExpenseReport) {
@@ -2741,6 +2748,9 @@ type CreateAndOpenSearchTransactionThreadParams = {
 
     /** The lastModified of each policy's cached full policy snapshot, keyed by policyID */
     fullPolicySnapshotLastModifiedByPolicyID?: Record<string, number>;
+
+    /** The hash of the Search snapshot the row comes from, which can be an expanded group's rather than the current query's */
+    snapshotHash?: number;
 };
 
 /** Creates transaction thread report and navigates to it from the search page */
@@ -2760,6 +2770,7 @@ function createAndOpenSearchTransactionThread({
     getCurrencyDecimals,
     conciergeChat,
     fullPolicySnapshotLastModifiedByPolicyID,
+    snapshotHash,
 }: CreateAndOpenSearchTransactionThreadParams): string | undefined {
     const isUnreportedTransaction = item.reportID === CONST.REPORT.UNREPORTED_REPORT_ID;
     const isDeleted = isDeletedTransaction(item);
@@ -2776,8 +2787,10 @@ function createAndOpenSearchTransactionThread({
     const expenseSelfDMReportID = isOwnExpense ? (findSelfDMReportID() ?? ownerSelfDMReportID) : ownerSelfDMReportID;
     const selfDMReportID = isUnreportedTransaction ? expenseSelfDMReportID : undefined;
     const iouReportAction = getIOUActionForReportID(selfDMReportID ?? item.reportID, item.transactionID);
-    // Another member's unreported expense can only open in their self DM
-    if (isUnreportedTransaction && !selfDMReportID) {
+
+    // Another member's unreported expense opens in their self DM. A legacy one has no IOU action to find it, so the backend links it instead
+    const isOtherMemberLegacyExpense = isUnreportedTransaction && !ownerAction && !isOwnExpense;
+    if (isUnreportedTransaction && !selfDMReportID && !isOtherMemberLegacyExpense) {
         return;
     }
 
@@ -2788,12 +2801,15 @@ function createAndOpenSearchTransactionThread({
         : {hasTransaction: false, hasParentReport: false, hasParentReportAction: false, hasTransactionThreadReport: true};
     setOptimisticDataForTransactionThreadPreview(item, previewData, getCurrencyDecimals, delegateAccountID, IOUTransactionID);
 
-    const hasActualTransactionThread = iouReportAction?.childReportID && iouReportAction?.childReportID !== CONST.FAKE_REPORT_ID;
+    // Another member's legacy expense has no IOU action to hold its thread, so a thread opened for it earlier is on the row
+    const existingTransactionThreadReportID = iouReportAction?.childReportID ?? (isOtherMemberLegacyExpense ? item.transactionThreadReportID : undefined);
+    const hasActualTransactionThread = !!existingTransactionThreadReportID && existingTransactionThreadReportID !== CONST.FAKE_REPORT_ID;
     let transactionThreadReport;
 
     // The transaction thread can be created from the chat page and the snapshot data is stale
     if (hasActualTransactionThread) {
-        transactionThreadReport = getReportOrDraftReport({reportID: iouReportAction.childReportID});
+        // The child of an IOU action is that expense's transaction thread, which is never a draft.
+        transactionThreadReport = getReportOrDraftReport({reportID: existingTransactionThreadReportID, reportDraft: {}});
     }
 
     // Only create a new thread when there's no existing childReportID.
@@ -2805,7 +2821,8 @@ function createAndOpenSearchTransactionThread({
         const transaction = shouldPassTransactionData ? getTransactionFromTransactionListItem(item) : undefined;
         const transactionViolations = shouldPassTransactionData ? item.violations : undefined;
         const reportActionToPass = iouReportAction ?? item.reportAction ?? ({reportActionID} as OnyxTypes.ReportAction);
-        const iouReport = getReportOrDraftReport({reportID: item.reportID}) ?? item.report;
+        // A transaction list item's reportID is the expense report holding it, so there is no draft to resolve.
+        const iouReport = getReportOrDraftReport({reportID: item.reportID, reportDraft: {}}) ?? item.report;
         transactionThreadReport = createTransactionThreadReport({
             introSelected,
             conciergeChat,
@@ -2821,6 +2838,7 @@ function createAndOpenSearchTransactionThread({
             fullPolicySnapshotLastModified: iouReport?.policyID ? fullPolicySnapshotLastModifiedByPolicyID?.[iouReport.policyID] : undefined,
             selfDMReportID,
             isOwnedByCurrentUser: isOwnExpense,
+            snapshotHash,
         });
     }
 
@@ -2830,7 +2848,7 @@ function createAndOpenSearchTransactionThread({
     // When we have an actual transaction thread (childReportID from Onyx) but the report isn't in Onyx yet
     // (e.g. Search didn't return the IOU action for deleted items), use childReportID directly so we don't navigate with undefined
     const targetReportID = shouldNavigateToTransactionThread
-        ? (transactionThreadReport?.reportID ?? (hasActualTransactionThread ? iouReportAction.childReportID : undefined))
+        ? (transactionThreadReport?.reportID ?? (hasActualTransactionThread ? existingTransactionThreadReportID : undefined))
         : item.reportID;
 
     if (shouldNavigate && targetReportID) {
@@ -2874,14 +2892,15 @@ function getReportActionsSections(
                 const originalMessage = isMoneyRequestAction(reportAction) ? getOriginalMessage<typeof CONST.REPORT.ACTIONS.TYPE.IOU>(reportAction) : undefined;
                 const isSendingMoney = isMoneyRequestAction(reportAction) && originalMessage?.type === CONST.IOU.REPORT_ACTION_TYPE.PAY && originalMessage?.IOUDetails;
                 const isReportArchived = isArchivedReport(data[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${report.reportID}`]);
+                // The action type checks are cheap, so they run before the visibility check and the write access check it needs
                 if (
                     !reportID ||
-                    !isReportActionVisible(reportAction, reportID, canUserPerformWriteAction(report, isReportArchived), visibleReportActionsData, undefined, reportActionsCollection) ||
-                    isDeletedAction(reportAction) ||
-                    isResolvedActionableWhisper(reportAction) ||
                     reportAction.actionName === CONST.REPORT.ACTIONS.TYPE.CLOSED ||
                     isCreatedAction(reportAction) ||
+                    isDeletedAction(reportAction) ||
+                    isResolvedActionableWhisper(reportAction) ||
                     isWhisperActionTargetedToOthers(reportAction) ||
+                    !isReportActionVisible(reportAction, reportID, canUserPerformWriteAction(report, isReportArchived), visibleReportActionsData, undefined, reportActionsCollection) ||
                     (isMoneyRequestAction(reportAction) && !!report?.isWaitingOnBankAccount && originalMessage?.type === CONST.IOU.REPORT_ACTION_TYPE.PAY && !isSendingMoney)
                 ) {
                     continue;
@@ -3096,7 +3115,7 @@ function getReportSections({
     formatPhoneNumber,
     isActionLoadingSet,
     bankAccountList,
-    rules,
+    approvalRulesByPolicyID,
     conciergeReportID,
     reportActions = {},
     queryJSON,
@@ -3165,7 +3184,7 @@ function getReportSections({
                     currentAccountID,
                     bankAccountList,
                     reportMetadata,
-                    rules,
+                    approvalRulesByPolicyID,
                     actions,
                     allReportTransactions,
                 );
@@ -3304,7 +3323,18 @@ function getReportSections({
             );
 
             const transactionReportMetadata = data[`${ONYXKEYS.COLLECTION.REPORT_METADATA}${transactionItem.reportID}`] ?? {};
-            const allActions = getActions(data, allViolations, key, currentSearch, currentUserEmail, currentAccountID, bankAccountList, transactionReportMetadata, rules, actions);
+            const allActions = getActions(
+                data,
+                allViolations,
+                key,
+                currentSearch,
+                currentUserEmail,
+                currentAccountID,
+                bankAccountList,
+                transactionReportMetadata,
+                approvalRulesByPolicyID,
+                actions,
+            );
             const transactionPendingAction = getTransactionPendingAction(transactionItem);
             const transaction = {
                 ...transactionItem,
@@ -4225,20 +4255,24 @@ function getQuarterSections(
 }
 
 /**
- * Chat search returns the actions of every report the user can access, including bills. Bills stay out of Search for
- * every user until Search supports paying bills, so this removes the actions on bills and the previews that link to a bill.
+ * Chat search returns the actions of every report the user can access, including bills and the vendor invoices linked
+ * to them. Bills stay out of Search for every user until Search supports paying bills. The bill receiver must not see
+ * the linked invoice either. So this removes the actions on those reports and the previews that link to them.
+ *
+ * The linked invoice is often only in the search snapshot, so the snapshot's isHiddenForBillReceiver flag decides here.
+ * shouldReportActionBeVisible reads only Onyx reports and can't see that flag.
  */
-function omitBillReportActionRows(rows: ReportActionListItemType[], data: OnyxTypes.SearchResults['data']): ReportActionListItemType[] {
-    const isBill = (reportID: string | undefined) => {
+function omitBillPayReportActionRows(rows: ReportActionListItemType[], data: OnyxTypes.SearchResults['data']): ReportActionListItemType[] {
+    const isOmitted = (reportID: string | undefined) => {
         if (!reportID) {
             return false;
         }
 
         const report = data[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`];
-        return report?.reportID === reportID && report.type === CONST.REPORT.UNSUPPORTED_TYPE.BILL;
+        return report?.reportID === reportID && (isBillReport(report) || !!report.isHiddenForBillReceiver);
     };
 
-    return rows.filter((row) => !isBill(row.reportID) && !isBill(getIOUReportIDFromReportActionPreview(row)));
+    return rows.filter((row) => !isOmitted(row.reportID) && !isOmitted(getIOUReportIDFromReportActionPreview(row)));
 }
 
 /**
@@ -4253,7 +4287,7 @@ function getSections({
     translate,
     formatPhoneNumber,
     bankAccountList,
-    rules,
+    approvalRulesByPolicyID,
     groupBy,
     reportActions,
     currentSearch = CONST.SEARCH.SEARCH_KEYS.EXPENSES,
@@ -4275,9 +4309,9 @@ function getSections({
     shouldReturnTripRooms = false,
 }: GetSectionsParams): GetSectionsResult {
     if (type === CONST.SEARCH.DATA_TYPES.CHAT) {
-        // The count keeps the bill actions, because paging compares it with the server offset, which counts them.
+        // The count keeps the omitted bill pay actions, because paging compares it with the server offset, which counts them.
         const [reportActionRows, reportActionCount] = getReportActionsSections(data, reportAttributesDerivedValue, visibleReportActionsData);
-        return [omitBillReportActionRows(reportActionRows, data), reportActionCount, false];
+        return [omitBillPayReportActionRows(reportActionRows, data), reportActionCount, false];
     }
     if (type === CONST.SEARCH.DATA_TYPES.TASK) {
         return [...getTaskSections(data, formatPhoneNumber, translate, conciergeReportID, reportNameValuePairs, reportAttributesDerivedValue, queryJSON), false];
@@ -4297,7 +4331,7 @@ function getSections({
             formatPhoneNumber,
             isActionLoadingSet,
             bankAccountList,
-            rules,
+            approvalRulesByPolicyID,
             conciergeReportID,
             reportActions,
             queryJSON,
@@ -4352,7 +4386,7 @@ function getSections({
         translate,
         isActionLoadingSet,
         bankAccountList,
-        rules,
+        approvalRulesByPolicyID,
         reportActions,
         queryJSON,
         isAttendeesEnabledForMovingPolicy,
@@ -4512,7 +4546,10 @@ function getTransactionSortValue(transaction: TransactionListItemType, sortingPr
     return transaction[sortingProperty as keyof TransactionListItemType];
 }
 
-function getTransactionPolicyID(transaction: TransactionListItemType, fallbackPolicyID?: string): string | undefined {
+function getTransactionPolicyID(
+    transaction: Pick<TransactionListItemType, 'reportID'> & Partial<Pick<TransactionListItemType, 'report' | 'policy'>>,
+    fallbackPolicyID?: string,
+): string | undefined {
     const explicitPolicyID = [transaction.report?.policyID, transaction.policy?.id].find((policyID): policyID is string => !!policyID);
     if (explicitPolicyID) {
         return explicitPolicyID;
@@ -5671,15 +5708,13 @@ function createTypeMenuSections(params: TypeMenuSectionsParams): SearchTypeMenuS
     }
 
     // Saved section
-    {
-        if (shouldShowSavedSearchesSection(savedSearchesPresenceSelector(savedSearches), isOffline)) {
-            const savedSection: SearchTypeMenuSection = {
-                translationPath: 'search.savedSearchesMenuItemTitle',
-                menuItems: [],
-            };
+    if (shouldShowSavedSearchesSection(savedSearchesPresenceSelector(savedSearches), isOffline)) {
+        const savedSection: SearchTypeMenuSection = {
+            translationPath: 'search.savedSearchesMenuItemTitle',
+            menuItems: [],
+        };
 
-            typeMenuSections.push(savedSection);
-        }
+        typeMenuSections.push(savedSection);
     }
 
     // Insights section
@@ -7101,6 +7136,10 @@ function getDisplayValue(
         return transactionStatus ? translate(`search.filters.transactionStatus.${transactionStatus}`) : undefined;
     }
 
+    if (key === FILTER_KEYS.EXPORTED_TO || key === FILTER_KEYS.EXPORTED_TO_NOT) {
+        return form[key]?.map(getExportedToDisplayName).join(', ');
+    }
+
     const formValue = form[key];
     return Array.isArray(formValue) ? formValue.join(', ') : formValue;
 }
@@ -8457,9 +8496,7 @@ function canChangeWorkspaceOfSearchReport({
     const submitterLogin = getLoginByAccountID(report.ownerAccountID, personalDetails);
     return (
         isChangeWorkspaceAction(reportToCheck, policies, currentUserLogin ?? '', submitterLogin, reportActions) &&
-        Object.values(policies ?? {}).some(
-            (policy) => !!policy && policy.id !== report.policyID && canBulkMoveReportToPolicy(report, reportTransactions, policy, submitterLogin, currentUserLogin),
-        )
+        getPolicyList(policies).some((policy) => policy.id !== report.policyID && canBulkMoveReportToPolicy(report, reportTransactions, policy, submitterLogin, currentUserLogin))
     );
 }
 
@@ -8483,78 +8520,112 @@ function canBulkMoveReportToPolicy(
     );
 }
 
+type DeleteOptionData = {
+    currentSearchResults: SearchResults['data'] | undefined;
+    currentUserAccountID: number;
+    rules: OnyxCollection<OnyxTypes.Rule>;
+    // The full list is needed because each report has its own owner.
+    personalDetails: OnyxEntry<OnyxTypes.PersonalDetailsList>;
+    cardList: OnyxEntry<OnyxTypes.CardList>;
+    allReportActions: OnyxCollection<OnyxTypes.ReportActions>;
+};
+
+function canDeleteSearchReport(
+    reportID: string | undefined,
+    reportTransactions: OnyxTypes.Transaction[],
+    {currentSearchResults, currentUserAccountID, rules, personalDetails, cardList, allReportActions}: DeleteOptionData,
+) {
+    const fullReport = currentSearchResults?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`];
+    if (!fullReport) {
+        return false;
+    }
+    // The delete check needs the report's whole history to see a forward since the last submit, which the snapshot alone may not carry
+    const reportActionsArray = Object.values(getReportActionsFromSearchSnapshot(reportID, currentSearchResults, allReportActions, true) ?? {});
+    const reportPolicy = currentSearchResults?.[`${ONYXKEYS.COLLECTION.POLICY}${fullReport.policyID}`];
+    return canDeleteMoneyRequestReport(
+        fullReport,
+        reportTransactions,
+        reportActionsArray,
+        currentUserAccountID,
+        rules,
+        getLoginByAccountID(fullReport.ownerAccountID, personalDetails),
+        reportPolicy,
+        cardList,
+        true,
+        isArchivedReport(currentSearchResults?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${fullReport.reportID}`]),
+    );
+}
+
+function canDeleteSearchTransaction(
+    transactionID: string,
+    selectedTransaction: SelectedTransactionInfo | undefined,
+    {currentSearchResults, currentUserAccountID, rules, personalDetails, cardList, allReportActions}: DeleteOptionData,
+) {
+    const transaction = currentSearchResults?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`] ?? selectedTransaction?.transaction;
+    if (!transaction) {
+        return false;
+    }
+    const parentReportID = transaction.reportID;
+    const parentReport = currentSearchResults?.[`${ONYXKEYS.COLLECTION.REPORT}${parentReportID}`] ?? selectedTransaction?.report;
+    const rowReportAction = selectedTransaction?.reportAction;
+    // Grouped searches carry no report actions in the snapshot, so the row's own IOU action is kept for the ownership check
+    const parentReportActions = Object.values({
+        ...getReportActionsFromSearchSnapshot(parentReportID, currentSearchResults, allReportActions, true),
+        ...(rowReportAction ? {[rowReportAction.reportActionID]: rowReportAction} : {}),
+    });
+
+    const parentReportPolicy = currentSearchResults?.[`${ONYXKEYS.COLLECTION.POLICY}${parentReport?.policyID}`];
+    return canDeleteMoneyRequestReport(
+        parentReport,
+        [transaction],
+        parentReportActions,
+        currentUserAccountID,
+        rules,
+        getLoginByAccountID(parentReport?.ownerAccountID, personalDetails),
+        parentReportPolicy,
+        cardList,
+        false,
+        isArchivedReport(currentSearchResults?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${parentReportID}`]),
+    );
+}
+
 function shouldShowDeleteOption(
     selectedTransactions: Record<string, SelectedTransactionInfo>,
     currentSearchResults: SearchResults['data'] | undefined,
     currentUserAccountID: number,
     rules: OnyxCollection<OnyxTypes.Rule>,
-    // The full list is needed because each pass below resolves a different report owner.
     personalDetails: OnyxEntry<OnyxTypes.PersonalDetailsList>,
     cardList: OnyxEntry<OnyxTypes.CardList>,
     allReportActions: OnyxCollection<OnyxTypes.ReportActions>,
     selectedReports: SelectedReports[] = [],
     searchDataType?: SearchDataTypes,
 ) {
-    const selectedTransactionsKeys = Object.keys(selectedTransactions);
+    const deleteOptionData = {currentSearchResults, currentUserAccountID, rules, personalDetails, cardList, allReportActions};
+    if (selectedReports.length && searchDataType !== CONST.SEARCH.DATA_TYPES.EXPENSE) {
+        const transactionsByReportID = getTransactionsByReportID(currentSearchResults ?? {});
+        return selectedReports.every((selectedReport) =>
+            canDeleteSearchReport(selectedReport.reportID, (selectedReport.reportID && transactionsByReportID.get(selectedReport.reportID)) || [], deleteOptionData),
+        );
+    }
+    return Object.keys(selectedTransactions).every((id) => canDeleteSearchTransaction(id, selectedTransactions[id], deleteOptionData));
+}
 
-    return selectedReports.length && searchDataType !== CONST.SEARCH.DATA_TYPES.EXPENSE
-        ? selectedReports.every((selectedReport) => {
-              const fullReport = currentSearchResults?.[`${ONYXKEYS.COLLECTION.REPORT}${selectedReport.reportID}`];
-              if (!fullReport) {
-                  return false;
-              }
-              // The delete check needs the report's whole history to see a forward since the last submit, which the snapshot alone may not carry
-              const reportActionsArray = Object.values(getReportActionsFromSearchSnapshot(selectedReport.reportID, currentSearchResults, allReportActions, true) ?? {});
-              const reportTransactions: OnyxTypes.Transaction[] = [];
-              const searchData = currentSearchResults ?? {};
-              for (const key of Object.keys(searchData)) {
-                  if (!key.startsWith(ONYXKEYS.COLLECTION.TRANSACTION)) {
-                      continue;
-                  }
-                  const item = searchData[key as keyof typeof searchData] as OnyxTypes.Transaction | undefined;
-                  if (item && 'transactionID' in item && 'reportID' in item && item.reportID === selectedReport.reportID) {
-                      reportTransactions.push(item);
-                  }
-              }
-              const reportPolicy = currentSearchResults?.[`${ONYXKEYS.COLLECTION.POLICY}${fullReport.policyID}`];
-              return canDeleteMoneyRequestReport(
-                  fullReport,
-                  reportTransactions,
-                  reportActionsArray,
-                  currentUserAccountID,
-                  rules,
-                  getLoginByAccountID(fullReport.ownerAccountID, personalDetails),
-                  reportPolicy,
-                  cardList,
-                  true,
-              );
-          })
-        : selectedTransactionsKeys.every((id) => {
-              const transaction = currentSearchResults?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${id}`] ?? selectedTransactions[id]?.transaction;
-              if (!transaction) {
-                  return false;
-              }
-              const parentReportID = transaction.reportID;
-              const parentReport = currentSearchResults?.[`${ONYXKEYS.COLLECTION.REPORT}${parentReportID}`] ?? selectedTransactions[id].report;
-              const rowReportAction = selectedTransactions[id].reportAction;
-              // Grouped searches carry no report actions in the snapshot, so the row's own IOU action is kept for the ownership check
-              const parentReportActions = Object.values({
-                  ...getReportActionsFromSearchSnapshot(parentReportID, currentSearchResults, allReportActions, true),
-                  ...(rowReportAction ? {[rowReportAction.reportActionID]: rowReportAction} : {}),
-              });
-
-              const parentReportPolicy = currentSearchResults?.[`${ONYXKEYS.COLLECTION.POLICY}${parentReport?.policyID}`];
-              return canDeleteMoneyRequestReport(
-                  parentReport,
-                  [transaction],
-                  parentReportActions,
-                  currentUserAccountID,
-                  rules,
-                  getLoginByAccountID(parentReport?.ownerAccountID, personalDetails),
-                  parentReportPolicy,
-                  cardList,
-              );
-          });
+/** Whether a Select all delete has a loaded report or expense it can delete. The backend skips the rest. */
+function canDeleteAnyLoadedItem(
+    selectedTransactions: Record<string, SelectedTransactionInfo>,
+    selectedReports: SelectedReports[],
+    searchDataType: SearchDataTypes | undefined,
+    transactionsByReportID: Map<string, OnyxTypes.Transaction[]>,
+    deleteOptionData: DeleteOptionData,
+) {
+    if (selectedReports.length && searchDataType === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT) {
+        return selectedReports.some((report) => canDeleteSearchReport(report.reportID, (report.reportID && transactionsByReportID.get(report.reportID)) || [], deleteOptionData));
+    }
+    return Object.keys(selectedTransactions).some((id) => {
+        const transaction = deleteOptionData.currentSearchResults?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${id}`] ?? selectedTransactions[id]?.transaction;
+        // The backend leaves split expenses out, deleting one has to update its split.
+        return !transaction?.comment?.originalTransactionID && canDeleteSearchTransaction(id, selectedTransactions[id], deleteOptionData);
+    });
 }
 
 const FLEX_COLUMNS = new Set<string>([
@@ -8763,6 +8834,7 @@ export {
     navigateToSearchRHP,
     navigateToSearchWithColumns,
     shouldShowDeleteOption,
+    canDeleteAnyLoadedItem,
     getToFieldValueForTransaction,
     getSearchReportAvatarProps,
     hasVisibleViolations,

@@ -231,6 +231,7 @@ const translations: TranslationDeepObject<typeof en> = {
         conjunctionAt: '在',
         conjunctionTo: '至',
         genericErrorMessage: '哎呀……出现问题，无法完成您的请求。请稍后重试。',
+        genericErrorMessageWithoutRetry: '哎呀……出现问题，无法完成您的请求。',
         percentage: '百分比',
         converted: '已转换',
         error: {
@@ -256,7 +257,7 @@ const translations: TranslationDeepObject<typeof en> = {
             pleaseCompleteForm: '请填写上面的表单以继续',
             pleaseSelectOne: '请在上方选择一个选项',
             invalidRateError: '请输入有效的费率',
-            lowRateError: '费率必须大于 0',
+            lowRateError: '费率不能为负数',
             email: '请输入有效的邮箱地址',
             login: '登录时发生错误。请重试。',
         },
@@ -599,6 +600,10 @@ const translations: TranslationDeepObject<typeof en> = {
         amount: '金额',
         submitter: '提交人',
         clearField: (fieldName: string) => `清除${fieldName}`,
+        previousExpense: '上一笔费用',
+        nextExpense: '下一笔报销',
+        previousReport: '上一份报表',
+        nextReport: '下一份报告',
     },
     socials: {
         podcast: '在播客上关注我们',
@@ -1145,6 +1150,19 @@ const translations: TranslationDeepObject<typeof en> = {
                 one: `审核 ${count} 个域管理员请求`,
                 other: `审核 ${count} 个域管理员请求`,
             }),
+            approveAccountMergeRequests: ({count}: {count: number}) => ({
+                one: '批准 1 个账户合并请求',
+                other: `批准 ${count} 个账户合并请求`,
+            }),
+            reportSubmitted: '报表已提交',
+            reportApproved: '报销单已批准',
+            reportPaid: '报销单已支付',
+            reportExported: '报表已导出',
+            allDone: '全部完成！',
+            allReportsSubmitted: '你已完成所有提交待办事项。干得漂亮。',
+            allReportsApproved: '你已完成所有审批待办事项。干得漂亮。',
+            allReportsPaid: '你已完成所有支付待办事项。干得漂亮。',
+            allReportsExported: '你已完成所有导出待办事项。干得漂亮。',
         },
         upcomingTravel: '即将出行',
         upcomingTravelSection: {
@@ -1225,6 +1243,15 @@ const translations: TranslationDeepObject<typeof en> = {
         },
     },
     insightsPage: {
+        headline: {
+            averageExpense: (amount) => `平均 ${amount}`,
+            flaggedExpenses: ({formattedCount}) => ({one: `涉及 ${formattedCount} 笔费用`, other: `涉及 ${formattedCount} 笔费用`}),
+            violationCount: ({formattedCount}) => ({one: `${formattedCount} 项违规`, other: `${formattedCount} 项违规`}),
+            timeToSubmit: (time) => `提交用时 ${time}`,
+            timeToApprove: (time) => `审批用时 ${time}`,
+            timeToPay: (time) => `付款用时 ${time}`,
+            vsPreviousPeriod: (change) => `较上一周期 ${change}`,
+        },
         tagLevel: (level: string) => `标签级别 ${level}`,
         noTaggedExpenses: '没有带标签的费用',
         noExpensesForTagLevel: (tagLevelName: string) => `此日期范围内没有 ${tagLevelName} 的费用。`,
@@ -1358,12 +1385,16 @@ const translations: TranslationDeepObject<typeof en> = {
         singleFieldMultipleColumns: (fieldName: string) => `哎呀！你已将单个字段（“${fieldName}”）映射到多个列。请检查后重试。`,
         emptyMappedField: (fieldName: string) => `哎呀！字段（“${fieldName}”）包含一个或多个空值。请检查后重试。`,
         invalidApprovalLimit: '审批限额必须是工作区币种的有效金额。',
+        invalidOverAmount: '超出金额必须是有效的工作区货币金额。',
         approverColumn: (position: number) => `审批人（${position}）`,
-        approverLimitColumn: (position: number) => `审批人第 ${position} 级限额`,
-        approverOverLimitApproverColumn: (position: number) => `审批人第 ${position} 级超限审批人`,
+        approverApprovalTypeColumn: (position: number) => `审批人第 ${position} 层审批类型`,
+        approverLimitColumn: (position: number) => `高于金额的第 ${position} 层审批人`,
         approversOutOfOrder: (rowNumber: number) => `糟糕！第 ${rowNumber} 行缺少审批人。请按顺序列出审批人，从“审批人 1”开始，然后重试。`,
         approverRepeated: (rowNumber: number) => `哎呀！第 ${rowNumber} 行中同一审批人被列出了多次。请检查后重试。`,
-        approvalLimitIncomplete: (rowNumber: number) => `哎呀！第 ${rowNumber} 行包含审批限额却没有超额审批人，或者有超额审批人却没有审批限额。请检查后重试。`,
+        invalidApprovalType: (rowNumber: number) => `哎呀！第 ${rowNumber} 行的审批类型不是“Always”或“Over limit”。请检查后重试。`,
+        firstApproverOverLimit: (rowNumber: number) => `哎呀！第 ${rowNumber} 行将审批人 1 设为“Over limit”，但所有报销单都会发送给审批人 1。请检查后重试。`,
+        approvalLimitMismatch: `这些审批人的审批类型与超额金额不匹配。“Over limit”审批人需要设置超额金额，“Always”审批人则不能设置超额金额。请修正后重试。<a href="${CONST.IMPORT_SPREADSHEET.APPROVAL_WORKFLOWS_ARTICLE_LINK}">了解详情</a>。`,
+        decreasingApprovalLimits: (rowNumber: number) => `哎呀！第 ${rowNumber} 行中的“Over limit”审批人的超限金额低于其前一个“Over limit”审批人。请检查后重试。`,
         fieldValueTooLong: (fieldName: string, limit: number) => `哎呀！字段（“${fieldName}”）包含一个或多个超过 ${limit} 个字符的值。请检查后重试。`,
         importSuccessfulTitle: '导入成功',
         importCategoriesNoneAddedOrUpdated: '尚未添加或更新任何类别。',
@@ -1661,6 +1692,9 @@ const translations: TranslationDeepObject<typeof en> = {
             other: '您确定要删除这些报告吗？',
         }),
         deleteExpenseReportConfirmation: '您确定要删除此报告吗？此报告中的所有费用都将变为未报销状态。',
+        deleteAllSelectedExpensesConfirmation: '您确定要删除所有选中的报销，包括尚未加载的报销吗？',
+        deleteAllSelectedExpensesSomePendingConfirmation: '您确定要删除所有选中的报销，包括尚未加载的报销吗？其中一些处于待处理状态，如果入账后，我们可能会再次导入。',
+        deleteAllSelectedReportsConfirmation: '您确定要删除所有选中的报告，包括尚未加载的报告吗？',
         settledExpensify: '已支付',
         paidStatusMarkedAsPaid: '已标记为已支付',
         paidStatusWithdrawing: '提现中',
@@ -1818,6 +1852,7 @@ const translations: TranslationDeepObject<typeof en> = {
             saveReceipt: '保存收据',
             genericDeleteFailureMessage: '删除此报销时发生意外错误。请稍后重试。',
             genericEditFailureMessage: '编辑此报销时发生意外错误。请稍后再试。',
+            descriptionTooLong: '此描述过长。请缩短内容或移除部分格式。',
             genericSplitFailureMessage: '拆分此报销时发生意外错误。请稍后再试。',
             genericSmartscanFailureMessage: '交易缺少字段',
             duplicateWaypointsErrorMessage: '请移除重复的途经点',
@@ -1901,13 +1936,11 @@ const translations: TranslationDeepObject<typeof en> = {
         confirmPay: '确认付款金额',
         wisePaymentSummary: {
             confirmPayment: '确认付款',
-            reportTotal: '报告总额',
             employeeWillReceive: '员工将收到',
             companyWillPay: '公司将支付',
             totalFees: '总费用',
             fxRate: '汇率',
             paymentDetails: '付款详情',
-            debitedAmount: '扣款金额',
             employeeReceived: '员工已收到',
             paymentDisclosure: ({buttonText}: {buttonText: string}) =>
                 `<muted-text-micro>由于收款人银行收取的费用和境外税费，收款人实际收到的金额可能会减少。点击${buttonText}即表示我接受 Wise 的<a href="${CONST.WISE.TERMS_URL}">使用条款</a>和<a href="${CONST.WISE.PRIVACY_URL}">隐私政策</a>。</muted-text-micro>`,
@@ -1922,6 +1955,9 @@ const translations: TranslationDeepObject<typeof en> = {
                 one: '1 份报告',
                 other: `${count} 份报告`,
             }),
+            downloadReceipt: '下载收据',
+            paymentServicesProvidedByWise: '支付服务由 Wise 提供',
+            companyPaid: '公司支付',
         },
         confirmPayAmount: '支付未冻结的部分，或支付整份报告。',
         confirmPayAllHoldAmount: () => ({
@@ -2745,7 +2781,6 @@ const translations: TranslationDeepObject<typeof en> = {
             如果你无法使用验证器应用且没有这些代码，你将无法登录你的账户。<br><br>
             <strong>注意</strong>：启用双重验证会将你登出所有其他会话。
         `),
-        errorStepCodes: '请在继续之前复制或下载这些代码',
         stepVerify: '验证',
         scanCode: '使用你的 扫描二维码',
         authenticatorApp: '身份验证器应用',
@@ -3504,6 +3539,7 @@ ${amount}，商户：${merchant} - 日期：${date}`,
         approverFromProvider: ({provider}: {provider: string}) => `来自 ${provider}`,
         ifReportIsOver: ({amount}: {amount: string}) => `如果报表超过 ${amount}`,
         finalApprover: '最终审批人',
+        approvalForkTooltip: '此工作流程出现问题。点击查看。',
         manager: '经理',
         submitFrequency: '提交频率',
         submitOn: '提交于',
@@ -3565,8 +3601,6 @@ ${amount}，商户：${merchant} - 日期：${date}`,
         title: '编辑审批流程',
         deleteTitle: '删除审批流程',
         deletePrompt: '确定要删除此审批流程吗？所有成员之后都将遵循默认流程。',
-        hiddenRoutesTitle: '部分报表的审批路径将会改变',
-        hiddenRoutesPrompt: '此工作流的部分审批人会根据报表总额将一些报表发送给其他审批人。保存后只保留此处显示的审批人，所有报表都将经过他们审批。',
     },
     workflowsExpensesFromPage: {
         title: '支出起始于',
@@ -3593,6 +3627,29 @@ ${amount}，商户：${merchant} - 日期：${date}`,
         removeApprover: '移除审批人',
         next: '下一步',
         enterAmountError: '请输入有效金额',
+    },
+    workflowsApprovalForkPage: {
+        title: '审批分支',
+        description: () => ({
+            one: '此工作流从 Expensify Classic 继承了一个与当前配置的审批工作流不同的分支。',
+            other: '此工作流从 Expensify Classic 继承的审批流程分支与当前配置的工作流不一致。',
+        }),
+        forkNumber: ({number}: {number: number}) => `分支 ${number}`,
+        approvesReportsInWorkflow: ({approver}: {approver: string}) => `<strong>${approver}</strong> 在此工作流程中审批报表。`,
+        approvesReportsOverAmountInWorkflow: ({approver, amount}: {approver: string; amount: string}) => `在此工作流程中，<strong>${approver}</strong> 审批超过 ${amount} 的报表。`,
+        approvesReportsFrom: ({approver, sender, range}: {approver: string; sender: string; range?: string}) =>
+            range ? `<strong>${approver}</strong> 审批来自 <strong>${sender}</strong> 的${range}的报表。` : `<strong>${approver}</strong> 审批来自 <strong>${sender}</strong> 的报表。`,
+        finalApprovesReports: ({approver, range}: {approver: string; range?: string}) =>
+            range ? `<strong>${approver}</strong> 最终审批${range}的报表。` : `<strong>${approver}</strong> 最终审批这些报表。`,
+        finalApprovesReportsFrom: ({approver, sender, range}: {approver: string; sender: string; range?: string}) =>
+            range
+                ? `<strong>${approver}</strong> 最终审批来自 <strong>${sender}</strong> 的${range}的报表。`
+                : `<strong>${approver}</strong> 最终审批来自 <strong>${sender}</strong> 的报表。`,
+        underAmount: ({amount}: {amount: string}) => `低于 ${amount}`,
+        overAmount: ({amount}: {amount: string}) => `超过 ${amount}`,
+        betweenAmounts: ({lowerAmount, upperAmount}: {lowerAmount: string; upperAmount: string}) => `介于 ${lowerAmount} 和 ${upperAmount} 之间`,
+        removeFork: '移除分支',
+        removeForks: '移除分支',
     },
     workflowsPayerPage: {
         title: '授权付款人',
@@ -5628,6 +5685,7 @@ ${amount}，商户：${merchant} - 日期：${date}`,
                 other: '删除费率',
             }),
             deletePerDiemRate: '删除每日津贴费率',
+            deleteRatesError: '无法删除你的每日津贴费率。请重试。',
             findPerDiemRate: '查找每日补贴标准',
             areYouSureDelete: () => ({
                 one: '确定要删除此费率吗？',
@@ -6610,7 +6668,7 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
                 },
             },
             syncReimbursedReports: '同步已报销报表',
-            syncReimbursedReportsDescription: '当报表通过 ACH 支付时，将在此账户中生成一笔付款。',
+            syncReimbursedReportsDescription: '当报销单通过 ACH 支付或被标记为已支付时，将在此科目中生成一笔付款。',
             syncExpensifyCardSettlements: '同步 Expensify 卡结算',
             settlementAccount: {label: 'Expensify 卡结算账户', description: '选择您的结算账户，我们会在 Rillet 中创建这笔付款。'},
             syncTravelBillingSettlements: '同步合并差旅结算',
@@ -6753,7 +6811,7 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
                 },
             },
             syncReimbursedReports: '同步已报销报表',
-            syncReimbursedReportsDescription: '当报表通过 ACH 支付时，将在此账户中生成一笔账单付款。',
+            syncReimbursedReportsDescription: '当报告通过 ACH 支付或被标记为已支付时，将在此账户中生成一笔账单付款。',
             billPaymentAccount: {label: '账单付款账户', description: '选择从哪里支付账单，我们会在 DualEntry 中创建该付款。'},
             fxExpenseAccount: {label: 'DualEntry 货币转换手续费科目', description: '当您的公司承担一笔境外付款的货币兑换成本时，我们会在 DualEntry 中将该成本作为一条日记账分录记入此科目。'},
             syncExpensifyCardSettlements: '同步 Expensify 卡结算',
@@ -6966,8 +7024,8 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
                 flipAmountSign: '翻转金额符号',
                 importButton: '导入交易',
             },
-            deletedCard: '已删除的卡片',
             assignNewCards: {title: '分配新卡', description: '从您的银行获取可分配的最新银行卡'},
+            unavailableCard: '不可用的卡片',
         },
         expensifyCard: {
             issueAndManageCards: '发放并管理您的 Expensify 卡',
@@ -7928,6 +7986,8 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
                         return 'Dynamics 365 Business Central';
                     case CONST.POLICY.CONNECTIONS.NAME.ODOO:
                         return 'Odoo';
+                    case CONST.POLICY.CONNECTIONS.NAME.COUNT:
+                        return 'COUNT';
                     default: {
                         return '';
                     }
@@ -8173,6 +8233,14 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
                             return '正在同步供应商';
                         case 'odooSyncConnection':
                             return '正在初始化到 Odoo 的连接';
+                        case 'countSyncTitle':
+                            return '正在同步 COUNT 数据';
+                        case 'countSyncConnection':
+                            return '正在初始化与 COUNT 的连接';
+                        case 'countSyncImportData':
+                            return '正在加载数据';
+                        case 'countSyncPayments':
+                            return '正在同步供应商付款';
                         case 'campfireSyncImportData':
                             return '正在加载数据';
                         case 'campfireSyncPayments':
@@ -8242,6 +8310,7 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
             continuousReconciliationFeedSelection: '<muted-text-label>按卡片流水单独配置持续对账。选择一个流水以更改您正在配置的流水。</muted-text-label>',
             businessCentral: 'Dynamics 365 Business Central',
             odoo: 'Odoo',
+            count: 'COUNT',
             qboConnectionExpiring: ({date}: {date: string}) => `您的 QuickBooks Online 连接将于 ${date} 过期。`,
             qboConnectionExpired: ({date}: {date: string}) => `您与 QuickBooks Online 的连接已于 ${date} 过期。`,
             netSuiteOAuthMigrationRequired: '请在 2027 年 2 月前将您的 NetSuite 连接升级到 OAuth 2.0。',
@@ -9124,6 +9193,13 @@ ${reportName}`,
                 amountMatchTypeEqualTo: '等于',
                 amountMatchTypeGreaterThan: '大于',
                 amountMatchTypeLessThan: '小于',
+                cardClearsAmountTitle: '移除默认金额？',
+                cardClearsAmountPrompt: '刷卡报销已包含金额。选择一张卡片将从此规则中移除默认金额。',
+                removeAmount: '移除金额',
+                amountClearsCardTitle: '移除卡片条件？',
+                amountClearsCardPrompt: '刷卡报销已有金额。设置金额将从此规则中移除刷卡条件。',
+                removeCard: '移除卡片',
+                savingClearsAmountPrompt: '卡片报销已经有金额。保存此规则将从中移除默认金额。',
             },
             categoryRules: {
                 title: '类别规则',
@@ -9802,7 +9878,7 @@ ${reportName}`,
                 },
             },
             syncReimbursedReports: '同步已报销报表',
-            syncReimbursedReportsDescription: '当报表通过 ACH 支付时，将在此账户中生成一笔账单付款。',
+            syncReimbursedReportsDescription: '当报告通过 ACH 支付或被标记为已支付时，将在此账户中生成一笔账单付款。',
             billPaymentAccount: {label: '账单支付账户', description: '选择用于支付账单的账户，我们会在 Digits 中创建这笔付款。'},
             syncExpensifyCardSettlements: '同步 Expensify 卡结算',
             settlementAccount: {label: 'Expensify 卡结算账户', description: '选择你的结算账户，我们会在 Digits 中创建付款。'},
@@ -9820,6 +9896,15 @@ ${reportName}`,
             odooURL: 'Odoo URL',
             odooURLHint: '例如：https://acme.odoo.com',
             invalidURL: '请输入有效的 Odoo URL，例如：https://acme.odoo.com',
+            company: '公司',
+            companySelectDescription: '选择要从中导入数据的 Odoo 公司。',
+            noCompaniesFound: '未找到公司',
+            noCompaniesFoundDescription: '请在 Odoo 中添加公司，然后再次同步连接',
+            importDescription: '选择要从 Odoo 导入的编码配置。',
+            accountTypesDescription: '您的 Odoo 费用、流动资产和固定资产账户将会作为类别导入。',
+            enableNewAccountsTitle: '启用新导入的账户',
+            enableNewAccountsDescription: '新的 Odoo 账户将可用作类别。',
+            analyticPlansImport: '您开启的 Odoo 分析计划将作为标签导入',
         },
         zohoBooks: {
             organization: 'Zoho Books 组织',
@@ -10950,6 +11035,8 @@ ${reportName}`,
         },
         filtersHeader: '筛选器',
         filters: {
+            requiredWithViolationFilter: '使用违规筛选条件时为必选项',
+            notAvailableWithViolationFilter: '使用违规筛选条件时不可用',
             date: {
                 before: (date?: string) => `在 ${date ?? ''} 之前`,
                 after: (date?: string) => `在 ${date ?? ''} 之后`,
@@ -11154,6 +11241,8 @@ ${reportName}`,
             description: '哇，项目真不少！我们会把它们打包好，Concierge 很快就会给你发送一个文件。',
         },
         exportedTo: '已导出到',
+        exportIntegrationAccessibilityLabel: (name: string) => `${name}，集成`,
+        exportTemplateAccessibilityLabel: (name: string) => `${name}，导出模板`,
         exportAll: {selectAllMatchingItems: '选择所有匹配的项目', allMatchingItemsSelected: '已选择所有匹配的项目', selectAllOnThisPage: '选择本页全部内容'},
         errors: {
             pleaseSelectDatesForBothFromAndTo: '请选择起始和结束日期',
@@ -11204,7 +11293,6 @@ ${reportName}`,
         weekOf: ({date}: {date: string}) => `${date} 当周`,
         saveEdits: {title: '保存编辑', prompt: ({name}: {name: string}) => `要更新对“${name}”的更改，还是创建一个新项？`, createNew: '新建', updateExisting: '更新现有内容'},
         chartValueUnavailable: '不可用',
-        seriesInPeriod: ({series, period}: {series: string; period: string}) => `${series} ${period}`,
     },
     genericErrorPage: {
         title: '哎呀，出错了！',
@@ -11237,6 +11325,8 @@ ${reportName}`,
     },
     paidStatus: {markedAsPaid: '标记为已付款', withdrawing: '提现中', confirmed: '已确认'},
     reportLayout: {
+        switchToTableView: '切换到表格视图',
+        switchToExpenseView: '切换到费用视图',
         reportLayout: '报表布局',
         groupByLabel: '分组依据：',
         selectGroupByOption: '选择报表费用的分组方式',
@@ -11531,6 +11621,7 @@ ${reportName}`,
         selectAllMembers: '全选所有成员',
         selectAllValues: '选择所有值',
         selectAllRules: '选择所有规则',
+        chatDetails: (chatName: string) => `${chatName} 详情`,
     },
     parentReportAction: {
         deletedReport: '已删除的报告',
@@ -12044,6 +12135,7 @@ ${reportName}`,
             nonDefaultReimbursable: '非默认报销设置',
             nonDefaultTag: '非默认标签',
             nonDefaultTax: '非默认税率',
+            nonDefaultVendor: '非默认供应商',
         },
         ruleViolation: {
             fallback: '违反报销政策',
@@ -12087,6 +12179,7 @@ ${reportName}`,
         nonDefaultReimbursable: '报销设置不同于工作区默认值',
         nonDefaultTag: '标签与工作区默认值不同',
         nonDefaultTax: '税率与工作区默认值不同',
+        nonDefaultVendor: '供应商与工作区默认设置不一致',
     },
     reportViolations: {
         [CONST.REPORT_VIOLATIONS.FIELD_REQUIRED]: (fieldName: string) => `${fieldName} 为必填项`,
@@ -13011,6 +13104,7 @@ ${reportName}`,
         noReportsTitle: '没有匹配的报表',
         noReportsBody: '您选择的报表都不需要执行此操作。',
         viewFailedReports: '查看报表',
+        viewUnreportedExpenses: '查看未报销费用',
         failedTitle: '出现问题',
         failedBody: '无法开始此操作。请稍后重试。',
         notApprovedBody: ({count}: {count: number}) => ({
@@ -13137,6 +13231,22 @@ ${reportName}`,
                 [CONST.OAUTH_CONNECTIONS.ERROR.ADMIN_RESTRICTED]: '您的 Google Workspace 管理员需要批准 Expensify。',
             },
         },
+    },
+    reimbursementIntentStep: {
+        title: '你通常想怎么付款？',
+        subtitle: '别担心，之后你可以同时设置这两种方式。',
+        payViaExpensify: '通过 Expensify 支付',
+        payViaExpensifyDescription: '快速、安全、便捷',
+        payViaABAFile: '通过 ABA 文件在其他地方付款',
+        payViaABAFileDescription: '用于手动付款',
+    },
+    abaWithdrawalDetailsStep: {
+        title: '您的账户详细信息是什么？',
+        bsbNumber: 'BSB',
+        bankUserIdentificationNumber: '银行用户识别号',
+        companyName: '公司名称',
+        includeSelfBalancingTransaction: '在 ABA 文件中包含自平衡交易',
+        error: {bsbNumber: '请输入有效的 BSB，例如 123-456', bankUserIdentificationNumber: '请输入有效的银行用户识别号，最多 6 位数字'},
     },
 };
 export default translations;

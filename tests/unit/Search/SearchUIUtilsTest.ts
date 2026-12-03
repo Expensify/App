@@ -46,6 +46,7 @@ import type {CardFeedForDisplay} from '@src/libs/CardFeedUtils';
 import {getCardDescriptionForSearchTable} from '@src/libs/CardUtils';
 import DateUtils from '@src/libs/DateUtils';
 import getTransactionFromTransactionListItem, {SEARCH_TRANSACTION_ROW_ONLY_FIELD_NAMES} from '@src/libs/getTransactionFromTransactionListItem';
+import * as ReportActionsUtils from '@src/libs/ReportActionsUtils';
 import {findSelfDMReportID} from '@src/libs/ReportUtils';
 import {getCustomColumns} from '@src/libs/SearchColumnsUtils';
 import {savedSearchIDToSearchKey, TODO_SEARCH_KEYS} from '@src/libs/SearchKeyUtils';
@@ -2511,7 +2512,7 @@ describe('SearchUIUtils', () => {
                 translate: translateLocal,
                 formatPhoneNumber,
                 bankAccountList: {},
-                rules: undefined,
+                approvalRulesByPolicyID: undefined,
                 conciergeReportID: undefined,
                 convertToDisplayString,
                 reportAttributesDerivedValue: undefined,
@@ -3037,7 +3038,7 @@ describe('SearchUIUtils', () => {
                 translate: translateLocal,
                 formatPhoneNumber,
                 bankAccountList: {},
-                rules: undefined,
+                approvalRulesByPolicyID: undefined,
                 conciergeReportID: undefined,
                 convertToDisplayString,
                 reportAttributesDerivedValue: undefined,
@@ -3057,7 +3058,7 @@ describe('SearchUIUtils', () => {
                 translate: translateLocal,
                 formatPhoneNumber,
                 bankAccountList: {},
-                rules: undefined,
+                approvalRulesByPolicyID: undefined,
                 conciergeReportID: undefined,
                 convertToDisplayString,
                 reportAttributesDerivedValue: undefined,
@@ -3078,7 +3079,7 @@ describe('SearchUIUtils', () => {
                 translate: translateLocal,
                 formatPhoneNumber,
                 bankAccountList: {},
-                rules: undefined,
+                approvalRulesByPolicyID: undefined,
                 conciergeReportID: undefined,
                 convertToDisplayString,
                 reportAttributesDerivedValue: undefined,
@@ -3099,13 +3100,66 @@ describe('SearchUIUtils', () => {
                 translate: translateLocal,
                 formatPhoneNumber,
                 bankAccountList: {},
-                rules: undefined,
+                approvalRulesByPolicyID: undefined,
                 conciergeReportID: undefined,
                 convertToDisplayString,
                 reportAttributesDerivedValue: {},
             });
             expect(filteredReportActions).toStrictEqual(reportActionListItems);
             expect(allReportActionsLength).toBe(6);
+        });
+
+        it('should not check the visibility of created and closed actions, which chat search never lists', () => {
+            // Given a chat in the search results whose actions are a created action and a closed action, which the action type checks already leave out
+            const chatReportID = 'createdAndClosedReportID';
+            const createdAction = {
+                actionName: CONST.REPORT.ACTIONS.TYPE.CREATED,
+                reportActionID: 'createdActionID',
+                reportID: chatReportID,
+                created: '2025-01-01 00:00:00',
+                message: [{type: 'TEXT', style: 'normal', text: 'created'}],
+                originalMessage: {},
+            } as OnyxTypes.ReportAction;
+            const closedAction = {
+                actionName: CONST.REPORT.ACTIONS.TYPE.CLOSED,
+                reportActionID: 'closedActionID',
+                reportID: chatReportID,
+                created: '2025-01-01 00:00:01',
+                message: [{type: 'TEXT', style: 'normal', text: 'closed'}],
+                originalMessage: {},
+            } as OnyxTypes.ReportAction;
+            const data: OnyxTypes.SearchResults['data'] = {
+                ...searchResults.data,
+                [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${chatReportID}`]: {
+                    [createdAction.reportActionID]: createdAction,
+                    [closedAction.reportActionID]: closedAction,
+                },
+            };
+            const isReportActionVisibleSpy = jest.spyOn(ReportActionsUtils, 'isReportActionVisible');
+
+            // When the CHAT sections are built, which checks every action in the search results
+            const [sections] = SearchUIUtils.getSections({
+                dateFnsLocale: undefined,
+                type: CONST.SEARCH.DATA_TYPES.CHAT,
+                data,
+                currentAccountID: 2074551,
+                currentUserEmail: '',
+                translate: translateLocal,
+                formatPhoneNumber,
+                bankAccountList: {},
+                approvalRulesByPolicyID: undefined,
+                conciergeReportID: undefined,
+                convertToDisplayString,
+                reportAttributesDerivedValue: {},
+            });
+
+            // Then neither action is listed or reaches the visibility check, because the action type alone already leaves them out
+            const checkedActionIDs = isReportActionVisibleSpy.mock.calls.map(([action]) => action?.reportActionID);
+            const listedChatActions = sections.filter(SearchUIUtils.isReportActionListItemType).filter((item) => item.reportID === chatReportID);
+            expect(listedChatActions).toStrictEqual([]);
+            expect(checkedActionIDs).not.toContain(createdAction.reportActionID);
+            expect(checkedActionIDs).not.toContain(closedAction.reportActionID);
+            isReportActionVisibleSpy.mockRestore();
         });
 
         it('should hide a MARKED_REIMBURSED action that has a sibling PAY action in the Search snapshot when the report is not loaded into Onyx', () => {
@@ -3145,7 +3199,7 @@ describe('SearchUIUtils', () => {
                 translate: translateLocal,
                 formatPhoneNumber,
                 bankAccountList: {},
-                rules: undefined,
+                approvalRulesByPolicyID: undefined,
                 conciergeReportID: undefined,
                 convertToDisplayString,
                 reportAttributesDerivedValue: {},
@@ -3170,7 +3224,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     conciergeReportID: undefined,
                     convertToDisplayString,
                     reportAttributesDerivedValue: {},
@@ -3199,13 +3253,13 @@ describe('SearchUIUtils', () => {
                 childReportID: reportID3,
             } as OnyxTypes.ReportAction;
 
-            const getChatSections = (reportType: string) =>
+            const getChatSections = (reportType: string, isHiddenForBillReceiver?: boolean) =>
                 SearchUIUtils.getSections({
                     dateFnsLocale: undefined,
                     type: CONST.SEARCH.DATA_TYPES.CHAT,
                     data: {
                         ...searchResults.data,
-                        [`${ONYXKEYS.COLLECTION.REPORT}${reportID3}`]: {...searchResults.data[`${ONYXKEYS.COLLECTION.REPORT}${reportID3}`], type: reportType},
+                        [`${ONYXKEYS.COLLECTION.REPORT}${reportID3}`]: {...searchResults.data[`${ONYXKEYS.COLLECTION.REPORT}${reportID3}`], type: reportType, isHiddenForBillReceiver},
                         [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID3}`]: {[billComment.reportActionID]: billComment},
                         [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID2}`]: {[billPreview.reportActionID]: billPreview},
                     },
@@ -3214,7 +3268,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     conciergeReportID: undefined,
                     convertToDisplayString,
                     reportAttributesDerivedValue: {},
@@ -3223,7 +3277,7 @@ describe('SearchUIUtils', () => {
             it('should leave out comments on a bill and previews that link to a bill', () => {
                 // Given a chat search whose snapshot holds a comment on a bill and a preview of the bill in another chat
                 // When the chat sections are built
-                const [sections] = getChatSections(CONST.REPORT.UNSUPPORTED_TYPE.BILL);
+                const [sections] = getChatSections(CONST.REPORT.TYPE.BILL);
 
                 // Then neither action is listed, because bills stay out of Search until Search supports paying bills
                 const reportActionIDs = sections.filter(SearchUIUtils.isReportActionListItemType).map((item) => item.reportActionID);
@@ -3232,12 +3286,35 @@ describe('SearchUIUtils', () => {
                 expect(reportActionIDs.length).toBeGreaterThan(0);
             });
 
+            it('should leave out comments on an invoice that the bill receiver pays through its bill, and previews that link to it', () => {
+                // Given a chat search whose snapshot holds an invoice that Auth hides from the bill receiver, and that invoice isn't in Onyx
+                // When the chat sections are built
+                const [sections] = getChatSections(CONST.REPORT.TYPE.INVOICE, true);
+
+                // Then neither the comment on the invoice nor its preview is listed, because the bill receiver sees only the bill
+                const reportActionIDs = sections.filter(SearchUIUtils.isReportActionListItemType).map((item) => item.reportActionID);
+                expect(reportActionIDs).not.toContain(billComment.reportActionID);
+                expect(reportActionIDs).not.toContain(billPreview.reportActionID);
+                expect(reportActionIDs.length).toBeGreaterThan(0);
+            });
+
+            it('should list comments on an invoice and its previews when the invoice is not hidden', () => {
+                // Given a chat search whose snapshot holds an invoice that the user can see
+                // When the chat sections are built
+                const [sections] = getChatSections(CONST.REPORT.TYPE.INVOICE, false);
+
+                // Then the comment on the invoice and its preview are listed
+                const reportActionIDs = sections.filter(SearchUIUtils.isReportActionListItemType).map((item) => item.reportActionID);
+                expect(reportActionIDs).toContain(billComment.reportActionID);
+                expect(reportActionIDs).toContain(billPreview.reportActionID);
+            });
+
             it('should still count the bill actions for paging', () => {
                 // Given the same actions on an expense report, which Search lists
                 const [, expenseReportCount] = getChatSections(CONST.REPORT.TYPE.EXPENSE);
 
                 // When the report is a bill instead
-                const [, billCount] = getChatSections(CONST.REPORT.UNSUPPORTED_TYPE.BILL);
+                const [, billCount] = getChatSections(CONST.REPORT.TYPE.BILL);
 
                 // Then the count stays the same, because paging compares it with the server offset, which counts every action
                 expect(billCount).toBe(expenseReportCount);
@@ -3268,7 +3345,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     conciergeReportID: undefined,
                     convertToDisplayString,
                     reportAttributesDerivedValue: {},
@@ -3309,7 +3386,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     conciergeReportID: undefined,
                     convertToDisplayString,
                     reportAttributesDerivedValue: {},
@@ -3347,7 +3424,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     conciergeReportID: undefined,
                     convertToDisplayString,
                     reportAttributesDerivedValue: {},
@@ -3400,7 +3477,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     conciergeReportID: undefined,
                     convertToDisplayString,
                     reportAttributesDerivedValue: {},
@@ -3471,7 +3548,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     queryJSON,
                     conciergeReportID: undefined,
                     convertToDisplayString,
@@ -3500,7 +3577,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     conciergeReportID: undefined,
                     convertToDisplayString,
                     reportAttributesDerivedValue: {},
@@ -3530,7 +3607,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     conciergeReportID: undefined,
                     convertToDisplayString,
                     reportAttributesDerivedValue: {},
@@ -3560,7 +3637,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     conciergeReportID: undefined,
                     convertToDisplayString,
                     reportAttributesDerivedValue: {},
@@ -3603,7 +3680,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     conciergeReportID: undefined,
                     convertToDisplayString,
                     reportAttributesDerivedValue: {},
@@ -3624,7 +3701,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     conciergeReportID: undefined,
                     onyxPersonalDetailsList,
                     convertToDisplayString,
@@ -3670,7 +3747,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     conciergeReportID: undefined,
                     onyxPersonalDetailsList,
                     convertToDisplayString,
@@ -3719,7 +3796,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     conciergeReportID: undefined,
                     convertToDisplayString,
                     reportAttributesDerivedValue: {},
@@ -3740,7 +3817,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     conciergeReportID: undefined,
                     onyxPersonalDetailsList,
                     convertToDisplayString,
@@ -3780,7 +3857,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     conciergeReportID: undefined,
                     convertToDisplayString,
                     reportAttributesDerivedValue: {},
@@ -3802,7 +3879,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     conciergeReportID: undefined,
                     onyxPersonalDetailsList,
                     convertToDisplayString,
@@ -3849,7 +3926,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     conciergeReportID: undefined,
                     onyxPersonalDetailsList,
                     convertToDisplayString,
@@ -3901,7 +3978,7 @@ describe('SearchUIUtils', () => {
                 translate: translateLocal,
                 formatPhoneNumber,
                 bankAccountList: {},
-                rules: undefined,
+                approvalRulesByPolicyID: undefined,
                 conciergeReportID: undefined,
                 convertToDisplayString,
                 reportAttributesDerivedValue: {},
@@ -3915,7 +3992,7 @@ describe('SearchUIUtils', () => {
                 translate: translateLocal,
                 formatPhoneNumber,
                 bankAccountList: {},
-                rules: undefined,
+                approvalRulesByPolicyID: undefined,
                 conciergeReportID: undefined,
                 convertToDisplayString,
                 reportAttributesDerivedValue: {},
@@ -3942,7 +4019,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.FROM,
                     conciergeReportID: undefined,
                     convertToDisplayString,
@@ -3963,7 +4040,7 @@ describe('SearchUIUtils', () => {
                 translate: translateWithHiddenMarker,
                 formatPhoneNumber,
                 bankAccountList: {},
-                rules: undefined,
+                approvalRulesByPolicyID: undefined,
                 groupBy: CONST.SEARCH.GROUP_BY.FROM,
                 conciergeReportID: undefined,
                 convertToDisplayString,
@@ -3992,7 +4069,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.CARD,
                     cardFeeds: mockCardFeeds,
                     conciergeReportID: undefined,
@@ -4088,7 +4165,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.CARD,
                     cardFeeds,
                     cardList,
@@ -4121,7 +4198,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.WITHDRAWAL_ID,
                     conciergeReportID: undefined,
                     convertToDisplayString,
@@ -4151,7 +4228,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.WITHDRAWAL_ID,
                     conciergeReportID: undefined,
                     convertToDisplayString,
@@ -4174,7 +4251,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.CATEGORY,
                     conciergeReportID: undefined,
                     convertToDisplayString,
@@ -4210,7 +4287,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.CATEGORY,
                     conciergeReportID: undefined,
                     convertToDisplayString,
@@ -4255,7 +4332,7 @@ describe('SearchUIUtils', () => {
                 translate: translateLocal,
                 formatPhoneNumber,
                 bankAccountList: {},
-                rules: undefined,
+                approvalRulesByPolicyID: undefined,
                 groupBy: CONST.SEARCH.GROUP_BY.DAY,
                 conciergeReportID: undefined,
                 convertToDisplayString,
@@ -4318,7 +4395,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.CATEGORY,
                     conciergeReportID: undefined,
                     convertToDisplayString,
@@ -4358,7 +4435,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.APPROVER,
                     conciergeReportID: undefined,
                     convertToDisplayString,
@@ -4409,7 +4486,7 @@ describe('SearchUIUtils', () => {
                 translate: translateLocal,
                 formatPhoneNumber,
                 bankAccountList: {},
-                rules: undefined,
+                approvalRulesByPolicyID: undefined,
                 groupBy,
                 conciergeReportID: undefined,
                 convertToDisplayString,
@@ -4497,7 +4574,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.MONTH,
                     conciergeReportID: undefined,
                     convertToDisplayString,
@@ -4535,7 +4612,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.MONTH,
                     conciergeReportID: undefined,
                     convertToDisplayString,
@@ -4568,7 +4645,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.MONTH,
                     conciergeReportID: undefined,
                     convertToDisplayString,
@@ -4600,7 +4677,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.QUARTER,
                     conciergeReportID: undefined,
                     convertToDisplayString,
@@ -4632,7 +4709,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.MONTH,
                     conciergeReportID: undefined,
                     convertToDisplayString,
@@ -4665,7 +4742,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.WEEK,
                     conciergeReportID: undefined,
                     convertToDisplayString,
@@ -4701,7 +4778,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.WEEK,
                     conciergeReportID: undefined,
                     convertToDisplayString,
@@ -4726,7 +4803,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.MONTH,
                     conciergeReportID: undefined,
                     convertToDisplayString,
@@ -4815,7 +4892,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.YEAR,
                     conciergeReportID: undefined,
                     convertToDisplayString,
@@ -4851,7 +4928,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.YEAR,
                     conciergeReportID: undefined,
                     convertToDisplayString,
@@ -4876,7 +4953,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.YEAR,
                     conciergeReportID: undefined,
                     convertToDisplayString,
@@ -5303,7 +5380,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.QUARTER,
                     conciergeReportID: undefined,
                     convertToDisplayString,
@@ -5341,7 +5418,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.QUARTER,
                     conciergeReportID: undefined,
                     convertToDisplayString,
@@ -5366,7 +5443,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.QUARTER,
                     conciergeReportID: undefined,
                     convertToDisplayString,
@@ -5438,7 +5515,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.WEEK,
                     conciergeReportID: undefined,
                     convertToDisplayString,
@@ -5474,7 +5551,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.WEEK,
                     conciergeReportID: undefined,
                     convertToDisplayString,
@@ -5508,7 +5585,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.WEEK,
                     conciergeReportID: undefined,
                     convertToDisplayString,
@@ -5551,7 +5628,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.CATEGORY,
                     queryJSON: {
                         type: CONST.SEARCH.DATA_TYPES.EXPENSE,
@@ -5617,7 +5694,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.CATEGORY,
                     conciergeReportID: undefined,
                     convertToDisplayString,
@@ -5665,7 +5742,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.CATEGORY,
                     conciergeReportID: undefined,
                     convertToDisplayString,
@@ -5702,7 +5779,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.CATEGORY,
                     conciergeReportID: undefined,
                     convertToDisplayString,
@@ -5744,7 +5821,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.CATEGORY,
                     conciergeReportID: undefined,
                     convertToDisplayString,
@@ -5774,7 +5851,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.MERCHANT,
                     conciergeReportID: undefined,
                     convertToDisplayString,
@@ -5811,7 +5888,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.MERCHANT,
                     conciergeReportID: undefined,
                     convertToDisplayString,
@@ -5847,7 +5924,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.MERCHANT,
                     queryJSON: {
                         type: CONST.SEARCH.DATA_TYPES.EXPENSE,
@@ -5902,7 +5979,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.MERCHANT,
                     queryJSON: {
                         type: CONST.SEARCH.DATA_TYPES.EXPENSE,
@@ -5956,7 +6033,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.MERCHANT,
                     queryJSON: {
                         type: CONST.SEARCH.DATA_TYPES.EXPENSE,
@@ -6010,7 +6087,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.MERCHANT,
                     queryJSON: {
                         type: CONST.SEARCH.DATA_TYPES.EXPENSE,
@@ -6085,7 +6162,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.MERCHANT,
                     queryJSON: {
                         type: CONST.SEARCH.DATA_TYPES.EXPENSE,
@@ -6152,7 +6229,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.MERCHANT,
                     conciergeReportID: undefined,
                     convertToDisplayString,
@@ -6201,7 +6278,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.MERCHANT,
                     conciergeReportID: undefined,
                     convertToDisplayString,
@@ -6228,7 +6305,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.TAG,
                     conciergeReportID: undefined,
                     convertToDisplayString,
@@ -6258,7 +6335,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     conciergeReportID: undefined,
                     convertToDisplayString,
                     reportAttributesDerivedValue: {},
@@ -6298,7 +6375,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.TAG,
                     conciergeReportID: undefined,
                     convertToDisplayString,
@@ -6340,7 +6417,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.TAG,
                     conciergeReportID: undefined,
                     convertToDisplayString,
@@ -6375,7 +6452,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.TAG,
                     conciergeReportID: undefined,
                     convertToDisplayString,
@@ -6431,7 +6508,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.TAG,
                     queryJSON: {
                         type: CONST.SEARCH.DATA_TYPES.EXPENSE,
@@ -6511,7 +6588,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     conciergeReportID: '999',
                     convertToDisplayString,
                     reportAttributesDerivedValue: {},
@@ -6584,7 +6661,7 @@ describe('SearchUIUtils', () => {
                 translate: translateLocal,
                 formatPhoneNumber,
                 bankAccountList: {},
-                rules: undefined,
+                approvalRulesByPolicyID: undefined,
                 conciergeReportID: '999',
                 convertToDisplayString,
                 reportAttributesDerivedValue: undefined,
@@ -6628,7 +6705,7 @@ describe('SearchUIUtils', () => {
                 translate: translateWithHiddenMarker,
                 formatPhoneNumber,
                 bankAccountList: {},
-                rules: undefined,
+                approvalRulesByPolicyID: undefined,
                 conciergeReportID: undefined,
                 convertToDisplayString,
                 reportAttributesDerivedValue: undefined,
@@ -6653,7 +6730,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     conciergeReportID: '999',
                     convertToDisplayString,
                     reportAttributesDerivedValue: {},
@@ -6726,7 +6803,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     conciergeReportID: '999',
                     convertToDisplayString,
                     reportAttributesDerivedValue: {},
@@ -6786,7 +6863,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     conciergeReportID: '999',
                     convertToDisplayString,
                     reportAttributesDerivedValue: {},
@@ -6845,7 +6922,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     conciergeReportID: '999',
                     convertToDisplayString,
                     reportAttributesDerivedValue: {},
@@ -6906,7 +6983,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     conciergeReportID: undefined,
                     convertToDisplayString,
                     reportAttributesDerivedValue: {},
@@ -6968,7 +7045,7 @@ describe('SearchUIUtils', () => {
                         translate: translateLocal,
                         formatPhoneNumber,
                         bankAccountList: {},
-                        rules: undefined,
+                        approvalRulesByPolicyID: undefined,
                         conciergeReportID: '999',
                         convertToDisplayString,
                         reportAttributesDerivedValue: {},
@@ -7104,7 +7181,7 @@ describe('SearchUIUtils', () => {
                         translate: translateLocal,
                         formatPhoneNumber,
                         bankAccountList: {},
-                        rules: undefined,
+                        approvalRulesByPolicyID: undefined,
                         conciergeReportID: '999',
                         convertToDisplayString,
                         reportAttributesDerivedValue: {},
@@ -7188,7 +7265,7 @@ describe('SearchUIUtils', () => {
                         translate: translateLocal,
                         formatPhoneNumber,
                         bankAccountList: {},
-                        rules: undefined,
+                        approvalRulesByPolicyID: undefined,
                         conciergeReportID: undefined,
                         convertToDisplayString,
                         reportAttributesDerivedValue: {},
@@ -7308,7 +7385,7 @@ describe('SearchUIUtils', () => {
                         translate: translateLocal,
                         formatPhoneNumber,
                         bankAccountList: {},
-                        rules: undefined,
+                        approvalRulesByPolicyID: undefined,
                         conciergeReportID: undefined,
                         convertToDisplayString,
                         reportAttributesDerivedValue: {},
@@ -7462,7 +7539,7 @@ describe('SearchUIUtils', () => {
                         translate: translateLocal,
                         formatPhoneNumber,
                         bankAccountList: {},
-                        rules: undefined,
+                        approvalRulesByPolicyID: undefined,
                         conciergeReportID: undefined,
                         ...options,
                         convertToDisplayString,
@@ -8000,6 +8077,33 @@ describe('SearchUIUtils', () => {
                     expect(item?.formattedFrom).toBe('Outsider');
                 });
 
+                it.each([false, true])('should resolve the default cardholder attendee with snapshot details present: %s', (hasSnapshotDetails) => {
+                    // Given an unreported card expense whose holder is known in Onyx but may be missing from the snapshot
+                    const outsiderAccountID = 555555;
+                    const outsiderCardList = createMock<OnyxTypes.CardList>({
+                        [deletedCardID]: {cardID: deletedCardID, accountID: outsiderAccountID},
+                    });
+                    const liveDetails = {accountID: outsiderAccountID, displayName: 'Live Cardholder', login: 'live@test.com'};
+                    const snapshotDetails = {accountID: outsiderAccountID, displayName: 'Snapshot Cardholder', login: 'snapshot@test.com'};
+                    const data = makeFilterTestData(
+                        {},
+                        {reportID: CONST.REPORT.UNREPORTED_REPORT_ID, cardID: deletedCardID, comment: {attendees: []}},
+                        {personalDetailsList: {...searchResults.data.personalDetailsList, ...(hasSnapshotDetails ? {[outsiderAccountID]: snapshotDetails} : {})}},
+                    );
+
+                    // When attendee tracking is enabled and the admin views the expense with live personal details available
+                    const [sections] = callGetTransactionsSections(data, {
+                        cardList: outsiderCardList,
+                        onyxPersonalDetailsList: {[outsiderAccountID]: liveDetails},
+                        isAttendeesEnabledForMovingPolicy: true,
+                    });
+
+                    // Then the cardholder remains visible as the default attendee, with snapshot details taking precedence
+                    const item = sections.find((s) => s.transactionID === filterTestTxID);
+                    const expectedDetails = hasSnapshotDetails ? snapshotDetails : liveDetails;
+                    expect(item?.comment?.attendees).toEqual([{email: expectedDetails.login, displayName: expectedDetails.displayName, avatarUrl: ''}]);
+                });
+
                 it('should leave From empty when the deleted expense card is not in the card list', () => {
                     // Given a deleted card expense whose card the viewer hasn't loaded
                     const data = makeFilterTestData({}, {reportID: CONST.REPORT.TRASH_REPORT_ID, cardID: deletedCardID});
@@ -8078,7 +8182,7 @@ describe('SearchUIUtils', () => {
                         translate: translateLocal,
                         formatPhoneNumber,
                         bankAccountList: {},
-                        rules: undefined,
+                        approvalRulesByPolicyID: undefined,
                         conciergeReportID: undefined,
                         ...options,
                         convertToDisplayString,
@@ -9330,7 +9434,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.MERCHANT,
                     queryJSON: buildSearchQueryJSON('type:expense groupBy:merchant'),
                     conciergeReportID: undefined,
@@ -10068,7 +10172,7 @@ describe('SearchUIUtils', () => {
                     conciergeReportID: undefined,
                     convertToDisplayString,
                     reportAttributesDerivedValue: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                 }),
                 SearchUIUtils.isTransactionGroupListItemType,
             );
@@ -10572,7 +10676,7 @@ describe('SearchUIUtils', () => {
                     translate: translateLocal,
                     formatPhoneNumber,
                     bankAccountList: {},
-                    rules: undefined,
+                    approvalRulesByPolicyID: undefined,
                     groupBy: CONST.SEARCH.GROUP_BY.TAG,
                     conciergeReportID: undefined,
                     convertToDisplayString,
@@ -15644,17 +15748,37 @@ describe('SearchUIUtils', () => {
                 expect(createTransactionThreadReport).toHaveBeenCalledWith(expect.objectContaining({selfDMReportID, isOwnedByCurrentUser: true}));
             });
 
-            test("Should not open an expense on another member's managed card", () => {
-                // Given an expense on another member's managed card, which an admin sees on their card feed
+            test("Should reopen the thread already created for another member's legacy expense", () => {
+                // Given another member's legacy expense whose Search row already points at the thread opened for it
+                const existingThreadReportID = 'legacy-thread-123';
+                const item = {...buildLegacyUnreportedItem(true, currentUserAccountID + 1), transactionThreadReportID: existingThreadReportID};
+
+                // When the admin opens it again, before Search refreshes the row with the IOU action
+                const targetReportID = SearchUIUtils.createAndOpenSearchTransactionThread({...baseParams, item, shouldNavigate: false});
+
+                // Then that thread opens, so a second tap doesn't create another thread and send another OpenReport
+                expect(targetReportID).toBe(existingThreadReportID);
+                expect(createTransactionThreadReport).not.toHaveBeenCalled();
+            });
+
+            test("Should open an expense on another member's managed card outside the admin's self DM", () => {
+                // Given a legacy expense on another member's managed card, which an admin sees on their card feed
                 const item = buildLegacyUnreportedItem(true, currentUserAccountID + 1);
 
-                // When the admin opens it from Search
-                const targetReportID = SearchUIUtils.createAndOpenSearchTransactionThread({...baseParams, item});
+                // When the admin opens it from a Search snapshot
+                const snapshotHash = 67890;
+                const targetReportID = SearchUIUtils.createAndOpenSearchTransactionThread({...baseParams, item, shouldNavigate: false, snapshotHash});
 
-                // Then nothing is created, because without an action the member's self DM is unknown and the admin's own self DM is the wrong place
-                expect(targetReportID).toBeUndefined();
-                expect(createTransactionThreadReport).not.toHaveBeenCalled();
-                expect(Navigation.navigate).not.toHaveBeenCalled();
+                // Then the thread opens without a self DM, because the member's is unknown, and gets the snapshot so the row can be linked to the thread
+                expect(targetReportID).toBe(threadReportID);
+                expect(createTransactionThreadReport).toHaveBeenCalledWith(
+                    expect.objectContaining({
+                        selfDMReportID: undefined,
+                        isOwnedByCurrentUser: false,
+                        transaction: expect.objectContaining({reportID: CONST.REPORT.UNREPORTED_REPORT_ID}),
+                        snapshotHash,
+                    }),
+                );
             });
         });
 
@@ -15987,6 +16111,38 @@ describe('SearchUIUtils', () => {
         });
     });
 
+    describe('canDeleteAnyLoadedItem', () => {
+        const deleteOptionData = {
+            currentSearchResults: undefined,
+            currentUserAccountID: 1,
+            rules: undefined,
+            personalDetails: undefined,
+            cardList: undefined,
+            allReportActions: undefined,
+        };
+        const makeSelected = (id: string, comment: OnyxTypes.Transaction['comment']) =>
+            createMock<SelectedTransactionInfo>({transaction: createMock<OnyxTypes.Transaction>({transactionID: id, comment})});
+
+        it('is false when every loaded expense is a split', () => {
+            // Given a loaded split expense the user could delete on its own
+            const selectedTransactions = {split1: makeSelected('split1', {isDemoTransaction: true, originalTransactionID: 'original1', source: CONST.IOU.TYPE.SPLIT})};
+
+            // Then there is nothing to delete, since the backend skips split expenses
+            expect(SearchUIUtils.canDeleteAnyLoadedItem(selectedTransactions, [], CONST.SEARCH.DATA_TYPES.EXPENSE, new Map(), deleteOptionData)).toBe(false);
+        });
+
+        it('is true when an expense next to a split can be deleted', () => {
+            // Given a loaded split expense and one that isn't split
+            const selectedTransactions = {
+                split1: makeSelected('split1', {isDemoTransaction: true, originalTransactionID: 'original1', source: CONST.IOU.TYPE.SPLIT}),
+                expense1: makeSelected('expense1', {isDemoTransaction: true}),
+            };
+
+            // Then the one that isn't split can be deleted
+            expect(SearchUIUtils.canDeleteAnyLoadedItem(selectedTransactions, [], CONST.SEARCH.DATA_TYPES.EXPENSE, new Map(), deleteOptionData)).toBe(true);
+        });
+    });
+
     describe('shouldShowDeleteOption', () => {
         it('should use the data from selectedTransactions when the data is not available from search result with group-by filter', async () => {
             const TEST_GROUP_KEY = 'group_123456';
@@ -16055,7 +16211,6 @@ describe('SearchUIUtils', () => {
                     canUnhold: false,
                     canSplit: false,
                     hasBeenSplit: false,
-                    canChangeReport: true,
                     isSelected: true,
                     canReject: true,
                     reportID: TEST_REPORT_ID,
@@ -16276,7 +16431,6 @@ describe('SearchUIUtils', () => {
                     canUnhold: false,
                     canSplit: false,
                     hasBeenSplit: false,
-                    canChangeReport: true,
                     isSelected: true,
                     canReject: false,
                     reportID: '0',
@@ -18454,7 +18608,7 @@ describe('Trip search', () => {
             translate: translateLocal,
             formatPhoneNumber,
             bankAccountList: {},
-            rules: undefined,
+            approvalRulesByPolicyID: undefined,
             conciergeReportID: undefined,
             convertToDisplayString,
             reportAttributesDerivedValue: undefined,
