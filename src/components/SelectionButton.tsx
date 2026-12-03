@@ -3,7 +3,7 @@ import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import type {FSClass} from '@libs/Fullstory/types';
+import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
 
 import variables from '@styles/variables';
 
@@ -25,7 +25,8 @@ import PressableWithFeedback from './Pressable/PressableWithFeedback';
 
 // `onPress` is required, so every selection button needs a label. `RadioButton` passes a default one.
 type BaseSelectionButtonProps = Partial<ChildrenProps> &
-    WithRequiredSentryLabel & {
+    WithRequiredSentryLabel &
+    ForwardedFSClassProps & {
         /** A function that is called when the button is pressed */
         onPress: (event?: GestureResponderEvent | KeyboardEvent) => void;
 
@@ -54,12 +55,6 @@ type BaseSelectionButtonProps = Partial<ChildrenProps> &
 
         accessibilityLabel: string;
         accessibilityHint?: string;
-
-        /** ID of the element that names the button, used instead of the label when the button is masked in FullStory */
-        accessibilityLabelledBy?: string;
-
-        /** FullStory class of the button */
-        forwardedFSClass?: FSClass;
 
         /** stop propagation of the mouse down event */
         shouldStopMouseDownPropagation?: boolean;
@@ -125,7 +120,6 @@ function SelectionButton({
     onPress,
     accessibilityLabel,
     accessibilityHint,
-    accessibilityLabelledBy,
     forwardedFSClass,
     shouldStopMouseDownPropagation,
     shouldSelectOnPressEnter,
@@ -204,7 +198,6 @@ function SelectionButton({
             aria-checked={isIndeterminate ? 'mixed' : isChecked}
             accessibilityLabel={accessibilityLabel}
             accessibilityHint={accessibilityHint}
-            accessibilityLabelledBy={accessibilityLabelledBy}
             forwardedFSClass={forwardedFSClass}
             accessible={accessible}
             pressDimmingValue={1}

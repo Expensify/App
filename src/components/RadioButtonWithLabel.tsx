@@ -8,7 +8,7 @@ import CONST from '@src/CONST';
 import type {ReactNode} from 'react';
 import type {StyleProp, ViewStyle} from 'react-native';
 
-import React, {useId} from 'react';
+import React from 'react';
 import {View} from 'react-native';
 
 import FormHelpMessage from './FormHelpMessage';
@@ -67,8 +67,9 @@ function RadioButtonWithLabel({
 }: RadioButtonWithLabelProps) {
     const styles = useThemeStyles();
     const defaultStyles = [styles.flexRow, styles.alignItemsCenter];
-    const labelID = useId();
-    // A masked option's text mustn't end up in the radio's label, so screen readers read it from the label text instead
+    // A masked option's text mustn't end up in an accessibility label, which FullStory records as is. So the option row itself
+    // is the radio, named from its own (masked) text, and the circle steps out of the accessibility tree. iOS has no
+    // accessibilityLabelledBy, so pointing the circle at the text wouldn't name it there.
     const isMasked = forwardedFSClass === CONST.FULLSTORY.CLASS.MASK;
 
     if (!label && !labelElement) {
@@ -80,15 +81,21 @@ function RadioButtonWithLabel({
                 <RadioButton
                     isChecked={isChecked}
                     onPress={onPress}
-                    accessibilityLabel={isMasked ? (groupAccessibilityLabel ?? '') : getGroupItemAccessibilityLabel(accessibilityLabel ?? label, groupAccessibilityLabel)}
-                    accessibilityLabelledBy={isMasked && !!label ? labelID : undefined}
+                    accessibilityLabel={isMasked ? '' : getGroupItemAccessibilityLabel(accessibilityLabel ?? label, groupAccessibilityLabel)}
+                    accessible={isMasked ? false : undefined}
+                    tabIndex={isMasked ? -1 : undefined}
                     forwardedFSClass={forwardedFSClass}
                     hasError={hasError}
                 />
                 <PressableWithFeedback
                     sentryLabel={CONST.SENTRY_LABEL.RADIO_BUTTON_WITH_LABEL.LABEL}
-                    tabIndex={-1}
-                    accessible={false}
+                    tabIndex={isMasked ? 0 : -1}
+                    accessible={isMasked}
+                    role={isMasked ? CONST.ROLE.RADIO : undefined}
+                    accessibilityState={isMasked ? {checked: isChecked} : undefined}
+                    aria-checked={isMasked ? isChecked : undefined}
+                    accessibilityLabel=""
+                    accessibilityHint={isMasked ? groupAccessibilityLabel : undefined}
                     onPress={onPress}
                     style={[styles.flexRow, styles.flexWrap, styles.flexShrink1, styles.alignItemsCenter]}
                     wrapperStyle={[styles.flex1, styles.ml2, styles.pr2, wrapperStyle]}
@@ -99,7 +106,6 @@ function RadioButtonWithLabel({
                 >
                     {!!label && (
                         <Text
-                            nativeID={labelID}
                             style={[styles.mlHalf]}
                             fsClass={forwardedFSClass}
                         >
