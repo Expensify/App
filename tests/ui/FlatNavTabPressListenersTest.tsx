@@ -314,6 +314,20 @@ describe('FlatNavTabPressListeners', () => {
         expect(screen.queryByTestId('MoreMenu')).toBeNull();
     });
 
+    it.each([SCREENS.HOME, SCREENS.NATIVE_TAB_ITEM.REPORTS, SCREENS.NATIVE_TAB_ITEM.MORE])('closes the More menu when %s is pressed in the bar', async (routeName) => {
+        // Given the More menu open over Home, with the bar still in view and taking taps under it
+        jest.mocked(MoreMenuPopover).mockImplementation(MountedMoreMenu);
+        await renderListeners(SCREENS.HOME);
+        press(SCREENS.NATIVE_TAB_ITEM.MORE);
+
+        // When the user presses an item of the bar
+        press(routeName);
+
+        // Then the menu closes, and the item does what it does without the menu: Reports still opens its search
+        expect(getMoreMenuProps()?.isVisible).toBe(false);
+        expect(jest.mocked(navigateToSpendTab).mock.calls.map(([searchKey]) => searchKey)).toEqual(routeName === SCREENS.NATIVE_TAB_ITEM.REPORTS ? [CONST.SEARCH.SEARCH_KEYS.REPORTS] : []);
+    });
+
     it('keeps the More menu open when it is opened again while closing', async () => {
         // Given the More menu opened and then closed, with the hide callback of that first menu kept, as Android hands
         // over the callback of the render where the closing animation started

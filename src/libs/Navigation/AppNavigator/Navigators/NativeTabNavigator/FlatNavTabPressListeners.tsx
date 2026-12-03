@@ -28,6 +28,9 @@ import {findSearchTabRoute, getSearchTabSearchKey} from './nativeTabItemUtils';
 
 type MoreMenuState = 'closed' | 'open' | 'closing';
 
+/** The items whose press this component handles itself. */
+const FLAT_NAV_PRESS_HANDLED_ROUTE_NAMES = new Set<string>([SCREENS.NATIVE_TAB_ITEM.EXPENSES, SCREENS.NATIVE_TAB_ITEM.REPORTS, SCREENS.NATIVE_TAB_ITEM.MORE]);
+
 function FlatNavTabPressListeners({state, descriptors}: Pick<NativeTabLayoutProps, 'state' | 'descriptors'>) {
     const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
     const [lastExpensesSearchQuery] = useOnyx(ONYXKEYS.SEARCH_FILTERS, {selector: lastExpensesSearchQuerySelector});
@@ -99,18 +102,34 @@ function FlatNavTabPressListeners({state, descriptors}: Pick<NativeTabLayoutProp
         [searchNavigation, openSpendTab],
     );
 
+    const closeMoreMenu = () => setMoreMenuState((previousState) => (previousState === 'open' ? 'closing' : previousState));
+
+    // The menu leaves the bar in view, so a tap on any other item closes it while the item does what it always does, and a
+    // tap on More closes it as well.
+    const otherTabNavigations = state.routes.filter((tabRoute) => !FLAT_NAV_PRESS_HANDLED_ROUTE_NAMES.has(tabRoute.name)).map((tabRoute) => descriptors[tabRoute.key]?.navigation);
+
     useEffect(() => {
         const removeListeners = [
-            expensesNavigation?.addListener('tabPress', () => openSpendTab(CONST.SEARCH.SEARCH_KEYS.EXPENSES)),
-            reportsNavigation?.addListener('tabPress', () => openSpendTab(CONST.SEARCH.SEARCH_KEYS.REPORTS)),
-            moreNavigation?.addListener('tabPress', () => interceptAnonymousUser(() => setMoreMenuState('open'), session)),
+            expensesNavigation?.addListener('tabPress', () => {
+                closeMoreMenu();
+                openSpendTab(CONST.SEARCH.SEARCH_KEYS.EXPENSES);
+            }),
+            reportsNavigation?.addListener('tabPress', () => {
+                closeMoreMenu();
+                openSpendTab(CONST.SEARCH.SEARCH_KEYS.REPORTS);
+            }),
+            moreNavigation?.addListener('tabPress', () => interceptAnonymousUser(() => setMoreMenuState((previousState) => (previousState === 'open' ? 'closing' : 'open')), session)),
+            ...otherTabNavigations.map((tabNavigation) => tabNavigation?.addListener('tabPress', closeMoreMenu)),
         ];
         return () => {
             for (const removeListener of removeListeners) {
                 removeListener?.();
             }
         };
-    }, [expensesNavigation, reportsNavigation, moreNavigation, openSpendTab, session]);
+    }, [expensesNavigation, reportsNavigation, moreNavigation, otherTabNavigations, openSpendTab, closeMoreMenu, session]);
+
+    // A navigation that does not come from the bar, such as a deep link, also leaves the menu behind.
+    useEffect(() => moreNavigation?.addListener('state', closeMoreMenu), [moreNavigation, closeMoreMenu]);
 
     if (moreMenuState === 'closed') {
         return null;
@@ -119,7 +138,7 @@ function FlatNavTabPressListeners({state, descriptors}: Pick<NativeTabLayoutProp
     return (
         <MoreMenuPopover
             isVisible={moreMenuState === 'open'}
-            onClose={() => setMoreMenuState('closing')}
+            onClose={closeMoreMenu}
             // The hide callback can come from an earlier render, so it reads the current state: a menu opened again
             // while it was closing stays mounted.
             onModalHide={() => setMoreMenuState((previousState) => (previousState === 'closing' ? 'closed' : previousState))}

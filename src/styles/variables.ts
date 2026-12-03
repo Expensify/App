@@ -150,6 +150,8 @@ export default {
     nativeTabIconPillEdgeAccessoryInset: 6,
     /** Space between the More menu card and the top of the native tab bar. */
     moreMenuCardGap: 8,
+    /** Above the floating buttons the native tab bar overlay draws at zIndex 10. */
+    moreMenuAreaZIndex: 11,
     /** Gap between the glyph and the label drawn under it, or beside it in landscape, in an iOS native tab bar icon. */
     nativeTabIconLabelGap: 6,
     /** UIKit puts this much more space before a landscape tab's icon than after it, so the icon adds it after its label to even out the selected pill. */

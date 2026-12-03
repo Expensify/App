@@ -7423,17 +7423,23 @@ const dynamicStyles = (theme: ThemeColors) =>
             } satisfies TextStyle;
         },
 
-        // Turns the bottom docked sheet into a card above the bar: its width and top radii are set by the sheet, so they are overridden here.
+        /** The part of the screen the More menu covers: everything above the bar, laid over the floating buttons. */
+        moreMenuArea: (bottom: number) =>
+            ({
+                ...StyleSheet.absoluteFill,
+                bottom,
+                zIndex: variables.moreMenuAreaZIndex,
+                justifyContent: 'flex-end',
+            }) satisfies ViewStyle,
+
         moreMenuCard: (bottomOffset: number, leftInset: number, rightInset: number) =>
             ({
-                width: 'auto',
-                alignSelf: 'stretch',
                 marginLeft: Math.max(variables.floatingTabBarHorizontalInset, leftInset),
                 marginRight: Math.max(variables.floatingTabBarHorizontalInset, rightInset),
                 marginBottom: bottomOffset + variables.moreMenuCardGap,
                 borderRadius: variables.componentBorderRadiusCard,
-                borderTopLeftRadius: variables.componentBorderRadiusCard,
-                borderTopRightRadius: variables.componentBorderRadiusCard,
+                backgroundColor: theme.componentBG,
+                boxShadow: theme.shadow,
             }) satisfies ViewStyle,
 
         statusIndicatorColor: (backgroundColor: string = theme.danger) =>
