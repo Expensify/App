@@ -101,6 +101,7 @@ import {agentZeroProcessingAgentIDsSelector, isLinkedToBillSelector} from '@sele
 import mapValues from 'lodash/mapValues';
 import React, {useContext, useEffect, useRef} from 'react';
 import {Keyboard, View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 import ActionContentRouter from './actionContents/ActionContentRouter';
 import {RestrictedReadOnlyContextMenuActions} from './ContextMenu/ContextMenuActions';
@@ -206,7 +207,6 @@ function ReportActionItem({
     const originalReportID = useOriginalReportID(report?.reportID, action);
     const {isOffline} = useNetwork();
     const [iouReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getIOUReportIDFromReportActionPreview(action)}`, {selector: getStableReportSelector});
-    const [iouPolicy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${iouReport?.policyID}`);
 
     const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
     const transactionsOnIOUReport = useReportTransactionsCollection(iouReport?.reportID);
@@ -286,6 +286,8 @@ function ReportActionItem({
     // Only send money rows need the chat's actions. A comment on an expense report updates the report preview in that chat,
     // so subscribing on every row would re-render the whole list on each send.
     const [sendMoneyChatReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(isSendingMoney ? report?.chatReportID : undefined)}`);
+    // Only the send money cleanup reads this policy, so report preview rows don't re-render on every policy write
+    const [iouPolicy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${getNonEmptyStringOnyxID(isSendingMoney ? iouReport?.policyID : undefined)}`);
 
     const updateHiddenState = (isHiddenValue: boolean) => {
         setIsHidden(isHiddenValue);
@@ -300,7 +302,10 @@ function ReportActionItem({
     const isOnSearch = useIsOnSearch();
 
     const navigation = useNavigation<PlatformStackNavigationProp<ReportsSplitNavigatorParamList, typeof SCREENS.REPORT>>();
-    const dismissError = () => {
+    const dismissError = async () => {
+        // Each row would otherwise subscribe to every report's actions just for this dismissal walk, so read them once on press
+        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces ClearReportActionErrors' module-level Onyx.connect fallback, which never read a Search snapshot
+        const allReportActions = await Onyx.get(ONYXKEYS.COLLECTION.REPORT_ACTIONS);
         const transactionIDToDismiss = isMoneyRequestAction(action) ? getOriginalMessage(action)?.IOUTransactionID : undefined;
         if (isSendingMoney && transactionIDToDismiss && reportID) {
             cleanUpMoneyRequest({
@@ -319,6 +324,7 @@ function ReportActionItem({
                 isSingleTransactionView: true,
                 policy: iouPolicy,
                 parentHierarchicalReports: reportsParentHierarchy,
+                relatedReportActions: allReportActions,
                 chatReportActions: sendMoneyChatReportActions,
             });
             return;
@@ -329,7 +335,7 @@ function ReportActionItem({
         if (transactionIDToDismiss) {
             clearErrorWithOriginalTransactionError(transactionIDToDismiss, originalTransactionID, isOriginalTransactionSplitContainer);
         }
-        clearAllRelatedReportActionErrors({reportID, reportAction: action, originalReportID, isOffline, reports: reportsParentHierarchy});
+        clearAllRelatedReportActionErrors({reportID, reportAction: action, originalReportID, isOffline, reports: reportsParentHierarchy, reportActions: allReportActions});
     };
 
     const showDismissReceiptErrorModal = async () => {
@@ -641,7 +647,6 @@ function ReportActionItem({
                                         >
                                             <OfflineWithFeedback
                                                 onClose={onClose}
-                                                dismissError={dismissError}
                                                 pendingAction={
                                                     hasDraft ? undefined : (action.pendingAction ?? (action.isOptimisticAction ? CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD : undefined))
                                                 }

@@ -2,7 +2,7 @@
 import useInitial from '@hooks/useInitial';
 
 import {getReportActionMessage, isTransactionThread} from '@libs/ReportActionsUtils';
-import {isExpenseReport, isIOUReport, isInvoiceReport} from '@libs/ReportUtils';
+import {isExpenseOrBillReport, isIOUReport, isInvoiceReport} from '@libs/ReportUtils';
 
 import {useConciergeDraft, useConciergeDraftActions} from '@pages/inbox/ConciergeDraftContext';
 import {useReportActionsListState} from '@pages/inbox/report/ReportActionsListContext';
@@ -51,7 +51,7 @@ function useReportActionsListData({sortedVisibleReportActions, isOffline, sessio
 
     // Report actions are stored newest-first. LegendList renders them chronologically.
     const chronologicalReportActions = [...reportActionsToRender].reverse();
-    const shouldCollapseSystemMessages = isExpenseReport(report) || isIOUReport(report) || isInvoiceReport(report) || isTransactionThread(parentReportAction);
+    const shouldCollapseSystemMessages = isExpenseOrBillReport(report) || isIOUReport(report) || isInvoiceReport(report) || isTransactionThread(parentReportAction);
     const {
         displayReportActions,
         runsByAnchorReportActionID,
