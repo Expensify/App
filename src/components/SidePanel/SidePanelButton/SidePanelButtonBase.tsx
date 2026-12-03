@@ -4,6 +4,7 @@ import Tooltip from '@components/Tooltip';
 
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
+import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useSidePanelActions from '@hooks/useSidePanelActions';
@@ -11,10 +12,10 @@ import useSidePanelState from '@hooks/useSidePanelState';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import Navigation from '@libs/Navigation/Navigation';
+import {openConciergeConversation} from '@userActions/ConciergeThreads';
 
 import CONST from '@src/CONST';
-import ROUTES from '@src/ROUTES';
+import ONYXKEYS from '@src/ONYXKEYS';
 
 import React from 'react';
 
@@ -29,6 +30,7 @@ function SidePanelButtonBase({style}: SidePanelButtonProps) {
     const {Concierge} = useMemoizedLazyExpensifyIcons(['Concierge']);
     const {isBetaEnabled} = usePermissions();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
+    const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     // The narrow layout has no Concierge item in its tab bar, so help opens the Concierge page there
     const shouldOpenConciergePage = shouldUseNarrowLayout && isBetaEnabled(CONST.BETAS.FLAT_NAV);
 
@@ -43,7 +45,7 @@ function SidePanelButtonBase({style}: SidePanelButtonProps) {
                 accessibilityLabel={translate('common.help')}
                 role={CONST.ROLE.BUTTON}
                 style={[styles.flexRow, styles.touchableButtonImage, style]}
-                onPress={shouldOpenConciergePage ? () => Navigation.navigate(ROUTES.CONCIERGE_CHATS) : openSidePanel}
+                onPress={shouldOpenConciergePage ? () => openConciergeConversation(conciergeReportID) : openSidePanel}
             >
                 <Icon
                     src={Concierge}

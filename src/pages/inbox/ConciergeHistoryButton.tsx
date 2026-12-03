@@ -1,4 +1,5 @@
 import {PressableWithoutFeedback} from '@components/Pressable';
+import type {PressableRef} from '@components/Pressable/GenericPressable/types';
 
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -12,15 +13,19 @@ import ConciergeHistoryIcon from './ConciergeHistoryIcon';
 type ConciergeHistoryButtonProps = {
     /** Opens the list of Concierge conversations */
     onPress: () => void;
+
+    /** Lets a wrapping tooltip measure the button */
+    ref?: PressableRef;
 };
 
 /** The history button in a Concierge header, which opens the list of Concierge conversations */
-function ConciergeHistoryButton({onPress}: ConciergeHistoryButtonProps) {
+function ConciergeHistoryButton({onPress, ref}: ConciergeHistoryButtonProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
 
     return (
         <PressableWithoutFeedback
+            ref={ref}
             onPress={onPress}
             style={[styles.touchableButtonImage]}
             role={CONST.ROLE.BUTTON}

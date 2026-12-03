@@ -2,10 +2,10 @@ import useConciergePageReportID from '@hooks/useConciergePageReportID';
 import useOnyx from '@hooks/useOnyx';
 import useRootNavigationState from '@hooks/useRootNavigationState';
 
+import isInConciergeConversation from '@libs/isInConciergeConversation';
 import {getTabNavigatorStateKey, isReportsTabPreloaded} from '@libs/Navigation/helpers/tabNavigatorUtils';
 import Navigation, {startOpenReportSpan} from '@libs/Navigation/Navigation';
 import navigationRef from '@libs/Navigation/navigationRef';
-import isInConciergeConversation from '@libs/isInConciergeConversation';
 import {isDeletedAction} from '@libs/ReportActionsUtils';
 import {getSpan} from '@libs/telemetry/activeSpans';
 import {startNavigateToInboxTabSpan} from '@libs/telemetry/startTabNavigationSpans';
