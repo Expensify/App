@@ -41,7 +41,9 @@ object ReceiptTones {
     private const val LOCAL_NOT_PAPER_SHARE = 0.5f
     private const val LOCAL_PAPER_SHARE = 0.7f
 
-    private const val TABLE_BAND_SHARE = 0.025
+    private const val TABLE_BAND_SHARE = 0.01
+    private const val COLORED_TABLE_BAND_SHARE = 0.08
+    private const val TABLE_SATURATION = 0.25
     private const val TABLE_CHROMA = 35
     private const val TABLE_DARK_SHARE = 0.6
 
@@ -187,17 +189,25 @@ object ReceiptTones {
         }
         val brightness = IntArray(LEVEL_COUNT)
         var sampleCount = 0
+        var clippedCount = 0
         for (y in margin until height - margin) {
             for (x in margin until width - margin) {
                 val luma = lumaValues[y * width + x]
                 if (luma < ReceiptLighting.CLIPPED_LEVEL) {
                     brightness[luma]++
                     sampleCount++
+                } else {
+                    clippedCount++
                 }
             }
         }
         if (sampleCount < MIN_PAPER_SAMPLES) {
             throw IllegalStateException("enhanceTones found too little paper to measure")
+        }
+        // Blown-out pixels are left out so a glare spot does not set the paper level. When most of the paper itself is blown
+        // out, what is left is mostly print, which would be taken for the paper and mapped to white, so the step gives up.
+        if (clippedCount > sampleCount) {
+            throw IllegalStateException("enhanceTones found the paper blown out")
         }
         val paper = getPercentile(brightness, sampleCount, ReceiptLighting.LIT_PAPER_PERCENTILE)
         if (paper < ReceiptLighting.MIN_LIT_PAPER) {
@@ -306,29 +316,32 @@ object ReceiptTones {
         val width = small.width
         val height = small.height
         val band = max(1, (min(width, height) * TABLE_BAND_SHARE).toInt())
+        val coloredBand = max(band, (min(width, height) * COLORED_TABLE_BAND_SHARE).toInt())
         val darkLevel = (TABLE_DARK_SHARE * paper).toInt()
         val redScale = paper / max(1.0, paperColor[0])
         val greenScale = paper / max(1.0, paperColor[1])
         val blueScale = paper / max(1.0, paperColor[2])
-        fun isTableLike(index: Int): Boolean {
-            if (lumaValues[index] < darkLevel) {
-                return true
-            }
+        fun isColored(index: Int): Boolean {
             val red = small.red[index] * redScale
             val green = small.green[index] * greenScale
             val blue = small.blue[index] * blueScale
-            return (max(red, max(green, blue)) - min(red, min(green, blue))).toInt() > TABLE_CHROMA
+            val brightest = max(red, max(green, blue))
+            val chroma = brightest - min(red, min(green, blue))
+            return chroma.toInt() > TABLE_CHROMA || (brightest > 0 && chroma / brightest > TABLE_SATURATION)
         }
         val isTable = BooleanArray(width * height)
         val pending = IntArray(width * height)
         var pendingCount = 0
         fun reach(x: Int, y: Int) {
-            // The fill only spreads within the band along the crop edge, so it cannot reach into the receipt.
-            if (x < 0 || y < 0 || x >= width || y >= height || (x >= band && y >= band && x < width - band && y < height - band)) {
+            // The fill only spreads within the band along the crop edge, so it cannot reach into the receipt. A crop that runs
+            // past the paper can leave a wider strip of table, so colored pixels, such as wood even in shadow, are followed
+            // further in; dark pixels only in the narrow band, since shaded paper and its print are dark too but not colored.
+            if (x < 0 || y < 0 || x >= width || y >= height || (x >= coloredBand && y >= coloredBand && x < width - coloredBand && y < height - coloredBand)) {
                 return
             }
             val index = y * width + x
-            if (!isTable[index] && isTableLike(index)) {
+            val isInNarrowBand = x < band || y < band || x >= width - band || y >= height - band
+            if (!isTable[index] && (isColored(index) || (isInNarrowBand && lumaValues[index] < darkLevel))) {
                 isTable[index] = true
                 pending[pendingCount++] = index
             }

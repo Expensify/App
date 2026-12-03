@@ -25,7 +25,9 @@ enum ReceiptTones {
     private static let maxLocalGain: Float = 1.8
     private static let localNotPaperShare: Float = 0.5
     private static let localPaperShare: Float = 0.7
-    private static let tableBandShare = 0.025
+    private static let tableBandShare = 0.01
+    private static let coloredTableBandShare = 0.08
+    private static let tableSaturation = 0.25
     private static let tableChroma = 35
     private static let tableDarkShare = 0.6
     private static let faintestStrokePercentile = 0.99
@@ -196,17 +198,25 @@ enum ReceiptTones {
         }
         var brightness = [Int](repeating: 0, count: levelCount)
         var sampleCount = 0
+        var clippedCount = 0
         for y in margin..<(height - margin) {
             for x in margin..<(width - margin) {
                 let luma = lumaValues[y * width + x]
                 if Float(luma) < ReceiptLighting.clippedLevel {
                     brightness[luma] += 1
                     sampleCount += 1
+                } else {
+                    clippedCount += 1
                 }
             }
         }
         guard sampleCount >= minPaperSamples else {
             throw RuntimeError.error(withMessage: "enhanceTones found too little paper to measure")
+        }
+        // Blown-out pixels are left out so a glare spot does not set the paper level. When most of the paper itself is blown
+        // out, what is left is mostly print, which would be taken for the paper and mapped to white, so the step gives up.
+        guard clippedCount <= sampleCount else {
+            throw RuntimeError.error(withMessage: "enhanceTones found the paper blown out")
         }
         let paper = getPercentile(brightness, count: sampleCount, percentile: ReceiptLighting.litPaperPercentile)
         guard Float(paper) >= ReceiptLighting.minLitPaper else {
@@ -308,29 +318,32 @@ enum ReceiptTones {
         let width = small.width
         let height = small.height
         let band = max(1, Int(Double(min(width, height)) * tableBandShare))
+        let coloredBand = max(band, Int(Double(min(width, height)) * coloredTableBandShare))
         let darkLevel = Int(tableDarkShare * Double(paper))
         let redScale = Double(paper) / max(1, paperColor[0])
         let greenScale = Double(paper) / max(1, paperColor[1])
         let blueScale = Double(paper) / max(1, paperColor[2])
-        func isTableLike(_ index: Int) -> Bool {
-            if lumaValues[index] < darkLevel {
-                return true
-            }
+        func isColored(_ index: Int) -> Bool {
             let red = Double(small.red[index]) * redScale
             let green = Double(small.green[index]) * greenScale
             let blue = Double(small.blue[index]) * blueScale
-            return Int(max(red, max(green, blue)) - min(red, min(green, blue))) > tableChroma
+            let brightest = max(red, max(green, blue))
+            let chroma = brightest - min(red, min(green, blue))
+            return Int(chroma) > tableChroma || (brightest > 0 && chroma / brightest > tableSaturation)
         }
         var isTable = [Bool](repeating: false, count: width * height)
         var pending = [Int](repeating: 0, count: width * height)
         var pendingCount = 0
         func reach(_ x: Int, _ y: Int) {
-            // The fill only spreads within the band along the crop edge, so it cannot reach into the receipt.
-            if x < 0 || y < 0 || x >= width || y >= height || (x >= band && y >= band && x < width - band && y < height - band) {
+            // The fill only spreads within the band along the crop edge, so it cannot reach into the receipt. A crop that runs
+            // past the paper can leave a wider strip of table, so colored pixels, such as wood even in shadow, are followed
+            // further in; dark pixels only in the narrow band, since shaded paper and its print are dark too but not colored.
+            if x < 0 || y < 0 || x >= width || y >= height || (x >= coloredBand && y >= coloredBand && x < width - coloredBand && y < height - coloredBand) {
                 return
             }
             let index = y * width + x
-            if !isTable[index] && isTableLike(index) {
+            let isInNarrowBand = x < band || y < band || x >= width - band || y >= height - band
+            if !isTable[index] && (isColored(index) || (isInNarrowBand && lumaValues[index] < darkLevel)) {
                 isTable[index] = true
                 pending[pendingCount] = index
                 pendingCount += 1
