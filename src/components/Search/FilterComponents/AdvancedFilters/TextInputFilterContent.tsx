@@ -45,6 +45,7 @@ type TextInputFilterContentProps = WithRequiredSentryLabel & {
 };
 
 type TextInputFilterContentFillHeightProps = TextInputFilterContentProps & {
+    /** Uses web viewport deltas when a panel's resized allocation has not emitted onLayout yet. Disable for fixed-height popovers. */
     shouldUseWebViewportHeightFallback?: boolean;
 };
 
