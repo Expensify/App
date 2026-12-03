@@ -131,7 +131,7 @@ function TransactionGroupListExpandedImpl({
     const getTransactionPolicyID = (transaction: TransactionListItemType) =>
         [transaction.report?.policyID, transaction.policy?.id].find(Boolean) ?? (transaction.reportID === CONST.REPORT.UNREPORTED_REPORT_ID ? policyForMovingExpensesID : undefined);
 
-    const {shouldDisplayShowMoreButton, shouldShowLoadingIndicator} = getGroupShowMoreState({
+    const {shouldDisplayShowMoreButton, shouldDisplayLoadingIndicator} = getGroupShowMoreState({
         isExpenseReportType,
         transactionsCount: transactions.length,
         transactionsVisibleLimit,
@@ -195,6 +195,7 @@ function TransactionGroupListExpandedImpl({
                         IOUTransactionID: transactionItem?.reportAction?.childReportID,
                         shouldNavigate: false,
                         fullPolicySnapshotLastModifiedByPolicyID,
+                        snapshotHash: transactionsQueryJSON?.hash,
                     });
                     if (targetReportID) {
                         openInternalRouteInNewTab(ROUTES.SEARCH_REPORT.getRoute({reportID: targetReportID, backTo, anchorTransactionID: transactionItem.transactionID}), event);
@@ -215,6 +216,7 @@ function TransactionGroupListExpandedImpl({
                     delegateAccountID,
                     IOUTransactionID: transactionItem?.reportAction?.childReportID,
                     fullPolicySnapshotLastModifiedByPolicyID,
+                    snapshotHash: transactionsQueryJSON?.hash,
                 });
                 return;
             }
@@ -293,7 +295,7 @@ function TransactionGroupListExpandedImpl({
 
     const content = (
         <View style={[styles.flexColumn, styles.flex1]}>
-            {isLargeScreenWidth && !hideSearchTableHeader && !(isEmpty && shouldShowLoadingIndicator) && (
+            {isLargeScreenWidth && !hideSearchTableHeader && !(isEmpty && shouldDisplayLoadingIndicator) && (
                 <>
                     <View style={[styles.searchListHeaderContainerStyle, styles.groupSearchListTableContainerStyle, styles.bgTransparent, styles.pl8, styles.borderNone]}>
                         <SearchTableHeader
@@ -412,7 +414,7 @@ function TransactionGroupListExpandedImpl({
                     </LinkButton>
                 </View>
             )}
-            {shouldShowLoadingIndicator && (
+            {shouldDisplayLoadingIndicator && (
                 <View style={[isLargeScreenWidth && styles.pl10, styles.pt3, isEmpty && styles.pb3]}>
                     <ActivityIndicator
                         color={theme.spinner}
